@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import getLogger, { configure as configureLogger } from "../../../../frontend/src/lib/logging/Logger.js";
-import { useWebRTCPeer } from "../../../../frontend/src/modules/Input/hooks/useWebRTCPeer.js";
-import { useIndependentMedia } from "../../../../frontend/src/modules/Input/hooks/useIndependentMedia.js";
+import { useIndependentMedia, useWebRTCPeer } from '../../../../__capabilities/calling/browser/public.mjs';
 import { useCallController } from "./call/useCallController.js";
 import { deviceLabel } from "./call/deviceLabel.js";
 import { PhoneIcon, PowerIcon, HangupIcon, MicIcon, CameraIcon } from "./call/callIcons.jsx";

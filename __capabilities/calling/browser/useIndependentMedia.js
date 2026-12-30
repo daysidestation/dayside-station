@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import getLogger from '../../../lib/logging/Logger.js';
+import getLogger from '../../../frontend/src/lib/logging/Logger.js';
 
 const VIDEO_TIERS = [
   { width: { ideal: 1920 }, height: { ideal: 1080 }, aspectRatio: { ideal: 16 / 9 } },

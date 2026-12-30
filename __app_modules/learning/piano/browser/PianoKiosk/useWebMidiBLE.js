@@ -9,6 +9,7 @@ import { createNoteStore } from './noteStore.js';
 import { resolveNoteTime, webMidiEventEpochMs } from './noteTime.js';
 import { bridgeSendMidi, bridgeSendMidiAt, bridgeOutUp } from './bridgeMidiOut.js';
 import { createLagWindow } from './lagWindow.js';
+import { createEchoLedger } from './midiEchoLedger.js';
 
 const STORAGE_KEY = 'piano-kiosk-midi-input-id';
 
@@ -266,19 +267,33 @@ export function useWebMidiBLE({ preferredInputName, acquireInput = true } = {}) 
     emitOut(outputRef.current, [0x80, note & 0x7f, 0], 'midi.out.release', { note });
   }, [applyNoteOff]);
 
+  // A visiting teacher's notes. The piano sounds them and sends each one back, so the echo is taken out here, before
+  // anything reads it: no game, take or grade ever counts the teacher's playing as the learner's.
+  const guestRef = useRef(null);
+  if (!guestRef.current) guestRef.current = { ledger: createEchoLedger(), echoing: new Set() };
+  const isGuestEcho = useCallback((type, note, at) => {
+    const { ledger, echoing } = guestRef.current;
+    if (type === 'note_off') return echoing.delete(note);
+    if (!ledger.takeEcho(note, at)) { echoing.delete(note); return false; }
+    echoing.add(note);
+    return true;
+  }, []);
+
   const handleRawMidi = useCallback((event) => {
     emitRaw(event.data); // feed the monitor everything, before note-only parsing
     const parsed = parseMidiMessage(event.data);
     if (!parsed) return;
     if (parsed.type === 'note_on') {
-      applyNoteOn(parsed.note, parsed.velocity, stampNote(webMidiEventEpochMs(event), 'webmidi'), parsed.channel);
+      const at = stampNote(webMidiEventEpochMs(event), 'webmidi');
+      if (!isGuestEcho('note_on', parsed.note, at)) applyNoteOn(parsed.note, parsed.velocity, at, parsed.channel);
     } else if (parsed.type === 'note_off') {
-      applyNoteOff(parsed.note, stampNote(webMidiEventEpochMs(event), 'webmidi'));
+      const at = stampNote(webMidiEventEpochMs(event), 'webmidi');
+      if (!isGuestEcho('note_off', parsed.note, at)) applyNoteOff(parsed.note, at);
     }
     else if (parsed.type === 'control' && parsed.controller === SUSTAIN_CONTROLLER) {
       storeRef.current.sustain(isSustainDown(parsed.value));
     }
-  }, [applyNoteOn, applyNoteOff, emitRaw]);
+  }, [applyNoteOn, applyNoteOff, emitRaw, isGuestEcho]);
 
   const pickInput = useCallback((access) => {
     const inputs = [...access.inputs.values()];
@@ -818,9 +833,13 @@ export function useWebMidiBLE({ preferredInputName, acquireInput = true } = {}) 
   // `t` (optional) is the bridge's epoch-ms MIDI event time (payload p20+).
   // Older payloads omit it; the note then lands at receipt time exactly as before.
   const feedNote = useCallback((type, note, velocity, t, channel) => {
-    if (type === 'note_on') applyNoteOn(note, velocity, stampNote(t, 'bridge'), channel);
-    else if (type === 'note_off') applyNoteOff(note, stampNote(t, 'bridge'));
-    else if (type === 'control_change') {
+    if (type === 'note_on') {
+      const at = stampNote(t, 'bridge');
+      if (!isGuestEcho('note_on', note, at)) applyNoteOn(note, velocity, at, channel);
+    } else if (type === 'note_off') {
+      const at = stampNote(t, 'bridge');
+      if (!isGuestEcho('note_off', note, at)) applyNoteOff(note, at);
+    } else if (type === 'control_change') {
       // Every CC reaches the raw tap (the drill reads its pedals there); a bridge frame without a channel is channel 0.
       emitRaw(new Uint8Array([0xb0 | ((Number.isInteger(channel) ? channel : 0) & 0x0f), note & 0x7f, velocity & 0x7f]));
       if (note === SUSTAIN_CONTROLLER) storeRef.current.sustain(isSustainDown(velocity));
@@ -829,7 +848,14 @@ export function useWebMidiBLE({ preferredInputName, acquireInput = true } = {}) 
       for (const held of storeRef.current.getSnapshot().activeNotes.keys()) applyNoteOff(held, Date.now());
       storeRef.current.sustain(false);
     }
-  }, [applyNoteOn, applyNoteOff, emitRaw]);
+  }, [applyNoteOn, applyNoteOff, emitRaw, isGuestEcho]);
+
+  /** Sound a visiting teacher's note on this piano. Velocity 0 lets it go. */
+  const playGuestNote = useCallback((note, velocity) => {
+    if (!velocity) return sendNoteOff(note);
+    guestRef.current.ledger.noteSent(note);
+    return sendNote(note, velocity);
+  }, [sendNote, sendNoteOff]);
 
   // Periodic cleanup of stale active notes / trim history (lost note-offs).
   useEffect(() => {
@@ -895,7 +921,8 @@ export function useWebMidiBLE({ preferredInputName, acquireInput = true } = {}) 
     pressNote,
     releaseNote,
     feedNote,
-  }), [status, inputName, outputName, outputConnected, bindingGeneration, resetLink, connect, sendProgramChange, sendVoice, sendLocalControl, sendControlChange, sendPanic, sendNote, sendNoteOff, sendNoteAt, sendNoteOffAt, scheduleNotes, subscribe, subscribeRaw, pressNote, releaseNote, feedNote]);
+    playGuestNote,
+  }), [status, inputName, outputName, outputConnected, bindingGeneration, resetLink, connect, sendProgramChange, sendVoice, sendLocalControl, sendControlChange, sendPanic, sendNote, sendNoteOff, sendNoteAt, sendNoteOffAt, scheduleNotes, subscribe, subscribeRaw, pressNote, releaseNote, feedNote, playGuestNote]);
 }
 
 export default useWebMidiBLE;

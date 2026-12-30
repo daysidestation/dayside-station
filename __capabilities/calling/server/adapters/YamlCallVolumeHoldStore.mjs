@@ -9,10 +9,10 @@ import { loadYamlSafe, saveYamlToPathAtomic } from '#system/utils/FileIO.mjs';
  * once per confirmed restore, and the boot read must finish before any call
  * can start.
  */
-export class YamlHomelineVolumeHoldStore {
+export class YamlCallVolumeHoldStore {
   #basePath;
   constructor({ configService, householdId = null } = {}) {
-    if (!configService?.getHouseholdPath) throw new Error('YamlHomelineVolumeHoldStore: configService required');
+    if (!configService?.getHouseholdPath) throw new Error('YamlCallVolumeHoldStore: configService required');
     this.#basePath = configService.getHouseholdPath('homeline/volume-holds', householdId);
   }
 
@@ -46,4 +46,4 @@ export class YamlHomelineVolumeHoldStore {
   }
 }
 
-export default YamlHomelineVolumeHoldStore;
+export default YamlCallVolumeHoldStore;

@@ -2,16 +2,16 @@ import { afterEach, describe, expect, it } from 'vitest';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { YamlHomelineVolumeHoldStore } from './YamlHomelineVolumeHoldStore.mjs';
+import { YamlCallVolumeHoldStore } from './YamlCallVolumeHoldStore.mjs';
 
 const roots = [];
 afterEach(() => { for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true }); });
 
 function storeAt(root) {
-  return new YamlHomelineVolumeHoldStore({ configService: { getHouseholdPath: relative => path.join(root, relative) } });
+  return new YamlCallVolumeHoldStore({ configService: { getHouseholdPath: relative => path.join(root, relative) } });
 }
 
-describe('YamlHomelineVolumeHoldStore', () => {
+describe('YamlCallVolumeHoldStore', () => {
   it('keeps held records across instances and removes one only for its own call', () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dayside-homeline-hold-'));
     roots.push(root);

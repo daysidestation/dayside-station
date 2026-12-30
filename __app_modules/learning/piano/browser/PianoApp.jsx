@@ -85,6 +85,7 @@ import { ShutdownBlackout, useShutdownLock } from '../../../../frontend/src/hook
 // Shared piano tokens first, so the shell's own sheet cascades over them.
 import './tokens-style.mjs';
 import './components/PianoModePlaceholder.scss';
+import { PianoLessonCall, useLessonCall } from './lessonCall/PianoLessonCall.jsx';
 import './PianoApp.scss';
 
 /**
@@ -207,7 +208,10 @@ function PianoShell() {
   const [whoOpen, setWhoOpen] = useState(false);
   // A live event run from a phone: its commands win over whatever is open, and while it
   // has the screen the shell's own prompts and returns wait.
-  const { onStage, held: stageHeld, commandSeq: stageSeq } = useStage();
+  const { onStage, held: showHeld, commandSeq: stageSeq } = useStage();
+  // A teacher on the line holds the screen the same way.
+  const { active: inLesson } = useLessonCall();
+  const stageHeld = showHeld || inLesson;
   useEffect(() => { if (stageSeq) setWhoOpen(false); }, [stageSeq]);
   // An approver pressed Lock: everything approver-locked closed again; leave
   // whatever is on screen (a game; board games save as they go) for home.
@@ -315,7 +319,7 @@ function PianoShell() {
   const modeLabel = modeKey ? MODE_LABELS[modeKey] : '';
   useRenderWatchdog();
   // Anywhere but the menu, something is open: a score, a course, a game thought over.
-  const inUse = onStage || stageHeld ? 'stage' : modeKey ? `piano:${modeKey}` : playing || videoActive ? 'playing'
+  const inUse = inLesson ? 'lesson-call' : onStage || stageHeld ? 'stage' : modeKey ? `piano:${modeKey}` : playing || videoActive ? 'playing'
     : playerLocks.length > 0 ? 'locked' : whoOpen ? 'prompt' : activeNotes?.size > 0 ? 'notes' : null;
   // Video stalls on this kiosk log the tablet's Wi-Fi link (the app's `wifi` page tool).
   useEffect(() => installBridgeWifiProbe(), []);
@@ -434,7 +438,7 @@ function ActivePiano({ pianoId: pianoIdProp, basePath: basePathProp }) {
                 <PianoSoundProvider>
                   <PianoConnectionProvider>
                     <PianoPresetProvider>
-                      <PianoFullscreenProvider><PianoShell /></PianoFullscreenProvider>
+                      <PianoFullscreenProvider><PianoLessonCall deviceId={pianoDevice(config)}><PianoShell /></PianoLessonCall></PianoFullscreenProvider>
                     </PianoPresetProvider>
                   </PianoConnectionProvider>
                 </PianoSoundProvider>

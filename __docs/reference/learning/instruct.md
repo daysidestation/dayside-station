@@ -10,9 +10,37 @@ slot. People appear by their picture, or the house picture when they have none.
 workspace. Both `/school/teacher` and `/school/teacher-next` open inside the same
 shell, including bookmarked records, study days, return links and fragments.
 
+## Call a piano
+
+**Lessons** opens with the pianos of the house. Press **Call** beside one to teach whoever is
+there. Nobody at the piano signs in, and no assignment or schedule is needed.
+
+- Voice goes both ways. The piano tablet has no camera. **Show my face** sends the teacher's
+  webcam to it and can be switched on or off during the call.
+- Every MIDI keyboard on the teacher's computer is used (Chrome or another browser with Web MIDI).
+  Without one, press the keys on the screen. Both sides see both keyboards.
+- **Sounds on their piano** plays the teacher's notes on the real piano. Turned off, the keys only
+  light up on the tablet. The teacher's notes never count as the learner's playing.
+- The tablet can mute, leave, or make the call smaller to keep a score or a game in view.
+- A reload at the piano returns to the call. Closing the teacher's page ends it. A line that stays
+  down for 20 seconds ends too.
+- Both ends must be on the home network, because the call goes directly between them.
+
+The piano settings (`piano/config.yml`) say how a piano takes a call. Set `lessonCalls` for every
+piano, or inside one entry of `pianos`:
+
+| `lessonCalls` | A teacher's call |
+| --- | --- |
+| `ask` (default) | Rings on the tablet for 45 seconds until someone presses **Answer** or **Not now** |
+| `drop-in` | Opens by itself, with the microphone on |
+| `off` | The piano is not offered |
+
+A change applies to the next call. Listing pianos needs `instruct.calls.read` and calling one needs
+`instruct.calls.write`. Both belong to a household administrator. [How a call works](../call/README.md#a-teachers-call-to-a-piano).
+
 ## Teach a lesson
 
-1. For a one-off exercise, open **Live**, enter instructions and choose **Prepare lesson**.
+1. For a one-off exercise, open **Lessons**, enter instructions and choose **Prepare lesson**.
    Take control, start, repeat or hold, then resume and finish. A local prompt has
    no enrollment or calendar. No call is required.
 2. For recurring work, open **Courses → Library**. Create a lesson or an ordered
@@ -22,7 +50,7 @@ shell, including bookmarked records, study days, return links and fragments.
    dates or on-demand steps. Check the time zone, daily rollover and first date.
    Preview assumes successful participation and saves no progress. Enroll each learner
    separately. A skipped date consumes no item. Moving a date keeps its original key.
-4. Open a released assignment in **Live**. First launch freezes the selected plan.
+4. Open a released assignment in **Lessons**. First launch freezes the selected plan.
    A delayed choice is a separate adjustment. Publishing or adopting a later revision
    leaves existing enrollments pinned.
 5. Review missing results, substitutions or decisions in **Today**. A native result
@@ -50,6 +78,9 @@ numbered within its own lesson in both the Library and the Schedule grid.
 | Piano | Choose a scale or a pinned MusicXML passage. Switch from demonstration back to practice before checking a learner’s take. Piano evaluates and stores the attempt. |
 | Fitness | Use sets, rest timers and manual counts or confirm a completed full video. A looping demonstration earns no workout credit. Pulse sharing requires consent. |
 | Presentation | Preview a cue privately. Use the overlay for a trimmed or looping clip. External screens accept whole clips at normal speed with original audio. A sent command can remain unconfirmed. Check the screen before continuing. |
+
+In a guided lesson, an answer from the instructor's account is saved as assisted. It moves the lesson on, and it
+never counts as the learner's independent work, earns a pass or gives a star.
 
 ### Recover or transfer control
 
@@ -92,9 +123,9 @@ What opens depends on how the station signs people in:
 | [Live browser policy](../iam/browser-policy.md) on, no scoped sign-in | The parent side, for an adult household administrator |
 | Neither | School's instructor tools only |
 
-The parent side is Courses, People, Today, Tools, Library, Schedule, enrollment and
-review. Each request checks the session, the administrator role and the policy again,
-and each change is audited. Live lessons, lesson launch, clips, consent and restricted
+The parent side is Courses, People, Today, Tools, Library, Schedule, enrollment,
+review and calls to a piano. Each request checks the session, the administrator role and the policy again,
+and each change is audited. Guided lessons, lesson launch, clips, consent and restricted
 instructors stay closed, because they need each learner's or instructor's own sign-in.
 Lessons can be planned and enrolled, but not started. No live connection is registered,
 and other apps show no **My assignments** button. The permissions are listed in
@@ -160,7 +191,7 @@ npx vitest run --config tests/_infrastructure/config/vitest.config.mjs --maxWork
   __app_modules/learning/school/browser/teacher/instructPanels.test.jsx \
   __app_modules/learning/piano/server/application/PianoInstruction.test.mjs \
   __app_modules/wellness/fitness/server/application/FitnessInstruction.test.mjs \
-  __app_modules/household/homeline/browser/instructionMedia.test.jsx \
+  __capabilities/calling/browser/useInstructionMedia.test.jsx \
   __backend/src/5_composition/instructPresentation.test.mjs
 npx vitest run --config tests/_infrastructure/config/vitest.config.mjs --maxWorkers=2 \
   __app_modules/household/agenda/ __app_modules/household/showrunner/ \

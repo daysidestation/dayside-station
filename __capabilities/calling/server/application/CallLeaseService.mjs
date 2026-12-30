@@ -1,17 +1,7 @@
 import { HOMELINE_CALL_TOPIC, HOMELINE_CALL_TOPIC_PREFIX } from '#shared/contracts/media/topics.mjs';
 
-export const HOMELINE_SETUP_TTL_MS = 180_000;
-export const HOMELINE_HEARTBEAT_STALE_MS = 20_000;
-
-/**
- * What a lease puts on the TV. A call opens the call app and holds the TV's
- * volume. A screen share is one way: it needs no camera, and its own sound is
- * wanted, so the volume stays where it is: not held, and no default level set.
- */
-const KINDS = Object.freeze({
-  call: { view: deviceId => ({ open: `videocall/${deviceId}` }), holdsVolume: true, keepsVolume: false, camera: true },
-  screen: { view: deviceId => ({ display: `app:screen-view/${deviceId}` }), holdsVolume: false, keepsVolume: true, camera: false },
-});
+export const CALL_SETUP_TTL_MS = 180_000;
+export const CALL_HEARTBEAT_STALE_MS = 20_000;
 
 const TERMINAL = new Set(['ended', 'expired']);
 const SIGNAL_BY_ROLE = {
@@ -54,15 +44,21 @@ const publicLease = lease => ({
   expiresAt: lease.expiresAt,
 });
 
+/**
+ * One call to one device. Each owner registers the kinds of call it places:
+ *  - `view(deviceId)`: what the device's screen loads to answer. The screen gets its content back afterwards.
+ *  - `ring(call)`: tells a page that is already open, which joins without loading anything and is left as it is.
+ */
 export class CallLeaseService {
-  #devices; #wake; #logger; #clock; #scheduler; #identityIssuer; #volumeHold; #deviceOf;
+  #devices; #wake; #logger; #clock; #scheduler; #identityIssuer; #volumeHold; #deviceOf; #kinds;
   #byCall = new Map(); #byDevice = new Map(); #credentials = new Map(); #restoring = new Map();
 
-  constructor({ deviceService, wakeAndLoadService, logger = console, clock, scheduler, identityIssuer, volumeHold = null, deviceOf = id => id } = {}) {
+  constructor({ deviceService, wakeAndLoadService, logger = console, clock, scheduler, identityIssuer, volumeHold = null, deviceOf = id => id, kinds = {} } = {}) {
     if (!clock?.now || !scheduler?.after || !scheduler?.wait || !identityIssuer?.newCallId
       || !identityIssuer?.newDispatchId || !identityIssuer?.newTvPeerId || !identityIssuer?.newCredential) {
       throw new Error('CallLeaseService requires clock, scheduler, and identityIssuer');
     }
+    this.#kinds = kinds;
     this.#devices = deviceService;
     this.#wake = wakeAndLoadService;
     this.#logger = logger;
@@ -75,8 +71,8 @@ export class CallLeaseService {
     this.#deviceOf = deviceOf;
   }
 
-  async reserve({ deviceId, attemptId, phonePeerId, callerId, kind = 'call' }) {
-    if (!Object.hasOwn(KINDS, kind)) return { kind: 'invalid' };
+  async reserve({ deviceId, attemptId, phonePeerId, callerId, kind = 'call', detail = null }) {
+    if (!Object.hasOwn(this.#kinds, kind)) return { kind: 'invalid' };
     const device = this.#devices?.get?.(deviceId);
     if (!device) return { kind: 'not_found' };
     if (this.#restoring.has(deviceId)) {
@@ -90,7 +86,8 @@ export class CallLeaseService {
     }
 
     let priorState = { power: null, content: null, known: false };
-    try {
+    // A page that only answers is never replaced, so there is nothing to put back.
+    if (!this.#kinds[kind].ring) try {
       const state = await device.getState();
       priorState = { power: state?.power ?? null, content: state?.content ?? null, known: true };
     } catch (error) {
@@ -105,9 +102,9 @@ export class CallLeaseService {
     const now = this.#clock.now();
     const callId = this.#identityIssuer.newCallId();
     const lease = {
-      callId, attemptId, dispatchId: this.#identityIssuer.newDispatchId(), deviceId, callerId, phonePeerId, kind,
+      callId, attemptId, dispatchId: this.#identityIssuer.newDispatchId(), deviceId, callerId, phonePeerId, kind, detail,
       tvPeerId: null, topic: HOMELINE_CALL_TOPIC(callId), state: 'reserved', priorState,
-      createdAt: now, expiresAt: now + HOMELINE_SETUP_TTL_MS, hardRecoveryUsed: false,
+      createdAt: now, expiresAt: now + CALL_SETUP_TTL_MS, hardRecoveryUsed: false,
       softRecoveryUsed: false, wakeUsed: false, hardExtensionUsed: false,
       callTurnedDeviceOn: false, participants: new Map(), timer: null,
       sequence: new Map(), revision: new Map(), phase: 'setup', restoration: null,
@@ -140,35 +137,52 @@ export class CallLeaseService {
     const before = isPoweredOn(lease.priorState.power);
     lease.state = 'waking';
     this.#event('wake.started', lease);
-    const result = await this.#wake.execute(
+    const { ring } = this.#kinds[lease.kind];
+    const result = ring ? await ring({ deviceId: lease.deviceId, callId: lease.callId, detail: lease.detail,
+      answered: () => lease.tvPeerId !== null, over: () => TERMINAL.has(lease.state) }) : await this.#wake.execute(
       lease.deviceId,
-      KINDS[lease.kind].view(lease.deviceId),
-      { dispatchId: lease.dispatchId, deferredRetry: false, keepVolume: KINDS[lease.kind].keepsVolume, isCancelled: () => TERMINAL.has(lease.state),
+      this.#kinds[lease.kind].view(lease.deviceId),
+      { dispatchId: lease.dispatchId, deferredRetry: false, keepVolume: this.#kinds[lease.kind].keepsVolume, isCancelled: () => TERMINAL.has(lease.state),
         correlation: { callId: lease.callId, attemptId: lease.attemptId, callerId: lease.callerId,
           phonePeerId: lease.phonePeerId, tvPeerId: lease.tvPeerId, state: lease.state } },
     );
     if (before === false && result?.steps?.power?.ok === true) lease.callTurnedDeviceOn = true;
     if (TERMINAL.has(lease.state)) {
-      return { kind: 'failed', body: { ...result, ok: false, cancelled: true,
+      return { kind: 'failed', body: { ...result, ok: false, cancelled: true, ...(lease.declined && { declined: true }),
         callId: lease.callId, attemptId: lease.attemptId } };
     }
-    lease.state = result?.ok ? 'waiting_tv' : 'reserved';
+    // A ringing page answers before the ringing stops, and the call may be up by then.
+    if (lease.state === 'waking') lease.state = result?.ok ? 'waiting_tv' : 'reserved';
     this.#event('wake.completed', lease, { outcome: result?.ok ? 'ok' : 'failed', reason: result?.error });
     return { kind: result?.ok ? 'ok' : 'failed', body: { ...result,
       callId: lease.callId, attemptId: lease.attemptId } };
   }
 
-  joinActive({ deviceId, declaredDeviceId, isLocal }) {
+  /**
+   * `kind`: an open page joins only the kind it answers; without one, a page that a call opened joins it.
+   * `rejoin`: only a call this device already answered, for a page that was reloaded.
+   */
+  joinActive({ deviceId, declaredDeviceId, isLocal, kind = null, rejoin = false }) {
     const device = this.#deviceOf(deviceId);
     if (!isLocal || !declaredDeviceId || this.#deviceOf(declaredDeviceId) !== device) return { kind: 'forbidden' };
     const lease = this.#activeForDevice(device);
-    if (!lease) return { kind: 'empty' };
+    if (!lease || (kind ? lease.kind !== kind : this.#kinds[lease.kind].ring) || (rejoin && !lease.tvPeerId)) return { kind: 'empty' };
     const tvPeerId = this.#identityIssuer.newTvPeerId();
     this.#revokeRole(lease, 'tv');
     lease.tvPeerId = tvPeerId;
     const tvCredential = this.#mintCredential(lease, 'tv', tvPeerId);
     this.#event('tv.joined', lease, { tvPeerId });
-    return { kind: 'ok', body: { ...publicLease(lease), tvPeerId, tvCredential } };
+    return { kind: 'ok', body: { ...publicLease(lease), tvPeerId, tvCredential, ...(lease.detail && { detail: lease.detail }) } };
+  }
+
+  /** The called device says no. */
+  async decline({ deviceId, declaredDeviceId, isLocal, kind }) {
+    const device = this.#deviceOf(deviceId);
+    if (!isLocal || !declaredDeviceId || this.#deviceOf(declaredDeviceId) !== device) return { kind: 'forbidden' };
+    const lease = this.#activeForDevice(device);
+    if (!lease || lease.kind !== kind || lease.tvPeerId) return { kind: 'empty' };
+    lease.declined = true;
+    return this.end(lease.callId, null, 'declined');
   }
 
   resume(callId, callerId) {
@@ -183,7 +197,7 @@ export class CallLeaseService {
   async recover(callId, callerId, level, { confirmed = false } = {}) {
     const lease = this.#owned(callId, callerId);
     if (!lease) return { kind: 'not_found' };
-    if (!['soft', 'hard'].includes(level)) return { kind: 'invalid' };
+    if (!['soft', 'hard'].includes(level) || this.#kinds[lease.kind].ring) return { kind: 'invalid' };
     if (lease.operation) return { kind: 'in_progress' };
     if (level === 'soft' && lease.softRecoveryUsed) return { kind: 'soft_exhausted' };
     if (level === 'hard' && confirmed !== true) return { kind: 'confirmation_required' };
@@ -208,7 +222,7 @@ export class CallLeaseService {
         // through its reboot/power-cycle despite owning the one extension.
         if (!lease.hardExtensionUsed) {
           lease.hardExtensionUsed = true;
-          lease.expiresAt = Math.max(lease.expiresAt, this.#clock.now() + HOMELINE_SETUP_TTL_MS);
+          lease.expiresAt = Math.max(lease.expiresAt, this.#clock.now() + CALL_SETUP_TTL_MS);
           for (const credential of this.#credentials.values()) {
             if (credential.callId === lease.callId && !credential.revoked) credential.expiresAt = lease.expiresAt;
           }
@@ -233,10 +247,10 @@ export class CallLeaseService {
         }
         if (TERMINAL.has(lease.state)) throw new Error('CALL_ENDED');
       }
-      const prepared = await device.prepareForContent({ skipCameraCheck: !KINDS[lease.kind].camera });
+      const prepared = await device.prepareForContent({ skipCameraCheck: !this.#kinds[lease.kind].camera });
       if (TERMINAL.has(lease.state)) throw new Error('CALL_ENDED');
       if (prepared?.ok !== true) throw new Error(prepared?.error || 'Preparation failed');
-      const loaded = await device.loadContent(device.screenPath || '/screen/living-room', KINDS[lease.kind].view(lease.deviceId));
+      const loaded = await device.loadContent(device.screenPath || '/screen/living-room', this.#kinds[lease.kind].view(lease.deviceId));
       if (loaded?.ok !== true) throw new Error(loaded?.error || 'Reload failed');
       if (TERMINAL.has(lease.state)) throw new Error('CALL_ENDED');
       lease.state = 'waiting_tv';
@@ -366,7 +380,7 @@ export class CallLeaseService {
         lease.timer?.(); this.#armParticipantStale(lease);
         // Duck the TV once both ends hear each other. Idempotent per call, so a
         // reconnect that re-verifies media keeps the first pre-call reading.
-        if (KINDS[lease.kind].holdsVolume) void this.#volumeHold?.hold({ deviceId: lease.deviceId, callId: lease.callId });
+        if (this.#kinds[lease.kind].holdsVolume) void this.#volumeHold?.hold({ deviceId: lease.deviceId, callId: lease.callId });
       }
     }
     if (!['candidate', 'heartbeat'].includes(message.type)) {
@@ -453,7 +467,7 @@ export class CallLeaseService {
     const now = this.#clock.now();
     const phone = lease.participants.get('phone');
     const tv = lease.participants.get('tv');
-    if (phone && tv && now - phone.lastSeenAt <= HOMELINE_HEARTBEAT_STALE_MS && now - tv.lastSeenAt <= HOMELINE_HEARTBEAT_STALE_MS) {
+    if (phone && tv && now - phone.lastSeenAt <= CALL_HEARTBEAT_STALE_MS && now - tv.lastSeenAt <= CALL_HEARTBEAT_STALE_MS) {
       lease.state = lease.phase === 'active' ? 'active' : lease.state;
     }
     if (lease.phase === 'active') this.#armParticipantStale(lease);
@@ -462,13 +476,13 @@ export class CallLeaseService {
     lease.heartbeatTimer?.();
     const phoneSeenAt = lease.participants.get('phone')?.lastSeenAt ?? this.#clock.now();
     const tvSeenAt = lease.participants.get('tv')?.lastSeenAt ?? this.#clock.now();
-    const staleAt = Math.min(phoneSeenAt, tvSeenAt) + HOMELINE_HEARTBEAT_STALE_MS;
+    const staleAt = Math.min(phoneSeenAt, tvSeenAt) + CALL_HEARTBEAT_STALE_MS;
     lease.heartbeatTimer = this.#scheduler.after(Math.max(0, staleAt - this.#clock.now()), () => {
       const now = this.#clock.now();
       const phone = lease.participants.get('phone');
       const tv = lease.participants.get('tv');
-      if (phone && tv && now - phone.lastSeenAt < HOMELINE_HEARTBEAT_STALE_MS
-        && now - tv.lastSeenAt < HOMELINE_HEARTBEAT_STALE_MS) {
+      if (phone && tv && now - phone.lastSeenAt < CALL_HEARTBEAT_STALE_MS
+        && now - tv.lastSeenAt < CALL_HEARTBEAT_STALE_MS) {
         this.#armParticipantStale(lease); return;
       }
       lease.state = 'expired'; lease.phase = 'ended'; this.#byDevice.delete(lease.deviceId); this.#revokeLease(lease);
@@ -482,6 +496,7 @@ export class CallLeaseService {
     lease.heartbeatTimer?.unref?.();
   }
   async #restore(lease) {
+    if (this.#kinds[lease.kind].ring) return { outcome: 'left_on', reason: 'not_replaced' };
     const device = this.#devices.get(lease.deviceId);
     if (!device) return { outcome: 'partial', reason: 'device_missing' };
     try {

@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { useConversationPeer } from './call/useCallController.js';
-import { useDisplayPicker } from './screen/useScreenShare.js';
+import { useConversationPeer } from './useConversationPeer.js';
+import { useDisplayPicker } from './useDisplayPicker.js';
 
 const slots = ['voice', 'camera', 'screen'];
 const initial = { phase: 'offline', voice: false, camera: false, screen: false, tracks: [], pending: {}, remote: {} };

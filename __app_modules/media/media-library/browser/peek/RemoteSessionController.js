@@ -484,7 +484,7 @@ export function createRemoteSessionController({
   // steps from the first; fit and layout send only the newest. Pan has no
   // place in the snapshot, so it is a plain command.
   const readingPost = (action, params) => {
-    logCommand(`reading.${action}`, params?.to ?? params?.direction);
+    logCommand(`reading.${action}`, params?.to ?? params?.direction ?? params?.page);
     return send('POST', `api/v1/device/${deviceId}/reading`, { action, ...params }, `reading.${action}`)
       .catch((error) => {
         // The server's own refusal carries its code in the body.
@@ -513,6 +513,9 @@ export function createRemoteSessionController({
     },
     layout: (to) => setIntent('reading:layout', to, () => readingPost('layout', { to })),
     pan: (direction) => readingPost('pan', { direction }),
+    // For a remote that shows the pages itself (shell/PageRemote.jsx), which keeps its own place.
+    goTo: (page) => readingPost('goTo', { page }),
+    view: (view) => readingPost('view', view),
     close: () => openReading('reading:close', true, () => readingPost('close')),
   };
 

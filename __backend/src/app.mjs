@@ -59,7 +59,9 @@ import {createMediaJobsRuntime} from "../../__app_modules/media/media-library/se
 import {createMediaMemoryValidator} from "../../__app_modules/media/media-library/server/composition/memory-validation.mjs";
 import { createMediaApiRuntime, mountHouseholdPlaylists, createMediaQueueCommands, createPlaybackAudiencePolicy, playbackRuleFor } from "../../__app_modules/media/media-library/server/composition/api-runtime.mjs";
 import { AgendaContentId } from "../../__app_modules/household/agenda/portable/AgendaContentId.mjs";
-import { createHomelineLease, createHomelineVolumeHoldStore } from "../../__app_modules/household/homeline/server/composition.mjs";
+import { homelineCallKinds } from "../../__app_modules/household/homeline/server/composition.mjs";
+import { createPianoLessonCalls } from "../../__app_modules/learning/piano/server/composition/lesson-calls.mjs";
+import { createCallLease, createCallVolumeHoldStore } from "../../__capabilities/calling/server/composition.mjs";
 import { createAmbientScheduler, createAmbienceRuntime, startAmbienceReceiver, YamlAmbienceCatalog } from "../../__app_modules/household/screens/server/ambient-runtime.mjs";
 import { createHouseholdMqttInputs, mqttCredentialVerifier } from '#composition/access/householdMqttInputs.mjs';
 import { inspectBrokerInputs } from '#composition/access/brokerInventory.mjs';
@@ -310,7 +312,7 @@ import { createCameraRouter } from "../../__app_modules/household/camera/server/
 import { createPrinterRouter } from "./4_api/v1/routers/printer.mjs";
 
 // Homeline call state tracking
-import { setCallLeaseAuthority, hasActiveCall, forceEndCall } from "../../__app_modules/household/homeline/server/call-state.mjs";
+import { setCallLeaseAuthority, hasActiveCall, forceEndCall } from "../../__capabilities/calling/server/public.mjs";
 
 import { createHomelineRouter } from "../../__app_modules/household/homeline/server/api.mjs";
 
@@ -3797,7 +3799,8 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     clock: Date, newId: () => crypto.randomUUID(), logger: ambienceLogger,
   });
   const ambienceRemote = await ambienceRuntime.configureRemote();
-  callLeaseService = createHomelineLease({ deviceService: deviceServices.deviceService, wakeAndLoadService, volumeService: deviceFleetService, volumeHoldStore: createHomelineVolumeHoldStore({ configService }), deviceOf: id => deviceScreens.deviceOf(id), logger: rootLogger.child({ module: 'homeline-lease' }), clock: { now: () => Date.now() }, scheduler: new NodeApplicationScheduler() });
+  const pianoLessonCalls = createPianoLessonCalls({ configService, deviceService: deviceServices.deviceService, broadcast: broadcastEvent, scheduler: new NodeApplicationScheduler(), logger: rootLogger.child({ module: 'piano-lesson-calls' }) });
+  callLeaseService = createCallLease({ kinds: { ...homelineCallKinds, lesson: pianoLessonCalls.kind }, deviceService: deviceServices.deviceService, wakeAndLoadService, volumeService: deviceFleetService, volumeHoldStore: createCallVolumeHoldStore({ configService }), deviceOf: id => deviceScreens.deviceOf(id), logger: rootLogger.child({ module: 'homeline-lease' }), clock: { now: () => Date.now() }, scheduler: new NodeApplicationScheduler() });
   setCallLeaseAuthority(callLeaseService);
 
   // ==========================================================================
@@ -3979,6 +3982,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   const instructRouter = wireInstructRouter(() => ({
     displayName: learnerDisplayName, fitness: fitnessInstruction,
     ancestorLabels: new RegistryMediaPolicyCatalog({ contentRegistry }).ancestorLabels,
+    lessonCalls: { pianos: pianoLessonCalls.pianos, line: () => callLeaseService },
     presentation, screens: () => deviceServices.deviceService.listDevices(),
     authorizePlayback: input => playbackPolicy().authorizePlayback(input),
     contentQueryService: contentServices.contentQueryService, contentCatalog: contentServices.contentCatalog,

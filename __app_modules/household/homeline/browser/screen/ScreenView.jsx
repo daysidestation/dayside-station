@@ -7,8 +7,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 import { getDeviceId } from '../../../../../frontend/src/lib/deviceIdentity.js';
 import getLogger from '../../../../../frontend/src/lib/logging/Logger.js';
-import { useWebRTCPeer } from '../../../../../frontend/src/modules/Input/hooks/useWebRTCPeer.js';
-import { useCallSignaling } from '../call/useCallSignaling.js';
+import { useCallSignaling, useWebRTCPeer } from '../../../../../__capabilities/calling/browser/public.mjs';
 import { useScreenPair } from '../../../../../__capabilities/screen-host/browser/companion.mjs';
 import './ScreenView.scss';
 

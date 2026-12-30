@@ -2,6 +2,10 @@ import { describe, expect, it, vi } from 'vitest';
 import { CallLeaseService } from "./CallLeaseService.mjs";
 import { CallVolumeHold } from "./CallVolumeHold.mjs";
 
+const kinds = {
+  call: { view: id => ({ open: `videocall/${id}` }), holdsVolume: true, keepsVolume: false, camera: true },
+  screen: { view: id => ({ display: `app:screen-view/${id}` }), holdsVolume: false, keepsVolume: true, camera: false },
+};
 const device = overrides => ({
   screenPath: '/screen/living-room',
   getState: vi.fn(async () => ({ power: { state: 'off' }, content: { currentUrl: '/screen/home' } })),
@@ -23,7 +27,7 @@ const testPorts = ({ now = () => Date.now(), after = () => () => {}, wait = asyn
 });
 const make = (dev = device()) => {
   const wake = { execute: vi.fn(async () => ({ ok: true, coldWake: true, steps: { power: { ok: true } } })) };
-  const service = new CallLeaseService({ deviceService: { get: id => id === 'tv' ? dev : null }, wakeAndLoadService: wake,
+  const service = new CallLeaseService({ kinds, deviceService: { get: id => id === 'tv' ? dev : null }, wakeAndLoadService: wake,
     logger: { info() {}, warn() {} }, ...testPorts() });
   return { service, dev, wake };
 };
@@ -40,7 +44,7 @@ describe('CallLeaseService', () => {
   });
 
   it('lets a page of the called device join under its own id, and no other page', async () => {
-    const service = new CallLeaseService({ deviceService: { get: id => (id === 'tv' ? device() : null) },
+    const service = new CallLeaseService({ kinds, deviceService: { get: id => (id === 'tv' ? device() : null) },
       wakeAndLoadService: { execute: vi.fn(async () => ({ ok: true })) }, logger: { info() {}, warn() {} },
       deviceOf: id => (id === 'desk' ? 'tv' : id), ...testPorts() });
     const { body } = await service.reserve({ deviceId: 'tv', attemptId: 'a1', phonePeerId: 'p1', callerId: 'u1' });
@@ -67,7 +71,7 @@ describe('CallLeaseService', () => {
     const dev = device();
     const wake = { execute: vi.fn(async () => ({ ok: true })) };
     const volumeHold = { hold: vi.fn(), heartbeat: vi.fn(), release: vi.fn(async () => {}) };
-    const service = new CallLeaseService({ deviceService: { get: () => dev }, wakeAndLoadService: wake,
+    const service = new CallLeaseService({ kinds, deviceService: { get: () => dev }, wakeAndLoadService: wake,
       logger: { info() {}, warn() {} }, volumeHold, ...testPorts() });
     const { body } = await service.reserve({ deviceId: 'tv', attemptId: 'a1', phonePeerId: 'p1', callerId: 'u1', kind: 'screen' });
     await service.wake(body.callId, 'u1');
@@ -158,7 +162,7 @@ describe('CallLeaseService', () => {
   it('logs signaling milestones with correlation but never SDP or candidate bodies', async () => {
     const info = vi.fn();
     const dev = device();
-    const service = new CallLeaseService({ deviceService: { get: () => dev },
+    const service = new CallLeaseService({ kinds, deviceService: { get: () => dev },
       wakeAndLoadService: { execute: vi.fn() }, logger: { info, warn: vi.fn() }, ...testPorts() });
     const { body } = await service.reserve({ deviceId: 'tv', attemptId: 'a1', phonePeerId: 'p1', callerId: 'u1' });
     const joined = service.joinActive({ deviceId: 'tv', declaredDeviceId: 'tv', isLocal: true }).body;
@@ -180,7 +184,7 @@ describe('CallLeaseService', () => {
   it('logs rejected signaling with lease correlation but never its payload', async () => {
     const info = vi.fn();
     const dev = device();
-    const service = new CallLeaseService({ deviceService: { get: () => dev },
+    const service = new CallLeaseService({ kinds, deviceService: { get: () => dev },
       wakeAndLoadService: { execute: vi.fn() }, logger: { info, warn: vi.fn() }, ...testPorts() });
     const { body } = await service.reserve({ deviceId: 'tv', attemptId: 'a1', phonePeerId: 'p1', callerId: 'u1' });
     service.authorize({ clientId: 'p', topic: body.topic, credential: body.phoneCredential, role: 'phone', peerId: 'p1' });
@@ -224,7 +228,7 @@ describe('CallLeaseService', () => {
     let finishReboot;
     const scheduled = [];
     const dev = device({ reboot: vi.fn(() => new Promise(resolve => { finishReboot = resolve; })) });
-    const service = new CallLeaseService({
+    const service = new CallLeaseService({ kinds,
       deviceService: { get: () => dev }, wakeAndLoadService: { execute: vi.fn() },
       logger: { info() {}, warn() {} }, ...testPorts({ now: () => now,
         after: (delay, fn) => { const timer = { fn, delay, unref() {} }; scheduled.push(timer); return () => {}; } }),
@@ -276,7 +280,7 @@ describe('CallLeaseService', () => {
       finishWake = () => resolve({ ok: false, cancelled: options.isCancelled(), steps: { power: { ok: true } } });
     })) };
     const dev = device();
-    const service = new CallLeaseService({ deviceService: { get: () => dev }, wakeAndLoadService: wake,
+    const service = new CallLeaseService({ kinds, deviceService: { get: () => dev }, wakeAndLoadService: wake,
       logger: { info() {}, warn() {} }, ...testPorts() });
     const { body } = await service.reserve({ deviceId: 'tv', attemptId: 'a1', phonePeerId: 'p1', callerId: 'u1' });
     const waking = service.wake(body.callId, 'u1');
@@ -332,7 +336,7 @@ describe('CallLeaseService', () => {
     let now = 1_000;
     const scheduled = [];
     const dev = device();
-    const service = new CallLeaseService({
+    const service = new CallLeaseService({ kinds,
       deviceService: { get: id => id === 'tv' ? dev : null },
       wakeAndLoadService: { execute: vi.fn() }, logger: { info() {}, warn() {} },
       ...testPorts({ now: () => now,
@@ -350,7 +354,7 @@ describe('CallLeaseService', () => {
     let now = 1_000;
     const scheduled = [];
     const dev = device({ getState: vi.fn(async () => ({ power: { state: 'on' }, content: { currentUrl: '/screen/home' } })) });
-    const service = new CallLeaseService({
+    const service = new CallLeaseService({ kinds,
       deviceService: { get: () => dev }, wakeAndLoadService: { execute: vi.fn() },
       logger: { info() {}, warn() {} }, ...testPorts({ now: () => now,
         after: (delay, fn) => { const timer = { fn, delay, unref() {} }; scheduled.push(timer); return () => {}; } }),
@@ -375,7 +379,7 @@ describe('CallLeaseService', () => {
   it('does not let one participant heartbeat postpone the other participant stale deadline', async () => {
     let now = 1_000;
     const scheduled = [];
-    const service = new CallLeaseService({
+    const service = new CallLeaseService({ kinds,
       deviceService: { get: () => device({ getState: vi.fn(async () => ({ power: { state: 'on' } })) }) },
       wakeAndLoadService: { execute: vi.fn() }, logger: { info() {}, warn() {} }, ...testPorts({ now: () => now,
         after: (delay, fn) => { const timer = { fn, delay, unref() {} }; scheduled.push(timer); return () => {}; } }),
@@ -400,7 +404,7 @@ describe('CallLeaseService', () => {
 
   it('holds the TV volume when the call goes active, feeds TV heartbeats, and releases on end', async () => {
     const volumeHold = { hold: vi.fn(async () => {}), heartbeat: vi.fn(), release: vi.fn(async () => {}) };
-    const service = new CallLeaseService({
+    const service = new CallLeaseService({ kinds,
       deviceService: { get: () => device({ getState: vi.fn(async () => ({ power: { state: 'on' } })) }) },
       wakeAndLoadService: { execute: vi.fn() }, logger: { info() {}, warn() {} }, volumeHold, ...testPorts(),
     });
@@ -429,7 +433,7 @@ describe('CallLeaseService', () => {
     let now = 1_000;
     const scheduled = [];
     const volumeHold = { hold: vi.fn(async () => {}), heartbeat: vi.fn(), release: vi.fn(async () => {}) };
-    const service = new CallLeaseService({
+    const service = new CallLeaseService({ kinds,
       deviceService: { get: () => device({ getState: vi.fn(async () => ({ power: { state: 'on' } })) }) },
       wakeAndLoadService: { execute: vi.fn() }, logger: { info() {}, warn() {} }, volumeHold, ...testPorts({ now: () => now,
         after: (delay, fn) => { const timer = { fn, delay, unref() {} }; scheduled.push(timer); return () => {}; } }),
@@ -457,7 +461,7 @@ describe('CallLeaseService', () => {
       release: vi.fn(() => new Promise(resolve => { releaseDone = () => { order.push('volume'); resolve(); }; })) };
     const dev = device({ powerOff: vi.fn(async () => { order.push('powerOff'); return { ok: true }; }) });
     const wake = { execute: vi.fn(async () => ({ ok: true, steps: { power: { ok: true } } })) };
-    const service = new CallLeaseService({ deviceService: { get: () => dev }, wakeAndLoadService: wake,
+    const service = new CallLeaseService({ kinds, deviceService: { get: () => dev }, wakeAndLoadService: wake,
       logger: { info() {}, warn() {} }, volumeHold, ...testPorts() });
     const { body } = await service.reserve({ deviceId: 'tv', attemptId: 'a1', phonePeerId: 'p1', callerId: 'u1' });
     await service.wake(body.callId, 'u1');
@@ -477,7 +481,7 @@ describe('CallLeaseService', () => {
     const volume = { volumeState: vi.fn(async () => ({ kind: 'ok', result: { level: 12 } })),
       volume: vi.fn(async () => ({ kind: 'ok', result: { ok: true } })) };
     const volumeHold = new CallVolumeHold({ volume, logger: { info() {}, warn() {} }, clock: ports.clock, scheduler: ports.scheduler });
-    const service = new CallLeaseService({ deviceService: { get: () => device() }, wakeAndLoadService: { execute: vi.fn() },
+    const service = new CallLeaseService({ kinds, deviceService: { get: () => device() }, wakeAndLoadService: { execute: vi.fn() },
       logger: { info() {}, warn() {} }, volumeHold, ...ports });
     await service.reserve({ deviceId: 'tv', attemptId: 'a1', phonePeerId: 'p1', callerId: 'u1' });
     now += 180_001; scheduled[0].fn();

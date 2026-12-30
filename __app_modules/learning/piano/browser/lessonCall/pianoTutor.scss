@@ -1,0 +1,14 @@
+.piano-tutor {
+  &__piano { display: flex; align-items: center; gap: var(--ds-space-md); small { display: block; font-size: var(--ds-type-detail); } }
+  [role='alert'] { color: var(--ds-danger); }
+  &--call {
+    display: grid; gap: var(--ds-space-lg);
+    header { margin-block: 0; justify-content: flex-start; h3 { margin: 0; } > [role='status'] { margin-inline-end: auto; } }
+    figure { margin: 0; display: grid; gap: var(--ds-space-sm); min-width: 0; }
+    figcaption { display: flex; align-items: center; flex-wrap: wrap; gap: var(--ds-space-md); font-size: var(--ds-type-detail); strong { margin-inline-end: auto; } }
+    .lesson-keys { height: clamp(6rem, 18vh, 11rem); }
+    .lesson-face { width: 16rem; aspect-ratio: 16 / 9; object-fit: cover; }
+  }
+}
+.lesson-keys { width: 100%; min-width: 0; }
+.lesson-face { max-width: 100%; border-radius: var(--ds-space-sm); &[data-mirrored] { transform: scaleX(-1); } }

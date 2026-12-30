@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { act, renderHook, cleanup } from '@testing-library/react';
 import { afterEach, it, expect, vi } from 'vitest';
-import { useInstructionMedia } from './instructionMedia.mjs';
+import { useInstructionMedia } from './useInstructionMedia.js';
 
-vi.mock('../../../../frontend/src/lib/logging/Logger.js', () => ({
+vi.mock('../../../frontend/src/lib/logging/Logger.js', () => ({
   default: () => ({ child: () => ({ info() {}, warn() {}, debug() {} }) }),
 }));
 

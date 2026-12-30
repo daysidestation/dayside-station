@@ -11,10 +11,10 @@ vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaysideAPI: mocks.ap
 vi.mock("../../../../../frontend/src/lib/logging/Logger.js", () => ({ default: () => ({
   child: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }),
 }) }));
-vi.mock("./useCallSignaling.js", () => ({
+vi.mock("../../../../../__capabilities/calling/browser/useCallSignaling.js", () => ({
   useCallSignaling: options => { mocks.onSignalEvent = options.onEvent; return mocks.signaling; },
 }));
-vi.mock("../../../../../frontend/src/modules/Input/hooks/useMediaHealth.js", () => ({ useMediaHealth: () => mocks.health }));
+vi.mock("../../../../../__capabilities/calling/browser/useMediaHealth.js", () => ({ useMediaHealth: () => mocks.health }));
 
 import { useCallController } from "./useCallController.js";
 
