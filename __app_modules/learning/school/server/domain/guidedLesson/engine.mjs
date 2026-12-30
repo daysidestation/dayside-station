@@ -644,12 +644,13 @@ function answer(s, { value, judgment }) {
   // it. Either way the item stays reported and the lesson moves on.
   if (c.stage === 'check' && c.offered) {
     rec.status = 'reported';
-    if (result.correct) {
+    const earned = result.correct && !c.assisted;
+    if (earned) {
       rec.star = true;
       s.evidence.at(-1).star = true;
     }
     s.current = null;
-    s.notice = result.correct ? 'star' : 'proveMiss';
+    s.notice = earned ? 'star' : 'proveMiss';
     return;
   }
   c.attempted = true;
@@ -778,6 +779,8 @@ export function reduce(state, event) {
       inventory(s, value);
       break;
     case 'answer':
+      // Someone else's hand gave the answer: help, whoever is right, so it never counts as independent.
+      if (event.enteredBy) Object.assign(c, { hinted: true, assisted: true });
       answer(s, event);
       break;
     case 'prove':
