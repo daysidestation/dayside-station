@@ -27,7 +27,7 @@ import { formatTime } from "../shell/formatTime.js";
 import { ADD_ONLY_COPY } from "../controller/addOnlyCopy.js";
 import { reorder as reorderQueue, remove as removeFromQueue, clear as clearQueue } from "../session/queueOps.js";
 import { SUBTITLES_OFF } from '@shared-contracts/media/playerFeatures.mjs';
-import { reportedVolume } from '@shared-contracts/media/shapes.mjs';
+import { reportedPosition, reportedVolume } from '@shared-contracts/media/shapes.mjs';
 import { normalizePlaybackQuality } from '@shared-contracts/media/playbackQuality.mjs';
 import { READING_ZOOMS } from '@shared-contracts/media/reading.mjs';
 import { getDeviceId } from "../../../../../frontend/src/lib/deviceIdentity.js";
@@ -512,7 +512,7 @@ export function createSeekControls({ snapshot, position, send, hold }) {
 export const CONTROL_SPECS = Object.freeze({
   /** A seek (or a ±10 s step): seconds, met within ±3 s or past it by the play since (seekMatches). */
   seek: Object.freeze({
-    read: (snap) => (Number.isFinite(snap?.position) ? snap.position : undefined),
+    read: (snap) => reportedPosition(snap) ?? undefined,
     matches: seekMatches,
     ctx: (snap) => ({
       playing: snap?.state === 'playing',

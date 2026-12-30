@@ -705,6 +705,23 @@ describe('TransportBar', () => {
       expect(mixPuts()).toEqual([]);
     });
 
+    it.each([
+      ['a TV that steps by itself is stepped with its level not known', true],
+      ['steps worked out from a level that is not known stay off', false],
+    ])('phoneVolume output: %s', async (_name, relativeSteps) => {
+      mixApi.routes['GET api/v1/device/screen-a/mix'] = () => Promise.resolve(mixView('output'));
+      mixApi.routes['GET api/v1/device/screen-a/volume'] = () => Promise.resolve({ ok: false, error: 'off', relativeSteps });
+      mixApi.routes['GET api/v1/device/screen-a/volume/-'] = () => Promise.resolve({ ok: true, stepped: -1 });
+      await withPointer(true, async () => {
+        render(<TransportBar target={remote} />);
+        await settle();
+        fireEvent.click(screen.getByRole('button', { name: 'Decrease volume' }));
+        await settle();
+      });
+      expect(mixApi.calls.some((c) => c.path === 'api/v1/device/screen-a/volume/-')).toBe(relativeSteps);
+      expect(screen.getByTestId('np-volume-level')).toHaveTextContent('Not known yet');
+    });
+
     it('phoneVolume output: a refused hardware step says why under the bar', async () => {
       mixApi.routes['GET api/v1/device/screen-a/mix'] = () => Promise.resolve(mixView('output'));
       mixApi.routes['GET api/v1/device/screen-a/volume'] = () => Promise.resolve({ ok: true, level: 30 });

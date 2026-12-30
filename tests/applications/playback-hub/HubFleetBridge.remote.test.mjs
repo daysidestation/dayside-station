@@ -369,6 +369,25 @@ describe('HubFleetBridge publish cadence while playing', () => {
     expect(r.published.map((p) => p.reason)).toEqual(['initial']);
   });
 
+  it('a position the hub did not say is marked not known, and is no seek to the beginning', () => {
+    const r = rig();
+    r.emit(lane());
+    r.clock.t = 3000; r.emit(lane({ positionSec: null }));
+    r.clock.t = 6000; r.emit(lane({ positionSec: null }));
+    r.clock.t = 9000; r.emit(lane({ positionSec: 51.5 }));
+    expect(r.published.map((p) => p.snapshot.positionKnown)).toEqual([undefined]);
+    r.clock.t = 12000; r.emit(lane({ positionSec: null }));
+    expect(r.published.at(-1).snapshot).toMatchObject({ position: 0, positionKnown: false });
+    expect(validateSessionSnapshot(r.published.at(-1).snapshot).valid).toBe(true);
+  });
+
+  it('after a report with no position, the first one read publishes at once', () => {
+    const r = rig();
+    r.emit(lane({ positionSec: null }));
+    r.clock.t = 3000; r.emit(lane({ positionSec: 51.5 }));
+    expect(r.published.map((p) => p.snapshot.position)).toEqual([0, 51.5]);
+  });
+
   it('a seek, a pause or a volume change publishes at once', () => {
     const r = rig();
     r.emit(lane());

@@ -11,6 +11,8 @@
  * screens and Bluetooth speaker lanes. A browser playing locally in the Media
  * app does not publish device state, so its playback is not known here.
  */
+import { reportedPosition } from '../../../../../shared/contracts/media/shapes.mjs';
+
 export const ACTIVE_STATES = Object.freeze(['playing', 'paused', 'buffering', 'loading', 'stalled']);
 
 export class LivenessNowPlayingReader {
@@ -42,7 +44,7 @@ export class LivenessNowPlayingReader {
         screenId,
         contentId,
         state: snapshot.state,
-        position: Number.isFinite(snapshot.position) ? snapshot.position : null,
+        position: reportedPosition(snapshot),
       });
     }
     return out;

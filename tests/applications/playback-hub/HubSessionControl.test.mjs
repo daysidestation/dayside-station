@@ -60,6 +60,15 @@ describe('HubSessionControl transport', () => {
     expect(r.gateway.playback).toHaveBeenLastCalledWith(5, 'seek', { seconds: 199 });
   });
 
+  it('seekRel from a position that was not read is refused: it would jump to the beginning', async () => {
+    const r = rig({ snapshot: { online: true, snapshot: { state: 'playing', position: 0, positionKnown: false, meta: { updatedAt: '2026-12-01T12:00:08.000Z' } } } });
+    expect(await r.control.transport('speaker-test', { action: 'seekRel', value: 10, commandId: 'c1' }))
+      .toMatchObject({ ok: false, code: 'UNSUPPORTED', error: "Test Speaker hasn't said where it is in this track." });
+    expect(r.gateway.playback).not.toHaveBeenCalled();
+    await r.control.transport('speaker-test', { action: 'seekAbs', value: 95, commandId: 'c2' });
+    expect(r.gateway.playback).toHaveBeenCalledWith(5, 'seek', { seconds: 95 });
+  });
+
   it('seekRel while paused does not carry the position forward', async () => {
     const r = rig({ snapshot: { online: true, snapshot: { state: 'paused', position: 40, meta: { updatedAt: '2026-12-01T12:00:00.000Z' } } } });
     await r.control.transport('speaker-test', { action: 'seekRel', value: -10, commandId: 'c1' });

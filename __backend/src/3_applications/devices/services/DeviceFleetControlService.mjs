@@ -175,7 +175,7 @@ export class DeviceFleetControlService {
     return { kind: 'ok', result: await device.setVolume(level), ...(capped && { capped: true, requested, level }) };
   }
 
-  /** Current hardware level plus the policy governing it. */
+  /** Current hardware level plus the policy governing it. `relativeSteps`: it steps by itself, so a step needs no known level. */
   async volumeState(deviceId) {
     const device = this.#devices.get(deviceId); if (!device) return { kind: 'not_found' };
     if (!device.hasCapability('volume')) return { kind: 'unsupported' };
@@ -183,6 +183,7 @@ export class DeviceFleetControlService {
     const reading = await device.getVolume();
     return { kind: 'ok', result: {
       ...reading,
+      ...(device.stepsVolumeNatively && { relativeSteps: true }),
       ceiling, ceilingSource: source,
       ...(until && { boostUntil: new Date(until).toISOString() }),
     } };

@@ -5,7 +5,8 @@
  *
  * On a screen whose real volume is hardware (`phoneVolume: 'output'`) a
  * Speaker row comes first; it is the caller's own volume path
- * (`speaker: { level, onStep(dir), disabled? }`), never a mix command.
+ * (`speaker: { level, onStep(dir), disabled?, relative? }`), never a mix command. `relative`: the
+ * device takes each step itself, so − and + work also while its level is not known.
  *
  * A refusal says why in the sheet's own status line (no toast): the code's
  * plain words, e.g. "Locked on this screen".
@@ -17,10 +18,10 @@ import { useRemoteMix } from './useRemoteMix.js';
 import { phoneRows, mixRefusalWords } from './mixCommands.js';
 import './PhoneMixerSheet.css';
 
-function Row({ channel, label, level, muted = false, locked = false, pending = false, onStep, onToggleMute, disabled = false }) {
+function Row({ channel, label, level, muted = false, locked = false, pending = false, onStep, onToggleMute, disabled = false, relative = false }) {
   const known = Number.isFinite(level);
-  // A level that was not read is not changed: nobody knows how loud the next step is.
-  const off = disabled || locked || !known;
+  // A step worked out from a level that was not read could land anywhere; one the device takes itself cannot.
+  const off = disabled || locked || !(known || relative);
   const at = known ? level : 0;
   return (
     <div
@@ -36,7 +37,7 @@ function Row({ channel, label, level, muted = false, locked = false, pending = f
         {locked ? <span className="phone-mix-row__note">Locked</span> : null}
       </span>
       <span className="phone-mix-row__level" data-testid="phone-mix-level">{muted ? 'Muted' : known ? String(at) : '\u2014'}</span>
-      <button type="button" className="phone-mix-row__btn" aria-label={`${label} down`} disabled={off || at <= 0} onClick={() => onStep(-1)}>
+      <button type="button" className="phone-mix-row__btn" aria-label={`${label} down`} disabled={off || (known && at <= 0)} onClick={() => onStep(-1)}>
         <MinusIcon size={22} />
       </button>
       <button type="button" className="phone-mix-row__btn" aria-label={`${label} up`} disabled={off || (at >= 100 && !muted)} onClick={() => onStep(1)}>
@@ -80,6 +81,7 @@ export function PhoneMixerSheet({ deviceId, speaker = null }) {
             label="Speaker"
             level={speaker.level}
             disabled={speaker.disabled}
+            relative={speaker.relative}
             onStep={(dir) => speaker.onStep(dir)}
           />
         ) : null}

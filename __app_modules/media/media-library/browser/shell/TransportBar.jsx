@@ -221,11 +221,13 @@ function useVolumeDrag({ onSet, throttleMs }) {
  * aria value, never a printed number in the bar. `onStep(n)` counts from the
  * asked level on a screen (the intent), not the last report.
  * `volume`: 0 to 100, or null for one that is not known: an empty track that changes nothing. At 0 it says Muted.
+ * `relative`: the device takes each step itself, so − / + work also while the level is not known.
  */
-export function VolumeControl({ label: control = 'Volume', volume, disabled: off, onSet, onStep, coarse, throttleMs, intentAttr, step = 1, stepSize = VOLUME_STEP }) {
+export function VolumeControl({ label: control = 'Volume', volume, disabled: off, onSet, onStep, coarse, throttleMs, intentAttr, step = 1, stepSize = VOLUME_STEP, relative = false }) {
   const drag = useVolumeDrag({ onSet, throttleMs });
   const known = Number.isFinite(volume);
   const disabled = off || !known;
+  const stepOff = off || !(known || relative);
   const shown = known ? drag.dragValue ?? volume : 0;
   const muted = known && shown <= 0;
   const label = !known ? 'Not known yet' : muted ? 'Muted' : `${shown}%`;
@@ -266,7 +268,7 @@ export function VolumeControl({ label: control = 'Volume', volume, disabled: off
         color="gray"
         size={44}
         aria-label="Decrease volume"
-        disabled={disabled || volume <= 0}
+        disabled={stepOff || (known && volume <= 0)}
         onClick={() => onStep(-stepSize)}
       >
         <IconMinus size={18} />
@@ -279,7 +281,7 @@ export function VolumeControl({ label: control = 'Volume', volume, disabled: off
         color="gray"
         size={44}
         aria-label="Increase volume"
-        disabled={disabled || volume >= 100}
+        disabled={stepOff || (known && volume >= 100)}
         onClick={() => onStep(stepSize)}
       >
         <IconPlus size={18} />
@@ -408,8 +410,8 @@ export function TransportBar({
   const idle = controlsAvailable && nothingLinedUp(snapshot, itemIntent);
   // Neighbor checks mirror advancement.js: skipPrev never wraps; skipNext
   // wraps only under repeat='all'.
-  const { chapters, position } = useSessionTimeline(session.controller, snapshot, target);
-  const jump = forward => capabilities?.seekable ? chapterTarget(chapters, position, forward) : undefined;
+  const { chapters, position, known: placeKnown } = useSessionTimeline(session.controller, snapshot, target);
+  const jump = forward => capabilities?.seekable && placeKnown ? chapterTarget(chapters, position, forward) : undefined;
   const previousChapter = jump(false);
   const nextChapter = jump(true);
   const otherSongs = hasOtherSongs(snapshot);
@@ -467,6 +469,7 @@ export function TransportBar({
       <VolumeControl
         volume={speaker.level}
         disabled={speaker.disabled}
+        relative={speaker.relative}
         onSet={() => {}}
         onStep={(delta) => speaker.onStep(delta > 0 ? 1 : -1)}
         coarse

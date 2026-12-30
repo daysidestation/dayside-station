@@ -112,7 +112,18 @@ describe('PhoneMixerSheet', () => {
     expect(puts).toHaveLength(0);
   });
 
-  it('a Speaker level that was not read has no steps', async () => {
+  it('a Speaker that steps by itself steps from a level that was not read, and no number is drawn', async () => {
+    serve(view({ advertisement: { channels: ['master', 'video'], step: 5, locks: [], phoneVolume: 'output' } }));
+    const onStep = vi.fn();
+    render(<PhoneMixerSheet deviceId="screen-a" speaker={{ level: null, relative: true, onStep }} />);
+    await flush();
+    fireEvent.click(screen.getByRole('button', { name: 'Speaker down' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Speaker up' }));
+    expect(onStep.mock.calls).toEqual([[-1], [1]]);
+    expect(within(screen.getByTestId('phone-mix-row-speaker')).getByTestId('phone-mix-level').textContent).toBe('\u2014');
+  });
+
+  it('a Speaker level that was not read has no steps when each would be worked out from it', async () => {
     serve(view({ advertisement: { channels: ['master', 'video'], step: 5, locks: [], phoneVolume: 'output' } }));
     const onStep = vi.fn();
     render(<PhoneMixerSheet deviceId="screen-a" speaker={{ level: null, onStep }} />);

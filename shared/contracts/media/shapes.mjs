@@ -1,14 +1,14 @@
 import { isSessionState, isRepeatMode, isFitMode } from './commands.mjs';
 import { isPictureView } from './picture.mjs';
 import { validatePlaybackOwnerSessionSnapshot } from './playback-owner.mjs';
-import { reportedVolume, volumeFields } from './reported.mjs';
+import { positionFields, reportedPosition, reportedVolume, volumeFields } from './reported.mjs';
 import { validateSessionControls } from './sessionControls.mjs';
 import { shareShapeErrors } from './shareRef.mjs';
 import { episodeContextShapeErrors } from './episodeContext.mjs';
 import { seriesShapeErrors } from './series.mjs';
 import { creditsShapeErrors } from './itemCredits.mjs';
 
-export { reportedVolume, volumeFields };
+export { positionFields, reportedPosition, reportedVolume, volumeFields };
 
 const FORMATS = new Set([
   'video', 'dash_video', 'hls_video', 'audio', 'singalong', 'readalong',
@@ -133,6 +133,7 @@ export function validateSessionSnapshot(obj) {
     if (!r.valid) e.push(`SessionSnapshot.currentItem: ${r.errors.join('; ')}`);
   }
   if (!isNum(obj.position) || obj.position < 0) e.push('SessionSnapshot.position: required non-negative number');
+  if (obj.positionKnown !== undefined && !isBool(obj.positionKnown)) e.push('SessionSnapshot.positionKnown: boolean');
   const qr = validateQueueSnapshot(obj.queue);
   if (!qr.valid) e.push(`SessionSnapshot.queue: ${qr.errors.join('; ')}`);
   const c = obj.config;

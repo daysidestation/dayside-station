@@ -56,6 +56,13 @@ export function TransportRow({ slot, status, mutations, predict, pending }) {
   }, [status?.volume]);
 
   const volumeKnown = Number.isFinite(status?.volume);
+  // Mantine's slider always gives its thumb a number and takes no attributes for it: say what stands.
+  const sliderRef = useRef(null);
+  useEffect(() => {
+    const thumb = sliderRef.current?.querySelector('[role="slider"]');
+    if (volumeKnown) thumb?.removeAttribute('aria-valuetext');
+    else thumb?.setAttribute('aria-valuetext', 'Not known yet');
+  }, [volumeKnown]);
   const pendingFields = status?._pending;
   const isPendingPaused = pendingFields?.has('paused');
   const isPendingNowPlaying = pendingFields?.has('now_playing');
@@ -204,6 +211,7 @@ export function TransportRow({ slot, status, mutations, predict, pending }) {
         data-pending={isPendingVolume ? 'true' : undefined}
       >
         <Slider
+          ref={sliderRef}
           value={volumeKnown ? sliderValue : minVol}
           min={minVol}
           max={maxVol}

@@ -68,6 +68,7 @@
 import {
   createEmptyQueueSnapshot,
   LOCKABLE_CONTROLS,
+  positionFields,
   volumeFields,
 } from '../../../../../../../shared/contracts/media/shapes.mjs';
 import { isRepeatMode } from '../../../../../../../shared/contracts/media/commands.mjs';
@@ -199,7 +200,7 @@ export function mapLaneToSnapshot(lane, nowIso, hubQueue = null, hubFeatures = n
   // SlotStatus `position` is the slot number). `time_pos` is the old name.
   const position = !active ? 0
     : isFiniteAtLeast(lane.positionSec, 0) ? lane.positionSec
-      : isFiniteAtLeast(lane.time_pos, 0) ? lane.time_pos : 0;
+      : isFiniteAtLeast(lane.time_pos, 0) ? lane.time_pos : null;
 
   const rawVolume = lane.volume;
   const volume = (typeof rawVolume === 'number' && Number.isFinite(rawVolume))
@@ -237,7 +238,7 @@ export function mapLaneToSnapshot(lane, nowIso, hubQueue = null, hubFeatures = n
       ...(link ? { link } : {}),
       lane: laneStatus,
       currentItem,
-      position,
+      ...positionFields(position),
       queue: queueSnapshot,
       config: {
         // The lane's own mode (the hub's default is 'all'); published even while repeat is locked.
@@ -497,7 +498,9 @@ export class HubFleetBridge {
       reason = 'initial';
     } else if (prev.fingerprint !== fingerprint) {
       reason = 'change';
-    } else if (snapshot.position !== prev.position
+    } else if (snapshot.positionKnown !== false && !prev.positionKnown) {
+      reason = 'change';
+    } else if (snapshot.positionKnown !== false && snapshot.position !== prev.position
       && Math.abs(snapshot.position - this.#expectedPosition(prev, nowMs)) > SEEK_JUMP_SEC) {
       // Moved, and not where playback would have taken it: a seek. (A
       // playhead that stands still — an older hub that reports no seconds, a
@@ -517,6 +520,7 @@ export class HubFleetBridge {
       fingerprint,
       state: snapshot.state,
       position: snapshot.position,
+      positionKnown: snapshot.positionKnown !== false,
       rate: snapshot.config.playbackRate ?? 1,
       lastPublishedAt: nowMs,
     });

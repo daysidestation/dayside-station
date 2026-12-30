@@ -54,6 +54,14 @@ describe('RemoteSessionController', () => {
     expect(ctl.getSnapshot().state).toBe('playing');
   });
 
+  it('a report with no position leaves the clock where it was', () => {
+    const { fleetStore, ctl } = setup();
+    const snapshot = { state: 'paused', position: 42, currentItem: { contentId: 'x' } };
+    fleetStore.receive({ deviceId: 'tv', snapshot });
+    fleetStore.receive({ deviceId: 'tv', snapshot: { ...snapshot, position: 0, positionKnown: false } });
+    expect(ctl.position.get().seconds).toBe(42);
+  });
+
   it('subscribe fires when this device broadcasts', () => {
     const { fleetStore, ctl } = setup();
     const sub = vi.fn();

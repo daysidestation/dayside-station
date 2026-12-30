@@ -6,6 +6,7 @@ import {
   validatePlayableItem,
   createEmptyQueueSnapshot,
   createIdleSessionSnapshot,
+  reportedPosition,
   reportedVolume,
 } from './shapes.mjs';
 
@@ -56,6 +57,15 @@ describe('shape validators', () => {
     expect(reportedVolume({ volume: 0, volumeKnown: true })).toBe(0);
     snap.config.volumeKnown = 'no';
     expect(validateSessionSnapshot(snap).valid).toBe(false);
+  });
+
+  it('marks a position that was not read, so nobody resumes from the beginning', () => {
+    const snap = { ...createIdleSessionSnapshot({ sessionId: 's1', ownerId: 'tv-1' }), position: 0, positionKnown: false };
+    expect(validateSessionSnapshot(snap).valid).toBe(true);
+    expect(reportedPosition(snap)).toBeNull();
+    expect(reportedPosition({ position: 0 })).toBe(0);
+    for (const none of [null, {}, { position: null }]) expect(reportedPosition(none)).toBeNull();
+    expect(validateSessionSnapshot({ ...snap, positionKnown: 1 }).valid).toBe(false);
   });
 
   it('validates an empty queue snapshot', () => {

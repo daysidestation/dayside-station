@@ -60,6 +60,21 @@ beforeEach(() => {
   state.transport = transport;
 });
 
+describe('a position nobody has read', () => {
+  it('is not drawn as the beginning, and a key does not step from it', () => {
+    state.snapshot = { ...makeSnapshot(), positionKnown: false };
+    state.position = { seconds: 0, ts: 0 };
+    render(<SeekBar target={{ deviceId: 'speaker-a' }} />);
+    expect(screen.getByTestId('np-seek-elapsed')).toHaveTextContent('\u2014');
+    const slider = screen.getByRole('slider');
+    expect(slider).toHaveAttribute('aria-valuetext', 'Not known yet');
+    fireEvent.keyDown(slider, { key: 'ArrowRight' });
+    expect(transport.seekAbs).not.toHaveBeenCalled();
+    fireEvent.keyDown(slider, { key: 'Home' });
+    expect(transport.seekAbs).toHaveBeenCalledWith(0);
+  });
+});
+
 describe('formatTime', () => {
   it('renders m:ss and h:mm:ss', () => {
     expect(formatTime(45)).toBe('0:45');

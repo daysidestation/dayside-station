@@ -4094,6 +4094,7 @@ Central portable type.
   "state": "idle" | "ready" | "loading" | "playing" | "paused" | "buffering" | "stalled" | "ended" | "error",
   "currentItem": { /* PlayableItem */ } | null,
   "position": <seconds>,
+  "positionKnown": false,                 /* only when the position was not read; see below */
   "queue": { /* QueueSnapshot */ },
   "config": {
     "shuffle": <bool>,
@@ -4165,6 +4166,11 @@ player has not answered, a game). `volume` stays a number because installed phon
 kiosks and older pages drop a whole report without one. Read a level with
 `reportedVolume(config)` (`shared/contracts/media/reported.mjs`): null means not known. A
 session that is moved or taken over with an unread level leaves the destination at its own.
+
+**`positionKnown: false`** says the same of `position` (a hub that did not say where a
+track is): 0 stands in for it. Read it with `reportedPosition(snapshot)`. No resume, move or
+Plex session is given that 0, a hub speaker refuses a ±10 s step from it in plain words, and
+the seek bar draws a dash.
 
 **`config.playbackRate`** is the rate the screen's media element actually
 plays at (the Player's effective rate: a remote's `rate`, else the item's or

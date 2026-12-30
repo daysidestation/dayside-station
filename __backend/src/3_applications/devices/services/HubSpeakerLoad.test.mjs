@@ -108,6 +108,10 @@ describe('A move onto a speaker carries repeat and the spot', () => {
     });
   });
 
+  it('a spot that was not read is not sent as the beginning', () => {
+    expect(speakerHandoffRequest({ ...session({}, 0), positionKnown: false })).not.toHaveProperty('startSeconds');
+  });
+
   it('sends them to a hub that supports start and repeat', async () => {
     const sendHubCommand = { execute: vi.fn().mockResolvedValue({ applied: ['test'], skipped: [] }), supports: { start: true, repeat: true } };
     const load = new HubSpeakerLoad({ sendHubCommand, clock: { now: () => 1000 }, logger: { info: vi.fn(), warn: vi.fn() } });
