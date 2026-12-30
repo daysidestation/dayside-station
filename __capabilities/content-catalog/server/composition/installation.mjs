@@ -19,6 +19,7 @@ import { TextCollectionAdapter } from "../adapters/providers/text/TextCollection
 import { TextSearchIndex } from "../application/text/TextSearchIndex.mjs";
 import { YamlIssueContentsReader } from "../adapters/persistence/YamlIssueContentsReader.mjs";
 import { KomgaAdapter } from "../adapters/providers/readable/komga/KomgaAdapter.mjs";
+import { RegistryContentCatalogGateway } from "../adapters/RegistryContentCatalogGateway.mjs";
 import { QueryAdapter } from "../adapters/providers/query/QueryAdapter.mjs";
 import { mediaLibraryKinds } from "../domain/library/library.mjs";
 import { SavedQueryService } from "../application/SavedQueryService.mjs";
@@ -198,7 +199,7 @@ function filmsOf(registry) {
 
 /**
  * A saved query's answer whoever asks, for a player or a shelf (domain/queries). Nothing in the
- * app asks it yet: tools/cli/compare-queries.cli.mjs does. Null where there are no saved queries.
+ * app asks it yet: `createQueryReaders` does, to compare. Null where there are no saved queries.
  * @param {Object} deps
  * @param {Object|null} deps.queryReading - createCatalogSources': what QueryAdapter reads with
  * @param {Object} deps.contentCatalog
@@ -226,6 +227,21 @@ export function createQueryAnswers({ queryReading, contentCatalog, random, limit
     deadline,
     logger: log,
   });
+}
+
+/**
+ * Today's two readers of saved queries and the model that takes their place, over the same sources,
+ * clock and chance, so that they can be compared. It goes with the two readers.
+ */
+export function createQueryReaders({
+  registry, savedQueryService, queryReading, prefixAliases = {}, random, now, limits, logger = console,
+  contentCatalog = new RegistryContentCatalogGateway({ registry, prefixAliases, logger }),
+}) {
+  return {
+    adapter: new QueryAdapter({ ...queryReading, random, now }),
+    queryTitles: createQueryTitles({ registry, savedQueryService, contentCatalog, logger }),
+    answers: createQueryAnswers({ queryReading, contentCatalog, random, limits, logger }),
+  };
 }
 
 export function registerRemoteCatalogSources(registry, config, httpClient, { logger = null } = {}) {

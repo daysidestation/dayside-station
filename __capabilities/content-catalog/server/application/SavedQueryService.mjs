@@ -130,6 +130,11 @@ export class SavedQueryService {
     this.#deleteQuery(name);
   }
 
+  /** Whether a query is one of the feed's, which its own adapters read. */
+  isFeedQuery(name) {
+    return this.#readQuery(name)?.tier != null;
+  }
+
   /** Whether the household has a file of this name with a list of items in it. */
   holdsItems(name) {
     return Boolean(this.#items?.holds(name));
