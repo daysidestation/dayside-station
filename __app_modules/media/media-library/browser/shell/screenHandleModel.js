@@ -1,5 +1,5 @@
 // frontend/src/modules/Media/shell/screenHandleModel.js
-import { sameContent } from "../cast/gameTargets.js";
+import { isGame, sameContent } from "../cast/gameTargets.js";
 import { isHubSpeaker } from "../cast/speakerStart.js";
 // STEER.1a/AC4 (RQ-STEER-01): besides this device's own playback, the handle
 // covers the screen the person most recently sent to or steered — so pausing
@@ -66,6 +66,8 @@ function preemptedBy(record, snapshot) {
   // was sent, and has no session ids: it cannot be told apart, so never say so.
   if (isHubSpeaker(record.targetId ?? record.deviceId)) return null;
   const ours = record.item?.contentId ?? record.contentId ?? null;
+  // A game's session begins when somebody plays it, after the screen has shown it.
+  if (isGame(item) && sameContent(item.contentId, ours)) return null;
   const ourSession = record.outcomeIdentity?.sessionId ?? null;
   if (ourSession && typeof snapshot.sessionId === 'string' && snapshot.sessionId) {
     return snapshot.sessionId !== ourSession ? item : null;

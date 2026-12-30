@@ -51,6 +51,13 @@ describe('handlePlayView', () => {
     expect(view.other.title).toBe('Bluey');
   });
 
+  it('a game that was sent is ours, though it reports a new session once somebody plays it', () => {
+    const record = far({ phase: 'confirmed', item: { contentId: 'retroarch:gb/sample-game' }, outcomeIdentity: { sessionId: 'emulator:1' } });
+    const shows = (contentId) => ({ snapshot: { state: 'playing', sessionId: 'arcade-2', currentItem: { contentId, title: 'Sample Game' } } });
+    expect(handlePlayView({ record, entry: shows('retroarch:gb/sample-game') }).status).toBe('playing');
+    expect(handlePlayView({ record, entry: shows('retroarch:gb/other-game') }).status).toBe('preempted');
+  });
+
   it('a collection moving on to its next item is not pre-empted', () => {
     const record = far({ phase: 'confirmed', kind: 'shuffle', command: { play: 'plex:show', shuffle: true } });
     const entry = { snapshot: { state: 'playing', currentItem: { contentId: 'plex:ep2' } } };
