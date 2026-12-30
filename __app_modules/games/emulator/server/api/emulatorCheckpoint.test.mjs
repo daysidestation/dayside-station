@@ -192,6 +192,17 @@ describe('checkpoint HTTP contract with real persistence', () => {
     expect((await request(tv).post(url.replace('?', '/reset?')).send(payload({ ...empty, head: first }, { captureId: 'reset', sequence: 3 }))).status).toBe(200);
     expect(await start()).toBe('resume');
   });
+  it('counts a new game over a damaged save as started too', async () => {
+    sentGames.record({ sendId: 'send-1', screenId: 'office-tv', system: 'gb', gameId: 'example-quest', catalogId: 'gb/example-quest-usa', player: 'user_5', startedBy: 'user_5', start: 'new' });
+    const empty = (await request(tv).get(url)).body;
+    await request(tv).put(url).send(payload(empty));
+    fs.writeFileSync(path.join(root, '_checkpoints', 'gb', 'user_5', 'example-quest', 'head.json'), 'damaged');
+    const inspection = (await request(tv).get(url.replace('?', '/recovery?'))).body;
+    const repaired = await request(tv).post(url.replace('?', '/repair?')).send({ ...payload(empty, { captureId: 'anew', sequence: 2 }),
+      intent: 'reset', sourceRevision: null, snapshot: null, battery: null, expectedRevision: inspection.currentRevision, expectedHeadToken: inspection.headToken });
+    expect(repaired.status).toBe(200);
+    expect(sentGames.newest('office-tv').start).toBe('resume');
+  });
   it('accepts a reset for a player who has saved nothing yet, so a new game always starts the same way', async () => {
     sentGames.record({ sendId: 'send-1', screenId: 'office-tv', system: 'gb', gameId: 'example-quest', catalogId: 'gb/example-quest-usa', player: 'user_5', startedBy: 'user_5', start: 'new' });
     const empty = (await request(tv).get(url)).body;

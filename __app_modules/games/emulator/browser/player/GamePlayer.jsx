@@ -264,15 +264,20 @@ export default function GamePlayer({ host: hostProp, directLaunch = null, onMoun
 
   // Identified play uses the revisioned protocol; anonymous play has no writer.
   const { sent, leaveWhenKept } = host;
-  const buildPersistence = useCallback((game, { userId, persist, intent = 'resume', claimId, replaceExisting = false }) => ({
-    saveMode: game.saveMode, persist: !!persist, userId: userId || null,
-    intent: userId ? intent : 'fresh', claimId, replaceExisting,
-    checkpoint: persist && userId ? {
-      key: { system: game.system, gameId: game.id, user: String(userId).toLowerCase() },
-      client: saveClient, journal: saveJournal, leaveWhenKept,
-      sendId: sent?.({ viewer, game })?.sendId ?? null,
-    } : null,
-  }), [saveClient, saveJournal, sent, leaveWhenKept, viewer]);
+  const buildPersistence = useCallback((game, { userId, persist, intent = 'resume', claimId, replaceExisting = false }) => {
+    const send = sent?.({ viewer, game }) ?? null;
+    // A send may ask for a new game, for the player it was sent for.
+    const startNew = send?.start === 'new' && send.player === userId && intent === 'resume';
+    return {
+      saveMode: game.saveMode, persist: !!persist, userId: userId || null,
+      intent: !userId ? 'fresh' : startNew ? 'new' : intent, claimId, replaceExisting,
+      checkpoint: persist && userId ? {
+        key: { system: game.system, gameId: game.id, user: String(userId).toLowerCase() },
+        client: saveClient, journal: saveJournal, leaveWhenKept,
+        sendId: send?.sendId ?? null,
+      } : null,
+    };
+  }, [saveClient, saveJournal, sent, leaveWhenKept, viewer]);
 
   const buildLaunchContext = useCallback((game, { userId, persist }) => {
     const controls = buildEjsControls(library?.input?.keyboard || {});

@@ -393,3 +393,32 @@ describe('on a screen a game was sent to', () => {
     expect(Buffer.from(kept.snapshot).toString()).toBe('state-final'); expect(kept.sendId).toBe('send-1');
   });
 });
+
+describe('a new game asked for by the send', () => {
+  const persistence = (use = client) => ({ userId: env.key.user, persist: true, saveMode: 'battery', intent: 'new', checkpoint: { key: env.key, client: use, journal, variant: 'wasm', sendId: 'send-1' } });
+  const resets = async () => (await env.repository.history(env.key)).filter(head => head.kind === 'reset');
+  it('starts at once with no card, and Restart later in the page never starts it anew again', async () => {
+    const before = await seed('previous');
+    const view = setup({ props: { persistence: persistence() } }); await playable(view);
+    expect(view.queryByRole('dialog', { name: 'Choose your saved game' })).toBeNull();
+    expect(view.engines[0].restoreCheckpoint.mock.calls[0][0]).toMatchObject({ kind: 'fresh' });
+    view.advance('new game');
+    fireEvent.click(view.container.querySelector('[data-hotspot-id="power"]'));
+    fireEvent.click(view.getByRole('button', { name: 'Restart game' }));
+    await waitFor(() => expect(view.engines).toHaveLength(2)); await playable(view);
+    expect(Buffer.from(view.engines[1].restoreCheckpoint.mock.calls[0][0].data).toString()).toBe('battery-new game');
+    expect(await resets()).toHaveLength(1);
+    expect((await env.repository.readRecoveryRevision(env.key, before.revision)).battery.toString()).toBe('battery-previous');
+  });
+  it('shows a refused start with the older save untouched, and Retry goes on', async () => {
+    const before = await seed('previous'); let refuse = true;
+    const view = setup({ props: { persistence: persistence({ ...client, resetCheckpoint: (...args) => (refuse
+      ? Promise.resolve({ status: 'error', code: 'ECHECKPOINTUNAVAILABLE', error: 'The server cannot be reached' }) : client.resetCheckpoint(...args)) }) } });
+    await view.findByText('The server cannot be reached');
+    expect(view.engines[0].boot).not.toHaveBeenCalled();
+    expect((await env.repository.read(env.key)).revision).toBe(before.revision);
+    refuse = false; fireEvent.click(view.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(view.engines).toHaveLength(2)); await playable(view);
+    expect(await resets()).toHaveLength(1);
+  });
+});

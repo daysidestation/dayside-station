@@ -136,6 +136,31 @@ export function createCheckpointSession({ key, saveMode, client, journal, sendId
       return { status: 'ready', head, provenance: description.provenance, saveMode, resume, artifactHash, choices: resumeChoices(saveMode, head) };
     } catch (reason) { return markFailure(reason); }
   }
+  /**
+   * Puts the player at the beginning, and answers as `prepare`. What they had stays in the history, with what the
+   * last sitting kept on this device, which goes out first. `captureId` names this new game: when a reset by that
+   * name already leads, the answer to it was lost, and it is not sent again.
+   */
+  async function prepareNew({ variant = 'wasm', captureId } = {}) {
+    for (let attempt = 0; ; attempt += 1) {
+      const point = await prepare({ variant });
+      if (disposed) return { status: 'skipped' };
+      if (point.status === 'ready' && head?.captureId === captureId) return point;
+      let result;
+      if (point.status === 'ready') {
+        result = await track(gameKey, Promise.resolve(client.resetCheckpoint(key, { expectedRevision: head?.revision ?? null,
+          captureId, ...writer(), provenance: description.provenance })).catch(failure));
+        if (result.status !== 'ok') result = markFailure(result);
+      } else if (point.status === 'recovery' || point.code === 'ECHECKPOINTCORRUPT') {
+        // Copies that a person would have to choose between do not matter to a new game: they are kept, all of them.
+        const copies = await inspectRecovery({ variant });
+        if (copies.status !== 'ok') return copies;
+        result = await resetFromRecovery({ captureId });
+      } else return point;
+      // One save may have landed between the look and the reset. It is in the history now; look again, once.
+      if (result.status !== 'ok' && !(result.code === 'ECHECKPOINTCONFLICT' && attempt === 0)) return result;
+    }
+  }
   function chooseResume(id) {
     if (phase !== 'restoring' || selection || !resumeChoices(saveMode, head).some(choice => choice.id === id)) {
       return failure(issue('That saved game is not available', 'ECHECKPOINTINVALID'));
@@ -380,14 +405,14 @@ export function createCheckpointSession({ key, saveMode, client, journal, sendId
     };
     return track(gameKey, work());
   }
-  function resetFromRecovery() {
+  function resetFromRecovery({ captureId = makeId() } = {}) {
     if (disposed) return Promise.resolve({ status: 'skipped' });
     if (!recoveryInspection) return Promise.resolve(markFailure(issue('Inspect recovery copies before starting fresh', 'ECHECKPOINTINVALID')));
     if (!recoveryReset) recoveryReset = {
       inspection: recoveryInspection, pending: [...pendingRecovery],
       payload: { expectedRevision: recoveryInspection.currentRevision, expectedHeadToken: recoveryInspection.headToken,
         sourceRevision: null, intent: 'reset', snapshot: null, battery: null,
-        captureId: makeId(), ...writer(), provenance: recoveryInspection.provenance },
+        captureId, ...writer(), provenance: recoveryInspection.provenance },
     };
     const wasRestored = restored;
     const resetFailure = reason => { restored = wasRestored; return markFailure(reason); };
@@ -430,7 +455,7 @@ export function createCheckpointSession({ key, saveMode, client, journal, sendId
     };
     return track(gameKey, work());
   }
-  return { prepare, chooseResume, confirmRestored, save, retry, getState, inspectRecovery, selectRecovery, confirmRecoveryRestored, resetProgress, resetFromRecovery, prepareClaim,
+  return { prepare, prepareNew, chooseResume, confirmRestored, save, retry, getState, inspectRecovery, selectRecovery, confirmRecoveryRestored, resetProgress, resetFromRecovery, prepareClaim,
     /** Whether every capture still waiting for the server is on this device's disk. */
     kept: async () => { await localTail; return entries.every(entry => entry.record); },
     flush: captured => captured ? save(captured) : uploadTail.then(result => fault || result),

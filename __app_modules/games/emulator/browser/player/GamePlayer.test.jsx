@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor, fireEvent, act } from '@testing-library/react';
+import { render, cleanup, screen, waitFor, fireEvent, act } from '@testing-library/react';
 
 const api = vi.fn();
 vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaysideAPI: (...a) => api(...a), DaysideMediaPath: (p) => p }));
@@ -295,6 +295,15 @@ describe('GamePlayer for a game that was sent', () => {
     expect((await open()).dataset.user).toBe('child-a');
     expect(consoleProps.last.persistence.checkpoint).toMatchObject({ sendId: 'send-1', leaveWhenKept: true });
     expect(consoleProps.last.escapeOpensMenu).toBe(true);
+  });
+
+  it('starts a new game when the send says so, and only for the player it was sent for', async () => {
+    const sentNew = (player) => ({ sent: () => ({ sendId: 'send-1', player, start: 'new' }) });
+    await open(sentNew('child-a'));
+    expect(consoleProps.last.persistence.intent).toBe('new');
+    cleanup();
+    await open(sentNew('child-b'));
+    expect(consoleProps.last.persistence.intent).toBe('resume');
   });
 
   it('says nothing of a send on a page without one', async () => {

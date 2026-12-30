@@ -265,6 +265,9 @@ export function EmulatorConsole({
   useEffect(() => { if (eraseConfirm) eraseArmedAtRef.current = Date.now(); }, [eraseConfirm]);
   // Restart already chose the in-game save; its reboot skips the card.
   const skipLaunchCardRef = useRef(false);
+  // The new game this page was opened to start (`persistence.intent: 'new'`): its reset keeps one name through every
+  // Retry, and once it is done a Restart or Retry resumes the new game.
+  const newGameRef = useRef({ captureId: null, done: false });
   const closeReset = useCallback(() => { setResetOpen(false); setEraseConfirm(false); }, []);
   const softRestart = !!(persistence?.checkpoint && persistence?.persist && persistence?.userId && persistence?.saveMode === 'battery');
 
@@ -1067,9 +1070,17 @@ export function EmulatorConsole({
               setProgress({ phase: 'error', canPlay: false, error: { code: 'ECHECKPOINTINVALID', error: 'Current game progress could not be captured. Retry before claiming it.' } });
               return false;
             }
-            point = await checkpoint.prepare({ variant: selectCheckpointVariant({ preferred: bootPersistence.checkpoint.variant }),
+            const variant = selectCheckpointVariant({ preferred: bootPersistence.checkpoint.variant });
+            const newGame = newGameRef.current;
+            if (bootPersistence.intent === 'new' && !newGame.done) {
+              newGame.captureId ??= globalThis.crypto.randomUUID();
+              point = await checkpoint.prepareNew({ variant, captureId: newGame.captureId });
+              newGame.done = point.status === 'ready';
+            } else point = await checkpoint.prepare({ variant,
               ...(needsClaim ? { claimCapture: claimTransferRef.current.captured, claimId: bootPersistence.claimId, allowExisting: bootPersistence.replaceExisting === true } : {}) });
           }
+          // A copy the person chose themselves is what they play, whatever this page was opened for.
+          else newGameRef.current.done = true;
           if (cancelled) return false;
           const skipCard = skipLaunchCardRef.current; skipLaunchCardRef.current = false;
           if (point.status !== 'ready') {

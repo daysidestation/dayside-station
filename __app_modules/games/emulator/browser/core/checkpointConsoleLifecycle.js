@@ -112,6 +112,13 @@ export function createCheckpointConsoleLifecycle({ engine: initialEngine, key, s
       selectedVariant = options.variant || 'wasm';
       return remember(options.claimCapture ? session.prepareClaim(options.claimCapture, options) : session.prepare(options));
     },
+    /** `prepare` for a new game: the player's progress is put back to the beginning first. */
+    async prepareNew({ variant = 'wasm', captureId } = {}) {
+      selectedVariant = variant;
+      const point = await remember(session.prepareNew({ variant, captureId }));
+      if (point.status === 'ready') logger?.info?.('emulator.progress.new-game', { ...key, revision: session.getState().revision, sendId: sendId ?? null });
+      return point;
+    },
     chooseResume(id) { return session.chooseResume(id); },
     async restore(point) {
       try {

@@ -168,6 +168,25 @@ test('another item sent in play waits for the save; refused, the game stays', as
   expect(stepsIn((await fixture.repository.read(fixture.key)).snapshot)).toBe(1);
 });
 
+test('a new game starts at the beginning with no card, once, and the older save stays in the history', async ({ page }) => {
+  fixture = await screenGame(page, { sent: { sendId: 'send-1', start: 'new' }, settings: { autosaveSeconds: 1 } });
+  const before = await fixture.saved({ battery: 3, moment: 7 });
+  await page.goto(ADDRESS);
+  await running(page);
+  await expect(card(page)).toHaveCount(0);
+  expect(await steps(page)).toBe(0);
+  await page.keyboard.press('ArrowRight');
+  const head = () => fixture.repository.read(fixture.key);
+  await expect.poll(async () => ((await head()).battery ? stepsIn((await head()).battery) : null)).toBe(1);
+  await page.reload();
+  await expect(card(page)).toBeVisible();
+  await page.keyboard.press('Enter');
+  await running(page);
+  expect(await steps(page)).toBe(1);
+  expect(fixture.saves.filter((save) => save.path.endsWith('/reset'))).toHaveLength(1);
+  expect(stepsIn((await fixture.repository.readRevision(fixture.key, before.revision)).battery)).toBe(3);
+});
+
 test('a game that is not here says so and closes by itself', async ({ page }) => {
   fixture = await screenGame(page);
   await page.goto('/');

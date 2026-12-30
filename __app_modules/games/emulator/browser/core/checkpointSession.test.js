@@ -365,3 +365,69 @@ describe('a session of a game that was sent to the screen', () => {
     expect(Object.keys((await journal.list(env.key))[0])).not.toContain('sendId');
   });
 });
+
+describe('a new game asked for from elsewhere', () => {
+  const asked = randomUUID();
+  const kinds = async () => (await env.repository.history(env.key)).map(head => head.kind);
+  it('puts the player at the beginning and keeps the older progress in the history', async () => {
+    const first = await seed(); const session = makeSession({ sendId: 'send-1' });
+    const point = await session.prepareNew({ captureId: asked });
+    expect(point).toMatchObject({ status: 'ready', resume: { kind: 'fresh', data: null }, artifactHash: null, choices: [] });
+    session.confirmRestored({ status: 'ok', verified: true, provenance: point.provenance, artifactHash: null });
+    await session.save(captured('new game'));
+    expect(await kinds()).toEqual(expect.arrayContaining(['reset', 'save']));
+    expect((await env.repository.readRecoveryRevision(env.key, first.revision)).battery.toString()).toBe('battery-seed');
+    const next = await makeSession().prepare();
+    expect(Buffer.from(next.resume.data).toString()).toBe('battery-new game');
+  });
+  it('asks the server even when nothing was saved, or the screen would start anew at every reload', async () => {
+    expect((await makeSession().prepareNew({ captureId: asked })).status).toBe('ready');
+    expect((await env.repository.read(env.key))).toMatchObject({ kind: 'reset', captureId: asked });
+  });
+  it('first sends what the last sitting kept here, so it is in the history too', async () => {
+    const cut = makeSession({ client: { ...client, putCheckpoint: async () => ({ status: 'error', code: 'ECHECKPOINTUNAVAILABLE', httpStatus: null }) } });
+    await ready(cut); await cut.save(captured('kept'));
+    expect((await makeSession().prepareNew({ captureId: asked })).status).toBe('ready');
+    const history = await env.repository.history(env.key);
+    expect(history.map(head => head.kind).sort()).toEqual(['reset', 'save']);
+    expect(await journal.list(env.key)).toHaveLength(0);
+  });
+  it('does not reset twice when the answer to the first reset was lost', async () => {
+    await seed(); let lose = true;
+    const flaky = { ...client, resetCheckpoint: async (...args) => { const result = await client.resetCheckpoint(...args); return lose ? { status: 'error', code: 'ECHECKPOINTUNAVAILABLE' } : result; } };
+    expect((await makeSession({ client: flaky }).prepareNew({ captureId: asked })).status).toBe('error');
+    lose = false;
+    expect((await makeSession({ client: flaky }).prepareNew({ captureId: asked })).status).toBe('ready');
+    expect((await kinds()).filter(kind => kind === 'reset')).toHaveLength(1);
+  });
+  it('leaves the older progress alone when the reset is refused', async () => {
+    const first = await seed();
+    const session = makeSession({ client: { ...client, resetCheckpoint: async () => ({ status: 'error', code: 'game_not_sent', httpStatus: 403 }) } });
+    expect((await session.prepareNew({ captureId: asked })).status).toBe('error');
+    expect(session.getState().canPlay).toBe(false);
+    expect((await env.repository.read(env.key)).revision).toBe(first.revision);
+  });
+  it('starts over a save that came in between, once', async () => {
+    await seed(); let moved = false;
+    const raced = { ...client, resetCheckpoint: async (...args) => {
+      if (!moved) { moved = true; const other = makeSession(); await ready(other); await other.save(captured('late')); }
+      return client.resetCheckpoint(...args);
+    } };
+    expect((await makeSession({ client: raced }).prepareNew({ captureId: asked })).status).toBe('ready');
+    expect((await env.repository.read(env.key)).captureId).toBe(asked);
+    expect((await kinds()).filter(kind => kind === 'save')).toHaveLength(2);
+  });
+  it('starts anew over a damaged save, or one of another branch, and keeps the copies', async () => {
+    const first = await seed();
+    fs.writeFileSync(path.join(env.root, '_checkpoints', env.key.system, env.key.user, env.key.gameId, 'head.json'), 'damaged');
+    expect((await makeSession().prepareNew({ captureId: asked })).status).toBe('ready');
+    expect((await env.repository.read(env.key))).toMatchObject({ kind: 'reset', captureId: asked });
+    expect((await env.repository.readRecoveryRevision(env.key, first.revision)).snapshot.toString()).toBe('state-seed');
+
+    const description = (await client.getCheckpoint(env.key)).data;
+    await journal.put({ key: env.key, saveMode: 'battery', snapshot: captured('branch').state, battery: captured('branch').battery, expectedRevision: null,
+      previousCaptureId: 'unknown', captureId: 'branch', sessionId: 'elsewhere', sequence: 1, createdAt: Date.now(), provenance: description.provenance });
+    expect((await makeSession().prepareNew({ captureId: randomUUID() })).status).toBe('ready');
+    expect((await journal.listArchived(env.key)).map(record => record.captureId)).toEqual(['branch']);
+  });
+});

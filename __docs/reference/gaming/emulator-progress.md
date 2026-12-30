@@ -100,7 +100,19 @@ gives no grants and one warning (`emulator.sent_games.unreadable` or
 (`sendId`, `system`, `gameId`, `player`, `startedBy`, `start`), or null. `start` is
 `new` until a reset under that grant is accepted, then `resume`. A plain save does
 not change it, because the page that is closing may still write one. A page that
-starts a `new` game must therefore always send the reset, even with no save yet.
+starts a `new` game therefore always sends the reset, even with no save yet.
+
+A new game (`prepareNew` in `checkpointSession.js`) starts in this order:
+
+1. Captures the last sitting kept on this device go to the server, under their own send.
+2. The reset is written on top. Every older revision stays in the history. A damaged
+   save, or copies a person would have to choose between, are kept and passed over.
+3. The game starts at the beginning, with no launch card.
+
+If the reset fails, the older save still leads and the page shows the error with
+**Retry**. The reset has one capture id for the life of the page, so a lost answer does
+not lead to a second one, and Restart or Retry after it resume the new game. A page
+reloaded before the reset was accepted sends it then; one reloaded after resumes.
 
 Which screen is asking:
 
