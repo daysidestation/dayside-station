@@ -7,7 +7,8 @@
 // follow (HomeView passes them as children).
 import { SectionSlot } from '../shared/SectionSlot.jsx';
 import { Skeleton, SkeletonText } from '@/lib/ui/Skeleton.jsx';
-import React, { useContext } from 'react';
+import React, { useContext, useEffect, useMemo, useState } from 'react';
+import { browserPreference } from '../../../../../frontend/src/lib/browserPreference.js';
 import { Title } from '@mantine/core';
 import { PlainButton } from "../shared/PlainButton.jsx";
 import { IconBook, IconFolder, IconMovie, IconMusic, IconPhoto, IconLayoutGrid } from '@tabler/icons-react';
@@ -30,11 +31,18 @@ export function areaLines(areas) {
   return lines;
 }
 
+const SHAPE_LINES = [['4em', '5em', '3em'], ['4em', '6em'], ['3em', '6em']];
+// How many lines the last visit had: a household with no areas set up has none to wait for.
+const linesSeen = browserPreference('media.home.find', SHAPE_LINES.length, (saved) => {
+  const lines = Number(saved);
+  return Number.isInteger(lines) && lines >= 0 ? lines : null;
+});
+
 /** The lines of areas before they are known: films and video, music, books. */
-export function FindShape() {
+export function FindShape({ count = SHAPE_LINES.length }) {
   return (
     <ul className="home-find-areas" aria-hidden="true">
-      {[['4em', '5em', '3em'], ['4em', '6em'], ['3em', '6em']].map((words, i) => (
+      {Array.from({ length: count }, (_, i) => SHAPE_LINES[i % SHAPE_LINES.length]).map((words, i) => (
         <li key={i} className="home-find-line">
           <span className="home-find-kind"><Skeleton circle height="1.25rem" /></span>
           <span className="home-find-words">{words.map((width, at) => <span key={at} className="home-find-area"><SkeletonText width={width} /></span>)}</span>
@@ -52,6 +60,11 @@ export function FindShape() {
 export function FindSection({ areas, resource = { data: areas }, children = null }) {
   const { push, goToArea } = useNav();
   const launcher = useContext(SearchLauncherContext);
+  const lines = useMemo(() => areaLines(areas), [areas]);
+  const [expected] = useState(() => linesSeen.read());
+  const Shape = useMemo(() => () => <FindShape count={expected || SHAPE_LINES.length} />, [expected]);
+  const known = resource.data != null;
+  useEffect(() => { if (known) linesSeen.write(String(lines.length)); }, [known, lines]);
   const open = (area, position) => {
     mediaLog.homeFindOpened({ area: area.key, kind: area.action.kind, position });
     if (area.action.kind === 'browse') push('browse', { path: area.action.path, label: area.action.label });
@@ -63,9 +76,9 @@ export function FindSection({ areas, resource = { data: areas }, children = null
       <div className="home-row-head">
         <Title order={2} className="home-row-title" id="home-find-heading">Find</Title>
       </div>
-      <SectionSlot name="Find" resource={resource} placeholder={FindShape} header={null}>
+      <SectionSlot name="Find" resource={resource} items={areas} placeholder={Shape} header={null} reserve={expected > 0} keepEmpty={false}>
       <ul className="home-find-areas">
-        {areaLines(areas).map((line) => {
+        {lines.map((line) => {
           const Icon = ICONS[line.kind] ?? IconFolder;
           return (
             <li key={line.kind} className="home-find-line">

@@ -59,9 +59,10 @@ import { PeekPanel } from "./PeekPanel.jsx";
 const emptyFleetEntries = new Map();
 const peekFleetStore = { subscribeAll: () => () => {}, getAll: () => emptyFleetEntries, getEntry: () => null,
   getDocument: () => state.document, subscribeDocument: () => () => {}, watch: () => () => {} };
+const retryList = vi.fn();
 function PeekTestProviders({ deviceId = 'tv-1', extraDevices = [] }) {
   return (
-    <FleetContext.Provider value={{ devices: [{ id: 'tv-1', name: 'Office TV', location: 'Office' }, ...extraDevices], store: peekFleetStore, statesSettled: state.settled }}>
+    <FleetContext.Provider value={{ devices: [{ id: 'tv-1', name: 'Office TV', location: 'Office' }, ...extraDevices], store: peekFleetStore, statesSettled: state.settled, retryList }}>
       <CastTargetProvider><MantineProvider><PeekPanel deviceId={deviceId} /></MantineProvider></CastTargetProvider>
     </FleetContext.Provider>
   );
@@ -114,6 +115,25 @@ describe('PeekPanel before the screens have answered', () => {
     expect(screen.queryByTestId('peek-loading')).toBeNull();
     expect(screen.getByText('Playback state is unavailable for this device')).toBeInTheDocument();
     expect(screen.getByTestId('queue-unknown')).toBeInTheDocument();
+  });
+
+  it('says so when no answer comes, holds the space, and Retry asks again', () => {
+    vi.useFakeTimers();
+    try {
+      state.snapshot = null;
+      state.settled = false;
+      renderPeekPanel();
+      act(() => { vi.advanceTimersByTime(5_100); });
+      const failed = screen.getByRole('alert');
+      expect(failed).toHaveTextContent('Couldn’t load what is on Living Room TV');
+      expect(document.querySelectorAll('.np-art, .np-seekbar, .np-transport')).toHaveLength(3);
+      expect(document.querySelector('.peek-queue').children).toHaveLength(1);
+      fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+      expect(retryList).toHaveBeenCalledTimes(1);
+      expect(screen.queryByRole('alert')).toBeNull();
+      act(() => { vi.advanceTimersByTime(5_100); });
+      expect(screen.getByRole('alert')).toBeInTheDocument();
+    } finally { vi.useRealTimers(); }
   });
 
   it('waits in the layout a screen with nothing on had last time: no queue, what played earlier beside it', () => {

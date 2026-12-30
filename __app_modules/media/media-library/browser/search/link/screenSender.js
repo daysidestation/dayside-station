@@ -19,6 +19,7 @@
 import { useContext, useEffect, useRef, useState } from 'react';
 import { deviceName } from '../../fleet/deviceDisplay.js';
 import { FleetContext } from '../../fleet/FleetProvider.jsx';
+import { inTime } from '../../shared/waits.jsx';
 import { getUser } from '@/lib/auth.js';
 import { canPlayOn, ownComputer, readsDocuments } from '../../habits/playDestination.js';
 import { PeekContext } from '../../peek/PeekContext.js';
@@ -72,11 +73,11 @@ export function useScreenSender(url, sent = null, tabTitle = null) {
     const { signal } = ctrl;
     const settle = next => { if (!signal.aborted) setFound({ url, ...next }); };
     let timer = null, tries = 0;
-    const look = () => findLink({ url, text: url }).kind.open({
+    const look = () => inTime(findLink({ url, text: url }).kind.open({
       url, sent, tabTitle, signal, devices: live.current.devices, readers: live.current.readers,
       own: ownComputer(live.current.devices, getUser()?.username ?? getUser()?.sub)?.id ?? null, nameOf: device => deviceName(device),
       controllerFor,
-    }).then(offer => {
+    })).then(offer => {
       settle({ state: offer ? 'ready' : 'none', offer });
       offer?.later?.then(more => more && settle({ state: 'ready', offer: { ...offer, ...more } }), () => {});
     }, () => {
@@ -91,5 +92,7 @@ export function useScreenSender(url, sent = null, tabTitle = null) {
 
   if (!url) return { state: 'idle' };
   if (!plays) return NOT_KNOWN;
-  return found.url === url ? found : { state: 'checking' };
+  if (found.url === url) return found;
+  // Without the devices there is nothing to look with.
+  return loading && fleet.unread?.list ? { state: 'failed', retry: fleet.retryList } : { state: 'checking' };
 }

@@ -83,13 +83,19 @@ export function useFirstAnswers({ connection, ids, idsKnown, read }) {
 /** How long the page waits for a list before it says it could not read it. */
 export const LIST_WAIT_MS = 5_000;
 
-/** True once `waiting` has lasted `LIST_WAIT_MS`. A new wait or a new `attempt` starts the time again. */
-export function useOverdue(waiting, attempt = 0) {
+/**
+ * The same for a read of the catalog, whose answer can come from another machine: it covers a cold
+ * library, and the two later tries of a read that met a restarting server (useApiResource.js).
+ */
+export const READ_WAIT_MS = 15_000;
+
+/** True once `waiting` has lasted `limit`. A new wait or a new `attempt` starts the time again. */
+export function useOverdue(waiting, attempt = 0, limit = LIST_WAIT_MS) {
   const [overdue, setOverdue] = useState(null);
   useEffect(() => {
     if (!waiting) { setOverdue(null); return undefined; }
-    const timer = setTimeout(() => setOverdue(attempt), LIST_WAIT_MS);
+    const timer = setTimeout(() => setOverdue(attempt), limit);
     return () => clearTimeout(timer);
-  }, [waiting, attempt]);
+  }, [waiting, attempt, limit]);
   return waiting && overdue === attempt;
 }

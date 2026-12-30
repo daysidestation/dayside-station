@@ -19,6 +19,7 @@ import { PlainButton } from "../shared/PlainButton.jsx";
 import { IconPlayerPlayFilled, IconChevronRight } from '@tabler/icons-react';
 import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import mediaLog from "../logging/mediaLog.js";
+import { inTime } from "../shared/waits.jsx";
 import { contentIdToBrowsePath } from "./browsePath.js";
 
 export const OCCASIONS_PATH = 'api/v1/media/occasions';
@@ -89,7 +90,7 @@ function useOccasionPreviews(occasions) {
   useEffect(() => {
     let live = true;
     for (const occasion of occasions) {
-      resolvePreview(occasion)
+      inTime(resolvePreview(occasion))
         .then((preview) => preview.items.length ? preview : null)
         .catch((error) => {
           mediaLog.homeOccasionUnresolved({ id: occasion.id, target: occasion.target, error: error?.message ?? String(error) });

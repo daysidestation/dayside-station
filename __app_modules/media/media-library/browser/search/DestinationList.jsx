@@ -303,7 +303,8 @@ export function DestinationMenu({
       >
         <Menu.Label>{heading}</Menu.Label>
         {devices.length === 0 && (fleet?.loading || fleet?.error) && (
-          <DataSlot name="the devices" outcome={dataOutcome({ loading: fleet.loading, error: fleet.error })} placeholder={DestinationRowsShape} onRetry={fleet.refresh} />
+          <DataSlot name="the devices" outcome={dataOutcome({ loading: fleet.loading && !fleet.unread?.list, error: fleet.error || fleet.unread?.list })}
+            placeholder={DestinationRowsShape} onRetry={fleet.retryList ?? fleet.refresh} />
         )}
         {split.top.map((device) => (
           <ScreenRow key={device.id} device={device} checked={checkedId === device.id} rank={rankOf(device)}

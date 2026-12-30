@@ -37,6 +37,8 @@ import React, { useContext, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { Text, Stack, Title } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
 import { PlainButton } from "../shared/PlainButton.jsx";
+import { useEnded } from "../shared/waits.jsx";
+import { READ_WAIT_MS, useOverdue } from "../fleet/useConnection.js";
 import { IconChevronRight } from '@tabler/icons-react';
 import { useListBrowse } from "./useListBrowse.js";
 import { useNav } from "../shell/NavProvider.jsx";
@@ -233,7 +235,10 @@ function BrowsePage({
   const pageId = contentIdFromPath(path);
   // The page's own info: the header's words, and the breadcrumb of a page
   // opened by its address. Read ahead by prefetchBrowse on hover.
-  const { info: pageInfo, loading: pageInfoLoading } = useContentInfo(pageId);
+  const { info: pageInfo, loading: infoLoading } = useContentInfo(pageId);
+  // The header does without what never comes; the list under it has its own message.
+  const infoOverdue = useOverdue(infoLoading, pageId, READ_WAIT_MS);
+  const pageInfoLoading = infoLoading && !infoOverdue;
   // A show with exactly one season lists that season (one tap fewer).
   const [soleSeason, setSoleSeason] = useState(null);
   const soleSeasonPath = soleSeason?.forPath === path ? soleSeason.path : null;
@@ -330,7 +335,8 @@ function BrowsePage({
     };
   };
   const log = useMemo(() => getLogger().child({ component: 'browse-view' }), []);
-  const { regionProps, retry } = useRetryRegion(reload, loading);
+  const listWait = useEnded(dataOutcome({ data: loading || error ? null : items, loading, error, isEmpty: () => false }), reload, { of: path });
+  const { regionProps, retry } = useRetryRegion(listWait.retry, listWait.outcome === 'loading');
   const rootRef = regionProps.ref;
   const sentinelRef = useRef(null);
   const restoredEntryRef = useRef(null);
@@ -795,9 +801,9 @@ function BrowsePage({
       )}
 
       {(loading || error) && (
-        <DataSlot name={isRoot ? 'the catalog' : 'this list'} data-testid={loading ? 'browse-view-loading' : 'browse-view-error'}
+        <DataSlot name={isRoot ? 'the catalog' : 'this list'} data-testid={listWait.outcome === 'loading' ? 'browse-view-loading' : 'browse-view-error'}
           placeholder={isRoot ? CatalogShape : isLibrariesPage || isSources ? LibraryGroupsShape : ListHere}
-          outcome={dataOutcome({ loading, error })} onRetry={retry} />
+          outcome={listWait.outcome} onRetry={retry} />
       )}
       {!loading && !error && !hideSelfList && (() => { let listing = (sections
         ? sections.map((section) => (

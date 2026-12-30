@@ -164,12 +164,14 @@ for (const width of [360, 1440]) {
 
     test('Today keeps still while its sections arrive one after the other', async ({ page }) => {
       const held = Object.fromEntries(['suggestions', 'picks', 'occasions'].map((id) => [id, Promise.withResolvers()]));
+      const areas = Promise.withResolvers();
       const probe = await openHeld(page, {
         name: 'today', width, url: '/library', saved: visited,
         answer: ({ pathname }) => {
           const id = Object.keys(held).find((key) => pathname.endsWith(`/media/${key}`));
           if (id) return held[id].promise;
           if (pathname.endsWith('/household/carry-on')) return { nowOn: [], items: [] };
+          if (pathname.endsWith('/media/config')) return areas.promise;
           if (pathname.includes('/list/agenda/')) return { items: [{ id: 'plex:1', title: 'Sample film', type: 'movie' }] };
           return undefined;
         },
@@ -178,7 +180,7 @@ for (const width of [360, 1440]) {
       await probe.settle();
       await probe.shoot('1-shape');
       const films = Array.from({ length: 8 }, (_, i) => ({ id: `plex:${50 + i}`, kind: 'item', type: 'movie', title: `Sample film ${i + 1}`, thumbnail: poster, art: { url: poster, shape: 'tall' }, playhead: 600, duration: 3000, percent: 20, reason: 'unfinished' }));
-      const marks = ['.home-area--carry .home-row-title', '.home-area--carry .home-line-rows > :nth-child(3)', '.home-area--picks .home-row-title', '.home-area--picks .home-line-cell:nth-child(4)', '.home-area--occasions .home-row-title', '[data-testid="home-row-find"]'];
+      const marks = ['.home-area--carry .home-row-title', '.home-area--carry .home-line-rows > :nth-child(3)', '.home-area--picks .home-row-title', '.home-area--picks .home-line-cell:nth-child(4)', '.home-area--occasions .home-row-title', '[data-testid="home-row-find"]', '[data-testid="home-browse"]'];
       const at = await probe.places(marks);
       held.suggestions.resolve({ rows: [{ id: 'carry-on', title: 'Carry on', items: films }] });
       await expect(page.getByTestId('home-row-carry-on')).toBeVisible();
@@ -186,11 +188,22 @@ for (const width of [360, 1440]) {
       probe.expectStill(at, await probe.places(marks));
       held.picks.resolve({ date: '2026-12-01', items: films.map((film, i) => ({ ...film, id: `plex:${70 + i}`, reason: { code: 'unwatched', text: 'Not watched yet' } })) });
       held.occasions.resolve({ occasions: [['early', 'agenda:early'], ['middle', 'agenda:middle'], ['late', 'agenda:late']].map(([id, target]) => ({ id, name: id, mode: 'pick', kind: 'agenda', target })) });
+      const scope = (key, icon) => ({ key, label: `Sample ${key}`, icon, params: `source=${key}` });
+      areas.resolve({ searchScopes: [scope('films', 'video'), scope('songs', 'music'), scope('novels', 'book')] });
       await expect(page.getByTestId('home-row-picks')).toBeVisible();
+      await expect(page.getByTestId('home-find-films')).toBeVisible();
       await probe.settle();
       await probe.shoot('2-loaded');
       probe.expectStill(at, await probe.places(marks));
       await probe.expectNoShift();
+    });
+
+    test('Find with no areas set up leaves no gap over the way to the catalog', async ({ page }) => {
+      const probe = await openHeld(page, { name: 'find-empty', width, url: '/library', answer: () => undefined });
+      await expect(page.locator('[data-job="Find"][data-outcome="empty"]')).toBeAttached();
+      await probe.settle();
+      const at = await probe.places(['#home-find-heading', '[data-testid="home-browse"]']);
+      expect(at['[data-testid="home-browse"]'].top - at['#home-find-heading'].top).toBeLessThan(80);
     });
 
     test('See all keeps still while its section is read', async ({ page }) => {

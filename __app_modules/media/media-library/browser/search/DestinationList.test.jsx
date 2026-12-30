@@ -248,4 +248,13 @@ describe('app screens never become the destination without a pick', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(failed.refresh).toHaveBeenCalledTimes(1);
   });
+
+  it('a list of devices that never answers says so, and Retry starts the wait again', () => {
+    const hung = { ...fleetValue({ devices: [] }), loading: true, unread: { list: true, names: false }, retryList: vi.fn() };
+    render(tree({}, hung));
+    open();
+    expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t load the devices');
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(hung.retryList).toHaveBeenCalledTimes(1);
+  });
 });

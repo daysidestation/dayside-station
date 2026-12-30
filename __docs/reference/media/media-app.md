@@ -963,8 +963,10 @@ whether it is connected ("<phone> has not been seen yet. Open the app on the
 phone. What it keeps shows here once it checks in."), with **Check again**; the
 first read says "Asking home what <phone> keeps…" there, over the shape of what
 is kept (`KeptShape`). A first read that fails keeps that space with "Couldn’t
-load what <phone> keeps" and **Retry**; a later one that fails keeps what was
-known and says so.
+load what <phone> keeps" and **Retry**, and so does one with no answer after five
+seconds, a list of devices that could not be read, and a phone that is not in it
+(Retry reads that list again). A later one that fails keeps what was known and
+says so.
 
 On a window 1280px wide or more the page is a pane beside the house's devices
 (`house/KeepsDeviceList.jsx`): the way back to Devices heads a list of every
@@ -2333,7 +2335,13 @@ for an answer holds its own shape, by the common rule
 once, the shape is drawn with the classes the content has, and it sits where the
 content will. A read that fails keeps that space with "Couldn’t load …" and
 **Retry**. What is already known stays during a refresh, and a refresh that
-fails adds one line, "Couldn’t refresh …", with **Retry**. An empty answer has
+fails adds one line, "Couldn’t refresh …", with **Retry**. A read that never
+answers is a failure too: after five seconds for the house's devices and what they
+say, after fifteen for the catalog (`useOverdue` in `fleet/useConnection.js`,
+`useEnded` and `WaitSlot` in `shared/waits.jsx`). An answer that comes later still
+takes its place. Extra words, such as a header's facts or what last played, are
+left out instead, and Play stops waiting for the saved place. When another person
+signs in, the shelves on the page go and are read again. An empty answer has
 its own words or gives its room up; a failure never reads as empty. The shapes
 are named, and stand beside what they stand for: `CatalogShape`,
 `ListingShape` (rows, a library's latest arrivals, its letters and the look),
@@ -2346,7 +2354,9 @@ tall, as when it was last drawn (`browse/sectionShapes.js`: counts and frames,
 no titles). A library's rows say their own letters, so the letter headings among
 them do not wait for the jump index. Playing now and the flagged routines, which are usually absent,
 hold room only if they were there. A device that had nothing on
-waits in the layout it had then (`PeekIdleShape`).
+waits in the layout it had then (`PeekIdleShape`). Find holds as many
+lines as it had; with no areas set up it holds nothing, and Everything in the
+catalog stands right under the heading.
 
 The person never sees an HTTP code, a server message or "failed to load"; the
 detail goes to the log (`load.failed`, `household.load-failed`). The search

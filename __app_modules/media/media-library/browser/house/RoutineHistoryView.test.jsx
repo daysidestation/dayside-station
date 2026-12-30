@@ -46,6 +46,8 @@ describe('RoutineHistoryView', () => {
     expect(failed).toHaveTextContent('Couldn’t load the latest starts');
     expect(within(failed).getByRole('button', { name: 'Retry' })).toBeInTheDocument();
     expect(failed.querySelectorAll('.routines-run')).toHaveLength(10);
+    expect(document.querySelector('.routines-summary')).not.toBeNull();
+    expect(screen.getAllByRole('button', { name: 'Retry' })).toHaveLength(1);
     expect(screen.queryByTestId('routine-history-empty')).toBeNull();
   });
 

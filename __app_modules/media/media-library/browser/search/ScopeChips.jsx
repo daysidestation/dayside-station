@@ -1,4 +1,5 @@
-import { DataSlot, SkeletonText } from '@/lib/ui';
+import { SkeletonText } from '@/lib/ui';
+import { WaitSlot } from '../shared/waits.jsx';
 // frontend/src/modules/Media/search/ScopeChips.jsx
 // Filters of the search: which kind of thing it looks for (All, Films, Music…).
 // They belong to an open search and are shown only with it: as the first row of
@@ -71,7 +72,7 @@ export function ScopeChips() {
 
   return (
     <div className="media-scope-chips" data-testid="scope-chips" ref={rootRef}>
-      {scopesLoading && !scopes.length ? <DataSlot name="the filters" outcome="loading" placeholder={ScopeChipsShape} /> : <div className="media-scope-chip-row" role="group" aria-label="Search scope">
+      {scopesLoading && !scopes.length ? <WaitSlot name="the filters" outcome="loading" placeholder={ScopeChipsShape} onRetry={retryScopeConfig} /> : <div className="media-scope-chip-row" role="group" aria-label="Search scope">
         {scopes.map((scope) => (
           <Button bare
             key={scope.key}

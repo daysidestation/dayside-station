@@ -17,6 +17,7 @@ import { useMediaQuery } from '@mantine/hooks';
 import { ArtCollection } from "../shared/ArtCollection.jsx";
 import { ArtFrame, ArtShape } from "../shared/ArtFrame.jsx";
 import { PlainButton } from "../shared/PlainButton.jsx";
+import { useEnded } from "../shared/waits.jsx";
 import { Button } from '@/lib/ui/Button.jsx';
 import {
   IconBarbell, IconCalendarEvent, IconCar, IconChevronLeft, IconChevronRight, IconListDetails, IconMovie, IconMusic,
@@ -469,13 +470,15 @@ export function HistoryView() {
     return parts.length > 1 ? parts : [{ key: 'all', label: null, sittings: day.sittings }];
   };
 
-  const outcome = dataOutcome({
+  const { outcome, retry } = useEnded(dataOutcome({
     data: hasResult && !invalid ? data : null, loading: busy, error: readError, isEmpty: () => sittings.length === 0,
-  });
+  }), reload);
   const stale = Boolean(readError) && !busy && hasResult && !invalid;
   let body = null;
-  let pane = wide && outcome === 'loading'
-    ? <DataSlot name="what was played" outcome="loading" placeholder={HistoryPaneShape} className="history-pane" /> : null;
+  // The pane waits with the list, and keeps its space when that failed: the list has the message and Retry.
+  let pane = !wide ? null : outcome === 'loading'
+    ? <DataSlot name="what was played" outcome="loading" placeholder={HistoryPaneShape} className="history-pane" />
+    : outcome === 'failed' ? <div className="history-pane ds-slot__held" aria-hidden="true"><HistoryPaneShape /></div> : null;
   if (outcome === 'loaded') {
     let position = 0;
     body = (
@@ -514,7 +517,7 @@ export function HistoryView() {
     <div className="history-view" data-testid="history-view">
       <ArtCollection className="history-main" items={sittings.map(pictured)}>
         <Title order={1} className="history-title">History</Title>
-        <DataSlot name="history" outcome={outcome} placeholder={HistoryShape} onRetry={reload} refreshFailed={stale}
+        <DataSlot name="history" outcome={outcome} placeholder={HistoryShape} onRetry={retry} refreshFailed={stale}
           className="history-days" data-testid={outcome === 'loading' ? 'history-loading' : outcome === 'failed' || stale ? 'history-error' : 'history-days'}
           empty={<p className="history-empty" data-testid="history-empty">{EMPTY_COPY}</p>}>
           {body}

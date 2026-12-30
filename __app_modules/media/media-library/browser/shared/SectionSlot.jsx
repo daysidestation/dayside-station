@@ -3,6 +3,7 @@ import { Title } from '@mantine/core';
 import { DataSlot } from '@/lib/ui/DataSlot.jsx';
 import { dataOutcome } from '@/lib/ui/dataOutcome.js';
 import { useRetryRegion } from '@/lib/ui/useRetryRegion.js';
+import { useEnded } from './waits.jsx';
 
 /** A start-page section's heading, as TileLine draws it. */
 export function SectionHead({ title, level = 2 }) {
@@ -18,17 +19,24 @@ export function SectionHead({ title, level = 2 }) {
  * under a heading of its own).
  * `slotClass` lays the heading out over the shape as the loaded section does.
  * `reserve={false}` is for a section that is usually absent.
+ * `keepEmpty={false}` gives the held height up once the answer is empty: for a section whose
+ * heading stays, where the blank would read as something missing.
  */
-export function SectionSlot({ name, resource, items, placeholder, children, className, empty, header = <SectionHead title={name} />, slotClass = 'home-row', reserve = true, ...props }) {
-  const outcome = dataOutcome({ ...resource, isEmpty: () => items?.length === 0 });
+export function SectionSlot({ name, resource, items, placeholder, children, className, empty, header = <SectionHead title={name} />, slotClass = 'home-row', reserve = true, keepEmpty = true, ...props }) {
+  const ended = useEnded(dataOutcome({ ...resource, isEmpty: () => items?.length === 0 }), resource.reload);
+  const { outcome } = ended;
   // Keep focus on the same region through retries, even when the answer is empty.
-  const { regionProps, retry } = useRetryRegion(resource.reload, outcome === 'loading' || resource.revalidating);
+  const { regionProps, retry } = useRetryRegion(ended.retry, outcome === 'loading' || resource.revalidating);
   // Once the bottom edge has painted in view, collapsing this slot would
   // move something the reader can already see. Off-screen slots may shrink.
   const region = regionProps.ref;
   useLayoutEffect(() => {
-    if (outcome !== 'loading' || !reserve) return;
     const element = region.current;
+    if (outcome === 'empty' && !keepEmpty) {
+      element.style.minHeight = '';
+      delete element.dataset.reserved;
+    }
+    if (outcome !== 'loading' || !reserve) return;
     const hold = () => {
       const { top, bottom, height } = element.getBoundingClientRect();
       // Favourites ends the Find column. Keep History below a partially
@@ -44,7 +52,7 @@ export function SectionSlot({ name, resource, items, placeholder, children, clas
       cancelAnimationFrame(frame);
       window.removeEventListener('scroll', hold, true);
     };
-  }, [name, outcome, region, reserve]);
+  }, [name, outcome, region, reserve, keepEmpty]);
   const stands = outcome === 'failed' || (outcome === 'loading' && reserve);
   const stale = Boolean(resource.error) && !resource.revalidating && (outcome === 'loaded' || outcome === 'empty');
   return (

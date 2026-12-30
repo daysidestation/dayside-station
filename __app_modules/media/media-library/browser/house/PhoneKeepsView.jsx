@@ -12,7 +12,7 @@
 // On a wide window the page is a pane beside the house's devices (house/KeepsDeviceList.jsx),
 // so the way back, the other phones and every Remote stay in reach in every state.
 // Reads through PhoneKeepsProvider, so it refreshes only while shown.
-import React, { useContext, useEffect, useMemo } from 'react';
+import React, { useContext, useEffect, useMemo, useState } from 'react';
 import { Button, Title } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
 import { IconArrowLeft, IconBook, IconChevronRight, IconDownload, IconLayoutGrid, IconMusic } from '@tabler/icons-react';
@@ -27,6 +27,8 @@ import { findAreas } from "../browse/findAreas.js";
 import { ArtCollection } from "../shared/ArtCollection.jsx";
 import { ArtFrame, ArtShape } from "../shared/ArtFrame.jsx";
 import { PlainButton } from "../shared/PlainButton.jsx";
+import { WaitSlot, useEnded } from "../shared/waits.jsx";
+import { LIST_WAIT_MS } from "../fleet/useConnection.js";
 import { clockTime } from "./houseCopy.js";
 import { KeepsDeviceList, useKeepsDevices } from "./KeepsDeviceList.jsx";
 import mediaLog from "../logging/mediaLog.js";
@@ -109,7 +111,7 @@ function LibraryAreas() {
   return (
     <section className="keeps-section keeps-areas" aria-labelledby="phone-keeps-areas-title" data-testid="phone-keeps-areas">
       <Title order={2} id="phone-keeps-areas-title">Music and books in the library</Title>
-      <DataSlot name="the areas" placeholder={AreasShape} onRetry={config.reload} outcome={dataOutcome({ ...config, isEmpty: () => areas.length === 0 })}>
+      <WaitSlot name="the areas" placeholder={AreasShape} onRetry={config.reload} outcome={dataOutcome({ ...config, isEmpty: () => areas.length === 0 })}>
       <ul className="keeps-items">
         {areas.map((area) => {
           const Icon = AREA_ICONS[area.icon];
@@ -122,7 +124,7 @@ function LibraryAreas() {
           );
         })}
       </ul>
-      </DataSlot>
+      </WaitSlot>
       {/* The way to the whole catalog waits for nothing. */}
       <ul className="keeps-items">
         <li>
@@ -138,12 +140,22 @@ function LibraryAreas() {
 const dayOf = (iso) => (iso ? clockTime(iso).replace(/,? \d{1,2}:\d{2}.*$/, '') : null);
 
 export function PhoneKeepsView({ deviceId }) {
-  const { phones, views, failures = {}, run, refresh } = usePhoneKeeps();
+  const { phones, devicesKnown, listFailed, views, failures, run, refresh } = usePhoneKeeps();
   useWatchPhoneKeeps(null, { always: true });
   const { pop, push, backDestination, nameEntry } = useNav();
   const phone = phones.find((p) => p.id === deviceId) ?? { id: deviceId, name: deviceId };
   const view = views[deviceId];
   const page = phonePage(phone, view);
+  // Nothing is known of it yet: it is being asked, or the devices, the phone or its answer are missing.
+  const [asking, setAsking] = useState(null);
+  const ask = () => {
+    const mine = {};
+    setAsking(mine);
+    return refresh(deviceId).finally(() => setAsking((current) => (current === mine ? null : current)));
+  };
+  const failed = failures[deviceId];
+  const missing = devicesKnown && !phones.some((p) => p.id === deviceId);
+  const ended = useEnded(dataOutcome({ data: view, loading: !!asking, error: listFailed || missing || failed }), ask, { of: deviceId, limit: LIST_WAIT_MS });
   const knownName = phones.find((p) => p.id === deviceId)?.name;
   useEffect(() => { nameEntry?.(knownName); }, [nameEntry, knownName]);
   useEffect(() => { mediaLog.phoneKeepsPageShown?.({ deviceId }); }, [deviceId]);
@@ -188,15 +200,15 @@ export function PhoneKeepsView({ deviceId }) {
     </section>
   );
 
-  const failed = failures[deviceId];
   if (!view) {
-    const outcome = dataOutcome({ error: failed });
     return frame(
       <p className="keeps-status">
         <span className="keeps-dot" aria-hidden />
-        <span className="keeps-status-state" data-testid="phone-keeps-loading">{failed ? 'Home did not answer.' : `Asking home what ${page.name} keeps…`}</span>
+        <span className="keeps-status-state" data-testid="phone-keeps-loading">
+          {ended.outcome === 'loading' ? `Asking home what ${page.name} keeps…` : missing ? `${page.name} is not among the devices of this home.` : 'Home did not answer.'}
+        </span>
       </p>,
-      <DataSlot name={`what ${page.name} keeps`} outcome={outcome} placeholder={KeptShape} onRetry={refresh} />,
+      <DataSlot name={`what ${page.name} keeps`} outcome={ended.outcome} placeholder={KeptShape} onRetry={ended.retry} />,
     );
   }
 
@@ -246,7 +258,7 @@ export function PhoneKeepsView({ deviceId }) {
       <span className="keeps-dot" aria-hidden />
       <span className="keeps-status-state">{page.name} has not been seen yet.</span>
       <span>Open the app on the phone. What it keeps shows here once it checks in.</span>
-      <PlainButton className="keeps-link" onClick={() => refresh()}>Check again</PlainButton>
+      <PlainButton className="keeps-link" onClick={() => refresh(deviceId)}>Check again</PlainButton>
     </p>
   ) : null;
 
@@ -333,7 +345,7 @@ export function PhoneKeepsView({ deviceId }) {
     notice: (page.storeUnavailable || failed) && (
       <>
         {page.storeUnavailable && <Callout tone="danger" data-testid="phone-keeps-store">Home cannot save keep requests right now; new ones will fail until it can.</Callout>}
-        {failed && <DataSlot name={`what ${page.name} keeps`} outcome="empty" refreshFailed onRetry={refresh} data-testid="phone-keeps-stale" />}
+        {failed && <DataSlot name={`what ${page.name} keeps`} outcome="empty" refreshFailed onRetry={ask} data-testid="phone-keeps-stale" />}
       </>
     ),
   });

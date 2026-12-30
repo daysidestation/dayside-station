@@ -11,7 +11,7 @@ import { deviceLocation } from '../../fleet/deviceDisplay.js';
 import { deviceRowIcon } from '../../fleet/deviceIcon.js';
 import { FleetContext } from '../../fleet/FleetProvider.jsx';
 import { PlainButton } from '../../shared/PlainButton.jsx';
-import { stationPicture } from '../../shell/useScreenPages.js';
+import { hasPages, stationPicture } from '../../shell/useScreenPages.js';
 import { problemOn, watchScreen, watchShare } from './screenProblem.js';
 import { pagePlaysOn } from './sharedPage.js';
 import { itemOn, useScreenReports } from './screenReports.js';
@@ -67,6 +67,29 @@ export function SendShape() {
     <div className="share-page__said"><Text component="div" size="sm"><SkeletonText width="6em" /></Text></div>
   </Stack>;
 }
+
+/**
+ * The remote before its code is here. It has its own few classes (SharePage.scss): the player's come with that code.
+ * Pages take the place of the heading too, as their remote names them itself.
+ */
+export function RemoteShape({ paged = false, photo = false }) {
+  if (paged) return <div className="share-page__remote-pages" data-photo={photo || undefined} aria-hidden="true"><Skeleton height="100%" /></div>;
+  return <div className="share-page__remote" aria-hidden="true">
+    <div className="share-page__remote-seek">
+      <Text component="span" size="xs"><SkeletonText width="4ch" /></Text>
+      <Skeleton height=".375rem" radius="sm" />
+      <Text component="span" size="xs"><SkeletonText width="4ch" /></Text>
+    </div>
+    <div className="share-page__remote-bar">
+      <Skeleton height=".375rem" width="6em" radius="sm" />
+      <Skeleton circle height="3.5rem" />
+      <Skeleton circle height="1.25rem" />
+    </div>
+  </div>;
+}
+
+const PagesRemoteShape = () => <RemoteShape paged />;
+const PhotoRemoteShape = () => <RemoteShape paged photo />;
 
 /** Asked in the button's own place before something else on a screen ends. The answers are not where the press was, so a double press answers nothing. */
 function Replace({ what, name, verb, onConfirm, onCancel }) {
@@ -208,7 +231,13 @@ export function SendToScreen({ url, sender: { state, offer, retry }, title, sent
   const heading = <Item cover={offer.thumbnail} bare={!offer.thumbnail} title={name} where={where} line={offer.subtitle || (offer.title ? '' : pathname)} />;
   return <Stack>
     {!(steering && only) && heading}
-    {steering && <Suspense fallback={<>{only && heading}<div className="share-page__remote" /></>}>
+    {steering && <Suspense fallback={remotes.map(one => {
+      const item = itemOn(reports, one.deviceId), paged = hasPages(item);
+      return <React.Fragment key={one.deviceId}>
+        {only ? !paged && heading : <Text fw={600}>On {one.name}</Text>}
+        <DataSlot name={`the remote for ${one.name}`} outcome="loading" placeholder={paged ? item.format === 'readable_paged' ? PagesRemoteShape : PhotoRemoteShape : RemoteShape} />
+      </React.Fragment>;
+    })}>
       {remotes.map(one => <ScreenRemote key={one.deviceId} deviceId={one.deviceId} name={one.name} item={itemOn(reports, one.deviceId)} title={name} named={!only} stale={reports.get(one.deviceId).isStale}
         heading={only && heading} where={only && where} cover={stationPicture(offer.thumbnail)} />)}
     </Suspense>}

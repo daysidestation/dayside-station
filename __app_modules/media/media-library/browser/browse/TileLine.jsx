@@ -13,6 +13,7 @@ import { Title } from '@mantine/core';
 import { IconChevronLeft } from '@tabler/icons-react';
 import { ArtCollection } from "../shared/ArtCollection.jsx";
 import { PlainButton } from "../shared/PlainButton.jsx";
+import { useEnded } from "../shared/waits.jsx";
 import { DataSlot } from '@/lib/ui/DataSlot.jsx';
 import { TileShape } from "./HomeTile.jsx";
 import { rememberSection, sectionShape } from "./sectionShapes.js";
@@ -143,6 +144,7 @@ export function TileGrid({ id, title, tiles, onBack = null, backTo = null, actio
   const [lead, ...rest] = tiles;
   useRememberSection(`${id}/all`, lead, rest);
   const Shape = useCallback(() => <TileGridShape id={id} />, [id]);
+  const { outcome, retry } = useEnded(slot.outcome, slot.onRetry, { of: id });
   const rows = [];
   rest.forEach((tile, i) => {
     const label = labels?.[i + 1] ?? null;
@@ -166,7 +168,7 @@ export function TileGrid({ id, title, tiles, onBack = null, backTo = null, actio
         </Title>
         <div className="home-row-head-actions">{action}</div>
       </div>
-      <DataSlot {...slot} placeholder={Shape} empty={empty} data-testid={`home-grid-${id}-${slot.outcome}`}>
+      <DataSlot {...slot} outcome={outcome} onRetry={retry} placeholder={Shape} empty={empty} data-testid={`home-grid-${id}-${outcome}`}>
         <div className={`home-grid${rest.length ? '' : ' home-grid--single'}`}>
           <div className="home-grid-lead">{lead}</div>
           {rest.length > 0 && <ArtCollection className="home-grid-rows" items={itemsOf(rest)}>{rows}</ArtCollection>}

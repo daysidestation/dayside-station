@@ -12,6 +12,7 @@ import { useEffect, useState, useReducer } from 'react';
 import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import { subscribeToken } from '@/lib/auth.js';
 import mediaLog from "../logging/mediaLog.js";
+import { inTime } from "../shared/waits.jsx";
 import { isShelfRow, summaryOf, summaryUrl } from "./shelfModel.js";
 
 // What a reader hears when the read failed: nothing to show, and that it failed.
@@ -99,11 +100,26 @@ export function forgetShelves() {
   try { localStorage.removeItem(KEPT_KEY); } catch { /* no storage */ }
 }
 
-subscribeToken(forgetShelves);
-
 function publish(url, value) {
   for (const fn of listeners.get(url) ?? []) fn(value);
 }
+
+function ask(url) {
+  if (queued.has(url)) return;
+  queued.add(url);
+  queue.push(url);
+}
+
+// Another person at an open page: what it shows goes, and is asked for again.
+subscribeToken(() => {
+  forgetShelves();
+  for (const [url, readers] of listeners) {
+    if (!readers.size) continue;
+    publish(url, null);
+    ask(url);
+  }
+  pump();
+});
 
 function pump() {
   while (running < AT_ONCE && queue.length) {
@@ -111,7 +127,7 @@ function pump() {
     const asked = era;
     running += 1;
     Promise.resolve()
-      .then(() => DaysideAPI(url))
+      .then(() => inTime(DaysideAPI(url)))
       .then((response) => {
         if (asked !== era) return;
         const value = summaryOf(response);
@@ -134,15 +150,14 @@ function pump() {
   }
 }
 
-/** Ask for one shelf; `fn(summary)` hears `{ total, samples, folders }`. */
+/** Ask for one shelf; `fn(summary)` hears `{ total, samples, folders }`, and null when what it heard no longer holds. */
 export function watchShelf(url, fn) {
   if (!listeners.has(url)) listeners.set(url, new Set());
   listeners.get(url).add(fn);
   const hit = cache.get(url);
   if (hit && Date.now() - hit.at < FRESH_MS) fn(hit.value);
-  else if (!queued.has(url)) {
-    queued.add(url);
-    queue.push(url);
+  else {
+    ask(url);
     pump();
   }
   return () => listeners.get(url)?.delete(fn);
@@ -184,7 +199,7 @@ export function useShelfRows(url) {
   useEffect(() => {
     if (!url) return undefined;
     let live = true;
-    const stop = watchShelf(url, (value) => { if (live) setState({ url, value, settled: true }); });
+    const stop = watchShelf(url, (value) => { if (live) setState({ url, value, settled: value !== null }); });
     return () => { live = false; stop(); };
   }, [url, attempt]);
   const current = state.url === url ? state : { value: url ? cache.get(url)?.value ?? null : null, settled: !url || cache.has(url) };

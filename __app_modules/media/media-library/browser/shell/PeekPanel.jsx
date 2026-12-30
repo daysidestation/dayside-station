@@ -21,6 +21,8 @@ import { useSessionController } from "../controller/useSessionController.js";
 import { usePeek } from "../peek/usePeek.js";
 import { useDevice } from "../fleet/useDevice.js";
 import { FleetContext } from "../fleet/FleetProvider.jsx";
+import { LIST_WAIT_MS } from "../fleet/useConnection.js";
+import { useEnded } from "../shared/waits.jsx";
 import mediaLog from "../logging/mediaLog.js";
 import { deviceName, deviceLocation } from "../fleet/deviceDisplay.js";
 import { DeviceIcon } from "../fleet/DeviceIcon.jsx";
@@ -147,6 +149,7 @@ export function PeekPanel({ deviceId }) {
   const devices = fleet?.devices ?? [];
   // Until the screens have given their first answers, one without a report is not yet known.
   const waiting = !realSnap && !entry?.offline && fleet?.statesSettled === false;
+  const answer = useEnded(waiting ? 'loading' : 'loaded', fleet?.retryList, { of: deviceId, limit: LIST_WAIT_MS });
   // Steer another screen in one step (STEER.1b/AC3): the controls move to it; my aim is untouched.
   // Every screen with something on, then the few this browser uses most; the
   // rest under More.
@@ -370,7 +373,7 @@ export function PeekPanel({ deviceId }) {
       <div className="peek-layout">
       <SessionControlFrame targetKind="remote">
       <section className="peek-main" aria-label="Playback">
-        {waiting ? <DataSlot name={`what is on ${name}`} outcome="loading" placeholder={wasIdle ? PeekIdleShape : PeekPlayerShape} data-testid="peek-loading" /> : pages ? (
+        {waiting ? <DataSlot name={`what is on ${name}`} outcome={answer.outcome} onRetry={answer.retry} placeholder={wasIdle ? PeekIdleShape : PeekPlayerShape} data-testid="peek-loading" /> : pages ? (
           <PageRemote deviceId={deviceId} name={name} title={itemTitle} stale={availability.available === false} hotkeys
             otherwise={player}>{reading ? null : moveTo}</PageRemote>
         ) : player}
@@ -403,7 +406,8 @@ export function PeekPanel({ deviceId }) {
       </section>
 
       <section className="peek-queue" aria-label="Queue" ref={queueRef} tabIndex={-1}>
-        {waiting ? !wasIdle && <DataSlot name="the queue" outcome="loading" placeholder={QueueShape} />
+        {waiting ? !wasIdle && (answer.outcome === 'failed' ? <div className="ds-slot__held" aria-hidden="true"><QueueShape /></div>
+          : <DataSlot name="the queue" outcome="loading" placeholder={QueueShape} />)
           : <QueuePanel target={{ deviceId }} availability={availability} showPlayedEarlier={false} />}
         {/* Adding to this screen's queue, and (only when it is somewhere else,
             peek UX 2026-11-27) where this device's own next Play goes: on

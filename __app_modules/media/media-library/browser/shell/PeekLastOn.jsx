@@ -7,6 +7,7 @@ import React from 'react';
 import { ArtFrame, ArtShape } from "../shared/ArtFrame.jsx";
 import { SkeletonText } from '@/lib/ui';
 import { useApiResource } from "../../../../../frontend/src/lib/hooks/useApiResource.js";
+import { READ_WAIT_MS, useOverdue } from "../fleet/useConnection.js";
 import { playedEarlierPath } from "../household/householdApi.js";
 import { playedAtLabel, readableTitle } from "../household/householdModel.js";
 import { householdResourceLogger } from "../household/useHousehold.js";
@@ -20,7 +21,9 @@ export function useLastPlay(deviceId) {
   const path = deviceId ? playedEarlierPath(deviceId, { limit: FIRST_PAGE }) : null;
   const { data, loading } = useApiResource(path, { swr: true, label: 'media-played-earlier', logger: householdResourceLogger });
   const row = Array.isArray(data?.items) ? data.items[0] ?? null : null;
-  return { row: row?.contentId ? row : null, loading: loading && !data };
+  const waiting = loading && !data;
+  const overdue = useOverdue(waiting, path, READ_WAIT_MS);
+  return { row: row?.contentId ? row : null, loading: waiting && !overdue };
 }
 
 export const useLastPlayed = (deviceId) => useLastPlay(deviceId).row;

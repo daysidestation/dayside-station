@@ -9,7 +9,8 @@ import React from 'react';
 import { useDebouncedValue } from '@mantine/hooks';
 import { IconChevronRight } from '@tabler/icons-react';
 import { PlainButton } from "../shared/PlainButton.jsx";
-import { DataSlot, SkeletonText, dataOutcome } from '@/lib/ui';
+import { SkeletonText, dataOutcome } from '@/lib/ui';
+import { WaitSlot } from "../shared/waits.jsx";
 import { ArtFrame } from "../shared/ArtFrame.jsx";
 import { useContentInfo } from "./useContentInfo.js";
 
@@ -54,7 +55,8 @@ export function BrowseLook({ row, title, facts, place = null, about = null, cont
   const id = row?.metadata?.textKind ? String(row.id ?? row.itemId ?? '') : null;
   const [settledId] = useDebouncedValue(id, 150);
   const { info, error, reload } = useContentInfo(settledId && settledId === id ? settledId : null);
-  const known = id && info && String(info.id ?? info.contentId) === id;
+  // The answer to this row's own request, whatever id it carries: a text answers under its own.
+  const known = id && settledId === id && info;
   const verse = known ? firstVerse(info) : null;
   const details = lookDetails(row);
   return (
@@ -67,12 +69,12 @@ export function BrowseLook({ row, title, facts, place = null, about = null, cont
       </div>
       {about && <p className="browse-look__about">{about}</p>}
       {id && (
-        <DataSlot name="the first verse" placeholder={VerseShape} onRetry={reload}
+        <WaitSlot name="the first verse" of={id} placeholder={VerseShape} onRetry={reload}
           outcome={dataOutcome({ data: known ? verse ?? [] : null, error: settledId === id ? error : null, isEmpty: (lines) => lines.length === 0 })}>
           <p className="browse-look__verse" data-testid="browse-look-verse">
             {verse?.map((line, at) => <span key={at}>{line}</span>)}
           </p>
-        </DataSlot>
+        </WaitSlot>
       )}
       {details.length > 0 && (
         <dl className="browse-look__details">

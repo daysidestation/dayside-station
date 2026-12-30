@@ -10,6 +10,7 @@ import { DataSlot, SkeletonText, dataOutcome } from '@/lib/ui';
 import { StateMessage } from '@/lib/ui/states.jsx';
 import { browserPreference } from '../../../../../frontend/src/lib/browserPreference.js';
 import { useRetryRegion } from '@/lib/ui/useRetryRegion.js';
+import { useEnded } from "../shared/waits.jsx";
 import { useRefreshableRead } from '@/lib/hooks/useRefreshableRead.js';
 import { houseApi as defaultApi } from "./houseApi.js";
 import { dayLabel, ownPlays, routineRunLine, routineSummary } from "./houseCopy.js";
@@ -43,7 +44,8 @@ function useRoutineSection(read, section) {
   }, [read, section]);
   const { reload } = useRefreshableRead(readSection);
   useEffect(() => { reload(); }, [reload]);
-  return { ...state, items: state.data ?? [], outcome: dataOutcome({ ...state, isEmpty: rows => rows.length === 0 }), reload };
+  const { outcome, retry } = useEnded(dataOutcome({ ...state, isEmpty: rows => rows.length === 0 }), reload);
+  return { ...state, items: state.data ?? [], outcome, reload: retry };
 }
 
 /** One flagged reason before it is known. */
@@ -229,6 +231,8 @@ export function RoutineHistoryView({ api = defaultApi }) {
         </section>
 
         {history.outcome === 'loading' && <DataSlot name="the routines" outcome="loading" placeholder={RoutineSummaryShape} />}
+        {/* The starts have the message and Retry; the space under them stays. */}
+        {history.outcome === 'failed' && <div className="ds-slot__held" aria-hidden="true"><RoutineSummaryShape /></div>}
         {summary.length > 0 && (
           <section className="routines-summary" aria-labelledby="routine-summary-title" data-testid="routine-summary">
             <Title order={2} id="routine-summary-title">By routine</Title>

@@ -10,6 +10,7 @@ import { Button, Text } from '@mantine/core';
 import { ArtCollection } from "../shared/ArtCollection.jsx";
 import { ArtFrame, ArtShape } from "../shared/ArtFrame.jsx";
 import { PlainButton } from "../shared/PlainButton.jsx";
+import { useEnded } from "../shared/waits.jsx";
 import { useApiResource } from "../../../../../frontend/src/lib/hooks/useApiResource.js";
 import { DataSlot, SkeletonText, dataOutcome } from '@/lib/ui';
 import mediaLog from "../logging/mediaLog.js";
@@ -79,14 +80,14 @@ export function PlayedEarlier({ screenId, currentContentId = null, waiting = fal
     if (hasResult && !invalidResponse) mediaLog.playedEarlierShown({ screenId, count: items.length, limit });
   }, [data, hasResult, invalidResponse]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (!screenId) return null;
-  const outcome = dataOutcome({
+  const { outcome, retry } = useEnded(dataOutcome({
     data: kept.current, loading: waiting || busy, error: readError, isEmpty: (rows) => rows.length === 0,
-  });
+  }), reload, { of: screenId });
+  if (!screenId) return null;
   return (
     <section className="played-earlier" data-testid="played-earlier" aria-labelledby="played-earlier-title" ref={region} tabIndex={-1}>
       <Text component="h3" className="played-earlier-title" id="played-earlier-title">Played earlier</Text>
-      <DataSlot name="what played here" outcome={outcome} placeholder={PlayedEarlierShape} onRetry={reload}
+      <DataSlot name="what played here" outcome={outcome} placeholder={PlayedEarlierShape} onRetry={retry}
         refreshFailed={!!readError && !busy} data-testid={outcome === 'loading' ? 'played-earlier-loading' : undefined}
         empty={<Text size="sm" c="dimmed" data-testid="played-earlier-empty">Nothing has played here yet.</Text>}>
         <ArtCollection as="ul" className="played-earlier-list" items={items}>

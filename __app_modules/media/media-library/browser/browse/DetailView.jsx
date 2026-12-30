@@ -25,6 +25,7 @@ import { UiIcon } from '@/lib/ui/UiIcon.jsx';
 import { EmptyState } from '@/lib/ui/states.jsx';
 import { useRetryRegion } from '@/lib/ui/useRetryRegion.js';
 import { DataSlot } from '@/lib/ui/DataSlot.jsx';
+import { useEnded } from "../shared/waits.jsx";
 import { dataOutcome } from '@/lib/ui/dataOutcome.js';
 import { focusOnArrival, trackKeyboardModality } from '@/lib/ui/keyboardModality.js';
 import { useContentInfo } from "./useContentInfo.js";
@@ -105,8 +106,8 @@ export function DetailView({ contentId, focusPlay = false }) {
   );
 
   // Focus goes to the page after Retry: the way back is the next stop from there.
-  const { regionProps, retry } = useRetryRegion(reload, loading);
-  const outcome = info ? 'loaded' : loading || error ? dataOutcome({ loading, error }) : 'empty';
+  const { outcome, retry: readAgain } = useEnded(info ? 'loaded' : loading || error ? dataOutcome({ loading, error }) : 'empty', reload, { of: contentId });
+  const { regionProps, retry } = useRetryRegion(readAgain, outcome === 'loading' || (!!info && loading));
   let body = null;
   if (info) {
     const detailItem = { id: contentId, ...info };

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { validatePageManifest } from '@shared-contracts/reading/pageManifest.mjs';
 import { DaysideAPI } from '@/lib/api.mjs';
 import { stationOrigin } from '@/lib/stationAddress.js';
+import { inTime } from '../shared/waits.jsx';
 
 /** A picture of the station's, from wherever this runs: a client with pages of its own is not at the station's address. */
 export const stationPicture = (path) => (typeof path === 'string' && path.startsWith('/') ? stationOrigin() + path : path || null);
@@ -31,7 +32,7 @@ export function useScreenPages(contentId, format) {
   const [found, setFound] = useState({});
   useEffect(() => {
     const request = new AbortController();
-    pagesOf({ contentId, format }, request.signal).catch(() => null)
+    inTime(pagesOf({ contentId, format }, request.signal)).catch(() => null)
       .then((pages) => { if (!request.signal.aborted) setFound({ contentId, pages }); });
     return () => request.abort();
   }, [contentId, format]);

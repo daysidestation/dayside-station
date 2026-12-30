@@ -448,6 +448,19 @@ describe('HistoryView', () => {
     expect(picture.querySelector('svg')).toBeNull();
   });
 
+  it('on a wide screen a failure keeps the space of the pane too, with one message and one Retry', async () => {
+    const before = window.matchMedia;
+    window.matchMedia = (query) => ({ matches: true, media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
+    try {
+      apiMock.mockRejectedValue(new Error('down'));
+      renderView();
+      await screen.findByTestId('history-error');
+      expect(document.querySelector('.history-pane')).not.toBeNull();
+      expect(screen.getAllByRole('alert')).toHaveLength(1);
+      expect(screen.getAllByRole('button', { name: 'Retry' })).toHaveLength(1);
+    } finally { window.matchMedia = before; }
+  });
+
   it('on a wide screen the newest sitting is open beside the list, and a press moves the pane to another', async () => {
     const before = window.matchMedia;
     window.matchMedia = (query) => ({

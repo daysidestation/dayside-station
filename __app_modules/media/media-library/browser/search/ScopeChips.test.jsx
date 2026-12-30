@@ -7,7 +7,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 
 const setScopeKey = vi.fn();
-const info = vi.fn();
+const { info } = vi.hoisted(() => ({ info: vi.fn() }));
 let currentScopeKey = 'all';
 
 // A parent WITHOUT its own `params` (Music) is grouping-only: tapping it
@@ -36,6 +36,7 @@ const baseScopes = [
 ];
 
 let scopes = baseScopes;
+let reading = {};
 
 vi.mock("./useSearchContext.js", () => ({
   useSearchContext: () => ({
@@ -43,6 +44,7 @@ vi.mock("./useSearchContext.js", () => ({
     currentScopeKey,
     currentScope: scopes.find((s) => s.key === currentScopeKey) ?? null,
     scopeError: null,
+    ...reading,
     setScopeKey,
     resetScope: vi.fn(),
   }),
@@ -55,6 +57,7 @@ vi.mock("../../../../../frontend/src/lib/logging/Logger.js", () => ({
 import { ScopeChips } from "./ScopeChips.jsx";
 
 beforeEach(() => {
+  reading = {};
   scopes = baseScopes;
   currentScopeKey = 'all';
   setScopeKey.mockReset();
@@ -62,6 +65,29 @@ beforeEach(() => {
 });
 
 describe('ScopeChips', () => {
+  it('holds a row of chips until the filters are known', () => {
+    scopes = [];
+    reading = { scopesLoading: true };
+    const view = render(<ScopeChips />);
+    expect(screen.getByTestId('scope-chips').querySelectorAll('.ds-slot--loading .media-scope-chip')).toHaveLength(6);
+    expect(screen.queryByRole('button')).toBeNull();
+    // Known ones stay while they are read again.
+    scopes = baseScopes;
+    view.rerender(<ScopeChips />);
+    expect(screen.getByTestId('scope-chip-all')).toBeInTheDocument();
+    expect(screen.getByTestId('scope-chips').querySelector('.ds-slot--loading')).toBeNull();
+  });
+
+  it('filters that could not be read say so, and Retry asks again', () => {
+    const retryScopes = vi.fn();
+    scopes = [];
+    reading = { scopeError: new Error('down'), retryScopes };
+    render(<ScopeChips />);
+    expect(screen.getByTestId('scope-chips').querySelector('.ds-slot--loading')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Retry/ }));
+    expect(retryScopes).toHaveBeenCalledTimes(1);
+  });
+
   it('renders top-level scopes as chips with All selected', () => {
     render(<ScopeChips />);
 

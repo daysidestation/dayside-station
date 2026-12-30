@@ -4,6 +4,7 @@ import { MantineProvider } from '@mantine/core';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { DaysideAPI } from '@/lib/api.mjs';
 import { FleetContext } from '../fleet/FleetProvider.jsx';
+import { READ_WAIT_MS } from '../fleet/useConnection.js';
 import { PeekContext } from '../peek/PeekContext.js';
 import PageRemote from './PageRemote.jsx';
 
@@ -129,4 +130,16 @@ it('zooms with the wheel at the pointer, and opens the next page whole', async (
   await screen.findByText('2–3 of 5');
   expect(screen.queryByTestId('page-frame')).toBeNull();
   await waitFor(() => expect(reading.view).toHaveBeenLastCalledWith({ page: 2, zoom: 1, x: 0.5, y: 0.5 }));
+});
+
+it('pages that never answer leave the ordinary remote', async () => {
+  vi.useFakeTimers();
+  try {
+    DaysideAPI.mockImplementation(() => new Promise(() => {}));
+    mount(book);
+    expect(screen.getByTestId('pages-loading')).toBeTruthy();
+    await act(async () => { vi.advanceTimersByTime(READ_WAIT_MS); });
+    await act(async () => {});
+    expect(screen.getByText('Play and stop')).toBeTruthy();
+  } finally { vi.useRealTimers(); }
 });
