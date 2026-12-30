@@ -33,6 +33,7 @@ import {
   IconRefresh, IconAlertCircle, IconX, IconDeviceLaptop, IconRotate,
 } from '@tabler/icons-react';
 import { useFleetContext } from "../fleet/useFleetContext.js";
+import { endsItself } from "../../../../../frontend/src/lib/deviceActivity/activityActions.js";
 import { useDevice } from "../fleet/useDevice.js";
 import { PeekContext } from "../peek/PeekContext.js";
 import { useIntent } from "../peek/useIntent.js";
@@ -94,8 +95,9 @@ function useStopContradicted(deviceId, stopPhase, stops) {
   }, [deviceId, stopPhase, stops]);
 }
 
-/** pause / next / stop on the screen's own session controller. */
+/** pause / next / stop on the screen's own session controller. None for a game: its page has "Save and stop". */
 function SessionButtons({ deviceId, name, snapshot, controller, onStopped, view }) {
+  const activities = useFleetContext()?.activities?.get(deviceId)?.activities;
   const shown = view?.state ?? snapshot?.state;
   const playing = !shown || playStateOf(shown) === 'playing';
   const intentPhase = showsIntent(view?.phase) ? view.phase : undefined;
@@ -112,6 +114,7 @@ function SessionButtons({ deviceId, name, snapshot, controller, onStopped, view 
   // is never disabled (the controller steps from the open intent).
   const hasNext = hasNextIn(snapshot, view?.item);
   const itemPhase = showsIntent(view?.item?.state) ? view.item.state : undefined;
+  if (endsItself(activities, snapshot?.sessionId)) return null;
   return (
     <>
       <PlainButton

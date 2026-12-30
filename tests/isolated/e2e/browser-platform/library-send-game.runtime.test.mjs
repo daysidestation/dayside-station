@@ -265,7 +265,9 @@ test('12. "Save and stop" on the device\'s own page saves before the game leaves
   const tv = await screen(browser), phone = await library(browser, baseURL);
   await send(phone);
   await playOn(tv);
-  await phone.goto('/library?view=peek&deviceId=office-tv');
+  const bar = phone.getByTestId('screen-handle');
+  await expect(bar.getByRole('button', { name: /^(Pause|Stop|Next)/ })).toHaveCount(0);
+  await bar.locator('.screen-handle-open').click();
   await phone.getByRole('button', { name: 'Save and stop', exact: true }).click();
   await expect(phone.getByRole('button', { name: 'Pause', exact: true })).toHaveCount(0);
   await expect(phone.getByRole('button', { name: 'More', exact: true })).toHaveCount(0);
