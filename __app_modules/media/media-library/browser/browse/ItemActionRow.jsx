@@ -11,7 +11,7 @@ import React, { useRef, useState } from 'react';
 import { Text, Button, Group, Menu, Switch } from '@mantine/core';
 import { IconChevronDown, IconPlayerSkipBack, IconPlayerPlayFilled, IconPlayerTrackNext, IconRowInsertTop, IconPlaylistAdd, IconCast, IconRotate, IconDots, IconArrowsShuffle, IconPlaylist, IconPhoto, IconAdjustments, IconHeart, IconHeartFilled, IconEye, IconEyeOff } from '@tabler/icons-react';
 import { ActionMenu } from '@/lib/ui/ActionMenu.jsx';
-import { useContentDispatch } from "../search/useContentDispatch.js";
+import { askKind, useContentDispatch } from "../search/useContentDispatch.js";
 import { ItemDestinationPicker } from "../actions/ItemDestinationPicker.jsx";
 import { useItemVerbs } from "../household/useItemVerbs.jsx";
 import { useFavourites } from "../household/useHousehold.js";
@@ -335,10 +335,10 @@ function PlayActionRow({
               if (route === 'ask') setOneShot({ kind: 'playOn', item, ...from });
               return;
             }
-            if (kind === 'playNextFront') { mediaLog.playNextFrontChosen({ surface }); dispatchLeafVerb('playFirst', contentId, item, from); return; }
+            if (kind === 'playNextFront') { mediaLog.playNextFrontChosen({ surface }); if (dispatchLeafVerb('playFirst', contentId, item, from) === 'ask') setOneShot({ kind: 'addOn', item, ...from }); return; }
             if (collection && kind === 'shuffle') { if (playWhole(true) === 'ask') setOneShot({ kind: 'playOn', item, ...from }); return; }
-            if (collection && kind === 'add' && addContainerToQueue) { addContainerToQueue(contentId, item, from); return; }
-            if (dispatchLeafVerb(kind, contentId, item, from) === 'ask') setOneShot({ kind: 'playOn', item, ...from });
+            if (collection && kind === 'add' && addContainerToQueue) { if (addContainerToQueue(contentId, item, from) === 'ask') setOneShot({ kind: 'addOn', item, ...from }); return; }
+            if (dispatchLeafVerb(kind, contentId, item, from) === 'ask') setOneShot({ kind: askKind(kind), item, ...from });
           }}
         />
       </Group>

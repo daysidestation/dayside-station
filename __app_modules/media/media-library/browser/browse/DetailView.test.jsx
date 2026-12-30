@@ -779,6 +779,17 @@ describe('DetailView of something to read', () => {
     expect(readOn.choseHere).toHaveBeenCalled();
     expect(navPush).toHaveBeenCalledWith('read', { contentId: 'komga:b' });
   });
+  it('Read asks where while the chosen device is not known, and Read here is under its arrow', () => {
+    readOn = { elsewhere: false, asks: true, label: 'Read on…', send: vi.fn(), choseHere: vi.fn() };
+    contentState.info = { title: 'December 1985', type: 'issue', mediaType: 'document', format: 'readable_paged' };
+    show('komga:b');
+    fireEvent.click(screen.getByRole('button', { name: 'Read on…' }));
+    expect(screen.getByTestId('picker-open')).toHaveAttribute('data-kind', 'playOn');
+    expect(readOn.send).not.toHaveBeenCalled();
+    expect(navPush).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Other ways to read' }));
+    expect(screen.getByRole('menuitem', { name: 'Read here' })).toBeInTheDocument();
+  });
   const show = (contentId) => render(<MantineProvider><DetailView contentId={contentId} /></MantineProvider>);
   it('a magazine opens in the reader or on a screen, and offers nothing to play', () => {
     contentState.info = { title: 'December 1985', type: 'issue', mediaType: 'document', format: 'readable_paged', metadata: { type: 'issue', parentTitle: 'Sample Geographic' } };

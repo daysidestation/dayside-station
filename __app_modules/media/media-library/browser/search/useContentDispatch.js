@@ -120,6 +120,10 @@ function withPlayContext(input, id, item, opts, { remote = false, resumed = fals
 // belongs in the Office Screen's queue, not this device's idle one. Only
 // plays that START something teach where things are watched.
 const PLAY_KINDS = new Set(['playNow', 'shuffle']);
+const mustAsk = (dest, kind) => dest?.source === 'ask' && (dest.aimUnknown === true || PLAY_KINDS.has(kind));
+
+/** The list to open for a verb that answered 'ask': where to play it, or where to add it. */
+export const askKind = (verb) => (PLAY_KINDS.has(verb) ? 'playOn' : 'addOn');
 
 // History's ▶ replays at most this many of a sitting's items (the server keeps 50).
 export const MAX_QUEUE_ITEMS = 50;
@@ -195,8 +199,9 @@ export function useContentDispatch() {
     const explicit = Array.isArray(opts.targetIds);
     const played = !explicit ? destinationFor(item) : null;
     // A film nobody has chosen a screen for: the caller opens Play on…
-    // instead (its ▶ read "Play on…"). Queue edits just stay here.
-    if (played?.source === 'ask' && PLAY_KINDS.has(kind)) return 'ask';
+    // instead (its ▶ read "Play on…"). Queue edits just stay here, unless the
+    // chosen device cannot be named now: then they ask too.
+    if (mustAsk(played, kind)) return 'ask';
     const actionTargets = explicit ? opts.targetIds : (played ? played.targetIds : targetIds);
     const oneOff = explicit || played?.source === 'learned';
     const remote = actionTargets.length > 0;
@@ -366,7 +371,7 @@ export function useContentDispatch() {
     if (controller || Object.keys(quality?.getOverrides(id) ?? {}).length || !['playNow', 'add'].includes(kind)) return runAction(kind, id, item, opts);
     const title = item?.title ?? null;
     const dest = Array.isArray(opts.targetIds) ? { targetIds: opts.targetIds, source: 'chosen' } : destinationFor(item);
-    if (dest.source === 'ask' && kind === 'playNow') return 'ask';
+    if (mustAsk(dest, kind)) return 'ask';
     if (dest.targetIds.length > 0) {
       castTo(dest.targetIds, modeFor(dest), id, title, { verb: verb === 'add' ? 'queue' : 'play' });
       return 'cast';
@@ -438,6 +443,7 @@ export function useContentDispatch() {
     if (controller || Object.keys(quality?.getOverrides(id) ?? {}).length) return runAction('add', id, { ...item, itemType: 'container' }, { entry: opts.entry });
     const title = item?.title ?? null;
     const dest = destinationFor(item);
+    if (mustAsk(dest, 'add')) return 'ask';
     if (dest.targetIds.length > 0) {
       castTo(dest.targetIds, modeFor(dest), id, title, { verb: 'queue' });
       return 'cast';

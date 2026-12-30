@@ -34,6 +34,7 @@ import { getChildLogger } from "../../../../frontend/src/lib/logging/singleton.j
 import { shouldRunScrollToHighlighted, shouldPositionLevel } from "./comboboxScroll.js";
 import { useContentCombobox } from "./useContentCombobox.js";
 import { Modes, isContainer } from "./comboboxMachine.js";
+import { useHeldRows } from "./useHeldRows.js";
 import { StreamStatusLine, SourceFailureNote } from "./StreamStatusLine.jsx";
 import { ResultRowActions } from "./ResultRow.jsx";
 import { SearchSkeletonRows } from "./SearchSkeletonRows.jsx";
@@ -221,6 +222,7 @@ export function ContentCombobox({
   onPlayAll = null,
   onMore = null,
   onAction = null,
+  shownRowsRef = null, // Media: filled with the rows as drawn, for where a pick stood
   transformResults = null, // Media: collapse editions of one film/book/album in the list
   resultExtraActions = null,
   resultRowLabels = null,
@@ -260,36 +262,37 @@ export function ContentCombobox({
   // `transformResults(results, { query, searching, top })`: callers may reorder or collapse
   // what is shown (Media: collapse editions, then put what this person picked
   // for these words before last time first). The query is the box's text.
-  const allItems = isBrowse ? state.browse.items : (transformResults ? transformResults(state.results, {
+  const foundItems = isBrowse ? state.browse.items : (transformResults ? transformResults(state.results, {
     query: state.search ?? '', searching: isSearching, top: searchState?.top ?? null,
   }) : state.results);
-  // Collapsed search results: the first few (the current value always among
-  // them), then "Show all N", which is itself a row of the keyboard model —
-  // Arrow onto it and Enter expands in place with the highlight on the first
-  // newly shown result. Expanded stays expanded until the list closes.
-  const [showAll, setShowAll] = useState(false);
-  useEffect(() => { if (!isEditing) setShowAll(false); }, [isEditing]);
-  // The row a person moved to, once rows that came later pushed it down the list (below).
-  const [followed, setFollowed] = useState(null);
-  const collapsing = !isBrowse && Number.isFinite(collapseAt) && !showAll && allItems.length > collapseAt + 1;
-  const items = collapsing
-    ? splitTopMore(allItems, { n: collapseAt, keepIds: allItems.filter((item) => normalizeValue(item?.id) === normalizeValue(value) || (followed?.search === state.search && item?.id === followed.id)).map((item) => item.id) }).top
-    : allItems;
-  const hiddenCount = collapsing ? allItems.length - items.length : 0;
-  const showAllIdx = hiddenCount > 0 ? items.length : -1;
-  // A picked scope that came up empty ('offer'): one row, "Search everything",
-  // in the keyboard model like Show all. Arrow onto it, Enter widens.
-  const widenIdx = !isBrowse && scopeEmpty && items.length === 0 ? 0 : -1;
   // What the same words found outside the scope (crossScopeOnEmpty): rows of
   // the keyboard model after everything above, under their own heading.
   // The host's transformResults runs on them too (Media: editions once, what
   // was picked for these words first), told it is the cross-scope list so it
   // leaves its own list's bookkeeping alone.
   const crossItems = !isBrowse && crossScope?.active ? (crossScope.items ?? []) : [];
-  const crossShown = (transformResults && crossItems.length
+  const crossFound = (transformResults && crossItems.length
     ? transformResults(crossItems, { query: state.search ?? '', searching: !!crossScope.searching, crossScope: true })
     : crossItems
   ).slice(0, Number.isFinite(collapseAt) ? collapseAt : RENDER_CROSS_MAX);
+  // Rows on screen don't move under a hand (useHeldRows.js).
+  const { lists: [allItems, crossShown], hold: holdRows, handProps } = useHeldRows([foundItems, crossFound], `${searchParams}\n${state.search ?? ''}`, !isBrowse);
+  if (shownRowsRef) shownRowsRef.current = allItems;
+  // Collapsed search results: the first few (the current value always among
+  // them), then "Show all N", which is itself a row of the keyboard model —
+  // Arrow onto it and Enter expands in place with the highlight on the first
+  // newly shown result. Expanded stays expanded until the list closes.
+  const [showAll, setShowAll] = useState(false);
+  useEffect(() => { if (!isEditing) setShowAll(false); }, [isEditing]);
+  const collapsing = !isBrowse && Number.isFinite(collapseAt) && !showAll && allItems.length > collapseAt + 1;
+  const items = collapsing
+    ? splitTopMore(allItems, { n: collapseAt, keepIds: allItems.filter((item) => normalizeValue(item?.id) === normalizeValue(value)).map((item) => item.id) }).top
+    : allItems;
+  const hiddenCount = collapsing ? allItems.length - items.length : 0;
+  const showAllIdx = hiddenCount > 0 ? items.length : -1;
+  // A picked scope that came up empty ('offer'): one row, "Search everything",
+  // in the keyboard model like Show all. Arrow onto it, Enter widens.
+  const widenIdx = !isBrowse && scopeEmpty && items.length === 0 ? 0 : -1;
   const crossStartIdx = items.length + (showAllIdx >= 0 ? 1 : 0) + (widenIdx >= 0 ? 1 : 0);
   const crossPending = crossScope?.active && crossScope.searching ? (crossScope.pending ?? []) : [];
   const crossHeading = crossShown.length > 0
@@ -319,26 +322,6 @@ export function ContentCombobox({
   const idleActive = !!idle && !isBrowse && isEditing && !search && (idleItems.length + idleSearches.length) > 0;
   const idleCount = idleActive ? idleItems.length + idleSearches.length : 0;
   const highlightedId = idleActive ? idleItems[highlightIdx]?.id : items[highlightIdx]?.id;
-  // Results come in while the list is open, some of them above the row a person moved to with the
-  // keys. The highlight stays on that row, so Enter opens what was chosen.
-  const movedToRef = useRef({ idx: -1, id: null });
-  useLayoutEffect(() => {
-    const { idx, id } = movedToRef.current;
-    const pushed = !isBrowse && !idleActive && state.highlight.userNavigated && id != null && idx === highlightIdx && highlightedId !== id;
-    if (pushed) {
-      const at = items.findIndex((item) => item.id === id);
-      if (at >= 0) {
-        movedToRef.current = { idx: at, id };
-        dispatch({ type: 'HIGHLIGHT', idx: at, userNavigated: true });
-        return;
-      }
-      if (followed?.id !== id && allItems.some((item) => item.id === id)) {
-        setFollowed({ id, search: state.search });
-        return;
-      }
-    }
-    movedToRef.current = { idx: highlightIdx, id: highlightedId ?? null };
-  });
   const idleShownRef = useRef(false);
   useEffect(() => {
     if (!idleActive) { idleShownRef.current = false; return; }
@@ -603,6 +586,7 @@ export function ContentCombobox({
   const handleKeyDown = (e) => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
+      holdRows();
       dispatch({ type: 'ARROW', dir: e.key === 'ArrowDown' ? 1 : -1, itemCount: idleActive ? idleCount : crossStartIdx + crossShown.length });
       return;
     }
@@ -968,6 +952,28 @@ export function ContentCombobox({
   const hasUnresolvedSourceFailures = sourceErrors.length > 0;
   const showFreeform = allowFreeform && !!search && search !== value && !isBrowse && !streamError && !hasUnresolvedSourceFailures && search.length >= 2;
 
+  // Over the room of the rows when there are none, else after them: a line above would move them.
+  const failureLine = !isBrowse && streamError && (quietErrors ? (
+    <div className="media-load-error" role="alert" data-testid="stream-global-error">
+      <span className="media-load-error__text">Couldn&apos;t load search results.</span>
+      <Button variant="default" size="md" className="media-load-error__retry" data-testid="stream-global-retry"
+        // Keep the input's editing session alive until the retry runs.
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => retrySource()}>
+        Try again
+      </Button>
+    </div>
+  ) : (
+    <Group gap="xs" p="xs" data-testid="stream-global-error" aria-live="polite">
+      <Text size="xs" c="red">{streamError.message}</Text>
+      <button type="button" className="stream-status-retry-btn" data-testid="stream-global-retry"
+        // Keep the input's editing session alive until Retry runs.
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => retrySource()}>
+        Retry
+      </button>
+    </Group>
+  ));
   // A box under 11.5rem has room for the words typed or for the tag: it keeps the words (`rightSectionWidth`).
   const tag = displayValue ? boxTag : null;
   const edges = { top: 5, right: 5, bottom: 5, left: Math.max(5, dropdownLeft) };
@@ -1177,30 +1183,11 @@ export function ContentCombobox({
               : null}
             onRetry={handleStreamRetry}
             scopeParams={searchParams}
+            keepRoom={items.length > 0}
           />
         )}
 
-        {!isBrowse && streamError && (quietErrors ? (
-          <div className="media-load-error" role="alert" data-testid="stream-global-error">
-            <span className="media-load-error__text">Couldn&apos;t load search results.</span>
-            <Button variant="default" size="md" className="media-load-error__retry" data-testid="stream-global-retry"
-              // Keep the input's editing session alive until the retry runs.
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => retrySource()}>
-              Try again
-            </Button>
-          </div>
-        ) : (
-          <Group gap="xs" p="xs" data-testid="stream-global-error" aria-live="polite">
-            <Text size="xs" c="red">{streamError.message}</Text>
-            <button type="button" className="stream-status-retry-btn" data-testid="stream-global-retry"
-              // Keep the input's editing session alive until Retry runs.
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => retrySource()}>
-              Retry
-            </button>
-          </Group>
-        ))}
+        {items.length === 0 && failureLine}
 
         {/* D5 widening notice (Task 11 fix round): a search scoped to a narrow
             library (activeScope's parent — e.g. Music›Ambient) that settled
@@ -1210,7 +1197,7 @@ export function ContentCombobox({
             anymore, so a message gated on the empty branch would never be
             seen. Hidden while the widened search is still in flight
             (isSearching) so it doesn't flash "0 results" before they arrive. */}
-        <Combobox.Options className="content-combobox-options">
+        <Combobox.Options className="content-combobox-options" {...handProps}>
           <PickerScrollAnchor owner={paginationWindow} offset={pagination?.offset} viewportRef={viewportRef}>
             <ScrollArea.Autosize
               className="content-combobox-scroll"
@@ -1371,6 +1358,7 @@ export function ContentCombobox({
               </>)}
             </ScrollArea.Autosize>
           </PickerScrollAnchor>
+          {items.length > 0 && failureLine}
           {listFooter}
           {/* Everything-search failures: one quiet line under the results,
               never a row per source above them (failurePlacement). */}

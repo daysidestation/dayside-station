@@ -1183,7 +1183,10 @@ the learned film screen, or **Choose where to play** (phone: **Choose**) when
 ▶ would ask. A screen that has left the fleet is never shown: once the fleet
 has answered without it the aim is let go (`search.destination-stale`) and the
 control falls back to this page itself; while the fleet is loading or unreachable
-the aim is named as it stands (its name if known, else "Screen").
+the aim keeps its name if it is known, else a line's shape while the devices
+are read and "Unknown device" after that. ▶, Play, Read and the queue verbs then
+ask where (`habits/playDestination.js`, `AIM_UNKNOWN`): no name is made from an
+id, and nothing is sent to a device that cannot be named.
 
 **One pick for one device.** The search can be opened for a single device
 (`openSearchFor` on the shell's launcher; `search/pickFor.js`). Its box then
@@ -1297,7 +1300,8 @@ stays. Not offered while the item is already on a screen (the ▶ is then that
 screen's pause) or while its start is in flight. When ▶ would ask, a plain
 click opens the list too. Where it goes (`habits/playDestination.js`):
 
-1. the aim, when a screen is aimed;
+1. the aim, when a screen is aimed; while it is not among the devices read, it
+   asks;
 2. otherwise **This device**, when that is the choice (`here`, and where a new
    browser starts);
 3. otherwise the screen this browser last played that kind of thing on (films
@@ -1415,8 +1419,13 @@ a look reach outside this device):
    waits in its own result rows. When a search, or a source of it, fails with
    nothing found, a line says so and offers it again, and the rows keep their
    room, in both. Results are shown as soon as they are found; the leading rows
-   go above them when they come, at most three seconds later, and a row chosen
-   with the arrow keys stays the chosen one.
+   go above them when they come, at most three seconds later, but only while
+   nobody has touched the list. From the first touch, pointer, wheel or key on it
+   the rows stay where they are until the next search, and what comes later goes
+   below, under **More results** (`combobox/useHeldRows.js`). A press opens the
+   row that was there when it began; one that comes less than 600 ms after rows
+   moved does nothing. The line that says sources are still answering keeps its
+   place when it is done, and a failure line stands after the rows, not above them.
    While the devices are read, the header's "Plays on" holds the name of a
    remembered or usual device in a line's shape, and says "Reading which device
    this plays on" to a screen reader. When they can't be read, or take more than

@@ -43,7 +43,7 @@ import { IconChevronRight } from '@tabler/icons-react';
 import { useListBrowse } from "./useListBrowse.js";
 import { useNav } from "../shell/NavProvider.jsx";
 import { AREA_LABEL } from "../shell/navContext.js";
-import { useContentDispatch } from "../search/useContentDispatch.js";
+import { askKind, useContentDispatch } from "../search/useContentDispatch.js";
 import { containerLaunch } from "../lib/mediaPlayContext.js";
 import { isContainer } from "../../../../../__capabilities/content-catalog/browser/combobox-state.mjs";
 import getLogger from "../../../../../frontend/src/lib/logging/Logger.js";
@@ -711,7 +711,7 @@ function BrowsePage({
                   if (action.kind === 'playHere') dispatchLeafVerb('playNow', id, row, { ...from, targetIds: [] });
                   else if (['playOn', 'addOn'].includes(action.kind)) setOneShot({ ...action, ...from });
                   else if (action.kind === 'details') openDetail(id);
-                  else if (dispatchLeafVerb(action.kind, id, row, from) === 'ask') setOneShot({ kind: 'playOn', item: { ...row, id }, ...from });
+                  else if (dispatchLeafVerb(action.kind, id, row, from) === 'ask') setOneShot({ kind: askKind(action.kind), item: { ...row, id }, ...from });
                   }}
                 />
                 {rowIsContainer && !shelf && <IconChevronRight size={18} aria-hidden className="browse-row-chevron" />}

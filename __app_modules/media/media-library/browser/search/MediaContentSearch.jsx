@@ -34,7 +34,7 @@ import { ContentCombobox } from "../../../../../__capabilities/content-catalog/b
 import { useSearchContext } from "./useSearchContext.js";
 import { ScopeChips } from "./ScopeChips.jsx";
 import { useRailEdge } from "./useRailEdge.js";
-import { useContentDispatch } from "./useContentDispatch.js";
+import { askKind, useContentDispatch } from "./useContentDispatch.js";
 import { containerLaunch } from "../lib/mediaPlayContext.js";
 import { useDestinationInteraction } from "../cast/destinationInteraction.js";
 import { useNav } from "../shell/NavProvider.jsx";
@@ -157,9 +157,7 @@ export function MediaContentSearch({ inputRef: suppliedInputRef }) {
     }
     const sectioned = withSections(ranked, top, (id) => scores.has(id));
     // The link's card only for the words it was found for (never a stale one).
-    const shown = linkItem && query.trim() === boxText.trim() ? [linkItem, ...sectioned] : sectioned;
-    shownRef.current = shown;
-    return shown;
+    return linkItem && query.trim() === boxText.trim() ? [linkItem, ...sectioned] : sectioned;
   }, [scoresFor, rememberedFor, wholeCatalog, linkItem, boxText, pick]);
   // The header's destination control is in use: keep this search open (FIND.1b).
   const { active: destinationInteractionActive, openList: openDestinationList } = useDestinationInteraction();
@@ -272,7 +270,7 @@ export function MediaContentSearch({ inputRef: suppliedInputRef }) {
     if (action === 'playOn' || action === 'addOn') { setOneShotAction({ kind: action, item, ...from }); return; }
     if (action !== 'detail' && action !== 'details') {
       const route = dispatchLeafVerb(action === 'upNext' ? 'playFirst' : action, id, item, from);
-      if (route === 'ask') setOneShotAction({ kind: 'playOn', item, ...from });
+      if (route === 'ask') setOneShotAction({ kind: askKind(action), item, ...from });
       return picked(route);
     }
     // Details is a look, like selecting the row: the list closes (the words
@@ -327,6 +325,7 @@ export function MediaContentSearch({ inputRef: suppliedInputRef }) {
           onMore={handleMore}
           onAction={({ kind, item }) => handleMore(kind, item)}
           transformResults={transformResults}
+          shownRowsRef={shownRef}
           // Smart long lists: the first eight (habit-ranked), then Show all N.
           collapseAt={SEARCH_RESULTS_SHOWN}
           onShowAll={(counts) => mediaLog.listMoreExpanded({ surface: 'search', ...counts })}
