@@ -3,13 +3,14 @@
 // Media search only ask here: neither knows what a link is or how it opens.
 //
 //   find({ url, text, words })  -> { url } | { problem } | null
-//   open({ url, sent, tabTitle, devices, nameOf, controllerFor, signal })     sent: what a site mapping read (shareInput.js)
+//   open({ url, sent, tabTitle, devices, readers, own, nameOf, controllerFor, signal })     sent: what a site mapping read (shareInput.js)
 //        -> { title, subtitle?, thumbnail?, actions?, hint?, none, remember, replaces?, screens, later?, is? }
-//         | { title, choices: [{ url, title, cover }] } | null
+//         | { title, choices: [{ url, title, cover }], wall? } | null     wall: the pictures themselves are what to choose by
+//           readers: the devices that show pages. own: the id of the person's own computer, when they are at it
 //           later: a promise of what was still being looked up (a cover); the screens do not wait for it
 //           replaces: true when playing it now ends what a screen has on, so that screen asks first
 //           is(item): whether what a screen reports playing is this, which gives that screen a remote
-//   plays({ url, sent })   optional: false when this can be told from the address alone, and then nothing is asked at all
+//   plays({ url, sent, tabTitle })   optional: false when this can be told from the address alone, and then nothing is asked at all
 //   recall({ url, sent, tabTitle, controllerFor })   optional: the last answer about it, at once. The same, or undefined
 //   screens[]: { id, deviceId, name, isDefault?, label?, says?, cancellable?, send }     label: what pressing it says, for an
 //        offer with no actions ("Ask Pat"); says: the same in full, for a screen reader
@@ -18,6 +19,8 @@
 import { useContext, useEffect, useRef, useState } from 'react';
 import { deviceName } from '../../fleet/deviceDisplay.js';
 import { FleetContext } from '../../fleet/FleetProvider.jsx';
+import { getUser } from '@/lib/auth.js';
+import { canPlayOn, ownComputer, readsDocuments } from '../../habits/playDestination.js';
 import { PeekContext } from '../../peek/PeekContext.js';
 import mediaLink from './mediaLink.js';
 import zoomLink from './zoomLink.js';
@@ -39,7 +42,7 @@ export function findLink({ url = '', text = '', words = text, source = '' }) {
 }
 
 /** False when the address alone tells that no screen plays it. Then nothing is asked, about screens either. */
-export const mayPlay = (url, sent = null) => findLink({ url, text: url }).kind.plays?.({ url, sent }) ?? true;
+export const mayPlay = (url, sent = null, tabTitle = null) => findLink({ url, text: url }).kind.plays?.({ url, sent, tabTitle }) ?? true;
 
 const NOT_KNOWN = Object.freeze({ state: 'none', asked: false });
 
@@ -49,9 +52,11 @@ export function useScreenSender(url, sent = null, tabTitle = null) {
   const fleet = useContext(FleetContext);
   const peek = useContext(PeekContext);
   const live = useRef({});
-  live.current = { devices: fleet?.devices ?? [], peek };
+  const devices = fleet?.devices ?? [];
+  const readers = devices.filter(device => !device.isLocal && canPlayOn(device, 'document') && readsDocuments(device, fleet?.registry?.byId));
+  live.current = { devices, readers, peek };
   const controllerFor = id => live.current.peek.getController(id);
-  const plays = Boolean(url) && mayPlay(url, sent);
+  const plays = Boolean(url) && mayPlay(url, sent, tabTitle);
   // What was found last time shows while it is looked up again, so opening the same link twice draws it once.
   const [found, setFound] = useState(() => {
     const offer = plays ? findLink({ url, text: url }).kind.recall?.({ url, sent, tabTitle, controllerFor }) : undefined;
@@ -59,7 +64,7 @@ export function useScreenSender(url, sent = null, tabTitle = null) {
   });
   const [asked, setAsked] = useState(0);
   const loading = Boolean(fleet?.loading);
-  const known = live.current.devices.map(device => device.id).join('\n');
+  const known = [...devices, null, ...readers].map(device => device?.id).join('\n');
 
   useEffect(() => {
     if (!plays || loading) return undefined;
@@ -68,7 +73,8 @@ export function useScreenSender(url, sent = null, tabTitle = null) {
     const settle = next => { if (!signal.aborted) setFound({ url, ...next }); };
     let timer = null, tries = 0;
     const look = () => findLink({ url, text: url }).kind.open({
-      url, sent, tabTitle, signal, devices: live.current.devices, nameOf: device => deviceName(device),
+      url, sent, tabTitle, signal, devices: live.current.devices, readers: live.current.readers,
+      own: ownComputer(live.current.devices, getUser()?.username ?? getUser()?.sub)?.id ?? null, nameOf: device => deviceName(device),
       controllerFor,
     }).then(offer => {
       settle({ state: offer ? 'ready' : 'none', offer });

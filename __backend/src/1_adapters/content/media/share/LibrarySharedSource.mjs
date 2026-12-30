@@ -12,6 +12,9 @@
 import { ISharedMediaSource } from "../../../../../../__app_modules/media/media-library/server/application/share/ports/ISharedMediaSource.mjs";
 import { libraryPage } from '#shared/contracts/media/selfHosted.mjs';
 
+/** Pages and pictures: nothing about them plays. */
+const LOOKED_AT = new Set(['readable_paged', 'readable_flow', 'image']);
+
 export class LibrarySharedSource extends ISharedMediaSource {
   get label() { return 'Library page'; }
 
@@ -58,7 +61,9 @@ export class LibrarySharedSource extends ISharedMediaSource {
   async preview(sourceId) {
     const item = await this.#item(sourceId);
     const { location, grandparentTitle, parentTitle } = item?.metadata ?? {};
-    return item && { title: item.title ?? null, channel: location ?? grandparentTitle ?? parentTitle ?? null, thumbnail: item.thumbnail ?? null, durationSec: item.duration ?? null };
+    // What it is, so that the button can say Read or Show. A film says nothing.
+    const format = item?.metadata?.contentFormat ?? (item?.mediaType === 'image' ? 'image' : null);
+    return item && { ...(LOOKED_AT.has(format) && { format }), title: item.title ?? null, channel: location ?? grandparentTitle ?? parentTitle ?? null, thumbnail: item.thumbnail ?? null, durationSec: item.duration ?? null };
   }
 
   /** Nothing to fetch: the use case then plays the library's own copy. */

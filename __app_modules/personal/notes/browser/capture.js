@@ -8,6 +8,7 @@ export default {
   title: 'Note',
   placeholder: 'What do you want to keep?',
   saved: 'Saved to your notes.',
+  app: { label: 'Open Notes', path: '/notes' },
   // A page is kept as its article, or as a bookmark.
   Page: ArticleClip,
 };

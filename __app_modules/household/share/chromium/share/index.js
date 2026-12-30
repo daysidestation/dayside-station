@@ -59,8 +59,11 @@ export default {
   /** A screen plays what the page in this tab shows, so the page stops. A page that will not be reached plays on. */
   playing: (tabId, { browser }) =>
     browser.scripting.executeScript({ target: { tabId, allFrames: true }, func: pausePage }).catch(() => {}),
-  // `ds` and anything after it. The station suggests where it belongs; the person confirms.
-  typed: (text, context) => openShare({ text }, context),
+  // `ds` and words after it: pressing Enter there was the decision, so they are saved as a note at once. A link still asks where it goes.
+  async typed(text, context) {
+    const path = sharePath({ text });
+    return path ? context.open(path + '&now=1', { panel: true }) : false;
+  },
   async settings(root, browser) {
     const sections = [siteSettings, bookmarkletSettings].map(fill => [fill, document.createElement('section')]);
     root.replaceWith(...sections.map(([, section]) => section));

@@ -1,3 +1,4 @@
+import { inDispatch } from '../search/link/sharedPage.js';
 import { findLink } from '../search/link/screenSender.js';
 
 const invalid = { kind: 'invalid' };
@@ -19,12 +20,16 @@ function mapped({ play = [], name = '', cover = '', author = '', length = '', mi
 /** The page that words were taken from, where it is a web address. */
 const from = source => (/^https?:\/\//i.test(source) && URL.canParse(source) ? new URL(source).href : null);
 
-export function shareProposal({ url = '', text = '', title = '', source = '', to = '', ...rest }) {
+export function shareProposal({ url = '', text = '', title = '', source = '', to = '', now = '', ...rest }) {
   const words = [...new Set([title, text, url].map(s => s.trim()).filter(Boolean))].join('\n');
   if (!words) return { kind: 'empty' };
   if (words.length > 16384) return tooLong;
   const found = findLink({ url, text, words, source });
-  if (!found) return { kind: 'text', text: words, ...(from(source) && { source: from(source) }), ...(to === 'note' && { to }) };
+  if (!found) {
+    // Only Dispatch's own address bar may say that this is decided. An address of the station's page saves nothing by itself.
+    if (now === '1' && inDispatch()) return { kind: 'text', text: words, to: 'note', now: true };
+    return { kind: 'text', text: words, ...(from(source) && { source: from(source) }), ...(to === 'note' && { to }) };
+  }
   if (found.problem) return { kind: 'unsupported', problem: found.problem };
   try {
     const parsed = new URL(found.url);
@@ -47,7 +52,7 @@ export function readShare(href) {
     }
     const params = new URLSearchParams(location.hash ? location.hash.slice(1) : location.search);
     const input = { play: params.getAll('play') };
-    for (const field of ['url', 'text', 'title', 'name', 'cover', 'author', 'length', 'missed', 'source', 'to']) {
+    for (const field of ['url', 'text', 'title', 'name', 'cover', 'author', 'length', 'missed', 'source', 'to', 'now']) {
       if (params.getAll(field).length > 1) return invalid;
       input[field] = params.get(field) ?? '';
     }

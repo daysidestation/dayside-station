@@ -547,6 +547,9 @@
   // The last icon, not the space around it, ends on the edge.
   .np-bar-end { flex-wrap: wrap; justify-content: flex-end; gap: 0; margin-right: -14px; }
 
+  // Which subtitles or language: the button says it to a screen reader and on hover, and its menu to everybody.
+  .pf-chip--compact { justify-content: center; width: 40px; min-width: 40px; padding: 0; .pf-chip-short { display: none; } }
+
   // Touch has steps, not a slider to read the level from, so it is written out.
   .np-volume-group--steps {
     .np-volume-icon { display: none; }
@@ -554,8 +557,10 @@
   }
 
   @media (min-width: 368px) and (pointer: fine) {
-    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    // The play button is in the middle until what is on the right needs more than its third.
+    grid-template-columns: minmax(4.5rem, 1fr) auto minmax(min-content, 1fr);
     .np-bar-centre { grid-area: auto; }
+    .np-bar-end { flex-wrap: nowrap; }
   }
 }
 
