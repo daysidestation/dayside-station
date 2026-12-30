@@ -92,3 +92,26 @@ describe('TranscodePrewarmService: a source that cannot prepare is skipped befor
     await expect(service.queueContentIds('youtube:gone')).resolves.toEqual([]);
   });
 });
+
+it("a person's own query is not named in the log", async () => {
+  const lines = [];
+  const logger = Object.fromEntries(['debug', 'info', 'warn'].map((level) => [level, (...line) => lines.push(line)]));
+  const outcomes = [
+    { kind: 'ready', url: '/a.mpd' }, { kind: 'unsupported', reason: 'no' }, { kind: 'failed', reason: 'no', permanent: false },
+  ];
+  const contentCatalog = { resolvePlayables: async () => [video], preparePlayback: async () => outcomes.shift() ?? Promise.reject(new Error('down')) };
+  const service = new TranscodePrewarmService({
+    contentIdResolver: { resolve: (ref) => ({ source: 'query', localId: ref.slice(6) }) }, contentCatalog,
+    queueService: { resolveQueue: async (items) => items }, httpClient: { get: async () => ({ status: 200 }) },
+    clock: { now: () => 0 }, createToken: () => 't', scheduler: { after: () => () => {} }, logger,
+    nameInLog: (id) => id.replace(/~.*/, 'own'),
+  });
+  const own = 'query:~mine-1';
+  await service.prewarm(own, { deviceId: 'tv', startTranscoder: false });
+  await service.prewarm(own, { deviceId: 'tv' });
+  for (let i = 0; i < 3; i += 1) await service.prewarm(own);
+  contentCatalog.resolvePlayables = async () => { throw new Error('down'); };
+  await service.queueContentIds(own);
+  expect(lines.map(([event]) => event)).toEqual(['prewarm.decided', 'play.prepared-reused', 'prewarm.skip', 'prewarm.failed', 'prewarm.error', 'prewarm.queue-ids.error']);
+  expect(JSON.stringify(lines)).not.toContain('~mine');
+});

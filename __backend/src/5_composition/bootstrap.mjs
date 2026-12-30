@@ -40,6 +40,7 @@ import { WebSocketEventBus } from '#adapters/eventbus/WebSocketEventBus.mjs';
 import { EventBusDeviceTransportGateway } from '#adapters/devices/EventBusDeviceTransportGateway.mjs';
 import { HttpClient } from '#system/services/HttpClient.mjs';
 import { canRotateOAuthTokens } from '#system/runtime/runtimeEnvironment.mjs';
+import { nameInLog } from "../../../__capabilities/content-catalog/server/queue-policy.mjs";
 import { PrewarmHttpStatusClient } from "../../../__capabilities/content-catalog/server/adapters/PrewarmHttpStatusClient.mjs";
 import { ReadOnlyConfigAuthStore } from '#adapters/auth/ReadOnlyConfigAuthStore.mjs';
 import { GoogleGmailClientFactory } from '#adapters/google/GoogleGmailClientFactory.mjs';
@@ -1224,7 +1225,7 @@ export function createTranscodePrewarmService(config) {
   const httpClient = new PrewarmHttpStatusClient({ baseUrl: appBaseUrl, logger });
 
   const prewarmService = new TranscodePrewarmService({
-    contentIdResolver, contentCatalog, queueService, httpClient, openTitles,
+    contentIdResolver, contentCatalog, queueService, httpClient, openTitles, nameInLog,
     clock: { now: () => Date.now() },
     createToken: () => crypto.randomUUID().replaceAll('-', '').slice(0, 16),
     scheduler: new NodeApplicationScheduler(),

@@ -2,10 +2,13 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { useQueueController } from './useQueueController.js';
+import { playbackLog } from '../lib/playbackLogger.js';
 
 vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({
   DaysideAPI: vi.fn().mockResolvedValue({ items: [], audio: null }),
 }));
+
+vi.mock('../lib/playbackLogger.js', async (original) => ({ ...await original(), playbackLog: vi.fn() }));
 
 describe('useQueueController on-deck slot', () => {
   it('holds an idle Add until Play and clears a playing queue without dropping the native visit', async () => {
@@ -208,6 +211,24 @@ describe('useQueueController error propagation', () => {
     expect(call.kind).toBe('fetch-failed');
     expect(call.httpStatus).toBe('502');
     expect(call.contentRef).toBe('plex:12345');
+  });
+
+  it('a queue that could not be read is no empty queue: it is not cleared, and may be asked for again', async () => {
+    const { DaysideAPI } = await import('../../../../../frontend/src/lib/api.mjs');
+    DaysideAPI.mockRejectedValueOnce(new Error('HTTP 503: Service Unavailable - {"error":"Source could not be reached","code":"source_unreachable","source":"query","incomplete":{"failed":3}}'));
+    const [onError, clear] = [vi.fn(), vi.fn()];
+    renderHook(() => useQueueController({ play: null, queue: { contentId: 'query:shelf-down' }, contentRef: 'query:shelf-down', clear, onError }));
+    await vi.waitFor(() => expect(onError).toHaveBeenCalled());
+    expect(onError.mock.calls[0][0]).toMatchObject({ kind: 'fetch-failed', httpStatus: '503' });
+    expect(clear).not.toHaveBeenCalled();
+  });
+
+  it('plays what there is of a queue that lacks some, and logs what it lacks', async () => {
+    const { DaysideAPI } = await import('../../../../../frontend/src/lib/api.mjs');
+    DaysideAPI.mockResolvedValueOnce({ items: [{ contentId: 'films:1', mediaUrl: '/1' }], incomplete: { late: 1, failed: 2 } });
+    const { result } = renderHook(() => useQueueController({ play: null, queue: { contentId: 'query:shelf-part' }, contentRef: 'query:shelf-part', clear: vi.fn() }));
+    await vi.waitFor(() => expect(result.current.playQueue).toHaveLength(1));
+    expect(playbackLog).toHaveBeenCalledWith('queue-init-incomplete', { contentRef: 'query:shelf-part', items: 1, late: 1, failed: 2 }, { level: 'warn' });
   });
 
   it('calls onError with kind=empty-queue when API returns items:[]', async () => {

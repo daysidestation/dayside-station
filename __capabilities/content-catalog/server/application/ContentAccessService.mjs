@@ -1,6 +1,7 @@
 import { sequenceQueue } from '../domain/utils/stationSequence.mjs';
 import { inPlaceOf, isUnopened, titleOfPart } from '../domain/queries/unopened.mjs';
 import { withMore } from '../domain/queries/incomplete.mjs';
+import { nameInLog } from '../domain/queries/query.mjs';
 import { libraryKindsMap, audioFamilyOf } from '../domain/media/mediaKinds.mjs';
 
 /** How often one text collection's failure is logged. */
@@ -394,11 +395,11 @@ export class ContentAccessService {
         resolveIds: (ids) => this.#resolveIds(ids),
       });
       const { unresolved, ...counts } = stats;
-      for (const id of unresolved) this.logger?.warn?.('station.ident.unresolved', { containerId: finalId, id });
-      this.logger?.info?.('station.sequence.applied', { containerId: finalId, path: 'queue', shuffle, ...counts });
+      for (const id of unresolved) this.logger?.warn?.('station.ident.unresolved', { containerId: nameInLog(finalId), id });
+      this.logger?.info?.('station.sequence.applied', { containerId: nameInLog(finalId), path: 'queue', shuffle, ...counts });
       return startStation(items, start, shuffle);
     } catch (error) {
-      this.logger?.warn?.('station.sequence.failed', { containerId: finalId, error: error?.message });
+      this.logger?.warn?.('station.sequence.failed', { containerId: nameInLog(finalId), error: error?.message });
       return plain();
     }
   }

@@ -160,6 +160,8 @@ export function createQueueRouter(config) {
   const { queuePresentationService } = config;
   // What the log may call a content id: one person's own query is not named.
   const { nameInLog = (id) => id } = config;
+  /** Why it failed, without the words of the error, which may hold a title. */
+  const codeOf = (error) => error?.code ?? error?.name ?? null;
   const router = express.Router();
 
   router.get('/catalog/audio-browse', asyncHandler(async (req, res) => {
@@ -257,7 +259,7 @@ export function createQueueRouter(config) {
 
     const finalId = outcome.finalId;
     const audioConfig = outcome.audio;
-    if (start && !outcome.startId) logger.info?.('queue.start.unknown', { compoundId: nameInLog(compoundId), start });
+    if (start && !outcome.startId) logger.info?.('queue.start.unknown', { compoundId: nameInLog(compoundId), start: nameInLog(start) });
     res.vary('X-Clip-Details');
     const { items, totalDuration, startIndex, offset } = queuePresentationService.prepare({
       progressiveClips: req.get('X-Clip-Details') === 'progressive',
@@ -292,7 +294,7 @@ export function createQueueRouter(config) {
       try {
         return mediaDescriber.attach(qi, item, { source: launched });
       } catch (error) {
-        logger.warn?.('queue.media_describe_failed', { contentId: item.id, error: error?.message });
+        logger.warn?.('queue.media_describe_failed', { contentId: nameInLog(item.id), error: codeOf(error) });
         return qi;
       }
     }));
@@ -302,7 +304,7 @@ export function createQueueRouter(config) {
         ? mediaDescriber.describe(container ?? { metadata: {} }, { kind: mediaDescriber.containerKindOf(container, outcome.items) })
         : null;
     } catch (error) {
-      logger.warn?.('queue.media_describe_failed', { contentId: nameInLog(finalId), error: error?.message });
+      logger.warn?.('queue.media_describe_failed', { contentId: nameInLog(finalId), error: codeOf(error) });
     }
 
     res.json({

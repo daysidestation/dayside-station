@@ -57,6 +57,7 @@ function readReportedScope(req) {
  * @param {Object} config
  * @param {Object} config.recordPlaybackProgress - RecordPlaybackProgress use case
  * @param {Object} config.playbackReadService - Semantic playback read facade
+ * @param {(id: string) => string} [config.nameInLog] - what the log may call an id; a person's own query keeps its name
  * @param {Object} [config.logger] - Logger instance
  * @returns {express.Router}
  */
@@ -64,17 +65,19 @@ function readReportedScope(req) {
 const PLAYS_NOTHING = 'plays-nothing';
 
 export function createPlayRouter(config) {
-  const { recordPlaybackProgress, playbackReadService, logger = console } = config;
+  const { recordPlaybackProgress, playbackReadService, nameInLog = (id) => id, logger = console } = config;
   const router = express.Router();
 
   /** Answers a play that has nothing to give, and says why; false when there is something. */
   function refused(req, res, result, compoundId, asked) {
     if (result.kind === 'unknown_source') {
-      logger.warn?.('play.source.unknown', { compoundId, ...asked, ip: req.ip });
+      logger.warn?.('play.source.unknown', {
+        compoundId: nameInLog(compoundId), ...Object.fromEntries(Object.entries(asked).map(([key, value]) => [key, nameInLog(value)])), ip: req.ip,
+      });
       res.status(404).json({ error: `Unknown source: ${asked.source}` });
     } else if (result.kind === 'item_not_found') {
       logger.warn?.('play.item.not_found', {
-        compoundId, resolvedSource: result.source, resolvedLocalId: result.localId, adapterSource: result.adapterSource, ip: req.ip,
+        compoundId: nameInLog(compoundId), resolvedSource: result.source, resolvedLocalId: nameInLog(result.localId), adapterSource: result.adapterSource, ip: req.ip,
       });
       res.status(404).json({ error: 'Item not found', source: result.source, localId: result.localId });
     } else if (result.kind === 'unreachable') {

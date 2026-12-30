@@ -27,8 +27,9 @@ export class PlaybackReadService {
    *   would not: a share can send several choices. Absent = the item itself is asked again.
    * @param {Object} [deps.openTitles] - OpenTitles with `nextOf` as its rule: opens the titles a query leaves for
    *   their turn. Absent = a query of titles plays nothing.
+   * @param {(id: string) => string} [deps.nameInLog] - what the log may call an id: a person's own query keeps its name
    */
-  constructor({ contentIdResolver, contentCatalog, contentQueryService = null, playResponseService, isOrderedWork = null, pickOrderedStart = null, riskMemory = null, admission = null, choiceAfter = null, openTitles = null, random = Math.random, now = () => new Date(), nowMs = () => Date.now(), logger = console }) {
+  constructor({ contentIdResolver, contentCatalog, contentQueryService = null, playResponseService, isOrderedWork = null, pickOrderedStart = null, riskMemory = null, admission = null, choiceAfter = null, openTitles = null, nameInLog = (id) => id, random = Math.random, now = () => new Date(), nowMs = () => Date.now(), logger = console }) {
     this.contentIdResolver = contentIdResolver;
     this.contentCatalog = contentCatalog;
     this.contentQueryService = contentQueryService;
@@ -39,6 +40,7 @@ export class PlaybackReadService {
     this.admission = typeof admission?.probe?.read === 'function' && admission?.policy ? admission : null;
     this.choiceAfter = typeof choiceAfter === 'function' ? choiceAfter : null;
     this.openTitles = openTitles;
+    this.nameInLog = nameInLog;
     this.random = random;
     this.now = now;
     this.nowMs = nowMs;
@@ -57,7 +59,7 @@ export class PlaybackReadService {
 
     const next = unplayable ? await this.choiceAfter?.(`${source}:${localId}`) : null;
     if (next) {
-      this.logger.info?.('play.next-choice', { contentId: `${source}:${localId}`, source: next.split(':')[0] });
+      this.logger.info?.('play.next-choice', { contentId: this.nameInLog(`${source}:${localId}`), source: next.split(':')[0] });
       return this.resolve({ compoundId: next, resume, session, quality, reported, withinMs });
     }
 
@@ -67,7 +69,7 @@ export class PlaybackReadService {
     // queue route already plays an ordered work in order (QueueService); the play
     // route does the same, so Play with shuffle on starts where the listener is.
     if (shuffle && this.#orderedWork(await list.looked(), 'play.shuffle.ordered_check_failed')) {
-      this.logger.info?.('play.shuffle.ignored_ordered_work', { compoundId });
+      this.logger.info?.('play.shuffle.ignored_ordered_work', { compoundId: this.nameInLog(compoundId) });
       shuffle = false;
     }
 
@@ -113,7 +115,7 @@ export class PlaybackReadService {
       };
       const start = await this.#startIn(resolved, list, { withinMs });
       if (!start.item) return start.unread ? this.#unreachable(source, start.error) : { kind: 'empty_container' };
-      if (start.ordered) this.logger.debug?.('play.ordered_work.start', { compoundId, itemId: start.item.id, restarted: start.restarted });
+      if (start.ordered) this.logger.debug?.('play.ordered_work.start', { compoundId: this.nameInLog(compoundId), itemId: start.item.id, restarted: start.restarted });
       return {
         kind: 'found',
         body: await this.#response(start.item, start.of ? this.#ownerOf(start.item, resolved) : resolved, {

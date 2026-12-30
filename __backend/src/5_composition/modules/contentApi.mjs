@@ -11,6 +11,7 @@ import { createMediaResourceOperations, createMediaBrowseState } from '../../../
 import { createListRouter } from "../../../../__capabilities/content-catalog/server/api/list.mjs";
 
 import { createLocalContentRouter } from "../../../../__capabilities/content-catalog/server/api/localContent.mjs";
+import { nameInLog } from "../../../../__capabilities/content-catalog/server/queue-policy.mjs";
 import { createPlayRouter } from "../../../../__capabilities/playback/server/api/play.mjs";
 import { createPlaybackSettingsRouter } from "../../../../__capabilities/playback/server/api/playbackSettings.mjs";
 import { createProxyPassthroughHandlers, createProxyRouter } from "#api/v1/routers/proxy.mjs";
@@ -139,7 +140,7 @@ export function createApiRouters(config) {
       }),
       localContent: createLocalContentRouter({ localContentService: legacyLocalContentService }),
       text: textRouter,
-      play: createPlayRouter({ recordPlaybackProgress, playbackReadService, logger }),
+      play: createPlayRouter({ recordPlaybackProgress, playbackReadService, nameInLog, logger }),
       // POST /playback/outcomes: what the client quality ladder learned (risk memory).
       ...(playbackRiskMemory?.outcomesRouter ? { playback: playbackRiskMemory.outcomesRouter } : {}),
       // GET /playback-settings, POST /playback-settings/choice: the settings context layer.

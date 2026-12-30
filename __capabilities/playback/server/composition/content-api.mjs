@@ -194,6 +194,7 @@ export function createPlaybackReadOperations({ contentCatalog, contentIdResolver
     admission,
     choiceAfter,
     openTitles,
+    nameInLog,
     logger,
   });
 

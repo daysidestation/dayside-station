@@ -361,6 +361,8 @@ export function useQueueController({ play, queue, clear, shuffle, onError, conte
           );
           if (!isAuthorized()) return;
           fetchedFromApi = true;
+          // It plays what there is; the counts say what of it could not be read, and nothing asks for that again.
+          if (response.incomplete) playbackLog('queue-init-incomplete', { contentRef, items: response.items.length, ...response.incomplete }, { level: 'warn' });
           newQueue = response.items.map(item => ({ ...item, ...itemOverrides, guid: guid() }));
           // A document has no tracks, so its queue is empty; it is still something to open. It comes as a queue
           // too: the first play-now on a screen with no player open is mounted as one.

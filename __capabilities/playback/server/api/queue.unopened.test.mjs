@@ -23,7 +23,7 @@ const part = (n, more = {}) => new PlayableItem({
 const shelf = (items) => Object.assign(items, { inOrder: true });
 
 /** `opens`: by title id, what plays of it; else its first part. */
-function station(items, { opens = {}, withinMs, parts = [] } = {}) {
+function station(items, { opens = {}, withinMs, parts = [], mediaDescriber } = {}) {
   const next = vi.fn(async (id) => (id in opens ? opens[id] : part(id.split(':')[1])));
   const openTitles = new OpenTitles({ next, deadline: new NodePromiseDeadline(), logger: {} });
   if (withinMs) { const open = openTitles.open.bind(openTitles); openTitles.open = (list, how) => open(list, { ...how, withinMs }); }
@@ -41,7 +41,7 @@ function station(items, { opens = {}, withinMs, parts = [] } = {}) {
   const app = express();
   app.use('/api/v1/queue', createQueueRouter({
     contentExpression: { fromQuery: (query) => ({ options: { ...query } }) },
-    contentAccessService, nameInLog, queuePresentationService: new QueuePresentationService(), logger,
+    contentAccessService, nameInLog, queuePresentationService: new QueuePresentationService(), logger, mediaDescriber,
   }));
   return { app, next, logger, openTitles, get: async (query = '', name = 'shelf') => (await request(app).get(`/api/v1/queue/query:${name}${query}`).expect(200)).body };
 }
@@ -195,4 +195,38 @@ it("the log does not name a person's own query, only the household's", async () 
   expect(JSON.stringify(logger.info.mock.calls)).not.toContain('~mine');
   await get('');
   expect(JSON.stringify(logger.info.mock.calls)).toContain('shelf');
+  const other = station(shelf([title(1)]));
+  await other.get('?start=query:~mine-2');
+  expect(other.logger.info.mock.calls[0]).toEqual(['queue.start.unknown', { compoundId: 'query:shelf', start: 'query:own' }]);
+});
+
+it('a failed description is logged by its code, never by its words', async () => {
+  const fail = () => { throw Object.assign(new Error('Cannot read The Secret Title'), { code: 'bad_terms' }); };
+  const { get, logger } = station(shelf([title(1)]), { mediaDescriber: { attach: fail, describe: fail, containerKindOf: () => null } });
+  await get('', '~mine-1');
+  const failed = logger.warn.mock.calls.filter(([event]) => event === 'queue.media_describe_failed');
+  expect(failed.map(([, said]) => said)).toEqual([{ contentId: 'shows:1-1', error: 'bad_terms' }, { contentId: 'query:own', error: 'bad_terms' }]);
+});
+
+describe('a station of a person', () => {
+  it('is not named when its sequence is applied, lacks a clip or fails', async () => {
+    const queueOf = async (sequenceStore, items) => {
+      const logger = { info: vi.fn(), warn: vi.fn() };
+      const service = new ContentAccessService({
+        contentIdResolver: { resolve: (id) => ({ source: id.split(':')[0], localId: id.split(':')[1] }) },
+        contentCatalog: { getItem: async () => null, resolvePlayables: async (_at, id) => (id.startsWith('query:') ? items : []) },
+        queueService: { resolveQueue: async (list) => list }, sequenceStore, random: () => 0, logger,
+      });
+      await service.queue({ compoundId: 'query:~mine-1', profile: 'audio-only' }).catch(() => {});
+      return [...logger.info.mock.calls, ...logger.warn.mock.calls];
+    };
+    const songs = [part(1), part(2)];
+    const said = [
+      ...await queueOf({ lookup: () => ({ head: ['clips:gone'], every: 1, pool: ['clips:gone'] }) }, songs),
+      ...await queueOf({ lookup: () => ({ get head() { throw new Error('broken'); } }) }, songs),
+    ];
+    expect(said.map(([event]) => event)).toEqual(['station.sequence.applied', 'station.ident.unresolved', 'station.sequence.failed']);
+    expect(JSON.stringify(said)).not.toContain('~mine');
+    expect(JSON.stringify(said)).toContain('query:own');
+  });
 });
