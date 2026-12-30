@@ -1,4 +1,6 @@
+import { SetupGuide } from './SetupGuide.jsx';
 import React, { useState } from 'react';
+import DemoReset from './DemoReset.jsx';
 import GuardedLink from '../shared/GuardedLink.jsx';
 import { Accordion, Alert, Anchor, Badge, Button, Group, MultiSelect, Select, Stack, Switch, TagsInput, Text, TextInput, Title } from '@mantine/core';
 import { DaysideAPI } from '../../../lib/api.mjs';
@@ -104,6 +106,11 @@ export default function AppSetup() {
         <Anchor component={GuardedLink} to="/">Explore Dayside Station</Anchor>
         <Text c="dimmed">Turn apps on and answer their questions. Add people first, in <Anchor component={GuardedLink} to="/admin/household/members">Members</Anchor>. Any browser can be a screen: <Anchor href="/screen" target="_blank" rel="noopener">open one</Anchor>, even before you connect anything.</Text>
       </div>
+      {data.onboarding && <SetupGuide key={data.onboarding.revision} progress={data.onboarding} reload={reload} apps={data.apps} />}
+      <Group>
+        <Button component={GuardedLink} to="/admin/system/integrations" variant="default">Connect services</Button>
+        <Button component={GuardedLink} to="/admin/household/starter-library" variant="default">Browse starter content</Button>
+      </Group>
       {data.restartRequired && <Alert color="yellow" role="status">Restart the station to finish applying your changes.</Alert>}
       {groupApps(data.apps).map(([label, apps]) => (
         <section key={label} aria-label={label}>
@@ -123,6 +130,7 @@ export default function AppSetup() {
           </Accordion>
         </section>
       ))}
+      <DemoReset challenge={data.resetChallenge} />
     </Stack>
   );
 }

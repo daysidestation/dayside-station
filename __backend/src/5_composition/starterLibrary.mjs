@@ -1,3 +1,4 @@
+import { rehearsalOrigin } from '#adapters/demo/rehearsalOrigin.mjs';
 import {
   createEmptyStarterLibraryRouter, createPackReview, createStarterLibraryInvalidation, createStarterLibraryReviewRouter, createStarterLibraryRuntime,
   createStarterLibraryServing, createStarterPackAdminRouter, hasInstalledStarterLibrary,
@@ -83,6 +84,7 @@ export function starterLibrarySettings(env, logger = console) {
     releaseDirectory: read('RELEASE_DIR'), publicKey: read('PUBLIC_KEY'), reviewPublicKey: read('REVIEW_PUBLIC_KEY'),
     policyRoot: read('POLICY_ROOT'), reviewUrl: read('REVIEW_URL'), artifactOrigin: read('ARTIFACT_ORIGIN'),
     territory: read('TERRITORY'), readerVersions,
+    ...(env.DAYSIDE_DEMO_CDN === 'true' && !read('ARTIFACT_ORIGIN') ? rehearsalOrigin('/demo-cdn/artifacts') : {}),
   };
 }
 

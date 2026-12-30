@@ -95,6 +95,8 @@ describe('creating the first household', () => {
     expect(await auth.login('owner', form.password)).toEqual({ username: 'owner', householdId: 'default', roles: ['sysadmin'] });
     expect(read('household/household.yml')).toEqual({ household_id: 'default', name: 'The #1 House', head: 'owner', users: ['owner'] });
     expect(read('users/owner/profile.yml')).toMatchObject({ type: 'owner', birthyear: 1988, display_name: 'A Person' });
+    expect(read('system/auth/iam-rollout.yml')).toEqual({ enabled: false, warn: true });
+    expect(read('system/setup/apps.yml').onboarding.step).toBe('services');
     expect(read('system/config/auth.yml').jwt.secret).toMatch(/^[a-f0-9]{128}$/);
   });
 

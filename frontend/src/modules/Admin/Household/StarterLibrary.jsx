@@ -19,7 +19,7 @@ const REASONS = {
 };
 const reasonText = reason => REASONS[reason] ?? reason.replaceAll('_', ' ');
 
-export default function StarterLibrary() {
+export default function StarterLibrary({ interests = [] }) {
   const { data, loading, error, reload } = useApiResource(PATH, { dedupe: false, label: 'starter-library' });
   const [selected, setSelected] = useState([]);
   const [review, setReview] = useState(null);
@@ -72,7 +72,7 @@ export default function StarterLibrary() {
       <Stack gap="xs">
         {data.packs.map(pack => (
           <Group key={pack.packId} justify="space-between" wrap="nowrap">
-            <Checkbox label={words(pack.packId)} description={`${words(pack.category)} · ${size(pack.bytes)}`}
+            <Checkbox label={words(pack.packId)} description={`${interests.includes(pack.category) ? "Matches your interests · " : ""}${words(pack.category)} · ${size(pack.bytes)}`}
               checked={pack.installed || selected.includes(pack.packId)} disabled={busy || pack.installed}
               onChange={event => choose(pack.packId, event.currentTarget.checked)} />
             {pack.installed && <Group gap="xs" wrap="nowrap">

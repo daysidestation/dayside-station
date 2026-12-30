@@ -21,6 +21,7 @@
     "scope": "household",
     "defaultRoles": [],
     "operations": [
+      {"surfaceId":"http.director","channel":"http","operation":"POST /api/v1/admin/director/reset","variant":"","operationId":"admin.director.reset.post"},
       {"surfaceId":"http.director","channel":"http","operation":"POST /api/v1/admin/director/start","variant":"","operationId":"admin.director.start.post"}
     ],
     "sensitive": true,

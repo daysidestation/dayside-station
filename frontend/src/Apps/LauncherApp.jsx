@@ -1,3 +1,4 @@
+import SetupReminder from '../modules/Admin/Household/SetupReminder.jsx';
 import { useContext, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Button, VisuallyHidden } from '@mantine/core';
@@ -145,6 +146,7 @@ function Dashboard({ storageKey, launcher, settings: { preferences, update, save
               <VisuallyHidden component="h2" id="station-title">{current.label}</VisuallyHidden>
               {stationStatus}
               {current.id === 'station' && <span>Opens on this device</span>}
+              {adminScope && <SetupReminder />}
               {guest && <Button onClick={onLogin}>Sign in</Button>}
               {guest && trialLink}
               {!householdScope && householdName && <span className="station-household-name">{householdName}</span>}

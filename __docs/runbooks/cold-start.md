@@ -89,3 +89,22 @@ The history command fills the timeline up to the chosen instant. A live demo als
 Before recording, pause refresh and let any active write finish. Keep the original preboot evidence for comparison. A retake restores a saved scene. A cold reset starts with new storage and a new run ID.
 
 If a stage fails, preserve the failed run for inspection, correct the input and start a new run. Keep the previous working instance available until verification succeeds. For older runs without receipts, use the matching legacy verification tools. Never manufacture missing evidence.
+
+## Reset a disposable demo to owner setup
+
+Only a dedicated, disposable installation of the demo image supports this operation. The ordinary image has no eraser. The fictional household marker alone never enables it.
+
+1. Use the normal server entrypoint in the demo image with the shell supervisor as PID 1. Disable automatic seeding. Bind separate writable directories named `data` and `media` from one disposable Linux run directory named `oyl-YYYYMMDDhhmmss-N` to the corresponding directories under `/usr/src/app`. Never share these directories with another station or nest other mounts inside them.
+2. Bind the external simulator's exclusive lock file read-only at `/run/demo-writer.lock`. Set `DAYSIDE_DEMO_RUN` to the absolute host run directory and `DAYSIDE_DEMO_RESET=true` only for this container. The supervisor checks the mounts and takes the same lock as the simulator before erasure. The simulator must verify its household generation under that lock before each write.
+3. As an administrator open **Household → App setup → Reset demo station**. Type `RESET DEMO` and choose **Erase everything and start over**. This deletes both directories' contents, including accounts, secrets stored there, history, installed packs and hidden files. The signed origin, external withdrawal policy, host backups and deployment settings stay outside the wipe.
+4. Wait for `/setup`. Issue a new one-time code with `docker exec -u node CONTAINER node tools/cli/setup-code.cli.mjs --username NAME`. Sign up with a new owner. The previous sign-in no longer works. The simulator refuses the new generation. The reset control remains available to the new administrator.
+
+If erasure stops partway through, keep the station offline. Inspect the mounts and the supervisor log. A remaining `.demo-reset-incomplete` marker prevents startup. Provision fresh disposable directories instead of claiming a partially erased household.
+
+### After claiming a fresh station
+
+Sign in to **Admin → Household → App setup**. Choose interests, optionally connect a service, and review starter packs. Matching topics are labeled. No pack is selected for you. Skip to the launcher at any point. Resume from App setup, or use **Start guided setup** there to repeat the guide with the same owner. The launcher offers **Continue setup** to admins when a step is unfinished. Existing households keep their current settings.
+
+New owners begin in [warn mode](../reference/iam/access-mode.md). Access checks record what they would refuse. Enforcement requires the separate [activation procedure](identity-access-rollout.md). The demo reset always requires administrator sign-in.
+
+To rehearse downloads locally, mount the signed release's artifact directory read-only at `/demo-cdn/artifacts` and set `DAYSIDE_DEMO_CDN=true` without an HTTPS artifact origin. Use the normal release, key and policy settings. The simulated origin supplies only bytes requested by the installer. A configured HTTPS origin takes precedence.

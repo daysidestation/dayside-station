@@ -7,7 +7,7 @@ import { SetupProblem } from '#shared-contracts/setupProblems.mjs';
  * - GET  /       every app's questions, answers and state
  * - POST /:app   write one app's settings: { revision, answers }
  */
-export function createAdminSetupRouter({ appSetup, logger = console }) {
+export function createAdminSetupRouter({ appSetup, demoReset, logger = console }) {
   if (!appSetup) throw new Error('createAdminSetupRouter requires appSetup');
   const router = express.Router();
   const answer = operation => async (req, res, next) => {
@@ -20,7 +20,10 @@ export function createAdminSetupRouter({ appSetup, logger = console }) {
       return res.status(status).json({ code, field, error: message });
     }
   };
-  router.get('/', answer(() => appSetup.read()));
+  router.get('/', answer(async req => {
+    const settings = await appSetup.read();
+    return demoReset && req.user?.sub ? { ...settings, resetChallenge: demoReset.challenge } : settings;
+  }));
   router.post('/:app', answer(async req => {
     const result = await appSetup.apply(req.params.app, req.body);
     logger.info?.('admin.setup.app.applied', { app: req.params.app, restartRequired: result.restartRequired });

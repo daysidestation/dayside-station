@@ -349,6 +349,7 @@ import { createMemberAccess } from '#composition/memberAccess.mjs';
 import { CONNECTABLE_SERVICES, createServiceConnections } from '#composition/serviceConnections.mjs';
 import { connectionBody } from '#api/v1/routers/admin/integrations.mjs';
 import { createRecordingStation } from '../../__app_modules/wellness/recording/server/composition-station.mjs';
+import { createDemoReset } from './5_composition/demoReset.mjs';
 import { createDemoDirectorRouter } from './5_composition/demoDirector.mjs';
 import { createVirtualHardware } from './5_composition/virtualHardware.mjs';
 import { createAdminRecheck, createStarterLibraryStation, installedStarterLibraryRouter, starterLibrarySettings } from '#composition/starterLibrary.mjs';
@@ -6196,6 +6197,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   v1Routers.admin = createAdminRouter({
     checkAuthority,
     recordingRouter: recordingStation?.operatorRouter,
+    demoReset: createDemoReset(),
     directorRouter: createDemoDirectorRouter({
       dataDir: configService.getDataDir(), mediaDir: configService.getMediaDir(), checkAuthority,
       nameOf: displayNameOf,
