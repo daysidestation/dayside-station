@@ -106,6 +106,25 @@ for (const width of [770, 900, 1200, 1440]) {
   });
 }
 
+for (const width of [770, 900, 1440]) {
+  test(`at ${width}px with large text the open search leaves the rail in sight`, async ({ page, baseURL }) => {
+    const { box, panel } = await open(page, baseURL, width, { playing: true });
+    await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
+    const atRest = await headerBoxes(page);
+    await box.click();
+    await panel.getByRole('button', { name: 'Music', exact: true }).click();
+    await panel.getByRole('button', { name: 'Hymns', exact: true }).click();
+    const rail = await page.getByTestId('app-nav').boundingBox();
+    await expect.poll(async () => (await panel.boundingBox()).x).toBeGreaterThanOrEqual(rail.x + rail.width);
+    const edges = await panel.boundingBox();
+    expect(edges.x + edges.width).toBeLessThanOrEqual(width);
+    // The chosen filter stays in sight when its group is pressed again.
+    await panel.getByRole('button', { name: 'Music', exact: true }).click();
+    await expect(panel.getByRole('group', { name: 'Music:' }).getByRole('button', { name: 'Hymns', exact: true })).toBeInViewport({ ratio: 1 });
+    expect(await headerBoxes(page)).toEqual(atRest);
+  });
+}
+
 test('the keyboard reaches the filters and comes back', async ({ page, baseURL, browserName }) => {
   const { box, panel } = await open(page, baseURL, 1200);
   const filter = (name) => panel.getByRole('button', { name, exact: true });
@@ -134,7 +153,10 @@ test('the keyboard reaches the filters and comes back', async ({ page, baseURL, 
   // Past the last filter Tab leaves the search for the control after the box.
   await page.getByTestId('settings-menu-trigger').focus();
   await box.focus();
+  // Tab goes to the filters once they are there; before that it is the page's own.
+  await expect(filter('All')).toBeVisible();
   await page.keyboard.press('Tab');
+  await expect(filter('All')).toBeFocused();
   for (let index = 0; index < SCOPES.length; index += 1) await page.keyboard.press('Tab');
   await expect(panel).toBeHidden();
   // Safari's Tab steps over buttons on every page, so where it goes next is its own.

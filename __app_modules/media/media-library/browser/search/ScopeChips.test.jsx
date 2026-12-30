@@ -130,6 +130,40 @@ describe('ScopeChips', () => {
     expect(screen.getByTestId('scope-chip-music-hymns')).toHaveAttribute('aria-pressed', 'true');
   });
 
+  it('a group stays open while it holds the chosen filter', () => {
+    currentScopeKey = 'music-hymns';
+    render(<ScopeChips />);
+    fireEvent.click(screen.getByTestId('scope-chip-music'));
+    expect(screen.getByTestId('scope-chip-music-hymns')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('scope-chip-music')).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('a filter chosen elsewhere, by a recent search, opens its group', () => {
+    const view = render(<ScopeChips />);
+    expect(screen.queryByTestId('scope-chip-music-hymns')).toBeNull();
+    currentScopeKey = 'music-hymns';
+    view.rerender(<ScopeChips />);
+    expect(screen.getByTestId('scope-chip-music-hymns')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('scope-chip-music')).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('another group can be opened beside the one that holds the chosen filter', () => {
+    scopes = [...baseScopes, { key: 'reading', label: 'Reading', children: [{ key: 'comics', label: 'Comics', params: 'kind=comics' }] }];
+    currentScopeKey = 'music-hymns';
+    render(<ScopeChips />);
+    fireEvent.click(screen.getByTestId('scope-chip-reading'));
+    expect(screen.getByTestId('scope-chip-comics')).toBeInTheDocument();
+    expect(screen.getByTestId('scope-chip-music-hymns')).toBeInTheDocument();
+  });
+
+  it("a group's row starts with the group's name, which also names it", () => {
+    render(<ScopeChips />);
+    fireEvent.click(screen.getByTestId('scope-chip-music'));
+    const row = screen.getByRole('group', { name: 'Music:' });
+    expect(row).toContainElement(screen.getByTestId('scope-chip-music-hymns'));
+    expect(row.firstElementChild).toHaveTextContent(/^Music:$/);
+  });
+
   it('tapping a parent that also carries its own params selects it AND reveals its children', () => {
     // The real-config case (search-scopes.md): a parent that is itself a
     // searchable scope ("All Video") in addition to grouping leaves under

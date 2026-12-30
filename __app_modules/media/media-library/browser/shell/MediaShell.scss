@@ -4,16 +4,8 @@
 // layout vars live on .media-app (LibraryApp.scss).
 @use "../../../../../frontend/src/styles/breakpoints" as *;
 @use "../theme/ink" as *;
-
-
-// Not drawn, and still read out by a screen reader.
-@mixin seen-by-reader-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-}
+@use "../theme/sr-only" as *;
+@use "../theme/header-room" as *;
 
 // One focus treatment for every interactive element in the shell (matches
 // Cast.scss's convention: 2px accent outline, offset 2).
@@ -63,7 +55,7 @@
 //
 // The row gives things up by the room it has in units of its own text
 // (container queries in rem), so large text on a wide page and a narrow page
-// are one case. Below 65.7rem (1100 px): a shorter destination and search box.
+// are one case. Below $header-wide (a page of 1100 px): a shorter destination and search box.
 // Below 53rem (900 px): the house indicator counts. Below 40rem (large text
 // only): the brand is its mark, and the destination drops "Plays on".
 .media-dock {
@@ -87,7 +79,7 @@
       .media-destination-control { max-width: 12rem; }
     }
     @container (max-width: 40rem) {
-      > .ds-wordmark { flex: none; :is(strong, span) { @include seen-by-reader-only; } }
+      > .ds-wordmark { flex: none; :is(strong, span) { @include sr-only; } }
       > .mantine-ActionIcon-root { flex: none; width: 44px !important; min-width: 44px !important; }
       > .media-house-indicator { margin-left: 0; }
       .media-destination-control-lead { display: none; }
@@ -181,7 +173,7 @@
   margin-left: auto;
   // One width while the words of what plays change ("1 playing", then the title):
   // the box and the control before it move once, when it starts, and not again.
-  @container (max-width: 65.7rem) {
+  @container (max-width: #{$header-wide}) {
     max-width: 12rem;
     &.media-house-indicator--playback { flex: none; width: 12rem; }
     .mantine-Button-inner { justify-content: flex-end; }
@@ -194,7 +186,7 @@
     min-width: 0;
     .media-house-short { display: inline; }
     // Still the button's name for a screen reader.
-    .media-house-long { @include seen-by-reader-only; }
+    .media-house-long { @include sr-only; }
   }
   font-size: 0.9375rem;
   font-weight: 500;
@@ -630,7 +622,7 @@
   flex: 1;
   min-width: 12rem;
 
-  @container (min-width: 65.71rem) {
+  @container (min-width: #{$header-wide + 0.01rem}) {
     --media-search-box: min(56rem, calc(100vw - 38rem));
     min-width: 24rem;
   }

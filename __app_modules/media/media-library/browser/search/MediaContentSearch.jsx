@@ -31,6 +31,7 @@ import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { ContentCombobox } from "../../../../../__capabilities/content-catalog/browser/picker.mjs";
 import { useSearchContext } from "./useSearchContext.js";
 import { ScopeChips } from "./ScopeChips.jsx";
+import { useRailEdge } from "./useRailEdge.js";
 import { useContentDispatch } from "./useContentDispatch.js";
 import { containerLaunch } from "../lib/mediaPlayContext.js";
 import { useDestinationInteraction } from "../cast/destinationInteraction.js";
@@ -59,6 +60,7 @@ import "./Search.scss";
 export function MediaContentSearch({ inputRef: suppliedInputRef }) {
   const ownInputRef = useRef(null);
   const inputRef = suppliedInputRef ?? ownInputRef;
+  const railEdge = useRailEdge();
   // How the last pick was made, for the log: Enter in the box, else a tap.
   const viaRef = useRef('tap');
   const [oneShotAction, setOneShotAction] = useState(null);
@@ -326,6 +328,7 @@ export function MediaContentSearch({ inputRef: suppliedInputRef }) {
           scopeLabel={currentScope?.label ?? null}
           logApp="media"
           dropdownClassName="media-search-dropdown"
+          dropdownLeft={railEdge}
           // The filters belong to the search: they show with it, above what it finds.
           dropdownHeader={<ScopeChips />}
           boxTag={wholeCatalog ? null : currentScope?.label ?? null}

@@ -155,8 +155,10 @@ class PickerScrollAnchor extends Component {
  *   the first of them; Tab past the last leaves the search as Tab in the box
  *   does without them. A control must keep the box's focus on a press
  *   (preventDefault on mousedown).
- * @param {?string} [props.boxTag] - words at the box's right end while it keeps
- *   a query and the dropdown is closed (Media: the kind searched, when it is not everything).
+ * @param {?string} [props.boxTag] - words at the box's right end while it holds
+ *   a query, its dropdown open or closed (Media: the kind searched, when it is not everything).
+ * @param {number} [props.dropdownLeft] - page x the dropdown stays right of, for a host
+ *   with something at the page's left edge that an open search leaves in sight.
  * @param {boolean} [props.withinPortal] - render the dropdown in a portal (default true).
  *   Modal hosts can keep it within the dialog accessibility boundary.
  * @param {(args: {onStartEdit: () => void, value: string, resolvedTitle: ?string}) => JSX} [props.renderValue]
@@ -207,6 +209,7 @@ export function ContentCombobox({
   dropdownClassName = null,
   dropdownHeader = null,
   boxTag = null,
+  dropdownLeft = 0,
   withinPortal = true,
   onPlayAll = null,
   onMore = null,
@@ -932,6 +935,7 @@ export function ContentCombobox({
 
   // A box under 11.5rem has room for the words typed or for the tag: it keeps the words (`rightSectionWidth`).
   const tag = displayValue ? boxTag : null;
+  const edges = { top: 5, right: 5, bottom: 5, left: Math.max(5, dropdownLeft) };
   // The loader / clear control at the input's right end.
   const rightControl = (isSearching || browseLoading) ? <Loader size="xs" /> : (retainQueryOnClose && search ? (
     <ActionIcon
@@ -973,7 +977,7 @@ export function ContentCombobox({
       floatingStrategy={withinPortal ? 'fixed' : 'absolute'}
       // A list made wider than its box grows from the box's own start.
       position="bottom-start"
-      middlewares={{ size: { padding: 5 } }}
+      middlewares={{ shift: { padding: edges }, size: { padding: edges } }}
     >
       <Combobox.Target withKeyboardNavigation={false}>
         <TextInput

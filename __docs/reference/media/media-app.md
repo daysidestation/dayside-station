@@ -2116,13 +2116,13 @@ Paths are under `B/` unless they start elsewhere.
 - Viewer, E4: none.
 
 **Search results (desktop)** (`search/MediaContentSearch.jsx`) and **search sheet (phone)** (`search/SearchMode.jsx`); both draw `__capabilities/content-catalog/browser/combobox/ResultRow.jsx`
-- Art shape, C1: one 44 px box, cropped (`shell/MediaShell.scss:749-752`).
+- Art shape, C1: one 44 px box, cropped (`shell/MediaShell.scss:741-744`).
 - Presence, C2: a result with no title prints its id (`ResultRow.jsx:336`). No artwork has its own placeholder (`ResultRow.jsx:352`).
-- Length: one line with an ellipsis (`shell/MediaShell.scss:780-804`).
+- Length: one line with an ellipsis (`shell/MediaShell.scss:772-796`).
 - Count: nothing found has its words, naming the scope when one is chosen (`SearchMode.jsx:475-479`, `search/SearchEmptyState.jsx:30`); the first results, then "Show all N" (`lib/ui/TopMore.jsx`).
 - Outcome, A4: results that have arrived are hidden while the top answer is awaited (`MediaContentSearch.jsx:134`, `SearchMode.jsx:387`). Skeleton rows and a failed line exist (`SearchMode.jsx:582,663-665`).
 - Kind: something to read has no ▶ (`search/useRowLabels.js:88-89`).
-- Input: Up and Down move through results (`ContentCombobox.jsx:568-570`, `SearchMode.jsx:595`); row actions are buttons.
+- Input: Up and Down move through results (`ContentCombobox.jsx:571-573`, `SearchMode.jsx:595`); row actions are buttons.
 - Target ability, D2; Viewer, E4: none.
 
 **History** (`browse/HistoryView.jsx`)
@@ -2170,7 +2170,7 @@ Paths are under `B/` unless they start elsewhere.
 **Remote · queue** and **Now Playing · queue** (`shell/QueuePanel.jsx`)
 - Art shape: a row is its number and title; no cover (`:304-313`).
 - Presence, C2: a row with no title prints its content id (`:281`). A length is shown only when known (`:316-318`).
-- Length: one line with an ellipsis (`shell/MediaShell.scss:594-608`).
+- Length: one line with an ellipsis (`shell/MediaShell.scss:586-600`).
 - Count: empty has its words, different when one item plays alone (`:205-218`); a queue of only the current item lists nothing (`:233-244`); otherwise the current item and the next few, with earlier and later folded (`shell/nowPlayingModel.js:15`, `:423-448`) and "n items" (`:372`).
 - Outcome: the Remote says offline, out of date or unavailable and disables its controls (`shell/PeekPanel.jsx:165-168,248-249`, `:384-411`); the local queue has no read to wait for.
 - Kind: something to read is never queued (`browse/ReadActionRow.jsx:1-2`), so every row is a play with a clock length.
@@ -2209,9 +2209,9 @@ Paths are under `B/` unless they start elsewhere.
 - Viewer, E4: none.
 
 **Mini player** (`shell/MiniPlayer.jsx`)
-- Art shape: one item, so no mix (a 44 px crop, `shell/MediaShell.scss:400-403`).
+- Art shape: one item, so no mix (a 44 px crop, `shell/MediaShell.scss:392-395`).
 - Presence: no picture, none drawn (`:185`); an empty session draws nothing at all (`:123`).
-- Length: one line with an ellipsis (`MediaShell.scss:469-482`).
+- Length: one line with an ellipsis (`MediaShell.scss:461-474`).
 - Count: "2/5" while playing, "5 queued" before (`:202`); Next is disabled at the end (`:232`).
 - Outcome: a stopped load is named (`:57`); hidden while the full controls show (`:149`).
 - Kind: video and sound are told apart by format (`:113-115`).
@@ -2337,11 +2337,12 @@ least (24rem from 1100 px), and the house indicator's words are cut first; below
 900 px, with no room for a title, it says how many devices are on ("1 on"). The row counts its room in units of its
 own text, so large text on a wide page gives up the same things, and last the
 brand's words. The
-open list starts at the box's left edge, so it covers neither the brand nor the rail. On a phone the header is one row,
+open list starts at the box's left edge, or after the rail where large text puts the box above it, so it covers neither the brand nor the rail. On a phone the header is one row,
 57 px: brand, destination, gear (`shell/Dock.jsx`). The
 search filters (All, Films, Music…) are not in the header: they are the first
 row of the open search, as outlined pills, the chosen one filled; a group
-has an arrow, which turns over when it is open. Opening or
+has an arrow, which turns over when it is open; its kinds are a row that starts
+with its name ("Music:"), and it stays open while it holds the chosen one. Opening or
 closing the search, or choosing a filter, moves nothing in the header. The house
 indicator hides at 0, otherwise "N playing" with a small dot at the same height;
 on a phone the bottom bar's Devices has the mark instead.

@@ -11,6 +11,7 @@ vi.mock("./NavProvider.jsx", () => ({ useNav: () => ({ view: 'home', push }) }))
 vi.mock("../fleet/useFleetSummary.js", () => ({ useFleetSummary: () => summary }));
 
 import { FleetIndicator } from "./FleetIndicator.jsx";
+import { houseMark } from "./PrimaryNav.jsx";
 
 beforeEach(() => {
   push.mockReset();
@@ -77,6 +78,17 @@ describe('FleetIndicator', () => {
     expect(button).toHaveAccessibleName('Out of date · Fractions');
     expect(button.querySelector('.media-sr-only')).toBeNull();
     expect(muted(button)[0]).toBe(true);
+  });
+
+  it.each([
+    ['one old activity and a device buffering now', { live: [aged], old: 1, onNow: 1, onBefore: 1 }, '2 active devices (1 out of date)'],
+    ['a fresh activity and old playback elsewhere', { live: [fresh], onNow: 1, onBefore: 1 }, '2 active devices (1 out of date)'],
+    ['a device buffering now, with nothing else', { onNow: 1 }, '1 active device'],
+  ])('is old only when all that is on is old, as the phone\'s mark is: %s', (_, state, name) => {
+    const button = show(state);
+    expect(button).toHaveAccessibleName(name);
+    expect(muted(button)).toEqual([false, null]);
+    expect(houseMark(summary).state).toBe('on');
   });
 
   it('marks nothing while every activity is fresh', () => {

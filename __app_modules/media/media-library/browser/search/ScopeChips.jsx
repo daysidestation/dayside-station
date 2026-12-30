@@ -6,7 +6,7 @@
 //
 // No props: everything comes from useSearchContext(), so both places mount the
 // same component.
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { IconChevronDown, IconRefresh } from '@tabler/icons-react';
 import { useSearchContext } from "./useSearchContext.js";
 import getLogger from "../../../../../frontend/src/lib/logging/Logger.js";
@@ -16,16 +16,14 @@ export function ScopeChips() {
   const { scopes, currentScopeKey, scopeError, retryScopes, setScopeKey } = useSearchContext();
   const log = useMemo(() => getLogger().child({ component: 'scope-chips' }), []);
 
-  // The child row auto-opens under whichever parent currently owns the
-  // selected scope, so mounting with a child scope already chosen (e.g.
-  // after Task 11's scoped-empty fallback keeps the chip selected) shows
-  // the row that explains it, instead of an unexplained collapsed parent.
-  const [expandedKey, setExpandedKey] = useState(() => {
-    const owner = scopes.find(
-      (s) => Array.isArray(s.children) && s.children.some((c) => c.key === currentScopeKey)
-    );
-    return owner?.key ?? null;
-  });
+  const rowId = useId();
+
+  // The group that holds the chosen filter is open however that filter was
+  // chosen (here, or by a recent search), and stays open while it holds it:
+  // the chosen filter is always in sight. One more can be opened beside it.
+  const ownerKey = scopes.find((s) => s.children?.some((c) => c.key === currentScopeKey))?.key ?? null;
+  const [expandedKey, setExpandedKey] = useState(ownerKey);
+  const isOpen = (scope) => scope.children?.length > 0 && (scope.key === expandedKey || scope.key === ownerKey);
 
   // On a phone the row scrolls sideways: keep the chosen scope in sight,
   // so a narrowed search always shows what it is narrowed to (2026-12-02).
@@ -61,9 +59,6 @@ export function ScopeChips() {
     selectScope(scope);
   };
 
-  const expandedScope = scopes.find((s) => s.key === expandedKey) ?? null;
-  const childScopes = Array.isArray(expandedScope?.children) ? expandedScope.children : [];
-
   return (
     <div className="media-scope-chips" data-testid="scope-chips" ref={rootRef}>
       <div className="media-scope-chip-row" role="group" aria-label="Search scope">
@@ -76,7 +71,7 @@ export function ScopeChips() {
             aria-pressed={scope.children?.length > 0 && scope.params == null
               ? undefined
               : scope.key === currentScopeKey}
-            aria-expanded={scope.children?.length > 0 ? scope.key === expandedKey : undefined}
+            aria-expanded={scope.children?.length > 0 ? isOpen(scope) : undefined}
             // A press keeps the box's focus: losing it would close the search.
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => handleTopLevelClick(scope)}
@@ -86,13 +81,15 @@ export function ScopeChips() {
           </Button>
         ))}
       </div>
-      {childScopes.length > 0 && (
+      {scopes.filter(isOpen).map((group) => (
         <div
+          key={group.key}
           className="media-scope-chip-row media-scope-chip-row--children"
           role="group"
-          aria-label={`${expandedScope.label} scopes`}
+          aria-labelledby={`${rowId}-${group.key}`}
         >
-          {childScopes.map((child) => (
+          <span id={`${rowId}-${group.key}`} className="media-scope-chip-lead">{group.label}:</span>
+          {group.children.map((child) => (
             <Button bare
               key={child.key}
               type="button"
@@ -106,7 +103,7 @@ export function ScopeChips() {
             </Button>
           ))}
         </div>
-      )}
+      ))}
       {scopeError && (
         <Button bare
           type="button"

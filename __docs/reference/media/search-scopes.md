@@ -77,7 +77,9 @@ filters them out. For Plex scopes, omit `capability=playable` and rely on
   none (owner ruling 2026-12-29: there they read as page links). Top-level scopes render as a chip row, and tapping a
   parent with children expands a second row of its children inline. A parent
   chip is itself selectable (in addition to expanding) only when it carries
-  its own `params`; a grouping-only parent just reveals its children. Grouping
+  its own `params`; a grouping-only parent just reveals its children. The row
+  starts with the parent's name ("Music:"). A parent that holds the chosen scope
+  is open and stays open, so the chosen scope is always in sight. Grouping
   parents announce their expanded state, while selectable scopes announce
   their selected state.
 - In the header's search, Tab in the box goes to the first filter and Tab past

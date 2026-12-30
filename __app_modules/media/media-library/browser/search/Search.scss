@@ -6,6 +6,7 @@
 
 @use "../theme/ink" as *;
 @use "../theme/motion" as *;
+@use "../theme/header-room" as *;
 
 // ---- Scope chips: filters of the search ------------------------------------
 .media-scope-chips {
@@ -68,6 +69,14 @@
     color: var(--media-text);
     &::before { background: chalk(0.16); border-color: var(--media-text); }
   }
+}
+
+// Whose kinds the row lists.
+.media-scope-chip-lead {
+  flex-shrink: 0;
+  align-self: center;
+  color: var(--media-muted);
+  font-size: 0.875rem;
 }
 
 // In the header search's list every filter is in sight: the rows wrap.
@@ -397,7 +406,7 @@
 }
 
 // Narrower docks: the control gives way before the search box does.
-@container (max-width: 65.7rem) {
+@container (max-width: #{$header-wide}) {
   .media-dock > .media-destination-group,
   .media-dock .media-destination-anchor > .media-destination-group { max-width: 13rem; }
 }
