@@ -3,13 +3,59 @@
 import { parse, stringify } from 'yaml';
 
 const str = value => ['string', 'number'].includes(typeof value) ? String(value).trim() : '';
+const plain = value => typeof value === 'string' ? value.trim() : '';
 const list = value => value == null ? [] : Array.isArray(value) ? value : [value];
 const label = value => str(value).replace(/[-_]+/g, ' ').replace(/(^| )\p{L}/gu, c => c.toUpperCase());
-const datesOf = item => str(item.dates) || str(item.date)
-  || [str(item.from), str(item.to)].filter(Boolean).join('..');
+function datesOf(item) {
+  const start = str(item.date) || str(item.startDate) || str(item.from);
+  const end = str(item.endDate) || str(item.to);
+  return str(item.dates) || (start && end && start !== end ? start + '..' + end : start || end);
+}
 const nameOf = item => str(item?.name) || str(item?.person) || str(item?.place) || str(item?.title) || str(item);
 const cleanKey = s => s.toLowerCase().replace(/[\s_]+/g, '-');
 const yaml = source => parse(source, { schema: 'core', strict: true, maxAliasCount: 0 });
+
+const storyKinds = new Set(['daily', 'weekly', 'year', 'volume', 'memory', 'milestone', 'thread']);
+const embedded = new Map([['memory', 'Stories'], ['milestone', 'Milestones'], ['thread', 'Threads']]);
+
+function storyMetadata(data, path) {
+  const stem = path.split('/').pop().replace(/\.(?:md|ya?ml)$/i, '');
+  const day = /^\d{4}-\d\d-\d\d$/.test(stem) ? stem : str(data.day);
+  const year = /^\d{4}$/.test(stem) ? stem : str(data.year);
+  let kind = (plain(data.storyKind) || plain(data.kind)).toLowerCase();
+  if (!storyKinds.has(kind)) {
+    if (data.volume != null || data.years || data.parts || /^vol(?:ume)?\b.*\.index$/i.test(stem)) kind = 'volume';
+    else if (data.week != null || /^Week-/i.test(stem)) kind = 'weekly';
+    else if (/^\d{4}-\d\d-\d\d$/.test(day)) kind = 'daily';
+    else if (data.milestone || /(?:^|\/)milestones\//i.test(path)) kind = 'milestone';
+    else if (data.thread || data.arc || /(?:^|\/)(?:threads|arcs)\//i.test(path)) kind = 'thread';
+    else if (/^\d{4}$/.test(year)) kind = 'year';
+    else if (data.cutaways || data.stories || data.milestones || data.threads) kind = 'volume';
+    else kind = 'memory';
+  }
+  const dates = datesOf(data) || (kind === 'daily' ? day : kind === 'year' ? year : '');
+  return { kind, dates };
+}
+
+// A reference identifies something the user selected. Do not carry the source
+// object or a URL into a portable copy, even if an imported index supplied it.
+function sourceReferences(sources) {
+  if (!Array.isArray(sources)) return [];
+  return sources.flatMap(item => {
+    const label = plain(item?.label);
+    if (!label) return [];
+    const ref = { label };
+    const path = plain(item.path);
+    if (path && !/^(?:\/|[a-z][a-z0-9+.-]*:)/i.test(path) && !path.includes('\\') && !path.split('/').includes('..')) {
+      ref.path = path;
+    }
+    const date = plain(item.date);
+    const kind = plain(item.kind);
+    if (date) ref.date = date;
+    if (kind) ref.kind = kind;
+    return [ref];
+  });
+}
 
 const sections = [
   ['parts', 'Parts'], ['milestones', 'Milestones'], ['cutaways', 'Stories'], ['threads', 'Threads'],
@@ -66,12 +112,13 @@ export function readStory(path, source) {
   const markdown = prose ? text.slice(front ? front[0].length : 0).trim() : '';
   const title = str(data.volume) || str(data.title) || str(data.name) || str(data.project) || str(data.trip) || str(markdown.match(/^#\s+(.+)$/m)?.[1])
     || label(path.split('/').pop().replace(/(?:\.index)?\.(?:md|ya?ml)$/i, ''));
+  const archive = data.stories ? { ...data, cutaways: [...list(data.cutaways), ...list(data.stories)] } : data;
   const groups = sections.map(([key, name]) => ({
-    name, entries: list(data[key]).map(item => entry(item, key)).filter(row => row.title || row.text),
+    name, entries: list(archive[key]).map(item => entry(item, key)).filter(row => row.title || row.text),
   })).filter(group => group.entries.length);
   if (!prose && !groups.length) {
     const entries = Object.entries(data).filter(([key, value]) =>
-      !['title', 'name', 'date', 'dates', 'summary'].includes(key) && str(value))
+      !['title', 'name', 'date', 'dates', 'startDate', 'endDate', 'summary', 'storyKind', 'kind', 'reflection', 'sources'].includes(key) && str(value))
       .map(([key, value]) => ({ title: label(key), text: str(value), quote: [], people: [] }));
     if (entries.length) groups.push({ name: 'Details', entries });
   }
@@ -79,9 +126,24 @@ export function readStory(path, source) {
     year: str(item.year), file: str(item.file), weeks: Array.isArray(item.weeks) ? item.weeks : null,
   }));
   return {
-    path, title, years, dates: datesOf(data), subtitle: str(data.subtitle) || str(data.summary), sections: groups,
-    subjects: subjectsOf(data, path, title), markdown, original: text, narrative: str(data.narrative),
+    path, title, years, ...storyMetadata(data, path), subtitle: str(data.subtitle) || str(data.summary), sections: groups,
+    sources: sourceReferences(data.sources), reflection: plain(data.reflection),
+    subjects: subjectsOf(archive, path, title), markdown, original: text, narrative: str(data.narrative),
   };
+}
+
+/** Link to each selected document once, opening the relevant volume section. */
+export function storyCollection(stories, kind) {
+  const section = embedded.get(kind);
+  const rows = new Map();
+  for (const { path, title, dates, kind: type, sections } of stories) {
+    if (rows.has(path)) continue;
+    if (kind === type) rows.set(path, { path, title, dates });
+    else if (type === 'volume' && section && sections?.some(group => group.name === section)) {
+      rows.set(path, { path, title, dates, section });
+    }
+  }
+  return [...rows.values()];
 }
 
 export function buildAtlas(stories) {
@@ -114,9 +176,13 @@ export async function importStories(files) {
 }
 
 export function memoryFile(draft) {
-  const names = field => field.split(',').map(name => name.trim()).filter(Boolean);
+  const names = field => plain(field).split(',').map(name => name.trim()).filter(Boolean);
+  const sources = sourceReferences(draft.sources);
   const header = stringify({
-    title: draft.title.trim(), date: draft.date || undefined, people: names(draft.people),
+    title: draft.title.trim(), storyKind: storyKinds.has(draft.kind) ? draft.kind : 'memory',
+    date: plain(draft.date) || undefined, endDate: plain(draft.endDate) || undefined,
+    sources: sources.length ? sources : undefined, reflection: plain(draft.reflection) || undefined,
+    people: names(draft.people),
     places: names(draft.places), themes: names(draft.themes),
   });
   return `---\n${header}---\n\n${draft.body.trim()}\n`;

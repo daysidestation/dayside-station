@@ -209,7 +209,7 @@ test('Life Log restores a history visit after its period loads and isolates the 
   await expect(health).toBeChecked();
   await expect.poll(scroll).toBe(savedPosition);
 
-  await page.getByRole('link', { name: 'Plan', exact: true }).click();
+  await page.getByRole('link', { name: 'Direction', exact: true }).click();
   await expect(page).toHaveURL(/\/life\/plan\/goals$/);
   await page.goBack();
   try {

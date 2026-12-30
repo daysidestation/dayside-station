@@ -1,5 +1,6 @@
 import { createContext, useContext, useMemo, useState } from 'react';
 import { matchPath } from 'react-router-dom';
+import { storyFormats } from '../views/story/storyFormats.js';
 import { browserPreference } from '@/lib/browserPreference.js';
 
 // One inventory drives entry routes, tabs, tools, the palette and preferences.
@@ -18,7 +19,12 @@ export const lifeSections = [
     ['archive', 'Archive', 'log/archive'],
     ['atlas', 'Atlas', 'atlas'],
   ] },
-  { id: 'story', label: 'My Story', entries: [['story', 'My Story', 'story']] },
+  { id: 'story', label: 'My Story', entries: [
+    ['story', 'My Story', 'story'],
+    ...storyFormats.filter(item => item.kind !== 'memory').map(item => ['story-' + item.kind, item.label]),
+    ['story-voice', 'Voice memos'],
+    ['story-ai', 'Draft with AI'],
+  ] },
   { id: 'self', label: 'Self', entries: [
     ['portrait', 'Portrait', 'self'],
     ['purpose', 'Purpose', 'plan'],
@@ -27,7 +33,7 @@ export const lifeSections = [
     ['qualities', 'Qualities', 'plan/qualities'],
     ['patterns', 'Patterns', 'self/patterns'],
   ] },
-  { id: 'plan', label: 'Plan', entries: [
+  { id: 'plan', label: 'Direction', entries: [
     ['goals', 'Goals', 'plan/goals', 'plan/goals/:goalId'],
     ['alignment', 'Alignment', 'plan/alignment'],
     ['vision', 'Vision', 'plan/vision'],
@@ -58,7 +64,7 @@ export function moduleForPath(pathname) {
 }
 
 const all = lifeModules.map(m => m.id);
-const dependency = { journal: 'journalist', triage: 'triage', notes: 'notes' };
+const dependency = { 'story-ai': 'ai', journal: 'journalist', triage: 'triage', notes: 'notes' };
 const available = { enabled: () => true, home: '/life/now', modules: lifeModules };
 export const LifeFeatures = createContext(available);
 export const useLifeFeatures = () => useContext(LifeFeatures);

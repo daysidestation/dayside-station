@@ -83,7 +83,7 @@ function LifeAppShell({ identity, features }) {
   const activeTab = active?.group;
   const section = lifeSections.find(group => group.id === activeTab);
   const personal = accountPages.has(current);
-  const siblings = modules.filter(item => item.group === activeTab);
+  const siblings = modules.filter(item => item.group === activeTab && item.href);
   const showRail = activeTab !== 'tools' && siblings.length > 1;
   useDocumentTitle(active ? active.label + ' · Life' : 'Life');
   const navigate = useNavigate();

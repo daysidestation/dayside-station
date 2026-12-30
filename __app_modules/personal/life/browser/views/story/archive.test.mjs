@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildAtlas, importStories, memoryFile, readStory, volumeYears, mentionsOf } from './archive.mjs';
+import { buildAtlas, importStories, memoryFile, readStory, storyCollection, volumeYears, mentionsOf } from './archive.mjs';
 
 const volume = `volume: School
 subtitle: An illustrated history
@@ -63,6 +63,76 @@ describe('Local LifeArchive reading', () => {
     const copy = readStory('memory.md', memoryFile(draft));
     expect(copy).toMatchObject({ title: draft.title, dates: draft.date, markdown: draft.body });
     expect(buildAtlas([copy]).map(a => a.name)).toEqual(expect.arrayContaining(['Sunny', 'Robin', 'Garden', 'Music']));
+  });
+
+  it.each([
+    ['Notes/2024-02-29.md', '# Last day of February', 'daily', '2024-02-29'],
+    ['2024/Week-9-Feb.md', '# Week nine', 'weekly', ''],
+    ['2024/2024.md', '# Highlights', 'year', '2024'],
+    ['Year.yaml', 'year: 2023', 'year', '2023'],
+    ['Day.yml', 'day: 2024-02-29', 'daily', '2024-02-29'],
+    ['Week.yaml', 'week: 9\nyear: 2024\nfrom: 2024-02-26\nto: 2024-03-03', 'weekly', '2024-02-26..2024-03-03'],
+    ['Two.index.yaml', 'years: [{year: 2020, file: 2020.md}]', 'volume', ''],
+    ['Vol 0/arcs/travel.yaml', 'title: Travel', 'thread', ''],
+    ['Award.yaml', 'milestone: First prize', 'milestone', ''],
+    ['2024.md', '---\nstoryKind: thread\n---\nTravel', 'thread', ''],
+    ['Story.md', '---\nstoryKind: unknown\ndate: 2024-02-29\n---\nTravel', 'memory', '2024-02-29'],
+  ])('classifies %s from archive metadata or its filename', (path, source, kind, dates) => {
+    expect(readStory(path, source)).toMatchObject({ kind, dates, sources: [], reflection: '' });
+  });
+
+  it('retains a period, reflection and references when writing a collection without copying source contents', () => {
+    const draft = {
+      title: 'A week in February', kind: 'weekly', date: '2024-02-26', endDate: '2024-03-03',
+      body: 'The first days of spring.', reflection: 'What changed?\n\nWe started walking.',
+      sources: [
+        { label: ' First walk ', path: 'Winter/First walk.md', date: '2024-02-26', kind: 'daily', original: 'RAW TEXT' },
+        { label: 'Journal', date: '   ', body: 'RAW JOURNAL', data: { key: 'RAW DATA' } },
+        { label: '', path: 'hidden.md' }, { label: 17 }, 'RAW STRING', null,
+      ],
+    };
+    const copy = memoryFile(draft);
+    expect(copy).not.toMatch(/RAW|hidden\.md/);
+    expect(readStory('Recap.md', copy)).toMatchObject({
+      kind: draft.kind, dates: '2024-02-26..2024-03-03', markdown: draft.body, reflection: draft.reflection,
+      sources: [{ label: 'First walk', path: 'Winter/First walk.md', date: '2024-02-26', kind: 'daily' }, { label: 'Journal' }],
+    });
+    const oneDay = memoryFile({ ...draft, kind: 'milestone', endDate: draft.date });
+    expect(readStory('2024.md', oneDay)).toMatchObject({ kind: 'milestone', dates: draft.date });
+  });
+
+  it('keeps unsafe source links inert and discards unknown fields in imported metadata', () => {
+    const story = readStory('Note.yaml', `title: Note
+reflection: {text: private}
+sources:
+  - {label: First, path: "https://example.test/file", original: private}
+  - {label: Second, path: ../other.md, date: 100, kind: false}
+  - {label: Third, path: /personal/story.md}
+  - {label: Fourth, path: "file:///secret"}
+  - {text: private}`);
+    expect(story.reflection).toBe('');
+    expect(story.sources).toEqual(['First', 'Second', 'Third', 'Fourth'].map(label => ({ label })));
+  });
+
+  it('collects each document or named volume section once, keeping the local file identity', () => {
+    const book = readStory('School.index.yaml', volume);
+    const standalone = readStory('Trip.md', '# Excursion');
+    const library = [book, standalone, book, standalone];
+    const row = { path: book.path, title: 'School', dates: book.dates };
+    expect(storyCollection(library, 'volume')).toEqual([row]);
+    expect(storyCollection(library, 'memory')).toEqual([
+      { ...row, section: 'Stories' }, { path: 'Trip.md', title: 'Excursion', dates: '' },
+    ]);
+    expect(storyCollection(library, 'milestone')).toEqual([{ ...row, section: 'Milestones' }]);
+    expect(storyCollection(library, 'thread')).toEqual([{ ...row, section: 'Threads' }]);
+    expect(storyCollection(library, 'daily')).toEqual([]);
+  });
+
+  it('recognizes a partial archive with stories and cutaways as one section', () => {
+    const partial = readStory('Home.yaml', 'cutaways: [Brook]\nstories: [{title: Meadow, who: [Robin]}]');
+    expect(partial.sections[0].entries.map(item => item.title)).toEqual(['Brook', 'Meadow']);
+    expect(storyCollection([partial], 'memory')).toEqual([{ path: 'Home.yaml', title: 'Home', section: 'Stories', dates: '' }]);
+    expect(buildAtlas([partial])[0].name).toBe('Robin');
   });
 
   it('ignores unsupported, oversized, empty, aliasing and invalid files without losing good ones', async () => {

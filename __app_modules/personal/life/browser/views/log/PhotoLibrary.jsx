@@ -2,7 +2,8 @@ import { Button, Select } from '@/lib/ui';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { IconCheck, IconChevronLeft, IconChevronRight, IconPlayerPlay, IconX } from '@tabler/icons-react';
-import { DaysideAPI, DaysideMediaPath } from '@/lib/api.mjs';
+import { DaysideAPI } from '@/lib/api.mjs';
+import { ASSET, CONTAINER, dateOf, media, resourcePath, video } from './photoResources.js';
 import { useApiResource } from '@/lib/hooks/useApiResource.js';
 import { useLifeFeatures } from '../../hooks/useLifeFeatures.js';
 import { formatDate } from '../../lib/format.js';
@@ -10,36 +11,6 @@ import './Log.scss';
 
 const MODES = ['Recent', 'Favorites', 'Videos', 'Albums', 'People', 'Tags'];
 const PLAYLIST_LIMIT = 1000;
-const CONTAINER = /^immich:(person|album|tag):[\w-]+$/;
-const ASSET = /^immich:[\w-]+$/;
-const dateOf = photo => (photo.metadata?.localDateTime || photo.metadata?.capturedAt || '').slice(0, 10);
-const video = item => (item.metadata?.type || item.mediaType) === 'video';
-
-function media(item, full = false) {
-  const id = item.id.slice('immich:'.length);
-  if (CONTAINER.test(item.id)) {
-    const path = item.thumbnail;
-    if (!/^\/api\/v1\/proxy\/immich\/(?:api\/)?(?:people|assets)\/[\w-]+\/thumbnail(?:\?size=\w+)?$/.test(path)) return null;
-    return DaysideMediaPath(path);
-  }
-  const suffix = !full ? 'thumbnail' : video(item) ? 'video/playback' : 'thumbnail?size=preview';
-  return DaysideMediaPath('/api/v1/proxy/immich/assets/' + id + '/' + suffix);
-}
-
-function resourcePath(mode, container, terms, date) {
-  if (mode === 'Selection') return null;
-  if (container) return '/api/v1/list/immich/' + encodeURIComponent(container.id.slice('immich:'.length));
-  if (mode === 'Albums') return '/api/v1/list/immich';
-  if (mode === 'People' || mode === 'Tags') return '/api/v1/content/query/list?source=immich&from=' + mode.toLowerCase();
-  const params = new URLSearchParams({ source: 'immich', withExif: '1', withPeople: '1' });
-  if (mode === 'Favorites') params.set('favorites', 'true');
-  if (mode === 'Videos') params.set('mediaType', 'video');
-  if (date) params.set('time', date);
-  if (terms) params.set('text', terms);
-  else params.set('sort', 'date');
-  return '/api/v1/content/query/search?' + params;
-}
-
 function Viewer({ assets, initial, selected, toggle, close }) {
   const dialog = useRef(null);
   const [index, setIndex] = useState(initial);

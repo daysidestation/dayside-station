@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import ReactMarkdown from 'react-markdown';
 import { IconBooks, IconDownload, IconFilePlus, IconFolderOpen, IconPencil, IconSearch } from '@tabler/icons-react';
@@ -6,12 +6,20 @@ import { Button, Select } from '@/lib/ui';
 import { localDateKey } from '@/lib/calendarDay.js';
 import { formatDate } from '../../lib/format.js';
 import { useLifeFeatures } from '../../hooks/useLifeFeatures.js';
-import { buildAtlas, importStories, memoryFile, readStory, mentionsOf, volumeYears } from './archive.mjs';
+import { buildAtlas, importStories, memoryFile, readStory, mentionsOf, volumeYears, storyCollection } from './archive.mjs';
+import { StorySources, SourcesUsed, archiveSource } from './StorySources.jsx';
+import { formatFor, visibleFormats, storyPeriod } from './storyFormats.js';
 import './StoryView.scss';
 
 const StoryContext = createContext(null);
 const StoryDirty = createContext(false);
-const newDraft = () => ({ title: '', date: localDateKey(), body: '', people: '', places: '', themes: '' });
+function newDraft(kind = 'memory') {
+  const day = localDateKey();
+  return {
+    ...storyPeriod(kind, day), browseDate: day, title: '', body: '', people: '', places: '', themes: '',
+    sources: [], reflection: '', editing: false,
+  };
+}
 const includes = (text, query) => text.toLowerCase().includes(query.trim().toLowerCase());
 
 // Only the in-memory provider sees local file contents. Its lifetime is the
@@ -20,7 +28,9 @@ export function StoryProvider({ children }) {
   const [stories, setStories] = useState([]);
   const [selected, setSelected] = useState('');
   const [subject, setSubject] = useState('');
-  const [draft, setDraft] = useState(newDraft);
+  const { enabled } = useLifeFeatures();
+  const [draft, setDraft] = useState(() => newDraft(enabled('story-daily') ? 'daily' : 'memory'));
+  const [collection, setCollection] = useState('');
   const [prompt, setPrompt] = useState('');
   const [section, setSection] = useState('');
   const [type, setType] = useState('');
@@ -28,7 +38,7 @@ export function StoryProvider({ children }) {
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
   const atlas = useMemo(() => buildAtlas(stories), [stories]);
-  const dirty = !!(draft.title || draft.body || draft.people || draft.places || draft.themes);
+  const dirty = !!(draft.title || draft.body || draft.people || draft.places || draft.themes || draft.reflection || draft.sources.length);
   useEffect(() => {
     if (!dirty) return;
     const warn = event => {
@@ -39,9 +49,10 @@ export function StoryProvider({ children }) {
     return () => window.removeEventListener('beforeunload', warn);
   }, [dirty]);
 
-  function select(path) {
+  function select(path, group = '') {
+    setCollection('');
     setSelected(path);
-    setSection('');
+    setSection(group);
   }
   function add(items) {
     setStories(previous => {
@@ -75,7 +86,7 @@ export function StoryProvider({ children }) {
     setNotice('');
   }
   return <StoryDirty.Provider value={dirty}><StoryContext.Provider value={{
-    stories, selected, select, subject, setSubject, atlas, draft, setDraft, dirty, prompt, setPrompt,
+    stories, selected, select, collection, setCollection, subject, setSubject, atlas, draft, setDraft, dirty, prompt, setPrompt,
     section, setSection, filter, setFilter, type, setType, notice, busy, add, openFiles, clear,
   }}>{children}</StoryContext.Provider></StoryDirty.Provider>;
 }
@@ -137,7 +148,7 @@ function LocalArchive() {
   }
   return <div className="life-story__files">
     <h3>Local archive</h3>
-    <p className="life-muted">Open LifeArchive indexes, YAML or Markdown. Files stay in this tab until you reload, leave Life or switch members.</p>
+    <p className="life-muted">Open LifeArchive indexes, YAML or Markdown. Files close when you reload, leave Life or switch members.</p>
     <div className="life-story__actions">
       <Button bare className="life-action" disabled={busy} onClick={() => picker.current.click()}>
         <IconBooks size={18} aria-hidden />Open files
@@ -173,6 +184,11 @@ function StoryDate({ value }) {
 function Writer() {
   const { draft, setDraft, prompt, setPrompt, dirty, add, busy, stories } = useContext(StoryContext);
   const [removed, setRemoved] = useState(null);
+  const { enabled } = useLifeFeatures();
+  function clearDraft() {
+    setRemoved(draft);
+    setDraft(newDraft(enabled('story-daily') ? 'daily' : 'memory'));
+  }
   const field = key => ({
     value: draft[key],
     onChange: event => setDraft({ ...draft, [key]: event.target.value }),
@@ -191,19 +207,32 @@ function Writer() {
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     add([readStory(name, body)]);
-    setDraft(newDraft());
+    setDraft(newDraft(enabled('story-daily') ? 'daily' : 'memory'));
     setPrompt('');
   }
+  if (!draft.editing) return <>
+    <StorySources draft={draft} setDraft={setDraft} stories={stories} prompt={prompt} dirty={dirty} clearDraft={clearDraft} />
+    {!dirty && removed && <Button bare className="life-action" onClick={() => {
+      setDraft(removed);
+      setRemoved(null);
+    }}>Undo clear</Button>}
+  </>;
   return <form onSubmit={download} className="life-story__writer">
-    <div>
-      <h3>{prompt ? 'Write a reflection' : 'Write a memory'}</h3>
-      {prompt && <p className="life-muted">{prompt}</p>}
+    <div className="life-story__actions">
+      <h3>{prompt ? 'Reflection' : formatFor(draft.kind).name}</h3>
+      <Button bare className="life-action" onClick={() => setDraft({ ...draft, editing: false })}>Choose sources</Button>
     </div>
+    {prompt && <p className="life-muted">{prompt}</p>}
+    <label>Title<input required maxLength={200} {...field('title')} /></label>
     <div className="life-story__fields">
-      <label>Title<input required maxLength={200} placeholder={prompt ? 'Name this reflection' : 'Name this memory'} {...field('title')} /></label>
-      <label>{prompt ? 'Date' : 'When it happened'}<input type="date" {...field('date')} /></label>
+      <label>{draft.endDate ? 'From' : 'Date'}<input type="date" {...field('date')} /></label>
+      {!['daily','milestone','memory'].includes(draft.kind) && <label>Through<input type="date" min={draft.date} {...field('endDate')} /></label>}
     </div>
-    <label>Your story<textarea required rows={7} placeholder={prompt ? 'Write in your own words' : 'What do you remember about that day?'} {...field('body')} /></label>
+    <label>Your story<textarea required rows={7} {...field('body')} /></label>
+    <details>
+      <summary>{draft.reflection ? 'Edit reflection' : 'Add a reflection'}</summary>
+      <label>What does this mean to you now?<textarea rows={3} {...field('reflection')} /></label>
+    </details>
     <details>
       <summary>People, places and themes</summary>
       <p className="life-muted">Separate names with commas.</p>
@@ -217,36 +246,30 @@ function Writer() {
       <Button bare type="submit" className="life-primary" disabled={!draft.body.trim() || !draft.title.trim() || busy}>
         <IconDownload size={18} aria-hidden />Download story
       </Button>
-      {dirty && <Button bare className="life-action" onClick={() => {
-        setRemoved(draft);
-        setDraft(newDraft());
-      }}>Clear draft</Button>}
-      {!dirty && removed && <Button bare className="life-action" onClick={() => {
-        setDraft(removed);
-        setRemoved(null);
-      }}>Undo clear</Button>}
+      {dirty && <Button bare className="life-action" onClick={clearDraft}>Clear draft</Button>}
       <span className="life-muted">Save as Markdown to keep a copy beyond this visit.</span>
     </div>
+    <SourcesUsed sources={draft.sources} />
   </form>;
 }
 
-function Shelf({ items }) {
+function Shelf({ items, heading = 'Open stories' }) {
   const { selected, select } = useContext(StoryContext);
   const [query, setQuery] = useState('');
   const filtered = items.filter(item => includes(item.title, query));
   return <div className="life-story__shelf">
-    <h3>Open stories</h3>
+    <h3>{heading}</h3>
     {items.length > 5 && <input type="search" placeholder="Filter titles" aria-label="Filter titles"
       value={query} onChange={event => setQuery(event.target.value)} />}
     {!filtered.length && <p className="life-muted">No matching titles. Try another name.</p>}
     <div className="life-story__list">
       {filtered.map(item => <Button bare key={item.path} className="life-story__row" aria-current={selected === item.path || undefined}
-        onClick={() => select(item.path)}>{item.title}</Button>)}
+        onClick={() => select(item.path, item.section)}>{item.title}{item.dates && <span>{item.dates}</span>}</Button>)}
     </div>
   </div>;
 }
 
-function Reader({ story }) {
+function Reader({ story, onSelectSource }) {
   const { enabled } = useLifeFeatures();
   const { stories, select, setSubject, setFilter, setType, section, setSection } = useContext(StoryContext);
   const years = useMemo(() => volumeYears(story, stories), [story, stories]);
@@ -274,6 +297,8 @@ function Reader({ story }) {
       </div>
     </details>)}
     {markdown && <Prose body={markdown} />}
+    {story.reflection && <section className="life-story__entry"><h4>Reflection</h4><p>{story.reflection}</p></section>}
+    <SourcesUsed sources={story.sources} stories={stories} open={select} />
     {group && <>
       {story.sections.length > 1 && <Select density="compact" aria-label="Story section" value={group.name} onChange={event => setSection(event.target.value)}>
         {story.sections.map(s => <option key={s.name} value={s.name}>{s.name} ({s.entries.length})</option>)}
@@ -284,6 +309,11 @@ function Reader({ story }) {
         {item.text && <p>{item.text}</p>}
         {item.quote.length > 0 && <blockquote>{item.quote.map((line, i) => <p key={i}>{line}</p>)}</blockquote>}
         {item.source && <small className="life-muted">{item.source}</small>}
+        <div><Button bare className="life-action" onClick={() => onSelectSource({
+          ...archiveSource(story), key: JSON.stringify([story.path, group.name, index]),
+          label: [story.title, item.title || group.name].join(' · '), date: item.date || story.dates,
+          text: [item.text, ...item.quote].filter(Boolean).join('\n') || item.title,
+        })}>Use this passage</Button></div>
       </section>)}
     </>}
     {!story.markdown && (group ? <details><summary>Original file</summary><pre>{story.original}</pre></details> : <pre>{story.original}</pre>)}
@@ -298,9 +328,54 @@ function Prose({ body }) {
   </div>;
 }
 
+function Collections({ formats, current, choose }) {
+  const groups = ['By time', 'By story'].map(name => ({ name, items: formats.filter(item => item.group === name) }))
+    .filter(group => group.items.length);
+  const button = (value, text) => <Button bare key={value} className="life-story__row"
+    aria-current={current === value || undefined} onClick={() => choose(value)}>{text}</Button>;
+  return <aside className="life-story__collections" aria-label="Story collections">
+    <Select aria-label="Story collection" value={current} onChange={event => choose(event.target.value)}>
+      <option value="">Current chapter</option>
+      {groups.map(({ name, items }) => <optgroup key={name} label={name}>
+        {items.map(item => <option key={item.kind} value={item.kind}>{item.label}</option>)}
+      </optgroup>)}
+    </Select>
+    <div>
+      {button('', 'Current chapter')}
+      {groups.map(({ name, items }) => <div key={name}>
+        <h4>{name}</h4>
+        {items.map(item => button(item.kind, item.label))}
+      </div>)}
+    </div>
+  </aside>;
+}
+
+function Collection({ format }) {
+  const { stories, draft, setDraft, dirty, select, setPrompt } = useContext(StoryContext);
+  const items = storyCollection(stories, format.kind);
+  function start() {
+    setDraft(newDraft(format.kind));
+    setPrompt('');
+    select('');
+  }
+  return <section className="life-story__collection">
+    {items.length ? <Shelf items={items} heading={format.label}/> : <>
+      <h3>{format.label}</h3>
+      <p className="life-muted">Open a file or folder to revisit {format.label.toLowerCase()} here.</p>
+    </>}
+    <p>{format.prompt}</p>
+    {dirty ? <>
+      <Button bare className="life-action" onClick={() => select('')}>Continue {draft.title || 'current chapter'}</Button>
+      <p className="life-muted">Download or clear your current draft before starting another.</p>
+    </> : <Button bare className="life-primary" onClick={start}>New {format.name.toLowerCase()}</Button>}
+  </section>;
+}
+
 export function StoryView() {
   const { enabled } = useLifeFeatures();
-  const { stories, selected, select, dirty, setDraft, setPrompt } = useContext(StoryContext);
+  const { stories, selected, select, collection, setCollection, draft, dirty, setDraft, setPrompt } = useContext(StoryContext);
+  const formats = visibleFormats(enabled);
+  const active = formats.find(item => item.kind === collection);
   const { pathname, state } = useLocation();
   const navigate = useNavigate();
   useEffect(() => {
@@ -308,7 +383,7 @@ export function StoryView() {
     select('');
     if (!dirty) {
       const initial = newDraft();
-      if (typeof state.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(state.date) && formatDate(state.date)) initial.date = state.date;
+      if (typeof state.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(state.date) && formatDate(state.date)) initial.date = initial.browseDate = state.date;
       setDraft(initial);
       setPrompt(typeof state.prompt === 'string' ? state.prompt : '');
     }
@@ -316,11 +391,31 @@ export function StoryView() {
     // that entry, even if the page first opened through a capture action.
     navigate(pathname, { replace: true, state: null });
   }, [pathname, state, navigate, dirty, select, setDraft, setPrompt]);
-  const story = stories.find(item => item.path === selected);
+  const story = !active && stories.find(item => item.path === selected);
+  const earlier = stories.filter(item => item.kind === 'volume');
+  const others = stories.filter(item => item.kind !== 'volume');
+  const content = useRef(null);
+  const screen = active?.kind || selected || (draft.editing ? 'editor' : 'sources');
+  const previousScreen = useRef(screen);
+  useLayoutEffect(() => {
+    if (previousScreen.current === screen) return;
+    previousScreen.current = screen;
+    content.current.focus({ preventScroll: true });
+    const top = content.current.getBoundingClientRect().top;
+    const scrollTop = content.current.closest('main')?.getBoundingClientRect().top ?? 0;
+    if (top < scrollTop || top >= window.innerHeight) content.current.scrollIntoView?.({ block: 'start' });
+  }, [screen]);
+  function useSource(source) {
+    if (!draft.sources.some(item => item.key === source.key)) setDraft({ ...draft, sources: [...draft.sources, source], editing: false });
+    select('');
+  }
   function editCopy() {
     const names = type => story.subjects.filter(item => item.type === type).map(s => s.name).join(', ');
+    const [start, end] = story.dates.split('..');
     setDraft({
-      title: story.title, body: story.markdown, date: /^\d{4}-\d{2}-\d{2}$/.test(story.dates) ? story.dates : '',
+      ...newDraft(story.kind), editing: true, sources: story.sources.map((item, i) => ({ ...item, key: 'ref:' + i })),
+      title: story.title, body: story.markdown, reflection: story.reflection,
+      date: formatDate(start) ? start : '', endDate: formatDate(end) ? end : '', browseDate: formatDate(end) ? end : start,
       people: names('People'), places: names('Places'), themes: names('Themes'),
     });
     setPrompt('');
@@ -330,19 +425,27 @@ export function StoryView() {
     <header>
       <h2>My Story</h2>
       {story && <div className="life-story__actions">
+        <Button bare className="life-action" onClick={() => useSource(archiveSource(story))}>Use as a source</Button>
         {story.markdown && !dirty && <Button bare className="life-action" onClick={editCopy}>Edit a copy</Button>}
         <Button bare className="life-action" onClick={() => select('')}>
-          <IconPencil size={18} aria-hidden />{dirty ? 'Resume writing' : 'Write a memory'}
+          <IconPencil size={18} aria-hidden />{dirty ? 'Resume writing' : 'Back to current chapter'}
         </Button>
       </div>}
     </header>
-    <div className="life-story__layout">
-      {story ? <Reader key={selected} story={story} /> : <Writer />}
-      <aside>
-        {!!stories.length && <Shelf items={stories} />}
-        <LocalArchive />
-        {enabled('atlas') && <Link to="/life/atlas" className="life-action">Explore Atlas</Link>}
-      </aside>
+    <div className="life-story__workspace">
+      <Collections formats={formats} current={active?.kind || (story && formats.find(f => f.kind === story.kind)?.kind) || ''}
+        choose={value => { select(''); setCollection(value); }} />
+      <div className="life-story__layout">
+        <div className="life-story__content" tabIndex={-1} ref={content}>
+          {active ? <Collection format={active} /> : story ? <Reader key={selected} story={story} onSelectSource={useSource} /> : <Writer />}
+        </div>
+        <aside>
+          {!active && !!earlier.length && <Shelf items={earlier} heading="Earlier chapters" />}
+          {!active && !!others.length && <Shelf items={others} />}
+          <LocalArchive />
+          {enabled('atlas') && <Link to="/life/atlas" className="life-action">Explore Atlas</Link>}
+        </aside>
+      </div>
     </div>
   </div>;
 }

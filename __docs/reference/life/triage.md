@@ -26,7 +26,7 @@ The session runs urgent replies first, then **Recap → Unsure → Replies → T
 skipping empty steps. Stopping part-way leaves the rest queued; nothing unreached
 is decided by default.
 
-**Tools → Triage** and **Plan → Alignment → Start triage** open
+**Tools → Triage** and **Direction → Alignment → Start triage** open
 `/life/now/triage`. **Stop for now** and **Back to Lately** return to
 the first enabled page. Switching household members opens the selected
 member's triage view.

@@ -74,6 +74,7 @@ function Preferences({ close }) {
         </Button>}
         <div>{choices.map(({id,label}) =>
           <label key={id}><input type="checkbox" checked={selection.includes(id)}
+            disabled={section.id === 'story' && id !== 'story' && !selection.includes('story')}
             onChange={e => set(e.target.checked ? [...selection,id] : selection.filter(key => key !== id))} />{label}</label>)}</div>
       </fieldset>;
     })}

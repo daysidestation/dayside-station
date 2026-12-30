@@ -68,12 +68,12 @@ for (const failedMode of ['priorities', 'dashboard']) {
   });
 }
 
-test('Life opens Lately with quick access to the timeline and Plan alignment', async ({ page }) => {
+test('Life opens Lately with quick access to the timeline and Direction alignment', async ({ page }) => {
   await installDashboard(page, null, '/life');
   await expect(page).toHaveURL('/life/now');
   await expect(page.getByRole('link', { name: 'Lately', exact: true })).toHaveAttribute('aria-current', 'page');
   await expect(page.getByRole('link', { name: 'Browse timeline' })).toHaveAttribute('href', '/life/log');
-  await page.getByRole('link', { name: 'Plan', exact: true }).click();
+  await page.getByRole('link', { name: 'Direction', exact: true }).click();
   await page.getByRole('link', { name: 'Alignment', exact: true }).click();
   await expect(page).toHaveURL('/life/plan/alignment');
   await expect(page.getByText('Summary goal')).toBeVisible();

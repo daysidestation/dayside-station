@@ -88,7 +88,7 @@ for (const width of [390, 1440]) {
     try {
       await page.goto('/life/plan/alignment');
       const main = page.getByRole('main');
-      const plan = page.getByRole('link', { name: 'Plan', exact: true });
+      const plan = page.getByRole('link', { name: 'Direction', exact: true });
       await expect(plan).toHaveAttribute('aria-current', 'page');
       await expect(main.getByText('2 emails archived')).toBeVisible();
       const start = main.getByRole('link', { name: /Start triage/ });

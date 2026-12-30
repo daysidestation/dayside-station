@@ -12,12 +12,25 @@ These switches control the interface on this browser. Choices are keyed to the s
 | Look up what happened | **Lifelog → Timeline** opens a day or a period through a decade. **Activity** groups summaries by source. **Trends** plots available measures and marks gaps. **Map** shows permitted movement history. **Archive** opens the underlying records by source and date. |
 | Write in a journal | **Lifelog → Journal** reads and saves through Journalist. An unsent draft stays in memory while moving between Life pages. |
 | Find or curate photos | **Lifelog → Photos** uses the configured Immich source, its permissions and its search limits. Browse by date, albums, people, tags, favorites or video. Picks last until leaving Photos. Download a list of references or explicitly create a household playlist. |
-| Write or read a personal history | **My Story** opens local Markdown and YAML, including volume indexes. Write a memory, open its date in Lifelog or use **Atlas** in Lifelog or Tools to follow people, places and themes across open stories. |
+| Write or read a personal history | **My Story** opens the current chapter. Gather records, revisit earlier chapters, add a voice memo and decide what to keep. **Atlas** in Lifelog and Tools follows people, places and themes through the open stories. |
 | Revisit what matters | **Self** brings together Portrait, Purpose, Values, Beliefs, Qualities and Patterns. |
-| Decide how to act | **Plan** opens Goals. Use [Tracking](./goal-tracking.md) to choose a source, set a target or check in manually, and decide which days to appear in In focus. Alignment shows priorities, cadence, drift and progress. Vision, Projects, Practices, Experiments and Commitments are personal workbooks. Check-ins holds the six guided ceremonies. |
+| Decide how to act | **Direction** opens Goals. Use [Tracking](./goal-tracking.md) to choose a source, set a target or check in manually, and decide which days to appear in In focus. Alignment shows priorities, cadence, drift and progress. Vision, Projects, Practices, Experiments and Commitments are personal workbooks. Check-ins holds the six guided ceremonies. |
 | Work across sections | **Search** looks through enabled pages, recent dates, goals and open writings. **Capture** starts a journal entry or memory and can open the separate Notes app. **Reflect** starts a private review. **Ask** opens the coach. |
 
 My Story and the personal workbooks keep local files and writing in memory for this visit. Download Markdown to keep edits before reloading, leaving Life or switching members. Open the saved files to continue. Life does not scan or sync a personal folder automatically. Plan fields, goals, check-ins, journal entries and reviews use their existing services.
+
+## My Story
+
+Lifelog keeps individual records. My Story turns selected records into a personal account. A check-in and a journal entry might become a daily record. Several days might form a weekly. A thread might join a passage from school to a moment years later.
+
+- **Current chapter** keeps one working draft. Start with a date and choose source material. The day view also points to up to three nearby days with journal entries or multiple sources. The suggestions use the preceding six days of Lifelog summaries locally.
+- **By time** groups daily records, weeklies, years and volumes. A weekly uses the seven days through the chosen date. A year, volume or thread can draw on open stories and specific dates without fetching a lifetime of records.
+- **By story** groups memories, milestones and threads. Open an earlier volume, find a passage and use it in the current chapter. Opening an index leaves its linked files untouched. Choose a folder to make its companion narratives, years and weekly accounts available.
+- **Sources** can include Lifelog summaries, individual journal entries, photo references and captions, text from a voice memo, passages and earlier reflections. Personal sources require the matching signed-in profile. Reflections uses completed reviews and the person's own choices. Browsing a story never starts a new ranking or records a review decision.
+- **Draft with AI** previews the exact selected labels, dates and text. Sending the preview to the configured provider may incur a charge. Photos contribute text only. Check the result before using it. To work locally, start with excerpts or write in your own words. Recording and playing a voice memo are local. Transcribing the recording sends audio to OpenAI only on request. Download the audio before leaving the view to keep it.
+- **Download story** saves Markdown with dates, format, optional reflection, people, places, themes and source references. Excerpts become part of the body only when used in the writing. Downloading leaves the original material in place. Opening an existing file and editing a copy keeps the original available.
+
+Use **Customize Life** to hide individual collections, voice capture or AI drafting. Memories remain available with the core My Story editor. Story formats organize the open files without imposing a folder structure on an autobiography project.
 
 ## From a record to a decision
 
@@ -35,7 +48,7 @@ Notes owns its notebooks. Capture and Reflect can open Notes in a separate tab w
 | Telegram nudge | A ceremony reminder or coach message with a "Begin" action. The action deep-links into the app. |
 | Coach chat `/life/coach` | The household bot refers a life-adjacent question to the coach. |
 | Review `/life/review` | Weekly, monthly and yearly reviews of the signed-in person's own days. See [review.md](./review.md). |
-| Inbox triage | Open Tools → Triage or the summary on Plan → Alignment. See [triage.md](./triage.md). |
+| Inbox triage | Open Tools → Triage or the summary on Direction → Alignment. See [triage.md](./triage.md). |
 | Weekly Review TV ritual | A separate surface. See [weekly-review.md](./weekly-review.md). |
 | In-app notification | `useAppNotifications` renders the `notification` topic as a toast on any surface. |
 

@@ -1,3 +1,4 @@
+import { entriesFrom } from './journalEntries.js';
 import { Button } from '@/lib/ui';
 import { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
@@ -9,13 +10,6 @@ import './Log.scss';
 
 // The signed-in account owns the export and the new entry. Neither request
 // accepts a selected household member. Keep the Markdown as text, never HTML.
-function entriesFrom(markdown) {
-  return markdown.split(/^## /m).slice(1).map(section => {
-    const [date, ...lines] = section.split('\n');
-    return { date, entries: lines.join('\n').split(/^\* /m).map(line => line.trim()).filter(Boolean) };
-  });
-}
-
 function JournalHistory({ revision, date }) {
   const [search, setSearch] = useState(() => formatDate(date)
     ? new Date(date + 'T12:00:00').toLocaleDateString('en-US', { dateStyle: 'full' }) : '');

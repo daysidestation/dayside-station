@@ -64,7 +64,7 @@ for (const { key, label, width, result, sibling, moveFocus, unenrolled } of case
     await page.goto('/life/plan/alignment');
     const main = page.getByRole('main');
     const region = main.getByRole('region', { name: label, exact: true });
-    const nav = page.getByRole('link', { name: 'Plan', exact: true });
+    const nav = page.getByRole('link', { name: 'Direction', exact: true });
     const readKey = ['GET', key, 'amy'];
     try {
       await main.getByRole('button', { name: /^retry$/i }).press('Enter');
@@ -104,7 +104,7 @@ test('Life Alignment can retry a cached plan independently of its available card
   const plan = ['GET', 'plan', 'amy'];
   await page.goto('/life/plan');
   await expect(page.getByText('Fixture plan', { exact: true })).toBeVisible();
-  await page.getByRole('link', { name: 'Plan', exact: true }).click();
+  await page.getByRole('link', { name: 'Direction', exact: true }).click();
   await page.getByRole('link', { name: 'Alignment', exact: true }).click();
   const main = page.getByRole('main');
   const region = main.getByRole('region', { name: 'Life plan', exact: true });

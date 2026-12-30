@@ -2,7 +2,7 @@
 
 ## Set up a goal
 
-In **Plan → Goals**, choose **Add goal** or open **Tracking** beside an existing goal. Choose how to measure it and which days matter. Then choose whether **In focus** should show it on Lately, either on every scheduled day or until it is met. The default keeps it off Lately. The **In focus on Lately** preference under **Customize Life** hides the whole section on this browser without changing the plan.
+In **Direction → Goals**, choose **Add goal** or open **Tracking** beside an existing goal. Choose how to measure it and which days matter. Then choose whether **In focus** should show it on Lately, either on every scheduled day or until it is met. The default keeps it off Lately. The **In focus on Lately** preference under **Customize Life** hides the whole section on this browser without changing the plan.
 
 For example, name a goal “Exercise before breakfast”, choose exercise minutes, enter 30 and select Monday, Wednesday and Friday. With **Show until met on scheduled days**, Health reporting 18 minutes leaves the goal in view. At 30 minutes it drops out for the day. The reading measures total exercise today. It cannot establish that the exercise happened before breakfast. Use a manual check-in when the timing is the important part.
 

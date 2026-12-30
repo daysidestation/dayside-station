@@ -65,6 +65,7 @@ describe('Life local history', () => {
     await screen.findByText('A first visit');
     fireEvent.click(screen.getByText('Begin reflection'));
     expect(screen.getByText('A year from today')).toBeVisible();
+    fireEvent.click(screen.getByText('Write in my own words'));
     expect(screen.getByLabelText('Date')).toHaveValue('2024-02-29');
     expect(screen.getByLabelText('Title')).toHaveValue('');
     expect(screen.getByLabelText('Your story')).toHaveValue('');
@@ -90,13 +91,15 @@ describe('Life local history', () => {
     vi.stubGlobal('URL', class extends URL { static createObjectURL = create; static revokeObjectURL = vi.fn(); });
     render(<App />);
     const enter = (key, value) => fireEvent.change(screen.getByLabelText(key), { target: { value } });
+    expect(screen.queryByRole('textbox', { name: 'Your story' })).toBeNull();
+    fireEvent.click(screen.getByText('Write in my own words'));
     const save = screen.getByRole('button', { name: 'Download story' });
     expect(save).toBeDisabled();
     enter('Title', 'Snow day');
     enter('Your story', 'We went sledding.');
     enter('Places', 'The park');
     fireEvent.click(screen.getByText('Clear draft'));
-    expect(screen.getByLabelText('Your story')).toHaveValue('');
+    expect(screen.queryByLabelText('Your story')).toBeNull();
     fireEvent.click(screen.getByText('Undo clear'));
     expect(screen.getByLabelText('Your story')).toHaveValue('We went sledding.');
     fireEvent.click(screen.getByText('Explore Atlas'));
@@ -109,5 +112,32 @@ describe('Life local history', () => {
     expect(screen.getByText('We went sledding.')).toBeVisible();
     fireEvent.click(screen.getByText('Explore Atlas'));
     expect(screen.getByRole('heading', { name: 'The park' })).toBeVisible();
+  });
+
+  it('revisits one passage in a volume, keeping the chosen excerpt with a weekly while browsing', async () => {
+    ['story','story-weekly','story-volume','story-thread'].forEach(id => features.add(id));
+    render(<App/>);
+    const button = name => screen.getByRole('button', { name });
+    expect(screen.queryByLabelText('Your story')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Years' })).toBeNull();
+    fireEvent.click(button('Weeklies'));
+    fireEvent.click(button('New weekly'));
+    open('volume.yaml', fixture + '\nthreads: [{title: New route, opened: First train to the coast}]');
+    await screen.findByText('A first visit');
+    fireEvent.click(button('Threads'));
+    fireEvent.click(button('Train journeys'));
+    expect(screen.getByRole('heading', { name: 'New route' })).toBeVisible();
+    fireEvent.click(button('Use this passage'));
+    const selected = screen.getByRole('region', { name: 'Selected sources' });
+    expect(selected).toHaveTextContent('First train to the coast');
+    expect(selected).not.toHaveTextContent('A first visit');
+    fireEvent.click(button('Start with excerpts'));
+    expect(screen.getByLabelText('Your story').value).toContain('First train to the coast');
+    expect(screen.getByLabelText('From').value).toBeTruthy();
+    expect(screen.getByLabelText('Through').value).toBeTruthy();
+    fireEvent.click(button('Volumes'));
+    fireEvent.click(button('Train journeys'));
+    fireEvent.click(button('Resume writing'));
+    expect(screen.getByLabelText('Your story').value).toContain('First train to the coast');
   });
 });

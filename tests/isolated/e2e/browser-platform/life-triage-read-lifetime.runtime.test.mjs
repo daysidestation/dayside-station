@@ -74,7 +74,7 @@ test('Life Triage retires the held owner session when leaving its route', async 
     await held.promise;
     await page.getByRole('link', { name: 'Lifelog', exact: true }).click();
     await expect(page).toHaveURL('/life/log');
-    await page.getByRole('link', { name: 'Plan', exact: true }).click();
+    await page.getByRole('link', { name: 'Direction', exact: true }).click();
     await page.getByRole('link', { name: 'Alignment', exact: true }).click();
     await start.click();
     await expect(main.getByText('Current fixture card')).toBeVisible();
