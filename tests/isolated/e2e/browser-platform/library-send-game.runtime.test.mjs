@@ -37,6 +37,14 @@ const send = async (page, { whose = 'game-saved-child-a', to = 'office-tv' } = {
   if (whose) await page.getByTestId(whose).click();
   await pick(page, to);
 };
+/** Answers the question about what is on that screen. `before`: what holds until the answer. */
+const replace = async (page, title, before = () => {}) => {
+  await expect(dialog(page)).toContainText(`Replace ${title}?`);
+  before();
+  // A second tap within half a second is no answer (PickerRow.jsx).
+  await page.waitForTimeout(600);
+  await page.getByRole('button', { name: 'Play here instead' }).click();
+};
 const playing = (page) => page.locator('.emulator-console canvas');
 const card = (page) => page.getByRole('dialog', { name: "Child A's game" });
 const steps = (page) => page.evaluate(() => JSON.parse(new TextDecoder().decode(window.EJS_emulator.gameManager.getState())).steps);
@@ -59,6 +67,14 @@ const hold = (word) => {
 const SAVE = 'PUT /api/v1/emulator/checkpoint/gb/sample-game';
 /** The phone is put away and looked at again: the page reads the household's lists afresh. */
 const lookAgain = (page) => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+/** The film is on that TV, and its picture moves. */
+const filmPlays = async (page) => {
+  await expect(page.locator('video')).toBeVisible({ timeout: 20_000 });
+  const at = () => page.locator('video').evaluate((video) => video.currentTime);
+  await expect.poll(at).toBeGreaterThan(0);
+  const before = await at();
+  await expect.poll(at).toBeGreaterThan(before);
+};
 const savedSteps = async () => stepsIn((await house.save()).snapshot);
 
 test('1. a parent sends a child\'s game: the screen says whose it is and who started it', async ({ browser, baseURL }, info) => {
@@ -147,6 +163,7 @@ test('6. a film sent over a running game waits for the save', async ({ browser, 
   release();
   await expect(playing(tv)).toHaveCount(0);
   expect(await savedSteps()).toBe(8);
+  await filmPlays(tv);
 });
 
 test('7. a second game over the first: the last save of the first is taken', async ({ browser, baseURL }) => {
@@ -156,11 +173,7 @@ test('7. a second game over the first: the last save of the first is taken', asy
   await playOn(tv);
   await phone.goto(`/library?view=detail&contentId=${encodeURIComponent(`retroarch:${OTHER}`)}`);
   await send(phone, { whose: null });
-  await expect(dialog(phone)).toContainText('Replace Sample Game?');
-  expect(house.loads).toHaveLength(1);
-  // A second tap within half a second is no answer (PickerRow.jsx).
-  await phone.waitForTimeout(600);
-  await phone.getByRole('button', { name: 'Play here instead' }).click();
+  await replace(phone, 'Sample Game', () => expect(house.loads).toHaveLength(1));
   await expect(tv.getByRole('heading', { name: 'Other Game' }).first()).toBeAttached({ timeout: 20_000 });
   expect(await savedSteps()).toBe(8);
   expect(house.loads[1]).toMatchObject({ player: 'adult-a' });
@@ -172,10 +185,12 @@ test('8. the screen\'s page loaded again in play is the normal page: no game, an
   const phone = await library(browser, baseURL, { aim: 'office-tv', at: FILM.contentId });
   await phone.getByTestId('detail-play-now').click();
   await expect.poll(() => house.loads.length).toBe(1);
+  await filmPlays(tv);
   await expect.poll(() => house.liveness.getLastSnapshot('office-tv')?.snapshot.currentItem?.contentId).toBe(FILM.contentId);
   await phone.goto(`/library?view=detail&contentId=${encodeURIComponent(`retroarch:${SAMPLE}`)}`);
   await phone.getByTestId('detail-play').click();
   await phone.getByTestId('game-saved-child-a').click();
+  await replace(phone, 'The Paper Kite');
   await playOn(tv);
   await tv.reload();
   await expect.poll(() => house.handlers.capabilitiesOf('office-tv')?.games).toContain('gb:web');
@@ -264,4 +279,31 @@ test('12. "Save and stop" on the device\'s own page saves before the game leaves
   release();
   await expect(playing(tv)).toHaveCount(0);
   expect(await savedSteps()).toBe(8);
+});
+
+/** Play hours that are over for today, or not yet begun: one hour, half a day from now (the household is on UTC). */
+const closedNow = () => {
+  const hour = (new Date().getUTCHours() + 12) % 24;
+  const window = { start: `${String(hour).padStart(2, '0')}:00`, end: `${String(hour).padStart(2, '0')}:59` };
+  return Object.fromEntries(['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'].map((day) => [day, [window]]));
+};
+
+test('13. outside the play hours a child cannot send even their own game, and is told so', async ({ browser, baseURL }, info) => {
+  await house.saved({ battery: 3, moment: 7 });
+  house.playHours(closedNow());
+  const tv = await screen(browser), phone = await library(browser, baseURL, { who: 'child-a' });
+  await send(phone);
+  await expect(phone.getByTestId('screen-handle-state')).toContainText('Games are not available right now');
+  await phone.screenshot({ path: info.outputPath('refused.png') });
+  await tv.waitForTimeout(1_000);
+  await expect(card(tv)).toHaveCount(0);
+  expect(await savedSteps()).toBe(7);
+});
+
+test('14. a parent is not bound by them, also for a child\'s game, and it plays', async ({ browser, baseURL }) => {
+  await house.saved({ battery: 3, moment: 7 });
+  house.playHours(closedNow());
+  const tv = await screen(browser), phone = await library(browser, baseURL);
+  await send(phone);
+  await playOn(tv);
 });

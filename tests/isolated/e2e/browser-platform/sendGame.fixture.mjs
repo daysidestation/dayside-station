@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import { createServer } from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { WebSocket } from 'ws';
 import { deviceResolver } from '../../../../__backend/src/4_api/middleware/deviceResolver.mjs';
@@ -28,7 +29,7 @@ import { FilesystemEmulatorCheckpointRepository } from '../../../../__app_module
 import { createStartForMember } from '../../../../__app_modules/games/emulator/server/application/startForMember.mjs';
 import { createEmulatorRuntime, createGameSending } from '../../../../__app_modules/games/emulator/server/composition/runtime.mjs';
 import { isShellRead, shellAnswer } from './appShell.fixture.mjs';
-import { serveHousehold } from './library-capture/worstCaseHousehold.fixture.mjs';
+import { FILM, serveHousehold } from './library-capture/worstCaseHousehold.fixture.mjs';
 import { COVER, PEOPLE as TWO, exact, inGame, standInCore } from './screenGame.fixture.mjs';
 
 export const SAMPLE = 'gb/sample-game-usa', OTHER = 'gb/other-game-usa', UNSAVED = 'gb/unsaved-game-usa';
@@ -36,6 +37,8 @@ const PEOPLE = { ...TWO, 'child-b': 'Child B' };
 const AGES = { 'adult-a': 'adult', 'child-a': 'child', 'child-b': 'child' };
 const SCREENS = { 'office-tv': 'Office TV', 'den-tv': 'Den TV' };
 const GAMES = { [SAMPLE]: ['sample-game', 'Sample Game', 'battery'], [OTHER]: ['other-game', 'Other Game', 'battery'], [UNSAVED]: ['unsaved-game', 'Unsaved Game', 'none'] };
+/** A film that plays: 22 seconds of colour, for the made-up one of the household. */
+const CLIP = fileURLToPath(new URL('../../../_fixtures/media/video/school-checkpoint.webm', import.meta.url));
 const quiet = { debug() {}, info() {}, warn() {}, error() {}, child: () => quiet };
 const scheduler = {
   wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
@@ -62,9 +65,11 @@ function mediaFolder() {
  */
 async function startStation() {
   const mediaDir = mediaFolder(), dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'send-game-data-'));
+  /** games.yml, as far as a test sets it (`playHours`). */
+  const games = {};
   const configService = {
     getMediaDir: () => mediaDir, getHouseholdPath: (relative) => path.join(dataDir, relative), getHouseholdAuth: () => null,
-    reloadHouseholdAppConfig: () => null, getHouseholdAppConfig: () => null, getHouseholdTimezone: () => 'UTC', getDeviceConfig: () => null,
+    reloadHouseholdAppConfig: (_household, app) => (app === 'games' ? games : null), getHouseholdAppConfig: () => null, getHouseholdTimezone: () => 'UTC', getDeviceConfig: () => null,
   };
   const eventBus = new WebSocketEventBus({ logger: quiet });
   registerClientIngress({ eventBus, logger: quiet });
@@ -161,6 +166,8 @@ async function startStation() {
   const saves = new FilesystemEmulatorCheckpointRepository({ emulationDir: path.join(mediaDir, 'emulation') });
   return {
     url: `http://127.0.0.1:${port}`, socketUrl: `ws://127.0.0.1:${port}/ws`, loads, away, saves, handlers, liveness,
+    /** The household's play hours from now on: `schedule` of games.yml. */
+    playHours(schedule) { games.schedule = schedule; },
     async stop() {
       arcade.stop(); startStatus.stop(); handlers.stop(); liveness.stop(); await eventBus.stop();
       server.closeAllConnections(); await new Promise((resolve) => server.close(resolve));
@@ -225,6 +232,10 @@ export async function sendGameHouse() {
           websocket: { commands: true, publishState: true, guardrails: { device: id } } } });
         return route.fulfill({ json: isShellRead(at) ? shellAnswer(at) : {} });
       });
+      const film = { id: FILM.contentId, contentId: FILM.contentId, title: FILM.title, format: 'video', mediaType: 'video', mediaUrl: '/film.webm', duration: 22 };
+      await page.route((url) => decodeURIComponent(url.pathname) === `/api/v1/play/${FILM.contentId}`, (route) => route.fulfill({ json: film }));
+      await page.route((url) => decodeURIComponent(url.pathname) === `/api/v1/queue/${FILM.contentId}`, (route) => route.fulfill({ json: { items: [film] } }));
+      await page.route('**/film.webm*', (route) => route.fulfill({ path: CLIP, contentType: 'video/webm' }));
       await toStation(page, `screen:${id}`);
       await page.goto(`/screen/${id}`);
     },
@@ -232,6 +243,8 @@ export async function sendGameHouse() {
     async library(page, { who = 'adult-a', game = SAMPLE, aim = null, at = `retroarch:${game}`, origin }) {
       if (aim) await page.addInitScript((ids) => localStorage.setItem('media-app.cast-target', JSON.stringify({ mode: 'fork', targetIds: ids, here: false })), [aim].flat());
       await serveHousehold(page, origin, { signedIn: true, firstUseCard: false, playing: false });
+      // Nobody is partway through anything: a film begins at its beginning, which the clip has.
+      await page.route('**/api/v1/media/household/carry-on*', (route) => route.fulfill({ json: { degraded: false, items: [], nowOn: [] } }));
       const user = { sub: who, username: who };
       await page.route('**/api/v1/auth/context', (route) => route.fulfill({ json: { needsSetup: false, browserAccess: { signedIn: true, apps: [], user }, user } }));
       await page.route('**/api/v1/info/retroarch/**', (route) => {
