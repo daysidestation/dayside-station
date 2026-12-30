@@ -147,7 +147,7 @@ for (const largeText of [false, true]) {
     }));
     await page.getByTestId('fleet-peek-den').click();
     const button = page.getByTestId('sleep-continue-set');
-    await expect(button).toHaveText('Continue from 1:10:22, where the timer was set');
+    await expect(button).toHaveText('Resume from 1:10:22, where the timer was set');
     expect(await button.evaluate((element) => {
       const words = document.createRange();
       words.selectNodeContents(element);

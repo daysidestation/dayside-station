@@ -45,6 +45,7 @@ import { deviceName } from "../fleet/deviceDisplay.js";
 import { deviceKind, friendlyStepLabel, failureReason } from "../cast/castCopy.js";
 import { executeItemAction } from "../actions/itemAction.js";
 import { UndoAction } from "../cast/DispatchProgressTray.jsx";
+import { verbsOf } from "../shared/itemVerbs.js";
 import { useNav } from "./NavProvider.jsx";
 import { itemName } from "../../../../../shared/contracts/media/itemName.mjs";
 import { readableTitle } from "../household/householdModel.js";
@@ -263,7 +264,7 @@ function PlayBar({ record }) {
           <IconRefresh size={16} aria-hidden /> Retry
         </PlainButton>
         <PlainButton className="screen-handle-action" data-testid="screen-handle-play-here" onClick={playHere}>
-          <IconDeviceLaptop size={16} aria-hidden /> Play here
+          <IconDeviceLaptop size={16} aria-hidden /> {verbsOf(record.item).verb} here
         </PlainButton>
         <PlainButton className="np-icon-btn" data-testid="screen-handle-dismiss" aria-label="Dismiss" onClick={dismiss}>
           <IconX size={16} />

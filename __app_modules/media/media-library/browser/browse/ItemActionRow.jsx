@@ -16,6 +16,7 @@ import { ItemDestinationPicker } from "../actions/ItemDestinationPicker.jsx";
 import { useItemVerbs } from "../household/useItemVerbs.jsx";
 import { usePutOnDisplay } from './PutOnDisplay.jsx';
 import { useFavourites } from "../household/useHousehold.js";
+import { itemLabels, verbsOf, whereHeading } from "../shared/itemVerbs.js";
 import { itemMenuEntries, menuItemKind, MENU_LABELS, resumeLabel } from "../actions/itemMenuTable.js";
 import { earlierPlace, resumePlan, spotLine } from "../household/householdModel.js";
 import { formatTime } from "../shell/formatTime.js";
@@ -210,7 +211,8 @@ function PlayActionRow({
   const earlier = !collection && !on ? earlierPlace(entry) : null;
   const resumeAt = plan.kind === 'continue' ? plan.spot.playhead : null;
   const resumable = !!cont || plan.kind !== 'start';
-  const sentence = labelsFor(item).sentence;
+  const { sentence } = itemLabels(item, where);
+  const resumeWords = itemLabels(item, where, { resume: true }).sentence;
   // A container page's Shuffle switch (remembered per container): when on,
   // the Play control's main part and its ▾ both play shuffled.
   const [shuffleOn, setShuffleOn] = useContainerShuffle(collection ? contentId : null);
@@ -219,7 +221,7 @@ function PlayActionRow({
   // Only the page's info says that it does: until then a remembered switch waits.
   const switchedOn = shuffleOn && !infoPending;
   const shuffled = shuffles && switchedOn && !on;
-  const resume = resumable && !cont ? resumeLabel(sentence, resumeAt) : null;
+  const resume = resumable && !cont ? resumeLabel(resumeWords, resumeAt) : null;
   const plainLabel = cont ? `${cont.label}${elsewhere ? ` on ${whereName}` : where.source === 'ask' ? ' on…' : ' here'}`
     : resume ? resume.words : sentence;
   const shuffleLabel = shuffles ? labelsFor(item, { verb: 'Shuffle' }).sentence : null;
@@ -233,7 +235,7 @@ function PlayActionRow({
   // cell holds that width from the start, and keeps it whichever way the answer goes.
   const [waitedFor, setWaitedFor] = useState(null);
   if (!collection && pendingResume && waitedFor !== contentId) setWaitedFor(contentId);
-  const longest = !collection && !on && waitedFor === contentId ? resumeLabel(sentence, Number(item?.duration) || 3600) : null;
+  const longest = !collection && !on && waitedFor === contentId ? resumeLabel(resumeWords, Number(item?.duration) || 3600) : null;
   const spareLabel = longest ? <TimedLabel words={longest.words} time={longest.time} />
     : collection && !on ? (shuffled ? plainLabel : shuffleLabel) : null;
   // Play the next part; `targetIds` when one was picked from the list.
@@ -298,7 +300,7 @@ function PlayActionRow({
             checkedId={on ? null : currentRowId(where)}
             onPick={(targetIds) => playOn(targetIds)}
             onChooseSeveral={() => { stopPreview(); setOneShot({ kind: 'playOn', item, ...from }); }}
-            heading={title ? `Play ${title} on` : 'Play on'}
+            heading={whereHeading(item, title)}
             via="play-control"
             testId={`${ids.choose}-list`}
             target={(
@@ -340,6 +342,7 @@ function PlayActionRow({
             surface: 'detail',
             kind: menuItemKind({ collection }),
             shuffle: shuffles,
+            verbs: verbsOf(item),
             where: { elsewhere, short: whereName },
             favourite,
             quality: !!quality && supportsQualityOverrides(item),
@@ -365,7 +368,7 @@ function PlayActionRow({
             if (kind === 'fromStart') {
               mediaLog.playFromStart({ contentId, surface });
               const route = collection ? playWhole() : dispatchLeafVerb('playNow', contentId, item, { ...from, startAt: 0 });
-              if (route === 'ask') setOneShot({ kind: 'playOn', item, ...from });
+              if (route === 'ask') setOneShot({ kind: 'playOn', item, ...from, ...(collection ? {} : { startAt: 0 }) });
               return;
             }
             if (kind === 'playNextFront') { mediaLog.playNextFrontChosen({ surface }); if (dispatchLeafVerb('playFirst', contentId, item, from) === 'ask') setOneShot({ kind: 'addOn', item, ...from }); return; }

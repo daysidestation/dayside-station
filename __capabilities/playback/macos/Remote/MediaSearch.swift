@@ -133,9 +133,10 @@ import Foundation
 
     private struct CarryOn: Decodable {
         let contentId: String
-        let playContentId, title, thumbnail, type, parentTitle, grandparentTitle, byline, partTitle, lastPlayed, parentId, grandparentId: String?
+        let playContentId, title, thumbnail, type, parentTitle, grandparentTitle, byline, partTitle, lastPlayed, reason, parentId, grandparentId: String?
         let itemIndex, parentIndex: Int?
         let finished: Bool?
+        let playhead: Double?
 
         var item: MediaResult {
             var item = MediaResult(id: playContentId ?? contentId, title: title ?? "Untitled")
@@ -143,6 +144,8 @@ import Foundation
             item.type = type
             // One thing to go on with, whatever it is a part of.
             item.itemType = "leaf"
+            // The row stands for one place, and its press starts there; a next episode at its beginning.
+            item.startAt = reason == "next-episode" ? 0 : playhead.flatMap { $0 > 0 ? $0 : nil }
             item.line = [grandparentTitle ?? byline, partTitle ?? parentTitle].compactMap { $0 }.joined(separator: ". ")
             return item
         }
@@ -328,6 +331,26 @@ import Foundation
 
     // MARK: Playing
 
+    /// The place to start at, as the Media app sends it: the screen then keeps to it.
+    private struct Start: Encodable {
+        struct Item: Encodable { let contentId, title: String; let seconds: Double; let resume = false }
+        let kind = "playNow"
+        let operationId: String
+        let tappedAt: Int
+        let item: Item
+
+        init?(_ item: MediaResult, _ operation: String) {
+            guard let place = item.startAt else { return nil }
+            operationId = operation
+            tappedAt = Int(Date.now.timeIntervalSince1970 * 1000)
+            self.item = Item(contentId: item.id, title: item.title, seconds: place)
+        }
+        var query: URLQueryItem? {
+            guard let data = try? JSONEncoder().encode(self) else { return nil }
+            return .init(name: "itemAction", value: String(decoding: data, as: UTF8.self))
+        }
+    }
+
     /// One press starts it once. A screen in use is not taken over until the person says so.
     func play(_ item: MediaResult, on screen: HouseholdScreen, replacing: Bool = false, shuffled: Bool = false) async {
         guard let session, let path = HouseholdScreens.path(screen, "load") else { return }
@@ -335,10 +358,12 @@ import Foundation
         if !replacing { chose(item) }
         struct Reply: Decodable { let ok: Bool? }
         sending = .starting(screen: screen.title)
+        let operation = UUID().uuidString
         var query = URLComponents()
-        query.queryItems = [.init(name: "play", value: item.id), .init(name: "dispatchId", value: UUID().uuidString),
+        query.queryItems = [.init(name: "play", value: item.id), .init(name: "dispatchId", value: operation),
                             .init(name: "deferredRetry", value: "0"), .init(name: "ifBusy", value: "ask")]
             + (replacing ? [.init(name: "replaceOk", value: "1")] : []) + (shuffled ? [.init(name: "shuffle", value: "1")] : [])
+            + (shuffled ? [] : [Start(item, operation)?.query].compactMap { $0 })
         let encoded = (query.percentEncodedQuery ?? "").replacingOccurrences(of: "+", with: "%2B")
         do {
             let reply: Reply = try await client.request(session.server, "\(path)?\(encoded)", token: session.token, timeout: 75)

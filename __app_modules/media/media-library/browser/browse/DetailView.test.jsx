@@ -27,7 +27,7 @@ vi.mock("../controller/useSessionController.js", () => ({
   useSessionController: () => ({ queue: { playNow: queuePlayNow, playNext: vi.fn(), addUpNext: vi.fn(), add: vi.fn() } }),
 }));
 let readOn;
-vi.mock("../habits/useReadDestination.js", () => ({ useReadDestination: () => readOn }));
+vi.mock("../habits/useReadDestination.js", () => ({ useReadDestination: ({ verb = 'Read' } = {}) => ({ ...readOn, label: readOn.label.replace(/^Read/, verb) }) }));
 vi.mock("../cast/CastButton.jsx", () => ({ CastButton: () => null }));
 vi.mock("../shell/NavProvider.jsx", () => ({ useNav: () => ({ view: 'item', params: { contentId: 'plex:404' }, pop, push: navPush, backDestination, nameEntry }) }));
 vi.mock("../logging/mediaLog.js", () => {
@@ -263,6 +263,26 @@ describe('DetailView Play Now', () => {
   };
   const spot = (playhead) => [{ contentId: film, playhead, duration: 3600 }];
   const words = (button) => { const seen = button.cloneNode(true); seen.querySelectorAll('[aria-hidden="true"]').forEach((n) => n.remove()); return seen.textContent; };
+
+  it.each([
+    ['an audiobook', { type: 'track', duration: 3600, metadata: { librarySectionTitle: 'Audiobooks' } }, { playhead: 960, duration: 3600, partIndex: 3, partCount: 8, remainingSec: 21780 }, 'detail-play-now', 'Continue here · 16:00', 'Part 3 of 8 · 6 h 3 min left'],
+    ['a magazine', { type: 'issue', mediaType: 'document', format: 'readable_paged' }, { playhead: 41, duration: 212 }, 'detail-read', 'Continue reading', 'Page 41 of 212'],
+  ])('%s goes on by its own verb and counts its own way', async (_what, info, place, button, label, progress) => {
+    const finish = householdReads({ carryOn: null, recent: [] });
+    contentState.info = { title: 'Dune', ...info };
+    render(<MantineProvider><DetailView contentId={film} /></MantineProvider>);
+    expect(words(screen.getByTestId(button))).toBe(info.mediaType ? 'Read' : 'Listen here');
+    await act(async () => { finish.carryOn([{ contentId: film, ...place }]); });
+    await waitFor(() => expect(screen.getByTestId('detail-progress')).toHaveTextContent(progress));
+    expect(words(screen.getByTestId(button))).toBe(label);
+  });
+
+  it('a photo set is viewed, never played', () => {
+    householdReads({});
+    contentState.info = { title: 'Lake', type: 'album', itemType: 'container', source: 'immich' };
+    render(<MantineProvider><DetailView contentId="immich:album:1" /></MantineProvider>);
+    expect(words(screen.getByTestId('detail-play-now'))).toBe('View here');
+  });
 
   it('Play is enabled and labelled before the household reads answer', async () => {
     householdReads({ carryOn: null, recent: null });

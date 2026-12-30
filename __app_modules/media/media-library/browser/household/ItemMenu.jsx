@@ -33,6 +33,7 @@ import { isShowItem } from "../search/showOn.js";
 import { readingOf } from "../lib/reading.js";
 import { usePressHoldOffer } from "../../../../../frontend/src/lib/ui/usePressHoldOffer.js";
 import mediaLog from "../logging/mediaLog.js";
+import { ITEM_VERBS, itemLabels, verbsOf } from "../shared/itemVerbs.js";
 import { usePlayDestination } from "../habits/usePlayDestination.js";
 import { itemMenuEntries, menuItemKind, MENU_LABELS, splitItemMenu } from "../actions/itemMenuTable.js";
 import { offersShuffle } from "../../../../../__capabilities/content-catalog/browser/kind-labels.mjs";
@@ -66,11 +67,11 @@ function PlayNextItems({ testId, fire, label }) {
   );
 }
 
-// What the entries behind More are for. A kind not named here is about the item.
+// What the entries behind More are for; the first is named by the item's own verb. A kind not named here is about the item.
 // In the dropdown, words too long for half a line take the whole of it.
 const wideWord = (label) => String(label ?? '').length > 20;
 const MORE_GROUPS = [
-  { key: 'play', label: 'Play', kinds: ['continue', 'playNow', 'playHere', 'openScreen', 'shuffle', 'playOn'] },
+  { key: 'play', label: null, kinds: ['continue', 'playNow', 'playHere', 'openScreen', 'shuffle', 'playOn'] },
   { key: 'queue', label: 'Queue', kinds: ['playNext', 'playFirst', 'add', 'addOn'] },
   { key: 'item', label: 'This item', kinds: null },
   { key: 'household', label: 'Household', kinds: ['favourite', 'unfavourite', 'putOnDisplay', 'watched', 'unwatched', 'hide'] },
@@ -81,10 +82,10 @@ const MORE_GROUPS = [
  * one, the table's. Dividers are dropped: the labels part the groups.
  * @returns {Array<{ key: string, label: string, entries: object[] }>}
  */
-export function groupMoreEntries(entries = []) {
+export function groupMoreEntries(entries = [], verb = ITEM_VERBS.unknown.verb) {
   const named = new Map(MORE_GROUPS.flatMap((group) => (group.kinds ?? []).map((kind) => [kind, group.key])));
   return MORE_GROUPS
-    .map((group) => ({ key: group.key, label: group.label, entries: entries.filter((entry) => !entry.divider && (named.get(entry.kind) ?? 'item') === group.key) }))
+    .map((group) => ({ key: group.key, label: group.label ?? verb, entries: entries.filter((entry) => !entry.divider && (named.get(entry.kind) ?? 'item') === group.key) }))
     .filter((group) => group.entries.length > 0);
 }
 
@@ -152,9 +153,10 @@ export function ItemMenu({
   const closeSheet = () => { setSheetOpen(false); setSheetMore(false); };
   const [grown, setGrown] = useState(0);
   // The menu's plays and queue verbs go where the tile's ▶ goes; say so.
-  const { labelsFor, destinationFor } = usePlayDestination();
-  const elsewhere = destinationFor(item).targetIds.length > 0;
-  const named = labelsFor(item);
+  const { destinationFor } = usePlayDestination();
+  const destination = destinationFor(item);
+  const elsewhere = destination.targetIds.length > 0;
+  const named = itemLabels(item, destination);
   const fire = (kind) => (event) => { event?.stopPropagation?.(); onVerb(kind); };
   const openQuality = event => {
     event.stopPropagation();
@@ -168,6 +170,7 @@ export function ItemMenu({
     surface: 'tile',
     kind: menuItemKind({ collection, show: isShowItem(item), reading: readingOf(item) }),
     shuffle: offersShuffle(item),
+    verbs: verbsOf(item),
     where: { elsewhere, short: named.short, sentence: named.sentence },
     playingOn, continueLabel, favourite, watched, removable,
     quality: !!quality && supportsQualityOverrides(item),
@@ -180,7 +183,7 @@ export function ItemMenu({
   const hasEditions = Array.isArray(editions) && editions.length > 1 && onEdition;
   const hiddenCount = moreEntries.filter((entry) => !entry.divider).length;
   // The editions a tile stands for are a group of their own, after the item's.
-  const moreGroups = groupMoreEntries(moreEntries).flatMap((group) => (group.key === 'item' && hasEditions && group.entries.some((entry) => entry.kind === 'details')
+  const moreGroups = groupMoreEntries(moreEntries, verbsOf(item).verb).flatMap((group) => (group.key === 'item' && hasEditions && group.entries.some((entry) => entry.kind === 'details')
     ? [group, { key: 'editions', label: `${editions.length} editions`, entries: editions.map((edition, i) => ({ kind: `edition:${i}`, edition, index: i, label: `Open edition ${i + 1}` })) }]
     : [group]));
   const verbTestId = (kind) => `${testId}-verb-${TEST_ID_KIND[kind] ?? keepTestKind(kind) ?? kind}`;

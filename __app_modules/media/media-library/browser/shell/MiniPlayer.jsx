@@ -35,6 +35,7 @@ import { heldForFileRepair } from "../cast/castCopy.js";
 import { miniBarVisible } from "./nowPlayingModel.js";
 import { stopLocalSession } from "./handleStop.js";
 import { DispatchContext } from "../cast/DispatchProvider.jsx";
+import { verbsOf } from "../shared/itemVerbs.js";
 import { Button } from '@/lib/ui/Button.jsx';
 import "./NowPlaying.scss";
 import "./SessionControls.scss";
@@ -127,7 +128,7 @@ export function MiniPlayer() {
   const isPlaying = PLAYING_STATES.has(snapshot.state);
   const queuePos = snapshot.queue?.currentIndex ?? -1;
   const endedItemCanReplay = snapshot.state === 'ended' && !!item && !!queueItems[queuePos];
-  const toggleLabel = isPlaying ? 'Pause' : endedItemCanReplay ? 'Play again' : item ? 'Resume' : 'Play';
+  const toggleLabel = isPlaying ? 'Pause' : endedItemCanReplay ? `${verbsOf(item).verb} again` : item ? 'Resume' : 'Play';
   // The handle names what is there: the item, and in words what it is doing —
   // "Ready to play", "Paused", "Playing on <this browser>". Never a bare count.
   const shownTitle = readableTitle(displayItem);

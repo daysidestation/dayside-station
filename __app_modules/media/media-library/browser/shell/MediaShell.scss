@@ -983,6 +983,13 @@
   }
 }
 
+// Read and Continue reading in one cell, as wide as the longer: the place comes after the button is drawn.
+.detail-read-label {
+  display: inline-grid;
+  > span { grid-area: 1 / 1; }
+  .detail-play-label-spare { visibility: hidden; }
+}
+
 // The Play control: the main part plays where it says, the ▾ joined to it
 // opens the destination list. One filled control, so the ▾ is set off by a
 // hairline only.

@@ -194,6 +194,18 @@ describe('ItemMenu on a phone: a bottom sheet named for the item', () => {
   });
 });
 
+describe('ItemMenu: the words of the kind', () => {
+  it.each([
+    ['an audiobook', { type: 'album', metadata: { librarySectionTitle: 'Audiobooks' } }, 'Listen Now', 'Listen on…', 'Play Next'],
+    ['a photo set', { id: 'immich:album:1', type: 'album' }, 'View Now', 'Show on…', 'Show Next'],
+  ])('%s', async (_what, item, now, on, next) => {
+    open({ item: { id: 'plex:5', title: 'Dune', itemType: 'container', ...item } });
+    expect(await screen.findByTestId('t-verb-playNow')).toHaveTextContent(now);
+    expect(screen.getByTestId('t-verb-playOn')).toHaveTextContent(on);
+    expect(screen.getByTestId('t-verb-playNext')).toHaveTextContent(next);
+  });
+});
+
 describe('groupMoreEntries', () => {
   it('groups by purpose in a fixed order, keeps the table\'s order within a group and drops dividers and empty groups', () => {
     const groups = groupMoreEntries([

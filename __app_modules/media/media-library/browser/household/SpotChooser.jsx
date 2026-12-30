@@ -7,6 +7,7 @@ import React from 'react';
 import { Button, Stack, Text } from '@mantine/core';
 import { IconPlayerPlayFilled, IconRotate } from '@tabler/icons-react';
 import { FormDialog } from "@/lib/ui/FormDialog.jsx";
+import { verbsOf } from "../shared/itemVerbs.js";
 import { spotLine } from "./householdModel.js";
 import { formatTime } from "../shell/formatTime.js";
 
@@ -15,7 +16,7 @@ export function SpotChooser({ choice, nameFor, onChoose, onClose }) {
   const title = choice?.item?.title ?? 'this';
   return (
     <FormDialog opened={open} onClose={onClose}
-      title={`Continue ${title} from…`}
+      title={`${verbsOf(choice?.item).resumeVerb} ${title} from…`}
       closeButtonProps={{ 'aria-label': 'Close resume position chooser' }}
       data-testid="spot-chooser" centered>
       {choice && <Stack gap="sm">

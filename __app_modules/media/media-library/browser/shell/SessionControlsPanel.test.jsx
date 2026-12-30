@@ -138,8 +138,8 @@ describe('SessionControlsPanel — this device', () => {
       vi.advanceTimersByTime(15 * 60_000);
     });
     const offer = await screen.findByTestId('sleep-resume');
-    expect(within(offer).getByTestId('sleep-continue-set').textContent).toBe('Continue from 2:00, where the timer was set');
-    expect(within(offer).getByTestId('sleep-continue-stopped').textContent).toBe('Continue where it stopped (15:00)');
+    expect(within(offer).getByTestId('sleep-continue-set').textContent).toBe('Resume from 2:00, where the timer was set');
+    expect(within(offer).getByTestId('sleep-continue-stopped').textContent).toBe('Resume where it stopped (15:00)');
     await act(async () => { fireEvent.click(within(offer).getByTestId('sleep-continue-set')); });
     await waitFor(() => expect(local.getSnapshot().position).toBe(120));
     expect(screen.queryByTestId('sleep-resume')).toBeNull();

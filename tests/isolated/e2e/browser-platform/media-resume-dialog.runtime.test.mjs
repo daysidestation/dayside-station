@@ -56,7 +56,7 @@ test('Media resume chooser owns Escape before Details Back while audio plays', a
   const { playbackTime, playRequests } = await openDetailsWithPlayback(page, baseURL);
   const playNow = page.getByRole('button', { name: 'Resume here', exact: true });
   await playNow.press('Enter');
-  const chooser = page.getByRole('dialog', { name: 'Continue Resume fixture film from…' });
+  const chooser = page.getByRole('dialog', { name: 'Resume Resume fixture film from…' });
   await expect(chooser.getByRole('button', { name: '12:00 on Kitchen Tablet' })).toBeVisible();
   await expect(chooser.getByRole('button', { name: '1:20:00 on Lounge TV' })).toBeVisible();
 
