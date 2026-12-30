@@ -1,3 +1,5 @@
+import { readPlan, readWorkout, startWorkout } from './workout.mjs';
+
 /**
  * What the two ends of a visit agree on, and the small messages that keep them in step.
  *
@@ -9,7 +11,9 @@ export const LAYOUTS = Object.freeze(['faces', 'beside', 'full']);
 export const LEADS = Object.freeze(['teacher', 'learner']);
 /** What a visit can open. Each kind says what its place in the material looks like. */
 const ACTIVITIES = {
-  book: { start: Object.freeze({ page: 1 }), at: value => (whole(value?.page, 1, 100_000) ? { page: value.page } : null) },
+  book: { start: () => ({ page: 1 }), at: value => (whole(value?.page, 1, 100_000) ? { page: value.page } : null) },
+  // `plan` is the set list, `done` the counts of the finished sets of each exercise in it.
+  workout: { plan: readPlan, start: startWorkout, at: readWorkout },
 };
 
 const whole = (value, from, to) => Number.isInteger(value) && value >= from && value <= to;
@@ -20,12 +24,15 @@ export const nothingOpen = Object.freeze({ activity: null, at: null, lead: 'teac
 
 function readActivity(raw) {
   const id = text(raw?.id, 300), title = text(raw?.title, 300), key = text(raw?.key, 100);
-  return Object.hasOwn(ACTIVITIES, String(raw?.kind)) && id && title && key ? { kind: raw.kind, id, title, key } : null;
+  if (!Object.hasOwn(ACTIVITIES, String(raw?.kind)) || !id || !title || !key) return null;
+  const { plan: read } = ACTIVITIES[raw.kind], plan = read?.(raw.plan);
+  if (read && !plan) return null;
+  return { kind: raw.kind, id, title, key, ...(plan && { plan }) };
 }
 
 /** Opens material. `key` is new each time, so the same book opened again starts again. */
-export const openActivity = (shared, { kind, id, title }, key) => ({ ...shared, activity: { kind, id, title, key },
-  at: ACTIVITIES[kind].start, lead: 'teacher', layout: shared.layout === 'faces' ? 'beside' : shared.layout });
+export const openActivity = (shared, { kind, id, title, plan }, key) => ({ ...shared, activity: { kind, id, title, key, ...(plan && { plan }) },
+  at: ACTIVITIES[kind].start({ plan }), lead: 'teacher', layout: shared.layout === 'faces' ? 'beside' : shared.layout });
 export const closeActivity = () => nothingOpen;
 export const handOver = (shared, lead) => ({ ...shared, lead });
 /** With nothing open there are only faces. */
@@ -33,7 +40,7 @@ export const arrange = (shared, layout) => (shared.activity && LAYOUTS.includes(
 /** A move by whoever leads. Anyone else's, or one for material that has been closed, changes nothing. */
 export function move(shared, who, key, at) {
   if (shared.lead !== who || shared.activity?.key !== key) return shared;
-  const next = ACTIVITIES[shared.activity.kind].at(at);
+  const next = ACTIVITIES[shared.activity.kind].at(at, shared.activity);
   return next && JSON.stringify(next) !== JSON.stringify(shared.at) ? { ...shared, at: next } : shared;
 }
 
@@ -48,7 +55,7 @@ function readShared(raw) {
   if (!raw?.activity) return nothingOpen;
   const activity = readActivity(raw.activity);
   if (!activity) return null;
-  return { activity, at: ACTIVITIES[activity.kind].at(raw.at) ?? ACTIVITIES[activity.kind].start, lead,
+  return { activity, at: ACTIVITIES[activity.kind].at(raw.at, activity) ?? ACTIVITIES[activity.kind].start(activity), lead,
     layout: LAYOUTS.includes(raw.layout) ? raw.layout : 'beside' };
 }
 

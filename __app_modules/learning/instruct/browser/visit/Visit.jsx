@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { IconBook, IconBookOff, IconMaximize, IconMicrophone, IconMicrophoneOff, IconPhoneOff, IconVideo, IconVideoOff } from '@tabler/icons-react';
+import { IconArrowsExchange, IconMaximize, IconMicrophone, IconMicrophoneOff, IconPhoneOff, IconVideo, IconVideoOff, IconX } from '@tabler/icons-react';
 import { Button } from '@/lib/ui';
 import getLogger from '../../../../../frontend/src/lib/logging/Logger.js';
 import { Face, Level, useCaller, useLevel, Voice } from '../../../../../__capabilities/calling/browser/public.mjs';
 import { arrange, closeActivity, handOver, move, nothingOpen, openActivity, readVisitMessage } from '../../portable/visit.mjs';
+import { summary } from '../../portable/workout.mjs';
 import { Lineup } from './Lineup.jsx';
-import { SharedBook } from './SharedBook.jsx';
+import { layoutNames, Material, wording } from './Material.jsx';
 import './visit.scss';
 
 const CHANNELS = [{ kind: 'audio', direction: 'sendrecv' }, { kind: 'video', direction: 'sendrecv' }];
@@ -13,7 +14,6 @@ const CHANNELS = [{ kind: 'audio', direction: 'sendrecv' }, { kind: 'video', dir
 const CONNECT_WITHIN_MS = 60_000;
 const ANSWER_WITHIN_MS = 60_000;
 const SETTLE_MS = 600;
-const layouts = { faces: 'Faces', beside: 'Book and faces', full: 'Book only' };
 const endings = {
   left: '', declined: 'Not now, they said. Try again later.', no_answer: 'Nobody answered.', closed: 'They ended the visit.',
   lost: 'The connection was lost. Call again to go on.',
@@ -27,7 +27,7 @@ export function Visit({ place, calls, books, lineup, onDone, onDenied }) {
   const [there, setThere] = useState({ answered: false, camera: false, mic: false, voice: null });
   const [moved, setMoved] = useState(null); // how loud the instructor just asked to be there; the screen keeps the level
   const [hear, setHear] = useLevel('instruct.visit.hear');
-  const count = useRef({ opened: 0, turns: 0 });
+  const count = useRef({ opened: 0, moves: 0 });
   const stage = useRef(null);
   const caller = useCaller({ place, calls, channels: CHANNELS, camera: true, connectWithinMs: CONNECT_WITHIN_MS, onDenied,
     onDone: reason => {
@@ -61,7 +61,12 @@ export function Visit({ place, calls, books, lineup, onDone, onDenied }) {
     logger.info('visit.activity-opened', { callId: caller.callId, kind: item.kind, contentId: item.id });
     setShared(now => openActivity(now, item, crypto.randomUUID()));
   };
-  const turn = page => { count.current.turns += 1; setShared(now => move(now, 'teacher', activity.key, { page })); };
+  const go = next => { count.current.moves += 1; setShared(now => move(now, 'teacher', activity.key, next)); };
+  // What was counted stays with the set list, also when the call ends by itself.
+  const counted = activity?.kind === 'workout' ? summary(at, activity.plan) : '';
+  const { note } = lineup, workoutId = activity?.id;
+  useEffect(() => { if (counted) note(workoutId, counted); }, [counted, note, workoutId]);
+  const words = activity && wording[activity.kind];
   const voiceThere = moved ?? there.voice;
 
   return <section className="visit" aria-label={'Visit to ' + place.name}>
@@ -80,16 +85,16 @@ export function Visit({ place, calls, books, lineup, onDone, onDenied }) {
     {caller.problem && <p role="alert">{caller.problem}</p>}
     <div className="visit__room" data-open={activity ? '' : undefined}>
       {activity && <div className="visit__stage" ref={stage}>
-        <SharedBook activity={activity} page={at.page} leading={lead === 'teacher'} onTurn={turn} />
+        <Material activity={activity} at={at} leading={lead === 'teacher'} onMove={go} />
         <div className="visit__controls">
           <strong>{activity.title}</strong>
-          <span role="group" aria-label="On their screen"><small>Their screen</small>{Object.entries(layouts).map(([key, label]) =>
+          <span role="group" aria-label="On their screen"><small>Their screen</small>{Object.entries(layoutNames(activity)).map(([key, label]) =>
             <Button key={key} density="compact" variant="secondary" aria-pressed={layout === key} onClick={() => setShared(now => arrange(now, key))}>{label}</Button>)}</span>
           <Button density="compact" variant="secondary" aria-pressed={lead === 'learner'} onClick={() => setShared(now => handOver(now, lead === 'teacher' ? 'learner' : 'teacher'))}>
-            <IconBook aria-hidden="true" size={18} /> {lead === 'teacher' ? 'Let them turn pages' : 'Take back the pages'}</Button>
+            <IconArrowsExchange aria-hidden="true" size={18} /> {lead === 'teacher' ? words.give : words.take}</Button>
           <Button density="compact" variant="secondary" aria-label="Full screen" onClick={() => (document.fullscreenElement ? document.exitFullscreen() : stage.current.requestFullscreen()).catch(() => {})}>
             <IconMaximize aria-hidden="true" size={18} /></Button>
-          <Button density="compact" variant="secondary" onClick={() => setShared(closeActivity())}><IconBookOff aria-hidden="true" size={18} /> Close book</Button>
+          <Button density="compact" variant="secondary" onClick={() => setShared(closeActivity())}><IconX aria-hidden="true" size={18} /> {words.close}</Button>
         </div>
       </div>}
       <div className="visit__faces">

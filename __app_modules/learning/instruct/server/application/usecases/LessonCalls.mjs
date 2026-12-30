@@ -3,7 +3,7 @@ import { ApplicationError } from '#apps/common/errors/ApplicationError.mjs';
 
 const fail = (code, message) => { throw new ApplicationError(message, { code }); };
 /** The kind of call each kind of place answers. */
-const CALLS = { piano: 'lesson', screen: 'visit' };
+const CALLS = { piano: 'lesson', screen: 'visit', page: 'page-visit' };
 const text = value => typeof value === 'string' && value.length > 0 && value.length <= 200;
 
 /**

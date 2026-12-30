@@ -15,8 +15,8 @@
     .visit__stage { grid-row: span 2; }
     .visit__faces { grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); }
   }
-  &__stage { display: flex; flex-direction: column; min-width: 0; background: var(--ds-surface-raised, transparent); .visit-book { height: clamp(20rem, 68vh, 60rem); }
-    &:fullscreen { background: #000; .visit-book { height: auto; flex: 1; min-height: 0; } .visit__controls { padding: var(--ds-space-md); color: #fff; } } }
+  &__stage { display: flex; flex-direction: column; min-width: 0; background: var(--ds-surface-raised, transparent); .visit-book, .visit-workout { height: clamp(20rem, 68vh, 60rem); }
+    &:fullscreen { background: #000; .visit-book, .visit-workout { height: auto; flex: 1; min-height: 0; } .visit__controls { padding: var(--ds-space-md); color: #fff; } } }
   &__controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ds-space-sm); padding-block: var(--ds-space-sm);
     strong { margin-inline-end: auto; } [role='group'] { display: inline-flex; align-items: center; gap: var(--ds-space-sm); } [aria-pressed='true'] { border-color: currentColor; font-weight: 700; } }
   @media (max-width: 60rem) { &__room, &__room[data-open] { grid-template-columns: minmax(0, 1fr); } }
@@ -26,9 +26,11 @@
 .visit-lineup h3 { margin: 0; }
 .visit-finder { input { width: 100%; box-sizing: border-box; } ul { max-height: 24rem; overflow-y: auto; } }
 .visit-item {
+  > svg { width: 2.5rem; flex: none; }
   img { width: 2.5rem; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 2px; flex: none; }
   > span { flex: 1; min-width: 0; overflow-wrap: anywhere; small { display: block; font-size: var(--ds-type-detail); } }
 }
+.visit-setlist { summary { cursor: pointer; min-height: 44px; align-content: center; } form { display: grid; gap: var(--ds-space-sm); } textarea { width: 100%; box-sizing: border-box; min-height: 7rem; } [role='alert'] { color: var(--ds-danger); } }
 .visit-place { display: flex; align-items: center; gap: var(--ds-space-md); small { display: block; font-size: var(--ds-type-detail); } }
 // The rest of Lessons waits, with whatever was typed there, until the visit is over.
 .visit-rest { display: contents; &[hidden] { display: none; } }

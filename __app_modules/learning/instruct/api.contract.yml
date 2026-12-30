@@ -1548,7 +1548,7 @@ operations:
         description: Places that take a call
         content:
           application/json:
-            schema: {type: object, additionalProperties: false, required: [places], properties: {places: {type: array, items: {type: object, additionalProperties: false, required: [id, name, location, answer, kind, busy], properties: {id: {type: string}, name: {type: string}, location: {type: [string, "null"]}, answer: {enum: [drop-in, ask], description: Whether the place opens the call by itself or waits for Answer}, kind: {enum: [piano, screen], description: A piano takes a piano lesson; a screen takes a visit}, busy: {type: boolean}}}}}}
+            schema: {type: object, additionalProperties: false, required: [places], properties: {places: {type: array, items: {type: object, additionalProperties: false, required: [id, name, location, answer, kind, busy], properties: {id: {type: string}, name: {type: string}, location: {type: [string, "null"]}, answer: {enum: [drop-in, ask], description: Whether the place opens the call by itself or waits for Answer}, kind: {enum: [piano, screen, page], description: A piano takes a piano lesson; a screen takes a visit}, busy: {type: boolean}}}}}}
             examples: {sample: {value: {places: [{id: den-tablet, name: Den Piano, location: Den, answer: ask, kind: piano, busy: false}]}}}
       '400': {description: Invalid request}
       '401': {description: Current session required}

@@ -14,7 +14,7 @@ shell, including bookmarked records, study days, return links and fragments.
 
 **Lessons** opens with every place that takes a call: pianos, and household screens with a camera. Press **Call**
 beside one. A piano opens [its own lesson](#call-a-piano). A screen opens a visit, which is a video call that you can
-open things in.
+open things in: a book, or a set list. Any place takes either.
 
 - The screen rings, with its camera and microphone off, until someone presses **Answer** or **Not now**. It gives up
   after a minute.
@@ -37,10 +37,24 @@ open things in.
 
 Books come from the Komga library. A shared book is not counted in anyone's reading history.
 
+### Coach a workout
+
+1. Under **Lineup**, open **Write a set list** and write one exercise on each line, such as `Squat 3x10`.
+2. Once they answer, press **Start**. The exercise, the set and a large count show on both screens.
+3. Count each repetition with the green button, the space bar or `+`. `-` takes one off. **Set done**, or Enter, writes the
+   set down, starts the rest clock and brings up what is next. Press an exercise to change the order.
+4. **Let them count** hands the buttons to the other screen, and **Take back the count** returns them.
+
+What was counted stays under the set list in this browser. It is not added to a Fitness session.
+
+The gym's screen keeps Fitness open. The call rings at the bottom of the page, and **Smaller** puts the visit in a corner
+so a ride or a video stays in view. An emergency lockdown covers the visit.
+
 ### Offer a screen
 
 A screen that takes Home Line calls is offered already. For any other, or to change how one answers, set `visits` on
-the device in `devices.yml`:
+the device in `devices.yml`. A device without `content_control`, such as the gym's, is visited over the Fitness page it
+already has open:
 
 | `visits` | An instructor's visit |
 | --- | --- |

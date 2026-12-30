@@ -55,6 +55,7 @@ and the volume hold. Each owner adds its own kinds of call when the station is c
 | `call`, `screen` | Home Line | Opens a page on the screen and restores the screen afterwards (`view`) |
 | `lesson` | Piano | Rings a page that is already open and leaves it as it is (`ring`) |
 | `visit` | Instruct | Opens `visit/<device>` on the screen, which rings there, and restores the screen afterwards (`view`) |
+| `page-visit` | Instruct | Rings a page that stays open, such as the gym's, and shows the visit over it (`ring`) |
 
 A kind with `ring` reads no prior state, loads nothing and restores nothing. `useCallLine` is one end of a call between
 two open pages: every channel is agreed at the start, so a microphone or camera can come and go, and small messages
@@ -104,13 +105,14 @@ microphone is turned down while the teacher's voice is heard (`roomMicrophone.js
 Only Instruct can place this kind. The screen joins at once but sends nothing until someone answers there: its camera
 and microphone are not opened before that. What is open is shared as a few facts
 ([`visit.mjs`](../../../__app_modules/learning/instruct/portable/visit.mjs)): the material, the place in it, who leads
-and the layout. The instructor's page holds the true copy and sends all of it after every change. The screen asks for a
+and the layout. The place is a page of a book, or the exercise and counts of a set list
+([`workout.mjs`](../../../__app_modules/learning/instruct/portable/workout.mjs)). The instructor's page holds the true copy and sends all of it after every change. The screen asks for a
 page or a layout. Each end draws its own copy of the book from the library, so no picture of a page is sent.
 
 | Event | Says |
 |---|---|
 | `visit.activity-opened` | What was opened during a visit |
-| `visit.ended` | Books opened, pages turned, both sound levels and whether anyone answered |
+| `visit.ended` | Things opened, pages turned or repetitions counted, both sound levels and whether anyone answered |
 | `visit-screen.joined`, `visit-screen.answered`, `visit-screen.ended` | The screen's end, with the reason it ended |
 | `visit-screen.media-failed`, `visit-screen.voice-blocked` | The camera did not open, or the browser refused to play the voice |
 

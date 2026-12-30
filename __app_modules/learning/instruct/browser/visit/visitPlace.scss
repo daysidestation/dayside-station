@@ -1,5 +1,5 @@
 .visit-screen {
-  position: absolute; inset: 0; display: grid; gap: 1rem; padding: 1rem; box-sizing: border-box; overflow: hidden;
+  position: absolute; inset: 0; z-index: 9000; display: grid; gap: 1rem; padding: 1rem; box-sizing: border-box; overflow: hidden;
   background: #101114; color: #f4f4f5; font-family: 'Roboto Condensed', system-ui, sans-serif; font-size: 1.25rem;
   grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
 
@@ -13,12 +13,16 @@
   &__answer.visit-screen__answer { background: hsl(145 65% 42%); border-color: transparent; color: #06170c; font-weight: 700; }
   &__leave.visit-screen__leave { border-color: hsl(5 75% 60%); color: hsl(5 85% 72%); }
 
+  // Over the page and its player, and under the gym's emergency lockdown (4000).
+  &[data-over] { position: fixed; z-index: 3500; }
   &--ring { place-content: center; justify-items: center; text-align: center; grid-template: none; gap: .5rem;
-    h1 { font-size: 4rem; margin: 0; } p { font-size: 2rem; margin: 0; } div { display: flex; gap: 1rem; margin-block: 2rem 1rem; } button { font-size: 1.75rem; min-height: 72px; padding-inline: 2rem; } small { color: #a9aab2; } }
+    h1 { font-size: 4rem; margin: 0; } p { font-size: 2rem; margin: 0; } div { display: flex; gap: 1rem; margin-block: 2rem 1rem; } button { font-size: 1.75rem; min-height: 72px; padding-inline: 2rem; } small { color: #a9aab2; }
+    // Someone may be in the middle of something on this page: the ring asks from the bottom and leaves the rest in view.
+    &[data-over] { inset: auto auto 2rem 50%; translate: -50% 0; width: min(40rem, 92vw); padding: 1.5rem; border-radius: 20px; box-shadow: 0 8px 40px rgb(0 0 0 / 60%); h1 { font-size: 2.5rem; } p { font-size: 1.25rem; } div { margin-block: 1rem .5rem; } } }
 
   footer { grid-row: 2; grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: .75rem;
     strong { font-size: 1.5rem; } [role='status'] { margin-inline-end: auto; color: #a9aab2; } [role='alert'] { color: hsl(5 85% 72%); } .call-level input { height: 48px; } }
-  .visit-book { grid-row: 1; min-height: 0; height: 100%; }
+  .visit-book, .visit-workout { grid-row: 1; min-height: 0; height: 100%; }
   &__faces { display: grid; gap: 1rem; min-height: 0; grid-template-columns: 1fr 1fr; align-items: center;
     figure { margin: 0; min-width: 0; min-height: 0; max-height: 100%; display: grid; } figcaption { color: #a9aab2; }
     .call-face { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: #000; border-radius: 12px; } }
@@ -28,4 +32,9 @@
     footer { position: absolute; inset: auto 0 0; padding: 1rem; background: rgb(16 17 20 / 85%); transition: transform .25s; transform: translateY(100%); z-index: 5; }
     &[data-awake] footer { transform: none; } }
   @media (orientation: portrait) { &[data-layout='beside'] { grid-template: minmax(0, 1fr) auto auto / minmax(0, 1fr); .visit-screen__faces { grid-row: 2; grid-template-columns: 1fr 1fr; max-height: 22vh; } footer { grid-row: 3; } } &[data-layout='faces'] .visit-screen__faces { grid-template-columns: 1fr; } }
+
+  // Over a page that stays open: the faces and the way back, in a corner.
+  &[data-small] { inset: auto 1rem 1rem auto; width: min(26rem, 60vw); height: auto; border-radius: 16px; box-shadow: 0 8px 40px rgb(0 0 0 / 60%); grid-template: auto auto / minmax(0, 1fr); font-size: 1rem;
+    .visit-book, .visit-workout, .call-level, footer strong, footer [aria-pressed]:not(.visit-screen__mute) { display: none; }
+    .visit-screen__faces { display: grid; grid-template-columns: 2fr 1fr; } }
 }

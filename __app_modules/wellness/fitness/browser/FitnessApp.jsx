@@ -30,6 +30,7 @@ import { sortNavItems, filterNavItemsByDay, isNavItemActive, shouldPlayMenuMusic
 import useDayOfWeek from "../../../../frontend/src/hooks/useDayOfWeek.js";
 import useLocalDate from "../../../../frontend/src/hooks/useLocalDate.js";
 import { FitnessCastReceiver } from "./hooks/fitness/FitnessCastReceiver.jsx";
+import { VisitDoor } from '../../../learning/instruct/browser/visit-door.mjs';
 import { StationApp } from "../../../../__capabilities/screen-host/browser/station.mjs";
 import { getMixStore } from "../../../../__capabilities/audio-mix/browser/public.js";
 import { handoffItemFields } from "./audio/handoffLevel.js";
@@ -1746,6 +1747,7 @@ const FitnessApp = () => {
               userId={primaryUserId}
             />
           )}
+          <VisitDoor deviceId={FLEET_DEVICE_ID || null} />
           <EmergencyLockdownOverlay sound={emergencySound} />
           <MenuMusicController
             isActive={menuMusicActive}

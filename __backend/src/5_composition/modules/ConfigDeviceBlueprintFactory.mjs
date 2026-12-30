@@ -87,7 +87,7 @@ export class ConfigDeviceBlueprintFactory extends IDeviceBlueprintFactory {
         videoCall: source.video_call === true,
         // How an instructor's visit is taken: `ask` rings, `drop-in` opens by itself, `off` takes none. A video call
         // target rings unless it says otherwise. Another screen with a camera and microphone declares `visits`.
-        visits: source.visits ?? (source.video_call === true ? 'ask' : null),
+        visits: source.visits ?? (source.video_call === true && source.content_control ? 'ask' : null),
         // Whether this device's play time is metered, and whether it may carry
         // a countdown overlay.
         //

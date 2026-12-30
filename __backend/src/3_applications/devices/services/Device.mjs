@@ -503,8 +503,9 @@ export class Device {
       // A camera-and-microphone screen that can be the far end of a Home Line
       // call. Content control alone is NOT this: every kiosk panel has it.
       videoCall: this.#videoCall && !!this.#contentControl,
-      // How it takes an instructor's visit, or null: the visit page needs a screen that can open it.
-      visits: this.#contentControl && /^\/screen\//.test(this.#screenPath ?? '') ? this.#visits : null,
+      // How it takes an instructor's visit, or null. The visit opens on a screen of the screen framework, or over a
+      // page that is always open (no content control).
+      visits: !this.#contentControl || /^\/screen\//.test(this.#screenPath ?? '') ? this.#visits : null,
       // It shows the screen framework's pages, so an app can be opened on it.
       screen: !!this.#contentControl && /^\/screen\//.test(this.#screenPath ?? ''),
       volume: this.#volumeProvider,

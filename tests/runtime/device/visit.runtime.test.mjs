@@ -10,7 +10,7 @@ import express from 'express'
 import { WebSocketServer } from 'ws'
 import { CallLeaseService } from '../../../__capabilities/calling/server/application/CallLeaseService.mjs'
 import { createHomelineRouter } from '../../../__app_modules/household/homeline/server/api/homeline.mjs'
-import { visitCallKind } from '../../../__app_modules/learning/instruct/server/application/visits.mjs'
+import { pageVisitKind, visitCallKind } from '../../../__app_modules/learning/instruct/server/application/visits.mjs'
 
 let server, origin, browser, lease, context, tv, answer
 const sockets = new Map()
@@ -26,15 +26,18 @@ test.beforeAll(async () => {
       import { MemoryRouter } from 'react-router-dom'
       import InstructApp from '../__app_modules/learning/instruct/browser/InstructApp.jsx'
       import VisitPlace from '../__app_modules/learning/instruct/browser/visit-screen.mjs'
+      import { VisitDoor } from '../__app_modules/learning/instruct/browser/visit-door.mjs'
       const post = path => input => fetch('/lesson/' + path, { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) }).then(r => r.json())
       const calls = { start: post('start'), ring: post('ring'), end: post('end'), Tutor: () => null,
-        places: async () => ({ places: [{ id: 'den-tv', name: 'Den TV', location: 'Den', answer: 'ask', kind: 'screen', busy: false }] }) }
+        places: async () => ({ places: [{ id: 'den-tv', name: 'Den TV', location: 'Den', answer: 'ask', kind: 'screen', busy: false }, { id: 'gym', name: 'Gym', location: 'Garage', answer: 'ask', kind: 'page', busy: false }] }) }
       const issue = { id: 'komga:B1', title: 'Issue 1', from: 'Sample Comics', image: null, kind: 'book' }
       const books = { search: async () => [{ id: 'komga:series:S', title: 'Sample Comics', kind: 'series', image: null, from: null }, issue], inside: async () => [issue] }
       const screen = location.pathname === '/den-tv'
       if (screen) window.__DAYSIDE_DEVICE_ID = 'den-tv'
+      const gym = location.pathname === '/gym'
+      if (gym) window.__DAYSIDE_DEVICE_ID = 'gym'
       function Screen() { const [open, setOpen] = useState(true); return open ? <VisitPlace device="den-tv" clear={() => setOpen(false)} /> : <p>Den TV menu</p> }
-      createRoot(document.getElementById('app')).render(<MantineProvider>{screen ? <Screen />
+      createRoot(document.getElementById('app')).render(<MantineProvider>{gym ? <main style={{ minHeight: '100vh', background: '#234', color: '#fff' }}><h1>Gym page</h1><VisitDoor deviceId="gym" /></main> : screen ? <Screen />
         : <MemoryRouter initialEntries={['/instruct?view=live']}><InstructApp api={{ sessions: async () => ({ sessions: [] }), calls, books }} /></MemoryRouter>}</MantineProvider>)
     ` },
     alias: { '@shared-contracts': absolute('shared/contracts'), '@shared-interaction': absolute('shared/interaction'), '@': absolute('frontend/src'), react: absolute('frontend/node_modules/react'),
@@ -51,7 +54,7 @@ test.beforeAll(async () => {
   app.get('/app.css', (_req, res) => res.type('css').send(file('.css')))
   app.post('/lesson/start', async (req, res) => {
     const { deviceId, attemptId, peerId } = req.body
-    const { kind, body } = await lease.reserve({ deviceId, attemptId, phonePeerId: peerId, kind: 'visit', callerId: 'teacher', detail: { name: 'Jordan', answer } })
+    const { kind, body } = await lease.reserve({ deviceId, attemptId, phonePeerId: peerId, kind: deviceId === 'gym' ? 'page-visit' : 'visit', callerId: 'teacher', detail: { name: 'Jordan', answer } })
     res.json(kind === 'ok' ? { callId: body.callId, attemptId, topic: body.topic, peerId, credential: body.phoneCredential } : { error: 'Busy' })
   })
   app.post('/lesson/ring', async (req, res) => {
@@ -75,6 +78,7 @@ test.beforeAll(async () => {
       if (message.type === 'homeline-authorize') {
         return socket.send(JSON.stringify({ type: 'homeline-authorize-ack', topic: message.topic, ...lease.authorize({ ...message, clientId: id }) }))
       }
+      if (message.type === 'bus_command' || message.action === 'subscribe') return
       if (!String(message.topic).startsWith('homeline-call:')) return
       const checked = lease.validateSignal(id, message)
       if (!checked.ok) return
@@ -96,7 +100,8 @@ test.beforeEach(async () => {
     media.getUserMedia = wanted => { window.opened += 1; return open(wanted) }
   })
   const device = { getState: async () => ({ power: 'on', content: null }) }
-  lease = new CallLeaseService({ kinds: { visit: visitCallKind }, deviceService: { get: id => (id === 'den-tv' ? device : null) },
+  lease = new CallLeaseService({ kinds: { visit: visitCallKind, 'page-visit': pageVisitKind({ wait: ms => new Promise(done => setTimeout(done, ms)), wakeScreen: async () => {},
+    announce: (id, message) => { for (const socket of sockets.values()) socket.send(JSON.stringify({ topic: `homeline:${id}`, ...message })) } }) }, deviceService: { get: id => (['den-tv', 'gym'].includes(id) ? device : null) },
     wakeAndLoadService: { execute: async (_id, query) => { expect(query).toEqual({ open: 'visit/den-tv' }); tv = await context.newPage(); await tv.goto(origin + '/den-tv'); return { ok: true } } },
     logger: { info() {}, warn() {} }, clock: { now: () => Date.now() },
     scheduler: { after: (ms, run) => { const t = setTimeout(run, ms); return () => clearTimeout(t) }, wait: ms => new Promise(done => setTimeout(done, ms)) },
@@ -186,4 +191,50 @@ test('they can say not now, or leave', async () => {
   await tv.keyboard.press('Escape'); await tv.keyboard.press('Escape')
   await expect(teacher.getByText('They ended the visit.')).toBeVisible({ timeout: 20000 })
   await expect(tv.getByText('Den TV menu')).toBeVisible()
+})
+
+test('a coach counts a workout on a page that stays open', async ({}, info) => {
+  const gym = await context.newPage()
+  await gym.goto(origin + '/gym')
+  const coach = await context.newPage()
+  await coach.setViewportSize({ width: 1440, height: 900 })
+  await coach.goto(origin + '/teacher')
+  await coach.getByText('Write a set list', { exact: true }).click()
+  await coach.getByLabel('Set list, one exercise on each line').fill('Goblet squat 2x3\nRow 1x12')
+  await coach.getByRole('button', { name: 'Add set list' }).click()
+  await coach.screenshot({ path: info.outputPath('places.png') })
+  await coach.getByRole('button', { name: 'Call Gym' }).click()
+  await expect(gym.getByRole('alertdialog', { name: 'Jordan is calling' })).toBeVisible({ timeout: 20000 })
+  await expect(gym.getByText('Gym page')).toBeVisible()
+  await gym.screenshot({ path: info.outputPath('gym-ring.png') })
+  await gym.getByRole('button', { name: 'Answer' }).click()
+  await expect(coach.getByText('On the line')).toBeVisible({ timeout: 20000 })
+  await coach.getByRole('button', { name: 'Start', exact: true }).click()
+  await expect.poll(() => moving(coach, 'Camera in Gym'), { timeout: 20000 }).toBe(true)
+  const reps = page => page.locator('.visit-workout__now strong')
+  await expect(gym.getByRole('heading', { name: 'Goblet squat' })).toBeVisible({ timeout: 20000 })
+  await expect(gym.getByRole('button', { name: 'Count one' })).toHaveCount(0)
+  await coach.getByRole('button', { name: 'Count one' }).click()
+  await coach.locator('.visit-workout__now').click()
+  await coach.keyboard.press('Space')
+  await coach.keyboard.press('Space')
+  await expect(reps(gym)).toHaveAttribute('aria-label', '3 of 3 repetitions')
+  await coach.screenshot({ path: info.outputPath('coach.png') })
+  await gym.screenshot({ path: info.outputPath('gym.png') })
+  await coach.getByRole('button', { name: 'Set done' }).click()
+  await expect(gym.getByText(/^Rest/)).toBeVisible()
+  // The person working out counts their own second set.
+  await coach.getByRole('button', { name: 'Let them count' }).click()
+  await gym.getByRole('button', { name: 'Count one' }).click()
+  await gym.getByRole('button', { name: 'Count one' }).click()
+  await gym.getByRole('button', { name: 'Set done' }).click()
+  await expect(coach.getByRole('heading', { name: 'Row' })).toBeVisible()
+  await gym.getByRole('button', { name: 'Smaller' }).click()
+  await expect(gym.getByText('Gym page')).toBeVisible()
+  await gym.screenshot({ path: info.outputPath('gym-small.png') })
+  await gym.reload()
+  await expect(gym.getByRole('heading', { name: 'Row' })).toBeVisible({ timeout: 30000 })
+  await coach.getByRole('button', { name: 'End', exact: true }).click()
+  await expect(gym.locator('.visit-screen')).toHaveCount(0, { timeout: 20000 })
+  await expect(coach.getByText('Done: Goblet squat 3, 2')).toBeVisible()
 })
