@@ -31,6 +31,19 @@ const APPS = {
   },
 };
 
+/**
+ * A page that shows many of a library's pictures and none on its own: Immich's timeline, an album, a person, a search.
+ * Its address says nothing about whose it is, so the title does, which Immich ends with its own name.
+ */
+export const libraryWall = (address, title) => (/(?:^| - )Immich$/.test(title ?? '') && !libraryPage(address) && URL.canParse(address) ? { app: 'immich' } : null);
+
+/** The pictures drawn on such a page: `[{ item, url }]`, `url` being each one's own page. `sources` are the addresses of its images. */
+export function wallItems(address, sources) {
+  const thumbnail = new RegExp(`/api/assets/(${UUID})/thumbnail`, 'i');
+  const items = sources.map((source) => thumbnail.exec(source)?.[1]?.toLowerCase()).filter(Boolean);
+  return [...new Set(items)].map((item) => ({ item, url: new URL(`/photos/${item}`, address).href }));
+}
+
 /** What a library's page shows: `{ app, item, server? }`, `app:item` being its content id. Null for any other address. */
 export function libraryPage(address) {
   let url;

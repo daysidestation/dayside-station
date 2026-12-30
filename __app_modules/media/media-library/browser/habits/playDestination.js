@@ -60,6 +60,16 @@ export function readsDocuments(device, screens) {
   return words.reading?.length > 0;
 }
 
+/** A phone or tablet in the hand is read on; its owner's computer is not where they are. */
+const isComputer = () => !!window.matchMedia?.('(hover: hover) and (pointer: fine)')?.matches;
+
+/** This person's own computer, when they are at one: the device, or null. */
+export function ownComputer(devices, person) {
+  if (!person || !isComputer()) return null;
+  const mine = (devices ?? []).filter((device) => device.type === 'browser' && device.owner === person);
+  return mine.length === 1 ? mine[0] : null;
+}
+
 /**
  * Resolve the destination for a play of `kind`.
  * @param {{ aimIds: string[], here?: boolean, learnedIds: string[]|null, devices: object[], localId: string|null, kind: string|null }} input

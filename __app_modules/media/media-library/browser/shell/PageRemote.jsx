@@ -14,7 +14,7 @@ import { useOpenDocument } from '../fleet/useOpenDocument.js';
 import { readingRefusal } from '../peek/intentControls.js';
 import { PlainButton } from '../shared/PlainButton.jsx';
 import { useSessionController } from '../controller/useSessionController.js';
-import { MAX_ZOOM, PRESS_ZOOM, SCREEN_SHAPE, WHOLE, seenPart, stepView, viewOf, widthView } from './pageFrame.js';
+import { MAX_ZOOM, PRESS_ZOOM, SCREEN_SHAPE, WHOLE, seenPart, stepView, viewOf, widthView, zoomAt } from './pageFrame.js';
 import { useScreenPages } from './useScreenPages.js';
 import { useScreenPlace } from './useScreenPlace.js';
 import './PageRemote.scss';
@@ -75,16 +75,18 @@ function Stage({ pages, shape, view, onView, onTurn, onSize, disabled }) {
     onView(from.view.zoom > 1 && inside ? WHOLE : viewOf(shape, { zoom: from.view.zoom > 1 ? from.view.zoom : PRESS_ZOOM, x, y }));
   };
 
-  // A pinch on a trackpad arrives as a wheel with Ctrl. React's own wheel handler cannot stop the page's zoom.
+  // The wheel zooms at the pointer; a pinch on a trackpad arrives as a wheel with Ctrl. React's own handler could not
+  // keep the page from scrolling or zooming with it.
   useEffect(() => {
     const element = node.current;
     const wheel = (event) => {
       const { view: now, shape: of, onView: go, disabled: off } = latest.current;
-      if (off || !(event.ctrlKey || now.zoom > 1)) return;
+      // Whole already, there is nothing further out: what is around this may scroll.
+      if (off || !event.deltaY || (now.zoom === 1 && event.deltaY > 0 && !event.ctrlKey)) return;
       event.preventDefault();
       const box = element.getBoundingClientRect();
-      go(viewOf(of, event.ctrlKey ? { ...now, zoom: Math.min(MAX_ZOOM, Math.max(1.08, now.zoom) * Math.exp(-event.deltaY / 100)) }
-        : { ...now, x: now.x + event.deltaX / box.width, y: now.y + event.deltaY / box.height }));
+      const turned = event.deltaY * (event.deltaMode === 1 ? 33 : 1);
+      go(zoomAt(of, now, Math.exp(-turned / (event.ctrlKey ? 100 : 300)), { x: (event.clientX - box.left) / box.width, y: (event.clientY - box.top) / box.height }));
     };
     element.addEventListener('wheel', wheel, { passive: false });
     return () => element.removeEventListener('wheel', wheel);
@@ -140,7 +142,8 @@ function OpenPages({ deviceId, name, title, item, found, snapshot, commands, tra
   // Several photos in a row are turned on the screen: which come next is its queue's to say.
   const others = photo && queue?.items?.length > 1;
   const can = { prev: photo ? others && queue.currentIndex > 0 : at > 0, next: photo ? others && queue.currentIndex < queue.items.length - 1 : at < groups.length - 1 };
-  const go = (index) => groups[index] && move({ page: groups[index][0], zoom: place.zoom, x: 0.5, y: place.zoom > 1 ? 0 : 0.5 });
+  // Every page opens whole.
+  const go = (index) => groups[index] && move({ page: groups[index][0], ...WHOLE });
   const turn = (to) => {
     if (disabled || !can[to]) return;
     if (!photo) return go(at + (to === 'next' ? 1 : -1));
@@ -186,8 +189,9 @@ function OpenPages({ deviceId, name, title, item, found, snapshot, commands, tra
     <div className="page-remote__side">
       <div className="page-remote__name">
         <Title order={2} size="h4" lineClamp={2}>{title}</Title>
-        <Text size="sm" c="dimmed" lineClamp={1}>{article ? `${article} on ${name}` : `On ${name}`}</Text>
+        {(said || article) && <Text size="sm" c={said ? undefined : 'dimmed'} lineClamp={said ? 2 : 1} role={said ? 'status' : undefined}>{said || article}</Text>}
       </div>
+      {children && <div className="page-remote__where">{children}</div>}
       {turns && <div className="page-remote__turns">
         <Control label={rtl ? 'Next page' : photo ? 'Photo before' : 'Previous page'} icon={IconChevronLeft} disabled={disabled || !can[rtl ? 'next' : 'prev']} onClick={() => side('left')} />
         <Text size="sm" className="page-remote__place" role="status">{where}</Text>
@@ -201,10 +205,6 @@ function OpenPages({ deviceId, name, title, item, found, snapshot, commands, tra
         <Control label={photo ? 'Whole photo' : 'Whole page'} icon={IconArrowsMaximize} aria-pressed={place.zoom === 1} disabled={disabled} onClick={() => see(WHOLE)} />
         <Control label={`Close on ${name}`} icon={IconX} disabled={disabled} onClick={close} />
       </div>
-      <div className="page-remote__last">
-        <Text size="sm" role="status">{said}</Text>
-        {!said && children}
-      </div>
     </div>
     {rail && <Rail groups={groups} pages={pages} rtl={rtl} open={at} onOpen={go} disabled={disabled} />}
   </div>;
@@ -217,7 +217,7 @@ function OpenPages({ deviceId, name, title, item, found, snapshot, commands, tra
  * @param {string} props.title
  * @param {boolean} [props.stale] - the screen has not answered for a while
  * @param {boolean} [props.hotkeys] - its keys work wherever the focus is, and not only inside it
- * @param {React.ReactNode} [props.children] - shown last, beside the page
+ * @param {React.ReactNode} [props.children] - shown under the title: the screen, and the way to another
  * @param {React.ReactNode} props.otherwise - the remote for something whose pages cannot be shown here
  */
 export default function PageRemote({ deviceId, name, title, stale, hotkeys, children, otherwise }) {

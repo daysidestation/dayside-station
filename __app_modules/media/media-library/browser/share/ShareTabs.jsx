@@ -1,6 +1,6 @@
 import React, { useContext, useEffect, useRef, useState } from 'react';
 import { Button, Group, Stack, Tabs, Text, Textarea } from '@mantine/core';
-import { IconDeviceTv, IconLink } from '@tabler/icons-react';
+import { IconDeviceTv, IconExternalLink, IconLink } from '@tabler/icons-react';
 import { getToken } from '@/lib/auth.js';
 import getLogger from '@/lib/logging/Logger.js';
 import LoginScreen from '@/modules/Auth/LoginScreen.jsx';
@@ -8,6 +8,7 @@ import { PublicAuthContext } from '@/modules/Auth/PublicAuthContext.jsx';
 import { useScreenSender } from '../search/link/screenSender.js';
 import { SendToScreen } from '../search/link/SendToScreen.jsx';
 import { inDispatch, pageHtml, pageSettings } from '../search/link/sharedPage.js';
+import { stationOrigin } from '@/lib/stationAddress.js';
 import { sortShare } from './shareSortApi.js';
 
 const SCREEN = 'screen';
@@ -49,7 +50,7 @@ function MappingNote({ sent, url, sender: { state, offer } }) {
 /**
  * Where one share goes. The station picks the tab that opens; the person can
  * take another, and nothing is sent or saved until they tap a screen or Save.
- * `destinations` are the apps that keep words: { label, icon, title, placeholder, saved, save(entry, id) }, where an entry
+ * `destinations` are the apps that keep words: { label, icon, title, placeholder, saved, app?: { label, path }, save(entry, id) }, where an entry
  * is `{ text, source, at }` and the answer is null once it is kept, `{ waiting }` when it will be sent later, or a refusal in words;
  * and `takesLinks: false` for one that a page's address means nothing to: it opens empty then. One with a `Page`
  * keeps the page itself, not its address: it draws what it found there and calls `onSave(entry, name)`.
@@ -81,8 +82,8 @@ export function ShareTabs({ proposal, destinations, onSent, onPick }) {
   const tab = chosen ?? (link && !unplayable ? SCREEN : guess);
   const destination = destinations[tab];
   const deciding = !chosen && !sorted.done;
-  // A page is kept whole. A video's page has nothing to read, so its link is kept, unless the page was asked for.
-  const clips = Boolean(link && destination?.Page && (unplayable || proposal.to));
+  // A page is kept whole, whether or not something on it plays.
+  const clips = Boolean(link && destination?.Page);
   const linkFree = Boolean(link) && destination?.takesLinks === false;
   const text = linkFree ? typed[tab] ?? '' : shared;
   const setText = value => (linkFree ? setTyped(was => ({ ...was, [tab]: value })) : setShared(value));
@@ -119,6 +120,9 @@ export function ShareTabs({ proposal, destinations, onSent, onPick }) {
   }
 
   const saveWords = () => { const value = text.trim(); return save(value, { text: value, source: proposal.source ?? null }); };
+  // Decided where it was typed (shareInput.js), so it is saved as it opens, once.
+  const begun = useRef(false);
+  useEffect(() => { if (proposal.now && !begun.current) { begun.current = true; saveWords(); } }, []); // eslint-disable-line react-hooks/exhaustive-deps
   if (askSignIn) return <LoginScreen onLogin={() => setAskSignIn(false)} />;
   const entry = (value, label, Icon) => <Tabs.Tab key={value} value={value} disabled={state === 'saving'}
     leftSection={Icon && <Icon size={18} stroke={1.75} aria-hidden />}>{label}</Tabs.Tab>;
@@ -131,7 +135,11 @@ export function ShareTabs({ proposal, destinations, onSent, onPick }) {
     <Tabs.Panel value={tab}>
       {!destination ? <SendToScreen url={link} sender={sender} title={proposal.title} sent={proposal.sent} onSent={onSent} onPick={onPick} />
         : savedTo?.tab === tab ? <Stack gap="xs">
-          <Text role="status" fw={600}>{savedTo.waiting ?? destination.saved}</Text>
+          <Group justify="space-between" wrap="nowrap">
+            <Text role="status" fw={600}>{savedTo.waiting ?? destination.saved}</Text>
+            {destination.app && <Button component="a" variant="default" size="sm" h={44} href={stationOrigin() + destination.app.path} target="_blank" rel="noopener" style={{ flexShrink: 0 }}
+              rightSection={<IconExternalLink size={16} stroke={1.75} aria-hidden />}>{destination.app.label}</Button>}
+          </Group>
           <Text lineClamp={6} style={{ whiteSpace: 'pre-line' }}>{savedTo.shows}</Text>
         </Stack> : clips ? <destination.Page url={link} title={proposal.title} readPage={pageHtml} saving={state === 'saving'} problem={problem}
           onSave={(entry, name) => save(link, entry, name)} onSignIn={inDispatch() ? null : () => setAskSignIn(true)} /> : <Stack>
@@ -147,7 +155,7 @@ export function ShareTabs({ proposal, destinations, onSent, onPick }) {
           {problem && <Text role="alert">{problem}</Text>}
           <Group justify="space-between" wrap="nowrap">
             <Text size="sm" c="dimmed" role={deciding || (inVain && !linkFree) ? 'status' : undefined}>
-              {deciding ? 'Choosing where this goes…' : inVain && !linkFree && !proposal.sent ? 'Nothing at this link plays on a screen. You can keep it here instead.'
+              {proposal.now && state === 'saving' ? 'Saving to your notes…' : deciding ? 'Choosing where this goes…' : inVain && !linkFree && !proposal.sent ? 'Nothing at this link plays on a screen. You can keep it here instead.'
                 : 'Enter to save, Shift+Enter for a new line'}</Text>
             <Button style={{ flexShrink: 0 }} loading={state === 'saving'} disabled={!text.trim() || deciding} onClick={saveWords}>Save</Button>
           </Group>

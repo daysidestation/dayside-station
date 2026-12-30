@@ -871,7 +871,7 @@ export class PlaySharedMedia {
       };
     }
     return {
-      kind: 'video', provider: found.provider,
+      kind: 'video', provider: found.provider, ...(p?.format && { format: p.format }),
       ...(features.includes('queue') && { contentId: this.#canonicalOf(found.source, found.sourceId), startSeconds: found.startSeconds ?? null }),
       title: sent?.title ?? p?.title ?? sent?.tabTitle ?? p?.guess ?? null, channel: sent?.author ?? p?.channel ?? null,
       // Deterministic from the id, so a still exists even when every lookup failed.
