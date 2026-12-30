@@ -19,7 +19,7 @@ const fleet = {
   store: { getEntry: (id) => entries[id] ?? null, subscribeAll: () => () => {} },
 };
 const item = { id: 'plex:1', title: 'Hospital', type: 'episode', itemType: 'leaf', mediaType: 'video' };
-function labels(outcomes = new Map()) {
+function labels(outcomes = new Map(), of = item) {
   const wrapper = ({ children }) => (
     <FleetContext.Provider value={fleet}>
       <CastTargetContext.Provider value={{ targetIds: ['office-tv'], mode: 'fork' }}>
@@ -27,7 +27,7 @@ function labels(outcomes = new Map()) {
       </CastTargetContext.Provider>
     </FleetContext.Provider>
   );
-  return renderHook(() => useRowLabels(), { wrapper }).result.current.rowLabelsFor(item);
+  return renderHook(() => useRowLabels(), { wrapper }).result.current.rowLabelsFor(of);
 }
 
 beforeEach(() => { resetApiResourceCache(); for (const k of Object.keys(entries)) delete entries[k]; });
@@ -44,6 +44,17 @@ describe('useRowLabels', () => {
     const outcomes = new Map([['a', { attemptId: 'a', targetId: 'office-tv', distance: 'far', kind: 'play', phase: 'running', status: 'running', item: { contentId: 'plex:1' } }]]);
     expect(labels(outcomes).playBusy).toBe(true);
     expect(labels().playBusy).toBe(false);
+  });
+  it.each([
+    ['an audiobook', { type: 'album', itemType: 'container', metadata: { librarySectionTitle: 'Audiobooks' } }, 'Listen to Dune on Office Screen', ['Listen on Office Screen', 'Listen here', 'Play Next on Office Screen', 'Listen on…']],
+    ['a photo set', { id: 'immich:album:1', type: 'album', itemType: 'container' }, 'Show Dune on Office Screen', ['Show on Office Screen', 'View here', 'Show Next on Office Screen', 'Show on…']],
+    ['a magazine', { type: 'issue', mediaType: 'document', format: 'readable_paged' }, undefined, ['Read on…']],
+  ])('%s has its own verb, on the row and in ⋯', (_what, of, title, menu) => {
+    const row = labels(undefined, { id: 'plex:9', title: 'Dune', ...of });
+    expect(row.playTitle).toBe(title);
+    const names = row.menu.filter((e) => !e.divider).map((e) => e.label);
+    expect(names).toEqual(expect.arrayContaining(menu));
+    if (!title || title.startsWith('Show')) expect(names.filter((name) => /^(Play|Resume)/.test(name))).toEqual([]);
   });
   it('the ⋯ entries come from the one table, aimed at the screen (item 7)', () => {
     const names = labels().menu.filter((e) => !e.divider).map((e) => e.label);

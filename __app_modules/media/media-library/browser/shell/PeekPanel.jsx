@@ -449,7 +449,7 @@ export function PeekPanel({ deviceId }) {
       </SessionControlFrame>
 
       {/* On a phone the list stands under controls not known yet: it comes with them. */}
-      {!(waiting && phone) && <section className={`peek-history${foldHistory ? ' peek-history--folded' : ''}`} aria-label="Played earlier">
+      {!(waiting && phone) && <div className={`peek-history${foldHistory ? ' peek-history--folded' : ''}`}>
         {foldHistory && (
           <PlainButton
             data-testid="peek-history-toggle"
@@ -467,7 +467,7 @@ export function PeekPanel({ deviceId }) {
         {(!foldHistory || historyOpen) && (
           <PlayedEarlier key={deviceId} screenId={deviceId} waiting={waiting} currentContentId={snap?.currentItem?.contentId ?? null} />
         )}
-      </section>}
+      </div>}
       </div>
     </div>
   );

@@ -207,7 +207,11 @@ describe('an opened shelf', () => {
     if (query.get('order') && query.get('order') !== order()) throw Object.assign(new Error('changed'), { status: 409 });
     return { date: '2026-01-05', id: 's', pending: false, name: 'Shelf', note: 'Newest', filledWith: ['Films of this year'], order: order(), total: total.length, skip, take: 60, titles: total.slice(skip, skip + 60) };
   });
-  const near = () => act(async () => { ask?.(); });
+  // The words can be on the page a moment before its end is watched: wait for the watcher.
+  const near = async () => {
+    await waitFor(() => expect(ask).toBeTypeOf('function'));
+    await act(async () => { ask(); });
+  };
   const names = () => screen.getAllByRole('button', { name: /^Title t/ }).map((button) => button.getAttribute('aria-label'));
   beforeEach(() => {
     ask = null;

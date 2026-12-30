@@ -137,7 +137,7 @@ describe('continue listening — what is long audio', () => {
 
 describe('continue listening — too short to continue', () => {
   const standalone = (contentId, duration, over = {}) => judgeContinueGroup({
-    groupId: contentId, current: rec(contentId, { duration, playhead: Math.min(17, duration), listenedSec: 600 }),
+    groupId: contentId, current: rec(contentId, { duration, playhead: 60, listenedSec: 600 }),
     display: { title: 'Item', type: 'track' }, groupRecords: [rec(contentId, { duration, listenedSec: 600 })],
     minListenedSec: 300, kind: 'book', ...over,
   });

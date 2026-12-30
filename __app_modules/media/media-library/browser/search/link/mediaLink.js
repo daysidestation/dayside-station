@@ -6,17 +6,15 @@ import { isReadFormat } from '@shared-contracts/media/reading.mjs';
 import { libraryWall, wallItems } from '@shared-contracts/media/selfHosted.mjs';
 import { DaysideAPI } from '@/lib/api.mjs';
 import { uuid } from '../../peek/RemoteSessionController.js';
+import { readingOf } from '../../lib/reading.js';
+import { ITEM_VERBS, verbsOf } from '../../shared/itemVerbs.js';
 import { buildDispatchUrl } from '../../cast/dispatchUrl.js';
 import { describeShare, fetchShareTargets, playLinkOn } from './shareLinkApi.js';
 
 const LATE_COVER_MS = 4000;
 const WALL_MAX = 60;
 const pause = ms => new Promise(done => { setTimeout(done, ms); });
-const PLAY = { value: 'play', label: 'Play now' };
-const QUEUE = [{ value: 'playNext', label: 'Play next' }, { value: 'add', label: 'Add to queue' }];
-// Pages are read and a photo is looked at. A book is opened, not lined up behind something else.
-const READ = [{ value: 'play', label: 'Read' }];
-const SHOW = [{ value: 'play', label: 'Show' }, { value: 'playNext', label: 'Show next' }, { value: 'add', label: 'Add to queue' }];
+const ADD = { value: 'add', label: 'Add to queue' };
 const DONE = { play: 'Sent to', playNext: 'Queued next on', add: 'Queued on' };
 
 const besides = ({ sent, tabTitle }) => ({ ...(sent && { sent }), ...(tabTitle && { tabTitle }) });
@@ -39,12 +37,21 @@ async function openOn(deviceId, contentId) {
   return { ok: Boolean(answer?.ok) };
 }
 
+/** What a link can do, by the verb of its kind. What is read is opened, not lined up behind something else. */
+function actionsOf({ contentId, format, type }) {
+  const item = { id: contentId, format, type, ...(format === 'image' && { mediaType: 'image' }) };
+  const { verb, onScreen } = verbsOf(item);
+  if (readingOf(item)) return [{ value: 'play', label: onScreen }];
+  const shows = onScreen !== verb;
+  const now = { value: 'play', label: shows ? onScreen : `${onScreen} now` };
+  return contentId ? [now, { value: 'playNext', label: `${shows ? onScreen : ITEM_VERBS.unknown.verb} next` }, ADD] : [now];
+}
+
 /** The offer for what a link was found to be, now or the last time it was looked up. */
 function offerOf({ url, controllerFor, ...asked }, answer, screens) {
   const card = previewCard(answer);
   const { contentId, playlist, startSeconds, missed } = answer;
   const extra = besides(asked);
-  const reads = isReadFormat(answer.format), shows = answer.format === 'image';
   return {
     title: card?.title || answer.title || null,
     thumbnail: card?.thumbnail ?? null,
@@ -55,8 +62,7 @@ function offerOf({ url, controllerFor, ...asked }, answer, screens) {
     is: item => Boolean(contentId && item.contentId === contentId) || Boolean(item.title) && item.title === (card?.title || answer.title),
     ...(missed > 0 && { missed }),
     none: 'No screens available.',
-    actions: reads ? READ : shows ? SHOW : contentId ? [PLAY, ...QUEUE] : [PLAY],
-
+    actions: actionsOf(answer),
     hint: action => playlist ? action === 'play' ? 'Plays the whole playlist.' : 'This video only.'
       : !playlist && startSeconds > 0 && action !== 'play' ? 'From the beginning.' : null,
     screens: screens.map(({ target, deviceId, name, isDefault, own }) => ({
@@ -91,7 +97,7 @@ function offlineOffer(asked) {
   const known = recallLink(asked.url, asked.sent);
   if (!screens.length || known?.answer === null) return null;
   const offer = offerOf(asked, known?.answer ?? {}, screens);
-  return { ...offer, actions: [PLAY], hint: () => 'Your station is not answering.' };
+  return { ...offer, actions: actionsOf(known?.answer ?? {}).slice(0, 1), hint: () => 'Your station is not answering.' };
 }
 
 /** Anything the station can play. Which service it is, and how it plays, is the server's answer. */

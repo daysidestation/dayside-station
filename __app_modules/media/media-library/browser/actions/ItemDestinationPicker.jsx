@@ -4,7 +4,7 @@ import { useOverlayFocusReturn } from '@/lib/ui/dismiss/useOverlayFocusReturn.js
 import { DispatchTargetPicker } from "../cast/DispatchTargetPicker.jsx";
 import { resultToQueueInput } from "../search/resultToQueueInput.js";
 import { isContainerInput } from "../session/containerExpansion.js";
-import { isShowItem } from "../search/showOn.js";
+import { sendVerbOf, whereHeading } from "../shared/itemVerbs.js";
 import { readingOf } from "../lib/reading.js";
 import { mediaPlayContext, containerLaunch } from "../lib/mediaPlayContext.js";
 import { compactCollection } from '@shared-contracts/media/item-action.mjs';
@@ -38,7 +38,6 @@ export function ItemDestinationPicker({ action, onClose, returnFocusRef }) {
     </FormDialog>;
   }
   const adding = action.kind === 'addOn';
-  const showing = !adding && isShowItem(action.item);
   // Sent to a screen, whose Player reports how it started (media tech doc,
   // "The item channel"). `action.entry` / `action.launchedFrom`: where the tap was.
   const container = isContainerInput(item);
@@ -59,7 +58,7 @@ export function ItemDestinationPicker({ action, onClose, returnFocusRef }) {
       ...(collectionItems ? { collectionItems } : {}),
     }),
   };
-  return <FormDialog {...modalProps} title={pickerHeading(adding ? 'Add' : (showing ? 'Show' : 'Play'), item.title)}>
-    <DispatchTargetPicker source={source} verb={adding ? 'Add' : (showing ? 'Show' : 'Play')} why={action.why} onComplete={onClose} />
+  return <FormDialog {...modalProps} title={adding ? pickerHeading('Add', item.title) : `${whereHeading(action.item, item.title)}…`}>
+    <DispatchTargetPicker source={source} verb={adding ? 'Add' : sendVerbOf(action.item)} why={action.why} onComplete={onClose} />
   </FormDialog>;
 }

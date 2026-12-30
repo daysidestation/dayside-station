@@ -10,6 +10,7 @@ import { useDispatch } from '../cast/useDispatch.js';
 import { usePickFor } from '../search/pickFor.js';
 import { FleetContext } from '../fleet/FleetProvider.jsx';
 import { AIM_UNKNOWN, canPlayOn, destinationLabels, deviceWords, ownComputer, readsDocuments } from './playDestination.js';
+import { ITEM_VERBS } from '../shared/itemVerbs.js';
 import { useHabits, usePlayDestination } from './usePlayDestination.js';
 
 const DOCUMENT = Object.freeze({ mediaType: 'document' });
@@ -18,7 +19,8 @@ const NO_AIM = Object.freeze([]);
 
 const onMac = () => /Mac/.test(window.navigator?.platform ?? '');
 
-export function useReadDestination() {
+/** @param {{ verb?: string }} [options] what the button says it does: "Read", or "Continue reading" */
+export function useReadDestination({ verb = ITEM_VERBS.reading.verb } = {}) {
   const { dispatchToTarget } = useDispatch();
   const fleet = useContext(FleetContext);
   const pick = usePickFor();
@@ -61,8 +63,8 @@ export function useReadDestination() {
   const choseHere = useCallback(() => recordPlay(DOCUMENT, []), [recordPlay]);
 
   const asks = where === AIM_UNKNOWN;
-  const label = asks ? 'Read on…' : !elsewhere ? 'Read'
-    : where.source === 'own' && onMac() ? 'Read on your Mac' : destinationLabels(where, { verb: 'Read' }).sentence;
+  const label = asks ? `${verb} on…` : !elsewhere ? verb
+    : where.source === 'own' && onMac() ? `${verb} on your Mac` : destinationLabels(where, { verb }).sentence;
   return { elsewhere, asks, label, send, choseHere };
 }
 

@@ -2,11 +2,12 @@
 // screen): the item action carries them all as collectionItems, in order.
 import React from 'react';
 import { describe, it, expect, vi } from 'vitest';
-import { render } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 
 const seen = [];
-vi.mock("../cast/DispatchTargetPicker.jsx", () => ({ DispatchTargetPicker: (props) => { seen.push(props.source); return null; } }));
+const verbs = [];
+vi.mock("../cast/DispatchTargetPicker.jsx", () => ({ DispatchTargetPicker: (props) => { seen.push(props.source); verbs.push(props.verb); return null; } }));
 
 import { ItemDestinationPicker } from "./ItemDestinationPicker.jsx";
 
@@ -19,6 +20,16 @@ describe('ItemDestinationPicker with several items', () => {
     expect(source.itemAction.clearRest).toBe(true);
     expect(source.itemAction.collectionItems).toEqual([{ contentId: 'plex:a', title: 'A' }, { contentId: 'plex:b', title: 'B' }]);
     expect(source.itemAction.collectionPlayContext).toMatchObject({ surface: 'media', initiation: 'sent', entry: { point: 'history', position: 2 } });
+  });
+
+  it.each([
+    [{ id: 'plex:5', title: 'Dune', type: 'album', itemType: 'container', metadata: { librarySectionTitle: 'Audiobooks' } }, 'Listen to Dune on…', 'Listen'],
+    [{ id: 'immich:album:1', title: 'Lake', type: 'album', itemType: 'container' }, 'Show Lake on…', 'Show'],
+    [{ id: 'plex:a', title: 'Arrival', type: 'movie' }, 'Play Arrival on…', 'Play'],
+  ])('says what is done with it: %o', (item, heading, verb) => {
+    render(<MantineProvider><ItemDestinationPicker action={{ kind: 'playOn', item }} onClose={() => {}} /></MantineProvider>);
+    expect(screen.getByRole('dialog', { name: heading })).toBeInTheDocument();
+    expect(verbs.at(-1)).toBe(verb);
   });
 
   it('one item stays a plain play', () => {

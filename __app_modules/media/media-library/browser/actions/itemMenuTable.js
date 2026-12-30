@@ -10,19 +10,21 @@
 // Pure data: each surface renders the entries with its own Menu chrome and
 // fires `kind` through its own verb runner.
 
+import { ITEM_VERBS } from '../shared/itemVerbs.js';
+
+const { verb: PLAY } = ITEM_VERBS.unknown;
+
 /** The words for each verb, once. `on` is " on <screen>" when the verbs go there. */
 export const MENU_LABELS = Object.freeze({
-  playNow: 'Play Now',
-  playHere: 'Play here',
+  playNow: (verb = PLAY) => `${verb} Now`,
+  playHere: (verb = PLAY) => `${verb} here`,
   shuffle: 'Shuffle',
-  playNext: (on = '') => `Play Next${on}`,
+  playNext: (on = '', verb = PLAY) => `${verb} Next${on}`,
   playNextFront: 'At the very front',
-  playFirst: (on = '') => `Play First${on}`,
+  playFirst: (on = '', verb = PLAY) => `${verb} First${on}`,
   add: (on = '') => `Add to Queue${on}`,
-  playOn: 'Play on…',
-  showOn: 'Show on…',
-  read: 'Read',
-  readOn: 'Read on…',
+  playOn: (verb = PLAY) => `${verb} on…`,
+  read: ITEM_VERBS.reading.verb,
   showBrieflyOn: 'Show briefly on…',
   more: 'More',
   addOn: 'Add on…',
@@ -53,12 +55,11 @@ function clock(seconds) {
 
 /**
  * PLAY names the resume point (jellyfin study rec 10, owner-approved
- * 2026-11-27): "Play on Office Screen" → "Resume on Office Screen" and "42:10".
+ * 2026-11-27): "Resume on Office Screen" and "42:10".
  * Two parts, because the device's name may be cut and the time may not
  * (browse/ItemActionRow.jsx draws them). `time` is null with no point to name.
  */
-export function resumeLabel(sentence, seconds) {
-  const words = String(sentence).replace(/^Play\b/, 'Resume');
+export function resumeLabel(words, seconds) {
   return { words, time: Number.isFinite(seconds) && seconds > 0 ? clock(seconds) : null };
 }
 
@@ -106,6 +107,7 @@ const READING = Object.freeze(['openScreen', 'playOn', 'details', '|', 'favourit
  * @param {boolean} [p.removable] shown in a household list
  * @param {boolean} [p.quality] the item takes quality overrides
  * @param {boolean} [p.displayable] this person may put it on display (browse/PutOnDisplay.jsx)
+ * @param {{ verb: string, onScreen: string }} [p.verbs] the item's own (shared/itemVerbs.js)
  * @param {boolean} [p.household] offer the household verbs at all (favourite, watched, hide)
  * @param {boolean} [p.shuffle] false for a collection that plays in its own order (kind-labels offersShuffle)
  * @param {boolean} [p.resumable] PLAY resumes a saved spot: More offers From the start
@@ -118,7 +120,7 @@ const READING = Object.freeze(['openScreen', 'playOn', 'details', '|', 'favourit
 export function itemMenuEntries({
   surface, kind = 'leaf', where = {}, playingOn = null, continueLabel = null,
   favourite = false, watched = null, removable = false, quality = false, household = true, keep = [], resumable = false,
-  queue = null, shuffle = true, displayable = false, earlier = null,
+  queue = null, shuffle = true, displayable = false, earlier = null, verbs = ITEM_VERBS.unknown,
 }) {
   const readable = kind === 'pages' || kind === 'unplayable';
   const order = readable ? READING : SURFACES[surface];
@@ -126,20 +128,23 @@ export function itemMenuEntries({
   const elsewhere = !!where.elsewhere && !!where.short;
   const on = elsewhere ? ` on ${where.short}` : '';
   const collection = kind === 'collection';
+  // A queue plays, whatever is in it; photos are shown in it.
+  // What is listened to is still played next; photos are shown next.
+  const queueVerb = verbs.onScreen === verbs.verb ? PLAY : verbs.onScreen;
   const entry = {
     continue: continueLabel ? { kind: 'continue', label: continueLabel } : null,
     fromStart: resumable ? { kind: 'fromStart', label: MENU_LABELS.fromStart } : null,
     fromEarlier: earlier ? { kind: 'fromEarlier', label: MENU_LABELS.fromEarlier(earlier) } : null,
     openScreen: playingOn?.name ? { kind: 'openScreen', label: MENU_LABELS.openScreen(playingOn.name) } : null,
-    playNow: { kind: 'playNow', label: elsewhere && where.sentence ? where.sentence : MENU_LABELS.playNow },
-    playHere: elsewhere ? { kind: 'playHere', label: MENU_LABELS.playHere } : null,
+    playNow: { kind: 'playNow', label: elsewhere && where.sentence ? where.sentence : MENU_LABELS.playNow(verbs.verb) },
+    playHere: elsewhere ? { kind: 'playHere', label: MENU_LABELS.playHere(verbs.verb) } : null,
     shuffle: collection && shuffle ? { kind: 'shuffle', label: MENU_LABELS.shuffle } : null,
     // The info view names its Shuffle's destination like its queue verbs.
     shuffleOn: collection && shuffle ? { kind: 'shuffle', label: `${MENU_LABELS.shuffle}${on}` } : null,
-    playNext: { kind: 'playNext', label: MENU_LABELS.playNext(on), hold: 'playFirst' },
-    playFirst: { kind: 'playFirst', label: MENU_LABELS.playFirst(on) },
+    playNext: { kind: 'playNext', label: MENU_LABELS.playNext(on, queueVerb), hold: 'playFirst' },
+    playFirst: { kind: 'playFirst', label: MENU_LABELS.playFirst(on, queueVerb) },
     add: { kind: 'add', label: MENU_LABELS.add(on) },
-    playOn: { kind: 'playOn', label: kind === 'show' ? MENU_LABELS.showOn : kind === 'pages' ? MENU_LABELS.readOn : MENU_LABELS.playOn },
+    playOn: { kind: 'playOn', label: MENU_LABELS.playOn((kind === 'show' ? ITEM_VERBS.photos : kind === 'pages' ? ITEM_VERBS.reading : verbs).onScreen) },
     addOn: { kind: 'addOn', label: MENU_LABELS.addOn },
     showBriefly: { kind: 'showBrieflyOn', label: MENU_LABELS.showBrieflyOn },
     quality: quality ? { kind: 'quality', label: MENU_LABELS.quality } : null,
@@ -149,7 +154,7 @@ export function itemMenuEntries({
     watched: household && !collection && watched !== true ? { kind: 'watched', label: MENU_LABELS.watched } : null,
     unwatched: household && !collection && watched !== false ? { kind: 'unwatched', label: MENU_LABELS.unwatched } : null,
     hide: household && removable ? { kind: 'hide', label: MENU_LABELS.hide } : null,
-    jump: queue && !queue.current ? { kind: 'playNow', label: MENU_LABELS.playNow } : null,
+    jump: queue && !queue.current ? { kind: 'playNow', label: MENU_LABELS.playNow(verbs.verb) } : null,
     moveUp: queue && !queue.first ? { kind: 'moveUp', label: MENU_LABELS.moveUp } : null,
     moveDown: queue && !queue.last ? { kind: 'moveDown', label: MENU_LABELS.moveDown } : null,
     remove: queue ? { kind: 'remove', label: MENU_LABELS.removeFromQueue } : null,

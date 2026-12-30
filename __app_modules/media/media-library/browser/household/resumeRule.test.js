@@ -46,6 +46,9 @@ const CASES = [
   ['1:00 into a part, 20:00 of it on another device', { at: [[TV, min(20), 1], [HERE, min(1), 2]], duration: PART }, 'audio', { play: min(1), page: [min(1), min(20)] }, { play: min(1), page: min(20) }],
   ['a song left at 0:40', { at: [[HERE, 40, 1]], duration: SONG }, 'audio', { play: 40, page: 40 }, { play: 40, page: 40 }],
   ['a song left at 0:10', { at: [[HERE, 10, 1]], duration: SONG }, 'audio', { play: TOP, page: TOP }, { play: TOP, page: 10 }],
+  ['1:40 of a 25-minute episode', { at: [[HERE, min(1, 40), 1]], duration: min(25) }, 'video', { play: TOP, page: TOP, tile: null }, { play: TOP }],
+  ['20:00 of a ten-hour video, 60 s of it watched', { at: [[HERE, min(20), 1]], duration: BOOK, watchTime: 60 }, 'video', { play: TOP, page: TOP, tile: null }, { play: TOP }],
+  ['1:40 here, 12:00 on the TV from before it was finished', { at: [[TV, min(12), 1], [HERE, min(1, 40), 3]], duration: min(25), completedAt: day(2) }, 'video', { play: TOP, page: TOP, tile: min(12) }, { play: TOP }],
   ['a look of 20 s and nothing else', { at: [[HERE, 20, 1]] }, 'video', { play: TOP, page: TOP, tile: null }, { play: TOP, page: 20 }],
 ];
 
@@ -94,13 +97,40 @@ describe.each(CASES)('%s', (_name, made, media, now, before) => {
   });
 });
 
+// In general: a row of either list says the place its press plays, whatever the record holds.
+describe('every row shows the place it plays', () => {
+  const nowEpoch = Date.parse('2026-11-09T20:00:00');
+  const rowsOf = (record) => {
+    const [current] = continueCandidates([record], { nowEpoch });
+    const judged = (groupId, parts) => current && judgeContinueGroup({ groupId, current, groupRecords: [record], parts, display: { type: 'track' }, minListenedSec: 300 }).row;
+    const parts = ['plex:0', 'plex:1', 'plex:2'].map((id) => ({ id, duration: record.duration }));
+    // As the household service hands them to the page.
+    const listening = [judged('plex:1'), judged('plex:book', parts)].filter(Boolean).map((row) => ({ ...row, playedOn: null, spots: [] }));
+    return [...buildCarryOn([record]).items.map((row) => [row, 'video']), ...listening.map((row) => [row, 'audio'])];
+  };
+  // What the server plays of the same record. A row with `lastPlace` stands at another device's place, which only its
+  // own press asks for: that one is held against what the page sends.
+  const playedFrom = (row, media, record) => (row.lastPlace
+    ? pageOf(row, media)
+    : player.startPositionFor(item(media, record.duration), record));
+  it.each(CASES)('%s', (_name, made) => {
+    const record = { ...recordOf(made), listenedSec: min(30) };
+    for (const [row, media] of rowsOf(record)) expect([media, row.playhead]).toEqual([media, [playedFrom(row, media, record)].flat()[0]]);
+  });
+  it('and there are rows to judge', () => {
+    const rows = CASES.flatMap(([, made]) => rowsOf({ ...recordOf(made), listenedSec: min(30) }));
+    expect(rows.filter(([row, media]) => media === 'video' && !row.lastPlace).length).toBeGreaterThan(5);
+    expect(rows.filter(([row]) => row.lastPlace).length).toBeGreaterThan(3);
+    expect(rows.filter(([, media]) => media === 'audio').length).toBeGreaterThan(8);
+  });
+});
+
 // Continue listening (the phone's list, and the books in Carry on) says the place a play takes.
 describe('Continue listening', () => {
   const PLACES = [
     ['20 s here, 2:00:00 on the TV', { at: [[TV, min(120), 1], [HERE, 20, 2]], duration: BOOK }, min(120), TV],
     ['4:50 here, an older 2:00:00 on the TV', { at: [[TV, min(120), 1], [HERE, min(4, 50), 2]], duration: BOOK }, min(4, 50), HERE],
     ['1:00 here, 20:00 on the TV', { at: [[TV, min(20), 1], [HERE, min(1), 2]], duration: BOOK }, min(1), HERE],
-    ['2:00:00 on the TV, finished elsewhere, 20 s here', { at: [[TV, min(120), 1], [HERE, 20, 3]], duration: BOOK, completedAt: day(2) }, 20, HERE],
   ];
   it.each(PLACES)('%s', (_name, made, playhead, device) => {
     const record = { ...recordOf(made), listenedSec: min(30) };

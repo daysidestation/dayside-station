@@ -43,12 +43,14 @@ import {
   buildHouseholdRecent,
   buildCarryOn,
   finishedEpisodeCandidates,
+  hasCarryOnRow,
+  earlierSpotsOf,
 } from "../domain/householdMediaList.mjs";
 import { readPlayReadingConfig } from "./playReadingConfig.mjs";
 import { kindOfPlay, groupSittings, sittingLabel } from "../domain/playReading.mjs";
-import { rankCarryOn, seriesKey, localEpoch } from "../domain/carryOnRules.mjs";
+import { carryOnVerdict, rankCarryOn, seriesKey, localEpoch } from "../domain/carryOnRules.mjs";
 import { readContinueRules, continueVerdict, BUILT_IN_CONTINUE_RULES } from "../domain/continuePolicy.mjs";
-import { openSpotsOf, isSpotFinished, compareTimestamps, timestampEpoch, newestFirst, fleetIdOf } from "../../../../../__capabilities/playback/server/spot-history.mjs";
+import { isSpotFinished, compareTimestamps, timestampEpoch, newestFirst, fleetIdOf } from "../../../../../__capabilities/playback/server/spot-history.mjs";
 import {
   continueSettings,
   continueCandidates,
@@ -1130,7 +1132,11 @@ export class HouseholdMediaMemoryService {
     }
     const playing = new Set((nowPlaying || []).map((np) => np.contentId));
     // Looked up together, not one after another: on a cold start each is a request.
-    const finished = finishedEpisodeCandidates(records, { removed, limit: NEXT_EPISODE_LOOKUPS });
+    const now = this.#nowTimestamp();
+    const hasRow = (entry) => carryOnVerdict(entry, { kind: null, now }).keep;
+    const finished = finishedEpisodeCandidates(records, {
+      removed, limit: NEXT_EPISODE_LOOKUPS, shows: hasRow,
+    });
     const displays = await Promise.all(finished.map((candidate) => this.#describe(candidate.contentId, budget)));
     const shows = new Map();
     finished.forEach((candidate, i) => {
@@ -1143,20 +1149,20 @@ export class HouseholdMediaMemoryService {
     const out = [];
     while (waiting.length && out.length < room) {
       const offers = await Promise.all(waiting.splice(0, room - out.length)
-        .map(({ candidate, current }) => this.#nextEpisodeOffer(candidate, current, { byId, removed, playing, budget })));
+        .map(({ candidate, current }) => this.#nextEpisodeOffer(candidate, current, { byId, removed, shows: hasRow, playing, budget })));
       out.push(...offers.filter(Boolean));
     }
     return out;
   }
 
   /** The episode after a finished one as a carry-on entry, or null when there is none to offer. */
-  async #nextEpisodeOffer(candidate, current, { byId, removed, playing, budget }) {
+  async #nextEpisodeOffer(candidate, current, { byId, removed, shows, playing, budget }) {
     const next = await this.#upToDate(candidate.contentId, budget, Boolean,
       (how) => this.#findNextEpisode(candidate.contentId, current, budget, how));
     if (!next?.id || playing.has(next.id)) return null;
     const nextRecord = byId.get(next.id);
-    // Already started (it is carry-on in its own right) or finished: no offer.
-    if (nextRecord && (isSpotFinished(nextRecord) || openSpotsOf(nextRecord).length)) return null;
+    // Finished, or carry on has its own row for it: no offer. A place too old for a row does not count.
+    if (nextRecord && (isSpotFinished(nextRecord) || hasCarryOnRow(nextRecord, { removed, shows }))) return null;
     if (nextRecord && isHiddenByRemoval(removed, next.id, nextRecord.lastPlayed)) return null;
     if (!nextRecord && removed?.[next.id]) return null;
     const display = (await this.#describe(next.id, budget, { decoration: true })) || this.#displayOf(next);
@@ -1174,6 +1180,8 @@ export class HouseholdMediaMemoryService {
       completedAt: null,
       playedOn: null,
       spots: [],
+      // It starts at its beginning (the page sends that); a place it once had is only the second choice.
+      earlierSpots: earlierSpotsOf(nextRecord, { removed }),
       ...display,
     };
   }

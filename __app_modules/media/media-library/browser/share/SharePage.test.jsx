@@ -650,6 +650,14 @@ it('saves what was typed in the address bar as it opens, once, and only for Disp
   expect(screen.getByRole('link', { name: 'Open Notes' }).getAttribute('href')).toBe(location.origin + '/notes');
 });
 
+it('an audiobook from a link is listened to, and still plays next', async () => {
+  describeShare.mockResolvedValue({ kind: 'video', format: 'audio', type: 'audiobook', title: 'Tales', contentId: 'abs:b1' });
+  render(<MantineProvider><FleetContext.Provider value={{ devices }}><PeekContext.Provider value={{ getController }}>
+    <ShareTabs proposal={shareProposal({ url })} destinations={destinations} /></PeekContext.Provider></FleetContext.Provider></MantineProvider>);
+  await screen.findByRole('button', { name: 'Listen now on Living Room TV' });
+  await choose('Other ways', 'Play next');
+});
+
 it('reads a book on every screen that shows pages, and shows a photo', async () => {
   const mac = { id: 'mac', name: 'Study Mac', type: 'browser', owner: 'pat' };
   const registry = { byId: new Map([['fleet:mac', { capabilities: { reading: ['turn', 'view'] } }], ['fleet:pc', { capabilities: { reading: [] } }]]) };

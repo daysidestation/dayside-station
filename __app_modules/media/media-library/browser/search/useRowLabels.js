@@ -18,6 +18,7 @@ import { isShowItem } from "./showOn.js";
 import { readingOf } from "../lib/reading.js";
 import { offersShuffle } from "../../../../../__capabilities/content-catalog/browser/kind-labels.mjs";
 import { isContainer } from "../../../../../__capabilities/content-catalog/browser/combobox-state.mjs";
+import { itemLabels, sendVerbOf, verbsOf } from "../shared/itemVerbs.js";
 import { useStartingOn } from "../cast/useStartingOn.js";
 import { usePickFor } from "./pickFor.js";
 import { usePlayDestination } from "../habits/usePlayDestination.js";
@@ -37,15 +38,15 @@ const logRowMenuMore = (counts) => mediaLog.listMoreExpanded({ surface: 'row-men
  */
 export function useRowExtras() {
   const { isStarting } = useStartingOn();
-  const { destinationFor, labelsFor } = usePlayDestination();
+  const { destinationFor } = usePlayDestination();
   const { playingOnFor, toggle } = usePlayingOn();
   const favourites = useFavourites();
   const phoneKeeps = usePhoneKeeps();
   const putOnDisplay = usePutOnDisplay();
   const rowExtrasFor = useCallback((item) => {
     if (!item?.id) return { menu: null, playingOn: null, playBusy: false };
-    const { short, sentence } = labelsFor(item);
     const where = destinationFor(item);
+    const { short, sentence } = itemLabels(item, where);
     const elsewhere = where.targetIds.length > 0;
     // Item 5: already on a screen → "On <screen>", Pause (or Resume) there.
     const on = playingOnFor(item.id);
@@ -65,6 +66,7 @@ export function useRowExtras() {
       surface: 'row',
       kind: menuItemKind({ collection: isContainer(item), show: isShowItem(item), reading: readingOf(item) }),
       shuffle: offersShuffle(item),
+      verbs: verbsOf(item),
       where: { elsewhere, short, sentence: where.source === 'ask' ? null : sentence },
       playingOn: on,
       favourite: favourites.has(item.id),
@@ -73,7 +75,7 @@ export function useRowExtras() {
     }));
     // Item 6: this row's ▶ alone spins while its start is in flight.
     return { menu, onMenuMore: logRowMenuMore, playingOn, playBusy: isStarting(item.id) };
-  }, [isStarting, destinationFor, labelsFor, playingOnFor, toggle, favourites, phoneKeeps, putOnDisplay]);
+  }, [isStarting, destinationFor, playingOnFor, toggle, favourites, phoneKeeps, putOnDisplay]);
   const screenFor = useCallback((item) => playingOnFor(item?.id)?.deviceId ?? null, [playingOnFor]);
   return { rowExtrasFor, screenFor };
 }
@@ -81,7 +83,7 @@ export function useRowExtras() {
 export function useRowLabels() {
   const { continueFor } = useCollectionContinue();
   const { startingOnFor } = useStartingOn();
-  const { destinationFor, labelsFor } = usePlayDestination();
+  const { destinationFor } = usePlayDestination();
   const { rowExtrasFor, screenFor } = useRowExtras();
   const pick = usePickFor();
   const rowLabelsFor = useCallback((item) => {
@@ -89,18 +91,19 @@ export function useRowLabels() {
     // PLAY.1a/AC5: while its start is in flight the item itself says so.
     const extras = rowExtrasFor(item);
     const subtitle = startingOnFor(item.id) ?? extras.playingOn?.onLine ?? undefined;
-    if (isShowItem(item)) return { playOn: 'Show on…', subtitle, menu: extras.menu, onMenuMore: extras.onMenuMore, playingOn: extras.playingOn };
+    if (isShowItem(item)) return { playOn: `${sendVerbOf(item)} on…`, subtitle, menu: extras.menu, onMenuMore: extras.onMenuMore, playingOn: extras.playingOn };
     // Something to read has no ▶: the row opens it.
-    if (readingOf(item)) return { read: true, playOn: 'Read on…', subtitle, menu: extras.menu, playingOn: extras.playingOn };
-    const { short, sentence } = labelsFor(item);
+    if (readingOf(item)) return { read: true, playOn: `${sendVerbOf(item)} on…`, subtitle, menu: extras.menu, playingOn: extras.playingOn };
     const where = destinationFor(item);
+    const { short, sentence } = itemLabels(item, where);
     const elsewhere = where.targetIds.length > 0;
-    const title = item.title ? `${sentence.replace(/^Play/, `Play ${item.title}`)}` : sentence;
+    const title = item.title ? itemLabels(item, where, { title: item.title }).sentence : sentence;
     const named = {
       playTitle: title,
       // Asking ("Play on…") already has its own menu item: Play Now keeps its name.
       playNow: where.source === 'ask' ? null : sentence,
-      playHere: elsewhere ? 'Play here' : null,
+      playHere: elsewhere ? `${verbsOf(item).verb} here` : null,
+      playOn: `${sendVerbOf(item)} on…`,
       playElsewhere: elsewhere,
       playIconOnly: true,
       // The ▶ offers the destination list on a right-click or hold (the
@@ -121,7 +124,7 @@ export function useRowLabels() {
       return { ...named, play: cont ?? (pick ? sentence : short), playIconOnly: !cont && !pick, playTitle: cont ? `${cont}${where}` : title };
     }
     return { ...named, play: pick ? sentence : short };
-  }, [continueFor, startingOnFor, rowExtrasFor, destinationFor, labelsFor, pick]);
+  }, [continueFor, startingOnFor, rowExtrasFor, destinationFor, pick]);
   return { rowLabelsFor, continueFor, screenFor };
 }
 

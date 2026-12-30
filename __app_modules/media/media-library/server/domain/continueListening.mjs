@@ -32,7 +32,7 @@
  * @module domains/media/continueListening
  */
 
-import { isSpotFinished, timestampEpoch, compareTimestamps, newestFirst, placeToResume } from "../../../../../__capabilities/playback/server/spot-history.mjs";
+import { isSpotFinished, timestampEpoch, compareTimestamps, newestFirst, placesOf, placeToResume } from "../../../../../__capabilities/playback/server/spot-history.mjs";
 import { isHiddenByRemoval } from "./householdMediaList.mjs";
 import { isInOrderKind } from "../../../../../__capabilities/content-catalog/server/media-terms.mjs";
 import { isEphemeralContentId } from "../../../../../__capabilities/playback/server/ephemeral-content.mjs";
@@ -220,7 +220,11 @@ export function judgeContinueGroup({
   else if (legacy && decision !== 'clear') status = 'legacy';
   else return { status: 'out', reason: legacy ? 'cleared' : 'not-listened' };
 
-  const playhead = Number(current.playhead) || 0;
+  // The row says the place its press plays. A short look plays from the start: a book then stands at the start of its
+  // part, and an item of its own has nothing to go on with.
+  const goesOn = placesOf(current, 'audio').length > 0;
+  if (standalone && !goesOn) return { status: 'out', reason: 'not-begun' };
+  const playhead = goesOn ? Number(current.playhead) || 0 : 0;
   const currentKey = key(current.contentId);
   const partIndex = Array.isArray(parts) ? parts.findIndex((p) => key(p.id) === currentKey) : -1;
   // A text part's length from its collection when the record holds none (older

@@ -250,12 +250,25 @@ enum PanelChecks {
         typealias Station = HouseStation
         let stream = "/api/v1/content/query/search/stream"
         Station.answers["/api/v1/media/config"] = #"{"searchScopes":[{"key":"all","label":"All","params":"take=50"},{"key":"music","label":"Music","params":"source=plex&plex.libraryId=5","children":[{"key":"lib","label":"Music","params":"source=plex&plex.libraryId=5"},{"key":"hymns","label":"Hymns","params":"source=singalong"}]},{"key":"tv","label":"TV Shows","params":"source=plex&plex.libraryId=8"}]}"#
-        Station.answers["/api/v1/media/household/carry-on"] = #"{"items":[{"contentId":"plex:70","title":"Jungles","type":"episode","parentId":"7","grandparentId":"1","parentIndex":2,"itemIndex":7,"grandparentTitle":"Planet","lastPlayed":"2026-01-02","finished":false},{"contentId":"text:a","playContentId":"text:a/2","title":"Tales","type":"book","partTitle":"Two","lastPlayed":"2026-01-03"},{"contentId":"plex:9","title":"Seen","finished":true},{"odd":1}]}"#
+        Station.answers["/api/v1/media/household/carry-on"] = #"{"items":[{"contentId":"plex:70","title":"Jungles","type":"episode","parentId":"7","grandparentId":"1","parentIndex":2,"itemIndex":7,"grandparentTitle":"Planet","lastPlayed":"2026-01-02","finished":false,"playhead":0},{"contentId":"text:a","playContentId":"text:a/2","title":"Tales","type":"book","partTitle":"Two","lastPlayed":"2026-01-03","playhead":2400},{"contentId":"plex:9","title":"Seen","finished":true},{"contentId":"plex:81","title":"Tides","type":"movie","reason":"next-episode","playhead":0,"lastPlayed":"2026-01-01"},{"odd":1}]}"#
         Station.answers["/api/v1/media/household/favourites"] = #"{"items":[{"id":"plex:2"}]}"#
         await search.prepare()
         precondition(search.scopes.map(\.key) == ["all", "music", "tv"] && search.scopes[1].parts.map(\.key) == ["hymns"])
-        precondition(search.unfinished.map(\.id) == ["text:a/2", "plex:70"] && search.unfinished[1].detail == "Planet")
+        precondition(search.unfinished.map(\.id) == ["text:a/2", "plex:70", "plex:81"] && search.unfinished[1].detail == "Planet")
         precondition(search.next["plex:1"]?.label == "Continue S2E7" && search.favourites == ["plex:2"])
+        // It starts at the place its row stands for; one with no place yet starts as anything does.
+        let study = try JSONDecoder().decode(HouseholdScreen.self, from: Data(#"{"id":"fleet:study","screenId":"study","name":"Study TV"}"#.utf8))
+        Station.answers["/api/v1/device/study/load"] = #"{"ok":true}"#
+        let (tales, jungles) = (search.unfinished[0], search.unfinished[1])
+        Station.queries = []
+        await search.play(tales, on: study)
+        await search.play(jungles, on: study)
+        await search.play(search.unfinished[2], on: study)
+        let sent = Station.queries.filter { $0.contains("play=") }.map { URLComponents(string: "?" + $0)?.queryItems?.first { $0.name == "itemAction" }?.value }
+        let action = try JSONSerialization.jsonObject(with: Data((sent[0] ?? "{}").utf8)) as? [String: Any]
+        let place = action?["item"] as? [String: Any]
+        precondition(sent.count == 3 && sent[1] == nil && sent[2]?.contains(#""seconds":0"#) == true && action?["kind"] as? String == "playNow" && action?["tappedAt"] is NSNumber && action?["operationId"] is String)
+        precondition(place?["contentId"] as? String == "text:a/2" && place?["seconds"] as? Double == 2400 && place?["resume"] as? Bool == false)
 
         // A part of the library that has little says where else the words were found.
         let house = show.replacingOccurrences(of: #""year":2006"#, with: #""librarySectionID":8"#)
