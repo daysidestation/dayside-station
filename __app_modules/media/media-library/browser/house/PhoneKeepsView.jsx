@@ -33,6 +33,7 @@ import { clockTime } from "./houseCopy.js";
 import { KeepsDeviceList, useKeepsDevices } from "./KeepsDeviceList.jsx";
 import mediaLog from "../logging/mediaLog.js";
 import "./House.scss";
+import { readableTitle } from '../household/householdModel.js';
 
 /** The display route for an item's picture; null for an id with no source. */
 function coverSrc(contentId) {
@@ -273,7 +274,7 @@ export function PhoneKeepsView({ deviceId }) {
               <li key={w.commandId} className="keeps-item" data-testid="phone-keeps-waiting-row">
                 <Cover it={w} />
                 <span className="keeps-item-text">
-                  <span className="keeps-item-title">{w.command === 'unkeep' ? 'Remove' : 'Keep'} {w.title ?? w.contentId}{w.asked ? ` · asked ${w.asked}` : ''}{w.handedOver ? ' · sent' : ''}</span>
+                  <span className="keeps-item-title">{w.command === 'unkeep' ? 'Remove' : 'Keep'} {readableTitle(w)}{w.asked ? ` · asked ${w.asked}` : ''}{w.handedOver ? ' · sent' : ''}</span>
                 </span>
                 {!w.handedOver && (
                   <Button size="compact-sm" variant="subtle" className="house-action" data-testid="phone-keeps-cancel"
@@ -380,7 +381,7 @@ function KeptRow({ it, onOpen, onRemove }) {
     <li className="keeps-item" data-testid="phone-keeps-item" data-state={it.state} data-auto={it.auto || undefined}>
       <Cover it={it} />
       <span className="keeps-item-text">
-        <PlainButton className="keeps-item-title" onClick={() => onOpen(it)}>{it.title ?? it.contentId}</PlainButton>
+        <PlainButton className="keeps-item-title" onClick={() => onOpen(it)}>{readableTitle(it)}</PlainButton>
         <span className={`keeps-item-line${KEEP_PROBLEM_STATES.has(it.state) ? ' house-tone--failed' : ''}`}>
           {[it.status.line, it.state !== 'ready' && it.bytes ? formatBytes(it.bytes) : null, it.finished ? 'Finished' : null].filter(Boolean).join(' · ')}
         </span>

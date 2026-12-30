@@ -165,7 +165,7 @@ function Bar({ deviceId, status, title, name, stateLine, onOpen, children, icon 
         onClick={onOpen}
       >
         <span className="mini-player-title-stack">
-          <span className="mini-player-title-text" data-testid="screen-handle-title">▶ {title} · {name}</span>
+          <span className="mini-player-title-text" title={title} data-testid="screen-handle-title">▶ {title} · {name}</span>
           <span className="mini-player-state" data-testid="screen-handle-state" role="status">{stateLine}</span>
         </span>
       </PlainButton>

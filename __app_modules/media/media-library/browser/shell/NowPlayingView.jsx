@@ -216,6 +216,7 @@ export function NowPlayingView({ destinationControlRef = null }) {
       <h1
         className="now-playing-title"
         data-testid="now-playing-title"
+        title={(shown && title) || undefined}
         data-content-id={item?.contentId ?? ''}
       >
         {/* The page's heading; the words a screen reader hears first. */}

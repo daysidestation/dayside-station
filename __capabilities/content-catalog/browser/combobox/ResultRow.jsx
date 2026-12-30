@@ -333,7 +333,7 @@ export function ResultRow({ item, title, subtitle, art = null, leading = null, o
   const container = item ? isContainer(item) : false;
   const idPart = item?.id ?? 'row';
   const rowTestId = testId ?? `result-row-${idPart}`;
-  const displayTitle = title ?? item?.title ?? idPart;
+  const displayTitle = title || item?.title || 'Untitled';
 
   return (
     <>
@@ -348,7 +348,7 @@ export function ResultRow({ item, title, subtitle, art = null, leading = null, o
           <span className="media-result-thumb media-result-thumb--icon" aria-hidden="true">{leading}</span>
         ) : art}
         <span className="media-result-text">
-          <span className="media-result-title">{displayTitle}</span>
+          <span className="media-result-title" title={typeof displayTitle === 'string' ? displayTitle : undefined}>{displayTitle}</span>
           {subtitle && <span className="media-result-subtitle">{subtitle}</span>}
         </span>
       </button>

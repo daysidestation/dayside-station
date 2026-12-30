@@ -35,7 +35,7 @@ import { ArtShape } from "../shared/ArtFrame.jsx";
 import { isContainer } from "../../../../../__capabilities/content-catalog/browser/combobox-state.mjs";
 import { useItemVerbs } from "../household/useItemVerbs.jsx";
 import { useHouseholdEntry } from "../household/useHousehold.js";
-import { spotsSummary, formatLeft, whereLine } from "../household/householdModel.js";
+import { spotsSummary, formatLeft, whereLine, readableTitle } from "../household/householdModel.js";
 import { useStartingOn } from "../cast/useStartingOn.js";
 import { resultSubtitle } from "../search/resultPresentation.js";
 import { usePlayDestination } from "../habits/usePlayDestination.js";
@@ -137,7 +137,7 @@ export function DetailView({ contentId, focusPlay = false }) {
         <div className="detail-art"><InfoPreview ref={previewRef} item={detailItem} /></div>
         <div className="detail-main">
           <div className="detail-head">
-            <Title order={1} className="detail-title">{info.title ?? contentId}</Title>
+            <Title order={1} className="detail-title">{readableTitle({ ...info, contentId })}</Title>
             {(place || facts) && (
               <Text size="sm" className="detail-meta">
                 {place && <span data-testid="detail-place">{place}</span>}

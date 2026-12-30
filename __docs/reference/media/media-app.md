@@ -2069,15 +2069,15 @@ the work in the legend.
 | Catalog · library listing | ok | ok | ok | ok | ok | ok | D3 | D2 | E4 |
 | Catalog · Recently added | ok | ok | ok | ok | A2 | ok | D3 | D2 | E4 |
 | Catalog · look column | ok | ok | ok | n/a | ok | n/a | ok | n/a | n/a |
-| Item page (Play row and contents list) | ok | C2 | ok | ok | A4 | ok | ok | D2 | E4 |
-| Search results (desktop) | ok | C2 | ok | ok | ok | ok | ok | D2 | E4 |
-| Search sheet (phone) | ok | C2 | ok | ok | ok | ok | ok | D2 | E4 |
+| Item page (Play row and contents list) | ok | ok | ok | ok | A4 | ok | ok | D2 | E4 |
+| Search results (desktop) | ok | ok | ok | ok | ok | ok | ok | D2 | E4 |
+| Search sheet (phone) | ok | ok | ok | ok | ok | ok | ok | D2 | E4 |
 | History | ok | ok | ok | C2 | ok | C3 | ok | D2 | E4 |
-| Devices list | ok | C2 | ok | ok | ok | ok | D3 | D2 | E1 |
+| Devices list | ok | ok | ok | ok | ok | ok | D3 | D2 | E1 |
 | Plays-on list | n/a | B1 | ok | ok | B1 | ok | ok | ok | E4 |
 | Play-on picker | n/a | B1 | ok | ok | B1 | ok | ok | ok | E4 |
-| Remote · queue | n/a | C2 | ok | ok | ok | n/a | ok | ok | E4 |
-| Now Playing · queue | n/a | C2 | ok | ok | ok | n/a | ok | n/a | n/a |
+| Remote · queue | n/a | ok | ok | ok | ok | n/a | ok | ok | E4 |
+| Now Playing · queue | n/a | ok | ok | ok | ok | n/a | ok | n/a | n/a |
 | Played earlier (in both queues) | ok | ok | ok | ok | ok | ok | ok | D2 | E4 |
 | Screens admin | n/a | B1 | ok | ok | A2 | n/a | ok | n/a | E4 |
 | Phone keeps | ok | ok | ok | ok | A2 | n/a | ok | ok | E4 |
@@ -2089,6 +2089,11 @@ no separate model of a D-pad or a keypad: on a TV they move the same focus
 the keyboard does. Whether that focus order works at couch distance is
 checked on the devices themselves (H3), and this column is corrected from
 what that finds.
+
+**Names and long titles.** A device is named through `nameAndPlace` or
+`nameWithPlace` (`fleet/deviceDisplay.js`): its room follows only when the
+name does not already say it, by whole words ("Office TV" in Office is just
+"Office TV"). A title that may be cut carries the whole of it in `title`.
 
 ### Legend: the work each label names
 
@@ -2214,7 +2219,7 @@ Paths are under `B/` unless they start elsewhere.
 
 **Item page** (`browse/DetailView.jsx`, `browse/ItemActionRow.jsx`, `browse/DetailAside.jsx`)
 - Art shape: the page's own picture stands alone; the contents list is an `ArtCollection` with one frame.
-- Presence, C2: a page with no title prints the item's id (`DetailView.jsx:146`). A contents row with no picture shows its kind's icon (`DetailAside.jsx:82-84`); facts, progress and summary are each conditional.
+- Presence: a page with no title reads as its show or album, else "Untitled" and its kind (`readableTitle`), never its id. A contents row with no picture shows its kind's icon (`DetailAside.jsx:82-84`); facts, progress and summary are each conditional.
 - Length: contents rows are cut with an ellipsis (`Browse.scss:830-831`); the title wraps.
 - Count: no contents, no section (`DetailAside.jsx:62`); the first rows, then "See all N" (`DetailAside.jsx:68-73`).
 - Outcome, A4: Play is a spinner over its label until the resume read answers (`ItemActionRow.jsx:228`). The page and its contents list hold their own shapes while they are read and after a failure, with Retry (`DetailShape`, `DetailContentsShape`).
@@ -2225,7 +2230,7 @@ Paths are under `B/` unless they start elsewhere.
 
 **Search results (desktop)** (`search/MediaContentSearch.jsx`) and **search sheet (phone)** (`search/SearchMode.jsx`); both draw `__capabilities/content-catalog/browser/combobox/ResultRow.jsx`
 - Art shape: all results shown are one `ArtCollection`, 44 px frames (36 px in the desktop list).
-- Presence, C2: a result with no title prints its id (`ResultRow.jsx:336`). No artwork shows the sign of its kind.
+- Presence: a result with no title reads "Untitled", never its id. No artwork shows the sign of its kind.
 - Length: one line with an ellipsis (`shell/MediaShell.scss:772-796`).
 - Count: nothing found has its words, naming the scope when one is chosen (`SearchMode.jsx:475-479`); the first results, then "Show all N" (`lib/ui/TopMore.jsx`).
 - Outcome: results are shown as they arrive, and the leading rows go above them when they come. Skeleton rows while nothing is found yet; after a failure with nothing found, a line with Retry over the rows' room.
@@ -2277,7 +2282,7 @@ Paths are under `B/` unless they start elsewhere.
 
 **Remote · queue** and **Now Playing · queue** (`shell/QueuePanel.jsx`)
 - Art shape: a row is its number and title; no cover (`:304-313`).
-- Presence, C2: a row with no title prints its content id (`:281`). A length is shown only when known (`:316-318`).
+- Presence: a row with no title reads as `readableTitle` says, never its content id. A length is shown only when known (`:316-318`).
 - Length: one line with an ellipsis (`shell/MediaShell.scss:586-600`).
 - Count: empty has its words, different when one item plays alone (`:205-218`); a queue of only the current item lists nothing (`:233-244`); otherwise the current item and the next few, with earlier and later folded (`shell/nowPlayingModel.js:15`, `:423-448`) and "n items" (`:372`).
 - Outcome: until the device has answered, the Remote's picture, controls and queue hold their shapes (`PeekPlayerShape`, `QueueShape`); then it says offline, out of date or unavailable and disables its controls. A queue nobody has reported reads "What is queued here is not known.", not empty. The local queue has no read to wait for.

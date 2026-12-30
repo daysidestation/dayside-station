@@ -75,7 +75,7 @@ describe('MoveToMenu', () => {
       </MantineProvider>,
     );
     fireEvent.click(screen.getByTestId('peek-move-to'));
-    expect(await screen.findByTestId('move-to-den')).toHaveTextContent('Den TV · Den');
+    expect(await screen.findByTestId('move-to-den')).toHaveTextContent(/^Den TV$/);
     await act(async () => { fireEvent.click(screen.getByTestId('move-to-local')); });
     expect(resolveLocal).not.toHaveBeenCalled();
     expect(api).not.toHaveBeenCalled();

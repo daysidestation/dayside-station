@@ -196,7 +196,7 @@ export function MiniPlayer() {
         onClick={() => { if (view !== 'nowPlaying') push('nowPlaying', {}); }}
       >
         <span className="mini-player-title-stack">
-          <span className="mini-player-title-text">{shownTitle}</span>
+          <span className="mini-player-title-text" title={shownTitle}>{shownTitle}</span>
           <span className="mini-player-state" data-testid="mini-state">{stateLine}<ChapterContext item={item} seconds={positionSeconds} /></span>
         </span>
         {queueCount > 1 && (

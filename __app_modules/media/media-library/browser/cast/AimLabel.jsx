@@ -1,7 +1,7 @@
 import React, { useCallback, useContext, useSyncExternalStore } from 'react';
 import { findDevice } from '../fleet/findDevice.js';
 import { thisPage } from '../fleet/thisPage.js';
-import { deviceLocation, deviceName, displayDeviceName } from "../fleet/deviceDisplay.js";
+import { deviceName, displayDeviceName, nameWithPlace } from "../fleet/deviceDisplay.js";
 import { useCastTarget } from "./useCastTarget.js";
 import { useFleetContext } from "../fleet/useFleetContext.js";
 import { ClientIdentityContext } from "../identity/ClientIdentityProvider.jsx";
@@ -59,9 +59,7 @@ export function aimName(targetIds = [], devices = [], localName = null) {
     return `${targetIds.length} screens`;
   }
   const targetId = targetIds[0];
-  const device = findDevice(devices, targetId);
-  const location = deviceLocation(device) || device?.room?.trim?.() || '';
-  return `${deviceName(device, targetId)}${location ? ` · ${location}` : ''}`;
+  return nameWithPlace(findDevice(devices, targetId), targetId);
 }
 
 /**
