@@ -363,6 +363,15 @@ describe('TodayView: Up next', () => {
     expect(screen.queryByTestId('home-row-carry-on')).toBeNull();
   });
 
+  it('a press before the carry-on list is read plays from the place the tile shows', async () => {
+    routes({ [CARRY]: new Promise(() => {}) });
+    renderHome();
+    const tile = await screen.findByTestId('home-tile-carry-on-plex:1');
+    fireEvent.click(within(tile).getByTestId('home-tile-carry-on-plex:1-play'));
+    expect(dispatchLeafVerb).toHaveBeenCalledWith('playNow', 'plex:1', expect.objectContaining({ id: 'plex:1' }),
+      { startAt: 1800, entry: { point: 'home', section: 'carry-on', position: 0 } });
+  });
+
   it('a carry-on picture opens the item; only its ▶ disc plays, continuing from its spot', async () => {
     renderHome();
     const tile = await screen.findByTestId('home-tile-carry-on-plex:1');

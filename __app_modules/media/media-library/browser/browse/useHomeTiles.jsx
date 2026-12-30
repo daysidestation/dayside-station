@@ -156,6 +156,8 @@ export function useHomeTiles({ carryOn, section = null }) {
     // Where the tap was, for the play's context (media tech doc, "The item channel").
     const entryPoint = { point: 'home', section: rowId, position };
     const entry = carryById.get(item.id) ?? null;
+    // Until the carry-on list is read a play starts at the place the tile shows.
+    const from = entry ?? (rowId === 'carry-on' ? raw : null);
     const episode = rowId === 'carry-on' ? episodeName(raw, entry) : null;
     const title = episode ?? tileName(raw);
     const spoken = title ?? 'this';
@@ -183,12 +185,12 @@ export function useHomeTiles({ carryOn, section = null }) {
         // disc is the one deliberate play, aimed where it says.
         onPicture={() => run('open', item, { entry, via: 'tile' })}
         pictureLabel={`Open ${spoken}`}
-        onPlay={() => run('playNow', item, { entry, entryPoint })}
-        onPlayOn={(targetIds) => run('playNow', item, { entry, entryPoint, targetIds })}
+        onPlay={() => run('playNow', item, { entry: from, entryPoint })}
+        onPlayOn={(targetIds) => run('playNow', item, { entry: from, entryPoint, targetIds })}
         playAsks={destinationFor(item).source === 'ask'}
         playLabel={playLabelFor(item, spoken)}
         playElsewhere={destinationFor(item).targetIds.length > 0}
-        onVerb={kind => (kind === 'continue' && cont ? run('playNow', cont, { entryPoint }) : run(kind, item, { entry, entryPoint }))}
+        onVerb={kind => (kind === 'continue' && cont ? run('playNow', cont, { entryPoint }) : run(kind, item, { entry: from, entryPoint }))}
         favourite={favourite}
         watched={entry ? entry.finished === true : null}
         removable
