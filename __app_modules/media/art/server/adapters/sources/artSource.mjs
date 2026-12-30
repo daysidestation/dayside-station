@@ -1,9 +1,9 @@
 // artSource.mjs — resolves an `art` collection def into normalized candidates.
 // Scans media/img/art/<scope>/<work>/, reads metadata.yaml, classifies aspect,
-// applies the collection predicate. Each candidate exposes loadImage() → Jimp.
+// applies the collection predicate. Each candidate exposes loadImage() → a small Jimp copy.
 import path from 'path';
 import yaml from 'js-yaml';
-import { Jimp } from 'jimp';
+import { readSmallPicture } from './smallPicture.mjs';
 import { isMember } from "../collections.mjs";
 import { getFileStatsAsync, readDirectoryAsync, readTextFromPathAsync, readBinaryFromPathAsync } from '#system/utils/FileIO.mjs';
 
@@ -188,7 +188,7 @@ export function createArtSource({ imgBasePath, logger = console }) {
         width: e.meta.width, height: e.meta.height, kind: e.kind,
         meta: projectMeta(e.meta),
         readBytes: () => readBinaryFromPathAsync(e.localPath),
-        loadImage: () => Jimp.read(e.localPath),
+        loadImage: () => readSmallPicture(e.localPath),
       });
     }
     logger.info?.('art.source.resolved', { scope, key, count: out.length });
