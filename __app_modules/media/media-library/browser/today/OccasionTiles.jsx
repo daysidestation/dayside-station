@@ -2,8 +2,8 @@
 // Usual for today (job 3; media-app.md "The start page, section by section"): the
 // household's occasions for now, worked out nightly on the server (GET
 // api/v1/media/occasions), the likeliest first. They are habits, not plans, so none has a
-// clock time. Each is a row: a cover from what it would play, its name, what it holds, and
-// its one action at the end. A programme or a watchlist plays on its usual device ("Next:
+// clock time. Each is a row: a cover from what it would play (four of them when it is a list
+// to pick from), its name, what it holds, and its one action at the end. A programme or a watchlist plays on its usual device ("Next:
 // Genesis 12 · 3 items · 22 min", ▶ Play on Office TV); a menu or a weekly list opens
 // ("Living Room TV · Pick from 33").
 //
@@ -21,7 +21,9 @@ import mediaLog from "../logging/mediaLog.js";
 import { inTime } from "../shared/waits.jsx";
 import { ArtCollection } from "../shared/ArtCollection.jsx";
 import { ArtFrame, ArtShape } from "../shared/ArtFrame.jsx";
+import { ArtMosaic } from "../shared/ArtMosaic.jsx";
 import { artUrlOf } from "../browse/artShape.js";
+import { posterSrc } from "../surround/modules/posterImage.js";
 import { FleetContext } from "../fleet/FleetProvider.jsx";
 import { findPlace } from "../fleet/findDevice.js";
 import { itemLabels, whereHeading } from "../shared/itemVerbs.js";
@@ -127,13 +129,21 @@ export function useOccasionOffers(occasions, deviceId = null) {
 
 const kindOf = (occasion) => (occasion.kind && occasion.kind !== 'history' ? occasion.kind : undefined);
 
-/** The occasion with a cover: the first its list has. */
+// Enough to fill a frame of four when some do not load.
+const COVERS_TRIED = 12;
+const COVER_SIZE = Object.freeze({ w: 240, h: 240 });
+/** A menu's rows are links and come without a picture. Plex has one for its own; the display route draws a card of words for others. */
+const coverOf = (row) => artUrlOf(row) ?? (/^plex:\d+$/.test(String(row?.id ?? '')) ? posterSrc(row.id, COVER_SIZE) : null);
+
+/** The occasion with its covers: of a list to pick from, those of what is in it; else of the first it would play that has one. */
 const covered = ({ occasion, preview }) => {
-  const first = preview.items.find(artUrlOf);
-  return { id: occasion.target, type: kindOf(occasion), thumbnail: artUrlOf(first), art: first?.art };
+  const pick = occasion.mode !== 'start';
+  const urls = pick ? [...new Set(preview.items.map(coverOf).filter(Boolean))].slice(0, COVERS_TRIED) : [];
+  const first = preview.items.find(pick ? coverOf : artUrlOf);
+  return { id: occasion.target, type: kindOf(occasion), thumbnail: urls[0] ?? artUrlOf(first), art: first?.art, urls };
 };
 
-function OccasionTile({ offer, position, nameFor, run }) {
+function OccasionTile({ offer, cover, position, nameFor, run }) {
   const { occasion, preview } = offer;
   const name = occasion.name ?? preview.title ?? 'Occasion';
   const device = occasion.usualScreen ? (nameFor?.(occasion.usualScreen) ?? null) : null;
@@ -170,7 +180,7 @@ function OccasionTile({ offer, position, nameFor, run }) {
   const line = occasionLine(occasion, preview);
   return (
     <li className="occasion-tile" data-testid={`home-occasion-${occasion.id}`}>
-      <ArtFrame item={covered(offer)} />
+      {isStart ? <ArtFrame item={cover} /> : <ArtMosaic item={cover} urls={cover.urls} />}
       <div className="occasion-tile-words">
         <Title order={3} className="occasion-tile-name">{name}</Title>
         <span className="occasion-tile-line"><Facts line={isStart || !device ? line : `${device} · ${line}`} /></span>
@@ -209,12 +219,13 @@ export function OccasionsShape() {
  * @param {{offers: {occasion: Object, preview: Object}[], nameFor?: (deviceId: string) => string|null, run: Function}} props
  */
 export function OccasionTiles({ offers, nameFor = null, run }) {
+  const covers = useMemo(() => offers.map(covered), [offers]);
   return (
     <section className="home-row home-row--occasions" data-testid="home-row-occasions" aria-labelledby="home-occasions-title">
       <div className="home-row-head"><Title order={2} className="home-row-title" id="home-occasions-title">Usual for today</Title></div>
-      <ArtCollection as="ul" className="occasion-line" items={offers.map(covered)}>
+      <ArtCollection as="ul" className="occasion-line" items={covers}>
         {offers.map((offer, position) => (
-          <OccasionTile key={offer.occasion.id} offer={offer} position={position} nameFor={nameFor} run={run} />
+          <OccasionTile key={offer.occasion.id} offer={offer} cover={covers[position]} position={position} nameFor={nameFor} run={run} />
         ))}
       </ArtCollection>
     </section>

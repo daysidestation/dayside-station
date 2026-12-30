@@ -156,7 +156,7 @@ function SittingItem({ row: stored, position, sitting, testId, favourites, run, 
   const { item, title } = named;
   const itemTestId = `${testId}-item-${position}`;
   const from = itemFrom(row, title);
-  const got = placeWords(row, nameFor);
+  const got = placeWords(row, nameFor, sitting.surface);
   const line = (...parts) => {
     const said = parts.filter(Boolean).join(' · ');
     return said ? <span className="history-meta">{said}</span> : null;

@@ -49,3 +49,18 @@
   place-items: center;
   color: var(--ds-text-low, var(--media-muted));
 }
+
+// Four covers in one frame (ArtMosaic.jsx), each whole and against the middle. The sign stays until all four are there.
+.art-mosaic {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template: repeat(2, minmax(0, 1fr)) / repeat(2, minmax(0, 1fr));
+  background: var(--media-surface);
+  visibility: hidden;
+  &[data-loaded] { visibility: visible; }
+  img { display: block; width: 100%; height: 100%; object-fit: contain; object-position: right bottom; }
+  img:nth-child(2) { object-position: left bottom; }
+  img:nth-child(3) { object-position: right top; }
+  img:nth-child(4) { object-position: left top; }
+}

@@ -183,6 +183,41 @@ describe('PlexProxyAdapter thumb fallback by item type', () => {
       .toBe('/playlists/321212/composite/1788294115');
   });
 
+  describe('a collection whose thumb is gone', () => {
+    const THUMB = '/library/metadata/407563/thumb/17';
+    const collection = (childCount, children = []) => vi.fn(async (url) => ({ ok: true, json: async () => ({ MediaContainer: { Metadata: String(url).includes('/children') ? children : [{ type: 'collection', childCount }] } }) }));
+    const album = (id) => ({ type: 'album', thumb: `/library/metadata/${id}/thumb/5` });
+
+    it('of four or more shows its own composite', async () => {
+      const fetch = collection(4);
+      expect(await make(fetch).getFallbackPath(THUMB, 404)).toBe('/library/collections/407563/composite/17');
+      expect(fetch).toHaveBeenCalledTimes(1);
+    });
+
+    it('of one to three shows the first cover it has, whole: Plex would repeat them to fill four places', async () => {
+      const fetch = collection(2, [{ type: 'album' }, album(150820)]);
+      const plex = make(fetch);
+      expect(await plex.getFallbackPath(THUMB, 404)).toBe('/library/metadata/150820/thumb/5');
+      expect(String(fetch.mock.calls[1][0])).toContain('/library/collections/407563/children');
+      expect(await plex.getFallbackPath(THUMB, 404)).toBe('/library/metadata/150820/thumb/5');
+      expect(fetch).toHaveBeenCalledTimes(2);
+    });
+
+    it('with nothing in it, or no cover among them, names nothing', async () => {
+      expect(await make(collection(undefined)).getFallbackPath(THUMB, 404)).toBeNull();
+      expect(await make(collection(1, [{ type: 'album', thumb: 'http://elsewhere/x' }])).getFallbackPath(THUMB, 404)).toBeNull();
+    });
+
+    it('whose items cannot be read names nothing now, and is asked again', async () => {
+      const read = collection(1, [album(150820)]);
+      let down = true;
+      const plex = make(vi.fn(async (url) => { if (down && String(url).includes('/children')) throw new Error('down'); return read(url); }));
+      expect(await plex.getFallbackPath(THUMB, 404)).toBeNull();
+      down = false;
+      expect(await plex.getFallbackPath(THUMB, 404)).toBe('/library/metadata/150820/thumb/5');
+    });
+  });
+
   it('a missing composite has nowhere further to go', async () => {
     const fetch = answer({ type: 'playlist' });
     expect(await make(fetch).getFallbackPath('/playlists/321212/composite/1', 404)).toBeNull();

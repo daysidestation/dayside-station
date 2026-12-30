@@ -240,6 +240,8 @@ export class PlexProxyAdapter {
    * shows its parent's or grandparent's. This used to try the composite first
    * for everything, and Plex answers /playlists/<an episode>/composite with
    * SOME OTHER playlist's mosaic, so episode rows showed strangers' posters.
+   * A collection of four or more has a composite too; a smaller one shows the
+   * first cover it holds, because Plex repeats its covers to fill four places.
    * @param {string} ratingKey - digits only
    * @param {string} version - digits only
    * @returns {Promise<string|null>}
@@ -248,29 +250,33 @@ export class PlexProxyAdapter {
     const item = await this.#itemArt(ratingKey);
     if (!item) return null;
     if (item.type === 'playlist') return `/playlists/${ratingKey}/composite/${version}`;
-    return item.ancestorThumb;
+    if (item.type === 'collection' && item.childCount >= COMPOSITE_COVERS) return `/library/collections/${ratingKey}/composite/${version}`;
+    return item.ancestorThumb ?? item.childThumb;
   }
 
   /**
    * A rating key's type and the first of its parent's or grandparent's thumb
    * paths, from one metadata read, remembered per key. Only a path of the
    * form /library/metadata/<digits>/thumb/<digits> is ever returned.
+   * A small collection's first cover comes from a second read, of its items.
    * @param {string} ratingKey - digits only
-   * @returns {Promise<{type: string|null, ancestorThumb: string|null}|null>}
+   * @returns {Promise<{type: string|null, ancestorThumb: string|null, childCount: number, childThumb: string|null}|null>}
    */
   async #itemArt(ratingKey) {
     if (this.#ancestorThumbs.has(ratingKey)) return this.#ancestorThumbs.get(ratingKey);
     let found = null;
     try {
-      const url = new URL(`/library/metadata/${ratingKey}`, this.#host);
-      url.searchParams.set('X-Plex-Token', this.#token);
-      const res = await this.#fetch(url, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(5000) });
-      if (res.ok) {
-        const item = (await res.json())?.MediaContainer?.Metadata?.[0] || {};
+      const item = (await this.#metadata(`/library/metadata/${ratingKey}`))?.[0];
+      if (item) {
+        const childCount = item.type === 'collection' ? Number(item.childCount) || 0 : 0;
+        const small = childCount > 0 && childCount < COMPOSITE_COVERS;
+        const children = small ? await this.#metadata(`/library/collections/${ratingKey}/children`) : [];
+        if (!children) throw new Error('the items of the collection were refused');
         found = {
           type: typeof item.type === 'string' ? item.type : null,
-          ancestorThumb: [item.parentThumb, item.grandparentThumb]
-            .find(p => typeof p === 'string' && /^\/library\/metadata\/\d+\/thumb\/\d+$/.test(p)) || null,
+          ancestorThumb: [item.parentThumb, item.grandparentThumb].find(isThumbPath) ?? null,
+          childCount,
+          childThumb: children.map((child) => child.thumb).find(isThumbPath) ?? null,
         };
       }
     } catch (error) {
@@ -280,6 +286,14 @@ export class PlexProxyAdapter {
     if (this.#ancestorThumbs.size >= ANCESTOR_THUMB_CACHE_MAX) this.#ancestorThumbs.clear();
     this.#ancestorThumbs.set(ratingKey, found);
     return found;
+  }
+
+  /** The entries Plex answers a metadata read with; null when it refuses. */
+  async #metadata(path) {
+    const url = new URL(path, this.#host);
+    url.searchParams.set('X-Plex-Token', this.#token);
+    const res = await this.#fetch(url, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(5000) });
+    return res.ok ? (await res.json())?.MediaContainer?.Metadata ?? [{}] : null;
   }
 
   /**
@@ -370,6 +384,11 @@ export class PlexProxyAdapter {
 }
 
 const MEDIA_PART_404_RETRIES = 3;
+
+/** The covers in a composite: with fewer items Plex repeats them. */
+const COMPOSITE_COVERS = 4;
+
+const isThumbPath = (path) => typeof path === 'string' && /^\/library\/metadata\/\d+\/thumb\/\d+$/.test(path);
 
 /** Remembered ancestor-thumb lookups before the memory is cleared. */
 const ANCESTOR_THUMB_CACHE_MAX = 500;

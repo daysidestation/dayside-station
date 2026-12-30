@@ -1063,7 +1063,9 @@ muted one. An item with no picture shows the sign for its kind, never a letter. 
    season, here or on a screen (`useContentDispatch`, `showId`). Any item
    verb's Play of an episode the household list holds does the same.
 2. **Usual for today** (job 3; `today/OccasionTiles.jsx`): the occasions that are likeliest now, the first first.
-   They are habits, so none has a clock time. Each has a cover from its own list, its name, and what it holds. A
+   They are habits, so none has a clock time. Each has a cover from its own list, its name, and what it holds. The
+   cover of a list to pick from is four of the covers in it in one frame, each whole (`shared/ArtMosaic.jsx`), or the
+   first alone when it has fewer than four; with none it is the sign for a list. A
    programme or a watchlist ends in **▶ Play on <its usual device>** ("Next: Genesis 12 · 3 items · 22 min"); a menu
    or a weekly list says its device and opens ("Living Room TV · Pick from 17"). A length
    over three hours reads in hours. The section is drawn once every list has answered or failed. A list that
@@ -3167,7 +3169,8 @@ contexts plays come from are the things the start page offers to start.
     - its name, then "<device> · 7 songs". A sitting of one item says after its device its place in the
       series ("S2 E4"), then its title, or, when the name is already that title,
       who or what it is from ("<device> · <artist or show>"), else its kind ("Film"); and last how far it got,
-      where that is known: "Stopped 10 min before the end" or "Finished" (`placeWords`), with the device when the place is on another
+      where that is known: "Stopped 10 min before the end" or "Finished" (`placeWords`; not for what ran beside a workout, nor for one
+      chapter of a longer video), with the device when the place is on another
       one ("Stopped 10 min before the end on Den TV"). A browser
       nobody named is "A browser", the one in use "This browser". Counts use the item kind (songs,
       episodes, films, videos); an item with no kind takes the kind its file
