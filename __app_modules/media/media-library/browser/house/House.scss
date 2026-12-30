@@ -44,7 +44,7 @@
 .house-note-text { flex: 1; min-width: 0; }
 
 .house-was-name {
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--ds-text-mid);
   font-weight: 400;
 }
@@ -368,6 +368,7 @@
 // ---- Routines --------------------------------------------------------------
 .routines-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--mantine-spacing-md);

@@ -38,7 +38,7 @@
 // Collapsed technical detail inside friendly error alerts.
 .error-detail {
   margin-top: var(--mantine-spacing-xs);
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--mantine-color-dark-1);
 
   summary {
@@ -606,7 +606,7 @@
 
       &:disabled { cursor: default; }
 
-      .queue-item-index { color: var(--mantine-color-dark-1); font-size: 12px; }
+      .queue-item-index { color: var(--mantine-color-dark-1); font-size: 0.75rem; }
     }
   }
 
@@ -764,7 +764,7 @@
   border: 1px solid chalk(0.07);
   border-radius: var(--mantine-radius-sm);
   color: var(--mantine-color-dark-0);
-  font-size: 12px;
+  font-size: 0.75rem;
   padding: 7px 10px;
   min-height: 34px;
   cursor: pointer;
@@ -946,7 +946,7 @@
     background: none;
     border: none;
     color: var(--mantine-color-dark-0);
-    font-size: 14px;
+    font-size: 0.875rem;
     text-align: left;
     cursor: pointer;
     padding: 14px 0;
@@ -990,6 +990,13 @@
   .detail-play-label-spare { visibility: hidden; }
 }
 
+// Pause, and the way to the device it plays on: a long name takes a second line.
+.detail-playing-on .mantine-Button-root {
+  height: auto;
+  min-height: var(--button-height);
+  .mantine-Button-label { white-space: normal; line-height: 1.3; }
+}
+
 // The Play control: the main part plays where it says, the ▾ joined to it
 // opens the destination list. One filled control, so the ▾ is set off by a
 // hairline only.
@@ -1020,13 +1027,15 @@
       grid-area: 1 / 1;
       min-width: 0;
       overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
     }
+    > span:not(.detail-play-words) { text-overflow: ellipsis; white-space: nowrap; }
   }
   .detail-play-label-spare { visibility: hidden; }
 
-  // "Resume on <device> · 42:10": the device's name may be cut, the time never.
+  // With large text or a long device name the words take a second line; nothing is cut.
+  .detail-play-words { white-space: normal; line-height: 1.3; text-align: start; }
+
+  // "Resume on <device> · 42:10".
   // With no room beside the words, the time goes under them. The dot is as wide
   // as the start both lines give up, so at the start of a line it is not seen.
   .detail-play-timed {
@@ -1038,12 +1047,7 @@
     line-height: 1.3;
     text-align: start;
 
-    .detail-play-words {
-      min-width: 0;
-      padding-left: var(--dot);
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
+    .detail-play-words { min-width: 0; padding-left: var(--dot); }
     .detail-play-time { flex: 0 0 auto; font-variant-numeric: tabular-nums; }
     .detail-play-dot { display: inline-block; width: var(--dot); text-align: center; white-space: pre; }
   }
@@ -1143,12 +1147,12 @@
   box-shadow: 0 12px 32px scrim(0.5);
   padding: var(--mantine-spacing-sm);
   color: var(--mantine-color-dark-0);
-  font-size: 14px;
+  font-size: 0.875rem;
 
   .picker-section { margin-bottom: var(--mantine-spacing-sm); }
 
   .picker-section-label {
-    font-size: 12px;
+    font-size: 0.75rem;
     color: var(--mantine-color-dark-1);
     margin-bottom: 4px;
     font-weight: 600;
@@ -1169,7 +1173,7 @@
 
   .picker-device--selected { background: var(--mantine-color-dark-5); }
 
-  .picker-device-location { color: var(--mantine-color-dark-2); font-size: 12px; margin-left: auto; }
+  .picker-device-location { color: var(--mantine-color-dark-2); font-size: 0.75rem; margin-left: auto; }
 
   .picker-empty { color: var(--mantine-color-dark-2); padding: 6px; }
 
@@ -1218,7 +1222,7 @@
   background: var(--mantine-color-dark-6);
   border-top: 1px solid chalk(0.06);
   flex-shrink: 0;
-  font-size: 13px;
+  font-size: 0.8125rem;
 
   .dispatch-row {
     display: flex;
@@ -1255,7 +1259,7 @@
 // RELY.7a/AC4 — quiet note while the connection to the house is lost.
 .media-reconnecting {
   padding: 4px var(--mantine-spacing-sm);
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--mantine-color-dark-1);
   background: var(--mantine-color-dark-6);
   text-align: center;
@@ -1310,12 +1314,16 @@
   .media-shell *::after,
   .media-search-dropdown,
   .media-search-dropdown *,
+  .media-search-dropdown *::before,
+  .media-search-dropdown *::after,
   .media-player-host,
   .media-player-host *,
   .mantine-Menu-dropdown,
   .mantine-Menu-dropdown *,
   .mantine-Modal-root,
-  .mantine-Modal-root * {
+  .mantine-Modal-root *,
+  .mantine-Modal-root *::before,
+  .mantine-Modal-root *::after {
     transition-duration: 0.01ms !important;
     transition-delay: 0s !important;
     scroll-behavior: auto !important;
@@ -1338,6 +1346,9 @@
   min-width: 44px;
   padding: 0 var(--mantine-spacing-xs);
 }
+
+// The words in an empty field are read too (>= 4.5:1).
+html[data-mantine-color-scheme]:has(.media-app) { --mantine-color-placeholder: var(--mantine-color-dark-2); }
 
 // RELY.13a/AC1 — the edge of a text field is a control boundary (>= 3:1). Mantine draws it from
 // --input-bd (dark-4 in the dark scheme); resting state only, so the focus ring keeps its own colour.
