@@ -23,9 +23,10 @@ export class IEntropyReader {
    * @param {Object} [options.filter] - Filter criteria { field, operator, value }
    * @param {string} [options.listProperty] - Nested property containing list
    * @param {string} [options.checkField] - Field that must exist for valid entry
+   * @param {Map} [reads] - Inputs shared only within one report
    * @returns {Promise<{ timestamp: number, date: string, data: any } | null>}
    */
-  async readLatestObservation(username, datasetId, options = {}) {
+  async readLatestObservation(username, datasetId, options = {}, reads) {
     throw new Error('IEntropyReader.readLatestObservation must be implemented');
   }
 
@@ -37,9 +38,10 @@ export class IEntropyReader {
    * @param {Object} [options] - Additional options
    * @param {string} [options.countField] - Field containing count value
    * @param {string} [options.listProperty] - Nested property containing list
+   * @param {Map} [reads] - Inputs shared only within one report
    * @returns {Promise<{ count: number, lastUpdated: string | null }>}
    */
-  async readMetricCount(username, datasetId, options = {}) {
+  async readMetricCount(username, datasetId, options = {}, reads) {
     throw new Error('IEntropyReader.readMetricCount must be implemented');
   }
 }

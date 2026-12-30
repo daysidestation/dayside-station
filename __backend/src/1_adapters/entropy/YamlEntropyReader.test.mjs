@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { DataService } from '#adapters/persistence/files/DataService.mjs';
 import { YamlEntropyReader } from './YamlEntropyReader.mjs';
+import { EntropyService } from '#apps/entropy/services/EntropyService.mjs';
 
 const logger = { warn: vi.fn() };
 const DAYS = { '2026-01-01': { kg: 1 }, '2026-01-02': { kg: 2 } };
@@ -17,6 +18,49 @@ function reader({ load, signature, ...rest }) {
 }
 
 describe('YamlEntropyReader', () => {
+  it('shares a history across the archive lookup, fallback and filters only within this report', async () => {
+    let days = DAYS;
+    const t = reader({ load: () => days, archiveService: {
+      isArchiveEnabled: () => true,
+      getMostRecentTimestamp(user, dataset, load) {
+        // A day-keyed file did not match the configured array format.
+        (load ?? t.userLoadFile)(user, dataset);
+        return null;
+      },
+    } });
+    const service = new EntropyService({ entropyReader: t.reader, configProjection: { sources: () => ({
+      newest: { datasetId: 'exercise' },
+      measured: { datasetId: 'exercise', checkField: 'kg' },
+    }) }, logger });
+    const first = await service.getReport('a');
+    expect(first.items.map(item => item.lastUpdate)).toEqual(['2026-01-02', '2026-01-02']);
+    expect(t.userLoadFile).toHaveBeenCalledTimes(1);
+    days = { ...DAYS, '2026-01-03': { note: true } };
+    const next = await service.getReport('a');
+    expect(next.items.map(item => item.lastUpdate)).toEqual(['2026-01-03', '2026-01-02']);
+    expect(t.userLoadFile).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps current and historical counts separate and picks up a changed file mid-report', async () => {
+    let revision = 1;
+    const io = {
+      userLoadFile: vi.fn(() => ({ count: 7 })),
+      userLoadCurrent: vi.fn(() => ({ count: revision })),
+      userFileSignature: () => String(revision),
+    };
+    const reader = new YamlEntropyReader({ io, logger });
+    const reads = new Map();
+    const count = async (dataSource) =>
+      (await reader.readMetricCount('a', 'exercise', { dataSource }, reads)).count;
+    expect(await count('current')).toBe(1);
+    expect(await count('lifelog')).toBe(7);
+    expect(await count('current')).toBe(1);
+    expect(io.userLoadCurrent).toHaveBeenCalledTimes(1);
+    revision++;
+    expect(await count('current')).toBe(2);
+    expect(io.userLoadCurrent).toHaveBeenCalledTimes(2);
+  });
+
   it('reads an unchanged history file once, however often the report asks', async () => {
     const t = reader({ load: () => DAYS, signature: () => 'same' });
     const first = await t.reader.readLatestObservation('user', 'weight');

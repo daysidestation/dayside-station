@@ -64,12 +64,13 @@ export class EntropyService {
       return { items: [], summary: { green: 0, yellow: 0, red: 0 } };
     }
 
-    // Process all sources in parallel
-    const items = await Promise.all(
-      Object.entries(config.sources).map(([sourceId, sourceConfig]) =>
-        this.#evaluateSource(username, sourceId, sourceConfig)
-      )
-    );
+    // Keep raw inputs only for this report. Give the reader a turn between
+    // independent files instead of starting every synchronous parse together.
+    const reads = new Map();
+    const items = [];
+    for (const [sourceId, sourceConfig] of Object.entries(config.sources)) {
+      items.push(await this.#evaluateSource(username, sourceId, sourceConfig, reads));
+    }
 
     // Build summary
     const summary = items.reduce(
@@ -123,12 +124,13 @@ export class EntropyService {
    * Evaluate a single source and return EntropyItem
    * @private
    */
-  async #evaluateSource(username, sourceId, config) {
+  async #evaluateSource(username, sourceId, config, reads) {
     try {
       const { value, lastUpdate, lastItem } = await this.#getMetricValue(
         username,
         sourceId,
-        config
+        config,
+        reads
       );
 
       // Resolve URL with data placeholders from last item
@@ -162,7 +164,7 @@ export class EntropyService {
    * @private
    * @returns {Promise<{ value: number, lastUpdate: string | null, lastItem: Object | null }>}
    */
-  async #getMetricValue(username, sourceId, config) {
+  async #getMetricValue(username, sourceId, config, reads) {
     const datasetId = config.datasetId || sourceId;
     const metric = config.metric || MetricType.DAYS_SINCE;
 
@@ -173,7 +175,7 @@ export class EntropyService {
         listProperty: config.listProperty,
         checkField: config.checkField,
         dataSource: config.dataSource,
-      });
+      }, reads);
 
       this.#logger.debug?.('entropy.metric.days_since', {
         sourceId,
@@ -195,7 +197,7 @@ export class EntropyService {
         countField: config.countField,
         listProperty: config.listProperty,
         dataSource: config.dataSource,
-      });
+      }, reads);
 
       return { value: result.count, lastUpdate: result.lastUpdated, lastItem: null };
     }
