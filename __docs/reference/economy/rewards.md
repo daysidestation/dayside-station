@@ -15,7 +15,8 @@ A learner can win the weekly chess contest, meet a personal piano goal and certi
 
 - School work pays a few seconds after it is graded.
 - A workout pays when it is final: at once when somebody ends it, otherwise when Fitness's resume window passes. It pays into the week it started in, so a Sunday workout that turns final on Monday still counts for Sunday's week.
-- An hourly check pays anything an event missed, for this week and, until Wednesday, for last week.
+- Until then the screens show it as on the way (`learners[].onTheWay { amount, at }`): the Silver the finished workouts would add, and when the last of them becomes final.
+- A check shortly after the server starts, and then hourly, pays anything an event missed, for this week and, until Wednesday, for last week.
 - A lower correction never takes coins back by itself.
 
 ## Where to edit prices
@@ -81,6 +82,16 @@ Recorded wins count first, then simultaneous contests in rule order. A
 two-competitor rule can require two eligible learners with positive scores.
 A contest with no eligible winner remains unclaimed. Most Rings Silver uses
 the raw result independently.
+
+Most improved rings compares each rider with their own previous award week, as a
+percentage. Only a rider with rings last week has a baseline. The largest gain
+wins, and nobody wins when nobody beat their baseline.
+
+The server logs `economy.contest.standings` whenever a contest's scores or
+leaders change, with the reason when nobody leads (`no-scores`, `nobody-gained`,
+`not-eligible`, `unreadable`). Screens log `economy.rewards.read` when the
+outcome of reading changes, and `economy.rewards.page-opened` and
+`economy.rewards.page-closed`.
 
 At the market week close, the journal sweep converts priced solo Gems and
 Pearls using the value **recorded at issue**. Half a Pearl at one Gold per

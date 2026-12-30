@@ -20,6 +20,7 @@ import { VibrationActivityTracker } from "./VibrationActivityTracker.js";
 import { PressureMatActivityTracker, PRESSURE_MAT_STARTUP_WINDOW_MS, isPressureMatEntry } from "./PressureMatActivityTracker.js";
 import { PunchingBallActivityTracker, isPunchingBallEntry } from "./PunchingBallActivityTracker.js";
 import { EndedDeviceHold } from "./EndedDeviceHold.js";
+import { interruptedWorkout, lastWorkoutEndedAt, markWorkoutEnded, markWorkoutLive } from "./liveWorkoutMarker.js";
 import { findUnclosedMedia } from "./closeOpenMedia.js";
 import { findOpenChallenges } from "./closeOpenChallenges.js";
 import getLogger from "../../../../../../frontend/src/lib/logging/Logger.js";
@@ -290,6 +291,9 @@ export class FitnessSession {
     this._bufferThresholdMet = false;
     this._preSessionThreshold = 3; // Require N valid HR samples before starting
     this._lastPreSessionLogAt = 0;
+    // Set once this page has asked about a workout a reload cut short
+    this._interruptedChecked = false;
+    this._resumingInterrupted = false;
     // Session-end cooldown uses module-scope _lastSessionEndTimestamp (survives remount)
     this._lastCooldownLogAt = 0;
     
@@ -1020,6 +1024,8 @@ export class FitnessSession {
     const startedNow = this._maybeStartSessionFromBuffer(bufferCheckPayload, now);
     if (!this.sessionId) return;
     if (startedNow) this._log('session_started', { sessionId: this.sessionId, reason: 'buffer_threshold_met' });
+
+    if (this._liveSessionRole !== 'mirror') markWorkoutLive(this.sessionId);
 
     // Tick telemetry: track ingest rate
     this._tickTelemetry.ingestCalls++;
@@ -1958,13 +1964,15 @@ export class FitnessSession {
     if (this.sessionId) return false;
     // Cooldown: don't auto-start a new session within the cooldown window after the last one ended
     const cooldownMs = FITNESS_TIMEOUTS.sessionEndCooldown;
-    if (_lastSessionEndTimestamp && (timestamp - _lastSessionEndTimestamp) < cooldownMs) {
+    // The stored end covers a page reload, which starts this module again from 0.
+    const endedAt = _lastSessionEndTimestamp || lastWorkoutEndedAt();
+    if (endedAt && (timestamp - endedAt) < cooldownMs) {
       if (!this._lastCooldownLogAt || (timestamp - this._lastCooldownLogAt) > 10000) {
         this._lastCooldownLogAt = timestamp;
         getLogger().debug('fitness.session.cooldown_active', {
-          elapsedMs: timestamp - _lastSessionEndTimestamp,
+          elapsedMs: timestamp - endedAt,
           cooldownMs,
-          remainingMs: cooldownMs - (timestamp - _lastSessionEndTimestamp)
+          remainingMs: cooldownMs - (timestamp - endedAt)
         });
       }
       return false;
@@ -2187,10 +2195,11 @@ export class FitnessSession {
    * @param {string} contentId - Media content ID
    * @returns {Promise<{resumable: boolean, session?: Object, finalized?: boolean}>}
    */
-  async _checkResumable(contentId) {
-    if (!contentId) return { resumable: false };
+  async _checkResumable(contentId, sessionId = null) {
+    if (!contentId && !sessionId) return { resumable: false };
     try {
-      const resp = await DaysideAPI(`api/v1/fitness/resumable?contentId=${encodeURIComponent(contentId)}`);
+      const resp = await DaysideAPI('api/v1/fitness/resumable?'
+        + (sessionId ? `sessionId=${encodeURIComponent(sessionId)}` : `contentId=${encodeURIComponent(contentId)}`));
       return resp || { resumable: false };
     } catch (err) {
       const message = err?.message || String(err);
@@ -2432,6 +2441,13 @@ export class FitnessSession {
     const contentId = this._getCurrentContentId();
     getLogger().info('fitness.session.resume_check.start', { reason, contentId });
 
+    // After a page reload, carry on the workout this screen was showing, whatever
+    // is playing now (nothing, once the video is over). Asked once per page.
+    if (this._resumingInterrupted) return; // still asking: straps keep sending meanwhile
+    const interrupted = this._interruptedChecked ? null : interruptedWorkout();
+    this._interruptedChecked = true;
+    if (interrupted && await this._resumeInterrupted(interrupted, reason)) return;
+
     if (!contentId) {
       // Mid-workout kiosk reload race: the HR buffer hits threshold ~1s after
       // load, but the play-queue head (and thus contentId) isn't registered for
@@ -2490,6 +2506,22 @@ export class FitnessSession {
       this._hydrateFromSession(result.session);
     } finally {
       this._resumeCheckInFlight = false;
+    }
+  }
+
+  /** @returns {Promise<boolean>} true when the cut-short workout is running again */
+  async _resumeInterrupted(sessionId, reason) {
+    this._resumingInterrupted = true;
+    try {
+      const result = await this._checkResumable(null, sessionId);
+      const resumed = Boolean(result.resumable && !result.finalized && !this.sessionId);
+      getLogger().info('fitness.session.reload_resume', { reason, sessionId, resumed });
+      if (!resumed) return false;
+      this.ensureStarted({ reason: 'resumed', force: true });
+      this._hydrateFromSession(result.session);
+      return true;
+    } finally {
+      this._resumingInterrupted = false;
     }
   }
 
@@ -3345,6 +3377,7 @@ export class FitnessSession {
     const deliberateEnd = reason === 'manual' || reason === 'user_initiated' || reason === 'force_break';
     if (deliberateEnd) this._endedDeviceHold.hold(new Set([...this.activeDeviceIds, ...(this._transportHeldDeviceIds || [])]), now);
     _lastSessionEndTimestamp = deliberateEnd ? 0 : Date.now();
+    markWorkoutEnded({ cooldown: !deliberateEnd });
     this.reset();
     return true;
   }

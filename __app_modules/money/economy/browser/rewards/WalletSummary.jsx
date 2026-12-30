@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { IconHourglassHigh } from '@tabler/icons-react';
 import RewardIcon from './RewardIcon.jsx';
 import chestSheet from './treasure-chests.svg?url';
 import './RewardCollection.scss';
@@ -67,8 +68,16 @@ export function RewardChest({ name, available, loading = false, onOpen, disabled
     }}>{content}</button>;
 }
 
+/** Silver a finished workout will pay once nothing can be added to it, and when. */
+export function OnTheWay({ silver, unit = ' Silver' }) {
+  if (!silver) return null;
+  const at = new Date(silver.at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  return <small className="ec-onway"><IconHourglassHigh aria-hidden="true" />+{number(silver.amount)}{unit} at {at}</small>;
+}
+
 export function WalletSummary({ view }) {
-  return <RewardChest open available={view.wallet?.available ?? null} />;
+  return <div className="ec-wallet"><RewardChest open available={view.wallet?.available ?? null} />
+    <OnTheWay silver={view.learners?.find(row => row.learnerId === view.learnerId)?.onTheWay} /></div>;
 }
 
 export function WeeklySummary({ view }) {

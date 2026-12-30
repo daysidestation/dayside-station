@@ -26,15 +26,32 @@ import { visibleContest } from '../../portable/contestVisibility.mjs';
 import { scopedRewards } from './rewardScope.mjs';
 import { settlementPlan, weeklySilver } from './settlementPlan.mjs';
 import { fromUnits, sumCoins } from '../domain/coins.mjs';
-import { buildRewardsBoard, rewardDetails, rewardContexts } from '../domain/earnings/rewards.mjs';
+import { buildRewardsBoard, rewardDetails, rewardContexts, contestReading } from '../domain/earnings/rewards.mjs';
+import { ringAmount } from '../domain/earnings/index.mjs';
 
 const KEEP_MS = 60_000;
 const MAX_KEPT = 8;
+
+/**
+ * Silver a learner's unfinished workouts will pay, and when: the week's rings
+ * priced as they stand, less the finished workouts' part (what the payout pays
+ * now). Null when no workout is waiting or it crosses no new silver step.
+ */
+export function silverOnTheWay(learner) {
+  const line = (learner?.lines ?? []).find(l => l.kind === 'ring-threshold');
+  const waiting = (line?.sessions ?? []).filter(s => !s.final && s.rings > 0 && Number.isFinite(s.finalAtMs));
+  if (!waiting.length || !line.priced?.rate) return null;
+  const total = line.sessions.reduce((sum, s) => sum + (Number.isFinite(s.rings) ? s.rings : 0), 0);
+  const unfinished = waiting.reduce((sum, s) => sum + s.rings, 0);
+  const amount = ringAmount(line.priced, total).silver - ringAmount(line.priced, total - unfinished).silver;
+  return amount > 0 ? { amount, at: new Date(Math.max(...waiting.map(s => s.finalAtMs))).toISOString() } : null;
+}
 export class RewardsBoardService {
   #preview; #weekTerms; #rules; #economy; #config; #logger; #now; #keepMs;
 
   #generation = 0; // bumped by invalidate(): a computation from an older generation is never kept
   #kept = new Map(); // key -> { at, value: {roster, board} } (at = when its evidence was read)
+  #contestsLogged = new Map(); // contestId -> the reading last logged
   #running = new Map(); // key -> [{ startedAt, generation, fresh, promise }]
   #stats = { computed: 0, kept: 0, joined: 0, invalidations: 0 };
 
@@ -138,7 +155,12 @@ export class RewardsBoardService {
     const contests = allowed('standings') || allowed('rewards') ? details.contests.filter(relevant).map(row => visibleContest(row, visible)) : [];
     const result = scopedRewards(board, scope);
     if (allowed('silver')) {
-      for (const row of result.learners) row.available = wallets[row.learnerId]?.available ?? null;
+      const priced = new Map(roster?.learners.map(l => [l.learnerId, l]));
+      for (const row of result.learners) {
+        row.available = wallets[row.learnerId]?.available ?? null;
+        const onTheWay = silverOnTheWay(priced.get(row.learnerId));
+        if (onTheWay) row.onTheWay = onTheWay;
+      }
     }
     const participants = new Set(contests.flatMap(c => [...c.leaderIds, ...c.holderIds, ...c.contenderIds,
       ...c.standings.map(s => s.learnerId)]));
@@ -256,7 +278,9 @@ export class RewardsBoardService {
     const { board, wallets, stages } = await this.#fold({ ruleset, roster, mode });
     const terms = board.week ? await this.#weekTerms?.forWeek?.(board.week) : null;
     this.#log('computed', { board, fresh, ms: Date.now() - t0 + rulesMs, stages: { rulesMs, rosterMs, ...stages } });
-    return { roster, board, wallets, terms, ruleset, at: this.#now(), details: rewardDetails(board, roster, ruleset, terms) };
+    const details = rewardDetails(board, roster, ruleset, terms);
+    if (!week) this.#logContests(details.contests, board.week);
+    return { roster, board, wallets, terms, ruleset, at: this.#now(), details };
   }
 
   async #fold({ ruleset, roster, mode }) {
@@ -266,6 +290,17 @@ export class RewardsBoardService {
     const t1 = Date.now();
     const board = buildRewardsBoard({ ruleset, week: roster, wallets, mode });
     return { board, wallets, stages: { walletsMs: t1 - t0, buildMs: Date.now() - t1 } };
+  }
+
+  /** Each contest's scores and why it stands so, when either changed: a board nobody leads must explain itself. */
+  #logContests(contests, week) {
+    for (const contest of contests) {
+      const reading = { week, status: contest.status, unit: contest.unit, ...contestReading(contest) };
+      const state = JSON.stringify(reading);
+      if (this.#contestsLogged.get(contest.contestId) === state) continue;
+      this.#contestsLogged.set(contest.contestId, state);
+      this.#logger.info?.('economy.contest.standings', { contestId: contest.contestId, ...reading });
+    }
   }
 
   #log(served, { board, fresh, ms, stages = null, ageMs = null }) {

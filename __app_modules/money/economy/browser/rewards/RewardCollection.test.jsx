@@ -235,3 +235,29 @@ it('shows the rings on each day of a ring goal', () => {
   expect([...container.querySelectorAll('.ec-days > span')].map(cell => [cell.textContent, 'met' in cell.dataset]))
     .toEqual([['Mon549', true], ['Tue62', false], ['Wed–', false], ['Thu–', false], ['Fri–', false], ['Sat–', false]]);
 });
+
+it('puts Back and Close last on the page, where a child can reach them', () => {
+  const onClose = vi.fn(), onBack = vi.fn();
+  const { container, rerender } = render(<RewardCollection view={view} onClose={onClose} onBack={onBack} />);
+  const exits = () => container.querySelector('.economy-collection > :last-child');
+  expect(within(exits()).getAllByRole('button').map(b => b.getAttribute('aria-label') ?? b.textContent.trim())).toEqual(['Close rewards']);
+  rerender(<RewardCollection view={view} onClose={onClose} onBack={onBack} detail={{ contest: 'race' }} />);
+  expect(within(exits()).getAllByRole('button').map(b => b.getAttribute('aria-label') ?? b.textContent.trim())).toEqual(['Back', 'Close rewards']);
+  fireEvent.click(button('Close rewards'));
+  expect(onClose).toHaveBeenCalledOnce();
+  rerender(<RewardCollection view={view} interaction="display" onClose={onClose} />);
+  expect(screen.queryByRole('button', { name: 'Close rewards' })).toBeNull();
+});
+
+it('reads a gain over last week as a percentage, and says when nobody has one', () => {
+  const improved = { ...race, contestId: 'improved', activity: 'ring-improved', label: 'Most improved', unit: 'percent-vs-last-week', leaderIds: [], contenderIds: [],
+    standings: [{ learnerId: 'a', value: -34.3 }] };
+  const page = contest => <RewardCollection view={{ ...view, contests: [contest] }} detail={{ contest: 'improved' }} />;
+  const { rerender } = render(page(improved));
+  expect(screen.getByText('34% less than last week')).toBeTruthy();
+  expect(screen.getByText('Nobody has beaten last week yet')).toBeTruthy();
+  expect(screen.getByText('Ends Saturday at noon')).toBeTruthy();
+  rerender(page({ ...improved, contenderIds: ['a'], standings: [{ learnerId: 'a', value: 26.5 }] }));
+  expect(screen.getByText('27% more than last week')).toBeTruthy();
+  expect(screen.getByText('Ada leads')).toBeTruthy();
+});

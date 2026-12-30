@@ -63,7 +63,7 @@ for (const { name, trigger, choice, path, parameters, before, after } of options
     });
 
     await page.goto('/media');
-    await page.getByTestId('app-tab-fleet').click();
+    await page.getByTestId('app-tab-devices').click();
     const device = page.getByTestId('fleet-peek-den');
     await expect(device).toBeVisible();
     await expect.poll(() => Boolean(socket)).toBe(true);

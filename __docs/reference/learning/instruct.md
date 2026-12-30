@@ -19,9 +19,17 @@ there. Nobody at the piano signs in, and no assignment or schedule is needed.
   webcam to it and can be switched on or off during the call.
 - Every MIDI keyboard on the teacher's computer is used (Chrome or another browser with Web MIDI).
   Without one, press the keys on the screen. Both sides see both keyboards.
+- The teacher's keys are orange and the learner's blue, on both screens.
 - **Sounds on their piano** plays the teacher's notes on the real piano. Turned off, the keys only
-  light up on the tablet. The teacher's notes never count as the learner's playing.
-- The tablet can mute, leave, or make the call smaller to keep a score or a game in view.
+  light up on the tablet. The teacher's notes and pedal never count as the learner's playing.
+- The teacher sees what the learner has open: the piece, its bars, the hands and the cursor, drawn on
+  the teacher's page from data. No picture of the screen is sent. Away from sheet music it names the
+  place that is open.
+- The teacher sets **Their sound here**, **Your voice there** and **Your keys there**. The tablet has
+  the teacher's voice too, and both ends show the same level.
+- The call plays from the piano's Bluetooth speaker. When that is not connected, both ends say so.
+- The tablet can mute, leave, or make the call smaller to keep a score or a game in view. A call that
+  arrives while music is open starts small.
 - A reload at the piano returns to the call. Closing the teacher's page ends it. A line that stays
   down for 20 seconds ends too.
 - Both ends must be on the home network, because the call goes directly between them.

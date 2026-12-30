@@ -441,7 +441,7 @@ for (const [surface, viewport, isPhone] of surfaces) {
       await sender.getByTestId('search-mode-close').click();
       await expect(sender.getByTestId('search-mode')).toBeHidden();
     }
-    await sender.getByTestId(isPhone ? 'app-tab-fleet' : 'app-nav-fleet').click();
+    await sender.getByTestId(isPhone ? 'app-tab-devices' : 'app-nav-devices').click();
     await expect(sender.getByTestId('fleet-peek-acceptance-media')).toBeVisible({ timeout: 30000 });
     await sender.getByTestId('fleet-peek-acceptance-media').click();
     const peekPanel = sender.getByTestId('peek-panel');

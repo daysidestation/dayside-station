@@ -100,7 +100,7 @@ describe('Dock', () => {
     expect(screen.getByTestId('destination-control-stub').parentElement).toHaveAttribute('aria-controls');
   });
 
-  it('Start fresh defaults to returning the shared aim to This device', async () => {
+  it('Start over defaults to returning the shared aim to This device', async () => {
     localStorage.setItem(CAST_TARGET_KEY, JSON.stringify({
       mode: 'transfer', targetIds: ['office'], activityAt: Date.now(),
     }));
@@ -109,14 +109,14 @@ describe('Dock', () => {
     expect(screen.getByTestId('aim-probe')).toHaveTextContent('office');
     fireEvent.click(screen.getByTestId('settings-menu-trigger'));
     fireEvent.click(await screen.findByTestId('settings-reset-session'));
-    expect(await screen.findByLabelText(/return aim to this device/i)).toBeChecked();
-    fireEvent.click(await screen.findByRole('button', { name: 'Start fresh', exact: true }));
+    expect(await screen.findByLabelText(/play in this browser again/i)).toBeChecked();
+    fireEvent.click(await screen.findByRole('button', { name: 'Start over', exact: true }));
 
     expect(lifecycleReset).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId('aim-probe')).toHaveTextContent('This device');
   });
 
-  it('Start fresh can retain a remote aim when returning it locally is unchecked', async () => {
+  it('Start over can retain a remote aim when returning it locally is unchecked', async () => {
     localStorage.setItem(CAST_TARGET_KEY, JSON.stringify({
       mode: 'transfer', targetIds: ['office'], activityAt: Date.now(),
     }));
@@ -124,14 +124,14 @@ describe('Dock', () => {
 
     fireEvent.click(screen.getByTestId('settings-menu-trigger'));
     fireEvent.click(await screen.findByTestId('settings-reset-session'));
-    fireEvent.click(await screen.findByLabelText(/return aim to this device/i));
-    fireEvent.click(await screen.findByRole('button', { name: 'Start fresh', exact: true }));
+    fireEvent.click(await screen.findByLabelText(/play in this browser again/i));
+    fireEvent.click(await screen.findByRole('button', { name: 'Start over', exact: true }));
 
     expect(lifecycleReset).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId('aim-probe')).toHaveTextContent('office');
   });
 
-  it('cancelling Start fresh leaves the local session and shared aim unchanged', async () => {
+  it('cancelling Start over leaves the local session and shared aim unchanged', async () => {
     localStorage.setItem(CAST_TARGET_KEY, JSON.stringify({
       mode: 'transfer', targetIds: ['office'], activityAt: Date.now(),
     }));

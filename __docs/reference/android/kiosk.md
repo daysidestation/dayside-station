@@ -994,7 +994,7 @@ origin and an unlocked input revision. The piano page under `/piano` has
 `subscribe` (live notes and status), `send` (raw MIDI), `seq` (the app's own MIDI
 sequencer and recorder, off the page's clock), `recorder` (long room recordings:
 `status`, `start`, `stop`), `bluetoothState` and `bluetoothCommand`, `midiTap`,
-`checkVolume` and `wifi`. Each uses the corresponding native service and its
+`checkVolume` (the speaker route, its volume and Android's `audioMode`) and `wifi`. Each uses the corresponding native service and its
 existing device permission decisions.
 
 The piano page also reaches the piano doctor (`midi-bridge`, see README "The piano

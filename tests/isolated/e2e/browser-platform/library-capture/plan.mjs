@@ -37,9 +37,9 @@ export const CONDITION_SETS = Object.freeze([
   { id: 'signed-in', signedIn: true, firstUseCard: false, playing: false, sweep: true },
   { id: 'as-audited', signedIn: false, firstUseCard: true, playing: false, sweep: false },
   { id: 'screen-playing', signedIn: true, firstUseCard: false, playing: true, sweep: false },
-  { id: 'signed-out-reversed', signedIn: false, firstUseCard: false, playing: false, sweep: false, answerOrder: 'reversed', pages: ['devices', 'home', 'browse-root'] },
-  { id: 'signed-in-reversed', signedIn: true, firstUseCard: false, playing: false, inUse: true, sweep: false, answerOrder: 'reversed', pages: ['devices', 'home', 'browse-root'] },
-  { id: 'long-names', signedIn: true, firstUseCard: false, playing: true, longNames: true, sweep: true, pages: ['home', 'browse-root', 'item'] },
+  { id: 'signed-out-reversed', signedIn: false, firstUseCard: false, playing: false, sweep: false, answerOrder: 'reversed', pages: ['devices', 'today', 'catalog'] },
+  { id: 'signed-in-reversed', signedIn: true, firstUseCard: false, playing: false, inUse: true, sweep: false, answerOrder: 'reversed', pages: ['devices', 'today', 'catalog'] },
+  { id: 'long-names', signedIn: true, firstUseCard: false, playing: true, longNames: true, sweep: true, pages: ['today', 'catalog', 'item'] },
 ]);
 
 /** The pages one condition set loads: all of them unless it names its own. */

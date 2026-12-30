@@ -72,7 +72,7 @@ export function CastTargetProvider({ children }) {
     setAim((previous) => ({ ...previous, targetIds, here: here === true && targetIds.length === 0, picked: true }));
   }, []);
 
-  // Start fresh: back to where a new browser starts, This device.
+  // Start over: back to where a new browser starts, this page.
   const clearTargets = useCallback(() => {
     setAim((previous) => ({ ...previous, targetIds: [], here: true, picked: true }));
     mediaLog.aimActivity({ source: 'start-fresh', targetIds: [] });

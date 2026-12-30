@@ -113,7 +113,7 @@
         // on every played key — during a chord or fast passage that's many blur
         // passes per frame, the single worst per-note paint on this GPU. Drop it;
         // the bright fill is the feedback. (webview-paint-performance.md)
-        background: hsl(200, 100%, calc(48% + 22% * var(--velocity, 0)));
+        background: hsl(var(--piano-key-hue, 200), 100%, calc(48% + 22% * var(--velocity, 0)));
       }
 
       // A held key that is part of the owed answer (Learn after a wrong key).
@@ -162,7 +162,7 @@
 
       &.active {
         // Flat velocity-mapped fill, no blurred glow (see white-key note above).
-        background: hsl(280, 100%, calc(34% + 22% * var(--velocity, 0)));
+        background: hsl(var(--piano-black-key-hue, 280), 100%, calc(34% + 22% * var(--velocity, 0)));
       }
 
       &.correct {

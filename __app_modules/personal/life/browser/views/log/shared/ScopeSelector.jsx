@@ -1,5 +1,3 @@
-import { SegmentedControl } from '@mantine/core';
-
 const SCOPES = [
   { value: 'day', label: 'Day' },
   { value: 'week', label: 'Week' },
@@ -11,12 +9,13 @@ const SCOPES = [
 
 export function ScopeSelector({ value, onChange }) {
   return (
-    <SegmentedControl
-      data={SCOPES}
-      value={value}
-      onChange={onChange}
-      size="sm"
-      aria-label="Log time range"
-    />
+    <div className="life-log-filters" role="radiogroup" aria-label="Log time range">
+      {SCOPES.map(scope => (
+        <label key={scope.value}>
+          <input type="radio" name="life-log-scope" checked={value === scope.value} onChange={() => onChange(scope.value)} />
+          {scope.label}
+        </label>
+      ))}
+    </div>
   );
 }

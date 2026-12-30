@@ -27,8 +27,8 @@ for (const [size, viewport] of SIZES) {
         // The destination control is always in the header. The house indicator appears
         // only while something plays, and only on wider screens, so it is not a fixed fixture.
         '[data-testid="media-dock"] [data-testid="search-destination-chip"]', '[data-testid="settings-menu-trigger"]',
-        phone ? '[data-testid="app-tab-home"]' : '[data-testid="app-nav-home"]',
-        phone ? '[data-testid="app-tab-fleet"]' : '[data-testid="app-nav-fleet"]',
+        phone ? '[data-testid="app-tab-today"]' : '[data-testid="app-nav-today"]',
+        phone ? '[data-testid="app-tab-devices"]' : '[data-testid="app-nav-devices"]',
       ])).toEqual([]);
       expect(await noHorizontalScroll(page)).toBe(true);
       // The naming popover is an overlay that never hides search: its button is
@@ -63,7 +63,7 @@ for (const [size, viewport] of SIZES) {
       expect(np, `now playing: ${fmt(np)}`).toEqual([]);
       expect(await noHorizontalScroll(page)).toBe(true);
 
-      // A portalled menu (Settings) and a dialog (Start fresh) hold the same floor.
+      // A portalled menu (Settings) and a dialog (Start over) hold the same floor.
       await page.getByTestId('settings-menu-trigger').click();
       await expect(page.getByTestId('settings-menu-panel')).toBeVisible();
       const menu = await smallTargets(page, { scope: '[data-testid="settings-menu-panel"]' });
@@ -98,7 +98,7 @@ for (const [size, viewport] of SIZES) {
       expect(ticking).toEqual([]);
 
       // Fleet: every device states its condition in words, never by a coloured dot alone.
-      await page.getByTestId(isPhone(page) ? 'app-tab-fleet' : 'app-nav-fleet').click();
+      await page.getByTestId(isPhone(page) ? 'app-tab-devices' : 'app-nav-devices').click();
       await expect(page.getByTestId('fleet-view')).toBeVisible({ timeout: 20000 });
       // Devices leads with what is on now; the rest sit behind "Off or not heard from (k)".
       await expect(page.locator('[data-testid^="fleet-card-"]').first()).toBeVisible({ timeout: 20000 });
@@ -316,15 +316,15 @@ test.describe('floor and navigation names', () => {
     expect(await smallTargets(page)).toEqual([]);
     await playArrivalHere(page);
     // The bottom bar marks Devices once the house is playing.
-    await expect(page.getByTestId('app-tab-fleet')).toHaveAccessibleName(/^Devices \(\d+ playing/, { timeout: 45000 });
+    await expect(page.getByTestId('app-tab-devices')).toHaveAccessibleName(/^Devices \(\d+ playing/, { timeout: 45000 });
     expect(await noHorizontalScroll(page)).toBe(true);
     // (Next is hidden on a phone while nothing is queued after what plays.)
-    expect(await offscreenControls(page, ['[data-testid="mini-toggle"]', '[data-testid="mini-stop"]', '[data-testid="app-tab-search"]', '[data-testid="app-tab-fleet"]', '[data-testid="media-dock"] [data-testid="search-destination-chip"]'])).toEqual([]);
+    expect(await offscreenControls(page, ['[data-testid="mini-toggle"]', '[data-testid="mini-stop"]', '[data-testid="app-tab-search"]', '[data-testid="app-tab-devices"]', '[data-testid="media-dock"] [data-testid="search-destination-chip"]'])).toEqual([]);
     await page.getByTestId('mini-player-open-nowplaying').click();
     await expect(page.getByTestId('queue-panel')).toBeVisible({ timeout: 15000 });
     // Back is labelled with the place it returns to, and does return there.
     const back = page.locator('.np-back-btn');
-    await expect(back).toHaveText(/Home/);
+    await expect(back).toHaveText(/Today/);
     await back.click();
     await expect(page.getByTestId('home-browse')).toBeVisible();
   });
@@ -340,13 +340,13 @@ for (const [size, viewport] of SIZES) {
       await playArrivalHere(page);
       const phone = isPhone(page);
       // Once the house is playing the header says so, or on a phone the bar's Devices.
-      if (phone) await expect(page.getByTestId('app-tab-fleet')).toHaveAccessibleName(/^Devices \(\d+ playing/, { timeout: 45000 });
+      if (phone) await expect(page.getByTestId('app-tab-devices')).toHaveAccessibleName(/^Devices \(\d+ playing/, { timeout: 45000 });
       else await expect(page.getByTestId('house-indicator')).toBeVisible({ timeout: 45000 });
       // Every probe is present at every size once something is playing; an absent one fails.
       const probes = [
         '[data-testid="mini-player-open-nowplaying"] .mini-player-title-text',
-        phone ? '[data-testid="app-tab-fleet"] .media-nav-label' : '[data-testid="house-indicator"]',
-        phone ? '[data-testid="app-tab-home"] .media-nav-label' : '[data-testid="app-nav-home"] .media-nav-label',
+        phone ? '[data-testid="app-tab-devices"] .media-nav-label' : '[data-testid="house-indicator"]',
+        phone ? '[data-testid="app-tab-today"] .media-nav-label' : '[data-testid="app-nav-today"] .media-nav-label',
         '[data-testid="home-browse"]',
       ];
       const failures = [];
@@ -463,12 +463,12 @@ for (const [size, viewport] of SIZES) {
       const phone = isPhone(page);
       await playArrivalHere(page);
 
-      await page.getByTestId(phone ? 'app-tab-browse' : 'app-nav-browse').click();
+      await page.getByTestId(phone ? 'app-tab-catalog' : 'app-nav-catalog').click();
       await expect(page.getByTestId('browse-view')).toBeVisible({ timeout: 20000 });
       await expect(page.locator('[data-testid^="browse-row-"]').first()).toBeVisible({ timeout: 30000 });
       await check('browse');
 
-      await page.getByTestId(phone ? 'app-tab-fleet' : 'app-nav-fleet').click();
+      await page.getByTestId(phone ? 'app-tab-devices' : 'app-nav-devices').click();
       await expect(page.getByTestId('fleet-view')).toBeVisible({ timeout: 20000 });
       await expect.poll(() => page.locator('[data-testid^="fleet-card-"]').count(), { timeout: 30000 }).toBeGreaterThan(0);
       await check('devices');

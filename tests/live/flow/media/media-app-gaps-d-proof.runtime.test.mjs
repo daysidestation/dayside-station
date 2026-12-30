@@ -20,7 +20,7 @@ import {
 //   HOUSE.5a/AC2  who started it, in the controls header of a screen (feature)
 //   HOUSE.6a/AC4  screens silent for 30 days fold into "Not seen lately"
 //   PLACE.4a/AC6  neighbouring rooms warn about drift (adjacency set in admin)
-//   RELY.4a/AC3   Start fresh asks first and offers no Undo
+//   RELY.4a/AC3   Start over asks first and offers no Undo
 //   STEER.10a/AC2 a minutes sleep timer: time left on the handle, fade, then pause
 //   STEER.11a/AC3 Pause all lists the screens that could not be paused
 //   STEER.13b/AC3 next-episode behaviour lives in the controls; carry on lists only what is next
@@ -41,14 +41,9 @@ test.beforeEach(async ({ request, baseURL }) => { await resetHouseholdAt(request
 const CODE_LIKE = [/^(fleet|browser|screen):/i, /^acceptance-/i, /^[0-9a-f]{8}-[0-9a-f]{4}/i, /^Browser [0-9a-f]{6,8}$/i];
 const isCode = (text) => CODE_LIKE.some((re) => re.test(text.trim()));
 
-async function openAdmin(page, vp) {
-  if (vp.width < 768) {
-    await page.getByTestId('settings-menu-trigger').click();
-    await page.getByTestId('settings-manage-screens').click();
-  } else {
-    await openHouse(page, vp);
-    await page.getByTestId('fleet-open-screens').click();
-  }
+async function openAdmin(page) {
+  await page.getByTestId('settings-menu-trigger').click();
+  await page.getByTestId('settings-manage-screens').click();
   await expect(page.getByTestId('screen-admin-view')).toBeVisible({ timeout: 30000 });
 }
 
@@ -79,7 +74,7 @@ for (const [label, vp] of Object.entries({ phone: VIEWPORTS.phone, laptop: VIEWP
     await shot(page, `house-names-${label}`);
 
     // Screen admin lists the same screens by name too (configured, browsers and the long-silent one).
-    await openAdmin(page, vp);
+    await openAdmin(page);
     // textContent, not innerText: the folded "Not seen lately" items are in the page but not rendered.
     const heads = await page.locator('[data-testid^="screen-admin-item-"] .house-item-head > :first-child').evaluateAll((els) => els.map((e) => e.textContent));
     expect(heads.length).toBeGreaterThanOrEqual(Object.keys(names).length);
@@ -98,7 +93,7 @@ test('[HOUSE.6a/AC4] a screen silent for more than 30 days is folded under "Not 
   const { context, page } = await newAppPage(browser, vp);
   await pinBrowserIdentity(page);
   await gotoMedia(page);
-  await openAdmin(page, vp);
+  await openAdmin(page);
   // "Every screen" does not carry it ...
   await expect(page.getByTestId('screen-admin-list')).not.toContainText('Old tablet');
   await expect(page.getByTestId('screen-admin-item-browser:oldtablet')).toBeHidden();
@@ -202,7 +197,7 @@ test('[PLACE.4a/AC6] screens chosen together in neighbouring rooms are warned th
   await leavePicker();
 
   // Screen admin: rooms next to each other. The link is mutual.
-  await openAdmin(page, vp);
+  await openAdmin(page);
   const rooms = page.getByTestId('screen-admin-rooms');
   await expect(rooms).toBeVisible();
   await expect(page.getByTestId('screen-admin-room-near-virtual browser')).toHaveText('No neighbours set');
@@ -238,7 +233,7 @@ test('[PLACE.4a/AC6] screens chosen together in neighbouring rooms are warned th
   await receiver.context.close();
 });
 
-test('[RELY.4a/AC3] Start fresh is truly irreversible: it asks first, cancelling changes nothing, and confirming offers no Undo', async ({ browser }) => {
+test('[RELY.4a/AC3] Start over is truly irreversible: it asks first, cancelling changes nothing, and confirming offers no Undo', async ({ browser }) => {
   const entry = (id, title) => ({ queueItemId: `q-${id}`, contentId: `plex:${id}`, title, format: 'video', priority: 'queue', addedAt: '' });
   const session = {
     schemaVersion: 1, sessionId: 'old', updatedAt: 't', wasPlayingOnUnload: true,
@@ -267,8 +262,8 @@ test('[RELY.4a/AC3] Start fresh is truly irreversible: it asks first, cancelling
 
   // Asks first; cancelling is a no-op with no Undo to offer either.
   await page.getByTestId('settings-menu-trigger').click();
-  await page.getByRole('menuitem', { name: 'Start fresh' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Start fresh on this device?' });
+  await page.getByRole('menuitem', { name: 'Start over in this browser' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Start over in this browser?' });
   await expect(dialog).toBeVisible();
   await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
   await expect(dialog).toBeHidden();
@@ -277,15 +272,15 @@ test('[RELY.4a/AC3] Start fresh is truly irreversible: it asks first, cancelling
 
   // Confirm: everything ticked is cleared, and nothing offers to bring it back.
   await page.getByTestId('settings-menu-trigger').click();
-  await page.getByRole('menuitem', { name: 'Start fresh' }).click();
+  await page.getByRole('menuitem', { name: 'Start over in this browser' }).click();
   await expect(dialog).toBeVisible();
   await expect(dialog).not.toContainText(/undo/i);
-  await dialog.getByRole('button', { name: 'Start fresh', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Start over', exact: true }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByTestId('media-mini-player')).toHaveCount(0, { timeout: 15000 });
   // Look through the window an Undo would have had (the default is 10 seconds): none ever appears.
   for (let i = 0; i < 6; i += 1) {
-    expect(await undoOffers(), 'Start fresh must not offer Undo').toBe(0);
+    expect(await undoOffers(), 'Start over must not offer Undo').toBe(0);
     await page.waitForTimeout(1800);
   }
   expect((await page.getByTestId('dispatch-tray').allInnerTexts()).join(' ')).not.toMatch(/undo|put it back/i);

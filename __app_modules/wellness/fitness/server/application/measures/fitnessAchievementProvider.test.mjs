@@ -149,14 +149,21 @@ describe('createFitnessAchievementProvider', () => {
     expect(out.learners.kidB.milestones['glider-bells'][0].key).toBe(out.learners.kidA.milestones['glider-bells'][0].key);
   });
 
-  it('ring-improved: this week minus the 4-week mean; under 2 prior weeks with rings scores nothing', async () => {
-    const byWeek = { 0: { kidA: 40, kidB: 30 }, 1: { kidA: 20, kidB: 30 }, 2: { kidA: 20 }, 3: {}, 4: { kidA: 10 } };
-    const d = deps({ fitnessRings: { standings: async ({ learnerIds, fromMs }) => {
-      const i = Math.round((MON4 - fromMs) / (7 * 24 * H));
-      return learnerIds.map((learnerId) => ({ learnerId, rings: byWeek[i]?.[learnerId] ?? 0 }));
+  it('ring-improved: the percentage over each rider\'s own last week; no rings last week, no standing', async () => {
+    const rings = { kidA: [1049, 829], kidB: [1347, 2051], kidC: [500, 0], kidD: [110, 100] };
+    const asked = [];
+    const d = deps({ fitnessRings: { standings: async ({ learnerIds, fromMs, toMs }) => {
+      const back = Math.round((MON4 - fromMs) / (7 * 24 * H));
+      asked.push([back, toMs - fromMs]);
+      return learnerIds.map((learnerId) => ({ learnerId, rings: rings[learnerId][back] }));
     } } });
-    const out = await createFitnessAchievementProvider(d).week(args({ contestClosed: true }));
-    expect(out.contests['ring-improved']).toEqual({ standings: [{ learnerId: 'kidA', score: 27.5 }], closed: true, settled: true });
+    const out = (await createFitnessAchievementProvider(d).week(args({ learnerIds: Object.keys(rings), contestClosed: true }))).contests['ring-improved'];
+    expect(asked.map(([back]) => back)).toEqual([0, 1]);
+    expect(asked[0][1]).toBe(asked[1][1]); // the whole of both award weeks
+    expect(out).toMatchObject({ closed: true, settled: true });
+    expect(out.standings.map(({ learnerId, value, unit }) => [learnerId, value, unit])).toEqual([
+      ['kidA', 26.5, 'percent-vs-last-week'], ['kidB', -34.3, 'percent-vs-last-week'], ['kidD', 10, 'percent-vs-last-week']]);
+    expect(out.standings.find((row) => row.learnerId === 'kidB').score).toBeLessThan(0); // never leads
   });
 
   it('ring-improved is not settled while anyone\'s workout this week can still grow; older weeks do not matter', async () => {

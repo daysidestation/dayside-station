@@ -1,6 +1,6 @@
 // frontend/src/modules/Media/shell/StartFreshDialog.jsx
-// RELY.8a / RQ-RELY-09 — Start fresh, itemised. Lists exactly what will be
-// cleared on THIS device (what's playing, the queue, the spot, the aim),
+// RELY.8a / RQ-RELY-09 — Start over, itemised. Lists exactly what will be
+// cleared on THIS page (what's playing, the queue, the spot, the aim),
 // lets the person keep any part, and changes nothing until confirmed.
 // Clearing everything starts a brand-new session. Other screens are never
 // touched.
@@ -11,6 +11,7 @@ import { useSessionController } from "../controller/useSessionController.js";
 import { useCastTarget } from "../cast/useCastTarget.js";
 import { useFleetContext } from "../fleet/useFleetContext.js";
 import { deviceName } from "../fleet/deviceDisplay.js";
+import { thisPage } from "../fleet/thisPage.js";
 import { formatTime } from "./formatTime.js";
 
 const ALL_CLEARED = Object.freeze({ playing: true, queue: true, spot: true, aim: true });
@@ -18,10 +19,11 @@ const ALL_CLEARED = Object.freeze({ playing: true, queue: true, spot: true, aim:
 export function StartFreshDialog({ open, onClose }) {
   const { snapshot, lifecycle } = useSessionController('local');
   const { targetIds = [], clearTargets } = useCastTarget();
-  // An aimed screen: Start fresh returns the destination to This device,
+  // An aimed screen: Start over returns the destination to this page,
   // where a new browser starts (already there: nothing to clear).
   const hasAim = targetIds.length > 0;
   const { devices } = useFleetContext();
+  const page = thisPage();
   const [clear, setClear] = useState(ALL_CLEARED);
   useEffect(() => { if (open) setClear(ALL_CLEARED); }, [open]);
 
@@ -40,7 +42,7 @@ export function StartFreshDialog({ open, onClose }) {
     current && { part: 'playing', label: `What's playing: ${title}` },
     others.length > 0 && { part: 'queue', label: `Queue: ${others.length} ${current ? 'more ' : ''}item${others.length === 1 ? '' : 's'}` },
     current && position > 0 && { part: 'spot', label: `Spot: ${formatTime(position)} into ${title}` },
-    targetIds.length > 0 && { part: 'aim', label: `Aim: ${aimNames} (return aim to this device)` },
+    targetIds.length > 0 && { part: 'aim', label: `Aim: ${aimNames} (play ${page.here} again)` },
   ].filter(Boolean);
 
   const confirm = () => {
@@ -52,11 +54,11 @@ export function StartFreshDialog({ open, onClose }) {
   return (
     <ConfirmModal
       opened={open}
-      title="Start fresh on this device?"
+      title={`Start over ${page.here}?`}
       message={parts.length
-        ? 'Ticked items will be cleared; untick anything you want to keep. It does not stop anything playing on other screens.'
-        : 'There is nothing to clear on this device. It does not stop anything playing on other screens.'}
-      confirmLabel="Start fresh"
+        ? 'Ticked items will be cleared; untick anything you want to keep. It does not stop anything playing on other devices.'
+        : `There is nothing to clear ${page.here}. It does not stop anything playing on other devices.`}
+      confirmLabel="Start over"
       cancelLabel="Cancel"
       onConfirm={confirm}
       onClose={() => onClose?.()}

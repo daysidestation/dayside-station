@@ -6,12 +6,12 @@ afterEach(() => { delete window.dayside; });
 
 describe('thisPage', () => {
   it('is "This browser" on a web page', () => {
-    expect(thisPage()).toEqual({ name: 'This browser', Icon: IconBrowser });
+    expect(thisPage()).toEqual({ name: 'This browser', here: 'in this browser', Icon: IconBrowser });
   });
 
   it('is "This phone" inside the phone app', () => {
     window.dayside = { deviceId: 'phone' };
-    expect(thisPage()).toEqual({ name: 'This phone', Icon: IconDeviceMobile });
+    expect(thisPage()).toEqual({ name: 'This phone', here: 'on this phone', Icon: IconDeviceMobile });
   });
 
   it('is "This browser" on another device that runs the app: only the phone is a phone', () => {

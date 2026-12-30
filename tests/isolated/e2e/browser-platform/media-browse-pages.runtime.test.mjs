@@ -22,19 +22,19 @@ test('Media Browse keeps focus within the results during a first-page retry', as
 
   await page.goto('/media?view=browse&path=plex%2Ffixture');
   const browse = page.getByTestId('browse-view');
-  const home = browse.getByTestId('browse-crumb-home');
+  const crumb = browse.getByTestId('browse-crumb-current');
   try {
     await browse.getByRole('button', { name: 'Try again', exact: true }).press('Enter');
     await expect.poll(() => reads).toEqual([null, null]);
     await expect(browse).toBeFocused();
     await expect(browse).toHaveAttribute('aria-busy', 'true');
     await page.keyboard.press('Tab');
-    await expect(home).toBeFocused();
+    await expect(crumb).toBeFocused();
   } finally {
     release.resolve();
   }
   await expect(browse.getByText('Accepted title', { exact: true })).toBeVisible();
-  await expect(home).toBeFocused();
+  await expect(crumb).toBeFocused();
   expect(reads).toEqual([null, null]);
 });
 

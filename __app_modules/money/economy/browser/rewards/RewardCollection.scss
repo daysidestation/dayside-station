@@ -286,6 +286,23 @@ button.ec-chest {
     gap: .3em;
     min-width: 4.4em;
   }
+  .ec-onway { display: inline-flex; align-items: center; gap: .25em; color: var(--mint); white-space: nowrap; svg { width: 1.1em; height: 1.1em; } }
+  b > .ec-onway { display: flex; }
+  .ec-wallet { display: flex; flex-wrap: wrap; align-items: center; gap: .3em 1em; }
+  // Always on screen, whatever scrolls behind it.
+  .ec-exits {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: .75em;
+    margin-top: .7em;
+    pointer-events: none;
+    button { pointer-events: auto; min-height: 3.4em; padding-inline: 1.4em; border-radius: 2em; background: #26323d; box-shadow: 0 .15em .6em #0009; }
+    .ec-close { width: 3.4em; padding: 0; border-radius: 50%; svg { width: 1.7em; height: 1.7em; } }
+  }
   .ec-loading { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); }
   // Same boxes, unreadable text: a bar stands where each value will be.
   &[data-loading] {
@@ -356,14 +373,24 @@ button.ec-chest {
   .ec-detail {
     max-width: 62em;
     margin: auto;
-    > button { justify-self: start; }
     // On a wall screen the page sits in the middle, not at the top of an empty half.
-    &:has(.ec-feature) { min-height: min(100cqh, calc(100dvh - 3em)); grid-template-rows: auto 1fr; .ec-feature { align-self: center; padding-bottom: 4em; } }
+    &:has(.ec-feature) { grid-template-rows: 1fr; .ec-feature { align-self: center; } }
   }
   .ec-history {
     margin-top: 1.25em;
     button { justify-content: space-between; text-align: left; }
     small { display: block; }
+  }
+  // A whole wall screen: the page fills it, so the way out is always in its bottom right corner.
+  &[data-layout="competition"] {
+    display: flex;
+    flex-direction: column;
+    min-height: 100dvh;
+    padding-block: 1em;
+    font-size: clamp(16px, min(1.35vw, 2.1vh), 32px);
+    .ec-heading { margin-bottom: .8em; }
+    .ec-body, .ec-detail { flex: 1; }
+    .ec-detail { width: 100%; margin-block: 0; }
   }
   &[data-layout="competition"] .ec-grid:not([data-density="sparse"]) { --cols: 5; }
   &[data-layout="inline"], &[data-layout="compact"] {
@@ -378,7 +405,7 @@ button.ec-chest {
   @container (max-width: 700px) {
     .ec-feature, .ec-feature[data-empty] { grid-template-columns: minmax(0, 1fr); gap: 1em; .ec-prize { width: auto; } }
     .ec-prize { --size: 6.5em; padding: .5em; }
-    .ec-detail:has(.ec-feature) { min-height: 0; .ec-feature { padding-bottom: 0; } }
+    .ec-detail:has(.ec-feature) { min-height: 0; }
     .ec-goals-list { grid-template-columns: 1fr; }
     .ec-body .ec-grid:not([data-density="sparse"]) { --cols: 3; }
     .ec-weekly { justify-content: flex-start; small { text-align: left; } }

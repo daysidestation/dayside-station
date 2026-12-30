@@ -452,8 +452,8 @@ test('[STEER.1a/AC3] full local controls hide duplicate compact controls without
   await page.getByTestId('now-playing-back').click();
   await expect(page.getByTestId('media-mini-player')).toBeVisible();
   await page.setViewportSize(viewports.phone);
-  await page.getByTestId('app-tab-browse').click();
-  await page.getByTestId('app-tab-home').click();
+  await page.getByTestId('app-tab-catalog').click();
+  await page.getByTestId('app-tab-today').click();
   const controls = await page.getByTestId('media-mini-player').boundingBox();
   const navigation = await page.getByTestId('app-tabbar').boundingBox();
   expect(controls.y + controls.height).toBeLessThanOrEqual(navigation.y + 1);

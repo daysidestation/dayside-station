@@ -24,6 +24,7 @@
 | Term | Meaning |
 |---|---|
 | **Screen** | Anything that can play: a TV, a speaker, a kiosk tablet, or a phone, tablet or laptop using the app. |
+| **Today, Catalog, Devices, History** | The app's four pages, in the menu's order. Today is what to do now, Catalog is everything the household holds, Devices is the house view, History is what played. Search is a button beside them, not a page of the menu. |
 | **This device** | The device the person is holding or using right now. |
 | **Aim** | Where new content plays when the person says "play": this device, one screen, or several screens. Each device has its own aim. |
 | **Queue** | What a screen is playing now, plus what comes next. |
@@ -187,7 +188,7 @@ The redesign deliberately reversed or extended these rules of the earlier spec.
 | RQ-RELY-06 | Every failure MUST carry its own Retry, which retries exactly that attempt (same item, same screen), plus a way to send it to another screen. Several failures MUST appear separately. | P0 | RELY.6a · E3 |
 | RQ-RELY-07 | After a reload or crash, the app MUST restore what was playing, its spot, its queue, repeat, shuffle and the part of the app the person was in, with playback paused. The aim is restored. A brief network loss MUST NOT reload the app, and shows a quiet "reconnecting" note if it lasts. | P0 | RELY.7a · R7, R38 · I1, I3 |
 | RQ-RELY-08 | Every screen MUST keep its spot and queue through a power cut. | P1 | RELY.7a · R38 |
-| RQ-RELY-09 | Start fresh MUST be in this device's settings, one step from anywhere. It MUST list exactly what will be cleared (what's playing, the queue, the spot, the aim), let the person keep parts of it, and confirm first. | P0 | RELY.8a · I2 |
+| RQ-RELY-09 | Start over MUST be in this device's settings, one step from anywhere. It MUST list exactly what will be cleared (what's playing, the queue, the spot, the aim), let the person keep parts of it, and confirm first. | P0 | RELY.8a · I2 |
 | RQ-RELY-10 | The current area of the app MUST always be indicated, including inside a queue or another screen's controls. Choosing the current area returns to its top without adding back steps. | P0 | RELY.9a · K1 |
 | RQ-RELY-11 | Back, whether the device's or an on-screen one, MUST go one step to where the person came from. On-screen back controls are labelled with their destination. Closing a pop-up counts as one back. | P0 | RELY.10a · K2 |
 | RQ-RELY-12 | On first use on a device, the app MUST ask for a name (with a default, and skippable) and explain the aim label once. | P1 | RELY.14a · R50 |

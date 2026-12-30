@@ -9,6 +9,9 @@ import { MediaQueue } from "../domain/entities/MediaQueue.mjs";
 import { withArt } from "../../../../../__capabilities/content-catalog/server/media-terms.mjs";
 import path from "path";
 
+// Carry on is built once this long after the media runtime is composed.
+const CARRY_ON_WARM_DELAY_MS = 45_000;
+
 export async function createMediaApiRuntime({ configService, mediaProgressMemory, contentServices, deviceLivenessService, capabilitiesOf = null, leftAt = null, playLedger, rootLogger, v1Routers, mediaServices, eventBus, loadOriginHints, contentRegistry, notificationStack, contentProxyService, decisionGateway = null, agendaListId = null }) {
   // Household media memory — recent across screens, carry on with per-screen
   // spots, favourites, removal, watched marks (Media app P1). Reads progress
@@ -28,6 +31,7 @@ export async function createMediaApiRuntime({ configService, mediaProgressMemory
     const { ProgressWriteRuntime } = await import("#system/scheduling/ProgressWriteRuntime.mjs");
     const { MediaDescriber } = await import("../../../../../__capabilities/content-catalog/server/media-describer.mjs");
     const { playOnDemandWithShelfKinds, mediaLibraryKinds } = await import("../../../../../__capabilities/content-catalog/server/media-terms.mjs");
+    const runtime = new ProgressWriteRuntime();
     householdMediaMemory = new HouseholdMediaMemoryService({
       progressMemory: mediaProgressMemory,
       listsStore: new YamlHouseholdMediaListsDatastore({ configService }),
@@ -40,7 +44,7 @@ export async function createMediaApiRuntime({ configService, mediaProgressMemory
         ...(playLedger ? [{ list: () => playLedger.nowPlaying({ nowEpoch: Date.now() }) }] : []),
       ]),
       nowTimestamp: nowTs24,
-      runtime: new ProgressWriteRuntime(),
+      runtime,
       playLedger,
       // Continue listening (lookup spec §13): the threshold and the library kinds
       // that make an item a book or a talk, read per answer so a reload applies.
@@ -74,8 +78,13 @@ export async function createMediaApiRuntime({ configService, mediaProgressMemory
       // The zone progress `lastPlayed` stamps are written in (nowTs24 writes DEFAULT_TIMEZONE, and
       // playback reads them in it): recent rows carry `lastPlayedAt` with that offset.
       progressTimeZone: DEFAULT_TIMEZONE,
+      // Shared videos and links: each is described by asking its site.
+      outsideSources: ['youtube', 'url'],
       logger: rootLogger.child({ module: 'household-media-memory' }),
     });
+    // The first carry on after a start asks the catalog for some sixty items. Do that once
+    // the start itself is over; a visit that comes earlier builds it, and this shares it.
+    runtime.schedule(CARRY_ON_WARM_DELAY_MS, () => householdMediaMemory.warmCarryOn()).unref?.();
   }
 
   // Occasions (job 3): worked out once a day from the household's lists and

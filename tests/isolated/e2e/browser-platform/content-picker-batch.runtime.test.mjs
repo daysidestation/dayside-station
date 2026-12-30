@@ -416,7 +416,7 @@ test('Media Content picker retires a prior scope and does not search again when 
     return route.fulfill({ json: shellAnswer(url.pathname) });
   });
   await page.goto('/media');
-  await page.getByTestId('app-nav-browse').click();
+  await page.getByTestId('app-nav-catalog').click();
   const editor = page.getByRole('textbox', { name: /^Search (the library|Plex)…$/ });
   await editor.fill('Shared query');
   await expect.poll(() => held.has('Shared query')).toBe(true);

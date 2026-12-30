@@ -26,6 +26,8 @@
   align-content: start;
 }
 
+.home-title.mantine-Title-root { margin-bottom: var(--mantine-spacing-md); font-size: 1.5rem; line-height: 1.25; }
+
 .home-view--start [data-job] {
   min-width: 0;
   &:empty:not([data-reserved]) { display: none; }
@@ -39,7 +41,7 @@
 
 // Wide: the jobs side by side. A picture list fills its column from the top
 // (under Playing now, when that is there) to the page's last row; the side
-// column stacks Occasions, Find and History and the spare height falls under
+// column stacks Occasions and Find and the spare height falls under
 // them (the last row is the flexible one).
 @mixin home-list-column($column) {
   grid-column: $column;
@@ -53,22 +55,19 @@
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     > .home-area--now:is(:not(:empty), [data-reserved]) { grid-column: 1 / -1; }
     > .home-area--carry, > .home-area--picks { grid-column: 1; }
-    > .home-area--occasions, > .home-area--find, > .home-history { grid-column: 2; align-self: start; }
+    > .home-area--occasions, > .home-area--find { grid-column: 2; align-self: start; }
 
   }
 
   @media (min-width: 1280px) {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 392px);
-      grid-template-rows: repeat(4, auto) 1fr;
+      grid-template-rows: repeat(3, auto) 1fr;
       > .home-area--carry { @include home-list-column(1); }
       > .home-area--picks { @include home-list-column(2); }
-      > .home-area--occasions, > .home-area--find, > .home-history { grid-column: 3; }
+      > .home-area--occasions, > .home-area--find { grid-column: 3; }
       &:has(> .home-area--now:is(:not(:empty), [data-reserved])) { > .home-area--carry, > .home-area--picks { grid-row: 2 / -1; } }
   }
 }
-
-// Find and History read as one list: History sits close under it.
-.home-view--start > .home-history { margin-top: calc(-1 * var(--home-gap)); }
 
 .home-row {
   display: flex;
@@ -442,7 +441,7 @@
   min-width: 0;
 }
 
-// Browse everything and History lead out of the page: the text tone.
+// Everything in the catalog leads out of the page: the text tone.
 .home-find-area--all.home-find-area--all { color: var(--media-text); }
 
 .home-find-area {
@@ -453,12 +452,6 @@
   font-weight: 400;
   color: var(--media-muted);
   &:hover, &:focus-visible { color: var(--media-text); text-decoration: underline; }
-}
-
-.home-history {
-  justify-self: start;
-  width: fit-content;
-  &:hover .home-find-area, &:focus-visible .home-find-area { color: var(--media-text); text-decoration: underline; }
 }
 
 .home-row--find .home-row--favourites { margin-top: var(--mantine-spacing-sm); }

@@ -55,9 +55,18 @@ beforeEach(() => {
 });
 
 describe('Browse index pages', () => {
-  it('the root is "Library": the featured source first with its libraries by kind, each with a count', async () => {
+  it('the root has no trail, and no trail starts at another menu page', async () => {
+    const { unmount } = show({ path: '' });
+    await screen.findByTestId('browse-featured');
+    expect(screen.queryByRole('navigation', { name: 'Breadcrumb' })).toBeNull();
+    unmount();
+    show({ path: 'singalong/hymn', label: 'Hymns', breadcrumbs: [{ path: '', label: 'Catalog' }] });
+    expect(screen.getByRole('navigation', { name: 'Breadcrumb' })).toHaveTextContent(/^Catalog\/Hymns$/);
+  });
+
+  it('the root is "Catalog": the featured source first with its libraries by kind, each with a count', async () => {
     show({ path: '' });
-    expect(await screen.findByTestId('browse-page-title')).toHaveTextContent('Library');
+    expect(await screen.findByTestId('browse-page-title')).toHaveTextContent('Catalog');
     const featured = await screen.findByTestId('browse-featured');
     await within(featured).findByTestId('browse-group-films');
     expect(within(featured).getByTestId('browse-open-plex:')).toHaveTextContent('Movies & TV');
@@ -126,7 +135,7 @@ describe('Browse index pages', () => {
   it('the other sources page: a table by use, each source with its count and first titles', async () => {
     show({ path: 'sources' });
     expect(await screen.findByTestId('browse-page-title')).toHaveTextContent('Other sources');
-    expect(screen.getByTestId('browse-crumb-parent-0')).toHaveTextContent('Library');
+    expect(screen.getByTestId('browse-crumb-parent-0')).toHaveTextContent('Catalog');
     const apps = await screen.findByTestId('browse-source-group-play');
     expect(apps).toHaveTextContent('Games and apps');
     await waitFor(() => expect(screen.getByTestId('browse-row-count-app:')).toHaveTextContent('15 apps'));

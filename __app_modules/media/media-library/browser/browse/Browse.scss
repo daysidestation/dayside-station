@@ -8,10 +8,6 @@ $support: 0.82;
 
 .browse-view {
   // ---- Page title (the root and a source's own page have no header) ----------
-  .browse-breadcrumb--titled {
-    .browse-crumb--current,
-    .browse-crumb-sep--current { display: none; }
-  }
   .browse-page-head {
     display: flex;
     align-items: baseline;
@@ -657,8 +653,6 @@ $support: 0.82;
     opacity: $support;
   }
   @media (max-width: 600px) {
-    // The tab bar has Home; the root's own trail would be that one word.
-    .browse-breadcrumb--root { display: none; }
     // The root's bands sit closer than a source page's, so the page ends on the screen it starts on.
     .browse-index--featured { gap: var(--mantine-spacing-xs); }
     .browse-featured > .browse-row.browse-row { min-height: 44px; margin-bottom: 4px; }

@@ -30,12 +30,25 @@ test.beforeAll(async () => {
       import InstructApp from '../__app_modules/learning/instruct/browser/InstructApp.jsx'
       const post = path => input => fetch('/lesson/' + path, { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) }).then(r => r.json())
       const calls = { start: post('start'), ring: post('ring'), end: post('end') }
+      import { useStudentView } from '../__app_modules/learning/piano/browser/studentView.js'
+      const bar = (n, notes) => '<measure number="' + n + '">' + (n === 1 ? '<attributes><divisions>1</divisions><key><fifths>0</fifths></key><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes>' : '')
+        + notes.map(step => '<note><pitch><step>' + step + '</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type></note>').join('') + '</measure>'
+      const tune = '<?xml version="1.0"?><score-partwise version="3.1"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list><part id="P1">'
+        + Array.from({ length: 12 }, (_, i) => bar(i + 1, ['C', 'E', 'G', 'E'])).join('') + '</part></score-partwise>'
+      function Open() {
+        const [view, setView] = useState(null)
+        useEffect(() => { window.open_ = setView }, [])
+        useStudentView('screen', { title: 'Piano menu' })
+        useStudentView('page', view?.page ?? null, tune)
+        useStudentView('drill', view?.drill ?? null, tune)
+        return null
+      }
       function Heard() { const { subscribe } = usePianoMidi(); useEffect(() => subscribe(e => (window.heard ??= []).push([e.type, e.note])), [subscribe]); return <p>Piano menu</p> }
       const tablet = location.pathname === '/den-tablet'
       if (tablet) window.__DAYSIDE_DEVICE_ID = 'den-tablet'
       createRoot(document.getElementById('app')).render(tablet
         ? <PianoMidiProvider><div className="piano-app" style={{ position: 'relative', height: '100vh', background: '#111', color: '#fff' }}>
-            <PianoLessonCall deviceId="den-tablet"><Heard /></PianoLessonCall></div></PianoMidiProvider>
+            <PianoLessonCall deviceId="den-tablet"><Heard /><Open /></PianoLessonCall></div></PianoMidiProvider>
         : <MantineProvider><MemoryRouter initialEntries={['/instruct?view=live']}><InstructApp api={{ sessions: async () => ({ sessions: [] }), calls: { ...calls, Tutor: PianoTutor,
             pianos: async () => ({ pianos: [{ id: 'den-tablet', name: 'Den Piano', location: 'Den', answer: 'ask', busy: false }] }) } }} /></MemoryRouter></MantineProvider>)
     ` },
@@ -152,6 +165,25 @@ test('a teacher drops in: voice both ways, both keyboards shown, and their notes
   await teacher.screenshot({ path: info.outputPath('teacher.png') })
   await tablet.screenshot({ path: info.outputPath('tablet.png') })
 
+  // The teacher's keys have a colour of their own, the same on both ends.
+  const colour = (page, label, note) => lit(page, label, note).evaluate(key => getComputedStyle(key).backgroundColor)
+  expect(await colour(tablet, "Jordan's keyboard", 60)).not.toBe(await colour(tablet, 'Your keyboard', 64))
+  expect(await colour(teacher, 'Keys played at the piano', 64)).toBe(await colour(tablet, 'Your keyboard', 64))
+
+  // Either end sets how loud the teacher is at the piano, and both show it.
+  const volume = page => page.evaluate(() => document.querySelector('audio').volume)
+  await teacher.getByLabel('Your voice there').fill('50')
+  await expect(tablet.getByLabel('Jordan’s voice')).toHaveValue('50')
+  await expect.poll(() => volume(tablet)).toBeCloseTo(0.25)
+  await tablet.getByLabel('Jordan’s voice').fill('80')
+  await expect(teacher.getByLabel('Your voice there')).toHaveValue('80')
+  await teacher.getByLabel('Their sound here').fill('50')
+  await expect.poll(() => volume(teacher)).toBeCloseTo(0.25)
+  await teacher.getByLabel('Your keys there').fill('50')
+  await teacher.evaluate(() => window.press([0x90, 67, 90]))
+  await expect.poll(() => tablet.evaluate(() => window.sent.some(([, n, v]) => n === 67 && v === 45))).toBe(true)
+  await teacher.evaluate(() => window.press([0x80, 67, 0]))
+
   // The camera is optional and can come and go during the call.
   await teacher.getByRole('button', { name: 'Show my face' }).click()
   await teacher.screenshot({ path: info.outputPath('teacher-face.png') })
@@ -170,6 +202,30 @@ test('a teacher drops in: voice both ways, both keyboards shown, and their notes
   await expect.poll(() => tablet.evaluate(() => window.sent.some(([s, n, v]) => n === 60 && ((s & 0xf0) === 0x80 || v === 0)))).toBe(true)
   await expect(teacher.getByRole('button', { name: 'Call' })).toBeEnabled()
   expect(lease.hasActive('den-tablet')).toBe(false)
+})
+
+test('the teacher follows what the learner has open, drawn from its data', async ({}, info) => {
+  const { tablet, teacher } = await open()
+  await call(teacher)
+  const seen = teacher.getByRole('region', { name: 'What they see' })
+  await expect(seen).toContainText('Piano menu', { timeout: 20000 })
+  await tablet.evaluate(() => window.open_({ page: { title: 'Ode to Joy', from: 0, to: 7, at: { bar: 0, quarter: 0 } } }))
+  await expect(seen).toContainText('Bars 1 to 8')
+  const cursor = seen.locator('.piano-score-passage__cursor')
+  await expect(cursor).toBeVisible({ timeout: 20000 })
+  const place = async () => (await cursor.boundingBox())?.x
+  const first = await place()
+  await tablet.evaluate(() => window.open_({ page: { title: 'Ode to Joy', from: 0, to: 7, at: { bar: 0, quarter: 2 } } }))
+  await expect.poll(place).toBeGreaterThan(first)
+  await teacher.screenshot({ path: info.outputPath('sees-page.png') })
+  // A drill on top of it: its own bars, the cursor on its note.
+  await tablet.evaluate(() => window.open_({ page: { title: 'Ode to Joy', label: 'bars 5 to 6, right hand', from: 0, to: 7 }, drill: { from: 4, to: 5, cursor: 3, showCursor: true, wrong: null, hands: null, whole: true } }))
+  await expect(seen).toContainText('bars 5 to 6, right hand')
+  await expect(cursor).toBeVisible({ timeout: 20000 })
+  await teacher.screenshot({ path: info.outputPath('sees-drill.png') })
+  await tablet.evaluate(() => window.open_(null))
+  await expect(seen).toContainText('Piano menu')
+  await expect(seen.locator('svg')).toHaveCount(0)
 })
 
 test('a piano that asks rings until someone answers, and can say not now', async ({}, info) => {

@@ -153,7 +153,6 @@ export function createMediaHouseModule({
   const suggestions = householdMediaMemory
     ? new MediaSuggestionsService({
       memory: householdMediaMemory,
-      playLedger,
       logger: log('media-suggestions'),
     })
     : null;
@@ -184,19 +183,9 @@ export function createMediaHouseModule({
     })
     : null;
 
-  // Suggestions cache candidates for 5 min; a removal, restore or watched
-  // mark must show at once on every screen (FIND.13a/AC2, FIND.10a/AC6).
-  if (suggestions && typeof householdMediaMemory?.onListChanged === 'function') {
-    // Process-lifetime subscription: this module has no teardown path, and the
-    // memory service lives exactly as long as the process, so the returned
-    // unsubscribe is intentionally not kept.
-    householdMediaMemory.onListChanged(({ householdId }) => {
-      if (householdId == null) suggestions.invalidateAll();
-      else suggestions.invalidate(householdId);
-    });
-  }
   // A watched mark filters the day's picks (never chooses them again);
-  // removals and what is playing apply on read.
+  // removals and what is playing apply on read. Process-lifetime subscription:
+  // this module has no teardown path, so the returned unsubscribe is not kept.
   if (picks && typeof householdMediaMemory?.onListChanged === 'function') {
     householdMediaMemory.onListChanged(({ reason, id, watched }) => {
       if (reason === 'watched') picks.noteWatched(id, watched !== false).catch(() => {});

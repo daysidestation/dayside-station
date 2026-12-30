@@ -735,9 +735,11 @@ library's) are merged: newest record's fields, every screen's newest spot.
   spot with `deviceId: null` in carry on.
 - Display fields come from the content catalog: cached 5 min when found,
   10 s when the catalog has no such item, **never** after a failed lookup;
-  at most 4 lookups in flight; each bounded at 4 s and the whole
+  at most 4 lookups that a request waits for in flight; each bounded at 4 s and the whole
   recent/carry-on request at 8 s. On a miss the fields are `null` and the
-  entry is still returned.
+  entry is still returned. The slow sites outside the house (`youtube:`,
+  `url:`) have 4 lookup slots of their own. Carry on waits for lookups
+  differently: see "What is read when" below.
 
 Item details use a carry-on match first and fall back to recent after the
 preferred read settles. Play Now waits for an unresolved cold lookup. A
@@ -898,7 +900,7 @@ A bad decision, a missing id, or `all` with `keep` answers 400. Log events:
   the first episode of the next season via the show), offered when it is
   neither started nor finished; carries `after` (the finished episode id) and
   `afterPlayedAt`, and empty `spots`. At most one per show and 8 in all,
-  scanning up to 40 recently finished items (24 lookups) so finished songs
+  among the 24 newest finished items (looked up together) so finished songs
   cannot hide an episode.
 - Before ranking, each candidate (not a Continue listening row; a next episode
   by the episode it follows) is judged by the carry-on policy
@@ -952,6 +954,37 @@ A bad decision, a missing id, or `all` with `keep` answers 400. Log events:
   `play/log` reported within the last 60 s (browsers and kiosks; these have
   `state: "playing"`, `position: null`). `nowPlayingKnown: false` means no
   source could be read.
+
+**What is read when.** `carryOnBuild` runs for every request, for this route,
+suggestions (§2.9) and the picks (§2.9a). No build is kept.
+
+- Progress records, the ledger, removals, review decisions and what is on now are
+  read fresh, so a play just stopped is in the next answer at its position.
+- Only display fields, a season's episodes and a book's parts are remembered. Known
+  ones are used at once, however old, and asked for again behind the answer. The
+  newest 5,000 items and lists are remembered, the oldest going first.
+- An old list that does not hold what was looked for (no episode after the finished
+  one, or not the chapter just stopped) is read again before answering when that item
+  was played in the last hour; otherwise the answer says `degraded: true`.
+- An item never described is waited for up to the request's 8 s (4 s a lookup) when it
+  was played in the last hour or its answer decides a row: its type, an episode's
+  season, whether a track is a chapter of a book. Decoration (a title, a picture)
+  gets 75 ms in all, except in the first carry on after a start. Outside sites never
+  get more than 1.5 s. Until the catalog answers, the title, type and parents its play
+  was recorded with are used, in the parent's library when that is known, and the
+  answer says `degraded: true`. A lookup that failed is not asked again for 60 s.
+- A source that throws, or progress that reads empty after it held records, keeps
+  what it last said (`degraded: true`); with nothing said yet the request fails.
+- One build 45 s after the media runtime is composed (`warmCarryOn`) has the
+  catalog's answers ready.
+
+Lookups nobody waits for have lanes of their own (2 at once for the house, 2 for
+outside sites), so they never hold a place a request wants; waiting for a place
+counts against the request's deadline.
+
+Log events: `media.carry-on.built {ms, candidates, degraded}` (info from 1 s,
+otherwise sampled), `media.carry-on.source_kept_last {source}` and
+`media.carry-on.warm_failed` (warn).
 
 #### `GET /household/plays?deviceId=&from=&to=&limit=100`
 
@@ -1106,9 +1139,9 @@ itself when played after `hiddenAt`.
 A removal hides what was played **up to** `removedAt` from recent and carry
 on; playing the item again brings it back. Server-side suggestions (§2.9)
 leave removed ids out. The 10 s undo window is a client concern: undo is
-`DELETE`. A removal, a restore and a watched mark notify `onListChanged` listeners; the
-suggestions service drops its cache for that household (all households for a mark), so the
-change shows on every screen at once.
+`DELETE`. A removal, a restore, a watched mark and a review decision notify `onListChanged`
+listeners (the day's picks). Carry on is built per request, so the change shows in the next
+answer to every screen.
 
 #### `POST /household/watched`
 
@@ -1535,17 +1568,13 @@ favourite the household is partway through stays in Carry on (with its spot or
 next part) and is not repeated under Favourites;
 anything **playing on any screen now** (and its show/album) and anything
 **removed from the household list** is left out. Nothing at all →
-`{ rows: [], empty: true }`. The build (carry on's candidates and catalog
-lookups, the ledger scan for parents) is cached once per household for
-**5 min** — but only **10 s** when the build's carry on was `degraded`, and the
-response then says `degraded: true` — and is dropped on any household-list
-change (§2.4); favourites, now-playing and removals are applied on every
-request, and carry on is ranked on every request for the asking screen
-(`rankCarryOnBuild`, no catalog lookups). A failing section is logged and left
-empty.
+`{ rows: [], empty: true }`. Nothing is held between requests: carry on is built
+(§2.4, "What is read when") and ranked for the asking screen each time; favourites, now-playing and removals
+are read on every request. `generatedAt` is the time of the answer;
+`degraded: true` says carry on is incomplete or could not be read. A failing
+section is logged and left empty.
 
-Log events: `media.suggestions.built` (info: household build, counts, ms);
-`media.suggestions.section_failed`, `.ledger_read_failed`,
+Log events: `media.suggestions.section_failed`,
 `.now_playing_failed`, `.removed_read_failed` (warn).
 
 ### 2.9a Picks: something for now
@@ -1813,7 +1842,7 @@ How the Media frontend consumes §2.4–2.9 (`__app_modules/media/media-library/
 
 Log events (frontend, `mediaLog`): `home.shown` (`sections`, counts), `home.see-all`
 (`section`, `shown`, `hidden`), `home.line-fit` (debug), `home.find-opened` (`area`, `kind`),
-`home.surprise` (`contentId`, `reason`), `home.history-opened`, `home.playing-now-command`
+`home.surprise` (`contentId`, `reason`), `home.playing-now-command`
 (`deviceId`, `action`), `home.picks-failed` (and the section shows "Couldn't load picks for
 now." with Try again), `household.load-failed`,
 `household.favourite-toggled`, `household.removed`, `household.restored`,
@@ -3589,10 +3618,10 @@ and the journey `tests/live/flow/media/screen-tv-input.runtime.test.mjs`.
   `.media-search-bar input` when laid out, otherwise opens Search Mode through
   `SearchLauncherContext.openSearch()`.
 - **Phone tab bar.** `PrimaryNav` `TabBar` renders `app-tab-search` after the
-  three destinations when the launcher context offers `openSearch`; it is an
+  four destinations when the launcher context offers `openSearch`; it is an
   action, not an area (`aria-current` never applies). It is the phone's only
   search button: `MediaAppShell` holds its ref (`searchButtonRef`) and returns
-  focus to it when search closes. `app-tab-fleet` carries the house's mark
+  focus to it when search closes. `app-tab-devices` carries the house's mark
   (`houseMark`, from `useFleetSummary`).
 - **Phone header.** `Dock` renders one `DestinationControl` at every width:
   `stacked` on a phone. `media-phone-header.runtime.test.mjs`
@@ -4056,7 +4085,7 @@ do. The web app's pages say those words:
 - **Person** (`personOf`): the credits with role `maker`, never the container's owner.
 - **Links** (`goToOf`): each `tree` entry with an id, and a maker with an id, each once.
   A maker with no id is plain text: no route opens a search with words in it. The info
-  view shows every link. In Browse the parent chip (`parentOf`: the artist, author or show)
+  view shows every link. In Catalog the parent chip (`parentOf`: the artist, author or show)
   is always shown, also under a breadcrumb that names it; any other container only where
   neither the breadcrumb nor that chip has it.
 - **Library pages** (`textLibraryPageOf`): a poem's `tree` names its folder
@@ -4064,7 +4093,7 @@ do. The web app's pages say those words:
   `text:poem/<collection>`. A talk maps to `text:talk/<series>/<conference>` by the same
   rule, but its `tree` is empty, so it has no link.
 - **Shuffle** (`offersShuffle`): not offered where `terms.inOrder` is true, unless the
-  words are `unsure`. A Browse page opened from a row ignores its remembered switch until
+  words are `unsure`. A Catalog page opened from a row ignores its remembered switch until
   the page's info arrives or fails. This device and every screen shuffle for themselves, so
   the owner they share (`actions/itemActionOwner.js`) has the rule too: a `shuffle` whose
   expanded items are all `inOrder`, none `unsure`, keeps their order and sets
@@ -4247,7 +4276,7 @@ dot-delimited namespaces. Every event SHOULD include `clientId`,
 | `session.restored-paused` | info | A restored session is held paused (no Player). | `sessionId`, `contentId`, `position`, `queueLength` |
 | `session.restore-released` | info | The hold ended. | `sessionId`, `reason` (`play`, `load_item`, …) |
 | `session.restore-discarded` | warn | Persisted session discarded. | `reason` (`schema-mismatch` \| `malformed`) |
-| `session.start-fresh` | info | Itemised Start fresh confirmed. | `sessionId`, `kept[]`, `cleared[]` |
+| `session.start-fresh` | info | Itemised Start over confirmed. | `sessionId`, `kept[]`, `cleared[]` |
 | `session.state-change` | debug | Session state transition. | `sessionId`, `prevState`, `nextState` |
 | `session.persisted` | debug | State flushed. | `size` |
 | `queue.mutated` | debug | Queue modified. | `op`, `queueItemId?`, `contentId?`, `queueSize` |
@@ -4257,7 +4286,7 @@ dot-delimited namespaces. Every event SHOULD include `clientId`,
 | `playback.error` | error | Load/play error. | `contentId`, `error`, `code` |
 | `playback.advanced` | info | Auto-advance fired. | `reason`, `fromContentId`, `toContentId` |
 | `playback.problem` | warn | Local item failed, was skipped, or is waiting on a refused file (RELY.5a). | `kind` (`skipped`\|`failed`\|`waiting`\|`library-unavailable`), `reason` (`stalled`\|`error`\|`file-unavailable`\|`source-unavailable`), `contentId`, `replacementContentId` |
-| `playback.recovered` | info | Problem cleared (playing again, file restored, skipped by person, Start fresh, dismissed). | `contentId`, `reason` |
+| `playback.recovered` | info | Problem cleared (playing again, file restored, skipped by person, Start over, dismissed). | `contentId`, `reason` |
 | `outcome.skipped` | info | Skip now on a waiting local item. | `attemptId` |
 | `search.issued` | debug | Search query sent. | `text`, `scopeKey` |
 | `search.result-chunk` | debug | One SSE results event. | `source`, `itemCount` |
@@ -4411,7 +4440,7 @@ Two related traps:
   explicit `here` flag for a deliberate "This device") restore through their own
   keys. Destination resolution is aim, then `here`, then learned, then ask
   (`habits/playDestination.js`).
-- **Reset / Start fresh (RELY.8a):** `lifecycle.reset({ keep: { playing,
+- **Reset / Start over (RELY.8a):** `lifecycle.reset({ keep: { playing,
   queue, spot } })` clears whatever is not kept. Clearing everything starts a new
   session and removes `media-app.session` and `media-app.url-command-token`
   (other keys preserved). Keeping the queue but not what's playing removes the
@@ -4663,12 +4692,12 @@ backend and never reads a real household's data. About seven minutes.
 
 | Measurement | How |
 |---|---|
-| Layout shift | Devices, Home, Browse root, Browse > a library, the item page, a device's page and History, each at 1440, 900, 390 and 360 px, under each set of conditions. The score is every layout shift in the 16 s load added up, with the elements that moved. Limit: under 0.1. The browser's own figure (the worst burst) is printed beside it and not judged: see 13.5. |
+| Layout shift | Devices, Today, Catalog, a library in Catalog, the item page, a device's page and History, each at 1440, 900, 390 and 360 px, under each set of conditions. The score is every layout shift in the 16 s load added up, with the elements that moved. Limit: under 0.1. The browser's own figure (the worst burst) is printed beside it and not judged: see 13.5. |
 | Timed screenshots | The same loads at 0.15, 0.5, 1, 2, 4, 8 and 16 s after the page starts to load. |
 | Ragged art | Every collection on those pages: a container with two or more cover pictures. Each picture's natural size, its drawn box and its fit are recorded with the container's `data-art-mix`. A picture that did not load fails. |
-| Top bar | Home at every width from 1500 down to 340 px in steps of 10, signed in, signed out and with the long names. Fails where a child's right edge passes its parent's, anywhere inside the bar. Text cut with an ellipsis is inside its box; the box itself is judged. A search filter drawn in the bar at rest fails too. |
+| Top bar | Today at every width from 1500 down to 340 px in steps of 10, signed in, signed out and with the long names. Fails where a child's right edge passes its parent's, anywhere inside the bar. Text cut with an ellipsis is inside its box; the box itself is judged. A search filter drawn in the bar at rest fails too. |
 | Phone header | Every load at 390 and 360 px. Fails when the header is over 57 px, when a control is on a second row, or when one of its three controls (brand, destination, gear) is missing. |
-| Right edges | Home, Browse root and the item page with the long names, at every width. Fails when a button or a label reaches past the right edge of a box around it or of the window. Measured on the page as it loaded, then with the list of devices open, where a title of 90 characters is playing. Text cut with an ellipsis ends where its box ends; what scrolls sideways is left out. |
+| Right edges | Today, Catalog and the item page with the long names, at every width. Fails when a button or a label reaches past the right edge of a box around it or of the window. Measured on the page as it loaded, then with the list of devices open, where a title of 90 characters is playing. Text cut with an ellipsis ends where its box ends; what scrolls sideways is left out. |
 
 Every result row carries its conditions: commit, width, signed in or out,
 whether the first-use card was showing, whether something was playing, and
@@ -4693,11 +4722,11 @@ row's verdict says `lost touch`, and the summary and the done rule count it.
 | `signed-in-reversed` | yes | answered | no, but a lesson is open on one screen |
 | `long-names` | yes | answered | one screen plays the 90-character title |
 
-The two reversed sets load Devices, Home and Browse root only, with the data
+The two reversed sets load Devices, Today and Catalog only, with the data
 answers arriving in the opposite order (13.5). Their rows say `reversed` under
 "Answer order" and count in the done rule.
 
-`long-names` loads Home, Browse root and the item page, with a device whose name is 42
+`long-names` loads Today, Catalog and the item page, with a device whose name is 42
 characters as the destination. It is there for the header and the right edges.
 
 ### 13.2 The ragged-art rules
@@ -4770,7 +4799,7 @@ build was not made by the run and may not match the commit. A run that breaks le
 | 2 | The harness could not measure (build failed, a probe is broken, a page never drew its content, rows missing, a page did not meet its planned conditions, a request had no answer, a control did not trip). Trust nothing in the table. |
 
 The summary also gives the done rule apart from the rest: layout shift on
-Devices, Home and Browse, signed in and signed out, under both answer orders.
+Devices, Today and Catalog, signed in and signed out, under both answer orders.
 
 ### 13.5 Controls, and why two runs agree
 

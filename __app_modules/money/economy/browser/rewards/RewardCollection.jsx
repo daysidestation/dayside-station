@@ -1,11 +1,12 @@
 import { useEffect } from 'react';
+import getLogger from '@/lib/logging/Logger.js';
 import { loadingView, rememberShape } from './loadingView.js';
 import { IconArrowLeft, IconHistory, IconX } from '@tabler/icons-react';
 import RewardIcon from './RewardIcon.jsx';
 import { useRewards } from './useRewards.js';
 import { Avatar, ContestDetail, GemGrid } from './GemGrid.jsx';
 import { GoalDetail, PearlGoals, AchievementCollection } from './PearlGoals.jsx';
-import { WalletSummary, WeeklySummary, RewardAmount, SettlementPreview, TransactionHistory, TransactionDetail } from './WalletSummary.jsx';
+import { WalletSummary, WeeklySummary, RewardAmount, OnTheWay, SettlementPreview, TransactionHistory, TransactionDetail } from './WalletSummary.jsx';
 
 function ConnectedCollection({ options, ...props }) {
   const period = props.period ?? options.period ?? 'current';
@@ -33,6 +34,14 @@ function Collection({ view, context, period = 'current', sections, layout = 'ove
   useEffect(() => { if (!loading) rememberShape(context, view); }, [loading, context, view]);
   const { learnerId, learners, week, contests, goals, achievements } = view;
   const display = interaction === 'display';
+  const place = !display && detail ? Object.entries(detail).map(([kind, id]) => kind === 'transaction' ? kind : `${kind}:${id}`)[0] : 'overview';
+  useEffect(() => {
+    if (display) return undefined;
+    const openedAt = Date.now();
+    const about = { context: context ?? 'all', learnerId: learnerId ?? null, page: place };
+    getLogger().info('economy.rewards.page-opened', about);
+    return () => getLogger().info('economy.rewards.page-closed', { ...about, openMs: Date.now() - openedAt });
+  }, [display, context, learnerId, place]);
   const room = view.actions?.includes('room.view');
   const person = learners.find(row => row.learnerId === learnerId);
   const show = section => sections ? sections.includes(section) : layout !== 'competition' || section === 'contests';
@@ -59,7 +68,6 @@ function Collection({ view, context, period = 'current', sections, layout = 'ove
     {loading && <p role="status" className="ec-loading">Loading rewards…</p>}
     {error && <small role="status">Rewards may be out of date</small>}
     {page ? <div className="ec-detail">
-      {onBack && <button type="button" onClick={onBack}><IconArrowLeft /> Back</button>}
       {contest ? <ContestDetail {...{ contest, learners }} />
         : goal ? <GoalDetail goal={goal} week={week} />
         : wallet && privateAccess && page.wallet ? <section className="ec-panel">
@@ -71,7 +79,7 @@ function Collection({ view, context, period = 'current', sections, layout = 'ove
         : wallet && history && page.transaction != null ? <TransactionDetail {...financial} transaction={page.transaction} />
         : <p role="status">Details unavailable</p>}
     </div> : <>
-      {(layout !== 'inline' || canOpen || onPeriodChange || onClose) && <header className="ec-heading">
+      {(layout !== 'inline' || canOpen || onPeriodChange) && <header className="ec-heading">
         {person && <Avatar key={learnerId} id={learnerId} learners={learners} />}
         <div>
           <h2>{person ? (person.name || learnerId) + '’s ' + (area === 'Fitness' ? 'fitness ' : '') + 'rewards' : 'Rewards'}</h2>
@@ -82,7 +90,6 @@ function Collection({ view, context, period = 'current', sections, layout = 'ove
             aria-pressed={period === value} onClick={() => onPeriodChange(value)}>{value === 'current' ? 'This week' : 'Previous'}</button>)}
           {canOpen && <button type="button" data-wallet={learnerId} onClick={() => privateAccess ? open({ wallet: true }) : onIdentify(learnerId)}>
             <IconHistory />{history || !privateAccess ? 'Coin history' : 'Wallet details'}</button>}
-          {onClose && <button type="button" onClick={onClose} aria-label="Close rewards"><IconX /></button>}
         </nav>}
       </header>}
       <div className="ec-body" aria-hidden={loading || undefined}>
@@ -92,7 +99,7 @@ function Collection({ view, context, period = 'current', sections, layout = 'ove
           </div>}
           {wallets.length > 0 && <div className="ec-panel ec-wallets">
             {wallets.map(row => <div key={row.learnerId} className="ec-standing">
-              <Avatar id={row.learnerId} learners={learners} /><b>{row.name || row.learnerId}</b>
+              <Avatar id={row.learnerId} learners={learners} /><b>{row.name || row.learnerId}<OnTheWay silver={row.onTheWay} unit="" /></b>
               <span className="ec-score" aria-label={`${row.available ?? 'Unavailable'} Silver`}><RewardIcon type="silver" size="1.5em" />{row.available?.toLocaleString('en-US') ?? '–'}</span>
             </div>)}
           </div>}
@@ -102,5 +109,10 @@ function Collection({ view, context, period = 'current', sections, layout = 'ove
         {competition && <GemGrid {...{ contests, learners, title }} onSelect={open && (c => open({ contest: c.contestId }))} />}
       </div>
     </>}
+    {/* The way out sits bottom right, where a short person can reach it on a tall screen. */}
+    {!display && ((page && onBack) || onClose) && <footer className="ec-exits">
+      {page && onBack && <button type="button" data-back onClick={onBack}><IconArrowLeft /> Back</button>}
+      {onClose && <button type="button" className="ec-close" onClick={onClose} aria-label="Close rewards"><IconX /></button>}
+    </footer>}
   </div>;
 }

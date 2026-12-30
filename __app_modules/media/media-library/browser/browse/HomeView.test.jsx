@@ -137,7 +137,7 @@ function renderHome({ store = fleetStore, registry = SCREENS, devices = DEVICES,
   );
 }
 
-const sectionIds = () => [...document.querySelectorAll('[data-testid^="home-row-"], [data-testid="home-history"]')].map(n => n.dataset.testid);
+const sectionIds = () => [...document.querySelectorAll('[data-testid^="home-row-"]')].map(n => n.dataset.testid);
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -184,16 +184,16 @@ describe('HomeView: sections by job', () => {
     expect(await screen.findByText(/couldn.t load occasions/i)).toBeInTheDocument();
   });
 
-  it('renders the sections in job order: Playing now, Carry on, Something for now, Find, then History', async () => {
+  it('renders the sections in job order: Playing now, Carry on, Something for now, then Find', async () => {
     renderHome();
     await screen.findByTestId('home-row-carry-on');
     await screen.findByTestId('home-row-picks');
     await screen.findByTestId('home-find-music-library');
     expect(sectionIds()).toEqual([
-      'home-row-now-on', 'home-row-carry-on', 'home-row-picks', 'home-row-find', 'home-row-favourites', 'home-history',
+      'home-row-now-on', 'home-row-carry-on', 'home-row-picks', 'home-row-find', 'home-row-favourites',
     ]);
     // Occasions has its slot, between Carry on and Something for now.
-    expect(SECTION_ORDER).toEqual(['now-on', 'carry-on', 'occasions', 'picks', 'find', 'history']);
+    expect(SECTION_ORDER).toEqual(['now-on', 'carry-on', 'occasions', 'picks', 'find']);
   });
 
   it('has no New, no "Usually at this time" and no Recent row, and never reads the recent list', async () => {
@@ -216,13 +216,14 @@ describe('HomeView: sections by job', () => {
     renderHome();
     await screen.findByTestId('home-find-music-library');
     await waitFor(() => expect(screen.queryByTestId('home-loading')).toBeNull());
-    expect(sectionIds()).toEqual(['home-row-find', 'home-history']);
+    expect(sectionIds()).toEqual(['home-row-find']);
   });
 
-  it('carries a link to History', async () => {
+  it('is titled Today, at once, and leaves History to the menu', async () => {
     renderHome();
-    fireEvent.click(await screen.findByTestId('home-history'));
-    expect(push).toHaveBeenCalledWith('history', {});
+    expect(screen.getByRole('heading', { level: 1, name: 'Today' })).toBeInTheDocument();
+    await screen.findByTestId('home-row-find');
+    expect(screen.queryByText('History')).toBeNull();
   });
 });
 
@@ -450,7 +451,7 @@ describe('HomeView: Find', () => {
     fireEvent.click(screen.getByTestId('home-find-video-movies'));
     expect(launcher.openSearchIn).toHaveBeenCalledWith('video-movies');
     fireEvent.click(screen.getByTestId('home-browse'));
-    expect(goToArea).toHaveBeenCalledWith('browse');
+    expect(goToArea).toHaveBeenCalledWith('catalog');
   });
 
   it('favourites follow the areas; a favourite picture opens, its Continue plays the next part', async () => {
@@ -665,7 +666,7 @@ describe('HomeView: a section opened whole', () => {
   it('has the way back to the start page', async () => {
     renderHome({ section: 'carry-on' });
     fireEvent.click(await screen.findByTestId('home-section-back'));
-    expect(goToArea).toHaveBeenCalledWith('home');
+    expect(goToArea).toHaveBeenCalledWith('today');
   });
 
   it('Something for now keeps Surprise me', async () => {
@@ -705,7 +706,7 @@ describe('HomeView: a section opened whole', () => {
     fireEvent.click(within(empty).getByRole('button', { name: 'Add Arrival to favourites' }));
     await waitFor(() => expect(apiMock.mock.calls.some(([path, , method]) => path === 'api/v1/media/household/favourites' && method === 'POST')).toBe(true));
     fireEvent.click(screen.getByTestId('home-favourites-browse'));
-    expect(goToArea).toHaveBeenCalledWith('browse');
+    expect(goToArea).toHaveBeenCalledWith('catalog');
   });
 
   it('Carry on with nothing in it says so', async () => {

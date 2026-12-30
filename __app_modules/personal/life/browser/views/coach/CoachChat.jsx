@@ -1,36 +1,75 @@
-import { AgentChatSurface } from "../../../../../../__capabilities/agent-runtime/browser/chat.mjs";
+import { useContext, useState } from 'react';
+import { AgentChatSurface } from '../../../../../../__capabilities/agent-runtime/browser/chat.mjs';
+import { Button, Select } from '@/lib/ui';
+import { useLifeFeatures } from '../../hooks/useLifeFeatures.js';
+import { LifeUserContext } from '../../hooks/useLifeUser.js';
+import './CoachChat.scss';
 
-/**
- * Lifeplan-guide chat surface — thin wrapper around <AgentChatSurface>.
- *
- * The previous implementation used `Chat/ChatPanel` (which was broken — wrong
- * URL prefix `/api/agents/...` instead of `/api/v1/agents/...`). This wrapper
- * uses the shared agent chat surface, which goes through the working URL.
- *
- * Lifeplan-guide has no mention configuration — the popover is omitted.
- * The previous accept-proposal/start-ceremony/snooze action handlers and
- * thumbs-up/down feedback handlers were dropped because they all posted to
- * the broken URL and never functioned in production. Re-add as a follow-up
- * feature on AgentChatSurface if needed.
- */
+const topics = [
+  { id: 'goals', label: 'Goals', title: 'What’s on your mind?', prompts: [
+    'Which goal needs my attention this week?',
+    'Help me break a goal into small steps',
+    'What could I put on hold to make room for this goal?',
+  ] },
+  { id: 'values', label: 'Values', title: 'What matters most?', prompts: [
+    'Is my time going to what I value?',
+    'Help me weigh two priorities that pull in different directions',
+    'How could one of my values shape an ordinary Tuesday?',
+  ] },
+  { id: 'beliefs', label: 'Beliefs', title: 'What are you assuming?', prompts: [
+    'Help me turn an assumption into a question I can test',
+    'What evidence would change my mind?',
+    'What else might explain a pattern I’ve noticed?',
+  ] },
+  { id: 'practices', label: 'Routines', title: 'What would make it easier?', prompts: [
+    'Help me restart a routine after a break',
+    'How could I make a habit work on my busiest day?',
+    'What could remind me to start without adding another alert?',
+  ] },
+  { id: 'journal', label: 'Writing', title: 'Where do you want to begin?', prompts: [
+    'Ask me one question at a time about my day',
+    'Help me describe a moment I want to remember',
+    'Give me a writing prompt about someone I miss',
+  ] },
+  { id: 'coach', label: 'Decisions', title: 'What’s on your mind?', prompts: [
+    'Help me name the decision I’m putting off',
+    'What is the smallest step I can take today?',
+    'Help me think through a difficult conversation',
+  ] },
+];
+
 export default function CoachChat({ userId }) {
+  const { enabled } = useLifeFeatures();
+  const member = useContext(LifeUserContext);
+  const [chosen, setChosen] = useState(null);
+  const available = topics.filter(topic => topic.id === 'coach' || enabled(topic.id));
+  const current = available.find(topic => topic.id === chosen) ?? available[0];
+
+  // Choosing a subject only changes the suggestions. Keep the same composer and thread.
   return (
-    <AgentChatSurface
-      agentId="lifeplan-guide"
-      userId={userId || 'default'}
-      starterIntro="Talk over your goals, what matters to you, and how the week is going."
-      starterPrompts={['Which goal needs my attention this week?', 'Help me break a goal into small steps', 'Is my time going to what I value?']}
-      // Container-relative, not viewport-relative: `--app-shell-*` were
-      // Mantine AppShell vars that no longer exist (AppShell was deleted),
-      // so this used to fall back to bare 100vh — taller than the pinned
-      // .ds-chrome__main box, pushing the composer below the fold and
-      // double-scrolling. `.coach-chat` (AgentChatSurface.scss) is already
-      // `height:100%; display:flex; flex-direction:column` with an
-      // internally-scrolling message viewport, exactly like Health's
-      // CoachChat mount (Apps/HealthApp.jsx `style={{ height: '100%' }}`)
-      // — `.life-app-root` (LifeApp.scss) provides the definite height this
-      // resolves against, same as AppChrome's `__main` does for Health.
-      style={{ height: '100%' }}
-    />
+    <div className="life-ask">
+      <aside className="life-ask-subjects" aria-label="Coaching topics">
+        <h2>Ask</h2>
+        {member?.displayName && <p>Planning with {member.displayName}</p>}
+        {available.length > 1 && <>
+          <label>Topic
+            <Select value={current.id} onChange={event => setChosen(event.currentTarget.value)}>
+              {available.map(topic => <option key={topic.id} value={topic.id}>{topic.label}</option>)}
+            </Select>
+          </label>
+          <div>{available.map(topic => (
+            <Button bare className="life-action" key={topic.id} aria-pressed={topic.id === current.id}
+              onClick={() => setChosen(topic.id)}>{topic.label}</Button>
+          ))}</div>
+        </>}
+      </aside>
+      <AgentChatSurface
+        agentId="lifeplan-guide"
+        userId={userId || 'default'}
+        starterIntro={current.title}
+        starterPrompts={current.prompts}
+        style={{ height: '100%' }}
+      />
+    </div>
   );
 }

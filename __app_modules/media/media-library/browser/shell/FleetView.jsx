@@ -26,7 +26,7 @@ import { offeredActions } from '../../../../../frontend/src/lib/deviceActivity/a
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { Title, Text, Progress, Group, Menu } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
-import { IconChevronRight, IconPlayerPlay, IconPlayerPauseFilled, IconDevices, IconHistory, IconPlugConnectedX } from '@tabler/icons-react';
+import { IconChevronRight, IconPlayerPlay, IconPlayerPauseFilled, IconPlugConnectedX } from '@tabler/icons-react';
 import { ArtCollection } from "../shared/ArtCollection.jsx";
 import { ArtFrame } from "../shared/ArtFrame.jsx";
 import { useFleetContext } from "../fleet/useFleetContext.js";
@@ -414,7 +414,6 @@ function FleetSkeleton() {
 
 export function FleetView() {
   const { devices, activities, loading, error, connection, statesSettled, statesKnown, unread, registry, store, refresh, retryList } = useFleetContext();
-  const { push } = useNav();
   const deviceIds = useMemo(() => devices.map((d) => d.id), [devices]);
   const startStatuses = useStartStatuses(deviceIds);
   // What plays where: a change re-reads "Started by" for every row.
@@ -528,16 +527,6 @@ export function FleetView() {
         {now.length === 0 && <p className="fleet-summary" data-testid="fleet-summary">{houseSummary(rows, { known: statesKnown !== false })}</p>}
         <HouseQuietBar />
         <PlaySomething rows={rows} filled={now.length === 0} />
-        <div className="fleet-admin">
-          <PlainButton data-testid="fleet-open-screens" className="fleet-act" onClick={() => push('screens', {})}>
-            <IconDevices size={16} aria-hidden />
-            Screens
-          </PlainButton>
-          <PlainButton data-testid="fleet-open-routines" className="fleet-act" onClick={() => push('routines', {})}>
-            <IconHistory size={16} aria-hidden />
-            Routines
-          </PlainButton>
-        </div>
       </header>
       {unread?.names && (
         <Callout data-testid="fleet-names-unread" action={<UiButton density="compact" variant="secondary" onClick={registry.refresh}>Try again</UiButton>}>

@@ -8,7 +8,7 @@ Every mounted operation is declared and no enforcement binding is pending ([API 
 
 1. At least a week in `warn` on the saved policy, with a summary present for the whole period.
 2. Every kind in the [report](warning-mode.md#the-report) sorted: fixed in a caller, allowed by a role, an area or a service list, or meant to be refused.
-3. One real action tried on each device whose proof only its handler can check (phone tags, pairing codes, meeting approvals), since those are never judged.
+3. One real action tried on each device whose proof only its handler can check (phone tags, pairing codes, meeting approvals), since those are never judged. No `access.station.would_refuse` left in the log store either: a screen or browser extension [pairing from an origin](access-mode.md#writing-a-check-that-follows-the-mode) that `enforce` refuses.
 4. A second factor for the owner and each administrator. A password alone does not open the administration area under enforcement.
 5. The household's owner recorded as the installation's owner, and the member list imported.
 6. Installed acceptance, a release pinned to the tested build, and per-surface cutover.

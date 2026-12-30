@@ -12,7 +12,8 @@ export const FormDialog = forwardRef(function FormDialog({ opened, onClose, clos
   const dialogRef = useMergedRef(viewportRef, ref);
   // Mantine returns focus to what has it when the dialog opens, so the opener must have it by then.
   useLayoutEffect(() => { if (opened) overlayOpener()?.focus?.({ preventScroll: true }); }, [opened]);
-  const usesDismissStack = useDismissLayer(opened, onClose, { managed: !closeOnEscape });
+  // A busy form still holds the top of the stack: Back stays on the page and closes nothing.
+  const usesDismissStack = useDismissLayer(opened, closeOnEscape ? onClose : undefined, { managed: !closeOnEscape });
   return (
     <Modal
       {...props}

@@ -63,7 +63,7 @@ async function reopenAfterEscape(page, chooser) {
   };
 
   await page.goto('/media');
-  await page.getByTestId('app-tab-fleet').click();
+  await page.getByTestId('app-tab-devices').click();
   const den = page.getByTestId('fleet-peek-den');
   await expect(den).toBeVisible();
   await expect.poll(() => Boolean(socket)).toBe(true);

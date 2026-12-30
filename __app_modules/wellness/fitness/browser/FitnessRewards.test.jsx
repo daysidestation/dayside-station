@@ -89,10 +89,8 @@ it('discards removed riders and their queued payments before resuming, then clea
   rerender(host({ roster }));
   expect(screen.getByText('+4 Silver')).toBeVisible();
   expect(screen.queryByText('+8 Silver')).toBeNull();
-  expect(screen.queryByText('32')).toBeNull();
   rerender(host({ sessionId: null }));
   expect(screen.queryByText('+4 Silver')).toBeNull();
-  expect(screen.queryByText('24')).toBeNull();
 });
 
 it('supports remote detail, back, restored focus and idle close on a large screen', async () => {
@@ -162,7 +160,7 @@ it('allows an active rider to request verified self goals after a multi-rider ro
   expect(screen.queryByText('Practice piano')).toBeNull();
 });
 
-it('rejects a late payment and closes an open board when the workout changes', async () => {
+it('rejects a late payment when the workout changes, and leaves an open board alone', async () => {
   const api = DaysideAPI.getMockImplementation();
   let respond;
   DaysideAPI.mockImplementation(path => path.includes('/paid') ? new Promise(resolve => { respond = resolve; }) : api(path));
@@ -172,7 +170,7 @@ it('rejects a late payment and closes an open board when the workout changes', a
   await finish();
   rerender(host({ sessionId: 'new' }));
   await act(async () => respond(await api('/ride/paid')));
-  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(screen.getByRole('dialog')).toBeVisible();
   expect(playCoinCue).not.toHaveBeenCalled();
 });
 
@@ -210,10 +208,48 @@ it.each([['garage screen', { deviceId: 'garage' }], ['browser', undefined]])(
     expect(board.getByText('Ride five days')).toBeVisible();
   });
 
-it('does not read any rewards for an inactive and guest-only workout', async () => {
+it('reads the family board but no payment for an inactive and guest-only workout', async () => {
   render(host({ roster: [{ id: 'one', isGuest: true }, { id: 'two', isActive: false }] }));
+  await act(async () => {});
   await finish();
-  expect(DaysideAPI).not.toHaveBeenCalled();
+  expect(DaysideAPI.mock.calls.map(([path]) => path)).toEqual(['api/v1/earnings/rewards?context=fitness']);
+});
+
+it('keeps every card’s Silver while straps drop out, the workout ends and the board refreshes', async () => {
+  const { rerender } = render(host());
+  await act(async () => {});
+  const foot = () => screen.getAllByRole('button', { name: /silver\. .*Open weekly rewards/i }).map(b => b.textContent);
+  expect(foot()).toEqual(['24', '32']);
+  for (const props of [{ roster: [riders[0]] }, { roster: [] }, { sessionId: 'next', roster: riders }, { sessionId: null }]) {
+    rerender(host(props));
+    expect(foot()).toEqual(['24', '32']); // the same frame, before any answer
+    await act(async () => {});
+    expect(foot()).toEqual(['24', '32']);
+  }
+  expect(DaysideAPI.mock.calls.filter(([path]) => path.includes('earnings/rewards'))).toHaveLength(1);
+});
+
+it('says how much Silver is on the way, on the card and on the board', async () => {
+  const api = DaysideAPI.getMockImplementation();
+  const onTheWay = { amount: 13, at: '2026-01-05T20:35:00Z' };
+  DaysideAPI.mockImplementation(async path => ({ ...await api(path), learners: [{ ...learners[0], onTheWay }, learners[1]] }));
+  render(host({ sessionId: null }));
+  await act(async () => {});
+  expect(screen.getByRole('button', { name: /^One: 24 silver\. 13 more on the way/ })).toHaveTextContent('24+13');
+  fireEvent.click(screen.getByRole('button', { name: 'Open weekly rewards' }));
+  expect(within(screen.getByRole('dialog')).getByText(/^\+13 at/)).toBeVisible();
+});
+
+it('asks again when the first read fails, and logs what the cards show', async () => {
+  vi.useFakeTimers();
+  const api = DaysideAPI.getMockImplementation();
+  DaysideAPI.mockImplementationOnce(async () => { throw Object.assign(new Error('restarting'), { status: 502 }); });
+  render(host({ sessionId: null }));
+  await act(async () => {});
+  expect(screen.queryByText('24')).toBeNull();
+  DaysideAPI.mockImplementation(api);
+  await act(async () => { await vi.advanceTimersByTimeAsync(15_000); });
+  expect(screen.getByText('24')).toBeVisible();
 });
 
 it('does not replay a paid receipt and never uses another rider’s Silver', async () => {

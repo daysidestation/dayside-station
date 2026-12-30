@@ -1,3 +1,4 @@
+import { IconHourglassHigh } from '@tabler/icons-react';
 import React, { useContext, useLayoutEffect, useEffect, useMemo, useRef, useState } from 'react';
 import { useScreenData } from "../../../../../../__capabilities/screen-host/browser/data.mjs";
 import { useFitnessScreen } from "../../useFitnessScreen.js";
@@ -121,10 +122,11 @@ export function gemsOf(contests, id) {
 function Rail({ purse, name, onOpen }) {
   const words = purse.gems.map(c => `${c.status === 'won' ? 'Won' : 'Leading'} ${c.label}. `).join('');
   return <button type="button" className="fitness-momentum__rail" data-pad-default="2"
-    aria-label={`${name}: ${purse.available} silver. ${words}Open weekly rewards`} onClick={onOpen}>
+    aria-label={`${name}: ${purse.available} silver. ${purse.onTheWay ? `${purse.onTheWay.amount} more on the way. ` : ''}${words}Open weekly rewards`} onClick={onOpen}>
     <span className="fitness-momentum__silver">
       <CoinIcon metal="silver" size="1em" className="fitness-momentum__coin" />
       <span className="fitness-momentum__count">{purse.available}</span>
+      {purse.onTheWay && <span className="fitness-momentum__onway"><IconHourglassHigh size="0.9em" />+{purse.onTheWay.amount}</span>}
     </span>
     {purse.gems.length > 0 && <span className="fitness-momentum__gems">
       {purse.gems.map(c => <span key={c.contestId} className={c.status === 'won' ? undefined : 'is-leading'}>
@@ -162,7 +164,7 @@ function Competition({ view: rosterView, error, learnerId, name, opener, onClose
     const { contest, goal } = selected.current ?? {};
     const previous = buttons.find(button => (contest && button.dataset.contest === contest)
       || (goal && button.dataset.goal === goal));
-    const target = !detail && (previous || panel.current.querySelector('[data-contest]'));
+    const target = panel.current.querySelector('[data-back]') || (!detail && (previous || panel.current.querySelector('[data-contest]')));
     (target || buttons[0])?.focus();
   }, [detail, view?.learnerId]);
 
@@ -196,8 +198,8 @@ function Competition({ view: rosterView, error, learnerId, name, opener, onClose
   return createPortal(<div role="dialog" aria-modal="true" aria-label="Fitness rewards"
     className="fitness-competition" ref={panel} onPointerDown={reset} onScroll={reset}>
     {!view && !loading ? <div className="economy-collection">
-      <button type="button" onClick={onClose}>Close rewards</button>
       <p role="status">Rewards unavailable</p>
+      <footer className="ec-exits"><button type="button" onClick={onClose}>Close rewards</button></footer>
     </div> : <RewardCollection context="fitness" layout="competition" interaction="gamepad" sections={['wallet', 'goals', 'contests']}
       view={view} loading={loading} learner={{ id: learnerId, name }} error={verified ? personal.error : error} detail={detail} onDetailChange={next => { selected.current = next; setDetail(next); }}
       onBack={() => setDetail(null)} onClose={onClose} />}
@@ -263,15 +265,17 @@ export default function FitnessMomentum() {
   // Before the first fetch resolves it is null/undefined → render a right-sized
   // skeleton (same layout as loaded) so hydration doesn't reflow the cards.
   const rawSessions = useScreenData('sessions');
-  const { view, error, scope, loading: reserveRails, paused, selectable = [], selectRider } = useContext(FitnessRewardsContext);
+  const { view, error, scope, loading: reading, paused, selectable = [], selectRider } = useContext(FitnessRewardsContext);
   const sessionsKnown = rawSessions != null;
   // The last good card for THIS week, painted until the fresh reads land. Another week's is dropped.
   const weekStart = mondayWeekStart();
   const cached = useMemo(() => readCache(CARD_CACHE_KEY, { version: CARD_CACHE_VERSION, week: weekStart }), [weekStart]);
+  // A place is held for Silver only before the first answer. A refresh keeps the numbers it has.
+  const reserveRails = reading && !view;
   const purseById = new Map();
   for (const row of view?.learners ?? []) {
     const available = row.learnerId === view.learnerId ? view.wallet?.available : row.available;
-    if (Number.isFinite(available)) purseById.set(row.learnerId, { available, gems: gemsOf(view.contests, row.learnerId) });
+    if (Number.isFinite(available)) purseById.set(row.learnerId, { available, onTheWay: row.onTheWay ?? null, gems: gemsOf(view.contests, row.learnerId) });
   }
   const { roster, householdLabel, compareWeeks, zoneRingRates } = useFitnessScreen();
   const [board, setBoard] = useState(null);
@@ -318,13 +322,22 @@ export default function FitnessMomentum() {
     }
   }, [sessionsKnown, fresh, weekStart]);
 
-  logger.sampled('momentum.render', {
+  // What the cards showed, whenever that changed: a number that goes missing can be traced to its cause.
+  const shown = JSON.stringify({
     source: sessionsKnown ? 'fresh' : (fromCache ? 'cache' : 'placeholder'),
     members: data.members.length,
     householdRings: data.household.rings,
     weekStartMs: data.household.weekStartMs,
-  },
-    { maxPerMinute: 12, aggregate: true });
+  });
+  useEffect(() => { logger.info('momentum.render', JSON.parse(shown)); }, [shown]);
+  const foot = JSON.stringify({
+    state: view ? 'ready' : reserveRails ? 'loading' : error?.status === 403 ? 'refused' : error ? 'failed' : 'unavailable',
+    silver: Object.fromEntries([...purseById].map(([id, purse]) => [id, purse.available])),
+    onTheWay: Object.fromEntries([...purseById].filter(([, purse]) => purse.onTheWay).map(([id, purse]) => [id, purse.onTheWay])),
+    gems: Object.fromEntries([...purseById].filter(([, purse]) => purse.gems.length).map(([id, purse]) => [id, purse.gems.map(c => `${c.contestId}:${c.status}`)])),
+    without: data.members.map(m => m.id).filter(id => !purseById.has(id)),
+  });
+  useEffect(() => { logger.info('momentum.silver', JSON.parse(foot)); }, [foot]);
 
   const { household, members } = data;
   const rewards = useRewardEpisodes(members.map((m) => m.id));
@@ -383,7 +396,8 @@ export default function FitnessMomentum() {
               ? <Rail purse={purseById.get(m.id)} name={nameById.get(m.id) || m.name} onOpen={event => openBoard(event, selectable.includes(m.id) ? m.id : null)} />
               : reserveRails ? <RailPlaceholder /> : selectable.includes(m.id) && !paused && (
                 <button type="button" className="fitness-momentum__rail" aria-label={`Open rewards for ${m.name}`}
-                  onClick={event => openBoard(event, m.id)}><GemIcon size="2em" color="#19dff5" solid /></button>
+                  onClick={event => openBoard(event, m.id)}>
+                  <CoinIcon metal="silver" size="1em" className="fitness-momentum__coin" /></button>
               )}
           </div>
         ))}

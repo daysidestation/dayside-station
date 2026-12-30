@@ -1146,7 +1146,7 @@ export function createLocalSessionController({
     },
 
     lifecycle: {
-      // RELY.8a: Start fresh, itemised. `keep` names the parts to keep
+      // RELY.8a: Start over, itemised. `keep` names the parts to keep
       // ({ playing, queue, spot }); everything else is cleared. Clearing
       // everything starts a brand-new session (and forgets the persisted
       // one). A spot is only kept together with what's playing.

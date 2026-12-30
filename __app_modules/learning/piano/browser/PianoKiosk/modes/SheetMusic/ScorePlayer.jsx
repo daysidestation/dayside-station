@@ -7,6 +7,7 @@ import LiveKeyboard from '../../LiveKeyboard.jsx';
 import { usePianoKioskConfig } from '../../PianoConfig.jsx';
 import { usePianoPreferences } from '../../usePianoPreferences.js';
 import { ScorePlaceContext, ScoreRunContext, usePianoPractice } from '../../../PianoActivity.jsx';
+import { useStudentView } from '../../../studentView.js';
 import { usePianoMidi } from '../../PianoMidiContext.jsx';
 import { usePianoPlayback } from '../../usePianoPlayback.js';
 import { usePianoBreadcrumb } from '../../PianoBreadcrumbContext.jsx';
@@ -2860,6 +2861,13 @@ function OpenScore({ score: scoreMeta, drillRunning, practicePlace, onUnavailabl
   const playingBar = practicePlace.playing?.bar ?? (!practicePlace.bars && (running || performGuided) && cursorMeasure != null ? fileBar(barIndices, cursorMeasure) : null);
   usePianoPractice(meta.title, drillRunning || performing,
     barsOnScreen && { contentId: scoreMeta.id, count: meta.measures, ...barsOnScreen, playing: playingBar, ...practicePlace.step }, scoreMeta.splashImage || null);
+  // The same page for a teacher on the line: its bars and the cursor's place in them. An open drill says its own.
+  const cursorBar = cursorMeasure != null && scoreOverlays && !roadmapLearn && layoutFresh ? fileBar(barIndices, cursorMeasure) : null;
+  const barStart = cursorBar == null ? null : layout.measureMap?.find((bar) => bar.index === cursorBar)?.onsetQuarter ?? null;
+  useStudentView('page', {
+    title: meta.title, ...practicePlace.step, ...(barsOnScreen ?? {}),
+    at: barStart == null ? null : { bar: cursorBar, quarter: Math.max(0, layout.steps[step].onsetQuarter - barStart) },
+  }, scoreMeta.musicXml);
   const passageNumbers = useMemo(() => placePassageNumbers(paging.ink), [placePassageNumbers, paging.ink]);
   // What the page shows of the engraving: its cut, inside the window. A passage number is drawn whole here or not at all.
   const pageTop = paging.page?.top; const pageBottom = paging.page?.bottom; const pageShift = paging.page?.shift;

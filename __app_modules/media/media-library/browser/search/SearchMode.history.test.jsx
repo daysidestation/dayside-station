@@ -25,6 +25,7 @@
 // REAL (never mocked) — the entire chain the defect lived in:
 //   • NavProvider          — the real stack + the real syncHistory/pushState/
 //                            replaceState calls and the real popstate handler
+//   • DismissStackProvider — which list or surface Back closes
 //   • useContentDispatch   — the real routing table, so "container -> browse"
 //                            is decided by production code, not a stub's
 //                            return value
@@ -43,7 +44,7 @@
 //                            real LocalSessionController; aimed-cast tests run
 //                            the real useContentDispatch tracker through both
 //                            completion and failure states.
-//   • DismissStackProvider / DispatchTargetPicker / api.mjs / notifications /
+//   • DispatchTargetPicker / api.mjs / notifications /
 //     logging — DestinationLine's and SearchProvider's own leaf dependencies.
 //
 // So the push and the history consumption both really happen, in production
@@ -90,7 +91,6 @@ vi.mock("../controller/useSessionController.js", () => ({
 vi.mock("../fleet/useFleetContext.js", () => ({
   useFleetContext: () => ({ devices: [] }),
 }));
-vi.mock("@/lib/ui/dismiss/useDismissLayer.js", () => ({ useDismissLayer: () => {} }));
 vi.mock("../cast/DispatchTargetPicker.jsx", () => ({
   DispatchTargetPicker: () => <div data-testid="picker-stub" />,
 }));
@@ -116,6 +116,7 @@ import { SearchProvider } from "./SearchProvider.jsx";
 import { CastTargetProvider } from "../cast/CastTargetProvider.jsx";
 import { NavProvider, useNav } from "../shell/NavProvider.jsx";
 import { SearchMode } from "./SearchMode.jsx";
+import { DismissStackProvider } from "@/lib/ui/dismiss/DismissStackProvider.jsx";
 import { createLocalSessionController } from "../session/LocalSessionController.js";
 import { habitsStore as seedHabits } from "../habits/mediaHabits.js";
 
@@ -136,14 +137,16 @@ function Harness() {
   const [open, setOpen] = useState(true);
   return (
     <MantineProvider>
-      <NavProvider>
-        <CastTargetProvider>
-          <SearchProvider>
-            <NavProbe />
-            {open && <SearchMode onClose={() => setOpen(false)} />}
-          </SearchProvider>
-        </CastTargetProvider>
-      </NavProvider>
+      <DismissStackProvider>
+        <NavProvider>
+          <CastTargetProvider>
+            <SearchProvider>
+              <NavProbe />
+              {open && <SearchMode onClose={() => setOpen(false)} />}
+            </SearchProvider>
+          </CastTargetProvider>
+        </NavProvider>
+      </DismissStackProvider>
     </MantineProvider>
   );
 }
@@ -378,6 +381,20 @@ describe('SearchMode history × dispatch', () => {
     expect(pushSpy).toHaveBeenCalledTimes(1);
     expect(window.history.state.mediaNavStack.map((e) => e.view)).toEqual(['home', 'detail']);
     expect(window.history.state.mediaSearchMode).toBeUndefined();
+  });
+});
+
+describe('SearchMode and browser Back', () => {
+  it('closes the open device list first, then Search, and never the page under it', async () => {
+    render(<Harness />);
+    fireEvent.click(await screen.findByTestId('search-destination-chip'));
+    await screen.findByRole('menu');
+    act(() => window.history.back());
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+    expect(screen.getByTestId('search-mode')).toBeInTheDocument();
+    act(() => window.history.back());
+    await waitFor(() => expect(screen.queryByTestId('search-mode')).toBeNull());
+    expect(probe()).toHaveAttribute('data-view', 'home');
   });
 });
 

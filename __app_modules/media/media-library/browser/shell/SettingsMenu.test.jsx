@@ -5,6 +5,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const rename = vi.fn();
 const push = vi.fn();
+let phoneApp = false;
+vi.mock('@/lib/daysideKiosk.js', async (original) => ({ ...(await original()), inPhoneApp: () => phoneApp }));
 vi.mock("../identity/useClientIdentity.js", () => ({
   useClientIdentity: () => ({ name: 'Kitchen tablet', room: 'Kitchen', deviceId: 'browser:me', rename }),
 }));
@@ -18,7 +20,7 @@ vi.mock("./NavProvider.jsx", () => ({ useNav: () => ({ push }) }));
 
 import { SettingsMenu } from "./SettingsMenu.jsx";
 
-beforeEach(() => { rename.mockReset(); push.mockReset(); });
+beforeEach(() => { rename.mockReset(); push.mockReset(); phoneApp = false; });
 
 async function openRename() {
   render(<MantineProvider><SettingsMenu onResetSession={vi.fn()} /></MantineProvider>);
@@ -64,7 +66,20 @@ describe('SettingsMenu device identity', () => {
     await waitFor(() => expect(rename).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'Poo', confirm: true })));
   });
 
-  it('leads to screen admin and routine history', async () => {
+  it('says what each entry does, and "phone" only inside the phone app', async () => {
+    const words = async () => {
+      const { unmount } = render(<MantineProvider><SettingsMenu onResetSession={vi.fn()} /></MantineProvider>);
+      fireEvent.click(screen.getByTestId('settings-menu-trigger'));
+      const items = (await screen.findAllByRole('menuitem')).map((item) => item.textContent);
+      unmount();
+      return items;
+    };
+    expect(await words()).toEqual(['Rename this browser', 'Rename or remove devices', 'What started by itself', 'Start over in this browser']);
+    phoneApp = true;
+    expect(await words()).toEqual(['Rename this phone', 'Rename or remove devices', 'What started by itself', 'Start over on this phone']);
+  });
+
+  it('opens each house page', async () => {
     render(<MantineProvider><SettingsMenu onResetSession={vi.fn()} /></MantineProvider>);
     fireEvent.click(screen.getByTestId('settings-menu-trigger'));
     fireEvent.click(await screen.findByTestId('settings-manage-screens'));

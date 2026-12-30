@@ -4,9 +4,9 @@
 import { IconBrowser, IconDeviceMobile } from '@tabler/icons-react';
 import { inPhoneApp } from '@/lib/daysideKiosk.js';
 
-/** @returns {{ name: string, Icon: React.ComponentType }} */
+/** `name` as a label, `here` in a sentence. @returns {{ name: string, here: string, Icon: React.ComponentType }} */
 export function thisPage() {
   return inPhoneApp()
-    ? { name: 'This phone', Icon: IconDeviceMobile }
-    : { name: 'This browser', Icon: IconBrowser };
+    ? { name: 'This phone', here: 'on this phone', Icon: IconDeviceMobile }
+    : { name: 'This browser', here: 'in this browser', Icon: IconBrowser };
 }

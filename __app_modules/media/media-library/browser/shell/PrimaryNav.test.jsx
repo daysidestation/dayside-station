@@ -3,11 +3,11 @@
 // tablet and up, and by a mark on the bottom bar's Devices on a phone.
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 
 const goToAreaMock = vi.fn();
-let navState = { view: 'home', area: 'home' };
+let navState = { view: 'home', area: 'today' };
 vi.mock("./NavProvider.jsx", () => ({
   useNav: () => ({ ...navState, goToArea: goToAreaMock }),
 }));
@@ -19,6 +19,7 @@ vi.mock("../fleet/useFleetSummary.js", () => ({
 }));
 
 import { NavRail, TabBar } from "./PrimaryNav.jsx";
+import { SearchLauncherContext } from "./SearchLauncherContext.js";
 
 function renderWithMantine(ui) {
   return render(<MantineProvider>{ui}</MantineProvider>);
@@ -26,17 +27,47 @@ function renderWithMantine(ui) {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  navState = { view: 'home', area: 'home' };
+  navState = { view: 'home', area: 'today' };
   fleetSummary = nothingOn;
 });
 
 describe('PrimaryNav', () => {
+  const tabBar = (launcher) => renderWithMantine(<SearchLauncherContext.Provider value={launcher}><TabBar /></SearchLauncherContext.Provider>);
+  const names = (testId) => within(screen.getByTestId(testId)).getAllByRole('button').map((button) => button.textContent);
+
+  it('offers four pages, then Search', () => {
+    const openSearch = vi.fn();
+    tabBar({ openSearch, searchOpen: false });
+    expect(names('app-tabbar')).toEqual(['Today', 'Catalog', 'Devices', 'History', 'Search']);
+    const search = screen.getByTestId('app-tab-search');
+    expect(search).not.toHaveAttribute('aria-current');
+    expect(search).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(search);
+    expect(openSearch).toHaveBeenCalledTimes(1);
+  });
+
+  it('says that Search is open while it is', () => {
+    tabBar({ openSearch: vi.fn(), searchOpen: true });
+    expect(screen.getByTestId('app-tab-search')).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('the rail has the four pages and no Search: the header has the box', () => {
+    renderWithMantine(<SearchLauncherContext.Provider value={{ openSearch: vi.fn(), searchOpen: false }}><NavRail /></SearchLauncherContext.Provider>);
+    expect(names('app-nav')).toEqual(['Today', 'Catalog', 'Devices', 'History']);
+  });
+
+  it.each(['today', 'catalog', 'devices', 'history'])('lights %s alone', (area) => {
+    navState = { view: area, area };
+    renderWithMantine(<NavRail />);
+    expect(screen.getAllByRole('button').filter((button) => button.hasAttribute('aria-current')).map((button) => button.dataset.testid)).toEqual([`app-nav-${area}`]);
+  });
+
   const devicesTab = (summary) => {
     fleetSummary = { ...nothingOn, ...summary };
     renderWithMantine(<TabBar />);
-    return screen.getByTestId('app-tab-fleet');
+    return screen.getByTestId('app-tab-devices');
   };
-  const mark = () => screen.queryByTestId('app-tab-fleet-mark');
+  const mark = () => screen.queryByTestId('app-tab-devices-mark');
 
   it('the phone bar marks nothing on Devices while nothing is on', () => {
     expect(devicesTab({})).toHaveAccessibleName('Devices');
@@ -61,13 +92,13 @@ describe('PrimaryNav', () => {
   it('the rail has no mark: the header beside it says what is on', () => {
     fleetSummary = { ...nothingOn, playing: 3, onNow: 3 };
     renderWithMantine(<NavRail />);
-    expect(screen.getByTestId('app-nav-fleet')).toHaveAccessibleName('Devices');
+    expect(screen.getByTestId('app-nav-devices')).toHaveAccessibleName('Devices');
   });
 
   it.each([
-    ['nowPlaying', 'home', 'app-tab-home', 'app-nav-home'],
-    ['detail', 'browse', 'app-tab-browse', 'app-nav-browse'],
-    ['peek', 'fleet', 'app-tab-fleet', 'app-nav-fleet'],
+    ['nowPlaying', 'today', 'app-tab-today', 'app-nav-today'],
+    ['detail', 'catalog', 'app-tab-catalog', 'app-nav-catalog'],
+    ['peek', 'devices', 'app-tab-devices', 'app-nav-devices'],
   ])('keeps %s owned by %s on both primary controls', (view, area, tabSelector, railSelector) => {
     navState = { view, area };
     renderWithMantine(<TabBar />);
@@ -78,7 +109,7 @@ describe('PrimaryNav', () => {
 
   it('uses goToArea for primary selection on the tablet rail', () => {
     renderWithMantine(<NavRail />);
-    fireEvent.click(screen.getByTestId('app-nav-browse'));
-    expect(goToAreaMock).toHaveBeenCalledWith('browse');
+    fireEvent.click(screen.getByTestId('app-nav-catalog'));
+    expect(goToAreaMock).toHaveBeenCalledWith('catalog');
   });
 });
