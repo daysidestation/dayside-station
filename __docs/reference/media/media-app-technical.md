@@ -1823,8 +1823,8 @@ for ids alone, such as pins.
   `unsupported` for a line it does not know. The other lines still answer.
 - `missing` holds ids their source says it does not have. An empty list is in
   neither.
-- A list entry with no picture and no type (a menu's) is described by id through
-  `describeMany` and keeps the menu's own name.
+- A list entry with no type (a menu's) is described by id through
+  `describeMany`; it keeps the menu's own name and picture.
 - Limits: **8 s** a build, **5 s** a read, **4** reads at once per source. A slow
   source holds up no other.
 - Lists are read with the gateway's `readList`, which throws when a source cannot

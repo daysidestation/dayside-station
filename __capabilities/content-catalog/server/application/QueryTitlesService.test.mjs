@@ -86,6 +86,17 @@ describe('QueryTitlesService: the lines', () => {
     expect(answer.failed).toEqual([]);
   });
 
+  it('list: a menu entry with a picture of its own keeps it, in the frame of what it is', async () => {
+    const { service } = setup({
+      items: [{ type: 'list', id: 'menu:sample' }],
+      lists: { 'menu:sample': [{ id: 'films:1', title: 'Our name', thumbnail: '/ours.jpg', metadata: {} }] },
+      described: { 'films:1': poster('films:1') },
+    });
+    expect((await service.titlesOf('sample')).titles).toEqual([
+      { id: 'films:1', title: 'Our name', type: 'movie', parentTitle: null, art: { url: '/ours.jpg', shape: 'tall' } },
+    ]);
+  });
+
   it('newest: the last of each, in two small reads', async () => {
     const issues = [1, 2, 3].map((n) => row(`comics:${n}`, { type: 'issue', parentTitle: 'A Monthly' }));
     const { service, contentCatalog } = setup({

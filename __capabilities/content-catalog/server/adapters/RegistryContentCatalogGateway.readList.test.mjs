@@ -3,6 +3,7 @@ import { RegistryContentCatalogGateway } from './RegistryContentCatalogGateway.m
 import { ContentSourceRegistry } from './ContentSourceRegistry.mjs';
 import { PlexAdapter } from './providers/plex/PlexAdapter.mjs';
 import { KomgaAdapter } from './providers/readable/komga/KomgaAdapter.mjs';
+import { ImmichAdapter } from './providers/gallery/immich/ImmichAdapter.mjs';
 import { AudiobookshelfAdapter } from './providers/readable/audiobookshelf/AudiobookshelfAdapter.mjs';
 
 const logger = { error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn() };
@@ -20,6 +21,7 @@ function failing(Adapter, status) {
 describe('readList: a list that is empty, gone or could not be read', () => {
   it.each([
     ['plex', PlexAdapter, '123'], ['komga', KomgaAdapter, 'series:abc'], ['abs', AudiobookshelfAdapter, 'author:abc'],
+    ['immich', ImmichAdapter, 'album:abc'],
   ])('%s: throws when it cannot be reached, null when it has no such list, and getList still answers []', async (source, Adapter, localId) => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const ref = `${source}:${localId}`;

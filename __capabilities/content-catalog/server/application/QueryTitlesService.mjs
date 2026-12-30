@@ -33,12 +33,14 @@ function rowsOf(list) {
 /** A row or described item as a title. `own`: what the row itself says, which wins where it says it. */
 function titleOf(id, own, described = null) {
   const art = withArt(own ?? {}).art;
+  // A menu's own picture of an item stands in the frame of what the item is.
+  const framed = art.url && described?.art?.shape && !own?.metadata?.type ? { url: art.url, shape: described.art.shape } : art;
   return {
     id,
     title: own?.title ?? described?.title ?? null,
     type: described?.type ?? own?.metadata?.type ?? own?.type ?? null,
     parentTitle: own?.metadata?.parentTitle ?? own?.parentTitle ?? described?.parentTitle ?? null,
-    art: art.url ? art : described?.art ?? art,
+    art: art.url ? framed : described?.art ?? art,
   };
 }
 
@@ -157,9 +159,9 @@ export class QueryTitlesService {
     const list = await this.#attempt(part, sourceOf(id), id, read);
     if (list === undefined) return [];
     if (list === null) { part.missing.push(id); return []; }
-    // A row its source described (it says its type) has the picture there is. A menu's entry is only a name.
+    // A row its source described says its type and has the picture there is. A menu's entry does not say what it is.
     const titles = await Promise.all(this.#rows(list).map((row) => (
-      withArt(row).art.url || row.metadata?.type ? titleOf(row.id, row) : this.#described(row.id, row, part))));
+      row.metadata?.type ? titleOf(row.id, row) : this.#described(row.id, row, part))));
     return titles.filter(Boolean);
   }
 
