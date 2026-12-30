@@ -1,5 +1,13 @@
+import React from 'react';
+import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { changesIn } from './ChangesSaid.jsx';
+import { ChangesSaid, changesIn } from './ChangesSaid.jsx';
+import { useSpeaksFor } from '../shell/spokenFor.js';
+
+function SpokenBy({ device, children }) {
+  useSpeaksFor(device);
+  return children;
+}
 
 const den = (kind, extra = {}) => [{ id: 'den', name: 'Den TV', now: kind && { kind, sure: true, title: 'A Film', ...extra } }];
 
@@ -25,5 +33,16 @@ describe('what Devices says of a change', () => {
     expect(changesIn(before, den('paused'), 'den')).toBe('');
     expect(changesIn(before, den('paused'))).toBe('');
     expect(changesIn(before, den(null), 'den')).toBe('Den TV: stopped');
+  });
+  it('says the same words again when the same thing happens again', async () => {
+    const at = (kind) => <ChangesSaid known devices={den(kind)} />;
+    const { rerender } = render(<SpokenBy device={null}>{at('playing')}</SpokenBy>);
+    const heard = [];
+    new MutationObserver((records) => heard.push(...records.flatMap(({ addedNodes }) => [...addedNodes].map((node) => node.textContent))))
+      .observe(screen.getByTestId('fleet-changes'), { childList: true, subtree: true, characterData: true });
+    // Started again under the bar, which says that itself.
+    for (const [kind, speaker] of [[null, null], [null, 'den'], ['playing', 'den'], [null, null]]) rerender(<SpokenBy device={speaker}>{at(kind)}</SpokenBy>);
+    await Promise.resolve();
+    expect(heard).toEqual(['Den TV: stopped', 'Den TV: stopped']);
   });
 });

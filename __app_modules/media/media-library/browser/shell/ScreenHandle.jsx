@@ -83,10 +83,26 @@ function usePlayStateView(deviceId, snapshot) {
   // A stop speaks first: "Stopping <screen>…" (e.g. the source of a Move
   // to, M35) until the screen reports it, or "<screen> didn't stop".
   const cue = said(stop) ?? said(item) ?? said(play) ?? null;
-  // Heard: where it came to, once. That it is on its way is only shown.
-  const told = intentWords(stop) ?? intentWords(item) ?? intentWords(play) ?? (playbackStateLabel(state) || 'Playing');
+  // What did not happen, or who changed it. That something is on its way is only shown.
+  const missed = intentWords(stop) ?? intentWords(item) ?? intentWords(play) ?? null;
   const itemTitle = item?.showIntent ? item.value?.title ?? null : null;
-  return { state, cue, told, phase: play?.state ?? 'idle', stopPhase: stop?.state ?? 'idle', item, itemTitle };
+  return { state, cue, missed, phase: play?.state ?? 'idle', stopPhase: stop?.state ?? 'idle', item, itemTitle };
+}
+
+/**
+ * What a listener hears of the bar: where a change came to, once. A new title is a change, asked for here or come to
+ * by itself ("Playing Two on Den TV"), told when the screen reports it; that sentence stands until the state changes.
+ */
+function useTold({ missed, state }, snapshot, name) {
+  const title = snapshot?.currentItem ? readableTitle(snapshot.currentItem) : null;
+  const settled = state !== 'stalled' && playStateOf(state) === 'playing' ? 'playing' : state;
+  const last = useRef({ title: null, came: null });
+  if (title && last.current.title !== title) last.current = { title, came: last.current.title ? settled : null };
+  if (last.current.came !== settled) last.current.came = null;
+  if (missed) return missed;
+  const words = playbackStateLabel(settled) || 'Playing';
+  if (!last.current.came) return words;
+  return settled === 'playing' ? `Playing ${last.current.title} on ${name}` : `${last.current.title} on ${name}: ${words}`;
 }
 
 /** A stop the screen did not carry out brings the bar back, with its words. */
@@ -183,6 +199,8 @@ function Bar({ deviceId, status, title, name, stateLine, told = stateLine, onOpe
 
 /** Addendum items 1 and 3: the start just sent to a screen, then its session. */
 function PlayBar({ record }) {
+  // The outcome tray's announcer says each step of a start and what it came to; the bar speaks from the next change on.
+  const startedAs = useRef(null);
   const deviceId = record.targetId ?? record.deviceId;
   const { device, entry } = useDevice(deviceId);
   const peek = useContext(PeekContext);
@@ -201,7 +219,10 @@ function PlayBar({ record }) {
   }
   const attemptId = record.attemptId ?? record.dispatchId;
   const name = deviceName(device, deviceId);
-  const title = itemName(record.item) ?? itemName(record) ?? itemName(snapshot?.currentItem) ?? 'it';
+  // Once it plays, the bar follows the session: after Next, the next title.
+  const playsNow = (view.status === 'playing' || view.status === 'paused') && snapshot?.currentItem ? snapshot.currentItem : null;
+  const title = playsNow ? playView.itemTitle ?? readableTitle(playsNow) : itemName(record.item) ?? itemName(record) ?? itemName(snapshot?.currentItem) ?? 'it';
+  const told = useTold(playView, snapshot, name);
 
   const lastStatus = useRef(null);
   useEffect(() => {
@@ -241,7 +262,7 @@ function PlayBar({ record }) {
     const step = hubSpeaker ? speakerLinkStep(snapshot) : (last ? friendlyStepLabel(last.step, deviceKind(device)) : null);
     return (
       <Bar deviceId={deviceId} status="starting" title={title} name={name} onOpen={open}
-        stateLine={`Starting on ${name}…${step ? ` ${step}` : ''}`}
+        stateLine={`Starting on ${name}…${step ? ` ${step}` : ''}`} told=""
         icon={<span className="cast-tray-spinner screen-handle-spinner" data-testid="screen-handle-spinner" aria-hidden />}>
         <UndoAction d={record} removeDispatch={outcomes?.removeDispatch} recordLocal={outcomes?.recordLocal} />
         <PlainButton className="np-icon-btn" data-testid="screen-handle-stop" aria-label={`Stop ${name}`}
@@ -263,7 +284,7 @@ function PlayBar({ record }) {
     const why = view.status === 'failed' && !didNotConnect && !nothingPlayed ? failureReason(record, view.phase, deviceKind(device)) : null;
     return (
       <Bar deviceId={deviceId} status={view.status} title={title} name={name} onOpen={open}
-        stateLine={why ? `${headline} · ${why}` : headline}
+        stateLine={why ? `${headline} · ${why}` : headline} told={view.status === 'preempted' ? headline : ''}
         icon={<span className="mini-player-problem" aria-hidden><IconAlertCircle size={18} /></span>}>
         <PlainButton className="screen-handle-action" data-testid="screen-handle-retry" onClick={retry}>
           <IconRefresh size={16} aria-hidden /> Retry
@@ -278,9 +299,11 @@ function PlayBar({ record }) {
     );
   }
 
+  startedAs.current ??= told;
+  if (startedAs.current !== told) startedAs.current = '';
   const stateLine = playView.cue ?? (playView.state ? (playbackStateLabel(playView.state) || 'Playing') : 'Playing');
   return (
-    <Bar deviceId={deviceId} status={view.status} title={title} name={name} onOpen={open} stateLine={stateLine} told={playView.told}>
+    <Bar deviceId={deviceId} status={view.status} title={title} name={name} onOpen={open} stateLine={stateLine} told={startedAs.current === told ? '' : told}>
       {record.startOver === true && typeof outcomes?.startOver === 'function' && (
         <PlainButton className="screen-handle-action" data-testid="screen-handle-start-over" onClick={() => outcomes.startOver(attemptId)}>
           <IconRotate size={16} aria-hidden /> Start over
@@ -322,6 +345,9 @@ function HandleBar({ deviceId, why }) {
   const stops = useHandleStops();
   const playView = usePlayStateView(deviceId, snapshot);
   useStopContradicted(deviceId, playView.stopPhase, stops);
+  // The item asked for (Next) shows at once, until the screen answers.
+  const title = playView.itemTitle ?? (item ? readableTitle(item) : null);
+  const told = useTold(playView, snapshot, name);
   const shownRef = useRef(false);
   useEffect(() => {
     if (shownRef.current) return undefined;
@@ -334,11 +360,9 @@ function HandleBar({ deviceId, why }) {
   if (view === 'peek' && params?.deviceId === deviceId) return null;
   if (!item) return null;
   if (handleSuppressed(stops.get(deviceId), snapshot)) return null;
-  // The item asked for (Next) shows at once, until the screen answers.
-  const title = playView.itemTitle ?? readableTitle(item);
   return (
     <Bar deviceId={deviceId} status={playView.state === 'paused' ? 'paused' : 'playing'} title={title} name={name}
-      stateLine={playView.cue ?? playbackStateLabel(playView.state)} told={playView.told} onOpen={() => push('peek', { deviceId })}>
+      stateLine={playView.cue ?? playbackStateLabel(playView.state)} told={told} onOpen={() => push('peek', { deviceId })}>
       <SessionButtons deviceId={deviceId} name={name} snapshot={snapshot} controller={peek?.getController?.(deviceId) ?? null} view={playView} />
     </Bar>
   );

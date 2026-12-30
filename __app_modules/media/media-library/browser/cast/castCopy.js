@@ -189,7 +189,17 @@ const NOTHING_ON = 'Nothing is playing there now.';
 const CHANGED = 'Something else started there first.';
 const NOT_THERE = 'It cannot do that.';
 const NOT_READY = 'It was not ready. Try again.';
+const NOT_ALLOWED = "You can't use this device from here.";
+const NO_ANSWER = 'It did not answer.';
 const SOMETHING_WRONG = 'Something went wrong. Try again.';
+
+// How a program says that nobody answered it.
+const UNANSWERED = /\b(?:ECONN\w+|ETIMEDOUT|EHOSTUNREACH|ENETUNREACH|ENOTFOUND|EAI_AGAIN|timeout|timed out|socket hang up)\b/i;
+// What only a program says: an address, a path, a file with its line, a stack, a constant, data.
+const PROGRAM = new RegExp([
+  '://', '\\b\\d{1,3}(?:\\.\\d{1,3}){3}\\b', '\\b[\\w-]+\\.[\\w.-]+:\\d+', '\\b[\\w-]+\\.(?:local|lan|home|internal)\\b', '(?:^|\\s)/[\\w.-]+/',
+  '\\n', '\\b[A-Z][A-Z0-9]*_[A-Z0-9_]+\\b', '\\b\\w+Error\\b', '\\b(?:undefined|null|NaN)\\b', '[{}\\[\\]<>]', 'is not a function',
+].join('|'));
 
 // The codes the server, a screen or this device answers with, in words. "It" is the device the line above names.
 const REASON_TEXT = Object.freeze({
@@ -233,21 +243,25 @@ const REASON_TEXT = Object.freeze({
   UNSUPPORTED: NOT_THERE,
   SCREEN_PREVIEW: 'This is a preview, so nothing was sent.',
   STORE_UNAVAILABLE: 'The server could not save it. Try again.',
-  UNAUTHORIZED: 'You are not allowed to do that here.',
+  UNAUTHORIZED: NOT_ALLOWED,
 });
 
 /**
  * What kept a device from it, for a person: words as they came; for a code (its own, or the one in a refused
- * request) the words above, and one plain sentence for a code without any. Never a code, a status or an address.
+ * request) the words above, and one plain sentence for a code without any. A program's own words (an address, a stack,
+ * a constant) never reach the page: what they come to is said instead.
  */
 export function wordsOfReason(reason) {
   if (typeof reason !== 'string' || !reason) return null;
   if (/^network[ -]error\b/i.test(reason)) return 'Could not reach the server.';
-  if (/^ack-timeout\b/.test(reason)) return 'It did not answer.';
+  if (/^ack-timeout\b/.test(reason)) return NO_ANSWER;
   const status = /^HTTP (\d{3})\b/.exec(reason)?.[1];
   const code = status ? /"code" *: *"([A-Z][A-Z0-9_]+)"/.exec(reason)?.[1] : reason;
   if (REASON_TEXT[code]) return REASON_TEXT[code];
+  if (status === '401' || status === '403') return NOT_ALLOWED;
   if (status) return Number(status) >= 500 ? 'The server could not do it. Try again.' : SOMETHING_WRONG;
+  if (UNANSWERED.test(reason)) return NO_ANSWER;
+  if (PROGRAM.test(reason)) return SOMETHING_WRONG;
   const isCode = !/\s/.test(reason) && (/[_:-]/.test(reason) || reason === 'unknown' || /^[A-Z]{2,}$/.test(reason));
   return isCode ? speakerRefusalText(reason) ?? SOMETHING_WRONG : reason;
 }

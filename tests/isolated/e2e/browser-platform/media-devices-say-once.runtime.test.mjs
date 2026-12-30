@@ -49,3 +49,21 @@ test('a change is said once, on the page that made it and on another', async ({ 
     expect(await change(there, /^Stop/, 'On')).toEqual([['Den TV: stopped'], ['Den TV: stopped']]);
   } finally { house.close(); }
 });
+
+test('each step of a start is said once', async ({ page, baseURL }) => {
+  const house = createLiveHouse({ 'den-tv': {} });
+  await serveHousehold(page, new URL(baseURL).origin, { signedIn: true, firstUseCard: false, playing: false, house });
+  await page.goto(`/library?view=detail&contentId=${encodeURIComponent(CASES[0].contentId)}`);
+  await page.locator('.media-destination-control-name').first().click();
+  await page.getByTestId('dest-list-row-den-tv').click();
+  await page.evaluate(listen);
+  await page.getByRole('button', { name: /^Resume.* on Den TV/ }).click();
+  await expect(page.getByTestId('screen-handle-state')).toHaveText('Playing');
+  await page.waitForTimeout(6000);
+  try {
+    const said = await page.evaluate(() => window.__said);
+    const title = CASES[0].title;
+    expect(said.filter((words) => !words.startsWith(`Sending ${title} to Den TV. `))).toEqual([`Sent to Den TV. ${title}`, `▶ Playing on Den TV. ${title}`]);
+    expect(said).toHaveLength(new Set(said).size);
+  } finally { house.close(); }
+});

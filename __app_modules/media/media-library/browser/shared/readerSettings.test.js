@@ -67,6 +67,19 @@ describe('why this device could not', () => {
     expect(wordsOfReason('network-error')).toBe('Could not reach the server.');
     expect(wordsOfReason('ack-timeout:abc-1')).toBe('It did not answer.');
   });
+  it('says who may not, without advice that cannot help', () => {
+    for (const reason of ['HTTP 401: Unauthorized', 'HTTP 403: Forbidden - {"error":"x"}', 'UNAUTHORIZED']) expect(wordsOfReason(reason), reason).toBe("You can't use this device from here.");
+  });
+  it('lets no address, stack or code of a program through', () => {
+    for (const reason of ['connect ECONNREFUSED 192.0.2.7:8780', 'timeout', 'request timed out after 5000ms', 'connect ETIMEDOUT 192.0.2.7', 'socket hang up', 'getaddrinfo ENOTFOUND den.example']) {
+      expect(wordsOfReason(reason), reason).toBe('It did not answer.');
+    }
+    for (const reason of ['Could not read http://192.0.2.7/x', 'failed at 192.0.2.7', 'den.local refused', 'TypeError: x is not a function', "Cannot read properties of undefined (reading 'id')", 'boom\n    at load (a.js:1:2)', 'failed with ERR_BAD_THING', '{"a":1}', 'see /var/log/x.log', '[object Object]']) {
+      expect(wordsOfReason(reason), reason).toBe(PLAIN);
+    }
+    for (const reason of ['The file is missing', 'Nothing is playing there to move', "The speaker isn't playing", 'Not enough coins: 5 of 10', 'It started at 9:30. Try later.']) expect(wordsOfReason(reason), reason).toBe(reason);
+    expect(failureReason({ targetId: 'speaker-red', error: 'connect ECONNREFUSED 192.0.2.7:80' }, 'failed', 'speaker')).toBe('It did not answer.');
+  });
   it('says the same for another device', () => {
     expect(failureReason({ error: 'NEVER_HEARD_OF' }, 'failed', 'tv')).toBe(PLAIN);
     expect(failureReason({ error: 'HTTP 409: Conflict - {"code":"DEVICE_BUSY"}' }, 'failed', 'tv')).toBe(wordsOfReason('DEVICE_BUSY'));

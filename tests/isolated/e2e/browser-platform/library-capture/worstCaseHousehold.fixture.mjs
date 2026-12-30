@@ -323,6 +323,8 @@ export function answerFor(pathname, search, { signedIn, playing, inUse = false, 
   if (/^device\/[^/]+\/meetings\/zoom$/.test(path)) return ['other', { available: false }];
   // No screen of this household keeps a sound mix.
   if (/^device\/[^/]+\/mix$/.test(path)) return ['known-empty', null, 404];
+  const started = house && /^device\/([^/]+)\/start-status$/.exec(path)?.[1];
+  if (started) return ['other', { ok: true, status: house.startStatus(started) }];
   if (failedStart && path === `device/${failedStart}/start-status`) return ['other', { status: { phase: 'failed', step: 'power', error: 'timeout', contentId: FILM.contentId, updatedAt: hoursAgo(0.1) } }];
   if (/^device\/[^/]+\/start-status$/.test(path)) return ['known-empty', {}];
   const activities = /^device\/([^/]+)\/activities$/.exec(path);

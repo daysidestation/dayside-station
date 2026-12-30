@@ -32,10 +32,11 @@ export function changesIn(before, devices, spokenFor = null) {
 export function ChangesSaid({ devices, known }) {
   const before = useRef(new Map());
   const spokenFor = useSpokenFor();
-  const [words, setWords] = useState('');
+  // Counted, so the same words again are new words on the page: a listener hears each stop, not only the first.
+  const [news, setNews] = useState({ words: '', count: 0 });
   useEffect(() => {
     const said = known ? changesIn(before.current, devices, spokenFor) : '';
-    if (said) setWords(said);
+    if (said) setNews(({ count }) => ({ words: said, count: count + 1 }));
   });
-  return <span className="media-sr-only" role="status" data-testid="fleet-changes">{words}</span>;
+  return <span className="media-sr-only" role="status" data-testid="fleet-changes"><span key={news.count}>{news.words}</span></span>;
 }

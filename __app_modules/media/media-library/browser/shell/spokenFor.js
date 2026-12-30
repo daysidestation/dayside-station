@@ -20,4 +20,7 @@ export function useSpeaksFor(deviceId) {
 export const useSpokenFor = () => useSyncExternalStore(subscribe, () => device);
 
 /** The role of a page's own line about `deviceId`: a status, unless the bar already says it. */
-export const useLineRole = (deviceId) => (useSpokenFor() === deviceId ? undefined : 'status');
+export function useLineRole(deviceId) {
+  const spokenFor = useSpokenFor();
+  return deviceId && spokenFor === deviceId ? undefined : 'status';
+}

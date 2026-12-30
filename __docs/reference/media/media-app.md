@@ -3738,10 +3738,15 @@ NF-A11Y, NF-DEV):
   came to is said by the bar at the bottom for the device it shows; a page's own
   line about that device then only shows it (`shell/spokenFor.js`). Devices says
   the changes of the others ("Den TV: paused"), whoever made them
-  (`fleet/ChangesSaid.jsx`). That a change is on its way is shown, not said.
+  (`fleet/ChangesSaid.jsx`); the same words a second time are said a second
+  time. A new title is a change ("Playing Two on Den TV", said when the device
+  reports it). The steps of a start are the tray's to say, so the bar only shows
+  them. That a change is on its way is shown, not said.
 - **Reasons in words.** Why something could not be done is a sentence, never a
-  code, a status or an address (`wordsOfReason`, `cast/castCopy.js`); a code
-  without words reads "Something went wrong. Try again."
+  code, a status or an address (`wordsOfReason`, `cast/castCopy.js`). Nobody
+  answered: "It did not answer."; not allowed: "You can't use this device from
+  here."; a code without words, or a program's own text: "Something went wrong.
+  Try again."
 - **Large text.** At 200 % text nothing is clipped or overlapped: the dock
   grows taller (on a phone still one row, the brand and the device's name on
   two lines each), the seek bar keeps its track and puts a reason on its own

@@ -9,8 +9,14 @@
  * 5 s without one. Nothing here is a real device, and nothing leaves the test.
  */
 import { randomUUID } from 'node:crypto';
+import { DeviceStartStatusService } from '../../../../../__backend/src/3_applications/devices/services/DeviceStartStatusService.mjs';
+import { createDefaultSessionControls } from '../../../../../shared/contracts/media/sessionControls.mjs';
 
 const ENDS = 0.2;
+const PUT_BACK_MS = 60_000;
+const VERBS = { paused: 'Paused', stopped: 'Stopped', moved: 'Moved', replaced: 'Replaced' };
+/** A name a person gave; a browser nobody named is "another device", as a real screen says it. */
+const whoOf = (origin) => (origin?.name && !/^Browser [0-9a-f]{8}$/i.test(origin.name) ? origin.name : 'another device');
 
 /** @typedef {{ state?: 'playing'|'paused'|'idle', items?: object[], index?: number, position?: number, volume?: number }} Start */
 
@@ -43,6 +49,7 @@ export function createLiveHouse(devices, { ackMs = 80, publishMs = 500, reportMs
   const screens = new Map(Object.entries(devices).map(([id, { state = 'idle', items = [], index = 0, position = 0, volume = 50 }]) => [id, {
     state, items: items.map(queued), index: items.length ? index : -1, position, at: Date.now(), volume, shuffle: false, repeat: 'off', rate: 1,
     sessionId: items.length ? randomUUID() : null, playbackRevision: 1, queueRevision: 1,
+    notes: [], restore: null,
   }]));
 
   const positionOf = (screen) => (screen.state === 'playing' ? screen.position + ((Date.now() - screen.at) / 1000) * screen.rate : screen.position);
@@ -56,7 +63,8 @@ export function createLiveHouse(devices, { ackMs = 80, publishMs = 500, reportMs
         sessionId: screen.sessionId, state: screen.state, position: positionOf(screen), currentItem: current,
         queue: { items: screen.items, currentIndex: screen.index, upNextCount: 0 },
         config: { shader: null, shuffle: screen.shuffle, repeat: screen.repeat, volume: screen.volume, playbackRate: screen.rate },
-        meta: { ownerId: id, updatedAt: ts, ...(screen.origin && { lastCommand: { origin: screen.origin, at: ts } }), playbackOwner: {
+        controls: { ...createDefaultSessionControls(), notes: screen.notes.map((note) => ({ ...note, putBack: screen.restore?.noteId === note.id ? { availableUntil: screen.restore.until } : null })) },
+        meta: { ownerId: id, updatedAt: ts, playbackOwner: {
           ownerInstanceId: id, playbackRevision: screen.playbackRevision, queueRevision: screen.queueRevision, sessionId: screen.sessionId,
           contentId: current?.contentId ?? null, queueItemId: current?.queueItemId ?? null,
         } },
@@ -64,6 +72,16 @@ export function createLiveHouse(devices, { ackMs = 80, publishMs = 500, reportMs
     };
   };
   const tell = (message) => { for (const send of pages) send(message); };
+  // The server's own reading of a start's steps, for the pages that did not send it.
+  let hearStep = () => {};
+  const starts = new DeviceStartStatusService({
+    logger: {},
+    progressGateway: {
+      subscribeWakeProgress: (listener) => { hearStep = listener; return () => {}; },
+      publishStartStatus: (id, status) => tell({ topic: `device-start:${id}`, ...status }),
+    },
+  });
+  starts.start();
   const publish = (id) => {
     revision += 1;
     for (const done of [...changed]) done();
@@ -135,8 +153,24 @@ export function createLiveHouse(devices, { ackMs = 80, publishMs = 500, reportMs
   };
   const SETTINGS = { volume: (screen, body) => { screen.volume = body.level; }, shuffle: (screen, body) => { screen.shuffle = body.enabled; }, repeat: (screen, body) => { screen.repeat = body.mode; } };
 
+  /** What a command did to what somebody was playing, kept on the device for its pages to say, as a real screen keeps it. */
+  function noteOf(screen, kind, origin) {
+    if (!kind || screen.index < 0 || (kind === 'paused' && screen.state === 'paused')) return;
+    const at = new Date().toISOString();
+    const note = { id: `note-${randomUUID().slice(0, 8)}`, kind, origin: origin ?? null, count: 1, at, label: `${VERBS[kind]} by ${whoOf(origin)}` };
+    screen.notes = [note, ...screen.notes].slice(0, 5);
+    const { items, index, state } = screen;
+    screen.restore = { noteId: note.id, until: new Date(Date.now() + PUT_BACK_MS).toISOString(), items, index, state, position: positionOf(screen) };
+  }
+  const putBack = (screen) => {
+    if (!screen.restore) return;
+    const { items, index, position } = screen.restore;
+    Object.assign(screen, { items, state: 'playing', sessionId: randomUUID(), restore: null });
+    show(screen, index, position);
+  };
+
   /** One command to the device: it changes, acknowledges on the socket, answers the request, then publishes. */
-  async function take(id, body, change) {
+  async function take(id, body, change, kind = null) {
     const screen = screens.get(id);
     const { commandId, origin } = body;
     const refuse = (status, code, error) => ({ status, json: { ok: false, commandId, code, error } });
@@ -145,7 +179,7 @@ export function createLiveHouse(devices, { ackMs = 80, publishMs = 500, reportMs
     if (fault === 'offline') return refuse(409, 'DEVICE_OFFLINE', 'Device is offline');
     if (fault === 'busy') return refuse(409, 'DEVICE_BUSY', 'Device is busy');
     if (fault === 'no-ack') { await wait(5000); return refuse(504, 'DEVICE_REFUSED', 'Device did not acknowledge'); }
-    if (origin) screen.origin = origin;
+    noteOf(screen, kind, origin);
     const answer = change(screen);
     const appliedAt = new Date().toISOString();
     tell({ topic: `device-ack:${id}`, deviceId: id, commandId, ok: true, appliedAt });
@@ -154,9 +188,13 @@ export function createLiveHouse(devices, { ackMs = 80, publishMs = 500, reportMs
   }
 
   /** A start: its steps on the socket, the change once it is ready, and the word that it plays. */
-  async function start(id, dispatchId, change) {
+  async function start(id, dispatchId, contentId, change, kind = 'replaced') {
     const screen = screens.get(id);
-    const step = (name, status, extra) => tell({ topic: `homeline:${id}`, type: 'wake-progress', deviceId: id, dispatchId, step: name, status, ...extra });
+    const step = (name, status, extra) => {
+      const said = { type: 'wake-progress', deviceId: id, dispatchId, contentId, step: name, status, ...extra };
+      tell({ topic: `homeline:${id}`, ...said });
+      hearStep(id, said);
+    };
     step('power', 'running');
     await wait(startMs / 2);
     if (faults.get(id) === 'offline') {
@@ -166,11 +204,11 @@ export function createLiveHouse(devices, { ackMs = 80, publishMs = 500, reportMs
     step('verify', 'done');
     step('load', 'running');
     await wait(startMs / 2);
-    if (faults.get(id) !== 'never-plays') change(screen);
+    if (faults.get(id) !== 'never-plays') { noteOf(screen, kind, null); change(screen); }
     step('load', 'done');
     after(publishMs, () => {
       publish(id);
-      if (faults.get(id) !== 'never-plays') step('playback', 'confirmed', { ownerId: id, sessionId: screen.sessionId, contentId: screen.items[screen.index]?.contentId, playbackRevision: screen.playbackRevision });
+      if (faults.get(id) !== 'never-plays') step('playback', 'confirmed', { ownerId: id, sessionId: screen.sessionId, playbackRevision: screen.playbackRevision });
     });
     return { status: 200, json: { ok: true, dispatchId, totalElapsedMs: startMs } };
   }
@@ -185,26 +223,28 @@ export function createLiveHouse(devices, { ackMs = 80, publishMs = 500, reportMs
     commands.push({ at: Date.now(), method, deviceId: id, path: rest, body: body ?? Object.fromEntries(query) });
     if (rest === 'load' && method === 'GET') {
       const action = JSON.parse(query.get('itemAction') ?? 'null') ?? { kind: query.get('queue') ? 'add' : 'playNow', item: { contentId: query.get('play') ?? query.get('queue') } };
-      return start(id, query.get('dispatchId'), (screen) => takeItem(screen, action));
+      return start(id, query.get('dispatchId'), action.item?.contentId, (screen) => takeItem(screen, action), ['playNow', 'shuffle'].includes(action.kind) ? 'replaced' : null);
     }
     if (rest === 'load') {
       const { snapshot, dispatchId } = body;
-      return start(id, dispatchId, (screen) => begin(screen, snapshot.queue.items, { index: snapshot.queue.currentIndex, position: snapshot.position, state: snapshot.state === 'paused' ? 'paused' : 'playing' }));
+      return start(id, dispatchId, snapshot.currentItem?.contentId, (screen) => begin(screen, snapshot.queue.items, { index: snapshot.queue.currentIndex, position: snapshot.position, state: snapshot.state === 'paused' ? 'paused' : 'playing' }));
     }
-    if (rest === 'session/transport') return take(id, body, (screen) => TRANSPORT[body.action](screen, body.value));
-    if (rest === 'session/claim') return take(id, body, (screen) => { const { snapshot } = frameOf(id); stop(screen); return { snapshot, stoppedAt: new Date().toISOString() }; });
+    if (rest === 'session/transport') return take(id, body, (screen) => { TRANSPORT[body.action](screen, body.value); }, { pause: 'paused', stop: 'stopped' }[body.action]);
+    if (rest === 'session/put-back') return take(id, body, putBack);
+    if (rest === 'session/claim') return take(id, body, (screen) => { const { snapshot } = frameOf(id); stop(screen); return { snapshot, stoppedAt: new Date().toISOString() }; }, 'moved');
     // These devices take a session over by the ordinary load: they hold no player to hand one to.
     if (rest === 'session/handoff') {
       return wait(ackMs).then(() => ({ status: 200, json: { ok: false, commandId: body.commandId, code: 'INVALID_CAPTURE', error: 'No player to hand over to', handoff: { version: 1, transferId: body.params.transferId, op: body.params.op, phase: 'failed', code: 'INVALID_CAPTURE' } } }));
     }
     const queue = /^session\/queue\/([\w-]+)$/.exec(rest)?.[1];
-    if (QUEUE[queue]) return take(id, body, (screen) => { QUEUE[queue](screen, body); });
+    if (QUEUE[queue]) return take(id, body, (screen) => { QUEUE[queue](screen, body); }, queue === 'play-now' || ['playNow', 'shuffle'].includes(body.kind) ? 'replaced' : null);
     const setting = method === 'PUT' && /^session\/(\w+)$/.exec(rest)?.[1];
     return SETTINGS[setting] ? take(id, body, (screen) => { SETTINGS[setting](screen, body); }) : null;
   }
 
   return {
     commands, faults, answer,
+    startStatus: (id) => starts.get(id),
     ids: () => [...screens.keys()],
     frame: (id) => (screens.has(id) ? frameOf(id) : null),
     get revision() { return revision; },
