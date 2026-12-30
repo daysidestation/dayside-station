@@ -44,7 +44,8 @@ export function createMembershipRuntime({ configService, dataService, logger, cl
   });
 
   const source = {
-    read({ v1 = false } = {}) {
+    /** With `onUnreadable`, a person whose records cannot be read is a member of unknown age in conflict, not an error. */
+    read({ v1 = false, onUnreadable = null } = {}) {
       const year = new Date(clock()).getUTCFullYear();
       const rosters = configService.getAllHouseholdIds().sort().map(householdId => ({
         householdId, users: configService.getHouseholdUsers(householdId),
@@ -57,7 +58,13 @@ export function createMembershipRuntime({ configService, dataService, logger, cl
         householdId, primary: householdId === configService.getDefaultHouseholdId(),
         people: users.map(personId => {
           if (!isAccessIdentifier(personId)) return { personId, conflict: 'invalid_legacy_membership' };
-          const { profile, login, hasStorageDirectory } = accounts.readLegacyIdentity(personId, { v1 });
+          let identity;
+          try { identity = accounts.readLegacyIdentity(personId, { v1 }); } catch (error) {
+            if (!onUnreadable) throw error;
+            onUnreadable(personId, error);
+            return { personId, conflict: 'unreadable_legacy_records' };
+          }
+          const { profile, login, hasStorageDirectory } = identity;
           const profileHousehold = profile?.household_id;
           const conflictsWithRoster = profileHousehold ? profileHousehold !== householdId : occurrences.get(personId) > 1;
           if (conflictsWithRoster) return { personId, conflict: 'ambiguous_legacy_owner' };

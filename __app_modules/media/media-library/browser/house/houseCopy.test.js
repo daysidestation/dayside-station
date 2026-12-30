@@ -16,6 +16,7 @@ describe('startStatusLine (RQ-HOUSE-04)', () => {
   });
 
   it('says a start was taken as an add, and that a start went through for a minute', () => {
+    expect(startStatusLine({ phase: 'delivered', step: 'playback', stepStatus: 'running', detail: 'Still starting', updatedAt: '2026-10-03T14:09:55.000Z' }, { kind: 'tv', now: NOW }).text).toBe('Still starting…');
     expect(startStatusLine({ phase: 'queued', updatedAt: '2026-10-03T14:09:30.000Z' }, { now: NOW }).text).toBe('Added to its queue');
     expect(startStatusLine({ phase: 'started', updatedAt: '2026-10-03T14:09:30.000Z' }, { now: NOW }))
       .toEqual({ tone: 'ok', text: 'Started' });

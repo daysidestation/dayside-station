@@ -52,7 +52,7 @@ source:                   # paths on the device; who serves them is devices.yml 
 launch:
   package: com.retroarch.aarch64
   activity: com.retroarch.browser.retroactivity.RetroActivityFuture
-  device_constraint: android   # stored on each item; see "Launch Flow"
+  device_constraint: android   # A note on each title; nothing checks it
   cores_path: /data/data/com.retroarch.aarch64/cores   # for a `core` without a leading slash; this is the default
 
 consoles:
@@ -122,6 +122,27 @@ X-plore:
 - **Console:** `retroarch:{consoleId}` (e.g., `retroarch:n64`)
 - **Game:** `retroarch:{consoleId}/{gameId}` (e.g., `retroarch:n64/mario-kart-64`)
 
+## What a game says of itself
+
+A game is of format `game` and kind `game`, never a video, and is known by its id alone (`isGameId` in
+`shared/contracts/media/itemFormat.mjs`): no player draws it, and a screen asked to play one says
+it cannot show it. It is started through the launch flow below. Its metadata is the same from the item, the
+console's list and search:
+
+| Field | Value |
+|---|---|
+| `runtimes` | `[native]`: RetroArch on a device. `[native, library]`: the web library has it too |
+| `library` | with a web copy only: `{ system, gameId, saves }`, its system and game id there and whether progress can be saved from the web player |
+
+```json
+{ "type": "game", "mediaKind": "game", "console": "gb",
+  "runtimes": ["native", "library"], "library": { "system": "gb", "gameId": "sample-game", "saves": true } }
+```
+
+The web copy is found by the `catalog_id` of a game in the web library's manifests: see
+[arcade consoles](../gaming/arcade-consoles.md#the-same-game-in-the-household-catalog-catalog_id).
+`GET /api/v1/info/...` answers carry these fields; list answers leave item metadata out.
+
 ## Sync Process
 
 The sync reads RetroArch's files through the device file server (see
@@ -140,15 +161,20 @@ The sync reads RetroArch's files through the device file server (see
 ## Launch Flow
 
 1. User selects a game in the TV menu
-2. `LaunchCard` asks `GET /api/v1/content/schedule/retroarch` whether games are open now
-3. In a kiosk that can start apps, it reads the intent from `GET /api/v1/launch/intent/<contentId>` and the kiosk starts it. No ADB is used
-4. Otherwise, or when the kiosk could not start it, it sends `POST /api/v1/launch` with `contentId` and `targetDeviceId`
-5. `LaunchService` resolves the content through `RetroArchAdapter.getItem()` and checks that the device has an ADB address (`content_control.fallback` with `provider: adb`)
-6. `AdbLauncher` sends `am start` with the item's `launchIntent`
+2. `LaunchCard` fires `POST /api/v1/launch` with `contentId` and `targetDeviceId`. In our Android app it asks
+   `GET /api/v1/launch/intent/<contentId>?device=<id>` instead and starts the intent itself. Both say where the
+   page runs (`X-Dayside-Device`)
+3. `LaunchService` resolves the content via `RetroArchAdapter.getItem()`
+4. `LaunchService` asks whether the game may start: supervision, play hours, then the launch gate
+   ([Before a game starts](../gaming/arcade-game-sessions.md#before-a-game-starts))
+5. `LaunchService` checks that the device can be launched on
+6. `AdbLauncher` builds an ADB `am start` command with the `launchIntent`
+7. ADB sends the intent to the Android device, launching RetroArch with the ROM
 
-On both paths the server first asks the arcade's eligibility rules for that device. A refusal is 403 `PLAY_TIME_NEEDED` (no paid game time) or `NOT_ELIGIBLE`, and `LaunchCard` treats it as final: it does not try the other path. The server then prepares the game's [RetroArch override file](../gaming/retroarch-game-overrides.md); a failure there is logged and does not stop the launch.
-
-`device_constraint` is not enforced against the target device. It is read only when a request names no device, and the server has no lookup for it, so such a request is refused with `NO_MATCHING_DEVICE`. Always send `targetDeviceId`.
+A refusal is 409 with `OUTSIDE_SCHEDULE`, `SCHEDULE_UNREADABLE`, `PLAY_TIME_NEEDED` (no paid game time) or
+`NOT_ELIGIBLE`. `LaunchCard` treats it as final and does not try the other path. Just before the hand-off the server
+prepares the game's [RetroArch override file](../gaming/retroarch-game-overrides.md); a failure there is logged and
+does not stop the launch.
 
 ## ADB Launch Safety
 
@@ -169,6 +195,8 @@ The Games menu entry in `content/lists/menus/tvapp.yml`:
 **Games menu shows empty:** Sync hasn't run yet. Trigger with `POST /api/v1/sync/retroarch`. Requires the device's file server to answer (the Dayside Station Android app, or X-plore for `provider: xplore`). A device without a `file_server` block, or one whose provider is unknown or lacks an address, registers no RetroArch sync and no thumbnail proxy; the backend logs `deviceFileSource.*` at startup.
 
 **Launch fails with `DEVICE_NOT_CAPABLE` ("Target device does not support launch"):** `household/hardware/devices.yml` has no `content_control.fallback` with `provider: adb` and a `host` for that device.
+
+**Launch fails with `NO_TARGET_DEVICE`:** The menu named no device. Open it on the device's own screen, or give the item a `targetDeviceId`.
 
 **Launch fails with "ADB launch failed":** Check ADB connectivity to the device ([ADB](./adb.md)).
 

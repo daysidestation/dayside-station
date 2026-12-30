@@ -1086,6 +1086,13 @@
       "render": "ScreenAppRegistry"
     },
     {
+      "operation": "screen-app:game",
+      "operationId": "browser.screen.app.game",
+      "surfaceId": "shared",
+      "action": "browser.shared.view",
+      "render": "ScreenAppRegistry"
+    },
+    {
       "operation": "screen-app:glympse",
       "operationId": "browser.screen.app.glympse",
       "surfaceId": "shared",
@@ -1659,6 +1666,15 @@
       "icon": null,
       "param": null,
       "participantLaunch": null
+    },
+    {
+      "id": "game",
+      "label": "Game",
+      "icon": null,
+      "param": {
+        "name": "game"
+      },
+      "participantLaunch": null
     }
   ],
   "screenIds": [
@@ -1678,7 +1694,8 @@
     "lesson",
     "school",
     "controllers",
-    "bank"
+    "bank",
+    "game"
   ],
   "definitions": {
     "webcam": {
@@ -1766,6 +1783,12 @@
       "label": "Bank",
       "param": {
         "name": "person"
+      }
+    },
+    "game": {
+      "label": "Game",
+      "param": {
+        "name": "game"
       }
     }
   },
@@ -2142,7 +2165,9 @@
       "pages": [
         "/games/play"
       ],
-      "screenApps": [],
+      "screenApps": [
+        "game"
+      ],
       "admin": [],
       "jobs": [],
       "services": [

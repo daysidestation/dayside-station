@@ -32,8 +32,8 @@ export function SectionSlot({ name, resource, items, placeholder, children, clas
   const { outcome } = ended;
   // Keep focus on the same region through retries, even when the answer is empty.
   const { regionProps, retry } = useRetryRegion(ended.retry, outcome === 'loading' || resource.revalidating);
-  // Once the bottom edge has painted in view, collapsing this slot would
-  // move something the reader can already see. Off-screen slots may shrink.
+  // As much of this slot as has painted in view stays: a collapse would move what
+  // the reader sees, or bring what follows into view. What was off screen may shrink.
   const region = regionProps.ref;
   useLayoutEffect(() => {
     const element = region.current;
@@ -43,9 +43,10 @@ export function SectionSlot({ name, resource, items, placeholder, children, clas
     }
     if (outcome !== 'loading' || !reserve) return;
     const hold = () => {
-      const { bottom, height } = element.getBoundingClientRect();
-      if (!height || bottom > window.innerHeight) return;
-      element.style.minHeight = height + 'px';
+      const { top, height } = element.getBoundingClientRect();
+      const seen = Math.min(height, window.innerHeight - top);
+      if (seen <= (parseFloat(element.style.minHeight) || 0)) return;
+      element.style.minHeight = seen + 'px';
       element.dataset.reserved = 'true';
     };
     const frame = requestAnimationFrame(hold);

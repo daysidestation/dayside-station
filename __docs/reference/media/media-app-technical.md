@@ -2788,6 +2788,14 @@ fails (for example "Display did not turn on") is never replayed by the backend
 45 s later. The Library app always sends it; routines that omit it keep the
 one-shot deferred retry. Retry is only ever the person's explicit Retry.
 
+**The deferred retry replaces nothing newer.** Before it runs (`SecondTry`), the server waits for a load that is on its
+way and then looks at the screen. It gives up when a later send to that screen was not refused, or when the screen has
+something open that it did not have when the send began. The next item of an untouched queue and a room's background
+music do not count. The sender gets a `load` step `failed` with code `NOT_SENT_AGAIN` under the same `dispatchId`, and
+the push that would have reported a dead screen says it instead. A game's grant is taken back.
+When what the screen shows cannot be read, it is sent again: that is mostly a page that never came up, which is what
+the second try is for.
+
 **No receiver, no "sent".** `WebSocketContentAdapter.load` refuses to broadcast
 to a screen topic with zero subscribed clients (`getTopicSubscriberCount`), and
 returns `{ ok: false, error: "Screen not connected (no receiver subscribed)" }`
@@ -2975,6 +2983,9 @@ controller (§4.3, or the browser route), plus this device's local session.
 Fleet and the dock also observe the local player feature store. This keeps
 Stop all available while music continues after its slideshow, and removes it
 when the music ends and no other target is active.
+A game is never stopped here: Stop all sends it nothing and the record carries it as
+`command.left`. The tray says "Left on: <game> on <device>" with that device's own control
+beside it (`ActivityControls`), and the row stays until the game has ended or it is dismissed.
 Offline rows are not sent anything and are reported "not reachable"; a refusal
 or no answer within 8 s is "didn't answer". The ids actually paused are kept
 in `FleetProvider` (`quiet.resumable`) and Resume all sends `transport.play`
@@ -3808,7 +3819,8 @@ power, so **the screen persists its own session** in browser storage
   item's spot while playing;
 - on a cold start the screen waits 2.5 s and re-adopts the session **paused**
   (never autoplay) through `media:restore-snapshot` — unless the page URL
-  carried autoplay parameters, any start reached the screen since mount, or a
+  carried autoplay parameters, any start reached the screen since mount (a game,
+  picture or page that was sent counts too), or a
   playback owner is already registered;
 - the screen re-checks immediately before adopting: if any start reached it
   after the restore began, or (power restore) the owner already holds an
@@ -4842,7 +4854,7 @@ All 4xx/5xx JSON responses from the APIs defined in §2 and §4 MUST use:
 ### Receiver capabilities (remote-control protocol step 3)
 
 A command handler's `command-handler-presence:<id>` frame may carry
-`capabilities: { transport, queue, config, input, load, reading }`, six lists of words
+`capabilities: { transport, queue, config, input, load, reading, games }`, seven lists of words
 (contract: `shared/contracts/media/capabilities.mjs`):
 
 | Group | Words | Matches a command |
@@ -4853,6 +4865,15 @@ A command handler's `command-handler-presence:<id>` frame may carry
 | `input` | `params.action` (`navigate`, `select`, `escape`, `home`) | `input` |
 | `load` | the queue ops that put content on the screen (`play-now`, `play-next`, `add-up-next`, `add`) and `display` | `queue` (those ops, or none = `play-now`), `display` |
 | `reading` | `params.action` (`turn`, `goTo`, `zoom`, `fit`, `pan`, `view`, `layout`, `close`; contract: `shared/contracts/media/reading.mjs`) | `reading` |
+| `games` | the game systems it runs, `<system>:<runtime>` (`gbc:web`); the runtime is `web`, `native` or `download` | none |
+
+`games` matches no command, so nothing is refused on it. A sender asks `gameRuntime(capabilities, system)`, which
+answers `null` for a device that did not list the system, or that sent no capabilities: such a device is not offered
+the game. The first word for a system wins. A screen's first frame lists no games; a second frame follows at once
+when its browser has found out which it runs. The words outlive the screen's sleep:
+`CommandHandlerLivenessService.lastGameWordsOf(id)` keeps the last frame's list while the device is off, in memory,
+so after a server restart a screen that is off has none until it wakes. The screen list gives it as `games`
+(`null`: not said).
 
 `system`, `session`, `handoff` and `adopt-snapshot` are not listed and never refused. The latest frame wins:
 a frame without capabilities (an older receiver) means *unknown*, not "as before", and a frame whose lists are
@@ -4870,8 +4891,9 @@ what `useScreenCommands` handles; the fitness kiosk's `useFitnessCastReceiver` a
 
 `DeviceCommandReceiver` (`__capabilities/screen-host/browser/commands/DeviceCommandReceiver.jsx`, exported from
 `commands.mjs`) is the receiver a surface mounts to be controlled from a phone. It takes a `deviceId` and a handler
-table (`{ transport, queue, config, input, load, reading, other }`, each group a map of word to handler; `other` holds the
-commands the contract does not list: system, session, handoff, adopt-snapshot) and:
+table (`{ transport, queue, config, input, load, reading, games, other }`, each group a map of word to handler; `other` holds the
+commands the contract does not list: system, session, handoff, adopt-snapshot). `games` is the exception: no command calls
+its handlers, and its words only tell others which game systems the screen can run. The receiver:
 
 - subscribes to the exact topic `screen:<deviceId>`, plus the compatibility shim `homeline:<deviceId>` (below) and
   `topics` the surface needs (the device's own configured content topic), and never to a wildcard; with no device

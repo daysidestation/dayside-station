@@ -13,6 +13,7 @@ const NOT_AN_ITEM = {
   'shell/PlayerFeatureControls.jsx': ["'Play music'"], // the music beside what plays
   'shell/MiniPlayer.jsx': ["'Resume' : 'Play'"], // the transport's button
   'actions/itemMenuTable.js': ['Show briefly on…'], // over what plays, for every kind
+  'actions/ItemDestinationPicker.jsx': ['Show briefly'],
   'household/collectionContinue.js': ['`Continue S${season}E${episode}`', "return 'Continue'"], // a show or a book goes on with its next part
   'search/SearchMode.jsx': ['>Continue</div>'], // headings over what was left unfinished
   'search/MediaContentSearch.jsx': ["itemsTitle: 'Continue'"],
@@ -33,10 +34,7 @@ const NOT_AN_ITEM = {
 };
 
 /** Still to switch to the table. Take a file off this list when it has. */
-const TO_SWITCH = [
-  // Games on screens
-  'actions/ItemDestinationPicker.jsx', 'browse/GameActionRow.jsx',
-];
+const TO_SWITCH = [];
 
 const VERB = '(?:Play|Resume|Read|Listen|Continue|View|Show|Watch)';
 // The transport's own pair, the same for every kind.

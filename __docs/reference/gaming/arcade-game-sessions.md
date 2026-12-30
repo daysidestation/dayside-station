@@ -44,6 +44,32 @@ launch key), so switching two unidentified games still produces a real end and
 start. The load time is retained separately from `startedAt`; billing begins
 only with the first confirmed playing observation.
 
+A page whose game did not start says so once, with `loaded: false` and
+`failure: { code }`. The codes and their words are one list,
+`shared/contracts/media/gameStartFailures.mjs`: `NO_COPY` (the game file is not
+here), `ROM_REFUSED` (this screen may not read it), `SAVE_UNREADABLE` (the saved
+game is damaged; it is left as it is) and `CORE_FAILED` (anything
+else that kept the first picture away). The page sends the code only; the route
+refuses an unknown one and drops any words. Such a report opens no session and
+bills nothing. It is logged as `arcade.game.start_failed` and handed to
+`onStartFailed({ deviceId, contentId, code })`, so that whoever
+[sent the game](../devices/commands.md#sending-a-game) reads why. The heartbeat stops with it, and starts
+again when "Try again" puts the start card or the game on the screen.
+
+A page that closes a game which was sent to it says so in its last report, with
+`loaded: false` and `closed: { sendId, why }`. The reasons are one list,
+`shared/contracts/media/gameCloseReasons.mjs`: `player` (Exit game in the menu), `sender`
+(stopped from another device), `time-up`, and `screen` (Back, or something else opened in
+its place; the screen cannot tell who asked). The session ends first, and then the send
+([Closing ends the send](./emulator-progress.md#closing-ends-the-send)). A page that is
+reloaded, or a save loaded in the middle of play, sends no `closed`. Such a report is
+repeated until it is heard, so it can come after another load has begun there (`loadedAt`
+tells them apart): it then ends the send, and leaves the session of the newer load alone.
+
+A page that shows its own device activity for the game says `activityBy: 'screen'`, asked anew for each report
+(`activitiesTakenAs`: the station has given this page a lease). The fleet then adds no `game.session` row of its own, so
+there is one row and it carries the page's controls. The device state goes on as before.
+
 ## What is published
 
 Sessions are announced on both `arcade-session:<deviceId>` and the house-wide
@@ -57,8 +83,8 @@ client subscribes, so a page mounting during a pause does not wait for another
 heartbeat to learn what is open.
 
 Each message carries the session's identity (device, session, status), what is
-being played (content id, title, emulated system and its label), who is playing
-(user id and display name), how many compatible controllers were connected,
+being played (content id, title, emulated system and its label), whose time it
+is (user id and display name: the [payer](#attribution)), how many compatible controllers were connected,
 cumulative played time and its accuracy bound, and where the countdown may be
 drawn on this system's bezel. When enforcement emits a warning, that progress
 message also carries granted/remaining time and warning copy.
@@ -74,9 +100,41 @@ ends; generic kiosk heartbeats are suppressed during that window so they cannot
 make an active game flicker to idle. A game is content on a device; it needs no
 separate view.
 
-Catalog identities use one surface-independent namespace:
-`arcade:<system>/<game-id>`. A title therefore rolls up once whether it was
-played in the browser or on the living-room console.
+A game has one id on every surface: `arcade:<system>/<game-id>`, its place in the
+household's catalog. The living-room console reports that id. The web library reports it
+for a game whose manifest names its `catalog_id`, and `arcade:<library system>/<library id>`
+for a game that has none (`playedGameId` in `shared/contracts/media/itemFormat.mjs`).
+
+Sessions recorded before a game was linked keep the id they were written with; nothing is
+rewritten. What reads an id:
+
+| Reader | Old ids |
+|---|---|
+| `GET /devices/:deviceId/history`, `GET /usage` rows | Shown as recorded, so a linked game can appear under two ids across the day it was linked |
+| `GET /usage`, played time by title | Groups by the title text, never by id. A game with one title in both libraries is one row, before and after |
+| `arcade_session_policy.titles.<content id>` | Matched against the id the start check was asked for (`retroarch:<system>/<game-id>` from a launch). The web player does not ask with its meter id, so no limit changes |
+| The Library and device state | Know a game by the form of its id (`isGameId`), which both ids have |
+
+### A game that is open but not played yet
+
+A game opens on a start card ("Continue the saved game"), on the question which recovery copy to use,
+or on its first picture. From then on
+every report from the page carries `opened: true`. The first report goes out while the game is still loading
+and says `opened: false`; an older page leaves the field out, which means the same.
+
+An opened game with no session is projected into `device-state:<deviceId>` as `paused`, with the game as its
+current item, on every beat. So the screen counts as busy ("Replace it?") and whoever sent the game can see
+that it opened. No session is opened and no time is billed: that still takes the first playing report.
+
+| What happens | The device state |
+|---|---|
+| The game is played | The session takes over, under its own session id |
+| The game is closed first, or another one loads | `idle`, once |
+| The page is reloaded, with no close heard | Free with the page's own first idle beat 15 seconds or more after the last game report |
+| The page is gone, or the screen lost its connection | Offline, and so not busy, 45 seconds after the last report. The next report brings the game back |
+
+The log has one line when a game opens (`arcade.game.opened`) and one when it goes unplayed
+(`arcade.game.closed_unplayed`), and none for the beats between.
 
 ## How played time is counted
 
@@ -115,7 +173,10 @@ An open session also has its own house-wide liveness owner. If any surface stops
 reporting beyond the configured tolerance (60 seconds at the normal ten-second
 poll), the durable record is settled as `lost` with only witnessed time and the
 normal `arcade.session.ended` event is emitted. This covers browser tabs and other
-push reporters as well as configured console pollers. At startup, reconciliation
+push reporters as well as configured console pollers. `lost` is no word that the game is
+over, so the fleet is not told `idle`: the device state goes "Out of date" and then offline,
+as for any screen that is not heard from, until the game or the page's own idle beat is
+heard again. At startup, reconciliation
 discovers every persisted device id, so a browser-only session cannot survive a
 backend restart indefinitely merely because it is absent from the ADB polling
 configuration. Override the tolerance with
@@ -136,7 +197,42 @@ seconds of ADB timeouts and must not hold backend startup.
 
 ## Attribution
 
-A session belongs to one person, or to an adult. Shared play — several children
+A session is charged to one person, the payer (`userId`). `participants` names who plays
+when the server knows it. Whoever started the game pays:
+
+| How it started | Payer | `participants` |
+|---|---|---|
+| Sent to the screen, for a player | The sender | The player |
+| Sent to the screen, for nobody ("just play") | The sender | Nobody |
+| Launched on a console, by a [sender the server knows](#who-is-asking) | The sender | Nobody |
+| Launched on a console, by somebody unknown | Nobody; logged as `arcade.session.payer_unknown` | Nobody |
+| Opened by hand in the browser player | The player the page names, or nobody | Nobody |
+| Opened by hand on a console | Nobody, or whoever an authorisation at the reader names | Nobody |
+
+The server takes the sender from its own record of the send (`sendFor`, joined in
+`app.mjs`), which lasts two hours after the send or its last save, or until the game is closed. While
+that record lasts, the same game after a reload is still the sender's; after a close it is
+opened by hand. A name from the
+page never decides who pays for a sent game, and a payer never changes once there is one.
+
+`LaunchService` reports every start it allowed (`recordStart`), and the arcade keeps the
+latest one per device (`LaunchedGames`). A launch pays for one load: the first one of that
+title seen within five minutes, for as long as it runs. The same game opened again by hand
+is a new load, and is charged to nobody. The record is in memory, so a restart between the
+launch and the first sight of the game leaves the payer unknown. Later on a restart changes
+nothing: when a session was closed as lost while its game ran on, the next one of the same
+load (`loadId` and `loadedAt`) keeps its payer and participants.
+
+While a game has no content id yet, nobody pays, whoever the page names; the question is
+asked again when the id is known.
+
+Live activity names the player, not the payer.
+
+A parent's time has no limit, and a child's is counted, whichever way the game started. A
+parent is who [play hours do not bind](#before-a-game-starts), or a holder of
+`arcade.play-unlimited`. The market's arcade grants ask the same question about parents, not the market's own list; there the permission alone is not enough.
+
+Shared play — several children
 on the couch — is attributed to an admin, who has unlimited time; that removes
 any need to work out who is holding a controller.
 
@@ -241,13 +337,127 @@ followed by "one minute". When a session ends the port is told
 The browser emulator meters its own market grant (`meter: self`), so the
 arcade enforcer never tries to stop it.
 
+### Before a game starts
+
+Every path that starts a game asks `LaunchService.authorizeStart({contentId,
+deviceId, senderId, accessContext})` first: `POST /api/v1/launch` (ADB) and
+`GET /api/v1/launch/intent/<contentId>?device=<id>` (the kiosk starts the
+intent itself, so without a yes it is never handed over), and
+[a game sent to a screen](../devices/commands.md#sending-a-game), for the page that
+will show it. `senderId` is the
+member who asks, when that is known ([who is asking](#who-is-asking)). The first
+refusal wins, and nothing is prepared or launched after one:
+
+| Order | Question | Refusal |
+| --- | --- | --- |
+| 1 | Which device? | 400 `NO_TARGET_DEVICE` |
+| 2 | Supervision, when it is on: may this game start on that screen? An approval counts only when it was given for that screen. | 403 with the supervision code |
+| 3 | Play hours | 409 `OUTSIDE_SCHEDULE`, `details.nextWindow` and `details.opensAgain` (the same in words); or `SCHEDULE_UNREADABLE` |
+| 4 | The launch gate | 409 `PLAY_TIME_NEEDED` or `NOT_ELIGIBLE`, `details.reasons` |
+
+An intent asked for without `device` comes from a page loaded before pages named
+their device. With supervision off it is not refused for that: the device and the
+sender are unknown, so the play hours apply, and the log says
+`launch.service.unknownDevice`. The gate is still asked, but cannot judge paid time
+for a device it does not know.
+
+**Play hours** are `schedule` in the household's `games.yml`: per weekday, a list
+of `{start, end}` in the household's timezone. They bind children, not parents.
+
+- No `games.yml`, or no `schedule` in it: no limit for anyone.
+- A malformed `schedule`: closed all week, except to parents.
+- A `games.yml` that cannot be read: closed, except to parents, with
+  `SCHEDULE_UNREADABLE`. The log names the cause and the line once
+  (`launch.service.scheduleUnreadable`), without the file's text.
+
+A parent is a member who holds `games.start-for-member`, who is someone's guardian,
+or whom the member list calls owner or parent, and who is no child or teen
+(`isParent` in `gamePlayers.mjs`,
+[who counts as a parent](../iam/README.md#starting-a-game-for-someone-else)).
+If the look-up fails the sender is bound, and is looked up again at the next start.
+
+When a rule for games refuses a send (400 or 409 from `GET /device/:deviceId/load`), the
+reason is in `error` and once more in `message`. Phone apps from before these rules read only
+`message`, and without it say that the screen is off.
+
+#### A game opened by hand in a browser
+
+The web player asks before each start, `GET /api/v1/emulator/games/<system>/<game>/start`.
+The answer is `{ allowed: true }`, or `{ allowed: false, code, opensAgain }`, where
+`opensAgain` is the next opening in words ("today at 3:00 PM"). Only the play hours are
+asked (`LaunchService.authorizeOpened`): supervision guards the page's own app, and the
+launch gate is for consoles.
+
+| Who opens it, outside the hours | |
+| --- | --- |
+| Anyone at a TV, a panel or another shared screen, also when a parent is signed in there or unlocked it with a finger | Refused |
+| A parent, signed in on their own phone or computer | Allowed |
+| A child, or nobody signed in, on any device | Refused |
+| Any screen, for a game that was [sent to it](./emulator-progress.md#games-sent-to-a-screen) and not closed, whoever is signed in there | Allowed: it was checked when it was sent |
+| Any screen, for the game it was playing up to five minutes ago | Allowed: a page that was reloaded goes on, and is no new start |
+
+The last row reads the device's last session (`wasPlaying.mjs`): still open, or given up as
+`lost`. One that was closed, changed for another game or ran out of time is over.
+
+This covers every page that hosts `GamePlayer`, the game app on a screen
+(`/app/game/…`, or opened there by its id) and `/games/play/…`, with one exception by name.
+**The garage arcade in Fitness is not asked** (`playHours: 'fitness-arcade'` in its host):
+it checks who is there itself, so an admin's finger opens a game at any hour, on Sundays
+under the [Sunday rule](../fitness/sunday-game-access.md). No other value has this effect,
+and it has none in a host without an admission check. A game that is running when the hours
+end goes on; its time is the meter's. Games earned by piano practice do not
+use this player and are not bound.
+
+The page asks and obeys, as a kiosk does for an intent. The game file itself is not
+refused outside the hours, so this holds back people, not programs.
+
+`arcade_session_policy.windows` in `games.yml` is a second, older set of hours, for
+RetroArch titles only and with its own form (`{days, from, to}`). It follows the same
+rule and the same timezone. **Use `schedule`.** Use `windows` only under
+`arcade_session_policy.titles.<content id>`, to give one title hours of its own; where
+both are set, both must allow the start.
+
+### Who is asking
+
+A page never names a sender. The server knows one in these cases; otherwise the
+sender is unknown and is bound like a child.
+
+| The start comes from | The sender |
+| --- | --- |
+| A person's own phone or computer, signed in, also for a game opened there | The session's member |
+| A shared screen's own page | Unknown, whoever is signed in there: a session does not prove who is standing at the screen |
+| A game sent to a screen | The member signed in on the device it is sent from, when that is their own |
+| Admin, sent to a tablet | The member signed in on the socket the launch came on |
+
+The page says where it runs in `X-Dayside-Device`. `fleet:<id>` is the person's own
+only when `devices.yml` gives that device to them (`owner:`) and it is a phone or a
+computer: a TV, tablet or panel stands in a room for everybody
+([who a device belongs to](../devices/ownership.md)). Without the header the sender is
+unknown.
+
+Any other id (`browser:…`, `ephemeral:…`) counts as the person's own. The server takes the
+page's word for it, so a shared computer, or a household screen on a page that does not
+name it, passes as a personal one while a parent is signed in there.
+
+A screen that asks for an intent asks for itself, so there the `device` it names must be
+the person's own as well.
+
+For a launch from Admin the tablet asks for the intent, and cannot know who pressed the
+button. So when the server relays `kiosk.launch` it reads the session of the socket and
+notes an order (`LaunchOrders`): device, title and sender, in memory, for one use within
+a minute. It writes the order's id into the message, in place of any the page wrote, and
+the tablet hands it back as `?order=`. An order that is used, ended or meant for another
+device or title names nobody.
+
+The socket does not say which device it belongs to, so Launch pressed in Admin on a shared
+screen still counts as the member signed in there. Telling the two apart needs the
+screen's verified pairing on the socket, which is not built.
+
 ### The launch gate
 
-Launching a RetroArch title (`retroarch:*`) through the launch API is itself a
-start of play, so it asks `CheckArcadeGameEligibility` first, for the device the
-game would start on. Both paths are gated: `POST /api/v1/launch` (ADB) and
-`GET /api/v1/launch/intent/<contentId>?device=<id>` (the kiosk starts the
-intent itself, so without a yes it is never handed over).
+Launching a RetroArch title (`retroarch:*`) is itself a start of play, so the
+gate asks `CheckArcadeGameEligibility`, for the sender and the device the game
+would start on.
 
 On a metered device (`arcade_session_observation: true`) with
 `arcade_sessions.mode: enabled`, eligibility includes paid time: the grants
@@ -259,9 +469,9 @@ the last 15 minutes (the Bank's **Play on another screen**); otherwise
 `no_play_time`. It has no opinion (`null`, allowed) while the market is not
 live or `market.arcade.unpaid: allow`. In observe-only mode it is not asked.
 
-A refusal answers 403 with `code: PLAY_TIME_NEEDED` (no paid time) or
-`NOT_ELIGIBLE` (any other reason: play window, blind meter) and
-`details.reasons`, and nothing is prepared or launched (`launch.service.refused`).
+A refusal answers 409 with `code: PLAY_TIME_NEEDED` (no paid time) or
+`NOT_ELIGIBLE` (any other reason: `arcade_session_policy`, blind meter) and
+`details.reasons` (`launch.service.refused`).
 The TV's launch card shows "No game time on this screen yet" with how to get
 it, or "Games are not allowed right now" (`launch.blocked.gate`).
 

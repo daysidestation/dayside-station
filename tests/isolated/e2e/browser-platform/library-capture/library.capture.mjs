@@ -103,7 +103,8 @@ for (const conditions of CONDITION_SETS) {
           commit: COMMIT, dirty: DIRTY, set: conditions.id, answerOrder: conditions.answerOrder ?? 'planned', page: target.id, pageName: target.name, url: target.url,
           width: viewport.width, height: viewport.height,
           // What the run asked for, then what the page was given and drew. They must agree.
-          planned: { signedIn: conditions.signedIn, firstUseCard: conditions.firstUseCard, playing: conditions.playing },
+          // The question for a name waits until Today has been drawn, so a page opened by its address does not show it.
+          planned: { signedIn: conditions.signedIn, firstUseCard: conditions.firstUseCard && target.id === 'today', playing: conditions.playing },
           signedIn: delivered.signedIn, firstUseCard: seen.firstUseCard,
           playing: seen.playing,
           connectionLost: delivered.socketClosed, lostTouch: seen.lostTouch,

@@ -10,8 +10,8 @@ export class LegacyIdentityImport {
     this.accounts = accounts;
   }
 
-  #candidate() {
-    const snapshot = this.source.read();
+  #candidate(reading) {
+    const snapshot = this.source.read(reading);
     const digest = this.staging.digest(snapshot);
     const storage = new Map();
     const accountAges = new Map();
@@ -95,9 +95,12 @@ export class LegacyIdentityImport {
     return this.#summary(candidate, this.#matchesProgress(candidate, staged) ? staged.applied : []);
   }
 
-  /** The member list an import would create, for reviews that must not save one. */
-  proposedRoster(householdId) {
-    return this.#candidate().rosters.find(roster => roster.householdId === householdId) ?? null;
+  /**
+   * The member list an import would create, for reviews that must not save one. One person's unreadable records
+   * fail it, unless `onUnreadable(personId, error)` is given: they are then a member of unknown age.
+   */
+  proposedRoster(householdId, { onUnreadable = null } = {}) {
+    return this.#candidate({ onUnreadable }).rosters.find(roster => roster.householdId === householdId) ?? null;
   }
 
   previewHomes() {

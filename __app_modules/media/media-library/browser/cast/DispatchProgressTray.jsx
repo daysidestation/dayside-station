@@ -13,15 +13,19 @@
 //  - problems (failed, not sent, skipped) never auto-clear; each has its own
 //    Retry and a way to send that attempt to another screen.
 // One polite live region announces the newest outcome. Never modal (N1.3).
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { PlainButton } from "../shared/PlainButton.jsx";
 import { IconAlertCircle, IconRefresh, IconX, IconDeviceRemote, IconPlayerPlayFilled, IconArrowBackUp, IconDevices, IconCheck, IconPlayerStopFilled, IconPlayerSkipForwardFilled, IconRotate } from '@tabler/icons-react';
 import { useDispatch } from "./useDispatch.js";
 import { useDevice } from "../fleet/useDevice.js";
 import { useFleetContext } from "../fleet/useFleetContext.js";
 import { deviceName } from "../fleet/deviceDisplay.js";
+import { ActivityControls } from "../fleet/ActivityControls.jsx";
+import { gameOn } from "../fleet/houseNow.js";
+import { sameContent } from "./gameTargets.js";
 import { useNav } from "../shell/NavProvider.jsx";
-import { friendlyStepLabel, friendlyStepPhrase, deviceKind, notSentReason, heldForFileRepair, speakerRefusal, wordsOfReason } from "./castCopy.js";
+import { startStepLabel, friendlyStepPhrase, deviceKind, notSentReason, heldForFileRepair, speakerRefusal, wordsOfReason } from "./castCopy.js";
+import { refusedAnywhere, refusedForGood } from "./refusedSends.js";
 import { pickHandlePlay } from "../shell/screenHandleModel.js";
 import { rowPhase } from "./dispatchRowPhase.js";
 import mediaLog from "../logging/mediaLog.js";
@@ -46,6 +50,7 @@ export const SENT_RESOLUTION_TIMEOUT_MS = 100_000;
 // enough to notice the position once the picture is up (PLAY.4a).
 export const START_OVER_LINGER_MS = 15_000;
 
+const NONE_LEFT = [];
 const PROBLEM_PHASES = new Set(['failed', 'not-sent', 'skipped', 'unconfirmed', 'waiting', 'library-unavailable']);
 const RETRYABLE_PHASES = new Set(['failed', 'not-sent', 'skipped', 'unconfirmed', 'waiting', 'library-unavailable']);
 // A local item the Player is waiting on can be skipped by the person.
@@ -221,13 +226,15 @@ function farCopy(d, phase, name, kind) {
             ? `${title ? `Adding ${title} to the queue on ${name}` : `Adding to the queue on ${name}`}`
             : `${title ? `Adding ${title} to ${name}` : `Adding to ${name}`}`)
           : (title ? `Sending ${title} to ${name}` : `Sending to ${name}`),
-        secondary: last ? friendlyStepLabel(last.step, kind) : 'Starting…',
+        secondary: last ? startStepLabel(last, kind) : 'Starting…',
       };
     }
-    case 'sent':
+    case 'sent': {
       // A playback-hub speaker took the play and may still be connecting (speakerStart.js).
       if (isHubSpeaker(d.targetId ?? d.deviceId)) return { primary: `Starting on ${name}…`, secondary: title };
-      return { primary: `Sent to ${name}`, secondary: title };
+      const late = d.steps?.[d.steps.length - 1];
+      return { primary: `Sent to ${name}`, secondary: late?.detail ? startStepLabel(late, kind) : title };
+    }
     case 'confirmed':
       if (isAdd && d.appliedAs === 'add') {
         // PLAY.10a/AC2: the screen queues what others send, so this Play became an add.
@@ -261,7 +268,7 @@ function farCopy(d, phase, name, kind) {
         secondary: [title, hubRefusal(d) ?? notSentReason(d, kind)].filter(Boolean).join(' · '),
       };
     case 'failed': {
-      const refusal = hubRefusal(d);
+      const refusal = d.said ?? hubRefusal(d);
       if (refusal) {
         return { primary: isAdd ? `Couldn't add ${title ?? 'it'} to ${name}` : `Couldn't ${isRead ? 'open' : 'play'} ${title ?? 'it'} on ${name}`, secondary: refusal };
       }
@@ -374,11 +381,36 @@ export function UndoAction({ d, removeDispatch, recordLocal }) {
   );
 }
 
+const leftWords = ({ title, name }) => `Left on: ${title} on ${name}`;
+
+/** Which games that Stop all left on are on still: that very run or, of a device that told no activity, that game. */
+function useStillOn(left) {
+  const { activities, store } = useFleetContext() ?? {};
+  const subscribe = useCallback((cb) => store?.subscribeAll?.(cb) ?? (() => {}), [store]);
+  const all = useCallback(() => store?.getAll?.() ?? null, [store]);
+  useSyncExternalStore(subscribe, all, all);
+  return left.filter(({ id, deviceId, activityId, contentId }) => {
+    const now = gameOn(activities?.get(deviceId), store?.getEntry?.(id));
+    return !!now && (activityId ? now.activityId === activityId : sameContent(now.contentId, contentId));
+  });
+}
+
+/** What Stop all did not end, each with its device's own way to end that game and no other. What the device answers shows here too. */
+function LeftOn({ left, stillOn }) {
+  const activities = useFleetContext()?.activities;
+  return left.map((game) => (
+    <div key={game.id} className="cast-tray-left">
+      {stillOn.includes(game) && <span>{leftWords(game)}</span>}
+      {game.activityId && <ActivityControls deviceId={game.id} activity={activities?.get(game.deviceId)} only={game.activityId} named={`${game.title} on ${game.name}`} />}
+    </div>
+  ));
+}
+
 function rowText(d, phase, name, kind) {
   return d.distance === 'here' || d.distance === 'direct' ? localCopy(d, phase, name) : farCopy(d, phase, name, kind);
 }
 
-function TrayRow({ d, retry, removeDispatch, sendElsewhere, recordLocal, stopAttempt, skipLocal, startOver }) {
+function TrayRow({ d, retry, replace, removeDispatch, sendElsewhere, recordLocal, stopAttempt, skipLocal, startOver }) {
   const isLocal = d.distance === 'here' || d.distance === 'direct';
   const targetId = d.targetId ?? d.deviceId;
   const { device } = useDevice(d.distance === 'here' ? null : targetId);
@@ -388,19 +420,23 @@ function TrayRow({ d, retry, removeDispatch, sendElsewhere, recordLocal, stopAtt
   const phase = rowPhase(d);
   const attemptId = d.attemptId ?? d.dispatchId;
   const quiet = d.distance === 'here' && !PROBLEM_PHASES.has(phase);
+  const left = d.command?.left ?? NONE_LEFT;
+  const stillOn = useStillOn(left);
+  const waits = stillOn.length > 0;
 
   // Row lifecycle: confirmed lingers briefly; "sent" clears only after the
   // watchdog window has certainly passed; a quiet local confirmation clears
   // after its Undo window. Problems NEVER auto-clear — a problem the person
   // hasn't seen isn't handled.
   useEffect(() => {
+    if (waits) return undefined;
     let ms = null;
     // A local queue action resolves at once; a household write or Move here
     // waits on the server or two screens, so its running row stays until it
     // resolves (a failure must never be dropped unseen).
     const awaitingConfirmation = HOUSEHOLD_KINDS.has(d.kind) || d.kind === 'move';
     if (isLocal && (phase === 'confirmed' || (phase === 'running' && !awaitingConfirmation))) {
-      ms = Math.max(LOCAL_LINGER_MS, d.undo ? d.undo.expiresAt - Date.now() : 0);
+      ms = Math.max(left.length ? CONFIRMED_LINGER_MS : LOCAL_LINGER_MS, d.undo ? d.undo.expiresAt - Date.now() : 0);
     } else if (!isLocal && phase === 'confirmed') ms = Math.max(CONFIRMED_LINGER_MS, d.undo ? d.undo.expiresAt - Date.now() : 0);
     // A speaker start is resolved by the speaker's own deadline ("Didn't connect"), so its row must outlive it.
     else if (!isLocal && phase === 'sent') ms = isHubSpeaker(d.targetId ?? d.deviceId) ? SPEAKER_CONNECT_TIMEOUT_MS + 30_000 : SENT_RESOLUTION_TIMEOUT_MS;
@@ -409,7 +445,7 @@ function TrayRow({ d, retry, removeDispatch, sendElsewhere, recordLocal, stopAtt
     if (ms == null) return undefined;
     const t = setTimeout(() => removeDispatch(attemptId), ms);
     return () => clearTimeout(t);
-  }, [phase, quiet, isLocal, attemptId, removeDispatch, d.undo, d.startOver, d.kind]);
+  }, [phase, quiet, isLocal, attemptId, removeDispatch, d.undo, d.startOver, d.kind, waits, left]);
 
   const openRemote = () => {
     push('device', { deviceId: targetId });
@@ -431,19 +467,21 @@ function TrayRow({ d, retry, removeDispatch, sendElsewhere, recordLocal, stopAtt
   const { primary, secondary } = rowText(d, phase, name, kind);
   const showRemote = !isLocal && (phase === 'confirmed' || phase === 'unconfirmed');
   const retryLabel = phase === 'unconfirmed' ? 'Try again' : 'Retry';
-  const showRetry = RETRYABLE_PHASES.has(phase) && !HOUSEHOLD_KINDS.has(d.kind)
+  const asksToReplace = d.code === 'SCREEN_BUSY';
+  const refused = refusedForGood(d.code);
+  const showRetry = RETRYABLE_PHASES.has(phase) && !asksToReplace && !refused && !HOUSEHOLD_KINDS.has(d.kind)
     && (isLocal ? !!(d.command?.item ?? d.item)?.contentId : true);
   // PLAY.4a: the confirmation of a play that continued from a saved spot.
   const showStartOver = d.startOver === true && typeof startOver === 'function'
     && ['running', 'sent', 'confirmed'].includes(phase);
-  const dismissible = PROBLEM_PHASES.has(phase);
+  const dismissible = PROBLEM_PHASES.has(phase) || waits;
 
   return (
     <div
       data-testid={`dispatch-row-${attemptId}`}
       data-phase={phase}
       data-target={targetId}
-      className={`cast-tray-row cast-tray-row--${phase}${quiet ? ' cast-tray-row--quiet' : ''}`}
+      className={`cast-tray-row cast-tray-row--${phase}${quiet ? ' cast-tray-row--quiet' : ''}${left.length ? ' cast-tray-row--left' : ''}`}
     >
       <StatusIcon phase={phase} quiet={quiet} />
       <div className="cast-tray-text">
@@ -482,7 +520,12 @@ function TrayRow({ d, retry, removeDispatch, sendElsewhere, recordLocal, stopAtt
             <IconRefresh size={14} aria-hidden /> {retryLabel}
           </PlainButton>
         )}
-        {showRetry && phase !== 'unconfirmed' && <SendElsewhere d={d} sendElsewhere={sendElsewhere} />}
+        {asksToReplace && (
+          <PlainButton data-testid={`dispatch-replace-${attemptId}`} onClick={() => replace(attemptId)} className="cast-tray-action">
+            <IconPlayerPlayFilled size={14} aria-hidden /> Replace it
+          </PlainButton>
+        )}
+        {(showRetry || asksToReplace || refused) && phase !== 'unconfirmed' && !refusedAnywhere(d.code) && <SendElsewhere d={d} sendElsewhere={sendElsewhere} />}
         {dismissible && (
           <PlainButton
             data-testid={`dispatch-dismiss-${attemptId}`}
@@ -495,6 +538,7 @@ function TrayRow({ d, retry, removeDispatch, sendElsewhere, recordLocal, stopAtt
           </PlainButton>
         )}
       </div>
+      <LeftOn left={left} stillOn={stillOn} />
     </div>
   );
 }
@@ -520,7 +564,7 @@ function AnnouncedText({ d }) {
   const { device } = useDevice(d.distance === 'here' ? null : targetId);
   const phase = rowPhase(d);
   const { primary, secondary } = rowText(d, phase, deviceName(device, targetId), deviceKind(device));
-  return <>{[primary, secondary].filter(Boolean).join('. ')}</>;
+  return <>{[primary, secondary, ...(d.command?.left ?? []).map(leftWords)].filter(Boolean).join('. ')}</>;
 }
 
 /**
@@ -529,16 +573,18 @@ function AnnouncedText({ d }) {
  *   newest start on a screen — Starting, Playing, Retry (addendum item 1) — so
  *   this tray leaves that one row out instead of saying it twice. The live
  *   region still announces it.
+ * @param {boolean} [props.failedOnly] only what did not start, for a page that covers the
+ *   shell's own tray; the shell's announces it
  */
-export function DispatchProgressTray({ handleOwnsPlays = false } = {}) {
-  const { dispatches, outcomes, retry, removeDispatch, sendElsewhere, recordLocal, stopAttempt, skipLocal, startOver } = useDispatch();
+export function DispatchProgressTray({ handleOwnsPlays = false, failedOnly = false } = {}) {
+  const { dispatches, outcomes, retry, replace, removeDispatch, sendElsewhere, recordLocal, stopAttempt, skipLocal, startOver } = useDispatch();
   const all = [...(outcomes ?? dispatches).values()];
   const owned = handleOwnsPlays ? pickHandlePlay(all) : null;
-  const shown = owned ? all.filter((d) => d !== owned) : all;
+  const shown = failedOnly ? all.filter((d) => rowPhase(d) === 'failed') : owned ? all.filter((d) => d !== owned) : all;
   const records = all;
   return (
     <>
-      <Announcer records={records} />
+      {!failedOnly && <Announcer records={records} />}
       {shown.length > 0 && (
         <div data-testid="dispatch-tray" className="cast-tray">
           {shown.map((d) => (
@@ -546,6 +592,7 @@ export function DispatchProgressTray({ handleOwnsPlays = false } = {}) {
               key={d.attemptId ?? d.dispatchId}
               d={d}
               retry={retry}
+              replace={replace}
               removeDispatch={removeDispatch}
               sendElsewhere={sendElsewhere}
               recordLocal={recordLocal}

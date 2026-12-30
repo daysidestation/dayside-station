@@ -2,9 +2,11 @@ import React from 'react';
 import { FormDialog } from '@/lib/ui/FormDialog.jsx';
 import { useOverlayFocusReturn } from '@/lib/ui/dismiss/useOverlayFocusReturn.js';
 import { DispatchTargetPicker } from "../cast/DispatchTargetPicker.jsx";
+import { GameSend } from "../cast/GameSend.jsx";
+import { isGame } from "../cast/gameTargets.js";
 import { resultToQueueInput } from "../search/resultToQueueInput.js";
 import { isContainerInput } from "../session/containerExpansion.js";
-import { sendVerbOf, whereHeading } from "../shared/itemVerbs.js";
+import { sendVerbOf, verbsOf, whereHeading } from "../shared/itemVerbs.js";
 import { readingOf } from "../lib/reading.js";
 import { mediaPlayContext, containerLaunch } from "../lib/mediaPlayContext.js";
 import { compactCollection } from '@shared-contracts/media/item-action.mjs';
@@ -25,10 +27,15 @@ export function ItemDestinationPicker({ action, onClose, returnFocusRef }) {
   if (!open) return null;
   const modalProps = { opened: true, onClose, returnFocus: !returnFocusRef, zIndex: PICKER_Z_INDEX };
   const item = resultToQueueInput(action.item);
+  if (isGame(action.item)) {
+    return <FormDialog {...modalProps} title={`${verbsOf(action.item).to} ${item.title || 'this game'}`}>
+      <GameSend item={action.item} onComplete={onClose} />
+    </FormDialog>;
+  }
   if (readingOf(action.item)) {
-    return <FormDialog {...modalProps} title={pickerHeading('Read', item.title)}>
-      <DispatchTargetPicker source={{ document: { contentId: item.contentId }, title: item.title, item: { contentId: item.contentId, title: item.title, mediaType: 'document' } }}
-        verb="Read" why={action.why} onComplete={onClose} />
+    return <FormDialog {...modalProps} title={pickerHeading(sendVerbOf(action.item), item.title)}>
+      <DispatchTargetPicker source={{ show: { contentId: item.contentId }, title: item.title, item: { contentId: item.contentId, title: item.title, mediaType: 'document' } }}
+        verb={sendVerbOf(action.item)} why={action.why} onComplete={onClose} />
     </FormDialog>;
   }
   if (action.kind === 'showBrieflyOn') {

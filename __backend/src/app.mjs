@@ -37,6 +37,9 @@ import { wireInstructRouter, designatedInstallation, pageVisitKind, visitCallKin
 import { isSchoolLifecycleEnabled, isSchoolConfigured } from '../../__app_modules/learning/school/server/lifecycle-runtime.mjs';
 import { createSchoolLearnerWork } from '../../__app_modules/learning/school/server/composition/learner-work.mjs';
 import { getScreenOverrideService } from '#composition/modules/screenOverride.mjs';
+import { createGamePlayers } from '#composition/modules/gamePlayers.mjs';
+import { createLaunch } from '#composition/modules/launch.mjs';
+import { LaunchOrders } from '../../__capabilities/device-dispatch/server/application/LaunchOrders.mjs';
 import { configureLifelogArchive } from "../../__app_modules/personal/lifelog/server/composition/archive.mjs";
 import { createLifelogWeightService } from "../../__app_modules/wellness/health/server/composition/lifelog-weight.mjs";
 import { registerFeedHeadlineHarvester } from "../../__app_modules/media/feed/server/composition/harvester.mjs";
@@ -44,7 +47,7 @@ import { installAutomotiveRelay } from "../../__app_modules/household/auto/serve
 import {createEconomyEarningsRuntime,createEvidenceChangedHook,startEconomyJobs} from "../../__app_modules/money/economy/server/composition/earnings.mjs";
 import {studyDayFor,isInWindow,dayOffTier as schoolDayOffTier} from "../../__app_modules/learning/school/server/study-calendar.mjs";
 import {createChessRuntime} from "../../__app_modules/games/chess/server/composition/runtime.mjs";
-import {createEmulatorRuntime,emulatorSettingsReader} from "../../__app_modules/games/emulator/server/composition/runtime.mjs";
+import {createEmulatorRuntime,createGameSending,emulatorLibraryLinks,emulatorSettingsReader} from "../../__app_modules/games/emulator/server/composition/runtime.mjs";
 import { createHomeEvents } from "../../__app_modules/household/home/server/composition/events.mjs";
 import { startHomeAmbient } from "../../__app_modules/household/home/server/composition/ambient.mjs";
 import { registerCameraJobs } from "../../__app_modules/household/camera/server/composition/jobs.mjs";
@@ -437,7 +440,7 @@ import { pairableScreens } from '#apps/auth/sharedScreen.mjs';
 import { NodeAuthenticationPrimitives } from '#adapters/auth/NodeAuthenticationPrimitives.mjs';
 import { networkTrustResolver } from '#api/middleware/networkTrustResolver.mjs';
 import { tokenResolver } from '#api/middleware/tokenResolver.mjs';
-import { roomAccess, stationIngress, screenIdentityResolver, pianoStationResolver } from '#api/middleware/screenIdentityResolver.mjs';
+import { admittedStationRequest, roomAccess, stationIngress, screenIdentityResolver, pianoStationResolver } from '#api/middleware/screenIdentityResolver.mjs';
 import { permissionGate } from '#api/middleware/permissionGate.mjs';
 import { outsideDoor, OUTSIDE_DOOR_APPS } from '#api/middleware/outsideDoor.mjs';
 import { arrivesFromHome, defaultGateways } from '#system/http/homeArrival.mjs';
@@ -1006,6 +1009,12 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     jwtSecret, jwtConfig, sessionStore: authSessionStore, scopedSessions: scopedAuthRuntime?.tokenOptions,
   });
   app.use('/api/v1', markHttpMiddleware(resolveToken));
+  // Who a socket's headers are signed in as, asked anew each time: an ended session answers nobody.
+  const signedIn = headers => {
+    const req = { headers, householdId: configService.getDefaultHouseholdId(), householdBinding: { mapped: true, ingressKind: 'browser' } };
+    resolveToken(req, null, () => {});
+    return req.user ?? null;
+  };
   app.use('/api/v1', markHttpMiddleware(restrictedInstructionSession));
 
   // Who is at home is said once, by the access layer. Every check after this asks it.
@@ -1297,8 +1306,11 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // state relay) — shared with the acceptance fixture via
   // __backend/src/5_composition/modules/clientIngress.mjs so fixture success
   // proves production. See ClientIngressService for the routing policy.
+  const launchOrders = new LaunchOrders({ newId: () => crypto.randomUUID(), clock: installationClock.epoch });
   registerClientIngress({
     eventBus,
+    launchOrders,
+    signedIn,
     deviceScreens,
     getCallLeaseService: () => callLeaseService,
     frontendLogIngestion: { ingest: ingestFrontendLogs },
@@ -1625,7 +1637,8 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     readalong: readalongConfig,  // Follow-along readalong content (scripture, talks, poetry)
     games: {  // Game launcher (RetroArch adapter)
       config: configService.getHouseholdAppConfig(null, 'games'),
-      catalogReader: () => dataService.household.read('gaming/retroarch/catalog')
+      catalogReader: () => dataService.household.read('gaming/retroarch/catalog'),
+      libraryLink: emulatorLibraryLinks({ configService, logger: rootLogger.child({ module: 'emulator-links' }) })
     },
     storagePaths,                // Collection → media_memory filename mapping
   }, {
@@ -2408,9 +2421,9 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   });
 
   // The command-handler tracker is built further down; the screen list reads what its handlers advertised through this.
-  const handlerCapabilities = { of: () => null, leftAt: () => null };
+  const handlerCapabilities = { of: () => null, leftAt: () => null, lastGameWordsOf: () => null };
   const { householdMediaMemory, mediaHouse, occasions: mediaOccasions } = await createMediaApiRuntime({
-    configService, mediaProgressMemory, contentServices, deviceLivenessService, capabilitiesOf: (id) => handlerCapabilities.of(id), leftAt: (id) => handlerCapabilities.leftAt(id), playLedger, rootLogger, v1Routers, mediaServices, eventBus, loadOriginHints, contentRegistry, notificationStack, contentProxyService,
+    configService, mediaProgressMemory, contentServices, deviceLivenessService, capabilitiesOf: (id) => handlerCapabilities.of(id), leftAt: (id) => handlerCapabilities.leftAt(id), lastGameWordsOf: (id) => handlerCapabilities.lastGameWordsOf(id), playLedger, rootLogger, v1Routers, mediaServices, eventBus, loadOriginHints, contentRegistry, notificationStack, contentProxyService,
     mayArrange: mayUse({ runtime: scopedAuthRuntime, enforced: rollout.required }, { action: 'media.write', owner: 'media' }),
     // Occasions (job 3): one typed decision per candidate, nightly only.
     decisionGateway: scopedGateway(decisionGateway, { app: 'media', feature: 'occasions' }),
@@ -2766,7 +2779,11 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     decisionGateway: scopedGateway(decisionGateway, { app: 'media', feature: 'provenance-judge' }),
   });
 
-  v1Routers.emulator = createEmulatorRuntime({
+  const gamePlayers = createGamePlayers({
+    householdId, configService, dataService, scopedAuth: scopedAuthRuntime, clock: installationClock.epoch,
+    logger: rootLogger.child({ module: 'game-players' }),
+  });
+  const emulatorRuntime = createEmulatorRuntime({
     configService, rootLogger, eventBus,
     // Game memory states drive household effects (Super Mario Land's pipe room
     // darkens the garage); the zone LED controller stands down meanwhile.
@@ -2774,7 +2791,15 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     lightingHold: fitnessServices?.ambientLedController ?? null,
     // ROM tickets (romTickets.mjs) must outlive a restart: a kiosk keeps its library for days.
     ticketSecret: grantSecret || null,
+    mayStartFor: gamePlayers.mayStartFor, startableBy: gamePlayers.startableBy,
+    personName: id => personDisplayName(configService.getUserProfile(id), id),
+    deviceName: id => mediaHouse.screenRegistry.givenNameOf(id, householdId),
+    fromHome, isPairedScreen: admittedStationRequest,
+    // Asked for each start, so after `launch` below exists.
+    startCheck: (req, start) => launch.startCheck(req, start),
+    wasPlaying: play => arcadeGameSessionTracking.wasPlaying(play),
   });
+  v1Routers.emulator = emulatorRuntime.router;
 
   // Eink router — renders panels for hardware e-paper displays (Seeed reTerminal).
   const { createEinkModule } = await import("../../__app_modules/household/screens/server/display-runtime.mjs");
@@ -3411,6 +3436,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     economyApi.market.bind({
       stateGates: stateGatesModule.container, householdId, printerRegistry, userService,
       parents: () => loadFitnessConfig(householdId)?.users?.admin || [],
+      arcadeParent: gamePlayers.isParent,
       listUsers: () => [...(configService.getAllUserProfiles?.() ?? new Map()).keys()],
       identityRelay: fitnessIdentityRelay,
       // A school day off (any day-off tier) prices and gates like the weekend:
@@ -3622,6 +3648,12 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     // The household market prices arcade time (prepaid at the bank); sessions
     // it has no answer for fall back to the arcade's own grant ledger.
     grants: economyApi.market.arcadeGrants,
+    timezoneFor: () => configService.getHouseholdTimezone(householdId),
+    isParent: gamePlayers.isParent,
+    sendFor: emulatorRuntime.sentGames.sendFor,
+    onClosed: emulatorRuntime.sentGames.close,
+    onSeen: emulatorRuntime.sentGames.seen,
+    onStartFailed: failed => wakeAndLoadService.startFailed(failed),
     logger: rootLogger.child({ module: 'arcade-game-sessions' }),
   });
   await arcadeGameSessionTracking.start();
@@ -3765,6 +3797,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   sessionControlService.setHandlerLiveness(commandHandlerLivenessService);
   handlerCapabilities.of = (id) => commandHandlerLivenessService.capabilitiesOf(id);
   handlerCapabilities.leftAt = (id) => commandHandlerLivenessService.leftAt(id);
+  handlerCapabilities.lastGameWordsOf = (id) => commandHandlerLivenessService.lastGameWordsOf(id);
 
   const { wakeAndLoadService, hubSpeakerLoad } = createWakeAndLoadService({
     deviceService: deviceServices.deviceService,
@@ -3779,6 +3812,13 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     deviceLivenessService,
     playLedger,
     contentCatalog: contentServices.contentCatalog,
+    games: createGameSending({
+      configService, contentCatalog: contentServices.contentCatalog, players: gamePlayers, sentGames: emulatorRuntime.sentGames,
+      // Asked for each send, so after `launch` below exists.
+      authorizeStart: start => launch.launchService.authorizeStart(start),
+      pageOf: id => deviceScreens.pageOf(deviceScreens.placeOf(id)),
+      logger: rootLogger.child({ module: 'game-sending' }),
+    }),
     // Media-app plays to a `speaker-*` device go to the hub's play command.
     sendHubCommand: playbackHubContainer?.sendHubCommand ?? null,
     refreshHubStatus: playbackHubContainer ? () => playbackHubContainer.broadcaster.refreshNow() : null,
@@ -3797,6 +3837,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   const deviceFleetService = createDeviceFleetControlService({
     deviceServices, configService,
     callControl: { hasActive: hasActiveCall, forceEnd: forceEndCall },
+    activityService: deviceLivenessService.activityService, sessionControlService,
     logger: rootLogger.child({ module: 'device-api' }),
   });
   const ambienceLogger = rootLogger.child({ module: 'ambience' });
@@ -4083,6 +4124,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     readGate: () => languageStudyService.describeGate(),
     deviceServices,
     wakeAndLoadService: mediaHouse.wrapWakeAndLoad(wakeAndLoadService),
+    senderOf: req => launch.senderOf(req),
     ambienceRuntime,
     audioMix,
     sessionControlService,
@@ -6276,9 +6318,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   });
 
   // Launch & Sync routers
-  const { createLaunchRouter } = await import("./4_api/v1/routers/launch.mjs");
   const { createSyncRouter } = await import("./4_api/v1/routers/sync.mjs");
-  const { LaunchService } = await import("../../__capabilities/device-dispatch/server/application/LaunchService.mjs");
   const { SyncService } = await import("../../__capabilities/content-catalog/server/application/services/SyncService.mjs");
   const { AdbLauncher } = await import('#adapters/devices/AdbLauncher.mjs');
 
@@ -6321,25 +6361,13 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     }
   }
 
-  const launchService = new LaunchService({
-    supervision:parentalSupervision.enabled?parentalSupervision.guard:null,
+  const launch = createLaunch({
+    householdId, configService, rootLogger, prepareLaunch, parentalSupervision, gamePlayers, launchOrders,
     contentCatalog: contentServices.contentCatalog,
     deviceLauncher: adbLauncher,
-    prepareLaunch,
-    // A RetroArch launch is a start of arcade play: the arcade's eligibility
-    // answers (play windows, a blind meter, and, on a device whose enforcement
-    // is enabled, paid game time from the household market).
-    launchGate: async ({ contentId, deviceId }) => (String(contentId).startsWith('retroarch:')
-      ? arcadeGameSessionTracking.checkEligibility?.execute({ deviceId, contentId }) ?? null
-      : null),
-    logger: rootLogger.child({ module: 'launch-service' })
+    arcade: arcadeGameSessionTracking,
   });
-
-  v1Routers.launch = createLaunchRouter({
-    resolveAccessContext:parentalSupervision.enabled?(req,metadata)=>parentalSupervision.resolveContext(req,metadata):null,
-    launchService,
-    logger: rootLogger.child({ module: 'launch-api' })
-  });
+  v1Routers.launch = launch.router;
 
   const syncService = new SyncService({
     logger: rootLogger.child({ module: 'sync-service' })
@@ -6686,11 +6714,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     // Entering warn saves the policy the judge proposes, once (seedPolicy.mjs).
     seed: createPolicySeeder({ dataService, clock: installationClock.epoch, logger: rootLogger.child({ module: 'access-policy' }) }),
     stations: (pairAhead ?? workloads) && { registry: pairAhead?.registry ?? workloads },
-    signedIn(headers) {
-      const req = { headers, householdId: configService.getDefaultHouseholdId(), householdBinding: { mapped: true, ingressKind: 'browser' } };
-      resolveToken(req, null, () => {});
-      return req.user ?? null;
-    },
+    signedIn,
   });
   harness?.install({
     scopedAuth: scopedAuthRuntime, configService, dataService, eventBus, features, schedulerOrchestrator,

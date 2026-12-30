@@ -33,6 +33,14 @@ describe('role permissions', () => {
     }
   });
 
+  it('lets an owner or a parent start a member\'s game, and never a bare guardian', () => {
+    for (const role of ['owner', 'parent']) expect(rolesAllow([role], 'games.start-for-member')).toBe(true);
+    // A guardian is one of a named child. The bare word would allow every child.
+    for (const role of ['guardian', 'guardian.child-a', 'admin', 'sysadmin', 'gaming-host']) {
+      expect(rolesAllow([role], 'games.start-for-member')).toBe(false);
+    }
+  });
+
   it('reads the owner from the profile type', () => {
     expect(profileRoles({ type: 'owner', roles: ['x'] })).toEqual(['owner', 'x']);
     expect(profileRoles({ role: 'guardian' })).toEqual(['guardian']);

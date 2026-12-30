@@ -13,6 +13,7 @@ import { peekApiResource } from "../../../../../frontend/src/lib/hooks/useApiRes
 import { askKind, useContentDispatch } from "../search/useContentDispatch.js";
 import { useNav } from "../shell/NavProvider.jsx";
 import { isContainer } from "../../../../../__capabilities/content-catalog/browser/combobox-state.mjs";
+import { isGame } from "../cast/gameTargets.js";
 import { ItemDestinationPicker } from "../actions/ItemDestinationPicker.jsx";
 import mediaLog from "../logging/mediaLog.js";
 import { HOUSEHOLD_PATHS } from "./householdApi.js";
@@ -94,6 +95,8 @@ export function useItemVerbs() {
         push('item', { contentId: item.id });
         return 'detail';
       case 'playNow': {
+        // A game goes on from its own save, not from a spot in it, and its screen is always asked.
+        if (isGame(item)) { setOneShot({ kind: 'playOn', item, ...from }); return 'picker'; }
         // `ctx.targetIds`: one play somewhere else, picked from the
         // destination list (the remembered destination stays).
         const at = Array.isArray(ctx.targetIds) ? { ...from, targetIds: ctx.targetIds } : from;
@@ -104,10 +107,12 @@ export function useItemVerbs() {
       }
       // `ctx.items`: several leaf items played as one queue, in order (History's ▶).
       case 'playItems': {
-        const items = Array.isArray(ctx.items) && ctx.items.length ? ctx.items : [item];
+        // A game in the sitting is no part of a queue.
+        const items = (Array.isArray(ctx.items) && ctx.items.length ? ctx.items : [item]).filter((one) => !isGame(one));
+        if (!items.length) { setOneShot({ kind: 'playOn', item, ...from }); return 'picker'; }
         const at = Array.isArray(ctx.targetIds) ? { ...from, targetIds: ctx.targetIds } : from;
         const route = playItemsAsQueue?.(items, at);
-        if (route === 'ask') { setOneShot({ kind: 'playOn', item, items, ...from }); return 'picker'; }
+        if (route === 'ask') { setOneShot({ kind: 'playOn', item: items[0], items, ...from }); return 'picker'; }
         return route;
       }
       case 'playHere':

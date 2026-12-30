@@ -48,6 +48,17 @@ describe('durable emulator checkpoints', () => {
     expect((await repository.readRevision(key, first.revision)).snapshot).toEqual(Buffer.from('state-first'));
   });
 
+  it('keeps with a save when the person last saved inside the game', async () => {
+    let head = null;
+    const next = async (battery, sequence) => { head = await repository.commit(key, { ...capture(`c${sequence}`, head?.revision ?? null, { sequence }), battery: Buffer.from(battery) }); return head; };
+    await next('one', 1);
+    expect((await next('one', 2)).batteryAt).toBeUndefined();
+    const saved = await next('two', 3);
+    expect(saved.batteryAt).toBe(saved.createdAt);
+    expect((await next('two', 4)).batteryAt).toBe(saved.createdAt);
+    expect((await repository.read(key)).batteryAt).toBe(saved.createdAt);
+  });
+
   it('deduplicates a retried acknowledgment but rejects capture ID reuse with different bytes', async () => {
     const first = await repository.commit(key, capture('first'));
     expect((await repository.commit(key, capture('first'))).revision).toBe(first.revision);
@@ -202,4 +213,232 @@ it('can explicitly repair a damaged pointer from a durable local branch or reset
     sourceRevision: null, expectedHeadToken: inspection.headToken, intent: 'reset' });
   expect(reset.kind).toBe('reset'); expect(reset.snapshot).toBeNull();
   expect((await repository.readRecoveryRevision(key, repaired.revision)).snapshot.toString()).toBe('state-local');
+});
+
+describe('who played, and the way back to before someone else did', () => {
+  const by = actor => ({ runtime: 'web', deviceId: 'office-tv', actor, madeBy: { core: 'gambatte', build: 'b'.repeat(64) } });
+  let count;
+  /** One accepted save on top of the current one. `actor` undefined: a save from before saves said who played. */
+  async function save(actor, sessionId, extra = {}) {
+    const head = await repository.read(key);
+    count += 1;
+    return repository.commit(key, capture(String(count), head?.revision ?? null, {
+      sessionId, sequence: count, ...(actor ? { origin: by(actor) } : {}), ...extra }));
+  }
+  const goBackTo = (source, actor, sessionId) => save(actor, sessionId, {
+    kind: 'recover', restoredFrom: source.revision, snapshot: source.snapshot, battery: source.battery });
+  const point = async () => (await repository.read(key)).restorePoint ?? null;
+  const pinned = async () => (await point())?.revision ?? null;
+  beforeEach(() => { count = 0; });
+
+  it('keeps where a save was played and who started it, and a repeated capture keeps its first answer', async () => {
+    const first = await repository.commit(key, capture('first', null, { origin: by('user_5') }));
+    expect(first.origin).toEqual(by('user_5'));
+    const again = await repository.commit(key, capture('first', null, { origin: by('adult-a') }));
+    expect(again.revision).toBe(first.revision);
+    expect((await repository.history(key)).map(item => item.origin)).toEqual([by('user_5')]);
+    expect(await pinned()).toBeNull();
+  });
+
+  it('the first save by someone else pins the save before it, and their next saves leave it', async () => {
+    await save('user_5', 'own');
+    const last = await save('User_5', 'own');
+    expect(await pinned()).toBeNull();
+    await save('adult-a', 'visit');
+    expect(await point()).toEqual({ revision: last.revision, actor: 'adult-a' });
+    await save('adult-a', 'visit');
+    expect(await pinned()).toBe(last.revision);
+  });
+
+  it('a later sitting by anyone else leaves the pin until the player has played again', async () => {
+    const before = await save('user_5', 'own');
+    await save('adult-a', 'visit-1');
+    await save('adult-a', 'visit-2');
+    await save('adult-b', 'visit-3');
+    expect(await point()).toMatchObject({ revision: before.revision, actor: 'adult-a' });
+    const since = await save('user_5', 'own-again');
+    expect(await pinned()).toBe(before.revision);
+    await save('adult-b', 'visit-4');
+    expect(await point()).toMatchObject({ revision: since.revision, actor: 'adult-b' });
+  });
+
+  it('a save from before saves said who played counts as the player\'s own', async () => {
+    const old = await save(undefined, 'old');
+    expect(old).not.toHaveProperty('origin');
+    await save('adult-a', 'visit');
+    expect(await pinned()).toBe(old.revision);
+  });
+
+  it('pins nothing when there was no save before', async () => {
+    await save('adult-a', 'visit');
+    await save('adult-a', 'visit');
+    expect(await point()).toBeNull();
+  });
+
+  it('a late save belongs to whoever started its sitting, whoever is named by then', async () => {
+    const before = await save('user_5', 'own');
+    await save('adult-a', 'visit');
+    const late = await save('user_5', 'visit');
+    expect(late.origin.actor).toBe('adult-a');
+    await save('adult-a', 'visit-2');
+    expect(await pinned()).toBe(before.revision);
+  });
+
+  it('a late save of the player\'s own sitting pins nothing, and the save it left is what gets pinned', async () => {
+    await save('user_5', 'own');
+    const late = await save('adult-a', 'own');
+    expect(late.origin.actor).toBe('user_5');
+    expect(await pinned()).toBeNull();
+    await save('adult-a', 'visit');
+    expect(await pinned()).toBe(late.revision);
+  });
+
+  it('is done with once the player went back to it and played on', async () => {
+    const before = await save('user_5', 'own');
+    await save('adult-a', 'visit');
+    await goBackTo(before, 'user_5', 'own-again');
+    await save('user_5', 'own-again');
+    expect(await point()).toBeNull();
+    expect(await repository.history(key)).toHaveLength(4);
+  });
+
+  it('stays when the other person put the game back, or put back something older, and then played on', async () => {
+    const older = await save('user_5', 'own');
+    const before = await save('user_5', 'own');
+    await goBackTo(older, 'adult-a', 'visit');
+    await save('adult-a', 'visit');
+    expect(await pinned()).toBe(before.revision);
+    await goBackTo(before, 'adult-a', 'visit');
+    await save('adult-a', 'visit');
+    expect(await pinned()).toBe(before.revision);
+  });
+
+  it('pins a save before a reset by someone else', async () => {
+    const before = await save('user_5', 'own');
+    await save('adult-a', 'visit', { kind: 'reset', snapshot: null, battery: null });
+    expect(await pinned()).toBe(before.revision);
+  });
+
+  it('pins although the answer to the save was lost', async () => {
+    const before = await save('user_5', 'own');
+    const rename = fs.renameSync;
+    const spy = vi.spyOn(fs, 'renameSync').mockImplementation((source, destination) => {
+      rename(source, destination);
+      if (destination === path.join(gameDir(), 'head.json')) throw new Error('answer lost');
+    });
+    const visit = capture('visit', before.revision, { sessionId: 'visit', origin: by('adult-a') });
+    await expect(repository.commit(key, visit)).rejects.toThrow('answer lost');
+    spy.mockRestore();
+    await repository.commit(key, visit);
+    expect(await pinned()).toBe(before.revision);
+  });
+
+  it('a repair by someone else does not trade the pin for an older save', async () => {
+    const older = await save('user_5', 'own');
+    vi.useFakeTimers({ now: Date.now() + 60_000, toFake: ['Date'] });
+    try {
+      const before = await save('user_5', 'own');
+      await save('adult-a', 'visit');
+      const repair = async (source, captureId) => {
+        fs.writeFileSync(path.join(gameDir(), 'head.json'), 'damaged');
+        const { headToken } = await repository.inspectRecovery(key);
+        return repository.repairHead(key, { sourceRevision: source.revision, expectedHeadToken: headToken, provenance,
+          captureId, sessionId: captureId, sequence: 1, origin: by('adult-a') });
+      };
+      await repair(older, 'repair-1');
+      expect(await pinned()).toBe(before.revision);
+      vi.advanceTimersByTime(60_000);
+      const since = await save('user_5', 'own-again');
+      await repair(since, 'repair-2');
+      expect(await pinned()).toBe(since.revision);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it.each(['revisions', 'seals', 'head.json'])('a visit whose write stops at %s leaves the old answer, and its next try the right one', async (stop) => {
+    await save('user_5', 'own');
+    await save('adult-a', 'visit-1');
+    const recent = await save('user_5', 'own-again');
+    const answer = await repository.read(key);
+    const rename = fs.renameSync;
+    const spy = vi.spyOn(fs, 'renameSync').mockImplementation((source, destination) => {
+      if (destination.startsWith(path.join(gameDir(), stop))) throw new Error('stopped');
+      return rename(source, destination);
+    });
+    await expect(save('adult-a', 'visit-2')).rejects.toThrow('stopped');
+    spy.mockRestore();
+    expect(await repository.read(key)).toEqual(answer);
+    await save('adult-a', 'visit-2');
+    expect(await pinned()).toBe(recent.revision);
+  });
+
+  it('keeps when a late save was captured, and dates the save in the game by it', async () => {
+    vi.useFakeTimers({ now: Date.parse('2030-01-05T18:00:00.000Z'), toFake: ['Date'] });
+    try {
+      const played = (minute, battery) => save('user_5', 'own', { capturedAt: `2030-01-05T16:${minute}:00.000Z`, battery: Buffer.from(battery) });
+      await played('00', 'older'); await played('10', 'older'); await played('20', 'newer');
+      expect(await played('30', 'newer')).toMatchObject({ createdAt: '2030-01-05T18:00:00.000Z', capturedAt: '2030-01-05T16:30:00.000Z', batteryAt: '2030-01-05T16:20:00.000Z' });
+      expect((await save('user_5', 'own', { capturedAt: '2031-01-01T00:00:00.000Z' })).capturedAt).toBe('2030-01-05T18:00:00.000Z');
+      expect((await save('user_5', 'own', { capturedAt: '2020-01-01T00:00:00.000Z' })).capturedAt).toBe('2030-01-05T18:00:00.000Z');
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('knows what was played after the save in the game although a device with a slow clock gives it the same time', async () => {
+    vi.useFakeTimers({ now: Date.parse('2030-01-05T18:00:00.000Z'), toFake: ['Date'] });
+    try {
+      const played = (sitting, capturedAt, battery) => save('user_5', sitting, { capturedAt: `2030-01-05T${capturedAt}:00.000Z`, battery: Buffer.from(battery) });
+      await played('tv', '15:00', 'older'); await played('tv', '15:10', 'older');
+      expect(await played('tv', '16:00', 'newer')).toMatchObject({ batteryIsNew: true, batteryAt: '2030-01-05T16:00:00.000Z' });
+      const slow = await played('phone', '14:30', 'newer');
+      expect(slow).toMatchObject({ capturedAt: '2030-01-05T16:00:00.000Z', batteryAt: '2030-01-05T16:00:00.000Z' });
+      expect(slow).not.toHaveProperty('batteryIsNew');
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('a save by nobody known is not the player\'s own', async () => {
+    const before = await save('user_5', 'own');
+    await save(null, 'unknown', { origin: by(null) });
+    expect(await point()).toEqual({ revision: before.revision, actor: null });
+    await save('user_5', 'unknown');
+    await save('adult-a', 'visit');
+    expect(await pinned()).toBe(before.revision);
+  });
+
+  it('a repair with a damaged save among the records offers no way back rather than an older one', async () => {
+    const older = await save('user_5', 'own');
+    const recent = await save('user_5', 'own');
+    fs.writeFileSync(path.join(gameDir(), 'revisions', `${recent.revision}.json`), 'damaged');
+    const { headToken } = await repository.inspectRecovery(key);
+    await repository.repairHead(key, { sourceRevision: older.revision, expectedHeadToken: headToken, provenance,
+      captureId: 'repair', sessionId: 'repair', sequence: 1, origin: by('adult-a') });
+    await save('adult-a', 'repair', { sequence: 99 });
+    expect(await point()).toBeNull();
+  });
+
+  it('a fault while looking for the way back keeps the save and is logged once, without saying whose it was', async () => {
+    const logger = { warn: vi.fn() };
+    repository = new FilesystemEmulatorCheckpointRepository({ emulationDir: dir, logger });
+    const older = await save(undefined, 'before-origin');
+    await save(undefined, 'before-origin');
+    expect(logger.warn).not.toHaveBeenCalled();
+    fs.writeFileSync(path.join(gameDir(), 'revisions', `${older.revision}.json`), 'damaged');
+    const saved = await save('adult-a', 'visit');
+    expect((await repository.read(key)).revision).toBe(saved.revision);
+    expect(await point()).toBeNull();
+    expect(logger.warn.mock.calls).toEqual([['emulator.checkpoint.way_back_unknown',
+      { system: key.system, gameId: key.gameId, code: 'ECHECKPOINTCORRUPT' }]]);
+  });
+
+  it('saves written by an older server in between say nothing about who played, so there is no way back', async () => {
+    await save('user_5', 'own');
+    await save('adult-a', 'visit');
+    await save(undefined, 'older-server');
+    // An older server does not carry the restore point on either.
+    expect(await point()).toBeNull();
+    await save(undefined, 'older-server');
+    await save('adult-a', 'visit-2');
+    expect(await point()).toBeNull();
+    const since = await save('user_5', 'own-again');
+    await save('adult-a', 'visit-3');
+    expect(await pinned()).toBe(since.revision);
+  });
 });

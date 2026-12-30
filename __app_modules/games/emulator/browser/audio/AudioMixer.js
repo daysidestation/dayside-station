@@ -16,6 +16,7 @@
  * @param {(v:number)=>void} deps.setGameVolume  Apply the effective game-bus volume (0..1).
  * @param {(url:string, opts:{loop:boolean})=>Clip} deps.createClip  Clip factory.
  * @param {{factor?:number, buses?:string[]}} [deps.duck]  Ducking config.
+ * @param {{master?:number, game?:number}} [deps.start]  the volumes the game's first sample is heard at.
  * @param {object}   [deps.logger]  Optional logger ({ warn, debug, ... }); defaults to no-op.
  *
  * Clip handle shape: { play(), stop(), setVolume(v), onEnded(cb) }.
@@ -35,7 +36,7 @@ function noopLogger() {
   return { debug: NOOP, info: NOOP, warn: NOOP, error: NOOP };
 }
 
-export function createAudioMixer({ setGameVolume, createClip, duck, logger } = {}) {
+export function createAudioMixer({ setGameVolume, createClip, duck, start = {}, logger } = {}) {
   const log = logger || noopLogger();
   const warn = typeof log.warn === 'function' ? log.warn.bind(log) : NOOP;
   const debug = typeof log.debug === 'function' ? log.debug.bind(log) : NOOP;
@@ -45,9 +46,9 @@ export function createAudioMixer({ setGameVolume, createClip, duck, logger } = {
     buses: duck && Array.isArray(duck.buses) ? duck.buses : ['game', 'music'],
   };
 
-  let master = 1;
+  let master = clamp01(Number(start.master ?? 1));
   const buses = {
-    game: { volume: 1, muted: false },
+    game: { volume: clamp01(Number(start.game ?? 1)), muted: false },
     music: { volume: 1, muted: false },
     cues: { volume: 1, muted: false },
   };

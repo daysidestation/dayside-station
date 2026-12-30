@@ -1,8 +1,10 @@
+import { randomUUID } from 'node:crypto';
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WebSocket } from 'ws';
 import { WebSocketEventBus } from '#adapters/eventbus/WebSocketEventBus.mjs';
+import { LaunchOrders } from '../../../../__capabilities/device-dispatch/server/application/LaunchOrders.mjs';
 import { registerClientIngress } from './clientIngress.mjs';
 
 const quiet = { info() {}, warn() {}, error() {}, debug() {} };
@@ -11,24 +13,26 @@ const quiet = { info() {}, warn() {}, error() {}, debug() {} };
  * A fake bus recording exactly what `EventBusClientIngressAdapter.attach` and
  * `EventBusPlaybackStateRelay.attach` actually call on it (both read to
  * confirm): `setClientSubscriptionAuthorizer`, `setClientMessageAuthorizer`,
- * `onClientDisconnection`, `onClientMessage`, `broadcast`, `sendToClient`,
+ * `onClientConnection`, `onClientDisconnection`, `onClientMessage`, `broadcast`, `sendToClient`,
  * `getClientMeta`. Neither ever calls `.subscribe()`, so this fake omits it.
  */
 function fakeBus() {
   const calls = [];
-  const handlers = { message: [], disconnect: [] };
+  const handlers = { message: [], connect: [], disconnect: [] };
   let subAuth = null;
   let msgAuth = null;
   return {
     calls,
     setClientSubscriptionAuthorizer: fn => { subAuth = fn; },
     setClientMessageAuthorizer: fn => { msgAuth = fn; },
+    onClientConnection: fn => handlers.connect.push(fn),
     onClientDisconnection: fn => handlers.disconnect.push(fn),
     onClientMessage: fn => handlers.message.push(fn),
     broadcast: (topic, payload) => calls.push(['broadcast', topic, payload]),
     sendToClient: (id, payload) => calls.push(['send', id, payload]),
     getClientMeta: () => ({ ip: '10.20.30.5', userAgent: 'UA', clientId: 'ctl-1' }),
     emit: (clientId, message) => handlers.message.forEach(h => h(clientId, message)),
+    connect: (clientId, headers) => handlers.connect.forEach(h => h(clientId, {}, { headers })),
     disconnect: clientId => handlers.disconnect.forEach(h => h(clientId)),
     get subAuth() { return subAuth; },
     get msgAuth() { return msgAuth; },
@@ -108,6 +112,61 @@ describe('production client ingress composition', () => {
       registerClientIngress({ eventBus: bus, logger: quiet });
       bus.emit('c1', message);
       expect(bus.calls).toEqual(expectedCalls);
+    });
+  });
+
+  describe('who ordered a kiosk launch', () => {
+    const wanted = { topic: 'kiosk.launch', deviceId: 'den-tablet', contentId: 'retroarch:gb/sample-game', attemptId: 'a1' };
+    const target = { deviceId: wanted.deviceId, contentId: wanted.contentId };
+    function build(sessions = { 'session=a': { sub: 'adult-a' } }) {
+      const bus = fakeBus();
+      const launchOrders = new LaunchOrders({ newId: randomUUID });
+      registerClientIngress({ eventBus: bus, launchOrders, signedIn: headers => sessions[headers.cookie] ?? null, logger: quiet });
+      return { bus, launchOrders, sessions, relayed: () => bus.calls.at(-1)[2] };
+    }
+
+    it('is taken from the session of the socket it came on', () => {
+      const { bus, launchOrders, relayed } = build();
+      bus.connect('c1', { cookie: 'session=a' });
+      bus.emit('c1', { ...wanted, senderId: 'child-a' });
+      const { order, ...rest } = relayed();
+      expect(rest).toEqual({ ...wanted, senderId: 'child-a' });
+      expect(launchOrders.redeem({ id: order, ...target })).toBe('adult-a');
+    });
+
+    it('replaces an order the page made up, and drops it when nobody is signed in', () => {
+      const { bus, relayed } = build();
+      bus.connect('c1', { cookie: 'session=a' });
+      bus.emit('c1', { ...wanted, order: 'made-up' });
+      expect(relayed().order).toEqual(expect.any(String));
+      expect(relayed().order).not.toBe('made-up');
+      bus.connect('c2', {});
+      bus.emit('c2', { ...wanted, order: 'made-up' });
+      expect(relayed()).toEqual(wanted);
+    });
+
+    it('is asked again for each launch, so an ended session orders nothing', () => {
+      const { bus, sessions, relayed } = build();
+      bus.connect('c1', { cookie: 'session=a' });
+      delete sessions['session=a'];
+      bus.emit('c1', wanted);
+      expect(relayed()).toEqual(wanted);
+    });
+
+    it('is forgotten with the socket', () => {
+      const { bus, relayed } = build();
+      bus.connect('c1', { cookie: 'session=a' });
+      bus.disconnect('c1');
+      bus.emit('c1', wanted);
+      expect(relayed()).toEqual(wanted);
+    });
+
+    it('still relays when the session cannot be read', () => {
+      const bus = fakeBus();
+      registerClientIngress({ eventBus: bus, launchOrders: new LaunchOrders({ newId: randomUUID }), signedIn: () => { throw new Error('unreadable'); }, logger: quiet });
+      bus.connect('c1', { cookie: 'session=a' });
+      bus.emit('c1', wanted);
+      expect(bus.calls).toEqual([['broadcast', 'kiosk.launch', wanted]]);
     });
   });
 

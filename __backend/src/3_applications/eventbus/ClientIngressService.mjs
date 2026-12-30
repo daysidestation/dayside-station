@@ -17,6 +17,8 @@ export class ClientIngressService {
     getFitnessPresence = () => null,
     // Which ids something said by a page counts for (DeviceScreens); its own, unless its device has more screens.
     heardAs = id => [id],
+    // Notes who sent a launch to a screen, and answers with the order's id.
+    orderLaunch = null,
     logger = console,
   } = {}) {
     if (!publications) throw new Error('ClientIngressService requires publications');
@@ -27,6 +29,7 @@ export class ClientIngressService {
       frontendLogIngestion,
       getFitnessPresence,
       heardAs,
+      orderLaunch,
       logger,
     });
   }
@@ -129,13 +132,21 @@ export class ClientIngressService {
     }
   }
 
+  /** The launch with the server's own order, or none: whatever order the page wrote is dropped. */
+  #ordered(clientId, { order: _claimed, ...launch }) {
+    const { deviceId, contentId } = launch;
+    if (!this.orderLaunch || typeof deviceId !== 'string' || typeof contentId !== 'string') return launch;
+    const senderId = this.publications.signedInMember(clientId);
+    return senderId ? { ...launch, order: this.orderLaunch({ deviceId, contentId, senderId }) } : launch;
+  }
+
   relayAllowlisted(clientId, message) {
     if (message && shouldRelayBtTopic(message.topic)) {
       this.publications.publishRelay(message.topic, message);
       this.logger.debug?.('eventbus.bt.relay', { clientId, topic: message.topic });
     }
     if (message && shouldRelayKioskLaunchTopic(message.topic)) {
-      this.publications.publishRelay(message.topic, message);
+      this.publications.publishRelay(message.topic, message.topic === 'kiosk.launch' ? this.#ordered(clientId, message) : message);
       this.logger.debug?.('eventbus.kiosk.relay', { clientId, topic: message.topic, deviceId: message.deviceId });
     }
   }

@@ -38,6 +38,8 @@ import { SeekBar, SeekBarShape } from "./SeekBar.jsx";
 import { TransportBar, TransportShape, nothingLinedUp } from "./TransportBar.jsx";
 import { useOpenDocument } from '../fleet/useOpenDocument.js';
 import { showsDocument } from '../fleet/openDocument.js';
+import { ActivityControls } from "../fleet/ActivityControls.jsx";
+import { endsItself } from '../../../../../frontend/src/lib/deviceActivity/activityActions.js';
 import { ReadingControls } from "./ReadingControls.jsx";
 import PageRemote from "./PageRemote.jsx";
 import { hasPages } from "./useScreenPages.js";
@@ -281,6 +283,15 @@ function DevicePage({ deviceId }) {
     idleScreens.write(JSON.stringify(hasLayout ? others : [...others, deviceId]));
   }, [deviceId, hasLayout, !realSnap]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // What played earlier stands beside a screen with nothing on, and under the controls of any other (on a
+  // phone always under them): until the answer says which, or fails to come, it has no place yet.
+  const historyPlaced = useRef(null);
+  if (!waiting || (wasIdle && !phone) || answer.outcome === 'failed') historyPlaced.current = deviceId;
+
+  // The app on the screen says itself what may be done to it, in the words and by the rule of Devices.
+  const activity = fleet?.activities?.get(deviceId) ?? null;
+  const ownEnd = !reading && endsItself(activity?.activities, realSnap?.sessionId);
+  const appControls = <div className="fleet-app-controls"><ActivityControls deviceId={deviceId} activity={activity} /></div>;
   // With nothing lined up the bar says so and offers the way to change it; else that stands under the queue.
   const addInBar = !waiting && availability.available !== false && nothingLinedUp(snap, itemIntent);
   const addToQueue = searchLauncher && (
@@ -331,8 +342,9 @@ function DevicePage({ deviceId }) {
       </div>
     </div>
 
+    {appControls}
     {reading ? <ReadingControls deviceId={deviceId} hotkeys /> : <>
-    {snap?.currentItem && <SeekBar
+    {snap?.currentItem && !ownEnd && <SeekBar
       target={{ deviceId }}
       availability={availability}
       onCommand={handleCommand}
@@ -345,6 +357,7 @@ function DevicePage({ deviceId }) {
       targetLabel={name}
       onCommand={handleCommand}
       availability={availability}
+      volumeOnly={ownEnd}
       playOn={moveTo}
       idleAction={addToQueue}
       settingsItems={availability.available
@@ -413,7 +426,7 @@ function DevicePage({ deviceId }) {
 
         {/* A screen that has reported nothing has no session status to show:
             the bar already says its controls are unavailable. */}
-        {realSnap && <SessionControlsPanel target={{ deviceId }} targetName={name} />}
+        {realSnap && !ownEnd && <SessionControlsPanel target={{ deviceId }} targetName={name} />}
         {/* The filter rehearsal: only while this screen filters the film it plays. */}
         <RehearsalPanel deviceId={deviceId} snapshot={snap} onCommand={handleCommand} />
         {availability.available && <LineUpOffer target={{ deviceId }} targetName={name} />}
@@ -436,7 +449,7 @@ function DevicePage({ deviceId }) {
         )}
       </section>
 
-      <section className="peek-queue" aria-label="Queue" ref={queueRef} tabIndex={-1}>
+      <section key={waiting ? 'shape' : 'queue'} className="peek-queue" aria-label="Queue" ref={queueRef} tabIndex={-1}>
         {waiting ? !wasIdle && (answer.outcome === 'failed' ? <div className="ds-slot__held" aria-hidden="true"><QueueShape /></div>
           : <DataSlot name="the queue" outcome="loading" placeholder={QueueShape} />)
           : <QueuePanel target={{ deviceId }} availability={availability} showPlayedEarlier={false} emptySaid={addInBar && !reading} />}
@@ -450,8 +463,7 @@ function DevicePage({ deviceId }) {
       </section>
       </SessionControlFrame>
 
-      {/* On a phone the list stands under controls not known yet: it comes with them. */}
-      {!(waiting && phone) && <div className={`peek-history${foldHistory ? ' peek-history--folded' : ''}`}>
+      {historyPlaced.current === deviceId && <div className={`peek-history${foldHistory ? ' peek-history--folded' : ''}`}>
         {foldHistory && (
           <PlainButton
             data-testid="peek-history-toggle"

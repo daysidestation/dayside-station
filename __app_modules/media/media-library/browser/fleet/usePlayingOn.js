@@ -16,11 +16,11 @@ import { useCallback, useContext, useEffect, useReducer } from 'react';
 import { FleetContext } from "./FleetProvider.jsx";
 import { PeekContext } from "../peek/PeekContext.js";
 import { NavContext } from "../shell/navContext.js";
+import { isGame, sameContent } from "../cast/gameTargets.js";
 import { deviceName } from "./deviceDisplay.js";
 import { playStateOf } from "../peek/intentControls.js";
 import { intentCue, intentWords } from "../peek/intent.js";
 import mediaLog from "../logging/mediaLog.js";
-import { verbKindOf } from "../shared/itemVerbs.js";
 
 const ON_STATES = new Set(['playing', 'paused', 'buffering', 'stalled']);
 
@@ -37,7 +37,7 @@ export function playingOnScreen({ contentId, devices = [], entryFor, localId = n
     if (!device?.id || device.isLocal === true || device.id === localId) continue;
     const entry = entryFor(device.id);
     const snap = entry && !entry.offline && !entry.isStale ? entry.snapshot : null;
-    if (!snap || !ON_STATES.has(snap.state) || snap.currentItem?.contentId !== contentId) continue;
+    if (!snap || !ON_STATES.has(snap.state) || !sameContent(snap.currentItem?.contentId, contentId)) continue;
     const stop = intentFor?.(device.id, 'stop') ?? null;
     if (stop?.showIntent) continue;
     const play = intentFor?.(device.id, 'playState') ?? null;
@@ -45,7 +45,7 @@ export function playingOnScreen({ contentId, devices = [], entryFor, localId = n
     const words = stop?.state === 'contradicted' ? intentWords(stop) : (intentWords(play) ?? intentCue(play));
     return {
       deviceId: device.id, name: deviceName(device, device.id), state: snap.state,
-      paused: shown === 'paused', pauses: verbKindOf({ id: contentId }) !== 'game', cue: words ?? null, intent: play?.state ?? 'idle',
+      paused: shown === 'paused', pauses: !isGame({ contentId }), cue: words ?? null, intent: play?.state ?? 'idle',
     };
   }
   return null;

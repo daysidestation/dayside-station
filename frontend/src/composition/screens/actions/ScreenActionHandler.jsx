@@ -1,3 +1,4 @@
+import { formatOf } from '@shared-contracts/media/itemFormat.mjs';
 import { usePianoOwnership } from '../../../../../__capabilities/screen-host/browser/piano.mjs';
 import BlackScene from '../widgets/BlackScene.jsx';
 import {useActivityScope} from '../../../../../__app_modules/household/supervision/browser/index.js';
@@ -24,6 +25,7 @@ import { useStationOwner } from '../../../../../__capabilities/screen-host/brows
 import { useScreenVolume } from '../../../lib/volume/ScreenVolumeContext.js';
 import { handleMixConfig } from "../../../../../__capabilities/audio-mix/browser/public.js";
 import getLogger from '../../../lib/logging/Logger.js';
+import { reloadPage } from '../../../lib/reloadGuard.js';
 import { dispatchCyclePlaybackRate } from "../../../../../__capabilities/screen-host/browser/actions.mjs";
 import { getActionBus, deliverPress, unwindToRoot, pollForChange } from "../../../../../__capabilities/screen-host/browser/input.mjs";
 import { useSessionSourceContext } from "../../../../../__capabilities/playback/browser/sessions.mjs";
@@ -374,8 +376,9 @@ export function ScreenActionHandler({ ownsVolume = true, actions = {}, inputType
       delete next.meta.playbackOwner;
       delete next.meta.queueOwner;
       delete next.controls;
-      next.queue.items = next.queue.items.map(item => ({ ...item, format: item.format ?? 'video' }));
-      if (next.currentItem) next.currentItem.format ??= next.queue.items[next.queue.currentIndex]?.format ?? 'video';
+      next.queue.items = next.queue.items.map(item => ({ ...item, format: formatOf(item) }));
+      if (next.currentItem) next.currentItem.format = formatOf({ ...next.currentItem,
+        format: next.currentItem.format ?? next.queue.items[next.queue.currentIndex]?.format });
       const result = sessionSource?.adopt?.(next, { operationId: `restore-${requestId ?? Date.now()}`, autoplay: !!autoplay })
         ?? { ok: false, code: 'UNSUPPORTED' };
       return result?.ok === false ? { ok: false, code: result.code ?? 'RESTORE_FAILED' } : { ok: true };
@@ -1041,7 +1044,7 @@ export function ScreenActionHandler({ ownsVolume = true, actions = {}, inputType
           if (payload?.home) return;
           logger().debug('escape.chain', { matched: step.when, action: step.do });
           if (step.do === 'reload') {
-            window.location.reload();
+            void reloadPage();
           }
           return;
         }
@@ -1174,7 +1177,7 @@ export function ScreenActionHandler({ ownsVolume = true, actions = {}, inputType
     } catch (_) { /* storage blocked: reload anyway */ }
     logger().warn('screen.home.reload', { why, reason });
     leaveAppAddress();
-    window.location.reload();
+    void reloadPage();
   }, [leaveAppAddress]);
 
   const handleHome = useCallback((payload = {}) => {

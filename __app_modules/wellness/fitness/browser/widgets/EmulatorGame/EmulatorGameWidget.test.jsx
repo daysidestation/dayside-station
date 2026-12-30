@@ -34,6 +34,7 @@ vi.mock("../../../../../games/emulator/browser/EmulatorConsole.jsx", () => ({
         data-haskbd={!!props.engineConfig?.controls}
         data-core={props.engineConfig?.core}
         data-gate={props.governanceGate?.mode}
+        data-start-card={props.startCard || ''}
         data-persist={props.persistence?.persist ? '1' : '0'}
         data-user={props.persistence?.userId || ''}
         data-player={props.nowPlaying?.name || ''}
@@ -289,6 +290,22 @@ describe('EmulatorGameWidget arcade shell', () => {
   });
 });
 
+describe('EmulatorGameWidget and the play hours', () => {
+  it('an admin\'s finger opens the garage arcade at any hour: the play hours are not asked', async () => {
+    devHost.value = false;
+    identity.registerAdmin.mockResolvedValue({ matched: true, authz: { admin: true } });
+    api.mockImplementation((path) => Promise.resolve(path === 'api/v1/emulator/library' ? libraryWith('none')
+      : path.endsWith('/start') ? { allowed: false, code: 'OUTSIDE_SCHEDULE', opensAgain: 'today at 3:00 PM' } : {}));
+    render(<EmulatorGameWidget fitnessContext={fitnessContext} deviceId="garage-tv" onClose={() => {}} config={{}} onMount={() => {}} />);
+    await waitFor(() => expect(screen.getByLabelText('Example Quest')).toBeTruthy());
+    fireEvent.pointerDown(screen.getByLabelText('Example Quest'));
+    // The garage's start card is its own (EmulatorConsole.garageCard.test.jsx).
+    expect((await screen.findByTestId('console')).getAttribute('data-start-card')).toBe('save-first');
+    expect(identity.registerAdmin).toHaveBeenCalledWith('emulator');
+    expect(api.mock.calls.some(([path]) => path.endsWith('/start'))).toBe(false);
+  });
+});
+
 describe('EmulatorGameWidget paid play (household market)', () => {
   function marketRoutes({ grant = { ok: true }, usage = { action: 'continue', remainingMs: 600000 } } = {}) {
     const calls = [];
@@ -468,12 +485,12 @@ describe('EmulatorGameWidget save choice at launch', () => {
     expect(el.getAttribute('data-menu-open-at-launch')).toBe('0');
   });
 
-  it('off the kiosk: closed at launch, and the panel says where saving works', async () => {
+  it('off the kiosk: closed at launch, and the panel says that the game is not saved', async () => {
     kiosk.value = false;
     sharedApi();
     const el = await launch();
     expect(el.getAttribute('data-menu-open-at-launch')).toBe('0');
-    expect(screen.getByText('Saving works at the garage')).toBeTruthy();
+    expect(screen.getByText('Nobody is chosen, so this game is not saved')).toBeTruthy();
     expect(screen.queryByText('Save as me')).toBeNull();
   });
 

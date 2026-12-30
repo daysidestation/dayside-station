@@ -92,7 +92,7 @@ export function createAckSender({ deviceId, send = (frame) => wsService.send(fra
 /**
  * Says this device has a command handler: a frame now and every PRESENCE_INTERVAL_MS, carrying what it takes
  * (`getCapabilities()`, null = say none), and an offline frame, naming nothing, when stopped.
- * @returns {() => void} stop
+ * @returns {{ again: () => void, stop: () => void }} again: one more frame now, for what it takes has changed
  */
 export function announcePresence({ deviceId, getCapabilities = () => null, send = (frame) => wsService.send(frame), intervalMs = PRESENCE_INTERVAL_MS }) {
   const topic = COMMAND_HANDLER_PRESENCE_TOPIC(deviceId);
@@ -106,7 +106,7 @@ export function announcePresence({ deviceId, getCapabilities = () => null, send 
   };
   beat(true);
   const timer = setInterval(() => beat(true), intervalMs);
-  return () => { clearInterval(timer); beat(false); };
+  return { again: () => beat(true), stop: () => { clearInterval(timer); beat(false); } };
 }
 
 const REJECT_ALL = () => false;
@@ -210,7 +210,7 @@ export function useDeviceCommandReceiver({
   useEffect(() => {
     if (!enabled || !announce || !deviceId) return undefined;
     logger().info('mounted', { deviceId });
-    const stop = announcePresence({
+    const { stop } = announcePresence({
       deviceId,
       // Derived from the table as it is now: what is advertised is what is handled.
       getCapabilities: () => normalizeCapabilities(deriveCapabilities(live.current.handlers)),

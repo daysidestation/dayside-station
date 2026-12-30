@@ -81,6 +81,12 @@ export function MediaContentSearch({ inputRef: suppliedInputRef }) {
     closingRef.current = { sent: pick };
     return 'close';
   }, [pick]);
+  // Sent from the dialog a row opened: the list behind it closes as it does for the row's own ▶.
+  const closeListRef = useRef(null);
+  const dialogDone = useCallback((sent) => {
+    setOneShotAction(null);
+    if (sent?.targetIds && picked('cast') === 'close') closeListRef.current?.();
+  }, [picked]);
   const { extraActions, runHousehold } = useHouseholdResultActions();
   const { push } = useNav();
   const { scoresFor, rememberedFor, recordPick } = usePlayDestination();
@@ -294,7 +300,7 @@ export function MediaContentSearch({ inputRef: suppliedInputRef }) {
 
   return (
     <div data-testid="media-search-bar" className="media-search-bar">
-      <ItemDestinationPicker action={oneShotAction} onClose={() => setOneShotAction(null)} />
+      <ItemDestinationPicker action={oneShotAction} onClose={dialogDone} />
       <div
         className="media-search-input-wrap"
         {...invite.handlers}
@@ -341,6 +347,7 @@ export function MediaContentSearch({ inputRef: suppliedInputRef }) {
           boxLeadWidth={pick ? `min(${pick.said.length + 9}ch + 3.5rem, 60%)` : undefined}
           listFooter={pick && <LeftOutNote pick={pick} />}
           onClose={handleClose}
+          closeRef={closeListRef}
           selectContainers
           quietErrors
           searchParams={currentScope?.params ?? ''}

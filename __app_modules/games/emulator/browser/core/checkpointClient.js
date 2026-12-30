@@ -4,6 +4,16 @@ const HASH = /^[a-f0-9]{64}$/;
 const ID = /^[a-zA-Z0-9_-]{1,128}$/;
 const id = value => typeof value === 'string' && ID.test(value);
 const failure = (message, code = 'ECHECKPOINTCORRUPT') => Object.assign(new Error(message), { code });
+/**
+ * A fault in words a person may read. An error of ours has a word for its code; any other is the browser's own, whose
+ * text belongs in the log.
+ */
+export function faultOf(reason, words = 'Could not read or save progress') {
+  const isOurs = typeof reason?.code === 'string';
+  return { status: 'error', code: isOurs ? reason.code : 'ECHECKPOINTUNAVAILABLE', error: reason?.error || (isOurs && reason.message) || words,
+    httpStatus: reason?.httpStatus ?? null };
+}
+const captureTime = createdAt => (Number.isNaN(new Date(createdAt ?? NaN).getTime()) ? {} : { capturedAt: new Date(createdAt).toISOString() });
 const sameBytes = (a, b) => a === b || (a != null && b != null && a.length === b.length && a.every((v, i) => v === b[i]));
 export function validProvenance(value) {
   return value && HASH.test(value.romHash) && id(value.core?.name) && HASH.test(value.core?.bundleHash)
@@ -68,7 +78,9 @@ export function createCheckpointClient({ fetchImpl = (...args) => globalThis.fet
         code: data?.code || 'ECHECKPOINTUNAVAILABLE', error: data?.error || 'Could not read or save progress' };
       return { status: 'ok', data };
     } catch (err) {
-      return { status: 'error', httpStatus: null, code: err.code || 'ECHECKPOINTUNAVAILABLE', error: err.message };
+      // An error without a code of ours is the browser's own ("Failed to fetch"): no answer came.
+      return typeof err.code === 'string' ? { status: 'error', httpStatus: null, code: err.code, error: err.message }
+        : { status: 'error', httpStatus: null, code: 'ECHECKPOINTUNAVAILABLE', error: 'The server cannot be reached. Check the connection and try again.', detail: err.message };
     } finally { clearTimeout(timer); }
   }
   async function verifyHead(key, head) {
@@ -97,8 +109,8 @@ export function createCheckpointClient({ fetchImpl = (...args) => globalThis.fet
   async function protect(operation) {
     let result;
     try { result = await operation(); }
-    catch (err) { result = { status: 'error', httpStatus: null, code: err.code || 'ECHECKPOINTUNAVAILABLE', error: err.message }; }
-    if (result.status === 'error') logger?.warn?.('emulator.checkpoint.client-failed', { code: result.code, httpStatus: result.httpStatus, error: result.error });
+    catch (err) { result = { ...faultOf(err), detail: err.message }; }
+    if (result.status === 'error') logger?.warn?.('emulator.checkpoint.client-failed', { code: result.code, httpStatus: result.httpStatus, error: result.detail ?? result.error });
     return result;
   }
   const write = (key, capture, operation) => protect(async () => {
@@ -107,6 +119,8 @@ export function createCheckpointClient({ fetchImpl = (...args) => globalThis.fet
     const battery = operation === 'reset' ? null : ownCheckpointBytes(capture.battery);
     const metadata = { expectedRevision: capture.expectedRevision, captureId: capture.captureId,
       sessionId: capture.sessionId, sequence: capture.sequence, provenance: capture.provenance,
+      ...(capture.sendId ? { sendId: capture.sendId } : {}),
+      ...(['reset', 'recover'].includes(operation) ? {} : captureTime(capture.capturedAt ?? capture.createdAt)),
       ...(recovery ? { sourceRevision: capture.sourceRevision } : {}),
       ...(operation === 'repair' ? { expectedHeadToken: capture.expectedHeadToken, intent: capture.intent } : {}),
       ...(!['reset', 'recover'].includes(operation) ? { snapshot: base64(snapshot), battery: base64(battery) } : {}),

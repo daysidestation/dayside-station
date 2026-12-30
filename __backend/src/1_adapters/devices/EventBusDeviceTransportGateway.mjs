@@ -46,7 +46,8 @@ export class EventBusDeviceTransportGateway {
           ...(payload.code !== undefined ? { code: payload.code } : {}),
           ...(handoff !== undefined ? { handoff } : {}),
           ...(payload.appliedAs !== undefined ? { appliedAs: payload.appliedAs } : {}),
-          ...(payload.requestedOp !== undefined ? { requestedOp: payload.requestedOp } : {}) });
+          ...(payload.requestedOp !== undefined ? { requestedOp: payload.requestedOp } : {}),
+          ...(payload.note !== undefined ? { note: payload.note } : {}) });
       };
       if (typeof this.#eventBus?.subscribePattern !== 'function') {
         resolve({ ok: false, code: 'BUS_MISCONFIGURED', error: 'eventBus lacks subscribePattern' }); return;

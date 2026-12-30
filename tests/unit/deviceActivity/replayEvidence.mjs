@@ -25,6 +25,7 @@ export function recordReplay({activities, status, launch}) {
 // checks in coverage.test.mjs for their individual launch mappings.
 const witnesses = {
   AppContainer:['removes the real embedded launcher',{appId:'keycode'}],
+  ScreenGameActivity:['reports the game on this screen',{runtime:'EmulatorJS'}],
   RouteActivity:['samples again after a lost lease',{appId:'notes'}],
   MediaActivity:['reads the LibraryApp local owner',{appId:'media'}],
   DeviceStatePublisher:['browser contract',{appId:'app'}],

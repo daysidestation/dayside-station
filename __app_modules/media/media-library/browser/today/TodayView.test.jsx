@@ -135,7 +135,7 @@ function renderHome({ store = fleetStore, registry = SCREENS, devices = DEVICES,
           </FleetContext.Provider>
         </DispatchContext.Provider>
       </SearchLauncherContext.Provider>
-    </MantineProvider>,
+    </MantineProvider>
   );
 }
 

@@ -59,6 +59,7 @@ import { StateMessage } from '@/lib/ui/states.jsx';
 import { ResultRow } from "../../../../../__capabilities/content-catalog/browser/result-row.mjs";
 import { useRowExtras } from "../search/useRowLabels.js";
 import { ItemDestinationPicker } from "../actions/ItemDestinationPicker.jsx";
+import { holdsGames, isGame } from "../cast/gameTargets.js";
 import { PlayChoice } from "../search/PlayChoice.jsx";
 import { sourceIconComponent, sourceIconFor, dedupeSourceRows } from "./sourceIcons.jsx";
 import { formatDuration, sourceRootPresentation } from "../search/resultPresentation.js";
@@ -335,8 +336,8 @@ function BrowsePage({
   };
   const rowLabelsFor = (row, from) => {
     const shared = rowExtrasFor(row);
-    // Something to read has no ▶: the row opens it.
-    if (readingOf(row)) return { read: true, playOn: `${sendVerbOf(row)} on…`, menu: shared?.menu ?? null, onMenuMore: shared?.onMenuMore ?? null, playingOn: shared?.playingOn ?? null };
+    // Something to read has no ▶, nor has a console: the row opens it.
+    if (readingOf(row) || holdsGames(row)) return { read: true, playOn: `${sendVerbOf(row)} on…`, menu: shared?.menu ?? null, onMenuMore: shared?.onMenuMore ?? null, playingOn: shared?.playingOn ?? null };
     const where = destinationFor(row);
     // The page knows its library: a track on a book's page is listened to.
     const named = inLibraryOf(row, headerItem);
@@ -355,7 +356,7 @@ function BrowsePage({
         </PlayChoice>
       ),
       playNow: where.source === 'ask' ? null : sentence,
-      playHere: elsewhere ? itemLabels(named, null).sentence : null,
+      playHere: elsewhere && !isGame(row) ? itemLabels(named, null).sentence : null,
       queueWhere: elsewhere ? short : null,
       menu: shared?.menu ?? null,
       onMenuMore: shared?.onMenuMore ?? null,

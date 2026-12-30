@@ -31,6 +31,7 @@ import {
 } from "../../../../../__capabilities/playback/server/spot-history.mjs";
 import { isEphemeralContentId } from "../../../../../__capabilities/playback/server/ephemeral-content.mjs";
 import { isResumeWorthy } from '../../../../../shared/contracts/media/resumePlaces.mjs';
+import { isGameId } from '../../../../../shared/contracts/media/itemFormat.mjs';
 import { ValidationError } from '#domains/core/errors/index.mjs';
 
 export const FAVOURITE_KINDS = Object.freeze(['item', 'collection']);
@@ -238,7 +239,7 @@ export function buildHouseholdRecent(records, { removed = {}, limit = 50, plays 
 
 /**
  * Carry on: items with at least one open spot (any screen), newest open spot
- * first. Items playing on a screen right now are moved to `nowOn`.
+ * first. Items playing on a screen right now are moved to `nowOn`. No game: it goes on from its own save.
  * @param {Array<Object>} records
  * @param {{removed?:Object, nowPlaying?:Array<{deviceId:string, screenId:string|null, contentId:string, state:string, position?:number}>, limit?:number}} opts
  */
@@ -260,6 +261,7 @@ export function buildCarryOn(records, { removed = {}, nowPlaying = [], limit = 2
       }
       continue;
     }
+    if (isGameId(record.contentId)) continue;
     const open = keptSpotsOf(record, removed);
     const row = open.length ? carriedEntry(record, open, removed) : null;
     if (!row) continue;

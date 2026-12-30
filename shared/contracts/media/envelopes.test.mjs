@@ -543,6 +543,13 @@ describe('buildCommandAck / validateCommandAck', () => {
     expect(ack.appliedAt).toBe(t);
   });
 
+  it('carries a note for the person who asked', () => {
+    const ack = buildCommandAck({ deviceId: 'tv-1', commandId: 'c1', ok: true, note: 'Still on the screen' });
+    expect(ack.note).toBe('Still on the screen');
+    expect(validateCommandAck(ack).valid).toBe(true);
+    expect(validateCommandAck({ ...ack, note: 5 }).valid).toBe(false);
+  });
+
   it('validates a correct ack', () => {
     const ack = buildCommandAck({ deviceId: 'tv-1', commandId: 'c1', ok: true });
     expect(validateCommandAck(ack).valid).toBe(true);

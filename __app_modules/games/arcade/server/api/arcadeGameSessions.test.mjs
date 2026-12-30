@@ -76,6 +76,47 @@ describe('POST /observations — push ingress for self-reporting surfaces', () =
     expect(recorded[0].observation.loaded).toBe(true);
   });
 
+  it('passes on that a game is open, and reads a page that never says so as not open', async () => {
+    const router = () => createArcadeGameSessionsRouter({ recordObservation, logger: quiet });
+    const send = (observation) => call(router(), 'POST', '/observations', { deviceId: 'd', surface: 'browser-emulator', observation });
+    await send({ state: 'paused', loaded: true, opened: true });
+    await send({ state: 'paused', loaded: true });
+    expect(recorded.map((input) => input.observation.opened)).toEqual([true, false]);
+    expect((await send({ state: 'paused', loaded: true, opened: 'yes' })).status).toBe(400);
+  });
+
+  it('passes on that the screen shows its own row for the game', async () => {
+    const send = (observation) => call(createArcadeGameSessionsRouter({ recordObservation, logger: quiet }), 'POST', '/observations', { deviceId: 'd', surface: 'browser-emulator', observation });
+    await send({ state: 'playing', loaded: true, activityBy: 'screen' });
+    await send({ state: 'playing', loaded: true });
+    expect(recorded.map((input) => input.observation.activityBy)).toEqual(['screen', undefined]);
+    expect((await send({ state: 'playing', loaded: true, activityBy: 'me' })).status).toBe(400);
+  });
+
+  it('passes on why a game did not start: a known code, and no words from the page', async () => {
+    const send = (observation) => call(createArcadeGameSessionsRouter({ recordObservation, logger: quiet }), 'POST', '/observations', {
+      deviceId: 'd', surface: 'browser-emulator', observation: { state: 'paused', loaded: false, ...observation } });
+    await send({ failure: { code: 'NO_COPY', words: 'anything at all' } });
+    expect(recorded.at(-1).observation.failure).toEqual({ code: 'NO_COPY' });
+    const heard = recorded.length;
+    expect((await send({ failure: { code: 'OTHER' } })).status).toBe(400);
+    expect((await send({ loaded: true, failure: { code: 'NO_COPY' } })).status).toBe(400);
+    expect((await send({ failure: { code: ['NO_COPY'] } })).status).toBe(400);
+    expect(recorded).toHaveLength(heard);
+  });
+
+  it('passes on that a sent game was closed and why, for a known reason only', async () => {
+    const send = (observation) => call(createArcadeGameSessionsRouter({ recordObservation, logger: quiet }), 'POST', '/observations', {
+      deviceId: 'd', surface: 'browser-emulator', observation: { state: 'paused', loaded: false, ...observation } });
+    await send({ closed: { sendId: 'send-1', why: 'time-up', words: 'anything at all' } });
+    expect(recorded.at(-1).observation.closed).toEqual({ sendId: 'send-1', why: 'time-up' });
+    const heard = recorded.length;
+    for (const wrong of [{ closed: { sendId: 'send-1', why: 'bored' } }, { closed: { why: 'player' } }, { closed: 'player' }, { loaded: true, closed: { sendId: 'send-1', why: 'player' } }]) {
+      expect((await send(wrong)).status).toBe(400);
+    }
+    expect(recorded).toHaveLength(heard);
+  });
+
   it('rejects an invalid loaded value', async () => {
     const r = await call(createArcadeGameSessionsRouter({ recordObservation, logger: quiet }), 'POST', '/observations', {
       deviceId: 'd', surface: 'browser-emulator', observation: { state: 'playing', loaded: 'yes' },

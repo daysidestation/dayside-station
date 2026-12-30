@@ -54,6 +54,51 @@ and timer in its package, and whatever the package's parts found, such as `tv-li
 
 The station logs who asked, for what and how it ended, as `device.command.answered` and `device.command.refused`.
 
+## Sending a game
+
+A game goes to a screen as a load, not as a command of this page:
+
+```
+GET /api/v1/device/<device>/load?display=<game id>&player=<member id>&start=<resume|new>
+```
+
+`player` may be left out (then it is the sender) or be `nobody`. Both `player` and `start` are read only for a game.
+The sender is the signed-in member on a device of their own ([who is asking](../gaming/arcade-game-sessions.md#who-is-asking)),
+never a field of the address. Without `player`, a shared screen, a script and Home Assistant send a game for nobody.
+
+Whose game may be named depends on who is known. Somebody signed in, also on a shared screen, may name only a player
+[they may start for](../iam/README.md#starting-a-game-for-someone-else), in every access mode. When nobody is signed in,
+a request from home may name any member until the access rules are enforced: a parent must not be kept out for not being
+signed in. The save then says that nobody is known to have started it, and the player's own last save stays a point to go
+back to. Elsewhere, and under Enforce, a request from nobody known may name nobody. The play hours bind it like a child's.
+
+The station asks in this order, and switches nothing on until all of them say yes:
+
+| Question | Refusal |
+|---|---|
+| Is a game on its way there for somebody else? | 409 `GAME_OPENING`; the first one goes on |
+| Does the screen run it? By what the screen says now or, when it is off, said last | 422 `UNSUPPORTED`; 422 `CONTENT_NOT_FOUND` for a game the household does not have |
+| May this person open that player's game? | 400 `PLAYER_UNKNOWN` or `BAD_START`; 409 `PLAYER_NOT_YOURS` or `GAME_OWNED` |
+| May play start there now? | 409, with the code of [the start check](../gaming/arcade-game-sessions.md#before-a-game-starts) |
+
+Only games the web library has are sent, to screens that run them in their page. With parental supervision on, the last
+question asks it about the screen that will show the game; its refusal is a 409 `SUPERVISION_…` too.
+
+Until the screen shows the game, or says that it did not start, another person cannot send one there: neither is
+replaced without a word. The same person may, and the newest is the one that opens. Two sends are one only when the
+sender, the player and the start are the same.
+
+The yes is kept as a [grant](../gaming/emulator-progress.md#games-sent-to-a-screen) for the page that will show the
+game. The screen is told the game and nothing else, as a `display` command or in its page address.
+
+- A screen gets 15 seconds to answer when it opens a game, or has one to save first. Other loads get 4.
+- When it refuses with a code, the load ends there with that code. Its page address is not loaded.
+- The game has started when the screen reports it, also on its start card. A game that did not start is said at once,
+  [in words](../gaming/arcade-game-sessions.md#the-two-surfaces). After 15 seconds without either, the sender hears
+  "Still starting" (`playback`, `running`, with those words as `detail`). After 90 seconds without either, the start has timed out.
+- The grant is taken back when the game cannot have opened: a refusal, a screen that was not reached, a start that the
+  screen says failed. After `CORE_FAILED` it stays, because the screen offers to try again. After a load that nobody answered it stays, because the game may be open and has to save.
+
 ## The key
 
 A screenshot and a log are not for everyone on the home network, so commands need a signed-in administrator or the

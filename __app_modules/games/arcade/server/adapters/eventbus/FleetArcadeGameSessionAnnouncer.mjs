@@ -1,8 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { IArcadeGameSessionAnnouncer } from "../../application/ports/IArcadeGameSessionAnnouncer.mjs";
+import { ArcadeGameSessionEndReason } from "../../domain/entities/ArcadeGameSession.mjs";
 import { createEmptyQueueSnapshot, volumeFields } from '#shared/contracts/media/shapes.mjs';
 import { staysHere } from '#shared/contracts/device-activity/moving.mjs';
 import { buildDeviceStateBroadcast } from '#shared/contracts/media/envelopes.mjs';
+
+/** After this long without a report the screen reads as offline (DeviceLivenessService), so its page is gone. */
+const PAGE_GONE_MS = 45_000;
 
 /**
  * Projects play sessions into the Fleet's device-state shape.
@@ -27,6 +31,8 @@ export class FleetArcadeGameSessionAnnouncer extends IArcadeGameSessionAnnouncer
 
   #publishGame;
   #runs = new Map();
+  /** Games open on a screen that nobody has played yet, by device. No session, nothing billed. */
+  #unplayed = new Map();
 
   constructor({ eventBus, publishGame, logger = console }) {
     super();
@@ -44,7 +50,10 @@ export class FleetArcadeGameSessionAnnouncer extends IArcadeGameSessionAnnouncer
   }
 
   async ended(session) {
-    this.#publish(session, 'idle');
+    // Nobody has heard from the game, which is no word that it is over: it may still run on a screen that lost its
+    // connection. Then nothing is said here, and the device reads as not heard from (DeviceLivenessService) until
+    // the game, or the page's own idle beat, is heard again.
+    if (session.endReason !== ArcadeGameSessionEndReason.LOST) this.#publish(session, 'idle');
     if (this.#runs.get(session.deviceId)?.sessionId === session.id) this.#clear(session.deviceId);
   }
 
@@ -56,14 +65,55 @@ export class FleetArcadeGameSessionAnnouncer extends IArcadeGameSessionAnnouncer
   dispose() {
     this.#publishGame = null;
     for (const deviceId of this.#runs.keys()) this.#clear(deviceId);
+    this.#unplayed.clear();
   }
 
-  observed({deviceId, surface, userId, observation}, {session}) {
+  /**
+   * A game on its start card has no session, but the screen is showing it. Say so on every beat, and say idle
+   * once when it goes. A page that vanishes says nothing: its beats stop, and the device state ages out or the
+   * page's own idle beat is heard again. No idle is made up for it, which would make a dead screen look alive.
+   */
+  #showUnplayed({deviceId, observation}, session) {
+    const {loaded, opened, loadId, observedAt, content} = observation;
+    if (session) { this.#unplayed.delete(deviceId); return; }
+    const at = Date.parse(observedAt);
+    if (at - this.#unplayed.get(deviceId)?.at >= PAGE_GONE_MS) this.#unplayed.delete(deviceId);
+    const held = this.#unplayed.get(deviceId);
+    if (held && held.at > at) return;
+    const same = held?.loadId === loadId;
+    if (loaded === true && opened === true && content?.contentId) {
+      // The page's load key can include the player's name, so it is never the published id.
+      const game = {id: same ? held.id : 'emulator:' + randomUUID(), deviceId, loadId, at, content, playedMs: 0};
+      this.#unplayed.set(deviceId, game);
+      if (!same) this.#logger.info?.('arcade.game.opened', {deviceId, contentId: content.contentId});
+      this.#publish(game, 'paused');
+      return;
+    }
+    const gone = held && (same ? loaded === false : loaded === true);
+    if (!gone) return;
+    this.#unplayed.delete(deviceId);
+    this.#logger.info?.('arcade.game.closed_unplayed', {deviceId, contentId: held.content.contentId});
+    this.#publish(held, 'idle');
+  }
+
+  observed(input, result) {
+    this.#showUnplayed(input, result.session);
+    this.#showActivity(input, result);
+  }
+
+  #showActivity({deviceId, surface, userId, observation}, {session}) {
     if (!this.#publishGame) return;
     const browser = surface === 'browser-emulator';
-    const {state, loaded, loadId, cpuDelta, observedAt} = observation;
+    const {state, loaded, loadId, cpuDelta, observedAt, activityBy} = observation;
     const prior = this.#runs.get(deviceId);
+    // The screen shows this game itself, with what may be done to it: one row, not two.
+    if (activityBy === 'screen') {
+      if (prior && prior.observedAt <= Date.parse(observedAt)) this.#clear(deviceId);
+      return;
+    }
     if (loaded === false) {
+      // Late word of an earlier load of the game.
+      if (prior?.observedAt > Date.parse(observedAt)) return;
       if (!prior?.sessionId && prior?.loadId === loadId) this.#clear(deviceId);
       return;
     }

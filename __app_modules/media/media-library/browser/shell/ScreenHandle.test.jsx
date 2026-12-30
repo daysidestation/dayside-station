@@ -14,11 +14,12 @@ vi.mock("../logging/mediaLog.js", () => {
 
 const entries = {};
 const devices = [{ id: 'tv', name: 'Living Room TV' }, { id: 'me', name: 'This phone', isLocal: true }];
+let activities;
 const store = {
   getEntry: (id) => entries[id] ?? null,
   subscribeDevice: () => () => {},
 };
-vi.mock("../fleet/useFleetContext.js", () => ({ useFleetContext: () => ({ store, devices }) }));
+vi.mock("../fleet/useFleetContext.js", () => ({ useFleetContext: () => ({ store, devices, activities }) }));
 vi.mock("../fleet/useDevice.js", () => ({
   useDevice: (id) => ({ device: devices.find((d) => d.id === id) ?? null, entry: entries[id] ?? null }),
 }));
@@ -42,6 +43,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   nav.view = 'today'; nav.params = {};
   cast = { targetIds: [] };
+  activities = undefined;
   for (const k of Object.keys(entries)) delete entries[k];
   entries.tv = { snapshot: { state: 'playing', currentItem: { contentId: 'plex:1', title: 'Bluey' } } };
 });
@@ -119,5 +121,20 @@ describe('ScreenHandle', () => {
     entries.me = { snapshot: { state: 'playing', currentItem: { title: 'Mine' } } };
     rerender(<PeekContext.Provider value={{ ...peek, lastSteeredId: 'me' }}><ScreenHandle /></PeekContext.Provider>);
     expect(container.querySelector('[data-testid="screen-handle"]')).toBeNull();
+  });
+});
+
+describe('ScreenHandle with a game on, which is ended by its own controls', () => {
+  it('has no button of a player that is not there, and opens the screen\'s page', () => {
+    entries.tv = { snapshot: { sessionId: 's', state: 'playing', currentItem: { contentId: 'arcade:sample-game', format: 'game', title: 'Sample Game' } } };
+    activities = new Map([['tv', { version: 1, deviceId: 'tv', revision: 1, status: { reachable: true }, activities: [{
+      id: 'g', schema: 'game.session', version: 1, label: 'Sample Game', primary: true, payload: { gameId: 'sample-game', title: 'Sample Game', phase: 'playing' },
+      contexts: [{ schema: 'controlTarget', version: 1, payload: { activityId: 'g', actions: [] } },
+        { schema: 'controls', version: 1, payload: { activityId: 'g', items: [{ id: 'save-and-stop', label: 'Save and stop', confirm: true, saves: true }] } }] }] }]]);
+    cast = { targetIds: ['tv'] };
+    mount();
+    for (const id of ['screen-handle-toggle', 'screen-handle-next', 'screen-handle-stop']) expect(screen.queryByTestId(id), id).toBeNull();
+    fireEvent.click(screen.getByTestId('screen-handle').querySelector('.screen-handle-open'));
+    expect(push).toHaveBeenCalledWith('peek', { deviceId: 'tv' });
   });
 });

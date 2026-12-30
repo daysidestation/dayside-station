@@ -132,15 +132,17 @@ export function resolveHouseholdEntry(contentId, ...resources) {
 /**
  * How a Play should start (PLAY.4a), by the rule the server plays by (shared/contracts/media/resumePlaces.mjs):
  * continue from the one place, ask when devices hold different ones, start from the beginning when none.
+ * A game has no place here: it goes on from its own save.
  * @param {object|null} entry a household entry; one with `chosen` goes on from that spot
  * @param {object} [item] what it is, when the entry does not say: listening counts from 30 s in
  */
 export function resumePlan(entry, item = entry) {
-  if (!entry) return { kind: 'start' };
+  const kind = itemKind(item) ?? itemKind(entry);
+  if (!entry || kind === 'game') return { kind: 'start' };
   if (entry.chosen) return { kind: 'continue', spot: entry.chosen };
   const { playedOn, playhead, duration, lastPlayed, finished = false, watchTime } = entry;
   const last = { deviceId: (typeof playedOn === 'string' ? playedOn : playedOn?.deviceId) ?? null, playhead, duration, lastPlayed };
-  const places = apart(resumePlaces({ last, others: openSpots(entry), finished, watchTime }, itemKind(item) ?? itemKind(entry)));
+  const places = apart(resumePlaces({ last, others: openSpots(entry), finished, watchTime }, kind));
   if (places.length > 1) return { kind: 'choose', spots: places };
   return places.length ? { kind: 'continue', spot: places[0] } : { kind: 'start' };
 }
