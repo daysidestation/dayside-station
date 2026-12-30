@@ -759,7 +759,7 @@ copy of the screen list, and a difference re-reads the list.
 
 **First use** (RQ-RELY-12): a browser nobody has named is asked once, by one line,
 "Name this device", with a × for **Not now**: in the header beside where things play
-on a page of 1100 px or more, else as the first line of Today. It covers nothing and
+on a page of 1350 px or more, else as the first line of Today. It covers nothing and
 opens nothing by itself. It has its room from the first paint and says its words when
 Today's sections have loaded. A press opens the form **Rename this browser** in
 Settings opens, with a name filled in for the kind of device ("iPhone", "Android
@@ -2483,7 +2483,7 @@ read the same are one row.
 
 **Header, scope and house indicator.** The destination is its own 44 px
 control after the search box ("Plays on Office Screen", at most 18rem, 13rem
-below 1100 px, a long name ellipsised). The search box is as wide
+below 1100 px, a long name ellipsised; the list it opens has it whole). The search box is as wide
 as the longest name leaves room for (56rem at most), so it is one width for every
 destination and never runs past the bar; with something playing it is shorter, 12rem at the
 least (24rem from 1100 px), and the house indicator's words are cut first; below

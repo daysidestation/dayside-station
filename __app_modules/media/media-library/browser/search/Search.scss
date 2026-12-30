@@ -538,12 +538,13 @@
     overflow: hidden; // hides the dot of a wrapped status
   }
 
+  // Whole, on a second line when it is long: elsewhere a long name is cut, and here it can be read.
   .media-dest-list-row-name {
     color: var(--mantine-color-dark-0);
     font-weight: 500;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+    white-space: normal;
   }
 
   .media-dest-list-several {

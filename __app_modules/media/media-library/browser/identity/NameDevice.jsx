@@ -15,8 +15,8 @@ import { isPlaceholderName } from "./browserIdentity.js";
 import { ClientIdentityContext } from "./ClientIdentityProvider.jsx";
 import { useClientIdentity } from "./useClientIdentity.js";
 
-/** A page of 1100 px at the usual text size (theme/_header-room.scss): the header has room for the line. */
-export const WIDE_HEADER_QUERY = '(min-width: 68.8rem)';
+/** A page of 1350 px at the usual text size: from here the header has room for the line beside the title of what is on. */
+export const WIDE_HEADER_QUERY = '(min-width: 84.4rem)';
 
 /** A default name from the kind of device ("iPhone", "Android tablet", "Mac"). */
 export function suggestDeviceName(userAgent = (typeof navigator !== 'undefined' ? navigator.userAgent : '')) {

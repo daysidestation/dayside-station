@@ -74,6 +74,10 @@
     > .mantine-ActionIcon-root { margin-left: auto; }
     > .media-house-indicator + .mantine-ActionIcon-root { margin-left: 0; }
 
+    // The indicator's words are cut first: a name that fits is never short of a pixel.
+    @container (min-width: #{$header-wide}) {
+      > .media-destination-anchor { flex: none; }
+    }
     // The search box gets the difference: it has to hold words and the filter's name.
     @container (max-width: 53rem) {
       .media-destination-control { max-width: 12rem; }

@@ -2,7 +2,7 @@
 import { expect, test } from '@playwright/test';
 import { judgeOverflow } from './library-capture/judgements.mjs';
 import { measureTopBar } from './library-capture/pageProbes.mjs';
-import { serveHousehold } from './library-capture/worstCaseHousehold.fixture.mjs';
+import { LONG_DEVICE_NAME, serveHousehold } from './library-capture/worstCaseHousehold.fixture.mjs';
 
 test.use({ serviceWorkers: 'block' });
 
@@ -39,7 +39,7 @@ for (const [name, size] of SIZES) {
 }
 
 for (const [name, size, place] of [['phone', SIZES[0][1], 'main'], ['large phone', { width: 390, height: 844 }, 'main'], ['tablet', SIZES[1][1], 'main'],
-  ['narrow desktop', { width: 1110, height: 900 }, 'header'], ['desktop', SIZES[2][1], 'header']]) {
+  ['narrow desktop', { width: 1110, height: 900 }, 'main'], ['desktop', SIZES[2][1], 'header']]) {
   test(`the line that asks for a name covers nothing on a ${name}`, async ({ page, baseURL }) => {
     await open(page, baseURL, size, { longNames: true });
     const line = page.getByTestId('first-use-card');
@@ -65,6 +65,34 @@ for (const [name, size, place] of [['phone', SIZES[0][1], 'main'], ['large phone
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(line).toBeVisible();
+  });
+}
+
+for (const width of [1100, 1150, 1200, 1250, 1300, 1360, 1440]) {
+  test(`with a film playing, asking for a name leaves the header its words at ${width}px, and the whole name of the device can be read`, async ({ page, baseURL }) => {
+    await open(page, baseURL, { width, height: 900 }, { playing: true, longNames: true });
+    await expect(page.getByTestId('house-indicator')).toContainText('The Remarkably Long');
+    await expect(page.getByRole('button', { name: 'Name this device' })).toBeVisible();
+    const chip = page.getByTestId('search-destination-chip');
+    const text = chip.locator('.media-destination-control-text');
+    await expect(chip).toHaveAttribute('title', `Plays on ${LONG_DEVICE_NAME}`);
+    // Names of a usual length stand whole; what is on keeps room for words of its title.
+    const room = await text.evaluate((element) => {
+      const name = element.querySelector('.media-destination-control-name');
+      const long = name.textContent;
+      const cut = ['Living Room TV', 'Upstairs Playroom Tablet'].filter((usual) => {
+        name.textContent = usual;
+        return element.scrollWidth > element.clientWidth;
+      });
+      name.textContent = long;
+      return { cut, house: document.querySelector('[data-testid="house-indicator"]').clientWidth };
+    });
+    expect(room.cut).toEqual([]);
+    expect(room.house).toBeGreaterThan(140);
+    await chip.click();
+    const row = page.getByTestId('dest-list-row-hall-tablet').locator('.media-dest-list-row-name');
+    await expect(row).toHaveText(LONG_DEVICE_NAME);
+    expect(await row.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(0);
   });
 }
 
