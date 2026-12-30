@@ -344,6 +344,13 @@ Renders individual photos with Ken Burns animation and cross-dissolve transition
 - `slideshow.showMetadata` — metadata overlay toggle
 - `metadata.people` — face bounding boxes for smart zoom
 
+**One photo by itself.** A photo that is the whole queue and has no `slideshow` stays, whole and still, until it is
+closed or something else is put on. If another item is queued behind it, it moves on like any slide.
+
+**From a remote.** A photo takes three of the reading commands (`usePhotoView.js`): `view` shows an exact part of it,
+`turn` goes to the photo before or after, `close` takes it off. While a part is shown the slideshow waits, and it goes
+on when the whole photo is back. The next photo always starts whole.
+
 #### Ken Burns Smart Zoom
 
 The `computeZoomTarget()` function selects a zoom target with this priority:

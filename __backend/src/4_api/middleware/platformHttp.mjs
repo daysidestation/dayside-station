@@ -60,8 +60,10 @@ export function setFrontendDocumentHeaders(res, { frameAncestors = null } = {}) 
 /**
  * @param {Map<string, string>} [options.pages] - The demo's own copy of every HTML page, by path
  *   (demoFence.mjs). Without it, pages are sent as the files they are.
+ * @param {string|null} [options.previousAssetsPath] - `/assets` files of earlier builds. A page keeps the build
+ *   it loaded, and asks for that build's files when it opens something new (the deploy script keeps them).
  */
-export function createFrontendStaticRouter({ frontendPath, frameAncestors = null, pages = null }) {
+export function createFrontendStaticRouter({ frontendPath, frameAncestors = null, pages = null, previousAssetsPath = null }) {
   if (!frontendPath) throw new Error('createFrontendStaticRouter requires frontendPath');
   const router = express.Router();
   const sendPage = (res, name) => {
@@ -80,6 +82,7 @@ export function createFrontendStaticRouter({ frontendPath, frameAncestors = null
       else if (frameAncestors && /\.html?$/i.test(filePath)) res.setHeader('Content-Security-Policy', frameAncestors);
     },
   }));
+  if (previousAssetsPath) router.use('/assets', express.static(previousAssetsPath, { index: false, redirect: false }));
   router.use((req, res, next) => {
     if (req.path.startsWith('/api/v1') || req.path.startsWith('/ws')) return next();
     const lastSegment = req.path.slice(req.path.lastIndexOf('/') + 1);

@@ -79,6 +79,9 @@ numbered within its own lesson in both the Library and the Schedule grid.
 | Fitness | Use sets, rest timers and manual counts or confirm a completed full video. A looping demonstration earns no workout credit. Pulse sharing requires consent. |
 | Presentation | Preview a cue privately. Use the overlay for a trimmed or looping clip. External screens accept whole clips at normal speed with original audio. A sent command can remain unconfirmed. Check the screen before continuing. |
 
+In a guided lesson, an answer from the instructor's account is saved as assisted. It moves the lesson on, and it
+never counts as the learner's independent work, earns a pass or gives a star.
+
 ### Recover or transfer control
 
 Local takeover ends the previous direction lease immediately. Without renewal the

@@ -6,6 +6,7 @@ import getLogger from '../../../../../../../frontend/src/lib/logging/Logger.js';
 import { PianoKeyboard } from '../../../components/PianoKeyboard.jsx';
 import { resolveBoardRange, getNoteName } from '../../../noteUtils.js';
 import { passageRange } from './passageRange.js';
+import { fileBar } from './barIndices.js';
 import { ScoreRunContext, usePianoPractice, useScorePlace } from '../../../PianoActivity.jsx';
 import { usePianoMidi, usePianoMidiNotes } from '../../PianoMidiContext.jsx';
 import { usePianoUser } from '../../PianoUserContext.jsx';
@@ -2128,7 +2129,7 @@ export default function ExerciseRun({ instance, score, requirement = null, pract
   useScorePlace('bars', passage && { from: passage.start, to: passage.end });
   // Told once a bar, and only by a run in progress.
   const barInPlay = performing && passage ? /^measure:(\d+)$/.exec(String(askEvents?.[visualCursor.index]?.spanId ?? '')) : null;
-  useScorePlace('playing', barInPlay && { bar: Number(barInPlay[1]) });
+  useScorePlace('playing', barInPlay && { bar: fileBar(score.barIndices, Number(barInPlay[1])) });
   usePianoPractice(setScoreRun || unavailableReason || challenge ? null : instance && (subject?.title ?? instance.id), performing);
   const onPhaseRef = useRef(onPhase); onPhaseRef.current = onPhase;
   useEffect(() => { onPhaseRef.current?.(hostPhase); }, [hostPhase]);
@@ -2613,6 +2614,7 @@ export default function ExerciseRun({ instance, score, requirement = null, pract
             sourceId={score.id}
             measures={score.measures}
             rangeIndices={score.rangeIndices ?? null}
+            barIndices={score.barIndices ?? null}
             leadIn={score.leadIn ?? 0}
             withPrelude={!rhythmOnly}
             activeParts={score.activeParts ?? null}

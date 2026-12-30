@@ -70,10 +70,12 @@ export function schoolInstruction({ householdId, lessons, rooms, evidence, schoo
       const resolved = await load(material, participantId);
       return resolved && { nativeRevision: fingerprint(resolved) };
     }),
-    open: (snapshot, { participantId }) => ({ snapshot, participantId, native: runner(snapshot.config.material) }),
+    // Whoever directs the lesson acts, and only the learner's own account acts as the learner.
+    open: (snapshot, { participantId, profileId, actorId }) => ({ snapshot, participantId,
+      ...(profileId !== participantId && { enteredBy: actorId }), native: runner(snapshot.config.material) }),
     async dispatch(handle, command) {
-      const { snapshot, participantId, native } = handle;
-      const result = await supported(() => native.dispatch(snapshot, participantId, command));
+      const { snapshot, participantId, native, enteredBy } = handle;
+      const result = await supported(() => native.dispatch(snapshot, participantId, { ...command, enteredBy }));
       if (!result) return { status: 'conflict' };
       if (result.resumeRef) handle.snapshot = { ...snapshot, resumeRef: result.resumeRef };
       return result;

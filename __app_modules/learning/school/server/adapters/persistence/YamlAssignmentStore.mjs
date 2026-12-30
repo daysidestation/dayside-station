@@ -61,6 +61,7 @@ export class YamlAssignmentStore extends IAssignmentStore {
   #configService;
   #logger;
   #writeChain = Promise.resolve();
+  #newChangeId;
 
   // Same posture as YamlSchoolDatastore#readAttemptShard: missing and corrupt
   // are different answers, and ONLY corrupt is remembered here — per
@@ -78,6 +79,8 @@ export class YamlAssignmentStore extends IAssignmentStore {
     }
     this.#configService = config.configService;
     this.#logger = config.logger || console;
+    // A caller that must write the same bytes every time (the demo) names its changes itself.
+    this.#newChangeId = config.newChangeId ?? (() => randomUUID());
   }
 
   #root() { return this.#configService.getHouseholdPath('school/plans/learners'); }
@@ -246,7 +249,7 @@ export class YamlAssignmentStore extends IAssignmentStore {
         // The same plan put again is the retry of that change, now complete.
         if (isDeepStrictEqual(planOf(current), planOf(stored))) return toDomainRecord(current, learnerId);
       }
-      const change = { id: randomUUID(), recordedAt: stored.updatedAt ?? new Date().toISOString() };
+      const change = { id: this.#newChangeId(stored), recordedAt: stored.updatedAt ?? new Date().toISOString() };
       await this.#writeYamlAtomic(this.#fileFor(learnerId), { ...stored, change });
       history.push({ ...stored, recordedAt: change.recordedAt, changeId: change.id });
       await this.#writeYamlAtomic(this.#historyFileFor(learnerId), history);

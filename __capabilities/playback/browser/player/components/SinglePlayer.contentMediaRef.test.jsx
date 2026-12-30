@@ -8,6 +8,7 @@ import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { SinglePlayer } from './SinglePlayer.jsx';
 import { fetchMediaInfo } from '../lib/api.js';
+import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 
 const seen = [];
 vi.mock('../lib/api.js', () => ({ fetchMediaInfo: vi.fn() }));
@@ -15,7 +16,15 @@ vi.mock('../renderers/ReadalongScroller.jsx', () => ({
   ReadalongScroller: (props) => { seen.push(props); return <output data-testid="readalong" />; },
 }));
 
+vi.mock('../../../../../frontend/src/lib/api.mjs', async (original) => ({ ...await original(), DaysideAPI: vi.fn(async () => ({})) }));
+
 describe('SinglePlayer content renderer wiring', () => {
+  it('draws a photo sent by itself from its queue row, since /play has no picture for one', async () => {
+    fetchMediaInfo.mockResolvedValue({ id: 'immich:one', title: 'One', format: 'image', mediaType: 'image' });
+    DaysideAPI.mockResolvedValue({ items: [{ id: 'immich:one', contentId: 'immich:one', format: 'image', mediaType: 'image', mediaUrl: '/one.jpg' }] });
+    const { container } = render(<SinglePlayer contentId="immich:one" clear={vi.fn()} advance={vi.fn()} />);
+    await vi.waitFor(() => expect(container.querySelector('img[src="/one.jpg"]')).toBeTruthy());
+  });
   it('says in words that it cannot show an item, and never prints its data', async () => {
     fetchMediaInfo.mockResolvedValue({ id: 'files:minuet.mxl', title: 'Minuet', format: 'notation', mediaType: 'notation', mediaUrl: '/api/v1/x' });
     const { container } = render(<SinglePlayer contentId="files:minuet.mxl" clear={vi.fn()} advance={vi.fn()} />);
