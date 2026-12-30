@@ -1,15 +1,15 @@
 {
   "id": "photo-albums",
   "version": "1",
-  "category": "artwork",
+  "category": "photos",
   "releaseStatus": "pending-rights",
   "bytes": 5389710,
   "requires": [],
   "items": [
     {
       "id": "birthday-party-lights",
-      "kind": "artwork",
-      "reader": "art",
+      "kind": "photo",
+      "reader": "media",
       "readerVersion": "1",
       "alias": "starter:photos/birthday-party-lights",
       "metadata": {
@@ -17,7 +17,7 @@
         "artist": "Tassilo Mödl",
         "creator": "Tassilo Mödl",
         "album": "Birthday",
-        "albumId": "starter:photos/birthday",
+        "albumId": "starter:album-birthday",
         "index": 1
       },
       "assets": [
@@ -25,13 +25,12 @@
           "id": "birthday-party-lights-image",
           "editionId": "birthday-party-lights-image-edition-1",
           "path": "birthday/01-party-lights.jpg",
-          "role": "artwork",
           "mime": "image/jpeg",
           "children": [],
           "bytes": 77668,
           "sha256": "0a8ffea1449603dd7c2984766f66965b06c30cbe5320b9af1ab264208f750ad4",
           "reviewCandidate": {
-            "kind": "artwork",
+            "kind": "photo",
             "source": "https://upload.wikimedia.org/wikipedia/commons/d/d5/Outdoor_Party.jpg",
             "sourceSha256": "0a8ffea1449603dd7c2984766f66965b06c30cbe5320b9af1ab264208f750ad4",
             "creator": "Tassilo Mödl",
@@ -76,8 +75,8 @@
     },
     {
       "id": "birthday-a-green-bow",
-      "kind": "artwork",
-      "reader": "art",
+      "kind": "photo",
+      "reader": "media",
       "readerVersion": "1",
       "alias": "starter:photos/birthday-a-green-bow",
       "metadata": {
@@ -85,7 +84,7 @@
         "artist": "Nithyashree Balasupramaniyan",
         "creator": "Nithyashree Balasupramaniyan",
         "album": "Birthday",
-        "albumId": "starter:photos/birthday",
+        "albumId": "starter:album-birthday",
         "index": 2
       },
       "assets": [
@@ -93,13 +92,12 @@
           "id": "birthday-a-green-bow-image",
           "editionId": "birthday-a-green-bow-image-edition-1",
           "path": "birthday/02-a-green-bow.jpg",
-          "role": "artwork",
           "mime": "image/jpeg",
           "children": [],
           "bytes": 64700,
           "sha256": "a56164db351c5b53376e4b3c8af91fd1c57ea11e382d006611184019e97bdcd0",
           "reviewCandidate": {
-            "kind": "artwork",
+            "kind": "photo",
             "source": "https://upload.wikimedia.org/wikipedia/commons/f/f6/Gift_ribbon_flower.jpg",
             "sourceSha256": "a56164db351c5b53376e4b3c8af91fd1c57ea11e382d006611184019e97bdcd0",
             "creator": "Nithyashree Balasupramaniyan",
@@ -144,8 +142,8 @@
     },
     {
       "id": "birthday-rainbow-cupcakes",
-      "kind": "artwork",
-      "reader": "art",
+      "kind": "photo",
+      "reader": "media",
       "readerVersion": "1",
       "alias": "starter:photos/birthday-rainbow-cupcakes",
       "metadata": {
@@ -153,7 +151,7 @@
         "artist": "Fateemah usman",
         "creator": "Fateemah usman",
         "album": "Birthday",
-        "albumId": "starter:photos/birthday",
+        "albumId": "starter:album-birthday",
         "index": 3
       },
       "assets": [
@@ -161,13 +159,12 @@
           "id": "birthday-rainbow-cupcakes-image",
           "editionId": "birthday-rainbow-cupcakes-image-edition-1",
           "path": "birthday/03-rainbow-cupcakes.jpg",
-          "role": "artwork",
           "mime": "image/jpeg",
           "children": [],
           "bytes": 78616,
           "sha256": "cf8fe243f0ef28aa259236901df1662342c884abc2602910e6c7a34f9d794d09",
           "reviewCandidate": {
-            "kind": "artwork",
+            "kind": "photo",
             "source": "https://upload.wikimedia.org/wikipedia/commons/6/66/Multi_color_cupcakes.jpg",
             "sourceSha256": "cf8fe243f0ef28aa259236901df1662342c884abc2602910e6c7a34f9d794d09",
             "creator": "Fateemah usman",
@@ -212,8 +209,8 @@
     },
     {
       "id": "birthday-balloon-cake",
-      "kind": "artwork",
-      "reader": "art",
+      "kind": "photo",
+      "reader": "media",
       "readerVersion": "1",
       "alias": "starter:photos/birthday-balloon-cake",
       "metadata": {
@@ -221,7 +218,7 @@
         "artist": "Brassluff",
         "creator": "Brassluff",
         "album": "Birthday",
-        "albumId": "starter:photos/birthday",
+        "albumId": "starter:album-birthday",
         "index": 4
       },
       "assets": [
@@ -229,13 +226,12 @@
           "id": "birthday-balloon-cake-image",
           "editionId": "birthday-balloon-cake-image-edition-1",
           "path": "birthday/04-balloon-cake.jpg",
-          "role": "artwork",
           "mime": "image/jpeg",
           "children": [],
           "bytes": 1363019,
           "sha256": "a6d0c7caae1252802911aadc16c252e17192564ec624f3c887452e7b0992e867",
           "reviewCandidate": {
-            "kind": "artwork",
+            "kind": "photo",
             "source": "https://upload.wikimedia.org/wikipedia/commons/1/17/Five_Balloon_Icings_on_a_Birthday_Cake.jpg",
             "sourceSha256": "a6d0c7caae1252802911aadc16c252e17192564ec624f3c887452e7b0992e867",
             "creator": "Brassluff",
@@ -280,8 +276,8 @@
     },
     {
       "id": "birthday-thirteen-candles",
-      "kind": "artwork",
-      "reader": "art",
+      "kind": "photo",
+      "reader": "media",
       "readerVersion": "1",
       "alias": "starter:photos/birthday-thirteen-candles",
       "metadata": {
@@ -289,7 +285,7 @@
         "artist": "Funcjeff",
         "creator": "Funcjeff",
         "album": "Birthday",
-        "albumId": "starter:photos/birthday",
+        "albumId": "starter:album-birthday",
         "index": 5
       },
       "assets": [
@@ -297,13 +293,12 @@
           "id": "birthday-thirteen-candles-image",
           "editionId": "birthday-thirteen-candles-image-edition-1",
           "path": "birthday/05-thirteen-candles.jpg",
-          "role": "artwork",
           "mime": "image/jpeg",
           "children": [],
           "bytes": 101057,
           "sha256": "db2cddd9098b08e6b10a4a9e2cb748cc7750c6c4446dd9399ee15084fed131be",
           "reviewCandidate": {
-            "kind": "artwork",
+            "kind": "photo",
             "source": "https://upload.wikimedia.org/wikipedia/commons/6/6d/Birthday_Cake_With_13_Candles_in_1977.jpg",
             "sourceSha256": "db2cddd9098b08e6b10a4a9e2cb748cc7750c6c4446dd9399ee15084fed131be",
             "creator": "Funcjeff",
@@ -348,8 +343,8 @@
     },
     {
       "id": "fitness-weight-room",
-      "kind": "artwork",
-      "reader": "art",
+      "kind": "photo",
+      "reader": "media",
       "readerVersion": "1",
       "alias": "starter:photos/fitness-weight-room",
       "metadata": {
@@ -357,7 +352,7 @@
         "artist": "Tomwsulcer",
         "creator": "Tomwsulcer",
         "album": "Fitness",
-        "albumId": "starter:photos/fitness",
+        "albumId": "starter:album-fitness",
         "index": 1
       },
       "assets": [
@@ -365,13 +360,12 @@
           "id": "fitness-weight-room-image",
           "editionId": "fitness-weight-room-image-edition-1",
           "path": "fitness/01-weight-room.jpg",
-          "role": "artwork",
           "mime": "image/jpeg",
           "children": [],
           "bytes": 278238,
           "sha256": "2a485d4ff2c64babb0f37f1fd462a5ccbef5b853d527296e6f22ccbdb74f91d2",
           "reviewCandidate": {
-            "kind": "artwork",
+            "kind": "photo",
             "source": "https://upload.wikimedia.org/wikipedia/commons/2/2a/Berkeley_Heights_NJ_weight_room.jpg",
             "sourceSha256": "2a485d4ff2c64babb0f37f1fd462a5ccbef5b853d527296e6f22ccbdb74f91d2",
             "creator": "Tomwsulcer",
@@ -416,8 +410,8 @@
     },
     {
       "id": "fitness-strength-training",
-      "kind": "artwork",
-      "reader": "art",
+      "kind": "photo",
+      "reader": "media",
       "readerVersion": "1",
       "alias": "starter:photos/fitness-strength-training",
       "metadata": {
@@ -425,7 +419,7 @@
         "artist": "Teddyhtsai",
         "creator": "Teddyhtsai",
         "album": "Fitness",
-        "albumId": "starter:photos/fitness",
+        "albumId": "starter:album-fitness",
         "index": 2
       },
       "assets": [
@@ -433,13 +427,12 @@
           "id": "fitness-strength-training-image",
           "editionId": "fitness-strength-training-image-edition-1",
           "path": "fitness/02-strength-training.jpg",
-          "role": "artwork",
           "mime": "image/jpeg",
           "children": [],
           "bytes": 518218,
           "sha256": "2cac8cd302f5bfa84d46797d78319d73c08874862c7271969a795da6f4f5a009",
           "reviewCandidate": {
-            "kind": "artwork",
+            "kind": "photo",
             "source": "https://upload.wikimedia.org/wikipedia/commons/4/40/Gym_Equipment.jpg",
             "sourceSha256": "2cac8cd302f5bfa84d46797d78319d73c08874862c7271969a795da6f4f5a009",
             "creator": "Teddyhtsai",
@@ -484,8 +477,8 @@
     },
     {
       "id": "fitness-cardio-station",
-      "kind": "artwork",
-      "reader": "art",
+      "kind": "photo",
+      "reader": "media",
       "readerVersion": "1",
       "alias": "starter:photos/fitness-cardio-station",
       "metadata": {
@@ -493,7 +486,7 @@
         "artist": "Samson Ssemakadde",
         "creator": "Samson Ssemakadde",
         "album": "Fitness",
-        "albumId": "starter:photos/fitness",
+        "albumId": "starter:album-fitness",
         "index": 3
       },
       "assets": [
@@ -501,13 +494,12 @@
           "id": "fitness-cardio-station-image",
           "editionId": "fitness-cardio-station-image-edition-1",
           "path": "fitness/03-cardio-station.jpg",
-          "role": "artwork",
           "mime": "image/jpeg",
           "children": [],
           "bytes": 551577,
           "sha256": "359ec0845f331eff8de259118e041f85a91bccdecb6605742d9e4b65517ce404",
           "reviewCandidate": {
-            "kind": "artwork",
+            "kind": "photo",
             "source": "https://upload.wikimedia.org/wikipedia/commons/7/70/Gym_workout_machines.jpg",
             "sourceSha256": "359ec0845f331eff8de259118e041f85a91bccdecb6605742d9e4b65517ce404",
             "creator": "Samson Ssemakadde",
@@ -552,8 +544,8 @@
     },
     {
       "id": "fitness-homemade-barbell",
-      "kind": "artwork",
-      "reader": "art",
+      "kind": "photo",
+      "reader": "media",
       "readerVersion": "1",
       "alias": "starter:photos/fitness-homemade-barbell",
       "metadata": {
@@ -561,7 +553,7 @@
         "artist": "Nassmart1",
         "creator": "Nassmart1",
         "album": "Fitness",
-        "albumId": "starter:photos/fitness",
+        "albumId": "starter:album-fitness",
         "index": 4
       },
       "assets": [
@@ -569,13 +561,12 @@
           "id": "fitness-homemade-barbell-image",
           "editionId": "fitness-homemade-barbell-image-edition-1",
           "path": "fitness/04-homemade-barbell.jpg",
-          "role": "artwork",
           "mime": "image/jpeg",
           "children": [],
           "bytes": 2356617,
           "sha256": "24d5cfef977b7ec7611b59e5e350af9b46f5863ab85e0037018196e023dfd4f4",
           "reviewCandidate": {
-            "kind": "artwork",
+            "kind": "photo",
             "source": "https://upload.wikimedia.org/wikipedia/commons/9/92/Lifting_weight.jpg",
             "sourceSha256": "24d5cfef977b7ec7611b59e5e350af9b46f5863ab85e0037018196e023dfd4f4",
             "creator": "Nassmart1",

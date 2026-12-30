@@ -15,7 +15,8 @@ Use decimal MB (1,000,000 bytes). The first selection is part of the full catalo
 | Music | 80 | 600 | An aria and selected variations from [Open Goldberg Variations](https://opengoldbergvariations.org/), performed by Kimiko Ishizaka | Complete recording with ordered track titles |
 | Magazines | 55 | 400 | One complete issue of [The Brownies’ Book](https://www.loc.gov/item/22001351/) | A second issue and [Malaeska](https://tile.loc.gov/storage-services/public/gdcmassbookdig/malaeskaindianwi00step/malaeskaindianwi00step.pdf), a Beadle dime novel |
 | Books | 35 | 300 | [The Story of the Three Little Pigs](https://www.loc.gov/item/84181093/), illustrated by L. Leslie Brooke | A second illustrated book for independent readers |
-| Artwork | 30 | 300 | [Wheat Field with Cypresses](https://www.metmuseum.org/art/collection/search/436535) and a still life | A small rotating gallery from museum open-access collections |
+| Personal photos | 10 | 100 | Birthday and Fitness sample albums | Additional opt-in albums |
+| Artwork | 20 | 200 | [Wheat Field with Cypresses](https://www.metmuseum.org/art/collection/search/436535) and a still life | A small rotating gallery from museum open-access collections |
 | Piano | 25 | 250 | Introduction to Piano, adapted from Evan Roth under CC BY 4.0 | A graded sequence based on the original 1850 [Beyer Op. 101](https://imslp.org/wiki/Vorschule_im_Klavierspiel,_Op.101_(Beyer,_Ferdinand)) |
 | Sheet music | 10 | 100 | Minuet in A minor, BWV Anh. 120 | Scores paired with the piano exercises |
 | School | 50 | 350 | Count to five with its checkpoint | Short reading and arithmetic lessons |
@@ -46,7 +47,7 @@ The release check fails if any category is absent from the first selection, exce
 
 ## Photo albums
 
-The [photo album proposal](../../__capabilities/starter-library/packs/photo-albums/pack.json) counts against the artwork budget. It groups five birthday photographs and four gym photographs by album and index. The public release still requires a signed rights review for each image.
+The [photo album proposal](../../__capabilities/starter-library/packs/photo-albums/pack.json) belongs to personal photos. Keep these sample albums separate from featured artwork and paged reading. It groups five birthday photographs and four gym photographs by album and index. The public release still requires a signed rights review for each image.
 
 For a local preview, download each original from its `reviewCandidate.source`, verify its byte count and SHA-256 against the asset, and place it under `media/img/albums/` using the asset's relative path. Keep the manifest outside the media folder. Skip identical files and stop on a conflicting path. Use a fresh destination for testing.
 
@@ -55,6 +56,6 @@ For a local preview, download each original from its `reviewCandidate.source`, v
 | Birthday | `files:img/albums/birthday` | 5 |
 | Fitness | `files:img/albums/fitness` | 4 |
 
-Check the order and playback of both folders through the files provider. If the household uses Immich, import the same originals, create the two albums, then change the slideshow references to `immich:album:<id>` after checking the order. The Immich proxy only forwards requests to a configured server. Local previews require no server credentials. Remove only files that still match the inventory and keep any household edits.
+Check the order and playback of both folders through the files provider. After a signed installation, the equivalent album references are `starter:album-birthday` and `starter:album-fitness`. If the household uses Immich, import the same originals, create the two albums, then change the slideshow references to `immich:album:<id>` after checking the order. The Immich proxy only forwards requests to a configured server. Local previews require no server credentials. Remove only files that still match the inventory and keep any household edits.
 
 For additions, record the exact source page, photographer, license, original link and checksum. Inspect the image and embedded metadata for faces, names, private locations and other rights concerns. A search filter alone cannot establish permission. Keep original photographs out of Git.

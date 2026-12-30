@@ -8,20 +8,34 @@ const orderByIndex = (left, right) =>
   (left.metadata.index ?? Number.MAX_SAFE_INTEGER) - (right.metadata.index ?? Number.MAX_SAFE_INTEGER)
   || left.id.localeCompare(right.id);
 
-// Only verified, currently available track metadata may stand in for a missing album.
+// Only verified, currently available member metadata may stand in for a missing album.
 // No data from the unavailable album (including its art or credits) is reused.
 function withAvailableAlbums(items) {
   const result = [...items];
   const groups = new Map();
   for (const item of items) {
-    if (item.kind !== 'track' || !item.metadata.albumId || !item.metadata.album
-      || !primaryAsset(item.assets)?.mime.startsWith('audio/')) continue;
+    if (!item.metadata.albumId || !item.metadata.album) continue;
+    const photo = item.kind === 'photo' && imageAsset(item.assets);
+    const track = item.kind === 'track' && primaryAsset(item.assets)?.mime.startsWith('audio/');
+    if (!photo && !track) continue;
     const group = groups.get(item.metadata.albumId) ?? [];
     group.push(item); groups.set(item.metadata.albumId, group);
   }
   for (const [id, tracks] of groups) {
     if (items.some(item => item.id === id)) continue;
     const first = tracks[0];
+    // A photo album has no separately licensed cover. Derive its identity
+    // only from the currently visible photos of one installed edition.
+    if (first.kind === 'photo') {
+      const itemId = id.slice('starter:'.length);
+      if (!/^starter:album-[a-z0-9_-]+$/.test(id) || items.some(row => row.itemId === itemId)) continue;
+      if (items.some(row => parentOf(row) === id && (row.kind !== 'photo'
+        || row.packId !== first.packId || row.version !== first.version
+        || row.metadata.album !== first.metadata.album))) continue;
+      result.push({ id, itemId, kind: 'album', packId: first.packId, version: first.version,
+        metadata: { title: first.metadata.album }, assets: [], credits: [] });
+      continue;
+    }
     if (!first.albumItemId || tracks.some(track => track.packId !== first.packId
       || track.version !== first.version || track.albumItemId !== first.albumItemId)) continue;
     // A live item already claiming either identifier makes this identity ambiguous.
@@ -52,7 +66,7 @@ function includeAlbumArt(item, all) {
 function asSourceItem(item) {
   if (!item) return null;
   const image = imageAsset(item.assets);
-  const playable = primaryAsset(item.assets);
+  const playable = item.kind === 'photo' ? image : primaryAsset(item.assets);
   const { title, description, duration, showId, showTitle, seasonTitle } = item.metadata;
   const metadata = {
     ...item.metadata, type: item.kind, ...(['episode', 'track'].includes(item.kind) && { itemIndex: item.metadata.index }), parentId: parentOf(item), grandparentId: showId,
@@ -72,7 +86,7 @@ function asSourceItem(item) {
   if (playable && !containers.has(item.kind)) {
     const result = new PlayableItem({
       ...base, mediaUrl: playable.url, mediaType: playable.mime.split('/')[0], duration,
-      resumable: true, fileVersion: playable.sha256,
+      resumable: item.kind !== 'photo', fileVersion: playable.sha256,
     });
     const contentTimeline = wholeMediaContentTimeline(result);
     if (contentTimeline) result.contentTimeline = contentTimeline;

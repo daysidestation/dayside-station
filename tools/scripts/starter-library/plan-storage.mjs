@@ -8,7 +8,7 @@ const MB = 1_000_000;
 const limits = new Map(Object.entries({
   movies: [110, 1500], tv: [100, 1500], fitness: [255, 2400],
   audiobooks: [100, 800], music: [80, 600], magazines: [55, 400],
-  books: [35, 300], artwork: [30, 300], piano: [25, 250],
+  books: [35, 300], artwork: [20, 200], photos: [10, 100], piano: [25, 250],
   'sheet-music': [10, 100], school: [50, 350],
 }));
 
