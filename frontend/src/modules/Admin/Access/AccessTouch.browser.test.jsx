@@ -125,6 +125,21 @@ const openCatalog = (at, width, names = false, special = 'fullCatalog', beforeFo
   open(at, width, names, special, true, false, true, beforeFonts);
 const edit = page => page.locator('.access-head__edit button').first().click();
 const unfold = page => page.evaluate(() => document.querySelectorAll('.access details').forEach(part => { part.open = true; }));
+
+it('shows the household HTTP response counts at 320 px without clipping', async () => {
+  const page = await open('/warnings', 320, false, 'responseCounts');
+  try {
+    await unfold(page);
+    await page.locator('button[aria-controls="already-refused"]').click({ timeout: 10000 });
+    const table = page.getByRole('table', { name: 'HTTP responses across the household' });
+    await table.waitFor({ timeout: 5000 });
+    expect(await table.getByRole('row', { name: /409.*Conflict/ }).innerText()).toContain('110');
+    expect(await table.evaluate(element => [...element.querySelectorAll('th, td')].every(cell => {
+      const { left, right } = cell.getBoundingClientRect();
+      return left >= 0 && right <= window.innerWidth && cell.scrollWidth <= cell.clientWidth + 1;
+    }))).toBe(true);
+  } finally { await page.close(); }
+}, 30000);
 const grow = async page => { for (let row = 0; row < 3; row += 1) { await page.evaluate(() => document.querySelectorAll('.access-tree__name[aria-expanded=false]').forEach(closed => closed.click())); await page.waitForTimeout(100); } };
 
 const mapTargets = '.access-map .access-map__body :is(a, button), .access-map .access-map__controls :is(input, select, button)';

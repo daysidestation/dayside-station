@@ -24,3 +24,13 @@ describe('complete ClickUp observations',()=>{
 });
 
 it('retains metadata for a configured empty list without inventing task activity',async()=>{const s=setup(async u=>u.pathname.endsWith('/space')?spaces:{tasks:[],last_page:true});await s.harvester.harvest('sample');expect(s.current.get('sample:clickup').containers).toContainEqual(expect.objectContaining({id:'sample-list',nativeKind:'list',statuses:[{status:'review',type:'custom'},{status:'accepted',type:'closed'}]}));});
+
+it.each([
+ ['a list whose space was archived does not stop the others',spaces.spaces,true,'success'],
+ ['a list of a space nobody can see still fails the read',[],false,'error'],
+])('%s',async(_name,archived,complete,status)=>{
+ const s=setup(async u=>u.pathname.endsWith('/space')?{spaces:u.searchParams.get('archived')==='true'?archived:[]}:{tasks:[],last_page:true});
+ const r=await s.harvester.harvest('sample');
+ expect(r).toMatchObject({status,coverage:{complete}});
+ expect(s.requests.filter(u=>u.pathname.endsWith('/space'))).toHaveLength(2);
+});

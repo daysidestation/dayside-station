@@ -101,9 +101,9 @@ describe('declared household NFC warning permissions', () => {
   ])('checks the browser, household, session and active administrator independently (%#)', async options => {
     expect(await subject(nfc, options).ask()).toMatchObject({ effect: 'refuse' });
   });
-  it('retains the missing-contract refusal ahead of a selected permission', async () => {
+  it('identifies the pending device review ahead of a selected permission', async () => {
     const { ask, accessService } = subject(nfc, { without: true });
-    expect(await ask()).toMatchObject({ effect: 'refuse', reason: 'no_rule_for_route' });
+    expect(await ask()).toMatchObject({ effect: 'refuse', reason: 'device_review_pending' });
     expect(accessService.explain).not.toHaveBeenCalled();
   });
   it('does not infer a command or cross a missing or invalid binding', async () => {

@@ -161,6 +161,11 @@ window.fetch = async (url, { method = 'GET', body } = {}) => {
     }
   }
   const { status, body: found } = answer(pathname + search, { model: currentModel() });
+  if (window.responseCounts && found?.notJudged) {
+    return json(status, { ...found, notJudged: { ...found.notJudged, gaps: [], alreadyRefused: 140,
+      alreadyRefusedRoutes: [{ id: 'status.ping', method: 'GET', path: '/api/v1/ping', count: 140 }],
+      alreadyRefusedByStatus: { http401: 0, http403: 18, http409: 110, other4xx: 10, http5xx: 2 } } });
+  }
   return json(status, twoRoles(found?.index ? twoUnpaired(found) : found));
 };
 // Use real browser history for the Back check, including batched reads

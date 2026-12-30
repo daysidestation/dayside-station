@@ -130,7 +130,7 @@ it('runs the route first, unchanged, and judges it once the answer is out', asyn
   watchRoutes({ routes: new Map([[other, [row]]]), judge, warnings: counted });
   await request(other, 404);
   expect(counted.skipped).toHaveBeenCalledTimes(1);
-  expect(counted.skipped).toHaveBeenCalledWith(row.operation);
+  expect(counted.skipped).toHaveBeenCalledWith(row.operation, 404);
   expect(counted.record).not.toHaveBeenCalled();
   stop();
   expect(layer.handle).toBe(original);
@@ -149,7 +149,7 @@ it('lets a separate observer sample only terminal authorization refusals after t
   watchRoutes({ routes: new Map([[layer, [row]]]), judge, warnings });
   for (const status of [400, 401, 403, 404, 409, 500]) await request(layer, status);
   expect(original).toHaveBeenCalledTimes(6);
-  expect(warnings.skipped).toHaveBeenCalledTimes(6);
+  expect(warnings.skipped.mock.calls).toEqual([400, 401, 403, 404, 409, 500].map(status => [row.operation, status]));
   expect(warnings.record).not.toHaveBeenCalled();
   expect(warnings.sampleRefusal).toHaveBeenCalledTimes(2);
   expect(judge).toHaveBeenCalledTimes(2);
@@ -190,7 +190,7 @@ it('reports the mounted pattern for a refusal and a judge failure without the co
     warnings, judge: () => { throw new Error('private'); } });
   await request(layer, 401);
   await request(layer);
-  expect(warnings.skipped).toHaveBeenCalledWith(mountedOperation);
+  expect(warnings.skipped).toHaveBeenCalledWith(mountedOperation, 401);
   expect(warnings.record).toHaveBeenCalledWith({ effect: 'failed', route: mountedOperation });
 });
 
@@ -270,12 +270,22 @@ it('attributes a paired screen refusal to the same finance permission as a brows
   });
 });
 
-it('refuses a route that no contract will cover, as enforcement does', async () => {
-  const route = 'GET /api/v1/sample-approvals/screens';
-  const open = await judgeOf()(asked(route));
-  expect(open.effect).toBe('allow');
-  const closed = await judgeOf({ withoutContract: operation => operation === route })(asked(route));
-  expect(closed).toMatchObject({ effect: 'refuse', reason: 'no_rule_for_route', route });
+it('distinguishes a mounted device operation waiting for review from a genuinely missing rule', async () => {
+  const dataService = { system: { readStrictEntry: () => ({ found: false }) } };
+  const withoutContract = routesWithoutContract({ dataService, clock: () => 0, contractsOn: () => true });
+  const judge = judgeOf({ withoutContract });
+  const taps = asked('POST /:deviceId/nfc/taps');
+  taps.row.mountedOperation = 'POST /api/v1/device/:deviceId/nfc/taps';
+  expect(await judge(taps)).toMatchObject({
+    effect: 'refuse', reason: 'device_review_pending', route: taps.row.mountedOperation,
+  });
+
+  const unknown = asked('POST /api/v1/device/:deviceId/undeclared');
+  expect(await judge(unknown)).toMatchObject({ effect: 'allow' });
+  unknown.row.surfaceId = 'unattributed-http';
+  expect(await judge(unknown)).toMatchObject({
+    effect: 'refuse', reason: 'no_rule_for_route', route: unknown.row.operation,
+  });
 });
 
 it('knows which routes the device contract leaves uncovered until its review is filed', () => {
@@ -286,7 +296,10 @@ it('knows which routes the device contract leaves uncovered until its review is 
   let filed = [];
   let on = true;
   let now = 0;
-  const dataService = { system: { readStrictEntry: path => ({ found: filed.includes(path) }) } };
+  const dataService = { system: { readStrictEntry(path) {
+    if (filed === null) throw new Error('unreadable receipt');
+    return { found: filed.includes(path) };
+  } } };
   const uncovered = routesWithoutContract({ dataService, clock: () => now, contractsOn: () => on, manifests,
     expand: manifest => ({ declaration: manifest }) });
   expect(uncovered('POST /api/v1/sample/:deviceId/taps')).toBe(true);
@@ -296,9 +309,11 @@ it('knows which routes the device contract leaves uncovered until its review is 
   on = false;
   expect(uncovered('POST /api/v1/sample/:deviceId/taps')).toBe(false);
   on = true;
-  filed = ['auth/nfc-contract-review'];
-  now = 60_000;
-  expect(uncovered('POST /api/v1/sample/:deviceId/taps')).toBe(false);
+  for (const records of [['auth/nfc-contract-review'], ['auth/nfc-contract-active'], null]) {
+    filed = records;
+    now += 60_000;
+    expect(uncovered('POST /api/v1/sample/:deviceId/taps')).toBe(false);
+  }
 });
 
 it('reports the embedded route check without trying to repeat a station challenge', async () => {

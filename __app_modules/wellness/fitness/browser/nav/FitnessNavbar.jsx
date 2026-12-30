@@ -5,6 +5,7 @@ import { UiIcon } from '@/lib/ui/UiIcon.jsx';
 import SidebarFooter from "./SidebarFooter.jsx";
 import { sortNavItems, getNavItemClasses, isNavItemActive } from "../lib/navigationUtils.js";
 import { getChildLogger } from '@/lib/logging/singleton.js';
+import { useFitnessSelector } from "../context/FitnessContext.jsx";
 import "./FitnessNavbar.scss";
 
 const logger = getChildLogger({ component: 'FitnessNavbar' });
@@ -14,6 +15,9 @@ const FitnessNavbar = ({
   currentState = {},
   onNavigate 
 }) => {
+  // The household's own profiles: someone lifting without a strap is on no roster.
+  const primary = useFitnessSelector(c => c?.usersConfigRaw?.primary);
+  const people = useMemo(() => (Array.isArray(primary) ? primary : []).filter(person => person?.id && person.name), [primary]);
   const sortedItems = useMemo(() => sortNavItems(navItems), [navItems]);
   
   const activeItem = useMemo(() => 
@@ -80,7 +84,7 @@ const FitnessNavbar = ({
             );
           })
         )}
-        <AssignmentLauncher host="fitness" />
+        <AssignmentLauncher host="fitness" learners={people} />
       </nav>
 
       <SidebarFooter onContentSelect={onNavigate} />
