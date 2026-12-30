@@ -6439,7 +6439,10 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
       let frameAncestorsSetting = true;
       try { frameAncestorsSetting = configService.get('http.frame_ancestors') ?? true; } catch { frameAncestorsSetting = true; }
       const frameAncestors = frameAncestorsPolicy({ enabled: frameAncestorsSetting !== false, allowedOrigins });
-      app.use(createFrontendStaticRouter({ frontendPath, frameAncestors, pages: demo?.pages(frontendPath) }));
+      // The deploy script mounts the files of the last few builds here; without the mount there are none.
+      const previousAssetsPath = join(__dirname, '..', '..', 'frontend', 'previous-assets');
+      app.use(createFrontendStaticRouter({ frontendPath, frameAncestors, pages: demo?.pages(frontendPath),
+        previousAssetsPath: assetProbe.exists(previousAssetsPath) ? previousAssetsPath : null }));
       registerRuntimeSurfaceInventory?.('spa', () => {
         const file = join(frontendPath, '.dayside-browser-routes.json');
         return inspectBuiltBrowserSurfaces(assetProbe.readJson(file), scopedAuthRuntime.catalog);

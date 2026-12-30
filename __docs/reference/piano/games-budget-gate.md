@@ -1150,6 +1150,9 @@ both ends — a line with only the destination cannot say which level the child 
 | `game.mount` | info | a game is really on screen — logged from inside the Suspense boundary, so it means the chunk resolved and the game mounted, not that the host decided to render one |
 | `game.unmount` | info | the match ended, with `playedMs` |
 
+The office piano logs the same two from `PianoVisualizer.jsx` (component `piano-launcher`), without a `matchId` and never
+for Sheet Music. The check before an update reads them: a game that is open counts as somebody playing.
+
 **These are the "did it actually work" pair, and the host logs them for every game**, so the
 first question anyone asks about a stuck kiosk has an answer whatever was being played. Both
 carry `matchId`, so a rematch is a new mount and a bounce is a short `playedMs`.

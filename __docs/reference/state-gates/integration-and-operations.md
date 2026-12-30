@@ -348,7 +348,7 @@ Reconstruct a day from the consumers instead, in this order:
 | Question | Source |
 |---|---|
 | What did the piano surfaces believe, and when did it change? | Log store: `"piano.school-access.verdict"` — edge-triggered per surface on `(learnerId, state, unlocked)`, 7-day retention. `context.app:piano-kiosk` is the tablet, `context.app:piano` the office display. |
-| Who was selected, and what launched? | `piano.user.select` (tablet), `launcher.user-selected` / `launcher.game-selected` / `launcher.game-exited` (office), `game.mount` / `game.unmount` (tablet), `gate.presented` / `gate.passed` (both). |
+| Who was selected, and what launched? | `piano.user.select` (tablet), `launcher.user-selected` / `launcher.game-selected` / `launcher.game-exited` (office), `game.mount` / `game.unmount` (both), `gate.presented` / `gate.passed` (both). |
 | What work was done that day? | `school.outcome.recorded`, `school.print.scan-session-graded`, `school.piano-ceremony.satisfied` in the log store; the term grid (`GET /api/v1/school/lifecycle/learners/:id/term`) for older days. |
 | What satisfied the gate? | `GET /api/v1/admin/state-gates/assertions` — `evidenceRef: school-completion:<state>`, last answer only. |
 | Who actually played? | `data/household/gaming/log/{game}/{date}/` — one archive per match with `user_id`. |
