@@ -33,10 +33,12 @@ import { LoadErrorLine } from "../shared/LoadErrorLine.jsx";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActionIcon, Button } from '@mantine/core';
 import { PlainButton } from "../shared/PlainButton.jsx";
+import { DataSlot } from '@/lib/ui/DataSlot.jsx';
+import { SkeletonText } from '@/lib/ui/Skeleton.jsx';
 import { UiIcon } from '@/lib/ui/UiIcon.jsx';
 import { ActionMenu } from '@/lib/ui/ActionMenu.jsx';
 import { useContentCombobox } from "../../../../../__capabilities/content-catalog/browser/picker-controller.mjs";
-import { StreamStatusLine, SourceFailureNote, SearchSkeletonRows } from "../../../../../__capabilities/content-catalog/browser/search-status.mjs";
+import { StreamStatusLine, SourceFailureNote } from "../../../../../__capabilities/content-catalog/browser/search-status.mjs";
 import { ArtCollection } from "../shared/ArtCollection.jsx";
 import { ArtFrame } from "../shared/ArtFrame.jsx";
 import { ResultRow } from "../../../../../__capabilities/content-catalog/browser/result-row.mjs";
@@ -93,6 +95,21 @@ function LinkResultRow({ link }) {
       testId="search-mode-link-result"
     />
   );
+}
+
+/** Results that have not arrived: the shared row's own classes (ResultRow.jsx). */
+function ResultsShape() {
+  return ['62%', '48%', '70%', '54%'].map((titleWidth) => (
+    <div key={titleWidth} className="result-row" data-testid="search-mode-skeleton-row">
+      <div className="result-row-main">
+        <span className="media-result-thumb--icon" />
+        <div className="media-result-text">
+          <span className="media-result-title"><SkeletonText width={titleWidth} /></span>
+          <span className="media-result-subtitle"><SkeletonText width="32%" /></span>
+        </div>
+      </div>
+    </div>
+  ));
 }
 
 function SearchResultRow({ onAction, ...props }) {
@@ -680,7 +697,14 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
         )}
         {(isSearching || awaitingResults) && results.length === 0 && (
           <li className="search-mode-skeleton" data-testid="search-mode-loading">
-            <SearchSkeletonRows testId="search-mode-skeleton" />
+            <span className="media-sr-only" role="status">Searching…</span>
+            <DataSlot name="search results" outcome="loading" placeholder={ResultsShape} />
+          </li>
+        )}
+        {/* The line above says that the search failed and offers it again; the rows keep their room. */}
+        {streamError && results.length === 0 && !isSearching && (
+          <li className="search-mode-skeleton" data-testid="search-mode-held">
+            <DataSlot name="search results" outcome="empty" empty="reserve" placeholder={ResultsShape} />
           </li>
         )}
         {showEmpty && (

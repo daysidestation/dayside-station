@@ -60,7 +60,7 @@ function playbackSnapshot(message) {
 }
 
 export function FleetProvider({ children }) {
-  const { devices: configuredDevices, loading, error: rosterError, refresh } = useDevices();
+  const { devices: configuredDevices, loading, error: rosterError, refreshFailed, refresh } = useDevices();
   // A read that never answers must not hold the page: after a while it says so and offers it again.
   const [listAttempt, setListAttempt] = useState(0);
   const listOverdue = useOverdue(loading, listAttempt);
@@ -262,8 +262,8 @@ export function FleetProvider({ children }) {
     read: fleetDevices.every(device => activitiesRead.has(device.id)),
   });
   const value = useMemo(
-    () => ({ devices: fleetDevices, entries, activities, activityAccess, store, loading, error, refresh, retryList, unread, connection, statesSettled, statesKnown, identity: { clientId, deviceId: browserDeviceId(clientId) }, registry, quiet, appScreens, appScreensStatus }),
-    [activities, activityAccess, fleetDevices, entries, store, loading, error, refresh, retryList, unread, connection, statesSettled, statesKnown, clientId, registry, quiet, appScreens, appScreensStatus]
+    () => ({ devices: fleetDevices, entries, activities, activityAccess, store, loading, error, refreshFailed, refresh, retryList, unread, connection, statesSettled, statesKnown, identity: { clientId, deviceId: browserDeviceId(clientId) }, registry, quiet, appScreens, appScreensStatus }),
+    [activities, activityAccess, fleetDevices, entries, store, loading, error, refreshFailed, refresh, retryList, unread, connection, statesSettled, statesKnown, clientId, registry, quiet, appScreens, appScreensStatus]
   );
 
   return <FleetContext.Provider value={value}>{children}</FleetContext.Provider>;

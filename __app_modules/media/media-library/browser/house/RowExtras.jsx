@@ -148,7 +148,7 @@ function RowNote({ deviceId, note, sending, onPutBack }) {
 }
 
 /** Stop (queue kept); where the screen supports it, also "and turn the screen off". */
-export function ScreenStopControl({ device, name, onStop }) {
+export function ScreenStopControl({ device, name, onStop, label = 'Stop' }) {
   const { stopAndTurnOff } = useScreenActions();
   const deviceId = device?.id;
   const stop = (
@@ -160,7 +160,7 @@ export function ScreenStopControl({ device, name, onStop }) {
       leftSection={<IconPlayerStopFilled size={14} aria-hidden />}
       onClick={onStop}
     >
-      Stop
+      {label}
     </Button>
   );
   if (!supportsScreenOff(device)) return stop;

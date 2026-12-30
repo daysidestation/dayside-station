@@ -191,10 +191,11 @@ describe('DestinationControl', () => {
     expect(mediaLog.searchDestinationStale).toHaveBeenCalledWith({ targetIds: ['livingroom-tv'] });
   });
 
-  it('keeps a remembered aim while the fleet is still loading, named neutrally', () => {
+  it('keeps a remembered aim while the fleet is still loading, its name held by a shape', () => {
     aimAt(['office-tv']);
     const { rerender } = render(tree(fleetValue({ devices: [], loading: true })));
-    expect(control()).toHaveTextContent('Plays on Screen');
+    expect(control()).toHaveAccessibleName(/^Plays on Screen/);
+    expect(control().querySelector('.media-destination-control-name .ds-skeleton-line')).not.toBeNull();
     expect(control().textContent).not.toMatch(/office-tv/);
     act(() => { rerender(tree(fleetValue())); });
     expect(control()).toHaveTextContent('Plays on Office Screen');

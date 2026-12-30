@@ -10,21 +10,18 @@ import { useNav } from "./NavProvider.jsx";
 import { AREA_LABEL } from "./navContext.js";
 import { useSearchLauncher } from "./SearchLauncherContext.js";
 import { useFleetSummary } from "../fleet/useFleetSummary.js";
+import { houseWords } from "../fleet/houseNow.js";
 import "../shared/SrOnly.scss";
 
 const ICONS = Object.freeze({ today: IconSun, catalog: IconBooks, devices: IconDevices, history: IconHistory });
 
 /**
- * What is on in the house, for the mark on the phone's Devices button. Pure.
- * A phone's header has no house indicator, so the mark says it: filled while
- * something is on now, hollow when all that is known is old.
- * @returns {{ state: 'playing'|'on'|'old', words: string }|null}
+ * The mark on the phone's Devices button: a phone's header has no house indicator, so this says what is on, from the same
+ * summary. None while nothing is.
+ * @returns {{ state: 'playing'|'on', words: string }|null}
  */
-export function houseMark({ playing = 0, paused = 0, onNow = 0, onBefore = 0 }) {
-  const parts = [playing > 0 && `${playing} playing`, paused > 0 && `${paused} paused`].filter(Boolean);
-  if (parts.length) return { state: playing > 0 ? 'playing' : 'on', words: parts.join(', ') };
-  if (onNow > 0) return { state: 'on', words: `${onNow} in use` };
-  return onBefore > 0 ? { state: 'old', words: `${onBefore} in use, out of date` } : null;
+export function houseMark(house) {
+  return house.total ? { state: house.playing > 0 ? 'playing' : 'on', words: houseWords(house) } : null;
 }
 
 function navItems(area, goToArea, idPrefix, mark = null) {

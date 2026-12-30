@@ -29,6 +29,7 @@ import { usePickFor } from "./pickFor.js";
 import { usePlayDestination } from "../habits/usePlayDestination.js";
 import { useDestinationInteraction } from "../cast/destinationInteraction.js";
 import mediaLog from "../logging/mediaLog.js";
+import { SkeletonText } from '@/lib/ui/Skeleton.jsx';
 import { DestinationMenu, HERE_ROW_ID } from "./DestinationList.jsx";
 import "./Search.scss";
 
@@ -68,7 +69,7 @@ export function describeDestination({ targetIds = NO_IDS, here = false, devices 
   }
   if (!settled) {
     const label = targetIds.length === 1 ? UNKNOWN_SCREEN : `${targetIds.length} screens`;
-    return { source: 'aim', targetIds, devices: found.filter(Boolean), label, checkedId: aimKey(targetIds), stale: false };
+    return { source: 'aim', targetIds, devices: found.filter(Boolean), label, unread: true, checkedId: aimKey(targetIds), stale: false };
   }
   return { ...unaimed(), stale: true };
 }
@@ -194,7 +195,7 @@ export function DestinationControl({
       <DestinationIcon current={current} />
       <span className="media-destination-control-text">
         {(stacked || !asks) && <span className="media-destination-control-lead">Plays on </span>}
-        <span className="media-destination-control-name">{shown}</span>
+        <span className="media-destination-control-name">{current.unread && fleet?.loading ? <SkeletonText width="8ch" /> : shown}</span>
       </span>
       <IconChevronDown className="media-destination-control-caret" size={16} stroke={2} aria-hidden />
     </PlainButton>

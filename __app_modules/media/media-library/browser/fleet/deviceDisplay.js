@@ -72,6 +72,12 @@ export function deviceName(device, fallbackId) {
     .join(' ');
 }
 
+/** A device's name where it stands by itself (a list, a heading) and not in a sentence: "A browser". */
+export function deviceLabel(device) {
+  const name = deviceName(device, device?.id);
+  return name[0].toUpperCase() + name.slice(1);
+}
+
 /**
  * Icon (emoji string) for a device: configured `icon` wins, else a default
  * for the device `type`, else a generic screen.

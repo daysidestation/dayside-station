@@ -55,7 +55,7 @@ test('A device\'s magnifier opens the search for one pick there, while local aud
   const input = page.getByTestId('search-mode-input');
   await magnifier.press('Enter');
   await expect(input).toBeFocused();
-  await expect(page.getByTestId('search-pick-for')).toContainText('Fixture screen');
+  await expect(page.getByTestId('search-mode').getByTestId('search-pick-for')).toContainText('Fixture screen');
   await input.fill('fixture');
   await page.keyboard.press('Escape');
   await expect(input).toBeHidden();

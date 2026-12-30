@@ -1258,14 +1258,7 @@ export function ContentCombobox({
                     );
                   })}
                 </div>
-              ) : browseLoading && items.length === 0 ? (
-                <Combobox.Empty>
-                  <Group justify="center" p="md" data-testid="combobox-loading">
-                    <Loader size="sm" />
-                    <Text size="sm" c="dimmed">Loading...</Text>
-                  </Group>
-                </Combobox.Empty>
-              ) : (isSearching || awaitingResults) && items.length === 0 ? (
+              ) : (browseLoading || isSearching || awaitingResults) && items.length === 0 ? (
                 // Media addendum item 4: while the words typed are not the
                 // words searched yet, the list holds its shape — skeleton
                 // rows, never "No results" for words nobody searched.

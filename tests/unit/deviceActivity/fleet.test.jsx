@@ -188,7 +188,7 @@ it('ignores undated measurements without disabling expiry for timed riders',asyn
 
 it('keeps a separately delivered phone item until an authoritative report, including filtered empty results',()=>{
   const store=createFleetStore();
-  store.receive({deviceId:'tv',snapshot:music.payload});
+  store.receive({deviceId:'tv',snapshot:{...music.payload,currentItem:{...music.payload.currentItem,title:'A night song'}}});
   const card=frame=>house(store,new Map([['tv',frame]]));
   const view=render(card({...snapshot([]),revision:0}));
   expect(view.getByTestId('fleet-card-tv').textContent).toContain('song');
@@ -237,6 +237,8 @@ it('clears activity on denial while independent playback remains controllable',a
   const devices = [{id:'tv',sourceId:'browser:new1',name:'Den',state:'playing'}];
   const reads = [];
   vi.stubGlobal('fetch',async url=>{
+    // The page's own reads of what was played are not this test's.
+    if (!String(url).includes('/activities')) return {ok:true,status:200,json:async()=>({items:[]})};
     reads.push(new URL(url));
     if (reads.length>2) return {ok:false,status:403};
     return {ok:true,status:200,json:async()=>snapshot([studio])};

@@ -106,7 +106,7 @@ describe('PhoneKeepsView', () => {
     expect(nav.push).toHaveBeenCalledWith('browse', {});
   });
 
-  it('on a wide window sits beside the house\'s devices: the phone marked, another phone a click away, the rest opening their Remote', async () => {
+  it('on a wide window sits beside the house\'s devices: the phone marked, another phone a click away, the rest opening their page', async () => {
     atWidth(1440);
     nav.replace = vi.fn();
     apiMock.mockResolvedValue(view());
@@ -115,7 +115,7 @@ describe('PhoneKeepsView', () => {
     expect(within(list).getByTestId('phone-keeps-back')).toHaveTextContent('Devices');
     expect(screen.getAllByTestId('phone-keeps-back')).toHaveLength(1);
     expect(within(list).getByTestId('phone-keeps-device-phone')).toHaveAttribute('aria-current', 'page');
-    expect(within(list).getByText('Living Room')).toBeInTheDocument();
+    expect(within(list).getByText('TVs, tablets and computers')).toBeInTheDocument();
     fireEvent.click(within(list).getByTestId('phone-keeps-device-livingroom-tv'));
     expect(nav.push).toHaveBeenCalledWith('peek', { deviceId: 'livingroom-tv' });
     fireEvent.click(within(list).getByTestId('phone-keeps-device-phone-2'));

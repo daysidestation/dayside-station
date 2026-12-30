@@ -1,0 +1,57 @@
+import { describe, expect, it } from 'vitest';
+import { houseNow, houseWords } from './houseNow.js';
+
+const film = { state: 'playing', currentItem: { contentId: 'plex:1', title: 'The Paper Kite' } };
+const lesson = { id: 'l', schema: 'learning.session', version: 1, label: 'Fractions', primary: true, payload: {} };
+const read = (rows, extra) => ({ revision: 3, status: { reachable: true }, activities: rows, ...extra });
+const app = { id: 'a', schema: 'app.running', version: 1, label: 'Recipes', primary: true, payload: { appId: 'recipes' } };
+
+function house(rows, connection) {
+  const devices = rows.map(([id, state]) => ({ id, state }));
+  const entries = new Map(rows.map(([id, , entry]) => [id, entry]));
+  const activities = new Map(rows.filter((row) => row[3]).map(([id, , , activity]) => [id, activity]));
+  return houseNow(devices, { entryOf: ({ id }) => entries.get(id) ?? null, activities, connection });
+}
+
+describe('what is on in the house', () => {
+  it('nothing on: no count and no title', () => {
+    const now = house([['den', 'idle'], ['hall', 'off'], ['porch', 'unknown']]);
+    expect(now).toMatchObject({ total: 0, title: null });
+    expect(houseWords(now)).toBe('');
+  });
+
+  it('an old report is remembered and never counted', () => {
+    const now = house([['den', 'playing', { snapshot: film, isStale: true }], ['hall', 'idle', null, read([lesson], { stale: true })]]);
+    expect(now).toMatchObject({ playing: 0, inUse: 0, total: 0, title: null });
+    expect([...now.on]).toEqual([['den', expect.objectContaining({ kind: 'playing', sure: false })], ['hall', expect.objectContaining({ kind: 'inUse', sure: false })]]);
+  });
+
+  it('one device in use without media is named by what it is used for', () => {
+    expect(house([['hall', 'idle', null, read([lesson])]])).toMatchObject({ inUse: 1, total: 1, title: 'Fractions' });
+  });
+
+  it('an app that is only open is not on', () => {
+    expect(house([['kitchen', 'idle', null, read([app])]])).toMatchObject({ total: 0 });
+  });
+
+  it('mixed: each device once, by its kind', () => {
+    const now = house([
+      ['den', 'playing', { snapshot: film }, read([lesson])], ['study', 'paused', { snapshot: { ...film, state: 'paused' } }],
+      ['hall', 'idle', null, read([lesson])], ['porch', 'playing', { snapshot: film, isStale: true }],
+    ]);
+    expect(now).toMatchObject({ playing: 1, paused: 1, inUse: 1, total: 3, title: null });
+    expect(houseWords(now)).toBe('1 playing, 1 paused, 1 in use');
+  });
+
+  it('a fresh read that nothing is on outweighs an old report; an old one does not', () => {
+    const den = (activity) => house([['den', 'playing', { snapshot: film, isStale: true }, activity]]).on.size;
+    expect(den(read([]))).toBe(0);
+    expect(den(read([], { stale: true }))).toBe(1);
+  });
+
+  it('without a link to the house only what plays in this page is sure', () => {
+    const entry = { snapshot: film };
+    const now = houseNow([{ id: 'den', state: 'playing' }, { id: 'browser:me', state: 'playing', isLocal: true }], { entryOf: () => entry, connection: 'lost' });
+    expect(now).toMatchObject({ playing: 1, total: 1 });
+  });
+});

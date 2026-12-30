@@ -40,27 +40,21 @@ export function handleStateLabel(state, { hasItem = false, where = 'this device'
   }
 }
 
-/** Fleet-card state line: what is this device doing right now?
- *  Offline devices report what they were last seen doing. */
-export function deviceStateLabel(state, { offline = false } = {}) {
-  if (offline) {
-    if (state === 'playing') return 'Off — last seen playing';
-    if (state === 'paused') return 'Off — last seen paused';
-    return 'Off';
-  }
+/** What a device on Devices is doing now. One with nothing on is "On", whatever its player calls that. */
+export function deviceStateLabel(state) {
   switch (state) {
     case 'off': return 'Off';
-    case 'uncertain': return 'Uncertain';
+    case 'uncertain': return 'Not sure';
     case 'playing': return 'Playing';
     case 'paused': return 'Paused';
-    case 'ready': return 'Ready to play';
-    case 'ended': return 'Finished';
     case 'loading': return 'Starting…';
     case 'buffering': return 'Buffering…';
     case 'stalled': return 'Having trouble streaming';
     case 'error': return 'Something went wrong';
+    case 'ready':
+    case 'ended':
     case 'idle':
-    case 'stopped': return 'Idle';
+    case 'stopped': return 'On';
     default: return 'Not reporting';
   }
 }

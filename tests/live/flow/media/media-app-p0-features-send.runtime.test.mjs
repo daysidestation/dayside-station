@@ -195,7 +195,7 @@ test('[HOUSE.2a/AC2+AC4, PLACE.7a/AC1+AC2] the house row\'s Move here brings tha
     const button = sender.getByTestId(`fleet-takeover-${DEVICE}`);
     await expect(button).toBeVisible({ timeout: 30000 });
     await expect(button).toBeEnabled();
-    await expect(button).toHaveText('Move here');
+    await expect(button).toHaveText('Move to this browser');
     const box = await button.boundingBox();
     expect(box.height, '44 px target').toBeGreaterThanOrEqual(44);
     await sender.screenshot({ path: path.join(EVIDENCE, 'house-row-move-here.png') });

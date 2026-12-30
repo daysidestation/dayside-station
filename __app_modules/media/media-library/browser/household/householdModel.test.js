@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   createScreenNamer, formatDuration, formatLeft, differingSpots, resumePlan,
-  toItem, spotsSummary, whereLine, playedAtLabel, nowOnScreenIds, bareScreenId, spotLine,
+  toItem, spotsSummary, whereLine, playedAtLabel, nowOnScreenIds, bareScreenId, spotLine, readableTitle,
 } from "./householdModel.js";
 
 const screens = {
@@ -122,5 +122,18 @@ describe('spots saved before per-screen spots (review)', () => {
       { deviceId: 'legacy', playhead: 720, open: true, lastPlayed: '2026-10-02 08:00:00' },
       { deviceId: 'fleet:livingroom-tv', playhead: 4800, open: true, lastPlayed: '2026-10-01 21:00:00' },
     ] }, name)).toBe('12 m, saved earlier · 1 h 20 m on Living Room TV');
+  });
+});
+
+describe('readableTitle', () => {
+  const news = { contentId: 'files:video/news/teded/20261222.mp4', title: '20261222', type: 'video' };
+  it('never shows a bare file name: its programme or its kind, and the date', () => {
+    expect(readableTitle({ ...news, parentTitle: 'Teded' })).toBe('Teded, Dec 22, 2026');
+    expect(readableTitle(news)).toBe('Video, Dec 22, 2026');
+    expect(readableTitle({ ...news, parentTitle: 'Teded' }, { saidParent: true })).toBe('Dec 22, 2026');
+  });
+  it('keeps what a file name says beside its date, and a film whose name is a number', () => {
+    expect(readableTitle({ contentId: 'files:a', title: '2022-12-24 Christmas Message.mp4' })).toBe('Christmas Message');
+    expect(readableTitle({ contentId: 'plex:1', title: '1917', type: 'movie' })).toBe('1917');
   });
 });

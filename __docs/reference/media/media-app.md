@@ -651,8 +651,8 @@ send, words })`; adopting another control is that call plus its tolerance.
   screen that fails or never confirms leaves this device playing. Hand-off
   from Now Playing uses the same switch.
 - **Move here from the house** (HOUSE.2a/AC4, PLACE.7a/AC1). Every playing
-  row in Devices carries **Move here** next to Pause and Stop (not on this
-  device's own row; disabled with the reason when the screen carries no
+  device's card in Devices carries **Move to this browser** (or phone) next to
+  Pause and Stop (not on this device's own card; disabled with the reason when the screen carries no
   playback-owner identity). It is the same failure-safe move as Today's
   "Now on <screen>": this device starts the same item at the same moment with
   the same queue, and only then is the screen stopped; if it cannot start
@@ -768,79 +768,85 @@ carries a card.
 
 ## The house view
 
-The Devices view is the house at a glance. It is one directory, nothing in
-boxes:
+Devices answers two questions: what is playing, and where something could play
+(`shell/FleetView.jsx`). Nothing on it is boxed.
 
-- **What is on now leads, shown large**: a screen that plays, is paused or is
-  in use gets its name as a heading, a line with its state and room, the
-  picture, title and progress of what plays, and **Pause** or **Resume**.
-  The first of these screens holds the page's one filled button; a second
-  screen's is outlined. **Stop** and **Move here** beside it are words. When
-  Move here cannot happen the word is left to screen readers and the sentence
-  "This screen's playback can't be moved here." stands beside the actions.
-- **With nothing playing, one screen still leads**: the first screen people
-  watch (the first line of the first room) is shown large with its state and
-  room and, when known, what it last played and when ("Last on", the Remote's
-  own read, `shell/PeekLastOn.jsx`). On a wide window that sits beside its
-  name; on a phone, under it.
-- **Every other screen is one line**: its kind icon, its name and, on a
-  phone, its state and room at the right end before the way-in mark. The name is the
-  way in: it opens that screen's **Remote** (there is no separate Remote
-  button).
-- **A magnifier ends every device** that can take something
-  (`fleet/FindButton.jsx`): it opens the one search for that device and one
-  pick (see "One pick for one device"), and gets the focus back. There is no
-  second search box on the page. Every line writes its state beside its name
-  ("Idle", "Off", "Not reporting"), whatever the other screens say, so a
-  screen nobody has heard from never looks like one that is off.
-- **Lines are grouped by room**, the rooms with the screens people watch
-  first (TV, computer screen, tablet, phone, speaker, browser), a screen with
-  no room under "Not in a room". On a wide window the room name sits in a
-  gutter left of its lines with a hairline between rooms; on a phone the list
-  is flat, each line names its room at its right end, and the hairlines stay.
-- **Off or not heard from**: while something plays, on a wide window these
-  screens are listed last under that heading, dimmed, two to a line. On a phone
-  they wait under **Off or not heard from (k)**, which names them on the line
-  below.
-- **While nothing plays, every screen is listed in its room**, after the one
-  that leads, whatever it says of itself; one that is off or not heard from is
-  dimmed. A screen that turns on, turns off or stops reporting changes its own
-  line, and no line moves. When none is on, the line beside the title says
-  "Every screen is off or not heard from".
-- **Before the screens have answered** the page shows its skeleton and claims
-  nothing. It is drawn once the list of screens, their names and rooms, every
-  screen's last report and its first activity read are in. The station says when it has sent all it
+- **Playing now** comes first: every device with something on, as a card
+  (`PlayingCard`, `fleet/DeviceCards.jsx`) with the cover, the device's name,
+  its state and room, the title, how far it is and how much is left, then
+  **Pause** or **Resume**, **Stop**, **Move to this browser** (or phone) and its
+  volume. The heading is "Playing now" while anything plays, "Paused" when all of
+  it is paused, and "In use now" when a device is in use for something that is no
+  playback (a workout, a lesson, an open book) and nothing plays. The first card
+  has the page's one filled button. When something can't be moved, the reason
+  stands with the actions. On the first card the volume is a slider on a wide window
+  with a mouse, where the device says its level; elsewhere it is a button to the
+  device's page.
+  With nothing on, the page says "Nothing is playing."
+- **On is said in one place** (`fleet/houseNow.js`, read by
+  `fleet/useFleetSummary.js`): this page, the header's house indicator and the
+  mark on the phone's Devices button take the same counts from it. Only what was
+  heard of lately, over a link that is open, is on. A device whose last report is
+  old is a line below that says when it was last heard, and is counted nowhere. An
+  app that is merely open ("In use: Recipes") is said on the device's line and is
+  not counted either.
+- **Stopped partway**, from 900 px (`fleet/StoppedPartway.jsx`,
+  `household/stoppedPartway.js`): things not finished, each with the device it
+  stopped on, "10 min left · Stopped last night" and **Continue on Den TV**, which
+  goes on from that device's own place. What plays and these are three cards at
+  most. It leaves out devices that have something on, devices that can't take the
+  item, and anything with no saved place, no name or no known device. It reads the
+  household's carry-on list, waits and fails by itself, and says nothing when there
+  is nothing. On a phone Today has it.
+- **Play something on** lists every other device, one line each (`DeviceRow`): its
+  icon, its name and under the name, muted, what it is doing (`fleet/deviceStatus.js`):
+  "On", "Off", "In use: Recipes", "Not reporting", "You are using it now", with its
+  room unless the name says it. From 900 px a third line says what it last played,
+  "Last: Low Tide · last night" (the household's recent list); a long title is
+  shortened and the time is always seen. Two devices of one name are told apart by
+  when each was last heard. A device not heard from says its age ("Not sure, last
+  heard 6 min ago", after a day "Not heard from since Tuesday") and has a small
+  hollow, dashed mark on a dimmed icon, in grey, so it looks neither on nor off.
+- **The name opens the device's page; the magnifier at the end** finds something to
+  play on it (`fleet/FindButton.jsx`): it opens the one search for that device and
+  one pick (see "One pick for one device"), and gets the focus back. A device that
+  can take nothing has none. There is no second search box on the page.
+- **Groups** (`fleet/deviceGroups.js`): TVs, tablets and computers; speakers and
+  headphones; this browser or phone; other phones and browsers. A device keeps its
+  place whatever it does: only starting or stopping something moves it, up to the
+  cards or back.
+- **Widths.** One column on a phone; two columns of devices from 768 px. From
+  1200 px the cards stand on the left (440 to 560 px) and the devices beside them in
+  two columns, whether or not anything plays, so the page does not rearrange when
+  something starts.
+- **Before the devices have answered** the page shows its own shape and claims
+  nothing. It is drawn once the list of devices, their names and rooms, every
+  device's last report and its first activity read are in. The station says when it has sent all it
   knows (`device-state:replay-complete`, technical doc §7.3); a station that
   does not say so, and an activity read that is slow, are given 1.5 s from the
-  moment the screens are known and the link is open or lost. After that the skeleton never returns: a drop, a
+  moment the devices are known and the link is open or lost. After that the shape never returns: a drop, a
   reconnect or a re-read of the list changes lines in place
   (`fleet/useConnection.js`, `fleet/useDevices.js`).
 - **"This device has lost touch with the house"** shows when a link that was
   open drops, or when the first one has not opened within 3 s (the same time
   as the "Reconnecting…" note). While the first link is being made there is no
   warning: `connection` is `connecting`, `connected` or `lost`. The warning
-  stands first on the page, above the skeleton and above an error too.
-- **With no answer at all** (the link never opened) the line beside the title
-  says "Not known yet what is on" and a screen says "Not known", not "Not
-  reporting": nobody has asked it (`statesKnown`).
+  stands first on the page, above everything else.
+- **With no answer at all** (the link never opened) the page says "Not known yet
+  what is on." and a device says "Not known", not "Not reporting": nobody has asked
+  it (`statesKnown`).
 - **A list that does not arrive** holds the page for 5 s at most
-  (`LIST_WAIT_MS`). Without the list of screens it says "Couldn’t read the list
-  of screens"; without the names and rooms it lists the screens under their
-  set-up names and says so. Both offer **Try again**, and an answer that comes
-  later is taken.
-- **A brief drop moves nothing**: what a screen was in use for stays, marked
-  "Out of date", until it is read again, for two minutes at most. A read that
+  (`LIST_WAIT_MS`). Without the list the page says "Couldn’t load your devices" with
+  **Retry**; without the names and rooms it lists the devices under their
+  set-up names, says so and offers **Try again**. A list that was read stays when a
+  later read fails ("Couldn’t refresh your devices"), unless this page may no longer
+  read it.
+- **A brief drop moves little**: what a device was in use for is kept until it is
+  read again, for two minutes at most, as something remembered. A read that
   hangs for 15 seconds has failed. A refused read takes it away at once.
-  The house indicator still counts it, muted, and says "Out of date": in
-  sight for a single activity, in the button's name for a count. "Playing" and
-  "paused" are said only of what was heard lately, over a link that is open
-  (`fleet/useFleetSummary.js`): a screen that has gone unheard counts as out of
-  date. What is fresh beside it keeps its look. On a phone the mark on the bottom bar's Devices
-  turns to a hollow ring, and its words say "out of date".
-- **Beside the title**: "Nothing is playing" while nothing is on (with
-  something on, the screens say it themselves and the house indicator counts
-  them); **Pause all** / **Stop all** / **Resume all** when they apply. The two house pages are not here: each has one entry, under
-  the gear.
+- **Pause all** / **Stop all** stand beside the heading when more than one device
+  plays or is on (or for music that goes on behind a device at rest), and
+  **Resume all** after a Pause all.
 
 Each screen adds, beyond state, item and progress:
 
@@ -876,7 +882,7 @@ Each screen adds, beyond state, item and progress:
   off** (queue kept, then `/device/:id/off`).
 - **(was <old name>)** after a rename.
 
-Above the rows, **Pause all** / **Stop all** (RQ-STEER-13) act on every screen
+Beside the heading, **Pause all** / **Stop all** (RQ-STEER-13) act on every screen
 playing (or active) — this device included — through each screen's own
 session transport. After Pause all, **Resume all (N)** plays exactly the
 screens it paused. The same three sit in the handle's house menu (the house
@@ -934,7 +940,7 @@ failed. Routines flagged for the same reason share one entry: the reason once,
 then how many routines and their names ("Living Room TV is off; the routine
 will turn it on" / "9 routines: …"); the ones that need attention come first.
 
-**What is on a phone** (`phone-keeps`, from a phone's card on Devices): the
+**What is on a phone** (`phone-keeps`, from **Downloads** on a phone's line on Devices): the
 install in use leads, with whether it is connected, its model and last report,
 then **Kept on it now**: its room ("1.2 GB kept · 4 GB limit · 15 GB free on
 phone") and each kept item with its picture, state and **Remove** (the title
@@ -962,7 +968,7 @@ placeholder rows.
 
 On a window 1280px wide or more the page is a pane beside the house's devices
 (`house/KeepsDeviceList.jsx`): the way back to Devices heads a list of every
-device by room, in the order of the Devices page (`fleetRooms`), read from the
+device in the groups and the order of the Devices page (`fleet/deviceGroups.js`), read from the
 fleet the app already holds. The phone being shown is marked; another phone
 opens its keeps in the pane; any other device opens its Remote, as its name
 does on Devices. The list is read-only (no magnifier, no transport). In the pane a
@@ -1390,6 +1396,10 @@ a look reach outside this device):
    skeleton rows — desktop dropdown and phone sheet alike — and never "No
    results" for words nobody has searched (`useContentCombobox.searchSettled`,
    `SearchSkeletonRows`).
+   A list opened from a row in the dropdown waits the same way. The phone sheet
+   waits in its own result rows, and keeps their room when the search fails.
+   While the devices are read, the header's "Plays on" holds the name of a
+   remembered device in a line's shape.
 5. **Already playing is shown.** An item that is playing or paused on a screen
    right now reads **On <screen>** — in its search or Catalog row's line, on its
    tile, on its info view — and offers **Pause** (or **Resume**) there and
@@ -1543,7 +1553,7 @@ on More opens it and moves focus to the first new row. One shared component
 | Item ⋯ menu (search and Catalog rows, tiles, Played earlier, Now-on cards) | Play Now (or Continue <part>), Play on… / Show on…, Play Next, Add to Queue — always these | every other verb, with its dividers (`splitItemMenu`) |
 | Played earlier | the 10 most recent | **Show more**, 20 at a time |
 | Routine runs | the 10 most recent | older runs |
-| Devices page (phone width) | screens that are on; every screen while nothing plays | **Off or not heard from (k)**, with their names on the line below; a wide window lists them under that heading instead |
+| Devices page | every device | nothing; Stopped partway shows three cards at most, together with what plays |
 | Start page sections (Carry on, Something for now, Favourites) | the lead and four rows (Favourites: three rows), never a cut item | **See all (k)**, which opens the section whole on a page of its own (`home-section` view); nothing scrolls sideways |
 
 Screens rank (`fleet/screenRanking.js`): the screen ▶ would use (aim or
@@ -2189,11 +2199,11 @@ Paths are under `B/` unless they start elsewhere.
 
 **Devices list** (`shell/FleetView.jsx`)
 - Art shape: what is on across the devices is one `ArtCollection` (`activityPicture`, `fleet/ActivityView.jsx`), each picture whole.
-- Presence, C2: a row's state word can be for screen readers only (`:232`), and a name can be printed beside a room of the same name (`:224,235`).
-- Length: names are cut with an ellipsis; an item's title clamps at two lines (`Fleet.scss:114,122`, `:262`).
-- Count: none has "No devices set up yet" (`:424-425`); rooms group the rest, and screens that are off fold under one line (`:440-452`).
-- Outcome: a skeleton until the screens have answered (`FleetSkeleton`, `fleet/useConnection.js`), then failed, empty, "Not reporting", "Out of date" and the lost-touch warning are each drawn for what they are.
-- Kind: the step buttons follow what is on, a player or a document (`:71-76`).
+- Presence: every device writes its state under its name, and its room only when the name does not say it (`fleet/deviceStatus.js`).
+- Length: names and titles clamp at two lines; a last-played title is shortened on its line and its time is not (`fleet/Fleet.scss`).
+- Count: none has "No devices set up yet"; the rest are listed whole, in groups (`fleet/deviceGroups.js`).
+- Outcome: one `DataSlot` for the page (its shape is `FleetShape`) and one for Stopped partway; an old report, "Not reporting" and the lost-touch warning are each drawn for what they are.
+- Kind: the step buttons follow what is on, a player or a document (`STEP_BUTTONS`, `fleet/DeviceCards.jsx`).
 - Input: a device's magnifier is always shown, a full touch target (`fleet/FindButton.jsx`).
 - Target ability: the search it opens leaves out what that device can't take (`search/pickFor.js`).
 - Viewer, E1: the signed-out set exists in the context and this page never reads it (`fleet/FleetProvider.jsx:254`).
@@ -2346,7 +2356,7 @@ search.
 
 **Alignment details.** Tile titles reserve two lines so every meta line in a row
 sits on one baseline; the gear rides the header's right edge whether or not the
-house indicator shows; the Devices lines share one left edge for names and, on a phone, one right edge for rooms and way-in marks; Catalog names a
+house indicator shows; the Devices lines share one left edge for names and one right edge for magnifiers; Catalog names a
 source by its human name ("Movies & TV", not `plex`) and its trail never starts at another menu page; a row without artwork shows the sign of its kind.
 
 **One destination, one title.** The header's destination control (beside the
@@ -2395,7 +2405,7 @@ row of the open search, as outlined pills, the chosen one filled; a group
 has an arrow, which turns over when it is open; its kinds are a row that starts
 with its name ("Music:"), and it stays open while it holds the chosen one. Opening or
 closing the search, or choosing a filter, moves nothing in the header. The house
-indicator hides at 0, otherwise "N playing" with a small dot at the same height;
+indicator hides with nothing on; one thing on is named by its title ("The Paper Kite", "The Paper Kite · Paused"), more are counted ("2 playing, 1 paused, 1 in use"), with a small dot at the same height;
 on a phone the bottom bar's Devices has the mark instead.
 
 **Handle and rail.** The bottom handle names what is there — art, title, and
@@ -2974,10 +2984,12 @@ contexts plays come from are the things the start page offers to start.
     after the name. Only members of this household are named: an id whose
     profile is missing or belongs to another household is left out of the
     name and asks for no photo.
-  - An item known only by its file name reads as words (`itemTitle`):
+  - An item known only by its file name reads as words (`readableTitle` in
+    `household/householdModel.js`, which every list and Devices use):
     "2022-12-24 Christmas Message.mp4" is "Christmas Message", and a
     recording named for its timestamp alone ("2020-12-18 15.57.16.mp4",
-    "20261222") is that date ("Dec 18, 2020, 3:57 PM").
+    "20261222") is that date ("Dec 18, 2020, 3:57 PM"), after its programme
+    or its kind where neither stands beside it ("Video, Dec 22, 2026").
   - A press on a row opens the sitting (one open at a time). From 1100px
     wide it opens beside the list, in a pane that stays in view while the
     list scrolls: a picture (128px), the name, "<screen> · Today, 4:48 to 5:31
@@ -3172,7 +3184,7 @@ with no sideways rows. What still differs from the standard above:
   another screen: `surface: media`; `initiation` `picked`, `resumed` (a saved
   spot), `sent` (another screen) or `queue` (reached by the queue, not the
   tap); the entry point (home with its section and place in it: `now-on`,
-  `carry-on`, `picks`, `favourites`; search with the result's place, browse,
+  `carry-on`, `picks`, `favourites`; Devices, from `stopped-partway`; search with the result's place, browse,
   details, history, link); and the show, album or playlist as launched-from
   when it was played as a whole or from inside its page. A household list's
   queue carries its own (see [Why a play counts toward carry
@@ -3347,12 +3359,13 @@ and a **canvas** that shows exactly one view at a time:
   where it plays (a container's plays the whole thing) and a ⋯ (**Play on
   Office Screen** / **Play**, **Play here**, **Play next**, **Add to queue**,
   **Play on…**, Open detail, favourite and watched marks),
-- the **house indicator** — "N playing" (and "M paused"), an at-a-glance
-  summary of the house that opens **Devices**; it is hidden when nothing is
-  playing or paused, and its words, not the small dot, carry the state. A
+- the **house indicator** — the title of the one thing on, or "2 playing,
+  1 paused, 1 in use", an at-a-glance summary of the house that opens
+  **Devices** and counts what is there under "Playing now"; it is hidden when nothing is
+  on, and its words, not the small dot, carry the state. A
   phone's header has no room for it: the bottom bar's **Devices** carries a
   small mark (green while something plays, grey while something is paused or in
-  use, a hollow ring when all of it is out of date), with the words in the
+  use), with the words in the
   button's name ("Devices (2 playing, 1 paused)"). The mark never changes the
   bar's size (`houseMark` in `shell/PrimaryNav.jsx`),
 - the **destination control** — "Plays on <name>", beside the search box (on
@@ -3601,7 +3614,7 @@ informational and need no input. Journeys: `screen-tv-input.runtime.test.mjs`.
 | **Catalog** | The root and a source of libraries are index pages: shelves by kind, each with its first titles and a count. Below them a hierarchical catalog listing with artwork or a recognisable placeholder, kind labels, natural part ordering, and a breadcrumb containing every parent. Long collections page automatically as the end approaches; there is no separate load-more hunt. Pages are 50 titles: `GET /api/v1/list/...?take=50&skip=N` returns `{ items, total }`, and for Plex path containers (e.g. `library/sections/6/all`) the page is fetched from Plex itself (`X-Plex-Container-Start/Size`), so a 2,800-title library opens in ~0.3 s instead of sending every title. Each history entry owns `{ path, scrollTop, focusedId, loadedCount }`, captured before drilling into a container or opening Detail through either Details or More → Open detail. Back re-fetches `loadedCount` rows in one request (capped at 1,000) so a row the person had scrolled to exists again, then restores the exact prior collection viewport and triggering row focus. `loadedCount` is a viewport snapshot like `scrollTop`: re-selecting the Catalog area ignores it when matching the original root entry. A specific container adds Play / Shuffle / Add at the top and names the current destination. | Nav; container rows; container taps in search. |
 | **Detail** | One item: artwork, what it is and how long ("Movie · 1 hr 56 min", "TV Show · 12 episodes"), how far each screen has got, one primary Play that names where it plays ("Play on Office Screen" / "Play here"), Play here (when it goes elsewhere) and Play on…, then **More ⋯**, then its tagline and description (the source's summary when it has no description), a table of its facts and, for a collection, its first rows. More ⋯ comes with the queue verbs named for their screen, Add on…, Show briefly on…, Quality…, favourite and watched marks. Opening it never plays. | A tap on any row or tile; ⋯ Open detail. |
 | **Now Playing** | Full local transport: seek bar, prev/play-pause/next/stop, volume, the queue panel, the tappable aim line, and the same session controls as a screen's Remote. Hosts the visual output of the player. | The handle; Escape/Back returns (the Back button names where it goes, e.g. "Today" with a back chevron). |
-| **Fleet** | Configured devices and named browser screens, live: what is on now large and first, the rest as lines by room. Each device's name opens its **Remote**; the magnifier at its end opens the search for one pick there; with nothing playing the first screen leads with what it last played. While active a screen shows **Pause**/**Resume** (filled on the first such screen, the page's one filled button), **Stop**, and a truthful unavailable **Move here** until safe native adoption exists. Silent browser rows become uncertain after two minutes. Rows also carry start status, Started by, Add only, notes and "(was …)"; the view offers Pause all / Stop all / Resume all (see "The house view"). | Nav; fleet indicator. |
+| **Fleet** | Configured devices and named browser screens, live: what is on now large and first, from 900 px what was stopped partway, then every other device as a line in its group. Each device's name opens its **Remote**; the magnifier at its end opens the search for one pick there. While active a device shows **Pause**/**Resume** (filled on the first, the page's one filled button), **Stop**, and **Move to this browser**, disabled with its reason when it can't be moved. A device silent for two minutes says when it was last heard. Rows also carry start status, Started by, Add only, notes and "(was …)"; the view offers Pause all / Stop all / Resume all (see "The house view"). | Nav; fleet indicator. |
 | **Rename or remove devices** | Screen admin: one row per named screen, opened in place for name and room, merge/unmerge and retire after the routines are shown; add a screen; room neighbours; folds for unnamed browsers, "Not seen lately" and retired screens (restore), a line per screen by day with a day's unnamed browsers gathered into one. | The gear. |
 | **What started by itself** | Routine history (a routine named once per run of starts), a per-routine summary, and the routines flagged before they run. | The gear. |
 | **Peek** | Remote control for one device: transport, seek, volume, and the same queue panel bound to the remote session. Controls show the asked value at once and stay live until the device confirms it (see **Intent versus actual**); a newer press supersedes, and a second Next steps on from the item the first asked for. | Fleet cards. |

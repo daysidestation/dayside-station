@@ -14,7 +14,7 @@ export const PLAY_SURFACES = Object.freeze([
 /** How it started. `app` = another app played it as part of its own activity. */
 export const PLAY_INITIATIONS = Object.freeze(['picked', 'resumed', 'queue', 'scheduled', 'sent', 'app']);
 /** Where in an app the pick was made. */
-export const PLAY_ENTRY_POINTS = Object.freeze(['search', 'browse', 'home', 'details', 'queue', 'history', 'link']);
+export const PLAY_ENTRY_POINTS = Object.freeze(['search', 'browse', 'home', 'devices', 'details', 'queue', 'history', 'link']);
 
 const TAG = /^[a-z0-9][a-z0-9-]{0,31}$/;
 const MAX_TAGS = 8;
