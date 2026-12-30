@@ -2110,14 +2110,15 @@ Paths are under `B/` unless they start elsewhere.
 
 **Catalog · root** (`browse/BrowseView.jsx`)
 - Art shape: a shelf row has an icon or nothing, never a cover (`:617`, `Browse.scss:428`).
-- Presence, B3: a shelf whose summary read fails has no count and no word about it (`browse/shelfSummaries.js:37-41,68`).
+- Presence, B3: a shelf whose summary read fails has no count and no word about it; it never reads 0. One already known keeps its last count (`browse/shelfSummaries.js`).
 - Length: names and sample titles are cut with an ellipsis (`Browse.scss:387-402`).
 - Count: empty shelves are grouped apart (`:783-787`); "Nothing here yet" and "No other sources" (`:759-760,793`).
-- Outcome: skeleton, a failed line with Try again, and empty (`:753-760`).
+- Outcome: loading holds the page itself (`CatalogShape` in `browse/ShelfIndex.jsx`): the same groups, columns and row classes, with a bar for each name, count and line of titles, and Books and magazines and Other sources where they end up. The libraries, then each row's count, take their places inside it. A failure keeps that space with Retry; when only the featured libraries fail, the books beside them stay open. Empty has its own words.
+- Later visits: the browser keeps the last answer (`keepShelves` in `browse/shelfSummaries.js`, `localStorage`) and draws it at once while it reads again. A failed refresh leaves it with "Couldn't refresh the catalog" and Retry; a 401 or 403 removes it.
 - Kind: a shelf's count is worded by what it holds (`browse/shelfModel.js:186`); a source is entered, not played (`:613-614`).
 - Input, D3: a shelf row's controls show under a pointer or focus and are removed on touch (`Browse.scss:423-427`).
 - Target ability, D2: playing a shelf follows the aim unchecked.
-- Viewer, E4: the list route answers 401 or 403 for a viewer (`__capabilities/content-catalog/server/api/list.mjs:639`); the page says "Couldn't load this section" (`:758`).
+- Viewer, E4: the list route answers 401 or 403 for a viewer (`__capabilities/content-catalog/server/api/list.mjs:639`); the page says "Couldn't load the catalog".
 
 **Catalog · library listing** (`browse/BrowseView.jsx`)
 - Art shape: each list is an `ArtCollection`, one frame for all its rows; a page that loads more keeps the frame it began with (`hold`).
