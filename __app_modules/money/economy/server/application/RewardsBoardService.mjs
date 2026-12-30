@@ -164,8 +164,8 @@ export class RewardsBoardService {
     }
     const participants = new Set(contests.flatMap(c => [...c.leaderIds, ...c.holderIds, ...c.contenderIds,
       ...c.standings.map(s => s.learnerId)]));
-    for (const { learnerId: id } of board.learners) {
-      if (participants.has(id) && !scope.subjects.includes(id)) result.learners.push({ learnerId: id });
+    for (const { learnerId: id, name } of board.learners) {
+      if (participants.has(id) && !scope.subjects.includes(id)) result.learners.push({ learnerId: id, ...(name && { name }) });
     }
     const profile = selected && board.rewards.personal[learnerId];
     const available = selected && allowed('silver') ? wallets[learnerId]?.available ?? null : null;
