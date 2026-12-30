@@ -2484,7 +2484,7 @@ their account may see ([content limits](../iam/content-limits.md)), and limits h
 |---|---|
 | Today, Catalog, shelf pages, search, a collection's rows | What the limits hide is left out on the server, and counts leave it out; nothing says that something is missing |
 | Item page | A hidden item answers 404, the same answer as one that does not exist |
-| Carry on, History, Played earlier | What the limits hide is left out on the server, before anything is grouped or counted, so no number, time or gap tells of it. A title whose limits cannot be read is left out as well |
+| Carry on, History, Played earlier | What the limits hide is left out on the server, before anything is grouped or counted, so no number, time or gap tells of it. A title whose limits cannot be read is left out as well. A play they may see that was started from a list they may not see reads "A household list", without the list's name or id |
 | Devices | What plays on a device now shows by its name, whoever started it; it does not open |
 | Plays-on list, Play-on picker, a device's page | The same devices; one the account may not use says so when it is pressed |
 | Rename or remove devices, Routine history, Phone keeps | Shown; without the right, "This account can’t see …" or "can’t change the devices" |
