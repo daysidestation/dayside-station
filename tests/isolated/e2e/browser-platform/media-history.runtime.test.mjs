@@ -89,3 +89,16 @@ test('two people, an item that is gone and a device that is off: each row says w
   await expect(page).toHaveURL(/\/library\/item\/plex\/2$/);
   await expect(page.getByText('That isn’t in the Library')).toBeVisible();
 });
+
+test('an item that is gone, played here: the page says so at once', async ({ page }) => {
+  await openHeld(page, { name: 'history-gone-here', width: 390, url: '/library/history', answer: ({ pathname }) => {
+    if (pathname.endsWith('/household/history')) return { ...answers, sittings: [film(2, 'browser:x1', 60, { thumbnail: null })] };
+    if (/\/(play|info|queue|list)\/plex(\/|:|%3A)2(\/|$)/.test(pathname)) return { status: 404 };
+    return undefined;
+  } });
+  await page.getByTestId('history-sitting-0-toggle').click();
+  await page.getByTestId('history-sitting-0-play').click();
+  const notice = page.getByTestId('media-outcome-anchor');
+  await expect(notice).toContainText("Sample film 2 isn't in the Library any more");
+  await expect(notice).not.toContainText(/\b(404|[A-Z]+_[A-Z_]+)\b/);
+});

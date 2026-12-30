@@ -157,6 +157,12 @@ function localCopy(d, phase, name) {
         secondary: d.replacement?.title ? `Now playing ${d.replacement.title}` : 'Nothing else is queued.',
       };
     }
+    if (d.reason === 'missing') {
+      return {
+        primary: `${title} isn't in the Library any more`,
+        secondary: d.replacement?.title ? `Now playing ${d.replacement.title}` : 'Nothing else is queued.',
+      };
+    }
     if (phase === 'skipped') {
       return {
         primary: d.reason === 'stalled'

@@ -566,11 +566,9 @@ export function SinglePlayer(props = {}) {
     }, (error) => {
       if (retired) return;
       // An interactive owner can offer an immediate retry before a renderer
-      // exists. Unattended screens still wait out transient server outages.
-      if (infoErrorRef.current) {
-        infoErrorRef.current(error);
-        return;
-      }
+      // exists; one that answers `false` leaves it to the Player.
+      // Unattended screens still wait out transient server outages.
+      if (infoErrorRef.current && infoErrorRef.current(error) !== false) return;
       if (!error?.transient || Date.now() - startedAt >= INFO_RETRY_MAX_MS) return;
       attempt += 1;
       timer = setTimeout(ask, Math.min(INFO_RETRY_MIN_MS * attempt, INFO_RETRY_STEP_MAX_MS));

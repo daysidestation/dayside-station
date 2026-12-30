@@ -96,7 +96,8 @@ whichever control started it. Each record is one attempt at one screen, keyed
   loading"; it resumes if the file comes back, or after 60 s
   is skipped as "file unavailable". If the next item also waits within 60 s,
   Media holds on it with one "Library unavailable" notice instead of skipping
-  through the queue.
+  through the queue. An item the Library no longer has (neither its play address nor its own record
+  knows it) is given up at once: "<title> isn't in the Library any more", and the queue goes on.
 - **Never in the way:** notices float over the page just above the mini player
   (or tab bar). They take no page space, move nothing when they appear, and
   only their own buttons take taps, so the handle's controls stay reachable.

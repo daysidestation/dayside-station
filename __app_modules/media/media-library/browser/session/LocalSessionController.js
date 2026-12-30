@@ -1320,6 +1320,16 @@ export function createLocalSessionController({
       controller.transport.stop();
       raiseProblem(failed, 'lookup-failed');
     },
+    // The Library no longer has it: no wait or retry brings it, so the queue goes on.
+    onPlayerMissing: (contentId) => {
+      const gone = snap().currentItem;
+      if (!gone || gone.contentId !== contentId) return;
+      clearSourceWaitTimer();
+      mediaLog.playbackError({ sessionId: snap().sessionId, contentId, error: 'not in the library', code: 'missing' });
+      store.dispatch({ type: 'ITEM_ERROR', error: 'not in the library', code: 'missing', __playerDriven: true });
+      advance('item-error', { playerDriven: true });
+      raiseProblem(gone, 'missing');
+    },
     onPlayerHeld: (event) => holdFailure(event),
     onPlayerError: ({ message, code } = {}) => {
       if (holdFailure({ reason: code ?? 'playback-failed' })) {

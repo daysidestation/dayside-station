@@ -251,6 +251,15 @@ describe('DispatchProgressTray outcomes', () => {
     expect(screen.getByTestId('dispatch-retry-u1')).toBeInTheDocument();
   });
 
+  it('an item the Library no longer has says so, and what plays instead', () => {
+    const gone = { dispatchId: 'g1', targetId: 'local', deviceId: 'local', distance: 'here', kind: 'playback', reason: 'missing', item: { contentId: 'plex:1', title: 'Arrival' }, title: 'Arrival', command: { kind: 'playNow', item: { contentId: 'plex:1' } } };
+    outcomes.set('g1', record({ ...gone, attemptId: 'g1', phase: 'failed' }));
+    outcomes.set('g2', record({ ...gone, attemptId: 'g2', dispatchId: 'g2', phase: 'skipped', replacement: { contentId: 'plex:2', title: 'Nova' } }));
+    render(<MantineProvider><DispatchProgressTray /></MantineProvider>);
+    expect(screen.getByTestId('dispatch-row-g1')).toHaveTextContent("Arrival isn't in the Library any more");
+    expect(screen.getByTestId('dispatch-row-g2')).toHaveTextContent('Now playing Nova');
+  });
+
   it('RELY.5a: a library outage holds with one "Library unavailable" notice', () => {
     outcomes.set('l1', record({ attemptId: 'l1', dispatchId: 'l1', targetId: 'local', deviceId: 'local', distance: 'here', kind: 'playback', phase: 'library-unavailable', reason: 'source-unavailable', item: { contentId: 'plex:2', title: 'Nova' }, title: 'Nova', command: { kind: 'playNow', item: { contentId: 'plex:2' } } }));
     render(<MantineProvider><DispatchProgressTray /></MantineProvider>);
