@@ -1,6 +1,7 @@
 // A query of titles to look at, played. A caller that sends `opens=titles` opens each with /play
 // when its turn comes, so it gets the whole shelf at once. Any other gets those that there was
-// time to open, only what has a media address, and `left`: how many there was no time for.
+// time to open, only what has a media address, and `incomplete`: how many there was no time for,
+// and how many could not be read.
 import express from 'express';
 import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
@@ -39,7 +40,7 @@ function station(items, { opens = {}, withinMs } = {}) {
     contentExpression: { fromQuery: (query) => ({ options: { ...query } }) },
     contentAccessService, nameInLog, queuePresentationService: new QueuePresentationService(), logger,
   }));
-  return { next, logger, openTitles, get: async (query = '', name = 'shelf') => (await request(app).get(`/api/v1/queue/query:${name}${query}`).expect(200)).body };
+  return { app, next, logger, openTitles, get: async (query = '', name = 'shelf') => (await request(app).get(`/api/v1/queue/query:${name}${query}`).expect(200)).body };
 }
 const ids = ({ items }) => items.map(({ contentId }) => contentId);
 const never = () => new Promise(() => {});
@@ -53,7 +54,7 @@ describe('a caller that opens titles on their turn', () => {
     expect(body.items[1]).toMatchObject({ unopened: true, title: 'Series 2', thumbnail: '/2.jpg' });
     expect(body.items[1].mediaUrl).toBeUndefined();
     expect(body.count).toBe(3);
-    expect(body).not.toHaveProperty('left');
+    expect(body).not.toHaveProperty('incomplete');
     expect(next).toHaveBeenCalledTimes(1);
   });
 
@@ -68,7 +69,7 @@ describe('a caller that opens titles on their turn', () => {
   it('keeps a first title that there was no time to open, for /play to open; nothing was left out', async () => {
     const body = await station(shelf([title(1), title(2)]), { opens: { 'shows:1': never() }, withinMs: 40 }).get('?opens=titles');
     expect(ids(body)).toEqual(['shows:1', 'shows:2']);
-    expect(body).not.toHaveProperty('left');
+    expect(body).not.toHaveProperty('incomplete');
   });
 
   it('is told nothing is there when the first plays nothing and the rest neither', async () => {
@@ -81,7 +82,7 @@ describe('any other caller', () => {
     const body = await station(shelf([title(1), title(2)])).get();
     expect(ids(body)).toEqual(['shows:1-1', 'shows:2-1']);
     expect(body.items.map(({ resumePosition }) => resumePosition ?? null)).toEqual([40, null]);
-    expect(body).not.toHaveProperty('left');
+    expect(body).not.toHaveProperty('incomplete');
   });
 
   it('gets only what has a media address', async () => {
@@ -100,8 +101,19 @@ describe('any other caller', () => {
     const { get, logger } = station(shelf([title(1), title(2), title(3)]), { opens: { 'shows:2': never() }, withinMs: 60 });
     const body = await get();
     expect(ids(body)).toEqual(['shows:1-1', 'shows:3-1']);
-    expect(body.left).toBe(1);
-    expect(logger.info).toHaveBeenCalledWith('queue.resolve', expect.objectContaining({ count: 2, left: 1 }));
+    expect(body.incomplete).toEqual({ late: 1 });
+    expect(logger.info).toHaveBeenCalledWith('queue.resolve', expect.objectContaining({ count: 2, incomplete: { late: 1 } }));
+  });
+
+  it('is told how many could not be read, and a shelf of which none could is no empty one', async () => {
+    const down = () => Promise.reject(new Error('down'));
+    const body = await station(shelf([title(1), title(2)]), { opens: { 'shows:2': down() } }).get();
+    expect(ids(body)).toEqual(['shows:1-1']);
+    expect(body.incomplete).toEqual({ failed: 1 });
+    const { app } = station(shelf([title(1)]), { opens: { 'shows:1': down() } });
+    expect((await request(app).get('/api/v1/queue/query:shelf').expect(503)).body).toMatchObject({ code: 'source_unreachable', incomplete: { failed: 1 } });
+    // One that opens them itself has all of it.
+    expect(ids(await station(shelf([title(1)]), { opens: { 'shows:1': down() } }).get('?opens=titles'))).toEqual(['shows:1']);
   });
 
   it('with a limit no more are opened than that, from where it begins', async () => {

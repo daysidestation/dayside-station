@@ -186,10 +186,16 @@ the one part of it that is next, and opening one takes time. So the caller says 
 | Request | Answer |
 |---|---|
 | `opens=titles`: the caller asks `/play/<contentId>` when an item's turn comes | Every title, in order. Only the one it starts with is opened; the others have `unopened: true`, a title and a picture, and no `mediaUrl` |
-| without it | Those that could be opened in 9 seconds, in order, and only what has a `mediaUrl`. With a `limit`, no more are opened than that. `left: n` when there was no time for `n` titles; the log has it too (`queue.resolve`, and `content.query.titles_not_opened`) |
+| without it | Those that could be opened in 9 seconds, in order, and only what has a `mediaUrl`. With a `limit`, no more are opened than that |
 
-`left` cannot be fetched: the queue has no next page. `profile=audio-only` always opens. Queues of anything else are the
+`profile=audio-only` always opens. Queues of anything else are the
 same both ways.
+
+What of a query is not in `items` because it could not be read is in `incomplete`, as counts by kind: `late` (there was no
+time for it) and `failed`. Nothing in it is named, and it cannot be fetched: the queue has no next page. A caller with
+[content limits](../iam/content-limits.md) is told 1 of a kind, whatever the number, since some of that may be hidden from
+it. A query without items is empty only if nothing failed. Else the answer is 503 `source_unreachable`, with the same
+counts, and may be asked for again. The log has them in `queue.resolve` and `queue.source.unreachable`.
 
 Screens' Player and the web media app send `opens=titles`. The phone, the speaker hub, background music and the piano's
 music do not, since they need the address of a stream beforehand.

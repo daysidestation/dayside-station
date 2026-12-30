@@ -179,6 +179,10 @@ it('declares the errors the routes return', async ({ onTestFinished }) => {
   await refused(400, 'post', '/play/log', '/play/log', {});
   await refused(400, 'post', '/play/log', '/play/log', { ...log, seconds: 1 });
   await refused(404, 'get', '/queue/unknown:1', '/queue/{source}');
+  f.catalog.resolvePlayables = async () => Object.assign([], { incomplete: { failed: 2 } });
+  expect(await refused(503, 'get', '/queue/example:garden-tour', '/queue/{source}')).toMatchObject({ code: 'source_unreachable', incomplete: { failed: 2 } });
+  f.catalog.resolvePlayables = async () => Object.assign([tour], { incomplete: { late: 1 } });
+  expect(await refused(200, 'get', '/queue/example/garden-tour', '/queue/{source}/{splat}')).toHaveProperty('incomplete', { late: 1 });
   await refused(400, 'get', '/queue/example/garden-tour?profile=other', '/queue/{source}/{splat}');
   for (const name of ['audio-browse', 'audio-sources', 'audio-libraries', 'text-collections', 'audio-lists']) await refused(400, 'get', '/queue/catalog/' + name, '/queue/catalog/' + name);
   await refused(400, 'post', '/playback/outcomes', '/playback/outcomes', {});

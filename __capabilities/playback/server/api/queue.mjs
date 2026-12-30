@@ -251,6 +251,11 @@ export function createQueueRouter(config) {
       });
     }
 
+    if (outcome.kind === 'unreachable') {
+      logger.warn?.('queue.source.unreachable', { compoundId: nameInLog(compoundId), source: resolvedSource, incomplete: outcome.incomplete });
+      return res.status(503).json({ error: 'Source could not be reached', code: 'source_unreachable', source: resolvedSource, incomplete: outcome.incomplete });
+    }
+
     const finalId = outcome.finalId;
     const audioConfig = outcome.audio;
     if (start && !outcome.startId) logger.info?.('queue.start.unknown', { compoundId: nameInLog(compoundId), start });
@@ -270,7 +275,7 @@ export function createQueueRouter(config) {
       count: items.length,
       totalDuration,
       ...(Number.isInteger(startIndex) && { startIndex }),
-      ...(outcome.left && { left: outcome.left }),
+      ...(outcome.incomplete && { incomplete: outcome.incomplete }),
     });
 
     const container = outcome.container ?? null;
@@ -313,8 +318,8 @@ export function createQueueRouter(config) {
       // otherwise, whose order already starts at the next item. A client that ignores
       // it starts at 0.
       ...(Number.isInteger(startIndex) && { startIndex }),
-      // Titles that there was no time to open: they are not in `items`.
-      ...(outcome.left && { left: outcome.left }),
+      // What of it could not be read, by kind: it is not in `items`.
+      ...(outcome.incomplete && { incomplete: outcome.incomplete }),
       thumbnail: outcome.thumbnail || queueItems[0]?.thumbnail || null,
       ...(audioConfig && { audio: audioConfig }),
       ...(containerMedia ?? {}),

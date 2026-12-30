@@ -27,8 +27,13 @@ describe('QueryAdapter Immich tag mode', () => {
   });
 
   it('a missing tag contributes nothing', async () => {
-    const search = vi.fn(async () => { throw new Error('Immich tag not found: Nope'); });
+    const search = vi.fn(async () => { throw Object.assign(new Error('Immich tag not found: Nope'), { code: 'not_found' }); });
     expect(await resolve({ params: { tags: ['Nope'] } }, search)).toEqual([]);
+  });
+
+  it('a tag that could not be searched is not one that nothing carries', async () => {
+    const search = vi.fn(async () => { throw new Error('down'); });
+    expect((await resolve({ params: { tags: ['A'] } }, search)).incomplete).toEqual({ failed: 1 });
   });
 
   // Four bursts of three shots a minute apart, two in each month.

@@ -1,3 +1,4 @@
+import { incompleteOf } from '../../../domain/queries/incomplete.mjs';
 import { holdsOnlyTitleLines } from "../../../domain/titleLines.mjs";
 import { pickOne } from "./PlayerKinds.mjs";
 
@@ -118,18 +119,21 @@ export class QueryAdapter {
    * @param {string} id - e.g. "query:dailynews"
    * @returns {Promise<Array>} with `audio` (the music that goes with it), `preserveOrder` (never to be shuffled),
    *   `inOrder` (in this order whatever was seen of it) and `thumbnail` (its cover: a query that opens
-   *   with a title card has no first picture), each when there is one
+   *   with a title card has no first picture), and `incomplete` (what of it could not be read, as counts:
+   *   domain/queries/incomplete.mjs), each when there is one
    */
   async resolvePlayables(id) {
     const name = this.#stripPrefix(id);
     const played = await this.#player.play(name, this.#moment());
     if (!played) return [];
     const { items, audio, ordered, inOrder, query } = played;
+    const incomplete = incompleteOf(played);
     return Object.assign([...items], {
       ...(audio && { audio }),
       ...(ordered && { preserveOrder: true }),
       ...(inOrder && { inOrder: true }),
       ...(query.cover && { thumbnail: this.#resolveCoverUrl(query.cover) }),
+      ...(incomplete && { incomplete }),
     });
   }
 

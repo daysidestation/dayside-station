@@ -405,13 +405,13 @@ export class PlayerKinds {
     const adapter = this.#registry.get(instance);
     if (!adapter) {
       console.warn(`[QueryAdapter] Immich instance not registered: ${instance}`);
-      fail(instance, null);
+      fail(instance, null, 'unsupported');
       return [];
     }
 
     const { mediaType, month, day, yearFrom, yearTo, tags = [], includeTags = [], personIds = [] } = query.params || {};
     let timeFiltered;
-    if (tags.length) timeFiltered = await this.#searchImmichTags(adapter, query.params, () => fail(instance, null));
+    if (tags.length) timeFiltered = await this.#searchImmichTags(adapter, query.params, (reason) => fail(instance, null, reason));
     else if (personIds.length) timeFiltered = await this.#searchImmichPeople(adapter, query.params, () => fail(instance, null));
     else timeFiltered = await this.#searchImmichDates(adapter, query, now, () => fail(instance, null));
     if (!timeFiltered) return [];
@@ -490,7 +490,8 @@ export class PlayerKinds {
     const results = await Promise.all(tags.map(tag =>
       adapter.search({ tags: [tag], mediaType: mediaType || undefined }).catch(err => {
         console.warn(`[QueryAdapter] Immich tag search failed for ${tag}:`, err.code ?? err.name);
-        fail();
+        // No such tag is an answer: nothing carries it.
+        fail(err.code === 'not_found' ? 'empty' : undefined);
         return { items: [] };
       })
     ));

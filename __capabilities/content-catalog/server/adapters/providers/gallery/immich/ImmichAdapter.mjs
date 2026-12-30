@@ -827,7 +827,7 @@ export class ImmichAdapter {
       const tags = await this.#client.getTags();
       immichQuery.tagIds = query.tags.map(name => {
         const tag = tags.find(tag => tag.name === name || tag.value === name || tag.id === name);
-        if (!tag) throw new Error(`Immich tag not found: ${name}`);
+        if (!tag) throw Object.assign(new Error(`Immich tag not found: ${name}`), { code: 'not_found' });
         return tag.id;
       });
       immichQuery.size = 1000;

@@ -158,8 +158,10 @@ One way to ask a query, whoever asks. **The player asks it**: `/queue`, `/play`,
 - Whoever asks says how long it can wait. A shelf reads for 8 seconds, 5 for one read. For a player **no clock cuts what is
   there to play**: photos, news, songs, a rotation, and all that a `plex` entry holds are waited for as long as it takes.
   Titles to look at have a shelf's time there too. A source cut short is in `failed`.
-- A player's answer passes `pending` and `failed` on, and names a title that opened to nothing: a source that is down
-  can look like an empty one.
+- A player's answer passes `pending` and `failed` on. `domain/queries/incomplete.mjs` makes counts of them, by kind, with
+  no title named, and the queue answers them as `incomplete`. What a source says itself is no failure: a title that holds
+  nothing, a tag that no photo has. A source is asked so that one that is down does not answer like an empty one
+  (`resolvePlayables(…, {strict})`), so an answer without items after a failure is never an empty one.
 - A person's limits are applied in `settle`. `failed`, `missing` and a title's `facts` stay on the server.
 
 ### Playing titles to look at
@@ -173,7 +175,7 @@ waits for hundreds of titles to be opened when one starts, and because what is n
   (`PlaybackReadService.nextOf`). It has no limit of its own: `/queue`, `/play`, a slot and the prewarming of a load each
   say how long they wait (`withinMs`), counted from when they were asked.
 - A caller of `/queue` that can open a title itself says so with `opens=titles` and gets the whole shelf at once. Any
-  other gets as many as can be opened in 9 seconds, and is told how many were left. See
+  other gets as many as can be opened in 9 seconds, and is told how many were not (`incomplete`). See
   [Queue API](content-playback.md#titles-that-wait-for-their-turn).
 - `/play` of a shelf, and a slot that names one, take the first title that plays. With shuffle, or a slot's strategy, it
   is the drawn one, or another when that plays nothing. The shelf keeps its order whatever was seen of it: to leave out

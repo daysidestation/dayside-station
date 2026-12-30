@@ -1,5 +1,6 @@
 import { sequenceQueue } from '../domain/utils/stationSequence.mjs';
 import { isUnopened } from '../domain/queries/unopened.mjs';
+import { withMore } from '../domain/queries/incomplete.mjs';
 import { libraryKindsMap, audioFamilyOf } from '../domain/media/mediaKinds.mjs';
 
 /** How often one text collection's failure is logged. */
@@ -236,7 +237,8 @@ export class ContentAccessService {
    *   starts with is opened, and nothing is left out. Else as many as there is time for, and those that play
    * @param {number} [args.withinMs] - how long the caller waits for titles to be opened, counted from `since`, by
    *   default from now; none said: as long as it takes
-   * @returns {Promise<Object>} `left`: how many titles there was no time for
+   * @returns {Promise<Object>} `incomplete`: what of it could not be read, as counts (domain/queries/incomplete.mjs);
+   *   `unreachable` when for that reason there is nothing
    */
   async queue({ compoundId, parsedSource, localId, shuffle, profile, start = null, limit = null, opens = false, withinMs, since = this.openTitles?.now() }) {
     let resolved = this.resolver.resolve(compoundId);
@@ -254,14 +256,16 @@ export class ContentAccessService {
     const playables = await this.catalog.resolvePlayables(resolved, finalId);
     if (playables === null) return { kind: 'unsupported', source };
     const container = await containerRead;
-    const { items, startId, left } = await this.#opened(await this.#orderQueue(playables, source, finalId, shuffle, start), finalId, { since, withinMs, limit, opens, profile });
+    const { items, startId, late, failed } = await this.#opened(await this.#orderQueue(playables, source, finalId, shuffle, start), finalId, { since, withinMs, limit, opens, profile });
+    const incomplete = withMore(playables.incomplete, { late, failed });
+    if (incomplete && !items?.length) return { kind: 'unreachable', source, incomplete };
     return {
       kind: 'found', source, finalId, audio: playables.audio || null,
       thumbnail: playables.thumbnail || null,
       container: container ?? null,
       items: profile === 'audio-only' ? items : await this.#withQualityOptions(items),
       ...(startId ? { startId } : {}),
-      ...(left ? { left } : {}),
+      ...(incomplete ? { incomplete } : {}),
     };
   }
 
@@ -274,21 +278,23 @@ export class ContentAccessService {
     const audio = profile === 'audio-only';
     const from = Number.isInteger(ordered?.startIndex) ? ordered.startIndex : null;
     const startIdOf = (item) => (from === null ? null : item?.id ?? null);
-    if (!ordered?.some(isUnopened)) return { items: audio ? await this.#projectAudio(ordered) : ordered, startId: startIdOf(ordered?.[from]), left: 0 };
+    if (!ordered?.some(isUnopened)) return { items: audio ? await this.#projectAudio(ordered) : ordered, startId: startIdOf(ordered?.[from]) };
     const keep = opens && !audio;
     const use = async (item) => (audio ? (await this.#projectAudio([item]))[0] ?? null : keep || item.mediaUrl ? item : null);
     const open = async (items, how) => (this.openTitles ? this.openTitles.open(items, { since, withinMs, use, keep, opening: [finalId], ...how })
-      : { items: items.filter((item) => keep || !isUnopened(item)), rest: [], opened: [], left: 0 });
+      : { items: items.filter((item) => keep || !isUnopened(item)), rest: [], opened: [] });
     // What the caller starts with comes first in time too.
     const after = await open(ordered.slice(from ?? 0), { want: keep ? 1 : limit ?? Infinity });
     const earlier = ordered.slice(0, from ?? 0);
-    const before = keep || limit !== null ? { items: earlier, opened: [], left: 0 } : await open(earlier);
-    if (!after.items.length && limit !== null) return { items: [], startId: null, left: after.left };
+    const before = keep || limit !== null ? { items: earlier, opened: [] } : await open(earlier);
+    // A title that is kept is not lacking: whoever plays it asks for it again.
+    const lacks = keep ? {} : { late: (before.left ?? 0) + (after.left ?? 0), failed: (before.failed ?? 0) + (after.failed ?? 0) };
+    if (!after.items.length && limit !== null) return { items: [], startId: null, ...lacks };
     const opened = [...before.opened, ...after.opened];
     const placed = await this.queueService.resolveQueue(Object.assign([...opened], { preserveOrder: true }), finalId.split(':')[0]);
     const atPlace = new Map(opened.map((item, i) => [item, placed[i]]));
     const items = [...before.items, ...after.items, ...after.rest].map((item) => atPlace.get(item) ?? item);
-    return { items: audio ? await this.#projectAudio(items) : items, startId: startIdOf(after.items[0]), left: keep ? 0 : before.left + after.left };
+    return { items: audio ? await this.#projectAudio(items) : items, startId: startIdOf(after.items[0]), ...lacks };
   }
 
   /**
