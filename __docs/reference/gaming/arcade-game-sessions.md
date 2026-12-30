@@ -252,7 +252,7 @@ refusal wins, and nothing is prepared or launched after one:
 
 | Order | Question | Refusal |
 | --- | --- | --- |
-| 1 | Which device? | 400 `NO_TARGET_DEVICE`, or `NO_MATCHING_DEVICE` for a title made for a kind of device |
+| 1 | Which device? | 400 `NO_TARGET_DEVICE` |
 | 2 | Supervision, when it is on: is this the kiosk's own device, and may it play? | 403 `KIOSK_TARGET_NOT_AUTHORIZED` or the supervision code |
 | 3 | Play hours | 403 `OUTSIDE_SCHEDULE`, `details.nextWindow`; or `SCHEDULE_UNREADABLE` |
 | 4 | The launch gate | 403 `PLAY_TIME_NEEDED` or `NOT_ELIGIBLE`, `details.reasons` |
@@ -296,10 +296,17 @@ sender is unknown and is bound like a child.
 | Admin, sent to a tablet | The member signed in on the socket the launch came on |
 
 The page says where it runs in `X-Dayside-Device`. `fleet:<id>` is the person's own
-only when `devices.yml` gives that device to them (`owner:`,
-[who a device belongs to](../devices/ownership.md)); without the header the sender is
-unknown. A screen that asks for an intent asks for itself, so there the `device` it
-names must be the person's own as well.
+only when `devices.yml` gives that device to them (`owner:`) and it is a phone or a
+computer: a TV, tablet or panel stands in a room for everybody
+([who a device belongs to](../devices/ownership.md)). Without the header the sender is
+unknown.
+
+Any other id (`browser:…`, `ephemeral:…`) counts as the person's own. The server takes the
+page's word for it, so a shared computer, or a household screen on a page that does not
+name it, passes as a personal one while a parent is signed in there.
+
+A screen that asks for an intent asks for itself, so there the `device` it names must be
+the person's own as well.
 
 For a launch from Admin the tablet asks for the intent, and cannot know who pressed the
 button. So when the server relays `kiosk.launch` it reads the session of the socket and
@@ -307,6 +314,10 @@ notes an order (`LaunchOrders`): device, title and sender, in memory, for one us
 a minute. It writes the order's id into the message, in place of any the page wrote, and
 the tablet hands it back as `?order=`. An order that is used, ended or meant for another
 device or title names nobody.
+
+The socket does not say which device it belongs to, so Launch pressed in Admin on a shared
+screen still counts as the member signed in there. Telling the two apart needs the
+screen's verified pairing on the socket, which is not built.
 
 ### The launch gate
 

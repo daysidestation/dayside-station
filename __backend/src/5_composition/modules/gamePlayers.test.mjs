@@ -65,6 +65,11 @@ describe('a household without scoped sign-in', () => {
     expect(players.startableBy('adult-b')).toEqual(['adult-b']);
   });
 
+  it('signs people in by their id', () => {
+    expect(players.memberForLogin('adult-b')).toBe('adult-b');
+    expect(players.memberForLogin(null)).toBeNull();
+  });
+
   it('answers no when the profiles cannot be read', () => {
     const broken = createGamePlayers({ householdId: 'home', configService: house.configService, dataService: {} });
     expect(broken.mayStartFor('adult-b', 'child-a')).toBe(false);
@@ -80,7 +85,7 @@ describe('a household with scoped sign-in', () => {
   const members = [
     member('adult-a', 'adult', ['owner'], { accountId: 'account-a' }),
     member('adult-b', 'adult', ['guardian.child-a', 'guardian.child-c']),
-    member('adult-c', 'adult', ['parent']), member('adult-d', 'adult'), member('teen-a', 'teen', ['parent']),
+    member('adult-c', 'adult', ['parent']), member('adult-d', 'adult', [], { alias: 'pat', accountId: 'account-d' }), member('teen-a', 'teen', ['parent']),
     member('adult-e', 'adult', ['owner'], { active: false }),
     member('child-a', 'child'), member('child-b', 'child'), member('child-c', 'child', [], { active: false }),
   ];
@@ -113,6 +118,11 @@ describe('a household with scoped sign-in', () => {
   it('counts a guardian, an owner and a parent as a parent; never a child, a teen or someone who has left', () => {
     const parents = members.map(row => row.personId).filter(players.isParent);
     expect(parents).toEqual(['adult-a', 'adult-b', 'adult-c']);
+  });
+
+  it('knows a member by the name they sign in with, which need not be their id', () => {
+    expect(players.memberForLogin('pat')).toBe('adult-d');
+    for (const name of ['adult-d', 'nobody', null]) expect(players.memberForLogin(name)).toBeNull();
   });
 
   it('gives a parent by role alone no child\'s game', () => {

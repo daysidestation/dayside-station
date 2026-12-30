@@ -1,5 +1,5 @@
 import { MembershipDirectory } from '#apps/auth/MembershipDirectory.mjs';
-import { profileRoles } from '#shared/contracts/rolePermissions.mjs';
+import { profileRoles, rolesAllow } from '#shared/contracts/rolePermissions.mjs';
 import { createStartForMember } from '../../../../__app_modules/games/emulator/server/application/startForMember.mjs';
 import { cached } from '../access/accessWarningMode.mjs';
 import { createMembershipRuntime } from '../access/memberships.mjs';
@@ -44,13 +44,23 @@ export function createGamePlayers({ householdId, configService, dataService, sco
     return (profile?.household_id ?? householdId) === householdId ? profileRoles(profile) : [];
   }
 
-  return createStartForMember({
+  /** Who signs in with this name: the member id their session carries, or null. */
+  function memberForLogin(name) {
+    if (!name || !scoped) return name || null;
+    try { return directory().forLogin(householdId, name)?.personId ?? null; } catch (error) {
+      logger?.warn?.('games.login_lookup.unavailable', { error: error.message });
+      return null;
+    }
+  }
+
+  const start = createStartForMember({
     members: () => (directory().snapshot(householdId)?.members ?? []).map(row => row.personId),
     isMember: id => member(id) !== null,
     ageClassOf: id => member(id)?.ageClass ?? null,
     rolesOf: scoped ? () => [] : profileRolesOf,
-    isCalledParent: id => scoped && ['owner', 'parent'].some(role => member(id)?.roles.includes(role)),
+    isCalledParent: id => scoped && rolesAllow(member(id)?.roles, 'games.start-for-member'),
     isGuardian: (adultId, childId) => scoped && directory().isGuardian(householdId, adultId, childId),
     logger,
   });
+  return { ...start, memberForLogin };
 }

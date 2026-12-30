@@ -58,8 +58,3 @@ it('a supervised launch cannot manufacture a trusted context from its target fie
  const service=new LaunchService({contentCatalog:{resolve:id=>id,getItem:async()=>({launchIntent:{target:'retroarch'}})},deviceLauncher:{canLaunch:async()=>true,launch:async()=>{launched++;}},supervision:h.guard,logger:{info(){},debug(){}}});
  await expect(service.launch({contentId:'arcade:test',targetDeviceId:'portal'})).rejects.toMatchObject({status:403});expect(launched).toBe(0);
 });
-it('automatic device constraints cannot move a credentialed kiosk onto another target',async()=>{
- const h=await fixture();let launched=0;
- const service=new LaunchService({contentCatalog:{resolve:id=>id,getItem:async()=>({deviceConstraint:'native',launchIntent:{target:'retroarch'}})},findDeviceByConstraint:()=> 'garage',deviceLauncher:{canLaunch:async()=>true,launch:async()=>{launched++;}},supervision:h.guard,logger:{info(){},debug(){}}});
- await expect(service.launch({contentId:'arcade:test',accessContext:context})).rejects.toMatchObject({status:403});expect(launched).toBe(0);
-});

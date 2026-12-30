@@ -38,7 +38,10 @@ describe('the launch service, wired as app.mjs wires it', () => {
     const configService = Object.assign(Object.create(house.configService), {
       reloadHouseholdAppConfig: vi.fn((id, name) => (id === 'home' && name === 'games' ? { schedule: closed } : null)),
       getHouseholdTimezone: vi.fn(() => 'UTC'),
-      getDeviceConfig: id => ({ 'phone-a': { owner: 'adult-b' }, 'den-tv': {} })[id] ?? null,
+      getDeviceConfig: id => ({
+        'phone-a': { type: 'phone', owner: 'adult-b' }, 'inbox-a': { owner: 'adult-b', content_control: { provider: 'phone-inbox' } },
+        'laptop-a': { type: 'computer', owner: 'adult-b' }, 'den-tv': {}, 'hall-tv': { type: 'shield-tv', owner: 'adult-b' },
+      })[id] ?? null,
     });
     launched = vi.fn(async () => {});
     values = {
@@ -66,6 +69,21 @@ describe('the launch service, wired as app.mjs wires it', () => {
     expect((await launch('adult-b', 'fleet:phone-a')).status).toBe(200);
     expect(launched).toHaveBeenCalledTimes(2);
     expect(values.arcadeGameSessionTracking.checkEligibility.execute).toHaveBeenCalledWith({ userId: 'adult-b', deviceId: 'den-tv', contentId });
+  });
+
+  it('knows an owned device by its kind: a phone or a computer, never a TV', async () => {
+    const ask = async id => [(await launch('adult-b', 'fleet:' + id)).status, (await intent({ device: id }).set({ 'x-signed-in': 'adult-b', 'X-Dayside-Device': 'fleet:' + id })).status];
+    for (const id of ['phone-a', 'inbox-a', 'laptop-a']) expect([id, ...await ask(id)]).toEqual([id, 200, 200]);
+    expect(await ask('hall-tv')).toEqual([403, 403]);
+  });
+
+  it('finds the member behind the login name a device belongs to', async () => {
+    const gamePlayers = { isParent: id => id === 'person-7', memberForLogin: name => (name === 'adult-b' ? 'person-7' : null) };
+    const { router } = createLaunch(evaluated('createLaunch', { ...values, gamePlayers }));
+    const scoped = express().use(express.json(), deviceResolver(), (req, _res, next) => { req.user = { sub: req.get('x-signed-in') }; next(); }, router);
+    const from = user => request(scoped).post('/').set({ 'x-signed-in': user, 'X-Dayside-Device': 'fleet:phone-a' }).send({ contentId, targetDeviceId: 'den-tv' });
+    expect((await from('person-7')).status).toBe(200);
+    expect((await from('adult-b')).status).toBe(403);
   });
 
   it('binds a child, and a parent\'s session on a shared screen', async () => {
@@ -96,6 +114,11 @@ describe('what app.mjs gives the parts around it', () => {
       const declared = app.search(new RegExp(`(?:const|let) (?:\\{[^}]*\\b)?${name}\\b`));
       expect([name, declared > 0 && declared < built]).toEqual([name, true]);
     }
+  });
+
+  it('mounts the routes', () => {
+    const whole = `createLaunch(${argumentOf('createLaunch')})`;
+    expect(app).toContain(`v1Routers.launch = ${whole}.router;`);
   });
 
   it('shares one set of orders, and the one session reader, with the client ingress', () => {

@@ -16,7 +16,6 @@ export class LaunchService {
   #isParent;
   #launchOrders;
   #scheduleUnreadable = false;
-  #findDeviceByConstraint;
   #prepareLaunch;
   #logger;
   #supervision;
@@ -32,7 +31,6 @@ export class LaunchService {
    * @param {Function} [config.isParent] - (senderId) => boolean. Play hours bind children, not
    *   parents. Without it, or when it fails, the sender is bound; it is asked again on every start.
    * @param {Object} [config.launchOrders] - LaunchOrders: who sent a launch to a screen that starts it itself
-   * @param {Function} [config.findDeviceByConstraint]
    * @param {Function} [config.prepareLaunch] - async (item) => void; best-effort device
    *   prep before a launch or intent hand-off (e.g. RetroArch per-game overrides).
    *   Must not throw; errors are logged and the launch proceeds.
@@ -59,7 +57,6 @@ export class LaunchService {
     this.#householdTimezone = config.householdTimezone || (() => undefined);
     this.#isParent = config.isParent || (() => false);
     this.#launchOrders = config.launchOrders ?? null;
-    this.#findDeviceByConstraint = config.findDeviceByConstraint || (() => null);
     this.#prepareLaunch = typeof config.prepareLaunch === 'function' ? config.prepareLaunch : null;
     this.#launchGate = typeof config.launchGate === 'function' ? config.launchGate : null;
     this.#logger = config.logger || console;
@@ -86,7 +83,7 @@ export class LaunchService {
    * Launch content on a target device
    * @param {Object} input
    * @param {string} input.contentId - Compound ID (e.g. 'retroarch:n64/mario-kart-64')
-   * @param {string} [input.targetDeviceId] - Device to launch on; else the content's device constraint
+   * @param {string} input.targetDeviceId - Device to launch on
    * @param {string|null} [input.senderId] - the signed-in member who asks
    * @returns {Promise<{ success: boolean, contentId: string, targetDeviceId: string, title: string }>}
    */
@@ -114,29 +111,26 @@ export class LaunchService {
 
     this.#logger.debug?.('launch.service.contentResolved', { contentId, title: item.title });
 
-    // 2. Resolve target device
-    const resolvedDeviceId = this.#deviceFor(item, targetDeviceId);
-
-    // 3. May play start there, and can the device show it?
-    await this.authorizeStart({ contentId, deviceId: resolvedDeviceId, senderId, accessContext });
-    const canLaunch = await this.#deviceLauncher.canLaunch(resolvedDeviceId);
+    // 2. May play start there, and can the device show it?
+    await this.authorizeStart({ contentId, deviceId: targetDeviceId, senderId, accessContext });
+    const canLaunch = await this.#deviceLauncher.canLaunch(targetDeviceId);
     if (!canLaunch) {
       throw new ValidationError('Target device does not support launch', {
         code: 'DEVICE_NOT_CAPABLE',
         field: 'targetDeviceId',
-        value: resolvedDeviceId
+        value: targetDeviceId
       });
     }
 
-    // 4. Execute
+    // 3. Execute
     await this.#prepare(item, contentId);
-    const context = {...accessContext, deviceId:resolvedDeviceId, activityId:contentId};
-    if (this.#supervision) await this.#supervision.runAuthorized(context, () => this.#deviceLauncher.launch(resolvedDeviceId, item.launchIntent));
-    else await this.#deviceLauncher.launch(resolvedDeviceId, item.launchIntent);
+    const context = {...accessContext, deviceId:targetDeviceId, activityId:contentId};
+    if (this.#supervision) await this.#supervision.runAuthorized(context, () => this.#deviceLauncher.launch(targetDeviceId, item.launchIntent));
+    else await this.#deviceLauncher.launch(targetDeviceId, item.launchIntent);
 
-    this.#logger.info?.('launch.service.success', { contentId, targetDeviceId: resolvedDeviceId, title: item.title });
+    this.#logger.info?.('launch.service.success', { contentId, targetDeviceId, title: item.title });
 
-    return { success: true, contentId, targetDeviceId: resolvedDeviceId, title: item.title };
+    return { success: true, contentId, targetDeviceId, title: item.title };
   }
 
   /**
@@ -147,7 +141,7 @@ export class LaunchService {
    * @param {Object} [accessContext]
    * @param {Object} [options]
    * @param {string} [options.deviceId] - the device that will start the intent
-   *   (the calling kiosk); falls back to the content's device constraint.
+   *   (the calling kiosk)
    * @param {string|null} [options.senderId] - the signed-in member who asks
    * @param {string|null} [options.orderId] - the order this device was sent; its sender counts instead
    * @returns {Promise<{ target: string, params: Object } | null>}
@@ -161,12 +155,11 @@ export class LaunchService {
 
     // The kiosk starts this intent itself, so the question is asked here: after a
     // refusal the intent is never handed over.
-    const named = accessContext?.deviceId || deviceId;
-    if (named || this.#supervision) {
-      const startsOn = this.#deviceFor(item, named);
+    const startsOn = accessContext?.deviceId || deviceId;
+    if (startsOn || this.#supervision) {
       const sender = orderId ? this.#launchOrders?.redeem({ id: orderId, deviceId: startsOn, contentId }) ?? null : senderId;
       await this.authorizeStart({ contentId, deviceId: startsOn, senderId: sender, accessContext });
-    } else await this.#authorizeUnnamed({ item, contentId });
+    } else await this.#authorizeUnnamed(contentId);
     await this.#prepare(item, contentId);
     if (this.#supervision) await this.#supervision.authorize({...accessContext, activityId:contentId});
     return item.launchIntent;
@@ -174,26 +167,12 @@ export class LaunchService {
 
   /**
    * A page loaded before it named its device asks for an intent. It is bound like anyone unknown: by the play
-   * hours, and by the gate, which can only judge paid time for a device it knows.
+   * hours, and by the gate, which cannot judge paid time without a device.
    */
-  async #authorizeUnnamed({ item, contentId }) {
+  async #authorizeUnnamed(contentId) {
     this.#logger.warn?.('launch.service.unknownDevice', { contentId });
-    const deviceId = item.deviceConstraint ? this.#findDeviceByConstraint(item.deviceConstraint) ?? null : null;
     await this.#checkPlayHours({ contentId, senderId: null });
-    await this.#gate({ contentId, deviceId, senderId: null });
-  }
-
-  /** The named device, else the one the content is made for; null when the content names none. */
-  #deviceFor(item, namedDeviceId) {
-    if (namedDeviceId || !item.deviceConstraint) return namedDeviceId || null;
-    const deviceId = this.#findDeviceByConstraint(item.deviceConstraint);
-    if (!deviceId) {
-      throw badRequest('No device matches constraint', {
-        code: 'NO_MATCHING_DEVICE', field: 'deviceConstraint', value: item.deviceConstraint,
-      });
-    }
-    this.#logger.info?.('launch.service.deviceAutoResolved', { constraint: item.deviceConstraint, deviceId });
-    return deviceId;
+    await this.#gate({ contentId, deviceId: null, senderId: null });
   }
 
   async #supervise({ contentId, deviceId, accessContext }) {

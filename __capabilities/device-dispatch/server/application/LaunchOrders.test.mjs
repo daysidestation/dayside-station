@@ -35,6 +35,14 @@ describe('LaunchOrders', () => {
     expect(orders.redeem({ id: second, ...wanted })).toBeNull();
   });
 
+  it('keeps at most a hundred, the newest', () => {
+    const { orders } = build();
+    const ids = Array.from({ length: 101 }, () => orders.mint({ ...wanted, senderId: 'adult-a' }));
+    expect(orders.redeem({ id: ids[0], ...wanted })).toBeNull();
+    expect(orders.redeem({ id: ids[1], ...wanted })).toBe('adult-a');
+    expect(orders.redeem({ id: ids[100], ...wanted })).toBe('adult-a');
+  });
+
   it('answers nobody for an id it never gave out', () => {
     for (const id of ['made-up', '', undefined, null]) expect(build().orders.redeem({ id, ...wanted })).toBeNull();
   });

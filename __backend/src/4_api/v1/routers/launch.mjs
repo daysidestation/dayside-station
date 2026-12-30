@@ -27,6 +27,8 @@ export function createLaunchRouter(config) {
   /**
    * Who asks: the session's member, never a field of the request, and only on a device of their own. A session on
    * a shared screen does not prove who is standing there, nor does one on a page that does not say where it runs.
+   * Any id without `fleet:` counts as the person's own: it is a browser no household screen has claimed. A shared
+   * computer, or a household screen on a page that does not name it, is taken for one too.
    */
   function senderOf(req) {
     const user = req.user?.sub;

@@ -50,7 +50,7 @@ describe('POST /api/v1/launch', () => {
     expect(res.status).toBe(400);
   });
 
-  it('delegates a missing targetDeviceId so the service can auto-resolve it', async () => {
+  it('leaves a missing targetDeviceId to the service, which refuses it', async () => {
     const res = await request(app)
       .post('/api/v1/launch')
       .send({ contentId: 'retroarch:n64/mario-kart-64' });

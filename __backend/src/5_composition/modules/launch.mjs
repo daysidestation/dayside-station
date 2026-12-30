@@ -1,3 +1,4 @@
+import { personalOwner } from '#apps/auth/ownedDevice.mjs';
 import { createLaunchRouter } from '#api/v1/routers/launch.mjs';
 import { LaunchService } from '../../../../__capabilities/device-dispatch/server/application/LaunchService.mjs';
 
@@ -29,7 +30,7 @@ export function createLaunch({
   });
   const router = createLaunchRouter({
     resolveAccessContext: parentalSupervision.enabled ? (req, metadata) => parentalSupervision.resolveContext(req, metadata) : null,
-    ownerOfDevice: id => configService.getDeviceConfig(id)?.owner ?? null,
+    ownerOfDevice: id => gamePlayers.memberForLogin(personalOwner(configService.getDeviceConfig(id))),
     launchService,
     logger: rootLogger.child({ module: 'launch-api' }),
   });

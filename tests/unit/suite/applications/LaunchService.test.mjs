@@ -161,17 +161,12 @@ describe('LaunchService', () => {
       expect(mockLauncher.launch).toHaveBeenCalledTimes(2);
     });
 
-    it('withholds the kiosk intent for the calling device, or the content constraint device', async () => {
+    it('withholds the kiosk intent for the calling device', async () => {
       const gate = vi.fn().mockResolvedValue({ allowed: false, reasons: ['no_play_time'] });
       const prepareLaunch = vi.fn();
       const err = await build(gate, { prepareLaunch }).resolveIntent('retroarch:n64/mario-kart-64', undefined, { deviceId: 'livingroom-tv' }).catch((e) => e);
       expect(err).toMatchObject({ status: 403, code: 'PLAY_TIME_NEEDED' });
       expect(prepareLaunch).not.toHaveBeenCalled();
-
-      mockAdapter.getItem.mockResolvedValue({ id: 'x', title: 'X', deviceConstraint: 'android', launchIntent: { target: 't/a', params: {} } });
-      const svc = build(gate, { findDeviceByConstraint: () => 'livingroom-tv' });
-      await expect(svc.resolveIntent('retroarch:n64/mario-kart-64')).rejects.toMatchObject({ code: 'PLAY_TIME_NEEDED' });
-      expect(gate).toHaveBeenLastCalledWith(expect.objectContaining({ deviceId: 'livingroom-tv' }));
     });
 
     it('hands the intent over when allowed', async () => {
@@ -331,10 +326,6 @@ describe('LaunchService', () => {
       it('is still refused by the gate', async () => {
         await expect(build({ launchGate: async () => ({ allowed: false, reasons: ['x'] }) }).resolveIntent(contentId)).rejects.toMatchObject({ code: 'NOT_ELIGIBLE' });
       });
-      it('may be for a title whose kind of device nobody can name', async () => {
-        mockAdapter.getItem.mockResolvedValue({ id: 'x', title: 'X', deviceConstraint: 'android', launchIntent: { target: 't/a', params: {} } });
-        await expect(build().resolveIntent(contentId)).resolves.toMatchObject({ target: 't/a' });
-      });
       it('is refused under supervision', async () => {
         await expect(build({ supervision: { authorize: async () => {} } }).resolveIntent(contentId)).rejects.toMatchObject({ code: 'NO_TARGET_DEVICE', status: 400 });
       });
@@ -386,8 +377,6 @@ describe('LaunchService', () => {
 
       it('launch() is refused without a device', async () => {
         await expect(build().launch({ contentId })).rejects.toMatchObject({ code: 'NO_TARGET_DEVICE', status: 400 });
-        mockAdapter.getItem.mockResolvedValue({ id: 'x', title: 'X', deviceConstraint: 'android', launchIntent: { target: 't/a', params: {} } });
-        await expect(build().launch({ contentId })).rejects.toMatchObject({ code: 'NO_MATCHING_DEVICE', status: 400 });
       });
     });
   });

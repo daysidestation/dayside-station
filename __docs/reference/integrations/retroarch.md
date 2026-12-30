@@ -52,7 +52,7 @@ source:                   # paths on the device; who serves them is devices.yml 
 launch:
   package: com.retroarch.aarch64
   activity: com.retroarch.browser.retroactivity.RetroActivityFuture
-  device_constraint: android   # Only launch on android devices
+  device_constraint: android   # A note on each title; nothing checks it
 
 consoles:
   n64:
@@ -193,7 +193,7 @@ The Games menu entry in `data/household/config/lists/menus/tvapp.yml`:
 
 **Launch fails with "device not found":** Check ADB connectivity to the target device. Verify `devices.yml` has the device configured with ADB host/port.
 
-**Launch fails with "device constraint mismatch":** The `device_constraint: android` in config means only android-type devices can launch RetroArch content.
+**Launch fails with `NO_TARGET_DEVICE`:** The menu named no device. Open it on the device's own screen, or give the item a `targetDeviceId`.
 
 ## Controllers screen (Bluetooth gamepads in kiosk mode)
 

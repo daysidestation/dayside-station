@@ -4,6 +4,10 @@
  * A phone signs in with its own token and needs no pairing.
  */
 const PERSONAL_TYPES = new Set(['browser', 'computer']);
+const isPhone = row => row.type === 'phone' || row.content_control?.provider === 'phone-inbox';
+
+/** The login name of the one person a device-list row is for, or null: a screen in a room is nobody's, `owner:` or not. */
+export const personalOwner = row => (row?.owner && (isPhone(row) || PERSONAL_TYPES.has(row.type)) ? row.owner : null);
 
 /**
  * Whose a device is: `{ owner, pairing }` from the household's device list, read for each request.
