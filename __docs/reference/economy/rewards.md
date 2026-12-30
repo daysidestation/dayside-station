@@ -191,6 +191,12 @@ An expired cursor or server restart can also reset the baseline. Deduplicate by
 event ID and transaction reference. Discard the cursor on identity changes
 or denial. A reconnect never grants access.
 
+A workout under way changes its saved record and the riders' ring gates every few
+seconds. Those two are told at once and then at most every 30 seconds, because each
+telling makes every screen compute the board again. Payments, purchases, finished
+lessons and the end of a workout are told at once. Kept boards are dropped on every
+change, so a screen that reads in between gets the current board.
+
 ## Sample close reconciliation
 
 Run `npm run test:file -- __app_modules/money/economy/server/application/rewardJourney.test.mjs`.
