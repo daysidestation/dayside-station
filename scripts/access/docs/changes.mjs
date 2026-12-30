@@ -12,13 +12,26 @@ function classify(before, after) {
   const kinds = new Set();
   const add = kind => kinds.add(kind);
 
-  function visit(old, next, key, parent, response = false) {
+  function visit(old, next, key, parent, response = false, additional) {
     if (canonical(old) === canonical(next)) return;
-    // Property names can coincide with annotations or schema keywords.
-    if (['properties', 'responses', 'content', '$defs'].includes(parent)) {
-      if (next === undefined) return add('removal');
-      if (old === undefined) return add('addition');
-      return visit(old, next, parent === 'properties' || parent === '$defs' ? 'schema' : 'entry', undefined, response || parent === 'responses');
+    // These dictionaries contain user-chosen names, including names like
+    // "title" that would otherwise be mistaken for editorial annotations.
+    if (['properties', '$defs', 'definitions', 'responses', 'content'].includes(key)) {
+      const entry = ['responses', 'content'].includes(key) ? 'entry' : 'schema';
+      for (const name of Object.keys(old ?? {})) {
+        if (!Object.hasOwn(next ?? {}, name)) add('removal');
+      }
+      for (const [name, field] of Object.entries(next ?? {})) {
+        if (Object.hasOwn(old ?? {}, name)) {
+          visit(old[name], field, entry, undefined, response || key === 'responses');
+        } else if (key === 'properties' && !response && additional !== false
+            && field !== true && canonical(field) !== '{}' && canonical(field) !== canonical(additional)) {
+          // An open request previously accepted this key under the fallback
+          // schema. Require review unless compatibility is evident.
+          add('narrowing');
+        } else add('addition');
+      }
+      return;
     } else {
       if (auth.has(key)) return add('auth');
       if (['effects', 'effect'].includes(key)) return add('effects');
@@ -62,7 +75,7 @@ function classify(before, after) {
         && !Array.isArray(old) && !Array.isArray(next)) {
       for (const child of new Set([...Object.keys(old), ...Object.keys(next)])) {
         visit(Object.hasOwn(old, child) ? old[child] : undefined,
-          Object.hasOwn(next, child) ? next[child] : undefined, child, key, response || key === 'responses');
+          Object.hasOwn(next, child) ? next[child] : undefined, child, key, response, old.additionalProperties);
       }
       return;
     }
@@ -108,16 +121,18 @@ export function compareDocs(before, after, phase, approvals = [], options = {}) 
       privateChanges.push(structuredClone(change));
       return evidence;
     }
-    const evidence = record(classify(prior, current));
+    const kinds = candidate.has(id) ? classify(published.get(id), candidate.get(id)) : [];
+    // Resolved public schemas can reveal changes hidden by source indirection.
+    // Include them in the review digest without exporting private classifications.
+    const combined = new Set(classify(prior, current));
+    if (published.has(id)) for (const kind of kinds) combined.add(kind);
+    const evidence = record([...combined].sort());
     if (published.has(id) && !candidate.has(id)) record(['withdrawal']);
     if (!published.has(id) && candidate.has(id)) record(['publication']);
-    if (candidate.has(id)) {
-      const kinds = classify(published.get(id), candidate.get(id));
-      if (kinds.length) {
-        const entry = { id, kinds };
-        if (kinds.some(kind => breaks.has(kind)) && evidence?.migration) entry.migration = evidence.migration;
-        publicChanges.push(entry);
-      }
+    if (kinds.length) {
+      const entry = { id, kinds };
+      if (kinds.some(kind => breaks.has(kind)) && evidence?.migration) entry.migration = evidence.migration;
+      publicChanges.push(entry);
     }
   }
   return { blocked: privateChanges.some(change => change.blocked), privateChanges, publicChanges };

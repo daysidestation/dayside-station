@@ -177,3 +177,45 @@ test('stable deprecation needs an explanation and cannot borrow a beta approval'
   const beta = compareDocs(base, after, 'beta', []).privateChanges[0];
   expect(compareDocs(base, after, 'stable', [{ ...approval(beta), explanation: 'Replaced' }]).blocked).toBe(true);
 });
+
+test.each(['definitions', '$defs'])('a referenced %s entry named title cannot hide a projected break', dictionary => {
+  const base = [reviewed()];
+  const schema = body(base[0]).schema;
+  schema[dictionary] = { title: { type: 'string', minLength: 1 } };
+  schema.properties.uid = { $ref: '#/' + dictionary + '/title' };
+  const candidate = structuredClone(base);
+  body(candidate[0]).schema[dictionary].title.minLength = 3;
+  const selection = { beforeIds: [id], afterIds: [id] };
+  expect(compareDocs(base, candidate, 'beta', []).blocked).toBe(true);
+  const diff = compareDocs(base, candidate, 'beta', [], selection);
+  expect(diff.publicChanges).toEqual([{ id, kinds: ['narrowing'] }]);
+  expect(diff.blocked).toBe(true);
+  expect(compareDocs(base, candidate, 'beta', [approval(diff.privateChanges[0])], selection).blocked).toBe(false);
+});
+
+test.each([
+  [undefined, true], [true, true], [{ type: 'number' }, true], [false, false], [{ type: 'string' }, false],
+])('compares a new optional input with prior additionalProperties %j', (additional, blocked) => {
+  const base = structuredClone(before);
+  const schema = body(base[0]).schema;
+  if (additional === undefined) delete schema.additionalProperties;
+  else schema.additionalProperties = additional;
+  const candidate = structuredClone(base);
+  body(candidate[0]).schema.properties.extra = { type: 'string' };
+  const diff = compareDocs(base, candidate, 'beta', []);
+  expect(diff.blocked).toBe(blocked);
+  expect(diff.privateChanges[0].kinds).toEqual([blocked ? 'narrowing' : 'addition']);
+});
+
+test('a reference switch records the resolved required input in the private review', () => {
+  const base = [reviewed()];
+  const schema = body(base[0]).schema;
+  body(base[0]).schema = { $ref: '#/definitions/original',
+    definitions: { original: schema, requiredUid: { ...schema, required: ['op', 'uid'] } } };
+  delete body(base[0]).examples;
+  const candidate = structuredClone(base);
+  body(candidate[0]).schema.$ref = '#/definitions/requiredUid';
+  const diff = compareDocs(base, candidate, 'beta', [], { beforeIds: [id], afterIds: [id] });
+  expect(diff.publicChanges).toEqual([{ id, kinds: ['required-input'] }]);
+  expect(diff.privateChanges[0]).toMatchObject({ blocked: true, kinds: ['narrowing', 'required-input'] });
+});
