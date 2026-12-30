@@ -102,6 +102,28 @@ export class BankService {
     }
   }
 
+  async pianoPass(userId) {
+    const balances = foldBalances(await this.#economy.getHistory(userId));
+    return this.#passes(userId, this.#economy.currentStudyDay(), this.#config.catalog(), await this.#today(userId), balances, 'piano.games');
+  }
+
+  #passes(userId, studyDay, catalog, today, balances, only = null) {
+    const privileges = [...new Set(Object.values(catalog.passes ?? {}).flatMap((p) => (Array.isArray(p?.privileges) ? p.privileges : [])))];
+    const passFor = (privilege) => {
+      const none = nonePass({ learnerId: userId, studyDay, privilege });
+      if (today == null) return { ...none, state: 'unknown', capUsed: null };
+      const mine = today.filter((p) => p.privilege === privilege);
+      const found = findPass(catalog, privilege);
+      return { ...(mine.length ? mine[mine.length - 1] : none), capUsed: found ? capUsed(today, found) : null };
+    };
+    const requested = only ? privileges.filter(id => id === only) : privileges;
+    return {
+      pass: Object.fromEntries(requested.map(id => [id, passFor(id)])),
+      offers: catalog.mode === 'live' ? Object.fromEntries(requested.map(privilege =>
+        [privilege, quote(catalog, { privilege, balances })])) : {},
+    };
+  }
+
   async bank(userId) {
     const entries = await this.#economy.getHistory(userId);
     const balances = foldBalances(entries);
@@ -117,29 +139,20 @@ export class BankService {
       this.#labels('evidence', async () => (this.#evidenceLabels ? this.#evidenceLabels(userId) : null)),
     ]);
     const history = historyLines(entries, { ruleLabels, evidenceLabels, timezone }).slice(0, HISTORY_LIMIT);
-    const privileges = [...new Set(Object.values(catalog.passes ?? {}).flatMap((p) => (Array.isArray(p?.privileges) ? p.privileges : [])))];
-    const passFor = (privilege) => {
-      const none = nonePass({ learnerId: userId, studyDay, privilege });
-      if (today == null) return { ...none, state: 'unknown', capUsed: null };
-      const mine = today.filter((p) => p.privilege === privilege);
-      const found = findPass(catalog, privilege);
-      return { ...(mine.length ? mine[mine.length - 1] : none), capUsed: found ? capUsed(today, found) : null };
-    };
+    const passes = this.#passes(userId, studyDay, catalog, today, balances);
     const weekEndsAt = nextWeekClose({
       nowMs: this.#clock().getTime(), studyDay, cron: catalog.week_close?.cron ?? null, timezone, boundaryHour,
       onUnreadable: (err) => this.#logger.warn?.('economy.bank.cron-unreadable', { cron: catalog.week_close?.cron, error: err?.message ?? String(err) }),
     });
     // Nothing is for sale before live (`buyPass` refuses), so nothing is
     // offered; `mode` lets a surface show a neutral bank until then.
-    const live = catalog.mode === 'live';
     return {
       userId,
       mode: catalog.mode ?? 'off',
       studyDay,
       balances,
       history,
-      pass: Object.fromEntries(privileges.map((privilege) => [privilege, passFor(privilege)])),
-      offers: live ? Object.fromEntries(privileges.map((privilege) => [privilege, quote(catalog, { privilege, balances })])) : {},
+      ...passes,
       weekEndsAt,
       weekEndsOn: weekCloseStudyDay(weekEndsAt, { timezone, boundaryHour: boundaryHour ?? 4 }),
     };

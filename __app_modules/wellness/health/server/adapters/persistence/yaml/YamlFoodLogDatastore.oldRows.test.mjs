@@ -89,4 +89,12 @@ describe('food log rows written by the first store (L18.8)', () => {
     await expect(store.save(log)).rejects.toThrow();
     expect(yaml.load(fs.readFileSync(path.join(root, 'kept/lifelog/nutrition/nutrilog.yml'), 'utf8'))).toEqual(ROWS);
   });
+
+  it('asking for one status answers as reading everything and choosing would', async () => {
+    const all = await store.findAll('alice');
+    for (const status of ['accepted', 'deleted', 'pending']) {
+      expect((await store.findAll('alice', { status })).map((log) => log.id))
+        .toEqual(all.filter((log) => log.status === status).map((log) => log.id));
+    }
+  });
 });

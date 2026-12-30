@@ -115,18 +115,22 @@ export function createEconomyRouter({ economyService, bankService = null, bankSe
     router.get('/users/:userId/bank', asyncHandler(async (req, res) => {
       if (req.screen?.shared) return res.sendStatus(403);
       const open = req.accessEnforced === false && !req.accessData;
+      const passOnly = req.query.pass === 'piano.games';
       let bankScope;
       if (open) {
         try {
-          bankScope = await readRewardScope(req, { operation: '/economy/users/:userId/bank',
-            action: 'economy.history', displayLearners: await displayLearners() });
+          const learners = await displayLearners();
+          bankScope = await readRewardScope(req, passOnly
+            ? { operation: '/earnings/rewards', context: 'piano', displayLearners: learners }
+            : { operation: '/economy/users/:userId/bank', action: 'economy.history', displayLearners: learners });
         } catch (error) {
           if ([401, 403].includes(error.status)) return res.sendStatus(error.status);
           throw error;
         }
       }
-      const bank = await bankService.bank(req.params.userId);
       res.set('Cache-Control', 'no-store');
+      if (passOnly) return res.json(await bankService.pianoPass(req.params.userId));
+      const bank = await bankService.bank(req.params.userId);
       if (!bankSettlement || bank.mode !== 'live' || (!open && req.accessData?.projectionId !== 'economy.history.response')) {
         return res.json(bank);
       }

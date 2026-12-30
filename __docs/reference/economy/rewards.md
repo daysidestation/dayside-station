@@ -243,6 +243,11 @@ In School, open your chest and choose **Bank log** to see the Sunday deposit.
 The bank verifies `economy.history` separately for the signed-in learner.
 `GET /api/v1/economy/users/:userId/bank` includes the same current-week
 settlement estimate when available. Shared displays read Silver through the rewards endpoint. They cannot open the bank.
+Piano requests `GET /api/v1/economy/users/:userId/bank?pass=piano.games`
+for its early game lock. In Off or Warn this needs Piano access and a roster
+learner on a paired screen. The response contains only that privilege's
+pass and offers. It excludes the statement, balances and other privileges.
+
 Filtered standings keep the original tie when a holder is visible. If the
 whole result is hidden, the badge reads **Unavailable**.
 

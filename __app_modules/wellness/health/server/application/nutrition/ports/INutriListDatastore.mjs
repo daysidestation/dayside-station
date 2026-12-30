@@ -96,6 +96,15 @@ export class INutriListDatastore {
   }
 
   /**
+   * Every entry of any day that carries a `review`, newest day first
+   * @param {string} userId
+   * @returns {Promise<Object[]>}
+   */
+  async findUnderReview(userId) {
+    throw new Error('INutriListDatastore.findUnderReview must be implemented');
+  }
+
+  /**
    * Remove all items for a log
    * @param {string} userId - User identifier
    * @param {string} logId - Log ID

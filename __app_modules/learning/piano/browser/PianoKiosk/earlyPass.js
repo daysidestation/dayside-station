@@ -92,7 +92,7 @@ export function canEnterLock(access) {
   return Boolean(pass) && pass.state !== 'unknown' && pass.state !== 'active' && pass.capUsed === false;
 }
 
-export const readBank = (learnerId) => DaysideAPI(`${economyUser(learnerId)}/bank`);
+export const readBank = (learnerId) => DaysideAPI(`${economyUser(learnerId)}/bank?pass=piano.games`);
 
 export const buyPass = (learnerId, coin) => DaysideAPI(
   `${economyUser(learnerId)}/passes`, { privilege: EARLY_PASS_PRIVILEGE, coin }, 'POST',

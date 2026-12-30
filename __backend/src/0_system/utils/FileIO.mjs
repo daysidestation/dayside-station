@@ -118,12 +118,8 @@ const YAML_PARSE_CACHE_MAX = 256;
  */
 function loadYamlCachedResolved(resolvedPath) {
   const signature = fileSignature(resolvedPath);
-  const cached = yamlParseCache.get(resolvedPath);
-  if (signature && cached?.signature === signature) {
-    yamlParseCache.delete(resolvedPath);
-    yamlParseCache.set(resolvedPath, cached);
-    return structuredClone(cached.value);
-  }
+  const cached = keptParse(resolvedPath, signature);
+  if (cached) return structuredClone(cached.value);
   const value = yaml.load(fs.readFileSync(resolvedPath, 'utf8'));
   if (signature) {
     yamlParseCache.delete(resolvedPath);
@@ -136,6 +132,42 @@ function loadYamlCachedResolved(resolvedPath) {
 export function loadYamlCached(basePath) {
   const resolvedPath = resolveYamlPath(basePath);
   return resolvedPath ? loadYamlCachedResolved(resolvedPath) : null;
+}
+
+function keptParse(resolvedPath, signature) {
+  const cached = yamlParseCache.get(resolvedPath);
+  if (!signature || cached?.signature !== signature) return null;
+  yamlParseCache.delete(resolvedPath);
+  yamlParseCache.set(resolvedPath, cached);
+  return cached;
+}
+
+function deepFreeze(value) {
+  if (!value || typeof value !== 'object' || Object.isFrozen(value)) return value;
+  Object.freeze(value);
+  for (const child of Object.values(value)) deepFreeze(child);
+  return value;
+}
+
+/**
+ * For a reader that needs a few rows of a large file: `select` is handed the
+ * kept document itself, frozen, and only what it returns is copied. Copying all
+ * of it to look at one part held the server for seconds (2026-12-30).
+ * Strict, like loadYamlCachedEntry. `select` is not called for a missing file.
+ * @param {string} basePath - Path without extension
+ * @param {(value: any) => any} select - must not keep what it is given
+ * @returns {{ found: boolean, value: any }}
+ */
+export function selectFromYamlCached(basePath, select) {
+  const resolvedPath = resolveYamlPathStrict(basePath);
+  if (!resolvedPath) return { found: false, value: null };
+  const signature = fileSignature(resolvedPath);
+  let kept = keptParse(resolvedPath, signature);
+  if (!kept) {
+    const fresh = loadYamlCachedResolved(resolvedPath);
+    kept = keptParse(resolvedPath, signature) ?? { value: fresh };
+  }
+  return { found: true, value: structuredClone(select(deepFreeze(kept.value))) };
 }
 
 /** Cached strict YAML read with absence distinguished from read/parse failure. */

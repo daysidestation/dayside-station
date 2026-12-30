@@ -122,4 +122,16 @@ describe('YamlNutriListDatastore', () => {
       await expect(datastore.saveMany(items)).resolves.not.toThrow();
     });
   });
+
+  it('findUnderReview trusts the current copy of an entry over an outdated archived one', async () => {
+    const write = (rel, rows) => {
+      const file = path.join(tempDir, 'users/testuser/lifelog/nutrition', rel);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, JSON.stringify(rows));
+    };
+    const review = { state: 'provisional' };
+    write('nutrilist.yml', [{ uuid: 'one', date: '2026-01-02' }, { uuid: 'two', date: '2026-01-03', review }]);
+    write('archives/nutrilist/2026-01.yml', [{ uuid: 'one', date: '2026-01-02', review }, { uuid: 'three', date: '2026-01-04', review }]);
+    expect((await datastore.findUnderReview('testuser')).map((row) => row.uuid)).toEqual(['three', 'two']);
+  });
 });

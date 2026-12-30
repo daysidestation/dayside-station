@@ -600,7 +600,7 @@ export class NutritionCleanup {
   }
   async tick(userId) {
     await this.stabilization?.run(userId);
-    if (this.store.load(userId).policyVersion !== 2) this.store.update(userId, state => {
+    if (this.store.read(userId, state => state.policyVersion) !== 2) this.store.update(userId, state => {
       state.policyVersion = 2; state.settings.telegram = false;
     });
     await this.interactions.recover(userId);

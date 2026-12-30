@@ -104,6 +104,10 @@ describe('BankService.bank', () => {
     const bank = new BankService({ economy: makeEconomy({ passesToday: async () => [pianoPass] }), config, rules, clock });
     const { pass } = await bank.bank('kid');
     expect(pass['piano.games']).toMatchObject({ ...pianoPass, capUsed: true });
+    expect(await bank.pianoPass('kid')).toEqual({
+      pass: { 'piano.games': pass['piano.games'] },
+      offers: { 'piano.games': [{ coin: 'silver', price: 3, affordable: true }] },
+    });
     // Across all passes: the piano pass uses up arcade's day too.
     expect(pass.arcade).toMatchObject({ passId: null, state: 'none', privilege: 'arcade', studyDay: '2026-10-20', capUsed: true });
     const fresh = await new BankService({ economy: makeEconomy(), config, rules, clock }).bank('kid');
