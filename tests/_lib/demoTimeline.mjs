@@ -1,3 +1,5 @@
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -25,6 +27,26 @@ const visitor = 'browser:visitor';
 const owner = PEOPLE.organizer;
 const log = 'household/fitness/log';
 const plays = 'household/history/media-plays';
+
+// Exercise the same lock, flags, child process and UTC coin cutoff as the studio.
+// An empty search path omits optional encoders while Node runs by absolute path.
+export function refreshStudio({ dataDir, mediaDir, work }, now) {
+  const cli = fileURLToPath(new URL('../../tools/config/demo-moments.mjs', import.meta.url));
+  const run = spawnSync(process.execPath, [
+    cli, 'refresh', '--data-dir', dataDir, '--media-dir', mediaDir, '--server-running',
+    '--now', now, '--seed', 'dayside-demo-v1',
+  ], { encoding: 'utf8', env: { PATH: work, HOME: work, TMPDIR: work } });
+  assert.equal(run.status, 0, run.stderr);
+  const read = name => load(fs.readFileSync(path.join(dataDir, 'household', name), 'utf8'));
+  const journal = 'apps/economy/market/journal';
+  const entries = fs.readdirSync(path.join(dataDir, 'household', journal)).sort().flatMap(file => read(journal + '/' + file));
+  return {
+    progress: read('apps/demo/household-progress.yml'),
+    transactions: read('finance/2026-01-01/transactions.yml').transactions.map(row => row.id),
+    rewards: entries.filter(row => row.meta?.legacy?.ruleId),
+    entries: entries.map(row => row.id),
+  };
+}
 
 export async function timeline(start = '2026-12-01T22:00:00-08:00', { rewards = false } = {}) {
   const home = renderDemoHousehold({ timeZone });
@@ -116,6 +138,19 @@ export async function timeline(start = '2026-12-01T22:00:00-08:00', { rewards = 
       // A weekly rule pays increments on one ref as its count grows. A chore pays once per ref.
       const action = [reward.ref, reward.currency ?? 'silver', reward.meta?.count].join('/');
       record('money', 'household/rewards', action, row.at, 'rewards');
+    }
+    if (rewards) {
+      const approvals = yaml(at('household/apps/economy/market/state/approvals.yml'));
+      snapshot.approved = Object.values(approvals).filter(row => row.kind === 'chore' && row.state === 'approved')
+        .map(row => [row.id, row.currency, row.amount]).sort();
+      const earned = entries.map(row => row.meta?.legacy).filter(row => row?.ruleId);
+      // The journal also retains older payments after their approval records expire.
+      snapshot.chorePayments = earned.filter(row => row.ruleId === 'chore' && Object.hasOwn(approvals, row.ref))
+        .map(row => [row.ref, row.currency, row.delta]).sort();
+      snapshot.rings = workouts.filter(row => row.participants.robin &&
+        row.session.date >= '2026-11-02' && row.session.date <= '2026-11-08').map(row => row.summary.participants.robin.rings);
+      snapshot.ringPayments = earned.filter(row => row.ref === 'earn:robin:rings:2026-11-02:on-time' && row.currency === 'silver')
+        .map(row => [row.meta.count, row.delta]);
     }
     for (const row of files(plays).flatMap(yaml)) {
       record('media', row.deviceId, row.contentId + '/' + row.startedAt, row.startedAt, 'plays');

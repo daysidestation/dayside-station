@@ -190,7 +190,7 @@ async function writeProgress(dataDir, plays) {
       completedAt: share === 1 ? lastPlayed : null,
       lastDevice: last.deviceId,
       spots: { [last.deviceId]: { playhead, duration: item.seconds, percent, lastPlayed } },
-    }), item.storage);
+    }), item.storage, last.deviceId);
   }
   return seen.size;
 }
