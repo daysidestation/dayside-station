@@ -1,8 +1,8 @@
 import React, { useLayoutEffect } from 'react';
 import { Title } from '@mantine/core';
-import { DataSlot } from '@/lib/ui/DataSlot.jsx';
 import { dataOutcome } from '@/lib/ui/dataOutcome.js';
 import { useRetryRegion } from '@/lib/ui/useRetryRegion.js';
+import { ReadSlot } from './ReadSlot.jsx';
 import { useEnded } from './waits.jsx';
 
 /** A section's heading, as TileLine draws it. */
@@ -16,7 +16,7 @@ export function SectionHead({ title, note = null }) {
 }
 
 /**
- * A section of a page made of several reads: a DataSlot that also holds the height a
+ * A section of a page made of several reads: a ReadSlot that also holds the height a
  * reader has already seen, and can take no room at all until it has something to say.
  *
  * `placeholder` is the section's own shape, without its heading: that is `header`,
@@ -62,7 +62,7 @@ export function SectionSlot({ name, resource, items, placeholder, children, clas
     <div {...props} {...regionProps} data-job={name} data-outcome={outcome} className={className}>
       {outcome === 'empty' ? empty : outcome === 'loaded' ? children : null}
       {(stands || stale) && (
-        <DataSlot name={name} outcome={outcome} placeholder={placeholder} onRetry={retry} refreshFailed={stale}
+        <ReadSlot name={name} outcome={outcome} error={resource.error} placeholder={placeholder} onRetry={retry} refreshFailed={stale}
           className={stands && header ? slotClass : ''}
           header={stands ? header : null} />
       )}

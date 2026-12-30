@@ -1,5 +1,7 @@
 import { useCallback, useMemo } from 'react';
 import { useDeviceConfig } from '@/lib/hooks/useDeviceConfig.js';
+import { useReadAfterSignIn } from '../shared/ReadSlot.jsx';
+import { refusalOf } from '../shared/refusal.js';
 
 function filterPlaybackSurfaces(rawDevices) {
   if (!rawDevices || typeof rawDevices !== 'object') return [];
@@ -9,7 +11,7 @@ function filterPlaybackSurfaces(rawDevices) {
 }
 
 // A list this page may no longer read goes; one that could not be read again stays.
-const accessLost = (error) => [401, 403].includes(error?.status);
+const accessLost = (error) => refusalOf(error) !== null;
 
 export function useDevices() {
   const { devices: roster, loading: reading, hasResult, error, refresh } = useDeviceConfig({
@@ -23,6 +25,7 @@ export function useDevices() {
   const refreshDevices = useCallback(async () => {
     try { await refresh(); } catch { /* The resource publishes the read error. */ }
   }, [refresh]);
+  useReadAfterSignIn(refusalOf(error), refreshDevices);
   return { devices, loading, error: hasResult ? null : error, refreshFailed: hasResult && !!error, refresh: refreshDevices };
 }
 

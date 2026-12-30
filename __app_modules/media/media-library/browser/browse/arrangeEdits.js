@@ -6,6 +6,7 @@
 // kind 'tabs': the whole list of tabs is sent; `apply` takes the answer of GET display-tabs.
 // kind 'display': one display's settings; `apply` takes those, and `over` the display in the list.
 // kinds 'make', 'delete' and 'undo' are requests of their own.
+import { cannotChange, refusalOf } from '../shared/refusal.js';
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 export const clamp = (n, most) => Math.max(0, Math.min(most, n));
@@ -199,7 +200,8 @@ export function whyNot(error) {
   if (body?.code === 'ARRANGEMENT_CHANGED') return whatChanged(body.changed);
   if (body?.code === 'NOTHING_TO_UNDO') return 'It is too late to undo it.';
   if (body?.code === 'DISPLAYS_UNREADABLE' || body?.code === 'CANNOT_CHECK' || body?.code === 'HALF_SAVED' || body?.code === 'INVALID_ARRANGEMENT' || body?.code === 'INVALID_LINE') return `${body.error}.`;
-  if (status === 401 || status === 403) return 'You may not change what is on display.';
+  const refused = cannotChange(refusalOf({ status }), 'what is on display');
+  if (refused) return `${refused}.`;
   if (!status || error.restart) return 'The server did not answer.';
   return 'The server could not save it.';
 }

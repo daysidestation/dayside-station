@@ -14,7 +14,7 @@ import { useFleetContext } from "../fleet/useFleetContext.js";
 import { DeviceIcon } from "../fleet/DeviceIcon.jsx";
 import { screenStatus } from "../fleet/fleetStatus.js";
 import { ConfirmModal } from '@/lib/ui/ConfirmModal.jsx';
-import { DataSlot, Skeleton, SkeletonText, dataOutcome } from '@/lib/ui';
+import { Skeleton, SkeletonText, dataOutcome } from '@/lib/ui';
 import { ErrorState } from '@/lib/ui/states.jsx';
 import { PlainButton } from "../shared/PlainButton.jsx";
 import { useEnded } from "../shared/waits.jsx";
@@ -27,6 +27,7 @@ import { useScreenAdmin } from "./useScreenAdmin.js";
 import { clockTime, wasNameLabel } from "./houseCopy.js";
 import houseLog from "./houseLog.js";
 import "./House.scss";
+import { ReadSlot } from '../shared/ReadSlot.jsx';
 
 const KIND_ORDER = ['screen', 'added', 'browser', 'other'];
 const KIND_GROUP = {
@@ -332,7 +333,7 @@ export function ScreenAdminView() {
     const result = await routinesFor(retireScreen, { signal });
     if (!isCurrent()) return;
     setRetiring(current => current && {
-      ...current, routines: result.ok ? (result.routines ?? []) : null, loading: false, error: result.ok ? null : result.error,
+      ...current, routines: result.ok ? (result.routines ?? []) : null, loading: false, error: result.ok ? null : result.error, refused: result.refused === true,
     });
   }, [retireScreen, routinesFor]);
   const retireTimedOut = useCallback(() => setRetiring(current => current && { ...current, loading: false, error: NO_ANSWER }), []);
@@ -453,7 +454,7 @@ export function ScreenAdminView() {
       </header>
       <div className="screens-cols">
         <div className="screens-main" data-testid="screen-admin-list">
-          <DataSlot name="the list of devices" placeholder={DevicesShape} outcome={list.outcome}
+          <ReadSlot name="the list of devices" error={registry?.error} placeholder={DevicesShape} outcome={list.outcome}
             onRetry={list.retry} refreshFailed={!!registry?.error} data-testid={registry?.error ? 'screen-admin-error' : undefined}>
           {groups.map(({ kind, rows }) => (
             <section key={kind} className="screens-group" aria-labelledby={`screen-admin-group-${kind}`}>
@@ -465,7 +466,7 @@ export function ScreenAdminView() {
               <ul className="house-list">{rows.map((screen) => item(screen))}</ul>
             </section>
           ))}
-          </DataSlot>
+          </ReadSlot>
         </div>
         <div className="screens-side">
           <AddScreenForm admin={admin} />
@@ -532,9 +533,9 @@ export function ScreenAdminView() {
         {retiring?.error && (
           <Group gap="xs" mb="sm">
             <Text size="sm" className="house-tone--failed" role="alert">{retiring.error}</Text>
-            <Button size="xs" variant="light" loading={retiring.loading} disabled={retiring.loading || retiring.submitting} onClick={retryRetireRoutines}>
+            {!retiring.refused && <Button size="xs" variant="light" loading={retiring.loading} disabled={retiring.loading || retiring.submitting} onClick={retryRetireRoutines}>
               Retry routines
-            </Button>
+            </Button>}
           </Group>
         )}
       </ConfirmModal>

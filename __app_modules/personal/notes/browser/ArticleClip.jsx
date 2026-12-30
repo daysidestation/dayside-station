@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Button, Group, SegmentedControl, Select, Skeleton, Stack, Text, TextInput } from '@mantine/core';
 import { IconArticle, IconBookmark, IconNotebook } from '@tabler/icons-react';
 import { daysideApiResponse } from '@/lib/api.mjs';
+import { signPhoneIn } from '@/lib/phoneSignIn.js';
 import getLogger from '@/lib/logging/Logger.js';
 import { useClipNotebooks } from './clipNotebooks.js';
 import './ArticleClip.scss';
@@ -13,7 +14,10 @@ const logger = () => (_logger ??= getLogger().child({ component: 'article-clip' 
 async function pageAt(url, readPage) {
   const html = await readPage(url);
   if (html) return { html, from: 'tab' };
-  const response = await daysideApiResponse('/api/v1/notes/page', { method: 'POST', data: { url } });
+  const ask = () => daysideApiResponse('/api/v1/notes/page', { method: 'POST', data: { url }, reads: true });
+  let response = await ask();
+  // Reading a page changes nothing, so in the phone app it is asked again once the phone is signed in.
+  if (response.status === 401 && await signPhoneIn()) response = await ask();
   if (response.status === 401) return { signIn: true, html: '', from: 'station', status: 401 };
   const body = await response.json().catch(() => ({}));
   return response.ok ? { html: body.html ?? '', from: 'station' } : { html: '', from: 'station', status: response.status };

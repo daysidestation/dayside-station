@@ -21,6 +21,7 @@ beforeEach(() => {
   app.use('/auth', createAuthRouter({
     authService: { needsSetup: () => false, accountForDeviceOwner: username => ({ username, householdId: 'default', roles: ['sysadmin'] }) }, jwtSecret, jwtConfig, sessionStore, logger: quiet,
     authPublicContext: { get: () => ({ householdId: 'default', householdName: 'Home', setupAdmin: null }) },
+    deviceOwned: id => id === 'phone',
     // Only the owned phone with its own token is somebody.
     deviceOwner: ({ deviceId, token }) => (deviceId === 'phone' && token === 'phone-token' ? { owner: 'test-parent', pairing: null } : null),
   }));
@@ -42,6 +43,22 @@ describe('POST /auth/device-session', () => {
     expect(res.headers['set-cookie'][0]).toMatch(/HttpOnly.*Secure/);
     expect((await context(cookieOf(res))).body.user).toEqual({ sub: 'test-parent', hid: 'default', roles: ['sysadmin'] });
     expect((await context()).body.user).toBeUndefined();
+  });
+
+  it('tells a page whether its device belongs to somebody, never to whom', async () => {
+    const asked = async id => (await request(app).get('/auth/context').query({ device: id })).body;
+    expect((await asked('phone')).deviceOwned).toBe(true);
+    expect((await asked('tv')).deviceOwned).toBe(false);
+    expect(await asked(['phone', 'tv'])).not.toHaveProperty('deviceOwned');
+    expect((await context()).body).not.toHaveProperty('deviceOwned');
+    expect(JSON.stringify(await asked('phone'))).not.toContain('test-parent');
+  });
+
+  it('does not tell a stranger whether a guessed device belongs to somebody', async () => {
+    const outside = cookie => request(app).get('/auth/context').query({ device: 'phone' })
+      .set({ 'X-Forwarded-For': '203.0.113.9', 'X-Real-IP': '203.0.113.9', Cookie: cookie ?? '' });
+    expect((await outside()).body).not.toHaveProperty('deviceOwned');
+    expect((await outside(cookieOf(await ask()))).body.deviceOwned).toBe(true);
   });
 
   it('gives a program its token in the answer, and no cookie', async () => {

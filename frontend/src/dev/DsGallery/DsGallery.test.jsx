@@ -7,6 +7,7 @@ import * as ui from '../../lib/ui/index.js';
 // Exports that are not visual primitives, or cannot be shown on their own.
 // Hooks (use*), constants and createAppLogger are excluded by name below.
 const EXEMPT = {
+  FallbackPlaceholder: 'Stands in for a missing shape and logs that as a defect; showing it here would log one.',
   AppView: 'A visibility wrapper for multi-view shells; it renders no chrome of its own.',
   ViewOverlays: 'Tells the sheets and menus inside it whether their view is shown; it renders nothing.',
   ChromeTools: 'Places the tools an app hands to AppChrome; it renders no chrome of its own.',

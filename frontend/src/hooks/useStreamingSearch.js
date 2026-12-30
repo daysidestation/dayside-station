@@ -224,6 +224,17 @@ export function mergeSearchResults(prev, incoming, query) {
   return next;
 }
 
+const STREAM_CLOSED = 2; // EventSource.CLOSED
+
+/** The status `url` answers with, asked as an EventSource asks: with the cookie and nothing else. Null without an answer. */
+async function statusOf(url) {
+  try {
+    const response = await fetch(url, { credentials: 'same-origin', headers: { Accept: 'text/event-stream' } });
+    response.body?.cancel().catch(() => {});
+    return response.status;
+  } catch { return null; }
+}
+
 /**
  * Hook for streaming search via SSE with request-owned terminal cleanup.
  *
@@ -235,7 +246,7 @@ export function mergeSearchResults(prev, incoming, query) {
  *   results: Array,
  *   pending: string[],
  *   isSearching: boolean,
- *   error: {kind: 'stream'|'connection'|'timeout', message: string}|null,
+ *   error: {kind: 'stream'|'connection'|'timeout', message: string, status?: number|null}|null,
  *   search: (query: string, overrideExtraQuery?: string) => void,
  *   retry: (source?: string) => void,
  *   cancel: () => void
@@ -445,10 +456,13 @@ export function useStreamingSearch(endpoint, extraQueryString = '', options = {}
         return;
       }
       logger().warn('search.connection-error', { endpoint });
-      finish({
-        failure: { kind: 'connection', message: 'Lost connection to the search service.' },
+      const lost = (status = null) => finish({
+        failure: { kind: 'connection', status, message: 'Lost connection to the search service.' },
         promoteUnanswered: true,
       });
+      // Closed at once: the server answered, and not with a stream. EventSource does not say with what.
+      if (eventSource.readyState !== STREAM_CLOSED) { lost(); return; }
+      void statusOf(url).then((status) => { if (isCurrent()) lost(status); });
     };
   }, [cancelAllRequests, closeRequest, endpoint, recomputePending, streamDeadlineMs]);
 

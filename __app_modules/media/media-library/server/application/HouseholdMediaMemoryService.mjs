@@ -438,6 +438,13 @@ export class HouseholdMediaMemoryService {
     return rows.filter((row) => idsOf(row).every((id) => !id || allowed.has(id)));
   }
 
+  /** What something was started from, as the caller may be told: a hidden list, or one that cannot be judged, has no id and no name. */
+  async #shownStarts(starts, answer) {
+    if (!this.#callerContent.limited()) return (from) => from;
+    const allowed = await this.permittedIds(starts.map((from) => from?.id), answer);
+    return (from) => (!from || allowed.has(from.id) ? from : { ...from, id: null, name: null });
+  }
+
   #emitListChanged(change) {
     for (const listener of [...this.#listChanged]) {
       try { listener(change); } catch (error) {
@@ -796,7 +803,9 @@ export class HouseholdMediaMemoryService {
       }
     }
     const nowOn = new Map(playing.map((np) => [keyOn(np.deviceId, np.contentId), np.state === 'paused' ? 'paused' : 'playing']));
+    const shownStart = await this.#shownStarts(sittings.map((sitting) => sitting.launchedFrom), budget);
     const out = sittings.map((sitting) => {
+      const launchedFrom = shownStart(sitting.launchedFrom);
       const items = sitting.items.map((item, index) => {
         const display = index < HISTORY_DESCRIBED_ITEMS ? displays.get(item.contentId) ?? null : null;
         const type = display?.type ?? item.kind ?? null;
@@ -827,14 +836,14 @@ export class HouseholdMediaMemoryService {
       const surface = sitting.surface ?? (sitting.kind === 'app' ? appScreens[sitting.deviceId] ?? null : null);
       const kept = new Set(items.map((item) => item.contentId));
       const played = sitting.played.filter((id) => kept.has(id)).filter((id, i, ids) => id !== ids[i - 1]);
-      const described = { ...sitting, surface, items, audience: audience.map((person) => person.id) };
+      const described = { ...sitting, launchedFrom, surface, items, audience: audience.map((person) => person.id) };
       return {
         id: `${sitting.deviceId}|${sitting.startedAt}`,
         deviceId: sitting.deviceId,
         screenId: fleetIdOf(sitting.deviceId),
         kind: sitting.kind,
         surface,
-        launchedFrom: sitting.launchedFrom,
+        launchedFrom,
         origin: sitting.origin,
         startedAt: sitting.startedAt,
         lastStartedAt: sitting.lastStartedAt,
@@ -878,7 +887,9 @@ export class HouseholdMediaMemoryService {
   async plays({ deviceId = null, from = null, to = null, limit } = {}) {
     if (!this.#playLedger) return { items: [], ledger: false };
     const rows = await this.#playLedger.plays({ deviceId, from, to, limit: clampLimit(limit, 100, 1000), nowEpoch: this.#clock.now() });
-    return { items: await this.#onlyPermitted(rows, (row) => [row.contentId]), ledger: true };
+    const items = await this.#onlyPermitted(rows, (row) => [row.contentId]);
+    const shownStart = await this.#shownStarts(items.map((row) => row.context?.launchedFrom));
+    return { items: items.map((row) => (row.context?.launchedFrom ? { ...row, context: { ...row.context, launchedFrom: shownStart(row.context.launchedFrom) } } : row)), ledger: true };
   }
 
   /**

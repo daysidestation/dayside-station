@@ -1,4 +1,5 @@
 import { daysideApiResponse } from '@/lib/api.mjs';
+import { signPhoneIn } from '@/lib/phoneSignIn.js';
 
 const post = (path, data) => daysideApiResponse('/api/v1/notes' + path, { method: 'POST', data });
 const failed = response => Object.assign(new Error('Note not saved'), { status: response.status });
@@ -17,7 +18,9 @@ async function inbox() {
 
 /** The person's notebooks, `[{ id, title, parentId }]`. Null when they cannot be had now. */
 export async function readNotebooks() {
-  const response = await daysideApiResponse('/api/v1/notes/notebooks');
+  const ask = () => daysideApiResponse('/api/v1/notes/notebooks');
+  let response = await ask();
+  if (response.status === 401 && await signPhoneIn()) response = await ask();
   return response.ok ? (await response.json()).notebooks ?? [] : null;
 }
 

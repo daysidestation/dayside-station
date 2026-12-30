@@ -36,6 +36,7 @@
 // machines per device and control, feeds them the fleet store's reports and
 // the command's ack, and runs their clocks.
 import { showsDocument } from '../fleet/openDocument.js';
+import { cannotUse, refusalOf } from '../shared/refusal.js';
 
 export const INTENT_SENT_MS = 300;
 export const INTENT_TIMEOUT_MS = 15_000;
@@ -342,7 +343,7 @@ export function createIntentStore({
       : v.phase === 'catching-up' ? (say(words.catchingUp) ?? 'Catching up…')
         : v.phase === 'lost' ? (say(words.lost) ?? `Can't reach ${screen} · trying`)
           : v.phase === 'contradicted' && v.reason === 'dropped' ? (say(words.dropped) ?? INTENT_DROPPED_WORDS)
-          : v.phase === 'contradicted' ? say(words.contradicted)
+          : v.phase === 'contradicted' ? (cannotUse(v.reason, screen) ?? say(words.contradicted))
             : v.phase === 'changed-elsewhere' ? `Changed by ${v.origin?.name ?? 'someone else'}`
               : null;
     return { ...v, state: v.phase, value: v.showIntent ? v.target : v.actual, cue };
@@ -519,7 +520,7 @@ export function createIntentStore({
           } else if (error?.code === INTENT_SEND_DROPPED) {
             slot.machine.refused(t, token, 'dropped');
           } else {
-            slot.machine.refused(t, token, 'refused', typeof error?.code === 'string' ? error.code : null);
+            slot.machine.refused(t, token, refusalOf(error) ?? 'refused', typeof error?.code === 'string' ? error.code : null);
           }
           refresh(deviceId, t);
         },

@@ -5,7 +5,7 @@
 // column that looks at one row.
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within, waitFor } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 import { BrowseView, aboutLine, fewRows, numberedList } from "./BrowseView.jsx";
 import { recentPathOf } from "./shelfModel.js";
@@ -330,7 +330,8 @@ describe('Browse item listings', () => {
       const index = await screen.findByTestId('browse-letters');
       expect(index).toHaveClass('browse-letters--column');
       expect(index.closest('.browse-listing')).toHaveClass('browse-listing--indexed');
-      expect(screen.getByTestId('browse-letter-link-A')).toHaveAttribute('aria-current', 'true');
+      // The letters can be there before the rows that say which one is being read.
+      await waitFor(() => expect(screen.getByTestId('browse-letter-link-A')).toHaveAttribute('aria-current', 'true'));
       // Scrolled until the first row in view is one under F.
       vi.stubGlobal('requestAnimationFrame', (run) => { run(); return 0; });
       for (const n of [1, 2, 3]) screen.getByTestId(`browse-row-plex:${n}`).getBoundingClientRect = () => ({ top: -100, bottom: -1 });
@@ -342,7 +343,7 @@ describe('Browse item listings', () => {
       await screen.findByTestId('browse-row-plex:3');
       expect(screen.getByTestId('browse-all')).toHaveTextContent('F (7)');
       expect(screen.getByTestId('browse-crumb-current')).toHaveTextContent('F');
-      expect(screen.getByTestId('browse-letter-link-F')).toHaveAttribute('aria-current', 'true');
+      await waitFor(() => expect(screen.getByTestId('browse-letter-link-F')).toHaveAttribute('aria-current', 'true'));
       // One letter: no letter headings in its list.
       expect(screen.queryByTestId('browse-letter-F')).toBeNull();
     } finally {

@@ -121,6 +121,18 @@ describe('credential lifecycle is restricted to eligible people and the active t
     await request(makeApp()).get(target + '/me').set('Host', 'b.example').set('Cookie', foreignCookie).expect(200);
   });
 
+  it('tells a page whose session its cookie is, and nobody without a live one', async () => {
+    const { makeApp } = fixture();
+    const app = makeApp();
+    const cookie = getCookie(await login(app));
+    const ask = () => request(app).get(target + '/context').set('Cookie', cookie);
+    expect((await ask()).body.user).toEqual({ sub: 'sam', hid: 'a', roles: ['member'] });
+    expect((await ask().set('Host', 'b.example')).body.user).toBeUndefined();
+    expect((await request(app).get(target + '/context')).body.user).toBeUndefined();
+    await request(app).post(target + '/logout').set('Cookie', cookie).expect(200);
+    expect((await ask()).body.user).toBeUndefined();
+  });
+
   it('retains explicit bearer issuance and refuses a sidless human token', async () => {
     const { makeApp, signing } = fixture();
     const app = makeApp();

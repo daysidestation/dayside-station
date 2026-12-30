@@ -1,4 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { notifySessionChange } from '@/lib/auth.js';
 import { renderHook, waitFor, act } from '@testing-library/react';
 
 const api = vi.fn();
@@ -82,5 +83,22 @@ describe('useReviews', () => {
     api.mockResolvedValueOnce({ reviews: [] });
     await act(async () => { await result.current.refresh(); });
     expect(result.current.status).toBe('ready');
+  });
+});
+
+describe('in the phone app', () => {
+  beforeEach(() => { window.dayside = { deviceId: 'phone' }; });
+  afterEach(() => { delete window.dayside; });
+
+  it('a refused list is a failed read, never a sign-in, and is read again once the phone is signed in', async () => {
+    api.mockRejectedValueOnce(Object.assign(new Error('HTTP 401'), { status: 401 })).mockResolvedValue({ reviews: [{ id: 'a' }] });
+    const { result } = renderHook(() => useReviews());
+    await waitFor(() => expect(result.current.status).toBe('error'));
+    await act(async () => notifySessionChange());
+    expect(result.current).toMatchObject({ status: 'ready', reviews: [{ id: 'a' }] });
+  });
+
+  it('a refused save is a failed save', async () => {
+    expect(reviewFailure({ status: 401 })).toMatchObject({ kind: 'failed', status: 401 });
   });
 });

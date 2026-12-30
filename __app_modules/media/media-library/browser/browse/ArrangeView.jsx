@@ -4,7 +4,7 @@
 // on the page (arranging.js). Which tab is open, and which display is chosen, is in the address.
 import React, { useEffect, useRef, useState } from 'react';
 import { IconChevronLeft } from '@tabler/icons-react';
-import { DataSlot } from '@/lib/ui/DataSlot.jsx';
+import { ReadSlot } from '../shared/ReadSlot.jsx';
 import { SkeletonText } from '@/lib/ui/Skeleton.jsx';
 import { useCompactViewport } from '@/lib/ui/useCompactViewport.js';
 import { PlainButton } from '../shared/PlainButton.jsx';
@@ -36,7 +36,7 @@ function Page({ visit, tab, display }) {
   const { pop, push, replace, backDestination, depth, nameEntry } = useNav();
   const wide = !useCompactViewport();
   const { edits, problem, run } = useArranging(visit);
-  const { all, outcome, refreshFailed, retry } = useArrangement(visit, edits);
+  const { all, outcome, error, refreshFailed, retry } = useArrangement(visit, edits);
   useEffect(() => { mediaLog.arrangeOpened({}); }, []);
 
   // The address names the tab last open; all may be closed under it. Without a tab it is the one the display is on.
@@ -81,14 +81,14 @@ function Page({ visit, tab, display }) {
       {alone ? settings : (
         <>
           <Head>{facts}</Head>
-          <DataSlot name="the tabs" outcome={outcome} placeholder={ListShape} onRetry={retry} refreshFailed={refreshFailed}>
+          <ReadSlot name="the tabs" outcome={outcome} error={error} placeholder={ListShape} onRetry={retry} refreshFailed={refreshFailed}>
             {all && (
               <div className="arrange-parts">
                 <ArrangeTabs all={all} open={open?.id ?? null} onOpen={openTab} wide={wide} selected={chosen?.id ?? null} onDisplay={choose} run={run} />
                 {settings}
               </div>
             )}
-          </DataSlot>
+          </ReadSlot>
         </>
       )}
     </div>

@@ -7,10 +7,13 @@ import { useCallback, useContext } from 'react';
 import { DispatchContext } from "../cast/DispatchProvider.jsx";
 import { houseApi as defaultApi } from "./houseApi.js";
 import houseLog from "./houseLog.js";
+import { cannotChange, refusalOf } from "../shared/refusal.js";
 
 const UNDO_MS = 10_000;
 
 function failure(error) {
+  const refused = cannotChange(refusalOf(error), 'the devices');
+  if (refused) return { ok: false, code: error.code ?? 'FAILED', error: refused, refused: true };
   return { ok: false, code: error?.code ?? 'FAILED', error: error?.message ?? 'Something went wrong', ...(error?.details ?? {}) };
 }
 

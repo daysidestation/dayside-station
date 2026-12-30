@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
+import { inPhoneApp } from "../../../../../frontend/src/lib/daysideKiosk.js";
 import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
+import { subscribeToken } from "../../../../../frontend/src/lib/auth.js";
+import { phoneNotSignedIn } from "../../../../../frontend/src/lib/phoneSignIn.js";
 
 const BASE = 'api/v1/life/reviews';
 
@@ -8,7 +11,9 @@ export function reviewFailure(err) {
   const status = err?.status ?? null;
   const code = err?.body?.error ?? null;
   let kind = 'failed';
-  if (status === 401) kind = 'signin';
+  // The phone app signs its pages in by itself (lib/phoneSignIn.js): there it is a failed call, to try again.
+  if (phoneNotSignedIn(err)) kind = 'failed';
+  else if (status === 401) kind = 'signin';
   else if (status === 404) kind = 'missing';
   else if (status === 409 && code === 'stale_revision') kind = 'stale';
   else if (status === 409 || status === 400) kind = 'refused';
@@ -58,6 +63,8 @@ export function useReviews() {
   }, []);
 
   useEffect(() => { refresh(); }, [refresh]);
+  const waiting = state.status === 'error' && inPhoneApp();
+  useEffect(() => (waiting ? subscribeToken(refresh) : undefined), [waiting, refresh]);
 
   return { ...state, refresh, api: reviewApi };
 }

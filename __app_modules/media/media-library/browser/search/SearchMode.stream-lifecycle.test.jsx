@@ -71,6 +71,17 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('SearchMode streaming lifecycle', () => {
+  it.each([[401, 'Sign in to see search resultsSign in'], [403, 'This browser can’t see search results']])('a search refused with %i says so and has no Retry', async (status, words) => {
+    render(<Harness />);
+    await issueSearch();
+    vi.stubGlobal('fetch', vi.fn(async () => ({ status })));
+    const [stream] = MockEventSource.instances;
+    stream.readyState = 2;
+    await act(async () => { stream.simulateError(); });
+    expect(screen.getByTestId('search-mode-stream-error')).toHaveTextContent(new RegExp(`^${words}$`));
+    expect(screen.queryByTestId('search-mode-stream-retry')).toBeNull();
+  });
+
   it('shows a global service failure and retry instead of the phone empty state', async () => {
     // Break caught: the phone consumer ignores streamError and claims no
     // matches after a transport failure.

@@ -12,7 +12,7 @@ import { ArtFrame, ArtShape } from "../shared/ArtFrame.jsx";
 import { PlainButton } from "../shared/PlainButton.jsx";
 import { useEnded } from "../shared/waits.jsx";
 import { useApiResource } from "../../../../../frontend/src/lib/hooks/useApiResource.js";
-import { DataSlot, SkeletonText, dataOutcome } from '@/lib/ui';
+import { SkeletonText, dataOutcome } from '@/lib/ui';
 import mediaLog from "../logging/mediaLog.js";
 import { playedEarlierPath } from "./householdApi.js";
 import { playedAtLabel, readableTitle, toItem } from "./householdModel.js";
@@ -20,6 +20,7 @@ import { useFavourites, householdResourceLogger } from "./useHousehold.js";
 import { useItemVerbs } from "./useItemVerbs.jsx";
 import { ItemMenu } from "./ItemMenu.jsx";
 import "./PlayedEarlier.scss";
+import { ReadSlot } from '../shared/ReadSlot.jsx';
 
 // Smart long lists (2026-11-26): the ten most recent first, then pages of 20.
 export const FIRST_PAGE = 10;
@@ -87,7 +88,7 @@ export function PlayedEarlier({ screenId, currentContentId = null, waiting = fal
   return (
     <section className="played-earlier" data-testid="played-earlier" aria-labelledby="played-earlier-title" ref={region} tabIndex={-1}>
       <Text component="h2" className="played-earlier-title" id="played-earlier-title">Played earlier</Text>
-      <DataSlot name="what played here" outcome={outcome} placeholder={PlayedEarlierShape} onRetry={retry}
+      <ReadSlot name="what played here" outcome={outcome} error={readError} placeholder={PlayedEarlierShape} onRetry={retry}
         refreshFailed={!!readError && !busy} data-testid={outcome === 'loading' ? 'played-earlier-loading' : undefined}
         empty={<Text size="sm" c="dimmed" data-testid="played-earlier-empty">Nothing has played here yet.</Text>}>
         <ArtCollection as="ul" className="played-earlier-list" items={items}>
@@ -119,7 +120,7 @@ export function PlayedEarlier({ screenId, currentContentId = null, waiting = fal
             );
           })}
         </ArtCollection>
-      </DataSlot>
+      </ReadSlot>
       {(items.length >= limit || (loading && items.length > 0)) && limit < MAX && (
         <Button variant="subtle" color="gray" size="sm" data-testid="played-earlier-more"
           onClick={() => {

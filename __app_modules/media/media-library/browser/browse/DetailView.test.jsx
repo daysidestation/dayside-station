@@ -530,6 +530,12 @@ describe('DetailView Play Now', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(reload).toHaveBeenCalledTimes(1);
   });
+  it.each([[401, 'Sign in to see this item', 'Sign in'], [403, 'This browser can’t see this item', null]])('a read refused with %i says so and has no Retry', (status, words, action) => {
+    contentState = { info: null, loading: false, error: Object.assign(new Error('refused'), { status }), reload: vi.fn() };
+    render(<MantineProvider><DetailView contentId="plex:685088" /></MantineProvider>);
+    expect(screen.getByRole('alert')).toHaveTextContent(words + (action ?? ''));
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+  });
   it.each([['during a refresh', { loading: true, error: null }, false], ['after one that failed', { loading: false, error: new Error('down') }, true]])(
     'keeps the item on the page %s', (_when, state, says) => {
       contentState = { ...contentState, ...state, reload: vi.fn() };
@@ -564,6 +570,12 @@ describe('DetailView Play Now', () => {
       lists(() => Promise.resolve({ items: [{ id: 'plex:10', title: 'First song' }], total: 1 }));
       fireEvent.click(within(slot).getByRole('button', { name: 'Retry' }));
       expect(await screen.findByTestId('detail-contents-row-plex:10')).toHaveTextContent('First song');
+    });
+    it.each([[401, 'Sign in to see what is in it', 'Sign in'], [403, 'This browser can’t see what is in it', null]])('say when their read was refused with %i, and are not asked for again by the clock', async (status, words, action) => {
+      lists(() => Promise.reject(Object.assign(new Error('refused'), { status })));
+      const slot = album();
+      await waitFor(() => expect(within(slot).getByRole('alert')).toHaveTextContent(words + (action ?? '')));
+      expect(within(slot).queryByRole('button', { name: 'Retry' })).toBeNull();
     });
     it('give their space up when there are none', async () => {
       lists(() => Promise.resolve({ items: [], total: 0 }));

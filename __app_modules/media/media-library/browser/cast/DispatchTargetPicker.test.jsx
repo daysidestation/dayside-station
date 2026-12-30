@@ -28,10 +28,11 @@ const fleetRegistry = {
 };
 
 let fleetIdentity = null;
+let fleetState = {};
 function withFleet(children, registry = fleetRegistry) {
   return (
     <MantineProvider>
-      <FleetContext.Provider value={{ devices: fleetDevices, store: fleetStore, registry, identity: fleetIdentity }}>{children}</FleetContext.Provider>
+      <FleetContext.Provider value={{ devices: fleetDevices, store: fleetStore, registry, identity: fleetIdentity, ...fleetState }}>{children}</FleetContext.Provider>
     </MantineProvider>
   );
 }
@@ -97,6 +98,7 @@ beforeEach(() => {
   ];
   castTargetState = { targetIds: [], mode: 'transfer' };
   fleetIdentity = null;
+  fleetState = {};
 });
 
 describe('DispatchTargetPicker / useDispatchTargetPicker', () => {
@@ -113,6 +115,14 @@ describe('DispatchTargetPicker / useDispatchTargetPicker', () => {
       <DispatchTargetPicker source={{ play: 'plex:1', item: { contentId: 'plex:1', mediaType: 'video' } }} />
     </CastTargetContext.Provider>));
     expect(screen.getByTestId('picker-why')).toHaveTextContent('Kitchen Speaker can’t show video');
+  });
+
+  it.each([[401, 'Sign in to see the devicesSign in'], [403, 'This browser can’t see the devices'], [500, 'Couldn’t load the devicesRetry']])('devices that could not be read (%i) are not "none available"', (status, words) => {
+    fleetDevices = [];
+    fleetState = { loading: false, error: Object.assign(new Error('refused'), { status }), refresh: vi.fn() };
+    render(<DispatchTargetPicker source={{ play: 'plex:1' }} />);
+    expect(screen.getByRole('alert')).toHaveTextContent(new RegExp(`^${words}$`));
+    expect(screen.queryByTestId('picker-no-devices')).toBeNull();
   });
 
   it('says the reason it was opened for, when it was given one', () => {

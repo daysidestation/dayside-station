@@ -101,6 +101,13 @@ async function mayControl(accessService, ctx, target) {
   try { return (await accessService.authorize(ctx, 'device.write', target)).effect === 'allow'; } catch { return false; }
 }
 
+/** Null for a caller who may not. A policy that cannot be read is a fault, and stays one. */
+function refusedOnly(error) {
+  const status = accessErrorStatus(error);
+  if (status && status < 500) return null;
+  throw error;
+}
+
 /** A person using a screen or speaker from their own browser. */
 async function authorizeRemote({ runtime, primary, req, res, next, invoke, preview, rule }) {
   const { deviceBinding: binding, action, policy } = rule;
@@ -142,7 +149,7 @@ async function authorizeRemote({ runtime, primary, req, res, next, invoke, previ
           const control = await mayControl(accessService, ctx, wanted);
           return { policyRevision: data.policyRevision, fullQueue: true, canControl: () => control,
             canView: (_entry, definition) => definition.privacy === 'household', canViewItem: () => true };
-        } catch { return null; }
+        } catch (error) { return refusedOnly(error); }
       };
     }
     if (policy.kind === 'data') {
@@ -372,7 +379,7 @@ export async function authorizeDevice({ runtime, primary, req, res, next, invoke
           const control = await mayControl(runtime.accessService,caller,target);
           // device.read already covers the whole legacy session queue.
           return {policyRevision:data.policyRevision,fullQueue:true,canControl:() => control,canView:(_entry,definition) => definition.privacy === 'household',canViewItem:() => true};
-        } catch { return null; }
+        } catch (error) { return refusedOnly(error); }
       };
     }
     if (ownReport) return await revalidate() ? invoke() : res.sendStatus(403);

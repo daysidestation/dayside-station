@@ -9,6 +9,9 @@ import { resolveFormat } from "../../../../__capabilities/content-catalog/server
 import { ContentAccessService } from "../../../../__capabilities/content-catalog/server/application/ContentAccessService.mjs";
 import { RegistryContentCatalogGateway } from "../../../../__capabilities/content-catalog/server/adapters/RegistryContentCatalogGateway.mjs";
 import { MediaDescriber } from "../../../../__capabilities/content-catalog/server/media-describer.mjs";
+import { ContentSourceRegistry } from "../../../../__capabilities/content-catalog/server/adapters/ContentSourceRegistry.mjs";
+import { decideContent } from "../../../../__capabilities/iam/server/public.mjs";
+import { currentContentAccess, runWithContentAccess } from '#system/runtime/contentAccess.mjs';
 
 describe('Info Router', () => {
   let app;
@@ -69,6 +72,22 @@ describe('Info Router', () => {
       mediaDescriber: new MediaDescriber(),
       logger: mockLogger
     }));
+  });
+
+  // A child must not learn from the answer that the item is there.
+  it('answers a title the content limits hide exactly as one that does not exist', async () => {
+    const access = { labels: [], decide: (facts) => decideContent([{ maxRating: 'PG' }], facts) };
+    const registry = new ContentSourceRegistry({ currentAccess: currentContentAccess });
+    registry.register({ source: 'films', reportsMissing: true, prefixes: [{ prefix: 'films' }], getList: async () => [],
+      getItem: async (id) => (id.endsWith('none') ? null
+        : { id: 'films:1', title: 'A Grown-up Film', metadata: { type: 'movie', contentRating: 'R' } }) }, { category: 'media' });
+    mockRegistry.get.mockImplementation((source) => registry.get(source));
+    const ask = (id, as) => request(express().use((req, res) => runWithContentAccess(as, () => app(req, res)))).get(`/info/films/${id}`);
+    expect((await ask('1', null)).status).toBe(200);
+    const [hidden, missing] = [await ask('1', access), await ask('none', access)];
+    expect([hidden.status, missing.status]).toEqual([404, 404]);
+    expect(hidden.text).not.toContain('Grown-up');
+    expect(hidden.text.replaceAll('films:1', 'ID').replaceAll('"1"', '"ID"')).toBe(missing.text.replaceAll('films:none', 'ID').replaceAll('"none"', '"ID"'));
   });
 
   describe('media terms', () => {

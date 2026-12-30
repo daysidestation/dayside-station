@@ -4,7 +4,7 @@
 import React, { useEffect, useRef } from 'react';
 import { IconChevronLeft } from '@tabler/icons-react';
 import { Button } from '@/lib/ui/Button.jsx';
-import { DataSlot } from '@/lib/ui/DataSlot.jsx';
+import { ReadSlot } from '../shared/ReadSlot.jsx';
 import { SkeletonText } from '@/lib/ui/Skeleton.jsx';
 import { StateMessage } from '@/lib/ui/states.jsx';
 import { PlainButton } from '../shared/PlainButton.jsx';
@@ -25,7 +25,7 @@ const OneRow = () => <CoverRowsShape rows={1} />;
 /** Stands where the next titles will, and asks for them as it comes near. */
 function MoreTitles({ more, onNear }) {
   const ref = useRef(null);
-  const { busy, failed } = more;
+  const { busy, failed, error } = more;
   useEffect(() => {
     if (busy || failed) return undefined;
     if (typeof IntersectionObserver !== 'function') { onNear(); return undefined; }
@@ -37,14 +37,14 @@ function MoreTitles({ more, onNear }) {
   }, [busy, failed, onNear]);
   return (
     <div ref={ref} className="display-more" data-testid="display-more">
-      <DataSlot name="more titles" outcome={failed ? 'failed' : 'loading'} placeholder={OneRow} onRetry={onNear} />
+      <ReadSlot name="more titles" outcome={failed ? 'failed' : 'loading'} error={error} placeholder={OneRow} onRetry={onNear} />
     </div>
   );
 }
 
 function Opened({ visit, mayArrange, id }) {
   const { pop, push, backDestination, nameEntry, goToArea } = useNav();
-  const { shelf, titles, outcome, gone, refreshFailed, retry, hasMore, more, loadMore } = useDisplayTitles(visit, id);
+  const { shelf, titles, outcome, error, gone, refreshFailed, retry, hasMore, more, loadMore } = useDisplayTitles(visit, id);
   const openTitle = useOpenTitle();
   const name = shelf?.name ?? visit.nameOf(id);
   useEffect(() => {
@@ -68,12 +68,12 @@ function Opened({ visit, mayArrange, id }) {
             {mayArrange && <ArrangeButton onClick={() => push(...arrangeAt(null, id))} />}
           </div>
           <p className="display-view__about">{shelf ? aboutShelf(shelf) : <SkeletonText width="24ch" />}</p>
-          <DataSlot name={name ?? 'this shelf'} outcome={outcome} placeholder={CoverRowsShape} onRetry={retry} refreshFailed={refreshFailed}>
+          <ReadSlot name={name ?? 'this shelf'} outcome={outcome} error={error} placeholder={CoverRowsShape} onRetry={retry} refreshFailed={refreshFailed}>
             {titles && (
               <CoverRows titles={titles} more={hasMore} onTitle={(title, position) => openTitle(title, { display: id, position })} />
             )}
             {titles && hasMore && <MoreTitles key={titles.length} more={more} onNear={loadMore} />}
-          </DataSlot>
+          </ReadSlot>
         </>
       )}
     </div>

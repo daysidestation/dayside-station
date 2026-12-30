@@ -7,6 +7,7 @@ import { Button, useRetryRegion } from '@/lib/ui';
 import { useTriage } from "../../../hooks/useTriage.js";
 import { LifeUserContext } from "../../../hooks/useLifeUser.js";
 import { LoadingState } from "../../../components/index.js";
+import { inPhoneApp } from "../../../../../../../frontend/src/lib/daysideKiosk.js";
 import LoginScreen from "../../../../../../../frontend/src/modules/Auth/LoginScreen.jsx";
 import getLogger from "../../../../../../../frontend/src/lib/logging/Logger.js";
 import { StepStrip } from "./StepStrip.jsx";
@@ -139,6 +140,16 @@ export function TriageSessionView() {
   }, [logger]);
 
   if (needsLogin) {
+    // The phone is one person's: another person's cards are answered on theirs.
+    if (inPhoneApp()) {
+      return (
+        <SessionLayout regionProps={regionProps}>
+          <Text fz="var(--ds-type-detail)" c="var(--ds-text-mid)" ta="center" role="status">
+            Only the person these triage cards belong to can answer them.
+          </Text>
+        </SessionLayout>
+      );
+    }
     const ownerName = selectedMember?.displayName || selectedMember?.username;
     return (
       <SessionLayout regionProps={regionProps}>

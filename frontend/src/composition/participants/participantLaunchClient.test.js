@@ -1,4 +1,6 @@
+// @vitest-environment jsdom
 import { it, expect, vi } from 'vitest';
+import { phonePage, phoneSignInState, _resetPhoneSignInForTests } from '../../lib/phoneSignIn.js';
 import { createParticipantLaunchClient } from './participantLaunchClient.js';
 
 it('posts only the launch request using the established authenticated headers', async () => {
@@ -24,4 +26,14 @@ it('posts each launch operation to the same path as before', async () => {
   const client=createParticipantLaunchClient(fetcher);
   await client.inspect({}); await client.begin({}); await client.resume({}); await client.complete('pl_1',{});
   expect(fetcher.mock.calls.map(([url])=>url)).toEqual(['/api/v1/participant-launches/inspect','/api/v1/participant-launches/begin','/api/v1/participant-launches/resume','/api/v1/participant-launches/complete']);
+});
+
+it('starts the page over when somebody else is signed in on this phone by now', async () => {
+  window.dayside = { deviceId: 'phone' };
+  phonePage();
+  try {
+    const client=createParticipantLaunchClient(async () => Response.json({ code: 'other_person', error: 'x' }, { status: 409 }));
+    await expect(client.begin({})).rejects.toMatchObject({ status: 409 });
+    expect(phoneSignInState().over).toBe(true);
+  } finally { _resetPhoneSignInForTests(); delete window.dayside; }
 });

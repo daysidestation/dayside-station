@@ -3,6 +3,8 @@ import { cleanup, render, fireEvent, screen, waitFor } from '@testing-library/re
 import { beforeEach, afterEach, expect, it, vi } from 'vitest';
 import { MantineProvider } from '@mantine/core';
 import ArticleClip from './ArticleClip.jsx';
+import { setSessionUser } from '@/lib/auth.js';
+import { phonePage } from '@/lib/phoneSignIn.js';
 import { deliverNote } from './deliver.js';
 
 const url = 'https://www.example.org/bees';
@@ -22,6 +24,7 @@ beforeEach(() => {
     const { pathname } = new URL(String(address), 'http://localhost');
     calls.push([pathname, init.body ? JSON.parse(init.body) : null]);
     if (pathname.endsWith('/page')) return page();
+    if (pathname.endsWith('/auth/context')) return answers(200, { user: { sub: 'pat' } });
     if (pathname.endsWith('/notebooks') && !init.body) return answers(200, { notebooks: [{ id: 'inbox', title: 'Inbox' }, { id: 'reading', title: 'Reading' }, { id: 'bees', title: 'Bees', parentId: 'reading' }] });
     if (pathname.endsWith('/notebooks')) return answers(200, { notebook: { id: 'inbox' }, created: false });
     return answers(201, { id: 'n' });
@@ -57,6 +60,18 @@ it('asks for a sign-in when the station does', async () => {
   page = () => answers(401, {});
   const { onSignIn } = mount();
   await waitFor(() => expect(onSignIn).toHaveBeenCalled());
+});
+
+it('in the phone app asks again for a refused page once the phone is signed in', async () => {
+  window.dayside = { deviceId: 'phone' };
+  const leave = phonePage();
+  try {
+    let refused = true;
+    page = () => { if (!refused) return answers(200, { html }); refused = false; return answers(401, {}); };
+    const { onSignIn } = mount({ onSignIn: null });
+    await screen.findByRole('region', { name: 'Article' });
+    expect(onSignIn).not.toHaveBeenCalled();
+  } finally { leave(); delete window.dayside; setSessionUser(null); }
 });
 
 it('saves words with the page they came from', async () => {
