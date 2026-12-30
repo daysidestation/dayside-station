@@ -61,7 +61,7 @@ function loopTest(row) {
   }
 }
 
-function applicableScenarios(row, op) {
+export function applicableScenarios(row, op) {
   const cases = row.access === 'protected' ? ['positive', 'denied', 'invalid-context'] : [row.access];
   if (row.access === 'protected' && row.channel !== 'spa' &&
       (row.channel !== 'http' || Object.keys(row.http.responses).some(code => /^50[234]$/.test(code)))) {

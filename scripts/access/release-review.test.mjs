@@ -12,7 +12,10 @@ function fixture() {
   const owner = 'example';
   const rows = ids.map((id, i) => {
     const [operationId, variant] = id.split('~');
-    return { owner, id, operationId, variant, channel: channels[i], operation: 'sample', group: 'personal',
+    return { owner, id, operationId, variant, assemblies: ['starter'], http: { responses: i === 0 ? { 503: {} } : { 200: {} } },
+      ...(i === 6 && { additionalActionConditions: { lookup: 'tag_lookup' } }),
+      ...(i === 4 && { registeredDispatch: { conditionalPolicy: true } }),
+      channel: channels[i], operation: 'sample', group: 'personal',
       access: i < 7 ? 'protected' : i === 7 ? 'public' : 'refused', action: i < 7 ? 'read' : null,
       scope: i >= 7 ? 'none' : i === 5 ? 'system' : i === 6 ? 'person' : 'household' };
   });
@@ -22,13 +25,20 @@ function fixture() {
       evidence.push({ testId: row.id + '/' + key, expected: actual, actual, status: 'passing' });
     }
     add('reference');
-    for (const name of Object.keys(assemblies)) add('installation/' + name);
+    for (const name of Object.keys(assemblies)) {
+      const mounted = row.assemblies.includes(name);
+      add('installation/' + name, mounted ? 'mounted' : 'absent');
+      Object.assign(evidence.at(-1), { binding: mounted, admin: name === 'single' ? 'not-applicable' : row.access,
+        published: mounted ? [row.id] : [] });
+    }
     if (row.access === 'protected') {
       add('requirements');
       add('selection/read');
       add('mounted/positive', [200]);
       add('mounted/denied', [403]);
       add('mounted/invalid-context', [401]);
+      if (['cli', 'job', 'ws'].includes(row.channel) || row.http.responses[503]) add('mounted/unavailable', [503]);
+      if (row.channel === 'job') add('mounted/conditional', [403, 200]);
       if (row.id === 'nfc.taps') add('mounted/conditional', [403, 200]);
     } else {
       add('selection');
@@ -51,7 +61,10 @@ function fixture() {
     index: { revision, complete: true, issues: [], sources, owners: { example: { operations } } },
     links: { revision, complete: true, issues: [], rows },
     reconciliation: { revision, complete: true, differences: [], assemblies, rows: rows.map(row => ({
-      ...row, assemblies: Object.fromEntries(Object.keys(assemblies).map(name => [name, { installation: 'absent' }])),
+      ...row, assemblies: Object.fromEntries(Object.keys(assemblies).map(name => [name, {
+        installation: name === 'starter' ? 'mounted' : 'absent', bound: name === 'starter',
+        admin: name === 'single' ? 'not-applicable' : row.access, published: name === 'starter' ? [row.id] : [],
+      }])),
     })) },
     walk: { revision, capturedAt, build: 'b'.repeat(64), assembly: 'serve.mjs', dirty: false, partial: false,
       adminNavigation: true, restrictedDenied: true, invalid: 0, total: rows.length, catalog: rows, observations,
@@ -91,4 +104,35 @@ it('retains missing residuals by variant and blocks mismatched observed outcomes
   expect(result.traces['nfc.admin~map'].gaps).toEqual(['nfc.admin~map/mounted/invalid-context']);
   expect(result.traces['nfc.taps'].gaps).toEqual(['nfc.taps/mounted/conditional']);
   expect(releaseReview({ manifests: data.manifests, revision: data.revision }).counts.open).toBe(9);
+});
+
+it('opens deleted conditional and unavailable tests on their exact operations', () => {
+  const data = fixture();
+  for (const row of data.index.owners.example.operations) {
+    row.evidence = row.evidence.filter(test => !/mounted\/(conditional|unavailable)$/.test(test.testId));
+  }
+  const result = releaseReview(data);
+  for (const id of ['nfc.taps', 'job.ambient-tv']) {
+    expect(result.traces[id].gaps).toContain(id + '/mounted/conditional');
+    expect(result.traces[id].disposition).toBe('open');
+  }
+  for (const id of ['iam.policy.inspect', 'job.ambient-tv', 'cli.concierge.satellites', 'socket.subscribe.instruct.media']) {
+    expect(result.traces[id].gaps).toContain(id + '/mounted/unavailable');
+  }
+});
+
+it.each([['bound', 'binding'], ['admin', 'admin'], ['published', 'published']])(
+  'rejects jointly omitted %s in installation evidence', (field, key) => {
+    const data = fixture();
+    delete data.reconciliation.rows[0].assemblies.single[field];
+    const test = data.index.owners.example.operations[0].evidence.find(t => t.testId.endsWith('/single'));
+    delete test[key];
+    expect(releaseReview(data).traces['iam.policy.inspect'].disposition).toBe('open');
+  });
+
+it('compares installation outcomes even when asserted expectations were also replaced', () => {
+  const data = fixture();
+  const test = data.index.owners.example.operations[0].evidence.find(t => t.testId.endsWith('/starter'));
+  test.expected = test.actual = 'absent';
+  expect(releaseReview(data).traces['iam.policy.inspect'].disposition).toBe('open');
 });

@@ -4,6 +4,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual as equal } from 'node:util';
+import { applicableScenarios } from './operation-evidence.mjs';
 
 const samples = ['iam.policy.inspect', 'iam.access.section', 'socket.subscribe.instruct.media',
   'cli.concierge.satellites', 'job.ambient-tv', 'nfc.admin~map', 'nfc.taps', 'supervision.bootstrap.get', 'platform.test.refused'];
@@ -104,10 +105,12 @@ export function releaseReview({ revision, dirty, manifests, index, links, reconc
       }));
       check(id + '/scope', reference?.scope ?? 'none', admin?.scope);
       const evidence = tests?.evidence ?? [];
-      const required = ['reference', ...assemblies.map(a => 'installation/' + a),
-        ...(op.access === 'protected' ? ['requirements', 'selection/' + op.action, 'mounted/positive',
-          'mounted/denied', 'mounted/invalid-context'] : ['selection', 'mounted/' + op.access])];
       const byTest = new Map(evidence.map(test => [test.testId, test]));
+      const requirements = byTest.get(id + '/requirements')?.expected;
+      const scenarios = applicableScenarios(op, Array.isArray(requirements?.secondary) ? requirements : undefined);
+      const required = ['reference', ...assemblies.map(a => 'installation/' + a),
+        ...(op.access === 'protected' ? ['requirements', 'selection/' + op.action] : ['selection']),
+        ...scenarios.map(name => 'mounted/' + name)];
       check(id + '/unique-tests', evidence.length, byTest.size);
       const gaps = required.map(key => id + '/' + key).filter(key => !byTest.has(key));
       for (const test of evidence) {
@@ -118,8 +121,15 @@ export function releaseReview({ revision, dirty, manifests, index, links, reconc
       for (const name of assemblies) {
         const state = installed?.assemblies?.[name];
         const observed = byTest.get(id + '/installation/' + name);
-        check(id + '/installation/' + name, [reference?.assemblies?.includes(name) ? 'mounted' : 'absent',
-          state?.bound, state?.admin, state?.published], [state?.installation, observed?.binding, observed?.admin, observed?.published]);
+        const testId = id + '/installation/' + name;
+        // A single-household router has no independent Admin server. Reconciliation
+        // records this explicitly, even for absent operations.
+        const complete = typeof state?.bound === 'boolean' && Array.isArray(state.published)
+          && (name === 'single' ? state.admin === 'not-applicable' : [op.access, 'unchecked'].includes(state.admin));
+        check(testId + '/complete', true, complete);
+        check(testId, [reference?.assemblies?.includes(name) ? 'mounted' : 'absent',
+          state?.installation, state?.bound, state?.admin, state?.published],
+          [state?.installation, observed?.actual, observed?.binding, observed?.admin, observed?.published]);
       }
       const differences = issues.slice(start).map(i => i.testId);
       const disposition = gaps.length || differences.length ? 'open' : 'awaiting owner';
