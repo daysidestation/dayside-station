@@ -60,27 +60,29 @@ export function CastTargetProvider({ children }) {
       const targetIds = previous.targetIds.includes(id)
         ? previous.targetIds.filter((targetId) => targetId !== id)
         : [...previous.targetIds, id];
-      return { ...previous, targetIds, here: false, picked: true };
+      return { ...previous, targetIds, here: false, picked: true, letGo: null };
     });
   }, []);
 
   // `{ here: true }` with no ids = This device chosen on purpose (a film's ▶
   // then plays here instead of following a learned screen or asking).
-  // Callers log the change (`dest.list-picked`).
-  const setTargets = useCallback((ids, { here = false } = {}) => {
+  // Callers log the change (`dest.list-picked`). `letGo`: the names of devices that are gone, said once (AimNotice.jsx).
+  const setTargets = useCallback((ids, { here = false, letGo = null } = {}) => {
     const targetIds = [...new Set((Array.isArray(ids) ? ids : []).filter((id) => typeof id === 'string' && id))];
-    setAim((previous) => ({ ...previous, targetIds, here: here === true && targetIds.length === 0, picked: true }));
+    setAim((previous) => ({ ...previous, targetIds, here: here === true && targetIds.length === 0, picked: true, letGo }));
   }, []);
 
   // Start over: back to where a new browser starts, this page.
   const clearTargets = useCallback(() => {
-    setAim((previous) => ({ ...previous, targetIds: [], here: true, picked: true }));
+    setAim((previous) => ({ ...previous, targetIds: [], here: true, picked: true, letGo: null }));
     mediaLog.aimActivity({ source: 'start-fresh', targetIds: [] });
   }, []);
 
+  const forgetLetGo = useCallback(() => setAim((previous) => (previous.letGo ? { ...previous, letGo: null } : previous)), []);
+
   const value = useMemo(
-    () => ({ mode: aim.mode, targetIds: aim.targetIds, here: aim.here === true, unconfirmed, setMode, toggleTarget, setTargets, clearTargets }),
-    [aim.mode, aim.targetIds, aim.here, unconfirmed, setMode, toggleTarget, setTargets, clearTargets]
+    () => ({ mode: aim.mode, targetIds: aim.targetIds, here: aim.here === true, unconfirmed, setMode, toggleTarget, setTargets, clearTargets, letGo: aim.letGo ?? null, forgetLetGo }),
+    [aim.mode, aim.targetIds, aim.here, unconfirmed, setMode, toggleTarget, setTargets, clearTargets, aim.letGo, forgetLetGo]
   );
 
   return <CastTargetContext.Provider value={value}>{children}</CastTargetContext.Provider>;

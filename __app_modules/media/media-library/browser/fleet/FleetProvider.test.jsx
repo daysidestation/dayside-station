@@ -291,6 +291,13 @@ describe('the connection, and whether the screens have answered', () => {
     vi.restoreAllMocks();
   });
 
+  it('leaves out a device that was removed from the household', async () => {
+    await start({ registry: null });
+    expect(fleet.devices.map(({ id }) => id)).toContain('tv-1');
+    await act(async () => finishRegistry({ screens: [], retired: [{ id: 'fleet:tv-1', name: 'Old TV', retiredAt: '2030-01-01T00:00:00Z' }] }));
+    expect(fleet.devices.map(({ id }) => id)).not.toContain('tv-1');
+  });
+
   it('is connecting, not lost, before the socket has ever opened', async () => {
     await start();
     expect(fleet.connection).toBe('connecting');

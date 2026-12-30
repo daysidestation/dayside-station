@@ -13,13 +13,17 @@
 // or empty answer hides the whole section without a word: there is never an
 // empty Occasions section.
 import { SkeletonText } from '@/lib/ui/Skeleton.jsx';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Title } from '@mantine/core';
 import { PlainButton } from "../shared/PlainButton.jsx";
 import { IconPlayerPlayFilled, IconChevronRight } from '@tabler/icons-react';
 import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import mediaLog from "../logging/mediaLog.js";
 import { inTime } from "../shared/waits.jsx";
+import { FleetContext } from "../fleet/FleetProvider.jsx";
+import { findDevice } from "../fleet/findDevice.js";
+import { itemKind } from "../habits/mediaHabits.js";
+import { canPlayOn, deviceWords } from "../habits/playDestination.js";
 import { contentIdToBrowsePath } from "./browsePath.js";
 
 export const OCCASIONS_PATH = 'api/v1/media/occasions';
@@ -120,11 +124,19 @@ function OccasionTile({ occasion, preview, large, position, nameFor, run }) {
   const kind = occasion.kind && occasion.kind !== 'history' ? occasion.kind : null;
   const item = { id: occasion.target, title: name, type: kind ?? undefined, itemType: 'container' };
   const entryPoint = { point: 'home', section: 'occasions', position };
+  const fleet = useContext(FleetContext);
   const start = () => {
     const fleetId = dispatchIdOf(occasion.usualScreen);
     const targetIds = fleetId ? [fleetId] : undefined;
     mediaLog.homeOccasionStarted({ id: occasion.id, target: occasion.target, screen: occasion.usualScreen, position });
-    run('playNow', item, { entryPoint, targetIds, launchedFrom: { kind: kind ?? 'list', id: occasion.target, name } });
+    const launchedFrom = { kind: kind ?? 'list', id: occasion.target, name };
+    // Its usual screen is not there now, or takes no such thing: ask where.
+    const device = fleetId && fleet ? findDevice(fleet.devices ?? [], fleetId) : null;
+    if (fleetId && fleet && !(device && canPlayOn(device, itemKind(item), deviceWords(device, fleet.registry?.byId)))) {
+      run('playOn', item, { entryPoint, launchedFrom });
+      return;
+    }
+    run('playNow', item, { entryPoint, targetIds, launchedFrom });
   };
   const pick = () => {
     mediaLog.homeOccasionPicked({ id: occasion.id, target: occasion.target, position });

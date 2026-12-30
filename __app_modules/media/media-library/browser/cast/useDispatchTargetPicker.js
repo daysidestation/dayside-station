@@ -20,7 +20,7 @@ import { ClientIdentityContext } from "../identity/ClientIdentityProvider.jsx";
 import { describeBusy } from "./castCopy.js";
 import mediaLog from "../logging/mediaLog.js";
 import { itemKind } from "../habits/mediaHabits.js";
-import { canPlayOn, deviceWords, isAudioOnlyDevice, readsDocuments } from "../habits/playDestination.js";
+import { canPlayOn, deviceWords, isAudioOnlyDevice, readsDocuments, unableWords } from "../habits/playDestination.js";
 import { usePlayDestination } from "../habits/usePlayDestination.js";
 import { executeItemAction } from "../actions/itemAction.js";
 import { collectionItemsOf } from '@shared-contracts/media/item-action.mjs';
@@ -366,7 +366,7 @@ export function useDispatchTargetPicker({ source, onComplete, intent = 'dispatch
 
   return {
     devices, audioOutputs, audioOutputsDisabled, kind, selected, aimed: selectedRaw.size > 0, multi, mode, asksKeepOrStop, canSubmit, localPlaying, hasPotentialContent, moveSupported, moveUnavailable, dispatchError,
-    usualIds, here, pendingId, localNow, canTop,
+    usualIds, here, pendingId, localNow, canTop, why: unableWords(learnedFirst, kind),
     select, toggleMulti, setMode, submit, playHere, confirmReplace, cancelReplace,
   };
 }

@@ -142,7 +142,7 @@ describe('where a ▶ goes', () => {
   const devices = [office, garage, headset];
 
   it('the aim wins over anything learned', () => {
-    const d = resolvePlayDestination({ aimIds: ['speaker-red'], learnedIds: ['office-tv'], devices, kind: 'video' });
+    const d = resolvePlayDestination({ aimIds: ['speaker-red'], learnedIds: ['office-tv'], devices, kind: 'audio' });
     expect(d).toMatchObject({ targetIds: ['speaker-red'], source: 'aim' });
   });
 

@@ -228,7 +228,10 @@ export function FleetProvider({ children }) {
         lastHeardAt: entry.lastSeenAt,
       });
     }
-    const merged = [...rows.values()].map(device => {
+    // One the household removed is gone from every list, and an aim at it with it. This page itself stays.
+    const kept = [...rows.values()].filter(device => device.isLocal || device.id === browserDeviceId(clientId)
+      || !registry.byId?.get?.(screenIdFor(device.id))?.retiredAt);
+    const merged = kept.map(device => {
       const entry = entries.get(device.id);
       const state = entry?.displayState ?? device.state ?? 'unknown';
       return {

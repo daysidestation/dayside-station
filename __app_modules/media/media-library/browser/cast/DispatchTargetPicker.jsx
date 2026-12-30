@@ -263,7 +263,7 @@ function Note({ testId, children, tone = 'plain' }) {
 export function DispatchTargetPicker({ source, onComplete, autoFocus = true, verb = 'Cast', intent = 'dispatch', heading = null }) {
   const {
     devices, audioOutputs, audioOutputsDisabled, kind, selected, aimed, multi, mode, asksKeepOrStop, canSubmit, localPlaying, moveUnavailable, dispatchError,
-    usualIds, here, pendingId, localNow, canTop,
+    usualIds, here, pendingId, why, localNow, canTop,
     select, toggleMulti, setMode, submit, playHere, confirmReplace,
   } = useDispatchTargetPicker({ source, onComplete, intent });
 
@@ -298,6 +298,7 @@ export function DispatchTargetPicker({ source, onComplete, autoFocus = true, ver
   return (
     <div data-testid="dispatch-target-picker" className="cast-picker" data-intent={intent}>
       {heading && <div className="cast-picker__heading">{heading}</div>}
+      {why && !hasMoveSnapshot && !isDestination && <Note testId="picker-why">{why}</Note>}
       {pickable.length === 0 && (
         <div data-testid="picker-no-devices" className="cast-picker__empty">
           {isDestination ? 'No other screens are available.' : 'No screens are available.'}

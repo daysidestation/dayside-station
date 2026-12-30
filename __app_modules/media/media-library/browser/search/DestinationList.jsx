@@ -38,7 +38,7 @@ import { rankScreens, SCREEN_TOP_N, isBrowserDevice } from "../fleet/screenRanki
 import { isAppScreen } from "../fleet/appScreens.js";
 import { pickerStatus, stillPlays, STILL_PLAYS } from "../cast/castCopy.js";
 import { aimKey } from "../habits/aimKey.js";
-import { canPlayOn, deviceWords } from "../habits/playDestination.js";
+import { canPlayOn, deviceWords, unableWords } from "../habits/playDestination.js";
 import { itemKind } from "../habits/mediaHabits.js";
 import { usePlayDestination } from "../habits/usePlayDestination.js";
 import mediaLog from "../logging/mediaLog.js";
@@ -196,6 +196,8 @@ export function DestinationMenu({
   const { destinationFor, screenWeightsFor } = usePlayDestination({ aimIds: NO_IDS, here: false });
   const subject = item ?? FILM;
   const usual = destinationFor(subject);
+  // With what is chosen now: why it is passed over for this item, when it is.
+  const why = unableWords(usePlayDestination().destinationFor(subject), itemKind(subject));
   const usualKey = usual.source === 'learned' ? usual.targetIds.join(',') : '';
   const weights = screenWeightsFor(subject);
   const devices = fleet?.devices ?? NO_IDS;
@@ -304,6 +306,7 @@ export function DestinationMenu({
         onTouchStart={(e) => e.stopPropagation()}
       >
         <Menu.Label>{heading}</Menu.Label>
+        {oneOff && why && <p className="media-dest-list-note" data-testid={`${testId}-why`}>{why}</p>}
         {devices.length === 0 && (fleet?.loading || fleet?.error) && (
           <DataSlot name="the devices" outcome={dataOutcome({ loading: fleet.loading && !fleet.unread?.list, error: fleet.error || fleet.unread?.list })}
             placeholder={DestinationRowsShape} onRetry={fleet.retryList ?? fleet.refresh} />

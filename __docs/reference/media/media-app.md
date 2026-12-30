@@ -1199,8 +1199,10 @@ its own and goes by its device name) (chosen, or
 where a browser with nothing stored starts); with nothing chosen,
 the learned film screen, or **Choose where to play** (phone: **Choose**) when
 ▶ would ask. A screen that has left the fleet is never shown: once the fleet
-has answered without it the aim is let go (`search.destination-stale`) and the
-control falls back to this page itself; while the fleet is loading or unreachable
+has answered without it the aim is let go (`search.destination-stale`), the
+control falls back to this page itself and a notice says so once ("Den TV is no
+longer among the devices. Things play on This browser now.", `cast/AimNotice.jsx`).
+A device removed from the household has left it too; while the fleet is loading or unreachable
 the aim keeps its name if it is known, else a line's shape while the devices
 are read and "Unknown device" after that. ▶, Play, Read and the queue verbs then
 ask where (`habits/playDestination.js`, `AIM_UNKNOWN`): no name is made from an
@@ -1318,8 +1320,9 @@ stays. Not offered while the item is already on a screen (the ▶ is then that
 screen's pause) or while its start is in flight. When ▶ would ask, a plain
 click opens the list too. Where it goes (`habits/playDestination.js`):
 
-1. the aim, when a screen is aimed; while it is not among the devices read, it
-   asks;
+1. the aim, when a screen is aimed; while it is not among the devices read, or
+   when it cannot take the thing, it asks (Add and Play Next too), and the list
+   says why: "Kitchen Speaker can’t show video". Nothing is sent and the aim stays;
 2. otherwise **This device**, when that is the choice (`here`, and where a new
    browser starts);
 3. otherwise the screen this browser last played that kind of thing on (films
@@ -2076,26 +2079,26 @@ the work in the legend.
 | Surface | Art shape | Presence | Length | Count | Outcome | Kind | Input | Target ability | Viewer |
 |---|---|---|---|---|---|---|---|---|---|
 | Today · Playing now | ok | C1 | ok | ok | A2 | C3 | ok | ok | E4 |
-| Today · Carry on | ok | ok | ok | ok | A2 | C3 | ok | D2 | E4 |
-| Today · Occasions | n/a | ok | ok | C2 | A2 | ok | ok | D2 | E4 |
-| Today · Something for now | ok | A3 | ok | ok | A2 | C3 | ok | D2 | E4 |
+| Today · Carry on | ok | ok | ok | ok | A2 | C3 | ok | ok | E4 |
+| Today · Occasions | n/a | ok | ok | C2 | A2 | ok | ok | ok | E4 |
+| Today · Something for now | ok | A3 | ok | ok | A2 | C3 | ok | ok | E4 |
 | Today · Find | n/a | ok | ok | ok | A2 | n/a | ok | n/a | E4 |
-| Today · Favourites | ok | A3 | ok | ok | A2 | C3 | ok | D2 | E4 |
-| Today · a section opened whole (See all) | ok | A3 | ok | C2 | A2 | C3 | ok | D2 | E4 |
-| Catalog · root | n/a | ok | ok | ok | ok | ok | D3 | D2 | E4 |
-| Catalog · library listing | ok | ok | ok | ok | ok | ok | D3 | D2 | E4 |
-| Catalog · Recently added | ok | ok | ok | ok | A2 | ok | D3 | D2 | E4 |
+| Today · Favourites | ok | A3 | ok | ok | A2 | C3 | ok | ok | E4 |
+| Today · a section opened whole (See all) | ok | A3 | ok | C2 | A2 | C3 | ok | ok | E4 |
+| Catalog · root | n/a | ok | ok | ok | ok | ok | D3 | ok | E4 |
+| Catalog · library listing | ok | ok | ok | ok | ok | ok | D3 | ok | E4 |
+| Catalog · Recently added | ok | ok | ok | ok | A2 | ok | D3 | ok | E4 |
 | Catalog · look column | ok | ok | ok | n/a | ok | n/a | ok | n/a | n/a |
-| Item page (Play row and contents list) | ok | ok | ok | ok | A4 | ok | ok | D2 | E4 |
-| Search results (desktop) | ok | ok | ok | ok | ok | ok | ok | D2 | E4 |
-| Search sheet (phone) | ok | ok | ok | ok | ok | ok | ok | D2 | E4 |
-| History | ok | ok | ok | C2 | ok | C3 | ok | D2 | E4 |
-| Devices list | ok | ok | ok | ok | ok | ok | D3 | D2 | ok |
+| Item page (Play row and contents list) | ok | ok | ok | ok | A4 | ok | ok | ok | E4 |
+| Search results (desktop) | ok | ok | ok | ok | ok | ok | ok | ok | E4 |
+| Search sheet (phone) | ok | ok | ok | ok | ok | ok | ok | ok | E4 |
+| History | ok | ok | ok | C2 | ok | C3 | ok | ok | E4 |
+| Devices list | ok | ok | ok | ok | ok | ok | D3 | ok | ok |
 | Plays-on list | n/a | B1 | ok | ok | B1 | ok | ok | ok | E4 |
 | Play-on picker | n/a | B1 | ok | ok | B1 | ok | ok | ok | E4 |
 | Remote · queue | n/a | ok | ok | ok | ok | n/a | ok | ok | E4 |
 | Now Playing · queue | n/a | ok | ok | ok | ok | n/a | ok | n/a | n/a |
-| Played earlier (in both queues) | ok | ok | ok | ok | ok | ok | ok | D2 | E4 |
+| Played earlier (in both queues) | ok | ok | ok | ok | ok | ok | ok | ok | E4 |
 | Screens admin | n/a | B1 | ok | ok | A2 | n/a | ok | n/a | E4 |
 | Phone keeps | ok | ok | ok | ok | A2 | n/a | ok | ok | E4 |
 | Mini player | n/a | ok | ok | ok | ok | ok | ok | ok | n/a |
@@ -2152,7 +2155,7 @@ Paths are under `B/` unless they start elsewhere.
 - Outcome, A2: loading and failed hold the section's shape, the second with Retry (`shared/SectionSlot.jsx`), but empty draws nothing.
 - Kind, C3: the lead's words are "Play" for every kind (`HomeView.jsx:231`) and the meta line counts time (`HomeView.jsx:98-111`).
 - Input: ▶ and ⋯ are always drawn; choosing a screen is a right-click or long press and also an entry in ⋯ (`HomeTile.jsx:100-106,184`).
-- Target ability, D2: ▶ goes where `destinationFor` says, and a remembered aim is returned unchecked (`habits/playDestination.js:57-59`).
+- Target ability: ▶ goes where `destinationFor` says, and and asks when a remembered aim cannot take the item (`habits/playDestination.js`).
 - Viewer, E4: none.
 
 **Today · Occasions** (`browse/OccasionTiles.jsx`)
@@ -2163,7 +2166,7 @@ Paths are under `B/` unless they start elsewhere.
 - Outcome: its own shape while loading, only after a visit that had it; empty gives the room up; a failure says so with Retry.
 - Kind: `occasion.mode` chooses Start or Pick and its line (`:50-61`, `:128-148`).
 - Input: one visible button per line (`:139`).
-- Target ability, D2: Start sends to the usual screen without checking that it exists or can take the list (`:118-122`).
+- Target ability: Start asks where when the usual screen is not among the devices or cannot take the list.
 - Viewer, E4: none.
 
 **Today · Something for now** (`browse/PicksLine.jsx`)
@@ -2171,7 +2174,7 @@ Paths are under `B/` unless they start elsewhere.
 - Count: no picks, an empty slot hidden by CSS (`:39`, `Home.scss:28`); at most five.
 - Outcome: its own shape while loading and after a failure with Retry; empty gives the room up.
 - Kind, C3: "Play" and Surprise me for any kind (`HomeView.jsx:285-288`).
-- Target ability, D2: as Carry on; Surprise me also plays to the aim.
+- Target ability: as Carry on; Surprise me also plays to the aim.
 - Viewer, E4: none.
 
 **Today · Find** (`browse/FindSection.jsx`)
@@ -2185,14 +2188,14 @@ Paths are under `B/` unless they start elsewhere.
 - Viewer, E4: the areas are the config's, whatever the viewer may open.
 
 **Today · Favourites** (inside Find, `HomeView.jsx:408-410`)
-- As Carry on for Art shape, Presence (A3), Length, Input, Target ability (D2), Viewer (E4).
+- As Carry on for Art shape, Presence (A3), Length, Input, Target ability, Viewer (E4).
 - Count: none, not drawn (`:408`); three rows, then See all (`:75`).
 - Outcome: it rides the suggestions read, with a shape and a Retry of its own; empty gives the room up.
 - Kind, C3: "Play" for every kind; a show adds "Next: <part>" (`:114`).
 
 **Today · a section opened whole** (`TileGrid` in `browse/TileLine.jsx:85-117`)
 - Art shape: as Carry on; the page's column widths follow the lead's shape (`browse/Home.scss`).
-- Presence, A3; Length (three lines on a phone, `Home.scss:770`); Input; Target ability (D2); Kind (C3); Viewer (E4): the same tile.
+- Presence, A3; Length (three lines on a phone, `Home.scss:770`); Input; Target ability; Kind (C3); Viewer (E4): the same tile.
 - Count, C2: empty has its own words (`HomeView.jsx:297-331,355-361`), one item has a single-column grid (`TileLine.jsx:111`), the count sits by the title (`TileLine.jsx:106`); every item is drawn, with no paging.
 - Outcome: its own shape while loading and after a failure with Retry (`TileGridShape`); only a confirmed empty answer has the empty words.
 
@@ -2205,7 +2208,7 @@ Paths are under `B/` unless they start elsewhere.
 - Later visits: the browser keeps the last answer (`keepShelves` in `browse/shelfSummaries.js`, `localStorage`) and draws it at once while it reads again. A failed refresh leaves it with "Couldn't refresh the catalog" and Retry; it belongs to the person who was signed in, so a sign-out, another person, or a 401 or 403 removes it before anything is drawn.
 - Kind: a shelf's count is worded by what it holds (`browse/shelfModel.js:186`); a source is entered, not played (`:613-614`).
 - Input, D3: a shelf row's controls show under a pointer or focus and are removed on touch (`Browse.scss:423-427`).
-- Target ability, D2: playing a shelf follows the aim unchecked.
+- Target ability: playing a shelf follows the aim, checked as any play is.
 - Viewer, E4: the list route answers 401 or 403 for a viewer (`__capabilities/content-catalog/server/api/list.mjs:639`); the page says "Couldn't load the catalog".
 
 **Catalog · library listing** (`browse/BrowseView.jsx`)
@@ -2216,10 +2219,10 @@ Paths are under `B/` unless they start elsewhere.
 - Outcome: its own shape while loading and after a failure with Retry (`ListingShape`), empty, and "More titles couldn't be loaded" with Retry (`:753-760,882-888`).
 - Kind: something to read has no ▶ and offers "Read on…" (`:268-270`).
 - Input, D3: ▶ and ⋮ appear under a pointer or focus; on touch they are not drawn and a long press opens the menu (`Browse.scss:179-215`).
-- Target ability, D2; Viewer, E4: as the root.
+- Target ability; Viewer, E4: as the root.
 
 **Catalog · Recently added** (`browse/BrowseView.jsx:522-527,840-855`)
-- The same rows as the listing: Art shape, Presence, Length, Kind, Input (D3), Target ability (D2), Viewer (E4).
+- The same rows as the listing: Art shape, Presence, Length, Kind, Input (D3), Target ability, Viewer (E4).
 - Count: none, no section (`:840`); capped (`:83,525`).
 - Outcome, A2: a separate read with no loading or failed state, inserted above a list already shown.
 
@@ -2241,7 +2244,7 @@ Paths are under `B/` unless they start elsewhere.
 - Outcome, A4: Play is a spinner over its label until the resume read answers (`ItemActionRow.jsx:228`). The page and its contents list hold their own shapes while they are read and after a failure, with Retry (`DetailShape`, `DetailContentsShape`).
 - Kind: something to read gets Read and "Read on…", and its place is "Page n of m" (`ItemActionRow.jsx:120-122`, `ReadActionRow.jsx`, `DetailView.jsx:122-124`).
 - Input: all buttons; ▾ also opens with the Down key (`ItemActionRow.jsx:268-272`).
-- Target ability, D2: the ▾ list leaves out screens that cannot take the item (`search/DestinationList.jsx:67`), but Play's main part follows the aim unchecked.
+- Target ability: the ▾ list leaves out screens that cannot take the item (`search/DestinationList.jsx:67`); Play's main part asks when the aim cannot take it.
 - Viewer, E4: none.
 
 **Search results (desktop)** (`search/MediaContentSearch.jsx`) and **search sheet (phone)** (`search/SearchMode.jsx`); both draw `__capabilities/content-catalog/browser/combobox/ResultRow.jsx`
@@ -2252,7 +2255,7 @@ Paths are under `B/` unless they start elsewhere.
 - Outcome: results are shown as they arrive, and the leading rows go above them when they come. Skeleton rows while nothing is found yet; after a failure with nothing found, a line with Retry over the rows' room.
 - Kind: something to read has no ▶ (`search/useRowLabels.js:88-89`).
 - Input: Up and Down move through results (`ContentCombobox.jsx:571-573`, `SearchMode.jsx:595`); row actions are buttons.
-- Target ability, D2; Viewer, E4: none.
+- Target ability; Viewer, E4: none.
 
 **History** (`browse/HistoryView.jsx`)
 - Art shape: the page's sittings are one `ArtCollection`, an opened sitting's items another; the pane's picture stands alone.
@@ -2262,7 +2265,7 @@ Paths are under `B/` unless they start elsewhere.
 - Outcome: its own shape while it is read and after a failure, with Retry; empty; and a failed refresh said under the rows it still holds.
 - Kind, C3: "Play again" for every sitting (`:130-131,300`).
 - Input: rows and ⋯ are buttons; the layout follows two width queries (`:438-439`).
-- Target ability, D2: Play again follows the aim.
+- Target ability: Play again follows the aim.
 - Viewer, E4: the household's history, whoever looks.
 
 **Devices list** (`shell/FleetView.jsx`)
@@ -2316,7 +2319,7 @@ Paths are under `B/` unless they start elsewhere.
 - Outcome: its own shape while loading and after a failure with Retry; empty; Show more and a refresh keep the rows on the page.
 - Kind: the row's menu is built from the item's kind (`household/ItemMenu.jsx:167`).
 - Input: the row and its ⋯ are buttons.
-- Target ability, D2: Play Now from the menu follows the aim.
+- Target ability: Play Now from the menu follows the aim.
 - Viewer, E4: none.
 
 **Screens admin** (`house/ScreenAdminView.jsx`)

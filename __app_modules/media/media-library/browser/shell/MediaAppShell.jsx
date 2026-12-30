@@ -19,6 +19,7 @@ import { LocalPlaybackOutcomes } from "./LocalPlaybackOutcomes.jsx";
 import { RemoteScreenProblems } from "./RemoteScreenProblems.jsx";
 import { LocalStopFeedbackProvider, useLocalStopFeedbackCount } from "./LocalStopFeedbackContext.jsx";
 import { DisplaysProvider } from "../browse/DisplaysProvider.jsx";
+import { AimNotice } from '../cast/AimNotice.jsx';
 import { PutOnDisplayHost, PutOnDisplayProvider } from '../browse/PutOnDisplay.jsx';
 import { SearchLauncherContext } from "./SearchLauncherContext.js";
 import { PickForContext, makePick } from "../search/pickFor.js";
@@ -158,6 +159,7 @@ function ShellInner({ baseDismissRef }) {
         overlays={<>
           <PlaybackQualityHost />
           <PutOnDisplayHost />
+          <AimNotice />
           {searchOpen && <SearchMode restoreSearchFocus={restoreSearchFocus} addTo={searchAddTo} keepScope={searchReturned} onClose={({ navigated = false } = {}) => { setSearchOpen(false); setSearchAddTo(null); setSearchReturned(false); if (!navigated) setPickFor(null); }} />}
         </>}
       >

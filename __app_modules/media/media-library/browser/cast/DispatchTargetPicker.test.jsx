@@ -107,6 +107,14 @@ describe('DispatchTargetPicker / useDispatchTargetPicker', () => {
     });
   });
 
+  it('says why the chosen device is passed over, when it cannot take the item', () => {
+    fleetDevices = [...fleetDevices, { id: 'speaker-red', name: 'Kitchen Speaker', type: 'speaker', fleet: true }];
+    renderView(withFleet(<CastTargetContext.Provider value={{ targetIds: ['speaker-red'], here: false }}>
+      <DispatchTargetPicker source={{ play: 'plex:1', item: { contentId: 'plex:1', mediaType: 'video' } }} />
+    </CastTargetContext.Provider>));
+    expect(screen.getByTestId('picker-why')).toHaveTextContent('Kitchen Speaker can’t show video');
+  });
+
   it('logs cast.sheet_opened exactly once per mount, not per render', () => {
     const { rerender } = render(<DispatchTargetPicker source={{ play: 'plex:1' }} />);
     rerender(<DispatchTargetPicker source={{ play: 'plex:1', title: 'changed' }} />);

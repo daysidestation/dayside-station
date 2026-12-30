@@ -2,7 +2,8 @@
 // surface that offers a play (search rows, home tiles, browse rows, detail):
 //
 //   1. something is aimed (the header destination)   → there; ASK while that
-//      device is not among the devices read (still read, failed, or gone)
+//      device is not among the devices read (still read, failed, or gone),
+//      and when it cannot take this kind of thing
 //   2. this browser last played this kind of thing on a screen that can still
 //      take it and that is not another app's screen (fleet/appScreens.js)
 //                                                    → that screen ("learned")
@@ -94,13 +95,16 @@ export const AIM_UNKNOWN = Object.freeze({ targetIds: Object.freeze([]), source:
 /**
  * Resolve the destination for a play of `kind`.
  * @param {{ aimIds: string[], here?: boolean, learnedIds: string[]|null, devices: object[], localId: string|null, kind: string|null, screens?: Map<string, object> }} input
- * @returns {{ targetIds: string[], source: 'aim'|'learned'|'here'|'ask', aimUnknown?: boolean, devices: object[] }}
+ * @returns {{ targetIds: string[], source: 'aim'|'learned'|'here'|'ask', aimUnknown?: boolean, unable?: object[], devices: object[] }}
+ *   `unable`: the aimed devices that cannot take it, which is why it asks
  */
 export function resolvePlayDestination({ aimIds = [], here = false, learnedIds = null, devices = [], localId = null, kind = null, screens }) {
   if (aimIds.length > 0) {
     const aimed = aimIds.map(id => findDevice(devices, id));
     // The devices are still read, could not be, or came without this one: nothing is sent to a device nobody can name.
     if (!aimed.every(Boolean)) return AIM_UNKNOWN;
+    const unable = aimed.filter(device => !canPlayOn(device, kind, deviceWords(device, screens)));
+    if (unable.length > 0) return { targetIds: [], source: 'ask', devices: [], unable };
     return { targetIds: aimIds, source: 'aim', devices: aimed };
   }
   // This device chosen on purpose (the search box's destination chip): here,
@@ -123,6 +127,14 @@ export function resolvePlayDestination({ aimIds = [], here = false, learnedIds =
   }
   if (kind === 'video') return { targetIds: [], source: 'ask', devices: [] };
   return { targetIds: [], source: 'here', devices: [] };
+}
+
+const UNABLE = { video: 'show video', audio: 'play sound', document: 'show pages' };
+
+/** Why the chosen device is passed over for a `kind` item ("Kitchen Speaker can’t show video"), or null. */
+export function unableWords(destination, kind) {
+  if (!destination?.unable?.length) return null;
+  return `${destination.unable.map(device => deviceName(device)).join(' and ')} can’t ${UNABLE[kind] ?? 'play this'}`;
 }
 
 /**

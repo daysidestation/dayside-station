@@ -21,6 +21,7 @@ import { useMergedRef } from '@mantine/hooks';
 import { IconChevronDown, IconHelpCircle } from '@tabler/icons-react';
 import { CastTargetContext } from "../cast/CastTargetProvider.jsx";
 import { FleetContext } from "../fleet/FleetProvider.jsx";
+import { registeredAs } from "../fleet/fleetStatus.js";
 import { deviceName } from "../fleet/deviceDisplay.js";
 import { deviceRowIcon } from "../fleet/deviceIcon.js";
 import { thisPage } from "../fleet/thisPage.js";
@@ -150,8 +151,12 @@ export function DestinationControl({
   useEffect(() => {
     if (!current.stale || !settled || !setTargets) return;
     const present = targetIds.filter((id) => findDevice(fleet.devices, id));
-    mediaLog.searchDestinationStale({ targetIds: targetIds.filter((id) => !present.includes(id)) });
-    setTargets(present, { here: present.length === 0 });
+    const gone = targetIds.filter((id) => !present.includes(id));
+    mediaLog.searchDestinationStale({ targetIds: gone });
+    setTargets(present, {
+      here: present.length === 0,
+      letGo: gone.map((id) => registeredAs(fleet.registry, id)?.name ?? 'The device you chose'),
+    });
   }, [current.stale, settled, setTargets, targetIds, fleet]);
 
   const pick = usePickFor();

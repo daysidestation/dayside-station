@@ -13,6 +13,7 @@ import { habitsStore, resetHabitsStoreForTests } from "../habits/mediaHabits.js"
 import mediaLog from "../logging/mediaLog.js";
 import { usePlayDestination } from "../habits/usePlayDestination.js";
 import { PickForContext, makePick } from "./pickFor.js";
+import { AimNotice } from "../cast/AimNotice.jsx";
 import { DestinationControl, describeDestination } from "./DestinationControl.jsx";
 
 vi.mock("../logging/mediaLog.js", () => {
@@ -24,8 +25,8 @@ const office = { id: 'office-tv', type: 'linux-pc', name: 'Office Screen', conte
 const livingRoom = { id: 'livingroom-tv', type: 'shield-tv', name: 'Living Room TV', content_control: { provider: 'dayside-android' } };
 const DEVICES = [livingRoom, office];
 
-function fleetValue({ devices = DEVICES, loading = false, error = null } = {}) {
-  return { devices, loading, error, refresh: vi.fn(), identity: { clientId: 'me', deviceId: 'browser:me' } };
+function fleetValue({ devices = DEVICES, loading = false, error = null, registry } = {}) {
+  return { registry, devices, loading, error, refresh: vi.fn(), identity: { clientId: 'me', deviceId: 'browser:me' } };
 }
 
 function AimProbe() {
@@ -64,6 +65,7 @@ function tree(fleet = fleetValue(), { stacked = false } = {}) {
           <SearchBox stacked={stacked} />
           <AimProbe />
           <FilmPlayProbe />
+          <AimNotice />
         </CastTargetProvider>
       </FleetContext.Provider>
     </MantineProvider>
@@ -189,6 +191,23 @@ describe('DestinationControl', () => {
     expect(screen.getByTestId('aim-probe')).toHaveTextContent('here');
     expect(control()).toHaveTextContent('Plays on This browser');
     expect(mediaLog.searchDestinationStale).toHaveBeenCalledWith({ targetIds: ['livingroom-tv'] });
+  });
+
+  it('says once that the chosen device is gone and where things play now', () => {
+    aimAt(['den-tv']);
+    const registry = { byId: new Map([['fleet:den-tv', { id: 'fleet:den-tv', name: 'Den TV', retiredAt: '2030-01-01T00:00:00Z' }]]) };
+    render(tree(fleetValue({ registry })));
+    expect(screen.getByText('Den TV is no longer among the devices. Things play on This browser now.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Close this notice' }));
+    expect(screen.queryByText(/no longer among/)).toBeNull();
+  });
+
+  it('a film with a speaker chosen asks, and the list says why', () => {
+    aimAt(['speaker-red']);
+    const speaker = { id: 'speaker-red', type: 'speaker', name: 'Kitchen Speaker', content_control: { provider: 'hub' } };
+    render(tree(fleetValue({ devices: [...DEVICES, speaker] })));
+    expect(screen.getByTestId('film-source')).toHaveTextContent('ask');
+    expect(control()).toHaveTextContent('Plays on Kitchen Speaker');
   });
 
   it('keeps a remembered aim while the fleet is still loading, its name held by a shape', () => {
