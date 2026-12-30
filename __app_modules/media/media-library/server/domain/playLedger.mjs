@@ -84,10 +84,10 @@ export function selectPlays(rows, { deviceId = null, from = null, to = null, lim
   const devices = Array.isArray(deviceId) ? new Set(deviceId) : (deviceId ? new Set([deviceId]) : null);
   const out = (rows || [])
     .filter((r) => r && (!devices || devices.has(r.deviceId)))
-    .filter((r) => {
-      const t = Date.parse(r.startedAt);
-      return Number.isFinite(t) ? t >= fromMs && t <= toMs : !from && !to;
-    })
-    .sort((a, b) => (Date.parse(b.startedAt) || 0) - (Date.parse(a.startedAt) || 0));
+    // Each start is parsed once, not on every comparison of the sort.
+    .map((row) => ({ row, at: Date.parse(row.startedAt) }))
+    .filter(({ at }) => (Number.isFinite(at) ? at >= fromMs && at <= toMs : !from && !to))
+    .sort((a, b) => (b.at || 0) - (a.at || 0))
+    .map(({ row }) => row);
   return Number.isFinite(limit) && limit > 0 ? out.slice(0, limit) : out;
 }
