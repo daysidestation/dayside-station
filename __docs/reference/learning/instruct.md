@@ -190,15 +190,16 @@ lesson connection checks the session, the role and the policy with every message
 one record per ten minutes says who directed. Clips can be found, planned and played.
 
 Nobody else signs in. On a screen at home, the picked profile says who the learner is.
-School and Piano show **My assignments** when that learner has a released lesson. The
+School and Piano show **My assignments** when that learner has a released lesson. Fitness, where
+several people share one screen, shows it when any household profile in its settings has one, and
+asks whose when more than one does. The
 learner can read it there, and the instructor can call that screen from the lesson with
 voice, camera or a shared screen. The learner accepts each call, and their microphone,
 camera and screen start off. Anyone on the home network can pick a profile, so this
 shows as much as School and Piano do. A page from outside the home network is refused.
 
 Not available in this mode: instructors who are not administrators and the approvals
-written for them, handing direction to the learner's screen, and **My assignments** in
-Fitness, where several people share one screen. The permissions are listed in
+written for them, and handing direction to the learner's screen. The permissions are listed in
 [`householdInstruct.mjs`](../../../__backend/src/5_composition/access/householdInstruct.mjs).
 
 Without scoped sign-in, the old Teacher addresses still open School's instructor tools
