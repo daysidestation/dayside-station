@@ -1,3 +1,5 @@
+import { reportedPosition } from './reported.mjs';
+
 /**
  * What "the playhead is stuck" means, defined once for both sides of the wire.
  *
@@ -77,7 +79,7 @@ export function positionAdvanced(previous, next, epsilon = POSITION_EPSILON_SEC)
  * Whether a snapshot is one this detector has any opinion about. Only a device
  * insisting it is `playing` can be stuck: paused, buffering (a long seek can sit
  * there for minutes), loading, stalled, ended, error and idle all have a
- * legitimate reason for a motionless playhead.
+ * legitimate reason for a motionless playhead. So has a position nobody could read.
  *
  * @param {object|null} snapshot - a SessionSnapshot
  * @returns {boolean}
@@ -86,7 +88,7 @@ export function isProgressExpected(snapshot) {
   if (!snapshot || typeof snapshot !== 'object') return false;
   if (snapshot.state !== 'playing') return false;
   if (!isStallableItem(snapshot.currentItem)) return false;
-  const position = Number(snapshot.position);
-  if (!Number.isFinite(position)) return false;
+  const position = reportedPosition(snapshot);
+  if (position === null) return false;
   return !isAtEndOfItem(snapshot.currentItem, position);
 }

@@ -18,6 +18,11 @@ it('has no end for a live item or one of unknown length, and nothing without an 
   expect([at(null), playbackProgress(), at({}, { position: NaN })]).toEqual([null, null, null]);
 });
 
+it('says nothing of a place that was not read, and 0 of one that is the start', () => {
+  expect(at({ duration: 200 }, { position: 0, positionKnown: false })).toBeNull();
+  expect(at({ duration: 200 }, { position: 0 })).toMatchObject({ current: 0 });
+});
+
 it('is a valid progress in every state', () => {
   for (const state of ['playing', 'paused', 'buffering', 'loading']) expect(validProgress([at({ duration: 200 }, { state })])).toBe(true);
 });

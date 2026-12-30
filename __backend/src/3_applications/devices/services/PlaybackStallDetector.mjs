@@ -44,6 +44,7 @@
  * @module applications/devices/services
  */
 
+import { reportedPosition } from '#shared-contracts/media/reported.mjs';
 import { HUB_SPEAKER_ID_PREFIX } from '#shared-contracts/media/hubSpeaker.mjs';
 import {
   POSITION_EPSILON_SEC,
@@ -227,9 +228,9 @@ export class PlaybackStallDetector {
       return;
     }
 
-    const position = typeof snapshot.position === 'number' && Number.isFinite(snapshot.position)
-      ? snapshot.position
-      : 0;
+    // No reading is no sample: it neither moves the playhead nor holds it still.
+    const position = reportedPosition(snapshot);
+    if (position === null) return;
     const item = snapshot.currentItem;
     const contentKey = this.#contentKey(item);
 

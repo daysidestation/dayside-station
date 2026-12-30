@@ -42,6 +42,13 @@ describe('createPlaybackStallWatch', () => {
     expect(control).toHaveBeenCalledTimes(1);
   }
 
+  it('takes a position that could not be read for no stall', () => {
+    const unread = { ...makeSnapshot({ position: 0 }), positionKnown: false };
+    for (let i = 0; i < 14; i += 1) { now += 5000; watch.observe(unread); }
+    expect(onStall).not.toHaveBeenCalled();
+    expectHarnessStillDetectsAStall();
+  });
+
   it('reports a playing snapshot whose position never moves', () => {
     observe({ position: 0 });
     for (let i = 0; i < 13; i += 1) observe({ advanceMs: 5000, position: 0 });

@@ -1,3 +1,4 @@
+import { reportedPosition } from '../media/reported.mjs';
 import { hasOtherSongs, moveIdentity } from '../media/soundMove.mjs';
 
 /** These are played too, and take no time: a photo, a document, an app. */
@@ -7,8 +8,10 @@ const UNTIMED = new Set(['image', 'readable_paged', 'readable_flow', 'app', 'gam
  * How far playback is, as the one progress of its activity: seconds, like every other progress. The session keeps
  * its own `position` for resuming and moving; what a viewer shows is read here. A live item has no end.
  */
-export function playbackProgress({ state, position, currentItem, config } = {}, sampledAt) {
-  if (!currentItem || UNTIMED.has(currentItem.format) || !Number.isFinite(position) || position < 0) return null;
+export function playbackProgress(session = {}, sampledAt) {
+  const { state, currentItem, config } = session;
+  const position = reportedPosition(session);
+  if (!currentItem || UNTIMED.has(currentItem.format) || position === null || position < 0) return null;
   const { duration, isLive } = currentItem;
   const speed = config?.playbackRate;
   const rate = Number.isFinite(speed) && speed > 0 ? speed : 1;
