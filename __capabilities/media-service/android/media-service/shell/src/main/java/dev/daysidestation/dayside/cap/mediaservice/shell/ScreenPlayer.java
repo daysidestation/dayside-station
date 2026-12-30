@@ -1101,18 +1101,28 @@ final class ScreenPlayer extends SimpleBasePlayer {
     /**
      * The reply's sentence for a person, or "". Only words written for a person count: the
      * reply's {@code message} (any status), or its {@code error} when the code is UNSUPPORTED (a hub
-     * speaker's 422 says why in a sentence) or a load carries a {@code refusal} (a speaker's refused
-     * load explains itself). Any other {@code error} is a technical string ("Timeout waiting for ack",
+     * speaker's 422 says why in a sentence), a load carries a {@code refusal} (a speaker's refused
+     * load explains itself) or the code is one of the house's rules for games ({@link #isGameRule}). Any other {@code error} is a technical string ("Timeout waiting for ack",
      * "publish failed", a raw exception message) and is never shown.
      */
     static String sentence(JSONObject reply) {
         if (reply == null) return "";
         String message = clean(reply.optString("message", ""));
         if (!message.isEmpty()) return message;
-        boolean human = "UNSUPPORTED".equals(reply.optString("code", "")) || !clean(reply.optString("refusal", "")).isEmpty();
+        String code = reply.optString("code", "");
+        boolean human = "UNSUPPORTED".equals(code) || isGameRule(code) || !clean(reply.optString("refusal", "")).isEmpty();
         String error = human ? clean(reply.optString("error", "")) : "";
         // A code standing in for words ("UNSUPPORTED") is not a sentence.
         return error.matches("[A-Z0-9_]*") ? "" : error;
+    }
+
+    private static final java.util.Set<String> GAME_RULES = new java.util.HashSet<>(java.util.Arrays.asList(
+            "PLAYER_UNKNOWN", "BAD_START", "PLAYER_NOT_YOURS", "GAME_OWNED", "GAME_OPENING", "PLAY_TIME_NEEDED",
+            "NOT_ELIGIBLE", "OUTSIDE_SCHEDULE", "SCHEDULE_UNREADABLE"));
+
+    /** Why home did not open a game there, for this player or at this hour (deviceLoad.mjs LOAD_REFUSALS). */
+    static boolean isGameRule(String code) {
+        return GAME_RULES.contains(code) || code.startsWith("SUPERVISION_");
     }
 
     private static String clean(String s) {

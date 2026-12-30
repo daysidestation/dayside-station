@@ -121,6 +121,18 @@ public class ScreenLockedTest {
                 .put("message", longWords), "Bedroom").length());
     }
 
+    /** The house's rules for games answer 409 with words for a person: the screen is on, this game does not open there now. */
+    @Test public void aRefusedGameSaysTheServersWords() throws Exception {
+        for (String code : new String[] { "PLAYER_NOT_YOURS", "GAME_OWNED", "GAME_OPENING", "PLAY_TIME_NEEDED", "NOT_ELIGIBLE",
+                "OUTSIDE_SCHEDULE", "SCHEDULE_UNREADABLE", "SUPERVISION_APPROVAL_REQUIRED" }) {
+            JSONObject reply = new JSONObject().put("ok", true).put("status", 409).put("accepted", false)
+                    .put("code", code).put("error", "Games are not available right now");
+            assertEquals(code, "Games are not available right now", ScreenPlayer.commandLine(reply, "Bedroom"));
+            assertEquals(code, "Games are not available right now", NowPlayingActivity.startLine(reply, "Bedroom"));
+            assertEquals("a code is no sentence", "Bedroom is off", ScreenPlayer.commandLine(reply.put("error", code), "Bedroom"));
+        }
+    }
+
     /** The backend's technical error strings (buildErrorBody's error, raw err.message) never reach the status line. */
     @Test public void technicalErrorsNeverShow() throws Exception {
         String[][] cases = {
