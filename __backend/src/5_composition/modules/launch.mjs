@@ -1,0 +1,37 @@
+import { createLaunchRouter } from '#api/v1/routers/launch.mjs';
+import { LaunchService } from '../../../../__capabilities/device-dispatch/server/application/LaunchService.mjs';
+
+/**
+ * Starting games and apps on household screens: the service every start asks, and its routes.
+ * __docs/reference/gaming/arcade-game-sessions.md ("Before a game starts")
+ */
+export function createLaunch({
+  householdId, configService, contentCatalog, deviceLauncher, prepareLaunch, parentalSupervision, gamePlayers,
+  arcade, launchOrders, rootLogger,
+}) {
+  const launchService = new LaunchService({
+    supervision: parentalSupervision.enabled ? parentalSupervision.guard : null,
+    contentCatalog,
+    deviceLauncher,
+    prepareLaunch,
+    // The household's play hours, as the content schedule reads them. They bind children, not parents.
+    loadSchedule: () => configService.reloadHouseholdAppConfig(householdId, 'games')?.schedule,
+    householdTimezone: () => configService.getHouseholdTimezone(householdId),
+    isParent: gamePlayers.isParent,
+    launchOrders,
+    // A RetroArch launch is a start of arcade play: the arcade's eligibility
+    // answers (play windows, a blind meter, and, on a device whose enforcement
+    // is enabled, paid game time from the household market).
+    launchGate: async ({ contentId, deviceId, userId }) => (String(contentId).startsWith('retroarch:')
+      ? arcade.checkEligibility?.execute({ userId, deviceId, contentId }) ?? null
+      : null),
+    logger: rootLogger.child({ module: 'launch-service' }),
+  });
+  const router = createLaunchRouter({
+    resolveAccessContext: parentalSupervision.enabled ? (req, metadata) => parentalSupervision.resolveContext(req, metadata) : null,
+    ownerOfDevice: id => configService.getDeviceConfig(id)?.owner ?? null,
+    launchService,
+    logger: rootLogger.child({ module: 'launch-api' }),
+  });
+  return { launchService, router };
+}

@@ -247,29 +247,66 @@ Every path that starts a game asks `LaunchService.authorizeStart({contentId,
 deviceId, senderId, accessContext})` first: `POST /api/v1/launch` (ADB) and
 `GET /api/v1/launch/intent/<contentId>?device=<id>` (the kiosk starts the
 intent itself, so without a yes it is never handed over). `senderId` is the
-signed-in member (`req.user.sub`), never a field of the request. The first
+member who asks, when that is known ([who is asking](#who-is-asking)). The first
 refusal wins, and nothing is prepared or launched after one:
 
 | Order | Question | Refusal |
 | --- | --- | --- |
 | 1 | Which device? | 400 `NO_TARGET_DEVICE`, or `NO_MATCHING_DEVICE` for a title made for a kind of device |
 | 2 | Supervision, when it is on: is this the kiosk's own device, and may it play? | 403 `KIOSK_TARGET_NOT_AUTHORIZED` or the supervision code |
-| 3 | Play hours | 403 `OUTSIDE_SCHEDULE`, `details.nextWindow` |
+| 3 | Play hours | 403 `OUTSIDE_SCHEDULE`, `details.nextWindow`; or `SCHEDULE_UNREADABLE` |
 | 4 | The launch gate | 403 `PLAY_TIME_NEEDED` or `NOT_ELIGIBLE`, `details.reasons` |
 
-**Play hours** are `schedule` in the household's `games.yml`: per weekday, a list
-of `{start, end}` in the household's timezone. No `schedule` means no limit; a
-malformed one is closed all week. They bind children, not parents. A parent is a
-signed-in member who holds `games.start-for-member`, or who is someone's guardian,
-and who is no child or teen (`isParent` in `gamePlayers.mjs`, the
-[rule for starting a child's game](../iam/README.md#starting-a-game-for-someone-else)).
-Everyone else is bound, and so is a start with nobody signed in, such as one from
-a TV's own menu. If the look-up fails the sender is bound too, and is looked up
-again at the next start.
+An intent asked for without `device` comes from a page loaded before pages named
+their device. With supervision off it is not refused for that: the device and the
+sender are unknown, so the play hours apply, and the log says
+`launch.service.unknownDevice`. The gate is still asked, but cannot judge paid time
+for a device it does not know.
 
-A launch the admin game list sends to a tablet is asked for by the tablet, which
-does not know who pressed the button, so play hours bind it even when a parent
-sent it. The list then says why.
+**Play hours** are `schedule` in the household's `games.yml`: per weekday, a list
+of `{start, end}` in the household's timezone. They bind children, not parents.
+
+- No `games.yml`, or no `schedule` in it: no limit for anyone.
+- A malformed `schedule`: closed all week, except to parents.
+- A `games.yml` that cannot be read: closed, except to parents, with
+  `SCHEDULE_UNREADABLE`. The log names the cause and the line once
+  (`launch.service.scheduleUnreadable`), without the file's text.
+
+A parent is a member who holds `games.start-for-member`, who is someone's guardian,
+or whom the member list calls owner or parent, and who is no child or teen
+(`isParent` in `gamePlayers.mjs`,
+[who counts as a parent](../iam/README.md#starting-a-game-for-someone-else)).
+If the look-up fails the sender is bound, and is looked up again at the next start.
+
+`arcade_session_policy.windows` in `games.yml` is a second, older set of hours, for
+RetroArch titles only and with its own form (`{days, from, to}`). It follows the same
+rule and the same timezone. **Use `schedule`.** Use `windows` only under
+`arcade_session_policy.titles.<content id>`, to give one title hours of its own; where
+both are set, both must allow the start.
+
+### Who is asking
+
+A page never names a sender. The server knows one in two cases; otherwise the
+sender is unknown and is bound like a child.
+
+| The start comes from | The sender |
+| --- | --- |
+| A person's own phone or computer, signed in | The session's member |
+| A shared screen's own page | Unknown, whoever is signed in there: a session does not prove who is standing at the screen |
+| Admin, sent to a tablet | The member signed in on the socket the launch came on |
+
+The page says where it runs in `X-Dayside-Device`. `fleet:<id>` is the person's own
+only when `devices.yml` gives that device to them (`owner:`,
+[who a device belongs to](../devices/ownership.md)); without the header the sender is
+unknown. A screen that asks for an intent asks for itself, so there the `device` it
+names must be the person's own as well.
+
+For a launch from Admin the tablet asks for the intent, and cannot know who pressed the
+button. So when the server relays `kiosk.launch` it reads the session of the socket and
+notes an order (`LaunchOrders`): device, title and sender, in memory, for one use within
+a minute. It writes the order's id into the message, in place of any the page wrote, and
+the tablet hands it back as `?order=`. An order that is used, ended or meant for another
+device or title names nobody.
 
 ### The launch gate
 
@@ -288,7 +325,7 @@ the last 15 minutes (the Bank's **Play on another screen**); otherwise
 live or `market.arcade.unpaid: allow`. In observe-only mode it is not asked.
 
 A refusal answers 403 with `code: PLAY_TIME_NEEDED` (no paid time) or
-`NOT_ELIGIBLE` (any other reason: play window, blind meter) and
+`NOT_ELIGIBLE` (any other reason: `arcade_session_policy`, blind meter) and
 `details.reasons` (`launch.service.refused`).
 The TV's launch card shows "No game time on this screen yet" with how to get
 it, or "Games are not allowed right now" (`launch.blocked.gate`).

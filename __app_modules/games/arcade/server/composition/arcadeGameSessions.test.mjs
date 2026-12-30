@@ -378,6 +378,18 @@ describe('devices on the Android kiosk app', () => {
   });
 });
 
+describe('the arcade\'s own play windows', () => {
+  it('are read in the household\'s timezone and do not bind a parent', async () => {
+    // Never open: a window on every day that ends as it starts.
+    const shut = { ...gamesConfig, arcade_session_policy: { windows: [{ from: '00:00', to: '00:00' }] } };
+    const timezoneFor = vi.fn(() => 'Asia/Tokyo');
+    const r = build({ tv: metered }, { gamesConfig: shut, timezoneFor, isParent: id => id === 'adult-a' });
+    expect((await r.checkEligibility.execute({ userId: 'child-a' })).reasons).toEqual(['outside_play_window']);
+    expect((await r.checkEligibility.execute({ userId: 'adult-a' })).allowed).toBe(true);
+    expect(timezoneFor).toHaveBeenCalled();
+  });
+});
+
 describe('launch eligibility asks the grant source for paid time', () => {
   const noTime = { forSession: async () => null, mayStart: async () => ({ allowed: false, reason: 'no_play_time' }) };
   const downAdb = () => { const fail = async () => { throw new Error('unreachable'); }; return { connect: fail, shell: fail, shellArgv: fail, amStart: fail, isProcessRunning: fail }; };

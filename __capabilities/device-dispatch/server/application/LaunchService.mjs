@@ -14,6 +14,8 @@ export class LaunchService {
   #loadSchedule;
   #householdTimezone;
   #isParent;
+  #launchOrders;
+  #scheduleUnreadable = false;
   #findDeviceByConstraint;
   #prepareLaunch;
   #logger;
@@ -24,10 +26,12 @@ export class LaunchService {
    * @param {Object} config
    * @param {Object} config.contentCatalog
    * @param {Object} config.deviceLauncher
-   * @param {Function} [config.loadSchedule] - () => the play hours by weekday, or null for no limit
+   * @param {Function} [config.loadSchedule] - () => the play hours by weekday, or null for no limit.
+   *   When it throws, the hours are unknown and everyone but a parent is refused.
    * @param {Function} [config.householdTimezone] - () => the timezone the play hours are read in
    * @param {Function} [config.isParent] - (senderId) => boolean. Play hours bind children, not
    *   parents. Without it, or when it fails, the sender is bound; it is asked again on every start.
+   * @param {Object} [config.launchOrders] - LaunchOrders: who sent a launch to a screen that starts it itself
    * @param {Function} [config.findDeviceByConstraint]
    * @param {Function} [config.prepareLaunch] - async (item) => void; best-effort device
    *   prep before a launch or intent hand-off (e.g. RetroArch per-game overrides).
@@ -54,6 +58,7 @@ export class LaunchService {
     this.#loadSchedule = config.loadSchedule || (() => null);
     this.#householdTimezone = config.householdTimezone || (() => undefined);
     this.#isParent = config.isParent || (() => false);
+    this.#launchOrders = config.launchOrders ?? null;
     this.#findDeviceByConstraint = config.findDeviceByConstraint || (() => null);
     this.#prepareLaunch = typeof config.prepareLaunch === 'function' ? config.prepareLaunch : null;
     this.#launchGate = typeof config.launchGate === 'function' ? config.launchGate : null;
@@ -144,9 +149,10 @@ export class LaunchService {
    * @param {string} [options.deviceId] - the device that will start the intent
    *   (the calling kiosk); falls back to the content's device constraint.
    * @param {string|null} [options.senderId] - the signed-in member who asks
+   * @param {string|null} [options.orderId] - the order this device was sent; its sender counts instead
    * @returns {Promise<{ target: string, params: Object } | null>}
    */
-  async resolveIntent(contentId, accessContext, { deviceId = null, senderId = null } = {}) {
+  async resolveIntent(contentId, accessContext, { deviceId = null, senderId = null, orderId = null } = {}) {
     const resolved = this.#contentCatalog.resolve(contentId);
     if (!resolved) return null;
 
@@ -155,11 +161,26 @@ export class LaunchService {
 
     // The kiosk starts this intent itself, so the question is asked here: after a
     // refusal the intent is never handed over.
-    const startsOn = this.#deviceFor(item, accessContext?.deviceId || deviceId);
-    await this.authorizeStart({ contentId, deviceId: startsOn, senderId, accessContext });
+    const named = accessContext?.deviceId || deviceId;
+    if (named || this.#supervision) {
+      const startsOn = this.#deviceFor(item, named);
+      const sender = orderId ? this.#launchOrders?.redeem({ id: orderId, deviceId: startsOn, contentId }) ?? null : senderId;
+      await this.authorizeStart({ contentId, deviceId: startsOn, senderId: sender, accessContext });
+    } else await this.#authorizeUnnamed({ item, contentId });
     await this.#prepare(item, contentId);
     if (this.#supervision) await this.#supervision.authorize({...accessContext, activityId:contentId});
     return item.launchIntent;
+  }
+
+  /**
+   * A page loaded before it named its device asks for an intent. It is bound like anyone unknown: by the play
+   * hours, and by the gate, which can only judge paid time for a device it knows.
+   */
+  async #authorizeUnnamed({ item, contentId }) {
+    this.#logger.warn?.('launch.service.unknownDevice', { contentId });
+    const deviceId = item.deviceConstraint ? this.#findDeviceByConstraint(item.deviceConstraint) ?? null : null;
+    await this.#checkPlayHours({ contentId, senderId: null });
+    await this.#gate({ contentId, deviceId, senderId: null });
   }
 
   /** The named device, else the one the content is made for; null when the content names none. */
@@ -184,12 +205,33 @@ export class LaunchService {
   }
 
   async #checkPlayHours({ contentId, senderId }) {
-    const { available, nextWindow } = checkSchedule(this.#loadSchedule(), { timezone: this.#householdTimezone() });
+    const schedule = this.#readSchedule();
+    const { available, nextWindow } = schedule.unreadable
+      ? { available: false } : checkSchedule(schedule.value, { timezone: this.#householdTimezone() });
     if (available || (senderId && this.#senderIsParent(senderId))) return;
-    this.#logger.info?.('launch.service.refused', { contentId, code: 'OUTSIDE_SCHEDULE', senderKnown: Boolean(senderId) });
-    throw Object.assign(new ValidationError('Games are not available right now', {
-      code: 'OUTSIDE_SCHEDULE', details: { nextWindow },
-    }), { status: 403 });
+    const code = schedule.unreadable ? 'SCHEDULE_UNREADABLE' : 'OUTSIDE_SCHEDULE';
+    this.#logger.info?.('launch.service.refused', { contentId, code, senderKnown: Boolean(senderId) });
+    throw Object.assign(schedule.unreadable
+      ? new ValidationError('The play hours could not be read', { code })
+      : new ValidationError('Games are not available right now', { code, details: { nextWindow } }), { status: 403 });
+  }
+
+  /** Logged once until it can be read again. A parser's message quotes the file, so it is left out. */
+  #readSchedule() {
+    try {
+      const value = this.#loadSchedule();
+      this.#scheduleUnreadable = false;
+      return { value };
+    } catch (error) {
+      if (!this.#scheduleUnreadable) {
+        const line = error?.mark?.line;
+        this.#logger.error?.('launch.service.scheduleUnreadable', {
+          cause: error?.code ?? error?.name, ...(Number.isInteger(line) && { line: line + 1 }),
+        });
+      }
+      this.#scheduleUnreadable = true;
+      return { unreadable: true };
+    }
   }
 
   #senderIsParent(senderId) {

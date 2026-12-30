@@ -327,5 +327,7 @@ The admin game list publishes `kiosk.launch` with an `attemptId`; the kiosk
 pending launch only on a result carrying the current attempt's id, so a late reply to an
 earlier timed-out launch of the same title is ignored. A result with no `attemptId` (an older
 kiosk build) is accepted only on a (deviceId, contentId) match while the attempt has had no
-reply. A start the server refuses comes back as `outside_schedule`, `play_time_needed` or
-`not_eligible`, and the list says which. The event-bus relay forwards payloads whole, so no relay change is involved.
+reply. A start the server refuses comes back as `outside_schedule`, `schedule_unreadable`,
+`play_time_needed` or `not_eligible`, and the list says which. The event-bus relay forwards payloads whole,
+except `order`, which the server writes itself: it tells the server who pressed Launch
+([who is asking](arcade-game-sessions.md#who-is-asking)).

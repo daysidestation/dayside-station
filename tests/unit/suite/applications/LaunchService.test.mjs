@@ -1,5 +1,7 @@
+import { randomUUID } from 'node:crypto';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { LaunchService } from "../../../../__capabilities/device-dispatch/server/application/LaunchService.mjs";
+import { LaunchOrders } from "../../../../__capabilities/device-dispatch/server/application/LaunchOrders.mjs";
 import { ValidationError } from '#domains/core/errors/index.mjs';
 
 describe('LaunchService', () => {
@@ -283,6 +285,87 @@ describe('LaunchService', () => {
       });
     });
 
+    describe('play hours that cannot be read', () => {
+      const unreadable = () => { throw Object.assign(new Error('bad line: secret-name: ['), { name: 'YAMLException', mark: { line: 4 } }); };
+      const logger = () => ({ info: vi.fn(), debug: vi.fn(), warn: vi.fn(), error: vi.fn() });
+      const start = senderId => ({ contentId, deviceId: 'den-tv', senderId });
+
+      it('refuse everyone but a parent, and say so', async () => {
+        const service = build({ loadSchedule: unreadable, isParent: id => id === 'adult-a' });
+        for (const id of ['child-a', null]) {
+          await expect(service.authorizeStart(start(id))).rejects.toMatchObject({ code: 'SCHEDULE_UNREADABLE', status: 403 });
+        }
+        await expect(service.authorizeStart(start('adult-a'))).resolves.toBeUndefined();
+      });
+
+      it('log the cause once until they can be read again, without the file\'s text', async () => {
+        const log = logger();
+        let broken = true;
+        const service = build({ loadSchedule: () => (broken ? unreadable() : null), logger: log });
+        const attempt = () => service.authorizeStart(start(null)).catch(() => {});
+        await attempt(); await attempt();
+        expect(log.error.mock.calls).toEqual([['launch.service.scheduleUnreadable', { cause: 'YAMLException', line: 5 }]]);
+        broken = false; await attempt();
+        broken = true; await attempt();
+        expect(log.error).toHaveBeenCalledTimes(2);
+      });
+
+      it.each([null, undefined])('are no limit when there are none (%s)', async schedule => {
+        await expect(build({ loadSchedule: () => schedule }).authorizeStart(start(null))).resolves.toBeUndefined();
+      });
+    });
+
+    describe('an intent asked for without a device (a page from before it named itself)', () => {
+      const isParent = () => true;
+      it('is handed over in play hours, and logged', async () => {
+        const logger = { info: vi.fn(), debug: vi.fn(), warn: vi.fn(), error: vi.fn() };
+        const launchGate = vi.fn(async () => null);
+        await expect(build({ logger, launchGate }).resolveIntent(contentId, undefined, { senderId: 'adult-a' })).resolves.toMatchObject({ target: 'com.retroarch/Activity' });
+        expect(logger.warn).toHaveBeenCalledWith('launch.service.unknownDevice', { contentId });
+        expect(launchGate).toHaveBeenCalledWith({ contentId, deviceId: null, userId: null });
+      });
+      it('is bound by the hours, whoever is signed in', async () => {
+        await expect(build({ loadSchedule: () => closed, isParent }).resolveIntent(contentId, undefined, { senderId: 'adult-a' }))
+          .rejects.toMatchObject({ code: 'OUTSIDE_SCHEDULE' });
+      });
+      it('is still refused by the gate', async () => {
+        await expect(build({ launchGate: async () => ({ allowed: false, reasons: ['x'] }) }).resolveIntent(contentId)).rejects.toMatchObject({ code: 'NOT_ELIGIBLE' });
+      });
+      it('may be for a title whose kind of device nobody can name', async () => {
+        mockAdapter.getItem.mockResolvedValue({ id: 'x', title: 'X', deviceConstraint: 'android', launchIntent: { target: 't/a', params: {} } });
+        await expect(build().resolveIntent(contentId)).resolves.toMatchObject({ target: 't/a' });
+      });
+      it('is refused under supervision', async () => {
+        await expect(build({ supervision: { authorize: async () => {} } }).resolveIntent(contentId)).rejects.toMatchObject({ code: 'NO_TARGET_DEVICE', status: 400 });
+      });
+    });
+
+    describe('an order from Admin names the sender', () => {
+      const setUp = () => {
+        const launchOrders = new LaunchOrders({ newId: randomUUID });
+        const service = build({ loadSchedule: () => closed, isParent: id => id === 'adult-a', launchOrders });
+        const from = senderId => launchOrders.mint({ deviceId: 'den-tablet', contentId, senderId });
+        const ask = (orderId, rest = {}) => service.resolveIntent(contentId, undefined, { deviceId: 'den-tablet', orderId, ...rest });
+        return { from, ask };
+      };
+      const refused = { code: 'OUTSIDE_SCHEDULE' };
+
+      it('lets a parent\'s launch start outside the hours, once', async () => {
+        const { from, ask } = setUp();
+        const id = from('adult-a');
+        await expect(ask(id)).resolves.toMatchObject({ target: 'com.retroarch/Activity' });
+        await expect(ask(id)).rejects.toMatchObject(refused);
+      });
+      it('binds a child\'s, and one for another device', async () => {
+        const { from, ask } = setUp();
+        await expect(ask(from('child-a'))).rejects.toMatchObject(refused);
+        await expect(ask(from('adult-a'), { deviceId: 'hall-tablet' })).rejects.toMatchObject(refused);
+      });
+      it('that is no good is not made good by a session', async () => {
+        await expect(setUp().ask('made-up', { senderId: 'adult-a' })).rejects.toMatchObject(refused);
+      });
+    });
+
     describe('launch() and resolveIntent() both ask it', () => {
       it('are refused outside the schedule, before anything is prepared or started', async () => {
         const prepareLaunch = vi.fn();
@@ -301,12 +384,10 @@ describe('LaunchService', () => {
         expect(launchGate.mock.calls.map(([question]) => question.userId)).toEqual(['child-a', 'child-b']);
       });
 
-      it('are refused without a device, and hand no intent over', async () => {
+      it('launch() is refused without a device', async () => {
         await expect(build().launch({ contentId })).rejects.toMatchObject({ code: 'NO_TARGET_DEVICE', status: 400 });
-        await expect(build().resolveIntent(contentId)).rejects.toMatchObject({ code: 'NO_TARGET_DEVICE', status: 400 });
         mockAdapter.getItem.mockResolvedValue({ id: 'x', title: 'X', deviceConstraint: 'android', launchIntent: { target: 't/a', params: {} } });
         await expect(build().launch({ contentId })).rejects.toMatchObject({ code: 'NO_MATCHING_DEVICE', status: 400 });
-        await expect(build().resolveIntent(contentId)).rejects.toMatchObject({ code: 'NO_MATCHING_DEVICE', status: 400 });
       });
     });
   });

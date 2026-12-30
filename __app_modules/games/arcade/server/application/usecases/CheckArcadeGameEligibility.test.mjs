@@ -39,6 +39,34 @@ describe('CheckArcadeGameEligibility', () => {
   });
 });
 
+describe('CheckArcadeGameEligibility — play windows', () => {
+  // 13:00 UTC on a Tuesday is 16:00 in Nairobi and 22:00 in Tokyo.
+  const at = () => new Date('2026-09-15T13:00:00Z');
+  const windows = [{ days: ['tue'], from: '15:00', to: '17:00' }];
+  const ask = (over, userId = 'child-a') => build({ now: at, policyFor: () => ({ windows }), ...over }).execute({ userId, contentId: 'x:1' });
+
+  it('are read in the household\'s timezone', async () => {
+    expect((await ask({ timezoneFor: () => 'Africa/Nairobi' })).allowed).toBe(true);
+    expect((await ask({ timezoneFor: () => 'Asia/Tokyo' })).reasons).toEqual(['outside_play_window']);
+  });
+
+  it('bind children and people nobody knows, not parents; the title\'s own windows too', async () => {
+    const closed = { timezoneFor: () => 'Asia/Tokyo', isParent: id => id === 'adult-a' };
+    expect((await ask(closed, 'adult-a')).allowed).toBe(true);
+    for (const id of ['child-a', null]) expect((await ask(closed, id)).allowed).toBe(false);
+    expect((await ask({ ...closed, policyFor: () => ({ titles: { 'x:1': { windows } } }) }, 'adult-a')).allowed).toBe(true);
+  });
+
+  it('are the only rule a parent is free of', async () => {
+    const closed = { isParent: () => true, policyFor: () => ({ windows: [{ days: ['sat'] , from: '01:00', to: '02:00' }], requires: ['chores'] }) };
+    expect((await ask(closed, 'adult-a')).reasons).toEqual(['requires:chores']);
+  });
+
+  it('bind the person when nobody can say who is a parent', async () => {
+    expect((await ask({ timezoneFor: () => 'Asia/Tokyo', isParent: () => { throw new Error('unreadable'); } }, 'adult-a')).allowed).toBe(false);
+  });
+});
+
 describe('CheckArcadeGameEligibility — an input we cannot gather is not a refusal', () => {
   it('still allows play when the policy source fails', async () => {
     const c = build({ policyFor: async () => { throw new Error('config down'); } });

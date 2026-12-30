@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import getLogger from "../../../../../frontend/src/lib/logging/Logger.js";
 import { DaysideMediaPath } from "../../../../../frontend/src/lib/api.mjs";
+import { getDeviceId } from "../../../../../frontend/src/lib/deviceIdentity.js";
 import { isKioskBridgeAvailable, launchIntent, scheduleDismissAfterLaunch } from "../../../../../frontend/src/lib/kioskBridge.js";
 import { Button } from '@/lib/ui/Button.jsx';
 import { useHotkey } from '@/lib/hooks/useHotkey.js';
@@ -10,7 +11,7 @@ import "./LaunchCard.scss";
 const LOAD_MS = 3000;
 
 /** The server said no (outside play hours, no paid time, or not eligible): a final answer. */
-const isGateRefusal = (err) => err?.code === 'PLAY_TIME_NEEDED' || err?.code === 'NOT_ELIGIBLE';
+const isGateRefusal = (err) => ['PLAY_TIME_NEEDED', 'NOT_ELIGIBLE', 'SCHEDULE_UNREADABLE'].includes(err?.code);
 const isRefusal = (err) => isGateRefusal(err) || err?.code === 'OUTSIDE_SCHEDULE';
 
 const LaunchCard = ({ launch, title, thumbnail, metadata, onClose }) => {
@@ -53,7 +54,8 @@ const LaunchCard = ({ launch, title, thumbnail, metadata, onClose }) => {
     // status/contentId/retryCount that is never aborted, treats a missing intent as "no data"
     // (null) rather than an error, and reads the error body of a refusal (code, details) to pick
     // the state. The shared client throws its own error shape, so none of that is provably identical.
-    // Play hours are the server's to judge: it knows who is asking, and they do not bind a parent.
+    // Play hours are the server's to judge: it knows who is asking, and they do not bind a parent on a device
+    // of their own. The raw calls therefore say which device this is, as DaysideAPI does.
     startGame()
       .catch(errData => {
         const message = errData?.error || errData?.message || 'Launch failed';
@@ -80,7 +82,7 @@ const LaunchCard = ({ launch, title, thumbnail, metadata, onClose }) => {
     function startGame() {
       // If the kiosk bridge is available, try to launch via intent (no ADB needed)
       if (isKioskBridgeAvailable()) {
-        return fetch(`/api/v1/launch/intent/${launch.contentId}${deviceId ? `?device=${encodeURIComponent(deviceId)}` : ''}`)
+        return fetch(`/api/v1/launch/intent/${launch.contentId}${deviceId ? `?device=${encodeURIComponent(deviceId)}` : ''}`, { headers: { 'X-Dayside-Device': getDeviceId() } })
           // A refusal (403) is an answer, not a missing intent: never fall through to a second launch path.
           .then(r => r.ok ? r.json() : (r.status === 403 ? r.json().then(d => Promise.reject(d)) : null))
           .then(intentData => {
@@ -111,7 +113,7 @@ const LaunchCard = ({ launch, title, thumbnail, metadata, onClose }) => {
 
         return fetch('/api/v1/launch', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', 'X-Dayside-Device': getDeviceId() },
           body: JSON.stringify(payload)
         })
           .then(res => {

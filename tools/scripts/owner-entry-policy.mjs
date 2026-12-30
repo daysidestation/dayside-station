@@ -266,6 +266,7 @@ export const OWNER_ENTRY_POLICY = Object.freeze({
   '__capabilities/device-dispatch/server/application/learnerActions.mjs': 'application',
   '__capabilities/device-dispatch/server/application/ContentDispatcher.mjs': 'application',
   '__capabilities/device-dispatch/server/application/LaunchService.mjs': 'application',
+  '__capabilities/device-dispatch/server/application/LaunchOrders.mjs': 'application',
   '__capabilities/state-gates/server/api/admin/state-gates.mjs': 'api',
   '__capabilities/state-gates/server/api/state-gates.mjs': 'api',
   '__capabilities/device-dispatch/server/api/trigger.mjs': 'api',

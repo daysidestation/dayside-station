@@ -164,7 +164,8 @@ The sync reads RetroArch's files through the device file server (see
 
 1. User selects a game in the TV menu
 2. `LaunchCard` fires `POST /api/v1/launch` with `contentId` and `targetDeviceId`. In our Android app it asks
-   `GET /api/v1/launch/intent/<contentId>?device=<id>` instead and starts the intent itself
+   `GET /api/v1/launch/intent/<contentId>?device=<id>` instead and starts the intent itself. Both say where the
+   page runs (`X-Dayside-Device`)
 3. `LaunchService` resolves the content via `RetroArchAdapter.getItem()`
 4. `LaunchService` asks whether the game may start: supervision, play hours, then the launch gate
    ([Before a game starts](../gaming/arcade-game-sessions.md#before-a-game-starts))

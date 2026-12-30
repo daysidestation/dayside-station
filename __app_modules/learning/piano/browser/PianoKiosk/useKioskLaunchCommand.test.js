@@ -184,7 +184,13 @@ describe('useKioskLaunchCommand', () => {
     expect(h.DaysideAPI).toHaveBeenCalledWith(`api/v1/launch/intent/${CONTENT}?device=yellow-room-tablet`);
   });
 
-  it.each([['OUTSIDE_SCHEDULE', 'outside_schedule'], ['PLAY_TIME_NEEDED', 'play_time_needed'], ['NOT_ELIGIBLE', 'not_eligible']])(
+  it('hands back the order it was given', async () => {
+    mount();
+    await deliver({ deviceId: 'yellow-room-tablet', contentId: CONTENT, order: 'o 1' });
+    expect(h.DaysideAPI).toHaveBeenCalledWith(`api/v1/launch/intent/${CONTENT}?device=yellow-room-tablet&order=o%201`);
+  });
+
+  it.each([['OUTSIDE_SCHEDULE', 'outside_schedule'], ['SCHEDULE_UNREADABLE', 'schedule_unreadable'], ['PLAY_TIME_NEEDED', 'play_time_needed'], ['NOT_ELIGIBLE', 'not_eligible']])(
     'reports the refusal %s by its own name', async (code, error) => {
       routeApi({ intent: Object.assign(new Error('HTTP 403'), { status: 403, body: { code } }) });
       mount();

@@ -16,17 +16,21 @@ import { assessEligibility } from "../../domain/services/arcadeGameEligibility.m
  * whole blind-spot design exists to close.
  */
 export class CheckArcadeGameEligibility {
-  #policyFor; #assertionsFor; #isBlocked; #controllersFor; #playTimeFor; #now; #logger;
+  #policyFor; #assertionsFor; #isBlocked; #controllersFor; #playTimeFor; #timezoneFor; #isParent; #now; #logger;
 
   /**
    * @param {Function} [deps.playTimeFor] async ({userId, deviceId}) → the grant
    *   port's `mayStart` answer (paid time on that device), or null.
+   * @param {Function} [deps.timezoneFor] () → the household's timezone, for the play windows.
+   * @param {Function} [deps.isParent] (userId) → boolean. Play windows do not bind a parent.
    */
   constructor({
     policyFor = null, assertionsFor = null, isBlocked = null, controllersFor = null, playTimeFor = null,
-    now = () => new Date(), logger = console,
+    timezoneFor = null, isParent = null, now = () => new Date(), logger = console,
   }) {
     this.#playTimeFor = playTimeFor;
+    this.#timezoneFor = timezoneFor;
+    this.#isParent = isParent;
     this.#policyFor = policyFor;
     this.#assertionsFor = assertionsFor;
     this.#isBlocked = isBlocked;
@@ -44,6 +48,9 @@ export class CheckArcadeGameEligibility {
     const controllers = await this.#safely('controllers', () => this.#controllersFor?.(deviceId), null);
     const playTime = await this.#safely('play_time', () => this.#playTimeFor?.({ userId, deviceId }), null);
 
+    const timezone = await this.#safely('timezone', () => this.#timezoneFor?.(), null);
+    const parent = userId ? await this.#safely('parent', () => this.#isParent?.(userId), false) : false;
+
     let deviceBlocked = false;
     try {
       deviceBlocked = deviceId ? this.#isBlocked?.(deviceId) === true : false;
@@ -51,6 +58,8 @@ export class CheckArcadeGameEligibility {
 
     const result = assessEligibility({
       at: this.#now(),
+      timezone,
+      boundByWindows: parent !== true,
       policy: policy || {},
       contentId,
       satisfied: satisfied || [],

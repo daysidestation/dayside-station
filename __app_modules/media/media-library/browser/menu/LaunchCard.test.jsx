@@ -45,6 +45,19 @@ describe('LaunchCard launch gate', () => {
     fkb.available = true;
   });
 
+  it.each([['the intent', true], ['the ADB launch', false]])('says which device it runs on when it asks for %s', async (_path, bridge) => {
+    fkb.available = bridge;
+    await start(() => json(200, { target: 'com.retroarch/.Main', params: {} }));
+    expect(fetch.mock.calls[0][1].headers).toMatchObject({ 'X-Dayside-Device': 'fleet:livingroom-tv' });
+    fkb.available = true;
+  });
+
+  it('says that games are not allowed when the play hours cannot be read, asking once', async () => {
+    await start(() => json(403, { error: 'x', code: 'SCHEDULE_UNREADABLE' }));
+    await waitFor(() => expect(screen.getByTestId('launch-not-now')).toBeTruthy());
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
   it('launches the intent when allowed', async () => {
     await start(() => (json(200, { target: 'com.retroarch/.Main', params: {} })));
     await waitFor(() => expect(fkb.launched).toHaveLength(1));

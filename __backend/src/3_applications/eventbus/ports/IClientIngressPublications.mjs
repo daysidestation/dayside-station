@@ -10,6 +10,8 @@ export class IClientIngressPublications {
   publishClientControl() { throw new Error('publishClientControl must be implemented'); }
   publishClientAck() { throw new Error('publishClientAck must be implemented'); }
   publishRelay() { throw new Error('publishRelay must be implemented'); }
+  /** The member the client's connection is signed in as at this moment, or null. */
+  signedInMember() { throw new Error('signedInMember must be implemented'); }
   clientMetadata() { throw new Error('clientMetadata must be implemented'); }
 }
 

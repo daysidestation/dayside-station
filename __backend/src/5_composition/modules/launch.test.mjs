@@ -1,0 +1,117 @@
+import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import express from 'express';
+import request from 'supertest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { deviceResolver } from '#api/middleware/deviceResolver.mjs';
+import { unscopedHousehold } from '../../../../tests/isolated/api/access/_unscopedHousehold.mjs';
+import { LaunchOrders } from '../../../../__capabilities/device-dispatch/server/application/LaunchOrders.mjs';
+import { createGamePlayers } from './gamePlayers.mjs';
+import { createLaunch } from './launch.mjs';
+
+const app = readFileSync(new URL('../../app.mjs', import.meta.url), 'utf8');
+const quiet = { info() {}, warn() {}, error() {}, debug() {}, child: () => quiet };
+
+/** The text of the one `name({ ... })` call in app.mjs: its argument. */
+function argumentOf(name) {
+  expect(app.split(name + '({')).toHaveLength(2);
+  const start = app.indexOf(name + '({') + name.length + 1;
+  let depth = 0;
+  for (let end = start; end < app.length; end += 1) {
+    if (app[end] === '{') depth += 1;
+    if (app[end] === '}' && (depth -= 1) === 0) return app.slice(start, end + 1);
+  }
+  throw new Error('no end');
+}
+/** That argument, built from these values of app.mjs. A name that is not among them throws. */
+const evaluated = (name, values) => new Function(...Object.keys(values), `return (${argumentOf(name)});`)(...Object.values(values));
+
+const contentId = 'retroarch:gb/sample-game';
+const item = { title: 'Sample game', launchIntent: { target: 't/a', params: {} } };
+const closed = { sunday: [] };
+
+describe('the launch service, wired as app.mjs wires it', () => {
+  let house, values, launched, server;
+  beforeEach(() => {
+    house = unscopedHousehold(null);
+    // Only what the wiring may ask for; any other name fails.
+    const configService = Object.assign(Object.create(house.configService), {
+      reloadHouseholdAppConfig: vi.fn((id, name) => (id === 'home' && name === 'games' ? { schedule: closed } : null)),
+      getHouseholdTimezone: vi.fn(() => 'UTC'),
+      getDeviceConfig: id => ({ 'phone-a': { owner: 'adult-b' }, 'den-tv': {} })[id] ?? null,
+    });
+    launched = vi.fn(async () => {});
+    values = {
+      householdId: 'home', configService, rootLogger: quiet, prepareLaunch: vi.fn(async () => {}),
+      contentServices: { contentCatalog: { resolve: id => id, getItem: async () => item } },
+      adbLauncher: { canLaunch: async () => true, launch: launched },
+      parentalSupervision: { enabled: false },
+      gamePlayers: createGamePlayers({ householdId: 'home', configService: house.configService, dataService: house.dataService }),
+      arcadeGameSessionTracking: { checkEligibility: { execute: vi.fn(async () => ({ allowed: true, reasons: [] })) } },
+      launchOrders: new LaunchOrders({ newId: randomUUID }),
+    };
+    const { router } = createLaunch(evaluated('createLaunch', values));
+    server = express().use(express.json(), deviceResolver(), (req, _res, next) => {
+      if (req.get('x-signed-in')) req.user = { sub: req.get('x-signed-in') };
+      next();
+    }, router);
+  });
+  afterEach(() => house.remove());
+
+  const launch = (user, from = 'browser:abc') => request(server).post('/').set({ 'x-signed-in': user, 'X-Dayside-Device': from }).send({ contentId, targetDeviceId: 'den-tv' });
+  const intent = query => request(server).get('/intent/' + contentId).query(query);
+
+  it('lets a parent start a game outside the hours, from their own device, and asks the arcade in their name', async () => {
+    expect((await launch('adult-b')).status).toBe(200);
+    expect((await launch('adult-b', 'fleet:phone-a')).status).toBe(200);
+    expect(launched).toHaveBeenCalledTimes(2);
+    expect(values.arcadeGameSessionTracking.checkEligibility.execute).toHaveBeenCalledWith({ userId: 'adult-b', deviceId: 'den-tv', contentId });
+  });
+
+  it('binds a child, and a parent\'s session on a shared screen', async () => {
+    for (const refused of [await launch('child-c'), await launch('adult-b', 'fleet:den-tv')]) {
+      expect(refused).toMatchObject({ status: 403, body: { code: 'OUTSIDE_SCHEDULE' } });
+    }
+    expect(launched).not.toHaveBeenCalled();
+  });
+
+  it('takes the sender of an order the client ingress gave out', async () => {
+    const order = values.launchOrders.mint({ deviceId: 'den-tv', contentId, senderId: 'adult-b' });
+    expect((await intent({ device: 'den-tv', order })).status).toBe(200);
+    expect((await intent({ device: 'den-tv', order })).status).toBe(403);
+  });
+
+  it('refuses under supervision without the screen\'s own context', async () => {
+    const parentalSupervision = { enabled: true, guard: { authorize: async () => {} }, resolveContext: async () => ({ deviceId: 'hall-tv' }) };
+    const { launchService } = createLaunch(evaluated('createLaunch', { ...values, parentalSupervision }));
+    await expect(launchService.authorizeStart({ contentId, deviceId: 'den-tv', accessContext: { deviceId: 'hall-tv' } }))
+      .rejects.toMatchObject({ code: 'KIOSK_TARGET_NOT_AUTHORIZED' });
+  });
+});
+
+describe('what app.mjs gives the parts around it', () => {
+  it('declares every name before the launch service is built', () => {
+    const built = app.indexOf('createLaunch({');
+    for (const name of ['launchOrders', 'gamePlayers', 'arcadeGameSessionTracking', 'adbLauncher', 'parentalSupervision', 'contentServices', 'prepareLaunch', 'rootLogger']) {
+      const declared = app.search(new RegExp(`(?:const|let) (?:\\{[^}]*\\b)?${name}\\b`));
+      expect([name, declared > 0 && declared < built]).toEqual([name, true]);
+    }
+  });
+
+  it('shares one set of orders, and the one session reader, with the client ingress', () => {
+    const orders = new LaunchOrders(evaluated('new LaunchOrders', { crypto, installationClock: { epoch: Date.now } }));
+    expect(orders.mint({ deviceId: 'den-tv', contentId, senderId: 'adult-b' })).toEqual(expect.any(String));
+    const ingress = argumentOf('registerClientIngress');
+    expect(ingress).toMatch(/^\s*launchOrders,$/m);
+    expect(ingress).toMatch(/^\s*signedIn,$/m);
+    expect(app.indexOf('const signedIn =')).toBeLessThan(app.indexOf('registerClientIngress({'));
+    expect(app.indexOf('const signedIn =')).toBeGreaterThan(0);
+  });
+
+  it('gives the arcade the household\'s timezone and its parents', () => {
+    const arcade = argumentOf('createArcadeGameSessionTracking');
+    expect(arcade).toContain('timezoneFor: () => configService.getHouseholdTimezone(householdId),');
+    expect(arcade).toContain('isParent: gamePlayers.isParent,');
+    expect(app.indexOf('const gamePlayers =')).toBeLessThan(app.indexOf('createArcadeGameSessionTracking({'));
+  });
+});

@@ -111,7 +111,10 @@ it('starts nothing on a screen without the launch grant', async () => {
   const deviceLauncher = { canLaunch: vi.fn(async id => id === 'den-screen'), launch: vi.fn(async () => {}) };
   const prepareLaunch = vi.fn(async () => {});
   let allowedNow = true, schedule = null;
-  const launchService = new LaunchService({ contentCatalog, deviceLauncher, prepareLaunch, logger, loadSchedule: () => schedule, launchGate: async () => ({ allowed: allowedNow, reasons: ['no_play_time'] }) });
+  const service = (rest = {}) => new LaunchService({ contentCatalog, deviceLauncher, prepareLaunch, logger, loadSchedule: () => schedule, launchGate: async () => ({ allowed: allowedNow, reasons: ['no_play_time'] }), ...rest });
+  const supervised = service({ supervision: { authorize: async () => {} } });
+  let current = service();
+  const launchService = { launch: input => current.launch(input), resolveIntent: (...input) => current.resolveIntent(...input) };
   const base = '/api/v1/launch', one = base + '/intent/{splat}', at = base + '/intent/sample:1', start = { contentId: 'sample:1', targetDeviceId: 'den-screen' };
   const { allowed, guard, complete } = await backendArea({ paths: [base], count: 3, mount: app => app.use(base, createLaunchRouter({ launchService, logger })) });
   const spies = [contentCatalog.getItem, deviceLauncher.launch, prepareLaunch];
@@ -121,7 +124,12 @@ it('starts nothing on a screen without the launch grant', async () => {
   expect(prepareLaunch).toHaveBeenCalledTimes(1);
   expect(deviceLauncher.launch).not.toHaveBeenCalled();
   await allowed('member', 'get', one, { at, build: request => request.query({ device: 'den-screen' }) });
+  await allowed('member', 'get', one, { at, build: request => request.query({ device: 'den-screen', order: 'ended' }) });
+  await allowed('member', 'get', one, { at }); // a page from before it named its screen
+  const usual = current;
+  current = supervised;
   await allowed('member', 'get', one, { at, status: 400 }); // no screen named
+  current = usual;
   await allowed('member', 'get', one, { at: base + '/intent/sample:9', status: 404 });
   await allowed('member', 'get', base + '/intent', { status: 400 });
   await guard('launch.write', client => client.post(base).send(start), { spies, without: ['launch.read'] });
@@ -137,6 +145,10 @@ it('starts nothing on a screen without the launch grant', async () => {
   schedule = {}; // no window on any day
   await allowed('member', 'post', base, { build: send(start), status: 403 });
   await allowed('member', 'get', one, { at, build: request => request.query({ device: 'den-screen' }), status: 403 });
+  current = service({ loadSchedule: () => { throw new Error('unreadable'); } });
+  await allowed('member', 'post', base, { build: send(start), status: 403 });
+  await allowed('member', 'get', one, { at, status: 403 });
+  current = usual;
   schedule = null;
   deviceLauncher.launch.mockRejectedValue(new Error('no answer'));
   await allowed('member', 'post', base, { build: send(start), status: 500 });

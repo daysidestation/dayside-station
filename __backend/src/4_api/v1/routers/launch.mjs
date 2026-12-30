@@ -15,14 +15,25 @@ import { splatPath } from '#api/utils/wildcard.mjs';
  *
  * @param {Object} config
  * @param {Object} config.launchService - LaunchService for orchestrating content launches
+ * @param {Function} [config.ownerOfDevice] - (deviceId) => the member the device belongs to, or null for a shared one
  * @param {Object} [config.logger] - Logger instance
  * @returns {express.Router}
  */
 export function createLaunchRouter(config) {
-  const { launchService, resolveAccessContext = null, logger = console } = config;
+  const { launchService, resolveAccessContext = null, ownerOfDevice = () => null, logger = console } = config;
   const router = express.Router();
-  // Who asks comes from the session only, never from a field of the request.
-  const senderOf = (req) => req.user?.sub ?? null;
+  const isTheirs = (user, deviceId) => ownerOfDevice(deviceId) === user;
+
+  /**
+   * Who asks: the session's member, never a field of the request, and only on a device of their own. A session on
+   * a shared screen does not prove who is standing there, nor does one on a page that does not say where it runs.
+   */
+  function senderOf(req) {
+    const user = req.user?.sub;
+    if (!user || req.deviceIdSource !== 'header') return null;
+    const [kind, id] = [req.deviceId.slice(0, 6), req.deviceId.slice(6)];
+    return kind !== 'fleet:' || isTheirs(user, id) ? user : null;
+  }
 
   /**
    * POST / - Launch content on a target device
@@ -60,8 +71,9 @@ export function createLaunchRouter(config) {
   /**
    * GET /intent/:contentId - Resolve launch intent params for a content ID.
    * Returns { target, params } a kiosk can use to launch apps directly
-   * without ADB. Query `device` = the calling kiosk; without one the answer is 400.
-   * A refused start answers 403 { code: OUTSIDE_SCHEDULE | PLAY_TIME_NEEDED | NOT_ELIGIBLE }.
+   * without ADB. Query `device` = the calling kiosk; without one nobody knows who asks or where.
+   * Query `order` = the id that came with a launch sent to it, which tells the server who sent it.
+   * A refused start answers 403 { code: OUTSIDE_SCHEDULE | SCHEDULE_UNREADABLE | PLAY_TIME_NEEDED | NOT_ELIGIBLE }.
    */
   router.get('/intent{/*splat}', async (req, res) => {
     const contentId = splatPath(req);
@@ -72,8 +84,12 @@ export function createLaunchRouter(config) {
     try {
       const accessContext = resolveAccessContext ? await resolveAccessContext(req,{activityId:contentId}) : undefined;
       // ?device= names the kiosk that will start the intent: the start is checked for that screen.
-      const deviceId = typeof req.query?.device === 'string' && req.query.device ? req.query.device : null;
-      const result = await launchService.resolveIntent(contentId, accessContext, { deviceId, senderId: senderOf(req) });
+      const named = (name) => (typeof req.query?.[name] === 'string' && req.query[name] ? req.query[name] : null);
+      const deviceId = named('device');
+      // The screen asks for itself, so the session counts only on a device of that person's own.
+      const sender = senderOf(req);
+      const senderId = sender && deviceId && isTheirs(sender, deviceId) ? sender : null;
+      const result = await launchService.resolveIntent(contentId, accessContext, { deviceId, senderId, orderId: named('order') });
       if (!result) {
         return res.status(404).json({ error: 'No launch intent found for ' + contentId });
       }

@@ -111,7 +111,7 @@ describe('ConsoleDetail launch controls', () => {
     expect(await screen.findByText(/kiosk app on the device is not answering/)).toBeInTheDocument();
   });
 
-  it.each([['outside_schedule', /outside play hours/], ['play_time_needed', /No game time/], ['not_eligible', /not allowed right now/]])(
+  it.each([['outside_schedule', /outside play hours/], ['schedule_unreadable', /play hours could not be read/], ['play_time_needed', /No game time/], ['not_eligible', /not allowed right now/]])(
     'says why the server refused: %s', async (error, words) => {
       wrap(<ConsoleDetail />);
       fireEvent.click(await screen.findByRole('button', { name: 'Launch' }));

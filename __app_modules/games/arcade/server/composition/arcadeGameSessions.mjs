@@ -147,6 +147,7 @@ export function createArcadeGameSessionTracking(config) {
     devicesConfig, gamesConfig, gamesCatalog = null, arcadeOverlayConfig = null, configService, eventBus, httpClient,
     daysideHost = null, overlayPath = '/arcade-film.html',
     grants = null, haGateway = null, sendPush = null, profileFor = null, assertionsFor = null,
+    timezoneFor = null, isParent = null,
     intervalMs = DEFAULT_INTERVAL_MS,
     scheduler = new NodeApplicationScheduler(),
     now = () => new Date().toISOString(),
@@ -464,6 +465,8 @@ export function createArcadeGameSessionTracking(config) {
   const checkEligibility = new CheckArcadeGameEligibility({
     policyFor: () => gamesConfig?.arcade_session_policy || {},
     assertionsFor,
+    timezoneFor,
+    isParent,
     isBlocked: (deviceId) => watchdog.isBlocked(deviceId),
     controllersFor: async (deviceId) => {
       const probe = controllerProbes.get(deviceId);
