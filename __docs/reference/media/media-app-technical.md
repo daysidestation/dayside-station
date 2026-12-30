@@ -685,7 +685,8 @@ the library's completion rule — default **90%**, read as "the credits have
 started" (`watch_completion` in the household media config; Fitness overrides
 it, see `__docs/reference/content/content-progress.md`). Spots and
 `MediaProgress.isWatched` use the default. An
-item leaves carry on only when no screen holds an open spot. A same-item
+item leaves carry on only when no screen holds an open spot, also after a finish
+on another screen. A same-item
 report after **15 quiet minutes** on a screen is a new ledger start; a
 terminal report (`naturalEnd`, or `status` `completed`/`stopped`/`ended`)
 ends that screen's session and is never a start.
@@ -730,7 +731,12 @@ library's) are merged: newest record's fields, every screen's newest spot.
 - `kind` is `screen` (`fleet:`), `browser`, or `unknown`; `screenId` is the
   `devices.yml` key for screens, null otherwise. The UI names the screen.
 - `spots` in **recent** lists every screen's spot (`open` says whether it
-  still counts as unfinished); in **carry on** only open spots, newest first.
+  still counts as unfinished, `beforeFinish` that the item was finished since); in **carry on** only
+  open spots, newest first.
+- A **carry on** row stands at the place its press plays: `playhead`, `lastPlayed` and `playedOn` are that
+  place's. When it is one from before a finish on another screen, `lastPlace` holds how the item itself
+  stands; its own page and a plain play go by that, and the page offers the older place in More
+  ("From 40:00 on Den TV").
   Records written before spots existed have `spots: []` in recent and one
   spot with `deviceId: null` in carry on.
 - Display fields come from the content catalog: cached 5 min when found,
@@ -742,9 +748,10 @@ library's) are merged: newest record's fields, every screen's newest spot.
   differently: see "What is read when" below.
 
 Item details use a carry-on match first and fall back to recent after the
-preferred read settles. Play Now waits for an unresolved cold lookup. A
-settled miss or failure lets the normal playback resolver check the item's
-saved position. The spot chooser belongs to the current detail item and
+preferred read settles, or after 1.5 s without it. Play Now takes a press at once: pressed
+before the place is known it shows as starting, and starts (or asks which place) when the place
+comes. After 1.5 s, after a settled miss or failure, or when the page is left, it names no place
+and the playback resolver decides, by the same rule (`mediaSpots.mjs` `placeToResume`). The spot chooser belongs to the current detail item and
 closes when the item changes.
 
 `PlayLedgerRow`:
@@ -819,7 +826,8 @@ audio (the web's Continue). Rules in `domain/continueListening.mjs`.
   middle never qualifies.
 - **One row per book or series:** parts of a books/talks item collapse into their parent
   (`contentId`); the row shows the most recently played unfinished part
-  (`playContentId`, `partTitle`, `partIndex` of `partCount`, its `playhead`/`duration`)
+  (`playContentId`, `partTitle`, `partIndex` of `partCount`, its `playhead`/`duration` at the place a play
+  goes on from: [Which saved spots resume](../content/content-playback.md#which-saved-spots-resume))
   and `remainingSec` in the whole book (the part's rest plus the later parts). A
   standalone item is its own row (`partTitle`/`partIndex`/`partCount` null).
 - **Leaves** when finished (every part finished, or the book id marked finished after
@@ -2141,11 +2149,10 @@ How the Media frontend consumes §2.4–2.9 (`__app_modules/media/media-library/
   household/removed?id=`.
 - **Screen names** come from `GET /screens` (id, bare `screenId`, and every alias); this device
   reads "this device", an unregistered browser "another browser".
-- **Spots** (`householdModel.resumePlan`): open spots with playheads ≥ 30 s apart are different;
-  two or more → the person chooses; one (or an unfinished entry with only a shared playhead) →
-  continue from that spot. Either way the play carries `seconds: <spot>` + `resume: false` (§9.4) —
-  never the server's resume, which is the record's single last-written playhead and may be another
-  screen's — and marks the outcome `startOver: true, resumedFrom`; none → plain play. The outcome
+- **Spots** (`householdModel.resumePlan`, by the server's own rule:
+  [Which saved spots resume](../content/content-playback.md#which-saved-spots-resume)): places ≥ 30 s apart
+  are different; two or more → the person chooses; one → continue from that spot. Either way the play carries `seconds: <spot>` + `resume: false` (§9.4) —
+  the place the page shows — and marks the outcome `startOver: true, resumedFrom`; none → plain play. The outcome
   claims "Continuing from …" and offers Start over only when every target applies a start position
   (this device, a `browser:` screen, or a `websocket` content-control screen); other screens load by
   URL and ignore `seconds`. A spot with no screen (`deviceId: null` or `legacy`, written before
@@ -4215,6 +4222,7 @@ session that is moved or taken over with an unread level leaves the destination 
 track is): 0 stands in for it. Read it with `reportedPosition(snapshot)`. No resume, move or
 Plex session is given that 0, a hub speaker refuses a ±10 s step from it in plain words, and
 the seek bar draws a dash.
+The phone and the Mac app read both flags the same way (`ScreenSnapshot.java`, `PlayingSession.swift`).
 
 **`config.playbackRate`** is the rate the screen's media element actually
 plays at (the Player's effective rate: a remote's `rate`, else the item's or

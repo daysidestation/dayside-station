@@ -567,4 +567,12 @@ public class DeviceSurfaceTest {
         assertEquals("what plays has the title", "TV on, Desk on", DeviceSurface.aboutLine(true, "Piano", "TV on, Desk on"));
         assertEquals("", DeviceSurface.aboutLine(false, "", ""));
     }
+
+    /** A level cannot be worked out from one that was not read; a screen's own hardware step needs none. */
+    @Test public void keysOnALevelNotReadTakeTheHardwareStepWhereThereIsOne() {
+        assertEquals(DeviceSurface.VolumePath.HOME_STEP, DeviceSurface.keyVolumePath(DeviceSurface.Kind.SCREEN, true, null, true));
+        assertEquals(DeviceSurface.VolumePath.SESSION, DeviceSurface.keyVolumePath(DeviceSurface.Kind.SCREEN, true, null, false));
+        assertEquals(DeviceSurface.VolumePath.NONE, DeviceSurface.keyVolumePath(DeviceSurface.Kind.SCREEN, false, null, true));
+        assertEquals(DeviceSurface.VolumePath.NONE, DeviceSurface.keyVolumePath(DeviceSurface.Kind.SPEAKER, true, null, true));
+    }
 }

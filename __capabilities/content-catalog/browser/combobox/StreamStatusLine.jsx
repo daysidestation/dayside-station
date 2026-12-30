@@ -98,6 +98,7 @@ export function SourceFailureNote({ failedSources = [], scopeParams = '', onRetr
  *   ARRAY of {source, error} objects, not an object keyed by source name.
  * @param {(source: string) => void} [props.onRetry] - called per errored
  *   source's Retry button
+ * @param {string|null} [props.unsearched] - the scope's name when it shows nothing because a source failed
  * @param {boolean} [props.keepRoom] - rows are drawn under it: with nothing to say it stays as an
  *   empty line, so they don't move up when the search ends
  */
@@ -106,7 +107,7 @@ function failureLabel(source) {
   return sourceLabel(source) || source;
 }
 
-export function StreamStatusLine({ state = null, pending = [], sourceErrors = [], widening = null, onRetry, scopeParams = '', keepRoom = false }) {
+export function StreamStatusLine({ state = null, pending = [], sourceErrors = [], widening = null, onRetry, scopeParams = '', unsearched = null, keepRoom = false }) {
   const effectiveState = state ?? (widening?.active ? { sources: {}, failedSources: [] } : null);
   if (effectiveState) {
     const pendingSources = Object.entries(effectiveState.sources ?? {})
@@ -116,6 +117,23 @@ export function StreamStatusLine({ state = null, pending = [], sourceErrors = []
     // go to SourceFailureNote under the results (failurePlacement).
     const failedSources = failurePlacement(effectiveState.failedSources ?? [], scopeParams).rows;
     const anyFailed = (effectiveState.failedSources ?? []).length > 0;
+    if (unsearched && anyFailed && pendingSources.length === 0) {
+      const all = Object.values(effectiveState.sources ?? {}).every((status) => status === 'failed');
+      return (
+        <div data-testid="stream-status-line" className="stream-status-line" aria-live="polite">
+          <span className="stream-status-error-item">
+            <span>{all ? unsearched : `Part of ${unsearched}`} couldn’t be searched</span>
+            {onRetry && (
+              <button type="button" className="stream-status-retry-btn" data-testid="stream-status-retry-scope"
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => effectiveState.failedSources.forEach((source) => onRetry(source))}>
+                Retry
+              </button>
+            )}
+          </span>
+        </div>
+      );
+    }
     if (pendingSources.length === 0 && failedSources.length === 0 && !widening?.active) {
       return keepRoom ? <div className="stream-status-line" aria-hidden="true" /> : null;
     }

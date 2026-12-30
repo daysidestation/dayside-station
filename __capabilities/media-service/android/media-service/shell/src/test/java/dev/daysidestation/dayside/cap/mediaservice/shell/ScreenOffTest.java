@@ -58,4 +58,9 @@ public class ScreenOffTest {
         assertFalse("a song is never asked as video", ScreenOff.resumesAsVideo(said, ShowContext.NONE));
         assertFalse(ScreenOff.resumesAsVideo(null, course));
     }
+
+    /** -1 asks for the saved place; 0 would be from the start. */
+    @Test public void aPlaceTheScreenNeverSaidIsLeftToTheSavedOne() {
+        assertEquals(-1, new ScreenOff.Place("office-tv", "plex:900", "Episode 11", "", true, true, "", -1).positionMs);
+    }
 }

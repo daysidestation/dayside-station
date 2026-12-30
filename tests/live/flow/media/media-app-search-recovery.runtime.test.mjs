@@ -45,7 +45,7 @@ for (const [device, viewport] of [
         const waitingAt = Date.now();
         await expect(page.getByText("Couldn't load search results.")).toBeVisible({ timeout: 35000 });
         expect(Date.now() - waitingAt).toBeLessThan(35000);
-        await expect(page.getByText(/No results/)).not.toBeVisible();
+        await expect(page.getByText(/Nothing for “/)).not.toBeVisible();
         await expect(page.getByText(/didn't answer/)).not.toBeVisible();
         await expect(input).toHaveValue('Disclosure Day');
         await expect(videoScope).toHaveAttribute('aria-pressed', 'true');

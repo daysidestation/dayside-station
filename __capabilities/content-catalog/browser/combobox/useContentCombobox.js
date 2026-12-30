@@ -702,7 +702,8 @@ export function useContentCombobox({
     if (widenOnEmpty === 'offer') {
       // A scope the person picked is honoured: say it came up empty and offer
       // the wider search (widenSearch) instead of running it for them.
-      if (attempt.offered) return;
+      // A source that is still down was not searched: that is a failure to report, not an empty scope.
+      if (attempt.offered || erroredSources.length > 0) return;
       attempt.offered = true;
       setScopeEmpty(true);
       log.info('search.scope-empty', {

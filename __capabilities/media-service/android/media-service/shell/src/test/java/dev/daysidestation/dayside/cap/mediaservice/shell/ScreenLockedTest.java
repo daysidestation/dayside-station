@@ -211,4 +211,15 @@ public class ScreenLockedTest {
         assertFalse(ScreenSnapshot.sameReport(bare, ScreenSnapshot.parse(new JSONObject(SPEAKER))));
         assertFalse(ScreenSnapshot.sameReport(null, first));
     }
+
+    /** A level that was not read: a step from the number standing in for it could be a jump in loudness in a room. */
+    @Test public void aLevelNotReadOffersNoVolume() throws Exception {
+        for (String target : new String[] { SPEAKER, SCREEN }) {
+            java.util.Set<Integer> c = ScreenPlayer.commandsFor(ScreenSnapshot.parse(new JSONObject(
+                    target.replace("\"volume\":40", "\"volume\":50,\"volumeKnown\":false"))), true);
+            for (int command : new int[] { Player.COMMAND_SET_DEVICE_VOLUME, Player.COMMAND_ADJUST_DEVICE_VOLUME,
+                    Player.COMMAND_SET_DEVICE_VOLUME_WITH_FLAGS, Player.COMMAND_ADJUST_DEVICE_VOLUME_WITH_FLAGS }) assertFalse(c.contains(command));
+            assertTrue("the rest stays", c.contains(Player.COMMAND_PLAY_PAUSE) && c.contains(Player.COMMAND_SEEK_FORWARD));
+        }
+    }
 }

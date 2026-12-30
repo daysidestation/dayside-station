@@ -200,10 +200,16 @@ final class DeviceSurface {
      * included: the target's session volume, as before.
      */
     static VolumePath keyVolumePath(Kind kind, boolean homeVolume, MixAdvert mix) {
+        return keyVolumePath(kind, homeVolume, mix, false);
+    }
+
+    /** As above; {@code unread}: the session's level was not read, so no level is worked out from it, only the screen's own step. */
+    static VolumePath keyVolumePath(Kind kind, boolean homeVolume, MixAdvert mix, boolean unread) {
         if (kind == Kind.SCREEN && mix != null) {
             if (MixAdvert.MASTER.equals(mix.phoneVolume)) return VolumePath.MIX_MASTER;
             return homeVolume ? VolumePath.HOME_STEP : VolumePath.NONE;
         }
+        if (unread) return kind == Kind.SCREEN && homeVolume ? VolumePath.HOME_STEP : VolumePath.NONE;
         return VolumePath.SESSION;
     }
 

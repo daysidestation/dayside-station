@@ -259,9 +259,11 @@ export class RecordPlaybackProgress {
       listenRun: listened.listenRun,
       ...(listenLegacy ? { listenLegacy: true } : {}),
     };
-    const completedAt = existingState?.completedAt
-      || (watchComplete && !stale ? (observed ?? this.nowTimestamp()) : null);
     const lastPlayed = observed ?? this.nowTimestamp();
+    const finishedNow = watchComplete && !stale ? lastPlayed : null;
+    // The first finish is never rewritten; the newest is kept beside it (mediaSpots.mjs: places from before it are over).
+    const completedAt = existingState?.completedAt || finishedNow;
+    const lastCompletedAt = finishedNow ?? existingState?.lastCompletedAt;
     const spotFields = spotDevice
       ? {
         spots: retireLegacySpot(recordSpot(seedLegacySpot(existingState), spotDevice, {
@@ -292,6 +294,7 @@ export class RecordPlaybackProgress {
         lastPlayed,
         watchTime: newWatchTime > 0 ? Number(newWatchTime.toFixed(3)) : 0,
         completedAt,
+        lastCompletedAt,
         ...spotFields,
         ...listenFields,
       });

@@ -20,6 +20,7 @@ public class MoveStateTest {
         long now, pauseAfter = 3200;
         String session = "session", occurrence = "slot", stamp = "2026-12-28T12:00:03.200Z", dispatch = "run";
         String initialStamp = "2026-12-28T12:00:00.000Z";
+        boolean unread;
         boolean accepted = true, authorized = true;
         JSONObject destination;
         public long now() { return now; }
@@ -30,7 +31,7 @@ public class MoveStateTest {
             JSONObject snapshot = new JSONObject().put("sessionId", session)
                     .put("lane", new JSONObject().put("dispatchId", dispatch))
                     .put("state", paused ? "paused" : "playing")
-                    .put("position", 10 + Math.min(now, pauseAfter) / 1000.0)
+                    .put("position", unread ? 0 : 10 + Math.min(now, pauseAfter) / 1000.0).put("positionKnown", !unread)
                     .put("meta", new JSONObject().put("updatedAt", paused ? stamp : initialStamp))
                     .put("currentItem", new JSONObject().put("contentId", "clip").put("queueItemId", occurrence));
             if (!authorized) snapshot.put("actions", new org.json.JSONArray());
@@ -518,5 +519,21 @@ public class MoveStateTest {
         int n = 0;
         for (int i = s.indexOf(part); i >= 0; i = s.indexOf(part, i + 1)) n++;
         return n;
+    }
+
+    /** The target then resumes at the saved place; 0 would lose it. */
+    @Test public void aPlaceTheSourceNeverSaidIsNotSent() throws Exception {
+        Source f = new Source();
+        f.unread = true;
+        MoveSource source = fixture(f);
+        assertFalse(source.paused());
+        assertTrue(source.pause(() -> true));
+        assertTrue(source.paused());
+        assertEquals(-1, source.positionMs());
+        assertTrue(source.stillPaused());
+        source.send(ScreenCommands.load("target", "play", "clip", false), 1f, () -> true);
+        assertEquals(1, f.loads);
+        assertFalse(f.destination.has("startSeconds"));
+        assertTrue(f.destination.getBoolean("replace"));
     }
 }

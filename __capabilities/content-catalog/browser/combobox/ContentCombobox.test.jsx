@@ -871,6 +871,21 @@ describe('ContentCombobox (hook wiring)', () => {
       expect(currentHook.widenSearch).toHaveBeenCalledWith('keyboard');
     });
 
+    it('a scope whose source is down says it could not be searched, with Retry', () => {
+      currentHook = makeHook({
+        state: { ...initialState(''), mode: Modes.SEARCH, search: 'nephi', results: [], highlight: { idx: -1, userNavigated: false } },
+        searchSettled: true,
+        sourceErrors: [{ source: 'plex', error: 'timeout' }],
+        searchState: { sources: { plex: 'failed' }, failedSources: ['plex'], results: [], phase: 'partial' },
+        retrySource: vi.fn(),
+      });
+      renderCombobox({ scopeLabel: 'Family', searchParams: 'source=plex', widenOnEmpty: 'offer' });
+      expect(screen.getByTestId('stream-status-line')).toHaveTextContent('Family couldn’t be searched');
+      expect(screen.queryByText(/Nothing for/)).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+      expect(currentHook.retrySource).toHaveBeenCalledWith('plex');
+    });
+
     it('clicking the row widens', () => {
       currentHook = scopeEmpty();
       renderCombobox({ scopeLabel: 'Scripture', widenOnEmpty: 'offer' });
@@ -1084,6 +1099,19 @@ describe('ContentCombobox search pending placeholders', () => {
     renderCombobox();
     expect(screen.queryByTestId('combobox-loading')).toBeNull();
     expect(screen.getByText(/^No results/)).toBeInTheDocument();
+  });
+});
+
+describe('ContentCombobox emptyMessage', () => {
+  it('a caller says in its own words that nothing was found', () => {
+    currentHook = makeHook({
+      state: { ...initialState(''), mode: Modes.SEARCH, search: 'hospi', results: [] },
+      isSearching: false,
+      searchSettled: true,
+    });
+    renderCombobox({ allowFreeform: false, emptyMessage: (words) => `Nothing for “${words}” in the shed` });
+    expect(screen.getByText('Nothing for “hospi” in the shed')).toBeInTheDocument();
+    expect(screen.queryByText(/No results/)).toBeNull();
   });
 });
 

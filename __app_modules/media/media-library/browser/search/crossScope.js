@@ -88,11 +88,13 @@ function joinLabels(labels) {
 
 /**
  * The heading over the background matches.
- * @param {{from: string, groups: {label: string}[], scopedCount: number}} args
+ * @param {{from: string, groups: {label: string}[], scopedCount: number, unsearched?: boolean}} args
+ *   unsearched: a source of the scope failed, so nobody knows that it isn't in there
  */
-export function crossScopeHeading({ from, groups = [], scopedCount = 0 }) {
+export function crossScopeHeading({ from, groups = [], scopedCount = 0, unsearched = false }) {
   const places = joinLabels(groups.map((group) => group.label));
   const scope = from || 'this scope';
+  if (unsearched && scopedCount === 0) return `Found outside ${scope} — in ${places}`;
   return scopedCount > 0
     ? `Also found outside ${scope} — in ${places}`
     : `Not in ${scope} — found in ${places}`;
