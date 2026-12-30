@@ -182,8 +182,7 @@ export function createMediaHouseholdFixture({ catalog, livenessService = null, s
   // The screen registry is built after this fixture (it needs our progress
   // memory for spot folds); bound late for callers that ask for it.
   let boundScreens = null;
-  const suggestions = new MediaSuggestionsService({ memory, playLedger, logger });
-  memory.onListChanged?.(({ householdId }) => (householdId == null ? suggestions.invalidateAll() : suggestions.invalidate(householdId)));
+  const suggestions = new MediaSuggestionsService({ memory, logger });
   // Something for now: the seeded recently-added list is the only library
   // source (the real catalog cannot be confined to the allowed titles).
   const picks = new MediaPicksService({
@@ -219,7 +218,7 @@ export function createMediaHouseholdFixture({ catalog, livenessService = null, s
     fs.rmSync(oldDir, { recursive: true, force: true });
     resetAt = Date.now();
     seeded = nextSeeded;
-    suggestions.invalidateAll();
+    memory.forgetLastReads();
     picks.invalidateAll();
     return seeded;
   }

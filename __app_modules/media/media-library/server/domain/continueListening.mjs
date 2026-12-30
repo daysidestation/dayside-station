@@ -32,7 +32,7 @@
  * @module domains/media/continueListening
  */
 
-import { isSpotFinished, timestampEpoch, compareTimestamps } from "../../../../../__capabilities/playback/server/spot-history.mjs";
+import { isSpotFinished, timestampEpoch, compareTimestamps, newestFirst } from "../../../../../__capabilities/playback/server/spot-history.mjs";
 import { isHiddenByRemoval } from "./householdMediaList.mjs";
 import { isInOrderKind } from "../../../../../__capabilities/content-catalog/server/media-terms.mjs";
 import { isEphemeralContentId } from "../../../../../__capabilities/playback/server/ephemeral-content.mjs";
@@ -97,14 +97,13 @@ export function continueCandidates(records, { removed = {}, nowEpoch, unplayedDa
     const prev = byId.get(record.contentId);
     if (!prev || compareTimestamps(record.lastPlayed, prev.lastPlayed) > 0) byId.set(record.contentId, record);
   }
-  return [...byId.values()]
+  return newestFirst([...byId.values()]
     .filter((r) => {
       const at = timestampEpoch(r.lastPlayed);
       return Number.isFinite(at) && at >= since;
     })
     .filter((r) => !isSpotFinished(r) && (Number(r.playhead) || 0) > 0)
-    .filter((r) => !isHiddenByRemoval(removed, r.contentId, r.lastPlayed))
-    .sort((a, b) => compareTimestamps(b.lastPlayed, a.lastPlayed));
+    .filter((r) => !isHiddenByRemoval(removed, r.contentId, r.lastPlayed)));
 }
 
 /**

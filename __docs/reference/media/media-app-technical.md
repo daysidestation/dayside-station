@@ -735,9 +735,11 @@ library's) are merged: newest record's fields, every screen's newest spot.
   spot with `deviceId: null` in carry on.
 - Display fields come from the content catalog: cached 5 min when found,
   10 s when the catalog has no such item, **never** after a failed lookup;
-  at most 4 lookups in flight; each bounded at 4 s and the whole
+  at most 4 lookups that a request waits for in flight; each bounded at 4 s and the whole
   recent/carry-on request at 8 s. On a miss the fields are `null` and the
-  entry is still returned.
+  entry is still returned. The slow sites outside the house (`youtube:`,
+  `url:`) have 4 lookup slots of their own. Carry on waits for lookups
+  differently: see "What is read when" below.
 
 Item details use a carry-on match first and fall back to recent after the
 preferred read settles. Play Now waits for an unresolved cold lookup. A
@@ -898,7 +900,7 @@ A bad decision, a missing id, or `all` with `keep` answers 400. Log events:
   the first episode of the next season via the show), offered when it is
   neither started nor finished; carries `after` (the finished episode id) and
   `afterPlayedAt`, and empty `spots`. At most one per show and 8 in all,
-  scanning up to 40 recently finished items (24 lookups) so finished songs
+  among the 24 newest finished items (looked up together) so finished songs
   cannot hide an episode.
 - Before ranking, each candidate (not a Continue listening row; a next episode
   by the episode it follows) is judged by the carry-on policy
@@ -952,6 +954,37 @@ A bad decision, a missing id, or `all` with `keep` answers 400. Log events:
   `play/log` reported within the last 60 s (browsers and kiosks; these have
   `state: "playing"`, `position: null`). `nowPlayingKnown: false` means no
   source could be read.
+
+**What is read when.** `carryOnBuild` runs for every request, for this route,
+suggestions (§2.9) and the picks (§2.9a). No build is kept.
+
+- Progress records, the ledger, removals, review decisions and what is on now are
+  read fresh, so a play just stopped is in the next answer at its position.
+- Only display fields, a season's episodes and a book's parts are remembered. Known
+  ones are used at once, however old, and asked for again behind the answer. The
+  newest 5,000 items and lists are remembered, the oldest going first.
+- An old list that does not hold what was looked for (no episode after the finished
+  one, or not the chapter just stopped) is read again before answering when that item
+  was played in the last hour; otherwise the answer says `degraded: true`.
+- An item never described is waited for up to the request's 8 s (4 s a lookup) when it
+  was played in the last hour or its answer decides a row: its type, an episode's
+  season, whether a track is a chapter of a book. Decoration (a title, a picture)
+  gets 75 ms in all, except in the first carry on after a start. Outside sites never
+  get more than 1.5 s. Until the catalog answers, the title, type and parents its play
+  was recorded with are used, in the parent's library when that is known, and the
+  answer says `degraded: true`. A lookup that failed is not asked again for 60 s.
+- A source that throws, or progress that reads empty after it held records, keeps
+  what it last said (`degraded: true`); with nothing said yet the request fails.
+- One build 45 s after the media runtime is composed (`warmCarryOn`) has the
+  catalog's answers ready.
+
+Lookups nobody waits for have lanes of their own (2 at once for the house, 2 for
+outside sites), so they never hold a place a request wants; waiting for a place
+counts against the request's deadline.
+
+Log events: `media.carry-on.built {ms, candidates, degraded}` (info from 1 s,
+otherwise sampled), `media.carry-on.source_kept_last {source}` and
+`media.carry-on.warm_failed` (warn).
 
 #### `GET /household/plays?deviceId=&from=&to=&limit=100`
 
@@ -1106,9 +1139,9 @@ itself when played after `hiddenAt`.
 A removal hides what was played **up to** `removedAt` from recent and carry
 on; playing the item again brings it back. Server-side suggestions (§2.9)
 leave removed ids out. The 10 s undo window is a client concern: undo is
-`DELETE`. A removal, a restore and a watched mark notify `onListChanged` listeners; the
-suggestions service drops its cache for that household (all households for a mark), so the
-change shows on every screen at once.
+`DELETE`. A removal, a restore, a watched mark and a review decision notify `onListChanged`
+listeners (the day's picks). Carry on is built per request, so the change shows in the next
+answer to every screen.
 
 #### `POST /household/watched`
 
@@ -1535,17 +1568,13 @@ favourite the household is partway through stays in Carry on (with its spot or
 next part) and is not repeated under Favourites;
 anything **playing on any screen now** (and its show/album) and anything
 **removed from the household list** is left out. Nothing at all →
-`{ rows: [], empty: true }`. The build (carry on's candidates and catalog
-lookups, the ledger scan for parents) is cached once per household for
-**5 min** — but only **10 s** when the build's carry on was `degraded`, and the
-response then says `degraded: true` — and is dropped on any household-list
-change (§2.4); favourites, now-playing and removals are applied on every
-request, and carry on is ranked on every request for the asking screen
-(`rankCarryOnBuild`, no catalog lookups). A failing section is logged and left
-empty.
+`{ rows: [], empty: true }`. Nothing is held between requests: carry on is built
+(§2.4, "What is read when") and ranked for the asking screen each time; favourites, now-playing and removals
+are read on every request. `generatedAt` is the time of the answer;
+`degraded: true` says carry on is incomplete or could not be read. A failing
+section is logged and left empty.
 
-Log events: `media.suggestions.built` (info: household build, counts, ms);
-`media.suggestions.section_failed`, `.ledger_read_failed`,
+Log events: `media.suggestions.section_failed`,
 `.now_playing_failed`, `.removed_read_failed` (warn).
 
 ### 2.9a Picks: something for now
