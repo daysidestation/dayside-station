@@ -21,6 +21,8 @@ const checks = { registration: 'confirmed', implementation: 'confirmed', identit
   documentation: 'confirmed', publication: 'confirmed', validation: 'confirmed', sandbox: 'missing',
   discoverability: 'confirmed', compatibility: 'confirmed', editorial: 'confirmed' };
 const evidence = { revision, byId: { [id]: checks } };
+const mounted = (code, key = id) => ({ source: 'coverage', testId: key + '/mounted/positive', status: 'passing',
+  expected: [code], actual: [code], assembly: 'router', file: 'fixture.test.mjs', assertion: 'checks the mounted outcome' });
 
 test("reopens a variant at the expiry instant", async () => {
   expect(assess(rows, evidence, [waiver], waiver.expires).blockedIds).toContain('nfc.household~map')
@@ -100,7 +102,7 @@ test('rejects a published request without a verified request example and an expi
   const { mkdtempSync, writeFileSync } = await import('node:fs');
   const { tmpdir } = await import('node:os');
   const { sha256 } = await import('./bundle.mjs');
-  const payload = { operations: [{ id }], search: [{ id }], examples: [{ id, location: '200' }] };
+  const payload = { operations: rows, search: [{ id }], examples: [{ id, location: '200', mediaType: 'application/json' }] };
   const review = { beforeSha: 'b'.repeat(40), sourceSha: revision, approvals: [],
     editorial: [{ owner, id, reviewer: 'reviewer', acknowledgedAt: now, expires: waiver.expires }] };
   const path = mkdtempSync(tmpdir() + '/docs-review-') + '/review.json';
@@ -109,7 +111,7 @@ test('rejects a published request without a verified request example and an expi
   expect(() => independentReview(env, revision, review.beforeSha, waiver.expires)).toThrow(/expired/);
   expect(() => independentReview({ ...env, DOCS_REVIEW_SHA256: '' }, revision, review.beforeSha, now)).toThrow(/untrusted/i);
   const result = () => assess(rows, { revision, byId: { [id]: statuses(rows[0], {
-    payload, review, residuals: new Set(), blocked: new Set() }) } }, [waiver], now);
+    payload, review, residuals: new Set(), mounted: [mounted(200)], blocked: new Set() }) } }, [waiver], now);
   expect(result().blockedIds).toEqual([id]);
   expect(result().byId[id].dimensions.validation).toBe('missing');
   payload.examples.push({ id, location: 'request' });
@@ -131,4 +133,33 @@ test('publication cannot substitute catalog membership for a checked example', a
   for (const channel of ['cli', 'job', 'ws', 'http']) {
     expect(statuses({ ...rows[0], channel }, options).validation).toBe('missing');
   }
+});
+
+test('keeps request and parameter evidence separate from NFC outcomes and their mounted variant', async () => {
+  const { statuses } = await import('./compliance.mjs');
+  const { pilotHttp } = await import('./pilot.mjs');
+  const read = manifest.operations.find(o => o.operationId === 'nfc.household' && o.variant === 'read');
+  const key = 'nfc.household~read';
+  const row = { ...rows[0], ...read, id: key, http: pilotHttp(read.http) };
+  const examples = [{ id: key, location: 'request' }, { id: key, location: 'parameter:query:uid' },
+    { id: key, location: '403' }, { id: key, location: '200', mediaType: 'application/json',
+      value: row.http.responses[200].content['application/json'].examples.detail.value }];
+  const options = { residuals: new Set(), payload: { operations: [row], search: [{ id: key }], examples }, blocked: new Set() };
+  const check = proof => statuses(row, { ...options, mounted: [proof] }).validation;
+  expect(check(mounted(200, key))).toBe('confirmed');
+  expect(check(mounted(200))).toBe('missing');
+  expect(check(mounted(201, key))).toBe('missing');
+  expect(check({ ...mounted(200, key), assertion: '' })).toBe('missing');
+  examples.pop();
+  expect(check(mounted(200, key))).toBe('missing');
+  delete row.http.requestBody;
+  row.operation = 'GET /tags';
+  expect(check(mounted(200, key))).toBe('missing');
+  row.operation = 'HEAD /tags';
+  examples.length = 0;
+  expect(check(mounted(200, key))).toBe('confirmed');
+  row.operation = 'DELETE /tags';
+  row.http.responses = { 204: { description: 'Deleted' } };
+  expect(check(mounted(204, key))).toBe('confirmed');
+  expect(check(mounted(200, key))).toBe('missing');
 });

@@ -58,6 +58,9 @@ export function assess(rows, evidence, exemptions, now) {
           [waiver.rationale, waiver.approver, waiver.followUp].every(nonempty) && Number.isFinite(time(waiver.expires))) {
         status = at < time(waiver.expires) ? 'exempt' : 'expired';
         remaining.delete(waiver);
+      } else if (['exempt', 'expired'].includes(status) &&
+          evidence.exceptions?.[id]?.some(item => item.dimension === key)) {
+        if (published(row)) blocked.add(id);
       } else if (status === 'inapplicable') {
         if (!(key === 'IAM' && row.access !== 'protected') &&
             !(!published(row) && ['sandbox', 'editorial', 'validation'].includes(key))) status = 'failing';
@@ -68,6 +71,7 @@ export function assess(rows, evidence, exemptions, now) {
       if (!existing && ['missing', 'failing', 'expired'].includes(status)) blocked.add(id);
     }
     byId[id] = { owner, dimensions: result, evidence: evidence.links?.[id] ?? [],
+      ...(evidence.exceptions?.[id] && { historicalExceptions: evidence.exceptions[id] }),
       ...(exemptions.some(e => e.id === id) && { exemptions: exemptions.filter(e => e.id === id) }) };
   }
   for (const e of remaining) blocked.add(e.id);
@@ -77,44 +81,108 @@ export function assess(rows, evidence, exemptions, now) {
 // The remediation index already checks the historical scenario registrations,
 // all role decisions, selector outcomes and their independently produced inputs.
 // Only its specifically identified legacy mounted residuals may stay open.
-export function verifyEvidence(rows, proof, revision) {
-  requireProof(validSha(revision) && proof?.revision === revision && sources.every(key =>
-    proof.sources?.[key]?.revision === revision && proof.sources[key].status === 'passing'), 'Invalid evidence revision or source');
-  requireProof(proof.exitCode === 0 && proof.issues?.length === 0, 'Failed operation evidence');
-  const pending = new Map(rows.map(row => [row.id, row]));
-  const residuals = new Set();
+const dimensionOf = { coverage: 'implementation', reconciliation: 'identity', matrix: 'IAM', parity: 'IAM',
+  links: 'discoverability', http: 'validation' };
+const rank = { exempt: 1, missing: 2, expired: 3, failing: 4 };
+
+export function measureEvidence(rows, proof, revision, now) {
+  const issues = [];
+  const byId = Object.create(null);
   const links = Object.create(null);
-  for (const [owner, group] of Object.entries(proof.owners)) {
-    for (const entry of group.operations) {
-      const { id } = entry;
-      const row = pending.get(id);
-      requireProof(row && row.owner === owner && ['operationId', 'operation', 'channel', 'access', 'action', 'variant']
-        .every(key => (row[key] ?? '') === (entry[key] ?? '')), 'Mismatched operation ' + id);
-      pending.delete(id);
-      const tests = new Set();
-      for (const item of entry.evidence) {
-        const { testId, source, status, expected, actual } = item;
-        requireProof(sources.includes(source) && testId.startsWith(id + '/') && !tests.has(testId), 'Invalid evidence ' + id);
-        tests.add(testId);
-        if (status === 'missing' && item.residual === true && source === 'coverage' &&
-            testId.startsWith(id + '/mounted/') && actual === null) residuals.add(id);
-        else if (status === 'exempt' && (item.exception || (row.access !== 'protected' && item.rationale))) {
-          requireProof(!published(row) || !item.exception, 'Missing published evidence ' + id);
-        } else requireProof(status === 'passing' && actual != null && isDeepStrictEqual(expected, actual),
-          'Contradictory proof ' + testId);
-      }
-      const required = ['reference', ...['disabled', 'starter', 'reviewed', 'configured', 'single'].map(a => 'installation/' + a),
-        ...applicableScenarios(row).map(name => 'mounted/' + name)];
-      if (row.access === 'protected') {
-        required.push('requirements', 'selection/' + row.action);
-        requireProof(entry.evidence.some(item => item.source === 'parity'), 'Missing IAM decisions ' + id);
-      }
-      requireProof(required.every(key => tests.has(id + '/' + key)), 'Missing proof ' + id);
-      links[id] = [...tests];
+  const exceptions = Object.create(null);
+  const residuals = new Set();
+  const current = validSha(revision) && proof?.revision === revision;
+  if (!current) issues.push('Invalid evidence revision');
+  if (proof?.exitCode !== 0 || proof.issues?.length !== 0) issues.push('Failed operation evidence');
+  // Some producer failures concern the context rather than the decision
+  // value itself. A matching answer cannot establish the wrong context.
+  const failures = Map.groupBy(current ? proof.issues ?? [] : [], issue =>
+    issue.code === 'owner-suite' ? issue.id : issue.id?.split('/')[0]);
+  const entries = new Map();
+  for (const [owner, group] of Object.entries(current ? proof.owners ?? {} : {})) {
+    for (const entry of group.operations ?? []) {
+      if (entries.has(entry.id)) issues.push('Duplicate operation ' + entry.id);
+      entries.set(entry.id, { owner, entry });
     }
   }
-  requireProof(!pending.size, 'Missing selector ' + pending.keys().next().value);
-  return { links, residuals };
+  for (const row of rows) {
+    const { id } = row;
+    const observations = {};
+    const mounted = [];
+    const tests = new Set();
+    byId[id] = { observations, mounted };
+    const record = (dimension, status, error) => {
+      if (!observations[dimension] || rank[status] > rank[observations[dimension]]) observations[dimension] = status;
+      if (error) issues.push(error);
+    };
+    for (const source of sources) {
+      const input = proof?.sources?.[source];
+      if (!current || input?.revision !== revision || input.status !== 'passing') {
+        record(dimensionOf[source], input?.status === 'failing' ? 'failing' : 'missing', 'Invalid evidence revision or source ' + source);
+      }
+    }
+    for (const issue of [...failures.get(id) ?? [], ...failures.get(row.owner) ?? []]) {
+      const state = ['missing', 'stale', 'skipped'].includes(issue.status) ? 'missing' : 'failing';
+      if (['permission-constraints', 'missing-access-rationale', 'unregistered-decision', 'decision-context',
+        'missing-primary-enforcement', 'unexpected-comparison-context'].includes(issue.code)) record('IAM', state);
+      if (['owner-suite', 'removed-test', 'invalid-registration'].includes(issue.code)) record('implementation', state);
+      if (['invalid-operation', 'unowned-or-unmounted'].includes(issue.code)) record('identity', state);
+    }
+    const { owner, entry } = entries.get(id) ?? {};
+    entries.delete(id);
+    if (!entry || owner !== row.owner || !['operationId', 'operation', 'channel', 'access', 'action', 'variant']
+      .every(key => (row[key] ?? '') === (entry[key] ?? ''))) {
+      record('identity', entry ? 'failing' : 'missing', (entry ? 'Mismatched operation ' : 'Missing selector ') + id);
+      for (const key of ['implementation', 'IAM', 'discoverability']) record(key, 'missing');
+      continue;
+    }
+    for (const item of entry.evidence ?? []) {
+      const { testId, source, status, expected, actual, exception } = item;
+      const dimension = dimensionOf[source];
+      if (!sources.includes(source) || !testId?.startsWith(id + '/') || tests.has(testId)) {
+        record('identity', 'failing', 'Invalid evidence ' + id);
+        continue;
+      }
+      tests.add(testId);
+      if (status === 'missing' && item.residual === true && source === 'coverage' &&
+          testId.startsWith(id + '/mounted/') && actual === null) {
+        residuals.add(id);
+        record(dimension, 'missing');
+      } else if (status === 'exempt' && exception && ['coverage', 'parity'].includes(source)) {
+        const scope = source === 'coverage' ? testId.replace('/mounted/', '/') : testId;
+        const expiry = time(exception.reviewDate + 'T00:00:00Z');
+        const valid = scope === exception.testId && [exception.rationale, exception.approver, exception.followUp].every(nonempty)
+          && Number.isFinite(expiry) && Number.isFinite(time(now));
+        const result = !valid ? 'failing' : time(now) >= expiry ? 'expired' : 'exempt';
+        (exceptions[id] ??= []).push({ dimension, testId, ...exception });
+        record(dimension, result, (published(row) || result !== 'exempt') && 'Missing published or expired proof ' + testId);
+      } else if (status === 'exempt' && row.access !== 'protected' && testId === id + '/selection' && item.rationale) {
+        // The owner documents why no permission applies.
+      } else if (status !== 'passing' || actual == null || !isDeepStrictEqual(expected, actual)) {
+        record(dimension, ['missing', 'stale', 'skipped'].includes(status) ? 'missing' : 'failing', 'Contradictory proof ' + testId);
+      } else if (source === 'coverage' && testId.startsWith(id + '/mounted/')) mounted.push(item);
+    }
+    const requireTest = (dimension, name) => {
+      if (!tests.has(id + '/' + name)) record(dimension, 'missing', 'Missing proof ' + id + '/' + name);
+    };
+    requireTest('discoverability', 'reference');
+    for (const assembly of ['disabled', 'starter', 'reviewed', 'configured', 'single']) requireTest('identity', 'installation/' + assembly);
+    for (const scenario of applicableScenarios(row)) requireTest('implementation', 'mounted/' + scenario);
+    if (row.access === 'protected') {
+      requireTest('IAM', 'requirements');
+      requireTest('IAM', 'selection/' + row.action);
+      if (!entry.evidence?.some(item => item.source === 'parity')) record('IAM', 'missing', 'Missing IAM decisions ' + id);
+    }
+    links[id] = [...tests];
+  }
+  if (entries.size) issues.push('Unknown operation ' + entries.keys().next().value);
+  return { byId, links, exceptions, residuals, issues: [...new Set(issues)] };
+}
+
+export function verifyEvidence(rows, proof, revision, now = new Date().toISOString()) {
+  const result = measureEvidence(rows, proof, revision, now);
+  requireProof(!result.issues.length, result.issues[0]);
+  return result;
 }
 
 const baselinePath = 'scripts/access/docs/baseline.json';
@@ -151,17 +219,35 @@ export function independentReview(env, revision, base, now) {
   return review;
 }
 
-export function statuses(row, { payload, review, residuals, blocked }) {
+function checkedExamples(row, operation, examples, mounted) {
+  if (!operation) return false;
+  const scenario = row.access === 'protected' ? 'positive' : row.access;
+  const outcome = mounted.find(test => test.testId === row.id + '/mounted/' + scenario &&
+    test.source === 'coverage' && test.status === 'passing' && [test.assembly, test.file, test.assertion].every(nonempty) &&
+    Array.isArray(test.actual) && test.actual.length && isDeepStrictEqual(test.expected, test.actual));
+  if (!outcome) return false;
+  if (row.channel !== 'http') return examples.length > 0;
+  const { requestBody, responses, optionalPath } = operation.http;
+  const head = row.operation.startsWith('HEAD ');
+  if (!head && requestBody && !examples.some(example => example.location === 'request')) return false;
+  function checkedResponses(items, prefix = '') {
+    const expected = Object.entries(items).filter(([code]) => (row.access === 'refused' ? /^4\d\d$/ : /^2\d\d$/).test(code));
+    return expected.length && expected.every(([code, response]) => outcome.actual.includes(Number(code)) &&
+      (head || Object.keys(response.content ?? {}).every(type =>
+        examples.some(example => example.location === prefix + code && example.mediaType === type))));
+  }
+  return checkedResponses(responses) && (!optionalPath || checkedResponses(optionalPath.responses, optionalPath.operationId + ':'));
+}
+
+export function statuses(row, { payload, review, blocked, observations, mounted = [] }) {
   const { id, publication } = row;
   const selected = published(row);
-  const included = payload?.operations.some(op => op.id === id);
-  const examples = payload?.examples.filter(example => example.id === id);
-  const validated = examples?.length && (row.channel !== 'http' || !row.http.requestBody ||
-    examples.some(example => example.location === 'request'));
+  const included = payload?.operations.find(op => op.id === id);
+  const validated = checkedExamples(row, included, payload?.examples.filter(example => example.id === id), mounted);
   const reviewed = review?.editorial?.some(entry => entry.id === id && entry.owner === row.owner);
   const state = ok => ok ? 'confirmed' : 'missing';
   return {
-    registration: 'confirmed', implementation: state(!residuals.has(id)), identity: 'confirmed',
+    registration: 'confirmed', implementation: 'confirmed', identity: 'confirmed',
     IAM: row.access === 'protected' ? 'confirmed' : 'inapplicable',
     documentation: state(row.stability && row.documentation && (!selected || included)),
     publication: state(selected ? included : publication?.reason?.trim()),
@@ -171,6 +257,7 @@ export function statuses(row, { payload, review, residuals, blocked }) {
     discoverability: state(!selected || payload?.search.some(entry => entry.id === id)),
     compatibility: blocked.has(id) ? 'failing' : 'confirmed',
     editorial: selected ? state(reviewed) : 'inapplicable',
+    ...observations,
   };
 }
 
@@ -185,31 +272,47 @@ export async function runCompliance(directory, env = process.env) {
   const trusted = trustedSnapshot(base);
   const baseline = expandBaseline(read(baselinePath));
   verifyBaseline(rows, trusted.baseline, baseline);
-  const capture = read(env.DOCS_CAPTURE);
-  verifyMounted(rows, capture, revision);
-  const { links, residuals } = verifyEvidence(rows, read(join(directory, 'api-evidence.json')), revision);
-  const review = independentReview(env, revision, base, now);
+  let proof, capture, review, changes, payload, digest;
+  try { proof = read(join(directory, 'api-evidence.json')); }
+  catch { /* Missing or unreadable evidence must still produce an operation report. */ }
+  const measured = measureEvidence(rows, proof, revision, now);
   const selected = rows.filter(published);
-  let changes, payload, digest;
-  if (selected.length || trusted.rows.some(published)) {
-    const strip = list => list.map(({ iam, ...row }) => row).sort((a, b) => a.id.localeCompare(b.id));
-    requireProof(review && isDeepStrictEqual(strip(review.before), strip(JSON.parse(JSON.stringify(trusted.rows)))) &&
-      isDeepStrictEqual(review.beforeIds.toSorted(), trusted.rows.filter(published).map(r => r.id).sort()),
-    'Unverified prior snapshot');
-    const { bundle, audit } = await buildRelease(candidate, capture, review, base, now);
-    changes = audit.changes;
-    digest = bundle.digest;
-    payload = Object.fromEntries(['operations', 'search', 'examples'].map(key => [key, JSON.parse(bundle.files[key + '.json'])]));
-  } else {
-    checkWithheldGuides(paths, source, rows);
-    changes = compareDocs(trusted.rows, rows, 'beta', review?.approvals);
+  let stage = 'identity';
+  try {
+    capture = read(env.DOCS_CAPTURE);
+    verifyMounted(rows, capture, revision);
+    stage = 'compatibility';
+    review = independentReview(env, revision, base, now);
+    stage = 'documentation';
+    if (selected.length || trusted.rows.some(published)) {
+      const strip = list => list.map(({ iam, ...row }) => row).sort((a, b) => a.id.localeCompare(b.id));
+      requireProof(review && isDeepStrictEqual(strip(review.before), strip(JSON.parse(JSON.stringify(trusted.rows)))) &&
+        isDeepStrictEqual(review.beforeIds.toSorted(), trusted.rows.filter(published).map(r => r.id).sort()),
+      'Unverified prior snapshot');
+      const { bundle, audit } = await buildRelease(candidate, capture, review, base, now);
+      changes = audit.changes;
+      digest = bundle.digest;
+      payload = Object.fromEntries(['operations', 'search', 'examples'].map(key => [key, JSON.parse(bundle.files[key + '.json'])]));
+    } else {
+      checkWithheldGuides(paths, source, rows);
+      changes = compareDocs(trusted.rows, rows, 'beta', review?.approvals);
+    }
+  } catch (error) {
+    measured.issues.push(error.message);
+    for (const row of rows) {
+      const { observations } = measured.byId[row.id];
+      observations.compatibility = 'missing';
+      observations[stage] = 'failing';
+      if (stage === 'documentation') observations.discoverability = 'failing';
+    }
   }
-  save('api-docs-changes.json', changes);
-  const blocked = new Set(changes.privateChanges.filter(change => change.blocked).map(change => change.id));
+  if (changes) save('api-docs-changes.json', changes);
+  const blocked = new Set(changes?.privateChanges.filter(change => change.blocked).map(change => change.id));
   const byId = Object.fromEntries(rows.map(row =>
-    [row.id, statuses(row, { payload, review, residuals, blocked })]));
-  const report = assess(rows, { revision, byId, baseline, links, residuals }, review?.exemptions ?? [], now);
-  save('api-docs-coverage.json', { ...report, base, now, digest });
+    [row.id, statuses(row, { payload, review, blocked, ...measured.byId[row.id] })]));
+  const report = assess(rows, { revision, baseline, ...measured, byId }, review?.exemptions ?? [], now);
+  save('api-docs-coverage.json', { ...report, base, now, digest, issues: measured.issues });
+  requireProof(!measured.issues.length, measured.issues[0]);
   requireProof(!changes.blocked && !report.blockedIds.length, 'Documentation failures ' + report.blockedIds.slice(0, 10));
   console.log(JSON.stringify({ revision, base, operations: rows.length, debt: baseline.length, selected: selected.length, digest }));
   return digest;

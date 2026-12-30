@@ -120,6 +120,8 @@ test('validates withheld sources without making a release selection', async () =
   const paths = execFileSync('git', ['ls-files', '-z', '*/api.docs/*.md', '__docs/reference/api/guides/*.md'], { encoding: 'utf8' }).split('\0');
   const hidden = rows.map(r => ({ ...r, publication: undefined, documentation: undefined }));
   expect(checkWithheldGuides(paths, read, hidden)).toBeUndefined();
+  const wrong = hidden.map(row => ({ ...row, documentation: { guide: 'guide.misspelled' } }));
+  expect(() => checkWithheldGuides(paths, read, wrong)).toThrow(/guide.misspelled/);
   expect(() => checkWithheldGuides(paths, read, hidden.slice(1))).toThrow(/unavailable/);
   expect(() => checkWithheldGuides(paths, p => read(p).replace('#check-a-conflict', '#gone'), hidden)).toThrow(/anchor/);
 });

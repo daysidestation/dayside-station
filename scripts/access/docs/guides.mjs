@@ -174,7 +174,10 @@ function resolve(files, rows, expected, withheld) {
   if (withheld) for (const id of expected.values()) visit(id);
   for (const row of rows) {
     const id = row.documentation?.guide;
-    if (row.publication?.visibility !== 'published' || !id) continue;
+    for (const dependency of row.documentation?.related ?? []) {
+      check(operations.has(dependency), (id ?? row.id) + ' unavailable operation ' + dependency);
+    }
+    if (!id) continue;
     check(visit(id).operations.includes(row.id), id + ' missing operation ' + row.id);
   }
   for (const doc of docs.values()) {

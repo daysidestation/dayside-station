@@ -57,7 +57,7 @@ test('compiles the registered NFC preview with only applicable examples and perm
   expect(write.requirements.actions).toEqual(['nfc.household.map', 'nfc.household.read']);
   expect(write.responses[409]).toBeDefined();
   expect(write.responses[200].content['application/json'].schema.properties.status.const).toBe('admin');
-  expect(write.responses[200].content['application/json'].examples).toBeUndefined();
+  expect(write.responses[200].content['application/json'].examples.mapped.value.admin.mapping.contentId).toBe('plex:111');
   expect(read.responses[409]).toBeUndefined();
   expect(read.requirements.actions).toEqual(['nfc.household.read']);
   expect(payload.examples.filter(e => e.location === 'request').map(e => e.name).sort()).toEqual(['detail','map','read']);

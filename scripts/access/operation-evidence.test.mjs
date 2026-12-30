@@ -266,3 +266,48 @@ it('feeds the documentation gate with the real serialized operation evidence ind
   input.reports.parity.results[0].actual = 'allow';
   expect(() => verifyEvidence(rows, proof(), input.revision)).toThrow(/failed/i);
 });
+
+it('retains failed, missing and exempt dimensions when the producer rejects another check', async () => {
+  const { measureEvidence, assess, statuses } = await import('./docs/compliance.mjs');
+  const input = fixture();
+  const [{ owner, operations: [op] }] = input.manifests;
+  const id = 'sample~read';
+  const row = { ...op, owner, id, publication: { visibility: 'internal', reason: 'Station-only' },
+    stability: 'experimental', documentation: {}, sandbox: { support: 'unavailable' } };
+  const now = '2029-01-01T00:00:00Z';
+  input.today = now.slice(0, 10);
+  const report = () => {
+    const evidence = measureEvidence([row], evidenceIndex(input), input.revision, now);
+    const byId = { [id]: statuses(row, { blocked: new Set(), ...evidence.byId[id] }) };
+    return assess([row], { ...evidence, byId }, [], now);
+  };
+  delete input.registry.tests[0].cases.unavailable;
+  input.registry.exceptions.push({ testId: id + '/unavailable', rationale: 'in process', approver: 'independent',
+    followUp: 'exercise outage', reviewDate: '2030-01-02' });
+  expect(report().blockedIds).toEqual([]);
+  expect(report().byId[id].dimensions.implementation).toBe('exempt');
+  input.reports.parity.results[0].actual = 'allow';
+  expect(report().blockedIds).toEqual([id]);
+  expect(report().byId[id].dimensions).toMatchObject({ IAM: 'failing', implementation: 'exempt' });
+  input.reports.parity.results[0].actual = 'deny';
+  input.reports.coverage.services[owner].tests.assertions = [];
+  expect(report().byId[id].dimensions.implementation).toBe('missing');
+  input.reports.coverage = fixture().reports.coverage;
+  input.reports.parity.comparisons[0].observations = [];
+  const missing = evidenceIndex(input).owners[owner].operations[0].evidence.filter(item => item.source === 'parity' && item.status === 'missing');
+  expect(missing.length).toBeGreaterThan(0);
+  for (const item of missing) input.registry.exceptions.push({ ...input.registry.exceptions[0], testId: item.testId });
+  expect(report().byId[id].dimensions.IAM).toBe('exempt');
+});
+
+it('attributes a wrong decision context even when the observed answer happened to agree', async () => {
+  const { measureEvidence } = await import('./docs/compliance.mjs');
+  const input = fixture();
+  const [{ owner, operations: [op] }] = input.manifests;
+  const row = { ...op, owner, id: 'sample~read' };
+  input.reports.parity.results[0].name = 'wrong-context';
+  const proof = evidenceIndex(input);
+  expect(proof.issues).toContainEqual(expect.objectContaining({ code: 'decision-context' }));
+  const report = measureEvidence([row], proof, input.revision, '2026-12-30T00:00:00Z');
+  expect(report.byId[row.id].observations.IAM).toBe('failing');
+});

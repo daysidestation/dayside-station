@@ -47,7 +47,14 @@ export function pilotHttp(source) {
   };
   const write = { description: 'The current assignment after the change',
     content: { 'application/json': { schema: success.schema.anyOf[1] } } };
-  http.responses[200]['x-variant-responses'] = { map: write, remove: write };
+  const assignment = structuredClone(write);
+  const mapped = media(assignment);
+  mapped.schema.properties.admin.properties.mapping.properties = { contentId: { type: 'string' } };
+  mapped.examples = { mapped: { value: { status: 'admin', admin: {
+    uid, state: 'mapped', revision: '6b4a2cc3a4481e4494c3c0306ae0c235',
+    mapping: { contentId: 'plex:111' }, canMap: true, canRemove: true,
+  } } } };
+  http.responses[200]['x-variant-responses'] = { map: assignment, remove: write };
   return http;
 }
 

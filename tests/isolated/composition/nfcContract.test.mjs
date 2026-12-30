@@ -508,7 +508,9 @@ it.each([false, true])('preserves NFC rollout modes and rechecks exact permissio
   const fresh = (await pilotPost(inspectTag.value).expect(200)).body.admin;
   expect(fresh.mapping.contentId).toBe('plex:222');
   expect(pilot.disk).toEqual(intervening);
-  const saved = (await pilotPost({ ...map.value, revision: fresh.revision }).expect(200)).body.admin;
+  const mappedResult = (await pilotPost({ ...map.value, revision: fresh.revision }).expect(200)).body;
+  expect(mappedResult).toMatchObject(examples(contract.responses[200]['x-variant-responses'].map).mapped.value);
+  const saved = mappedResult.admin;
   expect(saved).toMatchObject({ uid: inspectTag.value.uid, state: 'mapped', mapping: { contentId: map.value.contentId } });
   const assignedDisk = structuredClone(pilot.disk);
   expect((await pilotPost(inspectTag.value).expect(200)).body.admin).toEqual(saved);
