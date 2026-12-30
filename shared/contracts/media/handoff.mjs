@@ -19,6 +19,7 @@ export function fingerprintHandoffSnapshot(snapshot) {
     ? queue.executionOrder
     : (currentIndex >= 0 ? items.slice(currentIndex).map((item) => item?.queueItemId) : []);
   const config = snapshot?.config ?? {};
+  // The 50 is part of the name both ends work out, old and new alike; no level is ever set from it.
   return `handoff-v1:${JSON.stringify({
     sessionId: snapshot?.sessionId ?? null,
     queue: {

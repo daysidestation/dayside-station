@@ -33,7 +33,7 @@
  *                          Read at most every 15 s, and again whenever the
  *                          playlist position changes. A non-empty queue is
  *                          what makes a remote offer next/previous/jump.
- *   - config.volume        the hub volume
+ *   - config.volume        the hub volume (`volumeKnown: false` when the hub has not read it)
  *   - config.playbackRate  mpv speed for remaining time, even while paused;
  *                          1 when the hub reports none (a speaker plays at 1x).
  *                          Always present, so a remote can work out time left.
@@ -68,6 +68,7 @@
 import {
   createEmptyQueueSnapshot,
   LOCKABLE_CONTROLS,
+  volumeFields,
 } from '../../../../../../../shared/contracts/media/shapes.mjs';
 import { isRepeatMode } from '../../../../../../../shared/contracts/media/commands.mjs';
 import { HUB_SPEAKER_ID_PREFIX } from '../../../../../../../shared/contracts/media/hubSpeaker.mjs';
@@ -203,7 +204,7 @@ export function mapLaneToSnapshot(lane, nowIso, hubQueue = null, hubFeatures = n
   const rawVolume = lane.volume;
   const volume = (typeof rawVolume === 'number' && Number.isFinite(rawVolume))
     ? Math.min(100, Math.max(0, Math.round(rawVolume)))
-    : 50;
+    : null;
 
   // While a speaker is not playing, the hub's own words for its link ("reconnecting
   // — 2 tries failed, next in 8 s"), so a cast waiting on it can show its progress.
@@ -241,7 +242,7 @@ export function mapLaneToSnapshot(lane, nowIso, hubQueue = null, hubFeatures = n
       config: {
         // The lane's own mode (the hub's default is 'all'); published even while repeat is locked.
         // Repeat unlocks only when the hub supports it and this lane does not refuse it (a profile lane).
-        shuffle: false, shader: null, volume,
+        shuffle: false, shader: null, ...volumeFields(volume),
         repeat: isRepeatMode(lane.repeat) ? lane.repeat : 'all',
         locked: lockedControlsFor({ repeat: hubFeatures?.repeat === true && lane.repeatSupported !== false }),
         // A speaker always plays at 1x unless the hub says otherwise; a remote that reads no rate shows

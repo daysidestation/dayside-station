@@ -27,6 +27,7 @@ import {
   IconDeviceLaptop, IconDeviceMobile, IconAlertCircle, IconMinus, IconPlus,
   IconChevronDown, IconChevronRight,
 } from '@tabler/icons-react';
+import { reportedVolume } from '@shared-contracts/media/shapes.mjs';
 import { useDispatchTargetPicker, HERE_ID } from "./useDispatchTargetPicker.js";
 import { useDevice } from "../fleet/useDevice.js";
 import { useFleetContext } from "../fleet/useFleetContext.js";
@@ -133,7 +134,7 @@ function DeviceRow({ device, pressed, showCheck, usual, pending, verb, onSelect,
   const status = pickerRowState({ entry, device, starting, sourceContentId });
   const busy = describeBusy(entry);
   const snap = entry?.offline ? null : entry?.snapshot;
-  const showVolume = aimed && !status.busy && !!snap?.currentItem && ACTIVE_STATES.has(snap.state) && Number.isFinite(snap.config?.volume);
+  const showVolume = aimed && !status.busy && !!snap?.currentItem && ACTIVE_STATES.has(snap.state) && reportedVolume(snap.config) !== null;
   const Icon = deviceRowIcon(device);
   return (
     <PickerRow

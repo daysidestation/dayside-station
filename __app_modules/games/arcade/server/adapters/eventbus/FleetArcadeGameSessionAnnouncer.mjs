@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { IArcadeGameSessionAnnouncer } from "../../application/ports/IArcadeGameSessionAnnouncer.mjs";
-import { createEmptyQueueSnapshot } from '#shared/contracts/media/shapes.mjs';
+import { createEmptyQueueSnapshot, volumeFields } from '#shared/contracts/media/shapes.mjs';
 import { staysHere } from '#shared/contracts/device-activity/moving.mjs';
 import { buildDeviceStateBroadcast } from '#shared/contracts/media/envelopes.mjs';
 
@@ -136,7 +136,7 @@ export class FleetArcadeGameSessionAnnouncer extends IArcadeGameSessionAnnouncer
       // upNextCount and a -1 current index, and a snapshot missing either is
       // rejected by the fleet rather than rendered.
       queue: createEmptyQueueSnapshot(),
-      config: { shuffle: false, repeat: 'off', shader: null, volume: 50, playbackRate: 1.0 },
+      config: { shuffle: false, repeat: 'off', shader: null, ...volumeFields(null), playbackRate: 1.0 },
       meta: {
         ownerId: session.deviceId,
         updatedAt: new Date().toISOString(),

@@ -733,6 +733,11 @@ export function createLocalSessionController({
     const prepared = preparePlaybackOwnerAdoption(incoming);
     if (!prepared.valid) return { ok: false, code: 'INVALID_SNAPSHOT', errors: prepared.errors };
     let adopted = prepared.snapshot;
+    // What it takes over never said how loud it was: this device keeps its own level.
+    if (adopted.config.volumeKnown === false) {
+      const { volumeKnown: _notRead, ...config } = adopted.config;
+      adopted.config = { ...config, volume: snap().config.volume };
+    }
     // A move, a claim or a restore continues someone's play rather than
     // picking it, so its current item's context says `resumed`. A quality
     // change is the same visit and keeps its context.

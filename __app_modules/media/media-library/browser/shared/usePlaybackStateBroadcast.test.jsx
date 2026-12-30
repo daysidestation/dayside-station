@@ -31,6 +31,11 @@ describe('usePlaybackStateBroadcast', () => {
     expect(msg.currentItem.contentId).toBe('p:1');
   });
 
+  it('a session with no settings says that its volume is not known', () => {
+    renderHook(() => usePlaybackStateBroadcast({ send, clientId: 'c1', displayName: 'D', snapshot: { sessionId: 's1', state: 'idle' } }));
+    expect(send.mock.calls[0][0].config.volumeKnown).toBe(false);
+  });
+
   it('publishes each queue row with its words, picture shape and list, and the current item whole', () => {
     const source = { kind: 'playlist', id: 'plex:9', title: 'Sunday', ordinal: 1, count: 2 };
     const block = { terms: { unit: 'track' }, relations: { tree: [], credits: [{ role: 'maker', name: 'Ada Quill' }], source }, art: { url: '/a', shape: 'square' } };

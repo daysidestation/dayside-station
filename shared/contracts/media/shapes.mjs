@@ -1,11 +1,14 @@
 import { isSessionState, isRepeatMode, isFitMode } from './commands.mjs';
 import { isPictureView } from './picture.mjs';
 import { validatePlaybackOwnerSessionSnapshot } from './playback-owner.mjs';
+import { reportedVolume, volumeFields } from './reported.mjs';
 import { validateSessionControls } from './sessionControls.mjs';
 import { shareShapeErrors } from './shareRef.mjs';
 import { episodeContextShapeErrors } from './episodeContext.mjs';
 import { seriesShapeErrors } from './series.mjs';
 import { creditsShapeErrors } from './itemCredits.mjs';
+
+export { reportedVolume, volumeFields };
 
 const FORMATS = new Set([
   'video', 'dash_video', 'hls_video', 'audio', 'singalong', 'readalong',
@@ -139,6 +142,8 @@ export function validateSessionSnapshot(obj) {
     if (!isRepeatMode(c.repeat))     e.push('config.repeat: required enum');
     if (c.shader !== null && !isStr(c.shader)) e.push('config.shader: string or null');
     if (!inRange(c.volume, 0, 100))  e.push('config.volume: 0..100');
+    // False: the level was not read, and `volume` only stands in for it (reported.mjs).
+    if (c.volumeKnown !== undefined && !isBool(c.volumeKnown)) e.push('config.volumeKnown: boolean');
     if (c.playbackRate != null && !isNum(c.playbackRate)) e.push('config.playbackRate: number');
     // How the picture meets the screen, and the player's fullscreen, when the screen reports them.
     if (c.fit !== undefined && !isFitMode(c.fit)) e.push('config.fit: one of fit, zoom, fill');

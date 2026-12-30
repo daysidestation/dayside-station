@@ -48,6 +48,7 @@ describe('CONTROL_SPECS.volume', () => {
   const spec = CONTROL_SPECS.volume;
   it('reads snap.config.volume', () => {
     expect(spec.read({ config: { volume: 40 } })).toBe(40);
+    expect(spec.read({ config: { volume: 50, volumeKnown: false } })).toBeUndefined();
     expect(spec.read({ state: 'playing' })).toBeUndefined();
     expect(spec.read(null)).toBeUndefined();
   });

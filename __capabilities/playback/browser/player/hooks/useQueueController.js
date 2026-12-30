@@ -203,7 +203,7 @@ export function useQueueController({ play, queue, clear, shuffle, onError, conte
     setIsShuffle(snapshot.config.shuffle);
     setIsContinuous(snapshot.config.repeat === 'all');
     setRepeatMode(snapshot.config.repeat);
-    setVolume(snapshot.config.volume / 100);
+    if (snapshot.config.volumeKnown !== false) setVolume(snapshot.config.volume / 100);
     setPlaybackRate(snapshot.config.playbackRate);
     // A snapshot that carries a shader keeps it (a move, a restore); one that
     // carries none (an item action's Play now) shows the new items' own shader,

@@ -152,7 +152,7 @@ Playback input follows [SessionSnapshot](../../../shared/contracts/media/shapes.
 | `currentItem`, `position` | Null or item object with text `contentId` and `format`, plus a separate nonnegative position in seconds |
 | `currentItem.library` | Optional text: the title of the library the item is from, such as `Music`. In summary and detail. Absent when its source has no library. Queue rows leave it out. |
 | `queue` | Object with `items` array of objects requiring text `contentId` and `queueItemId`, integer `currentIndex` and count `upNextCount` |
-| `config` | Object with boolean `shuffle`, `repeat` of off, one or all, nullable text `shader` and numeric `volume` from 0 through 100. Optional `playbackRate` is a number or null. |
+| `config` | Object with boolean `shuffle`, `repeat` of off, one or all, nullable text `shader` and numeric `volume` from 0 through 100. Optional `playbackRate` is a number or null. Optional `volumeKnown: false` says that the level was not read and `volume` only stands in for it: readers show it as not known and nothing sets a level from it. |
 | `meta` | Object with text `ownerId` and timestamp string `updatedAt` |
 
 | Optional playback field | Publisher shape | Reader projection |

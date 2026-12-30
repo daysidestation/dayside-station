@@ -13,6 +13,7 @@ import { chapterTarget } from '../../../../../__capabilities/playback/browser/ch
 // optional command adapter lets Peek retain its pending-state policy without
 // creating a second surface.
 import { adjustableNonMusic } from '../../../../../__capabilities/playback/browser/contracts.mjs';
+import { reportedVolume } from '@shared-contracts/media/shapes.mjs';
 import { supportsPlaybackQuality } from '@shared-contracts/media/playbackQuality.mjs';
 import { useSessionTimeline } from '../controller/useSessionTimeline.js';
 import Skeleton, { SkeletonText } from '@/lib/ui/Skeleton.jsx';
@@ -345,9 +346,9 @@ export function TransportBar({
   // A screen's volume is an intent (CONTROL_SPECS.volume): the asked level
   // shows, and a step counts from it, until the screen reports it within 2.
   const intents = useContext(PeekContext)?.intents ?? null;
-  const reportedVolume = snapshot?.config?.volume ?? null;
+  const reportedLevel = reportedVolume(snapshot?.config);
   const volumeIntent = useIntent(remoteId, 'volume');
-  const volume = volumeIntent?.showIntent ? volumeIntent.value : reportedVolume;
+  const volume = volumeIntent?.showIntent ? volumeIntent.value : reportedLevel;
   const volumeIntentAttr = showsIntent(volumeIntent?.state) ? volumeIntent.state : undefined;
   const volumeWords = intentWords(volumeIntent);
   const volumeCue = intentCue(volumeIntent);
@@ -455,7 +456,7 @@ export function TransportBar({
   ));
   // Steps count from the asked level (Newest), read at the press, not the render.
   const stepVolume = (delta) => {
-    const from = remoteId && intents ? intents.valueOr(remoteId, 'volume', reportedVolume) : volume;
+    const from = remoteId && intents ? intents.valueOr(remoteId, 'volume', reportedLevel) : volume;
     if (Number.isFinite(from)) setVolume(from + delta);
   };
   const volumeDisabled = !controlsAvailable || typeof config.setVolume !== 'function';

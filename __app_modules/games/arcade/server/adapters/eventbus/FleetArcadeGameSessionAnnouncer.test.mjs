@@ -45,6 +45,11 @@ describe('FleetArcadeGameSessionAnnouncer', () => {
     });
   });
 
+  it('says that the game does not tell its volume', async () => {
+    await announcer().started(playing());
+    expect(published[0][1].snapshot.config.volumeKnown).toBe(false);
+  });
+
   it('reports position as seconds of ACTUAL play, not wall clock', async () => {
     const session = playing(0);
     session.observe({ state: ArcadeGameSessionState.PAUSED, observedAt: at(10) });

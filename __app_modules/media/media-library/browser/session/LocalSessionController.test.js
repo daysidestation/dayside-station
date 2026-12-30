@@ -408,6 +408,19 @@ describe('LocalSessionController — config + lifecycle', () => {
     expect(clearPersisted).toHaveBeenCalled();
   });
 
+  it('keeps its own volume when what it takes over never said one', () => {
+    const c = makeController();
+    c.config.setVolume(18);
+    c.lifecycle.adoptSnapshot({
+      sessionId: 'adopted', state: 'playing', currentItem: { contentId: 'z', format: 'audio' }, position: 9,
+      queue: { items: [], currentIndex: -1, upNextCount: 0 },
+      config: { shuffle: false, repeat: 'off', shader: null, volume: 50, volumeKnown: false, playbackRate: 1 },
+      meta: { ownerId: 'c1', updatedAt: '2026-09-14T00:00:00.000Z' },
+    });
+    expect(c.getSnapshot().config).toMatchObject({ volume: 18 });
+    expect(c.getSnapshot().config).not.toHaveProperty('volumeKnown');
+  });
+
   it('lifecycle.adoptSnapshot replaces state and seeds position', () => {
     const c = makeController();
     const adopted = {

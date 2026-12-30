@@ -6,6 +6,7 @@ import {
   validatePlayableItem,
   createEmptyQueueSnapshot,
   createIdleSessionSnapshot,
+  reportedVolume,
 } from './shapes.mjs';
 
 describe('shape validators', () => {
@@ -42,6 +43,18 @@ describe('shape validators', () => {
   it('rejects a SessionSnapshot with an out-of-range volume', () => {
     const snap = createIdleSessionSnapshot({ sessionId: 's1', ownerId: 'tv-1' });
     snap.config.volume = 150;
+    expect(validateSessionSnapshot(snap).valid).toBe(false);
+  });
+
+  it('carries a volume nobody has read as a number older readers accept, marked not known', () => {
+    const snap = createIdleSessionSnapshot({ sessionId: 's1', ownerId: 'tv-1' });
+    expect(reportedVolume(snap.config)).toBe(50);
+    snap.config.volumeKnown = false;
+    expect(validateSessionSnapshot(snap).valid).toBe(true);
+    expect(reportedVolume(snap.config)).toBeNull();
+    for (const config of [undefined, null, {}, { volume: null }, { volume: '40' }]) expect(reportedVolume(config)).toBeNull();
+    expect(reportedVolume({ volume: 0, volumeKnown: true })).toBe(0);
+    snap.config.volumeKnown = 'no';
     expect(validateSessionSnapshot(snap).valid).toBe(false);
   });
 

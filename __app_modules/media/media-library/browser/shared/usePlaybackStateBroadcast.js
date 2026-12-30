@@ -2,6 +2,7 @@
 // mounts this hook once; Fleet consumes only the relayed playback_state projection.
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { buildPlaybackStateBroadcast } from '@shared-contracts/media/envelopes.mjs';
+import { volumeFields } from '@shared-contracts/media/shapes.mjs';
 import { withRowMedia } from '@shared-contracts/media/itemMedia.mjs';
 import { TIMING } from "../constants.js";
 
@@ -41,7 +42,7 @@ function buildMessage({ identity, snapshot: session, reason, connected = true })
     position: snapshot?.position ?? 0,
     duration: visibleItem?.duration ?? 0,
     queue: snapshot?.queue ?? { items: [], currentIndex: -1, upNextCount: 0 },
-    config: snapshot?.config ?? { shuffle: false, repeat: 'off', shader: null, volume: 50, playbackRate: 1 },
+    config: snapshot?.config ?? { shuffle: false, repeat: 'off', shader: null, ...volumeFields(null), playbackRate: 1 },
     connected,
     lastHeardAt,
     reason,

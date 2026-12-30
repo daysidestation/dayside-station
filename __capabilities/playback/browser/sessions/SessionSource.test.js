@@ -232,6 +232,11 @@ describe('createSessionSource', () => {
     off();
   });
 
+  it('with nothing playing it still reports the screen master', () => {
+    _publishMasterState(0.35, 0.35, false);
+    expect(createSessionSource({ ownerId: 'tv-1' }).getSnapshot().config.volume).toBe(35);
+  });
+
   it('defaults config to canonical defaults when player has no getConfig', () => {
     _publishMasterState(0.5, 0.5, false);
     const queue = makeQueue();

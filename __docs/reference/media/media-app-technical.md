@@ -4100,6 +4100,7 @@ Central portable type.
     "repeat": "off" | "one" | "all",
     "shader": "<string>" | null,
     "volume": <0..100 int>,
+    "volumeKnown": false,                  /* only when the level was not read; see below */
     "playbackRate": <float, default 1.0>   /* the rate the media element plays at */
   },
   "meta": {
@@ -4158,6 +4159,12 @@ the Remote can offer the content-filter rehearsal.
   (`__capabilities/playback/browser/sessions/deviceFilterState.js`, `getDeviceFilterStore`);
   `createRegistrySessionSource` attaches it to every snapshot and re-publishes only when it
   actually changes. See media-app.md, "Filter rehearsal".
+
+**`config.volumeKnown: false`** says that nobody has read the level (a speaker whose
+player has not answered, a game). `volume` stays a number because installed phone apps,
+kiosks and older pages drop a whole report without one. Read a level with
+`reportedVolume(config)` (`shared/contracts/media/reported.mjs`): null means not known. A
+session that is moved or taken over with an unread level leaves the destination at its own.
 
 **`config.playbackRate`** is the rate the screen's media element actually
 plays at (the Player's effective rate: a remote's `rate`, else the item's or

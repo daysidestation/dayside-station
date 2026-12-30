@@ -6,6 +6,7 @@ import React, { useContext } from 'react';
 import { useMediaQuery } from '@mantine/hooks';
 import { IconCircleDashed, IconPlayerPauseFilled, IconPlayerPlayFilled, IconVolume } from '@tabler/icons-react';
 import { SkeletonText } from '@/lib/ui/Skeleton.jsx';
+import { reportedVolume } from '../../../../../shared/contracts/media/shapes.mjs';
 import { moveIdentity } from '../../../../../shared/contracts/media/soundMove.mjs';
 import { offeredActions } from '../../../../../frontend/src/lib/deviceActivity/activityActions.js';
 import { deviceKind } from '../cast/castCopy.js';
@@ -116,7 +117,7 @@ function CardVolume({ device, name, snap, slider }) {
   const wide = useMediaQuery('(min-width: 1200px) and (pointer: fine)', false, { getInitialValueInEffect: false });
   const { getController } = usePeek();
   const asked = useIntent(sourceId, 'volume');
-  const volume = asked?.showIntent ? asked.value : snap?.config?.volume;
+  const volume = asked?.showIntent ? asked.value : reportedVolume(snap?.config);
   const setVolume = getController(sourceId)?.config?.setVolume;
   const label = `Volume on ${name}`;
   // Only the first card has room for a slider. A level nobody has told is not drawn as zero: the device's page has the steps.
