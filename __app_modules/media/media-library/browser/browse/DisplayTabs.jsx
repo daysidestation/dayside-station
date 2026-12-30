@@ -23,6 +23,8 @@ export function DisplayTabs({ tabs, open, expected = 0, onReach }) {
   const row = useRef(null);
   const waiting = !tabs.length && expected > 1;
   const many = tabs.length > 1;
+  // What the row says, not the array: a refresh brings a new one, and must not move a row being swiped.
+  const words = tabs.map(({ id, name }) => `${id} ${name}`).join('|');
   useLayoutEffect(() => {
     const list = row.current;
     if (!list) return undefined;
@@ -39,7 +41,7 @@ export function DisplayTabs({ tabs, open, expected = 0, onReach }) {
     observer.observe(list);
     for (const tab of list.children) observer.observe(tab);
     return () => observer.disconnect();
-  }, [open, tabs]);
+  }, [open, words]);
 
   return (
     <div className="display-head" data-row={many || waiting ? '' : undefined}>

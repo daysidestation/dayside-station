@@ -2,12 +2,12 @@
 // On display in this browser: the addresses it reads, whose answers are kept,
 // and the little that outlasts a visit. See media-app-technical.md §2.9c.
 //
-// Answers stay in memory for the visit and belong to the person signed in: when
-// that changes they are dropped and read again. On the device stays only whether
+// Answers stay in memory for the visit, each under the key of the person it was given
+// to, so nobody is ever shown another's. The key is the address's fragment, which a
+// browser does not send. On the device stays only whether
 // there was anything on display, the tabs' ids, the one last open today, and the shapes
 // of the covers on each (never a title), so that waiting has the page's own size.
 import { browserPreference } from '../../../../../frontend/src/lib/browserPreference.js';
-import { registerResourcePersistence } from '../../../../../frontend/src/lib/hooks/useApiResource.js';
 
 const BASE = 'api/v1/media/displays';
 export const PAGE_SIZE = 60;
@@ -23,13 +23,11 @@ export function displayPath(id, { skip = 0, order = null } = {}) {
   return `${BASE}/${encodeURIComponent(id)}?${query}`;
 }
 
-const nowhere = { load: async () => null, put() {}, remove() {}, clear() {}, claimOwner() {}, setOwner() {} };
-let answers = null;
-
-/** Whose answers are kept from now on. Another person's are dropped, and what shows them reads again. */
-export function claimDisplays(person) {
-  answers ??= registerResourcePersistence({ store: nowhere, prefixes: [BASE] });
-  answers.setOwner(person);
+const keys = new Map();
+/** A short name for whose answers these are; says nothing about the person. */
+export function answersKey(owner) {
+  if (!keys.has(owner)) keys.set(owner, String(keys.size + 1));
+  return keys.get(owner);
 }
 
 /** The local date, `YYYY-MM-DD`. */
@@ -43,8 +41,12 @@ const stored = browserPreference('media.displays', null, (raw) => {
   return value && typeof value === 'object' && !Array.isArray(value) ? value : null;
 });
 
-/** What this device remembers for one person; another person's is as good as nothing. */
-export function displaysVisit(person) {
+/**
+ * One person's On display: what this device remembers (another person's is as good as
+ * nothing), and the addresses their answers are kept under.
+ */
+export function displaysVisit(person, key = '') {
+  const own = (path) => (key ? `${path}#${key}` : path);
   const read = () => { const value = stored.read(); return value?.person === person ? value : {}; };
   const keep = (change) => {
     const was = read();
@@ -52,6 +54,10 @@ export function displaysVisit(person) {
     if (next !== JSON.stringify(was)) stored.write(next);
   };
   return {
+    key,
+    person,
+    tabPath: (tab) => own(displaysPath(tab)),
+    titlesPath: (id, page) => own(displayPath(id, page)),
     on: () => read().on === true,
     keepOn: (on) => keep({ on }),
     tab: (now) => { const { tab, day } = read(); return typeof tab === 'string' && day === localDay(now) ? tab : null; },

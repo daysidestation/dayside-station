@@ -11,8 +11,9 @@ vi.mock('../../../../../frontend/src/lib/api.mjs', async (original) => ({ ...(aw
 vi.mock('../shell/NavProvider.jsx', () => ({ useNav: () => nav }));
 vi.mock('../household/useItemVerbs.jsx', () => ({ useItemVerbs: () => ({ run }), isCollection: ({ type }) => type === 'album' }));
 
-import { resetApiResourceCache } from '../../../../../frontend/src/lib/hooks/useApiResource.js';
-import { DisplaysContext } from './DisplaysProvider.jsx';
+import { pollApiResources, resetApiResourceCache } from '../../../../../frontend/src/lib/hooks/useApiResource.js';
+import { PublicAuthContext } from '@/modules/Auth/PublicAuthContext.jsx';
+import { DisplaysContext, DisplaysProvider } from './DisplaysProvider.jsx';
 import { ASK_AGAIN_MS, displaysPath, displaysVisit } from './displaysMemory.js';
 import { DisplaysView } from './DisplaysView.jsx';
 import { DisplayView } from './DisplayView.jsx';
@@ -25,7 +26,7 @@ const page = (tab, more = {}) => ({
 });
 const answers = (by) => api.mockImplementation(async (path) => { const answer = by[path] ?? by.any; if (answer instanceof Error) throw answer; return answer; });
 const all = { [displaysPath()]: page('one'), [displaysPath('one')]: page('one'), [displaysPath('two')]: page('two'), [displaysPath('three')]: page('three') };
-const inHome = (view) => <MantineProvider><DisplaysContext.Provider value={{ shown: true, person: 'ada', visit: displaysVisit('ada') }}>{view}</DisplaysContext.Provider></MantineProvider>;
+const inHome = (view) => <MantineProvider><DisplaysContext.Provider value={{ shown: true, visit: displaysVisit('ada') }}>{view}</DisplaysContext.Provider></MantineProvider>;
 const selected = () => screen.getByRole('tab', { selected: true });
 
 beforeEach(() => { localStorage.clear(); resetApiResourceCache(); vi.clearAllMocks(); answers(all); });
@@ -74,6 +75,20 @@ describe('the tabs', () => {
     render(inHome(<DisplaysView />));
     await screen.findByText('Shelf of one');
     expect(selected()).toHaveTextContent('One');
+  });
+
+  it('a refresh leaves a row that is being swiped where it is', async () => {
+    const { rerender } = render(inHome(<DisplaysView />));
+    await screen.findByText('Shelf of one');
+    const row = screen.getByRole('tablist');
+    row.scrollLeft = 200;
+    const calls = api.mock.calls.length;
+    answers({ any: page('one', { displays: [{ ...page('one').displays[0], name: 'Newer shelf' }] }) });
+    act(() => pollApiResources());
+    await screen.findByText('Newer shelf');
+    expect(api.mock.calls.length).toBeGreaterThan(calls);
+    rerender(inHome(<DisplaysView />));
+    expect(row.scrollLeft).toBe(200);
   });
 
   it('with one tab there is no row', async () => {
@@ -130,6 +145,12 @@ describe('waiting, failure, nothing', () => {
     expect(container.querySelector('.ds-slot--loading')).not.toBeNull();
     for (const pause of ASK_AGAIN_MS) await act(() => vi.advanceTimersByTimeAsync(pause + 10));
     expect(screen.getByRole('alert')).toHaveTextContent('Retry');
+  });
+
+  it('a server without On display has nothing on display', async () => {
+    answers({ any: Object.assign(new Error('no'), { status: 501 }) });
+    render(inHome(<DisplaysView />));
+    expect(await screen.findByTestId('displays-empty')).toBeInTheDocument();
   });
 
   it('with nothing on display it says so', async () => {
@@ -214,5 +235,29 @@ describe('an opened shelf', () => {
     api.mockRejectedValue(Object.assign(new Error('none'), { status: 404 }));
     render(inHome(<DisplayView display="s" />));
     expect(await screen.findByTestId('display-gone')).toHaveTextContent('This shelf is not on display');
+  });
+});
+
+describe('another person signs in with the page open', () => {
+  const shelf = { date: '2026-01-05', id: 's', pending: false, name: 'Shelf of one', note: null, filledWith: [], order: 'a', total: 1, skip: 0, take: 60, titles: [title('one1')] };
+  const signedIn = (owner, view) => <MantineProvider><PublicAuthContext.Provider value={{ owner }}><DisplaysProvider>{view}</DisplaysProvider></PublicAuthContext.Provider></MantineProvider>;
+  const views = { tabs: () => <DisplaysView />, shelf: () => <DisplayView display="s" label="Shelf of one" /> };
+  it.each([['tabs', 'waiting'], ['tabs', 'failing'], ['shelf', 'waiting'], ['shelf', 'failing']])('%s: nothing of the first is shown or remembered for the second (%s)', async (which, how) => {
+    const view = views[which]();
+    api.mockImplementation(async (path) => (path.includes('/displays/') ? shelf : page('one')));
+    const { rerender } = render(signedIn('ada', view));
+    await screen.findByRole('button', { name: 'Title one1' });
+    await waitFor(() => expect(JSON.parse(localStorage.getItem('media.displays')).person).toContain('ada'));
+    const seen = [];
+    const watch = new MutationObserver(() => seen.push(document.body.textContent.includes('Title one1')));
+    api.mockImplementation(() => (how === 'waiting' ? new Promise(() => {}) : Promise.reject(Object.assign(new Error('no'), { status: 403 }))));
+    watch.observe(document.body, { childList: true, subtree: true });
+    rerender(signedIn('ben', view));
+    expect(document.body.textContent).not.toMatch(/one1|Shelf of one/);
+    await act(() => new Promise((resolve) => { setTimeout(resolve, 100); }));
+    watch.disconnect();
+    expect(seen).not.toContain(true);
+    expect(document.body.textContent).not.toMatch(/one1|Shelf of one/);
+    expect(localStorage.getItem('media.displays')).not.toMatch(/ben.*"(shapes|tab)"|"(shapes|tab)".*ben/);
   });
 });

@@ -26,7 +26,7 @@ function Page({ tab: addressed }) {
   // From the menu the address names no tab: the last one of today, else the first.
   const [remembered] = useState(() => visit.tab());
   const asked = addressed ?? remembered;
-  const { page, outcome, refreshFailed, retry } = useDisplayTab(asked);
+  const { page, outcome, refreshFailed, retry } = useDisplayTab(visit, asked);
   const [tabs, setTabs] = useState(NO_TABS);
   if (page && !page.pending && page.tabs !== tabs) setTabs(page.tabs);
   else if (page?.tabs.length > tabs.length) setTabs(page.tabs);
@@ -48,7 +48,7 @@ function Page({ tab: addressed }) {
   const panel = useRef(null);
   const coversOf = useCallback((other) => coversAtOnce(other.displays, panel.current?.clientWidth), []);
   const ids = useMemo(() => tabs.map(({ id }) => id), [tabs]);
-  const reach = useTabsAhead({ ids, open: outcome === 'loaded' ? shownTab : null, rootRef: panel, coversOf });
+  const reach = useTabsAhead({ visit, ids, open: outcome === 'loaded' ? shownTab : null, rootRef: panel, coversOf });
 
   const shapes = visit.shapesOf(asked) ?? USUAL_SHAPES;
   const shapeKey = shapes.join('|');
@@ -90,8 +90,8 @@ function Panel({ value, tabbed, panelRef, children }) {
 
 /** @param {{tab?: string|null}} props - the tab in the address */
 export function DisplaysView({ tab = null }) {
-  const { person } = useDisplaysVisit();
-  return <Page key={person} tab={tab} />;
+  const { visit } = useDisplaysVisit();
+  return <Page key={`${visit.key} ${visit.person}`} tab={tab} />;
 }
 
 export default DisplaysView;

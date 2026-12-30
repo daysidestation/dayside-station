@@ -1,7 +1,7 @@
 // browse/DisplayView.jsx
 // One shelf of On display opened whole: what fills it in words, then every title in
 // full rows, sixty at a time.
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { IconChevronLeft } from '@tabler/icons-react';
 import { Button } from '@/lib/ui/Button.jsx';
 import { DataSlot } from '@/lib/ui/DataSlot.jsx';
@@ -40,9 +40,9 @@ function MoreTitles({ more, onNear }) {
   );
 }
 
-function Opened({ id, label }) {
+function Opened({ visit, id, label }) {
   const { pop, backDestination, nameEntry, goToArea } = useNav();
-  const { shelf, titles, outcome, gone, refreshFailed, retry, hasMore, more, loadMore } = useDisplayTitles(id);
+  const { shelf, titles, outcome, gone, refreshFailed, retry, hasMore, more, loadMore } = useDisplayTitles(visit, id);
   const openTitle = useOpenTitle();
   const name = shelf?.name ?? label ?? null;
   useEffect(() => { if (shelf?.name) nameEntry?.(shelf.name); }, [nameEntry, shelf?.name]);
@@ -73,8 +73,10 @@ function Opened({ id, label }) {
 
 /** @param {{display: string, label?: string|null}} props - its id, and its name when the page before knew it */
 export function DisplayView({ display, label = null }) {
-  const { person } = useDisplaysVisit();
-  return <Opened key={person} id={display} label={label} />;
+  const { visit } = useDisplaysVisit();
+  // The name was read by whoever opened the page.
+  const [opener] = useState(visit.key);
+  return <Opened key={`${visit.key} ${visit.person}`} visit={visit} id={display} label={visit.key === opener ? label : null} />;
 }
 
 export default DisplayView;

@@ -7,7 +7,7 @@ const api = vi.hoisted(() => vi.fn());
 vi.mock('../../../../../frontend/src/lib/api.mjs', async (original) => ({ ...(await original()), DaysideAPI: api }));
 
 import { PublicAuthContext } from '@/modules/Auth/PublicAuthContext.jsx';
-import { peekApiResource, resetApiResourceCache } from '../../../../../frontend/src/lib/hooks/useApiResource.js';
+import { resetApiResourceCache } from '../../../../../frontend/src/lib/hooks/useApiResource.js';
 import { ASK_AGAIN_MS, displaysPath, displaysVisit, localDay } from './displaysMemory.js';
 import { DisplaysProvider, useDisplaysVisit } from './DisplaysProvider.jsx';
 
@@ -49,6 +49,19 @@ describe('the menu entry', () => {
     expect(screen.getByRole('status')).toHaveTextContent('false');
   });
 
+  it('goes, and is not remembered, when the server has no On display (an older version put back)', async () => {
+    for (const status of [404, 501]) {
+      displaysVisit(JSON.stringify(['ada', null])).keepOn(true);
+      resetApiResourceCache();
+      api.mockRejectedValue(Object.assign(new Error('no'), { status }));
+      const { unmount } = render(home());
+      expect(screen.getByRole('status')).toHaveTextContent('true');
+      await says('false');
+      expect(displaysVisit(JSON.stringify(['ada', null])).on()).toBe(false);
+      unmount();
+    }
+  });
+
   it('asks again while the answer is pending, with growing pauses and an end', async () => {
     vi.useFakeTimers();
     api.mockResolvedValue(page({ pending: true, tab: null, tabs: [] }));
@@ -66,7 +79,7 @@ describe('the menu entry', () => {
 });
 
 describe('what is kept', () => {
-  it('another person signs in: the answers of the first are dropped and asked again', async () => {
+  it('another person signs in: the answers of the first are not used, and are asked again', async () => {
     api.mockResolvedValue(page());
     const first = render(home('ada'));
     await says('true');
@@ -77,7 +90,6 @@ describe('what is kept', () => {
     api.mockClear();
     api.mockResolvedValue(nothing);
     rerender(home('ben'));
-    expect(peekApiResource(displaysPath())).toBeUndefined();
     expect(screen.getByRole('status')).toHaveTextContent('false');
     await waitFor(() => expect(api).toHaveBeenCalledTimes(1));
     await says('false');
@@ -89,7 +101,7 @@ describe('what is kept', () => {
     await says('true');
     rerender(home(undefined));
     expect(screen.getByRole('status')).toHaveTextContent('true');
-    expect(peekApiResource(displaysPath())).toBeDefined();
+    expect(api).toHaveBeenCalledTimes(1);
   });
 
   it('the last tab is kept for the day, for that person', () => {
