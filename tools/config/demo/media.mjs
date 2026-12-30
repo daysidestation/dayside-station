@@ -99,6 +99,20 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const slug = (title) => title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 const songFile = (song) => `${String(song.number).padStart(3, '0')}-${slug(song.title)}`;
 
+// Arrange owns the layout and saved queries after the first seed. In particular,
+// a household can remove a shelf without the daily simulation adding it back.
+function seedDisplays(dataDir) {
+  const file = path.join(dataDir, 'household/media/displays.yml');
+  if (fs.existsSync(file)) return;
+  const { tabs, displays: shelves } = readContent('media/displays');
+  const displays = Object.entries(shelves).map(([id, { items, ...settings }]) => {
+    const query = `display-demo-${id}`;
+    writeOnce(path.join(dataDir, 'content/lists/queries', `${query}.yml`), stringify({ title: settings.name, items }));
+    return { id, ...settings, query, turn: 'never' };
+  });
+  writeOnce(file, stringify({ tabs, displays }));
+}
+
 function writeTexts(dataDir, made) {
   const content = path.join(dataDir, 'content');
   for (const set of SONG_SETS) {
@@ -249,6 +263,8 @@ export async function seedMedia({ dataDir, mediaDir, today, now, seed, timeZone,
   if (dryRun) return counts;
 
   writeTexts(dataDir, made);
+  // Wait for the video pass so the first layout includes both film lists.
+  if (made.films && made.episodes) seedDisplays(dataDir);
   if (mediaDir) counts.mediaFiles = writeMedia(mediaDir);
   writeLedger(dataDir, rowsByDay);
   await writeProgress(dataDir, plays);

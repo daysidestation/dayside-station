@@ -3,8 +3,11 @@
 // loading shape is drawn with the same parts, so it has the same size. A cover is
 // always whole: one that is not exactly its frame stands on the shelf's edge.
 // Pictures are read when their row comes near the part of the page in sight.
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { IconChevronRight } from '@tabler/icons-react';
+import React, { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { PrintedCover } from './PrintedCover.jsx';
+import { ShelfPlayback } from './useOpenTitle.js';
+import { verbsOf } from '../shared/itemVerbs.js';
+import { IconChevronRight, IconPlayerPlayFilled } from '@tabler/icons-react';
 import Skeleton, { SkeletonText } from '@/lib/ui/Skeleton.jsx';
 import { sizedPlexImage } from '@/lib/plexImage.js';
 import { normalizeImageUrl } from '../../../../../frontend/src/lib/api.mjs';
@@ -62,12 +65,26 @@ function useNear() {
   return [ref, near];
 }
 
+// Keep authored titles intact. Unlabelled file entries sometimes expose a
+// numbered slug and its directory instead of a caption.
+function caption(value) {
+  if (!value || !/^[a-z0-9]+(?:[-_][a-z0-9]+)+$/i.test(value)) return value;
+  return value.replace(/^\d+[-_]/, '').split(/[-_]/).map(word => word[0].toUpperCase() + word.slice(1)).join(' ');
+}
+
+const playable = new Set(['movie', 'film', 'episode', 'video', 'audio', 'clip', 'track', 'song', 'hymn', 'chapter', 'podcast', 'radio']);
+
 function Cover({ title, frame, height, near, onOpen }) {
   const url = coverUrl(title, frame, height);
   const [seen, setSeen] = useState({ url: null, state: null });
   const state = !url ? 'none' : seen.url === url ? seen.state : null;
-  const name = title.title ?? 'Untitled';
-  const under = underTitle(title);
+  const play = useContext(ShelfPlayback);
+  const local = title.id.startsWith('files:');
+  const name = (local ? caption(title.title) : title.title) || 'Untitled';
+  const parent = underTitle(title);
+  const under = local ? caption(parent) : parent;
+  const direct = play && (playable.has(title.type) || title.id.startsWith('singalong:')) && title.kind !== 'collection';
+  const action = direct ? verbsOf(title).to : null;
   return (
     <li className="cover" style={{ width: RATIO[frame] * height }}>
       <PlainButton className="cover__open" aria-label={under ? `${name}, ${under}` : name} title={under ? `${name}, ${under}` : name} onClick={onOpen}>
@@ -76,13 +93,19 @@ function Cover({ title, frame, height, near, onOpen }) {
             <img key={url} src={url} alt="" decoding="async" draggable={false}
               onLoad={() => setSeen({ url, state: 'loaded' })} onError={() => setSeen({ url, state: 'none' })} />
           )}
-          {state === 'none' && <span className="cover__name">{name}</span>}
+          {state === 'none' && <PrintedCover title={title} name={name} />}
         </span>
         <span className="cover__words">
           <span className={under ? 'cover__title cover__title--one' : 'cover__title'}>{name}</span>
           {under && <span className="cover__under">{under}</span>}
         </span>
       </PlainButton>
+      {direct && (
+        <PlainButton className="cover__play" aria-label={`${action} ${name}`} title={`${action} ${name}`}
+          onClick={() => play(title)}>
+          <IconPlayerPlayFilled size={17} aria-hidden />
+        </PlainButton>
+      )}
     </li>
   );
 }

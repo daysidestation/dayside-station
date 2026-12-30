@@ -21,6 +21,7 @@
  * or a key whose film another entry holds is unmatched, with a one-line reason; the Admin shows
  * those apart and never offers them a run. A runtime more than 5 minutes off is only a warning.
  */
+import { takeTurns } from '#system/utils/takeTurns.mjs';
 import { filmStage } from '../../../domain/content-filter/filmStage.mjs';
 import { filmMatch } from '../../../domain/content-filter/plexMatch.mjs';
 import { countReviewed, railCounts } from './ContentFilterReview.mjs';
@@ -65,7 +66,7 @@ function runShape(run) {
 }
 
 export class ContentFilterLibrary {
-  #repo; #jobs; #digestOf; #now; #plex; #logger; #live = null; #liveAt = null; #liveGoodAt = null; #liveP = null; #gen = 0; #index = null; #workAt = new Map(); #indexAt = 0; #facts = new Map();
+  #repo; #jobs; #digestOf; #now; #plex; #logger; #live = null; #liveAt = null; #liveGoodAt = null; #liveP = null; #gen = 0; #index = null; #indexP = null; #indexGen = 0; #workAt = new Map(); #indexAt = 0; #facts = new Map();
 
   constructor({ contentFilterRepository, jobs, digestOf, now = () => Date.now(), plex = null, logger = console }) {
     if (!contentFilterRepository || !jobs || !digestOf) throw new Error('ContentFilterLibrary requires contentFilterRepository, jobs and digestOf');
@@ -116,7 +117,7 @@ export class ContentFilterLibrary {
       sourceRef: { ratingKey: rk }, runtimeUnalteredSec: movie.runtimeSec ?? null, precision: 'ms', cues: [] });
     // An override at the key makes it household data (contentfilter map keeps those keys).
     if (!(await this.#repo.getOverride(rk))) await this.#repo.saveOverride(rk, { contentId: `plex:${rk}` });
-    if (this.#index && !this.#index.has(rk)) this.#index.set(rk, { kind: 'edl', title: movie.title ?? null });
+    this.#listNow(rk, 'edl', movie.title);
     this.#facts.delete(rk);
     this.#logger.info?.('content-filter.film.started', { ratingKey: rk, title: movie.title ?? null, year: movie.year ?? null, by });
     return { ratingKey: rk, title: movie.title ?? null, year: movie.year ?? null };
@@ -148,7 +149,7 @@ export class ContentFilterLibrary {
       if (e?.status === 409) this.#logger.info?.('content-filter.subtitles.refused', { ratingKey: rk, reason: 'open-run' });
       throw e;
     }
-    if (this.#index && !this.#index.has(rk)) this.#index.set(rk, { kind: 'subtitles', title: movie.title ?? null });
+    this.#listNow(rk, 'subtitles', movie.title);
     this.#facts.delete(rk);
     this.#logger.info?.('content-filter.subtitles.queued', { ratingKey: rk, streams: streamIds, by });
     return { ratingKey: rk, title: movie.title ?? null, year: movie.year ?? null, run };
@@ -161,15 +162,31 @@ export class ContentFilterLibrary {
     return pickSubtitleStreams(part, { audioLanguage: audioLanguageOf(part) });
   }
 
+  /** A film just started is listed at once, and a reading of the list already under way is not kept. */
+  #listNow(rk, kind, title) {
+    if (this.#index && !this.#index.has(rk)) this.#index.set(rk, { kind, title: title ?? null });
+    this.#indexP = null; this.#indexGen++;
+  }
+
   /** Forget one film's facts (or everything, with no key: the index too). */
   invalidate(ratingKey) {
-    if (ratingKey == null) { this.#index = null; this.#live = null; this.#liveAt = null; this.#liveGoodAt = null; this.#liveP = null; this.#gen++; this.#facts.clear(); return; }
+    if (ratingKey == null) { this.#index = null; this.#indexP = null; this.#indexGen++; this.#live = null; this.#liveAt = null; this.#liveGoodAt = null; this.#liveP = null; this.#gen++; this.#facts.clear(); return; }
     this.#facts.delete(String(ratingKey));
   }
 
   async #titles() {
     // New matches and overrides appear within INDEX_TTL_MS without a restart.
     if (this.#index && this.#now() - this.#indexAt <= INDEX_TTL_MS) return this.#index;
+    if (!this.#indexP) {
+      const p = this.#readTitles().finally(() => { if (this.#indexP === p) this.#indexP = null; });
+      this.#indexP = p;
+    }
+    return this.#indexP;
+  }
+
+  async #readTitles() {
+    const gen = this.#indexGen;
+    const breathe = takeTurns();
     const out = new Map();
     const doc = await this.#repo.getMatchIndex();
     const workAt = new Map(); // VidAngel work id -> the key the index verified it at
@@ -191,6 +208,7 @@ export class ContentFilterLibrary {
     if (typeof this.#repo.listEdls === 'function') {
       for (const rk of await this.#repo.listEdls()) {
         if (out.has(String(rk))) continue;
+        await breathe();
         const edl = await this.#repo.getEdl(rk);
         if (edl && edl.sourceRef?.workId == null) out.set(String(rk), { kind: 'edl', title: null });
       }
@@ -199,9 +217,8 @@ export class ContentFilterLibrary {
     if (typeof this.#jobs.subtitleFilms === 'function') {
       for (const { ratingKey } of await this.#jobs.subtitleFilms()) if (!out.has(String(ratingKey))) out.set(String(ratingKey), { kind: 'subtitles', title: null });
     }
-    this.#index = out;
-    this.#workAt = workAt;
-    this.#indexAt = this.#now();
+    // Overtaken by an invalidate() or a newly started film: good for whoever asked, but not kept.
+    if (gen === this.#indexGen) { this.#index = out; this.#workAt = workAt; this.#indexAt = this.#now(); }
     return out;
   }
 
@@ -293,7 +310,9 @@ export class ContentFilterLibrary {
     const titles = await this.#titles();
     const films = [];
     let unlinked = 0; let verified = 0; let total = 0;
+    const breathe = takeTurns();
     for (const [rk, entry] of titles) {
+      await breathe();
       const f = await this.#entry(rk, entry, live);
       // Only films with a rough (VidAngel) or refined EDL: the rest have nothing to refine yet.
       if (!f.hasEdl && !f.pendingSubtitles) continue;
