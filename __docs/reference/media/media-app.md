@@ -2917,7 +2917,10 @@ to carry on is correct, and leads with search and Catalog.
   nothing else ends an item: the next episode is offered by the same rule, so
   a series always has one or the other. A place left on another screen holds
   the next episode back only while its own row would show: once it is too old,
-  or was removed, the next episode comes, even one with such a place of its own.
+  or was removed, the next episode comes. A next episode always starts at its
+  beginning; an old place of its own is the second choice on its page. An item
+  that Play would start at its beginning (a short look) has no row: a row, here
+  and in Continue listening, always says the place its press plays.
   Forty candidates are read before the cut so
   dropped ones do not starve the list.
 - *Never provisional.* An item is a row only once it has a name: from the

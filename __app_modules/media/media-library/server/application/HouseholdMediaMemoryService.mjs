@@ -44,6 +44,7 @@ import {
   buildCarryOn,
   finishedEpisodeCandidates,
   hasCarryOnRow,
+  earlierSpotsOf,
 } from "../domain/householdMediaList.mjs";
 import { readPlayReadingConfig } from "./playReadingConfig.mjs";
 import { kindOfPlay, groupSittings, sittingLabel } from "../domain/playReading.mjs";
@@ -1179,6 +1180,8 @@ export class HouseholdMediaMemoryService {
       completedAt: null,
       playedOn: null,
       spots: [],
+      // It starts at its beginning (the page sends that); a place it once had is only the second choice.
+      earlierSpots: earlierSpotsOf(nextRecord, { removed }),
       ...display,
     };
   }

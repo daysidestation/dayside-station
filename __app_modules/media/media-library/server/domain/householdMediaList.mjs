@@ -30,6 +30,7 @@ import {
   newestFirst,
 } from "../../../../../__capabilities/playback/server/spot-history.mjs";
 import { isEphemeralContentId } from "../../../../../__capabilities/playback/server/ephemeral-content.mjs";
+import { isResumeWorthy } from '../../../../../shared/contracts/media/resumePlaces.mjs';
 import { ValidationError } from '#domains/core/errors/index.mjs';
 
 export const FAVOURITE_KINDS = Object.freeze(['item', 'collection']);
@@ -259,9 +260,10 @@ export function buildCarryOn(records, { removed = {}, nowPlaying = [], limit = 2
       continue;
     }
     const open = keptSpotsOf(record, removed);
-    if (!open.length) continue;
+    const row = open.length ? carriedEntry(record, open, removed) : null;
+    if (!row) continue;
     items.push({
-      ...carriedEntry(record, open, removed),
+      ...row,
       reason: 'unfinished',
       spots: open.map((s) => spotView(record, s.deviceId, s)),
       _sortKey: open[0].lastPlayed ?? record.lastPlayed,
@@ -281,14 +283,15 @@ const keptSpotsOf = (record, removed) => openSpotsOf(record).filter(keptBy(recor
  * An unfinished item's row, standing at the place its press plays: the one a play takes or, when nothing counts any
  * more because the item was finished since, the newest device's still unfinished one. The row then says so, and how the
  * item itself stands (`lastPlace`): its own page and a plain play go by that.
+ * Null when a play would start at the beginning: a short look is no place to go on from, so carry on has no row for it.
  */
 function carriedEntry(record, open, removed) {
   const entry = baseEntry(record);
-  const [newestOpen] = open;
   const first = placesOf(record).find(keptBy(record, removed));
-  const over = !first && isFromBeforeFinish(record, newestOpen);
-  const place = first ?? (over ? newestOpen : null);
-  if (!place || place.deviceId === (record.lastDevice ?? null)) return entry;
+  const over = first ? null : open.find((spot) => isFromBeforeFinish(record, spot) && isResumeWorthy({ ...spot, watchTime: record.watchTime }));
+  const place = first ?? over;
+  if (!place) return null;
+  if (place.deviceId === (record.lastDevice ?? null)) return entry;
   const { playhead, duration, percent, finished, lastPlayed, playedOn } = entry;
   return { ...baseEntry(atPlace(record, place)), ...(over ? { lastPlace: { playhead, duration, percent, finished, lastPlayed, playedOn } } : {}) };
 }
@@ -296,7 +299,13 @@ function carriedEntry(record, open, removed) {
 /** Whether carry on has a row for it, taken as an episode: a place left open that `shows` (the row's own rules) keeps. */
 export function hasCarryOnRow(record, { removed = {}, shows = () => true } = {}) {
   const open = keptSpotsOf(record, removed);
-  return open.length > 0 && shows({ ...carriedEntry(record, open, removed), type: 'episode' });
+  const row = open.length ? carriedEntry(record, open, removed) : null;
+  return row !== null && shows({ ...row, type: 'episode' });
+}
+
+/** The places an item could go on from, for a row that starts at the beginning: a second choice, never where it plays. */
+export function earlierSpotsOf(record, { removed = {} } = {}) {
+  return record ? placesOf(record).filter(keptBy(record, removed)).map((place) => spotView(record, place.deviceId, place)) : [];
 }
 
 /**

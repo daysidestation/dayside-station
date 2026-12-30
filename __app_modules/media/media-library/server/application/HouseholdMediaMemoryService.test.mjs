@@ -140,6 +140,15 @@ describe('carry on (FIND.10a, PLAY.4a)', () => {
     expect(await rows('2026-09-30 18:00:00')).toEqual([['plex:12', 'unfinished']]);
   });
 
+  it('a next episode starts at its beginning, and keeps its old place beside it', async () => {
+    const { items: [row] } = await build({ records: [
+      P('plex:11', { playhead: 1400, duration: 1400, lastPlayed: '2026-10-01 18:00:00', completedAt: '2026-10-01 18:00:00' }),
+      P('plex:12', { playhead: 700, duration: 1400, lastPlayed: '2023-10-01 18:00:00', lastDevice: 'fleet:den-tv' }),
+    ] }).service.carryOn({});
+    expect(row).toMatchObject({ contentId: 'plex:12', reason: 'next-episode', playhead: 0, spots: [] });
+    expect(row.earlierSpots).toMatchObject([{ deviceId: 'fleet:den-tv', playhead: 700 }]);
+  });
+
   it('offers the next episode of a series, across a season boundary', async () => {
     const { service } = build({ records: [
       P('plex:11', { playhead: 1400, duration: 1400, lastPlayed: '2026-10-01 18:00:00', completedAt: '2026-10-01 18:00:00' }),
@@ -859,12 +868,12 @@ describe('carry on keeps only plays someone would resume, ranked (Phase 4)', () 
     expect(deps.logger.debug).toHaveBeenCalledWith('media.carry-on.ranked', expect.objectContaining({ kept: 1, dropped: {} }));
   });
 
-  it('a drop that is not about the play\'s kind (barely started) is not worth an info', async () => {
-    const { service, deps } = withLedger([filmRecord({ playhead: 20, percent: 0 })], [row({ context: { surface: 'media' } })]);
+  it('a drop that is not about the play\'s kind (too old) is not worth an info', async () => {
+    const { service, deps } = withLedger([filmRecord({ lastPlayed: '2026-08-01 21:00:00' })], [row({ context: { surface: 'media' } })]);
     const result = await service.carryOn({});
     expect(result.items).toEqual([]);
     expect(deps.logger.info).not.toHaveBeenCalledWith('media.carry-on.ranked', expect.anything());
-    expect(deps.logger.debug).toHaveBeenCalledWith('media.carry-on.ranked', expect.objectContaining({ dropped: { 'barely-started': 1 } }));
+    expect(deps.logger.debug).toHaveBeenCalledWith('media.carry-on.ranked', expect.objectContaining({ dropped: { stale: 1 } }));
   });
 
   it('one build ranks for many screens without new catalog lookups', async () => {

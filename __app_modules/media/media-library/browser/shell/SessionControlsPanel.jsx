@@ -258,14 +258,14 @@ export function SessionControlsPanel({ target, targetName = null }) {
                 {/* An at-end sleep leaves the item ended; Play restarts it. */}
                 {snapshot?.state === 'ended'
                   ? `${verbsOf(snapshot.currentItem).to} it again`
-                  : `Continue where it stopped (${formatClock(snapshot?.position ?? 0)})`}
+                  : `${verbsOf(snapshot?.currentItem).resumeVerb} where it stopped (${formatClock(snapshot?.position ?? 0)})`}
               </Button>
             )}
             <Button
               data-testid="sleep-continue-set" className="session-controls-btn" size="sm" variant="light"
               onClick={() => run('resumeSleep', 'the sleep timer', () => actions.resumeSleep())}
             >
-              Continue from {formatClock(sleepResume.position)}, where the timer was set
+              {verbsOf(snapshot?.currentItem).resumeVerb} from {formatClock(sleepResume.position)}, where the timer was set
             </Button>
           </Group>
         </div>

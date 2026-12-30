@@ -368,7 +368,7 @@ function PlayActionRow({
             if (kind === 'fromStart') {
               mediaLog.playFromStart({ contentId, surface });
               const route = collection ? playWhole() : dispatchLeafVerb('playNow', contentId, item, { ...from, startAt: 0 });
-              if (route === 'ask') setOneShot({ kind: 'playOn', item, ...from });
+              if (route === 'ask') setOneShot({ kind: 'playOn', item, ...from, ...(collection ? {} : { startAt: 0 }) });
               return;
             }
             if (kind === 'playNextFront') { mediaLog.playNextFrontChosen({ surface }); if (dispatchLeafVerb('playFirst', contentId, item, from) === 'ask') setOneShot({ kind: 'addOn', item, ...from }); return; }

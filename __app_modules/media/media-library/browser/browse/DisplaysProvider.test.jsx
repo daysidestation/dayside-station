@@ -42,7 +42,7 @@ describe('the menu entry', () => {
     api.mockResolvedValue({ ...nothing, mayArrange: true });
     render(home());
     await says('true');
-    expect(displaysVisit(JSON.stringify(['ada', null])).mayArrange()).toBe(true);
+    await waitFor(() => expect(displaysVisit(JSON.stringify(['ada', null])).mayArrange()).toBe(true));
   });
 
   it('holds its place from the first paint when it was there last time for this person, also when the read fails', async () => {

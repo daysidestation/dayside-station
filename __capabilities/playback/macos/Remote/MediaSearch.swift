@@ -133,7 +133,7 @@ import Foundation
 
     private struct CarryOn: Decodable {
         let contentId: String
-        let playContentId, title, thumbnail, type, parentTitle, grandparentTitle, byline, partTitle, lastPlayed, parentId, grandparentId: String?
+        let playContentId, title, thumbnail, type, parentTitle, grandparentTitle, byline, partTitle, lastPlayed, reason, parentId, grandparentId: String?
         let itemIndex, parentIndex: Int?
         let finished: Bool?
         let playhead: Double?
@@ -144,8 +144,8 @@ import Foundation
             item.type = type
             // One thing to go on with, whatever it is a part of.
             item.itemType = "leaf"
-            // The row stands for one place, and its press starts there.
-            item.startAt = playhead.flatMap { $0 > 0 ? $0 : nil }
+            // The row stands for one place, and its press starts there; a next episode at its beginning.
+            item.startAt = reason == "next-episode" ? 0 : playhead.flatMap { $0 > 0 ? $0 : nil }
             item.line = [grandparentTitle ?? byline, partTitle ?? parentTitle].compactMap { $0 }.joined(separator: ". ")
             return item
         }

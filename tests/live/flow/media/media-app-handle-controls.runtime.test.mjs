@@ -536,7 +536,7 @@ test('PLACE.4a — several screens: labelled, aim names both, same-room drift wa
     await expect(resume).toBeVisible({ timeout: 120000 });
     await expect(np.getByTestId('now-playing-title')).toHaveAttribute('data-content-id', EP_HOSPITAL);
     await expect(np.getByTestId('countdown-banner')).toHaveCount(0);
-    await expect(resume.getByTestId('sleep-continue-set')).toHaveText(/^Continue from \d+:\d\d, where the timer was set$/);
+    await expect(resume.getByTestId('sleep-continue-set')).toHaveText(/^(Resume|Continue) from \d+:\d\d, where the timer was set$/);
     await shot(page, `local-sleep-resume-${label}`);
     await resume.getByTestId('sleep-continue-set').click();
     await expect.poll(() => media.evaluate((n) => ({ playing: !n.paused, t: n.currentTime })), { timeout: 60000 })
