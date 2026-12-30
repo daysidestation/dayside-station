@@ -107,8 +107,8 @@ element survives.
 - Before sending, the page parses its own MusicXML. If that fails, nothing is sent, the last
   good copy stays, and the toolbar says "Fix note to save". The server parses it again.
 - Each save names the revision it was made from. If the server has a newer one it answers 409
-  and the toolbar says "Couldn't save". The editor does not merge or reload: **reopen the song
-  to continue**, because later saves carry the same old revision.
+  with that revision, and the editor saves once more on top of it. The version it replaced is
+  in the song's versions folder. Nothing is merged. Logs: `composer.autosave.conflict`.
 
 Files, per player: `data/users/{id}/apps/piano/composer/{songId}.meta.yml` and
 `{songId}.musicxml`, with the last `versions_keep` revisions in

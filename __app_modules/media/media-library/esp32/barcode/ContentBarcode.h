@@ -27,7 +27,7 @@
 // relay instance identity, scanner BLE identity) is CONFIG-DRIVEN from the
 // household SSOT, NOT hardcoded here — see tools/gen-config.mjs, which
 // generates include/config.h (gitignored) from data/household/config/barcode-relay.yml.
-// `config.h` uses the stable hostname (daylightlocal.kckern.net), never a raw IP.
+// `config.h` uses the stable hostname from the household config, never a raw IP.
 // Run gen-config before building; config.example.h documents the shape.
 #include "config.h"    // GENERATED, gitignored — defines WIFI_SSID / WIFI_PASSWORD /
                         // WS_HOST / WS_PORT / WS_PATH / RELAY_ID / RELAY_LABEL /

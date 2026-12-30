@@ -100,7 +100,7 @@ export function createHealthNutritionLookup({ rootLogger, nutribotConfig }) {
   return upcGateway;
 }
 
-export function startHealthScaleObservation({ userIdentityService, systemBots, eventBus, observationStore, nutribotServices, householdId, rootLogger, setObservationService }) {
+export function startHealthScaleObservation({ userIdentityService, systemBots, eventBus, observationStore, nutribotServices, householdId, rootLogger, setObservationService, sendPush }) {
   // Scale → Nutribot: settled kitchen-scale weights become density-logged food entries,
   // posted to the household head. Target chat resolved from head identity.
   try {
@@ -131,6 +131,7 @@ export function startHealthScaleObservation({ userIdentityService, systemBots, e
         timezone: configService.getHouseholdTimezone?.(householdId),
         clock: () => new Date(),
         scheduler: { setTimeout, clearTimeout },
+        tellRefusal: notice => sendPush({ title: 'Food scale: scan not used', message: `${notice[0].toUpperCase()}${notice.slice(1)}` }),
         commitQuietMs: (nutribotServices.scaleConfig?.commitQuietSec ?? 25) * 1000,
         logger: rootLogger.child({ module: 'observation-service' }),
       }));

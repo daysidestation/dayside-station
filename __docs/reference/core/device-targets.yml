@@ -179,8 +179,8 @@
   fixed:
     common: build.py
   baseline:
-    source: f590480e239cb696e25938ef898fe6c7afcaa383ba30a7e1844d3100945543e1
-    commands: e4014cbef43311ece5e0c4d288431308d23ae96125c62e977f6e0be44344922c
+    source: 3cd19eccc9ab0cc8b0cb99bf59af372cafc994d2a1d76ed84da12ba532fbf31c
+    commands: 83d95c60601015028e6f1dfe74287880e8d8c93988ed737a9ef578e1b6bc3b6e
     recipe: bfa604ccc1b6c6867294ee3882e5a5a5b4ac6e495aba0d1b379182cf93e9376b
     registration:
       checkpoint: 05dfbbd6243c085425911b3807c8d8d32772a85112f667931fa57c2f41ae2885
@@ -302,8 +302,8 @@
   fixed:
     common: src/server.mjs
   baseline:
-    source: c1166e9d2be46c2e8e7f03e6597a1b293f6345375b31ca1a592f64862caa5116
-    commands: df6f5374cbf600344ed3301c46f3e146873fbe27a7e44f32a4d4f424815f620b
+    source: ec181b9e4a33d1487693b6cfb4fb414e77fc9217557da40944d41725c03496ec
+    commands: b87b4130762fbf2f259b4ecd63410c78faea1cb2c126fc8b6cb69c392494f8fa
     recipe: 95a0bb2529702fae4ccc93e07b62d50c27ecdd17ce792e14947e120f71203e80
     registration:
       intake: a8121ab1aaa0a7afc7b5d2a0ab762841ca5dd0b917e9b8cc9f4b80631b37e1a0
@@ -353,7 +353,7 @@
   fixed:
     common: manifest.xml
   baseline:
-    source: 64c07bfa1286ca6957dc794df153c86d77ce064bd68b117cae4adf98b10a49f5
+    source: f71f8e7ce8d554c856bcf9dece921b5f4e566d0386d24d5d7d3079c543c9ecf0
     commands: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
     recipe: b03085754d3b9a2950d832a1353d0dcb8a70deae94be9ee85d6d1f0375f69239
     registration:
@@ -688,8 +688,8 @@
     moves:
       firmware/src/ContentBarcode.h: __app_modules/media/media-library/esp32/barcode/ContentBarcode.h
   baseline:
-    source: 167611903b52d6f01d488e50c11320be9ea0c113a6b8c6bf5fe93ecd50a843a7
-    protocols: 6c897beee18d6737f80412c87d2d1ad5b521d26c071c7185d37490eb4d6c7e6d
+    source: f209916a7aa72117336e0fd840726d4472ec4585a28fe403d1bfe7f0c9eed5da
+    protocols: 239f2ef65375acd15f3f5e873cb17124d260f7d1c27bb3da77d4937dc886f90e
     commands: f509a12a4ae41792a6d5ad0cd8be40182fc35ba59aab98bddb8838d36b277a08
     recipe: 9337298a654a332cc0f5d55488d5aa753734a98ae4977b8d98e63bf32a20ef87
     registration:

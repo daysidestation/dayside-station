@@ -20,6 +20,9 @@ CORES = {
     'mgba': ('mgba', '1d9dbb1dc8d51ed744fe6be82183f7f5076e549d', 'LICENSE'),
     'genesis_plus_gx': ('Genesis-Plus-GX', '594cdf3a666546f65f46391c3615ac5e9550bfc1', 'LICENSE.txt'),
 }
+# The name the browser asks for (memoryBundleGeneration in loadEmulatorJS.js). The patch
+# gives these two cores their memory-map exports, which is what v2 means.
+GENERATION = {'gambatte': 'v2', 'mgba': 'v2', 'genesis_plus_gx': 'v1'}
 
 
 def run(args, cwd):
@@ -75,7 +78,7 @@ def main():
             provenance = {'contract': 1, 'emscripten': '3.1.74', 'retroarch': RETROARCH,
                           'core': name, 'source': pin, 'variant': variant,
                           'patchSha256': hashlib.sha256(patch.read_bytes()).hexdigest()}
-            dest = output / f'{name}-{variant}.protected-v1.data'
+            dest = output / f'{name}-{variant}.protected-{GENERATION[name]}.data'
             # EJS checkCompression supports ZIP by magic, independent of .data suffix.
             with zipfile.ZipFile(dest, 'w', compression=zipfile.ZIP_DEFLATED) as bundle:
                 for suffix in ['js', 'wasm']:

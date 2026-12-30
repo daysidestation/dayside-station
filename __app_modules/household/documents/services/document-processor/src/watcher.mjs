@@ -8,14 +8,8 @@ const STALE_MS = parseInt(process.env.STALE_BATCH_MS || '300000', 10);
 
 let debounceTimer = null;
 let staleTimer = null;
-let processing = false;
 
 async function triggerProcess() {
-  if (processing) {
-    console.log('Already processing, skipping trigger');
-    return;
-  }
-  processing = true;
   setStatus({ state: 'processing' });
 
   try {
@@ -24,8 +18,6 @@ async function triggerProcess() {
   } catch (err) {
     console.error('Processing failed:', err.message);
     setStatus({ state: 'error', lastResult: { error: err.message } });
-  } finally {
-    processing = false;
   }
 }
 

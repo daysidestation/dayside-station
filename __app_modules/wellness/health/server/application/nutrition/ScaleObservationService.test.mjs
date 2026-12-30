@@ -237,3 +237,39 @@ describe('durable provisional scale capture', () => {
     f.service.dispose();
   });
 });
+
+describe('a refused scan', () => {
+  const make = (tellRefusal, time) => {
+    const logger = { info: vi.fn(), debug: vi.fn(), warn: vi.fn(), error: vi.fn() };
+    const service = createObservationService({ scaleGateway: { subscribe: () => () => {} },
+      observationStore: { loadPlacements: () => ({}) }, foodLogStore: { findPending: async () => [] },
+      nutribotContainer: { getFoodLogReview: () => ({}) }, userId: 'alice',
+      scaleConfig: normalizeScaleNutribotConfig({ nutribot: {} }), timezone: 'UTC',
+      clock: () => new Date(time.now), scheduler: { setTimeout, clearTimeout }, tellRefusal, logger });
+    return { service, logger };
+  };
+
+  it('tells a person why, once a minute for the same reason', async () => {
+    const tell = vi.fn(async () => ({ ok: true })); const time = { now: Date.parse('2026-09-05T19:48:16Z') };
+    const { service } = make(tell, time);
+    service.refreshPrompt('kitchen', 'unknown container "teapot"');
+    service.refreshPrompt('kitchen', 'unknown container "teapot"');
+    service.refreshPrompt('kitchen', 'no such density level');
+    service.refreshPrompt('kitchen');
+    await Promise.resolve(); await Promise.resolve();
+    expect(tell.mock.calls).toEqual([['unknown container "teapot"'], ['no such density level']]);
+    time.now += 61_000;
+    service.refreshPrompt('kitchen', 'unknown container "teapot"');
+    await Promise.resolve(); await Promise.resolve();
+    expect(tell).toHaveBeenCalledTimes(3);
+    service.dispose();
+  });
+
+  it('logs a notice that could not be delivered, and does not throw', async () => {
+    const { service, logger } = make(async () => { throw new Error('no push'); }, { now: Date.now() });
+    expect(() => service.refreshPrompt('kitchen', 'refused')).not.toThrow();
+    await new Promise(resolve => setTimeout(resolve, 5));
+    expect(logger.warn).toHaveBeenCalledWith('nutrition.scale.refusal_not_delivered', expect.objectContaining({ error: 'no push' }));
+    service.dispose();
+  });
+});

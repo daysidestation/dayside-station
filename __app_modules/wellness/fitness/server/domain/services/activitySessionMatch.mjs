@@ -10,9 +10,8 @@
  * up — and a strap that drifts through ANT+ range for three minutes is not a
  * participant who did the work.
  *
- * Written after activity 19465331355 (a 5.3 km outdoor run) bound to garage
- * session 20260725132556 because the run fell entirely inside the session's
- * 3h15m window. Three checks, cheapest first:
+ * Written after an outdoor run bound to a garage session because the run fell
+ * entirely inside the session's three-hour window. Three checks, cheapest first:
  *
  *   1. Membership — the athlete must be a participant of the session.
  *   2. Venue      — an outdoor activity may only bind to a session that has
@@ -53,8 +52,8 @@ export const MATCH_REJECTED = Object.freeze({
 
 /**
  * Provider sport types that are not distance sports. A watch left on GPS during
- * one of these still records a start fix and some drift (activity 20267859667,
- * a garage "Workout", logged 1.1 km standing in place), and neither says the
+ * one of these still records a start fix and some drift (a
+ * garage "Workout" logged 1.1 km standing in place), and neither says the
  * work happened outdoors.
  */
 const NON_DISTANCE_SPORT_TYPES = new Set([

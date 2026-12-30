@@ -109,10 +109,11 @@ All three answer `ok: true` when they found nothing to act on. `ok: false` is a 
 the grammar produces with no handler is refused by name (`UNHANDLED_SCAN_KIND`), still
 `handled: true` so it cannot leak into the product lookup.
 
-**A refusal shows nothing at the fridge.** The person hears the scanner beep. The reason is
-only in the log (`applyScan.unknownDensityLevel`, `applyScan.unknownContainer`,
-`applyScan.unavailable`). If someone reports "the sheet stopped doing anything", look there and
-at the `observation.service.*` lines first.
+**A refusal goes to the phone.** The fridge has no display, so the head of household gets a
+push, "Food scale: scan not used", with the reason (`tellRefusal` in `ScaleObservationService`).
+The same reason is sent at most once a minute. A push that could not be delivered logs
+`nutrition.scale.refusal_not_delivered`. With no head of household there is no scale service and
+no push: look at the `applyScan.*` and `observation.service.*` lines.
 
 **Case-sensitive throughout.** `DL:140` and `RS:clear` return `null`.
 

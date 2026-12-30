@@ -17,13 +17,15 @@ module Sender {
         status = "sending";
         var params = {
             "action" => action,
-            "commandId" => "watch-" + Time.now().value() + "-" + counter,
-            "origin" => { "kind" => "device", "id" => "garmin-fr245m", "name" => "Watch" }
+            "commandId" => "watch-" + Time.now().value() + "-" + counter
         };
         if (direction != null) { params["direction"] = direction; }
         var opts = {
             :method => Communications.HTTP_REQUEST_METHOD_POST,
-            :headers => { "Content-Type" => Communications.REQUEST_CONTENT_TYPE_JSON },
+            :headers => {
+                "Content-Type" => Communications.REQUEST_CONTENT_TYPE_JSON,
+                "Authorization" => "Bearer " + Config.SERVICE_KEY
+            },
             :responseType => Communications.HTTP_RESPONSE_CONTENT_TYPE_JSON
         };
         Communications.makeWebRequest(Config.HOST + "/api/v1/device/" + Config.DEVICE_ID + "/input", params, opts, new Lang.Method(Sender, :onReply));
@@ -32,6 +34,7 @@ module Sender {
     function onReply(code as Number, data as Dictionary or String or Null) as Void {
         inFlight = false;
         if (code == 200) { status = "ok"; }
+        else if (code == 401 || code == 403) { status = "key refused"; }
         else if (code == 409) { status = "screen off"; }
         else if (code == 502) { status = "no ack"; }
         else { status = "err " + code; }   // negative = Connect IQ error (e.g. -1001 means HTTPS required)

@@ -5,7 +5,8 @@
  * nfc/state location parsers by reconstructing their raw keyed-by-location shape.
  *
  * Guard mapping: guards.authenticate.secret -> auth_token;
- * guards.debounce.windowMs -> debounce_ms (carried, consumed later).
+ * guards.debounce.windowMs -> debounce_ms, `authorize` -> authorize, both on the
+ * parsed location for every modality TriggerDispatchService handles.
  *
  * PER-SOURCE ISOLATION. With `onSkip`, a source that cannot be parsed (not an
  * object, unknown modality, fails its modality's validation) is reported to
@@ -34,15 +35,26 @@ const MODALITIES = ['nfc', 'state', 'barcode', 'voice'];
 function isPlainObject(v) { return v !== null && typeof v === 'object' && !Array.isArray(v); }
 
 // Flatten a source entry into the shape the legacy per-entry parser expects
-// (keyed by location, with auth_token/debounce_ms lifted out of guards).
+// (keyed by location, with auth_token lifted out of guards).
 function toLegacyEntry(entry) {
-  const { modality, location, guards, ...rest } = entry;
+  const { modality, location, guards, authorize, ...rest } = entry;
   const legacy = { ...rest };
   const secret = guards?.authenticate?.secret ?? guards?.authenticate?.token;
   if (secret != null) legacy.auth_token = secret;
-  const windowMs = guards?.debounce?.windowMs;
-  if (windowMs != null) legacy.debounce_ms = windowMs;
   return legacy;
+}
+
+// The guard settings the dispatch reads off a location, checked here so that a
+// mistake is reported when the file loads and not at the first tap.
+function dispatchGuards(sourceId, { guards, authorize }) {
+  const windowMs = guards?.debounce?.windowMs;
+  if (windowMs != null && !(Number.isFinite(windowMs) && windowMs >= 0)) {
+    throw new ValidationError(`source "${sourceId}" guards.debounce.windowMs must be a number of milliseconds`, { code: 'INVALID_DEBOUNCE', field: sourceId });
+  }
+  if (authorize != null && authorize?.policy !== 'auto-approve') {
+    throw new ValidationError(`source "${sourceId}" authorize.policy must be auto-approve`, { code: 'UNKNOWN_AUTHORIZE_POLICY', field: sourceId });
+  }
+  return { ...(windowMs != null && { debounce_ms: windowMs }), ...(authorize != null && { authorize }) };
 }
 
 /**
@@ -73,6 +85,7 @@ export function parseSources(raw, { onSkip = null, onWarn = null } = {}) {
   const voiceRaw = {};
   const voiceSourceOf = {};
   const sourceAt = {};
+  const guardsAt = { nfc: {}, state: {}, voice: {} };
   for (const [sourceId, entry] of Object.entries(raw)) {
     const accepted = isolateEntry(onSkip, 'source', sourceId, () => {
       assertSafeKey(sourceId, 'source id');
@@ -83,10 +96,11 @@ export function parseSources(raw, { onSkip = null, onWarn = null } = {}) {
       if (!MODALITIES.includes(entry.modality)) {
         throw new ValidationError(`source "${sourceId}" has unknown modality "${entry.modality}"`, { code: 'UNKNOWN_MODALITY', field: sourceId });
       }
-      return true;
+      return dispatchGuards(sourceId, entry);
     });
     if (!accepted) continue;
     const location = entry.location || sourceId;
+    if (guardsAt[entry.modality]) guardsAt[entry.modality][location] = accepted;
     const slot = `${entry.modality}:${location}`;
     if (sourceAt[slot] !== undefined) {
       onWarn?.({ event: 'trigger.config.location.shadowed', modality: entry.modality, location, source: sourceId, shadowed: sourceAt[slot] });
@@ -109,24 +123,19 @@ export function parseSources(raw, { onSkip = null, onWarn = null } = {}) {
     ? Object.assign({}, ...Object.entries(rawMap).map(([loc, legacy]) =>
       isolateEntry(onSkip, 'source', sourceOf[loc] || loc, () => parse({ [loc]: legacy })) || {}))
     : parse(rawMap));
-  // parseNfcLocations strips unknown keys into `defaults`; debounce_ms lands there
-  // harmlessly. Lift it back onto the location for later consumers.
-  const nfcLocations = perLocation(nfcRaw, nfcSourceOf, parseNfcLocations);
-  for (const loc of Object.keys(nfcLocations)) {
-    if (nfcLocations[loc].defaults?.debounce_ms != null) {
-      nfcLocations[loc].debounce_ms = nfcLocations[loc].defaults.debounce_ms;
-      delete nfcLocations[loc].defaults.debounce_ms;
-    }
-  }
-  const voiceLocations = perLocation(voiceRaw, voiceSourceOf, parseVoiceLocations);
+  const withGuards = (modality, locations) => {
+    for (const [loc, cfg] of Object.entries(locations)) Object.assign(cfg, guardsAt[modality][loc]);
+    return locations;
+  };
+  const voiceLocations = withGuards('voice', perLocation(voiceRaw, voiceSourceOf, parseVoiceLocations));
   for (const [location, cfg] of Object.entries(voiceLocations)) {
     if (cfg.routing.mode !== 'off' && !cfg.auth_token) {
       onWarn?.({ event: 'trigger.voice.unauthenticated', source: voiceSourceOf[location] || location, location, mode: cfg.routing.mode });
     }
   }
   return {
-    nfc: { locations: nfcLocations },
-    state: { locations: perLocation(stateRaw, stateSourceOf, parseStateLocations) },
+    nfc: { locations: withGuards('nfc', perLocation(nfcRaw, nfcSourceOf, parseNfcLocations)) },
+    state: { locations: withGuards('state', perLocation(stateRaw, stateSourceOf, parseStateLocations)) },
     barcode: { locations: barcodeRaw },
     voice: { locations: voiceLocations },
   };

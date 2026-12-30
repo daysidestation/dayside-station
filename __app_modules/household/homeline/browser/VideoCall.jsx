@@ -58,6 +58,8 @@ function DeviceVideoCall({ deviceId, clear, inputConfig, configError }) {
     url: audioBridgeConfig?.url,
     gain: audioBridgeConfig?.gain,
     aec: audioBridgeConfig?.aec,
+    target_buffer_ms: audioBridgeConfig?.target_buffer_ms,
+    max_buffer_ms: audioBridgeConfig?.max_buffer_ms,
   });
 
   // Suppress probe while bridge is being attempted:

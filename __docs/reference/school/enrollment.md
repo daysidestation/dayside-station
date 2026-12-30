@@ -211,6 +211,8 @@ future work.
 
 - The syllabus form edits the title, course, profile, three policy keys, the pass
   bar and the term. Other fields are kept as they are and need the API or YAML.
+  A save over a version somebody else saved meanwhile is refused (409 `STALE_SAVE`);
+  an API caller gets this check by sending `baseUpdatedAt`.
 - The enrollment surface is whole-course; module-subset authoring is not live.
 - Course profiles are still constrained by the existing worksheet profile
   implementation.

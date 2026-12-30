@@ -11,7 +11,8 @@ describe('gatekeeperStrategies', () => {
     expect(gatekeeperStrategies()).toEqual([]);
   });
 
-  it('returns [] for an unknown/unrecognized policy (seam default)', () => {
-    expect(gatekeeperStrategies({ authorize: { policy: 'rate-limit' } })).toEqual([]);
+  it('refuses a policy it does not know', () => {
+    const [strategy] = gatekeeperStrategies({ authorize: { policy: 'rate-limit' } });
+    expect(strategy.evaluate()).toMatchObject({ approved: false });
   });
 });

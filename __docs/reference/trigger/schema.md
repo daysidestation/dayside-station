@@ -51,6 +51,10 @@ livingroom:
 - `notify_unknown` (optional) — the notify service for an unknown tag; see [Unknown tag capture](#unknown-tag-capture-lifecycle)
 - `end`, `end_location` (optional) — what happens when the content ends (`tv-off` or `clear`), and where
 - `guards.authenticate.secret` (optional) — the token a request must send as `?token=`. Error messages and code call it `auth_token`.
+- `guards.debounce.windowMs` (optional) — how long the same tap is ignored at this source, in milliseconds; default 30000, `0` turns it off. Anything but a number of 0 or more is `INVALID_DEBOUNCE`
+- `authorize.policy` (optional) — only `auto-approve`, which is also what a source without it does. Any other value is `UNKNOWN_AUTHORIZE_POLICY`
+
+The two error codes are raised when the file is read, and leave out that source only.
 
 **Defaults** (everything else, e.g. `shader`, `volume`, `shuffle`, `continuous`) — flow into the load query as the lowest-precedence layer for any tag scanned at this reader.
 
@@ -149,7 +153,7 @@ An unknown tag is recorded as a sighting, and the config files stay untouched un
 | Named, not filed | `{ note: "..." }` | Broadcast only: no push, no record |
 | Filed | `{ plex: 10002, ... }` (or `scene:`, `service:`, etc.) | Normal dispatch; never enters this flow |
 
-Every tap is subject to the 30 s debounce window.
+Every tap is subject to the debounce window: 30 s, or the reader's own `guards.debounce.windowMs`.
 
 **Fields:**
 
@@ -377,7 +381,7 @@ kitchen-voice:
   - `no-decision-model` — no decision gateway is configured (no Jev key);
   - `model-off` — the source's `routing.mode` is `off` and the transcript was not an exact keyword;
   - `no-commands` — the location has no commands to offer (defensive; the parser rejects an empty `commands`).
-- The normal 30 s per-(location, modality, value) debounce applies: the same command twice within 30 s dispatches once.
+- The normal per-(location, modality, value) debounce applies: the same command twice within the window (30 s unless the source sets its own) dispatches once.
   Voice values are keyword-normalized before debouncing, so `GET …/voice/play%20jazz` and a transcript `"play jazz"`
   count as the same trigger.
 - Transcripts are logged to the log store (first 200 characters, on `trigger.voice.match` and

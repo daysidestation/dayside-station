@@ -26,6 +26,7 @@ export class ImmichFeedAdapter extends IFeedSourceAdapter {
   }
 
   get sourceType() { return 'immich'; }
+  get itemSource() { return 'photo'; }
   get provides() { return [CONTENT_TYPES.PHOTOS]; }
 
   async fetchItems(query, _username) {

@@ -53,7 +53,14 @@ save endpoints. All six variants must pass actual state/RAM and battery/SRAM
 postconditions, request identity, missing/corrupt/incompatible payload rejection,
 the legacy-load guard and unchanged frame count.
 
-After those checks, copy the six `*.protected-v1.data` files and their JSON
+The builder names its files as the browser asks for them: `protected-v2` for Gambatte
+and mGBA, whose build adds the memory-map exports, and `protected-v1` for Genesis Plus GX.
+Play without saving loads those. **Saved games always load `protected-v1`, and each save
+is tied to the hash of that file. Never replace an installed `protected-v1` file.** On a
+station with no v1 files yet, install a copy of the Gambatte and mGBA files under the v1
+name too. The test above reads v1 names, so give it those copies.
+
+After those checks, copy the files and their JSON
 manifests beside the original files in `emulation/_engine/cores/`. Preserve the
 original files. The protected protocol hashes these new filenames; it never
 overwrites the stock assets. Follow the instance's deployment gate and kiosk

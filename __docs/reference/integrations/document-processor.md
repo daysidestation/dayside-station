@@ -116,8 +116,9 @@ Each thumbnail carries its page number in the bottom-right corner (`addPageLabel
 3. Send to vision LLM → get document groupings
 4. Fix orientation on source JPGs (full resolution)
 5. For each document group: create PDF, embed pages, save with LLM-chosen filename
-6. Each PDF is written to `_Ready/` as it is built; when every document succeeded, the source JPGs are deleted from `_Processing/`
-7. Any failure: the whole batch folder moves to `_Pending/`. Documents that were already built stay in `_Ready/`, so a retry of that folder makes them again
+6. Each PDF is written to `_Ready/` as it is built. A name already there gets ` (2)`
+7. A page is deleted once its document is in `_Ready/`. Pages of a document that failed, or that the model put in no document, move to `_Pending/`. Put them back in `_Inbox/` to try only those again
+8. One batch runs at a time. Pages that arrive meanwhile are the next batch
 
 ## Date Resolution
 
@@ -146,8 +147,7 @@ The folder's `Dockerfile` and `docker-compose.yml` are the source of truth. The 
 | `STALE_BATCH_MS` | `300000` | Longest wait after the first page |
 | `PORT` | `8190` | The manual trigger's port |
 | `DROPBOX_DOCUMENTS` | none | Host folder that holds `_Inbox` and the others |
-
-`.env.example` still names an Anthropic key and model, which this code does not use.
+| `DOCKER_NETWORK` | none, required | The existing Docker network to join |
 
 ### Manual trigger
 

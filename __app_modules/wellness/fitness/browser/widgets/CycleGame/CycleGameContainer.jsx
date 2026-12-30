@@ -262,7 +262,6 @@ export default function CycleGameContainer({ onMount } = {}) {
     usersConfig = {},
     fitnessSessionInstance: session,
     getUserVitals,
-    getDisplayName,
     getDisplayLabel,
     getUserByName
   } = ctx;
@@ -406,9 +405,9 @@ export default function CycleGameContainer({ onMount } = {}) {
   // given name. Don't reinvent this.
   const resolveDisplayName = useCallback((userId) => {
     if (!userId) return userId;
-    const name = getUserVitals?.(userId)?.name || getUserByName?.(userId)?.name || getDisplayName?.(userId) || userId;
+    const name = getUserVitals?.(userId)?.name || getUserByName?.(userId)?.name || userId;
     return getDisplayLabel?.(name, { userId }) || name;
-  }, [getUserVitals, getUserByName, getDisplayName, getDisplayLabel]);
+  }, [getUserVitals, getUserByName, getDisplayLabel]);
 
   // Officiating thresholds. `race_idle_dnf_s` is the park window (legacy key name).
   const raceIdleDnfS = Number.isFinite(cycleGameConfig?.race_idle_dnf_s) ? cycleGameConfig.race_idle_dnf_s : 20;

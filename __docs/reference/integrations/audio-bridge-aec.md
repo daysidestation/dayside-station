@@ -84,6 +84,8 @@ devices:
 | `video_resolution.width` | 1280 | Target video width. Must match a supported camera resolution. |
 | `video_resolution.height` | 720 | Target video height. |
 | `audio_bridge.gain` | `2` | Static gain on the microphone, after AEC and AGC. A limiter follows it. |
+| `audio_bridge.max_buffer_ms` | `150` | Buffered audio beyond this is dropped, back to `target_buffer_ms`. |
+| `audio_bridge.target_buffer_ms` | `50` | What stays buffered after a drop; never more than `max_buffer_ms`. |
 | `aec.enabled` | `true` | Enable/disable AEC. When `false`, mic audio passes through unprocessed, the AGC is off too (it runs in the AEC path), and only volume ducking is left. |
 | `aec.filter_length` | `24000` | Adaptive filter length in samples. 24000 = 500ms at 48kHz. Must cover the full echo path: Chrome audio rendering → Android AudioTrack buffering → DAC → speaker → room → mic → AudioBridge. Shield TV measured at 400-500ms total, and up to about 650 ms in one call: see `ref_delay_ms`. |
 | `aec.frame_size` | `480` | Processing frame size in samples. 480 = 10ms at 48kHz. Must match the APK's frame size. |
@@ -196,7 +198,7 @@ The worklet is a thin PCM output device with a single ring buffer:
 
 - Accepts `{ pcm }` (Int16, passthrough) or `{ cleanPcm }` (Float32, AEC-processed)
 - Writes to ring buffer, reads 128-sample chunks in `process()` for the audio graph
-- Caps latency: past 150 ms buffered it drops the oldest audio back to 50 ms and logs `bridge-latency-trim`. Audio arrives and drains at the same rate, so a backlog left by a main-thread stall never shrinks by itself
+- Caps latency: past `max_buffer_ms` (150) buffered it drops the oldest audio back to `target_buffer_ms` (50) and logs `bridge-latency-trim`. Audio arrives and drains at the same rate, so a backlog left by a main-thread stall never shrinks by itself
 - Reports RMS volume and buffer levels via `postMessage`
 - No WASM, no AEC logic — just buffering and output
 

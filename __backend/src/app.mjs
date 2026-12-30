@@ -4949,7 +4949,8 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     logger: rootLogger.child({ module: 'nutribot' })
   });
 
-  startHealthScaleObservation({ userIdentityService, systemBots, eventBus, observationStore, nutribotServices, householdId, rootLogger, setObservationService: (service) => { observationService = service; } });
+  startHealthScaleObservation({ userIdentityService, systemBots, eventBus, observationStore, nutribotServices, householdId, rootLogger, setObservationService: (service) => { observationService = service; },
+    sendPush: createPushSender({ notificationService: notificationStack.notificationService, category: 'household_alert', source: 'food-scale', recipient: () => configService.getHeadOfHousehold?.() || null }) });
 
   const nutribotApiResult = createNutribotApiRouter({
     sponsoredMeals: scopedAuthRuntime && {

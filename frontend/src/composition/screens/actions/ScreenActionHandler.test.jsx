@@ -800,6 +800,19 @@ describe('ScreenActionHandler', () => {
     });
   });
 
+  it('opens the same menu again once a player has replaced it', () => {
+    const view = render(
+      <ScreenOverlayProvider>
+        <ScreenActionHandler actions={{ menu: { duplicate: 'ignore' } }} />
+      </ScreenOverlayProvider>
+    );
+    act(() => getActionBus().emit('menu:open', { menuId: 'music' }));
+    act(() => getActionBus().emit('media:play', { contentId: 'plex:1' }));
+    expect(view.queryByTestId('menu-stack')).toBeNull();
+    act(() => getActionBus().emit('menu:open', { menuId: 'music' }));
+    expect(view.getByTestId('menu-stack').dataset.menu).toBe('music');
+  });
+
   describe('escape interceptor', () => {
     const escapeActions = {
       escape: [

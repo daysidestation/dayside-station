@@ -454,7 +454,6 @@ Offline editions are a separate device concern. `feedOfflineStore.js` stores up 
 | `__app_modules/media/feed/browser/FeedApp.scss` | App shell styles and Feed tokens |
 | `__app_modules/media/feed/browser/FeedWorkspaceContext.jsx` | Account workspace hydration, snapshots/checkpoints, canonical mutation UX, and offline mutation replay |
 | `__app_modules/media/feed/browser/FeedDataControls.jsx` | Portable JSON export/import controls |
-| `__app_modules/media/feed/browser/Annotations/AnnotationPanel.jsx` | Notes and quoted highlights. Not mounted by any screen |
 | `__app_modules/media/feed/browser/offline/feedOfflineStore.js` | User-scoped IndexedDB article editions |
 | `__app_modules/media/feed/browser/offline/annotationOfflineStore.js` | Bounded note cache plus ordered, coalesced offline mutation replay |
 | `__app_modules/media/feed/browser/Headlines/Headlines.jsx` | Briefing/timeline and configured outlet matrix |
@@ -616,7 +615,7 @@ params:
 8. **Shortfall redistribution** — When tiers can't fill their allocation, surplus slots redistribute to scrapbook → library → compass, re-selecting items with expanded allocations
 9. **Filler sources** — Sources marked `flex: filler` or `role: filler` get guaranteed minimums and absorb remaining tier capacity after primary sources are capped
 10. **SpacingEnforcer** — Six-rule enforcement pipeline with source and subsource granularity. Subsource key derived from `meta.subreddit || meta.sourceId || meta.outlet || meta.feedTitle`
-11. **Filter mode** — `?filter=` param resolves through a 4-layer chain (tier → source type → query name → alias) via `FeedFilterResolver`; only the first two have entries today. It bypasses tier assembly for single-source or single-tier browsing
+11. **Filter mode** — `?filter=` param resolves through a 4-layer chain (tier → source type → query name → alias) via `FeedFilterResolver`. It bypasses tier assembly for single-source or single-tier browsing
 12. **One user config file** — user feed config is in `config/feed.yml`
 13. **Route-driven detail** — the detail view has its own URL, typed sections, swipe navigation, and deep links
 14. **Two-tier query configs** — Queries split between household (shared infrastructure) and user scope (personal subscriptions). User queries override household by filename, loaded on demand and cached per-user
