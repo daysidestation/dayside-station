@@ -107,6 +107,7 @@ export function createCheckpointClient({ fetchImpl = (...args) => globalThis.fet
     const battery = operation === 'reset' ? null : ownCheckpointBytes(capture.battery);
     const metadata = { expectedRevision: capture.expectedRevision, captureId: capture.captureId,
       sessionId: capture.sessionId, sequence: capture.sequence, provenance: capture.provenance,
+      ...(capture.sendId ? { sendId: capture.sendId } : {}),
       ...(recovery ? { sourceRevision: capture.sourceRevision } : {}),
       ...(operation === 'repair' ? { expectedHeadToken: capture.expectedHeadToken, intent: capture.intent } : {}),
       ...(!['reset', 'recover'].includes(operation) ? { snapshot: base64(snapshot), battery: base64(battery) } : {}),

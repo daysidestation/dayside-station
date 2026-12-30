@@ -9,17 +9,23 @@ export function captureCheckpoint(engine, saveMode) {
   return { state, battery };
 }
 
-/** UI lifecycle boundary; it can retain a recovery decision across an engine reboot. */
 /** How long autosaves may fail quietly before play stops for a review. */
 export const SAVE_BEHIND_LIMIT_MS = 10 * 60 * 1000;
 
+/**
+ * UI lifecycle boundary; it can retain a recovery decision across an engine reboot.
+ *
+ * `leaveWhenKept`: `exit()` may end as `deferred`, once the last save is on this device's disk and the server cannot
+ * be reached. The next opening of this game for this player on this device sends it. Without it, leaving waits for
+ * the server.
+ */
 export function createCheckpointConsoleLifecycle({ engine: initialEngine, key, saveMode,
-  client, journal, makeId, logger, onStateChange, isHeld = () => false,
-  now = () => Date.now(), behindLimitMs = SAVE_BEHIND_LIMIT_MS } = {}) {
+  client, journal, sendId, makeId, logger, onStateChange, isHeld = () => false,
+  now = () => Date.now(), behindLimitMs = SAVE_BEHIND_LIMIT_MS, leaveWhenKept = false } = {}) {
   let engine = initialEngine, held = false, disposed = false, verified = false;
   let localFault = null, exitPromise = null, lastPhase = null, selectedVariant = 'wasm';
   const operations = new Set();
-  const session = createCheckpointSession({ key, saveMode, client, journal, makeId, now, onStateChange: publish });
+  const session = createCheckpointSession({ key, saveMode, client, journal, sendId, makeId, now, onStateChange: publish });
   let behindLogged = false;
   function getState() {
     const state = session.getState();
@@ -62,8 +68,12 @@ export function createCheckpointConsoleLifecycle({ engine: initialEngine, key, s
       if (close || retry) { held = true; engine?.pause?.(); publish(); }
       const captured = capture();
       const operation = retry && !session.getState().canSave ? session.retry(captured) : session.save(captured);
-      return remember(Promise.resolve(operation).then(result => {
+      return remember(Promise.resolve(operation).then(async result => {
         if (result.status === 'deferred') {
+          if (close && leaveWhenKept && await session.kept()) {
+            logger?.warn?.('emulator.progress.kept-here', { ...key, code: result.code, pendingCount: session.getState().pendingCount });
+            return result;
+          }
           // A save-server blip during play: keep playing, the queue uploads on the next save.
           const since = session.getState().behindSince ?? now();
           if (close || retry || now() - since >= behindLimitMs) {
@@ -123,7 +133,7 @@ export function createCheckpointConsoleLifecycle({ engine: initialEngine, key, s
       if (exitPromise) return exitPromise;
       held = true; engine?.pause?.(); publish();
       exitPromise = !verified ? Promise.resolve({ status: 'ok' }) : saving({ close: true, retry: true });
-      exitPromise.then(result => { if (result.status !== 'ok') exitPromise = null; else verified = false; });
+      exitPromise.then(result => { if (['ok', 'deferred'].includes(result.status)) verified = false; else exitPromise = null; });
       return exitPromise;
     },
     interrupted() {

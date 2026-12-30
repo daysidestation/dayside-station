@@ -169,10 +169,15 @@ export class EmulatorAccessPolicy {
   /**
    * Whose saves this request may touch. `requested` is the `?user=` the page
    * named; it is checked, never trusted. `grant` is the sent game this request belongs to, if any.
+   *
+   * A page names the send it plays under (`sendId`), and its save goes under that one, however many games were sent
+   * since. When that send has ended, a newer send of the same game for the same player still lets the save in, so it
+   * is not lost: `late`. Nobody then knows who started that play, and the newer send is neither named nor used.
    * @param {{ system: string, gameId: string }} game
-   * @returns {{ ok: true, user: string, grant: object|null } | { ok: false, status: number, code: string }}
+   * @param {{ sendId?: string|null }} [page]
+   * @returns {{ ok: true, user: string, grant: object|null, late?: true } | { ok: false, status: number, code: string }}
    */
-  saveUser(caller, requested, game) {
+  saveUser(caller, requested, game, { sendId = null } = {}) {
     const asked = norm(requested);
     if (caller?.userId) {
       const self = norm(caller.userId);
@@ -180,14 +185,15 @@ export class EmulatorAccessPolicy {
         return { ok: false, status: 403, code: 'save_identity_mismatch' };
       }
       const user = asked || self;
-      return { ok: true, user, grant: this.#grantOf(caller, game, user) };
+      return { ok: true, user, grant: this.#grantOf(caller, game, user, sendId) };
     }
     if (caller?.screenId) {
       if (!asked) return { ok: false, status: 400, code: 'player_required' };
-      const grant = this.#grantOf(caller, game, asked);
+      const grant = this.#grantOf(caller, game, asked, sendId);
       if (grant) return { ok: true, user: asked, grant };
+      if (sendId && this.#grantOf(caller, game, asked)) return { ok: true, user: asked, grant: null, late: true };
       const screens = safeList(this.#identityScreens, this.#logger, 'identity').map(norm);
-      if (!screens.includes(norm(caller.screenId))) return { ok: false, status: 403, code: 'identity_not_verified' };
+      if (!screens.includes(norm(caller.screenId))) return { ok: false, status: 403, code: 'game_not_sent' };
       if (!this.#verification.isVerified(asked)) return { ok: false, status: 403, code: 'identity_not_verified' };
       return { ok: true, user: asked, grant: null };
     }
@@ -197,24 +203,26 @@ export class EmulatorAccessPolicy {
   /**
    * A save the policy accepted: keep what allowed it open. Under a sent game that is the grant and never the
    * player's verification, which would open their saves on every fingerprint screen.
-   * @param {{ caller: object, user: string, grant: object|null }} who
+   * @param {{ caller: object, user: string, grant: object|null, late?: boolean }} who
    * @param {{ reset?: boolean }} [what]  the save put the player's progress back to the beginning
    */
-  notePlay({ caller, user, grant }, { reset = false } = {}) {
+  notePlay({ caller, user, grant, late = false }, { reset = false } = {}) {
     if (grant) {
       this.#sentGames.used(grant);
       if (reset) this.#sentGames.started(grant.sendId);
-    } else if (caller?.screenId && user) this.#verification.recordPlay(user);
+    } else if (caller?.screenId && user && !late) this.#verification.recordPlay(user);
   }
 
   /**
    * Who started the play a save comes from, by member id, and on which device. A screen without a grant plays for
    * the player whose finger it read. A signed-in person's device is the one their page says it is.
-   * @param {{ caller: object, user: string, grant: object|null }} who
+   * `actor` is null when a late save's own send has ended: nobody knows.
+   * @param {{ caller: object, user: string, grant: object|null, late?: boolean }} who
    * @returns {{ actor: string|null, deviceId: string|null }}
    */
-  playedBy({ caller, user, grant }) {
-    return { actor: caller.userId ?? (grant ? grant.startedBy : user), deviceId: caller.screenId ?? caller.deviceId };
+  playedBy({ caller, user, grant, late = false }) {
+    const screenActor = late ? null : (grant ? grant.startedBy : user);
+    return { actor: caller.userId ?? screenActor, deviceId: caller.screenId ?? caller.deviceId };
   }
 
   /** What the library tells the page about itself. `sent` is the game last sent to this screen. */
@@ -225,8 +233,8 @@ export class EmulatorAccessPolicy {
     };
   }
 
-  #grantOf(caller, game, player) {
-    const grant = this.#sentGames?.find({ screenId: caller.screenId ?? caller.deviceId, ...game, player });
+  #grantOf(caller, game, player, sendId = null) {
+    const grant = this.#sentGames?.find({ screenId: caller.screenId ?? caller.deviceId, ...game, player, sendId });
     return mayUse(caller, grant) ? grant : null;
   }
 

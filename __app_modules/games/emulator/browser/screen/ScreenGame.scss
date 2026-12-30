@@ -1,0 +1,57 @@
+// One game on a TV: black around it, and words a person reads from three metres.
+.screen-game {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: #000;
+  color: #f4f1ea;
+  font-family: 'Roboto Condensed', system-ui, sans-serif;
+
+  &__opening,
+  &__message,
+  .fitness-emulator__loading {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3vh;
+    text-align: center;
+  }
+
+  h1 { margin: 0; font-size: 6vh; font-weight: 600; line-height: 1.1; }
+  p { margin: 0; max-width: 60vw; font-size: 3.6vh; line-height: 1.35; color: #c9c4ba; }
+  .fitness-emulator__loading { font-size: 4vh; color: #c9c4ba; }
+  &__opening img { max-width: 50vw; max-height: 55vh; object-fit: contain; }
+
+  &__message button {
+    padding: 1.6vh 5vh;
+    border: 0;
+    border-radius: 1.2vh;
+    background: #f4f1ea;
+    color: #111;
+    font: inherit;
+    font-size: 3.6vh;
+    cursor: pointer;
+  }
+}
+
+// The console's own cards and menu, sized for a phone or a kiosk at arm's length, at a TV's distance.
+.screen-game-fullscreen {
+  .emulator-progress-card,
+  .emulator-reset-modal__sheet,
+  .emulator-error-card {
+    font-size: 3vh;
+    button { font-size: 3vh; }
+  }
+  .emulator-progress-card { width: min(110vh, 90%); padding: 4vh; gap: 2vh; }
+  .emulator-progress-card button { padding: 1.8vh 3vh; }
+
+  // The menu keeps its own proportions and grows with the screen: about 3% of the height for its words.
+  .emulator-settings-modal__sheet {
+    zoom: 1.35;
+    @media (min-height: 1000px) { zoom: 2; }
+    @media (min-height: 1400px) { zoom: 2.7; }
+    @media (min-height: 2000px) { zoom: 4; }
+  }
+}

@@ -26,6 +26,9 @@ const DEFAULT_IDLE_RELOCK_MINUTES = 10;
 // one library for longer, so it is re-read while the arcade grid is showing.
 const LIBRARY_REFRESH_MS = 6 * 60 * 60 * 1000;
 
+// A game whose saves this server cannot keep is played as nobody, whoever its saves belong to elsewhere.
+const playableHere = (game) => (game.savesHere === false ? { ...game, saveMode: 'none', saveOwner: null } : game);
+
 // The host's Bluetooth hook runs here, in the console's own wrapper, so a
 // running Bluetooth search re-renders the console and not the whole player.
 function HostedConsole({ useBluetooth, ...props }) {
@@ -46,7 +49,7 @@ function HostedConsole({ useBluetooth, ...props }) {
  * @param {object} props
  * @param {object} [props.host]  a GameHost; missing members get standalone defaults
  * @param {{system:string, game:string|null}|null} [props.directLaunch]  launch once, past admission
- * @param {Function} [props.onMount]  called once the library has loaded (or failed)
+ * @param {Function} [props.onMount]  called once the library has loaded, or with { failed: true }
  * @param {Function} [props.registerCloseGuard]  receives the running game's save barrier
  * @param {Function} [props.renderShell]  ({ library, viewer, onSelectGame, inputEnabled, onExit }) => the browse UI
  */
@@ -111,7 +114,7 @@ export default function GamePlayer({ host: hostProp, directLaunch = null, onMoun
 
   // --- Load the library (once, then again while browsing; see LIBRARY_REFRESH_MS) ---
   const readLibrary = useCallback(() => DaysideAPI('api/v1/emulator/library', {}, 'GET', apiOptions).then((lib) => ({
-    games: lib?.games || [],
+    games: (lib?.games || []).map(playableHere),
     consoles: lib?.consoles || [],
     systems: lib?.systems || {},
     input: lib?.input || {},
@@ -136,7 +139,7 @@ export default function GamePlayer({ host: hostProp, directLaunch = null, onMoun
       if (!alive) return;
       setError(e.message);
       logger.error(`${ns}.load-failed`, { error: e.message });
-      onMount?.();
+      onMount?.({ failed: true });
     });
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -260,14 +263,16 @@ export default function GamePlayer({ host: hostProp, directLaunch = null, onMoun
   const resolvePersonCard = identity.resolvePerson;
 
   // Identified play uses the revisioned protocol; anonymous play has no writer.
+  const { sent, leaveWhenKept } = host;
   const buildPersistence = useCallback((game, { userId, persist, intent = 'resume', claimId, replaceExisting = false }) => ({
     saveMode: game.saveMode, persist: !!persist, userId: userId || null,
     intent: userId ? intent : 'fresh', claimId, replaceExisting,
     checkpoint: persist && userId ? {
       key: { system: game.system, gameId: game.id, user: String(userId).toLowerCase() },
-      client: saveClient, journal: saveJournal,
+      client: saveClient, journal: saveJournal, leaveWhenKept,
+      sendId: sent?.({ viewer, game })?.sendId ?? null,
     } : null,
-  }), [saveClient, saveJournal]);
+  }), [saveClient, saveJournal, sent, leaveWhenKept, viewer]);
 
   const buildLaunchContext = useCallback((game, { userId, persist }) => {
     const controls = buildEjsControls(library?.input?.keyboard || {});
@@ -344,7 +349,7 @@ export default function GamePlayer({ host: hostProp, directLaunch = null, onMoun
     const title = game.title || game.id;
     // A host that already knows the player (a signed-in page) needs no scan:
     // the owner plays, anyone else falls through to the checks below.
-    const current = identity.current({ viewer });
+    const current = identity.current({ viewer, game });
     if (current && String(current).toLowerCase() === String(owner).toLowerCase()) {
       logger.info(`${ns}.owned-launch.current`, { game: game.id, owner });
       setSelectMessage(null);
@@ -393,7 +398,7 @@ export default function GamePlayer({ host: hostProp, directLaunch = null, onMoun
     setClaimConflict(null);
     setSavers(null);
     if (game.saveOwner && supportsSave(game.saveMode)) { launchOwned(game); return; }
-    const current = supportsSave(game.saveMode) ? identity.current({ viewer }) : null;
+    const current = supportsSave(game.saveMode) ? identity.current({ viewer, game }) : null;
     startGame(game, current ? loadLaunch(current) : freshLaunch());
     loadSavers(game);
   }, [startGame, loadSavers, launchOwned, identity, viewer]);
@@ -555,7 +560,7 @@ export default function GamePlayer({ host: hostProp, directLaunch = null, onMoun
     identityRequestRef.current++;
     const requestedKey = launchRef.current?.key;
     const result = await gameExitGuardRef.current?.();
-    if (result && result.status !== 'ok') return;
+    if (result && !['ok', 'deferred'].includes(result.status)) return;
     if (launchRef.current?.key !== requestedKey) return;
     launchRef.current = null;
     setLaunch(null);
@@ -714,6 +719,7 @@ export default function GamePlayer({ host: hostProp, directLaunch = null, onMoun
             menuAttention={saveGame && !launch.userId}
             menuInitiallyOpen={!!launch.askAtLaunch}
             menuOpenRequest={menuOpenNonce}
+            escapeOpensMenu={host.escapeOpensMenu}
             holdPaused={view === 'identify'}
             controllers={library.input?.controllers || []}
             keyboardMap={library.input?.keyboard || null}

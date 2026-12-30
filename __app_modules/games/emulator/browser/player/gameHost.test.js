@@ -77,6 +77,12 @@ describe('resolveGameHost', () => {
     expect(typeof host.chrome.fullscreenClass).toBe('function');
   });
 
+  it('keeps the place a host gives the game in its audio mix', () => {
+    const soundAssetFor = (game) => `game:${game.id}`;
+    expect(resolveGameHost({ deviceId: null, soundAssetFor }).soundAssetFor).toBe(soundAssetFor);
+    expect(resolveGameHost({ deviceId: null }).soundAssetFor).toBeNull();
+  });
+
   it('a missing host is the standalone host', () => {
     const host = resolveGameHost(undefined);
     expect(host.createEffects).toBeNull();

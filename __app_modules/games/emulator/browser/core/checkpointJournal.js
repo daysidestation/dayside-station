@@ -19,6 +19,7 @@ export async function sealCheckpointCapture(input, { cryptoImpl = globalThis.cry
     || (input.expectedRevision !== null && !id(input.expectedRevision))
     || (input.previousCaptureId != null && !id(input.previousCaptureId))
     || !Number.isSafeInteger(input.createdAt) || input.createdAt < 0
+    || (input.sendId != null && typeof input.sendId !== 'string')
     || !['state', 'battery'].includes(input.saveMode) || !validProvenance(input.provenance)) throw issue('Invalid recovery capture metadata');
   const snapshot = ownCheckpointBytes(input.snapshot);
   const battery = ownCheckpointBytes(input.battery);
@@ -28,6 +29,8 @@ export async function sealCheckpointCapture(input, { cryptoImpl = globalThis.cry
     captureId: input.captureId, sessionId: input.sessionId, sequence: input.sequence,
     expectedRevision: input.expectedRevision, previousCaptureId: input.previousCaptureId ?? null,
     createdAt: input.createdAt, saveMode: input.saveMode,
+    // The send this was played under: a copy uploaded later still goes under its own.
+    ...(input.sendId ? { sendId: input.sendId } : {}),
     ...(input.requiresRestoreVerification === true ? { requiresRestoreVerification: true } : {}),
     provenance: { romHash: input.provenance.romHash, core: { name: core.name, bundleHash: core.bundleHash, format: core.format, variant: core.variant } },
   };

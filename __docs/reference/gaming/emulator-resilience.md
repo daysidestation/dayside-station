@@ -36,7 +36,7 @@ A web game page has three layers:
 | `surface`, `deviceId` | `browser-emulator`, `?device=` | the Fitness `?device=` binding (or `config.meterDeviceId`) |
 | `requestDevice` | `fleet:<?device=>`, else the page's own id | `fleet:<deviceId>` (e.g. `fleet:garage-tv`) |
 | `logger`, `logNamespace` | `game-player` | `fitness-emulator` (event names unchanged) |
-| `identity.current({ viewer })` | `viewer.userId`: the signed-in person the server named, else `null` (anonymous) | `null`: Fitness plays anonymous until someone scans |
+| `identity.current({ viewer, game })` | `viewer.userId`: the signed-in person the server named, else `null` (anonymous) | `null`: Fitness plays anonymous until someone scans |
 | `identity.canVerify()` | `false` | `isKioskEnv()`: the fingerprint reader is on the garage kiosk |
 | `identity.verify(label)`, `cancel()` | never matches, no-op | `useIdentity` `registerIdentify`, `clearUnlock` |
 | `identity.resolvePerson(id)` | name = id, photo by id | the fitness roster's display name |
@@ -44,6 +44,10 @@ A web game page has three layers:
 | `createGate(game, { userId, subscribeBudget })` | `serverMeteredGate` on this device's arcade budget (open until a budget arrives; open with no meter) | `buildFitnessGameGate` (coin economy when `config.economy.enabled`) |
 | `useBluetooth`, `btInventory` | none | Bluetooth screen context, `fitnessContext.btInventory` |
 | `overlayData` | none | none |
+| `soundAssetFor(game)` | none: the console's own volume | the sound asset of the garage's audio mix, when there is one |
+| `sent()` | null | null; the game app gives the send it plays under (`sendId`, `start`) |
+| `leaveWhenKept` | `false`: exit waits for the server | `false`; `true` in the game app |
+| `escapeOpensMenu` | `false`: Escape goes to the page | `false`; `true` in the game app |
 | `createEffects` | none: no household effects | `createEffectClient` (garage lights), only with a device binding |
 | `renderPrompt(...)` | none | `UnlockPrompt` with the admin / owner / verify label |
 | `chrome.fullscreenClass()`, `chrome.onExit()` | `fitness-emulator-fullscreen`, `history.back()` | same class plus `kiosk-ui` on the kiosk, the widget's `onClose` |
@@ -118,6 +122,38 @@ The Fitness widget (`EmulatorGameWidget.jsx`) is the arcade grid
 (`ArcadeShell`) plus `<GamePlayer host={useFitnessGameHost(...)} />`. The old
 Fitness paths of the four moved files re-export from `player/`.
 
+## The game app on a screen
+
+`app:game/<catalog id>` opens one game on a screen (`browser/screen.mjs`, launch key
+`game`, modes `remote` and `standalone`; `/app/game/<catalog id>` in a browser).
+`ScreenGame` hosts the same `GamePlayer`, with `screenGameHost.js` as its host. It
+never shows the arcade grid.
+
+- **Which game.** The library game with that `catalogId`. If there is none, the screen
+  says so and closes by itself after 8 seconds.
+- **Which player.** Only `viewer.sent.player`, and only when `viewer.sent` names this
+  game. The address never names a person. Otherwise, and for a game that cannot save
+  here, nobody plays and nothing is saved.
+- **Opening.** Library, player, saved progress (captures kept on the device are sent
+  first), launch card if there is a choice, core, first frame.
+- **Closing.** The host's guard runs the console's close check. The app leaves after
+  `ok` (saved), `skipped` (nothing to save) or `deferred` (kept on the device). A save
+  error keeps the game on the screen with its message, and another item sent to the
+  screen is then refused. Exit game in the menu takes the same road.
+- **Keys.** Escape on a keyboard opens and closes the game menu. Back on a remote
+  (the TV's or the phone's) saves and closes.
+- **Two sends of one game.** The second waits until the first has closed, and starts a
+  new session under its own `sendId`.
+- **A page killed in play** loses at most the time since the last autosave (15 s).
+
+`gameRuntimes()` (`screen/gameRuntimes.js`, exported beside `ScreenGame`) answers what
+this screen can run, such as `['gb:web', 'gbc:web']`: every system of the library when
+the browser has WebGL and WebAssembly, else `[]`. A failed library read answers `[]`
+and is tried again at the next call.
+
+Test: `tests/isolated/e2e/browser-platform/screen-game.runtime.test.mjs`, with a
+stand-in core against the real save server code.
+
 ## The settle barrier
 
 EmulatorJS is vendored (`media/emulation/_engine`, version in `version.json`) and
@@ -182,6 +218,8 @@ harness under SwiftShader runs at a few frames a second, so its presses must be
 held for a second or more.
 
 ## Volume
+
+A browser that has saved no level starts at 70 on the volume scale.
 
 `EJS_volume` must carry the user's **persisted** level. EmulatorJS re-asserts
 `config.volume` during its start chain, so a hard-coded default overwrites anything

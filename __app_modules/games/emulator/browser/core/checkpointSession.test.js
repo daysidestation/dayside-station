@@ -341,3 +341,27 @@ describe('explicit checkpoint recovery choices', () => {
     expect((await env.repository.readRecoveryRevision(env.key, first.revision)).snapshot.toString()).toBe('state-seed');
   });
 });
+
+describe('a session of a game that was sent to the screen', () => {
+  const recording = () => { const sent = []; return { sent, client: { ...client,
+    putCheckpoint: (key, capture) => { sent.push(['save', capture.sendId]); return client.putCheckpoint(key, capture); },
+    resetCheckpoint: (key, capture) => { sent.push(['reset', capture.sendId]); return client.resetCheckpoint(key, capture); } } }; };
+  it('names its send with every write, and a save the page never sent still names its own after a newer send', async () => {
+    const first = recording();
+    const played = makeSession({ client: first.client, sendId: 'send-1' }); await ready(played);
+    await played.save(captured('one')); await played.resetProgress(captured('two'));
+    expect(first.sent).toEqual([['save', 'send-1'], ['save', 'send-1'], ['reset', 'send-1']]);
+    const cut = makeSession({ client: { ...client, putCheckpoint: async () => ({ status: 'error', code: 'ECHECKPOINTUNAVAILABLE', httpStatus: null }) }, sendId: 'send-1' });
+    await ready(cut); expect((await cut.save(captured('kept'))).status).toBe('deferred');
+    expect((await journal.list(env.key))[0]).toMatchObject({ sendId: 'send-1' });
+    const next = recording();
+    await ready(makeSession({ client: next.client, sendId: 'send-2' }));
+    expect(next.sent).toEqual([['save', 'send-1']]);
+    expect((await env.repository.read(env.key)).snapshot.toString()).toBe('state-kept');
+  });
+  it('says nothing about a send when there was none, so records from before keep their seal', async () => {
+    const plain = makeSession({ client: { ...client, putCheckpoint: async () => ({ status: 'error', code: 'ECHECKPOINTUNAVAILABLE', httpStatus: null }) } });
+    await ready(plain); await plain.save(captured('plain'));
+    expect(Object.keys((await journal.list(env.key))[0])).not.toContain('sendId');
+  });
+});

@@ -360,3 +360,36 @@ describe('final review fixes', () => {
     expect(await view.findByRole('button', { name: 'Continue your save' })).toBeTruthy();
   });
 });
+
+describe('on a screen a game was sent to', () => {
+  const press = (init = {}, extra = {}) => { const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true, ...init }); Object.assign(event, extra); document.body.dispatchEvent(event); return event; };
+  it('Escape opens the menu and closes it again, and nothing behind the game hears it', async () => {
+    const outside = vi.fn(); window.addEventListener('keydown', outside);
+    try {
+      const view = setup({ props: { escapeOpensMenu: true } }); await playable(view);
+      let event; act(() => { event = press(); });
+      expect(view.getByRole('dialog', { name: 'Game menu' })).toBeTruthy(); expect(event.defaultPrevented).toBe(true);
+      act(() => { press(); });
+      expect(view.queryByRole('dialog', { name: 'Game menu' })).toBeNull();
+      expect(outside).not.toHaveBeenCalled(); expect(view.onExit).not.toHaveBeenCalled();
+    } finally { window.removeEventListener('keydown', outside); }
+  });
+  it('leaves Back from a remote, which arrives as a made-up Escape, to the host', async () => {
+    const view = setup({ props: { escapeOpensMenu: true } }); await playable(view);
+    let event; act(() => { event = press({ bubbles: false }, { __gamepadSynthetic: true }); });
+    expect(event.defaultPrevented).toBe(false); expect(view.queryByRole('dialog', { name: 'Game menu' })).toBeNull();
+  });
+  it('leaves Escape alone on every other page', async () => {
+    const view = setup(); await playable(view);
+    let event; act(() => { event = press(); });
+    expect(event.defaultPrevented).toBe(false); expect(view.queryByRole('dialog', { name: 'Game menu' })).toBeNull();
+  });
+  it('Exit game leaves once the last save is kept here, when the server cannot be reached and the host allows it', async () => {
+    const offline = { ...client, putCheckpoint: async () => ({ status: 'error', code: 'ECHECKPOINTUNAVAILABLE', error: 'Saving is unavailable', httpStatus: null }) };
+    const view = setup({ props: { persistence: { userId: env.key.user, persist: true, saveMode: 'battery', checkpoint: { key: env.key, client: offline, journal, variant: 'wasm', leaveWhenKept: true, sendId: 'send-1' } } } });
+    await playable(view); view.advance('final'); fireEvent.click(view.getByRole('button', { name: 'Exit emulator' }));
+    await waitFor(() => expect(view.onExit).toHaveBeenCalledTimes(1));
+    const [kept] = await journal.list(env.key);
+    expect(Buffer.from(kept.snapshot).toString()).toBe('state-final'); expect(kept.sendId).toBe('send-1');
+  });
+});

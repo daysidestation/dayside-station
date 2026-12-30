@@ -870,7 +870,7 @@ describe('createEmulatorRouter', () => {
       const res = await request(app).put('/api/v1/emulator/save/gb/example-quest?user=user_5')
         .set('Content-Type', 'application/octet-stream').send(Buffer.from([1]));
       expect(res.status).toBe(403);
-      expect(res.body.code).toBe('identity_not_verified');
+      expect(res.body.code).toBe('game_not_sent');
     });
 
     describe('a game sent to a screen', () => {
@@ -897,9 +897,9 @@ describe('createEmulatorRouter', () => {
         const { as, file } = house(send());
         const before = structuredClone(file.grants);
         const { app, store } = as({ screen: 'office-tv' });
-        expect((await put(app, 'other-quest', 'child-a')).body.code).toBe('identity_not_verified');
-        expect((await put(app, 'example-quest', 'child-b')).body.code).toBe('identity_not_verified');
-        expect((await put(as({ screen: 'den-tv' }).app, 'example-quest', 'child-a')).body.code).toBe('identity_not_verified');
+        expect((await put(app, 'other-quest', 'child-a')).body.code).toBe('game_not_sent');
+        expect((await put(app, 'example-quest', 'child-b')).body.code).toBe('game_not_sent');
+        expect((await put(as({ screen: 'den-tv' }).app, 'example-quest', 'child-a')).body.code).toBe('game_not_sent');
         expect((await request(app).get('/api/v1/emulator/save/gb/example-quest?user=child-b')).status).toBe(403);
         expect(store.size).toBe(0);
         expect(file.grants).toEqual(before);

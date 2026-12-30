@@ -1,0 +1,113 @@
+import React from 'react';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { render, screen, waitFor, act, cleanup } from '@testing-library/react';
+
+const api = vi.fn();
+vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({ DaysideAPI: (...a) => api(...a), DaysideMediaPath: (p) => p }));
+vi.mock('../../../../../frontend/src/lib/logging/Logger.js', () => ({ default: () => ({ child: () => ({ info() {}, debug() {}, warn() {}, error() {} }) }) }));
+vi.mock('../../../../../frontend/src/services/WebSocketService.js', () => ({ wsService: { subscribe: vi.fn(() => () => {}) } }));
+vi.mock('../core/saveClient.js', () => ({ createSaveClient: () => ({ journal: {} }) }));
+
+const save = vi.hoisted(() => ({ guard: null, props: null, mounts: 0 }));
+vi.mock('../EmulatorConsole.jsx', async () => {
+  const { useEffect } = await import('react');
+  return { EmulatorConsole: (props) => {
+    save.props = props;
+    useEffect(() => { save.mounts += 1; props.onExitGuardReady(() => save.guard()); return () => props.onExitGuardReady(null); }, []);
+    return <div data-testid="console" data-game={props.game.id} data-user={props.persistence?.userId || ''} />;
+  } };
+});
+
+import { createScope } from '../../../../../__capabilities/screen-host/portable/runtime/scope.mjs';
+import { Presentation } from '../../../../../__capabilities/screen-host/browser/runtime.mjs';
+import { ScreenGame, MESSAGE_MS } from './ScreenGame.jsx';
+
+const sent = { sendId: 'send-1', system: 'gb', gameId: 'sample-game', player: 'child-a', startedBy: 'adult-a', start: 'resume' };
+const library = (viewer = {}, game = {}) => ({
+  systems: { gb: { core: 'gb' } }, consoles: [{ system: 'gb', label: 'Game Boy' }], input: {}, settings: {},
+  games: [
+    { id: 'other-game', system: 'gb', title: 'Other Game', catalogId: 'gb/other-game-usa', saveMode: 'battery', savesHere: true },
+    { id: 'sample-game', system: 'gb', title: 'Sample Game', catalogId: 'gb/sample-game-usa', saveMode: 'battery', savesHere: true, ...game },
+  ],
+  viewer: { userId: null, screen: 'office-tv', admitted: true, sent, ...viewer },
+});
+
+function open(answer = library(), game = 'gb/sample-game-usa') {
+  api.mockImplementation((path) => (path === 'api/v1/emulator/library' ? Promise.resolve(answer) : Promise.resolve({})));
+  if (answer instanceof Error) api.mockRejectedValue(answer);
+  const closed = vi.fn();
+  const scope = createScope(closed);
+  const view = render(<Presentation scope={scope} needs={{ requires: [], optional: [] }} bindings={{}} mode="remote"><ScreenGame game={game} /></Presentation>);
+  return { ...view, scope, closed };
+}
+
+beforeEach(() => { api.mockReset(); save.guard = async () => ({ status: 'ok' }); save.props = null; save.mounts = 0; window.__DAYSIDE_DEVICE_ID = 'office-tv'; });
+afterEach(() => { cleanup(); vi.useRealTimers(); delete window.__DAYSIDE_DEVICE_ID; });
+
+describe('ScreenGame', () => {
+  it('opens the game the address names by its catalogue id, for the player it was sent for, and never shows a grid', async () => {
+    open();
+    const game = await screen.findByTestId('console');
+    expect(game.dataset).toMatchObject({ game: 'sample-game', user: 'child-a' });
+    expect(save.props.persistence.checkpoint.sendId).toBe('send-1');
+    expect(save.mounts).toBe(1);
+    expect(screen.queryByText('Other Game')).toBeNull();
+    expect(api.mock.calls.filter(([path]) => path === 'api/v1/emulator/library')).toHaveLength(1);
+  });
+
+  it('plays as nobody when another game was the last one sent here', async () => {
+    open(library({ sent: { ...sent, gameId: 'other-game' } }));
+    expect((await screen.findByTestId('console')).dataset.user).toBe('');
+  });
+
+  it.each([
+    ['a game that is not here', library(), 'gb/no-such-game', /not on this server/],
+    ['a screen the server does not know', library({ admitted: false, sent: null }), 'gb/sample-game-usa', /cannot open games/],
+    ['a game that belongs to someone else', library({}, { saveOwner: 'child-b' }), 'gb/sample-game-usa', /belongs to one person/],
+    ['a server that does not answer', new Error('down'), 'gb/sample-game-usa', /could not be read/],
+  ])('says so and closes for %s', async (_what, answer, game, words) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { closed } = open(answer, game);
+    expect(await screen.findByText(words)).toBeTruthy();
+    expect(screen.queryByTestId('console')).toBeNull();
+    expect(screen.queryByText('Other Game')).toBeNull();
+    expect(closed).not.toHaveBeenCalled();
+    await act(async () => { await vi.advanceTimersByTimeAsync(MESSAGE_MS); });
+    expect(closed).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens a game that belongs to the player it was sent for', async () => {
+    open(library({}, { saveOwner: 'Child-A' }));
+    expect((await screen.findByTestId('console')).dataset.user.toLowerCase()).toBe('child-a');
+  });
+
+  it('closes only after the last save is answered', async () => {
+    let answer; save.guard = vi.fn(() => new Promise((resolve) => { answer = resolve; }));
+    const { scope, closed } = open(); await screen.findByTestId('console');
+    const closing = scope.close();
+    await act(async () => {});
+    expect(save.guard).toHaveBeenCalledTimes(1);
+    expect(closed).not.toHaveBeenCalled();
+    answer({ status: 'ok' });
+    expect(await closing).toBe('closed');
+  });
+
+  it('stays when the save is refused, and may be closed once it works', async () => {
+    save.guard = async () => ({ status: 'error' });
+    const { scope, closed } = open(); await screen.findByTestId('console');
+    expect(await scope.close()).toBe('blocked');
+    expect(closed).not.toHaveBeenCalled();
+    expect(screen.getByTestId('console')).toBeTruthy();
+    save.guard = async () => ({ status: 'deferred' });
+    expect(await scope.close()).toBe('closed');
+  });
+
+  it('closes after Exit game, showing nothing of the arcade on the way', async () => {
+    const { closed, container } = open(); await screen.findByTestId('console');
+    await act(async () => { await save.props.onExit(); });
+    await waitFor(() => expect(closed).toHaveBeenCalledTimes(1));
+    expect(screen.queryByTestId('console')).toBeNull();
+    expect(container.textContent).toBe('');
+    expect(save.mounts).toBe(1);
+  });
+});

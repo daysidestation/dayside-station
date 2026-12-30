@@ -180,7 +180,7 @@ describe('GamePlayer calls through the host', () => {
     fireEvent.click(await screen.findByText('Example Quest'));
     const c = await screen.findByTestId('console');
     expect(api).toHaveBeenCalledWith('api/v1/emulator/library', {}, 'GET', { headers: { 'X-Dayside-Device': 'fleet:garage-tv' } });
-    expect(current).toHaveBeenCalledWith({ viewer: { userId: 'user_5', screen: null, admitted: true } });
+    expect(current).toHaveBeenCalledWith({ viewer: { userId: 'user_5', screen: null, admitted: true }, game: expect.objectContaining({ id: 'example-quest' }) });
     expect(c.dataset.user).toBe('user_5');
   });
 
@@ -277,5 +277,51 @@ describe('GamePlayer calls through the host', () => {
         contentId: reported ?? `arcade:${lib.games[0].system}/${lib.games[0].id}`, console: lib.games[0].system,
       });
     });
+  });
+});
+
+describe('GamePlayer for a game that was sent', () => {
+  const viewer = { userId: null, screen: 'office-tv', admitted: true, sent: { sendId: 'send-1', system: 'gb', gameId: 'example-quest', player: 'child-a', startedBy: 'adult-a', start: 'resume' } };
+  const host = (rest = {}) => ({ deviceId: null, identity: { current: ({ viewer: seen, game }) => (game ? seen?.sent?.player ?? null : null) },
+    sent: ({ viewer: seen }) => ({ sendId: seen.sent.sendId, start: seen.sent.start }), leaveWhenKept: true, escapeOpensMenu: true, ...rest });
+  const open = async (props = {}, extra = {}) => {
+    api.mockImplementation((path) => (path === 'api/v1/emulator/library' ? Promise.resolve({ ...library('battery', extra), viewer }) : Promise.resolve({})));
+    render(<GamePlayer host={host(props)} renderShell={shell} />);
+    fireEvent.click(await screen.findByText('Example Quest'));
+    return screen.findByTestId('console');
+  };
+
+  it('asks the host about this very game, and hands the send on to every save', async () => {
+    expect((await open()).dataset.user).toBe('child-a');
+    expect(consoleProps.last.persistence.checkpoint).toMatchObject({ sendId: 'send-1', leaveWhenKept: true });
+    expect(consoleProps.last.escapeOpensMenu).toBe(true);
+  });
+
+  it('says nothing of a send on a page without one', async () => {
+    await open({ sent: undefined, leaveWhenKept: undefined, escapeOpensMenu: undefined });
+    expect(consoleProps.last.persistence.checkpoint).toMatchObject({ sendId: null, leaveWhenKept: false });
+    expect(consoleProps.last.escapeOpensMenu).toBe(false);
+  });
+
+  it('plays a game that cannot be saved here as nobody, whoever it belongs to', async () => {
+    const c = await open({}, { savesHere: false, saveOwner: 'child-b' });
+    expect(c.dataset.user).toBe('');
+    expect(c.dataset.persist).toBe('0');
+    expect(screen.queryByTestId('menu')).toBeNull();
+  });
+
+  it('Exit game ends the play when the last save is kept on this device', async () => {
+    const onLaunchEnded = vi.fn();
+    await open({ onLaunchEnded });
+    act(() => consoleProps.last.onExitGuardReady(async () => ({ status: 'deferred' })));
+    await act(async () => { await consoleProps.last.onExit(); });
+    expect(onLaunchEnded).toHaveBeenCalledWith('ended');
+  });
+
+  it('tells the page when the games could not be read', async () => {
+    api.mockRejectedValue(new Error('down'));
+    const onMount = vi.fn();
+    render(<GamePlayer host={host()} renderShell={shell} onMount={onMount} />);
+    await waitFor(() => expect(onMount).toHaveBeenCalledWith({ failed: true }));
   });
 });

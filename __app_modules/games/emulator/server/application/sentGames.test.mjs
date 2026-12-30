@@ -29,6 +29,19 @@ describe('createSentGames', () => {
     }
   });
 
+  it('a page that names its send gets that grant or none, whatever was sent since', () => {
+    const { clock, sent } = setup();
+    sent.record(grant());
+    clock.now += HOUR;
+    sent.record(grant({ sendId: 'send-2', startedBy: 'adult-b' }));
+    expect(sent.find(asked(grant())).sendId).toBe('send-2');
+    expect(sent.find({ ...asked(grant()), sendId: 'send-1' }).startedBy).toBe('adult-a');
+    expect(sent.find({ ...asked(grant()), sendId: 'send-3' })).toBeNull();
+    expect(sent.find({ ...asked(grant({ player: 'child-b' })), sendId: 'send-1' })).toBeNull();
+    clock.now += HOUR + 1;
+    expect(sent.find({ ...asked(grant()), sendId: 'send-1' })).toBeNull();
+  });
+
   it('refuses a send for a player that does not say who sent it, new or stored', () => {
     const { sent, file, logger } = setup();
     expect(() => sent.record(grant({ startedBy: null }))).toThrow(expect.objectContaining({ code: 'ESENDERREQUIRED', message: expect.stringContaining('who sent it') }));

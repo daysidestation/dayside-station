@@ -11,12 +11,16 @@ import { EmulatorCheckpointService } from '../../__app_modules/games/emulator/se
 import { FilesystemEmulatorCheckpointRepository } from '../../__app_modules/games/emulator/server/adapters/FilesystemEmulatorCheckpointRepository.mjs';
 import { FilesystemEmulatorSaveRepository } from '../../__app_modules/games/emulator/server/adapters/FilesystemEmulatorSaveRepository.mjs';
 import { FilesystemEmulatorAssetRepository } from '../../__app_modules/games/emulator/server/adapters/FilesystemEmulatorAssetRepository.mjs';
-import { sealCheckpointCapture } from '../../__app_modules/games/emulator/browser/core/checkpointJournal.js';
 
-/** Real application/repository/HTTP serialization; only unique test storage is used. */
-export function createEmulatorCheckpointHarness() {
+/**
+ * Real application/repository/HTTP serialization; only unique test storage is used.
+ * By default the harness player is signed in. A test of another caller gives the request's identity (`caller`), the
+ * games sent to screens and the library's list.
+ */
+export function createEmulatorCheckpointHarness({ gameId = `example-quest-${randomUUID()}`, user = 'user_5', caller = { user: { sub: user } },
+  sentGames = null, library = { games: [] } } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'emulator-progress-session-'));
-  const key = { system: 'gb', gameId: `example-quest-${randomUUID()}`, user: 'user_5' };
+  const key = { system: 'gb', gameId, user };
   const repository = new FilesystemEmulatorCheckpointRepository({ emulationDir: root });
   const resource = value => ({ open: () => Readable.from([Buffer.from(value)]) });
   const service = new EmulatorCheckpointService({ checkpointRepository: repository,
@@ -26,9 +30,8 @@ export function createEmulatorCheckpointHarness() {
     loadConfig: () => ({ systems: { gb: { core: 'gb' } }, games: [{ id: key.gameId, system: 'gb', saveMode: 'battery' }] }), makeId: randomUUID,
   });
   const app = express();
-  // Signed in as the harness player: the access policy lets a person touch their own saves.
-  app.use((req, _res, next) => { req.user = { sub: key.user }; next(); });
-  app.use('/api/v1/emulator', createEmulatorRouter({ access: new EmulatorAccessPolicy({ verification: createPlayerVerification() }), emulatorResources: {}, emulatorLibrary: { getLibrary: () => ({ games: [] }) }, checkpointService: service }));
+  app.use((req, _res, next) => { Object.assign(req, caller); next(); });
+  app.use('/api/v1/emulator', createEmulatorRouter({ access: new EmulatorAccessPolicy({ verification: createPlayerVerification(), sentGames, fromHome: () => true }), emulatorResources: {}, emulatorLibrary: { getLibrary: () => library }, checkpointService: service }));
   const calls = [];
   const fetchImpl = async (url, options = {}) => {
     calls.push({ url, method: options.method ?? 'GET' });
@@ -48,6 +51,8 @@ export function createMemoryCheckpointJournal() {
     failWrites: false,
     async put(input) {
       if (this.failWrites) throw Object.assign(new Error('local disk unavailable'), { code: 'ECHECKPOINTJOURNALUNAVAILABLE' });
+      // Read here, not at the top: Playwright, which uses the server above, cannot load a browser module.
+      const { sealCheckpointCapture } = await import('../../__app_modules/games/emulator/browser/core/checkpointJournal.js');
       const sealed = await sealCheckpointCapture(input);
       const key = `${sealed.gameKey}:${sealed.captureId}`;
       if (archived.has(key)) throw new Error('resolved journal identity conflict');

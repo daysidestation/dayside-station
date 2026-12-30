@@ -157,3 +157,31 @@ describe('autosave through a save-server blip (a redeploy 502s for about a minut
     expect((await controller.save()).status).toBe('error'); expect(controller.getState().canPlay).toBe(false);
   });
 });
+
+describe('leaving while the save server cannot be reached', () => {
+  const offline = () => ({ ...client, putCheckpoint: async () => ({ status: 'error', code: 'ECHECKPOINTUNAVAILABLE', httpStatus: null }) });
+  it('lets a host that asked for it go once the last save is kept on this device, and sends it next time', async () => {
+    const { controller, native } = make({ client: offline(), leaveWhenKept: true });
+    await start(controller, native); native.advance('last');
+    expect((await controller.exit()).status).toBe('deferred');
+    expect(controller.getState().error).toBeNull();
+    const kept = await journal.list(env.key); expect(Buffer.from(kept.at(-1).snapshot).toString()).toBe('state-last');
+    controller.dispose();
+    const again = make(); await start(again.controller, again.native);
+    expect((await env.repository.read(env.key)).snapshot.toString()).toBe('state-last');
+  });
+  it('stays when this device cannot keep it either', async () => {
+    const { controller, native } = make({ client: offline(), leaveWhenKept: true });
+    await start(controller, native); journal.failWrites = true;
+    expect((await controller.exit()).status).toBe('error');
+    expect(controller.getState().error).not.toBeNull();
+  });
+  it('stays on a refusal, and any other host stays until the server has it', async () => {
+    const refused = make({ client: { ...client, putCheckpoint: async () => ({ status: 'error', code: 'game_not_sent', error: 'To save here, send this game to this screen', httpStatus: 403 }) }, leaveWhenKept: true });
+    await start(refused.controller, refused.native);
+    expect(await refused.controller.exit()).toMatchObject({ status: 'error', error: 'To save here, send this game to this screen' });
+    refused.controller.dispose(); for (const record of await journal.list(env.key)) await journal.acknowledge(env.key, record.captureId, record.fingerprint);
+    const usual = make({ client: offline() }); await start(usual.controller, usual.native);
+    expect((await usual.controller.exit()).status).toBe('error');
+  });
+});

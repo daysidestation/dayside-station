@@ -639,6 +639,14 @@ describe('EmulatorConsole', () => {
       expect(mixer.setBusVolume).toHaveBeenLastCalledWith('game', 0.75);
     });
 
+    it('starts a browser with no volume of its own at the default level, never muted', async () => {
+      window.localStorage.removeItem('emulator:volume-level');
+      const { mixer } = renderConsole({ props: { game: gameWithPresentation } });
+      await act(async () => {});
+      expect(mixer.setBusVolume.mock.calls[0][0]).toBe('game');
+      expect(mixer.setBusVolume.mock.calls[0][1]).toBeGreaterThan(0.1);
+    });
+
     it('routes an exit hotspot to onExit', async () => {
       const onExit = vi.fn();
       const { container } = renderConsole({ props: { game: gameWithPresentation, onExit } });

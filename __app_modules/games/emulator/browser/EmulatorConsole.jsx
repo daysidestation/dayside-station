@@ -162,6 +162,8 @@ export function EmulatorConsole({
   holdPaused = false,
   // Host asks for the menu to (re)open: each new non-zero value opens it.
   menuOpenRequest = 0,
+  // Escape on a keyboard opens the menu, and is Back inside it (a screen, where the page has no other use for it).
+  escapeOpensMenu = false,
   // Console/system label (e.g. "Game Boy Color") and the pre-computed
   // {text, urgency, stale} clock for the unified session badge.
   systemLabel = null,
@@ -279,7 +281,7 @@ export function EmulatorConsole({
   const requestExit = useCallback(async () => {
     if (!checkpointRef.current) { onExitRef.current?.(); return; }
     const result = await flushBeforeExit();
-    if (result.status === 'ok') onExitRef.current?.();
+    if (['ok', 'deferred'].includes(result.status)) onExitRef.current?.();
   }, [flushBeforeExit]);
   const requestExitRef = useRef(requestExit);
   requestExitRef.current = requestExit;
@@ -437,8 +439,10 @@ export function EmulatorConsole({
 
   const [volumeLevel, setVolumeLevel] = useState(() => {
     try {
-      const saved = Number(window.localStorage?.getItem(VOLUME_STORAGE_KEY));
-      return Number.isFinite(saved) && saved >= 0 && saved <= 100 ? saved : DEFAULT_VOLUME_LEVEL;
+      // Nothing saved is no level of its own: Number(null) would be 0, and the first game on a screen mute.
+      const stored = window.localStorage?.getItem(VOLUME_STORAGE_KEY);
+      const saved = Number(stored);
+      return stored && Number.isFinite(saved) && saved >= 0 && saved <= 100 ? saved : DEFAULT_VOLUME_LEVEL;
     } catch { return DEFAULT_VOLUME_LEVEL; }
   });
   const [shadeIndex, setShadeIndex] = useState(() => {
@@ -872,6 +876,23 @@ export function EmulatorConsole({
   }, []);
   // The Bluetooth screen owns keys and pad while it is up over the menu.
   useArcadeInput({ onIntent: onMenuIntent, enabled: (settingsOpen || modalInputActive) && !holdPaused && !btOpen, getGamepads, primeOnStart: true });
+
+  // Heard before the page and the core, so the screen behind the game does not take the same press as Back. Back on a
+  // remote arrives as a made-up Escape and stays the host's.
+  const escapeRef = useRef(null);
+  escapeRef.current = () => { if (settingsOpen || modalInputActive) onMenuIntent('back'); else setSettingsOpen(true); };
+  const hearsEscape = escapeOpensMenu && !holdPaused && !btOpen;
+  useEffect(() => {
+    if (!hearsEscape) return undefined;
+    const onKey = (event) => {
+      if (event.key !== 'Escape' || event.__gamepadSynthetic) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (!event.repeat) escapeRef.current();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [hearsEscape]);
 
   useEffect(() => {
     if (!settingsOpen) return;
@@ -1631,7 +1652,7 @@ export function EmulatorConsole({
             {bluetooth ? (
               <button type="button" className="emulator-settings-modal__bluetooth" onClick={() => openBluetooth('menu')}>Bluetooth</button>
             ) : null}
-            {checkpointKey && <button type="button" onClick={inspectRecovery}>Recover progress</button>}
+            {checkpointKey && <button type="button" className="emulator-settings-modal__recover" onClick={inspectRecovery}>Recover progress</button>}
             {typeof onExit === 'function' && (
               <button type="button" className="emulator-settings-modal__exit" onClick={requestExit}>
                 Exit game

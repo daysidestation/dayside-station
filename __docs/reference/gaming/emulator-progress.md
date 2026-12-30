@@ -63,7 +63,8 @@ question it asks, never the answer. The same rule covers `/save`, `/state` and
 |---|---|---|
 | Signed in (Bearer token or the `dayside_session` cookie) | their own saves, and a child's whose game they may start (`gamePlayers.mjs`: a parent or guardian); `?user=` may be left out | anyone else's, a sibling's included → 403 `save_identity_mismatch` |
 | A screen a game was sent to | the saves of the player it was sent for, for that game only, until 2 hours after the send or the last accepted save, and never more than 12 hours after the send; a screen known only by its header must be at home | another game or player, or a game sent for nobody → the next row's rule |
-| A declared screen listed in `settings.yml` `identityScreens` (the garage: `fleet:garage-tv`) | a player whose fingerprint the house reader matched in the last 10 minutes; each accepted save keeps that player open for 2 hours | not verified, or a screen with no reader → 403 `identity_not_verified`; no `?user=` → 400 `player_required` |
+| A screen whose send has ended, naming that send (`sendId`), while the same game is sent to it for the same player again | that player's saves of that game; the save says nobody started it (`actor: null`) and renews no grant | the game not sent again → 403 `game_not_sent` |
+| A declared screen listed in `settings.yml` `identityScreens` (the garage: `fleet:garage-tv`) | a player whose fingerprint the house reader matched in the last 10 minutes; each accepted save keeps that player open for 2 hours | not verified → 403 `identity_not_verified`; a screen with no reader → 403 `game_not_sent` ("To save here, send this game to this screen"); no `?user=` → 400 `player_required` |
 | Anyone else (anonymous play) | nothing: anonymous play is `persist: false` and writes no save | 401 `identity_required` |
 
 There is no guest save scope: anonymous play is unsaved, as it already was in
@@ -82,7 +83,14 @@ Each send leaves a grant (`sentGames.mjs`): screen, game, player and who sent it
 A screen can hold several, so the game that was running when another was sent can
 still write its last save. A save under a grant renews that grant and never the
 player's fingerprint window, which would open their saves on every fingerprint
-screen; this holds even when the player was also scanned. Grants are kept in
+screen; this holds even when the player was also scanned. 
+A page names the send it plays under (`sendId`) in every save, and the server checks
+that name against the grants. So a save that arrives late, even the first of its
+sitting, is recorded under its own send and never under a newer one. A save kept on
+the device keeps the name of the send it was made under. An unknown name opens
+nothing.
+
+Grants are kept in
 `emulation/_state/sent-games.json`, in the order they were sent. If the clock is
 set back by more than a minute, the grants from before have ended. A damaged file
 gives no grants and one warning (`emulator.sent_games.unreadable` or
@@ -190,8 +198,14 @@ send again. Events: `emulator.progress.deferred` once when saves fall behind,
 Play stops for a review only when no save has been confirmed for 10 minutes
 (`SAVE_BEHIND_LIMIT_MS`, code `ECHECKPOINTSTALE`): the game pauses with
 **Retry saving**. Real faults still stop it at once: a conflict, a capture
-that could not be read, or a journal that cannot write. Exit still waits for
-its final save, so a blip at exit shows **Retry saving** as before.
+that could not be read, or a journal that cannot write. In the arcade, exit waits for
+its final save, so a blip at exit shows **Retry saving**.
+
+On a screen a game was sent to (`leaveWhenKept`), exit waits for the save too, but a
+server that cannot be reached does not hold the TV: once the last capture is in the
+on-device journal the game may close. The capture is sent the next time that player's
+game opens on that screen, before anything is resumed. A save the server refuses
+always keeps the game open, with the refusal's words.
 
 ## Who played, and the way back
 
@@ -209,8 +223,8 @@ and migrated saves have no `origin`, and count as the player's own.
 A sitting is every save with the same `sessionId`, which the page makes anew each
 time it opens a game. A save that follows one of its own sitting keeps that
 sitting's `actor`. So a late save still belongs to whoever started it, even when a
-newer send names someone else. The first save of a sitting has nothing to follow:
-if it arrives only after a newer send, it is recorded under the newer sender.
+newer send names someone else. The first save of a sitting has nothing to follow, so
+its `sendId` says whose it is.
 
 When someone other than the player saves on top of the player's own save, that own
 save becomes the restore point: `{ revision, actor, at }`, where `actor` is who

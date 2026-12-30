@@ -39,12 +39,16 @@ function matchesCapture(record, head) {
       && record.artifacts[name]?.bytes === head.artifacts[name]?.bytes);
 }
 
-/** Ordered progress lifecycle. Engine restoration must be acknowledged before writes. */
-export function createCheckpointSession({ key, saveMode, client, journal,
+/**
+ * Ordered progress lifecycle. Engine restoration must be acknowledged before writes.
+ * `sendId` is the send this sitting was opened by, on a screen a game was sent to; every write names it.
+ */
+export function createCheckpointSession({ key, saveMode, client, journal, sendId = null,
   makeId = () => globalThis.crypto.randomUUID(), now = () => Date.now(), onStateChange } = {}) {
   const gameKey = checkpointGameKey(key);
   key = { system: key.system, gameId: key.gameId, user: key.user.toLowerCase() };
   const sessionId = makeId();
+  const writer = () => ({ sessionId, sequence: ++sequence, ...(sendId ? { sendId } : {}) });
   let sequence = 0, phase = 'idle', head = null, description = null, fault = null;
   let restored = false, disposed = false, retrying = false, lastCaptureId = null;
   // Set while uploads are failing transiently: when the first one failed.
@@ -153,7 +157,7 @@ export function createCheckpointSession({ key, saveMode, client, journal,
     const battery = saveMode === 'battery' ? ownCheckpointBytes(captured?.battery) : null;
     if (!snapshot || (saveMode === 'battery' && !battery)) throw issue('Required game progress was not captured', 'ECHECKPOINTINVALID');
     const input = { key, saveMode, snapshot, battery, expectedRevision: head?.revision ?? null,
-      previousCaptureId: lastCaptureId, sessionId, sequence: ++sequence, captureId: makeId(),
+      previousCaptureId: lastCaptureId, ...writer(), captureId: makeId(),
       createdAt: now(), provenance: description.provenance };
     const copies = volatileCopies.get(gameKey) ?? new Map();
     if (copies.has(input.captureId)) throw issue('A recovery capture identity was reused', 'ECHECKPOINTJOURNALCONFLICT');
@@ -319,7 +323,7 @@ export function createCheckpointSession({ key, saveMode, client, journal,
           expectedHeadToken: selected.inspection.headToken,
           sourceRevision: selected.choice.type === 'server' ? selected.source.revision : null,
           intent: selected.choice.type === 'local' ? 'import' : 'recover',
-          captureId: makeId(), sessionId, sequence: ++sequence, provenance: selected.inspection.provenance,
+          captureId: makeId(), ...writer(), provenance: selected.inspection.provenance,
           snapshot: selected.source.snapshot, battery: selected.source.battery,
         };
         if (!selected.acknowledgedHead) {
@@ -361,8 +365,8 @@ export function createCheckpointSession({ key, saveMode, client, journal,
           record = existing;
         } else {
           const input = { key, saveMode, snapshot, battery, expectedRevision: copies.inspection.currentRevision,
-            previousCaptureId: copies.inspection.head?.captureId ?? null, captureId: claimId || makeId(), sessionId,
-            sequence: ++sequence, createdAt: now(), provenance: copies.inspection.provenance, requiresRestoreVerification: true };
+            previousCaptureId: copies.inspection.head?.captureId ?? null, captureId: claimId || makeId(), ...writer(),
+            createdAt: now(), provenance: copies.inspection.provenance, requiresRestoreVerification: true };
           const volatile = volatileCopies.get(gameKey) ?? new Map();
           volatile.set(input.captureId, input); volatileCopies.set(gameKey, volatile);
           record = await journal.put(input); forgetVolatile(gameKey, input.captureId);
@@ -383,7 +387,7 @@ export function createCheckpointSession({ key, saveMode, client, journal,
       inspection: recoveryInspection, pending: [...pendingRecovery],
       payload: { expectedRevision: recoveryInspection.currentRevision, expectedHeadToken: recoveryInspection.headToken,
         sourceRevision: null, intent: 'reset', snapshot: null, battery: null,
-        captureId: makeId(), sessionId, sequence: ++sequence, provenance: recoveryInspection.provenance },
+        captureId: makeId(), ...writer(), provenance: recoveryInspection.provenance },
     };
     const wasRestored = restored;
     const resetFailure = reason => { restored = wasRestored; return markFailure(reason); };
@@ -418,7 +422,7 @@ export function createCheckpointSession({ key, saveMode, client, journal,
       if (result.status !== 'ok') return resetFailure(result);
       try {
         const reset = await client.resetCheckpoint(key, { expectedRevision: head?.revision ?? null,
-          captureId: makeId(), sessionId, sequence: ++sequence, provenance: description.provenance });
+          captureId: makeId(), ...writer(), provenance: description.provenance });
         if (reset.status !== 'ok') return resetFailure(reset);
         head = reset.data.head; description = { ...description, head }; lastCaptureId = head.captureId;
         phase = 'idle'; fault = null; publish(); return reset;
@@ -427,6 +431,8 @@ export function createCheckpointSession({ key, saveMode, client, journal,
     return track(gameKey, work());
   }
   return { prepare, chooseResume, confirmRestored, save, retry, getState, inspectRecovery, selectRecovery, confirmRecoveryRestored, resetProgress, resetFromRecovery, prepareClaim,
+    /** Whether every capture still waiting for the server is on this device's disk. */
+    kept: async () => { await localTail; return entries.every(entry => entry.record); },
     flush: captured => captured ? save(captured) : uploadTail.then(result => fault || result),
     getRecovery: () => ({ description, pending: pendingRecovery }),
     dispose() { disposed = true; phase = 'disposed'; },

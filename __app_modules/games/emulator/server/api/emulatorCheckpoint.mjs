@@ -26,7 +26,7 @@ function encode(checkpoint) {
  *
  * `resolveUser(req, res, { system, gameId })` decides whose progress this is (the
  * emulator access policy): it returns `{ caller, user, grant, playedBy }`, or answers the refusal itself
- * and returns null. The `?user=` the page sends is only the question it asks. `playedBy` goes on
+ * and returns null. A write's `sendId` in the body names the send it was played under, for that decision. The `?user=` the page sends is only the question it asks. `playedBy` goes on
  * the save's record; nothing in the body can set it.
  * Without one, the query parameter is used as given (tests of the transport alone).
  * `notePlay(who, { reset })` hears of each accepted write, with that same answer.
@@ -92,7 +92,7 @@ export function createEmulatorCheckpointRouter({ service, logger, resolveUser = 
       ...(includeBytes ? { snapshot: decode(body.snapshot), battery: decode(body.battery) } : {}),
     };
     const head = await service[operation](req.checkpointKey, payload);
-    notePlay(req.checkpointWho, { reset: operation === 'reset' });
+    notePlay(req.checkpointWho, { reset: head.kind === 'reset' });
     logger.info('emulator.checkpoint.committed', { ...req.checkpointKey, revision: head.revision,
       captureId: head.captureId, kind: head.kind, snapshotHash: head.artifacts.snapshot?.hash ?? null });
     res.json({ head: encode(head) });

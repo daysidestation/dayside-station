@@ -27,4 +27,5 @@ export const launches = {
   "school": { label: "School", icon: null, param: null, component: () => import("../../../../__app_modules/learning/school/browser/kiosk.mjs") },
   "bank": { label: "Bank", icon: null, param: {"name":"person"}, component: () => import("../../../../__app_modules/money/economy/browser/public.mjs").then(m => ({ default: m["StandaloneBank"] })) },
   "controllers": { label: "Controllers", icon: null, param: null, component: () => import("../../../../__app_modules/games/emulator/browser/bluetooth.mjs").then(m => ({ default: m["ControllersApp"] })) },
+  "game": { label: "Game", icon: null, param: {"name":"game"}, component: () => import("../../../../__app_modules/games/emulator/browser/screen.mjs").then(m => ({ default: m["ScreenGame"] })) },
 };

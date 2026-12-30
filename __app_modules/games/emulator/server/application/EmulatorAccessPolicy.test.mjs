@@ -123,6 +123,56 @@ describe('EmulatorAccessPolicy and a game sent to a screen', () => {
     expect(playedBy({ userId: 'adult-a', deviceId: 'browser:one' }, 'child-a')).toEqual({ actor: 'adult-a', deviceId: 'browser:one' });
   });
 
+  describe('a save that names its send', () => {
+    const second = { ...send, sendId: 'send-2', startedBy: 'adult-b' };
+    const save = (access, sendId, caller = office) => ({ caller, ...access.saveUser(caller, 'child-a', game, { sendId }) });
+
+    it('goes under that send, never under a newer one', () => {
+      const { access, clock } = setup(send, second);
+      const late = save(access, 'send-1');
+      expect(late.grant.sendId).toBe('send-1');
+      expect(access.playedBy(late).actor).toBe('adult-a');
+      access.notePlay(late, { reset: true });
+      expect(access.viewer(office).sent).toMatchObject({ sendId: 'send-2', start: 'new' });
+      clock.now += 1;
+      expect(access.playedBy(save(access, undefined)).actor).toBe('adult-b');
+    });
+
+    it('from a send that has ended is let in by a newer send of the game, which it neither names nor uses', () => {
+      const { access, clock, sentGames } = setup(send);
+      clock.now += PLAY_WINDOW_MS + 1;
+      expect(save(access, 'send-1')).toMatchObject({ ok: false, status: 403 });
+      sentGames.record(second);
+      const late = save(access, 'send-1');
+      expect(late).toMatchObject({ ok: true, user: 'child-a', grant: null, late: true });
+      expect(access.playedBy(late)).toEqual({ actor: null, deviceId: 'office-tv' });
+      access.notePlay(late, { reset: true });
+      expect(access.viewer(office).sent.start).toBe('new');
+      clock.now += PLAY_WINDOW_MS + 1;
+      expect(access.viewer(office).sent).toBeNull();
+    });
+
+    it('opens no other player and no other game', () => {
+      const { access } = setup(send);
+      expect(access.saveUser(office, 'child-b', game, { sendId: 'send-1' }).ok).toBe(false);
+      expect(access.saveUser(office, 'child-a', { ...game, gameId: 'other-game' }, { sendId: 'send-1' }).ok).toBe(false);
+    });
+
+    it('from a signed-in person is still that person\'s, and uses only a send of theirs', () => {
+      const { access } = setup({ ...send, screenId: 'browser:one' }, { ...second, screenId: 'browser:one' });
+      const caller = { userId: 'adult-a', screenId: null, deviceId: 'browser:one' };
+      expect(save(access, 'send-1', caller).grant.sendId).toBe('send-1');
+      const other = save(access, 'send-2', caller);
+      expect(other).toMatchObject({ ok: true, grant: null });
+      expect(access.playedBy(other).actor).toBe('adult-a');
+    });
+  });
+
+  it('a screen that reads no fingerprints asks for the game to be sent, not for a finger', () => {
+    const { access } = setup();
+    expect(access.saveUser({ ...office, screenId: 'den-tv' }, 'child-a', game)).toEqual({ ok: false, status: 403, code: 'game_not_sent' });
+  });
+
   it('only an accepted reset turns a new game into one to resume', () => {
     const { access } = setup(send);
     const who = { caller: office, ...access.saveUser(office, 'child-a', game) };

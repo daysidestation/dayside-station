@@ -11,6 +11,7 @@ const REFUSAL_TEXT = {
   effects_not_granted: 'This screen does not run household effects',
   identity_required: 'Sign in to save progress',
   identity_not_verified: 'Scan a fingerprint to save as this player',
+  game_not_sent: 'To save here, send this game to this screen',
   save_identity_mismatch: 'You can only save your own progress',
   player_required: 'Which player is this?',
   sign_in_required: 'Sign in to choose whose game to start',
@@ -122,10 +123,12 @@ export function createEmulatorRouter({
     if (asked !== null) {
       try { safeSegment(asked); } catch { res.status(400).json({ error: 'bad request', code: 'ECHECKPOINTINVALID' }); return null; }
     }
-    const verdict = access.saveUser(caller, asked, game);
+    // The checkpoint routes read their body first: a save names the send it was played under.
+    const sendId = typeof req.body?.sendId === 'string' && req.body.sendId ? req.body.sendId : null;
+    const verdict = access.saveUser(caller, asked, game, { sendId });
     if (!verdict.ok) { refuse(req, res, verdict, route, { ...game, ...extra }); return null; }
     try {
-      return { caller, user: safeSegment(verdict.user), grant: verdict.grant };
+      return { caller, user: safeSegment(verdict.user), grant: verdict.grant, late: verdict.late };
     } catch {
       res.status(400).json({ error: 'bad request' });
       return null;

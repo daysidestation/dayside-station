@@ -20,9 +20,15 @@
  *                  (library, saves, effects), e.g. `fleet:garage-tv`; null = the
  *                  page's default. The server admits a declared fleet screen.
  *   logger         child logger; logNamespace prefixes every player event
- *   identity       { current({ viewer }), canVerify, verify, cancel, resolvePerson }
+ *   identity       { current({ viewer, game }), canVerify, verify, cancel, resolvePerson }
  *                  `viewer` is what the server said about this request in the
- *                  library: { userId, screen, admitted }.
+ *                  library: { userId, screen, admitted, sent }; `game` is the one being opened.
+ *   sent           null | ({ viewer, game }) -> { sendId, start } | null: the send that opened this
+ *                  game. Every save names it, so a late one never lands on a newer send.
+ *   leaveWhenKept  true = the game may close once its last save is on this device, when the
+ *                  server cannot be reached; false = it waits for the server
+ *   escapeOpensMenu  true = Escape on a keyboard opens the game's menu
+ *   soundAssetFor  null | (game) -> the game's id in this page's audio mix
  *   admission      null | { admit(game) -> Promise<{ matched }> }
  *   createGate     (game, { userId, subscribeBudget }) -> governance gate for EmulatorConsole
  *   useBluetooth   React hook -> the Bluetooth screen object, or null
@@ -146,6 +152,10 @@ export function standaloneGameHost(overrides = {}) {
     btInventory: o.btInventory ?? null,
     overlayData: o.overlayData,
     createEffects: o.createEffects ?? null,
+    sent: o.sent ?? null,
+    leaveWhenKept: o.leaveWhenKept === true,
+    escapeOpensMenu: o.escapeOpensMenu === true,
+    soundAssetFor: o.soundAssetFor ?? null,
     renderPrompt: o.renderPrompt ?? null,
     chrome: { ...defaultChrome(), ...(o.chrome || {}) },
     onPlayState: o.onPlayState ?? null,

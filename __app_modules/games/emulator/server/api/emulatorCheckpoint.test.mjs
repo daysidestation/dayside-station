@@ -183,7 +183,7 @@ describe('checkpoint HTTP contract with real persistence', () => {
 
   it('starts a sent game anew once: a refused reset keeps "new", an accepted one turns it to "resume"', async () => {
     const start = async () => (await request(tv).get('/api/v1/emulator/library')).body.viewer.sent.start;
-    expect((await request(tv).get(url)).body.code).toBe('identity_not_verified');
+    expect((await request(tv).get(url)).body.code).toBe('game_not_sent');
     sentGames.record({ sendId: 'send-1', screenId: 'office-tv', system: 'gb', gameId: 'example-quest', catalogId: 'gb/example-quest-usa', player: 'user_5', startedBy: 'user_5', start: 'new' });
     const empty = (await request(tv).get(url)).body;
     const first = (await request(tv).put(url).send(payload(empty))).body.head;
@@ -250,6 +250,15 @@ describe('checkpoint HTTP contract with real persistence', () => {
       send('send-3', 'adult-a');
       await save(tv, 'sent-3');
       expect((await read(app)).restorePoint.revision).toBe(own.revision);
+    });
+
+    it('the first save of a sitting that arrives late names its own send, so it is not put on the newer sender', async () => {
+      send('send-1', 'adult-a');
+      send('send-2', 'user_5');
+      expect((await save(tv, 'sent-1', { sendId: 'send-1' })).origin.actor).toBe('adult-a');
+      expect((await save(tv, 'sent-2', { sendId: 'send-2' })).origin.actor).toBe('user_5');
+      expect((await save(tv, 'sent-0', { sendId: 'long-ended' })).origin.actor).toBeNull();
+      expect((await save(tv, 'odd', { sendId: { $ne: 1 } })).origin.actor).toBe('user_5');
     });
 
     it('a parent who opens the game on their own computer, without a send, pins it the same way', async () => {

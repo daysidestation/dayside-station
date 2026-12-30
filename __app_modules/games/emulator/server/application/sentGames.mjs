@@ -120,9 +120,13 @@ export function createSentGames({ now = () => Date.now(), store = null, logger =
     },
     /** The latest game sent to a screen, whichever was saved last. @returns {SentGame|null} */
     newest: (screenId) => latest((grant) => norm(grant.screenId) === norm(screenId)),
-    /** The grant that opens this player's saves for this game on this screen. @returns {SentGame|null} */
-    find: ({ screenId, system, gameId, player }) => (norm(player) ? latest((grant) => norm(grant.screenId) === norm(screenId)
-      && grant.system === system && grant.gameId === gameId && norm(grant.player) === norm(player)) : null),
+    /**
+     * The grant that opens this player's saves for this game on this screen: the send that is named, or else the latest.
+     * @returns {SentGame|null}
+     */
+    find: ({ screenId, system, gameId, player, sendId = null }) => (norm(player) ? latest((grant) => norm(grant.screenId) === norm(screenId)
+      && grant.system === system && grant.gameId === gameId && norm(grant.player) === norm(player)
+      && (!sendId || grant.sendId === sendId)) : null),
     /**
      * Who sent the game a screen reports playing, and for whom.
      * @returns {{startedBy: string|null, player: string|null}|null}  null when nobody sent it there

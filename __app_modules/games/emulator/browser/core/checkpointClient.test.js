@@ -38,6 +38,13 @@ describe('protected checkpoint client', () => {
       expect(result.status).toBe('error');
     }
   });
+  it('names the send a capture was played under, and only when there is one', async () => {
+    const fetchImpl = vi.fn(async () => response({ head: head() }));
+    const client = createCheckpointClient({ fetchImpl });
+    await client.putCheckpoint(key, { ...capture(), sendId: 'send-1' }); await client.putCheckpoint(key, capture());
+    const bodies = fetchImpl.mock.calls.map(call => JSON.parse(call[1].body));
+    expect(bodies[0].sendId).toBe('send-1'); expect(bodies[1]).not.toHaveProperty('sendId');
+  });
   it('loads and verifies both artifacts without using cached responses', async () => {
     const fetchImpl = vi.fn(async () => response({ head: head(), provenance, saveMode: 'battery', compatible: true }));
     const result = await createCheckpointClient({ fetchImpl }).getCheckpoint(key);
