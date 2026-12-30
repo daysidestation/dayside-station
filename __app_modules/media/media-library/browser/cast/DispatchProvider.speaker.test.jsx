@@ -81,7 +81,7 @@ describe('a play sent to a hub speaker', () => {
     expect(mediaLog.speakerStartResolved).toHaveBeenCalledWith(expect.objectContaining({ targetId: 'speaker-grey', outcome: 'timeout' }));
 
     await act(async () => { vi.advanceTimersByTime(300_000); });
-    expect(DaysideAPI).toHaveBeenCalledTimes(1);
+    expect(DaysideAPI.mock.calls.filter(([path]) => /\/load/.test(path))).toHaveLength(1);
   });
 
   it('shows the hub\'s connection progress on the Starting line, and drops it when the speaker plays', async () => {
@@ -184,5 +184,17 @@ describe('a play sent to a hub speaker', () => {
     await act(async () => { vi.advanceTimersByTime(61_000); });
     expect(screen.getByTestId('screen-handle')).toHaveAttribute('data-status', 'starting');
     expect(mediaLog.speakerStartResolved).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['none of it can be played', [{ contentId: 'plex:1' }], 'Nothing in Test playlist could be played on Test bulb'],
+    ['some of it can be', [{ contentId: 'plex:1' }, { contentId: 'plex:2', mediaUrl: '/x' }], "Didn't connect"],
+  ])('a start that comes to nothing, when %s', async (_, items, words) => {
+    DaysideAPI.mockImplementation(async (path) => (String(path).startsWith('api/v1/queue/plex/100001') ? { items } : { ok: true, deviceId: 'speaker-grey', delivery: 'playback-hub' }));
+    mount();
+    await send();
+    await act(async () => { vi.advanceTimersByTime(121_000); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    expect(stateLine()).toBe(words);
   });
 });

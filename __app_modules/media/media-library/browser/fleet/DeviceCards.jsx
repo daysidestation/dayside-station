@@ -6,10 +6,13 @@ import React, { useContext } from 'react';
 import { useMediaQuery } from '@mantine/hooks';
 import { IconCircleDashed, IconPlayerPauseFilled, IconPlayerPlayFilled, IconVolume } from '@tabler/icons-react';
 import { SkeletonText } from '@/lib/ui/Skeleton.jsx';
+import { reportedVolume } from '../../../../../shared/contracts/media/shapes.mjs';
 import { moveIdentity } from '../../../../../shared/contracts/media/soundMove.mjs';
 import { offeredActions } from '../../../../../frontend/src/lib/deviceActivity/activityActions.js';
 import { deviceKind } from '../cast/castCopy.js';
 import { DispatchContext } from '../cast/DispatchProvider.jsx';
+import { keptCount } from '../cast/phoneKeeps.js';
+import { usePhoneKeeps, useWatchPhoneKeeps } from '../cast/usePhoneKeeps.jsx';
 import { canShowNotes, startStatusLine, wasNameLabel } from '../house/houseCopy.js';
 import { AddOnlyNotice, RowNotes, ScreenStopControl, StartStatusLine, StartedByLine } from '../house/RowExtras.jsx';
 import { formatLeft, readableTitle } from '../household/householdModel.js';
@@ -116,7 +119,7 @@ function CardVolume({ device, name, snap, slider }) {
   const wide = useMediaQuery('(min-width: 1200px) and (pointer: fine)', false, { getInitialValueInEffect: false });
   const { getController } = usePeek();
   const asked = useIntent(sourceId, 'volume');
-  const volume = asked?.showIntent ? asked.value : snap?.config?.volume;
+  const volume = asked?.showIntent ? asked.value : reportedVolume(snap?.config);
   const setVolume = getController(sourceId)?.config?.setVolume;
   const label = `Volume on ${name}`;
   // Only the first card has room for a slider. A level nobody has told is not drawn as zero: the device's page has the steps.
@@ -140,13 +143,13 @@ function CardVolume({ device, name, snap, slider }) {
   );
 }
 
-/** Title, how far it is and how much is left. */
+/** Title, how far it is and how much is left. A place nobody has told is not drawn as the beginning. */
 function PlayingItem({ item, position, name, moving }) {
   const duration = item.duration ?? 0;
   return (
     <>
       <p className="fleet-item-title" title={readableTitle(item)}>{readableTitle(item)}</p>
-      {moving && duration > 0 && (
+      {moving && duration > 0 && Number.isFinite(position) && (
         <div className="fleet-progress">
           <span>{formatTime(position)}</span>
           <span className="fleet-bar" role="progressbar" aria-label={`Playback progress on ${name}`} aria-valuemin={0} aria-valuemax={Math.round(duration)} aria-valuenow={Math.round(position)}>
@@ -172,7 +175,7 @@ export function PlayingCard({ device, state: reportedState, now, activity, match
   // This page's own player has no remote clock: its last report is carried forward.
   const position = useDevicePosition(item && !device.isLocal ? sourceId : null, {
     entry, playing: !!item && snap?.state === 'playing',
-  }) ?? snap?.position ?? 0;
+  }) ?? (snap?.positionKnown === false ? null : snap?.position ?? null);
 
   // The asked play state while its intent is open (every surface shows it).
   const playIntent = useIntent(sourceId, 'playState');
@@ -256,13 +259,13 @@ export function PlayingCard({ device, state: reportedState, now, activity, match
   );
 }
 
-export function DeviceRow({ device, state, now, activity, statesKnown, startStatus = null, last = null, tellApart = false }) {
+export function DeviceRow({ device, state, now, activity, statesKnown, registered = null, startStatus = null, last = null, tellApart = false }) {
   const { push } = useNav();
   const { id: deviceId, sourceId = deviceId } = device;
   const { entry } = useDevice(sourceId);
   const pick = usePickFor();
   const name = shownName(device);
-  const status = deviceStatus(device, { name, state, now, entry, activity, statesKnown, tellApart });
+  const status = deviceStatus(device, { name, state, now, entry, activity, statesKnown, tellApart, registered });
   const controls = entry?.offline ? null : entry?.snapshot?.controls ?? null;
   const stopWords = intentWords(useIntent(sourceId, 'stop'));
   return (
@@ -280,14 +283,21 @@ export function DeviceRow({ device, state, now, activity, statesKnown, startStat
         <AddOnlyNotice deviceId={deviceId} name={name} controls={controls} />
         {!canShowNotes(device) && <RowNotes deviceId={deviceId} name={name} controls={controls} />}
         {deviceKind(device) === 'phone' && (
-          <PlainButton data-testid={`fleet-keeps-${deviceId}`} className="fleet-act fleet-act--flush" title={`What is downloaded on ${name}`} aria-label={`Downloads: what is kept on ${name}`}
-            onClick={() => push('kept', { deviceId })}>
-            Downloads
-          </PlainButton>
+          <KeptLink deviceId={deviceId} name={name} onOpen={() => push('kept', { deviceId })} />
         )}
         <ActivityControls deviceId={sourceId} activity={activity} />
       </div>
     </li>
+  );
+}
+
+/** The way to what a phone keeps, with how many once it has said. */
+function KeptLink({ deviceId, name, onOpen }) {
+  useWatchPhoneKeeps(null, { always: true });
+  const count = keptCount(usePhoneKeeps().views[deviceId]);
+  const words = count == null ? 'Kept on this phone' : `Kept on this phone (${count})`;
+  return (
+    <PlainButton data-testid={`fleet-keeps-${deviceId}`} className="fleet-act fleet-act--flush" aria-label={`${words}: ${name}`} onClick={onOpen}>{words}</PlainButton>
   );
 }
 

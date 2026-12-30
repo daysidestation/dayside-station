@@ -26,7 +26,6 @@ import LibraryApp from "../LibraryApp.jsx";
 
 beforeEach(() => {
   localStorage.clear();
-  localStorage.setItem('media-app.first-use-done', 'done');
   window.history.replaceState(null, '', '/library/devices');
   wsService.ws = { readyState: WebSocket.OPEN, send: vi.fn() };
   wsService.connected = true;

@@ -254,7 +254,7 @@ it('keeps the prior report and the same lease when the authorized router rejects
       participants:[{personId:'test',sampledAt:Date.now()+60000}]}});
     window.dispatchEvent(new Event('online'));
     await vi.waitFor(()=>expect(responses[2]).toEqual(['replace',409]));
-    expect(await read()).toEqual(prior);
+    expect(await read()).toEqual({...prior,lastContactAgoMs:expect.any(Number)});
     invalid.dispose();
     window.dispatchEvent(new Event('online'));
     await vi.waitFor(()=>expect(responses[3]).toEqual(['replace',200]));

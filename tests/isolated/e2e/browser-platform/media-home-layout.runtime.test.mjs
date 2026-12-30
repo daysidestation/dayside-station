@@ -4,7 +4,6 @@ import { shellAnswer } from './appShell.fixture.mjs';
 for (const width of [360, 768, 1100, 1280, 1440]) {
   test(`Something for now keeps its position while Usual for today, late, fills at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
-    await page.addInitScript(() => localStorage.setItem('media-app.first-use-done', 'done'));
     await page.routeWebSocket('**/*', () => {});
     const release = Promise.withResolvers();
     const last = Promise.withResolvers();

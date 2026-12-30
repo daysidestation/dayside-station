@@ -1,7 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { markFirstUseDone } from './lib/firstUse.mjs';
 
-test.beforeEach(async ({ context }) => { await markFirstUseDone(context); });
 import fs from 'node:fs';
 import path from 'node:path';
 

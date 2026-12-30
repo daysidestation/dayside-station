@@ -15,7 +15,7 @@
 // Every item has the whole verb set (⋯) and follows the one tap rule: a
 // picture (or title) opens the item (a collection's list, an item's detail
 // page) and ▶ plays it where its name says.
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Title } from '@mantine/core';
 import { Button } from '@/lib/ui/Button.jsx';
 import { StateMessage } from '@/lib/ui/states.jsx';
@@ -26,6 +26,8 @@ import { SectionHead, SectionSlot } from '../shared/SectionSlot.jsx';
 import { useNav } from "../shell/NavProvider.jsx";
 import { AREA_LABEL } from "../shell/navContext.js";
 import mediaLog from "../logging/mediaLog.js";
+import { ClientIdentityContext } from "../identity/ClientIdentityProvider.jsx";
+import { NameDeviceLine } from "../identity/NameDevice.jsx";
 import { SECTION_PAGE } from "../lib/routes.js";
 import { usePlayDestination } from "../habits/usePlayDestination.js";
 import { useFilledRows } from "../browse/useFilledRows.js";
@@ -105,6 +107,11 @@ export function TodayView({ section = null }) {
   const carryWaiting = carryPending ? suggestions.data?.unresolved ?? 0 : 0;
   const carryItems = useFilledRows(rowItems(suggestions.data, 'carry-on'), carryWaiting, (row) => row.playedOn === deviceId || startedHere(row.id));
   const pickItems = Array.isArray(picks.data?.items) ? picks.data.items : [];
+
+  // The line that offers to name this browser says its words once the page has loaded.
+  const markSettled = useContext(ClientIdentityContext)?.markHomeSettled;
+  const settled = !section && [suggestions, carryOn, picks, usualRead].every((resource) => dataOutcome(resource) !== 'loading');
+  useEffect(() => { if (settled) markSettled?.(); }, [settled, markSettled]);
 
   const shownKey = `${suggestions.data?.generatedAt ?? ''}|${picks.data?.date ?? ''}`;
   const loggedRef = useRef(null);
@@ -237,6 +244,7 @@ export function TodayView({ section = null }) {
 
   return (
     <div data-testid="home-view" className="home-page">
+      <NameDeviceLine place="page" />
       <Title order={1} className="home-title">{AREA_LABEL.today}</Title>
       <div className="home-view home-view--start" data-sections={(shown.length && (layout?.sections ?? shown.length)) || undefined}>
         {shown.map((id) => (

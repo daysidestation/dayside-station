@@ -85,7 +85,6 @@ for (const fixture of [
   test(`Media ${fixture.name} keeps Save reachable above the keyboard`, async ({ page }) => {
     const writes = [];
     let screen = { id: 'fleet:lounge', name: 'Den TV', room: 'Den' };
-    await page.addInitScript(() => localStorage.setItem('media-app.first-use-done', 'done'));
     await page.routeWebSocket('**/*', () => {});
     await page.route('**/api/**', route => {
       const request = route.request();

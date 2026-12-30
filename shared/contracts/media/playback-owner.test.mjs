@@ -56,6 +56,17 @@ describe('playback owner contract', () => {
     });
   });
 
+  it.each([
+    ['marked not known', { volume: 50, volumeKnown: false }],
+    ['left out', {}],
+    ['null', { volume: null }],
+  ])('a volume %s stays not known when it is taken over', (_name, volume) => {
+    const { volume: _read, ...config } = snapshot.config;
+    const prepared = preparePlaybackOwnerAdoption({ ...snapshot, config: { ...config, ...volume } });
+    expect(prepared.valid).toBe(true);
+    expect(prepared.snapshot.config).toMatchObject({ volumeKnown: false });
+  });
+
   it("gives the current entry the current item's relations and picture, which its published row leaves out", () => {
     const source = { kind: 'playlist', id: 'plex:9', title: 'Sunday', ordinal: 1, count: 3 };
     const credits = [{ role: 'maker', label: 'Artist', name: 'Ada Quill' }];

@@ -12,7 +12,6 @@ const shots = process.env.LOADING_SHOTS;
 export async function openHeld(page, { name, url, width, answer, slowCode = 0, fonts = null, saved = {} }) {
   await page.setViewportSize({ width, height: 900 });
   await page.addInitScript((kept) => {
-    localStorage.setItem('media-app.first-use-done', 'done');
     for (const [key, value] of Object.entries(kept)) localStorage.setItem(key, value);
     window.shifts = [];
     new PerformanceObserver((list) => {

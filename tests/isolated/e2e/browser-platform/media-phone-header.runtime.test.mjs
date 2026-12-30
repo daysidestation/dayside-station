@@ -79,8 +79,8 @@ test('six buttons stand side by side at 360px, each at least 44px, their words o
   }
 });
 
-test('the destination list and the naming card open inside a 360px screen', async ({ page, baseURL }) => {
-  await open(page, baseURL, { width: 360, height: 780 }, { ...IDLE, firstUseCard: true });
+test('the destination list opens inside a 360px screen', async ({ page, baseURL }) => {
+  await open(page, baseURL, { width: 360, height: 780 });
   const inside = async (locator) => {
     const box = await locator.boundingBox();
     expect(box.x).toBeGreaterThanOrEqual(0);
@@ -88,12 +88,7 @@ test('the destination list and the naming card open inside a 360px screen', asyn
     expect(box.y + box.height).toBeLessThanOrEqual(780);
     return box;
   };
-  const card = await inside(page.getByTestId('first-use-card'));
-  const firstRow = await page.getByTestId('home-view').getByText('The Paper Kite', { exact: true }).first().boundingBox();
-  expect(card.y).toBeGreaterThan(firstRow.y + firstRow.height);
-  // Reaching for the control answers the card, and the list opens.
   await destination(page).click();
-  await expect(page.getByTestId('first-use-card')).toBeHidden();
   await inside(page.getByTestId('dest-list'));
   await page.getByTestId('dest-list-row-local').click();
   await expect(destination(page)).toBeFocused();
@@ -156,6 +151,26 @@ for (const width of [770, 780, 820, 900]) {
   });
 }
 
+test('a device name of a usual length is whole at every width from 1500 to 770px while a film plays', async ({ page, baseURL }) => {
+  await open(page, baseURL, { width: 1500, height: 900 }, LONG);
+  await expect(page.getByTestId('house-indicator')).toBeVisible();
+  const cut = [];
+  for (let width = 1500; width >= 770; width -= 10) {
+    await page.setViewportSize({ width, height: 900 });
+    cut.push(...await destination(page).locator('.media-destination-control-text').evaluate((element, at) => {
+      const name = element.querySelector('.media-destination-control-name');
+      const long = name.textContent;
+      const short = ['This browser', 'Living Room TV'].filter((usual) => {
+        name.textContent = usual;
+        return element.scrollWidth > element.clientWidth;
+      });
+      name.textContent = long;
+      return short.map((usual) => `${usual} at ${at}px`);
+    }, width));
+  }
+  expect(cut).toEqual([]);
+});
+
 for (const width of [770, 900, 1440]) {
   test(`large text at ${width}px keeps every control of the header on the page, and the rail's words in the rail`, async ({ page, baseURL }) => {
     await open(page, baseURL, { width, height: 900 }, LONG, { largeText: true });
@@ -170,12 +185,3 @@ for (const width of [770, 900, 1440]) {
     expect(await rail.evaluate((nav) => [...nav.querySelectorAll('.media-nav-label')].every((label) => label.getBoundingClientRect().right <= nav.getBoundingClientRect().right))).toBe(true);
   });
 }
-
-test('with large text the naming card stays under the header and scrolls', async ({ page, baseURL }) => {
-  await open(page, baseURL, { width: 360, height: 780 }, { ...IDLE, firstUseCard: true }, { largeText: true });
-  const card = page.getByTestId('first-use-card');
-  const bar = await page.getByTestId('media-dock').boundingBox();
-  expect((await card.boundingBox()).y).toBeGreaterThanOrEqual(bar.y + bar.height);
-  await card.getByTestId('first-use-save').scrollIntoViewIfNeeded();
-  await expect(card.getByTestId('first-use-save')).toBeInViewport({ ratio: 1 });
-});

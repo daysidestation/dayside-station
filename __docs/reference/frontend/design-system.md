@@ -664,6 +664,10 @@ The transcript fills the draft for review. Send submits the answer explicitly.
   shape, a state layout, an interaction) appears, it can live locally. The
   third occurrence is copy-paste calcifying into drift — extract it into
   `frontend/src/lib/ui` instead of copying it again.
+- **No action is reachable by hover alone.** A row may hide a button until it
+  is pointed at only if focus shows it too. Where nothing hovers (a touch
+  screen) the button is drawn, or a tap or a hold on the row leads to the same
+  action.
 - `npm run audit:ui` is the enforcement gate. It scans these roots: `frontend/src/Apps`,
   `frontend/src/lib/ui`, `frontend/src/modules/Admin`, and the `browser`
   folders of the Home, Health, Auto, Life, Feed, Media and Finance (`money/finance/browser`) app modules under

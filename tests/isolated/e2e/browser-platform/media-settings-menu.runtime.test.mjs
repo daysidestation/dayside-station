@@ -7,7 +7,6 @@ test.use({ viewport: { width: 1440, height: 850 }, serviceWorkers: 'block' });
 const audio = silentWave(30);
 
 test('Media Settings menu owns Escape before Browse Back while audio plays', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('media-app.first-use-done', 'done'));
   await page.routeWebSocket('**/ws', () => {});
   await page.route('**/fixture-audio.wav', route => route.fulfill({ contentType: 'audio/wav', body: audio }));
   await page.route('**/api/**', route => {

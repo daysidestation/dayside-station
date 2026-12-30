@@ -27,6 +27,7 @@ import { formatTime } from "../shell/formatTime.js";
 import { ADD_ONLY_COPY } from "../controller/addOnlyCopy.js";
 import { reorder as reorderQueue, remove as removeFromQueue, clear as clearQueue } from "../session/queueOps.js";
 import { SUBTITLES_OFF } from '@shared-contracts/media/playerFeatures.mjs';
+import { reportedPosition, reportedVolume } from '@shared-contracts/media/shapes.mjs';
 import { normalizePlaybackQuality } from '@shared-contracts/media/playbackQuality.mjs';
 import { itemName } from '@shared-contracts/media/itemName.mjs';
 import { READING_ZOOMS } from '@shared-contracts/media/reading.mjs';
@@ -512,7 +513,7 @@ export function createSeekControls({ snapshot, position, send, hold }) {
 export const CONTROL_SPECS = Object.freeze({
   /** A seek (or a ±10 s step): seconds, met within ±3 s or past it by the play since (seekMatches). */
   seek: Object.freeze({
-    read: (snap) => (Number.isFinite(snap?.position) ? snap.position : undefined),
+    read: (snap) => reportedPosition(snap) ?? undefined,
     matches: seekMatches,
     ctx: (snap) => ({
       playing: snap?.state === 'playing',
@@ -536,7 +537,7 @@ export const CONTROL_SPECS = Object.freeze({
   }),
   /** Volume, 0–100: met within ±2 of the asked level (`snapshot.config.volume`). */
   volume: Object.freeze({
-    read: (snap) => (Number.isFinite(snap?.config?.volume) ? snap.config.volume : undefined),
+    read: (snap) => reportedVolume(snap?.config) ?? undefined,
     matches: (actual, target) => Number.isFinite(actual) && Math.abs(actual - target) <= VOLUME_TOLERANCE,
     words: Object.freeze({
       pending: ({ value, screen }) => `Setting ${screen}'s volume to ${value}%…`,

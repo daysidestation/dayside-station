@@ -68,13 +68,13 @@ A 400 indicates malformed protocol or request parameters. Check revisions, repor
 
 ## Read
 
-All [routes](../../../__backend/src/4_api/v1/routers/device.mjs) below use GET under `/api/v1/device`. Treat responses as private and uncached.
+All [routes](../../../__backend/src/4_api/v1/routers/deviceActivities.mjs) below use GET under `/api/v1/device`. Treat responses as private and uncached.
 
 A browser screen sends a change half a second after it happens, together with any others made meanwhile, and its full report every five seconds. A report in which only a running clock with its `sampledAt` moved is left to the five-second one: viewers carry the clock on by themselves. A clock that was moved by more than two seconds, a seek, is sent as a change.
 
 | Path | Result and UTF-8 JSON budget |
 | --- | --- |
-| `/activities?version=1` | Object with `devices` array of permitted summaries known to Station. No polling cursor or configured-roster guarantee. |
+| `/activities?version=1` | Object with a `devices` array of the summaries this caller may see, one per device, and `withheld`: how many were left out. No polling cursor or configured-roster guarantee. |
 | `/:deviceId/activities?version=1` | Summary, 8 KiB per device. Append `&since=N` to wait up to five seconds if unchanged. Even a timeout can return the same revision. |
 | Same path plus `&view=detail&revision=N` | Visible activities, primary first, 32 KiB per page. |
 | Same path plus `&view=extended&revision=N` | Visible queue `items` in place of `activities`, 128 KiB per page. Each item includes its `activityId`. |
@@ -96,6 +96,7 @@ All examples use synthetic IDs. Text means a nonblank string, count a nonnegativ
 | `activities` | Required array on summary and detail. Summary contains zero or one primary row. |
 | `observedAt` | Time required for nonempty activities. Latest observation can outlive a report. |
 | `lastContactAt` | Optional time of Station receipt. A cached poll can prove contact without refreshing activity. |
+| `lastContactAgoMs` | Optional count beside `lastContactAt`: how long ago that was when Station answered. A reader dates it on its own clock at receipt, so that no two clocks are compared. |
 | `contactOnly` | Optional literal true before any report, including an unseen device at revision zero. |
 | `launch` | Optional object with text `updatedAt` and `phase` of starting, delivered, started, queued or failed. Launch state alone cannot establish playback. |
 | `status` | Object emitted even when empty. Every member below is optional. |
@@ -107,7 +108,7 @@ A browser starts Chess above. Station validates and [merges](../../../shared/con
 ```json
 {
   "version": 1, "deviceId": "demo", "revision": 1,
-  "observedAt": 1800000000000, "lastContactAt": 1800000000000,
+  "observedAt": 1800000000000, "lastContactAt": 1800000000000, "lastContactAgoMs": 0,
   "status": {"reachable": true},
   "activities": [{
     "id": "run", "schema": "game.session", "version": 1,
@@ -149,10 +150,10 @@ Playback input follows [SessionSnapshot](../../../shared/contracts/media/shapes.
 | Required field | Publisher shape |
 | --- | --- |
 | `sessionId`, `state` | Text ID and one of idle, ready, loading, playing, paused, buffering, stalled, ended or error |
-| `currentItem`, `position` | Null or item object with text `contentId` and `format`, plus a separate nonnegative position in seconds |
+| `currentItem`, `position` | Null or item object with text `contentId` and `format`, plus a separate nonnegative position in seconds. Optional `positionKnown: false` says that it was not read and 0 stands in for it. |
 | `currentItem.library` | Optional text: the title of the library the item is from, such as `Music`. In summary and detail. Absent when its source has no library. Queue rows leave it out. |
 | `queue` | Object with `items` array of objects requiring text `contentId` and `queueItemId`, integer `currentIndex` and count `upNextCount` |
-| `config` | Object with boolean `shuffle`, `repeat` of off, one or all, nullable text `shader` and numeric `volume` from 0 through 100. Optional `playbackRate` is a number or null. |
+| `config` | Object with boolean `shuffle`, `repeat` of off, one or all, nullable text `shader` and numeric `volume` from 0 through 100. Optional `playbackRate` is a number or null. Optional `volumeKnown: false` says that the level was not read and `volume` only stands in for it: readers show it as not known and nothing sets a level from it. |
 | `meta` | Object with text `ownerId` and timestamp string `updatedAt` |
 
 | Optional playback field | Publisher shape | Reader projection |

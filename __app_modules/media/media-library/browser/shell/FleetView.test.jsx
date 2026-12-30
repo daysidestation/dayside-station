@@ -51,6 +51,7 @@ vi.mock("../../../../../frontend/src/lib/hooks/useApiResource.js", async (origin
 import { FleetView } from "./FleetView.jsx";
 import { FleetIndicator } from "./FleetIndicator.jsx";
 import { TabBar } from "./PrimaryNav.jsx";
+import { PhoneKeepsContext } from "../cast/usePhoneKeeps.jsx";
 import { SearchLauncherContext } from "./SearchLauncherContext.js";
 
 function renderFleet(beside = null) {
@@ -160,6 +161,18 @@ describe('FleetView: what a device offers', () => {
       .toEqual({ pause: !player || player.includes('pause') || player.includes('play'), next: player?.includes('skipNext') ?? false,
         previous: player?.includes('skipPrev') ?? false, page: document?.includes('turn') ?? false,
         move: (document ?? player)?.includes('move') ?? true });
+  });
+
+  it('says to sign in when signed out, and keeps every device with what it last said', async () => {
+    fleet.activityAccess = { state: 'signed-out', denied: new Set(), retry: vi.fn() };
+    const view = renderFleet();
+    expect(screen.getByTestId('fleet-signed-out')).toHaveTextContent('Sign in to see everything your devices are doing.');
+    expect(within(screen.getByTestId('fleet-signed-out')).getByRole('button', { name: 'Sign in' })).toBeEnabled();
+    expect(screen.getByTestId('fleet-card-office-tv')).toBeInTheDocument();
+    view.unmount();
+    fleet.activityAccess = { state: 'unknown', denied: new Set(), retry: vi.fn() };
+    renderFleet();
+    expect(screen.queryByTestId('fleet-signed-out')).toBeNull();
   });
 
   it('says nothing about a screen whose activities it may not read, and shows what its session has', () => {
@@ -334,11 +347,25 @@ describe('FleetView: what a device offers', () => {
     expect(screen.getByTestId('fleet-state-livingroom-tv')).toHaveTextContent(/^Off$/);
   });
 
-  it('what a phone has downloaded is offered in those words, never as "On this phone"', () => {
-    fleet.devices = [{ id: 'browser:p', name: 'Phone', type: 'phone', kind: 'phone', state: 'idle' }];
+  it('a removed device that still plays can be stopped, says that it was removed, and is offered nothing new', () => {
+    fleet.devices = [{ id: 'old-tv', name: 'Old TV', type: 'shield-tv', state: 'playing', removed: true }];
+    fleet.entries = { 'old-tv': { receivedAt: Date.now(), snapshot: { sessionId: 's', state: 'playing', currentItem: { contentId: 'plex:1', title: 'Up' } } } };
     renderFleet();
-    expect(screen.queryByText(/On this phone/)).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Downloads: what is kept on Phone' }));
+    expect(screen.getByTestId('fleet-state-old-tv')).toHaveTextContent(/removed from your devices$/);
+    expect(screen.getByRole('button', { name: /^Stop/ })).toBeInTheDocument();
+    expect(screen.queryByTestId('fleet-find-old-tv')).toBeNull();
+  });
+
+  it('what a phone keeps is a link in those words, with the count once it is known', () => {
+    fleet.devices = [{ id: 'browser:p', name: 'Phone', type: 'phone', kind: 'phone', state: 'idle' }];
+    const { unmount } = renderFleet();
+    expect(screen.getByRole('button', { name: 'Kept on this phone: Phone' })).toHaveTextContent(/^Kept on this phone$/);
+    unmount();
+    const watch = vi.fn(() => () => {});
+    const views = { 'browser:p': { installs: [{ installId: 'a', current: true }], kept: { a: { items: [{ contentId: 'x', state: 'ready' }, { contentId: 'y', state: 'ready' }, { contentId: 'z', state: 'removed' }] } } } };
+    render(<PhoneKeepsContext.Provider value={{ views, watch }}><MantineProvider><FleetView /></MantineProvider></PhoneKeepsContext.Provider>);
+    expect(watch).toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Kept on this phone (2): Phone' }));
     expect(push).toHaveBeenLastCalledWith('kept', { deviceId: 'browser:p' });
   });
 
@@ -494,6 +521,15 @@ describe('FleetView: what is on leads, then every device', () => {
     renderFleet();
     expect(screen.queryByRole('list', { name: 'On now' })).toBeNull();
     expect(screen.getByTestId('fleet-state-office-tv')).toHaveTextContent('Not sure, last heard 20 min ago');
+  });
+
+  it('a place nobody has told is not drawn as the beginning', () => {
+    fleet.devices = [{ id: 'office-tv', name: 'Office TV', type: 'linux-pc', state: 'playing' }];
+    fleet.entries = { 'office-tv': { snapshot: { state: 'playing', currentItem: { title: 'Dune', contentId: 'plex:2', duration: 3600 } } } };
+    renderFleet();
+    expect(screen.getByRole('list', { name: 'On now' })).toHaveTextContent('Dune');
+    expect(screen.queryByRole('progressbar')).toBeNull();
+    expect(screen.queryByText('0:00')).toBeNull();
   });
 
   it('a device whose Stop was asked has nothing left to pause, seek or turn up', () => {

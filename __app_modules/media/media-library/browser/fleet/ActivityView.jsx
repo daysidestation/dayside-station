@@ -23,13 +23,10 @@ export function activityPicture(snapshot) {
 }
 
 // One deadline per view, independent of the device's next long poll.
-function useFreshActivities({ activities, observedAt, lastContactAt, status }) {
+function useFreshActivities({ activities, observedAt }) {
   const [, refresh] = useReducer(n => n + 1, 0);
   const now = Date.now();
-  const age = now - lastContactAt;
-  const showSeconds = status?.reachable === false || age >= 15000;
-  let nextExpiry = lastContactAt == null ? Infinity
-    : showSeconds ? now + 1000 - (age % 1000) : lastContactAt + 15000;
+  let nextExpiry = Infinity;
   const visible = activities.map(entry => {
     if (entry.schema !== 'fitness.workout' || entry.version !== 1 || !entry.payload.participants) return entry;
     const participants = entry.payload.participants.filter(rider => {
@@ -89,18 +86,13 @@ function Details({ entry, readAt, pictured }) {
   </>;
 }
 
+/** What a device has on. Whether it is there, and how old this is, is its status line's to say (deviceStatus.js). */
 export function ActivityView({ snapshot, compact = false, pictured = true }) {
-  const { status, lastContactAt } = snapshot;
   const readAt = useMemo(() => Date.now(), [snapshot]);
   const activities = useFreshActivities(snapshot).filter((entry, _at, all) => !isScreenItself(entry) && !isPlayerOfAnother(entry, all));
   const primary = activities.find(e => e.primary);
-  const age = lastContactAt == null ? null : Math.max(0, Math.floor((Date.now() - lastContactAt) / 1000));
-  const offline = status?.reachable === false;
-  // One line of old activity says so without its age, which would move what is beside it every second.
-  const undated = age == null || (compact && snapshot.stale && !offline);
-  const stale = offline || age >= 15 || (compact && snapshot.stale)
-    ? join([offline ? 'Offline' : 'Out of date', undated ? null : age + ' s ago']) : null;
-  if (!primary || compact) return <>{join([stale, primary ? title(primary) : offline ? null : 'Idle'])}</>;
+  if (!primary) return null;
+  if (compact) return <>{title(primary)}</>;
 
   const children = new Map(activities.map(e => [e.id, []]));
   const roots = [];
@@ -113,5 +105,5 @@ export function ActivityView({ snapshot, compact = false, pictured = true }) {
       {children.get(entry.id).map(row)}
     </div>;
   }
-  return <div>{stale}{roots.map(row)}</div>;
+  return <div>{roots.map(row)}</div>;
 }

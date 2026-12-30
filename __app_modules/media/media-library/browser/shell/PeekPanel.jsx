@@ -4,7 +4,7 @@ import { QualityMenuItem } from "../quality/PlaybackQualityButtons.jsx";
 // this panel draws the screen's intents (peek/intent.js) over its reported
 // state: play/pause and the item asked for (Next, Previous, a jump) show at
 // once, rather than a second set of transport controls.
-import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { Button, Title, Text, Menu } from '@mantine/core';
 import { PlainButton } from "../shared/PlainButton.jsx";
 import { PlayedEarlier } from "../household/PlayedEarlier.jsx";
@@ -22,6 +22,7 @@ import { usePeek } from "../peek/usePeek.js";
 import { useDeviceMissing } from "../fleet/useDeviceMissing.js";
 import { NotFoundView } from "./NotFoundView.jsx";
 import { useDevice } from "../fleet/useDevice.js";
+import { statusIn } from "../fleet/fleetStatus.js";
 import { FleetContext } from "../fleet/FleetProvider.jsx";
 import { LIST_WAIT_MS } from "../fleet/useConnection.js";
 import { useEnded } from "../shared/waits.jsx";
@@ -34,7 +35,7 @@ import { shownQueueIndex } from "../peek/intentControls.js";
 import { useNav } from "./NavProvider.jsx";
 import { QueuePanel, QueueShape } from "./QueuePanel.jsx";
 import { SeekBar, SeekBarShape } from "./SeekBar.jsx";
-import { TransportBar, TransportShape } from "./TransportBar.jsx";
+import { TransportBar, TransportShape, nothingLinedUp } from "./TransportBar.jsx";
 import { useOpenDocument } from '../fleet/useOpenDocument.js';
 import { showsDocument } from '../fleet/openDocument.js';
 import { ReadingControls } from "./ReadingControls.jsx";
@@ -49,8 +50,6 @@ import { useSearchLauncher } from "./SearchLauncherContext.js";
 import { LineUpOffer } from "./LineUpOffer.jsx";
 import { MoveToMenu } from "./MoveToMenu.jsx";
 import { StartedByLine } from "../house/RowExtras.jsx";
-import { GlobalAimLabel } from "../cast/AimLabel.jsx";
-import { useCastTarget } from "../cast/useCastTarget.js";
 import { TopMoreMenu } from '@/lib/ui/TopMore.jsx';
 import { rankScreens, screenCanTop, SCREEN_TOP_N } from "../fleet/screenRanking.js";
 import { liveRank } from "../fleet/browserLiveness.js";
@@ -62,17 +61,24 @@ import { zoomAvailability } from '../meetings/zoomApi.js';
 import { readableTitle } from '../household/householdModel.js';
 
 function PeekZoom({ deviceId, name }) {
-  const [available, setAvailable] = useState(false);
+  const [answer, setAnswer] = useState(null);
+  const [attempt, ask] = useReducer((n) => n + 1, 0);
   const [opened, setOpened] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
     zoomAvailability(deviceId, { signal: controller.signal }).then(result => {
-      if (!controller.signal.aborted) setAvailable(result.available);
+      if (!controller.signal.aborted) setAnswer(result);
     });
     return () => controller.abort();
-  }, [deviceId]);
+  }, [deviceId, attempt]);
 
-  if (!available) return null;
+  // Only a device without Zoom has no button. One this person may not use, or whose answer was lost, says so.
+  if (!answer || (!answer.available && !answer.reason)) return null;
+  if (answer.reason === 'failed') return <Button variant="light" title={`Couldn’t check Zoom on ${name}`} onClick={ask}>Check Zoom again</Button>;
+  if (answer.reason) {
+    const words = answer.reason === 'signed-out' ? `Sign in to join Zoom on ${name}` : `You can’t join Zoom on ${name} from here`;
+    return <p className="peek-zoom-refused" role="note">{words}</p>;
+  }
   return (
     <>
       <Button variant="light" onClick={() => setOpened(true)}>Join Zoom</Button>
@@ -112,7 +118,7 @@ export function PeekIdleShape() {
           <PeekLastLineShape />
         </div>
       </div>
-      <TransportShape />
+      <TransportShape idle />
     </div>
   );
 }
@@ -155,6 +161,7 @@ function DevicePage({ deviceId }) {
   };
   const fleet = useContext(FleetContext);
   const devices = fleet?.devices ?? [];
+  const status = statusIn(fleet, device ?? { id: deviceId }, entry);
   // Until the screens have given their first answers, one without a report is not yet known.
   const waiting = !realSnap && !entry?.offline && fleet?.statesSettled === false;
   const answer = useEnded(waiting ? 'loading' : 'loaded', fleet?.retryList, { of: deviceId, limit: LIST_WAIT_MS });
@@ -173,8 +180,6 @@ function DevicePage({ deviceId }) {
     mediaLog.peekSwitched({ from: deviceId, to: toId });
     push('device', { deviceId: toId });
   };
-  const { targetIds: aimIds = [] } = useCastTarget() ?? {};
-  const aimIsThisScreen = aimIds.length === 1 && aimIds[0] === deviceId;
   const queueRef = useRef(null);
   const searchLauncher = useSearchLauncher();
   const { queueKeptCount, noteStop } = useRemoteStopFeedback(deviceId, realSnap, entry);
@@ -276,6 +281,23 @@ function DevicePage({ deviceId }) {
     idleScreens.write(JSON.stringify(hasLayout ? others : [...others, deviceId]));
   }, [deviceId, hasLayout, !realSnap]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // With nothing lined up the bar says so and offers the way to change it; else that stands under the queue.
+  const addInBar = !waiting && availability.available !== false && nothingLinedUp(snap, itemIntent);
+  const addToQueue = searchLauncher && (
+    <Button
+      data-testid="peek-add-to-queue"
+      className={`session-controls-btn peek-add-btn${hasQueue ? '' : ' peek-add-btn--lead'}`}
+      variant={hasQueue ? 'subtle' : 'filled'}
+      color={hasQueue ? 'gray' : undefined}
+      size="sm"
+      leftSection={<IconPlaylistAdd size={16} />}
+      disabled={availability.available === false}
+      onClick={() => searchLauncher.openAddToQueue({ deviceId, name })}
+    >
+      {`Add to ${name}’s queue`}
+    </Button>
+  );
+
   const pages = hasPages(snap?.currentItem);
   const startedByLine = snap?.currentItem ? <StartedByLine deviceId={deviceId} contentId={snap.currentItem.contentId ?? null} /> : null;
   const moveTo = snap?.currentItem ? (
@@ -324,6 +346,7 @@ function DevicePage({ deviceId }) {
       onCommand={handleCommand}
       availability={availability}
       playOn={moveTo}
+      idleAction={addToQueue}
       settingsItems={availability.available
         ? <QualityMenuItem target={{ deviceId }} targetLabel={name} />
         : null}
@@ -375,8 +398,7 @@ function DevicePage({ deviceId }) {
           <DeviceIcon device={device} size={24} className="peek-title-icon" />{name}
         </Title>
         {location && <span className="peek-location">{location}</span>}
-        {entry?.isStale && <span className="peek-reach peek-reach--stale">Out of date</span>}
-        {entry?.offline && <span className="peek-reach">Offline</span>}
+        {status.is !== 'on' && !waiting && <span className="peek-reach" data-testid="peek-state">{status.doing}</span>}
       </div>
 
       <div className="peek-layout">
@@ -417,29 +439,12 @@ function DevicePage({ deviceId }) {
       <section className="peek-queue" aria-label="Queue" ref={queueRef} tabIndex={-1}>
         {waiting ? !wasIdle && (answer.outcome === 'failed' ? <div className="ds-slot__held" aria-hidden="true"><QueueShape /></div>
           : <DataSlot name="the queue" outcome="loading" placeholder={QueueShape} />)
-          : <QueuePanel target={{ deviceId }} availability={availability} showPlayedEarlier={false} />}
-        {/* Adding to this screen's queue, and (only when it is somewhere else,
-            peek UX 2026-11-27) where this device's own next Play goes: on
-            another screen's page "Playing on <aim>" read as where THIS screen's
-            item plays (2026-12-01), so it is named as the next Play. */}
-        {!waiting && (searchLauncher || !aimIsThisScreen) && (
+          : <QueuePanel target={{ deviceId }} availability={availability} showPlayedEarlier={false} emptySaid={addInBar && !reading} />}
+        {/* Only this device is named here: where this page's own plays go is said by the header, and
+            beside this button it read as where the button adds. */}
+        {!waiting && addToQueue && !(addInBar && !reading) && (
           <div className="peek-add">
-            {searchLauncher && (
-              <Button
-                data-testid="peek-add-to-queue"
-                className={`session-controls-btn peek-add-btn${hasQueue ? '' : ' peek-add-btn--lead'}`}
-                variant={hasQueue ? 'subtle' : 'filled'}
-                color={hasQueue ? 'gray' : undefined}
-                size="sm"
-                leftSection={<IconPlaylistAdd size={16} />}
-                disabled={availability.available === false}
-                onClick={() => searchLauncher.openAddToQueue({ deviceId, name })}
-              >
-                Add to this queue
-              </Button>
-            )}
-            {/* A screen that cannot be added to has enough said about it already. */}
-            {!aimIsThisScreen && availability.available !== false && <GlobalAimLabel prefix="Your next Play goes to" />}
+            {addToQueue}
           </div>
         )}
       </section>

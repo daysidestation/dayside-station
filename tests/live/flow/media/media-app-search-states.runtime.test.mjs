@@ -1,11 +1,9 @@
 import { test, expect } from '@playwright/test';
-import { markFirstUseDone } from './lib/firstUse.mjs';
 
-test.beforeEach(async ({ context }) => { await markFirstUseDone(context); });
 
 test.describe('LibraryApp — search states', () => {
   test.beforeEach(async ({ page }) => {
-    await page.addInitScript(() => { try { (() => { const k = 'media-app.first-use-done'; const v = localStorage.getItem(k); localStorage.clear(); if (v) localStorage.setItem(k, v); })(); } catch {} });
+    await page.addInitScript(() => { try { localStorage.clear(); } catch {} });
   });
 
   test('the empty box shows Continue or the idle prompt on focus', async ({ page }) => {

@@ -3,6 +3,7 @@ import { selectPrimary, validate, validateReport } from '@shared-contracts/devic
 import { compactPlayback, isOverlay, observeInterruptions } from '@shared-contracts/device-activity/merge.mjs';
 import { playbackContexts } from '@shared-contracts/media/effectiveSession.mjs';
 import { observeSlideshow, observeSoundtracks, createSessionSource, getPlayerSessionRegistry } from '../../../playback/browser/sessions.mjs';
+import { subscribeToken } from '../../../../frontend/src/lib/auth.js';
 import { getDeviceId } from '../../../../frontend/src/lib/deviceIdentity.js';
 import { daysideApiResponse } from '../../../../frontend/src/lib/api.mjs';
 import { wsService } from '../../../../frontend/src/services/WebSocketService.js';
@@ -275,7 +276,8 @@ export function publishActivities(requestedId, selected, local, release = false)
         // establish a fresh lease before sampling or sending another report.
         channel.lease = null;
         channel.recovering = false;
-        channel.refusedUntil = performance.now() + ASK_AGAIN_MS;
+        // A person's page has nothing to wait for but a sign-in; a station proves itself, and is taken a little later.
+        channel.refusedUntil = error.status < 404 && /^(browser|ephemeral):/.test(deviceId) ? Infinity : performance.now() + ASK_AGAIN_MS;
         if (!channel.refused) getLogger().warn('activity-report-refused',{status:error.status});
         channel.refused = true;
       }
@@ -300,6 +302,7 @@ export function publishActivities(requestedId, selected, local, release = false)
   window.addEventListener('pagehide',hide);
   window.addEventListener('pageshow',show);
   window.addEventListener('online',reconnect);
+  const offToken = subscribeToken(reconnect);
   const heartbeat = setInterval(flush,5000);
   Promise.resolve().then(() => { if (channel.read === read) void flush(); });
   return () => {
@@ -308,6 +311,7 @@ export function publishActivities(requestedId, selected, local, release = false)
     listeners.delete(change);
     players.dispose();
     unsubscribe?.();
+    offToken();
     window.removeEventListener('online',reconnect);
     window.removeEventListener('pagehide',hide);
     window.removeEventListener('pageshow',show);

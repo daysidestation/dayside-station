@@ -1231,7 +1231,7 @@ names no household) and answers **501** when its service is not wired.
 | Id | Screen | Source of name/room |
 |---|---|---|
 | `fleet:<devices.yml key>` | a configured TV, kiosk, tablet or speaker — devices with `content_control`, a `fleet` lane, a `plex` client or a playback type | `devices.yml` `name` / `location` (read-only; optional `short_name` for chips, e.g. `name: Piano Tablet`, `short_name: Piano`); an app rename or room change is an **override stored in the registry**, never a `devices.yml` write |
-| `browser:<clientId>` | a browser running the app | registered the first time it announces itself (or publishes `playback_state`); the registry name is then authoritative |
+| `browser:<clientId>` | a browser running the app | registered when it has a name or plays (an idle tab's `playback_state` frame only refreshes `lastSeen`); the registry name is then authoritative. One nobody named is dropped 24 h after its last play (rules below) |
 | `screen:<slug>` | a screen added by hand | the registry |
 
 Bare devices.yml keys are accepted wherever a screen id is (`livingroom-tv`
@@ -1240,10 +1240,42 @@ Bare devices.yml keys are accepted wherever a screen id is (`livingroom-tv`
 **Stored** at `household[-{id}]/media/screens.yml` (`{ screens: {<id>: …},
 aliases: {<duplicate id>: {into, mergedAt}}, adjacency?: {<room>: [<neighbouring rooms>]} }`;
 `adjacency` is optional and read symmetrically, rooms matched case-insensitively), written only through the app.
+
+**Dropped by itself.** While it writes for another screen, the registry drops a browser nobody named whose
+last play (its own `playedAt`, or the play ledger's) is more than 24 h ago. It keeps one that has a room, was
+merged with another, is named by a routine, was put back, is online or was heard from in the last 15 min, or
+has no known play. There is one pass a day. It drops the longest unplayed first, at most a fifth of the list and
+at least one: more at once is likelier a clock that jumped. `media.screens.unnamed_kept` says why some or all
+stayed, at most once a day for each `why`: `too-many` (the rest wait for the next day), `plays-unread` (the ledger
+could not be read), `copy-failed`. Nothing is dropped in the first 15 min after a start. The whole entry goes first to `screens-removed.yml` beside the registry (`{ removed: [{id, name,
+lastSeen, removedAt, reason, entry}] }`); each one is logged as `media.screens.unnamed_forgotten`.
+**To put one back**, take its `id` from that file and call `POST /api/v1/media/screens/<id>/restore`: the entry
+returns as it stood, with `restoredAt`, and is not dropped again. The same call keeps one that came back by itself.
+One that is part of another is refused (409 `SCREEN_MERGED`) until it is unmerged.
+
 An announce from a known screen refreshes an in-memory `lastSeen` and
 persists it at most every 10 min. `lastSeen` also comes from fleet
-`device-state` heartbeats (online/offline) and each screen's newest play-ledger
-start.
+`device-state` heartbeats (online/offline). A play is no heartbeat: each screen's newest
+play-ledger start is `lastPlayed`, a field of its own. Either one keeps a screen out of
+`notSeenLately`.
+
+**What a device is said to be doing** has one rule in the browser, `statusIn(fleet, device, entry)`
+(`fleet/fleetStatus.js`): its live report, its activities, the link to the house, and for a page
+opened since, the registry's row. Devices, every list a play is sent from, "Rename or remove
+devices" and the device's own page show its answer; `screens.mjs` offers it to other apps.
+`fleet/oneStatus.test.js` fails when another file words a state by itself.
+
+- The registry's `online` counts as of its last answer. How long ago a device was heard is
+  `heardAgoMs`, an age measured on the server, dated on the page's clock as `heardAt` when the
+  answer comes; two clocks are never compared.
+- Two limits, because devices report at two rates. One that plays reports every 5 to 10 s, so after
+  25 s (`DEVICE_STALE_AFTER_MS`, `isStale`) what it played is no longer sure and its controls wait
+  ("Waiting to hear from Den TV"). An open browser with nothing on reports every 30 s, and one a
+  minute from a tab in the background, so with nothing on a device is "Not sure, last heard …" only
+  after two minutes (`BROWSER_UNCERTAIN_AFTER_MS`). With the first limit alone it would change
+  between "On" and "Not sure" twice a minute.
+- `needsApp`: a phone whose app is closed hears nothing. Everywhere it says "Open the app on the
+  phone to play here", and a play cannot be sent to it.
 
 Fleet owns the browser's registry snapshot. Fleet rows, household playback
 labels, screen settings and cast room warnings use that snapshot. Confirmed
@@ -1302,7 +1334,7 @@ null when unknown (browsers, or no heartbeat since the backend started).
 
 | Route | Body / query | Response |
 |---|---|---|
-| `GET /screens` | — | `{ screens: [Screen], notSeenLately: [Screen], retired: [Screen], unnamed: [Screen], roomAdjacency }` — by name; `unnamed` = placeholder-named browsers that never played (opened the app only), kept out of `screens`; each Screen has `aliasNames` (`{alias: name it had}`) and `lastPlayed`; `notSeenLately` = silent > **30 days** *(default)* and not online |
+| `GET /screens` | — | `{ screens: [Screen], notSeenLately: [Screen], retired: [Screen], unnamed: [Screen], roomAdjacency }` — by name; `unnamed` = placeholder-named browsers that never played (opened the app only), kept out of `screens`; each Screen has `aliasNames` (`{alias: name it had}`), `lastPlayed` and `heardAgoMs` (how long before this answer it was last heard, null when never); `notSeenLately` = silent > **30 days** *(default)* and not online |
 | `POST /screens` | `{ name, room? }` | **201** `{ screen }` (`screen:<slug>`) |
 | `POST /screens/announce` | `{ id?, name?, room?, playing?, previousId? }` — `id` defaults to `X-Dayside-Device`. A browser nobody named that has not played is **not registered** (`screen: null`); a made-up "Browser 1a2b3c4d" name is ignored. `playing: true` registers it (the playback relay sets it). `previousId` (the browser's old header token) is folded into `id` like a confirmed merge, spots included; a repeat is a no-op, and an id another *named* screen holds is never folded | `{ screen }` |
 | `GET /screens/rooms/adjacency` | — | `{ roomAdjacency: { "<room>": ["<neighbouring room>", …] } }` |
@@ -1354,7 +1386,7 @@ dialog showed the routines of both screens (`GET /screens/:id/routines`),
 and retires likewise. Client events: `house.registry-loaded|failed`,
 `house.screen-announced`, `house.announce-failed`, `house.screen-renamed`,
 `house.rename-conflict`, `house.room-set`, `house.room-neighbours-set`, `house.screen-added|merged|unmerged|retired|restored`,
-`house.admin-action-failed`, `house.first-use-shown|named|skipped`.
+`house.admin-action-failed`, `house.first-use-shown|skipped`.
 
 ### 2.6 Routines
 
@@ -3057,8 +3089,8 @@ send is unchanged (`GET /api/v1/device/:id/load`, WakeAndLoad, the dispatch tray
     installs: one entry each, by model). The info view shows the phone's word on the item
     in the lifecycle's words ("Waiting for Phone · asked 12:04", "Received by Phone",
     "Downloading 3 of 12 · 84 MB of 230 MB on Phone", "On Phone · 230 MB", "Phone refused:
-    …"; a track finds its album's keep) with a link to the phone's page. **On this phone**
-    (Devices → the phone's card, `/library/devices/<phone>/kept`) lists per install what it keeps,
+    …"; a track finds its album's keep) with a link to the phone's page. **Kept on this phone**
+    (Devices → the phone's line, `/library/devices/<phone>/kept`) lists per install what it keeps,
     largest first, with size and state, the room ("910 MB kept · 4.0 GB limit · 15.0 GB
     free on phone"), Remove, the keeps still waiting (time asked, Cancel), refusals, and
     gone installs. States are read only while something keepable is on screen and the
@@ -3090,7 +3122,9 @@ actions, available, reason, supports }` for this device or a screen:
 `controls` is the §9.14 block (this device: `controller.sessionControls.getState()`;
 a screen: its published `snapshot.controls`); `actions` mirrors
 `controller.sessionControls` on both. A screen that publishes no `controls`
-shows every control unavailable with a reason; a browser target has none.
+shows every control unavailable, none of its choices marked, with one reason that
+names the screen: at "When the queue ends", and in More ⋯ for the settings there; a
+browser target has none.
 
 **This device's controls** (`session/localSessionControls.js`) run the same
 `createScreenSessionControls` state machine and `createContinuationResolver`
@@ -3114,7 +3148,7 @@ read at send time, so screens name the device in notes.
 `appliedAs: "add"`), resolved by its `queue` step and read as
 "Added X to the queue on Y · Nth in line" (no "Add only" wording; the setting reads "Queue what others send", `controller/addOnlyCopy.js`).
 
-**Add to this queue.** `SearchLauncherContext.openAddToQueue({ deviceId, name })`
+**Add to <screen>’s queue.** `SearchLauncherContext.openAddToQueue({ deviceId, name })`
 (provided by the shell) opens `SearchMode` with `addTo`: every pick is
 `useContentDispatch().addToScreen(deviceId, id, item)` — an `add` item action
 to that one screen — and the surface closes. The aim is not read or written.
@@ -4098,12 +4132,14 @@ Central portable type.
   "state": "idle" | "ready" | "loading" | "playing" | "paused" | "buffering" | "stalled" | "ended" | "error",
   "currentItem": { /* PlayableItem */ } | null,
   "position": <seconds>,
+  "positionKnown": false,                 /* only when the position was not read; see below */
   "queue": { /* QueueSnapshot */ },
   "config": {
     "shuffle": <bool>,
     "repeat": "off" | "one" | "all",
     "shader": "<string>" | null,
     "volume": <0..100 int>,
+    "volumeKnown": false,                  /* only when the level was not read; see below */
     "playbackRate": <float, default 1.0>   /* the rate the media element plays at */
   },
   "meta": {
@@ -4162,6 +4198,17 @@ the Remote can offer the content-filter rehearsal.
   (`__capabilities/playback/browser/sessions/deviceFilterState.js`, `getDeviceFilterStore`);
   `createRegistrySessionSource` attaches it to every snapshot and re-publishes only when it
   actually changes. See media-app.md, "Filter rehearsal".
+
+**`config.volumeKnown: false`** says that nobody has read the level (a speaker whose
+player has not answered, a game). `volume` stays a number because installed phone apps,
+kiosks and older pages drop a whole report without one. Read a level with
+`reportedVolume(config)` (`shared/contracts/media/reported.mjs`): null means not known. A
+session that is moved or taken over with an unread level leaves the destination at its own.
+
+**`positionKnown: false`** says the same of `position` (a hub that did not say where a
+track is): 0 stands in for it. Read it with `reportedPosition(snapshot)`. No resume, move or
+Plex session is given that 0, a hub speaker refuses a ±10 s step from it in plain words, and
+the seek bar draws a dash.
 
 **`config.playbackRate`** is the rate the screen's media element actually
 plays at (the Player's effective rate: a remote's `rate`, else the item's or
@@ -4655,7 +4702,7 @@ Screen session controls (component `ScreenSessionControls` / `ScreenSessionContr
 | `session-controls.sleep-timer` / `.countdown` / `.end-of-queue` | info | This device's controls changed state (set, fading, stopped, cleared; countdown started/ended; similar added / nothing similar / stopped after current). | `target`, `state`, `mode`, `minutes`, `code`, `count` |
 | `session-controls.natural-end` | info | This device's natural end was consulted. | `contentId`, `nextContentId`, `decision` (`session-controls` \| `advance`) |
 | `media-session.bound` / `.unavailable` / `.action` / `.failed` | info/warn | Lock-screen / system controls for local playback. | `actions`, `action`, `seekTime`, `error` |
-| `add-to-queue.opened` / `.closed` | info | Add to this queue opened from a Remote / closed (`added` \| `dismissed`). | `deviceId`, `reason`, `contentId` |
+| `add-to-queue.opened` / `.closed` | info | Add to <screen>’s queue opened from a Remote / closed (`added` \| `dismissed`). | `deviceId`, `reason`, `contentId` |
 | `line-up.requested` / `.failed` | info/warn | Line up with another screen. | `target`, `withId`, `contentId`, `seconds` |
 | `aim.drift-warned` | info | Several screens chosen in one or neighbouring rooms (or the registry was unreadable). | `targetIds`, `rooms`, `neighbouringRooms`, `state` |
 | `screen-move.initiated` / `.succeeded` / `.failed` | info/warn | Move to… between screens / to this device. | `sourceId`, `destinationId`, `operationId`, `path`, `status`, `reason`, `sourceStopped` |
@@ -5010,7 +5057,7 @@ backend and never reads a real household's data. About seven minutes.
 | Right edges | Today, Catalog and the item page with the long names, at every width. Fails when a button or a label reaches past the right edge of a box around it or of the window. Measured on the page as it loaded, then with the list of devices open, where a title of 90 characters is playing. Text cut with an ellipsis ends where its box ends; what scrolls sideways is left out. |
 
 Every result row carries its conditions: commit, width, signed in or out,
-whether the first-use card was showing, whether something was playing, and
+whether the line that asks for a name was showing, whether something was playing, and
 whether the "lost touch with the house" warning was drawn and for how long.
 The conditions in a row are observed, not copied from the plan: signed in is
 the auth answer the page received; the card and playing are read from the
@@ -5022,15 +5069,15 @@ The sample household's socket never closes on a measured load, so a "lost
 touch" warning drawn on any of them is false. It is its own failure, beside the layout-shift score: the
 row's verdict says `lost touch`, and the summary and the done rule count it.
 
-| Condition set | Signed in | First-use card | Something playing |
+| Condition set | Signed in | Asked for a name | Something playing |
 |---|---|---|---|
-| `signed-out` | no | answered | no |
-| `signed-in` | yes | answered | no |
-| `as-audited` | no | showing | no |
-| `screen-playing` | yes | answered | one screen plays a film |
-| `signed-out-reversed` | no | answered | no |
-| `signed-in-reversed` | yes | answered | no, but a lesson is open on one screen |
-| `long-names` | yes | answered | one screen plays the 90-character title |
+| `signed-out` | no | no | no |
+| `signed-in` | yes | no | no |
+| `as-audited` | no | yes | no |
+| `screen-playing` | yes | no | one screen plays a film |
+| `signed-out-reversed` | no | no | no |
+| `signed-in-reversed` | yes | no | no, but a lesson is open on one screen |
+| `long-names` | yes | no | one screen plays the 90-character title |
 
 The two reversed sets load Devices, Today and Catalog only, with the data
 answers arriving in the opposite order (13.5). Their rows say `reversed` under

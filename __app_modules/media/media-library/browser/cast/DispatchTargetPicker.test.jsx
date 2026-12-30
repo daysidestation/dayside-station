@@ -107,6 +107,30 @@ describe('DispatchTargetPicker / useDispatchTargetPicker', () => {
     });
   });
 
+  it('says why the chosen device is passed over, when it cannot take the item', () => {
+    fleetDevices = [...fleetDevices, { id: 'speaker-red', name: 'Kitchen Speaker', type: 'speaker', fleet: true }];
+    renderView(withFleet(<CastTargetContext.Provider value={{ targetIds: ['speaker-red'], here: false }}>
+      <DispatchTargetPicker source={{ play: 'plex:1', item: { contentId: 'plex:1', mediaType: 'video' } }} />
+    </CastTargetContext.Provider>));
+    expect(screen.getByTestId('picker-why')).toHaveTextContent('Kitchen Speaker can’t show video');
+  });
+
+  it('says the reason it was opened for, when it was given one', () => {
+    render(<DispatchTargetPicker source={{ play: 'plex:1' }} why="Office TV is not among the devices now" />);
+    expect(screen.getByTestId('picker-why')).toHaveTextContent('Office TV is not among the devices now');
+  });
+
+  it('says once that a device that is not reporting can still be played on, and nothing when all report', () => {
+    fleetDevices = ['office-tv', 'den-tv'].map((id) => ({ id, name: id, type: 'linux-pc' }));
+    const { unmount } = render(<DispatchTargetPicker source={{ play: 'plex:1' }} />);
+    expect(screen.getAllByTestId('picker-still')).toHaveLength(1);
+    expect(screen.getByTestId('picker-still')).toHaveTextContent('You can still play on a device that is not reporting.');
+    unmount();
+    fleetEntries = Object.fromEntries(fleetDevices.map(({ id }) => [id, { receivedAt: Date.now(), snapshot: { state: 'idle' } }]));
+    render(<DispatchTargetPicker source={{ play: 'plex:1' }} />);
+    expect(screen.queryByTestId('picker-still')).toBeNull();
+  });
+
   it('logs cast.sheet_opened exactly once per mount, not per render', () => {
     const { rerender } = render(<DispatchTargetPicker source={{ play: 'plex:1' }} />);
     rerender(<DispatchTargetPicker source={{ play: 'plex:1', title: 'changed' }} />);
@@ -125,9 +149,9 @@ describe('DispatchTargetPicker / useDispatchTargetPicker', () => {
         'yellow-room-tablet': { offline: true, snapshot: { state: 'idle' } },
       };
       render(<DispatchTargetPicker source={{ play: 'plex:1' }} />);
-      expect(screen.getByTestId('picker-device-status-livingroom-tv')).toHaveTextContent(/^Ready$/);
-      expect(screen.getByTestId('picker-device-status-office-tv')).toHaveTextContent(/^Ready$/);
-      expect(screen.getByTestId('picker-device-status-yellow-room-tablet')).toHaveTextContent('Yellow Room · Asleep');
+      expect(screen.getByTestId('picker-device-status-livingroom-tv')).toHaveTextContent(/^Not reporting$/);
+      expect(screen.getByTestId('picker-device-status-office-tv')).toHaveTextContent(/^On$/);
+      expect(screen.getByTestId('picker-device-status-yellow-room-tablet')).toHaveTextContent('Yellow Room · Off');
     });
 
     it('has no confirm button and no title of its own in single-select', () => {
@@ -573,11 +597,11 @@ describe('picker states (addendum item 2)', () => {
     item: { contentId: 'plex:2', title: 'Arrival' }, steps, createdAt: '2026-11-26T10:00:00.000Z',
   }]]);
 
-  it('a screen that is off reads Asleep; a tap still sends (waking it is the send)', () => {
+  it('a screen that is off reads Off; a tap still sends (waking it is the send)', () => {
     fleetDevices = [{ id: 'office-tv', name: 'Office Screen', location: 'Office' }];
     fleetEntries = { 'office-tv': { offline: true } };
     render(<DispatchTargetPicker source={{ play: 'plex:1' }} />);
-    expect(screen.getByTestId('picker-device-status-office-tv')).toHaveTextContent(/^Asleep$/);
+    expect(screen.getByTestId('picker-device-status-office-tv')).toHaveTextContent(/^Off$/);
     expect(screen.getByTestId('picker-device-office-tv')).not.toBeDisabled();
   });
 
@@ -613,6 +637,19 @@ describe('picker states (addendum item 2)', () => {
     expect(screen.getByTestId('picker-device-status-office-tv')).toHaveTextContent('Playing this');
     expect(screen.getByTestId('picker-device-office-tv').closest('.cast-row')).toHaveAttribute('data-state', 'playing-this');
     expect(screen.getByTestId('picker-device-office-tv')).toBeDisabled();
+  });
+
+  it('the aimed screen shows no volume when nobody has read it', () => {
+    fleetDevices = [{ id: 'office-tv', name: 'Office Screen' }];
+    fleetEntries = { 'office-tv': { snapshot: { state: 'playing', config: { volume: 50, volumeKnown: false }, currentItem: { contentId: 'plex:9', title: 'Bluey' } } } };
+    castTargetState = { targetIds: ['office-tv'], mode: 'transfer' };
+    render(
+      <PeekContext.Provider value={{ getController: () => ({ config: { setVolume: vi.fn() } }) }}>
+        <DispatchTargetPicker source={{ play: 'plex:1' }} />
+      </PeekContext.Provider>,
+    );
+    expect(screen.queryByTestId('picker-volume-value-office-tv')).toBeNull();
+    castTargetState = { targetIds: [], mode: 'transfer' };
   });
 
   it('the aimed screen, while it plays, shows its volume with −/+ steps (no slider)', async () => {

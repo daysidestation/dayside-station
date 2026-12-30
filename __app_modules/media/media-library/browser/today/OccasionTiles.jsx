@@ -11,7 +11,7 @@
 // is drawn when every list has answered.
 import { contentIdPath } from '../../../../../frontend/src/lib/contentIdPath.js';
 import { SkeletonText } from '@/lib/ui/Skeleton.jsx';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { Title } from '@mantine/core';
 import { Facts } from "../shared/Facts.jsx";
 import { PlainButton } from "../shared/PlainButton.jsx";
@@ -22,6 +22,10 @@ import { inTime } from "../shared/waits.jsx";
 import { ArtCollection } from "../shared/ArtCollection.jsx";
 import { ArtFrame, ArtShape } from "../shared/ArtFrame.jsx";
 import { artUrlOf } from "../browse/artShape.js";
+import { FleetContext } from "../fleet/FleetProvider.jsx";
+import { findPlace } from "../fleet/findDevice.js";
+import { itemKind } from "../habits/mediaHabits.js";
+import { canPlayOn, deviceWords, unableWords } from "../habits/playDestination.js";
 
 export const OCCASIONS_PATH = 'api/v1/media/occasions';
 
@@ -135,12 +139,28 @@ function OccasionTile({ offer, position, nameFor, run }) {
   const kind = kindOf(occasion);
   const item = { id: occasion.target, title: name, type: kind, itemType: 'container' };
   const entryPoint = { point: 'home', section: 'occasions', position };
+  const fleet = useContext(FleetContext);
+  const fleetId = dispatchIdOf(occasion.usualScreen);
+  const place = fleetId ? findPlace(fleet?.devices, fleetId) : null;
+  // Pressed before the devices are known: it starts when they are.
+  const [waiting, setWaiting] = useState(false);
+  const reading = !!fleetId && !place && fleet?.loading === true && !fleet.unread?.list;
   const start = () => {
-    const fleetId = dispatchIdOf(occasion.usualScreen);
+    if (reading) { setWaiting(true); return; }
+    setWaiting(false);
     const targetIds = fleetId ? [fleetId] : undefined;
     mediaLog.homeOccasionStarted({ id: occasion.id, target: occasion.target, screen: occasion.usualScreen, position });
-    run('playNow', item, { entryPoint, targetIds, launchedFrom: { kind: kind ?? 'list', id: occasion.target, name } });
+    const launchedFrom = { kind: kind ?? 'list', id: occasion.target, name };
+    // Its usual device is not there now, or takes no such thing: ask where, and say why.
+    if (fleetId && fleet && !(place && canPlayOn(place, itemKind(item), deviceWords(place, fleet.registry?.byId)))) {
+      const why = place ? unableWords({ unable: [place] }, itemKind(item))
+        : fleet.error || fleet.unread?.list ? 'Your devices could not be read' : `${device ?? 'Its usual device'} is not among the devices now`;
+      run('playOn', item, { entryPoint, launchedFrom, why });
+      return;
+    }
+    run('playNow', item, { entryPoint, targetIds, launchedFrom });
   };
+  useEffect(() => { if (waiting && !reading) start(); }); // eslint-disable-line react-hooks/exhaustive-deps
   const pick = () => {
     mediaLog.homeOccasionPicked({ id: occasion.id, target: occasion.target, position });
     run('open', item, { via: 'occasion' });
@@ -157,6 +177,7 @@ function OccasionTile({ offer, position, nameFor, run }) {
       <PlainButton
         className={`occasion-tile-action occasion-tile-action--${isStart ? 'start' : 'pick'}`}
         aria-label={isStart ? `Play ${name}${device ? ` on ${device}` : ''}` : `Pick from ${name}`}
+        aria-busy={waiting || undefined}
         onClick={isStart ? start : pick}
       >
         {isStart ? <IconPlayerPlayFilled size={16} aria-hidden /> : <IconChevronRight size={18} stroke={1.6} aria-hidden />}

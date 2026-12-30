@@ -1,12 +1,10 @@
 import { test, expect } from '@playwright/test';
 import { openPlayOn } from './lib/playerBar.mjs';
-import { markFirstUseDone } from './lib/firstUse.mjs';
 import { playResultHere } from './lib/search.mjs';
 
-test.beforeEach(async ({ context }) => { await markFirstUseDone(context); });
 
 test('NowPlaying hand-off shows truthful aim plus an explicit move/keep choice', async ({ page }) => {
-  await page.addInitScript(() => { try { (() => { const k = 'media-app.first-use-done'; const v = localStorage.getItem(k); localStorage.clear(); if (v) localStorage.setItem(k, v); })(); } catch {} });
+  await page.addInitScript(() => { try { localStorage.clear(); } catch {} });
   await page.goto('/library');
 
   const search = page.getByRole('textbox', { name: 'Search the library…' });

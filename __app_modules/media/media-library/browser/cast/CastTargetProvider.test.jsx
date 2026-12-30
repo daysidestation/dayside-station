@@ -12,16 +12,15 @@ vi.mock("../logging/mediaLog.js", () => {
 });
 
 function Probe() {
-  const { mode, targetIds, here, setMode, toggleTarget, clearTargets, setTargets } = useCastTarget();
+  const { mode, targetIds, here, setMode, clearTargets, setTargets } = useCastTarget();
   return (
     <div>
       <span data-testid="mode">{mode}</span>
-      <span data-testid="here">{here ? 'here' : 'unaimed'}</span>
-      <button data-testid="set-here" onClick={() => setTargets([], { here: true })}>here</button>
+      <span data-testid="here">{here ? 'here' : 'aimed'}</span>
+      <button data-testid="set-none" onClick={() => setTargets([])}>none</button>
       <span data-testid="targets">{targetIds.join(',')}</span>
       <button data-testid="set-fork" onClick={() => setMode('fork')}>fork</button>
-      <button data-testid="toggle-lr" onClick={() => toggleTarget('lr')}>lr</button>
-      <button data-testid="toggle-ot" onClick={() => toggleTarget('ot')}>ot</button>
+      <button data-testid="set-lr" onClick={() => setTargets(['lr'])}>lr</button>
       <button data-testid="clear" onClick={clearTargets}>clear</button>
       <button data-testid="set-two" onClick={() => setTargets(['a', 'b'])}>two</button>
     </div>
@@ -47,13 +46,12 @@ describe('CastTargetProvider', () => {
     expect(screen.getByTestId('here')).toHaveTextContent('here');
   });
 
-  it('toggleTarget adds and removes ids; multi-select is ad-hoc', () => {
+  it('no device chosen is this page', () => {
     render(<CastTargetProvider><Probe /></CastTargetProvider>);
-    act(() => { screen.getByTestId('toggle-lr').click(); });
-    act(() => { screen.getByTestId('toggle-ot').click(); });
-    expect(screen.getByTestId('targets')).toHaveTextContent('lr,ot');
-    act(() => { screen.getByTestId('toggle-lr').click(); });
-    expect(screen.getByTestId('targets')).toHaveTextContent('ot');
+    act(() => { screen.getByTestId('set-lr').click(); });
+    expect(screen.getByTestId('here')).toHaveTextContent('aimed');
+    act(() => { screen.getByTestId('set-none').click(); });
+    expect(screen.getByTestId('here')).toHaveTextContent('here');
   });
 
   it('setMode switches transfer ↔ fork; invalid ignored', () => {
@@ -64,7 +62,7 @@ describe('CastTargetProvider', () => {
 
   it('persists mode + targets and restores on mount', () => {
     const { unmount } = render(<CastTargetProvider><Probe /></CastTargetProvider>);
-    act(() => { screen.getByTestId('toggle-lr').click(); });
+    act(() => { screen.getByTestId('set-lr').click(); });
     act(() => { screen.getByTestId('set-fork').click(); });
     expect(localStorage.getItem(CAST_TARGET_KEY)).toContain('fork');
     unmount();
@@ -76,7 +74,7 @@ describe('CastTargetProvider', () => {
 
   it('setTargets replaces the set (the list that picked it logs the change)', () => {
     render(<CastTargetProvider><Probe /></CastTargetProvider>);
-    act(() => { screen.getByTestId('toggle-lr').click(); });
+    act(() => { screen.getByTestId('set-lr').click(); });
     act(() => { screen.getByTestId('set-two').click(); });
     expect(screen.getByTestId('targets')).toHaveTextContent('a,b');
     expect(JSON.parse(localStorage.getItem(CAST_TARGET_KEY))).toEqual({ mode: 'transfer', targetIds: ['a', 'b'], here: false });
@@ -97,8 +95,8 @@ describe('CastTargetProvider', () => {
   it('This device is a persisted choice; aiming at a screen ends it; Start over returns to it', () => {
     const { unmount } = render(<CastTargetProvider><Probe /></CastTargetProvider>);
     act(() => { screen.getByTestId('set-two').click(); });
-    expect(screen.getByTestId('here')).toHaveTextContent('unaimed');
-    act(() => { screen.getByTestId('set-here').click(); });
+    expect(screen.getByTestId('here')).toHaveTextContent('aimed');
+    act(() => { screen.getByTestId('set-none').click(); });
     expect(screen.getByTestId('here')).toHaveTextContent('here');
     unmount();
     const second = render(<CastTargetProvider><Probe /></CastTargetProvider>);
@@ -111,7 +109,7 @@ describe('CastTargetProvider', () => {
 
   it('clearTargets empties the array', () => {
     render(<CastTargetProvider><Probe /></CastTargetProvider>);
-    act(() => { screen.getByTestId('toggle-lr').click(); });
+    act(() => { screen.getByTestId('set-lr').click(); });
     act(() => { screen.getByTestId('clear').click(); });
     expect(screen.getByTestId('targets')).toHaveTextContent('');
   });

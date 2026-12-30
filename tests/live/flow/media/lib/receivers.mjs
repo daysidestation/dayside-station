@@ -4,7 +4,6 @@
 // receiver-state route. No household screen is touched.
 import { expect } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
-import { markFirstUseDone } from './firstUse.mjs';
 
 export const A = 'acceptance-media';
 export const B = 'acceptance-media-b';
@@ -35,7 +34,6 @@ export const receiverState = async (request, id) => (await call(request, 'GET', 
 /** Mount a virtual receiver page in its own context; resolves once the bus sees it ready. */
 export async function openReceiver(browser, request, id) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 720 }, serviceWorkers: 'block' });
-  await markFirstUseDone(context);
   const page = await context.newPage();
   const ready = async () => (await call(request, 'GET', `/api/v1/device/${id}/receiver-ready`)).body?.ready === true;
   let mounted = false;
@@ -160,7 +158,6 @@ export async function showFleetCard(page, testId, { timeout = 30000 } = {}) {
 
 export async function newAppPage(browser, viewport = VIEWPORTS.laptop) {
   const context = await browser.newContext({ viewport, serviceWorkers: 'block' });
-  await markFirstUseDone(context);
   return { context, page: await context.newPage() };
 }
 

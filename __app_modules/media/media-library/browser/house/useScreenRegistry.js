@@ -14,6 +14,10 @@ import houseLog from "./houseLog.js";
 const EMPTY = { screens: [], notSeenLately: [], retired: [], unnamed: [], roomAdjacency: {} };
 export const REGISTRY_POLL_MS = 120_000;
 
+/** The rows of an answer, each dated on this page's clock: `heardAt`, when the house last heard the device. */
+const datedNow = (rows, at = Date.now()) => (Array.isArray(rows) ? rows : [])
+  .map((row) => (Number.isFinite(row?.heardAgoMs) ? { ...row, heardAt: at - row.heardAgoMs } : row));
+
 export function useScreenRegistry({ api = defaultApi, pollMs = REGISTRY_POLL_MS } = {}) {
   const [state, setState] = useState({ ...EMPTY, loaded: false, known: false, reading: true, available: true, error: null });
   const roomWriteScope = useRef(null);
@@ -30,10 +34,10 @@ export function useScreenRegistry({ api = defaultApi, pollMs = REGISTRY_POLL_MS 
       const res = await api.listScreens({ signal });
       if (!isCurrent()) return;
       const next = {
-        screens: Array.isArray(res?.screens) ? res.screens : [],
-        notSeenLately: Array.isArray(res?.notSeenLately) ? res.notSeenLately : [],
-        retired: Array.isArray(res?.retired) ? res.retired : [],
-        unnamed: Array.isArray(res?.unnamed) ? res.unnamed : [],
+        screens: datedNow(res?.screens),
+        notSeenLately: datedNow(res?.notSeenLately),
+        retired: datedNow(res?.retired),
+        unnamed: datedNow(res?.unnamed),
         roomAdjacency: res?.roomAdjacency && typeof res.roomAdjacency === 'object' ? res.roomAdjacency : {},
       };
       houseLog.registryLoaded({ screens: next.screens.length, notSeenLately: next.notSeenLately.length, retired: next.retired.length });

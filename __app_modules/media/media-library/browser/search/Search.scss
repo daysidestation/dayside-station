@@ -6,7 +6,6 @@
 
 @use "../theme/ink" as *;
 @use "../theme/motion" as *;
-@use "../theme/header-room" as *;
 
 // ---- Scope chips: filters of the search ------------------------------------
 .media-scope-chips {
@@ -373,7 +372,6 @@
   }
   .media-destination-control-lead { color: var(--media-muted); }
   .media-destination-control-name { font-weight: 600; }
-  &[data-asks] .media-destination-control-name { font-weight: 500; }
   .media-destination-control-caret { flex: 0 0 auto; color: var(--media-muted); }
 }
 
@@ -400,12 +398,6 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
-}
-
-// Narrower docks: the control gives way before the search box does.
-@container (max-width: #{$header-wide}) {
-  .media-dock > .media-destination-group,
-  .media-dock .media-destination-anchor > .media-destination-group { max-width: 13rem; }
 }
 
 // The phone's full-screen search: one line under the filters, without an edge
@@ -538,14 +530,24 @@
     overflow: hidden; // hides the dot of a wrapped status
   }
 
+  // Whole, on a second line when it is long: elsewhere a long name is cut, and here it can be read.
   .media-dest-list-row-name {
     color: var(--mantine-color-dark-0);
     font-weight: 500;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+    white-space: normal;
   }
 
+  .media-dest-list-note {
+    margin: 0;
+    padding: 4px 12px 6px;
+    color: var(--mantine-color-dark-1);
+    font-size: 0.75rem;
+    line-height: 1.35;
+  }
+
+  .media-dest-list-always,
   .media-dest-list-several {
     color: var(--mantine-color-dark-1);
     font-size: 0.8125rem;

@@ -1,5 +1,4 @@
 import { test, expect } from '@playwright/test';
-import { markFirstUseDone } from './lib/firstUse.mjs';
 
 test.use({ viewport: { width: 1280, height: 800 }, trace: 'retain-on-failure', actionTimeout: 10000 });
 test.setTimeout(90000);
@@ -8,9 +7,6 @@ test.describe('LibraryApp — search dropdown lifecycle', () => {
   const searchInput = page => page.getByRole('textbox', { name: 'Search the library…' });
 
   test.beforeEach(async ({ page, context }) => {
-    // A fresh browser opens the first-use naming card over the header and Home;
-    // it is a real overlay (it intercepts the outside click), so mark it answered.
-    await markFirstUseDone(context);
     await page.goto('/library');
     await page.evaluate(() => localStorage.clear());
   });

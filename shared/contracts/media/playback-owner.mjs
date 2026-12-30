@@ -1,6 +1,7 @@
 // Additive owner provenance for handoff-capable session snapshots. This module
 // intentionally validates only the optional extension so legacy snapshots stay
 // byte-compatible; shapes.mjs composes it with the base SessionSnapshot check.
+import { reportedVolume, volumeFields } from './reported.mjs';
 import { withItemRelations } from './itemMedia.mjs';
 
 const isString = (value) => typeof value === 'string' && value.length > 0;
@@ -166,13 +167,14 @@ export function preparePlaybackOwnerAdoption(snapshot) {
   const position = Number(detached.position);
   detached.position = Number.isFinite(position) ? Math.max(0, position) : 0;
   const config = detached.config && typeof detached.config === 'object' ? detached.config : {};
-  const volume = Number(config.volume);
+  // A level nobody read stays not known: whoever takes this over keeps its own.
+  const volume = reportedVolume(config);
   const playbackRate = Number(config.playbackRate);
   detached.config = {
     shuffle: typeof config.shuffle === 'boolean' ? config.shuffle : false,
     repeat: ['off', 'one', 'all'].includes(config.repeat) ? config.repeat : 'off',
     shader: config.shader === null || typeof config.shader === 'string' ? config.shader : null,
-    volume: Number.isFinite(volume) ? Math.round(Math.min(100, Math.max(0, volume))) : 50,
+    ...volumeFields(volume === null ? null : Math.round(Math.min(100, Math.max(0, volume)))),
     playbackRate: Number.isFinite(playbackRate) && playbackRate > 0 ? playbackRate : 1,
   };
   queue.upNextCount = items.filter((item) => item.priority === 'upNext').length;

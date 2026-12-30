@@ -12,6 +12,7 @@ vi.mock("../logging/mediaLog.js", () => {
   return { default: stub, mediaLog: stub };
 });
 
+import { FleetContext } from "../fleet/FleetProvider.jsx";
 import { OccasionTiles, useOccasionOffers, occasionLine, dispatchIdOf, occasionsPath } from "./OccasionTiles.jsx";
 import mediaLog from "../logging/mediaLog.js";
 import { READ_WAIT_MS } from "../fleet/useConnection.js";
@@ -26,6 +27,7 @@ const DATA = {
   'api/v1/list/menu/films': { items: [] },
 };
 
+const MORNING = [MORNINGS];
 const names = { 'fleet:living-tv': 'Living Room TV', 'fleet:office-tv': 'Office TV' };
 function Tiles({ occasions, run }) {
   const { offers, error, reload } = useOccasionOffers(occasions, 'browser:me');
@@ -67,6 +69,45 @@ describe('OccasionTiles', () => {
         launchedFrom: { kind: 'program', id: 'program:mornings', name: 'Mornings' },
         entryPoint: { point: 'home', section: 'occasions', position: 0 },
       }));
+  });
+
+  it('Play asks where when its usual screen is not among the devices, or takes nothing', async () => {
+    const run = vi.fn();
+    const at = (devices) => <MantineProvider><FleetContext.Provider value={{ devices }}><Tiles occasions={MORNING} run={run} /></FleetContext.Provider></MantineProvider>;
+    const { rerender } = render(at([]));
+    for (const devices of [[], [{ id: 'office-tv', fleet: true }]]) {
+      rerender(at(devices));
+      fireEvent.click(await screen.findByRole('button', { name: 'Play Mornings on Office TV' }));
+      expect(run).toHaveBeenLastCalledWith('playOn', expect.objectContaining({ id: 'program:mornings' }), expect.not.objectContaining({ targetIds: expect.anything() }));
+    }
+    rerender(at([{ id: 'office-tv', type: 'linux-pc', content_control: { provider: 'ws' } }]));
+    fireEvent.click(screen.getByRole('button', { name: 'Play Mornings on Office TV' }));
+    expect(run).toHaveBeenLastCalledWith('playNow', expect.anything(), expect.objectContaining({ targetIds: ['office-tv'] }));
+  });
+
+  it('says why it asks', async () => {
+    const run = vi.fn();
+    const at = (fleet) => <MantineProvider><FleetContext.Provider value={fleet}><Tiles occasions={MORNING} run={run} /></FleetContext.Provider></MantineProvider>;
+    const { rerender } = render(at({ devices: [] }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Play Mornings/ }));
+    expect(run.mock.lastCall[2].why).toBe('Office TV is not among the devices now');
+    rerender(at({ devices: [{ id: 'office-tv', name: 'Office TV', fleet: true }] }));
+    fireEvent.click(screen.getByRole('button', { name: /^Play Mornings/ }));
+    expect(run.mock.lastCall[2].why).toBe('Office TV can’t play this');
+  });
+
+  it('a press before the devices are known waits for them, then goes to its usual screen, once', async () => {
+    const run = vi.fn();
+    const at = (fleet) => <MantineProvider><FleetContext.Provider value={fleet}><Tiles occasions={MORNING} run={run} /></FleetContext.Provider></MantineProvider>;
+    const { rerender } = render(at({ devices: [], loading: true }));
+    const button = await screen.findByRole('button', { name: /^Play Mornings/ });
+    fireEvent.click(button); fireEvent.click(button);
+    expect(run).not.toHaveBeenCalled();
+    expect(button).toHaveAttribute('aria-busy', 'true');
+    rerender(at({ devices: [{ id: 'office-tv', type: 'linux-pc', content_control: { provider: 'ws' } }], loading: false }));
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(run).toHaveBeenCalledWith('playNow', expect.anything(), expect.objectContaining({ targetIds: ['office-tv'] }));
+    expect(button).not.toHaveAttribute('aria-busy', 'true');
   });
 
   it('Pick opens the list', async () => {

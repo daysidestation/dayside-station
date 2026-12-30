@@ -7,7 +7,7 @@ vi.mock('./useSessionController.js', () => ({
   useSessionController: () => ({ controller: { sessionControls: { subscribe: () => () => {} } }, snapshot: null }),
 }));
 
-import { useSessionControls, SPEAKER_CONTROLS_NONE, REMOTE_CONTROLS_UNREPORTED } from './useSessionControls.js';
+import { useSessionControls, SPEAKER_CONTROLS_NONE } from './useSessionControls.js';
 
 describe('useSessionControls — speakers', () => {
   it('a speaker reads as having none, not as not reported yet', () => {
@@ -18,7 +18,7 @@ describe('useSessionControls — speakers', () => {
   });
 
   it('a screen that has not reported keeps its own sentence', () => {
-    const { result } = renderHook(() => useSessionControls({ deviceId: 'office-tv' }));
-    expect(result.current.reason).toBe(REMOTE_CONTROLS_UNREPORTED);
+    const { result } = renderHook(() => useSessionControls({ deviceId: 'office-tv' }, 'Den TV'));
+    expect(result.current.reason).toBe("Den TV hasn't said yet what it can do");
   });
 });

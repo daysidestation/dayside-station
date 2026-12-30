@@ -121,7 +121,7 @@ function withPlayContext(input, id, item, opts, { remote = false, resumed = fals
 // belongs in the Office Screen's queue, not this device's idle one. Only
 // plays that START something teach where things are watched.
 const PLAY_KINDS = new Set(['playNow', 'shuffle']);
-const mustAsk = (dest, kind) => dest?.source === 'ask' && (dest.aimUnknown === true || PLAY_KINDS.has(kind));
+const mustAsk = (dest, kind) => dest?.source === 'ask' && (dest.aimUnknown === true || dest.unable?.length > 0 || PLAY_KINDS.has(kind));
 
 /** The list to open for a verb that answered 'ask': where to play it, or where to add it. */
 export const askKind = (verb) => (PLAY_KINDS.has(verb) ? 'playOn' : 'addOn');

@@ -241,13 +241,19 @@ describe('SessionControlsPanel — another screen (same controls, same layout)',
     })));
   });
 
-  it('a screen that cannot report controls shows them unavailable with a reason, not missing', () => {
+  it('a screen that has not said what it can do shows its controls off, and says why where they are', () => {
     const local = localSetup();
     const { ctl } = remoteSetup(null);
-    render(<Providers local={local} remote={ctl} outcomes={outcomes}><Controls target={{ deviceId: 'tv' }} /></Providers>);
+    render(<Providers local={local} remote={ctl} outcomes={outcomes}><Controls target={{ deviceId: 'tv' }} targetName="Den TV" /></Providers>);
     expect(screen.getByTestId('sleep-timer-button').disabled).toBe(true);
     expect(screen.getByTestId('add-only-toggle').disabled).toBe(true);
-    expect(screen.getByTestId('session-controls-unavailable').textContent).toMatch(/not reported its session controls/);
+    const why = "Den TV hasn't said yet what it can do";
+    expect(within(screen.getByRole('menu')).getAllByText(why)).toHaveLength(1);
+    for (const id of ['sleep-timer-button', 'stop-after-current', 'add-only-toggle']) {
+      expect(screen.getByTestId(id)).toHaveAccessibleDescription(why);
+    }
+    // The page itself says it at the choices under the queue, not here as well.
+    expect(within(screen.getByTestId('session-controls-panel')).queryByText(why)).toBeNull();
   });
 
   it('resumes the remote countdown from its deadline after a hidden interval without sending a command', () => {
@@ -328,6 +334,18 @@ describe('EndOfQueueChoice (STEER.13a)', () => {
     expect(within(there).getByTestId('queue-end-status').textContent).toBe('Nothing similar left');
     await act(async () => { fireEvent.click(within(there).getByTestId('queue-end-similar')); });
     expect(http).toHaveBeenCalledWith('api/v1/device/tv/session/end-of-queue', expect.objectContaining({ mode: 'similar' }), 'PUT');
+  });
+
+  it('a screen that has not said what it can do has no choice marked, and the group says why', () => {
+    const { ctl } = remoteSetup(null);
+    render(<Providers local={localSetup()} remote={ctl} outcomes={outcomes}><EndOfQueueChoice target={{ deviceId: 'tv' }} targetName="Den TV" /></Providers>);
+    const why = "Den TV hasn't said yet what it can do";
+    expect(screen.getAllByText(why)).toHaveLength(1);
+    expect(screen.getByRole('radiogroup')).toHaveAccessibleDescription(why);
+    for (const radio of screen.getAllByRole('radio')) {
+      expect(radio).toBeDisabled();
+      expect(radio).not.toBeChecked();
+    }
   });
 
   it('offers "Play it again", not a continue-at-0:00, after an at-end sleep left the item ended', async () => {

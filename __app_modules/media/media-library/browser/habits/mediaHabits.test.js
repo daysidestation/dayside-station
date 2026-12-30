@@ -142,7 +142,7 @@ describe('where a ▶ goes', () => {
   const devices = [office, garage, headset];
 
   it('the aim wins over anything learned', () => {
-    const d = resolvePlayDestination({ aimIds: ['speaker-red'], learnedIds: ['office-tv'], devices, kind: 'video' });
+    const d = resolvePlayDestination({ aimIds: ['speaker-red'], learnedIds: ['office-tv'], devices, kind: 'audio' });
     expect(d).toMatchObject({ targetIds: ['speaker-red'], source: 'aim' });
   });
 
@@ -204,5 +204,13 @@ describe('habits: screensFor (the whole weighted list, for long screen lists)', 
       { targetIds: [], weight: 3 },
     ]);
     expect(Object.fromEntries(weights)).toEqual({ 'office-tv': 3, 'kitchen-tv': 1 });
+  });
+});
+
+describe('itemKind of a playlist', () => {
+  it('is what its source says is in it, and unknown when it says nothing', () => {
+    expect(itemKind({ type: 'playlist', metadata: { playlistType: 'audio' } })).toBe('audio');
+    expect(itemKind({ type: 'playlist', metadata: { playlistType: 'video' } })).toBe('video');
+    expect(itemKind({ type: 'playlist' })).toBeNull();
   });
 });

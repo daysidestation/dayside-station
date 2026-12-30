@@ -27,7 +27,6 @@ for (const { entry, accepted, leaveRemote } of [
     const releaseStop = Promise.withResolvers();
     const stops = [];
     await page.addInitScript(() => {
-      localStorage.setItem('media-app.first-use-done', 'done');
       window.fixturePlaying = false;
       document.addEventListener('playing', ({ target }) => {
         if (target instanceof HTMLAudioElement && target.currentSrc.includes('fixture-move.wav')) window.fixturePlaying = true;

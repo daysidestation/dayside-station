@@ -39,6 +39,7 @@ function fakeReporter() {
 const lane = (over = {}) => ({
   color: 'red',
   paused: false,
+  time_pos: 12,
   now_playing: {
     title: 'Great Day For Up!',
     duration: 292,
@@ -79,6 +80,18 @@ describe('a playing lane becomes a Plex session', () => {
       positionMs: 42_500,
       durationMs: 292_000,
     }));
+  });
+
+  it('keeps the last place read while the hub does not say one, and never sends the beginning for it', async () => {
+    const { eventBus, reportPlaybackSession } = build();
+    const sent = () => reportPlaybackSession.execute.mock.calls.map(([session]) => session.positionMs);
+    await eventBus.emit('playback-hub:status', { devices: [lane({ time_pos: null })] });
+    expect(sent()).toEqual([]);
+    await eventBus.emit('playback-hub:status', { devices: [lane({ time_pos: 42.5 })] });
+    await eventBus.emit('playback-hub:status', { devices: [lane({ time_pos: null })] });
+    expect(sent()).toEqual([42_500, 42_500]);
+    await eventBus.emit('playback-hub:status', { devices: [lane({ time_pos: null, now_playing: { queue: { source: 'plex', id: '675466' } } })] });
+    expect(sent()).toEqual([42_500, 42_500]);
   });
 
   it('NEVER reports completion — the hub cannot tell finishing from skipping', async () => {

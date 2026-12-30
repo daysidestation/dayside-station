@@ -63,3 +63,19 @@ test('the page keeps its shape while it waits, and what is read later moves litt
   await page.waitForTimeout(1500);
   expect(await page.evaluate(() => window.__shift)).toBeLessThan(0.1);
 });
+
+test('on a touch screen every device offers finding something to play on it', async ({ browser, baseURL }) => {
+  const context = await browser.newContext({ baseURL, hasTouch: true, isMobile: true });
+  const page = await context.newPage();
+  await open(page, baseURL, 390, PLAYING.nothing);
+  expect(await page.evaluate(() => matchMedia('(hover: none)').matches)).toBe(true);
+  const finds = page.locator('.fleet-row .fleet-find');
+  expect(await finds.count()).toBeGreaterThan(5);
+  for (const find of await finds.all()) {
+    await expect(find).toBeVisible();
+    expect(await find.evaluate((element) => Number(getComputedStyle(element).opacity))).toBe(1);
+  }
+  await finds.first().tap();
+  await expect(page.getByTestId('search-destination-once').first()).toBeVisible();
+  await context.close();
+});

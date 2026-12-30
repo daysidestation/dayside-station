@@ -5,7 +5,7 @@
 // wanted, and fell back to a separate devices page). Reads the SAME
 // CastTargetProvider state as the dock's CastTargetChip — this line and
 // that chip are two views of ONE state and must never diverge, so a pick
-// made here writes back through the identical toggleTarget/setMode setters
+// made here writes back through the identical setTargets/setMode setters
 // the chip uses (not a parallel state of its own).
 //
 // No layout-specific props — everything comes from context, like
@@ -145,10 +145,8 @@ export function DestinationLine({ surface, onInteractionStart, onInteractionEnd,
       mediaLog.destinationChanged({ from, to, surface: surface ?? null });
     }
     // The sheet answers This device with no ids: that is This device chosen
-    // on purpose (sticky here), the same aim the search chip sets — never the
-    // unaimed state, where a film's ▶ follows a learned screen or asks.
-    if (nextIds.length === 0) setTargets([], { here: true });
-    else setTargets(nextIds);
+    // on purpose (sticky here), the same aim the header's list sets.
+    setTargets(nextIds);
     setMode(nextMode);
     close();
   }, [targetIds, setTargets, setMode, surface, close]);

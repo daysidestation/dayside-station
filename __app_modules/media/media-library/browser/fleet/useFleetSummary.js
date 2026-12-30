@@ -2,6 +2,7 @@
 // the phone's Devices button all take it from here.
 import { useCallback, useSyncExternalStore } from 'react';
 import { canonicalFleetEntries } from './browserLiveness.js';
+import { entryIn } from './fleetStatus.js';
 import { houseNow } from './houseNow.js';
 import { useFleetContext } from './useFleetContext.js';
 
@@ -11,11 +12,7 @@ export function useFleetSummary() {
   const get = useCallback(() => store.getAll(), [store]);
   const bySource = useSyncExternalStore(subscribe, get, get);
   const byDevice = entries ?? canonicalFleetEntries(bySource, registry?.byId);
-  // The source a device is worked through, where the list names one: its cards and commands use the same.
-  const entryOf = ({ id, sourceId }) => {
-    const entry = byDevice.get(id) ?? null;
-    return sourceId && entry?.sourceId !== sourceId ? bySource.get(sourceId) ?? entry : entry;
-  };
+  const entryOf = (device) => entryIn(byDevice, bySource, device);
   return { ...houseNow(devices, { entryOf, activities, connection, asked: statesKnown !== false }), entryOf };
 }
 

@@ -112,6 +112,6 @@ for (const width of [360, 1280]) {
     await page.getByTestId('browse-open-app:').click();
     await page.goBack();
     await expect(said).toHaveCount(2);
-    expect(asked.slice(before)).toEqual(['/api/v1/list/app']);
+    await expect.poll(() => asked.slice(before)).toEqual(['/api/v1/list/app']);
   });
 }

@@ -27,7 +27,7 @@ const wrap = () => render(
 beforeEach(() => {
   vi.clearAllMocks();
   const screens = [
-    { id: 'fleet:livingroom-tv', kind: 'screen', name: 'Den TV', wasName: 'Living Room TV', room: 'Den', online: true, aliases: [] },
+    { id: 'fleet:livingroom-tv', kind: 'screen', name: 'Den TV', wasName: 'Living Room TV', room: 'Den', online: true, lastSeen: new Date().toISOString(), aliases: [] },
     { id: 'browser:new', kind: 'browser', name: 'Kitchen tablet (aaaa1111)', room: null, lastSeen: new Date().toISOString(), aliases: [] },
     { id: 'browser:old', kind: 'browser', name: 'Kitchen tablet', room: 'Kitchen', lastSeen: new Date().toISOString(), aliases: [] },
   ];
@@ -86,7 +86,7 @@ describe('ScreenAdminView room neighbours (PLACE.4a/AC6)', () => {
 describe('ScreenAdminView', () => {
   it('lists every screen with room and old name, folds silent ones and retired ones away', () => {
     wrap();
-    expect(screen.getByTestId('screen-admin-item-fleet:livingroom-tv')).toHaveTextContent('Den TV(was Living Room TV)DenOnline now');
+    expect(screen.getByTestId('screen-admin-item-fleet:livingroom-tv')).toHaveTextContent('Den TV(was Living Room TV)DenOn');
     expect(screen.getByTestId('screen-admin-not-seen')).toHaveTextContent('Not seen lately (1)');
     expect(screen.getByTestId('screen-admin-retired')).toHaveTextContent('Attic TV');
     // A configured screen cannot be merged away.

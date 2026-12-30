@@ -19,7 +19,6 @@ async function installItemMenuFixtures(page, baseURL) {
   await page.context().route('**/*', route => (
     new URL(route.request().url()).origin === origin ? route.fallback() : route.abort()
   ));
-  await page.addInitScript(() => localStorage.setItem('media-app.first-use-done', 'done'));
   await page.routeWebSocket('**/*', socket => socket.onMessage(raw => {
     const message = JSON.parse(raw);
     if (/^(device-control|client-control):/.test(message.topic || '')) remoteCommands.push(message);

@@ -5,7 +5,6 @@
 // screen. And the box keeps one width whatever the control names or which
 // scope is chosen.
 import { test, expect } from '@playwright/test';
-import { markFirstUseDone } from './lib/firstUse.mjs';
 import { gotoMedia, A, A_NAME, B, B_NAME, VIEWPORTS } from './lib/receivers.mjs';
 import { openSearch, isPhone, searchSurface } from './lib/search.mjs';
 
@@ -13,7 +12,6 @@ const OFFLINE = 'acceptance-offline';
 const SPEAKER = 'acceptance-speaker';
 const LONG_NAME = 'Acceptance guest room TV';
 
-test.beforeEach(async ({ context }) => { await markFirstUseDone(context); });
 test.use({ trace: 'retain-on-failure' });
 test.describe.configure({ mode: 'serial' });
 test.setTimeout(120000);
@@ -63,8 +61,8 @@ for (const [label, vp] of [['laptop', VIEWPORTS.laptop], ['tablet', VIEWPORTS.ta
     await expect(page.getByTestId(`dest-list-row-${B}`)).toBeVisible();
     await expect(page.getByTestId('dest-list-row-local')).toBeVisible();
     await expect(page.getByTestId(`dest-list-row-${SPEAKER}`)).toHaveCount(0);
-    // Its live state: a screen that never connects reads Asleep.
-    await expect(page.getByTestId(`dest-list-status-${OFFLINE}`)).toHaveText('Asleep · will wake');
+    // Its live state: a screen that never connects reads Off.
+    await expect(page.getByTestId(`dest-list-status-${OFFLINE}`)).toHaveText('Off · will wake');
 
     await page.getByTestId(`dest-list-row-${B}`).click();
     await expect(list).toBeHidden();

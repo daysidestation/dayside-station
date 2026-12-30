@@ -3,6 +3,7 @@ import { fromUrl } from '../lib/routes.js';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
+import { SearchLauncherContext } from './SearchLauncherContext.js';
 import { FleetContext } from "../fleet/FleetProvider.jsx";
 import { documentOf } from "../fleet/openDocument.js";
 import { readingActivity } from "../fleet/openDocument.testkit.js";
@@ -94,6 +95,28 @@ beforeEach(() => {
     queue: { items: [{ queueItemId: 'q1', contentId: 'plex:arrival', title: 'Arrival' }], currentIndex: 0, upNextCount: 0 },
     config: { shuffle: false, repeat: 'off', volume: 70 },
   };
+});
+
+describe('PeekPanel with nothing lined up', () => {
+  const openAddToQueue = vi.fn();
+  const show = () => render(<SearchLauncherContext.Provider value={{ openAddToQueue }}><PeekTestProviders /></SearchLauncherContext.Provider>);
+
+  it('says so in the bar, with the one way to add to the queue beside it', () => {
+    state.snapshot = { ...state.snapshot, state: 'idle', currentItem: null, queue: { items: [], currentIndex: -1, upNextCount: 0 } };
+    show();
+    expect(screen.getByText('Nothing is lined up here')).toBeInTheDocument();
+    const add = screen.getByRole('button', { name: 'Add to Living Room TV’s queue' });
+    expect(add.closest('.np-bar-centre')).not.toBeNull();
+    expect(screen.queryByText('The queue is empty.')).toBeNull();
+    fireEvent.click(add);
+    expect(openAddToQueue).toHaveBeenCalledWith({ deviceId: 'tv-1', name: 'Living Room TV' });
+  });
+
+  it('with something on, the way to add stands with the queue', () => {
+    show();
+    expect(screen.getByRole('button', { name: 'Add to Living Room TV’s queue' }).closest('.peek-queue')).not.toBeNull();
+    expect(screen.queryByText('Nothing is lined up here')).toBeNull();
+  });
 });
 
 describe('PeekPanel before the screens have answered', () => {
@@ -212,23 +235,22 @@ describe('PeekPanel with a document open on the screen', () => {
 });
 
 describe('PeekPanel shared target controls', () => {
-  it('keeps the persisted local aim while steering the Office screen; the state reads as a word (the screen is named in the header)', () => {
+  it.each([['this browser', []], ['the device itself', ['tv-1']], ['another device', ['den-tv']]])('names only its own device: nothing of where the next play goes, with %s chosen, and that stays as it was', (_, targetIds) => {
     localStorage.setItem('media-app.cast-target', JSON.stringify({
-      mode: 'transfer', targetIds: [], activityAt: Date.now(), exemptionStartedAt: null,
+      mode: 'transfer', targetIds, activityAt: Date.now(), exemptionStartedAt: null,
     }));
-    renderPeekPanel();
-    expect(screen.getByTestId('aim-label')).toHaveTextContent('Your next Play goes to This browser');
-    expect(screen.getByTestId('aim-label')).not.toHaveTextContent('Office TV');
-    expect(screen.getByTestId('peek-panel').querySelector('.peek-status')).toHaveTextContent(/^Playing$/);
+    render(<PeekTestProviders extraDevices={[{ id: 'den-tv', name: 'Den TV' }]} />);
+    const page = screen.getByTestId('peek-panel');
+    expect(page).not.toHaveTextContent(/next play|Playing on/i);
+    expect(page.querySelector('.peek-status')).toHaveTextContent(/^Playing$/);
+    expect(JSON.parse(localStorage.getItem('media-app.cast-target')).targetIds).toEqual(targetIds);
   });
 
-  it('an aim at the steered screen itself is not repeated under the hero (peek UX 2026-11-27)', () => {
-    localStorage.setItem('media-app.cast-target', JSON.stringify({
-      mode: 'transfer', targetIds: ['tv-1'], activityAt: Date.now(), exemptionStartedAt: null,
-    }));
-    renderPeekPanel();
-    expect(screen.queryByTestId('aim-label')).toBeNull();
-    expect(JSON.parse(localStorage.getItem('media-app.cast-target')).targetIds).toEqual(['tv-1']);
+  it('the add button names the device it adds to', () => {
+    const openAddToQueue = vi.fn();
+    render(<SearchLauncherContext.Provider value={{ openAddToQueue }}><PeekTestProviders /></SearchLauncherContext.Provider>);
+    fireEvent.click(screen.getByRole('button', { name: /^Add to .+’s queue$/ }));
+    expect(openAddToQueue).toHaveBeenCalledWith(expect.objectContaining({ deviceId: 'tv-1' }));
   });
 
   it('HOUSE.5a/AC2: shows who started what plays in the controls header, and nothing when nothing plays', () => {
@@ -353,7 +375,7 @@ describe('PeekPanel shared target controls', () => {
 
   it.each([
     ['offline retained playback', { offline: true }, 'Living Room TV is off'],
-    ['stale retained playback', { isStale: true }, 'Living Room TV has not reported for a while'],
+    ['stale retained playback', { isStale: true }, 'Waiting to hear from Living Room TV'],
     ['missing playback state', {}, 'Living Room TV has not said what it is playing'],
   ])('disables actual remote methods for %s', (_case, entry, reason) => {
     state.entry = entry;
@@ -535,6 +557,20 @@ vi.mock('../meetings/zoomApi.js', () => ({
 import { zoomAvailability, joinZoom } from '../meetings/zoomApi.js';
 
 describe('Peek Zoom destination', () => {
+  it.each([['signed-out', /Sign in to join Zoom/], ['not-permitted', /You can’t join Zoom/]])('says why there is no Zoom button: %s', async (reason, words) => {
+    zoomAvailability.mockResolvedValueOnce({ available: false, reason });
+    render(<PeekTestProviders deviceId="livingroom-tv" />);
+    expect(await screen.findByText(words)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Zoom/ })).toBeNull();
+  });
+
+  it('offers a lost answer again', async () => {
+    zoomAvailability.mockResolvedValueOnce({ available: false, reason: 'failed' }).mockResolvedValueOnce({ available: true, wakeable: false });
+    render(<PeekTestProviders deviceId="livingroom-tv" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Check Zoom again' }));
+    expect(await screen.findByRole('button', { name: 'Join Zoom' })).toBeInTheDocument();
+  });
+
   const link = 'https://zoom.us/j/123456789?pwd=synthetic';
   async function openInvite() {
     localStorage.setItem('media-app.cast-target', JSON.stringify({

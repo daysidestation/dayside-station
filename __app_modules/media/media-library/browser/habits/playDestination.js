@@ -2,7 +2,8 @@
 // surface that offers a play (search rows, home tiles, browse rows, detail):
 //
 //   1. something is aimed (the header destination)   → there; ASK while that
-//      device is not among the devices read (still read, failed, or gone)
+//      device is not among the devices read (still read, failed, or gone),
+//      and when it cannot take this kind of thing
 //   2. this browser last played this kind of thing on a screen that can still
 //      take it and that is not another app's screen (fleet/appScreens.js)
 //                                                    → that screen ("learned")
@@ -15,7 +16,7 @@
 // The ▶ always says which, by name, so a play is never a surprise: learning
 // only changes what the one-tap button offers, never what a tap on a row does
 // (a tap only ever opens the item).
-import { findDevice } from '../fleet/findDevice.js';
+import { findPlace } from '../fleet/findDevice.js';
 import { deviceKind } from "../cast/castCopy.js";
 import { deviceName } from "../fleet/deviceDisplay.js";
 import { isAppScreen } from "../fleet/appScreens.js";
@@ -31,21 +32,28 @@ export const deviceWords = (device, screens) => screens?.get?.(screenIdFor(devic
 const onlyShowsPages = (words) => words?.reading?.length > 0
   && !words.transport?.length && !(words.load ?? []).some((word) => word !== 'display');
 
+// It says that it puts a picture on a screen of its own.
+const saysPicture = (words) => words?.load?.includes('display') === true;
+
 /**
  * Can `device` play a `kind` item? A speaker plays sound only; a screen that
  * takes no content (listed for the house view only, e.g. a gym display whose
  * page has no receiver) takes nothing; browsers and content screens take all.
  * `kind` null means unknown: allow every device that takes content at all.
  * `words` is what the device says it takes (`deviceWords`): one that only shows
- * pages plays nothing; one that has said nothing is offered.
+ * pages plays nothing; one that has said nothing is offered. Its own word outweighs the type it was set up as: a
+ * speaker that says it shows a picture takes video. One removed from the household takes nothing.
  */
 export function canPlayOn(device, kind, words = null) {
-  if (!device?.id) return false;
+  if (!device?.id || device.removed) return false;
   if (kind !== 'document' && onlyShowsPages(words)) return false;
   if (device.type === 'browser' || String(device.id).startsWith('browser:')) return true;
   // A speaker plays sound only; so does the phone app (its native player is audio).
   const k = deviceKind(device);
-  if (k === 'speaker' || k === 'phone') return kind !== 'video' && kind !== 'document';
+  if (k === 'speaker' || k === 'phone') {
+    if (kind === 'document') return words?.reading?.length > 0;
+    return kind !== 'video' || saysPicture(words);
+  }
   // Listed for the house view only (`fleet: true`) with no way to receive
   // content: a send there is acknowledged by nobody and fails 90 s later.
   if (device.fleet === true && !device.content_control) return false;
@@ -55,10 +63,11 @@ export function canPlayOn(device, kind, words = null) {
 /**
  * Does `device` play sound only (a speaker, headphones, the phone app)? The
  * Play on picker lists these in their own section, apart from the screens.
+ * One that says it shows a picture (`words`) is a screen.
  * This is not "can it play": `canPlayOn` stays that rule.
  */
-export function isAudioOnlyDevice(device) {
-  if (!device?.id) return false;
+export function isAudioOnlyDevice(device, words = null) {
+  if (!device?.id || saysPicture(words)) return false;
   if (device.type === 'browser' || String(device.id).startsWith('browser:')) return false;
   const k = deviceKind(device);
   return k === 'speaker' || k === 'phone';
@@ -94,13 +103,16 @@ export const AIM_UNKNOWN = Object.freeze({ targetIds: Object.freeze([]), source:
 /**
  * Resolve the destination for a play of `kind`.
  * @param {{ aimIds: string[], here?: boolean, learnedIds: string[]|null, devices: object[], localId: string|null, kind: string|null, screens?: Map<string, object> }} input
- * @returns {{ targetIds: string[], source: 'aim'|'learned'|'here'|'ask', aimUnknown?: boolean, devices: object[] }}
+ * @returns {{ targetIds: string[], source: 'aim'|'learned'|'here'|'ask', aimUnknown?: boolean, unable?: object[], devices: object[] }}
+ *   `unable`: the aimed devices that cannot take it, which is why it asks
  */
 export function resolvePlayDestination({ aimIds = [], here = false, learnedIds = null, devices = [], localId = null, kind = null, screens }) {
   if (aimIds.length > 0) {
-    const aimed = aimIds.map(id => findDevice(devices, id));
+    const aimed = aimIds.map(id => findPlace(devices, id));
     // The devices are still read, could not be, or came without this one: nothing is sent to a device nobody can name.
     if (!aimed.every(Boolean)) return AIM_UNKNOWN;
+    const unable = aimed.filter(device => !canPlayOn(device, kind, deviceWords(device, screens)));
+    if (unable.length > 0) return { targetIds: [], source: 'ask', devices: [], unable };
     return { targetIds: aimIds, source: 'aim', devices: aimed };
   }
   // This device chosen on purpose (the search box's destination chip): here,
@@ -112,7 +124,7 @@ export function resolvePlayDestination({ aimIds = [], here = false, learnedIds =
   }
   const learned = (learnedIds ?? []).filter(id => id !== localId);
   if (learned.length > 0) {
-    const found = learned.map(id => findDevice(devices, id));
+    const found = learned.map(id => findPlace(devices, id));
     // Every learned screen must still exist and be able to take this kind of
     // thing; a half-valid set is not what the person chose, so fall back whole.
     // Another app's screen (a piano or Fitness kiosk) is never where a play
@@ -123,6 +135,14 @@ export function resolvePlayDestination({ aimIds = [], here = false, learnedIds =
   }
   if (kind === 'video') return { targetIds: [], source: 'ask', devices: [] };
   return { targetIds: [], source: 'here', devices: [] };
+}
+
+const UNABLE = { video: 'show video', audio: 'play sound', document: 'show pages' };
+
+/** Why the chosen device is passed over for a `kind` item ("Kitchen Speaker can’t show video"), or null. */
+export function unableWords(destination, kind) {
+  if (!destination?.unable?.length) return null;
+  return `${destination.unable.map(device => deviceName(device)).join(' and ')} can’t ${UNABLE[kind] ?? 'play this'}`;
 }
 
 /**

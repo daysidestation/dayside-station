@@ -82,6 +82,7 @@ function Harness({ controller }) {
         <button type="button" data-testid="toggle" onClick={() => setShowHost((v) => !v)}>
           toggle
         </button>
+        <button type="button" data-testid="leave" onClick={() => React.startTransition(() => setShowHost(false))}>leave</button>
         {showHost ? <HostClaimant /> : null}
         <PlayerBridge />
       </PlayerHostProvider>
@@ -132,6 +133,31 @@ describe('PlayerBridge host transitions', () => {
     act(() => { getByTestId('toggle').click(); });
 
     expect(mountSpy).toHaveBeenCalledTimes(0);
+  });
+
+  it('a view that leaves takes the media out of the document for no moment the browser can see', async () => {
+    // A browser pauses media still out of the document once the task that removed it is over.
+    // On a busy device React gives that task up after the commit, before its passive effects.
+    const { getByTestId } = renderWithAudio();
+    act(() => { getByTestId('toggle').click(); });
+    const audio = getByTestId('mock-player');
+    const seen = [];
+    const removeChild = Node.prototype.removeChild;
+    const spy = vi.spyOn(Node.prototype, 'removeChild').mockImplementation(function remove(child) {
+      queueMicrotask(() => seen.push(audio.isConnected));
+      for (const end = performance.now() + 30; performance.now() < end;) { /* a slow commit */ }
+      return removeChild.call(this, child);
+    });
+    globalThis.IS_REACT_ACT_ENVIRONMENT = false;
+    try {
+      getByTestId('leave').click();
+      await vi.waitFor(() => expect(document.querySelector('.media-player-host--hidden')).toContain(audio));
+    } finally {
+      globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+      spy.mockRestore();
+    }
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen).not.toContain(false);
   });
 });
 

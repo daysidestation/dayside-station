@@ -10,7 +10,6 @@ const item = {
 };
 const fixtureAudio = silentWave(30);
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('media-app.first-use-done', 'done'));
   await page.route('**/fixture-audio.wav', route => {
     const range = /^bytes=(\d+)-(\d*)$/.exec(route.request().headers().range || '');
     if (!range) return route.fulfill({ contentType: 'audio/wav', body: fixtureAudio });

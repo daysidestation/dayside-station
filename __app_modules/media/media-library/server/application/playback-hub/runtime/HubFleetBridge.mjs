@@ -33,7 +33,7 @@
  *                          Read at most every 15 s, and again whenever the
  *                          playlist position changes. A non-empty queue is
  *                          what makes a remote offer next/previous/jump.
- *   - config.volume        the hub volume
+ *   - config.volume        the hub volume (`volumeKnown: false` when the hub has not read it)
  *   - config.playbackRate  mpv speed for remaining time, even while paused;
  *                          1 when the hub reports none (a speaker plays at 1x).
  *                          Always present, so a remote can work out time left.
@@ -68,6 +68,8 @@
 import {
   createEmptyQueueSnapshot,
   LOCKABLE_CONTROLS,
+  positionFields,
+  volumeFields,
 } from '../../../../../../../shared/contracts/media/shapes.mjs';
 import { isRepeatMode } from '../../../../../../../shared/contracts/media/commands.mjs';
 import { HUB_SPEAKER_ID_PREFIX } from '../../../../../../../shared/contracts/media/hubSpeaker.mjs';
@@ -198,12 +200,12 @@ export function mapLaneToSnapshot(lane, nowIso, hubQueue = null, hubFeatures = n
   // SlotStatus `position` is the slot number). `time_pos` is the old name.
   const position = !active ? 0
     : isFiniteAtLeast(lane.positionSec, 0) ? lane.positionSec
-      : isFiniteAtLeast(lane.time_pos, 0) ? lane.time_pos : 0;
+      : isFiniteAtLeast(lane.time_pos, 0) ? lane.time_pos : null;
 
   const rawVolume = lane.volume;
   const volume = (typeof rawVolume === 'number' && Number.isFinite(rawVolume))
     ? Math.min(100, Math.max(0, Math.round(rawVolume)))
-    : 50;
+    : null;
 
   // While a speaker is not playing, the hub's own words for its link ("reconnecting
   // — 2 tries failed, next in 8 s"), so a cast waiting on it can show its progress.
@@ -236,12 +238,12 @@ export function mapLaneToSnapshot(lane, nowIso, hubQueue = null, hubFeatures = n
       ...(link ? { link } : {}),
       lane: laneStatus,
       currentItem,
-      position,
+      ...positionFields(position),
       queue: queueSnapshot,
       config: {
         // The lane's own mode (the hub's default is 'all'); published even while repeat is locked.
         // Repeat unlocks only when the hub supports it and this lane does not refuse it (a profile lane).
-        shuffle: false, shader: null, volume,
+        shuffle: false, shader: null, ...volumeFields(volume),
         repeat: isRepeatMode(lane.repeat) ? lane.repeat : 'all',
         locked: lockedControlsFor({ repeat: hubFeatures?.repeat === true && lane.repeatSupported !== false }),
         // A speaker always plays at 1x unless the hub says otherwise; a remote that reads no rate shows
@@ -496,7 +498,9 @@ export class HubFleetBridge {
       reason = 'initial';
     } else if (prev.fingerprint !== fingerprint) {
       reason = 'change';
-    } else if (snapshot.position !== prev.position
+    } else if (snapshot.positionKnown !== false && !prev.positionKnown) {
+      reason = 'change';
+    } else if (snapshot.positionKnown !== false && snapshot.position !== prev.position
       && Math.abs(snapshot.position - this.#expectedPosition(prev, nowMs)) > SEEK_JUMP_SEC) {
       // Moved, and not where playback would have taken it: a seek. (A
       // playhead that stands still — an older hub that reports no seconds, a
@@ -516,6 +520,7 @@ export class HubFleetBridge {
       fingerprint,
       state: snapshot.state,
       position: snapshot.position,
+      positionKnown: snapshot.positionKnown !== false,
       rate: snapshot.config.playbackRate ?? 1,
       lastPublishedAt: nowMs,
     });
