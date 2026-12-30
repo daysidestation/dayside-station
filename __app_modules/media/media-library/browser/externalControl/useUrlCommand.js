@@ -2,12 +2,13 @@ import { normalizePlaybackQuality, PLAYBACK_QUALITY_KEYS } from '@shared-contrac
 // frontend/src/modules/Media/externalControl/useUrlCommand.js
 // URL deep-link protocol (C8.1, §8): ?play= autoplays, ?queue= appends, plus
 // shuffle/shader/volume modifiers. Processing is idempotent across refreshes
-// via a persisted dedupe token. Nav params (?view=…) are a separate
-// namespace handled by NavProvider — see lib/urlParams.js.
+// via a persisted dedupe token. Which page an address is, is not its business
+// (lib/routes.js), also not in a saved ?view= link.
 import { useEffect, useRef } from 'react';
 import { browserPreference } from "@/lib/browserPreference.js";
 import { STORAGE_KEYS } from "../constants.js";
-import { PLAYBACK_PARAM_KEYS, NAV_PARAM_KEYS, readPlaybackParams } from "../lib/urlParams.js";
+import { savedParamsRemoved } from "../lib/routes.js";
+import { PLAYBACK_PARAM_KEYS, readPlaybackParams } from "../lib/urlParams.js";
 import mediaLog from "../logging/mediaLog.js";
 import { mediaPlayContext } from "../lib/mediaPlayContext.js";
 import { executeItemAction } from "../actions/itemAction.js";
@@ -19,10 +20,8 @@ export function clearUrlCommandToken() {
   lastCommand.clear();
 }
 
-// The dedupe token covers ONLY the playback namespace. Nav params share the
-// URL and change as the user navigates (?play=X → ?play=X&view=fleet), so a
-// raw-search token would treat reload-after-navigation as a brand-new
-// command and replay ?play, destroying the session (§8 idempotency).
+// The dedupe token covers ONLY the playback parameters: the rest of the address
+// may change without this being a new command (§8 idempotency).
 export function tokenFor(search) {
   const p = readPlaybackParams(search);
   // Missing new fields must retain the stored v2 token from older bundles;
@@ -42,8 +41,8 @@ function parse(search) {
   const volumeRaw = sp.get('volume');
 
   const unknownKeys = [];
-  for (const k of sp.keys()) {
-    if (!PLAYBACK_PARAM_KEYS.includes(k) && !NAV_PARAM_KEYS.includes(k)) unknownKeys.push(k);
+  for (const k of new URLSearchParams(savedParamsRemoved(search)).keys()) {
+    if (!PLAYBACK_PARAM_KEYS.includes(k)) unknownKeys.push(k);
   }
 
   // Spec §8: URL volume is a 0..1 float; the snapshot stores 0..100 int.

@@ -51,7 +51,7 @@ beforeEach(() => {
   INFO = null;
   resetShelfSummaries();
   localStorage.clear();
-  window.history.replaceState(null, '', '/media?view=browse');
+  window.history.replaceState(null, '', '/library/catalog');
   DaysideAPI.mockReset();
   DaysideAPI.mockImplementation(async (url) => {
     if (!(url in ANSWERS)) throw new Error(`no answer for ${url}`);
@@ -188,9 +188,9 @@ describe('Browse item listings', () => {
       expect(clicked).toHaveBeenCalledTimes(1);
       touch('pointerup');
       // The release's click is swallowed: the row did not open.
-      const before = window.location.search;
+      const before = window.location.pathname;
       fireEvent.click(screen.getByTestId('browse-open-plex:1'));
-      expect(window.location.search).toBe(before);
+      expect(window.location.pathname).toBe(before);
       // A quick tap never opens the menu.
       touch('pointerdown');
       touch('pointerup');
@@ -234,7 +234,7 @@ describe('Browse item listings', () => {
       expect(asked().some((url) => url.startsWith('api/v1/list/plex/library/sections/6/firstCharacter/F/expand'))).toBe(true);
       // A letter opens its own page.
       fireEvent.click(screen.getByTestId('browse-letter-link-F'));
-      expect(new URLSearchParams(window.location.search).get('path')).toBe('plex/library/sections/6/firstCharacter/F');
+      expect(window.location.pathname).toBe('/library/catalog/plex/library/sections/6/firstCharacter/F');
     } finally {
       delete ANSWERS['api/v1/list/plex/library/sections/6/firstCharacter?take=50'];
     }

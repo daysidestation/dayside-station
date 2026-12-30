@@ -118,7 +118,7 @@ export function usePlayingOn() {
   /** That screen's full controls. */
   const open = useCallback((on) => {
     mediaLog.playingOnCommand({ deviceId: on.deviceId, action: 'open' });
-    nav?.push?.('peek', { deviceId: on.deviceId });
+    nav?.push?.('device', { deviceId: on.deviceId });
   }, [nav]);
 
   return { playingOnFor, toggle, stop, startOver, open };

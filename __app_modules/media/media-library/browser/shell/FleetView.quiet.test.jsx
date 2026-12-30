@@ -4,7 +4,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('./NavProvider.jsx', () => ({ useNav: () => ({ push: () => {}, view: 'fleet' }) }));
+vi.mock('./NavProvider.jsx', () => ({ useNav: () => ({ push: () => {}, view: 'devices' }) }));
 vi.mock('../house/useHouseSignals.js', () => ({ useStartStatuses: () => new Map(), useStartedByAll: () => new Map(), useStartedBy: () => null }));
 
 import { FleetContext } from '../fleet/FleetProvider.jsx';

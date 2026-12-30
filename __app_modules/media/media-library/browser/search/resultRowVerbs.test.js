@@ -41,7 +41,7 @@ describe('applyResultRowVerb', () => {
   it('detail pushes the detail view with contentId, touching no queue applier', () => {
     const ctx = makeCtx();
     applyResultRowVerb('detail', item, ctx);
-    expect(ctx.push).toHaveBeenCalledWith('detail', { contentId: 'plex:1' });
+    expect(ctx.push).toHaveBeenCalledWith('item', { contentId: 'plex:1' });
     expect(ctx.queue.playNow).not.toHaveBeenCalled();
   });
 

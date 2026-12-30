@@ -264,7 +264,7 @@ export function MediaContentSearch({ inputRef: suppliedInputRef }) {
     if (action === 'openScreen') {
       const deviceId = screenFor(item);
       if (!deviceId) return;
-      push('peek', { deviceId });
+      push('device', { deviceId });
       return 'close';
     }
     const from = searchFrom(id);
@@ -277,7 +277,7 @@ export function MediaContentSearch({ inputRef: suppliedInputRef }) {
     }
     // Details is a look, like selecting the row: the list closes (the words
     // stay) and the info view opens; Back comes back to these results.
-    push('detail', { contentId: id, from: 'search' });
+    push('item', { contentId: id, from: 'search' });
     closingRef.current = { opened: true };
     return 'close';
   }, [push, log, dispatchLeafVerb, picked, runHousehold, recordPick, screenFor, rememberWords, link, searchFrom]);

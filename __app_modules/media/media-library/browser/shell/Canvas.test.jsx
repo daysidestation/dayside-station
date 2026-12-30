@@ -28,13 +28,13 @@ const canvas = () => screen.getByTestId('media-canvas');
 const scrollTo = (top) => { canvas().scrollTop = top; fireEvent.scroll(canvas()); };
 
 beforeEach(() => {
-  window.history.replaceState(null, '', '/media');
+  window.history.replaceState(null, '', '/library');
   render(<NavProvider><Probe /><Canvas /></NavProvider>);
 });
 
 it('opens a page at its top, and Back returns to where the page before was left', async () => {
   scrollTo(300);
-  act(() => nav.push('detail', { contentId: 'plex:1' }));
+  act(() => nav.push('item', { contentId: 'plex:1' }));
   expect(canvas().scrollTop).toBe(0);
   scrollTo(120);
   act(() => nav.pop());

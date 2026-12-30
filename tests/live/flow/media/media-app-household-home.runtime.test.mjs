@@ -68,9 +68,9 @@ async function openHome(page) {
   await expect(page.getByTestId('home-row-carry-on')).toBeVisible({ timeout: 30000 });
 }
 
-/** An item's info view, straight from the URL (the nav model's `view=detail`). */
+/** An item's info view, straight from the URL (`/library/item/…`). */
 async function openDetail(page, contentId) {
-  await page.goto(`/library?view=detail&contentId=${encodeURIComponent(contentId)}`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`/library/item/${contentId}`, { waitUntil: 'domcontentloaded' });
   await expect(page.getByTestId('detail-view')).toBeVisible({ timeout: 30000 });
 }
 

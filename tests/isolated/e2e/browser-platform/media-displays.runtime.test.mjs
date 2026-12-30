@@ -10,7 +10,7 @@ const view = (page) => page.getByTestId('displays-view');
 const tab = (page, name) => page.getByRole('tab', { name });
 const canvas = (page) => page.getByTestId('media-canvas');
 
-async function open(page, baseURL, [width, height], address = '/media?view=displays') {
+async function open(page, baseURL, [width, height], address = '/library/on-display') {
   await page.setViewportSize({ width, height });
   await serveHousehold(page, new URL(baseURL).origin, { signedIn: true, firstUseCard: false, playing: false, onDisplay: true });
   await page.goto(address);
@@ -68,7 +68,7 @@ for (const size of SIZES) {
   });
 
   test(`the tabs stay at the top, the open one in sight, at ${size[0]}px`, async ({ page, baseURL }) => {
-    await open(page, baseURL, size, '/media?view=displays&tab=documentaries');
+    await open(page, baseURL, size, '/library/on-display/documentaries');
     await expect(tab(page, 'Documentaries')).toHaveAttribute('aria-selected', 'true');
     const inRow = () => page.getByTestId('display-tabs').evaluate((row) => {
       const box = row.getBoundingClientRect();
@@ -87,12 +87,12 @@ for (const size of SIZES) {
 }
 
 test('a switch adds no step: Back leaves the page; an opened shelf comes back to its tab and its place', async ({ page, baseURL }) => {
-  await open(page, baseURL, [360, 560], '/media');
+  await open(page, baseURL, [360, 560], '/library');
   await page.getByTestId('app-tab-display').click();
   await expect(shelves(page)).toHaveCount(5);
   const steps = await page.evaluate(() => history.length);
   await tab(page, 'Films').click();
-  await expect(page).toHaveURL(/tab=films/);
+  await expect(page).toHaveURL(/\/library\/on-display\/films/);
   await tab(page, 'Kids').click();
   await expect(page.getByTestId('display-shelf-comics')).toBeVisible();
   expect(await page.evaluate(() => history.length)).toBe(steps);
@@ -137,13 +137,13 @@ test('a cover opens the title and plays nothing', async ({ page, baseURL }) => {
   page.on('request', (request) => asked.push(new URL(request.url()).pathname));
   await open(page, baseURL, SIZES[0]);
   await page.getByTestId('display-shelf-winter').getByRole('listitem').first().getByRole('button').click();
-  await expect(page).toHaveURL(/view=detail/);
+  await expect(page).toHaveURL(/\/library\/item\//);
   expect(asked.filter((path) => /^\/api\/.*\/(play|queue|load)\b/.test(path))).toEqual([]);
 });
 
 for (const size of SIZES) {
   test(`an opened shelf holds every title, sixty at a time, at ${size[0]}px`, async ({ page, baseURL }) => {
-    await open(page, baseURL, size, '/media?view=display&display=comics');
+    await open(page, baseURL, size, '/library/on-display/shelf/comics');
     await expect(page.getByRole('heading', { level: 1, name: 'Comics' })).toBeVisible();
     await expect(page.getByText('Everything in the chosen lists. Changes every Monday. 150 titles.')).toBeVisible();
     await expect.poll(async () => {
@@ -158,7 +158,7 @@ for (const size of SIZES) {
 test('with nothing on display the page says so and the menu has no entry', async ({ page, baseURL }) => {
   await page.setViewportSize({ width: 360, height: 780 });
   await serveHousehold(page, new URL(baseURL).origin, { signedIn: true, firstUseCard: false, playing: false });
-  await page.goto('/media?view=displays');
+  await page.goto('/library/on-display');
   await expect(view(page).getByTestId('displays-empty')).toBeVisible();
   await expect(page.getByTestId('app-tab-display')).toHaveCount(0);
 });

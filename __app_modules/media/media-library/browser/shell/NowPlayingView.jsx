@@ -306,7 +306,7 @@ export function NowPlayingView({ destinationControlRef = null }) {
                     className="np-last-art"
                     data-testid="np-last-open"
                     aria-label={`Open ${lastHere.title ?? 'what played last'}`}
-                    onClick={() => push?.('detail', { contentId: lastHere.contentId })}
+                    onClick={() => push?.('item', { contentId: lastHere.contentId })}
                   >
                     <ArtFrame alone item={lastHere} iconSize={48} className="np-art np-art--last" />
                   </PlainButton>

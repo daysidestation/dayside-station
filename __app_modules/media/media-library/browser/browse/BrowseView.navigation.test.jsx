@@ -27,9 +27,9 @@ function NavigationSurface() {
   const { view, params, goToArea, pop } = useNav();
   return <div data-testid="scroll-host">
     <button onClick={() => goToArea('catalog')}>Browse area</button>
-    {view === 'browse'
+    {view === 'catalog'
       ? <BrowseView {...params} />
-      : view === 'detail'
+      : view === 'item'
         ? <><button onClick={pop}>Detail Back</button><output data-testid="detail-route">{params.contentId}</output></>
         : <output data-testid="home-route">Home</output>}
   </div>;
@@ -42,9 +42,9 @@ beforeEach(() => {
   }));
   localStorage.clear();
   window.history.replaceState({ mediaNavStack: [{
-    view: 'browse',
+    view: 'catalog',
     params: { path: 'plex/season-2', label: 'Season 2', scrollTop: 21, focusedId: 'plex:e1' },
-  }] }, '', '/media?view=browse&path=plex%2Fseason-2');
+  }] }, '', '/library/catalog/plex/season-2');
   DaysideAPI.mockResolvedValue({ items: [
     { id: 'plex:e1', title: 'Episode 1', type: 'episode', itemType: 'item', index: 1 },
     { id: 'plex:e2', title: 'Episode 2', type: 'episode', itemType: 'item', index: 2 },
@@ -55,7 +55,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe('Browse Detail browser history', () => {
   it('reselects the original Browse root after repeated Detail visits so one browser Back reaches Home', async () => {
-    window.history.replaceState(null, '', '/media');
+    window.history.replaceState(null, '', '/library');
     DaysideAPI.mockImplementation(async (url) => {
       const items = url.startsWith('api/v1/list/?')
         ? [{ id: 'plex:', title: 'Plex', itemType: 'container' }]
@@ -85,13 +85,13 @@ describe('Browse Detail browser history', () => {
     await screen.findByTestId('browse-open-plex:');
     // The menu entry opens the page at its top; only Back returns to a place on it.
     expect(screen.getByTestId('scroll-host').scrollTop).toBe(0);
-    expect(window.history.state.mediaNavStack.at(-1).params).toEqual({ path: '' });
+    expect(window.history.state.mediaNavStack.at(-1).params).toEqual({});
 
     act(() => window.history.back());
 
     await screen.findByTestId('home-route');
-    expect(location.search).toBe('');
-    expect(window.history.state.mediaNavStack).toEqual([{ view: 'home', params: {} }]);
+    expect(location.pathname + location.search).toBe('/library');
+    expect(window.history.state.mediaNavStack).toEqual([{ view: 'today', params: {} }]);
   });
 
   // Browse arrives 50 rows at a time. A person who scrolled to row 100, opened
@@ -108,9 +108,9 @@ describe('Browse Detail browser history', () => {
       return { items: rows.slice(skip, skip + take), total: rows.length };
     });
     window.history.replaceState({ mediaNavStack: [{
-      view: 'browse',
+      view: 'catalog',
       params: { path: 'plex/movies', label: 'Movies', scrollTop: 137, focusedId: 'plex:m100', loadedCount: 150 },
-    }] }, '', '/media?view=browse&path=plex%2Fmovies');
+    }] }, '', '/library/catalog/plex/movies');
 
     render(<MantineProvider><CastTargetProvider><NavProvider>
       <NavigationSurface />
@@ -188,20 +188,20 @@ describe('Browse Detail browser history', () => {
       fireEvent.click(await screen.findByRole('menuitem', { name: 'Open detail' }));
     }
     expect(screen.getByTestId('detail-route')).toHaveTextContent('plex:e2');
-    expect(new URLSearchParams(location.search).get('view')).toBe('detail');
+    expect(location.pathname).toBe('/library/item/plex:e2');
     host.scrollTop = 0;
 
     act(() => window.history.back());
 
     await screen.findByTestId('browse-open-plex:e2');
-    expect(new URLSearchParams(location.search).get('path')).toBe('plex/season-2');
+    expect(location.pathname).toBe('/library/catalog/plex/season-2');
     expect(screen.getByText('Season 2')).toHaveAttribute('aria-current', 'page');
     await waitFor(() => {
       expect(host.scrollTop).toBe(137);
       expect(screen.getByTestId('browse-open-plex:e2')).toHaveFocus();
     });
     expect(window.history.state.mediaNavStack.at(-1)).toMatchObject({
-      view: 'browse', params: { path: 'plex/season-2', scrollTop: 137, focusedId: 'plex:e2' },
+      view: 'catalog', params: { path: 'plex/season-2', scrollTop: 137, focusedId: 'plex:e2' },
     });
   });
 });

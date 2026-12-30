@@ -94,7 +94,7 @@ export function PeekPanel({ deviceId }) {
     // selected Peek visit still owns navigation until the user leaves it.
     const startedIn = visit.current;
     return () => {
-      if (startedIn && visit.current === startedIn) push('nowPlaying', {});
+      if (startedIn && visit.current === startedIn) push('now-playing', {});
     };
   };
   const devices = useContext(FleetContext)?.devices ?? [];
@@ -111,7 +111,7 @@ export function PeekPanel({ deviceId }) {
   const switchCanTop = (d) => !onNowIds.includes(d.id) && usedFirst(d);
   const switchTo = (toId) => {
     mediaLog.peekSwitched({ from: deviceId, to: toId });
-    push('peek', { deviceId: toId });
+    push('device', { deviceId: toId });
   };
   const { targetIds: aimIds = [] } = useCastTarget() ?? {};
   const aimIsThisScreen = aimIds.length === 1 && aimIds[0] === deviceId;

@@ -62,14 +62,14 @@ for (const { name, trigger, choice, path, parameters, before, after } of options
       return route.fulfill({ json: {} });
     });
 
-    await page.goto('/media');
+    await page.goto('/library');
     await page.getByTestId('app-tab-devices').click();
     const device = page.getByTestId('fleet-peek-den');
     await expect(device).toBeVisible();
     await expect.poll(() => Boolean(socket)).toBe(true);
     publish(12);
     await device.click();
-    await expect(page).toHaveURL(/view=peek.*deviceId=den/);
+    await expect(page).toHaveURL(/\/library\/devices\/den/);
     const panel = page.getByTestId('peek-panel');
     const opener = panel.getByTestId(trigger);
     const menu = page.getByRole('menu');
@@ -118,7 +118,7 @@ for (const { name, trigger, choice, path, parameters, before, after } of options
     await expect.poll(async () => Number(await seek.getAttribute('aria-valuenow'))).toBeGreaterThanOrEqual(20);
     await expect(panel).toContainText(item.title);
     await page.keyboard.press('Escape');
-    await expect(page).toHaveURL(/view=fleet/);
+    await expect(page).toHaveURL(/\/library\/devices(\?|$)/);
   });
 }
 
@@ -133,7 +133,7 @@ for (const largeText of [false, true]) {
       if (pathname.endsWith('/device/config')) return route.fulfill({ json: { devices: { den: { name: 'Den TV', fleet: true } } } });
       return route.fulfill({ json: isShellRead(pathname) ? shellAnswer(pathname) : {} });
     });
-    await page.goto('/media');
+    await page.goto('/library');
     if (largeText) await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
     await page.getByTestId('app-tab-devices').click();
     await expect(page.getByTestId('fleet-peek-den')).toBeVisible();

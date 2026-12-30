@@ -46,7 +46,7 @@ test('Media Fleet retires start-status reads on reconnect and Back while local a
     await expect.poll(() => sockets.length, { timeout: 20_000 }).toBe(count);
     await expect.poll(() => reads.length).toBe(count);
   };
-  await page.goto('/media?play=plex%3A42');
+  await page.goto('/library?play=plex%3A42');
   const localMedia = await page.waitForFunction(() => [...document.querySelectorAll('audio,video')]
     .find(media => media.currentSrc.includes('fixture-audio.wav') && !media.paused && media.currentTime > 0));
   const playbackTime = () => localMedia.evaluate(media => media.isConnected && !media.paused ? media.currentTime : -1);

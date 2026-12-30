@@ -20,7 +20,7 @@ test('Media Browse keeps focus within the results during a first-page retry', as
     } });
   });
 
-  await page.goto('/media?view=browse&path=plex%2Ffixture');
+  await page.goto('/library/catalog/plex/fixture');
   const browse = page.getByTestId('browse-view');
   const crumb = browse.getByTestId('browse-crumb-current');
   try {
@@ -60,7 +60,7 @@ test('Media Browse keeps loaded titles and retries the failed offset once', asyn
     return route.fulfill({ json: { items: [{ id: 'plex:final', title: 'Final title', itemType: 'item' }], total: 25 } });
   });
 
-  await page.goto('/media?view=browse&path=plex%2Ffixture');
+  await page.goto('/library/catalog/plex/fixture');
   const browse = page.getByTestId('browse-view');
   const previous = browse.getByRole('button', { name: 'Play Fixture title 23 here' });
   await expect(previous).toBeVisible({ timeout: 8_000 });

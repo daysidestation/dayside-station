@@ -6,7 +6,7 @@ Admin, Health, Library, Feed, Home, Life, Auto, Finance, Instruct, Notes, Study 
 
 Declare each route under `BrowserAppViewport` in [the shell coverage test](../../../frontend/src/lib/ui/chrome/webAppRoutes.test.js). Use `<AppChrome app="Name">` to enable the shared layout. Supply `tabs` for responsive navigation. Keep reading measures local to text. The shell owns the outer margins, header and tab placement.
 
-Admin uses the wide sidebar and a guarded drawer. Library and Feed keep playback mounted. Saved `/media` links open `/library` with their query and fragment. Showtime uses a compact list and enters focus mode when a show opens. **All shows** returns to the list without ending playback. Capture, sharing, redirects and session management have dedicated routes. Instruct renders School panels in the same viewport on both legacy Teacher paths.
+Admin uses the wide sidebar and a guarded drawer. Library and Feed keep playback mounted. Saved `/media` links open `/library` with their query and fragment, and every Library page has its own path below it. Showtime uses a compact list and enters focus mode when a show opens. **All shows** returns to the list without ending playback. Capture, sharing, redirects and session management have dedicated routes. Instruct renders School panels in the same viewport on both legacy Teacher paths.
 
 ### WebApp audit
 

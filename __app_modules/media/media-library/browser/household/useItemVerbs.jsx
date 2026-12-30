@@ -81,7 +81,7 @@ export function useItemVerbs() {
       case 'open':
         return dispatch(item.id, item, { via: ctx.via ?? kind });
       case 'details':
-        push('detail', { contentId: item.id });
+        push('item', { contentId: item.id });
         return 'detail';
       case 'playNow': {
         // `ctx.targetIds`: one play somewhere else, picked from the

@@ -47,7 +47,7 @@ test('Feed leaves an active dialog alone, types a slash in search and adds one h
 for (const width of [390, 1440]) {
   test(`Media opens the search control for ${width}px and types a slash into it`, async ({ page }) => {
     await page.setViewportSize({ width, height: 850 });
-    await page.goto('/media');
+    await page.goto('/library');
     await expect(page.getByTestId('media-dock')).toBeVisible();
     const mobile = width === 390;
     const search = mobile
@@ -62,9 +62,9 @@ for (const width of [390, 1440]) {
 
 test('Media Start over owns Escape before Browse Back and returns focus to Settings', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 850 });
-  await page.goto('/media');
+  await page.goto('/library');
   await page.getByTestId('app-nav-catalog').click();
-  await expect(page).toHaveURL(/view=browse/);
+  await expect(page).toHaveURL(/\/library\/catalog/);
   const settings = page.getByRole('button', { name: 'Settings', exact: true });
   await settings.click();
   await page.getByTestId('settings-reset-session').click();
@@ -76,7 +76,7 @@ test('Media Start over owns Escape before Browse Back and returns focus to Setti
 
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
-  await expect(page).toHaveURL(/view=browse/);
+  await expect(page).toHaveURL(/\/library\/catalog/);
   await expect(settings).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(page).toHaveURL(/\/library$/);
@@ -119,7 +119,7 @@ test('desktop Media retries and widens when the same scoped query is entered aga
     });
   });
 
-  await page.goto('/media');
+  await page.goto('/library');
   await page.getByTestId('app-nav-catalog').click();
   const scope = page.getByRole('button', { name: 'Video', exact: true });
   const search = page.getByRole('textbox', { name: /^Search (the library|Video)…$/ });
@@ -144,12 +144,12 @@ test('desktop Media retries and widens when the same scoped query is entered aga
 test('desktop Media closes results before Back when Escape restores input focus', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 850 });
   const item = await installMediaSearchResult(page);
-  await page.goto('/media');
+  await page.goto('/library');
   const browse = page.getByTestId('app-nav-catalog');
   const home = page.getByTestId('app-nav-today');
   await browse.click();
   await expect(browse).toHaveAttribute('aria-current', 'page');
-  await expect(page).toHaveURL(/view=browse/);
+  await expect(page).toHaveURL(/\/library\/catalog/);
 
   const search = page.getByRole('textbox', { name: 'Search the library…', exact: true });
   await search.fill(item.title);
@@ -209,9 +209,9 @@ test('desktop Media closes slideshow music search and dialog before leaving Now 
   await page.setViewportSize({ width: 1440, height: 850 });
   await installSlideshow(page);
   const item = await installMediaSearchResult(page);
-  await page.goto('/media?view=fleet');
+  await page.goto('/library/devices');
   await page.getByTestId('mini-player-open-nowplaying').click();
-  await expect(page).toHaveURL(/view=nowPlaying/);
+  await expect(page).toHaveURL(/\/library\/devices\/here/);
 
   const opener = page.getByTestId('pf-music-add');
   await opener.click();
@@ -224,7 +224,7 @@ test('desktop Media closes slideshow music search and dialog before leaving Now 
   // The dialog can still be fading, but it no longer owns a live picker.
   expect(await page.getByPlaceholder('Search music…').count()).toBe(0);
   await page.keyboard.press('Escape');
-  await expect(page).toHaveURL(/view=fleet/);
+  await expect(page).toHaveURL(/\/library\/devices(\?|$)/);
 
   await page.getByTestId('mini-player-open-nowplaying').click();
   await opener.click();
@@ -239,11 +239,11 @@ test('desktop Media closes slideshow music search and dialog before leaving Now 
 
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
-  await expect(page).toHaveURL(/view=nowPlaying/);
+  await expect(page).toHaveURL(/\/library\/devices\/here/);
   await expect(opener).toBeFocused();
 
   await page.keyboard.press('Escape');
-  await expect(page).toHaveURL(/view=fleet/);
+  await expect(page).toHaveURL(/\/library\/devices(\?|$)/);
 });
 
 test.describe('phone Media slideshow music', () => {
@@ -271,9 +271,9 @@ test.describe('phone Media slideshow music', () => {
         return route.fallback();
       });
 
-      await page.goto('/media?view=fleet');
+      await page.goto('/library/devices');
       await page.getByTestId('mini-player-open-nowplaying').click();
-      await expect(page).toHaveURL(/view=nowPlaying/);
+      await expect(page).toHaveURL(/\/library\/devices\/here/);
       const opener = page.getByTestId('pf-music-add');
       const dialog = page.getByRole('dialog', { name: 'Add music behind' });
       const search = dialog.getByRole('textbox', { name: 'Search music…' });
@@ -301,7 +301,7 @@ test.describe('phone Media slideshow music', () => {
       await page.keyboard.press('Escape');
       await expect(dialog).toBeHidden();
       await expect(opener).toBeFocused();
-      await expect(page).toHaveURL(/view=nowPlaying/);
+      await expect(page).toHaveURL(/\/library\/devices\/here/);
       expect(queueRequests).toEqual([]);
 
       await setKeyboardViewport(850, 0);
@@ -347,7 +347,7 @@ test.describe('phone Media slideshow music', () => {
       await page.touchscreen.tap(x, y);
       await expect(dialog).toBeHidden();
       await expect.poll(() => queueRequests).toEqual([picked.id]);
-      await expect(page).toHaveURL(/view=nowPlaying/);
+      await expect(page).toHaveURL(/\/library\/devices\/here/);
     });
   }
 });
@@ -369,7 +369,7 @@ test('phone Media gives More native Tab order and lets the destination picker di
   const backTab = backTabKey(browserName);
   await page.setViewportSize({ width: 390, height: 850 });
   const item = await installMediaSearchResult(page);
-  await page.goto('/media');
+  await page.goto('/library');
   const home = page.getByTestId('app-tab-today');
   const browse = page.getByTestId('app-tab-catalog');
   await browse.click();
@@ -456,7 +456,7 @@ test('phone Media gives focus to Search when the picked row is replaced during s
     });
     await server.install(page);
     await page.setViewportSize({ width: 390, height: 850 });
-    await page.goto('/media');
+    await page.goto('/library');
     const launcher = page.getByTestId('app-tab-search');
     await launcher.press('Enter');
     const search = page.getByRole('searchbox', { name: 'Search the library' });

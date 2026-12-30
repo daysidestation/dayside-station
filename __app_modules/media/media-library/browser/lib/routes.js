@@ -12,6 +12,11 @@ const isReservedTab = (tab) => RESERVED_TAB_IDS.includes(tab);
 
 const page = (view, params = {}) => ({ view, params });
 
+/** Today's sections that open whole, by the section's id, and the page each is then. */
+export const SECTION_PAGE = Object.freeze({
+  'carry-on': page('today-section', { section: 'up-next' }), picks: page('today-section', { section: 'for-now' }), favourites: page('favourites'),
+});
+
 // ── Writing ────────────────────────────────────────────────────────────────
 
 /** Segments as an address shows them, or null where one would be lost on the way. */
@@ -27,8 +32,9 @@ const parts = (id) => String(id ?? '').split('/');
 
 function catalogUrl({ path, shelf }) {
   if (shelf) return join('catalog', shelf);
-  if (!path) return join('catalog');
-  const [source, ...rest] = parts(path);
+  const clean = String(path ?? '').replace(/^\/+|\/+$/g, '');
+  if (!clean) return join('catalog');
+  const [source, ...rest] = parts(clean);
   if (!rest.length) return join('catalog', 'source', source);
   return source === 'source' ? null : join('catalog', source, ...rest);
 }
@@ -69,7 +75,7 @@ export function toUrl({ view, params }) {
 
 // ── Reading ────────────────────────────────────────────────────────────────
 
-const SECTIONS = Object.freeze(['up-next', 'for-now']);
+const SECTIONS = Object.values(SECTION_PAGE).map(({ params }) => params.section).filter(Boolean);
 const only = (rest, entry) => (rest.length ? null : entry);
 
 const READ = Object.freeze({
@@ -121,13 +127,9 @@ function readPath(pathname) {
 
 const SAVED_KEYS = Object.freeze(['view', 'path', 'contentId', 'deviceId', 'section', 'tab', 'display']);
 const withId = (view, key) => (params) => (params[key] ? page(view, { [key]: params[key] }) : null);
-const SAVED_SECTIONS = Object.freeze({
-  'carry-on': page('today-section', { section: 'up-next' }), picks: page('today-section', { section: 'for-now' }), favourites: page('favourites'),
-});
-
 const SAVED = Object.freeze({
   home: () => page('today'),
-  'home-section': ({ section }) => (Object.hasOwn(SAVED_SECTIONS, section ?? '') ? SAVED_SECTIONS[section] : page('today')),
+  'home-section': ({ section }) => (Object.hasOwn(SECTION_PAGE, section ?? '') ? SECTION_PAGE[section] : page('today')),
   displays: ({ tab }) => page('displays', tab ? { tab } : {}),
   display: withId('display', 'display'),
   arrange: ({ tab, display }) => page('arrange', { ...(tab && { tab }), ...(display && { display }) }),

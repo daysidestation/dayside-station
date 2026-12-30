@@ -76,7 +76,7 @@ function NameButton({ device, name, status, className, last = null, opensPlayer 
       data-testid={`fleet-peek-${id}`}
       className={`fleet-open ${className}`}
       title={opensPlayer ? 'Open what is playing' : `Volume and power for ${name}`}
-      onClick={() => (opensPlayer ? push('nowPlaying', {}) : push('peek', { deviceId: sourceId }))}
+      onClick={() => (opensPlayer ? push('now-playing', {}) : push('device', { deviceId: sourceId }))}
     >
       {children}
       <span className="fleet-titles">
@@ -123,7 +123,7 @@ function CardVolume({ device, name, snap, slider }) {
   if (!slider || !wide || !Number.isFinite(volume) || !setVolume) {
     return (
       <PlainButton className="fleet-act fleet-act--icon" data-testid={`fleet-volume-${id}`} aria-label={label} title={label}
-        onClick={() => push('peek', { deviceId: sourceId })}>
+        onClick={() => push('device', { deviceId: sourceId })}>
         <IconVolume size={20} aria-hidden />
       </PlainButton>
     );
@@ -281,7 +281,7 @@ export function DeviceRow({ device, state, now, activity, statesKnown, startStat
         {!canShowNotes(device) && <RowNotes deviceId={deviceId} name={name} controls={controls} />}
         {deviceKind(device) === 'phone' && (
           <PlainButton data-testid={`fleet-keeps-${deviceId}`} className="fleet-act fleet-act--flush" title={`What is downloaded on ${name}`} aria-label={`Downloads: what is kept on ${name}`}
-            onClick={() => push('phone-keeps', { deviceId })}>
+            onClick={() => push('kept', { deviceId })}>
             Downloads
           </PlainButton>
         )}

@@ -298,7 +298,7 @@ test.describe('Subtitles on this device (STEER.12a, phone)', () => {
 
   test('the same control steers playback here', async ({ page }) => {
     const mints = streamMints(page);
-    await openMedia(page, `/library?view=detail&contentId=${EP1}`, 'detail-play-now');
+    await openMedia(page, `/library/item/${EP1}`, 'detail-play-now');
     // This device, chosen on purpose (a fresh browser's PLAY would ask where).
     await aimHere(page);
     await page.getByTestId('detail-play-now').click();
@@ -387,7 +387,7 @@ test.describe('Show briefly (PLAY.8a, PLAY.8b)', () => {
 
     const loads = [];
     sender.on('request', (r) => { if (r.url().includes(`${base}/load`)) loads.push(new URL(r.url())); });
-    await openMedia(sender, `/library?view=detail&contentId=${KEEPY_UPPY}`, 'detail-more');
+    await openMedia(sender, `/library/item/${KEEPY_UPPY}`, 'detail-more');
     await detailVerb(sender, 'detail-show-briefly');
     await shot(sender, 'play8a-show-briefly-picker');
     // The calm picker: a tap on the screen sends (no separate submit).

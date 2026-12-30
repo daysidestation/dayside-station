@@ -225,7 +225,7 @@ for (const media of [item, song]) {
       const params = new URL((await sent).url()).searchParams;
       expect(params.get('play')).toBe(media.id);
       expect(JSON.parse(params.get('itemAction')).item.contentId).toBe(media.id);
-      await receiver.goto(`/media?play=${encodeURIComponent(params.get('play'))}`);
+      await receiver.goto(`/library?play=${encodeURIComponent(params.get('play'))}`);
       const playing = await receiver.waitForFunction(() => [...document.querySelectorAll('audio,video')]
         .find(el => !el.paused && el.currentTime > 0));
       const position = await playing.evaluate(el => el.currentTime);

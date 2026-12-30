@@ -404,7 +404,7 @@ function TrayRow({ d, retry, removeDispatch, sendElsewhere, recordLocal, stopAtt
   }, [phase, quiet, isLocal, attemptId, removeDispatch, d.undo, d.startOver, d.kind]);
 
   const openRemote = () => {
-    push('peek', { deviceId: targetId });
+    push('device', { deviceId: targetId });
     removeDispatch(attemptId);
   };
 

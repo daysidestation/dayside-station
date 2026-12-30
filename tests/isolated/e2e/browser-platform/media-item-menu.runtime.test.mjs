@@ -47,13 +47,13 @@ async function installItemMenuFixtures(page, baseURL) {
 
 test('Media Home item menu owns Escape before Back and returns focus from Quality', async ({ page, baseURL }) => {
   const { playRequests, remoteCommands } = await installItemMenuFixtures(page, baseURL);
-  await page.goto('/media?play=plex%3A42');
+  await page.goto('/library?play=plex%3A42');
   const original = await page.waitForFunction(() => [...document.querySelectorAll('audio,video')]
     .find(media => media.currentSrc.includes('fixture-audio.wav') && !media.paused && media.currentTime > 0));
   const playbackTime = () => original.evaluate(media => media.isConnected && !media.paused ? media.currentTime : -1);
   const primary = page.getByRole('navigation', { name: 'Primary' });
   await primary.getByRole('button', { name: 'Catalog', exact: true }).click();
-  await expect(page).toHaveURL(/view=browse/);
+  await expect(page).toHaveURL(/\/library\/catalog/);
   await primary.getByRole('button', { name: 'Today', exact: true }).click();
 
   const opener = page.getByRole('button', { name: 'More actions for Item menu fixture film' });
@@ -65,18 +65,18 @@ test('Media Home item menu owns Escape before Back and returns focus from Qualit
   await page.keyboard.press('Escape');
   await expect(menu).toBeHidden();
   await expect(opener).toBeFocused();
-  await expect(page).not.toHaveURL(/view=browse/);
+  await expect(page).not.toHaveURL(/\/library\/catalog/);
   await expect.poll(playbackTime).toBeGreaterThan(beforeEscape);
 
   await page.keyboard.press('Escape');
-  await expect(page).toHaveURL(/view=browse/);
+  await expect(page).toHaveURL(/\/library\/catalog/);
   const afterBack = await playbackTime();
   expect(afterBack).toBeGreaterThan(0);
   await expect.poll(playbackTime).toBeGreaterThan(afterBack);
   await primary.getByRole('button', { name: 'Today', exact: true }).click();
 
   await opener.click();
-  await expect(page).not.toHaveURL(/view=detail/);
+  await expect(page).not.toHaveURL(/\/library\/item\//);
   await menu.getByRole('menuitem', { name: /^More \(/ }).click();
   await menu.getByRole('menuitem', { name: 'Quality…', exact: true }).click();
   const quality = page.getByRole('dialog', { name: 'Playback quality' });
@@ -89,7 +89,7 @@ test('Media Home item menu owns Escape before Back and returns focus from Qualit
   await opener.press('Enter');
   await menu.getByRole('menuitem', { name: /^More \(/ }).click();
   await menu.getByRole('menuitem', { name: 'Open detail', exact: true }).click();
-  await expect(page).toHaveURL(/view=detail/);
+  await expect(page).toHaveURL(/\/library\/item\//);
   await expect(page.getByRole('heading', { name: 'Item menu fixture film' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('home-view')).toBeVisible();
@@ -100,7 +100,7 @@ test('Media Home item menu owns Escape before Back and returns focus from Qualit
 
 test('Media Home Play next shares native short presses and an exclusive long press', async ({ page, baseURL }) => {
   const { playRequests, remoteCommands } = await installItemMenuFixtures(page, baseURL);
-  await page.goto('/media?play=plex%3A42');
+  await page.goto('/library?play=plex%3A42');
   await expect(page.getByTestId('mini-state')).toHaveText('Playing on this device');
   await page.clock.install();
 

@@ -11,7 +11,7 @@ import { resultToQueueInput } from "./resultToQueueInput.js";
 export function applyResultRowVerb(action, item, { queue, push }) {
   if (action === 'detail') {
     const id = item?.id;
-    if (id) push('detail', { contentId: id });
+    if (id) push('item', { contentId: id });
     return;
   }
   const input = resultToQueueInput(item);

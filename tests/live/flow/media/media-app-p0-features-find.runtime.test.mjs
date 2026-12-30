@@ -168,7 +168,7 @@ test('[PLAY.1a/AC5] laptop: the item reads "Starting on …" while its start is 
   await openMedia(page);
   await aimAtReceiver(page);
   // Open the item's details (its page), then tap Play now twice in quick succession.
-  await openMedia(page, `/library?view=detail&contentId=${encodeURIComponent(ARRIVAL)}`);
+  await openMedia(page, `/library/item/${ARRIVAL}`);
   const play = page.getByTestId('detail-play-now');
   await expect(play).toBeVisible({ timeout: 40000 });
   await play.dblclick();

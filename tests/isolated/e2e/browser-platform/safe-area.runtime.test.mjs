@@ -55,7 +55,7 @@ const apps = [
   ['Home', '/home', '.ds-chrome__tab', dashboard],
   ['Life', '/life', '.ds-chrome__tab', dashboard],
   ['Auto', '/auto', '.ds-chrome__tab', dashboard],
-  ['Media', '/media', '[data-testid="app-tab-search"]', '.media-dock button, .media-tabbar button'],
+  ['Media', '/library', '[data-testid="app-tab-search"]', '.media-dock button, .media-tabbar button'],
   ['Feed', '/feed', '.feed-reading-settings summary', '.feed-tabs > a, .feed-tabs > button, .feed-reading-settings summary'],
 ];
 
@@ -144,7 +144,7 @@ test('Feed Reader keeps the compact subscriptions drawer inside the safe area', 
 test('Media phone search and the shared Auto fuel sheet fit the viewport edges independently', async ({ page, browserName }) => {
   test.skip(browserName !== 'chromium', 'CSS environment override uses Chromium DevTools');
   await emulateInsets(page);
-  await page.goto('/media');
+  await page.goto('/library');
   await page.getByRole('button', { name: /Change where things play/ }).click();
   await expectInsideInsets(page.getByRole('menu'));
   await page.keyboard.press('Escape');

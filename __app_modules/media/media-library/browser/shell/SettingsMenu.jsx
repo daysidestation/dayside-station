@@ -49,10 +49,10 @@ export function SettingsMenu({ onResetSession }) {
         <Menu.Item data-testid="settings-rename-device" leftSection={<IconEdit size={16} />} onClick={() => openDialog(() => setRenameOpen(true))}>
           {renameWords}
         </Menu.Item>
-        <Menu.Item data-testid="settings-manage-screens" leftSection={<IconDevices size={16} />} onClick={() => push('screens', {})}>
+        <Menu.Item data-testid="settings-manage-screens" leftSection={<IconDevices size={16} />} onClick={() => push('house-devices', {})}>
           Rename or remove devices
         </Menu.Item>
-        <Menu.Item data-testid="settings-routine-history" leftSection={<IconHistory size={16} />} onClick={() => push('routines', {})}>
+        <Menu.Item data-testid="settings-routine-history" leftSection={<IconHistory size={16} />} onClick={() => push('started-by-itself', {})}>
           What started by itself
         </Menu.Item>
         <Menu.Item

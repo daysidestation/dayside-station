@@ -85,7 +85,7 @@ describe('BrowseView lifecycle', () => {
     expect(screen.getByRole('button', { name: 'Bluey' })).toBeVisible();
     expect(screen.getByText('Season 2')).toHaveAttribute('aria-current', 'page');
     fireEvent.click(screen.getByRole('button', { name: 'TV' }));
-    expect(replace).toHaveBeenCalledWith('browse', expect.objectContaining({ path: 'plex/tv', label: 'TV' }));
+    expect(replace).toHaveBeenCalledWith('catalog', expect.objectContaining({ path: 'plex/tv', label: 'TV' }));
   });
 
   it('shows parts in natural order with a picture or placeholder, title, and kind', () => {
@@ -167,7 +167,7 @@ describe('BrowseView lifecycle', () => {
     fireEvent.click(row);
 
     expect(push).toHaveBeenCalledWith(
-      'browse',
+      'catalog',
       expect.objectContaining({ path: 'plex/s3', label: 'Season 3' }),
       expect.objectContaining({ currentPatch: { path: 'plex/season-2', scrollTop: 137, focusedId: 'plex:s3', loadedCount: 1 } }),
     );

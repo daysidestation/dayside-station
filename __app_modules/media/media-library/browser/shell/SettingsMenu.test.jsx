@@ -83,9 +83,9 @@ describe('SettingsMenu device identity', () => {
     render(<MantineProvider><SettingsMenu onResetSession={vi.fn()} /></MantineProvider>);
     fireEvent.click(screen.getByTestId('settings-menu-trigger'));
     fireEvent.click(await screen.findByTestId('settings-manage-screens'));
-    expect(push).toHaveBeenCalledWith('screens', {});
+    expect(push).toHaveBeenCalledWith('house-devices', {});
     fireEvent.click(screen.getByTestId('settings-menu-trigger'));
     fireEvent.click(await screen.findByTestId('settings-routine-history'));
-    expect(push).toHaveBeenCalledWith('routines', {});
+    expect(push).toHaveBeenCalledWith('started-by-itself', {});
   });
 });

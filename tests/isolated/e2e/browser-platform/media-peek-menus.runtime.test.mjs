@@ -62,7 +62,7 @@ async function reopenAfterEscape(page, chooser) {
     }));
   };
 
-  await page.goto('/media');
+  await page.goto('/library');
   await page.getByTestId('app-tab-devices').click();
   const den = page.getByTestId('fleet-peek-den');
   await expect(den).toBeVisible();
@@ -103,7 +103,7 @@ test('Media Peek dismisses Move to before Back and moves remote playback here on
   const { menu, commands } = await reopenAfterEscape(page, 'Move to…');
   await menu.getByRole('menuitem', { name: 'This browser' }).click();
   await expect.poll(() => commands).toEqual(['/api/v1/device/den/session/claim']);
-  await expect(page).toHaveURL(/view=nowPlaying/);
+  await expect(page).toHaveURL(/\/library\/devices\/here/);
   const playing = await page.waitForFunction(() => [...document.querySelectorAll('audio,video')]
     .find(media => media.currentSrc.includes('fixture-audio.wav') && !media.paused && media.currentTime >= 3));
   const initial = await playing.evaluate(media => media.currentTime);

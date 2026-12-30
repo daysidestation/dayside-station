@@ -4,7 +4,7 @@ import React from "react";
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 
-vi.mock("../shell/NavProvider.jsx", () => ({ useNav: () => ({ view: 'home', params: {}, push: vi.fn() }) }));
+vi.mock("../shell/NavProvider.jsx", () => ({ useNav: () => ({ view: 'today', params: {}, push: vi.fn() }) }));
 const dispatchToTarget = vi.fn(() => Promise.resolve(['d-1']));
 const recordLocal = vi.fn(() => 'local-attempt');
 const resolveLocal = vi.fn();

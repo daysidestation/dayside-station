@@ -22,12 +22,12 @@ test('Media Settings menu owns Escape before Browse Back while audio plays', asy
     return route.fulfill({ json: {} });
   });
 
-  await page.goto('/media?play=plex%3A42');
+  await page.goto('/library?play=plex%3A42');
   const original = await page.waitForFunction(() => [...document.querySelectorAll('audio,video')]
     .find(media => media.currentSrc.includes('fixture-audio.wav') && !media.paused && media.currentTime > 0));
   const playbackTime = () => original.evaluate(media => media.isConnected && !media.paused ? media.currentTime : -1);
   await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Catalog' }).click();
-  await expect(page).toHaveURL(/view=browse/);
+  await expect(page).toHaveURL(/\/library\/catalog/);
   const browseUrl = page.url();
   const settings = page.getByRole('button', { name: 'Settings', exact: true });
   const menu = page.getByRole('menu', { name: 'Settings' });
@@ -51,7 +51,7 @@ test('Media Settings menu owns Escape before Browse Back while audio plays', asy
   await expect(page).toHaveURL(browseUrl);
 
   await page.keyboard.press('Escape');
-  await expect(page).not.toHaveURL(/view=browse/);
+  await expect(page).not.toHaveURL(/\/library\/catalog/);
   const afterBack = await playbackTime();
   expect(afterBack).toBeGreaterThan(0);
   await expect.poll(playbackTime).toBeGreaterThan(afterBack);

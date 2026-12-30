@@ -39,7 +39,7 @@ export function FindSection({ areas, resource = { data: areas }, children = null
   const launcher = useContext(SearchLauncherContext);
   const open = (area, position) => {
     mediaLog.homeFindOpened({ area: area.key, kind: area.action.kind, position });
-    if (area.action.kind === 'browse') push('browse', { path: area.action.path, label: area.action.label });
+    if (area.action.kind === 'browse') push('catalog', { path: area.action.path, label: area.action.label });
     else if (launcher?.openSearchIn) launcher.openSearchIn(area.action.scopeKey);
     else goToArea('catalog');
   };

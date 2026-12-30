@@ -43,7 +43,7 @@ test('Media Home independently recovers delayed partial reads', async ({ page })
   });
 
   try {
-    await page.goto('/media');
+    await page.goto('/library');
     await expect(page.getByText('Partial playing result', { exact: true })).toBeVisible();
     await expect.poll(() => ({ ...reads })).toEqual({ [suggestions]: 1, [carryOn]: 1, [picks]: 1 });
     await page.clock.fastForward(10_500);
@@ -93,7 +93,7 @@ test('Media Home and Search use the same Continue episode after returning to Hom
     return route.fulfill({ json: shellAnswer(pathname) });
   });
 
-  await page.goto('/media');
+  await page.goto('/library');
   const playing = page.getByTestId('home-row-now-on');
   await expect(playing).toContainText('First episode');
   const search = page.getByRole('textbox', { name: 'Search the library…', exact: true });
@@ -103,7 +103,7 @@ test('Media Home and Search use the same Continue episode after returning to Hom
   expect(reads).toBe(1);
 
   await page.getByTestId('app-nav-catalog').click();
-  await expect(page).toHaveURL(/view=browse/);
+  await expect(page).toHaveURL(/\/library\/catalog/);
   await page.getByTestId('app-nav-today').click();
   await expect(playing).toContainText('Second episode');
   await search.fill('');
@@ -137,7 +137,7 @@ for (const width of [390, 1440]) {
       recovery = route;
     });
 
-    await page.goto('/media');
+    await page.goto('/library');
     const other = page.getByText('Pick fixture', { exact: true });
     await expect(other).toBeVisible();
     const retry = page.getByTestId('home-suggestions-error').getByRole('button', { name: 'Try again' });
@@ -181,7 +181,7 @@ test('Today never scrolls sideways: whole tiles on one line, then See all', asyn
 
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 850 });
-    await page.goto('/media');
+    await page.goto('/library');
     const line = page.getByTestId('home-line-carry-on');
     await expect(line).toBeVisible();
     const fit = await line.evaluate(el => {

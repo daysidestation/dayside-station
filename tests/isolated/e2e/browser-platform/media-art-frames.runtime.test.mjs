@@ -32,7 +32,7 @@ const distinct = (rows, key) => [...new Set(rows.map((row) => row[key]))];
 
 for (const width of [360, 1440]) {
   test(`one square cover among four posters: one frame, one text edge at ${width}px`, async ({ page, baseURL }) => {
-    await open(page, baseURL, width, '/media?view=peek&deviceId=den-tv');
+    await open(page, baseURL, width, '/library/devices/den-tv');
     const list = page.locator('.played-earlier-list');
     await expect(list.locator('.art-frame')).toHaveCount(SQUARE_AMONG_POSTERS.length);
     const before = await measure(list, '.played-earlier-text');
@@ -48,7 +48,7 @@ for (const width of [360, 1440]) {
   });
 
   test(`a section opened whole keeps its rows on one edge at ${width}px, and asks for each picture once`, async ({ page, baseURL }) => {
-    const asked = await open(page, baseURL, width, '/media?view=home-section&section=carry-on');
+    const asked = await open(page, baseURL, width, '/library/today/up-next');
     const rows = page.locator('.home-grid-rows');
     await expect(rows).toHaveAttribute('data-art-mix', 'mixed');
     await rows.locator('img').last().scrollIntoViewIfNeeded();
@@ -74,7 +74,7 @@ for (const width of [360, 1440]) {
         meta: { ownerId: 'x', updatedAt: new Date().toISOString() },
       },
     })), { queueItemId: 'q1', contentId: film.contentId, title: film.title, format: 'video', type: film.type, thumbnail: film.thumbnail, art: film.art, duration: film.duration, priority: 'queue' });
-    await open(page, baseURL, width, '/media?view=nowPlaying');
+    await open(page, baseURL, width, '/library/devices/here');
     const host = page.getByTestId('now-playing-host');
     await expect(host).toHaveCSS('background-image', /fixture-art/);
     await expect(host).toHaveCSS('background-size', 'contain');

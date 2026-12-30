@@ -55,7 +55,7 @@ for (const width of [360, 900, 1440]) {
       for (const [part, top] of Object.entries(before)) expect(Math.abs(after[part] - top), part).toBeLessThanOrEqual(8);
     };
     try {
-      await page.goto('/library?view=browse');
+      await page.goto('/library/catalog');
       await expect(page.getByTestId('browse-view-loading')).toBeVisible();
       await page.evaluate(() => document.fonts.ready);
       await page.waitForTimeout(400);

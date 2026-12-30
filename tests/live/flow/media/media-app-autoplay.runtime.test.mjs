@@ -19,7 +19,7 @@ test.describe('LibraryApp — P1 foundation', () => {
     });
   });
 
-  test('renders an idle shell at /media', async ({ page }) => {
+  test('renders an idle shell at /library', async ({ page }) => {
     await page.goto('/library');
     await expect(page.getByTestId('media-dock')).toBeVisible();
     await expect(page.getByTestId('media-canvas')).toBeVisible();

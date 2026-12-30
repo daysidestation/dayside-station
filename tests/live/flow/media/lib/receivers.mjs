@@ -121,7 +121,7 @@ export async function pauseReceiver(request, id) {
 }
 
 /** Open the Media app, retrying bootstrap navigation a bounded number of times. */
-export async function gotoMedia(page, path = '/media') {
+export async function gotoMedia(page, path = '/library') {
   for (let attempt = 1; attempt <= 4; attempt += 1) {
     // A navigation can be superseded by one the page started itself or lost to a
     // network change (net::ERR_ABORTED); that says nothing about the app. Ask again,

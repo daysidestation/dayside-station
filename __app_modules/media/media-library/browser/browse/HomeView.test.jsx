@@ -241,7 +241,7 @@ describe('HomeView: Playing now', () => {
     expect(row).toHaveTextContent('Kid');
     for (const name of [/Pause/, /Stop/, /Remote/, /Move here/]) expect(within(row).getByRole('button', { name })).toBeInTheDocument();
     fireEvent.click(within(row).getByRole('button', { name: /Remote/ }));
-    expect(push).toHaveBeenCalledWith('peek', { deviceId: 'livingroom-tv' });
+    expect(push).toHaveBeenCalledWith('device', { deviceId: 'livingroom-tv' });
   });
 
   it('a paused screen offers Resume', async () => {
@@ -448,7 +448,7 @@ describe('HomeView: Find', () => {
     const launcher = { openSearchIn: vi.fn() };
     renderHome({ launcher });
     fireEvent.click(await screen.findByTestId('home-find-music-library'));
-    expect(push).toHaveBeenCalledWith('browse', { path: 'plex/library/sections/5/all', label: 'Music' });
+    expect(push).toHaveBeenCalledWith('catalog', { path: 'plex/library/sections/5/all', label: 'Music' });
     fireEvent.click(screen.getByTestId('home-find-video-movies'));
     expect(launcher.openSearchIn).toHaveBeenCalledWith('video-movies');
     fireEvent.click(screen.getByTestId('home-browse'));
@@ -634,7 +634,7 @@ describe('HomeView: the lead, the rows and what a part belongs to', () => {
     expect(SECTION_LIMIT['carry-on']).toBe(5);
     expect(screen.getByTestId('home-line-carry-on')).toHaveAttribute('data-shown', '5');
     fireEvent.click(screen.getByTestId('home-see-all-carry-on'));
-    expect(push).toHaveBeenCalledWith('home-section', { section: 'carry-on' });
+    expect(push).toHaveBeenCalledWith('today-section', { section: 'up-next' });
   });
 
   it('tileContext and tileWhen', () => {

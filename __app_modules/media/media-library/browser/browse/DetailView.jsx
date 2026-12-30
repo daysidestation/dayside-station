@@ -152,7 +152,7 @@ export function DetailView({ contentId, focusPlay = false }) {
             <GoToLinks links={links} person={person} testId="detail"
               onOpen={(to) => {
                 mediaLog.parentOpened({ from: contentId, to: to.contentId, surface: 'detail' });
-                push('browse', { path: pathFor(to.contentId), label: to.title });
+                push('catalog', { path: pathFor(to.contentId), label: to.title });
               }} />
           </div>
           <div className="detail-act">
@@ -162,7 +162,7 @@ export function DetailView({ contentId, focusPlay = false }) {
                 <Text size="sm" c={KEEP_PROBLEM_STATES.has(k.state) ? 'red' : 'dimmed'}
                   role="status" data-testid="detail-kept" data-state={k.state}>{k.line}</Text>
                 <Button size="compact-xs" variant="subtle" data-testid="detail-kept-open"
-                  onClick={() => push('phone-keeps', { deviceId: k.deviceId })}>What's on it</Button>
+                  onClick={() => push('kept', { deviceId: k.deviceId })}>What's on it</Button>
               </Group>
             ))}
             {startingOn && <Text size="sm" data-testid="detail-starting" role="status">{startingOn}</Text>}
@@ -203,9 +203,9 @@ export function DetailView({ contentId, focusPlay = false }) {
           <aside className="detail-aside">
             <DetailContents item={detailItem} contentId={contentId}
               onOpen={(row) => (isContainer(row)
-                ? push('browse', { path: pathFor(row.id), label: row.title, containerItem: row })
-                : push('detail', { contentId: row.id }))}
-              onOpenAll={() => push('browse', { path: pathFor(contentId), label: info.title, containerItem: detailItem })} />
+                ? push('catalog', { path: pathFor(row.id), label: row.title, containerItem: row })
+                : push('item', { contentId: row.id }))}
+              onOpenAll={() => push('catalog', { path: pathFor(contentId), label: info.title, containerItem: detailItem })} />
           </aside>
         )}
       </div>

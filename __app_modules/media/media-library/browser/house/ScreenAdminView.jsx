@@ -280,7 +280,7 @@ export function ScreenAdminView() {
   const [aliasNames, setAliasNames] = useState({});
   const [restoreErrors, setRestoreErrors] = useState({});
   const { pending: restoring, run: runRestore } = useKeyedSubmission();
-  useEffect(() => { houseLog.viewOpened({ view: 'screens' }); }, []);
+  useEffect(() => { houseLog.viewOpened({ view: 'house-devices' }); }, []);
 
   const screens = registry?.screens ?? [];
   const notSeen = registry?.notSeenLately ?? [];

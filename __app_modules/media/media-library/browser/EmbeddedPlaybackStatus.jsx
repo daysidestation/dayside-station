@@ -49,7 +49,7 @@ function RemoteControls({ deviceId, onClose, activeOnly }) {
 
 export function EmbeddedPlaybackStatus({ target, setTarget, activeOnly = false }) {
   const nav = useMemo(() => ({
-    push(view, params) { if (view === 'peek') setTarget(params.deviceId); },
+    push(view, params) { if (view === 'device') setTarget(params.deviceId); },
   }), [setTarget]);
   return (
     <NavContext.Provider value={nav}>

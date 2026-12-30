@@ -15,7 +15,7 @@ const destination = (page) => page.getByTestId('search-destination-chip');
 async function open(page, baseURL, size, conditions = IDLE, { largeText = false } = {}) {
   await page.setViewportSize(size);
   await serveHousehold(page, new URL(baseURL).origin, conditions);
-  await page.goto('/media');
+  await page.goto('/library');
   await expect(page.getByTestId('home-view')).toBeVisible();
   if (largeText) await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
   if (conditions.longNames) await expect(destination(page)).toContainText(LONG_DEVICE_NAME);
@@ -123,7 +123,7 @@ test('sixty seconds without the house, nothing in the header or the bottom bar l
   await page.setViewportSize({ width: 360, height: 780 });
   await page.clock.install();
   await serveHousehold(page, new URL(baseURL).origin, { ...IDLE, playing: true, inUse: true, dropSocket: true });
-  await page.goto('/media');
+  await page.goto('/library');
   const devices = page.getByTestId('app-tab-devices');
   // The house goes away about a second after the film is heard of.
   await expect.poll(() => devices.innerText(), { intervals: [50] }).toContain('1 playing, 1 in use');

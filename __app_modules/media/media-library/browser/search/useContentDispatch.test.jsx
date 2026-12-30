@@ -3,7 +3,7 @@ import { renderHook, act } from '@testing-library/react';
 
 // ── Mocks: the hook routes across nav view + two dispatch surfaces ──
 const push = vi.fn();
-let navState = { view: 'home', params: {} };
+let navState = { view: 'today', params: {} };
 vi.mock("../shell/NavProvider.jsx", () => ({
   useNav: () => ({ ...navState, push }),
 }));
@@ -81,7 +81,7 @@ beforeEach(() => {
   setShuffle.mockClear();
   push.mockClear();
   notificationsShow.mockClear();
-  navState = { view: 'home', params: {} };
+  navState = { view: 'today', params: {} };
   castTargetState = { targetIds: [], mode: 'transfer' };
   dispatchesState = new Map();
   fleetDevices = [{ id: 'livingroom-tv', name: 'Living Room TV' }, { id: 'office-tv', name: 'Office TV' }];
@@ -163,9 +163,9 @@ describe('useContentDispatch', () => {
   // deliberate ▶ (dispatchLeafVerb('playNow')), covered below.
   it('a leaf tap opens its detail page and plays nothing, wherever it is aimed', () => {
     for (const [nav, aim] of [
-      [{ view: 'home', params: {} }, []],
-      [{ view: 'peek', params: { deviceId: 'shield-tv' } }, []],
-      [{ view: 'home', params: {} }, ['livingroom-tv']],
+      [{ view: 'today', params: {} }, []],
+      [{ view: 'device', params: { deviceId: 'shield-tv' } }, []],
+      [{ view: 'today', params: {} }, ['livingroom-tv']],
     ]) {
       navState = nav;
       castTargetState = { targetIds: aim, mode: 'transfer' };
@@ -174,23 +174,23 @@ describe('useContentDispatch', () => {
       let route;
       act(() => { route = dispatch('plex:42', { title: 'Bluey', thumbnail: 'thumb.jpg' }); });
       expect(route).toBe('detail');
-      expect(push).toHaveBeenCalledWith('detail', { contentId: 'plex:42' });
+      expect(push).toHaveBeenCalledWith('item', { contentId: 'plex:42' });
     }
     expect(playNow).not.toHaveBeenCalled();
     expect(dispatchToTarget).not.toHaveBeenCalled();
   });
 
   it('a pick from search opens the info view on its PLAY, marked as from search, and plays nothing', () => {
-    navState = { view: 'home', params: {} };
+    navState = { view: 'today', params: {} };
     castTargetState = { targetIds: ['livingroom-tv'], mode: 'transfer' };
     push.mockClear();
     const { dispatch } = setup();
     let route;
     act(() => { route = dispatch('plex:42', { title: 'Bluey' }, { from: 'search', via: 'enter' }); });
     expect(route).toBe('detail');
-    expect(push).toHaveBeenCalledWith('detail', { contentId: 'plex:42', focusPlay: true, from: 'search' });
+    expect(push).toHaveBeenCalledWith('item', { contentId: 'plex:42', focusPlay: true, from: 'search' });
     act(() => { dispatch('plex:43', { title: 'Bluey 2' }, { from: 'search', replaceHistoryEntry: true }); });
-    expect(push).toHaveBeenLastCalledWith('detail', { contentId: 'plex:43', focusPlay: true, from: 'search' }, { replaceEntry: true });
+    expect(push).toHaveBeenLastCalledWith('item', { contentId: 'plex:43', focusPlay: true, from: 'search' }, { replaceEntry: true });
     expect(playNow).not.toHaveBeenCalled();
     expect(dispatchToTarget).not.toHaveBeenCalled();
   });
@@ -247,7 +247,7 @@ describe('useContentDispatch', () => {
       act(() => {
         route = dispatch('plex:663508', { title: 'Tuttle Twins', type: 'show' });
       });
-      expect(push).toHaveBeenCalledWith('browse', {
+      expect(push).toHaveBeenCalledWith('catalog', {
         path: 'plex/663508',
         label: 'Tuttle Twins',
         containerItem: { title: 'Tuttle Twins', type: 'show', id: 'plex:663508' },
@@ -278,13 +278,13 @@ describe('useContentDispatch', () => {
       act(() => {
         dispatch('files:clips/summer.mp4', { title: 'Clips', itemType: 'container' });
       });
-      expect(push).toHaveBeenCalledWith('browse', expect.objectContaining({ path: 'files/clips/summer.mp4' }));
+      expect(push).toHaveBeenCalledWith('catalog', expect.objectContaining({ path: 'files/clips/summer.mp4' }));
     });
 
     it('falls back to the id when a container has no title', () => {
       const { dispatch } = setup();
       act(() => { dispatch('plex:9', { itemType: 'container' }); });
-      expect(push).toHaveBeenCalledWith('browse', {
+      expect(push).toHaveBeenCalledWith('catalog', {
         path: 'plex/9',
         label: 'plex:9',
         containerItem: { itemType: 'container', id: 'plex:9' },
@@ -294,7 +294,7 @@ describe('useContentDispatch', () => {
     it('a leaf opens its detail page instead of browsing or playing', () => {
       const { dispatch } = setup();
       act(() => { dispatch('plex:665667', { title: 'Episode 8', type: 'episode' }); });
-      expect(push).toHaveBeenCalledWith('detail', { contentId: 'plex:665667' });
+      expect(push).toHaveBeenCalledWith('item', { contentId: 'plex:665667' });
       expect(playNow).not.toHaveBeenCalled();
     });
 
@@ -312,7 +312,7 @@ describe('useContentDispatch', () => {
         route = dispatch('plex:5150', { title: 'Van Halen', type: 'album' });
       });
       expect(route).toBe('browse');
-      expect(push).toHaveBeenCalledWith('browse', expect.objectContaining({ path: 'plex/5150' }));
+      expect(push).toHaveBeenCalledWith('catalog', expect.objectContaining({ path: 'plex/5150' }));
       expect(dispatchToTarget).not.toHaveBeenCalled();
     });
 
@@ -320,14 +320,14 @@ describe('useContentDispatch', () => {
     // longer does — browsing is pure navigation and never touches the
     // peeked device's playback, so there's nothing to protect it from.
     it('peek no longer wins over a container tap — it still browses', () => {
-      navState = { view: 'peek', params: { deviceId: 'shield-tv' } };
+      navState = { view: 'device', params: { deviceId: 'shield-tv' } };
       const { dispatch } = setup();
       let route;
       act(() => {
         route = dispatch('plex:663508', { title: 'Tuttle Twins', type: 'show' });
       });
       expect(route).toBe('browse');
-      expect(push).toHaveBeenCalledWith('browse', {
+      expect(push).toHaveBeenCalledWith('catalog', {
         path: 'plex/663508',
         label: 'Tuttle Twins',
         containerItem: { title: 'Tuttle Twins', type: 'show', id: 'plex:663508' },
@@ -338,7 +338,7 @@ describe('useContentDispatch', () => {
     it('a bare id with no item metadata opens its detail page, not browse', () => {
       const { dispatch } = setup();
       act(() => { dispatch('plex:1'); });
-      expect(push).toHaveBeenCalledWith('detail', { contentId: 'plex:1' });
+      expect(push).toHaveBeenCalledWith('item', { contentId: 'plex:1' });
       expect(playNow).not.toHaveBeenCalled();
     });
   });
@@ -348,7 +348,7 @@ describe('useContentDispatch', () => {
   // destination precedence as leaves, minus the browse branch. ──
   describe('playContainerAsQueue — the ▶ verb', () => {
     it('PLACE.1a/STEER.1b Remote view plays a collection at the displayed local aim', () => {
-      navState = { view: 'peek', params: { deviceId: 'shield-tv' } };
+      navState = { view: 'device', params: { deviceId: 'shield-tv' } };
       const { playContainerAsQueue } = setup();
       let route;
       act(() => {
@@ -450,7 +450,7 @@ describe('useContentDispatch', () => {
     });
 
     it('PLACE.1a/STEER.1b Remote view shuffles a collection at the displayed local aim', () => {
-      navState = { view: 'peek', params: { deviceId: 'shield-tv' } };
+      navState = { view: 'device', params: { deviceId: 'shield-tv' } };
       const { playContainerAsQueue } = setup();
       act(() => {
         playContainerAsQueue('plex:663508', { id: 'plex:663508', title: 'Tuttle Twins', type: 'show' }, { shuffle: true });
@@ -497,7 +497,7 @@ describe('useContentDispatch', () => {
     });
 
     it('PLACE.1a/STEER.1b Remote view appends a collection at the displayed local aim', () => {
-      navState = { view: 'peek', params: { deviceId: 'shield-tv' } };
+      navState = { view: 'device', params: { deviceId: 'shield-tv' } };
       const { addContainerToQueue } = setup();
       let route;
       act(() => {

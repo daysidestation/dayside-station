@@ -37,7 +37,7 @@ vi.mock("../logging/mediaLog.js", () => {
   const stub = new Proxy({}, { get: (t, k) => (t[k] ??= vi.fn()) });
   return { default: stub, mediaLog: stub };
 });
-vi.mock("./NavProvider.jsx", () => ({ useNav: () => ({ push: vi.fn(), view: 'home' }) }));
+vi.mock("./NavProvider.jsx", () => ({ useNav: () => ({ push: vi.fn(), view: 'today' }) }));
 vi.mock("../session/usePlayerHost.js", () => ({ usePlayerHost: () => {} }));
 
 function memoryStorage() {

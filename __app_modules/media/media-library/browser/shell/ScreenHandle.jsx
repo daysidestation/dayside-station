@@ -212,9 +212,9 @@ function PlayBar({ record }) {
   // Stopped from this bar: gone at once, and not brought back by the screen's lagging state.
   if ((view.status === 'playing' || view.status === 'paused') && handleSuppressed(stops.get(deviceId), snapshot)) return null;
   // Its full controls are open: do not duplicate them.
-  if ((view.status === 'playing' || view.status === 'paused') && navView === 'peek' && params?.deviceId === deviceId) return null;
+  if ((view.status === 'playing' || view.status === 'paused') && navView === 'device' && params?.deviceId === deviceId) return null;
 
-  const open = () => push('peek', { deviceId });
+  const open = () => push('device', { deviceId });
   const playHere = () => {
     const item = record.command?.itemAction?.item ?? { contentId: record.item?.contentId ?? record.contentId, title: record.item?.title ?? record.title ?? null };
     mediaLog.screenHandlePlayHere({ attemptId, deviceId, contentId: item.contentId ?? null });
@@ -288,7 +288,7 @@ function StopFailedBar({ stop, stops }) {
   const { push } = useNav();
   const name = deviceName(device, stop.deviceId) || stop.name;
   return (
-    <Bar deviceId={stop.deviceId} status="failed" title="Stop" name={name} onOpen={() => push('peek', { deviceId: stop.deviceId })}
+    <Bar deviceId={stop.deviceId} status="failed" title="Stop" name={name} onOpen={() => push('device', { deviceId: stop.deviceId })}
       stateLine={`Couldn't stop on ${name}`}
       icon={<span className="mini-player-problem" aria-hidden><IconAlertCircle size={18} /></span>}>
       <PlainButton className="screen-handle-action" data-testid="screen-handle-stop-retry"
@@ -322,14 +322,14 @@ function HandleBar({ deviceId, why }) {
   }, [deviceId, why]);
 
   // Its full controls are open: do not duplicate them.
-  if (view === 'peek' && params?.deviceId === deviceId) return null;
+  if (view === 'device' && params?.deviceId === deviceId) return null;
   if (!item) return null;
   if (handleSuppressed(stops.get(deviceId), snapshot)) return null;
   // The item asked for (Next) shows at once, until the screen answers.
   const title = playView.itemTitle ?? presentTitle(item) ?? item.contentId;
   return (
     <Bar deviceId={deviceId} status={playView.state === 'paused' ? 'paused' : 'playing'} title={title} name={name}
-      stateLine={playView.cue ?? playbackStateLabel(playView.state)} onOpen={() => push('peek', { deviceId })}>
+      stateLine={playView.cue ?? playbackStateLabel(playView.state)} onOpen={() => push('device', { deviceId })}>
       <SessionButtons deviceId={deviceId} name={name} snapshot={snapshot} controller={peek?.getController?.(deviceId) ?? null} view={playView} />
     </Bar>
   );

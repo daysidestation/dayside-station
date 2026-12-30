@@ -39,11 +39,11 @@ for (const entrypoint of ['Details', 'More → Open detail']) {
       await page.getByRole('menuitem', { name: 'Open detail' }).click();
     }
     await expect(page.getByTestId('detail-view').getByRole('heading')).toHaveText('Episode 40');
-    await expect(page).toHaveURL(/view=detail/);
+    await expect(page).toHaveURL(/\/library\/item\//);
 
     await page.goBack();
 
-    await expect(page).toHaveURL(/path=demo%2Fseason-2/);
+    await expect(page).toHaveURL(/\/library\/catalog\/demo\/season-2/);
     await expect(page.locator('.browse-crumb--current')).toHaveText('Season 2');
     await expect(page.getByTestId('browse-open-demo:e40')).toBeFocused();
     await expect.poll(() => canvas.evaluate(node => node.scrollTop)).toBe(before);

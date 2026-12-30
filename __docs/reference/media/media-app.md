@@ -949,7 +949,7 @@ failed. Routines flagged for the same reason share one entry: the reason once,
 then how many routines and their names ("Living Room TV is off; the routine
 will turn it on" / "9 routines: …"); the ones that need attention come first.
 
-**What is on a phone** (`phone-keeps`, from **Downloads** on a phone's line on Devices): the
+**What is on a phone** (`/library/devices/<phone>/kept`, from **Downloads** on a phone's line on Devices): the
 install in use leads, with whether it is connected, its model and last report,
 then **Kept on it now**: its room ("1.2 GB kept · 4 GB limit · 15 GB free on
 phone") and each kept item with its picture, state and **Remove** (the title
@@ -996,7 +996,7 @@ large (the lead) and the rest as rows with the picture at the start and the
 words beside it (`browse/HomeTile.jsx`, layouts `lead` and `row`). A section
 shows at most five items (Favourites three; `SECTION_LIMIT`), then **See all
 (k)** at the heading's right, k being the items left out, which opens that
-section whole on a page of its own (the `home-section` view). Nothing is ever
+section whole on a page of its own. Nothing is ever
 cut at an edge. A section with nothing to say is absent.
 
 On a wide screen (1280 px and up) the jobs sit side by side, so the whole page
@@ -1075,7 +1075,7 @@ with no picture shows the sign for its kind, never a letter. From the top:
 
 What played (job 6) is not on this page: **History** is in the menu.
 
-**A section opened whole** (`home-section`) has a **Today** link back and the
+**A section opened whole** (`/library/today/up-next`, `/library/today/for-now`, `/library/favourites`) has a **Today** link back and the
 section's name with its count. When its lead is a still, the lead runs across
 the top (picture beside its words, the filled button under them) and every
 other item is a larger row under it; when it is a cover or a poster, the lead
@@ -1569,7 +1569,7 @@ on More opens it and moves focus to the first new row. One shared component
 | Played earlier | the 10 most recent | **Show more**, 20 at a time |
 | Routine runs | the 10 most recent | older runs |
 | Devices page | every device | nothing; Stopped partway shows three cards at most, together with what plays |
-| Start page sections (Carry on, Something for now, Favourites) | the lead and four rows (Favourites: three rows), never a cut item | **See all (k)**, which opens the section whole on a page of its own (`home-section` view); nothing scrolls sideways |
+| Start page sections (Carry on, Something for now, Favourites) | the lead and four rows (Favourites: three rows), never a cut item | **See all (k)**, which opens the section whole on a page of its own (`HomeView` view); nothing scrolls sideways |
 
 Screens rank (`fleet/screenRanking.js`): the screen ▶ would use (aim or
 learned), then habit weight (`habits/mediaHabits.js` `screensFor(kind)`, every
@@ -1666,7 +1666,7 @@ remain generic filesystem media.
   that page returns focus to the line. A household with no featured source
   gets that page's table as the root, with no line to open. The root
   has no breadcrumb: the menu shows where it is.
-- **Other sources is a page of its own** (`/library?view=browse&path=sources`;
+- **Other sources is a page of its own** (`/library/catalog/source/sources`;
   `shelfModel.OTHER_SOURCES_PATH`, a path no source goes by), under
   Library, titled "Other sources" with how many there are. It reads the root's
   list and leaves the featured source out. It is one table in bands by what a
@@ -2934,7 +2934,7 @@ contexts plays come from are the things the start page offers to start.
   "Phone · 7 songs"), app plays named as their activity.
 - *Interface.* Its own page, with its own entry in the menu.
 - *Built* (2026-12-01): `browse/HistoryView.jsx`, `browse/historyModel.js`,
-  `browse/History.scss`, at `/library?view=history` (a menu page, so it has
+  `browse/History.scss`, at `/library/history` (a menu page, so it has
   no Back button). It reads `GET /api/v1/media/household/history?days=14&limit=60`
   (technical doc §2.4): two weeks of plays, grouped into sittings and named
   on the server (`sittingLabel` in `server/domain/playReading.mjs`).
@@ -3629,7 +3629,7 @@ informational and need no input. Journeys: `screen-tv-input.runtime.test.mjs`.
 
 | View | Purpose | Reached from |
 |---|---|---|
-| **Today** | The start page by job: Playing now on other screens, Carry on, Occasions, Something for now (picks with Surprise me), Find (library areas and Favourites); a short list per section (its lead, then rows), See all for the rest — see [The start page](#the-start-page-and-the-households-memory). A section's See all opens it whole (`home-section`). | Default; nav; breadcrumb. |
+| **Today** | The start page by job: Playing now on other screens, Carry on, Occasions, Something for now (picks with Surprise me), Find (library areas and Favourites); a short list per section (its lead, then rows), See all for the rest — see [The start page](#the-start-page-and-the-households-memory). A section's See all opens it whole. | Default; nav; breadcrumb. |
 | **History** | The household's plays on every screen over two weeks, as named sittings grouped by day; a row opens to its items with the full verbs (see "History (job 6)"). | Nav. |
 | **Catalog** | The root and a source of libraries are index pages: shelves by kind, each with its first titles and a count. Below them a hierarchical catalog listing with artwork or a recognisable placeholder, kind labels, natural part ordering, and a breadcrumb containing every parent. Long collections page automatically as the end approaches; there is no separate load-more hunt. Pages are 50 titles: `GET /api/v1/list/...?take=50&skip=N` returns `{ items, total }`, and for Plex path containers (e.g. `library/sections/6/all`) the page is fetched from Plex itself (`X-Plex-Container-Start/Size`), so a 2,800-title library opens in ~0.3 s instead of sending every title. Each history entry owns `{ path, scrollTop, focusedId, loadedCount }`, captured before drilling into a container or opening Detail through either Details or More → Open detail. Back re-fetches `loadedCount` rows in one request (capped at 1,000) so a row the person had scrolled to exists again, then restores the exact prior collection viewport and triggering row focus. `loadedCount` is a viewport snapshot like `scrollTop`: re-selecting the Catalog area ignores it when matching the original root entry. A specific container adds Play / Shuffle / Add at the top and names the current destination. | Nav; container rows; container taps in search. |
 | **Detail** | One item: artwork, what it is and how long ("Movie · 1 hr 56 min", "TV Show · 12 episodes"), how far each screen has got, one primary Play that names where it plays ("Play on Office Screen" / "Play here"), Play here (when it goes elsewhere) and Play on…, then **More ⋯**, then its tagline and description (the source's summary when it has no description), a table of its facts and, for a collection, its first rows. More ⋯ comes with the queue verbs named for their screen, Add on…, Show briefly on…, Quality…, favourite and watched marks. Opening it never plays. | A tap on any row or tile; ⋯ Open detail. |
@@ -3646,24 +3646,47 @@ convenience.
 
 ### Navigation model and paths
 
-The app owns a single route, `/library`. Views are addressed by **URL query
-state**, not by sub-routes, so navigation state and playback deep-link
-parameters coexist in one URL:
+Every page has an address of its own under `/library`. `browser/lib/routes.js` is the
+one table of them, both ways, and the only place an address is written:
 
-| URL | Shows |
+| Address | Page |
 |---|---|
 | `/library` | Today |
-| `/library?view=displays&tab=<id>` | On display at a tab; without `tab`, the one last open today on this device, else the first |
-| `/library?view=display&display=<id>` | One shelf of On display opened whole |
-| `/library?view=browse&path=<source/segment>` | Catalog at a catalog path |
-| `/library?view=detail&contentId=<source:id>` | Item detail |
-| `/library?view=nowPlaying` | Now Playing |
-| `/library?view=fleet` | Fleet |
-| `/library?view=history` | History |
-| `/library?view=home-section&section=<carry-on\|picks\|favourites>` | One Today section opened whole (its See all) |
-| `/library?view=peek&deviceId=<id>` | Remote control for a device |
-| `/library?play=<contentId>&shuffle=1&shader=<s>&volume=<v>` | Deep-link autoplay (J9) |
+| `/library/today/up-next`, `/library/today/for-now` | One Today section opened whole (its See all) |
+| `/library/favourites` | Favourites |
+| `/library/on-display` | On display, at the tab last open today on this device, else the first |
+| `/library/on-display/<tab>` | On display at a tab. A switch replaces the address, so it adds no step for Back |
+| `/library/on-display/shelf/<display>` | One shelf of On display opened whole |
+| `/library/on-display/arrange`, `…/arrange/<tab>`, `…/arrange/<tab>/<display>` | Arranging what is on display |
+| `/library/catalog` | Catalog |
+| `/library/catalog/<shelf>` | One shelf of the Catalog |
+| `/library/catalog/source/<name>` | One source's page |
+| `/library/catalog/<source>/<id…>` | A folder, album, show or series |
+| `/library/item/<source:id>` | An item |
+| `/library/read/<source:id>` | The reader |
+| `/library/devices` | Devices |
+| `/library/devices/here` | Now playing, here |
+| `/library/devices/<device>` | A device's remote |
+| `/library/devices/<device>/kept` | What is kept on a phone |
+| `/library/history` | History |
+| `/library/settings/devices` | Rename or remove devices |
+| `/library/settings/started-by-itself` | What started by itself |
+| `/library?play=<contentId>&shuffle=1&shader=<s>&volume=<v>` | Deep-link autoplay (J9), on any page's address |
 | `/library?queue=<contentId>` | Deep-link queue append, no autostart |
+
+- **An id keeps its slashes and its colon**: each segment is encoded alone, so no
+  address shows `%2F`. An id with an empty, `.` or `..` segment has no address; its page
+  shows the address it was opened from.
+- **Words that name a page are taken**: `source` after `/catalog`, `here` after
+  `/devices`, `shelf` and `arrange` after `/on-display`. A tab whose id is one of the
+  last two is reached as the first tab.
+- **An address from before opens the same page, for ever.** The app used to write
+  `/library?view=…` (and `/media?view=…` before that, which redirects). `routes.js` reads
+  each of those and the page puts its new address in the bar, with no step for Back.
+  Nothing writes them.
+- **The station answers every path under `/library` with the app**, also one that ends in
+  a file name (`CONTENT_PAGE` in `platformHttp.mjs`), so a reload works everywhere. Parental supervision
+  takes all of them for one activity (`frontend/src/lib/supervisedPath.js`).
 
 Rules of the navigation model:
 
@@ -3677,8 +3700,9 @@ Rules of the navigation model:
   text size: they grow with it until they would no longer fit side by side at
   that width, and `--media-tabbar-h` stops growing with them. Pressing the lit
   entry goes to the top of its page.
-- In-app navigation is a **stack** (push/pop) mirrored to the URL, so the
-  browser Back button, sharing a URL, and refreshing all do the right thing.
+- In-app navigation is a **stack** (push/pop) kept in `history.state`, so the
+  browser Back button, sharing an address, and refreshing all do the right thing. The
+  address wins: a remembered trail to another page is dropped.
 - **The lit entry is the last menu page on the trail**, so an item opened from
   Today keeps Today lit. A page opened by a link lights the entry it belongs to,
   and its Back goes to that entry's page.
@@ -3698,9 +3722,8 @@ Rules of the navigation model:
 - Reselecting a primary area traverses to its existing root entry; one Back
   then reaches the prior area. Saved browse scroll and focus do not change
   that root's route identity, and are dropped: the root shows its top.
-- Navigation parameters (`view`, `path`, `contentId`, `deviceId`, `section`, `tab`, `display`) and playback
-  parameters (`play`, `queue`, `shuffle`, `shader`, `volume`) are disjoint
-  namespaces; writing one never clobbers the other.
+- The path says which page it is; the playback parameters (`play`, `queue`, `shuffle`,
+  `shader`, `volume`) say what to do there. Neither writes over the other.
 - Deep-link playback parameters are processed **once** — a dedupe token makes
   refreshes idempotent. Unknown parameters are ignored and logged.
 - Remote-dispatch parameters (e.g. `device=`) are deliberately **not** part of

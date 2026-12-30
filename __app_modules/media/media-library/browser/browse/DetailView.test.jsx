@@ -102,7 +102,7 @@ describe('DetailView parent chip (browse headers 2026-11-27)', () => {
     expect(chip).toHaveTextContent('Author');
     expect(chip).toHaveTextContent('Mario Livio');
     fireEvent.click(chip);
-    expect(navPush).toHaveBeenCalledWith('browse', { path: 'plex/196996', label: 'Mario Livio' });
+    expect(navPush).toHaveBeenCalledWith('catalog', { path: 'plex/196996', label: 'Mario Livio' });
     expect(mediaLog.parentOpened).toHaveBeenCalledWith({ from: 'plex:505134', to: 'plex:196996', surface: 'detail' });
   });
   it('when ▶ itself asks where, PLAY opens the destination list and plays nothing', async () => {
@@ -176,11 +176,11 @@ describe('DetailView in the server\'s words', () => {
     expect(screen.getByTestId('detail-person')).toHaveTextContent(/^Presenter: Ada Quill & Mara Fenwick$/);
     expect(screen.queryByRole('button', { name: 'Ada Quill' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Course: How to Listen' }));
-    expect(navPush).toHaveBeenLastCalledWith('browse', { path: 'plex/12', label: 'How to Listen' });
+    expect(navPush).toHaveBeenLastCalledWith('catalog', { path: 'plex/12', label: 'How to Listen' });
     fireEvent.click(screen.getByRole('button', { name: 'Show: Great Lessons' }));
-    expect(navPush).toHaveBeenLastCalledWith('browse', { path: 'plex/11', label: 'Great Lessons' });
+    expect(navPush).toHaveBeenLastCalledWith('catalog', { path: 'plex/11', label: 'Great Lessons' });
     fireEvent.click(screen.getByRole('button', { name: 'Mara Fenwick' }));
-    expect(navPush).toHaveBeenLastCalledWith('browse', { path: 'plex/77', label: 'Mara Fenwick' });
+    expect(navPush).toHaveBeenLastCalledWith('catalog', { path: 'plex/77', label: 'Mara Fenwick' });
   });
   it('says a track\'s artist and album once; without relations the facts line still has them', () => {
     const track = { title: 'Lantern', type: 'track', duration: 180, metadata: { type: 'track', artist: 'Ada Quill', album: 'Night Songs' }, terms: { kind: 'music', unit: 'track', collection: 'album', ordinal: 'Track 3 of 12' } };

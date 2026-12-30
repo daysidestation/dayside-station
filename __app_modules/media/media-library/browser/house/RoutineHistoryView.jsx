@@ -60,7 +60,7 @@ export function RoutineHistoryView({ api = defaultApi }) {
   const flags = useRoutineSection(readFlags, 'flags');
   const { regionProps: historyRegion, retry: retryHistory } = useRetryRegion(history.reload, history.loading);
   const { regionProps: flagsRegion, retry: retryFlags } = useRetryRegion(flags.reload, flags.loading);
-  useEffect(() => { houseLog.viewOpened({ view: 'routines' }); }, []);
+  useEffect(() => { houseLog.viewOpened({ view: 'started-by-itself' }); }, []);
 
   // Routines flagged for the same reason share one line: the reason once, then their names.
   const flagGroups = [];

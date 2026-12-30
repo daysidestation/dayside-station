@@ -135,7 +135,7 @@ test('Media keeps its audio and saves fresh progress after a refused background 
   // Begin below the logging interval so native startup updates leave it unused.
   const start = 1000;
   await page.clock.setFixedTime(start);
-  await page.goto('/media?play=plex:42');
+  await page.goto('/library?play=plex:42');
   const clock = await originalClock(page);
   const audio = await page.waitForFunction(() => [...document.querySelectorAll('audio')]
     .find(node => node.currentSrc.includes('fixture-audio.wav') && !node.paused));
@@ -180,7 +180,7 @@ for (const app of ['Media', 'Feed']) {
         if (/^(device-control|client-control):/.test(message.topic || '')) commands.push(message);
       });
     });
-    await page.goto(app === 'Media' ? '/media?play=plex:42' : '/feed/scroll');
+    await page.goto(app === 'Media' ? '/library?play=plex:42' : '/feed/scroll');
     if (app === 'Feed') await page.getByRole('button', { name: /^Play / }).first().click();
     const clock = await originalClock(page);
     const initial = await clock();
@@ -575,7 +575,7 @@ test('Feed stops painting its open player sheet while the audio keeps playing in
 
 test('Media holds Now Playing progress while the original audio keeps playing in the background', async ({ page }) => {
   await page.routeWebSocket('**/ws', () => {});
-  await page.goto('/media?play=plex%3A42');
+  await page.goto('/library?play=plex%3A42');
   const clock = await originalClock(page);
   await page.getByTestId('mini-player-open-nowplaying').click();
   const fill = page.locator('.np-seek-fill');
@@ -602,7 +602,7 @@ test('Media holds Now Playing progress while the original audio keeps playing in
 test('Media hands a disappearing Now Playing destination control to the header on desktop resize', async ({ page }) => {
   await page.setViewportSize({ width: 767, height: 850 });
   await page.routeWebSocket('**/ws', () => {});
-  await page.goto('/media?play=plex%3A42');
+  await page.goto('/library?play=plex%3A42');
   const clock = await originalClock(page);
   await page.getByTestId('mini-player-open-nowplaying').click();
 
@@ -621,7 +621,7 @@ test('Media hands a disappearing Now Playing destination control to the header o
 test('Media hands an open Now Playing destination picker to the header on desktop resize', async ({ page }) => {
   await page.setViewportSize({ width: 767, height: 850 });
   await page.routeWebSocket('**/ws', () => {});
-  await page.goto('/media?play=plex%3A42');
+  await page.goto('/library?play=plex%3A42');
   const clock = await originalClock(page);
   await page.getByTestId('mini-player-open-nowplaying').click();
 
@@ -640,7 +640,7 @@ test('Media hands an open Now Playing destination picker to the header on deskto
 test('Media hands picker Close focus to the header when the Now Playing modal disappears', async ({ page }) => {
   await page.setViewportSize({ width: 767, height: 850 });
   await page.routeWebSocket('**/ws', () => {});
-  await page.goto('/media?play=plex%3A42');
+  await page.goto('/library?play=plex%3A42');
   const clock = await originalClock(page);
   await page.getByTestId('mini-player-open-nowplaying').click();
 
@@ -660,7 +660,7 @@ test('Media hands picker Close focus to the header when the Now Playing modal di
 test('Media keeps unrelated Now Playing focus when the phone destination control disappears', async ({ page }) => {
   await page.setViewportSize({ width: 767, height: 850 });
   await page.routeWebSocket('**/ws', () => {});
-  await page.goto('/media?play=plex%3A42');
+  await page.goto('/library?play=plex%3A42');
   await originalClock(page);
   await page.getByTestId('mini-player-open-nowplaying').click();
 
@@ -694,7 +694,7 @@ test('Media keeps the last paused seek when leaving its app and restores silentl
   });
   await page.routeWebSocket('**/*', () => {});
   await page.clock.install();
-  await page.goto('/media?view=nowPlaying');
+  await page.goto('/library/devices/here');
   const seek = page.getByRole('slider', { name: 'Seek' });
   await expect(seek).toBeVisible();
   const now = await page.evaluate(() => Date.now());
@@ -715,7 +715,7 @@ test('Media keeps the last paused seek when leaving its app and restores silentl
   await navigate('/home');
   await expect(page.getByRole('button', { name: 'Rooms', exact: true })).toBeVisible();
   expect(await diskPosition()).toBe(10);
-  await navigate('/media?view=nowPlaying');
+  await navigate('/library/devices/here');
   await expect(seek).toHaveAttribute('aria-valuenow', '10');
   await expect(page.locator('audio,video')).toHaveCount(0);
   expect(playbackRequests).toEqual([]);

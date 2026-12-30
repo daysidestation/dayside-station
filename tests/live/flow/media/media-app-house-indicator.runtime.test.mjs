@@ -14,12 +14,12 @@ const sizes = [
 ];
 
 const views = [
-  { query: '', root: 'home-view' },
-  { query: '?view=browse', root: 'browse-view' },
-  { query: '?view=detail&contentId=plex%3A55854', root: 'detail-view', title: /Arrival/i },
-  { query: '?view=nowPlaying', root: 'now-playing-view', nowPlaying: 'Nothing playing' },
-  { query: '?view=fleet', root: 'fleet-view' },
-  { query: '?view=peek&deviceId=acceptance-media', root: 'peek-panel', title: 'Acceptance receiver' },
+  { path: '', root: 'home-view' },
+  { path: '/catalog', root: 'browse-view' },
+  { path: '/item/plex:55854', root: 'detail-view', title: /Arrival/i },
+  { path: '/devices/here', root: 'now-playing-view', nowPlaying: 'Nothing playing' },
+  { path: '/devices', root: 'fleet-view' },
+  { path: '/devices/acceptance-media', root: 'peek-panel', title: 'Acceptance receiver' },
 ];
 
 async function receiverState(page) {
@@ -94,7 +94,7 @@ for (const [label, viewport, phone] of sizes) {
       await expect(indicatorOn(page, phone)).toHaveAccessibleName(nameOf('paused', phone));
 
       for (const view of views) {
-        await page.goto(`/media${view.query}`, { waitUntil: 'domcontentloaded' });
+        await page.goto(`/library${view.path}`, { waitUntil: 'domcontentloaded' });
         // Each goto is a full reload of the dev acceptance server's unbundled
         // modules; under load a cold view takes longer than the 5 s default
         // (2026-11-27: 314 module loads over 1.5 s in one run of this journey).

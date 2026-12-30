@@ -68,7 +68,7 @@ describe('PhoneKeepsView', () => {
     expect(screen.getAllByTestId('phone-keeps-install')).toHaveLength(2);
     expect(screen.getByTestId('phone-keeps-idle')).toHaveTextContent(/^2 more installs, last seen .+, kept nothing\.$/);
     fireEvent.click(within(screen.getByTestId('phone-keeps-item')).getByRole('button', { name: 'Songs & Story' }));
-    expect(nav.push).toHaveBeenCalledWith('detail', { contentId: 'plex:618954' });
+    expect(nav.push).toHaveBeenCalledWith('item', { contentId: 'plex:618954' });
     fireEvent.click(screen.getByTestId('phone-keeps-remove'));
     await waitFor(() => expect(apiMock).toHaveBeenCalledWith('api/v1/device/phone/unkeep', expect.objectContaining({ contentId: 'plex:618954', installId: 'old' }), 'POST'));
   });
@@ -101,9 +101,9 @@ describe('PhoneKeepsView', () => {
     expect(screen.queryByTestId('phone-keeps-area-video')).toBeNull();
     expect(screen.getByTestId('phone-keeps-how')).toHaveTextContent('choose Keep on Phone');
     fireEvent.click(screen.getByTestId('phone-keeps-area-music'));
-    expect(nav.push).toHaveBeenCalledWith('browse', { path: 'plex/library/sections/5/all', label: 'Music' });
+    expect(nav.push).toHaveBeenCalledWith('catalog', { path: 'plex/library/sections/5/all', label: 'Music' });
     fireEvent.click(screen.getByTestId('phone-keeps-browse'));
-    expect(nav.push).toHaveBeenCalledWith('browse', {});
+    expect(nav.push).toHaveBeenCalledWith('catalog', {});
   });
 
   it('on a wide window sits beside the house\'s devices: the phone marked, another phone a click away, the rest opening their page', async () => {
@@ -117,9 +117,9 @@ describe('PhoneKeepsView', () => {
     expect(within(list).getByTestId('phone-keeps-device-phone')).toHaveAttribute('aria-current', 'page');
     expect(within(list).getByText('TVs, tablets and computers')).toBeInTheDocument();
     fireEvent.click(within(list).getByTestId('phone-keeps-device-livingroom-tv'));
-    expect(nav.push).toHaveBeenCalledWith('peek', { deviceId: 'livingroom-tv' });
+    expect(nav.push).toHaveBeenCalledWith('device', { deviceId: 'livingroom-tv' });
     fireEvent.click(within(list).getByTestId('phone-keeps-device-phone-2'));
-    expect(nav.replace).toHaveBeenCalledWith('phone-keeps', { deviceId: 'phone-2' });
+    expect(nav.replace).toHaveBeenCalledWith('kept', { deviceId: 'phone-2' });
     // The first read and a phone never seen keep the list beside them.
     expect(await screen.findByTestId('phone-keeps-none')).toHaveTextContent('Phone has not been seen yet.');
     expect(screen.getByTestId('phone-keeps-how').querySelectorAll('li')).toHaveLength(3);

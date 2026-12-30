@@ -16,7 +16,7 @@ import { ChapterContext } from '../../../../../__capabilities/playback/browser/c
 //
 // No sideways scrolling: a section is a short list (TileLine.jsx) of at most
 // SECTION_LIMIT items, then "See all (k)", which opens the section whole (this
-// view with `section`, the `home-section` nav view).
+// view with `section`, a page with its own address: lib/routes.js).
 //
 // Every item has the whole verb set (⋯) and follows the one tap rule: a
 // picture (or title) opens the item (a collection's list, an item's detail
@@ -35,6 +35,7 @@ import { SectionSlot } from '../shared/SectionSlot.jsx';
 import { useNav } from "../shell/NavProvider.jsx";
 import { AREA_LABEL } from "../shell/navContext.js";
 import mediaLog from "../logging/mediaLog.js";
+import { SECTION_PAGE } from "../lib/routes.js";
 import { ArtCollection } from "../shared/ArtCollection.jsx";
 import { HomeTile } from "./HomeTile.jsx";
 import { collapseEditions, editionsLabel, progressPercent, tileName } from "./tilePresentation.js";
@@ -81,8 +82,8 @@ export const SECTION_LIMIT = Object.freeze({ 'carry-on': 5, picks: 5, favourites
 // something for now, how to find something. A section with nothing to say is absent.
 export const SECTION_ORDER = Object.freeze(['now-on', 'carry-on', 'occasions', 'picks', 'find']);
 
-// Sections that open whole under See all (the `home-section` view).
-const EXPANDABLE = new Set(['carry-on', 'picks', 'favourites']);
+// Sections that open whole under See all.
+const EXPANDABLE = new Set(Object.keys(SECTION_PAGE));
 const SECTION_TITLES = Object.freeze({ 'carry-on': 'Carry on', picks: 'Something for now', favourites: 'Favourites' });
 
 /** Says once per answer how many of a section's items had no name to show. */
@@ -303,7 +304,7 @@ export function HomeView({ section = null }) {
     collapseEditions(items, { idOf: raw => raw?.contentId ?? raw?.id, collapse: rowId !== 'carry-on' })
       .map((group, position) => tileFor(rowId, group.entry, group, position, { large: firstLarge && position === 0 }))
       .filter(Boolean);
-  const seeAll = (id) => () => push('home-section', { section: id });
+  const seeAll = (id) => () => push(SECTION_PAGE[id].view, SECTION_PAGE[id].params);
   const surprise = (item, position) => {
     const it = toItem(item);
     if (it) run('playNow', it, { entryPoint: { point: 'home', section: 'picks', position } });

@@ -88,9 +88,9 @@ function LibraryAreas() {
   const launcher = useContext(SearchLauncherContext);
   const config = useApiResource(CONFIG_PATH, { label: 'Media search scopes' });
   const areas = useMemo(() => findAreas(config.data?.searchScopes).filter((area) => AREA_ICONS[area.icon]), [config.data]);
-  const browse = () => (goToArea ? goToArea('catalog') : push('browse', {}));
+  const browse = () => (goToArea ? goToArea('catalog') : push('catalog', {}));
   const open = (area) => {
-    if (area.action.kind === 'browse') push('browse', { path: area.action.path, label: area.action.label });
+    if (area.action.kind === 'browse') push('catalog', { path: area.action.path, label: area.action.label });
     else if (launcher?.openSearchIn) launcher.openSearchIn(area.action.scopeKey);
     else browse();
   };
@@ -194,7 +194,7 @@ export function PhoneKeepsView({ deviceId }) {
   const idleLast = idle.map((i) => i.lastPollAt).filter(Boolean).sort().pop();
   const first = now[0];
   const remove = (install, it) => run(`unkeepOn:${deviceId}@${install.installId}`, { id: it.contentId ?? it.id, title: it.title });
-  const open = (it) => push('detail', { contentId: it.contentId });
+  const open = (it) => push('item', { contentId: it.contentId });
 
   const items = (install) => (
     <ArtCollection as="ul" className="keeps-items" items={[...install.groups.flatMap((g) => g.units), ...install.loose].map(pictured)}>

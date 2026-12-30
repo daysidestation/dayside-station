@@ -158,7 +158,7 @@ test('control · socket-closed · the warning is seen when the house goes away',
   await page.setViewportSize({ width: 1440, height: 900 });
   const { delivered } = await serveHousehold(page, new URL(baseURL).origin, { ...CONTROL_CONDITIONS, dropSocket: true });
   await page.addInitScript(watchConditions);
-  await page.goto('/library?view=fleet');
+  await page.goto('/library/devices');
   await expect(page.getByTestId('fleet-view')).toBeVisible();
   await expect.poll(() => delivered.socketClosed, { timeout: 20_000 }).toBe(true);
   // Not an assertion: a control that stays quiet is recorded, and judged with the rest.

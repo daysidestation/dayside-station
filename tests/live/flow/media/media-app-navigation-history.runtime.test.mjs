@@ -64,14 +64,14 @@ for (const [surface, viewport] of surfaces) {
     await expect(page.getByTestId('detail-back')).toHaveText(/^\s*Movies$/);
     await page.getByTestId('detail-back').click();
     await expect(page.getByTestId('browse-view')).toBeVisible();
-    await expect(page).toHaveURL(/view=browse.*path=plex%2Flibrary%2Fsections%2F6%2Fall/);
+    await expect(page).toHaveURL(/\/library\/catalog\/plex\/library\/sections\/6\/all/);
     await expect(page.getByTestId('browse-view-loading')).toBeHidden({ timeout: 30000 });
     await expect(page.getByTestId('browse-row-plex:55854')).toBeVisible({ timeout: 30000 });
 
     await openDetail(page, surface);
     await primary(page, surface, 'catalog').click();
     await expect(page.getByTestId('browse-view')).toBeVisible();
-    await expect(page).toHaveURL(/view=browse/);
+    await expect(page).toHaveURL(/\/library\/catalog/);
     await page.goBack();
     await expect(page.getByTestId('home-view')).toBeVisible();
 
@@ -91,7 +91,7 @@ for (const [surface, viewport] of surfaces) {
     await expect(page.getByTestId('peek-back')).toHaveText(/^\s*Devices$/);
     await page.getByTestId('peek-back').click();
     await expect(page.getByTestId('fleet-view')).toBeVisible();
-    await expect(page).toHaveURL(/view=fleet/);
+    await expect(page).toHaveURL(/\/library\/devices(\?|$)/);
   });
 }
 
@@ -136,7 +136,7 @@ for (const [surface, viewport] of surfaces.filter(([surface]) => surface !== 'ph
     // The box keeps its words and results (retained, hidden) when the list closes.
     await expect(resultOptions.first()).toBeHidden();
     await expect(input).toHaveValue('Frozen');
-    await expect(page).toHaveURL(/view=browse/);
+    await expect(page).toHaveURL(/\/library\/catalog/);
     await page.goBack();
     await expect(page.getByTestId('home-view')).toBeVisible();
   });
@@ -146,12 +146,12 @@ for (const [surface, viewport] of surfaces) {
   test(`[RELY.10a] ${surface}: a page opened by its link goes back to its own menu page, and an unknown one shows Today`, async ({ page }) => {
     await page.addInitScript(() => { try { (() => { const k = 'media-app.first-use-done'; const v = localStorage.getItem(k); localStorage.clear(); if (v) localStorage.setItem(k, v); })(); } catch {} });
     await page.setViewportSize(viewport);
-    await page.goto('/library?view=detail&contentId=plex:55854');
+    await page.goto('/library/item/plex:55854');
     await expect(page.getByTestId('detail-back')).toBeVisible({ timeout: 30000 });
     await expect(page.getByTestId('detail-back')).toHaveText(/^\s*Catalog$/);
     await page.getByTestId('detail-back').click();
     await expect(page.getByTestId('browse-view')).toBeVisible();
-    await expect(page).toHaveURL(/\/library\?view=browse$/);
+    await expect(page).toHaveURL(/\/library\/catalog$/);
 
     await page.goto('/library?view=nope');
     await expect(page.getByTestId('home-view')).toBeVisible();

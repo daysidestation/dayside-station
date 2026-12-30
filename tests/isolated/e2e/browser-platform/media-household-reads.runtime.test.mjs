@@ -46,15 +46,15 @@ test('Media Played earlier offers Retry when a refresh fails after an empty cach
     return route.fulfill({ json: {} });
   });
 
-  await page.goto('/media?view=nowPlaying');
+  await page.goto('/library/devices/here');
   const history = page.getByTestId('played-earlier');
   await expect(history.getByTestId('played-earlier-empty')).toBeVisible();
   await expect.poll(() => reads).toBe(1);
 
-  await page.getByTestId('app-nav-devices').click();
-  await expect(page).toHaveURL(/view=fleet/);
+  await page.getByTestId('app-nav-catalog').click();
+  await expect(page).toHaveURL(/\/library\/catalog$/);
   await page.goBack();
-  await expect(page).toHaveURL(/view=nowPlaying/);
+  await expect(page).toHaveURL(/\/library\/devices\/here/);
   await expect.poll(() => reads).toBe(2);
   await expect(history.getByTestId('played-earlier-empty')).toHaveCount(0);
 
@@ -107,7 +107,7 @@ test('Media can dismiss the slideshow stop guard before keeping the music on Fle
     return route.fulfill({ json: {} });
   });
 
-  await page.goto('/media?view=fleet');
+  await page.goto('/library/devices');
   await page.getByTestId('mini-player-open-nowplaying').click();
   await page.getByTestId('pf-music-add').click();
   await page.getByPlaceholder('Search music…').fill(song.title);
@@ -127,7 +127,7 @@ test('Media can dismiss the slideshow stop guard before keeping the music on Fle
   await guard.getByRole('button', { name: 'Cancel', exact: true }).focus();
   await page.keyboard.press('Escape');
   await expect(guard).toBeHidden();
-  await expect(page).toHaveURL(/view=nowPlaying/);
+  await expect(page).toHaveURL(/\/library\/devices\/here/);
   await expect(more).toBeFocused();
   await expect.poll(playingPosition).toBeGreaterThan(beforeCancel);
 
@@ -184,7 +184,7 @@ test('Media Fleet admits one Put it back command at a time and lets the user ret
     return route.fulfill({ json: {} });
   });
 
-  await page.goto('/media?view=fleet');
+  await page.goto('/library/devices');
   await expect.poll(() => Boolean(socket && subscribed)).toBe(true);
   const button = page.getByTestId('house-put-back-speaker-white-note-1');
   // The page may still be subscribing to this screen; publish until it hears one.
@@ -245,7 +245,7 @@ test('Media Home and the open cast picker share screen names and rooms', async (
     return route.fulfill({ json: {} });
   });
 
-  await page.goto('/media');
+  await page.goto('/library');
   const tile = page.getByTestId('home-tile-carry-on-plex:123');
   await expect(tile).toContainText('12 m on Den TV');
   await page.getByTestId('home-tile-carry-on-plex:123-more').click();
@@ -295,7 +295,7 @@ test('Media screen settings show a saved name when saving its room fails', async
     return route.fulfill({ json: {} });
   });
 
-  await page.goto('/media?view=screens');
+  await page.goto('/library/settings/devices');
   const row = page.getByTestId('screen-admin-item-fleet:lounge');
   await expect(row).toContainText('Den TV');
   await row.getByTestId('screen-admin-open-fleet:lounge').click(); // a screen's actions sit under its row
@@ -335,7 +335,7 @@ test('Media device settings keep a room draft after saving the name', async ({ p
     return route.fulfill({ json: {} });
   });
 
-  await page.goto('/media');
+  await page.goto('/library');
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByTestId('settings-rename-device').click();
   const room = page.getByTestId('settings-rename-room');
@@ -369,7 +369,7 @@ test('Media screen settings preserve a concurrent rename during a room-only edit
     return route.fulfill({ json: {} });
   });
 
-  await page.goto('/media?view=screens');
+  await page.goto('/library/settings/devices');
   const row = page.getByTestId('screen-admin-item-fleet:lounge');
   await row.getByTestId('screen-admin-open-fleet:lounge').click(); // a screen's actions sit under its row
   await row.getByTestId('screen-admin-rename-fleet:lounge').click();
@@ -421,7 +421,7 @@ test('Media keeps a slow screen registry read through polling and refreshes it o
     }
     expect(sockets).toHaveLength(1);
   };
-  await page.goto('/media?view=fleet');
+  await page.goto('/library/devices');
   const screen = page.getByTestId('fleet-card-lounge');
   // The registry names the screens, so the page waits for it.
   await expect(page.getByTestId('fleet-loading')).toBeVisible();
@@ -445,7 +445,7 @@ test('Media keeps a slow screen registry read through polling and refreshes it o
 
 test('Media retires screen registry reads on reconnect and soft app exit', async ({ page }) => {
   const { registry, sockets, canceled } = await installHeldRegistry(page);
-  await page.goto('/media?view=fleet');
+  await page.goto('/library/devices');
   const screen = page.getByTestId('fleet-card-lounge');
   // The registry names the screens, so the page waits for it.
   await expect(page.getByTestId('fleet-loading')).toBeVisible();
@@ -468,7 +468,7 @@ test('Media retires screen registry reads on reconnect and soft app exit', async
   await expect(page.getByRole('button', { name: 'Rooms', exact: true })).toBeVisible();
   await expect.poll(() => canceled.includes(registry[2].request())).toBe(true);
 
-  await navigate('/media?view=fleet');
+  await navigate('/library/devices');
   await expect.poll(() => registry.length).toBe(4);
   await registry[3].fulfill(registryResult('Reopened screen'));
   await expect(screen).toContainText('Reopened screen');
@@ -499,7 +499,7 @@ test('Media favourites revalidate once with Home and desktop search mounted', as
     return route.fulfill({ json: {} });
   });
 
-  await page.goto('/media');
+  await page.goto('/library');
   await expect(page.getByRole('textbox', { name: 'Search the library…' })).toBeVisible();
   await expect.poll(() => reads.length).toBe(1);
   const tileId = 'home-tile-picks-plex:123';
@@ -521,7 +521,7 @@ test('Media favourites revalidate once with Home and desktop search mounted', as
 test('Media detail waits for the authoritative resume spots and closes their chooser on item navigation', async ({ page }) => {
   const first = { contentId: 'plex:123', title: 'First Fixture Film', type: 'movie' };
   const next = { contentId: 'plex:456', title: 'Next Fixture Film', type: 'movie' };
-  const detailUrl = contentId => `/media?view=detail&contentId=${encodeURIComponent(contentId)}`;
+  const detailUrl = contentId => `/library/item/${contentId}`;
   const carryOnPath = '/api/v1/media/household/carry-on?limit=12';
   const recentPath = '/api/v1/media/household/recent?limit=24';
   const reads = new Map();
@@ -571,10 +571,12 @@ test('Media detail waits for the authoritative resume spots and closes their cho
   await expect(chooser.getByRole('button', { name: '12:00 on Kitchen Tablet' })).toBeVisible();
   await expect(chooser.getByRole('button', { name: '1:20:00 on Lounge TV' })).toBeVisible();
 
-  await page.evaluate(url => {
-    history.pushState(null, '', url);
-    dispatchEvent(new PopStateEvent('popstate'));
-  }, detailUrl(next.contentId));
+  // Forward to another item: Back would close the chooser and stay.
+  await page.evaluate(({ url, contentId }) => {
+    const state = { ...history.state, mediaNavStack: [...history.state.mediaNavStack, { view: 'item', params: { contentId } }] };
+    history.pushState(state, '', url);
+    dispatchEvent(new PopStateEvent('popstate', { state }));
+  }, { url: detailUrl(next.contentId), contentId: next.contentId });
   // Wait for the next detail to render even if the stale modal still hides it from the accessibility tree.
   await expect(page.getByRole('heading', { name: next.title, includeHidden: true })).toBeVisible();
   await expect(chooser).toBeHidden();

@@ -76,7 +76,7 @@ describe('DispatchProgressTray', () => {
     const control = screen.getByTestId('dispatch-remote-confirmed-office');
     expect(control).toHaveTextContent('Steer it');
     fireEvent.click(control);
-    expect(push).toHaveBeenCalledWith('peek', { deviceId: 'office-tv' });
+    expect(push).toHaveBeenCalledWith('device', { deviceId: 'office-tv' });
     expect(removeDispatch).toHaveBeenCalledWith('confirmed-office');
     expect(push).toHaveBeenCalledTimes(1);
     expect(removeDispatch).toHaveBeenCalledTimes(1);

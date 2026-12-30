@@ -19,6 +19,7 @@ import { MediaRedirect, OfficeRedirect, TVRedirect, SchoolDeepLinkRedirect } fro
 import { WebSocketProvider } from './contexts/WebSocketContext.jsx';
 import { useViewportContent } from './lib/hooks/useViewportContent.js';
 import { RouteLeaveGuard } from './lib/RouteLeaveGuard.jsx';
+import { supervisedPath } from './lib/supervisedPath.js';
 import { PublicAuthContext, SetupCheck } from './modules/Auth/PublicAuthContext.jsx';
 import { FeaturePages } from './modules/Features/FeatureOff.jsx';
 import { DemoDevices } from './modules/Admin/VirtualDevices/DemoDevices.jsx';
@@ -186,7 +187,7 @@ function SupervisedRoutes({children}) {
   const {pathname}=useLocation();
   const screen=pathname.match(/^\/screens?\/[^/]+/);
   const homeHref=screen?.[0]??(pathname.startsWith('/piano/')?pathname.split('/').slice(0,3).join('/'):pathname.startsWith('/fitness')?'/fitness':'/');
-  return <SupervisionHost routePath={pathname} homeHref={homeHref} bootTone={bootTone(pathname)}>{children}</SupervisionHost>;
+  return <SupervisionHost routePath={supervisedPath(pathname)} homeHref={homeHref} bootTone={bootTone(pathname)}>{children}</SupervisionHost>;
 }
 
 function edgeToEdgeViewport(content) {

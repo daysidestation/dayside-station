@@ -16,7 +16,7 @@ vi.mock("../logging/mediaLog.js", () => {
   const stub = new Proxy({}, { get: (t, k) => (t[k] ??= vi.fn()) });
   return { default: stub, mediaLog: stub };
 });
-const nav = { push: vi.fn(), view: 'home', params: {} };
+const nav = { push: vi.fn(), view: 'today', params: {} };
 vi.mock("./NavProvider.jsx", () => ({ useNav: () => nav }));
 const world = { store: null, devices: [] };
 vi.mock("../fleet/useFleetContext.js", () => ({
@@ -84,7 +84,7 @@ function Providers({ children }) {
 beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(T0);
-  nav.view = 'home'; nav.params = {};
+  nav.view = 'today'; nav.params = {};
   world.store = createFleetStore();
   world.devices = [{ id: 'office', name: 'Office' }];
   ackRouter = createAckRouter();

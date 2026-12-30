@@ -22,8 +22,8 @@ export function FleetIndicator() {
       className={`media-house-indicator${playing || paused ? ' media-house-indicator--playback' : ''}`}
       leftSection={<span className={`media-house-dot${lost ? ' media-house-dot--unknown' : playing > 0 ? ' media-house-dot--playing' : ''}`} aria-hidden="true" />}
       data-testid="house-indicator"
-      aria-current={view === 'fleet' ? 'page' : undefined}
-      onClick={() => push('fleet', {})}
+      aria-current={view === 'devices' ? 'page' : undefined}
+      onClick={() => push('devices', {})}
     >
       {/* One child for all the words: the label is a flex row, which drops the spaces between its parts. */}
       <span className="media-house-long">{words}</span>

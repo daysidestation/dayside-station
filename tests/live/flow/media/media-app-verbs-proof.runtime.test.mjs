@@ -71,7 +71,7 @@ test('[PLAY.1a/AC1][PLAY.1a/AC3][PLACE.1a/AC3] Play now plays at the aim from se
   await page.keyboard.press('Escape');
 
   // Details.
-  await gotoMedia(page, `/library?view=detail&contentId=${encodeURIComponent(ITEM.HOSPITAL)}`);
+  await gotoMedia(page, `/library/item/${ITEM.HOSPITAL}`);
   await expect(page.getByTestId('detail-view')).toBeVisible({ timeout: 60000 });
   await page.getByTestId('detail-play-now').click();
   await expectPlayedAtAim(ITEM.HOSPITAL, 'Hospital');
@@ -116,7 +116,7 @@ test('[PLAY.5a/AC1][PLAY.5a/AC2][PLAY.6a/AC1][PLACE.1a/AC3] Play next puts items
   await expectQueue([ITEM.DISCLOSURE, ITEM.ARRIVAL], 'Play next from search');
   await page.keyboard.press('Escape');
 
-  await gotoMedia(page, `/library?view=detail&contentId=${encodeURIComponent(ITEM.HOSPITAL)}`);
+  await gotoMedia(page, `/library/item/${ITEM.HOSPITAL}`);
   await expect(page.getByTestId('detail-view')).toBeVisible({ timeout: 60000 });
   await detailVerb(page, 'detail-play-next');
   await expectQueue([ITEM.DISCLOSURE, ITEM.ARRIVAL, ITEM.HOSPITAL], 'Play next from details');
@@ -130,7 +130,7 @@ test('[PLAY.5a/AC1][PLAY.5a/AC2][PLAY.6a/AC1][PLACE.1a/AC3] Play next puts items
   await expectQueue([ITEM.DISCLOSURE, ITEM.ARRIVAL, ITEM.HOSPITAL, PICK], 'Play next from a tile');
 
   // Add (to the end): from details and from a browsed item.
-  await gotoMedia(page, `/library?view=detail&contentId=${encodeURIComponent(ITEM.KEEPY)}`);
+  await gotoMedia(page, `/library/item/${ITEM.KEEPY}`);
   await expect(page.getByTestId('detail-view')).toBeVisible({ timeout: 60000 });
   await detailVerb(page, 'detail-add');
   await expectQueue([ITEM.DISCLOSURE, ITEM.ARRIVAL, ITEM.HOSPITAL, PICK, ITEM.KEEPY], 'Add from details');
@@ -164,7 +164,7 @@ test('[PLAY.2a/AC1][PLAY.2a/AC2][PLAY.2a/AC3][PLAY.3a/AC1][PLAY.3a/AC2][PLAY.3a/
   await page.getByTestId(`result-action-more-${ALBUM}-more`).click();
   await expect(page.getByRole('menuitem', { name: 'Shuffle', exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
-  await gotoMedia(page, `/library?view=detail&contentId=${encodeURIComponent(ALBUM)}`);
+  await gotoMedia(page, `/library/item/${ALBUM}`);
   await expect(page.getByTestId('detail-view')).toBeVisible({ timeout: 60000 });
   await expect(page.getByTestId('detail-play-now')).toBeVisible();
   await openDetailMore(page);
@@ -229,10 +229,10 @@ test('[PLAY.7a/AC1][PLAY.7a/AC3] a whole collection can be played next or added 
   await expect.poll(() => queueIds(request), { timeout: 90000 }).toEqual([ITEM.DISCLOSURE, ...ALBUM_TRACKS]);
   await page.keyboard.press('Escape');
   // Add: from details, to the end, in order (Hospital first so the tail is distinguishable).
-  await gotoMedia(page, `/library?view=detail&contentId=${encodeURIComponent(ITEM.HOSPITAL)}`);
+  await gotoMedia(page, `/library/item/${ITEM.HOSPITAL}`);
   await detailVerb(page, 'detail-add');
   await expect.poll(() => queueIds(request), { timeout: 60000 }).toEqual([ITEM.DISCLOSURE, ...ALBUM_TRACKS, ITEM.HOSPITAL]);
-  await gotoMedia(page, `/library?view=detail&contentId=${encodeURIComponent(ALBUM)}`);
+  await gotoMedia(page, `/library/item/${ALBUM}`);
   await expect(page.getByTestId('detail-view')).toBeVisible({ timeout: 60000 });
   await detailVerb(page, 'detail-add');
   await expect.poll(() => queueIds(request), { timeout: 90000 }).toEqual([ITEM.DISCLOSURE, ...ALBUM_TRACKS, ITEM.HOSPITAL, ...ALBUM_TRACKS]);
@@ -264,7 +264,7 @@ test('[PLAY.1a/AC4][PLACE.5a/AC3][PLACE.5a/AC4] when the aimed screen is busy wi
     return panel.getByTestId('aim-busy-origin');
   };
   const openDetails = async () => {
-    await gotoMedia(page, `/library?view=detail&contentId=${encodeURIComponent(ITEM.ARRIVAL)}`);
+    await gotoMedia(page, `/library/item/${ITEM.ARRIVAL}`);
     await expect(page.getByTestId('detail-view')).toBeVisible({ timeout: 60000 });
     await expect(page.getByTestId('search-destination-chip')).toContainText(A_NAME);
   };

@@ -305,8 +305,8 @@ export function useContentDispatch() {
         label: title ?? id,
         containerItem: { ...item, id: item.id ?? id },
       };
-      if (opts.replaceHistoryEntry) push('browse', browseParams, { replaceEntry: true });
-      else push('browse', browseParams);
+      if (opts.replaceHistoryEntry) push('catalog', browseParams, { replaceEntry: true });
+      else push('catalog', browseParams);
       return 'browse';
     }
     // FIND.8b/AC3: a camera or single photo shows on the device in hand,
@@ -332,8 +332,8 @@ export function useContentDispatch() {
     const detailParams = opts.from === 'search'
       ? { contentId: id, focusPlay: true, from: 'search' }
       : { contentId: id };
-    if (opts.replaceHistoryEntry) push('detail', detailParams, { replaceEntry: true });
-    else push('detail', detailParams);
+    if (opts.replaceHistoryEntry) push('item', detailParams, { replaceEntry: true });
+    else push('item', detailParams);
     return 'detail';
   }, [push, targetIds, queue, controller, runAction, confirmLocal, pick]);
 
@@ -347,7 +347,7 @@ export function useContentDispatch() {
     // Something to read is opened, never played or queued: pages in the reader, an ebook on its own page.
     const reading = readingOf(item);
     if (reading) {
-      push(reading === 'pages' ? 'read' : 'detail', { contentId: id });
+      push(reading === 'pages' ? 'read' : 'item', { contentId: id });
       return 'detail';
     }
     // A TV episode played from Carry on, or any item verb's Play of an episode

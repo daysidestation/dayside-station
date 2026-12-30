@@ -480,7 +480,7 @@ for (const [label, vp] of Object.entries(VIEWPORTS)) {
     await expect.poll(() => page.evaluate(() => {
       try { return JSON.parse(localStorage.getItem('media-app.session'))?.snapshot?.currentItem?.duration ?? 0; } catch { return 0; }
     }), { timeout: 40000, message: 'persisted session carries the duration' }).toBeGreaterThan(0);
-    await gotoMedia(page, `/library?view=detail&contentId=${encodeURIComponent(ITEM.ARRIVAL)}`);
+    await gotoMedia(page, `/library/item/${ITEM.ARRIVAL}`);
     await expect(page.getByTestId('detail-view')).toBeVisible({ timeout: 60000 });
     await expectHandle('details');
     await openSearch(page, vp);

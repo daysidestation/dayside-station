@@ -251,7 +251,7 @@ for (const width of [390, 1440]) {
         return route.fulfill({ json: shellAnswer(pathname) });
       });
 
-      await page.goto('/media');
+      await page.goto('/library');
       await page.getByRole('button', { name: 'Devices', exact: true }).click();
       await expect(page.getByTestId('fleet-peek-previous')).toBeVisible();
       await expect.poll(() => Boolean(socket)).toBe(true);
@@ -294,7 +294,7 @@ test('Media Fleet reads its configured roster once when the tab returns to the f
     return route.fulfill({ json: shellAnswer(pathname) });
   });
 
-  await page.goto('/media');
+  await page.goto('/library');
   await page.getByRole('button', { name: 'Devices', exact: true }).click();
   const current = page.getByTestId('fleet-peek-previous');
   await expect(current).toBeVisible();

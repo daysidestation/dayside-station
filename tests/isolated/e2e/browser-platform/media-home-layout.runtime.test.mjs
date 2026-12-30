@@ -24,7 +24,7 @@ for (const width of [360, 768, 1100, 1280, 1440]) {
       return reply(shellAnswer(path));
     });
     try {
-      await page.goto('/media');
+      await page.goto('/library');
       await expect(page.getByTestId('home-row-picks')).toBeVisible();
       const position = () => page.getByTestId('home-row-find').evaluate(el => el.getBoundingClientRect().top);
       const top = await position();
@@ -65,7 +65,7 @@ for (const width of [360, 1440]) {
         return reply(shellAnswer(path));
       });
       try {
-        await page.goto('/media');
+        await page.goto('/library');
         await expect(page.getByTestId('home-row-carry-on')).toBeVisible();
         const now = page.locator('[data-job="Playing now"]');
         const carry = () => page.getByTestId('home-carry-on-region').evaluate(el => el.getBoundingClientRect().top);

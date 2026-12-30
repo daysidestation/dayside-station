@@ -31,7 +31,7 @@ vi.mock("../fleet/useDevice.js", () => ({
   }),
 }));
 vi.mock("./NavProvider.jsx", () => ({
-  useNav: () => ({ push, view: 'fleet', area: 'devices', goToArea: () => {} }),
+  useNav: () => ({ push, view: 'devices', area: 'devices', goToArea: () => {} }),
 }));
 vi.mock("../peek/useTakeOver.js", () => ({
   useTakeOver: () => vi.fn(),
@@ -204,14 +204,14 @@ describe('FleetView: what a device offers', () => {
     const idle = renderFleet();
     expect(screen.getByTestId('fleet-state-browser:a')).toHaveTextContent('You are using it now');
     fireEvent.click(screen.getByTestId('fleet-peek-browser:a'));
-    expect(push).toHaveBeenLastCalledWith('peek', { deviceId: 'browser:a' });
+    expect(push).toHaveBeenLastCalledWith('device', { deviceId: 'browser:a' });
     idle.unmount();
     fleet.entries = { 'browser:a': { snapshot: { state: 'playing', currentItem: { title: 'Arrival', contentId: 'plex:55854' } } } };
     renderFleet();
     expect(screen.getByTestId('fleet-card-browser:a')).toHaveTextContent('Study laptop');
     expect(screen.getByTestId('fleet-state-browser:a')).toHaveTextContent(/This (browser|phone)/);
     fireEvent.click(screen.getByTestId('fleet-peek-browser:a'));
-    expect(push).toHaveBeenLastCalledWith('nowPlaying', {});
+    expect(push).toHaveBeenLastCalledWith('now-playing', {});
   });
 
   it('HOUSE.2a/AC4: Move here on an active row hands that screen\'s playback to this device', () => {
@@ -339,7 +339,7 @@ describe('FleetView: what a device offers', () => {
     renderFleet();
     expect(screen.queryByText(/On this phone/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Downloads: what is kept on Phone' }));
-    expect(push).toHaveBeenLastCalledWith('phone-keeps', { deviceId: 'browser:p' });
+    expect(push).toHaveBeenLastCalledWith('kept', { deviceId: 'browser:p' });
   });
 
   it('two devices of one name are told apart by when each was last heard', () => {

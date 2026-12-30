@@ -64,7 +64,7 @@ describe('HomeTile', () => {
     fireEvent.click(screen.getByTestId('tile-more'));
     fireEvent.click(await screen.findByTestId('tile-verb-more-more'));
     fireEvent.click(await screen.findByTestId('tile-verb-openScreen'));
-    expect(push).toHaveBeenCalledWith('peek', { deviceId: 'office-tv' });
+    expect(push).toHaveBeenCalledWith('device', { deviceId: 'office-tv' });
   });
 
   it('only this tile\'s disc spins while its start is in flight', () => {

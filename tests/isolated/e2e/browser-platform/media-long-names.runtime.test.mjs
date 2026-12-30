@@ -7,7 +7,7 @@ import { LONG_DEVICE_NAME, serveHousehold } from './library-capture/worstCaseHou
 
 test.use({ serviceWorkers: 'block' });
 
-const DETAIL = `/library?view=detail&contentId=${encodeURIComponent('plex:101')}`;
+const DETAIL = '/library/item/plex:101';
 // What the first screen plays when the names are long (`filmOn`).
 const LONG_TITLE = /^Playing The Remarkably Long/;
 const homePlay = (page) => page.getByTestId('home-tile-carry-on-plex:101-play');

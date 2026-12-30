@@ -36,7 +36,7 @@ async function openScreenAdmin(page, baseURL) {
     }
     return route.fulfill({ json: {} });
   });
-  await page.goto('/media?view=screens');
+  await page.goto('/library/settings/devices');
   return { aborted, lookups, writes };
 }
 
@@ -77,7 +77,7 @@ test('Media Screen Admin ignores routine lookups from closed or reopened retire 
   await expect(dialog.getByText('Current visit routine')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
-  await expect(page).toHaveURL(/view=screens/);
+  await expect(page).toHaveURL(/\/library\/settings\/devices/);
   expect(writes).toEqual([]);
 });
 

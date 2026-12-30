@@ -1,12 +1,11 @@
 // frontend/src/modules/Media/shell/NavProvider.jsx
-// Single-route navigation: views are URL query state (?view=…), in-app
-// navigation is a stack mirrored into history.state so browser Back, reload,
-// and shared URLs all restore correctly. The stack itself is serialized into
-// each history entry (mediaNavStack) — popstate restores the full stack, not
-// a flattened single entry.
+// Navigation: every page has an address of its own (lib/routes.js), and the trail
+// to it is a stack kept in history.state (mediaNavStack), so Back and a reload
+// restore the whole trail. The address decides: a remembered stack for another
+// page is dropped.
 import React, { useContext, useState, useCallback, useMemo, useEffect, useLayoutEffect, useRef } from 'react';
 import { DismissContext } from "@/lib/ui/dismiss/DismissStackProvider.jsx";
-import { readNavFromSearch, writeNavToSearch } from "../lib/urlParams.js";
+import { fromUrl, savedParamsRemoved, toUrl } from "../lib/routes.js";
 import { canonicalBrowsePath } from "../browse/browsePath.js";
 import mediaLog from "../logging/mediaLog.js";
 
@@ -15,38 +14,43 @@ import { AREA_LABEL, NavContext } from "./navContext.js";
 // Canvas owns these view names. This is the area a page belongs to when a link
 // opens it: with a menu page on the trail, that page's area wins (areaOf).
 const AREA_FOR_VIEW = Object.freeze({
-  home: 'today',
+  today: 'today',
   // One section of Today opened whole (its See all).
-  'home-section': 'today',
-  // On display: a tab of shelves, and one shelf opened whole.
+  'today-section': 'today',
+  favourites: 'today',
+  // On display: a tab of shelves, one shelf opened whole, and arranging them.
   displays: 'display',
   display: 'display',
-  browse: 'catalog',
-  detail: 'catalog',
+  arrange: 'display',
+  catalog: 'catalog',
+  item: 'catalog',
   // A document open in the reader on this device.
   read: 'catalog',
-  nowPlaying: 'today',
   // History (job 6): plays in sittings.
   history: 'history',
-  fleet: 'devices',
-  peek: 'devices',
+  devices: 'devices',
+  // What is playing here, and one device's remote.
+  'now-playing': 'devices',
+  device: 'devices',
   // House admin (RQ-HOUSE-08) and routine history (RQ-AUTO-05).
-  screens: 'devices',
-  routines: 'devices',
+  'house-devices': 'devices',
+  'started-by-itself': 'devices',
   // What is on a phone (Keep on Phone, lifecycle spec §3.2).
-  'phone-keeps': 'devices',
+  kept: 'devices',
+  // An address that leads nowhere: Catalog is where to look for it.
+  'not-found': 'catalog',
 });
 
 const AREA_TOP = Object.freeze({
-  today: { view: 'home', params: {} },
+  today: { view: 'today', params: {} },
   display: { view: 'displays', params: {} },
-  catalog: { view: 'browse', params: { path: '' } },
-  devices: { view: 'fleet', params: {} },
+  catalog: { view: 'catalog', params: {} },
+  devices: { view: 'devices', params: {} },
   history: { view: 'history', params: {} },
 });
 
 // The menu pages' own views.
-const AREA_ROOTS = Object.freeze({ home: 'today', displays: 'display', browse: 'catalog', fleet: 'devices', history: 'history' });
+const AREA_ROOTS = Object.freeze({ today: 'today', displays: 'display', catalog: 'catalog', devices: 'devices', history: 'history' });
 
 /** The entry to light: the last menu page on the trail, else the page's own area. */
 function areaOf(stack) {
@@ -55,50 +59,57 @@ function areaOf(stack) {
 }
 
 const VIEW_TITLES = Object.freeze({
-  home: AREA_LABEL.today, displays: AREA_LABEL.display, history: AREA_LABEL.history, fleet: AREA_LABEL.devices, nowPlaying: 'Now playing',
-  screens: 'Rename or remove devices', routines: 'What started by itself',
+  today: AREA_LABEL.today, displays: AREA_LABEL.display, history: AREA_LABEL.history, devices: AREA_LABEL.devices, 'now-playing': 'Now playing',
+  'house-devices': 'Rename or remove devices', 'started-by-itself': 'What started by itself',
 });
 
 /** A page's title, for the Back button of the page opened from it. "Back" while nobody has said it. */
 function placeTitle({ view, params }) {
   if (params?.label) return params.label;
-  if (view === 'browse' && !params?.path) return AREA_LABEL.catalog;
+  if (view === 'catalog' && !params?.path && !params?.shelf) return AREA_LABEL.catalog;
   return VIEW_TITLES[view] ?? 'Back';
 }
 
-function normalizeEntry(entry) {
-  if (!entry || !AREA_FOR_VIEW[entry.view]) return { view: 'home', params: {} };
-  const params = entry.params ?? {};
-  return {
-    view: entry.view,
-    params: entry.view === 'browse' && params.path
-      ? { ...params, path: canonicalBrowsePath(params.path) }
-      : params,
-  };
+const isPage = (entry) => Object.hasOwn(AREA_FOR_VIEW, entry?.view ?? '');
+
+function normalizeEntry({ view, params }) {
+  if (view !== 'catalog') return { view, params: params ?? {} };
+  const { path, ...rest } = params ?? {};
+  return { view, params: path ? { ...rest, path: canonicalBrowsePath(path) } : rest };
 }
 
-function normalizeStack(entries) {
-  if (!Array.isArray(entries) || entries.length === 0) return [{ view: 'home', params: {} }];
-  // An unrecognised URL/state cannot be rendered truthfully. Replace its
-  // whole in-app model with Today rather than merely letting Canvas fall back.
-  if (entries.some((entry) => !AREA_FOR_VIEW[entry?.view])) return [{ view: 'home', params: {} }];
-  return entries.map(normalizeEntry);
+/** The address a trail stands at: its last page that has one. Null when none has. */
+function addressOf(stack) {
+  return stack.map(toUrl).findLast(Boolean) ?? null;
 }
 
-function initialStack() {
-  if (typeof window === 'undefined') return [{ view: 'home', params: {} }];
-  const hs = window.history.state;
-  if (hs && Array.isArray(hs.mediaNavStack) && hs.mediaNavStack.length > 0) {
-    return normalizeStack(hs.mediaNavStack);
+/** Whether a remembered trail is one to the page in the address bar. */
+function leadsHere(stack, here) {
+  const address = addressOf(stack);
+  if (address) return address === toUrl(here);
+  const top = stack.at(-1);
+  return top.view === here.view && Object.entries(here.params).every(([key, value]) => top.params[key] === value);
+}
+
+/** The trail to the page in the address bar: the remembered one when it leads there, else that page alone. */
+function stackHere(state) {
+  if (typeof window === 'undefined') return [topEntryOf('today')];
+  const here = normalizeEntry(fromUrl(window.location).entry);
+  const kept = state?.mediaNavStack;
+  if (Array.isArray(kept) && kept.length > 0 && kept.every(isPage)) {
+    const stack = kept.map(normalizeEntry);
+    if (leadsHere(stack, here)) return stack;
   }
-  return [normalizeEntry(readNavFromSearch(window.location.search))];
+  return [here];
 }
 
 function syncHistory(stack, method) {
   if (typeof window === 'undefined') return;
-  const top = stack[stack.length - 1];
-  const qs = writeNavToSearch(window.location.search, top.view, top.params);
-  const url = window.location.pathname + (qs ? `?${qs}` : '') + window.location.hash;
+  const { search, hash } = window.location;
+  const address = addressOf(stack);
+  // What is not the page's own (a command, a caller's mark) stays in the address.
+  const rest = address ? savedParamsRemoved(search) : search;
+  const url = (address ?? window.location.pathname) + (address?.includes('?') ? rest.replace('?', '&') : rest) + hash;
   const state = { ...(window.history.state || {}), mediaNavStack: stack };
   if (method === 'push') window.history.pushState(state, '', url);
   else window.history.replaceState(state, '', url);
@@ -123,7 +134,7 @@ function topEntryOf(area) {
 }
 
 export function NavProvider({ children }) {
-  const [stack, setStack] = useState(initialStack);
+  const [stack, setStack] = useState(() => stackHere(window.history.state));
   // How the page on screen was reached: 'fresh' (it starts at its top), 'back' or 'forward'. A new object each time.
   const [arrival, setArrival] = useState(() => ({ how: 'fresh' }));
   // The traversal this app asked for and is waiting on: 'back', 'area' or 'overlay', else false.
@@ -137,7 +148,7 @@ export function NavProvider({ children }) {
   }, [stack, closeTop]);
   const latestIntentRef = useRef(null);
 
-  // Make sure the initial entry carries the stack so a reload restores it.
+  // The first entry carries the trail, so a reload restores it, and shows the page's own address in place of a saved one.
   useEffect(() => {
     syncHistory(stack, 'replace');
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -147,10 +158,7 @@ export function NavProvider({ children }) {
     const onPop = (e) => {
       const pending = traversalPendingRef.current;
       traversalPendingRef.current = false;
-      const s = e.state?.mediaNavStack;
-      let next = Array.isArray(s) && s.length > 0
-        ? normalizeStack(s)
-        : [normalizeEntry(readNavFromSearch(window.location.search))];
+      let next = stackHere(e.state);
       const shown = stackRef.current;
       const forward = next.length > shown.length;
       // Browser Back takes away the top thing on the page before the page itself. The browser has already stepped back
@@ -236,10 +244,10 @@ export function NavProvider({ children }) {
     setArrival({ how: 'fresh' });
     setStack((prev) => {
       const base = opts.currentPatch
-        ? [...prev.slice(0, -1), {
-            ...prev.at(-1),
-            params: { ...(prev.at(-1)?.params ?? {}), ...opts.currentPatch },
-          }]
+        ? [...prev.slice(0, -1), normalizeEntry({
+            view: prev.at(-1).view,
+            params: { ...prev.at(-1).params, ...opts.currentPatch },
+          })]
         : prev;
       const next = [...base, normalizeEntry({ view, params })];
       // A normal push creates a new browser entry. Persist the patched

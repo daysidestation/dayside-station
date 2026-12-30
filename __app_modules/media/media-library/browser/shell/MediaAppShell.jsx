@@ -108,8 +108,8 @@ function ShellInner({ baseDismissRef }) {
   useEffect(() => {
     const last = lastPlaceRef.current;
     lastPlaceRef.current = { view, params, depth };
-    const opened = view === 'detail' || (view === 'browse' && !!params?.path);
-    const backToSearch = last.view === 'detail' && last.params?.from === 'search' && depth < last.depth;
+    const opened = view === 'item' || (view === 'catalog' && !!params?.path);
+    const backToSearch = last.view === 'item' && last.params?.from === 'search' && depth < last.depth;
     if (!opened && !backToSearch) setPickFor(null);
   }, [view, params, depth]);
   const queueKeptCount = useLocalStopFeedbackCount();

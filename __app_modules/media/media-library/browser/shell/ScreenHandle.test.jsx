@@ -5,7 +5,7 @@ import { act, render, screen, fireEvent } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 
 const push = vi.fn();
-const nav = { push, view: 'home', params: {} };
+const nav = { push, view: 'today', params: {} };
 vi.mock("./NavProvider.jsx", () => ({ useNav: () => nav }));
 vi.mock("../logging/mediaLog.js", () => {
   const stub = new Proxy({}, { get: (t, k) => (t[k] ??= vi.fn()) });
@@ -40,7 +40,7 @@ function mount(overrides = {}) {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  nav.view = 'home'; nav.params = {};
+  nav.view = 'today'; nav.params = {};
   cast = { targetIds: [] };
   for (const k of Object.keys(entries)) delete entries[k];
   entries.tv = { snapshot: { state: 'playing', currentItem: { contentId: 'plex:1', title: 'Bluey' } } };
@@ -103,11 +103,11 @@ describe('ScreenHandle', () => {
   it('opens that screen\'s full controls from the title, and steps aside while they are open', () => {
     mount({ lastSteeredId: 'tv' });
     fireEvent.click(screen.getByTestId('screen-handle-open'));
-    expect(push).toHaveBeenCalledWith('peek', { deviceId: 'tv' });
+    expect(push).toHaveBeenCalledWith('device', { deviceId: 'tv' });
   });
 
   it('does not duplicate the controls while that screen\'s Remote is open', () => {
-    nav.view = 'peek'; nav.params = { deviceId: 'tv' };
+    nav.view = 'device'; nav.params = { deviceId: 'tv' };
     const { container } = mount({ lastSteeredId: 'tv' });
     expect(container.querySelector('[data-testid="screen-handle"]')).toBeNull();
   });

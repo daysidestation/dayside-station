@@ -431,7 +431,7 @@ describe('MediaContentSearch', () => {
       render(<MediaContentSearch />);
       fireEvent.click(screen.getByTestId('more-detail'));
 
-      expect(navPush).toHaveBeenCalledWith('detail', { contentId: 'plex:685088', from: 'search' });
+      expect(navPush).toHaveBeenCalledWith('item', { contentId: 'plex:685088', from: 'search' });
       // …and asks the picker to close (its words are kept), like a select.
       expect(globalThis.__lastMoreReturn).toBe('close');
       expect(queuePlayNow).not.toHaveBeenCalled();

@@ -101,7 +101,7 @@ export function MiniPlayer() {
   const displayItem = item ?? queueItems[0] ?? null;
   // One status (Now Playing ruling 2026-11-27): the handle never repeats the
   // hero, so it hides on Now Playing whatever the session holds.
-  const isNowPlayingOpen = view === 'nowPlaying';
+  const isNowPlayingOpen = view === 'now-playing';
   const hasActiveFullLocalControls = !miniBarVisible({ view, hasItem: !!item, queueCount });
   const [guardStop, stopGuardDialog] = useSlideshowStopGuard('local', null, {
     available: Boolean(displayItem) && !hasActiveFullLocalControls,
@@ -117,7 +117,7 @@ export function MiniPlayer() {
     || item?.mediaType === 'video'
     || item?.mediaType === 'dash_video'
     || item?.mediaType === 'hls_video';
-  const showVideoDock = !!item && isVideo && view !== 'nowPlaying';
+  const showVideoDock = !!item && isVideo && view !== 'now-playing';
   usePlayerHost(dockRef, 1, showVideoDock);
 
   if (!displayItem) {
@@ -174,7 +174,7 @@ export function MiniPlayer() {
           data-testid="mini-player-video-dock"
           className="mini-player-video-dock"
           aria-label="Expand video"
-          onClick={() => { if (view !== 'nowPlaying') push('nowPlaying', {}); }}
+          onClick={() => { if (view !== 'now-playing') push('now-playing', {}); }}
         >
           <div
             ref={dockRef}
@@ -193,7 +193,7 @@ export function MiniPlayer() {
         className="mini-player-title"
         aria-label={`${item ? `Open now playing, ${shownTitle}` : `Open queue, ${shownTitle}`}. ${stateLine}${sleepLeft ? `. ${sleepLeft.label}` : ''}`}
         aria-describedby={queueCount > 1 ? queuePositionId : undefined}
-        onClick={() => { if (view !== 'nowPlaying') push('nowPlaying', {}); }}
+        onClick={() => { if (view !== 'now-playing') push('now-playing', {}); }}
       >
         <span className="mini-player-title-stack">
           <span className="mini-player-title-text">{shownTitle}</span>

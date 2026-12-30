@@ -5,7 +5,7 @@ import React from "react";
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 
-vi.mock("../shell/NavProvider.jsx", () => ({ useNav: () => ({ view: 'home', params: {}, push: vi.fn() }) }));
+vi.mock("../shell/NavProvider.jsx", () => ({ useNav: () => ({ view: 'today', params: {}, push: vi.fn() }) }));
 const dispatchToTarget = vi.fn(() => Promise.resolve(['d-1']));
 vi.mock("../cast/useDispatch.js", () => ({
   useDispatch: () => ({ dispatchToTarget, dispatches: new Map(), retry: vi.fn(), recordLocal: vi.fn(() => 'a-1'), resolveLocal: vi.fn() }),

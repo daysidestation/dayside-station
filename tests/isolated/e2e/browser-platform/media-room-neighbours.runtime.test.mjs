@@ -50,7 +50,7 @@ async function openScreens(page) {
 test('Media Room Neighbours owns Escape before Screens Back while audio plays', async ({ page, baseURL }) => {
   const writes = [];
   await installMedia(page, baseURL, input => writes.push(input));
-  await page.goto('/media?play=plex%3A42');
+  await page.goto('/library?play=plex%3A42');
   const original = await page.waitForFunction(() => [...document.querySelectorAll('audio,video')]
     .find(media => media.currentSrc.includes('fixture-audio.wav') && !media.paused && media.currentTime > 0));
   const playbackTime = () => original.evaluate(media => media.isConnected && !media.paused ? media.currentTime : -1);
@@ -63,13 +63,13 @@ test('Media Room Neighbours owns Escape before Screens Back while audio plays', 
   const beforeEscape = await playbackTime();
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
-  await expect(page).toHaveURL(/view=screens/);
+  await expect(page).toHaveURL(/\/library\/settings\/devices/);
   await expect(trigger).toBeFocused();
   await expect.poll(playbackTime).toBeGreaterThan(beforeEscape);
   expect(writes).toEqual([]);
 
   await page.keyboard.press('Escape');
-  await expect(page).not.toHaveURL(/view=screens/);
+  await expect(page).not.toHaveURL(/\/library\/settings\/devices/);
   const afterBack = await playbackTime();
   expect(afterBack).toBeGreaterThan(0);
   await expect.poll(playbackTime).toBeGreaterThan(afterBack);
@@ -85,7 +85,7 @@ test('Media Room Neighbours preserves a replacement editor when an earlier save 
     if (submissions.length === 1) await release.promise;
     if (submissions.length === 2) return false;
   });
-  await page.goto('/media');
+  await page.goto('/library');
   await openScreens(page);
   await page.getByTestId('screen-admin-room-edit-den').click();
   const den = page.getByRole('dialog', { name: 'Rooms next to Den' });
@@ -95,9 +95,9 @@ test('Media Room Neighbours preserves a replacement editor when an earlier save 
   await den.getByRole('button', { name: 'Cancel', exact: true }).click();
   await expect(den).toBeHidden();
   await page.goBack();
-  await expect(page).not.toHaveURL(/view=screens/);
+  await expect(page).not.toHaveURL(/\/library\/settings\/devices/);
   await page.goForward();
-  await expect(page).toHaveURL(/view=screens/);
+  await expect(page).toHaveURL(/\/library\/settings\/devices/);
 
   await page.getByTestId('screen-admin-room-edit-kitchen').click();
   const kitchen = page.getByRole('dialog', { name: 'Rooms next to Kitchen' });

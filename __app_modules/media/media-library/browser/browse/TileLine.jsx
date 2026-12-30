@@ -3,8 +3,8 @@
 // follow": no endless sideways rows, size follows importance). The section's
 // first item is its lead (HomeTile `lead`), the rest are rows under it; the
 // list shows at most `limit` items and the heading then offers "See all (k)",
-// k being the items left out, which opens the section whole (the
-// `home-section` view, TileGrid below). Nothing scrolls sideways and no item
+// k being the items left out, which opens the section whole
+// (TileGrid below). Nothing scrolls sideways and no item
 // is ever cut at an edge: the items past the limit are hidden, never clipped.
 // The rows are one set of covers (shared/ArtCollection.jsx) with one frame; the
 // lead's cover stands apart from it in its own shape.

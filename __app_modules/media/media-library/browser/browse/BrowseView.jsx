@@ -228,7 +228,7 @@ export function BrowseView(props) {
 }
 
 function BrowsePage({
-  path, label, modifiers, containerItem = null, take = 50,
+  path = '', label, modifiers, containerItem = null, take = 50,
   breadcrumbs = [], scrollTop = 0, focusedId = null, loadedCount = 0,
 }) {
   // Only a container id (source/localId) can be a season/playlist the router
@@ -478,10 +478,10 @@ function BrowsePage({
     push(view, params, { currentPatch });
   };
 
-  const openDetail = (id) => pushFromBrowse('detail', { contentId: id }, id);
+  const openDetail = (id) => pushFromBrowse('item', { contentId: id }, id);
 
   const openContainer = (row, id) => {
-    pushFromBrowse('browse', {
+    pushFromBrowse('catalog', {
       path: String(id).replace(':', '/'),
       label: sourceOf(row) ? sourceRootPresentation(row).title : row.title ?? id,
       modifiers,
@@ -493,7 +493,7 @@ function BrowsePage({
   // The other sources' page sits under the root, wherever it was opened from.
   const openOtherSources = (count) => {
     mediaLog.listMoreExpanded({ surface: 'browse-other-sources', shown: 0, hidden: count });
-    pushFromBrowse('browse', {
+    pushFromBrowse('catalog', {
       path: OTHER_SOURCES_PATH,
       label: 'Other sources',
       breadcrumbs: [{ path: '', label: AREA_LABEL.catalog }],
@@ -505,7 +505,7 @@ function BrowsePage({
     const id = item.id ?? item.itemId;
     if (item.itemType !== 'container') { openDetail(id); return; }
     const sourceId = source.id ?? source.itemId;
-    pushFromBrowse('browse', {
+    pushFromBrowse('catalog', {
       path: String(id).replace(':', '/'),
       label: item.title ?? id,
       modifiers,
@@ -520,18 +520,18 @@ function BrowsePage({
     if (!letterIndexPath) return;
     log.info('browse.letter-opened', { from: path, letter });
     const params = { path: letterPathOf(letterIndexPath, letter), label: letter, modifiers };
-    if (letterPage) push('browse', { ...params, breadcrumbs: trail }, { replaceEntry: true });
-    else pushFromBrowse('browse', { ...params, breadcrumbs: [...trail, { path, label: crumbLabel, containerItem }] }, null);
+    if (letterPage) push('catalog', { ...params, breadcrumbs: trail }, { replaceEntry: true });
+    else pushFromBrowse('catalog', { ...params, breadcrumbs: [...trail, { path, label: crumbLabel, containerItem }] }, null);
   };
 
   const openCrumb = (crumb, index) => {
     mediaLog.browseCrumbOpened({ from: containerId, to: crumb.path, depth: index });
-    replace('browse', { ...crumb, breadcrumbs: trail.slice(0, index) });
+    replace('catalog', { ...crumb, breadcrumbs: trail.slice(0, index) });
   };
 
   const openParent = (parent) => {
     mediaLog.parentOpened({ from: containerId, to: parent.contentId, surface: 'browse' });
-    pushFromBrowse('browse', { path: pathFor(parent.contentId), label: parent.title, modifiers }, null);
+    pushFromBrowse('catalog', { path: pathFor(parent.contentId), label: parent.title, modifiers }, null);
   };
 
   // Sum of a one-book album's tracks: "Book · 2009 · 9 hr 5 min".
@@ -700,7 +700,7 @@ function BrowsePage({
                   MoreMenu={ActionMenu}
                   onAction={action => {
                   if (runHousehold(action.kind, { ...row, id })) return;
-                  if (action.kind === 'openScreen') { const deviceId = screenFor({ ...row, id }); if (deviceId) push('peek', { deviceId }); return; }
+                  if (action.kind === 'openScreen') { const deviceId = screenFor({ ...row, id }); if (deviceId) push('device', { deviceId }); return; }
                   if (action.kind === 'playHere') dispatchLeafVerb('playNow', id, row, { ...from, targetIds: [] });
                   else if (['playOn', 'addOn'].includes(action.kind)) setOneShot({ ...action, ...from });
                   else if (action.kind === 'details') openDetail(id);

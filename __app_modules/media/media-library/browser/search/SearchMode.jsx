@@ -336,7 +336,7 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
     if (runHousehold(action, item)) return;
     if (action === 'openScreen') {
       const deviceId = screenFor(item);
-      if (deviceId) { pushOverSurface('peek', { deviceId }); closeSurface('dispatch', { navigated: true }); }
+      if (deviceId) { pushOverSurface('device', { deviceId }); closeSurface('dispatch', { navigated: true }); }
       return;
     }
     const from = searchFrom(id);

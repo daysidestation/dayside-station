@@ -258,7 +258,7 @@ export function QueuePanel({ target = 'local', availability = null, showPlayedEa
     });
   };
   const openDetail = (it) => {
-    if (it.contentId) push?.('detail', { contentId: it.contentId });
+    if (it.contentId) push?.('item', { contentId: it.contentId });
   };
   // A move swaps with the neighbour in the order shown at the press (the open
   // queue intent's), so a second Move down steps on instead of swapping back.

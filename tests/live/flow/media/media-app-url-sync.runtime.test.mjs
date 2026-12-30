@@ -12,8 +12,7 @@ test.describe('LibraryApp — URL / history sync', () => {
     await page.goto('/library');
     await page.locator('[data-testid="app-nav-devices"]:visible, [data-testid="app-tab-devices"]:visible').first().click();
     await expect(page.getByTestId('fleet-view')).toBeVisible({ timeout: 5000 });
-    const url = new URL(page.url());
-    expect(url.searchParams.get('view')).toBe('fleet');
+    expect(new URL(page.url()).pathname).toBe('/library/devices');
 
     await page.reload();
     await expect(page.getByTestId('fleet-view')).toBeVisible({ timeout: 10000 });
@@ -34,7 +33,7 @@ test.describe('LibraryApp — URL / history sync', () => {
     await page.getByTestId('app-nav-catalog').click();
     await expect(page.getByTestId('browse-view')).toBeVisible({ timeout: 10000 });
     await page.locator('[data-testid^="browse-open-"]').first().click();
-    await expect.poll(() => new URL(page.url()).searchParams.get('path'), { timeout: 10000 }).toBeTruthy();
+    await expect.poll(() => new URL(page.url()).pathname, { timeout: 10000 }).toMatch(/^\/library\/catalog\/./);
     const urlBefore = page.url();
     await page.reload();
     await expect(page.getByTestId('browse-view')).toBeVisible({ timeout: 10000 });

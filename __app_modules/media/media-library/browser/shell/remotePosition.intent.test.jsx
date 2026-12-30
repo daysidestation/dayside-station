@@ -15,7 +15,7 @@ vi.mock("../logging/mediaLog.js", () => {
   const stub = new Proxy({}, { get: (t, k) => (t[k] ??= vi.fn()) });
   return { default: stub, mediaLog: stub };
 });
-const nav = { push: vi.fn(), view: 'home', params: {} };
+const nav = { push: vi.fn(), view: 'today', params: {} };
 vi.mock("./NavProvider.jsx", () => ({ useNav: () => nav }));
 
 const world = { store: null, devices: [], identity: {} };

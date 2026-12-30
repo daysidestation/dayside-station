@@ -26,7 +26,7 @@ async function installFixture(page, read) {
     }
     return route.fulfill({ json: {} });
   });
-  await page.goto('/media?view=fleet');
+  await page.goto('/library/devices');
   return async () => {
     await page.getByTestId('settings-menu-trigger').click();
     await page.getByTestId('settings-routine-history').click();
@@ -48,14 +48,14 @@ test('Media Routines aborts both departed reads and renders only the reopened vi
   });
 
   await openRoutines();
-  await expect(page).toHaveURL(/view=routines/);
+  await expect(page).toHaveURL(/\/library\/settings\/started-by-itself/);
   await expect.poll(() => held.size).toBe(2);
   const canceled = [];
   page.on('requestfailed', request => {
     for (const [section, route] of held) if (request === route.request()) canceled.push(section);
   });
   await page.goBack();
-  await expect(page).toHaveURL(/view=fleet/);
+  await expect(page).toHaveURL(/\/library\/devices(\?|$)/);
   await expect.poll(() => canceled.sort()).toEqual(['flags', 'history']);
 
   reopening = true;

@@ -51,7 +51,7 @@ beforeEach(() => {
   resetShelfSummaries();
   vi.stubGlobal('matchMedia', (query) => Object.assign(new EventTarget(), { matches: false, media: query, addListener() {}, removeListener() {} }));
   localStorage.clear();
-  window.history.replaceState(null, '', '/media?view=browse');
+  window.history.replaceState(null, '', '/library/catalog');
   DaysideAPI.mockReset();
   DaysideAPI.mockImplementation(async (url) => {
     if (!(url in ANSWERS)) throw new Error(`no answer for ${url}`);
@@ -100,7 +100,7 @@ describe('Browse index pages', () => {
     // No source is a row of the root itself.
     expect(screen.queryByTestId('browse-open-app:')).toBeNull();
     fireEvent.click(line);
-    expect(new URLSearchParams(window.location.search).get('path')).toBe('sources');
+    expect(window.location.pathname).toBe('/library/catalog/source/sources');
   });
 
   it('books and magazines are a band beside the featured libraries, by names people use, and not among the other sources', async () => {
@@ -159,7 +159,7 @@ describe('Browse index pages', () => {
     await waitFor(() => expect(screen.getByTestId('browse-row-count-app:')).toHaveTextContent('15 apps'));
     expect(screen.queryByText('Webcam', { selector: '.browse-source-first__link' })).toBeNull();
     fireEvent.click(hymns);
-    expect(new URLSearchParams(window.location.search).get('path')).toBe('singalong/hymn');
+    expect(window.location.pathname).toBe('/library/catalog/singalong/hymn');
   });
 
   it('a source with nothing ends the page as a name, still a link', async () => {
@@ -179,7 +179,7 @@ describe('Browse index pages', () => {
     const empty = await screen.findByTestId('browse-empty-shelves');
     const app = await within(empty).findByTestId('browse-open-app:');
     fireEvent.click(app);
-    expect(new URLSearchParams(window.location.search).get('path')).toBe('app/');
+    expect(window.location.pathname).toBe('/library/catalog/source/app');
   });
 
   it('a source whose rows are libraries lists them by kind under its own title, and ends with the line to the other sources', async () => {
@@ -192,7 +192,7 @@ describe('Browse index pages', () => {
     const line = await screen.findByTestId('browse-sources-open');
     await waitFor(() => expect(line).toHaveTextContent('Sing-along, Apps'));
     fireEvent.click(line);
-    expect(new URLSearchParams(window.location.search).get('path')).toBe('sources');
+    expect(window.location.pathname).toBe('/library/catalog/source/sources');
   });
 
   it("a source's own page has the header's row of controls for the whole source, under its title", async () => {

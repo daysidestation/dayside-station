@@ -43,7 +43,7 @@ test('a remote screen supplies its own clock and recovers a missed start outcome
       snapshot: { state: 'playing', currentItem: item, position, duration: 60, queue: { items: [item] } } }));
   }
 
-  await page.goto('/media');
+  await page.goto('/library');
   await page.getByTestId('app-tab-devices').click();
   const target = page.getByTestId('fleet-peek-fixture');
   await expect(target).toBeVisible();
@@ -121,7 +121,7 @@ test('Media Fleet updates the same playing item’s attribution after reconnect 
     sendPlayback(5);
   };
 
-  await page.goto('/media');
+  await page.goto('/library');
   await page.getByTestId('app-tab-devices').click();
   await expect.poll(() => connections).toBe(1);
   sendPlayback(15);

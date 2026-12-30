@@ -417,13 +417,13 @@ export async function serveHousehold(page, origin, conditions) {
  * both at a phone's width while a screen plays, for a page that folds then.
  */
 export const PAGES = Object.freeze([
-  { id: 'devices', name: 'Devices', url: '/library?view=fleet', ready: 'fleet-view', shows: SCREENS.map((screen) => screen.name), covers: 0 },
+  { id: 'devices', name: 'Devices', url: '/library/devices', ready: 'fleet-view', shows: SCREENS.map((screen) => screen.name), covers: 0 },
   { id: 'today', name: 'Today', url: '/library', ready: 'home-view', shows: ['Today', 'Carry on', FILM.title, NO_ART.title, 'Favourites', ALBUM.title, 'Films'], covers: 5 },
-  { id: 'catalog', name: 'Catalog', url: '/library?view=browse', ready: 'browse-view', shows: ['Catalog', 'Movies', 'TV Shows', 'Music'], covers: 0 },
-  { id: 'catalog-library', name: 'Catalog > a library', url: `/library?view=browse&path=${encodeURIComponent(LIBRARY_PATH)}`, ready: 'browse-view', shows: ['Movies', FILM.title, 'A Wide Picture Among Posters', NO_ART.title, 'Sample Film 7'], covers: 11 },
-  { id: 'item', name: 'Item page', url: `/library?view=detail&contentId=${encodeURIComponent(FILM.contentId)}`, ready: 'detail-view', shows: [FILM.title, 'A made-up film about a kite'], covers: 1 },
-  { id: 'screen', name: 'A device', url: '/library?view=peek&deviceId=den-tv', ready: 'peek-panel', shows: ['Den TV', 'Played earlier', FILM.title, PROGRAM.title, 'Sample Film 2'], covers: 5,
+  { id: 'catalog', name: 'Catalog', url: '/library/catalog', ready: 'browse-view', shows: ['Catalog', 'Movies', 'TV Shows', 'Music'], covers: 0 },
+  { id: 'catalog-library', name: 'Catalog > a library', url: `/library/catalog/${LIBRARY_PATH}`, ready: 'browse-view', shows: ['Movies', FILM.title, 'A Wide Picture Among Posters', NO_ART.title, 'Sample Film 7'], covers: 11 },
+  { id: 'item', name: 'Item page', url: `/library/item/${FILM.contentId}`, ready: 'detail-view', shows: [FILM.title, 'A made-up film about a kite'], covers: 1 },
+  { id: 'screen', name: 'A device', url: '/library/devices/den-tv', ready: 'peek-panel', shows: ['Den TV', 'Played earlier', FILM.title, PROGRAM.title, 'Sample Film 2'], covers: 5,
     // On a phone the list is folded while something plays: only what plays has a picture.
     onPhoneWhilePlaying: { shows: ['Den TV', 'Played earlier', FILM.title], covers: 1 } },
-  { id: 'history', name: 'History', url: '/library?view=history', ready: 'history-view', shows: ['History', 'Evening in the den', 'Songs for a Slow Morning'], covers: 3 },
+  { id: 'history', name: 'History', url: '/library/history', ready: 'history-view', shows: ['History', 'Evening in the den', 'Songs for a Slow Morning'], covers: 3 },
 ]);

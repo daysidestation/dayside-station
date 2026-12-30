@@ -162,7 +162,7 @@ function PlayingNowRow({ entry, position, device, fleetEntry, startedBy, startin
         {canRemote && (
           <Button size="sm" variant="subtle" color="gray" data-testid={`${testId}-remote`} aria-describedby={describedBy}
             leftSection={<IconDeviceRemote size={14} aria-hidden />}
-            onClick={() => { command('remote'); push('peek', { deviceId }); }}>
+            onClick={() => { command('remote'); push('device', { deviceId }); }}>
             Remote
           </Button>
         )}

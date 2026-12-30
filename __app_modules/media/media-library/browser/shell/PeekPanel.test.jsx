@@ -1,5 +1,5 @@
 import React from 'react';
-import { readNavFromSearch } from '../lib/urlParams.js';
+import { fromUrl } from '../lib/routes.js';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
@@ -359,7 +359,7 @@ describe('PeekPanel screen switcher (STEER.1b/AC3)', () => {
     fireEvent.click(screen.getByTestId('peek-switch'));
     expect(screen.queryByTestId('peek-switch-tv-1')).toBeNull();
     fireEvent.click(await screen.findByTestId('peek-switch-kitchen'));
-    expect(peekPush).toHaveBeenCalledWith('peek', { deviceId: 'kitchen' });
+    expect(peekPush).toHaveBeenCalledWith('device', { deviceId: 'kitchen' });
   });
 
   it('lists every screen with something on plus three more; the rest under More', async () => {
@@ -480,9 +480,8 @@ describe('Peek Zoom destination', () => {
     state.snapshot = null;
     state.entry = { offline: true, power: 'off' };
     zoomAvailability.mockResolvedValueOnce({ available: true, wakeable: true });
-    const route = new URL('/media?view=peek&deviceId=livingroom-tv', window.location.origin);
-    const { view: page, params } = readNavFromSearch(route.search);
-    expect(page).toBe('peek');
+    const { view: page, params } = fromUrl(new URL('/library/devices/livingroom-tv', window.location.origin)).entry;
+    expect(page).toBe('device');
     const view = render(<PeekTestProviders deviceId={params.deviceId} extraDevices={[{ id: 'office', name: 'Office' }]} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Join Zoom' }));
     fireEvent.change(screen.getByLabelText('Zoom link or invitation'), { target: { value: 'Invite\n' + link + '\nMeeting' } });

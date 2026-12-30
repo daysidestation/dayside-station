@@ -129,6 +129,7 @@ describe('the addresses of the Library', () => {
   });
 
   it('carries only what the address needs', () => {
+    expect(toUrl({ view: 'catalog', params: { path: 'app/' } })).toBe('/library/catalog/source/app');
     expect(toUrl({ view: 'catalog', params: { path: 'plex/12', label: 'A', scrollTop: 40 } })).toBe('/library/catalog/plex/12');
   });
 });

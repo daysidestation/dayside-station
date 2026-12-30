@@ -14,7 +14,7 @@ export function useReturnFromSearchDetail(onReturn) {
   useEffect(() => {
     const previous = previousRef.current;
     previousRef.current = { view, params, depth };
-    if (previous.view === 'detail' && previous.params?.from === 'search'
+    if (previous.view === 'item' && previous.params?.from === 'search'
       && typeof depth === 'number' && depth < previous.depth) {
       onReturnRef.current?.({ contentId: previous.params?.contentId ?? null });
     }

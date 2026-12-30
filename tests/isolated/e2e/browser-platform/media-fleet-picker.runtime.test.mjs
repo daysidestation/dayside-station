@@ -43,7 +43,7 @@ test('A device\'s magnifier opens the search for one pick there, while local aud
     return route.fulfill({ json: {} });
   });
 
-  await page.goto('/media?play=plex%3A42');
+  await page.goto('/library?play=plex%3A42');
   const localMedia = await page.waitForFunction(() => [...document.querySelectorAll('audio,video')]
     .find(media => media.currentSrc.includes('fixture-audio.wav') && !media.paused && media.currentTime > 0));
   const playbackTime = () => localMedia.evaluate(media => media.isConnected && !media.paused ? media.currentTime : -1);
@@ -60,7 +60,7 @@ test('A device\'s magnifier opens the search for one pick there, while local aud
   await page.keyboard.press('Escape');
   await expect(input).toBeHidden();
   await expect(magnifier).toBeFocused();
-  await expect(page).toHaveURL(/view=fleet/);
+  await expect(page).toHaveURL(/\/library\/devices(\?|$)/);
   await expect.poll(playbackTime).toBeGreaterThan(beforeFleet);
 
   // One pick goes to that device, and the page is back as it was.

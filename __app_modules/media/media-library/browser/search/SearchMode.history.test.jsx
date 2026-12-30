@@ -10,7 +10,7 @@
 // not see it: that suite mocks BOTH useContentDispatch AND NavProvider, so the
 // browse push and the history consumption never met.
 //
-//   1. dispatch() routes a container to useNav().push('browse')
+//   1. dispatch() routes a container to useNav().push('catalog')
 //   2. push() -> syncHistory(next,'push') -> history.pushState
 //   3. closeSurface('dispatch') called history.back() for every non-'back'
 //      reason -> popped the entry the navigation had just created, landing on
@@ -189,17 +189,17 @@ describe('SearchMode history × dispatch', () => {
 
     render(<Harness />);
     await screen.findByTestId('search-mode-result-plex:663508');
-    expect(probe()).toHaveAttribute('data-view', 'home'); // pre-search view
+    expect(probe()).toHaveAttribute('data-view', 'today'); // pre-search view
     expect(pushSpy).toHaveBeenCalledTimes(1); // the surface's marker entry
 
     fireEvent.click(screen.getByTestId('search-mode-result-plex:663508'));
 
     // 1. The surface is closed…
     expect(screen.queryByTestId('search-mode')).not.toBeInTheDocument();
-    // 2. …and the user is ON the browse view. Pre-fix this read 'home': the
+    // 2. …and the user is ON the browse view. Pre-fix this read 'today': the
     //    unconditional history.back() popped the browse entry and the real
     //    NavProvider popstate handler restored the marker's PRE-search stack.
-    expect(probe()).toHaveAttribute('data-view', 'browse');
+    expect(probe()).toHaveAttribute('data-view', 'catalog');
     // 3. The exit did not traverse history at all — there was nothing to
     //    consume, because the browse route took the marker entry's place.
     expect(backSpy).not.toHaveBeenCalled();
@@ -223,7 +223,7 @@ describe('SearchMode history × dispatch', () => {
     // gone so it cannot ride along into later pushes via the
     // `{...history.state}` spread.
     const state = window.history.state;
-    expect(state.mediaNavStack.map((e) => e.view)).toEqual(['home', 'browse']);
+    expect(state.mediaNavStack.map((e) => e.view)).toEqual(['today', 'catalog']);
     expect(state.mediaSearchMode).toBeUndefined();
 
     // Browser Back from here therefore has exactly one place to go: Home, the
@@ -238,7 +238,7 @@ describe('SearchMode history × dispatch', () => {
     fireEvent.click(screen.getByTestId('search-mode-result-plex:663508'));
 
     const top = window.history.state.mediaNavStack.at(-1);
-    expect(top.view).toBe('browse');
+    expect(top.view).toBe('catalog');
     expect(top.params.label).toBe('Tuttle Twins');
     expect(top.params.containerItem).toMatchObject({ id: 'plex:663508' });
   });
@@ -251,9 +251,9 @@ describe('SearchMode history × dispatch', () => {
     fireEvent.click(await screen.findByTestId('search-mode-result-plex:685088'));
 
     expect(screen.queryByTestId('search-mode')).not.toBeInTheDocument();
-    expect(probe()).toHaveAttribute('data-view', 'detail');
+    expect(probe()).toHaveAttribute('data-view', 'item');
     expect(backSpy).not.toHaveBeenCalled();
-    expect(window.history.state.mediaNavStack.map((e) => e.view)).toEqual(['home', 'detail']);
+    expect(window.history.state.mediaNavStack.map((e) => e.view)).toEqual(['today', 'item']);
     expect(queuePlayNow).not.toHaveBeenCalled();
   });
 
@@ -279,7 +279,7 @@ describe('SearchMode history × dispatch', () => {
     });
     expect(backSpy).not.toHaveBeenCalled();
     expect(pushSpy).toHaveBeenCalledTimes(1);
-    expect(probe()).toHaveAttribute('data-view', 'home'); // never navigated
+    expect(probe()).toHaveAttribute('data-view', 'today'); // never navigated
     expect(window.history.state.mediaSearchMode).toBe(true);
     expect(screen.getByTestId('search-mode')).toBeInTheDocument();
 
@@ -376,10 +376,10 @@ describe('SearchMode history × dispatch', () => {
     fireEvent.click(await screen.findByTestId('result-action-more-plex:685088-more'));
     fireEvent.click(await screen.findByTestId('result-action-detail-plex:685088'));
 
-    expect(probe()).toHaveAttribute('data-view', 'detail');
+    expect(probe()).toHaveAttribute('data-view', 'item');
     expect(backSpy).not.toHaveBeenCalled();
     expect(pushSpy).toHaveBeenCalledTimes(1);
-    expect(window.history.state.mediaNavStack.map((e) => e.view)).toEqual(['home', 'detail']);
+    expect(window.history.state.mediaNavStack.map((e) => e.view)).toEqual(['today', 'item']);
     expect(window.history.state.mediaSearchMode).toBeUndefined();
   });
 });
@@ -394,7 +394,7 @@ describe('SearchMode and browser Back', () => {
     expect(screen.getByTestId('search-mode')).toBeInTheDocument();
     act(() => window.history.back());
     await waitFor(() => expect(screen.queryByTestId('search-mode')).toBeNull());
-    expect(probe()).toHaveAttribute('data-view', 'home');
+    expect(probe()).toHaveAttribute('data-view', 'today');
   });
 });
 

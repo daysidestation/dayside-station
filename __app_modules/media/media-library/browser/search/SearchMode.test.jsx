@@ -700,7 +700,7 @@ describe('SearchMode', () => {
       // `replaceEntry` (fix round, Critical 1): "Open detail" navigates, so it
       // must take OVER the surface's marker history entry rather than stack on
       // top of an entry the close path would then traverse back over.
-      expect(navPush).toHaveBeenCalledWith('detail', { contentId: 'plex:685088' }, { replaceEntry: true });
+      expect(navPush).toHaveBeenCalledWith('item', { contentId: 'plex:685088' }, { replaceEntry: true });
       expect(queuePlayNow).not.toHaveBeenCalled();
       expect(screen.queryByTestId('search-mode')).not.toBeInTheDocument();
     });
