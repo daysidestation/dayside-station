@@ -113,10 +113,14 @@ export async function screenGame(page, { sent = {}, game = {}, settings = { auto
       return server.service.commit(server.key, { expectedRevision: head?.revision ?? null, captureId: randomUUID(), sessionId: randomUUID(), sequence: 1,
         provenance, snapshot: stepsOf(moment), battery: stepsOf(battery), playedBy: { actor: 'child-a', deviceId: 'den-tv' } });
     },
-    /** One press on the pad, long enough for a poll to see it. */
+    /** One press on the pad, long enough for a poll to see it. The page lets go by itself: the press may close it. */
     async pad(button) {
-      const set = (pressed) => page.evaluate(([index, down]) => { if (window.__pads[0]) Object.assign(window.__pads[0].buttons[index], { pressed: down, value: down ? 1 : 0 }); }, [button, pressed]);
-      await set(true); await page.waitForTimeout(80); await set(false); await page.waitForTimeout(80);
+      await page.evaluate((index) => {
+        const held = window.__pads[0].buttons[index];
+        Object.assign(held, { pressed: true, value: 1 });
+        setTimeout(() => Object.assign(held, { pressed: false, value: 0 }), 80);
+      }, button);
+      await page.waitForTimeout(160);
     },
   };
 }
