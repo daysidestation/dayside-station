@@ -25,6 +25,7 @@ import { assertEjsContract } from "./core/ejsContract.js";
 import { settleBoot } from "./core/bootSettle.js";
 import { createSessionSupervisor } from "./core/sessionSupervisor.js";
 import { isActive, readPadActivity, activitySignature } from "./input/inputActivity.js";
+import { useScreenVolume } from "../../../../frontend/src/lib/volume/ScreenVolumeContext.js";
 import { TouchVolumeButtons } from "../../../../__capabilities/playback/browser/volume/TouchVolumeButtons.jsx";
 import { logVolumeFromLevel, snapToTouchLevel } from "../../../../__capabilities/playback/browser/volume/touchVolumeModel.js";
 import { useAssetGain, useAudioChannel, MixerHold } from "../../../../__capabilities/audio-mix/browser/public.js";
@@ -142,6 +143,10 @@ export function EmulatorConsole({
   // (`game:<id>`): its gain IS the game volume, and the console stores no
   // level; its Sound row moves the Games channel. Null keeps the console's own.
   soundAsset = null,
+  // True = the screen's master volume and mute sit over the game, its music and its cues.
+  followsScreenVolume = false,
+  // The console's own level (0..100) while this browser has none saved.
+  startLevel = DEFAULT_VOLUME_LEVEL,
   // Interval in seconds to auto-persist the resume blob while playing.
   // Keyed on persistence?.persist/userId so claiming post-mount starts it.
   autosaveSeconds = 15,
@@ -407,6 +412,13 @@ export function EmulatorConsole({
   // host, else the console's own level on the log curve.
   const desiredGameVolume = useCallback(
     () => (soundAssetRef.current ? mixGainRef.current : logVolumeFromLevel(volumeLevelRef.current)), []);
+  // The screen's master over everything this console plays. Read at boot too, so a muted screen is mute from the
+  // first sample.
+  const screenVolume = useScreenVolume();
+  const master = !followsScreenVolume ? 1 : screenVolume.muted ? 0 : screenVolume.effectiveMaster;
+  const masterRef = useRef(master);
+  masterRef.current = master;
+  useEffect(() => { runtimeRef.current?.mixer?.setMasterVolume?.(master); }, [master]);
   useEffect(() => {
     if (!soundAsset) return;
     runtimeRef.current?.mixer?.setBusVolume?.('game', mixGain);
@@ -445,8 +457,8 @@ export function EmulatorConsole({
       // Nothing saved is no level of its own: Number(null) would be 0, and the first game on a screen mute.
       const stored = window.localStorage?.getItem(VOLUME_STORAGE_KEY);
       const saved = Number(stored);
-      return stored && Number.isFinite(saved) && saved >= 0 && saved <= 100 ? saved : DEFAULT_VOLUME_LEVEL;
-    } catch { return DEFAULT_VOLUME_LEVEL; }
+      return stored && Number.isFinite(saved) && saved >= 0 && saved <= 100 ? saved : startLevel;
+    } catch { return startLevel; }
   });
   const [shadeIndex, setShadeIndex] = useState(() => {
     try {
@@ -1012,10 +1024,11 @@ export function EmulatorConsole({
       if (handoff) checkpoint.attachEngine(engine);
       setProgress(checkpoint.getState());
     } else { checkpointRef.current = null; setProgress(null); }
-    const sessionEngineConfig = { ...engineConfig, volume: desiredGameVolume() };
+    const sessionEngineConfig = { ...engineConfig, volume: desiredGameVolume() * masterRef.current };
     const mixer = fns.createMixer({
       setGameVolume: engine.setVolume,
       createClip: fns.createClip,
+      start: { master: masterRef.current, game: desiredGameVolume() },
       logger,
     });
 
@@ -1155,7 +1168,6 @@ export function EmulatorConsole({
         // point is EJS's own start chain, which re-asserts its volume and rebuilds
         // gamepadSelection — clobbering anything we set early. See bootSettle.js.
         try {
-          const desiredVolume = desiredGameVolume();
           const settle = await settleBoot({
             // A build that cannot report the barrier must not stall boot for the
             // full deadline — proceed immediately and let the contract assert
@@ -1176,10 +1188,10 @@ export function EmulatorConsole({
               },
               {
                 name: 'volume',
-                apply: () => mixer.setBusVolume?.('game', desiredVolume),
+                apply: () => mixer.setBusVolume?.('game', desiredGameVolume()),
                 verify: () => {
                   const live = engine.getEjsVolume?.();
-                  return live === null || Math.abs(live - desiredVolume) < 0.001;
+                  return live === null || Math.abs(live - desiredGameVolume() * masterRef.current) < 0.001;
                 },
               },
               // Picture shader — EmulatorJS's OWN preset, run by the core inside

@@ -26,8 +26,8 @@ const DEFAULT_IDLE_RELOCK_MINUTES = 10;
 // one library for longer, so it is re-read while the arcade grid is showing.
 const LIBRARY_REFRESH_MS = 6 * 60 * 60 * 1000;
 
-// A game whose saves this server cannot keep is played as nobody, whoever its saves belong to elsewhere.
-const playableHere = (game) => (game.savesHere === false ? { ...game, saveMode: 'none', saveOwner: null } : game);
+// A game whose saves this server cannot keep, on a host that plays such a game as nobody, whoever its saves belong to.
+const asNobody = (game) => (game.savesHere === false ? { ...game, saveMode: 'none', saveOwner: null } : game);
 
 // The host's Bluetooth hook runs here, in the console's own wrapper, so a
 // running Bluetooth search re-renders the console and not the whole player.
@@ -113,8 +113,9 @@ export default function GamePlayer({ host: hostProp, directLaunch = null, onMoun
   useEffect(() => { if (library) describePads(describedPads(library.input?.controllers)); }, [library]);
 
   // --- Load the library (once, then again while browsing; see LIBRARY_REFRESH_MS) ---
+  const { unsavableAsNobody } = host;
   const readLibrary = useCallback(() => DaysideAPI('api/v1/emulator/library', {}, 'GET', apiOptions).then((lib) => ({
-    games: (lib?.games || []).map(playableHere),
+    games: unsavableAsNobody ? (lib?.games || []).map(asNobody) : lib?.games || [],
     consoles: lib?.consoles || [],
     systems: lib?.systems || {},
     input: lib?.input || {},
@@ -123,7 +124,7 @@ export default function GamePlayer({ host: hostProp, directLaunch = null, onMoun
     // declared screen asked, and whether its ROM URLs will load.
     // Null from a server that does not say (tests, an older backend): no claim either way.
     viewer: lib?.viewer || null,
-  })), [apiOptions]);
+  })), [apiOptions, unsavableAsNobody]);
   useEffect(() => {
     let alive = true;
     readLibrary().then((lib) => {
@@ -725,6 +726,8 @@ export default function GamePlayer({ host: hostProp, directLaunch = null, onMoun
             menuInitiallyOpen={!!launch.askAtLaunch}
             menuOpenRequest={menuOpenNonce}
             escapeOpensMenu={host.escapeOpensMenu}
+            followsScreenVolume={host.followsScreenVolume}
+            startLevel={host.startLevel}
             holdPaused={view === 'identify'}
             controllers={library.input?.controllers || []}
             keyboardMap={library.input?.keyboard || null}

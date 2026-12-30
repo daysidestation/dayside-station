@@ -77,10 +77,10 @@ describe('resolveGameHost', () => {
     expect(typeof host.chrome.fullscreenClass).toBe('function');
   });
 
-  it('keeps the place a host gives the game in its audio mix', () => {
-    const soundAssetFor = (game) => `game:${game.id}`;
-    expect(resolveGameHost({ deviceId: null, soundAssetFor }).soundAssetFor).toBe(soundAssetFor);
-    expect(resolveGameHost({ deviceId: null }).soundAssetFor).toBeNull();
+  it('follows the screen volume, and plays an unsavable game as nobody, only where a host asks for it', () => {
+    expect(resolveGameHost({ deviceId: null })).toMatchObject({ followsScreenVolume: false, unsavableAsNobody: false });
+    expect(resolveGameHost({ deviceId: null, followsScreenVolume: true, unsavableAsNobody: true, startLevel: 0 }))
+      .toMatchObject({ followsScreenVolume: true, unsavableAsNobody: true, startLevel: 0 });
   });
 
   it('a missing host is the standalone host', () => {

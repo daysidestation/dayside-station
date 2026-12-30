@@ -28,7 +28,9 @@
  *   leaveWhenKept  true = the game may close once its last save is on this device, when the
  *                  server cannot be reached; false = it waits for the server
  *   escapeOpensMenu  true = Escape on a keyboard opens the game's menu
- *   soundAssetFor  null | (game) -> the game's id in this page's audio mix
+ *   followsScreenVolume  true = the screen's master volume and mute sit over the game
+ *   startLevel     the game's own volume level (0..100) while the browser has none saved
+ *   unsavableAsNobody  true = a game that cannot be saved here is played as nobody, whoever it belongs to
  *   admission      null | { admit(game) -> Promise<{ matched }> }
  *   createGate     (game, { userId, subscribeBudget }) -> governance gate for EmulatorConsole
  *   useBluetooth   React hook -> the Bluetooth screen object, or null
@@ -155,7 +157,9 @@ export function standaloneGameHost(overrides = {}) {
     sent: o.sent ?? null,
     leaveWhenKept: o.leaveWhenKept === true,
     escapeOpensMenu: o.escapeOpensMenu === true,
-    soundAssetFor: o.soundAssetFor ?? null,
+    followsScreenVolume: o.followsScreenVolume === true,
+    startLevel: o.startLevel,
+    unsavableAsNobody: o.unsavableAsNobody === true,
     renderPrompt: o.renderPrompt ?? null,
     chrome: { ...defaultChrome(), ...(o.chrome || {}) },
     onPlayState: o.onPlayState ?? null,

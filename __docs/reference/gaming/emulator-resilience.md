@@ -44,7 +44,9 @@ A web game page has three layers:
 | `createGate(game, { userId, subscribeBudget })` | `serverMeteredGate` on this device's arcade budget (open until a budget arrives; open with no meter) | `buildFitnessGameGate` (coin economy when `config.economy.enabled`) |
 | `useBluetooth`, `btInventory` | none | Bluetooth screen context, `fitnessContext.btInventory` |
 | `overlayData` | none | none |
-| `soundAssetFor(game)` | none: the console's own volume | the sound asset of the garage's audio mix, when there is one |
+| `followsScreenVolume` | `false` | `false`; `true` in the game app |
+| `startLevel` | 70 | 0: with no level saved the garage starts mute |
+| `unsavableAsNobody` | `false`: a game kept for one person opens for them alone | `false`; `true` in the game app, where a game that cannot be saved is anyone's |
 | `sent()` | null | null; the game app gives the send it plays under (`sendId`, `start`) |
 | `leaveWhenKept` | `false`: exit waits for the server | `false`; `true` in the game app |
 | `escapeOpensMenu` | `false`: Escape goes to the page | `false`; `true` in the game app |
@@ -137,7 +139,8 @@ never shows the arcade grid.
 - **Opening.** Library, player, saved progress (captures kept on the device are sent
   first), launch card if there is a choice, core, first frame.
 - **Closing.** The host's guard runs the console's close check. The app leaves after
-  `ok` (saved), `skipped` (nothing to save) or `deferred` (kept on the device). A save
+  `ok` (saved), `skipped` (nothing to save) or `deferred` (kept on the device: no
+  network, no answer in 8 seconds, or a send that has ended). Any other save
   error keeps the game on the screen with its message, and another item sent to the
   screen is then refused. Exit game in the menu takes the same road.
 - **Keys.** Escape on a keyboard opens and closes the game menu. Back on a remote
@@ -219,7 +222,9 @@ held for a second or more.
 
 ## Volume
 
-A browser that has saved no level starts at 70 on the volume scale.
+A browser that has saved no level starts at the host's `startLevel`, 70 unless it says
+otherwise. In the game app the screen's master volume and mute multiply the game's own
+level (`followsScreenVolume`), from the first sample and at every change.
 
 `EJS_volume` must carry the user's **persisted** level. EmulatorJS re-asserts
 `config.volume` during its start chain, so a hard-coded default overwrites anything

@@ -1,6 +1,9 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import React from 'react';
-import { render, act, within, screen, fireEvent } from '@testing-library/react';
+import { render, act, within, screen, fireEvent, cleanup } from '@testing-library/react';
+import { ScreenVolumeContext } from '../../../../frontend/src/lib/volume/ScreenVolumeContext.js';
+import { logVolumeFromLevel } from '../../../../__capabilities/playback/browser/volume/touchVolumeModel.js';
+import { createAudioMixer } from './audio/AudioMixer.js';
 import { EmulatorConsole } from "./EmulatorConsole.jsx";
 import { computeScreenBox } from "./screenBoxGeometry.js";
 
@@ -834,5 +837,58 @@ describe('EmulatorConsole picture shader vs canvas grid', () => {
     h.engine.applyShader = vi.fn(() => true);
     await act(async () => {});
     expect(h.engine.applyShader).not.toHaveBeenCalled();
+  });
+});
+
+describe('the game under the screen volume', () => {
+  const LEVEL = 'emulator:volume-level';
+  const master = (effectiveMaster, muted = false) => ({ effectiveMaster, muted });
+  const heard = [];
+  let boot;
+  function mount(volume, props = {}) {
+    const made = makeFactories();
+    made.engine.setVolume = vi.fn((v) => heard.push(v));
+    made.factories.createMixer = (deps) => createAudioMixer(deps);
+    const element = (now) => (
+      <ScreenVolumeContext.Provider value={now}>
+        <EmulatorConsole game={baseGame} engineConfig={baseEngineConfig} governanceGate={makeGate()} factories={made.factories} followsScreenVolume {...props} />
+      </ScreenVolumeContext.Provider>
+    );
+    const view = render(element(volume));
+    boot = () => made.factories.createSession.mock.calls[0][0].engineConfig.volume;
+    return { ...view, turn: (now) => view.rerender(element(now)) };
+  }
+  const own = (level) => logVolumeFromLevel(level);
+  beforeEach(() => { heard.length = 0; window.localStorage.removeItem(LEVEL); });
+
+  it('starts at 70 when no level is saved, multiplied by the screen', async () => {
+    mount(master(0.5)); await act(async () => {});
+    expect(boot()).toBeCloseTo(own(70) * 0.5, 6);
+    expect(heard.at(-1)).toBeCloseTo(own(70) * 0.5, 6);
+    expect(Math.max(...heard)).toBeCloseTo(own(70) * 0.5, 6);
+  });
+  it('keeps a low level of its own', async () => {
+    window.localStorage.setItem(LEVEL, '20');
+    mount(master(0.5)); await act(async () => {});
+    expect(boot()).toBeCloseTo(own(20) * 0.5, 6);
+    expect(heard.at(-1)).toBeCloseTo(own(20) * 0.5, 6);
+  });
+  it('makes no sound on a muted screen, from the first sample', async () => {
+    mount(master(0.5, true)); await act(async () => {});
+    expect(boot()).toBe(0);
+    expect(heard.every((v) => v === 0)).toBe(true);
+  });
+  it('follows the screen while it plays', async () => {
+    const view = mount(master(1)); await act(async () => {});
+    view.turn(master(0.25)); expect(heard.at(-1)).toBeCloseTo(own(70) * 0.25, 6);
+    view.turn(master(0.25, true)); expect(heard.at(-1)).toBe(0);
+    view.turn(master(1)); expect(heard.at(-1)).toBeCloseTo(own(70), 6);
+  });
+  it('leaves a host alone that does not follow the screen, and one with its own starting level', async () => {
+    mount(master(0.5, true), { followsScreenVolume: false }); await act(async () => {});
+    expect(boot()).toBeCloseTo(own(70), 6);
+    cleanup(); heard.length = 0;
+    mount(master(1), { startLevel: 0 }); await act(async () => {});
+    expect(boot()).toBe(0);
   });
 });

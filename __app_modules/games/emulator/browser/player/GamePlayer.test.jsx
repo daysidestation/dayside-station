@@ -306,6 +306,14 @@ describe('GamePlayer for a game that was sent', () => {
     expect(consoleProps.last.persistence.intent).toBe('resume');
   });
 
+  it('keeps a game for its owner on every other page, also when it cannot be saved here', async () => {
+    api.mockImplementation((path) => (path === 'api/v1/emulator/library' ? Promise.resolve({ ...library('battery', { savesHere: false, saveOwner: 'child-b' }), viewer }) : Promise.resolve({})));
+    render(<GamePlayer host={host({ identity: { current: () => null } })} renderShell={shell} />);
+    fireEvent.click(await screen.findByText('Example Quest'));
+    await act(async () => {});
+    expect(screen.queryByTestId('console')).toBeNull();
+  });
+
   it('says nothing of a send on a page without one', async () => {
     await open({ sent: undefined, leaveWhenKept: undefined, escapeOpensMenu: undefined });
     expect(consoleProps.last.persistence.checkpoint).toMatchObject({ sendId: null, leaveWhenKept: false });
@@ -313,7 +321,7 @@ describe('GamePlayer for a game that was sent', () => {
   });
 
   it('plays a game that cannot be saved here as nobody, whoever it belongs to', async () => {
-    const c = await open({}, { savesHere: false, saveOwner: 'child-b' });
+    const c = await open({ unsavableAsNobody: true }, { savesHere: false, saveOwner: 'child-b' });
     expect(c.dataset.user).toBe('');
     expect(c.dataset.persist).toBe('0');
     expect(screen.queryByTestId('menu')).toBeNull();
