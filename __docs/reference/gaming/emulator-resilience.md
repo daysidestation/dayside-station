@@ -46,6 +46,7 @@ A web game page has three layers:
 | `useBluetooth`, `btInventory` | none | Bluetooth screen context, `fitnessContext.btInventory` |
 | `overlayData` | none | none |
 | `followsScreenVolume` | `false` | `false`; `true` in the game app |
+| `startCard` | null: the newest progress first | `'save-first'`: the garage's own card, the in-game save first ([emulator progress](emulator-progress.md#launching)) |
 | `startLevel` | 70 | 0: with no level saved the garage starts mute |
 | `unsavable` | `null`: such a game opens like any other; `'owner'` on `/games/play`, where a game kept for one person opens for them alone | `null`; `'anyone'` in the game app, where it is anyone's. Both say on the start card that nothing is kept. A signed-in person still plays it as themselves, and only saving is off |
 | `onStartRefused({ title, detail })` | null: the words show for a few seconds | null; the game app shows them, then closes |

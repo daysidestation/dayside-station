@@ -34,6 +34,7 @@ vi.mock("../../../../../games/emulator/browser/EmulatorConsole.jsx", () => ({
         data-haskbd={!!props.engineConfig?.controls}
         data-core={props.engineConfig?.core}
         data-gate={props.governanceGate?.mode}
+        data-start-card={props.startCard || ''}
         data-persist={props.persistence?.persist ? '1' : '0'}
         data-user={props.persistence?.userId || ''}
         data-player={props.nowPlaying?.name || ''}
@@ -298,7 +299,8 @@ describe('EmulatorGameWidget and the play hours', () => {
     render(<EmulatorGameWidget fitnessContext={fitnessContext} deviceId="garage-tv" onClose={() => {}} config={{}} onMount={() => {}} />);
     await waitFor(() => expect(screen.getByLabelText('Example Quest')).toBeTruthy());
     fireEvent.pointerDown(screen.getByLabelText('Example Quest'));
-    await screen.findByTestId('console');
+    // The garage's start card is its own (EmulatorConsole.garageCard.test.jsx).
+    expect((await screen.findByTestId('console')).getAttribute('data-start-card')).toBe('save-first');
     expect(identity.registerAdmin).toHaveBeenCalledWith('emulator');
     expect(api.mock.calls.some(([path]) => path.endsWith('/start'))).toBe(false);
   });

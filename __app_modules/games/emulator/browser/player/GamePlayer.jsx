@@ -768,6 +768,7 @@ export default function GamePlayer({ host: hostProp, directLaunch = null, onMoun
             menuOpenRequest={menuOpenNonce}
             escapeOpensMenu={host.escapeOpensMenu}
             followsScreenVolume={host.followsScreenVolume}
+            startCard={host.startCard}
             startLevel={host.startLevel}
             holdPaused={view === 'identify'}
             controllers={library.input?.controllers || []}

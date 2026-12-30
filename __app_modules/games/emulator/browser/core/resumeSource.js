@@ -42,3 +42,17 @@ export function resumeChoices(saveMode, record) {
   if (saveMode === 'battery' && record.battery) return record.snapshot && isOneCapture(record) && !isOneProgress ? [whereStopped, continueSave] : [continueSave];
   return record.snapshot ? [whereStopped] : [];
 }
+
+/**
+ * The choices of the garage arcade's start card (`startCard: 'save-first'`), which the owner keeps as they were: the
+ * in-game save leads, and the moment they stopped at stands beside it only for a capture the console made itself.
+ * `at` is when the server got the save.
+ */
+export function saveFirstChoices(saveMode, record) {
+  if (!record || record.kind === 'reset') return [];
+  const at = record.createdAt ?? null;
+  const continueSave = { id: 'continue', kind: 'battery', artifact: 'battery', at };
+  const whereStopped = { id: 'where-stopped', kind: 'state', artifact: 'snapshot', at };
+  if (saveMode === 'battery' && record.battery) return record.snapshot && record.kind === 'save' ? [continueSave, whereStopped] : [continueSave];
+  return record.snapshot ? [whereStopped] : [];
+}

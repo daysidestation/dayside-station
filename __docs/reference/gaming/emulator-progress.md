@@ -43,7 +43,7 @@ verification and recovery all use it.
 The start card stands before the game when there is something to choose or to
 know. `launchCardCopy()` (`browser/ui/launchCardCopy.js`) is the single source of
 its words, and answers null when there is no card to show; `LaunchCard.jsx`
-draws it, on every host. It is headed "<Name>'s game", with the game's title and
+draws it, on every host but the garage arcade (below). It is headed "<Name>'s game", with the game's title and
 cover, the person's picture when there is one, and when and where the game was
 last played.
 
@@ -67,6 +67,12 @@ instead of showing the card. The save's line says that anything after it is left
 behind, unless the record says that the save was made in that very capture
 (`batteryIsNew`), at most one autosave before it. Equal times do not say so: a device with a slow clock can give a
 later capture the time of the save.
+
+**The garage arcade keeps its own card**, as it was before games could be sent to screens: **Continue your save**
+first and focused, **Back to where you stopped · <time>**, **Exit game**, and nothing else. A pressed without reading
+opens the in-game save there. The second line stands only beside a capture the console made itself (`kind: 'save'`).
+Its host says `startCard: 'save-first'`; `saveFirstChoices()` has the rule, `SaveFirstCard.jsx` the words, and
+`EmulatorConsole.garageCard.test.jsx` holds the whole card.
 
 Every time on the card is when that progress was made. A device without a
 connection keeps its saves and sends them later, so each names when it was

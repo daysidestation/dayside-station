@@ -31,6 +31,8 @@
  *                  server cannot be reached; false = it waits for the server
  *   escapeOpensMenu  true = Escape on a keyboard opens the game's menu
  *   followsScreenVolume  true = the screen's master volume and mute sit over the game
+ *   startCard      'save-first' = the garage arcade's own start card: the in-game save first, two plain lines and no
+ *                  more (SaveFirstCard); null = the newest progress first (LaunchCard)
  *   startLevel     the game's own volume level (0..100) while the browser has none saved
  *   unsavable      how a game that cannot be saved here opens: 'anyone' = for anyone, whoever it belongs to;
  *                  'owner' = one kept for a person opens for them alone; null = like any other. Both say on the
@@ -174,6 +176,7 @@ export function standaloneGameHost(overrides = {}) {
     leaveWhenKept: o.leaveWhenKept === true,
     escapeOpensMenu: o.escapeOpensMenu === true,
     followsScreenVolume: o.followsScreenVolume === true,
+    startCard: o.startCard ?? null,
     startLevel: o.startLevel,
     unsavable: o.unsavable ?? null,
     renderPrompt: o.renderPrompt ?? null,

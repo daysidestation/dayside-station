@@ -1,6 +1,6 @@
 import { faultOf as failure, ownCheckpointBytes, sameProvenance } from './checkpointClient.js';
 import { checkpointGameKey } from './checkpointJournal.js';
-import { isOneCapture, resumeChoices, resumeSource } from './resumeSource.js';
+import { isOneCapture, resumeChoices, resumeSource, saveFirstChoices } from './resumeSource.js';
 
 // Reopening in the same page must wait for an old console's asynchronous exit.
 const inPageWrites = new Map();
@@ -57,9 +57,10 @@ function matchesCapture(record, head) {
  * Ordered progress lifecycle. Engine restoration must be acknowledged before writes.
  * `sendId` is the send this sitting was opened by, on a screen a game was sent to; every write names it.
  */
-export function createCheckpointSession({ key, saveMode, client, journal, sendId = null,
+export function createCheckpointSession({ key, saveMode, client, journal, sendId = null, startCard = null,
   makeId = () => globalThis.crypto.randomUUID(), now = () => Date.now(), onStateChange } = {}) {
   const gameKey = checkpointGameKey(key);
+  const choicesOf = record => (startCard === 'save-first' ? saveFirstChoices : resumeChoices)(saveMode, record);
   key = { system: key.system, gameId: key.gameId, user: key.user.toLowerCase() };
   const sessionId = makeId();
   open.set(gameKey, (open.get(gameKey) ?? 0) + 1);
@@ -89,7 +90,7 @@ export function createCheckpointSession({ key, saveMode, client, journal, sendId
   // The player's pick on the launch card. With no card asked (a Restart), a battery game starts from its in-game save.
   let resumeChoice = 'continue';
   function chosenSource(record) {
-    const picked = resumeChoice !== 'continue' && resumeChoices(saveMode, record).find(choice => choice.id === resumeChoice);
+    const picked = resumeChoice !== 'continue' && choicesOf(record).find(choice => choice.id === resumeChoice);
     return picked ? { kind: picked.kind, artifact: picked.artifact } : resumeSource(saveMode, record);
   }
   function resumePoint() {
@@ -155,7 +156,7 @@ export function createCheckpointSession({ key, saveMode, client, journal, sendId
       const resume = resumePoint();
       const artifactHash = restoredHash(head);
       const { lastPlayedAt = null, lastDevice = null, restorePoint = null } = description;
-      return { status: 'ready', head, provenance: description.provenance, saveMode, resume, artifactHash, choices: resumeChoices(saveMode, head),
+      return { status: 'ready', head, provenance: description.provenance, saveMode, resume, artifactHash, choices: choicesOf(head),
         lastPlayedAt, lastDevice, restorePoint };
     } catch (reason) { return markFailure(reason); }
   }
@@ -185,11 +186,11 @@ export function createCheckpointSession({ key, saveMode, client, journal, sendId
     }
   }
   function chooseResume(id) {
-    if (phase !== 'restoring' || selection || !resumeChoices(saveMode, head).some(choice => choice.id === id)) {
+    if (phase !== 'restoring' || selection || !choicesOf(head).some(choice => choice.id === id)) {
       return failure(issue('That saved game is not available', 'ECHECKPOINTINVALID'));
     }
     resumeChoice = id;
-    return { status: 'ready', head, provenance: description.provenance, saveMode, resume: resumePoint(), artifactHash: restoredHash(head), choices: resumeChoices(saveMode, head) };
+    return { status: 'ready', head, provenance: description.provenance, saveMode, resume: resumePoint(), artifactHash: restoredHash(head), choices: choicesOf(head) };
   }
   function confirmRestored(result) {
     let expectedHash;

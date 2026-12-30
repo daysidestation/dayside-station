@@ -35,6 +35,7 @@ import { createHotspotController } from "./core/hotspotController.js";
 import { computeScreenBox } from "./screenBoxGeometry.js";
 import { resolveOverlayValue, formatOverlayValue } from "./core/resolveOverlayValue.js";
 import { LaunchCard } from "./ui/LaunchCard.jsx";
+import { SaveFirstCard } from "./ui/SaveFirstCard.jsx";
 import { launchCardCopy } from "./ui/launchCardCopy.js";
 import { HotspotLayer } from "./ui/HotspotLayer.jsx";
 import { OverlayLayer } from "./ui/OverlayLayer.jsx";
@@ -152,6 +153,8 @@ export function EmulatorConsole({
   followsScreenVolume = false,
   // The console's own level (0..100) while this browser has none saved.
   startLevel = DEFAULT_VOLUME_LEVEL,
+  // Which start card: null = LaunchCard; 'save-first' = the garage arcade's own (SaveFirstCard).
+  startCard = null,
   // Interval in seconds to auto-persist the resume blob while playing.
   // Keyed on persistence?.persist/userId so claiming post-mount starts it.
   autosaveSeconds = 15,
@@ -1041,7 +1044,7 @@ export function EmulatorConsole({
     let checkpoint = null;
     if (bootPersistence?.persist && bootPersistence.checkpoint) {
       checkpoint = handoff?.checkpoint || fns.createCheckpointLifecycle({
-        ...bootPersistence.checkpoint, saveMode: bootPersistence.saveMode, engine, logger,
+        ...bootPersistence.checkpoint, saveMode: bootPersistence.saveMode, startCard, engine, logger,
         isHeld: () => settingsOpenRef.current || holdPausedRef.current || hotspotPausedRef.current || !governanceGate.isPlayable(),
         onStateChange: state => {
           if (mountedRef.current && checkpointRef.current === checkpoint) setProgress(state);
@@ -1153,7 +1156,7 @@ export function EmulatorConsole({
             } else if (point.status === 'error') failSave(point);
             return false;
           }
-          const card = handoff || skipCard ? null : launchCardCopy({ ...cardFactsRef.current, choices: point.choices,
+          const card = handoff || skipCard ? null : startCard === 'save-first' ? (point.choices?.length > 1 ? { saveFirst: point.choices } : null) : launchCardCopy({ ...cardFactsRef.current, choices: point.choices,
             lastPlayedAt: point.lastPlayedAt, lastDeviceName: point.lastDevice?.name ?? null, restorePoint: point.restorePoint });
           if (card) {
             const picked = await askOnCard(card);
@@ -1568,7 +1571,11 @@ export function EmulatorConsole({
           <span>{overlayText(status)}</span>
         </div>
       )}
-      {launchChoice && (
+      {launchChoice?.saveFirst && (
+        <SaveFirstCard choices={launchChoice.saveFirst} sheetRef={launchDialogRef}
+          onPick={id => launchPickRef.current?.(id)} onExit={typeof onExit === 'function' ? requestExit : null} />
+      )}
+      {launchChoice && !launchChoice.saveFirst && (
         <LaunchCard copy={launchChoice} title={game?.title || 'Game'} sheetRef={launchDialogRef}
           coverSrc={game?.coverUrl ? resolveMediaUrl(game.coverUrl) : null}
           personSrc={cannotSaveHere ? null : nowPlaying?.avatarSrc ?? null}

@@ -191,6 +191,7 @@ export function useFitnessGameHost({ fitnessContext, deviceId = null, config, on
     sessionTimer,
     // With no level saved the garage has always started mute. Kept until the game follows the audio mix.
     startLevel: 0,
+    startCard: 'save-first',
     // The game plays on the screen's audio mix (Games channel, game:<id> trim).
     soundAssetFor: soundAssetForGame,
   }), [meterDeviceId, requestDevice, logger, identity, admission, createGate, btInventory, renderPrompt, chrome, onPlayState, onLaunchEnded, onStopRequest, sessionTimer?.text, sessionTimer?.urgency]);

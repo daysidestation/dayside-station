@@ -28,13 +28,13 @@ const after = ms => new Promise(resolve => { setTimeout(resolve, ms); });
  * Without it, leaving waits for the server.
  */
 export function createCheckpointConsoleLifecycle({ engine: initialEngine, key, saveMode,
-  client, journal, sendId, makeId, logger, onStateChange, isHeld = () => false,
+  client, journal, sendId, startCard, makeId, logger, onStateChange, isHeld = () => false,
   now = () => Date.now(), behindLimitMs = SAVE_BEHIND_LIMIT_MS, leaveWhenKept = false,
   closeLimitMs = CLOSE_LIMIT_MS, keptWordsMs = KEPT_WORDS_MS } = {}) {
   let engine = initialEngine, held = false, disposed = false, verified = false;
   let localFault = null, exitPromise = null, lastPhase = null, selectedVariant = 'wasm';
   const operations = new Set();
-  const session = createCheckpointSession({ key, saveMode, client, journal, sendId, makeId, now, onStateChange: publish });
+  const session = createCheckpointSession({ key, saveMode, client, journal, sendId, startCard, makeId, now, onStateChange: publish });
   let behindLogged = false;
   function getState() {
     const state = session.getState();
