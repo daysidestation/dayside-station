@@ -587,8 +587,10 @@ describe('reading', () => {
     render(view('one'));
     await waitFor(() => expect(times).toBe(1));
     expect(document.querySelectorAll('.arrange-tab')).toHaveLength(7);
-    await act(async () => vi.advanceTimersByTime(1500));
+    // The pause begins when the answer has come, which on a busy machine is later than the asking.
+    for (let i = 0; i < 20 && times === 1; i += 1) await act(() => vi.advanceTimersByTimeAsync(500));
     vi.useRealTimers();
+    expect(times).toBeGreaterThan(1);
     await screen.findByRole('button', { name: /^One/ });
   });
 

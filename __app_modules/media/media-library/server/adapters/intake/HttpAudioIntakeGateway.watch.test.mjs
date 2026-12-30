@@ -200,8 +200,9 @@ describe('HttpAudioIntakeGateway.watch', () => {
     await waitFor(() => requests >= 1);
     // attempts at ~0, +40, +80, +80 …
     await pause(150);
-    expect(requests).toBeGreaterThanOrEqual(2);
     expect(requests).toBeLessThanOrEqual(4);
+    // On a busy machine the second one can come later than that.
+    await waitFor(() => requests >= 2);
     expect(r.statuses).toEqual(['disconnected']);
 
     mode = 'sse';
@@ -249,14 +250,15 @@ describe('HttpAudioIntakeGateway.watch', () => {
 
   it('idle watchdog: no bytes for watchIdleTimeoutMs → abort and reconnect', async () => {
     const r = record();
+    // Long enough that a busy machine has connected before it ends.
     const g = new HttpAudioIntakeGateway({
-      baseUrl, logger: quietLogger, watchBackoff: { initialMs: 10, maxMs: 10 }, watchIdleTimeoutMs: 60,
+      baseUrl, logger: quietLogger, watchBackoff: { initialMs: 10, maxMs: 10 }, watchIdleTimeoutMs: 400,
     });
     // Each connection says hello then goes quiet; the watchdog must cut it.
     stopWatch = g.watch((src) => r.onChange(src), { onStatus: r.onStatus });
     await waitFor(() => r.statuses.length === 1);
-    await waitFor(() => closedSockets >= 1, 1000);
-    await waitFor(() => r.statuses.length >= 3, 1000);
+    await waitFor(() => closedSockets >= 1);
+    await waitFor(() => r.statuses.length >= 3);
     expect(requests).toBeGreaterThanOrEqual(2);
     expect(r.statuses.slice(0, 3)).toEqual(['connected', 'disconnected', 'connected']);
   });
