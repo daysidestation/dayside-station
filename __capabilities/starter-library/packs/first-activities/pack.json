@@ -1,0 +1,424 @@
+{
+  "id": "first-activities",
+  "version": "1",
+  "category": "books",
+  "releaseStatus": "pending-rights",
+  "bytes": 879240,
+  "requires": [],
+  "reviewCandidate": {
+    "typography": {
+      "source": "__backend/assets/fonts/atkinson-hyperlegible/AtkinsonHyperlegible-Regular.ttf",
+      "sha256": "7fb917c89019896d0b52ee84b7cbb3304c18cb90b19a62f5e32712bd23e97669",
+      "creator": "Braille Institute of America, Inc.",
+      "license": "OFL-1.1",
+      "evidence": "__backend/assets/fonts/atkinson-hyperlegible/OFL.txt",
+      "changes": "Original outlines rendered into PNG pages. No font file distributed."
+    },
+    "adaptation": null,
+    "territories": [
+      "WORLDWIDE"
+    ],
+    "sourceSha256": "f9a9296cf1b4b66c5de4a742c8c7ea524c500282eda812667000f52e4319cc3a",
+    "shared": {
+      "cover": {
+        "typography": "Atkinson Hyperlegible Regular"
+      },
+      "page": {
+        "typography": "Atkinson Hyperlegible Regular"
+      }
+    },
+    "redistribution": "pending",
+    "hostedPresentation": "pending",
+    "recordedUse": "pending"
+  },
+  "items": [
+    {
+      "id": "first-activities",
+      "alias": "starter:book/first-activities",
+      "kind": "book",
+      "reader": "books",
+      "readerVersion": "1",
+      "metadata": {
+        "title": "Four things to try today",
+        "creator": "Dayside Station contributors",
+        "totalPages": 5,
+        "year": 2026
+      },
+      "assets": [
+        {
+          "id": "first-activities-pages",
+          "editionId": "first-activities-pages-edition-1",
+          "path": "pages.json",
+          "role": "manifest",
+          "mime": "application/json",
+          "bytes": 1220,
+          "sha256": "3ffef108852e312fd77d9b78a97b2b35755ded5f6ec0986f167a1319aafd04ad",
+          "children": [
+            "first-activities-image-1",
+            "first-activities-image-2",
+            "first-activities-image-3",
+            "first-activities-image-4",
+            "first-activities-image-5"
+          ],
+          "reviewCandidate": {
+            "kind": "manifest",
+            "source": "tools/scripts/starter-library/first-activities.mjs",
+            "attribution": "Dayside Station contributors. Original page order and labels.",
+            "creator": "Dayside Station contributors",
+            "projectAuthored": true,
+            "modified": false,
+            "translation": null,
+            "releaseLicense": "CC-BY-4.0",
+            "grantEvidence": null,
+            "reviewStatus": "pending-grant"
+          }
+        },
+        {
+          "id": "first-activities-image-1",
+          "editionId": "first-activities-image-1-edition-1",
+          "path": "page-1.png",
+          "role": "cover",
+          "mime": "image/png",
+          "bytes": 143244,
+          "sha256": "66eac4908441f05ea0fe7cbdd1257a8a76654e875a35a1e7a3f7f78c026a118e",
+          "children": [
+            "first-activities-description-1",
+            "first-activities-text-1"
+          ],
+          "reviewCandidate": {
+            "kind": "cover",
+            "source": "tools/scripts/starter-library/first-activities.mjs#illustrate-cover",
+            "attribution": "Dayside Station contributors. Four things to try today. Original illustration and layout. Atkinson Hyperlegible by Braille Institute of America, Inc. (OFL-1.1).",
+            "creator": "Dayside Station contributors",
+            "projectAuthored": true,
+            "modified": false,
+            "translation": null,
+            "releaseLicense": "CC-BY-4.0",
+            "grantEvidence": null,
+            "reviewStatus": "pending-grant"
+          }
+        },
+        {
+          "id": "first-activities-description-1",
+          "editionId": "first-activities-description-1-edition-1",
+          "path": "description-1.txt",
+          "role": "description",
+          "mime": "text/plain",
+          "bytes": 110,
+          "sha256": "c0f9fd4b170ac92087ad166af489c1a33e342af47b1f3fdc148c381eb7a234bc",
+          "children": [],
+          "reviewCandidate": {
+            "kind": "description",
+            "source": "__capabilities/starter-library/packs/first-activities/source.json#/0/description",
+            "attribution": "Dayside Station contributors. Original visual description for Four things to try today.",
+            "creator": "Dayside Station contributors",
+            "projectAuthored": true,
+            "modified": false,
+            "translation": null,
+            "releaseLicense": "CC-BY-4.0",
+            "grantEvidence": null,
+            "reviewStatus": "pending-grant"
+          }
+        },
+        {
+          "id": "first-activities-text-1",
+          "editionId": "first-activities-text-1-edition-1",
+          "path": "text-1.txt",
+          "role": "transcription",
+          "mime": "text/plain",
+          "bytes": 143,
+          "sha256": "a673d9c2305cfd4fa0dac8475310ef7f7d05af2f58e176c178ae61d17b8f314d",
+          "children": [],
+          "reviewCandidate": {
+            "kind": "transcription",
+            "source": "__capabilities/starter-library/packs/first-activities/source.json#/0",
+            "attribution": "Dayside Station contributors. Original title and text for Four things to try today.",
+            "creator": "Dayside Station contributors",
+            "projectAuthored": true,
+            "modified": false,
+            "translation": null,
+            "releaseLicense": "CC-BY-4.0",
+            "grantEvidence": null,
+            "reviewStatus": "pending-grant"
+          }
+        },
+        {
+          "id": "first-activities-image-2",
+          "editionId": "first-activities-image-2-edition-1",
+          "path": "page-2.png",
+          "role": "page",
+          "mime": "image/png",
+          "bytes": 180882,
+          "sha256": "973d8e08159edebbaca8ab58a4ae8be72fd53b228f42475aab0a8995f39cb00f",
+          "children": [
+            "first-activities-description-2",
+            "first-activities-text-2"
+          ],
+          "reviewCandidate": {
+            "kind": "page",
+            "source": "tools/scripts/starter-library/first-activities.mjs#illustrate-games",
+            "attribution": "Dayside Station contributors. A room full of clues. Original illustration and layout. Atkinson Hyperlegible by Braille Institute of America, Inc. (OFL-1.1).",
+            "creator": "Dayside Station contributors",
+            "projectAuthored": true,
+            "modified": false,
+            "translation": null,
+            "releaseLicense": "CC-BY-4.0",
+            "grantEvidence": null,
+            "reviewStatus": "pending-grant"
+          }
+        },
+        {
+          "id": "first-activities-description-2",
+          "editionId": "first-activities-description-2-edition-1",
+          "path": "description-2.txt",
+          "role": "description",
+          "mime": "text/plain",
+          "bytes": 90,
+          "sha256": "193c878de006f65a099db6a7fca6fbe63616adac6332b8094870b9e1940b3f9f",
+          "children": [],
+          "reviewCandidate": {
+            "kind": "description",
+            "source": "__capabilities/starter-library/packs/first-activities/source.json#/1/description",
+            "attribution": "Dayside Station contributors. Original visual description for A room full of clues.",
+            "creator": "Dayside Station contributors",
+            "projectAuthored": true,
+            "modified": false,
+            "translation": null,
+            "releaseLicense": "CC-BY-4.0",
+            "grantEvidence": null,
+            "reviewStatus": "pending-grant"
+          }
+        },
+        {
+          "id": "first-activities-text-2",
+          "editionId": "first-activities-text-2-edition-1",
+          "path": "text-2.txt",
+          "role": "transcription",
+          "mime": "text/plain",
+          "bytes": 199,
+          "sha256": "2ef87f3b1831faf3371da5b83c8b530b8a334351069f7a083f080bd28d2bc7fb",
+          "children": [],
+          "reviewCandidate": {
+            "kind": "transcription",
+            "source": "__capabilities/starter-library/packs/first-activities/source.json#/1",
+            "attribution": "Dayside Station contributors. Original title and text for A room full of clues.",
+            "creator": "Dayside Station contributors",
+            "projectAuthored": true,
+            "modified": false,
+            "translation": null,
+            "releaseLicense": "CC-BY-4.0",
+            "grantEvidence": null,
+            "reviewStatus": "pending-grant"
+          }
+        },
+        {
+          "id": "first-activities-image-3",
+          "editionId": "first-activities-image-3-edition-1",
+          "path": "page-3.png",
+          "role": "page",
+          "mime": "image/png",
+          "bytes": 211108,
+          "sha256": "27fa4194dd577d6e106a2dee6b04dc0e61fd8e556a3433c02feea5f5c173221b",
+          "children": [
+            "first-activities-description-3",
+            "first-activities-text-3"
+          ],
+          "reviewCandidate": {
+            "kind": "page",
+            "source": "tools/scripts/starter-library/first-activities.mjs#illustrate-household",
+            "attribution": "Dayside Station contributors. One tiny island. Original illustration and layout. Atkinson Hyperlegible by Braille Institute of America, Inc. (OFL-1.1).",
+            "creator": "Dayside Station contributors",
+            "projectAuthored": true,
+            "modified": false,
+            "translation": null,
+            "releaseLicense": "CC-BY-4.0",
+            "grantEvidence": null,
+            "reviewStatus": "pending-grant"
+          }
+        },
+        {
+          "id": "first-activities-description-3",
+          "editionId": "first-activities-description-3-edition-1",
+          "path": "description-3.txt",
+          "role": "description",
+          "mime": "text/plain",
+          "bytes": 105,
+          "sha256": "3ad91ff79d6fbddf22cfe97e75e68a197b76a219154a26218a8b9f5665e764ca",
+          "children": [],
+          "reviewCandidate": {
+            "kind": "description",
+            "source": "__capabilities/starter-library/packs/first-activities/source.json#/2/description",
+            "attribution": "Dayside Station contributors. Original visual description for One tiny island.",
+            "creator": "Dayside Station contributors",
+            "projectAuthored": true,
+            "modified": false,
+            "translation": null,
+            "releaseLicense": "CC-BY-4.0",
+            "grantEvidence": null,
+            "reviewStatus": "pending-grant"
+          }
+        },
+        {
+          "id": "first-activities-text-3",
+          "editionId": "first-activities-text-3-edition-1",
+          "path": "text-3.txt",
+          "role": "transcription",
+          "mime": "text/plain",
+          "bytes": 207,
+          "sha256": "b800cfbc63b0773c19d94bcae19fb311adeda612334d1ac7e12d2d80825a154c",
+          "children": [],
+          "reviewCandidate": {
+            "kind": "transcription",
+            "source": "__capabilities/starter-library/packs/first-activities/source.json#/2",
+            "attribution": "Dayside Station contributors. Original title and text for One tiny island.",
+            "creator": "Dayside Station contributors",
+            "projectAuthored": true,
+            "modified": false,
+            "translation": null,
+            "releaseLicense": "CC-BY-4.0",
+            "grantEvidence": null,
+            "reviewStatus": "pending-grant"
+          }
+        },
+        {
+          "id": "first-activities-image-4",
+          "editionId": "first-activities-image-4-edition-1",
+          "path": "page-4.png",
+          "role": "page",
+          "mime": "image/png",
+          "bytes": 173531,
+          "sha256": "517b19c11db8692f082c3ca6260a5b5610e64090e619a4df44b559ced63dca24",
+          "children": [
+            "first-activities-description-4",
+            "first-activities-text-4"
+          ],
+          "reviewCandidate": {
+            "kind": "page",
+            "source": "tools/scripts/starter-library/first-activities.mjs#illustrate-money",
+            "attribution": "Dayside Station contributors. A picnic or a kite?. Original illustration and layout. Atkinson Hyperlegible by Braille Institute of America, Inc. (OFL-1.1).",
+            "creator": "Dayside Station contributors",
+            "projectAuthored": true,
+            "modified": false,
+            "translation": null,
+            "releaseLicense": "CC-BY-4.0",
+            "grantEvidence": null,
+            "reviewStatus": "pending-grant"
+          }
+        },
+        {
+          "id": "first-activities-description-4",
+          "editionId": "first-activities-description-4-edition-1",
+          "path": "description-4.txt",
+          "role": "description",
+          "mime": "text/plain",
+          "bytes": 81,
+          "sha256": "bde0aa595d99ee3124dc7b9cdd716fd69738b4c47a3a016f390231ac46f946ce",
+          "children": [],
+          "reviewCandidate": {
+            "kind": "description",
+            "source": "__capabilities/starter-library/packs/first-activities/source.json#/3/description",
+            "attribution": "Dayside Station contributors. Original visual description for A picnic or a kite?.",
+            "creator": "Dayside Station contributors",
+            "projectAuthored": true,
+            "modified": false,
+            "translation": null,
+            "releaseLicense": "CC-BY-4.0",
+            "grantEvidence": null,
+            "reviewStatus": "pending-grant"
+          }
+        },
+        {
+          "id": "first-activities-text-4",
+          "editionId": "first-activities-text-4-edition-1",
+          "path": "text-4.txt",
+          "role": "transcription",
+          "mime": "text/plain",
+          "bytes": 189,
+          "sha256": "bc893d014325a2ab33c16e62e131c466483c64ede98d3d57adf4dfc5fc5713ce",
+          "children": [],
+          "reviewCandidate": {
+            "kind": "transcription",
+            "source": "__capabilities/starter-library/packs/first-activities/source.json#/3",
+            "attribution": "Dayside Station contributors. Original title and text for A picnic or a kite?.",
+            "creator": "Dayside Station contributors",
+            "projectAuthored": true,
+            "modified": false,
+            "translation": null,
+            "releaseLicense": "CC-BY-4.0",
+            "grantEvidence": null,
+            "reviewStatus": "pending-grant"
+          }
+        },
+        {
+          "id": "first-activities-image-5",
+          "editionId": "first-activities-image-5-edition-1",
+          "path": "page-5.png",
+          "role": "page",
+          "mime": "image/png",
+          "bytes": 167865,
+          "sha256": "17155dbd03747b9bc795440bbee79af025848dc0e9e6a3af0ed34a074b0332c2",
+          "children": [
+            "first-activities-description-5",
+            "first-activities-text-5"
+          ],
+          "reviewCandidate": {
+            "kind": "page",
+            "source": "tools/scripts/starter-library/first-activities.mjs#illustrate-personal",
+            "attribution": "Dayside Station contributors. Room under the umbrella. Original illustration and layout. Atkinson Hyperlegible by Braille Institute of America, Inc. (OFL-1.1).",
+            "creator": "Dayside Station contributors",
+            "projectAuthored": true,
+            "modified": false,
+            "translation": null,
+            "releaseLicense": "CC-BY-4.0",
+            "grantEvidence": null,
+            "reviewStatus": "pending-grant"
+          }
+        },
+        {
+          "id": "first-activities-description-5",
+          "editionId": "first-activities-description-5-edition-1",
+          "path": "description-5.txt",
+          "role": "description",
+          "mime": "text/plain",
+          "bytes": 88,
+          "sha256": "16e26db07cbebd731094969b60519723b161b61553b3f74ec1b5d08871663333",
+          "children": [],
+          "reviewCandidate": {
+            "kind": "description",
+            "source": "__capabilities/starter-library/packs/first-activities/source.json#/4/description",
+            "attribution": "Dayside Station contributors. Original visual description for Room under the umbrella.",
+            "creator": "Dayside Station contributors",
+            "projectAuthored": true,
+            "modified": false,
+            "translation": null,
+            "releaseLicense": "CC-BY-4.0",
+            "grantEvidence": null,
+            "reviewStatus": "pending-grant"
+          }
+        },
+        {
+          "id": "first-activities-text-5",
+          "editionId": "first-activities-text-5-edition-1",
+          "path": "text-5.txt",
+          "role": "transcription",
+          "mime": "text/plain",
+          "bytes": 178,
+          "sha256": "494dfb6e950e801af07785511eeab1e82ef4a370354d6a8d60cf5ef570c0df14",
+          "children": [],
+          "reviewCandidate": {
+            "kind": "transcription",
+            "source": "__capabilities/starter-library/packs/first-activities/source.json#/4",
+            "attribution": "Dayside Station contributors. Original title and text for Room under the umbrella.",
+            "creator": "Dayside Station contributors",
+            "projectAuthored": true,
+            "modified": false,
+            "translation": null,
+            "releaseLicense": "CC-BY-4.0",
+            "grantEvidence": null,
+            "reviewStatus": "pending-grant"
+          }
+        }
+      ]
+    }
+  ]
+}

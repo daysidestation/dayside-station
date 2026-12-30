@@ -66,4 +66,28 @@ Packs are installed and turned off in Admin > Household > Starter Library. Every
 
 `__capabilities/starter-library/packs/` holds the pack proposals. A proposal whose rights review is pending cannot be released. The proposals are left out of `git archive` output and the server image.
 
+## Proposed activity book
+
+**Four things to try today** is an optional five-page book proposed as `first-activities@1` (`starter:book/first-activities`). Its four solo activities are a room hunt, a five-minute tidy, an imaginary ten-coin budget and a private reflection. They need no equipment, account or payment. The installed books reader displays pictures, transcripts, descriptions and credits offline. Opening it records no scores, chores, transactions or journal entries. It adds no native app integrations.
+
+The book remains outside the first release. All 16 files await rights grants and signed review. The proposed CC BY 4.0 terms and synthetic rehearsal records confer no permission. The text, visual descriptions, illustrations and page layout are original. The font has separate OFL 1.1 evidence in the proposal.
+
+To reproduce the proposal locally, create an empty folder under the operator’s external `media/img/` and set `OUTPUT_ROOT` to its path. Run from the checkout with locked dependencies. This verifies the generated files against the proposal and leaves them in that folder for inspection. A different native Canvas build may produce different PNG bytes. Investigate any mismatch before review.
+
+```sh
+node --input-type=module <<'JS'
+import { readFile } from 'node:fs/promises';
+import { buildActivityBook } from './tools/scripts/starter-library/first-activities.mjs';
+import { readProposals } from './tools/scripts/starter-library/sign-release.mjs';
+
+const source = JSON.parse(await readFile('__capabilities/starter-library/packs/first-activities/source.json'));
+const outputRoot = process.env.OUTPUT_ROOT;
+const fontPath = '__backend/assets/fonts/atkinson-hyperlegible/AtkinsonHyperlegible-Regular.ttf';
+await buildActivityBook(source, { outputRoot, fontPath });
+await readProposals(outputRoot, ['first-activities']);
+JS
+```
+
+## Release tools
+
 Release tools live in `tools/scripts/starter-library/`. They build a signed release, check it from an empty station and publish it only to a destination someone has approved. Nothing is published by default. See [verify a release](../../runbooks/starter-library-publication.md).

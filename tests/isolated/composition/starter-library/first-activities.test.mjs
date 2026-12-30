@@ -1,6 +1,12 @@
+import { mkdir, mkdtemp, readFile, rm, unlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { readRealPacks } from '../../../_fixtures/starter-library/realPacks.mjs';
+import { FIRST_RELEASE, readProposals } from '../../../../tools/scripts/starter-library/sign-release.mjs';
+import { reviewProblems, rightsNotes } from '../../../../tools/scripts/starter-library/staging-set.mjs';
 import { expect, it } from 'vitest';
 import source from '../../../../__capabilities/starter-library/packs/first-activities/source.json';
-import { activityPages } from '../../../../tools/scripts/starter-library/first-activities.mjs';
+import { activityPages, buildActivityBook } from '../../../../tools/scripts/starter-library/first-activities.mjs';
 
 it('covers four activities in five pages', () => {
   const pages = activityPages(source);
@@ -45,4 +51,56 @@ it('rejects embedded actions', () => {
   const copy = structuredClone(source);
   copy[4].action = 'save';
   expect(() => activityPages(copy)).toThrow(/action/);
+});
+
+const fontPath = '__backend/assets/fonts/atkinson-hyperlegible/AtkinsonHyperlegible-Regular.ttf';
+
+it('holds all sixteen reproducible assets and refuses changed or missing files', async ({ onTestFinished }) => {
+  const root = await mkdtemp(join(tmpdir(), 'activity-book-'));
+  onTestFinished(() => rm(root, { recursive: true, force: true }));
+  const outputRoot = join(root, 'media/img/first');
+  const second = join(root, 'media/img/second');
+  await mkdir(outputRoot, { recursive: true });
+  await mkdir(second);
+  await expect(buildActivityBook(source, { outputRoot, fontPath: 'package.json' })).rejects.toThrow(/font/i);
+  const { pack, manifest } = await buildActivityBook(source, { outputRoot, fontPath });
+  await expect(buildActivityBook(source, { outputRoot, fontPath })).rejects.toThrow(/exist/i);
+  expect(await buildActivityBook(source, { outputRoot: second, fontPath })).toEqual({ pack, manifest });
+  expect(pack).toMatchObject({ id: 'first-activities', version: '1', releaseStatus: 'pending-rights' });
+  expect(FIRST_RELEASE).not.toContain(pack.id);
+  const names = [pack.id];
+  const proposals = await readProposals(outputRoot, names);
+  expect(proposals[0].pack).toEqual(pack);
+  expect((await readProposals(second, names))[0].pack).toEqual(pack);
+  expect(reviewProblems(proposals, [])).toHaveLength(16);
+  const [{ records }] = await readRealPacks(outputRoot, names);
+  const incomplete = records.filter(record => record.assetId !== 'first-activities-description-2');
+  expect(reviewProblems(proposals, incomplete)).toEqual(expect.arrayContaining([
+    { assetId: 'first-activities-pages', reason: 'missing_nested_review' },
+    { assetId: 'first-activities-image-2', reason: 'missing_nested_review' },
+    { assetId: 'first-activities-description-2', reason: 'missing_review' },
+  ]));
+  const { assets } = pack.items[0];
+  expect(assets).toHaveLength(16);
+  for (const asset of assets) {
+    expect(rightsNotes(pack, asset)).toMatchObject({ reviewStatus: 'pending-grant', grantEvidence: null });
+  }
+  expect(manifest).toEqual(JSON.parse(await readFile('__capabilities/starter-library/packs/first-activities/pages.json')));
+  expect(manifest.pages).toHaveLength(5);
+  expect(assets.find(a => a.role === 'manifest').children).toEqual(manifest.pages.map(p => p.imageId));
+  const asset = id => assets.find(a => a.id === id);
+  for (const page of manifest.pages) {
+    const image = asset(page.imageId);
+    expect(image.children).toEqual([page.descriptionId, page.transcriptionId]);
+    const png = proposals[0].files.get(image.path);
+    expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1200, 1600]);
+  }
+  const file = id => join(outputRoot, 'packs', pack.id, asset(id).path);
+  const image = file(manifest.pages[1].imageId);
+  const bytes = await readFile(image);
+  bytes[100] ^= 1;
+  await writeFile(image, bytes);
+  await expect(readProposals(outputRoot, names)).rejects.toThrow(/not the proposed file/);
+  await unlink(file(manifest.pages[0].descriptionId));
+  await expect(readProposals(outputRoot, names)).rejects.toThrow(/missing/);
 });
