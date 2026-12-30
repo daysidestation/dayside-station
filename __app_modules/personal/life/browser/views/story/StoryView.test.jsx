@@ -12,7 +12,7 @@ cast: [{person: lee}]
 places: [{place: Oslo}]`;
 function Find() {
   const results = useStorySearch('lee');
-  return <nav>{results.map(entry => <Link key={entry.label} to={entry.href} onClick={entry.onSelect}>{entry.label}</Link>)}</nav>;
+  return <nav aria-label="Search results">{results.map(entry => <Link key={entry.label} to={entry.href} onClick={entry.onSelect}>{entry.label}</Link>)}</nav>;
 }
 function Day() {
   const navigate = useNavigate();
@@ -50,7 +50,7 @@ describe('Life local history', () => {
     fireEvent.click(day);
     fireEvent.click(screen.getByText('Back to the story'));
     expect(screen.getByText('A first visit')).toBeVisible();
-    fireEvent.click(within(screen.getByRole('navigation')).getByRole('link', { name: 'Lee' }));
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Search results' })).getByRole('link', { name: 'Lee' }));
     expect(screen.getByRole('heading', { name: 'Lee' })).toBeVisible();
     expect(within(screen.getByRole('article')).getByRole('link', { name: 'Train journeys' })).toHaveAttribute('href', '/life/story');
     view.rerender(<App member="two" />);
@@ -141,6 +141,23 @@ describe('Life local history', () => {
     expect(screen.getByLabelText('Your story').value).toContain('First train to the coast');
   });
 
+  it('groups enabled collections by time and story and shares selection with the compact picker', () => {
+    ['story', 'story-zero', 'story-weekly', 'story-thread'].forEach(id => features.add(id));
+    render(<App />);
+    const picker = screen.getByRole('combobox', { name: 'Story collection' });
+    const groupLabels = name => within(within(picker).getByRole('group', { name }))
+      .getAllByRole('option').map(item => item.textContent);
+    expect(groupLabels('By time')).toEqual(['Weeklies']);
+    expect(groupLabels('By story')).toEqual(['Memories', 'Threads']);
+    const sidebarGroup = name => within(screen.getByLabelText(name, { selector: '[role="group"]' }));
+    expect(picker).toHaveDisplayValue('Current chapter');
+    fireEvent.click(sidebarGroup('By time').getByRole('button', { name: 'Weeklies' }));
+    expect(picker).toHaveDisplayValue('Weeklies');
+    fireEvent.change(picker, { target: { value: 'thread' } });
+    expect(sidebarGroup('By story').getByRole('button', { name: 'Threads' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('heading', { name: 'Threads' })).toBeVisible();
+  });
+
   it('keeps Volume Zero and Atlas independently optional', () => {
     features.add('story');
     features.add('atlas');
@@ -148,6 +165,7 @@ describe('Life local history', () => {
     expect(screen.getByText('Explore Atlas')).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Volume Zero' })).toBeNull();
     expect(screen.queryByRole('option', { name: 'Volume Zero' })).toBeNull();
+    expect(screen.queryByRole('group', { name: 'By time' })).toBeNull();
   });
 
   it('links a main arc across volumes and preserves both the draft and the selected profile', async () => {

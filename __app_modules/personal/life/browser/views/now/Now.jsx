@@ -12,17 +12,18 @@ import './Now.scss';
 
 const SESSION = '/life/now/triage';
 const PREVIEW = 3;
+const TITLES = { today: 'Now', inbox: 'Inbox decisions', todos: 'To-do decisions', focus: 'Today’s goals' };
 
-function DecisionList({ title, cards, owner }) {
+function DecisionList({ title, cards, owner, full = false }) {
   const [expanded, setExpanded] = useState(false);
   const id = useId();
   return <section aria-label={title}>
     <div className="life-row">
-      <h4>{title}</h4>
+      {!full && <h4>{title}</h4>}
       <small>{cards.length} pending</small>
     </div>
     <div id={id}>
-      {(expanded ? cards : cards.slice(0, PREVIEW)).map(card => {
+      {(full || expanded ? cards : cards.slice(0, PREVIEW)).map(card => {
         const item = card.display ?? {};
         const due = Number.isFinite(item.due?.at)
           ? new Date(item.due.at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
@@ -40,7 +41,7 @@ function DecisionList({ title, cards, owner }) {
         </Link>;
       })}
     </div>
-    {cards.length > PREVIEW && <Button variant="plain" density="compact" aria-controls={id}
+    {!full && cards.length > PREVIEW && <Button variant="plain" density="compact" aria-controls={id}
       aria-label={`${expanded ? 'Show fewer' : 'Show all ' + cards.length} ${title.toLowerCase()}`}
       aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
       {expanded ? 'Show fewer' : 'Show all ' + cards.length}
@@ -88,7 +89,7 @@ function RunTriage({ summary, run, loading, onRefresh }) {
   </div>;
 }
 
-function QueueContent({ t, owner, retry }) {
+function QueueContent({ t, owner, retry, section }) {
   const { summary, session, loading, needsLogin, error } = t;
   if (needsLogin) return <TriageLogin signInReason={t.signInReason} onLogin={retry} />;
   if (loading && !session) return <LoadingState label="triage" />;
@@ -101,47 +102,57 @@ function QueueContent({ t, owner, retry }) {
   const pending = cards.filter(pendingDecision);
   const inbox = pending.filter(card => card.kind === 'email');
   const todos = pending.filter(card => card.kind === 'todo');
+  const reconnect = summary.mailbox === 'reconnect_needed' && <p role="status" className="life-now-reconnect">
+    Reconnect {summary.mailboxName || 'your mailbox'} to archive email.
+  </p>;
+  if (section !== 'today') {
+    const mail = section === 'inbox';
+    const list = mail ? inbox : todos;
+    return <>
+      {mail && reconnect}
+      {list.length ? <DecisionList title={TITLES[section]} cards={list} owner={owner} full />
+        : <p className="life-muted">No pending {mail ? 'email' : 'to-do'} decisions.</p>}
+    </>;
+  }
   return <>
-    {summary.mailbox === 'reconnect_needed' && <p role="status" className="life-now-reconnect">
-      Reconnect {summary.mailboxName || 'your mailbox'} to archive email.
-    </p>}
+    {reconnect}
     {pending.length > 0 ? <div className="life-now-lists">
-      <DecisionList title="Inbox decisions" cards={inbox} owner={owner} />
-      <DecisionList title="To-do decisions" cards={todos} owner={owner} />
+      <DecisionList title={TITLES.inbox} cards={inbox} owner={owner} />
+      <DecisionList title={TITLES.todos} cards={todos} owner={owner} />
     </div> : <p className="life-muted">No pending decisions.{cards.length > 0 && ' You can still review the last run.'}</p>}
     <RunTriage summary={summary} run={t.run} loading={loading} onRefresh={retry} />
   </>;
 }
 
-function TriageQueue({ owner }) {
+function TriageQueue({ owner, section }) {
   const t = useTriage({ withSession: true });
   const { regionProps, retry } = useRetryRegion(t.refetch, t.loading);
   return <section aria-label="Triage" className="life-now-queue" {...regionProps}>
-    <div className="life-row">
+    {section === 'today' && <div className="life-row">
       <h3>Triage</h3>
       {!t.needsLogin && t.session?.cards?.length > 0 &&
         <Link className="ds-touch ds-touch--primary" data-density="compact" to={SESSION}>
           Start triage <UiIcon name="forward" />
         </Link>}
-    </div>
-    <QueueContent t={t} owner={owner} retry={retry} />
+    </div>}
+    <QueueContent t={t} owner={owner} retry={retry} section={section} />
   </section>;
 }
 
-export function Now({ onCapture, onCustomize }) {
+export function Now({ onCapture, onCustomize, section = 'today' }) {
   const { enabled } = useLifeFeatures();
   const owner = useLifeUsername();
-  const triage = enabled('triage');
-  const focus = enabled('focus') && enabled('goals');
+  const triage = section !== 'focus' && enabled('triage');
+  const focus = (section === 'today' || section === 'focus') && enabled('focus') && enabled('goals');
   const capture = enabled('capture') && (enabled('journal') || enabled('story') || enabled('notes'));
   return <div className="life-now">
     <header className="life-row">
-      <h2>Now</h2>
+      <h2>{TITLES[section]}</h2>
       {capture && <Button variant="secondary" density="compact" wrapLabel={false} onClick={onCapture}>
         <UiIcon name="edit" /> Capture
       </Button>}
     </header>
-    {triage && <TriageQueue key={owner} owner={owner} />}
+    {triage && <TriageQueue key={owner} owner={owner} section={section} />}
     {focus && <FocusGoals />}
     {!triage && !focus && <section>
       <p>Choose Triage or In focus to see your decisions or goals here.</p>

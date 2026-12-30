@@ -3,6 +3,35 @@ import { matchPath } from 'react-router-dom';
 import { storyFormats } from '../views/story/storyFormats.js';
 import { browserPreference } from '@/lib/browserPreference.js';
 
+// Subviews use the same feature switches as their overview. They are
+// bookmarkable without becoming separate entries in Customize Life.
+export const landingPages = {
+  now: [
+    { id: 'today', label: 'Today', href: '/life/now' },
+    { id: 'inbox', label: 'Inbox', href: '/life/now/inbox', requires: ['triage'] },
+    { id: 'todos', label: 'To-dos', href: '/life/now/todos', requires: ['triage'] },
+    { id: 'triage', label: 'Triage', href: '/life/now/triage', requires: ['triage'] },
+    { id: 'focus', label: 'In focus', href: '/life/now/focus', requires: ['goals', 'focus'] },
+  ],
+  lately: [
+    { id: 'overview', label: 'Overview', href: '/life/lately' },
+    { id: 'days', label: 'Recent days', href: '/life/lately/days', requires: ['timeline'] },
+    { id: 'photos', label: 'Photos', href: '/life/lately/photos', requires: ['photos'], accountOnly: true },
+    { id: 'reflections', label: 'Reflections', href: '/life/lately/reflections', requires: ['review'] },
+  ],
+};
+
+export function landingNavigation(tab, location, enabled, owner, account) {
+  const pages = landingPages[tab];
+  if (!pages) return null;
+  const range = location.state?.lately;
+  const state = tab === 'lately' && owner && range?.owner === owner ? { lately: range } : undefined;
+  const items = pages.filter(item => (!item.requires || item.requires.every(enabled)) &&
+    (!item.accountOnly || (account && (!owner || owner === account))))
+    .map(item => ({ ...item, state }));
+  return { items, current: items.find(item => matchPath(item.href, location.pathname)) };
+}
+
 // One inventory drives entry routes, tabs, tools, the palette and preferences.
 // The familiar URLs are also bookmarks and notification targets.
 export const lifeSections = [
@@ -63,8 +92,10 @@ export const lifeModules = lifeSections.flatMap(({ id: group, entries }) =>
 
 export function moduleForPath(pathname) {
   if (/^\/life\/log\/\d{4}-\d{2}-\d{2}\/?$/i.test(pathname)) return 'timeline';
-  return lifeModules.find(item => item.href && (matchPath(item.href, pathname) ||
-    item.aliases.some(path => matchPath('/life/' + path, pathname))))?.id;
+  const direct = lifeModules.find(item => item.href && (matchPath(item.href, pathname) ||
+    item.aliases.some(path => matchPath('/life/' + path, pathname))));
+  return direct?.id ?? Object.keys(landingPages).find(tab =>
+    landingPages[tab].some(page => matchPath(page.href, pathname)));
 }
 
 const all = lifeModules.map(m => m.id);

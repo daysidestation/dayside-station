@@ -22,14 +22,14 @@ const todo = { kind: 'todo', step: 'todo', cardId: 't1', status: 'open',
   choices: [{ key: 'drop', label: 'Drop it' }] };
 const session = { cards: [email, todo], steps: [{ id: 'unsure', count: 1 }, { id: 'todo', count: 1 }], total: 2 };
 
-function open({ flags = ['triage'], pick, onCustomize } = {}) {
+function open({ flags = ['triage'], pick, onCustomize, section } = {}) {
   const entry = pick ? { pathname: '/life/now/triage', state: { triage: pick } } : '/life/now';
   return render(<MantineProvider>
     <LifeFeatures.Provider value={{ enabled: id => flags.includes(id), home: '/life/now' }}>
       <LifeUserContext.Provider value={{ username: 'amy', displayName: 'Amy' }}>
         <MemoryRouter initialEntries={[entry]}>
           <Routes>
-            <Route path="/life/now" element={<Now onCustomize={onCustomize} />} />
+            <Route path="/life/now" element={<Now onCustomize={onCustomize} section={section} />} />
             <Route path="/life/now/triage" element={<TriageSessionView />} />
           </Routes>
         </MemoryRouter>
@@ -41,6 +41,43 @@ function open({ flags = ['triage'], pick, onCustomize } = {}) {
 beforeEach(() => api.mockReset());
 
 describe('Now', () => {
+  it.each([
+    ['inbox', 'Inbox decisions', email, todo],
+    ['todos', 'To-do decisions', todo, email],
+  ])('shows every pending decision in %s and opens the selected card', async (section, title, item, other) => {
+    const pending = Array.from({ length: 4 }, (_, i) => ({
+      ...item, cardId: 'c' + i, display: { title: 'Decision ' + (i + 1) },
+    }));
+    const queue = { ...session, cards: [other, ...pending, { ...item, status: 'done' }] };
+    api.mockResolvedValueOnce(summary).mockResolvedValueOnce(queue)
+      .mockResolvedValueOnce(summary).mockResolvedValueOnce(queue);
+    open({ section, flags: ['triage', 'focus', 'goals'] });
+    expect(screen.getByRole('heading', { level: 2, name: title })).toBeVisible();
+    expect(await screen.findByText('4 pending')).toBeVisible();
+    expect(screen.getAllByRole('link')).toHaveLength(4);
+    expect(screen.queryByText(other.display.title)).toBeNull();
+    expect(screen.queryByText('In focus')).toBeNull();
+    expect(screen.queryByText('Run triage')).toBeNull();
+    expect(Boolean(screen.queryByText(/Reconnect Mail/))).toBe(section === 'inbox');
+    fireEvent.click(screen.getByRole('link', { name: 'Decision 4' }));
+    expect(await screen.findByRole('button', { name: new RegExp(item.choices[0].label) })).toBeVisible();
+    expect(screen.getByText('Decision 4')).toBeVisible();
+  });
+
+  it('shows an empty inbox even when a to-do needs a decision', async () => {
+    api.mockResolvedValueOnce(summary).mockResolvedValueOnce({ cards: [todo] });
+    open({ section: 'inbox' });
+    expect(await screen.findByText('No pending email decisions.')).toBeVisible();
+    expect(screen.queryByText(todo.display.title)).toBeNull();
+  });
+
+  it('opens the focus list without fetching triage', () => {
+    open({ section: 'focus', flags: ['triage', 'focus', 'goals'] });
+    expect(screen.getByRole('heading', { level: 2, name: 'Today’s goals' })).toBeVisible();
+    expect(screen.getByText('In focus')).toBeVisible();
+    expect(api).not.toHaveBeenCalled();
+  });
+
   it('shows pending decisions only and expands the list without running triage', async () => {
     const mail = [1, 2, 3, 4].map(i => ({ ...email, cardId: 'e' + i, display: { title: 'Email ' + i } }));
     api.mockResolvedValueOnce({ ...summary, mode: 'dryRun' }).mockResolvedValueOnce({

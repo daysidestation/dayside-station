@@ -6,6 +6,16 @@ Life opens to **Now** by default. Open **Tools → Customize Life** to choose Jo
 
 These switches control the interface on this browser. Choices are keyed to the signed-in account and use a local fallback when there is no session. They do not grant access, remove records, disconnect sources, change the coach's context or stop scheduled reminders. Account-only features use the signed-in identity even if another household member is selected in Life.
 
+## Moving within a tab
+
+Choose a section in the left sidebar or use the section picker on smaller screens. Both show the same enabled destinations. A tab with a single destination opens it directly.
+
+- **Now** opens **Today**. **Inbox** and **To-dos** show the full lists of pending decisions. Choose an item to review it or open **Triage** to work through the queue. **In focus** shows today's scheduled goals.
+- **Lately** opens **Overview**. Move between **Recent days**, **Photos** and **Reflections** to explore the same 7 or 30 days. Photos appears when viewing your own account. Choose a reflection question to start a review with those dates.
+- **My Story** keeps **Current chapter** and **Volume Zero** at the top. **By time** groups Daily records, Weeklies, Years and Volumes. **By story** groups Memories, Milestones and Threads. Switching collections keeps the current draft in memory.
+
+## Finding a feature
+
 | What you want to do | Where to go |
 |---|---|
 | Decide what needs attention | **Now** at `/life/now` shows pending inbox and to-do decisions and scheduled goals in focus. Open a specific item, start [triage](./triage.md) or run an automatic pass. |

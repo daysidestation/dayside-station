@@ -14,7 +14,7 @@ vi.mock('../../hooks/useLifeUser.js', () => ({ useLifeUsername: () => 'amy' }));
 vi.mock('../../hooks/useReviews.js', () => ({ useReviews: () => ({ status: 'ready', reviews: [] }) }));
 vi.mock('../log/shared/useLogActivity.js', () => ({ useLogActivity: vi.fn() }));
 vi.mock('../plan/GoalTracking.jsx', () => ({ useGoalDay: () => '2024-03-02' }));
-vi.mock('./ReviewDueCard.jsx', () => ({ ReviewDueCard: () => null }));
+vi.mock('./ReviewDueCard.jsx', () => ({ ReviewDueCard: () => <section aria-label="Review follow-up"/> }));
 
 function Location() {
   const { pathname, state } = useLocation();
@@ -26,12 +26,13 @@ function Location() {
   </>;
 }
 
-function open(features = ['timeline', 'review', 'photos'], state = null) {
+function open(features = ['timeline', 'review', 'photos'], state = null, section) {
+  const pathname = section ? '/life/lately/' + section : '/life/lately';
   render(<MantineProvider>
     <LifeFeatures.Provider value={{ enabled: id => features.includes(id), modules: [] }}>
-      <MemoryRouter initialEntries={[{ pathname: '/life/lately', state }]}>
+      <MemoryRouter initialEntries={[{ pathname, state }]}>
         <Routes>
-          <Route path="/life/lately" element={<Lately />} />
+          <Route path="/life/lately/*" element={<Lately section={section} />} />
           <Route path="/life/review" element={<ReviewHome />} />
           <Route path="*" element={null} />
         </Routes>
@@ -49,6 +50,50 @@ beforeEach(() => {
   vi.clearAllMocks();
   useApiResource.mockReturnValue({ data: { items: [] } });
   useLogActivity.mockImplementation(({ end }) => ({ days: { [end]: { sources: { fitness: {} } } } }));
+});
+
+it('keeps the days route when paging and reads only the selected timeline window', () => {
+  open(undefined, { lately: { owner: 'amy', days: 30, end: '2024-02-01' } }, 'days');
+  expect(screen.getByRole('heading', { level: 2, name: 'Recent days' })).toBeVisible();
+  expect(useLogActivity).toHaveBeenLastCalledWith({ start: '2024-01-03', end: '2024-02-01' });
+  click('Next 30 days');
+  expect(screen.getByTestId('path')).toHaveTextContent('/life/lately/days');
+  expect(useLogActivity).toHaveBeenLastCalledWith({ start: '2024-02-02', end: '2024-03-02' });
+  expect(useApiResource).not.toHaveBeenCalled();
+  expect(screen.queryByRole('region', { name: 'Review follow-up' })).toBeNull();
+});
+
+it('shows more than the overview strip on the photos page and opens the selected date', () => {
+  const items = Array.from({ length: 5 }, (_, index) => ({
+    id: 'immich:photo' + index, metadata: { capturedAt: '2024-02-' + (20 + index) },
+  }));
+  useApiResource.mockReturnValue({ data: { items: [...items, { id: 'immich:private', metadata: { isHidden: true } }] } });
+  open(undefined, null, 'photos');
+  chooseMonth();
+  expect(screen.getByRole('heading', { level: 2, name: 'Recent photos' })).toBeVisible();
+  expect(screen.getByTestId('path')).toHaveTextContent('/life/lately/photos');
+  expect(useApiResource).toHaveBeenLastCalledWith(expect.stringContaining('time=2024-02-02..2024-03-03'), expect.anything());
+  expect(useLogActivity).not.toHaveBeenCalled();
+  expect(screen.queryByRole('region', { name: 'Review follow-up' })).toBeNull();
+  const photos = screen.getAllByRole('link', { name: /Photos / });
+  expect(photos).toHaveLength(5);
+  fireEvent.click(photos[4]);
+  expect(screen.getByTestId('path')).toHaveTextContent('/life/log/photos');
+  expect(JSON.parse(screen.getByTestId('state').textContent)).toEqual({ date: '2024-02-24' });
+});
+
+it('starts a reflection on the chosen dates without fetching days or photos', () => {
+  open(undefined, null, 'reflections');
+  click('Previous week');
+  expect(screen.getByTestId('path')).toHaveTextContent('/life/lately/reflections');
+  expect(screen.getByRole('heading', { level: 2, name: 'Reflections' })).toBeVisible();
+  expect(screen.getByRole('region', { name: 'Review follow-up' })).toBeVisible();
+  expect(useLogActivity).not.toHaveBeenCalled();
+  expect(useApiResource).not.toHaveBeenCalled();
+  follow(/What do I want to remember/);
+  expect(screen.getByLabelText('From')).toHaveValue('2024-02-18');
+  expect(screen.getByLabelText('Through')).toHaveValue('2024-02-24');
+  expect(screen.getByLabelText('Question').value).toContain('these 7 days');
 });
 
 it('pages from a rolling week across leap day and keeps Lately and its dates on Back', () => {

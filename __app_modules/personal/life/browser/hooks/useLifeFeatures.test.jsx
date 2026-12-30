@@ -1,6 +1,6 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, expect, it } from 'vitest';
-import { lifeModules, moduleForPath, useLifePreferences } from './useLifeFeatures.js';
+import { landingNavigation, landingPages, lifeModules, moduleForPath, useLifePreferences } from './useLifeFeatures.js';
 
 afterEach(() => localStorage.clear());
 
@@ -15,6 +15,32 @@ it('assigns every landing page and detail route to one switch, leaving Notes out
   expect(moduleForPath('/life/ceremony/cycle_retro')).toBe('ceremonies');
   expect(moduleForPath('/life/notes')).toBeUndefined();
   expect(moduleForPath('/life/log/unrecognized')).toBeUndefined();
+  for (const [tab, pages] of Object.entries(landingPages)) {
+    for (const { id, href } of pages) {
+      expect(moduleForPath(href + '/')).toBe(id === 'triage' ? 'triage' : tab);
+      expect(landingNavigation(tab, { pathname: href }, () => true, 'amy', 'amy').current.id).toBe(id);
+    }
+  }
+  expect(moduleForPath('/life/now/unrecognized')).toBeUndefined();
+});
+
+it('uses the original module switches for each section and keeps the lookback with its owner', () => {
+  const focus = { pathname: '/life/now/focus' };
+  for (const missing of ['goals', 'focus']) {
+    expect(landingNavigation('now', focus, id => id !== missing).current).toBeUndefined();
+  }
+  expect(landingNavigation('now', focus, id => id !== 'triage').items.map(item => item.id))
+    .toEqual(['today', 'focus']);
+  const lately = { owner: 'amy', days: 30, end: '2026-09-30' };
+  const location = { pathname: '/life/lately/photos', state: { lately, unrelated: true } };
+  const mine = landingNavigation('lately', location, () => true, 'amy', 'amy');
+  expect(mine.current.state).toEqual({ lately });
+  const other = landingNavigation('lately', location, () => true, 'ben', 'amy');
+  expect(other.current).toBeUndefined();
+  expect(other.items.map(item => item.id)).toEqual(['overview', 'days', 'reflections']);
+  expect(other.items.every(item => !item.state)).toBe(true);
+  expect(landingNavigation('lately', location, () => false, 'amy', 'amy').items.map(item => item.id))
+    .toEqual(['overview']);
 });
 
 it('isolates choices between accounts, never replacing a valid page with tools alone', () => {

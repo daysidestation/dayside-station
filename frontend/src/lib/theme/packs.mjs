@@ -98,10 +98,9 @@ export const PACKS = Object.freeze({
   }),
   life: Object.freeze({
     name: 'life',
-    character: 'Reflective planning space: violet accent for commitments and '
-      + 'goals; generous whitespace; reads like a journal, not a dashboard.',
-    primaryColor: 'violet',
-    accent: '#9775fa',
+    character: 'Sky marks the active destination and primary action. Journal entries use the house text colors.',
+    primaryColor: 'blue',
+    accent: brand.sky,
   }),
   auto: Object.freeze({
     name: 'auto',
