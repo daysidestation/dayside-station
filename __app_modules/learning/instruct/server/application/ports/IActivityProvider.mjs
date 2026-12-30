@@ -16,6 +16,10 @@ export function activityProvider(provider) {
     permitsAssignment: provider.permitsAssignment?.bind(provider),
     permitted: provider.permitted?.bind(provider),
     safe: provider.safe?.bind(provider),
+    // Optional moves per material. preview validates transient input and
+    // returns only fields safe for the authorised live activity view.
+    teaching: provider.teaching?.bind(provider),
+    preview: provider.preview?.bind(provider),
     contribution: provider.contribution?.bind(provider),
     validateCues: provider.validateCues?.bind(provider),
     requiredClip: provider.requiredClip?.bind(provider),

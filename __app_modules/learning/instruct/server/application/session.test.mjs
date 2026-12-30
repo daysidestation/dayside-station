@@ -321,3 +321,58 @@ it('rejects delayed participant consent across takeover and hold including an in
   expect(sessions.leases.get(sessionId).contribution).toBeFalsy();
   expect((await share(token())).status).toBe('accepted');
 });
+
+it('keeps demonstrations out of the native record, restores practice and discards previews on takeover', async () => {
+  const { ctx, sessions, open, provider, store } = fixture();
+  provider.teaching = () => ['demonstrate', 'your-turn', 'watch', 'clear'];
+  provider.preview = input => input.note === 60 ? { note: input.note } : null;
+  provider.project = () => ({ work: 'unfinished' });
+  provider.accepts = () => true;
+  const { command, sessionId } = await open();
+  const frames = [];
+  await sessions.observe(ctx, sessionId, frame => frames.push(frame));
+  await sessions.direct(ctx, command('start'));
+  const before = await store.read(sessionId);
+  const move = (n, move) => sessions.direct(ctx, { ...command('activity', n),
+    revision: frames.at(-1).revision, input: { type: 'teaching', move } });
+  expect((await move(2, 'demonstrate')).status).toBe('accepted');
+  expect(frames.at(-1).teaching.turn).toBe('demonstrator');
+  await sessions.direct(ctx, { ...command('activity', 3), revision: frames.at(-1).revision, input: { note: 60 } });
+  expect(frames.at(-1).teaching.preview).toEqual({ note: 60 });
+  expect(provider.dispatch).toHaveBeenCalledTimes(1);
+  expect((await store.read(sessionId)).attempts).toEqual(before.attempts);
+  expect(JSON.stringify(await store.read(sessionId))).not.toContain('"note"');
+  await move(4, 'clear');
+  expect(frames.at(-1).teaching.turn).toBe('learner');
+  expect(frames.at(-1).activity.work).toBe('unfinished');
+  await move(5, 'demonstrate');
+  await sessions.acquire(ctx, sessionId, true);
+  expect(frames.at(-1).teaching.turn).toBe('learner');
+  expect(frames.at(-1).teaching.preview).toBeUndefined();
+  expect(provider.dispatch.mock.calls[0][1]).toMatchObject({ actorId: 'adult', turn: 'learner' });
+});
+
+it('hands direction back to a connected learner without granting two screens control', async () => {
+  const { ctx, sessions, open, provider } = fixture();
+  provider.teaching = () => ['demonstrate', 'your-turn', 'watch', 'clear'];
+  provider.project = () => ({ work: 'unfinished' });
+  const { sessionId, command } = await open();
+  await sessions.direct(ctx, command('start'));
+  const frames = [];
+  await sessions.observe(ctx, sessionId, frame => frames.push(frame));
+  const instructor = { ...ctx, endpointId: 'teacher-screen', identity: {
+    ...ctx.identity, membership: { personId: 'teacher' }, session: { id: 'second' },
+  } };
+  const { generation } = await sessions.acquire(instructor, sessionId, true);
+  const move = (sequence, name) => sessions.direct(instructor, {
+    ...command('activity', sequence), id: 'teacher-' + sequence, revision: 2,
+    generation, input: { type: 'teaching', move: name },
+  });
+  expect((await move(1, 'demonstrate')).status).toBe('accepted');
+  expect(frames.at(-1).teaching.turn).toBe('demonstrator');
+  expect((await move(2, 'your-turn')).status).toBe('accepted');
+  expect(frames.at(-1).control).toBe('available');
+  expect((await sessions.acquire(ctx, sessionId)).status).toBe('accepted');
+  expect((await move(3, 'demonstrate')).status).toBe('denied');
+  expect(frames.at(-1).activity).toEqual({ work: 'unfinished' });
+});

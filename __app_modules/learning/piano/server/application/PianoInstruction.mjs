@@ -59,7 +59,10 @@ export function pianoInstruction({ householdId, scores, pianoAttemptStore: attem
       ...(id && { attemptId: id, receiptId: id }) };
   }
   return {
-    accepts,
+    teaching: () => ['demonstrate', 'your-turn', 'watch', 'clear'],
+    preview: input => input?.type === 'preview' && Number.isInteger(input.midi) && input.midi >= 0 && input.midi <= 127
+      ? { midi: input.midi } : null,
+    accepts: input => input?.type !== 'demo' && accepts(input),
     validate: (config, mode) => Boolean(material(config)) && ['supervised', 'instructor-led'].includes(mode),
     preflight: async config => {
       const result = await prepare(config);
@@ -78,6 +81,7 @@ export function pianoInstruction({ householdId, scores, pianoAttemptStore: attem
           expected: last.diagnostics.expected_notes, wrong: last.diagnostics.wrong_notes } }) };
     },
     async dispatch(handle, command) {
+      if (command.turn === 'demonstrator') return { status: 'denied' };
       const { snapshot, participantId } = handle;
       const { action, input, current, idempotencyKey, expectedRevision } = command;
       const state = position(snapshot);

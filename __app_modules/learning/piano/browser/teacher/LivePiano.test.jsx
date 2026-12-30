@@ -133,3 +133,19 @@ it('plays through each downbeat when a passage changes meter and divisions', asy
     vi.useRealTimers();
   }
 });
+
+it('resumes unsubmitted notes after reconnect but does not carry them to a new take', () => {
+  const draft = { current: null };
+  const view = { title: 'Practice', scale: 'C', tempo: 80, attempts: 0, stage: 'practice' };
+  const lesson = take => <MantineProvider>
+    <LivePiano view={{ ...view, take }} draft={draft} draftKey="session" direct={vi.fn()} />
+  </MantineProvider>;
+  const first = render(lesson(1));
+  fireEvent.click(screen.getByText('C4'));
+  first.unmount();
+  const resumed = render(lesson(1));
+  expect(screen.getByText(/1 student notes/)).toBeTruthy();
+  resumed.unmount();
+  render(lesson(2));
+  expect(screen.getByText(/0 student notes/)).toBeTruthy();
+});
