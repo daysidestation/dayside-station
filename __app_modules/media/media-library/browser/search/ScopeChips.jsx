@@ -1,3 +1,4 @@
+import Skeleton from '@/lib/ui/Skeleton.jsx';
 // frontend/src/modules/Media/search/ScopeChips.jsx
 // Filters of the search: which kind of thing it looks for (All, Films, Music…).
 // They belong to an open search and are shown only with it: as the first row of
@@ -13,7 +14,7 @@ import getLogger from "../../../../../frontend/src/lib/logging/Logger.js";
 import { Button } from '@/lib/ui/Button.jsx';
 
 export function ScopeChips() {
-  const { scopes, currentScopeKey, scopeError, retryScopes, setScopeKey } = useSearchContext();
+  const { scopes, currentScopeKey, scopesLoading, scopeError, retryScopes, setScopeKey } = useSearchContext();
   const log = useMemo(() => getLogger().child({ component: 'scope-chips' }), []);
 
   const rowId = useId();
@@ -62,6 +63,7 @@ export function ScopeChips() {
   return (
     <div className="media-scope-chips" data-testid="scope-chips" ref={rootRef}>
       <div className="media-scope-chip-row" role="group" aria-label="Search scope">
+        {scopesLoading && !scopes.length && <Skeleton height={44} width="100%" />}
         {scopes.map((scope) => (
           <Button bare
             key={scope.key}

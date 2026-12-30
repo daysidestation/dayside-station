@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import moment from 'moment-timezone';
+import { describe, expect, it, vi } from 'vitest';
 import {
   Assertion, PolicyGraph, PeriodRef, SubjectRef, decideEntitlement, evaluateGate, fourState,
 } from "../../../../__capabilities/state-gates/server/domain/index.mjs";
@@ -171,6 +172,17 @@ describe('State Gates domain', () => {
     const evaluation = evaluateGate({ graph: policy, assertions: [], gateId: 'school.required', subject: learner, period, now, timezone });
     expect(evaluation.state).toBe('satisfied');
     expect(evaluation.nextBoundary.at).toBe(Date.parse('2026-08-29T17:00:00-07:00'));
+  });
+
+  it('stops at the active overnight window instead of parsing the following week', () => {
+    const policy = graph(candidate({ kind: 'schedule', days: ['fri', 'sat', 'sun'], start: '21:00', end: '13:00', nodeId: 'schedule' }));
+    const format = vi.spyOn(moment.fn, 'format');
+    try {
+      const evaluation = evaluateGate({ graph: policy, gateId: 'school.required', subject: learner, period, now, timezone });
+      expect(evaluation.state).toBe('satisfied');
+      expect(evaluation.nextBoundary.at).toBe(Date.parse('2026-08-29T13:00:00-07:00'));
+      expect(format.mock.calls.filter(([pattern]) => pattern === 'YYYY-MM-DD')).toHaveLength(1);
+    } finally { format.mockRestore(); }
   });
 
   it('constructs local periods with household timezone DST boundaries', () => {

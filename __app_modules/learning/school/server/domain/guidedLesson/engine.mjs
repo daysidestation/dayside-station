@@ -780,7 +780,7 @@ export function reduce(state, event) {
       break;
     case 'answer':
       // Someone else's hand gave the answer: help, whoever is right, so it never counts as independent.
-      if (event.enteredBy) Object.assign(c, { hinted: true, assisted: true });
+      if (event.enteredBy || event.demonstrated) Object.assign(c, { hinted: true, assisted: true });
       answer(s, event);
       break;
     case 'prove':

@@ -37,11 +37,8 @@ function PersonalRewards({ learner, session, onClose, onOpenBank, idleMs = 45_00
   const changingWeek = useRef(false);
   useLayoutEffect(() => {
     if (!changingWeek.current) return;
-    // The period selector unmounts while reading. Keep Escape in the dialog.
-    if (loading) {
-      closeButtonRef.current?.focus();
-      return;
-    }
+    // The period selector stays while reading. A refused read takes it away.
+    if (loading) return;
     changingWeek.current = false;
     (bodyRef.current.querySelector('button[data-period][aria-pressed="true"]') ?? closeButtonRef.current)?.focus();
   }, [period, loading]);
@@ -93,9 +90,9 @@ function PersonalRewards({ learner, session, onClose, onOpenBank, idleMs = 45_00
     <div className="school-rewards-modal__body" ref={bodyRef} onScrollCapture={noteActivity}>
       {login && canSignIn ? <LoginScreen onCancel={() => setLogin(false)}
         onLogin={() => { setLogin(false); session?.refresh?.(); }} />
-        : view ? <>
-          {view.mode === 'dry-run' && <p role="status">Preview only</p>}
-          <RewardCollection view={view} error={error} period={period} onPeriodChange={value => {
+        : view || loading ? <>
+          {view?.mode === 'dry-run' && <p role="status">Preview only</p>}
+          <RewardCollection view={view} loading={loading} learner={learner} error={error} period={period} onPeriodChange={value => {
             if (value === period) return;
             changingWeek.current = true;
             setPeriod(value);
@@ -104,8 +101,7 @@ function PersonalRewards({ learner, session, onClose, onOpenBank, idleMs = 45_00
               detailTrigger.current = selection;
               setDetail(selection);
             }} onBack={() => setDetail(null)} />
-        </> : loading ? <p role="status">Loading rewards…</p>
-          : canSignIn ? <SchoolButton onClick={() => setLogin(true)}>Sign in to see your rewards</SchoolButton>
+        </> : canSignIn ? <SchoolButton onClick={() => setLogin(true)}>Sign in to see your rewards</SchoolButton>
             : <p role="status">Rewards unavailable. <SchoolButton onClick={refresh}>Retry</SchoolButton></p>}
     </div>
     <footer>

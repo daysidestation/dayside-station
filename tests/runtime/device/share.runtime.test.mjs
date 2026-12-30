@@ -29,7 +29,7 @@ const answers = {
 const note = page => page.getByRole('textbox', { name: 'Note', exact: true })
 test.use({ ignoreHTTPSErrors: true })
 // Each test builds an extension and starts a browser or two; the usual 30 s is not enough on a busy computer.
-test.describe.configure({ timeout: 120_000 })
+test.describe.configure({ timeout: 240_000 })
 
 
 test.beforeAll(async () => {
@@ -245,29 +245,32 @@ test('one extension carries every feature, and the build decides which', async (
     let opened = context.waitForEvent('page')
     await type('Two eggs and toast')
     const typed = await opened
-    await expect(typed.getByRole('tab', { name: 'Food' })).toHaveAttribute('aria-selected', 'true')
-    await expect(typed.getByLabel('Food log')).toHaveValue('Two eggs and toast')
-    await typed.getByRole('tab', { name: 'Journal' }).click()
-    await expect(typed.getByLabel('Journal entry')).toHaveValue('Two eggs and toast')
+    // Typed and entered: it is a note already, whatever it is about.
+    await expect(typed.getByRole('status')).toHaveText('Saved to your notes.')
+    await expect(typed.getByText('Two eggs and toast')).toBeVisible()
+    await expect(typed.getByRole('link', { name: 'Open Notes' })).toHaveAttribute('href', origin + '/notes')
+    expect(kept.map(({ body }) => body)).toEqual(['Two eggs and toast'])
+    await typed.setViewportSize({ width: 440, height: 420 })
+    await typed.screenshot({ path: info.outputPath('typed.png') })
     await typed.close()
     // With nowhere to send it, what was typed stays on screen.
     await worker.evaluate(() => chrome.storage.local.remove('station'))
     opened = context.waitForEvent('page', page => page.url().includes('unsent.html'))
     await type('j Kept')
-    const kept = await opened
-    await expect(kept.getByLabel('Text to send')).toHaveValue('j Kept')
-    await expect(kept.getByRole('status')).toContainText('needs your station’s address first')
-    await expect(kept.getByRole('button', { name: 'Open Settings' })).toBeVisible()
-    await expect(kept.getByRole('button', { name: 'Send to Dayside' })).toBeHidden()
-    await kept.setViewportSize({ width: 340, height: 330 })
-    await kept.screenshot({ path: info.outputPath('unsent.png') })
+    const unsent = await opened
+    await expect(unsent.getByLabel('Text to send')).toHaveValue('j Kept')
+    await expect(unsent.getByRole('status')).toContainText('needs your station’s address first')
+    await expect(unsent.getByRole('button', { name: 'Open Settings' })).toBeVisible()
+    await expect(unsent.getByRole('button', { name: 'Send to Dayside' })).toBeHidden()
+    await unsent.setViewportSize({ width: 340, height: 330 })
+    await unsent.screenshot({ path: info.outputPath('unsent.png') })
     // A station is saved: the same page can send it, and says why when it cannot.
     await worker.evaluate(station => chrome.storage.local.set({ station }), origin)
-    await expect(kept.getByRole('button', { name: 'Send to Dayside' })).toBeVisible()
-    await expect(kept.getByRole('button', { name: 'Open Settings' })).toBeHidden()
-    await kept.getByLabel('Text to send').fill('x'.repeat(16385))
-    await kept.getByRole('button', { name: 'Send to Dayside' }).click()
-    await expect(kept.getByRole('status')).toHaveText('Not sent. It is too long to send this way.')
+    await expect(unsent.getByRole('button', { name: 'Send to Dayside' })).toBeVisible()
+    await expect(unsent.getByRole('button', { name: 'Open Settings' })).toBeHidden()
+    await unsent.getByLabel('Text to send').fill('x'.repeat(16385))
+    await unsent.getByRole('button', { name: 'Send to Dayside' }).click()
+    await expect(unsent.getByRole('status')).toHaveText('Not sent. It is too long to send this way.')
     expect(manifest.permissions).toEqual(['activeTab', 'alarms', 'contextMenus', 'scripting', 'storage'])
     expect(manifest.host_permissions).toBeUndefined()
     expect(errors).toEqual([])
@@ -458,6 +461,7 @@ test('a magazine or a photo on a screen is worked by its pages, and a film by it
     [book]: { contentId: 'komga:0SPBDBKKV4S4H', format: 'readable_paged', title: 'The Bee Journal, with every dance the foragers of the northern hives were seen to make' },
     [shot]: { contentId: 'immich:0e436445-0000-4000-8000-000000000001', format: 'image', title: 'At the lake' },
   }
+  const film = 'https://archive.org/details/pharaoh'
   const told = [], drawn = []
   let on = null, page = 1
   const sockets = new Set()
@@ -486,7 +490,7 @@ test('a magazine or a photo on a screen is worked by its pages, and a film by it
       if (pathname.includes('/manifest/')) return route.fulfill({ json: { title: 'The Bee Journal', totalPages: 5, readingDirection: 'ltr', pages } })
       if (pathname.includes('/info/')) return route.fulfill({ json: { imageUrl: '/api/v1/proxy/immich/assets/lake', metadata: { width: 1500, height: 1000 } } })
       const { url } = request.postDataJSON() ?? { url: searchParams.get('url') }
-      return route.fulfill({ json: { kind: 'video', title: items[url].title, contentId: items[url].contentId, thumbnail: '/api/v1/proxy/komga/cover' } })
+      return route.fulfill({ json: { kind: 'video', title: items[url].title, contentId: items[url].contentId, format: items[url].format, thumbnail: '/api/v1/proxy/komga/cover' } })
     })
     const fits = async popout => {
       // The words and buttons beside the page do not run into the pages below it.
@@ -496,7 +500,7 @@ test('a magazine or a photo on a screen is worked by its pages, and a film by it
     const show = async url => {
       on = null
       const popout = await open('#url=' + encodeURIComponent(url))
-      await expect(popout.getByRole('button', { name: 'Play now on Library' })).toBeVisible()
+      await expect(popout.getByRole('button', { name: `${items[url].format === 'image' ? 'Show' : 'Read'} on Library` })).toBeVisible()
       // Its cover comes from the station, not from the extension's own address.
       await expect(popout.locator('.share-page__cover[data-there]')).toBeVisible()
       await popout.screenshot({ path: info.outputPath(items[url].format + '-offer.png') })
@@ -509,7 +513,7 @@ test('a magazine or a photo on a screen is worked by its pages, and a film by it
     const magazine = await show(book)
     await expect(magazine.getByText('1 of 5')).toBeVisible()
     await expect(magazine.locator('.page-remote__pages img')).toHaveJSProperty('complete', true)
-    await expect(magazine.getByRole('button', { name: 'Send to another screen' })).toBeVisible()
+    await expect(magazine.getByRole('button', { name: 'Screen: Library' })).toBeVisible()
     await magazine.screenshot({ path: info.outputPath('magazine.png') })
     await fits(magazine)
     // A wide screen shows two pages side by side after the cover.
@@ -535,6 +539,13 @@ test('a magazine or a photo on a screen is worked by its pages, and a film by it
     await expect.poll(() => told.at(-1).y).toBeGreaterThan(top + 0.2)
     await magazine.screenshot({ path: info.outputPath('magazine-near.png') })
     await fits(magazine)
+    const { x, y, width, height } = await magazine.locator('.page-remote__pages').boundingBox()
+    await magazine.getByRole('button', { name: 'Whole page' }).click()
+    await magazine.mouse.move(x + width / 2, y + height / 4)
+    await magazine.mouse.wheel(0, -240)
+    await expect.poll(() => told.at(-1).zoom).toBeGreaterThan(1.5)
+    await magazine.getByRole('button', { name: 'Next page' }).click()
+    await expect.poll(() => told.at(-1)).toMatchObject({ action: 'view', page: 2, zoom: 1 })
     await magazine.getByRole('button', { name: 'Close on Library' }).click()
     await expect.poll(() => told.at(-1)).toEqual({ action: 'close' })
 
@@ -545,6 +556,30 @@ test('a magazine or a photo on a screen is worked by its pages, and a film by it
     await expect.poll(() => told.at(-1)).toMatchObject({ action: 'view', page: 1, zoom: 2.5, y: assert.closeTo(0.5, 1) })
     await photo.screenshot({ path: info.outputPath('photo.png') })
     await fits(photo)
+
+    // Something else is on: the question stands where the button was, and nothing below it moves.
+    on = { contentId: 'plex:9', format: 'video', title: 'Cigars of the Pharaoh' }
+    const busy = await open('#url=' + encodeURIComponent(shot))
+    const button = busy.getByRole('button', { name: 'Show on Library' })
+    tell()
+    await expect(busy.getByText('Cigars of the Pharaoh').first()).toBeVisible()
+    await busy.screenshot({ path: info.outputPath('busy.png') })
+    await button.click()
+    await expect(busy.getByRole('button', { name: 'Show this instead' })).toBeVisible()
+    await busy.screenshot({ path: info.outputPath('replace.png') })
+    await busy.getByRole('button', { name: 'Keep it' }).click()
+    await busy.getByRole('button', { name: 'Screen: Library' }).click()
+    await expect(busy.getByRole('menuitem', { name: /Study/ })).toBeVisible()
+    await busy.screenshot({ path: info.outputPath('screens.png') })
+
+    // A film: every control in one view, without scrolling.
+    items[film] = { contentId: 'plex:9', format: 'video', title: 'Cigars of the Pharaoh' }
+    on = { ...items[film], duration: 2400 }
+    const player = await open('#url=' + encodeURIComponent(film))
+    tell()
+    await expect(player.getByRole('region', { name: 'Remote for Library' })).toBeVisible()
+    await player.screenshot({ path: info.outputPath('film.png') })
+    expect(await player.evaluate(() => { const page = document.querySelector('.share-page'); return page.scrollHeight - page.clientHeight })).toBeLessThanOrEqual(0)
     expect(new Set(drawn)).toEqual(new Set([new URL(origin).host]))
   } finally { await context.close() }
 })

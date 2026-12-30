@@ -27,6 +27,14 @@ export function viewOf(shape, { zoom, x, y }) {
 /** The picture as wide as the screen, from its top. Whole, when it is that wide already. */
 export const widthView = (shape) => viewOf(shape, { zoom: SCREEN_SHAPE / shape, x: 0.5, y: 0 });
 
+/** `times` as close, with what is under the pointer (`at`) staying under it as near as the edges allow. */
+export function zoomAt(shape, view, times, at) {
+  // From the whole page, the smallest turn of the wheel already counts.
+  const zoom = Math.min(MAX_ZOOM, Math.max(times > 1 ? 1.08 : 1, view.zoom) * times);
+  const kept = view.zoom / zoom;
+  return viewOf(shape, { zoom, x: at.x + (view.x - at.x) * kept, y: at.y + (view.y - at.y) * kept });
+}
+
 /** One step in or out, keeping what is in the middle. */
 export function stepView(shape, view, way) {
   const zoom = way > 0 ? READING_ZOOMS.find((step) => step > view.zoom + 0.01) : READING_ZOOMS.findLast((step) => step < view.zoom - 0.01);

@@ -185,12 +185,13 @@ test('Media Home never scrolls sideways: whole tiles on one line, then See all',
     const line = page.getByTestId('home-line-carry-on');
     await expect(line).toBeVisible();
     const fit = await line.evaluate(el => {
-      const cells = [...el.children];
+      const cells = [...el.querySelectorAll('.home-line-cell')];
       const shown = cells.filter(c => !c.hidden);
       const right = el.getBoundingClientRect().right;
       return { shown: shown.length, hidden: cells.length - shown.length, inside: shown.every(c => c.getBoundingClientRect().right <= right + 1), scroll: el.scrollWidth - el.clientWidth };
     });
     expect(fit.inside).toBe(true);
+    expect(fit.shown + fit.hidden).toBe(12);
     expect(fit.hidden).toBeGreaterThan(0);
     await expect(page.getByTestId('home-see-all-carry-on')).toHaveText(`See all (${fit.hidden})`);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);

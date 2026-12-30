@@ -13,7 +13,7 @@ it('sends typed text whole to the share view, in the fragment, and says when it 
   const opened = []
   const context = { open: async (path, options) => { opened.push([path, options]); return true } }
   expect(await share.typed('j a & b #1', context)).toBe(true)
-  expect(opened).toEqual([['/share#text=j+a+%26+b+%231', { panel: true }]])
+  expect(opened).toEqual([['/share#text=j+a+%26+b+%231&now=1', { panel: true }]])
   expect(await share.typed('x'.repeat(16385), context)).toBe(false)
   expect(await share.typed('no station', { open: async () => false })).toBe(false)
   expect(opened).toHaveLength(1)

@@ -156,14 +156,14 @@ export class GetPianoDesk {
   }
 
   /** Whether the piece holds the Polish diamond, from the piece log. Unreadable means it does not. */
-  #polish(userId, scoreId) {
-    if (!this.#pieceLog) return { diamond: false };
+  #diamonds(userId) {
+    if (!this.#pieceLog) return new Set();
     try {
-      const mine = (this.#pieceLog.list(userId) ?? []).filter((entry) => entry?.scoreId === scoreId);
-      return { diamond: mine.some((e) => e.level === 'polish-diamond') };
+      return new Set((this.#pieceLog.list(userId) ?? [])
+        .filter(entry => entry?.level === 'polish-diamond').map(entry => entry.scoreId));
     } catch (error) {
-      this.#logger.warn?.('piano.desk.polish_unreadable', { userId, scoreId, error: error.message });
-      return { diamond: false };
+      this.#logger.warn?.('piano.desk.polish_unreadable', { userId, error: error.message });
+      return new Set();
     }
   }
 
@@ -179,6 +179,7 @@ export class GetPianoDesk {
     const played = records.map((entry) => reviewsPlayedOn(entry.record?.learnCoach, dayKey));
     const total = played.reduce((sum, count) => sum + count, 0);
     const pieces = [];
+    let diamonds;
     const seen = new Set();
     for (const [index, entry] of records.entries()) {
       let piece = null;
@@ -188,7 +189,8 @@ export class GetPianoDesk {
       // Two records can name one score (an older key beside a coached one): the newer wins.
       if (!piece || seen.has(piece.scoreId)) continue;
       seen.add(piece.scoreId);
-      pieces.push({ ...piece, polish: this.#polish(userId, piece.scoreId) });
+      diamonds ??= this.#diamonds(userId);
+      pieces.push({ ...piece, polish: { diamond: diamonds.has(piece.scoreId) } });
       if (pieces.length >= limit) break;
     }
     pieces.reviewsLeft = Math.max(0, REVIEWS_PER_SITTING - total);
@@ -235,7 +237,7 @@ export class GetPianoDesk {
       cover: this.#datastore.sheetMusicCover?.(scoreId) ?? null,
       total: 0, silver: 0, gold: 0, pieceSilver: false, polishReady: false, joins: { total: 0, silver: 0, gold: 0 },
       next: null, nextPassageId: null, passages: [], fresh: true,
-      polish: this.#polish(userId, scoreId),
+      polish: { diamond: this.#diamonds(userId).has(scoreId) },
     };
   }
 

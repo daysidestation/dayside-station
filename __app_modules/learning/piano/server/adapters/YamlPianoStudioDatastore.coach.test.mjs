@@ -33,6 +33,14 @@ describe('home desk reads', () => {
     } });
     expect(store.listPractice('kid').map((entry) => entry.scoreKey)).toEqual(['score-one']);
     expect(store.listPractice('nobody')).toEqual([]);
+    const reads = vi.spyOn(fs, 'readFileSync');
+    try {
+      store.listPractice('kid')[0].record.updatedAt = 'caller mutation';
+      expect(store.listPractice('kid')[0].record.updatedAt).toBe('yes');
+      expect(reads.mock.calls.filter(([name]) => String(name).endsWith('score-one.yml'))).toHaveLength(0);
+      fs.writeFileSync(path.join(practice, 'score-one.yml'), 'updatedAt: changed\n');
+      expect(store.listPractice('kid')[0].record.updatedAt).toBe('changed');
+    } finally { reads.mockRestore(); }
     fs.writeFileSync(path.join(practice, 'torn.yml'), 'a: [unclosed\n');
     expect(store.listPractice('kid').map((entry) => entry.scoreKey)).toEqual(['score-one']);
     // A damaged file will never read; one the disk refuses may read later.

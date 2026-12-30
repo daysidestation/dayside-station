@@ -416,3 +416,11 @@ describe('TermVerdictService.curriculumChanged', () => {
     expect(later.completion.asked.filter((day) => day === '2026-09-07')).toHaveLength(1);
   });
 });
+
+it('concurrent previews queue each missing historical day only once', async () => {
+  const { service, completion } = build();
+  await Promise.all([service.read('kid'), service.read('kid'), service.read('kid', { detail: true })]);
+  // A subsequent rebuild joins the same queue and sees the completed backfill.
+  await service.rebuild('kid', { from: '2026-09-01', to: '2026-09-01' });
+  expect(completion.asked.filter(day => day === '2026-09-01')).toHaveLength(1);
+});

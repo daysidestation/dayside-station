@@ -68,7 +68,7 @@ it('Keep the shared display private', async () => {
   expect(screen.queryByText('Ride five days')).toBeNull();
   expect(screen.queryByText('Piano competition')).toBeNull();
   expect(screen.getByText('Cycle race')).toBeVisible();
-  expect(board.getByText('24 Silver')).toBeVisible();
+  expect(board.getByLabelText('24 Silver')).toBeVisible();
   expect(board.getByRole('heading', { name: /Ring count/ })).toBeVisible();
   expect(playedDuringWorkout).toBe(0);
   expect(screen.queryByText('+4 Silver')).toBeNull();
@@ -135,7 +135,7 @@ it('shows only approved fitness goals on a personal screen with self access alon
   fireEvent.click(screen.getByRole('button', { name: 'Open weekly rewards' }));
   expect(screen.getByText('Ride five days')).toBeVisible();
   expect(screen.queryByText('Practice piano')).toBeNull();
-  expect(screen.queryByText('32 Silver')).toBeNull();
+  expect(screen.queryByLabelText('32 Silver')).toBeNull();
   expect(within(screen.getByRole('dialog')).queryByAltText(/two/i)).toBeNull();
 });
 
@@ -158,7 +158,7 @@ it('allows an active rider to request verified self goals after a multi-rider ro
   fireEvent.click(screen.getByRole('button', { name: 'Open rewards for One' }));
   await act(async () => {});
   expect(screen.getByText('Ride five days')).toBeVisible();
-  expect(screen.queryByText('32 Silver')).toBeNull();
+  expect(screen.queryByLabelText('32 Silver')).toBeNull();
   expect(screen.queryByText('Practice piano')).toBeNull();
 });
 
@@ -185,7 +185,7 @@ it('shows the household board between workouts, and plays no payment there', asy
   fireEvent.click(screen.getByRole('button', { name: 'Open weekly rewards' }));
   const board = within(screen.getByRole('dialog'));
   expect(board.getByText('Cycle race')).toBeVisible();
-  expect(board.getByText('32 Silver')).toBeVisible();
+  expect(board.getByLabelText('32 Silver')).toBeVisible();
 });
 
 it.each([['garage screen', { deviceId: 'garage' }], ['browser', undefined]])(

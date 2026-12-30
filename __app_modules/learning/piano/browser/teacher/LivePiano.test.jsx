@@ -133,3 +133,32 @@ it('plays through each downbeat when a passage changes meter and divisions', asy
     vi.useRealTimers();
   }
 });
+
+it('resumes unsubmitted notes after reconnect but does not carry them to a new take', () => {
+  const draft = { current: null };
+  const view = { title: 'Practice', scale: 'C', tempo: 80, attempts: 0, stage: 'practice' };
+  const lesson = take => <MantineProvider>
+    <LivePiano view={{ ...view, take }} draft={draft} draftKey="session" direct={vi.fn()} />
+  </MantineProvider>;
+  const first = render(lesson(1));
+  fireEvent.click(screen.getByText('C4'));
+  first.unmount();
+  const resumed = render(lesson(1));
+  expect(screen.getByText(/1 student notes/)).toBeTruthy();
+  resumed.unmount();
+  render(lesson(2));
+  expect(screen.getByText(/0 student notes/)).toBeTruthy();
+});
+
+it('can resume saved demo stages while a shared demonstration uses the room handoff', () => {
+  const view = { title: 'C major scale', scale: 'C', tempo: 80, attempts: 0, stage: 'demo' };
+  const direct = vi.fn();
+  const lesson = teaching => <MantineProvider>
+    <LivePiano view={view} direct={direct} teaching={teaching} />
+  </MantineProvider>;
+  const { rerender } = render(lesson());
+  fireEvent.click(screen.getByText('Resume practice'));
+  expect(direct).toHaveBeenCalledWith({ type: 'practice' });
+  rerender(lesson({ turn: 'demonstrator' }));
+  expect(screen.queryByText('Resume practice')).toBeNull();
+});

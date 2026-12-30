@@ -374,7 +374,7 @@ export class GuidedLessonService {
         : ['ask', 'close'].includes(type)
           ? 'tick'
           : type;
-    const candidate = persist(reduce({ ...prior, course }, { type: action, value, judgment, activeMs, enteredBy }));
+    const candidate = persist(reduce({ ...prior, course }, { type: action, value, judgment, activeMs, enteredBy, demonstrated: event.demonstrated }));
     const extra = {};
     let refused = false;
     const saved = this.store.update(

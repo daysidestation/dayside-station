@@ -21,7 +21,7 @@ const EMPTY_SCOPES = [];
 export const SearchContext = createContext(null);
 
 export function SearchProvider({ children }) {
-  const { data, error: scopeError, reload: retryScopes } = useApiResource('api/v1/media/config', { label: 'Media search scopes' });
+  const { data, loading: scopesLoading, error: scopeError, reload: retryScopes } = useApiResource('api/v1/media/config', { swr: true, label: 'Media search scopes' });
   const scopes = Array.isArray(data?.searchScopes) ? data.searchScopes : EMPTY_SCOPES;
   const [selected, setSelected] = useState();
   const currentScopeKey = selected === undefined ? scopes[0]?.key ?? null : selected;
@@ -69,8 +69,8 @@ export function SearchProvider({ children }) {
   );
 
   const value = useMemo(
-    () => ({ scopes, currentScopeKey, currentScope, scopeError, retryScopes, setScopeKey, resetScope, noteSearchWords }),
-    [scopes, currentScopeKey, currentScope, scopeError, retryScopes, setScopeKey, resetScope, noteSearchWords]
+    () => ({ scopes, currentScopeKey, currentScope, scopesLoading, scopeError, retryScopes, setScopeKey, resetScope, noteSearchWords }),
+    [scopes, currentScopeKey, currentScope, scopesLoading, scopeError, retryScopes, setScopeKey, resetScope, noteSearchWords]
   );
 
   return <SearchContext.Provider value={value}>{children}</SearchContext.Provider>;

@@ -62,6 +62,15 @@ export function schoolInstruction({ householdId, lessons, rooms, evidence, schoo
     }
   };
   return {
+    teaching: config => config?.material?.id?.startsWith('guided:') ? ['demonstrate', 'your-turn', 'watch', 'clear'] : [],
+    preview(input, config, turn) {
+      if (turn !== 'demonstrator' || input?.type !== 'guided' || !accepts(input)) return null;
+      const { operation, value } = input;
+      if (!['answer', 'continue', 'inventory', 'hint', 'retry', 'next'].includes(operation)) return null;
+      const scalar = item => Number.isFinite(item) || (typeof item === 'string' && item.length <= 256);
+      if (value != null && !scalar(value) && !(Array.isArray(value) && value.length <= 32 && value.every(scalar))) return null;
+      return { operation, value };
+    },
     materials, lookupOutcome: room.lookupOutcome, accepts,
     validate: (config, mode) => config?.material?.owner === 'school' && ['supervised', 'instructor-led'].includes(mode),
     preflight: async ({ material }, participantId) => supported(async () => {
@@ -74,6 +83,7 @@ export function schoolInstruction({ householdId, lessons, rooms, evidence, schoo
     open: (snapshot, { participantId, profileId, actorId }) => ({ snapshot, participantId,
       ...(profileId !== participantId && { enteredBy: actorId }), native: runner(snapshot.config.material) }),
     async dispatch(handle, command) {
+      if (command.turn === 'demonstrator') return { status: 'denied' };
       const { snapshot, participantId, native, enteredBy } = handle;
       const result = await supported(() => native.dispatch(snapshot, participantId, { ...command, enteredBy }));
       if (!result) return { status: 'conflict' };

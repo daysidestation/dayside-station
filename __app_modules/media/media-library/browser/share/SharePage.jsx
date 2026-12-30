@@ -61,7 +61,7 @@ function ManualEntry({ problem, onSubmit }) {
   const submit = words => { if (words.trim()) onSubmit(shareProposal({ text: words })); };
   return <Stack gap="sm">
     {problem && <Text size="sm" role="alert" id="share-problem">{problem}</Text>}
-    <Textarea aria-label="Link or text" aria-describedby={problem ? 'share-problem' : undefined} placeholder="Paste a link, Zoom invitation, or note" autoComplete="off" autoFocus data-autofocus
+    <Textarea aria-label="Link or text" aria-describedby={problem ? 'share-problem' : undefined} placeholder="Paste a link or write a note" autoComplete="off" autoFocus data-autofocus
       spellCheck={false} rows={4} value={text}
       onChange={e => setText(e.currentTarget.value)}
       onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(text); } }}
@@ -85,7 +85,7 @@ const PROBLEM = 'This could not be read as a link or a note. Paste it here.';
 
 function ShareContent({ proposal, destinations, onSent, onPick }) {
   const tabs = <ShareTabs key={proposal.url ?? proposal.text} proposal={proposal} destinations={destinations} onSent={onSent} onPick={onPick} />;
-  return proposal.kind === 'link' && mayPlay(proposal.url, proposal.sent)
+  return proposal.kind === 'link' && mayPlay(proposal.url, proposal.sent, proposal.title)
     ? <ClientIdentityProvider><FleetProvider><PeekProvider>{tabs}</PeekProvider></FleetProvider></ClientIdentityProvider> : tabs;
 }
 
@@ -110,7 +110,7 @@ export default function SharePage({ takeEntry, destinations, mark = '/icon.svg',
   const pick = ({ url, title, cover }) => go(shareProposal({ url, title, name: title, cover: cover ?? '' }));
   return <AppThemeProvider pack={MEDIA_PACK} forceColorScheme="dark"><main className="share-page">
     <div className="share-page__fit">
-        <Stack gap="md">
+        <Stack gap="xs">
           <Group justify="space-between" className="share-page__head">
             <Group gap="xs"><img src={mark} width="28" height="28" alt="" /><Title order={1} size="h2">Dayside Dispatch</Title></Group>
             <Group gap={0} wrap="nowrap" className="share-page__edge">

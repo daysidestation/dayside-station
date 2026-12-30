@@ -211,6 +211,11 @@ it('never counts an answer the instructor entered as the learner\'s own work', a
     ({ sitting } = await act({ type: 'guided', operation, ...(operation === 'inventory' && { value: [] }) }));
   }
   const item = currentItem({ ...native.status.progress, course });
+  const before = structuredClone(native);
+  await act({ type: 'teaching', move: 'demonstrate' });
+  await act({ type: 'guided', operation: 'answer', value: item.answer });
+  expect(native).toEqual(before);
+  expect((await act({ type: 'teaching', move: 'your-turn' })).sitting).toEqual(sitting);
   await act({ type: 'guided', operation: 'answer', value: item.answer });
   const [answer] = native.status.progress.evidence.filter(row => 'correct' in row).slice(-1);
   expect(answer).toMatchObject({ correct: true, assisted: true, independent: false });

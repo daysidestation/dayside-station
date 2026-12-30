@@ -5,8 +5,7 @@ import { ChapterContext } from '../../../../../__capabilities/playback/browser/c
 // first: Playing now (dense rows, only when something is on), Carry on (its
 // first item large with the page's one filled button, the rest as rows; absent
 // when empty), Occasions (OccasionTiles.jsx: the household's occasions for
-// now as a list, the likeliest first; absent when there are none or the read
-// fails), Something for now (today's picks as rows, Surprise me), Find (the
+// now as a list, the likeliest first; with a retry on failure), Something for now (today's picks as rows, Surprise me), Find (the
 // library's areas as words by kind, then the favourites), and the link to
 // History. With nothing in the first sections the page leads with Find.
 //
@@ -29,9 +28,8 @@ import { StateMessage } from '@/lib/ui/states.jsx';
 import { PlainButton } from "../shared/PlainButton.jsx";
 import { useApiResource } from "../../../../../frontend/src/lib/hooks/useApiResource.js";
 import { getDeviceId } from "../../../../../frontend/src/lib/deviceIdentity.js";
-import { LoadErrorLine } from "../shared/LoadErrorLine.jsx";
 import Skeleton from '@/lib/ui/Skeleton.jsx';
-import { useRetryRegion } from '@/lib/ui/useRetryRegion.js';
+import { SectionSlot } from '../shared/SectionSlot.jsx';
 import { useNav } from "../shell/NavProvider.jsx";
 import mediaLog from "../logging/mediaLog.js";
 import { ArtCollection } from "../shared/ArtCollection.jsx";
@@ -176,9 +174,7 @@ export function HomeView({ section = null }) {
   const carryOn = useApiResource(HOUSEHOLD_PATHS.carryOn, { swr: true, label: 'media-carry-on', logger: householdResourceLogger });
   const picks = useApiResource(PICKS_PATH, { swr: true, label: 'media-picks', logger: householdResourceLogger });
   // The same read SearchProvider makes for its scopes (shared request).
-  const config = useApiResource(CONFIG_PATH, { label: 'Media search scopes' });
-  const { regionProps: suggestionsRegion, retry: retrySuggestions } = useRetryRegion(suggestions.reload, suggestions.loading || suggestions.revalidating);
-  const { regionProps: picksRegion, retry: retryPicks } = useRetryRegion(picks.reload, picks.loading || picks.revalidating);
+  const config = useApiResource(CONFIG_PATH, { swr: true, label: 'Media search scopes' });
   useRetryDegradedResource(suggestions, deviceId);
   useRetryDegradedResource(carryOn, deviceId);
   const favourites = useFavourites();
@@ -187,7 +183,14 @@ export function HomeView({ section = null }) {
   // Occasions rank the screen this browser plays to (a film's destination) as well as its own.
   const aimId = destinationFor({ type: 'movie' })?.targetIds?.[0] ?? null;
   const occasionsTarget = aimId ? (aimId.includes(':') ? aimId : `fleet:${aimId}`) : null;
-  const occasions = useApiResource(occasionsPath(occasionsTarget), { enabled: !section, swr: true, label: 'media-occasions', logger: householdResourceLogger });
+  const occasions = useApiResource(occasionsPath(), { enabled: !section, swr: true, label: 'media-occasions', logger: householdResourceLogger });
+  // A late destination changes priority locally without restarting either read.
+  const occasionItems = useMemo(() => {
+    const items = occasions.data?.occasions;
+    if (!Array.isArray(items)) return [];
+    if (!occasionsTarget) return items;
+    return [...items].sort((a, b) => Number(b?.usualScreen === occasionsTarget) - Number(a?.usualScreen === occasionsTarget));
+  }, [occasions.data, occasionsTarget]);
   // The tile's ▶ names its screen, the same words the detail page's Play uses.
   const playLabelFor = (item, title) => labelsFor(item, { verb: `Play ${title}` }).sentence;
   const { startingOnFor } = useStartingOn();
@@ -370,44 +373,32 @@ export function HomeView({ section = null }) {
   }
 
   // ── The start page ───────────────────────────────────────────────────────
-  let carryOnSection = null;
-  if (suggestions.loading && !suggestions.data) carryOnSection = <LineSkeleton />;
-  else if (suggestions.error && !suggestions.data) {
-    carryOnSection = <LoadErrorLine kind="suggestions" testId="home-suggestions-error" onRetry={retrySuggestions} />;
-  } else if (carryItems.length) {
-    carryOnSection = (
-      <>
-        {suggestions.error ? <LoadErrorLine kind="suggestions" testId="home-suggestions-error" onRetry={retrySuggestions} /> : null}
-        <TileLine id="carry-on" title="Carry on" limit={SECTION_LIMIT['carry-on']}
-          tiles={tilesFor('carry-on', carryItems, { firstLarge: true })} onSeeAll={seeAll('carry-on')} />
-      </>
-    );
-  }
 
-  // Occasions (job 3), between Carry on and Something for now (SECTION_ORDER).
-  // Nothing at all while loading, when empty, or when the read failed.
-  const occasionItems = Array.isArray(occasions.data?.occasions) ? occasions.data.occasions : [];
-  const occasionsSection = occasionItems.length
-    ? <OccasionTiles occasions={occasionItems} nameFor={nameFor} run={run} deviceId={deviceId} />
-    : null;
-
-  // A failed read says so in one line with Try again, in the section's place.
-  const picksSection = (
-    <div className="home-section-slot home-area--picks" data-testid="home-picks-region" {...picksRegion}>
-      {picks.error && !picks.data
-        ? <LoadErrorLine kind="picks" testId="home-picks-error" onRetry={retryPicks} />
-        : (
-          <PicksLine items={pickItems} limit={SECTION_LIMIT.picks} onSurprise={surprise} onSeeAll={seeAll('picks')}
-            tileFor={(item, position) => tileFor('picks', item, null, position)} />
-        )}
-    </div>
+  const carryOnSection = (
+    <SectionSlot name="Carry on" errorKind="suggestions" resource={suggestions} items={carryItems} rows={5}
+      className="home-area--carry" data-testid="home-carry-on-region">
+      <TileLine id="carry-on" title="Carry on" limit={SECTION_LIMIT['carry-on']}
+        tiles={tilesFor('carry-on', carryItems, { firstLarge: true })} onSeeAll={seeAll('carry-on')} />
+    </SectionSlot>
   );
-
+  const occasionsSection = (
+    <SectionSlot name="Occasions" resource={occasions} items={occasionItems} rows={3} className="home-area--occasions">
+      <OccasionTiles occasions={occasionItems} nameFor={nameFor} run={run} deviceId={deviceId} />
+    </SectionSlot>
+  );
+  const picksSection = (
+    <SectionSlot name="Something for now" errorKind="picks" resource={picks} items={pickItems} rows={5}
+      className="home-area--picks" data-testid="home-picks-region">
+      <PicksLine items={pickItems} limit={SECTION_LIMIT.picks} onSurprise={surprise} onSeeAll={seeAll('picks')}
+        tileFor={(item, position) => tileFor('picks', item, null, position)} />
+    </SectionSlot>
+  );
   const findSection = (
-    <FindSection areas={areas}>
-      {favouriteItems.length > 0 && (
-        <TileLine id="favourites" title="Favourites" level={3} limit={SECTION_LIMIT.favourites} tiles={tilesFor('favourites', favouriteItems)} onSeeAll={seeAll('favourites')} />
-      )}
+    <FindSection areas={areas} resource={config}>
+      <SectionSlot name="Favourites" resource={suggestions} items={favouriteItems} rows={3}>
+        <TileLine id="favourites" title="Favourites" level={3} limit={SECTION_LIMIT.favourites}
+          tiles={tilesFor('favourites', favouriteItems)} onSeeAll={seeAll('favourites')} />
+      </SectionSlot>
     </FindSection>
   );
 
@@ -420,13 +411,14 @@ export function HomeView({ section = null }) {
     </PlainButton>
   );
 
-  // How many of the two picture lists the page holds: it decides the columns.
-  const lists = (carryOnSection ? 1 : 0) + (picks.error && !picks.data ? 1 : pickItems.length ? 1 : 0);
+  const playing = <PlayingNow entries={nowOn} nameFor={nameFor} run={run} favourites={favourites} localId={deviceId} />;
   return (
-    <div data-testid="home-view" className="home-view home-view--start" data-lists={lists}>
-      <PlayingNow entries={nowOn} nameFor={nameFor} run={run} favourites={favourites} localId={deviceId} />
-      {/* Always mounted: a Retry that finds Carry on empty keeps focus here. */}
-      <div className="home-section-slot home-area--carry" data-testid="home-carry-on-region" {...suggestionsRegion}>{carryOnSection}</div>
+    <div data-testid="home-view" className="home-view home-view--start">
+      <SectionSlot name="Playing now" resource={carryOn} items={nowOn} className="home-area--now"
+        empty={playing}>
+        {playing}
+      </SectionSlot>
+      {carryOnSection}
       {occasionsSection}
       {picksSection}
       {findSection}

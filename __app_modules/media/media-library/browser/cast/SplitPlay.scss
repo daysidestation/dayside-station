@@ -1,10 +1,11 @@
 .split-play {
-  max-width: 100%;
+  width: 100%;
+  max-width: 26rem;
   .mantine-Button-root { height: 2.75rem; font-size: .875rem; }
   .mantine-Button-root:first-child { border-radius: 1.375rem 0 0 1.375rem; }
   .mantine-Button-root:last-child { border-radius: 0 1.375rem 1.375rem 0; }
   .mantine-Button-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.4; }
-  &__act { flex: none; }
+  &__act { flex: 1 0 auto; }
   &__words {
     display: grid;
     text-align: left;
@@ -19,6 +20,23 @@
     color: var(--mantine-color-dark-0);
     background: color-mix(in srgb, var(--mantine-primary-color-filled) 34%, var(--mantine-color-dark-6));
     &:hover { background: color-mix(in srgb, var(--mantine-primary-color-filled) 46%, var(--mantine-color-dark-6)); }
+  }
+  // The same without its action: small, beside the thing it is about.
+  &__alone.mantine-Button-root {
+    max-width: 100%;
+    min-height: 2rem;
+    height: 2rem;
+    padding: 0 .625rem;
+    border-radius: 1rem;
+    font-size: .875rem;
+    font-weight: 500;
+    color: var(--mantine-color-dark-0);
+    background: var(--mantine-color-dark-5);
+    &:hover { background: var(--mantine-color-dark-4); }
+    .mantine-Button-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    // As tall to the finger as every other button.
+    &::after { content: ''; position: absolute; inset: -.375rem 0; }
+    overflow: visible;
   }
   &__choice { min-height: 2.75rem; }
   &__name, &__meta { display: block; overflow-wrap: anywhere; }
