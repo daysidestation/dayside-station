@@ -57,7 +57,8 @@
   inset: 0 auto auto 0;
   width: 100%;
   border-radius: var(--mantine-radius-md);
-  .own-cover:not([data-loaded]) > & { visibility: hidden; }
+  object-fit: cover;
+  &:not([data-ready]) { visibility: hidden; }
   &[data-narrow] { width: auto; height: 100%; }
 }
 

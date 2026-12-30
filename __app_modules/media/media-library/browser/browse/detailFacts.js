@@ -36,13 +36,18 @@ function addedOn(value) {
   return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
-/** "Oct 1, 2026" for a day, the year alone for a year. A day is the same day everywhere. */
+/**
+ * "Oct 14, 2026", "Oct 2026" or "2026": as much as is known. Komga writes day 1 for a file that names only its month,
+ * and January 1 for one that names only its year, so neither is said. A day is the same day everywhere.
+ */
 function publishedOn(value) {
-  const text = String(value ?? '');
-  if (/^\d{4}$/.test(text)) return text;
-  const date = /^\d{4}-\d{2}-\d{2}/.test(text) ? new Date(`${text.slice(0, 10)}T00:00:00Z`) : null;
-  if (!date || Number.isNaN(date.getTime())) return null;
-  return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+  const [, year, month, day] = /^(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?(?:T|$)/.exec(String(value ?? '')) ?? [];
+  if (!year) return null;
+  if (!month || (month === '01' && day === '01')) return year;
+  const date = new Date(`${year}-${month}-${day ?? '01'}T00:00:00Z`);
+  // The 31st of February is no day; a browser may take it for one in March.
+  if (Number.isNaN(date.getTime()) || date.getUTCMonth() + 1 !== Number(month)) return null;
+  return date.toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC', ...(day && day !== '01' ? { day: 'numeric' } : {}) });
 }
 
 /**

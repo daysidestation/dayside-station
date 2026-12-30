@@ -530,22 +530,17 @@ export class KomgaAdapter {
 
   /**
    * Resolve parent + siblings for an item.
-   * Returns the books of the same series. A single item has none.
+   * Returns the books of the same series. A single item has none. A read that fails throws: it says nothing of the series.
    * @param {string} compoundId - e.g. "komga:abc123"
    * @returns {Promise<{parent: Object|null, items: Array}>}
    */
   async resolveSiblings(compoundId) {
-    try {
-      const localId = this.#stripPrefix(compoundId);
-      const book = await this.#client.getBook(localId);
-      if (!book?.seriesId || book.oneshot) return { parent: null, items: [] };
+    const book = await this.#client.getBook(this.#stripPrefix(compoundId));
+    if (!book?.seriesId || book.oneshot) return { parent: null, items: [] };
 
-      const rows = await allRows((page) => this.#client.getBooks(book.seriesId, page));
-      const items = rows.map(b => this.#toBookListable(b));
-      return { parent: { id: `komga:series:${book.seriesId}`, title: book.seriesTitle || 'Series' }, items };
-    } catch {
-      return { parent: null, items: [] };
-    }
+    const rows = await allRows((page) => this.#client.getBooks(book.seriesId, page));
+    const items = rows.map(b => this.#toBookListable(b));
+    return { parent: { id: `komga:series:${book.seriesId}`, title: book.seriesTitle || 'Series' }, items };
   }
 
   /**

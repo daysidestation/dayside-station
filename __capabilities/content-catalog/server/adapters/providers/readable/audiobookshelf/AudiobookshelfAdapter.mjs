@@ -108,7 +108,8 @@ export class AudiobookshelfAdapter {
   #pageFacts(item) {
     const { description, descriptionPlain, publisher, publishedDate, publishedYear } = item.media?.metadata || {};
     const summary = String(descriptionPlain || description || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').replace(/ ([.,;:!?])/g, '$1').trim();
-    const releaseDate = publishedDate || publishedYear;
+    // The date is typed by hand, in any words: one that is no date gives way to the year.
+    const releaseDate = /^\d{4}(-\d{2}){0,2}$/.test(publishedDate ?? '') ? publishedDate : publishedYear;
     return {
       artSizes: this.#coverSizes(item.id),
       ...(summary ? { summary } : {}),

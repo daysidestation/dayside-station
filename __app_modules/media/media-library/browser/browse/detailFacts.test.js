@@ -29,10 +29,19 @@ describe('detailFacts', () => {
 
   it('something to read says who wrote it, when it came out, its pages and its publisher', () => {
     const issue = { type: 'issue', mediaType: 'document', metadata: { releaseDate: '2026-10-01', pageCount: 52, publisher: 'Sample Press' } };
-    expect(detailFacts(issue).map((fact) => [fact.label, fact.value])).toEqual([['Published', 'Oct 1, 2026'], ['Pages', '52'], ['Publisher', 'Sample Press']]);
-    expect(briefFacts(detailFacts(issue))).toBe('Oct 1, 2026 · Sample Press');
+    expect(detailFacts(issue).map((fact) => [fact.label, fact.value])).toEqual([['Published', 'Oct 2026'], ['Pages', '52'], ['Publisher', 'Sample Press']]);
+    expect(briefFacts(detailFacts(issue))).toBe('Oct 2026 · Sample Press');
     const ebook = { type: 'ebook', mediaType: 'document', metadata: { author: 'Ada Quill', releaseDate: '1965' } };
     expect(detailFacts(ebook).map((fact) => [fact.label, fact.value])).toEqual([['Author', 'Ada Quill'], ['Published', '1965']]);
+  });
+
+  it.each([
+    ['2026-10-14', 'Oct 14, 2026'], ['2026-10-01', 'Oct 2026'], ['2026-01-01', '2026'], ['1965-06', 'Jun 1965'], ['1965-01', 'Jan 1965'], ['1965', '1965'],
+  ])('a source that knows only the month or the year writes day 1 or January: %s is said as %s', (releaseDate, said) => {
+    expect(detailFacts({ mediaType: 'document', metadata: { releaseDate } })).toEqual([{ key: 'published', label: 'Published', value: said }]);
+  });
+  it.each(['June 1965', '1965-13', '1965-02-31', ''])('a date that is none has no row: "%s"', (releaseDate) => {
+    expect(detailFacts({ mediaType: 'document', metadata: { releaseDate } })).toEqual([]);
   });
 
   it('a show names its genres and rating; a library is not a collection', () => {

@@ -4473,8 +4473,9 @@ Not a strict shape — adapter-specific. Minimum:
 ```
 
 It also carries `terms`, `relations` and `art` (the media kinds spec), as list rows
-do. Here alone `art` may have `sizes`, `[{ width, url }]`: the same picture drawn larger by
-its source (from the adapter's `metadata.artSizes`), for the page that shows it large. The web app's pages say those words:
+do. Its `art` may have `sizes`, `[{ width, url }]`: the same picture drawn larger by
+its source (from the adapter's `metadata.artSizes`), for the page that shows it large. The queue and
+play answers describe a whole item too and carry it; list rows do not. The web app's pages say those words:
 
 - **Kind** (`kindLabel`, `__capabilities/content-catalog/browser/lib/kindLabel.js`): a
   playable item is its `unit` ("Lesson"), a container its `collection` ("Course", "Poem

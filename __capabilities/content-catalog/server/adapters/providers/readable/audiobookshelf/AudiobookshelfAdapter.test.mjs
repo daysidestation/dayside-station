@@ -28,3 +28,15 @@ it.each([
   expect(item.metadata.artSizes).toEqual([800, 1200].map((width) => ({ width, url: `/api/v1/proxy/abs/items/b1/cover?width=${width}` })));
   expect(item.metadata).toMatchObject({ summary: 'One long day.', publisher: 'Sample Press', releaseDate: '1965' });
 });
+
+it.each([
+  [{ publishedDate: '1965-06', publishedYear: '1965' }, '1965-06'],
+  [{ publishedDate: '1965-06-15', publishedYear: '1965' }, '1965-06-15'],
+  [{ publishedDate: 'June 1965', publishedYear: '1965' }, '1965'],
+  [{ publishedYear: 1965 }, '1965'],
+  [{ publishedDate: 'June 1965' }, undefined],
+])('a book came out on the date it states, else in its year: %j', async (published, releaseDate) => {
+  const get = vi.fn().mockResolvedValue({ data: { id: 'b1', media: { ebookFile: { ebookFormat: 'epub' }, metadata: { title: 'A Novel', ...published } } } });
+  const item = await new AudiobookshelfAdapter({ host: 'https://example.org', token: 'test' }, { httpClient: { get } }).getItem('abs:b1');
+  expect(item.metadata.releaseDate).toBe(releaseDate);
+});

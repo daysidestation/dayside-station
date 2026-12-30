@@ -2044,10 +2044,12 @@ browse-section-<kind>`, `browse-other-sources` when the Other sources line is fo
 - **The cover** (`shared/OwnCover.jsx`) is whole and in its own proportions, with no frame around it. Its room is
   kept by the shape the server says, so nothing moves when it comes. Where its source draws it larger than on a
   shelf (Komga, Audiobookshelf), the info names those sizes (`art.sizes`) and the browser takes the one this screen
-  needs; if that fails, the shelf's picture stands in.
+  needs. The shelf's picture stands in the same place until that one is there, and stays if it fails.
 - **Something to read** (an issue, a comic, an ebook) says its series and number, links the series, and has its day,
   pages, publisher or author under Details. Under those, for an issue, are the five beside it in its series, and
-  **See all N**.
+  **See all N**. If the series could not be read, that place says so, with **Retry**. Published says only what is
+  known: a file that names no day has its month and year, and one dated January 1 its year alone, because Komga
+  writes 1 for a day or a month it was not told.
 - **The facts** (`browse/detailFacts.js`) are label and value pairs, a pair
   only for what the info carries: Author (something to read), Published, Pages, Publisher, Genres, Rated, Audio ("Français 5.1,
   English commentary"), Subtitles, Picture ("1080p"), Score ("9.1 out of

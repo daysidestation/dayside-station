@@ -17,7 +17,7 @@ const ISSUE = {
 };
 const picture = (width) => ({ contentType: 'image/svg+xml', body: `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${Math.round(width * 1.3)}"><rect width="100%" height="100%" fill="#3b5b7a"/></svg>` });
 
-async function open(page, baseURL, width, { longNames = false, place = null, cover = null } = {}) {
+async function open(page, baseURL, width, { longNames = false, place = null, cover = null, small = null } = {}) {
   await page.setViewportSize({ width, height: 860 });
   await serveHousehold(page, new URL(baseURL).origin, { signedIn: true, firstUseCard: false, playing: false, longNames });
   await page.route('**/api/v1/info/komga/b69', (route) => route.fulfill({ json: ISSUE }));
@@ -26,7 +26,7 @@ async function open(page, baseURL, width, { longNames = false, place = null, cov
   } }));
   await page.route('**/api/v1/proxy/komga/**', async (route) => {
     const wide = Number(new URL(route.request().url()).searchParams.get('w'));
-    if (wide && cover) await cover;
+    await (wide ? cover : small);
     await route.fulfill(picture(wide || 231)).catch(() => { /* the page has gone */ });
   });
   if (place) await page.route('**/api/v1/media/household/carry-on**', (route) => route.fulfill({ json: { degraded: false, nowOn: [], items: [{ contentId: 'komga:b69', title: 'October 2026', type: 'issue', playhead: place, duration: 52, finished: false }] } }));
@@ -70,29 +70,39 @@ for (const width of [360, 768, 1024, 1440]) {
     await expect(page.getByRole('menuitem', { name: 'Read here' })).toBeVisible();
   });
 
-  test(`its cover is sharp, whole and in its own proportions, and nothing moves when it comes, at ${width}px`, async ({ page, baseURL }) => {
-    let come;
-    await open(page, baseURL, width, { cover: new Promise((resolve) => { come = resolve; }) });
+  test(`its cover is there at once, then sharp, whole and in its own proportions, and nothing moves, at ${width}px`, async ({ page, baseURL }) => {
+    const [small, large] = [Promise.withResolvers(), Promise.withResolvers()];
+    await open(page, baseURL, width, { small: small.promise, cover: large.promise });
     const box = page.locator('.own-cover');
     const rows = page.getByTestId('detail-contents');
     await expect(rows).toBeVisible();
-    const [before, below] = [await box.boundingBox(), await rows.boundingBox()];
-    come();
-    await expect(box).toHaveAttribute('data-loaded', '');
-    expect([await box.boundingBox(), await rows.boundingBox()]).toEqual([before, below]);
-    const drawn = await box.locator('img').evaluate((img) => ({ width: img.clientWidth, height: img.clientHeight, pixels: Number(new URL(img.currentSrc).searchParams.get('w')), fill: getComputedStyle(img.parentElement).backgroundColor }));
+    const places = async () => [await box.boundingBox(), await rows.boundingBox()];
+    const before = await places();
+    await expect(box.locator('.art-frame__sign')).toBeVisible();
+    small.resolve();
+    const [first, sharp] = [box.locator('img:not([srcset])'), box.locator('img[srcset]')];
+    await expect(first).toBeVisible();
+    await expect(sharp).toBeHidden();
+    await expect(box.locator('.art-frame__sign')).toHaveCount(0);
+    expect(await places()).toEqual(before);
+    const stood = await first.boundingBox();
+    large.resolve();
+    await expect(sharp).toBeVisible();
+    expect(await sharp.boundingBox()).toEqual(stood);
+    expect(await places()).toEqual(before);
+    const drawn = await sharp.evaluate((img) => ({ width: img.clientWidth, height: img.clientHeight, pixels: Number(new URL(img.currentSrc).searchParams.get('w')), fill: getComputedStyle(img.parentElement).backgroundColor }));
     expect(drawn.width / drawn.height).toBeCloseTo(1 / 1.3, 1);
-    expect(drawn.width).toBe(Math.round(before.width));
+    expect(drawn.width).toBe(Math.round(before[0].width));
     expect(drawn.pixels).toBeGreaterThanOrEqual(drawn.width * 2);
     expect(drawn.fill).toBe('rgba(0, 0, 0, 0)');
   });
 }
 
-test('it says its series, its number, its day and its pages, and lists the issues beside it', async ({ page, baseURL }) => {
+test('it says its series, its number, its month and its pages, and lists the issues beside it', async ({ page, baseURL }) => {
   await open(page, baseURL, 1440, { place: 12 });
   await expect(page.getByTestId('detail-place')).toHaveText('Sample Monthly · Issue 69');
   await expect(page.getByTestId('detail-progress')).toHaveText('Page 12 of 52');
-  await expect(page.getByTestId('detail-fact-published')).toHaveText('Oct 1, 2026');
+  await expect(page.getByTestId('detail-fact-published')).toHaveText('Oct 2026');
   await expect(page.getByTestId('detail-fact-pages')).toHaveText('52');
   const others = page.getByRole('region', { name: 'Other issues of Sample Monthly' });
   await expect(others.getByRole('listitem')).toHaveText([/Issue 66/, /Issue 67/, /Issue 68/]);
