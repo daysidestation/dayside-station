@@ -1,0 +1,219 @@
+import Ajv from 'ajv/dist/2020.js';
+import { expandContractManifest } from '#composition/access/contractManifest.mjs';
+
+function check(condition, message = 'Unsafe or ambiguous public contract') {
+  if (!condition) throw new Error(message);
+}
+
+function entries(value) {
+  check(value && Object.getPrototypeOf(value) === Object.prototype);
+  return Object.entries(value);
+}
+
+function pick(source, names) {
+  return Object.fromEntries(entries(source).filter(([key]) => names.includes(key)));
+}
+
+function scalar(value) {
+  check(value === null || typeof value === 'boolean' || typeof value === 'string' || Number.isFinite(value));
+  return value;
+}
+
+// Resolve only schema-local definitions. Do not follow arbitrary pointers
+// into another operation, an example, or a file outside the reviewed source.
+function resolve(schema, root) {
+  const seen = new Set();
+  while (schema?.$ref !== undefined) {
+    check(!seen.has(schema) && typeof schema.$ref === 'string');
+    seen.add(schema);
+    check(entries(schema).every(([key]) => ['$ref', '$defs', 'definitions'].includes(key)));
+    const match = /^#\/(\$defs|definitions)\/([^/]+)$/.exec(schema.$ref);
+    check(match, 'Unsupported schema reference');
+    const name = match[2].replaceAll('~1', '/').replaceAll('~0', '~');
+    const definitions = root[match[1]];
+    check(definitions && Object.hasOwn(definitions, name), 'Missing local schema');
+    schema = definitions[name];
+  }
+  return schema;
+}
+
+const annotations = ['$defs', 'definitions', 'title', 'description', 'default', 'examples', 'example', '$comment'];
+const constraints = ['type', 'required', 'const', 'enum', 'minimum', 'maximum', 'exclusiveMinimum',
+  'exclusiveMaximum', 'multipleOf', 'maxLength', 'minLength', 'pattern', 'format', 'uniqueItems',
+  'minItems', 'maxItems', 'minProperties', 'maxProperties', 'readOnly', 'writeOnly', 'deprecated'];
+
+// A sample is not proof of field ownership. Require an explicit, disjoint
+// selector in each branch and discard the entire shared envelope.
+function selectBranch(schema, root, { name, value }) {
+  const union = schema.oneOf ? 'oneOf' : 'anyOf';
+  const branches = schema[union] ?? [schema];
+  if (schema[union]) check(entries(schema).every(([key]) => key === union || annotations.includes(key)));
+  const byValue = new Map();
+  for (const item of branches) {
+    const branch = resolve(item, root);
+    check(branch?.type === 'object' && Array.isArray(branch.required) && branch.required.includes(name));
+    const field = resolve(branch.properties?.[name], root);
+    const key = field?.const ?? (field?.enum?.length === 1 ? field.enum[0] : undefined);
+    check(typeof key === 'string' && !byValue.has(key), 'Ambiguous selector');
+    byValue.set(key, branch);
+  }
+  check(byValue.has(value), 'Missing selector branch');
+  return byValue.get(value);
+}
+
+function schemaFor(root, selector) {
+  let remaining = 10000;
+  function visit(input, depth = 0) {
+    check(--remaining >= 0 && depth < 64, 'Recursive or oversized schema');
+    const node = resolve(input, root);
+    if (typeof node === 'boolean') return node;
+    const child = value => visit(value, depth + 1);
+    const result = pick(node, constraints);
+    for (const [key, value] of entries(node)) {
+      if (annotations.includes(key) || key.startsWith('x-')) continue;
+      if (key === 'properties') {
+        result.properties = Object.fromEntries(entries(value).map(([name, field]) => [name, child(field)]));
+      } else if (key === 'items' || key === 'additionalProperties') result[key] = child(value);
+      else if (['oneOf', 'anyOf', 'allOf'].includes(key)) result[key] = value.map(child);
+      else if (key === 'enum') result.enum = value.map(scalar);
+      else if (key === 'type' || key === 'required') check([value].flat().every(item => typeof item === 'string'));
+      else {
+        check(constraints.includes(key), 'Unsupported schema constraint');
+        scalar(value);
+      }
+    }
+    return result;
+  }
+  return visit(selector ? selectBranch(resolve(root, root), root, selector) : root);
+}
+
+function exampleFor(value, schema, validator) {
+  if (!value || typeof value !== 'object') return scalar(value);
+  const branches = schema.anyOf ?? schema.oneOf;
+  if (branches) {
+    const matches = branches.filter(option => validator.validate(option, value));
+    check(matches.length === 1, 'Ambiguous example');
+    return exampleFor(value, matches[0], validator);
+  }
+  if (Array.isArray(value)) {
+    check(schema.items);
+    return value.map(item => exampleFor(item, schema.items, validator));
+  }
+  check(schema.properties);
+  return Object.fromEntries(entries(value)
+    .filter(([name]) => Object.hasOwn(schema.properties, name))
+    .map(([name, item]) => [name, exampleFor(item, schema.properties[name], validator)]));
+}
+
+function contentFor(content, validator, selector) {
+  check(entries(content).length);
+  return Object.fromEntries(entries(content).map(([type, media]) => {
+    check(/^[\w.+*-]+\/[\w.+*-]+$/.test(type));
+    const schema = schemaFor(media.schema, selector);
+    const validate = validator.compile(schema);
+    const result = { schema };
+    if (media.examples !== undefined) {
+      const examples = [];
+      for (const [name, sample] of entries(media.examples)) {
+        if (selector) {
+          check(typeof sample.value?.[selector.name] === 'string', 'Missing example selector');
+          if (sample.value[selector.name] !== selector.value) continue;
+        }
+        const value = exampleFor(sample.value, schema, validator);
+        check(validate(value), 'Invalid public example');
+        examples.push([name, { value }]);
+      }
+      if (examples.length) result.examples = Object.fromEntries(examples);
+    }
+    return [type, result];
+  }));
+}
+
+function httpFor({ http, selector, documentation, access }, validator) {
+  if (access === 'protected') {
+    check(http.security?.length && http.security.every(scheme => entries(scheme).length), 'Missing HTTP proof');
+  }
+  function responsesFor(responses) {
+    return Object.fromEntries(entries(responses).map(([status, response]) => {
+      const result = pick(response, ['description']);
+      if (response.content !== undefined) result.content = contentFor(response.content, validator);
+      return [status, result];
+    }));
+  }
+  const result = pick(http, ['security', 'deprecated']);
+  result.summary = documentation.title;
+  result.description = documentation.summary;
+  result.responses = responsesFor(http.responses);
+  if (http.optionalPath) {
+    check(!selector);
+    result.optionalPath = { ...pick(http.optionalPath, ['operationId', 'description']),
+      responses: responsesFor(http.optionalPath.responses) };
+  }
+  if (http.parameters) result.parameters = http.parameters.map(parameter => {
+    const field = pick(parameter, ['name', 'in', 'required']);
+    if (parameter.schema !== undefined) {
+      field.schema = schemaFor(parameter.schema);
+      validator.compile(field.schema);
+    } else field.content = contentFor(parameter.content, validator);
+    return field;
+  });
+  if (selector) check(selector.in === 'body' && http.requestBody?.required, 'Unsupported HTTP selector');
+  if (http.requestBody) {
+    result.requestBody = { ...pick(http.requestBody, ['required']),
+      content: contentFor(http.requestBody.content, validator, selector) };
+  }
+  return result;
+}
+
+function publicRow(row, selected, validator) {
+  check(row.publication?.visibility === 'published', 'Unreviewed publication');
+  check(['public', 'protected', 'refused'].includes(row.access), 'Unresolved access');
+  check(row.stability && row.sandbox && row.documentation, 'Missing publication decisions');
+  const result = pick(row, ['surfaceId', 'operationId', 'channel', 'operation', 'variant', 'action',
+    'additionalActions', 'additionalActionConditions', 'access', 'installed', 'stability']);
+  result.publication = { visibility: 'published' };
+  result.documentation = pick(row.documentation, ['group', 'resource', 'title', 'summary', 'guide', 'related']);
+  for (const id of result.documentation.related ?? []) check(selected.has(id), 'Excluded related operation');
+  result.sandbox = pick(row.sandbox, ['support', 'adapter', 'reason']);
+  if (row.selector !== undefined) result.selector = pick(row.selector, ['in', 'name', 'value']);
+  if (row.http !== undefined) result.http = httpFor(row, validator);
+
+  // Reuse the owner contract for nested shape checks. The private wire
+  // classification rationale is validated at normalization and stays private.
+  const operation = result.access === 'protected' ? result : { ...result, reason: row.reason };
+  const { errors } = expandContractManifest({ version: 1, owner: row.owner, permissions: [], operations: [operation] });
+  check(!errors.length, 'Malformed public operation');
+  check(row.id === row.operationId + (row.variant ? '~' + row.variant : ''), 'Invalid operation identity');
+  return structuredClone({ ...result, id: row.id, owner: row.owner });
+}
+
+export function project(rows, ids) {
+  check(Array.isArray(rows) && Array.isArray(ids));
+  const selected = new Set(ids);
+  const index = new Map(rows.map(row => [row.id, row]));
+  check(index.size === rows.length && selected.size === ids.length, 'Duplicate operation');
+  const validator = new Ajv({ strict: false, ownProperties: true, validateFormats: false });
+  return ids.map(id => {
+    check(index.has(id), 'Unknown operation');
+    const row = index.get(id);
+    const result = publicRow(row, selected, validator);
+    const json = JSON.stringify(result);
+    check(!/[?&](?:token|api[_-]?key|password|access_token)=/i.test(json), 'Credential in public URL');
+    check(!/\b(?:Bearer|Basic)\s+\S+|-----BEGIN [\w ]*PRIVATE KEY|"(?:password|authorization|secret|accessToken|apiKey|rawPolicy|privateNotes|credentials|__proto__|constructor|prototype)"\s*:/i.test(json),
+      'Sensitive public content');
+    for (const sibling of rows) {
+      if (sibling.operationId !== row.operationId || sibling.id === id) continue;
+      check(row.selector && sibling.selector && row.selector.value !== sibling.selector.value, 'Ambiguous variants');
+      if (selected.has(sibling.id)) continue;
+      // Response examples, descriptions and enum literals can reference a
+      // hidden selector even after the request schema has been separated.
+      for (const name of [sibling.variant, sibling.selector.value]) {
+        check(typeof name === 'string' && name.length);
+        const literal = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        check(!new RegExp('(?<![a-z0-9])' + literal + '(?![a-z0-9])', 'i').test(json),
+          'Excluded variant reference');
+      }
+    }
+    return result;
+  });
+}
