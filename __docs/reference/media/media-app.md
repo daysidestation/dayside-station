@@ -568,7 +568,7 @@ send, words })`; adopting another control is that call plus its tolerance.
   order; turning it off plays them in the listed order again. **Move up/down**
   on a screen's queue reorders it and is undoable like Remove and Clear. A live
   channel has no queue panel (it is one thing, with no position).
-- **Move to…** (a screen's Remote) lists **This device** and the other
+- **Move to…** (a screen's Remote) lists **This browser** (or **This phone**) and the other
   screens that can play what is on there (a film never goes to a speaker),
   the usual ones first, three before More (see [Long lists](#long-lists)). The destination picks up at the same moment; only once it has
   started is the original stopped (it shows "Moved by …"). If the
@@ -832,7 +832,8 @@ Devices answers two questions: what is playing, and where something could play
   (`fleet/useConnection.js`, `fleet/useDevices.js`).
 - **"This browser has lost touch with the house"** (or phone) shows when there has
   been no link for 3 s, after a drop as at the start (the same time as the
-  "Reconnecting…" note). A shorter gap changes nothing: cards, counts and marks stay
+  "Reconnecting…" note). A shorter gap changes nothing: cards, counts and marks stay.
+  The 3 s count only while the page is seen, and start again when a phone wakes
   (`fleet/useConnection.js`; a lost activity read is asked again after 1 s). After it
   nothing is counted as on, and the header and the phone's Devices button say that what
   is on is not known, with a hollow, dashed mark. While the first link is being made there is no
@@ -1174,8 +1175,9 @@ by `shell/Dock.jsx`). A phone's header has the same control, without a border,
 line under the filters. A name too long for its place is cut
 with an ellipsis and is whole in the control's accessible name. It names where
 a film's ▶ goes now: an aimed screen; this page itself, as **This browser** on
-a web page and **This phone** in the phone app (`fleet/thisPage.js`, used by
-this control and its list; other places still say "This device") (chosen, or
+a web page and **This phone** in the phone app (`fleet/thisPage.js`, also used by
+the aim label, "Line up with this browser" and Move to…; the Mac app is a device of
+its own and goes by its device name) (chosen, or
 where a browser with nothing stored starts); with nothing chosen,
 the learned film screen, or **Choose where to play** (phone: **Choose**) when
 ▶ would ask. A screen that has left the fleet is never shown: once the fleet
@@ -1429,7 +1431,7 @@ a look reach outside this device):
    item kind (leaf, collection, still) × surface (row, tile, detail). The words
    are **Play Now, Play here, Shuffle, Play Next, Play First, Add to Queue, Play
    on… / Show on…, Add on…, Show briefly on…, Open detail, Quality…, More**, the
-   household verbs, and Move to…'s **This device**. A row or tile ⋯ shows four
+   household verbs, and Move to…'s **This browser** / **This phone**. A row or tile ⋯ shows four
    of them first, the rest behind its More (see [Long lists](#long-lists)); the
    info view's More ⋯ is its own surface and is not split again.
    Each of the four first entries carries a mark beside its words
@@ -1559,7 +1561,7 @@ on More opens it and moves focus to the first new row. One shared component
 
 | Surface | Shown first | Under More |
 |---|---|---|
-| Play on… / Add on… picker, Fling, Move to…, Send elsewhere | 3 screens (Move to… also This device) | the rest; asleep screens and browser tabs fall here first |
+| Play on… / Add on… picker, Fling, Move to…, Send elsewhere | 3 screens (Move to… also This browser / This phone) | the rest; asleep screens and browser tabs fall here first |
 | Destination list (header control, a Play control's ▾, a ▶'s right-click) | 3 screens and the current one, then This device (and Choose several screens… for a one-off play) | the rest, and always another app's screen |
 | Remote's Switch screen | every screen with something on, plus 3 | the rest |
 | Search results (search box, full-screen search) | 8 (habit-ranked), then **Show all N** | the rest of the results |

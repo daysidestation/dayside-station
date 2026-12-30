@@ -217,7 +217,7 @@ describe('PeekPanel shared target controls', () => {
       mode: 'transfer', targetIds: [], activityAt: Date.now(), exemptionStartedAt: null,
     }));
     renderPeekPanel();
-    expect(screen.getByTestId('aim-label')).toHaveTextContent('Your next Play goes to This device');
+    expect(screen.getByTestId('aim-label')).toHaveTextContent('Your next Play goes to This browser');
     expect(screen.getByTestId('aim-label')).not.toHaveTextContent('Office TV');
     expect(screen.getByTestId('peek-panel').querySelector('.peek-status')).toHaveTextContent(/^Playing$/);
   });

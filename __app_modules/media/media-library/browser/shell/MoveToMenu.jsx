@@ -5,6 +5,7 @@
 // one outcome, named with the destination. Remote controls can open Now
 // Playing after moving to this device.
 import { findDevice } from '../fleet/findDevice.js';
+import { thisPage } from '../fleet/thisPage.js';
 import React, { useContext, useState } from 'react';
 import { Button, Menu } from '@mantine/core';
 import { ActionMenu } from '@/lib/ui/ActionMenu.jsx';
@@ -59,11 +60,11 @@ export function MoveToMenu({ sourceId, available = true, title = null, captureLo
     weights: screenWeightsFor(playing),
     screens: registry?.byId,
   });
-  // Addendum item 7: the heading and "This device" come from the one menu table.
+  // Addendum item 7: the heading and the order come from the one menu table.
   const menu = moveMenuEntries(choices.map((device) => ({
     id: device.id,
     label: `${deviceName(device, device.id)}${deviceLocation(device) ? ` · ${deviceLocation(device)}` : ''}`,
-  })));
+  })), thisPage().name);
 
   const move = async (destinationId) => {
     if (moving) return;
@@ -112,7 +113,7 @@ export function MoveToMenu({ sourceId, available = true, title = null, captureLo
       }
     >
       <Menu.Label>{menu.heading}</Menu.Label>
-      {/* This device, then the first few screens; the rest under More. */}
+      {/* This page, then the first few screens; the rest under More. */}
       <TopMoreMenu
         items={menu.entries}
         n={SCREEN_TOP_N + 1}

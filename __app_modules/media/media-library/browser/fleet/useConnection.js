@@ -13,7 +13,9 @@ export const REPLAY_WAIT_MS = 1_500;
 /**
  * 'connecting' until the first open; 'connected'; 'lost' once there has been
  * no link for the grace time, after a drop as at the start. A shorter gap
- * changes nothing on the page. `onOpen(recovered)` runs on every open report,
+ * changes nothing on the page. The time counts only while the page is seen: a
+ * phone that wakes without its link gets the whole of it to connect again.
+ * `onOpen(recovered)` runs on every open report,
  * `onLost()` when a link that was open is lost.
  */
 export function useConnection({ onOpen, onLost }) {
@@ -21,15 +23,30 @@ export function useConnection({ onOpen, onLost }) {
   const opened = useRef(false);
   const lost = useRef(onLost);
   lost.current = onLost;
-  const wait = useRef(null);
-  const startWait = useCallback(() => {
-    wait.current ??= setTimeout(() => {
+  // The gap without a link: null while there is one, `told` once the page says so.
+  const gap = useRef(null);
+  const countGap = useCallback(() => {
+    const now = gap.current;
+    if (!now || now.told) return;
+    clearTimeout(now.timer);
+    if (document.hidden) return;
+    now.timer = setTimeout(() => {
+      now.told = true;
       setConnection('lost');
       if (opened.current) lost.current();
     }, RECONNECTING_GRACE_MS);
   }, []);
-  const endWait = useCallback(() => { clearTimeout(wait.current); wait.current = null; }, []);
+  const startWait = useCallback(() => {
+    if (gap.current) return;
+    gap.current = { timer: null, told: false };
+    countGap();
+  }, [countGap]);
+  const endWait = useCallback(() => { clearTimeout(gap.current?.timer); gap.current = null; }, []);
   useEffect(() => { startWait(); return endWait; }, [startWait, endWait]);
+  useEffect(() => {
+    document.addEventListener('visibilitychange', countGap);
+    return () => document.removeEventListener('visibilitychange', countGap);
+  }, [countGap]);
   useEffect(() => observeSocketStatus(onStatus, (status, recovered) => {
     if (status?.connected === true) {
       opened.current = true;
