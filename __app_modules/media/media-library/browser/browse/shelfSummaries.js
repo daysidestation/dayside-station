@@ -6,8 +6,11 @@
 //
 // The shelves of the Catalog's first page are also kept in this browser
 // (`keepShelves`), so the next visit draws them at once and reads behind them.
+// They belong to the person who was signed in: another person, or a sign-out,
+// drops them before anything is drawn (`claimShelves`).
 import { useEffect, useState, useReducer } from 'react';
 import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
+import { subscribeToken } from '@/lib/auth.js';
 import mediaLog from "../logging/mediaLog.js";
 import { isShelfRow, summaryOf, summaryUrl } from "./shelfModel.js";
 
@@ -22,13 +25,14 @@ const listeners = new Map(); // url -> Set<fn>
 const queue = [];
 const queued = new Set();
 let running = 0;
+let era = 0; // one per person: an answer asked for in another era is not taken in
 
 // ---- What this browser remembers of the Catalog's first page.
 const KEPT_KEY = 'media-app.catalog-shelves';
-const KEPT_VERSION = 1;
+const KEPT_VERSION = 2;
 const SAVE_MS = 400;
 const kept = new Set();
-let recalled = false;
+let person = null; // whose shelves these are; null: nobody is known, so nothing is kept
 let saveTimer = null;
 
 const brief = ({ id, itemId, title, label, type, itemType, sourceType, thumbnail, metadata }) => ({
@@ -38,21 +42,28 @@ const brief = ({ id, itemId, title, label, type, itemType, sourceType, thumbnail
 function save() {
   clearTimeout(saveTimer);
   saveTimer = null;
+  if (person === null) return;
   const shelves = [...kept].filter((url) => cache.has(url)).map((url) => {
     const { total, samples, items, folders } = cache.get(url).value ?? {};
     return [url, { total, samples, items: (items ?? []).map(brief), folders }];
   });
-  try { localStorage.setItem(KEPT_KEY, JSON.stringify({ version: KEPT_VERSION, shelves })); } catch { /* no room or no storage: the next visit waits for the answer */ }
+  try { localStorage.setItem(KEPT_KEY, JSON.stringify({ version: KEPT_VERSION, person, shelves })); } catch { /* no room or no storage: the next visit waits for the answer */ }
 }
 function saveSoon(url) { if (kept.has(url) && !saveTimer) saveTimer = setTimeout(save, SAVE_MS); }
 
-/** Fills what is known with what the last visit saw. Each is out of date, so whoever shows one also reads it. */
-export function recallShelves() {
-  if (recalled) return;
-  recalled = true;
+/**
+ * Says who is reading, before anything is drawn. A new reader drops what the last
+ * one saw; then what this same person saw on the last visit is known again. Each
+ * such shelf is out of date, so whoever shows one also reads it.
+ */
+export function claimShelves(reader) {
+  if (reader === null || reader === person) return;
+  if (person !== null) forgetShelves();
+  person = reader;
   try {
     const saved = JSON.parse(localStorage.getItem(KEPT_KEY));
-    if (saved?.version !== KEPT_VERSION) return;
+    if (!saved) return;
+    if (saved.version !== KEPT_VERSION || saved.person !== reader) { localStorage.removeItem(KEPT_KEY); return; }
     for (const [url, value] of saved.shelves) {
       if (!cache.has(url) && Array.isArray(value?.items) && Array.isArray(value.samples)) cache.set(url, { at: 0, value });
     }
@@ -75,12 +86,20 @@ export function putShelf(url, response) {
 /** What is known of a shelf now, however old. */
 export const knownShelf = (url) => cache.get(url)?.value ?? null;
 
-/** Drops everything remembered: the reader may no longer see it. */
+/** Drops everything remembered: the reader may no longer see it, or is no longer the one it was read for. */
 export function forgetShelves() {
+  era += 1;
+  person = null;
+  clearTimeout(saveTimer);
+  saveTimer = null;
   kept.clear();
   cache.clear();
+  queue.length = 0;
+  queued.clear();
   try { localStorage.removeItem(KEPT_KEY); } catch { /* no storage */ }
 }
+
+subscribeToken(forgetShelves);
 
 function publish(url, value) {
   for (const fn of listeners.get(url) ?? []) fn(value);
@@ -89,23 +108,26 @@ function publish(url, value) {
 function pump() {
   while (running < AT_ONCE && queue.length) {
     const url = queue.shift();
+    const asked = era;
     running += 1;
     Promise.resolve()
       .then(() => DaysideAPI(url))
       .then((response) => {
+        if (asked !== era) return;
         const value = summaryOf(response);
         cache.set(url, { at: Date.now(), value });
         saveSoon(url);
         publish(url, value);
       })
       .catch((error) => {
+        if (asked !== era) return;
         mediaLog.shelfSummaryFailed({ url, error: error?.message ?? String(error) });
         // Not kept: the next reader asks again. Whoever waits hears that nothing came.
         const known = cache.get(url)?.value;
         publish(url, known ? { ...known, refreshFailed: true } : NO_ANSWER);
       })
       .finally(() => {
-        queued.delete(url);
+        if (asked === era) queued.delete(url);
         running -= 1;
         pump();
       });
@@ -181,5 +203,5 @@ export function resetShelfSummaries() {
   kept.clear();
   clearTimeout(saveTimer);
   saveTimer = null;
-  recalled = false;
+  person = null;
 }
