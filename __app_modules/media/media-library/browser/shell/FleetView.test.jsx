@@ -508,6 +508,15 @@ describe('FleetView: what is on leads, then every device', () => {
     expect(screen.getByTestId('fleet-state-office-tv')).toHaveTextContent('Not sure, last heard 20 min ago');
   });
 
+  it('a place nobody has told is not drawn as the beginning', () => {
+    fleet.devices = [{ id: 'office-tv', name: 'Office TV', type: 'linux-pc', state: 'playing' }];
+    fleet.entries = { 'office-tv': { snapshot: { state: 'playing', currentItem: { title: 'Dune', contentId: 'plex:2', duration: 3600 } } } };
+    renderFleet();
+    expect(screen.getByRole('list', { name: 'On now' })).toHaveTextContent('Dune');
+    expect(screen.queryByRole('progressbar')).toBeNull();
+    expect(screen.queryByText('0:00')).toBeNull();
+  });
+
   it('a device whose Stop was asked has nothing left to pause, seek or turn up', () => {
     fleet.devices = [{ id: 'office-tv', name: 'Office TV', type: 'linux-pc', state: 'idle' }];
     fleet.entries = { 'office-tv': { snapshot: { state: 'idle', currentItem: { title: 'Dune', contentId: 'plex:2', duration: 3600 }, config: { volume: 40 } } } };

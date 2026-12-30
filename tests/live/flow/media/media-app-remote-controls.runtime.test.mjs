@@ -515,7 +515,7 @@ test('[STEER.3a/AC4] disconnected virtual receiver becomes unavailable and recon
   });
 
   await receiver.close();
-  await expect(sender.getByText('Offline', { exact: true })).toBeVisible({ timeout: 75000 });
+  await expect(sender.getByTestId('peek-state')).toHaveText('Off', { timeout: 75000 });
   const toggle = sender.getByTestId('np-toggle');
   await expect(toggle).toBeDisabled();
   await expect(sender.getByText(/ is off$/)).toBeVisible();

@@ -72,10 +72,10 @@ export function deviceName(device, fallbackId) {
     .join(' ');
 }
 
-/** Why a device's controls wait, or null: it is off, or it stopped reporting. */
+/** Why a device's controls wait, or null: it is off, or its last report is old. */
 export function awayReason(entry, name) {
   if (entry?.offline) return `${name} is off`;
-  return entry?.isStale ? `${name} has not reported for a while` : null;
+  return entry?.isStale ? `Waiting to hear from ${name}` : null;
 }
 
 /** A device's name where it stands by itself (a list, a heading) and not in a sentence: "A browser". */

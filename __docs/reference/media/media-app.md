@@ -556,7 +556,7 @@ send, words })`; adopting another control is that call plus its tolerance.
   same notes — so a speaker that can't show a note is still covered. For
   10 s, **Put it back** restores the item, its spot and its queue, from the
   screen or from any Remote.
-- **Add to this queue** (a screen's Remote) opens the one search pointed at
+- **Add to <screen>’s queue** (a screen's Remote) opens the one search pointed at
   that screen for a single addition; the aim does not change.
 - **Switch screen** (a screen's Remote, top of the controls) lists every other
   screen: one tap moves the Remote to it. The aim is never changed by
@@ -626,8 +626,9 @@ send, words })`; adopting another control is that call plus its tolerance.
   destination sheet). One heading names the item ("Play Sonic the Hedgehog
   on…"). Each screen is one row: a monochrome icon for its kind (TV, desktop,
   tablet, speaker, browser — `deviceGlyph()`), its name, and one muted line
-  "Room · status" in the same shape on every row (`pickerStatus()`: Ready,
-  Off, Playing: <title>, Paused: <title>). The screen this browser usually
+  "Room · status" in the same shape on every row (`pickerStatus()`: what
+  Devices says of it, with the title when something is on: On, Off, Not reporting,
+  Playing: <title>, Paused: <title>). The screen this browser usually
   uses for this kind of thing comes first with a quiet **Usual** tag. Speakers,
   headphones and the phone app are not rows here: they wait in the collapsed
   **Speakers and headphones (N)** section below the screens (disabled for a
@@ -776,7 +777,8 @@ Devices answers two questions: what is playing, and where something could play
 
 - **Playing now** comes first: every device with something on, as a card
   (`PlayingCard`, `fleet/DeviceCards.jsx`) with the cover, the device's name,
-  its state and room, the title, how far it is and how much is left, then
+  its state and room, the title, how far it is and how much is left (nothing when it
+  has not said how far), then
   **Pause** or **Resume**, **Stop**, **Move to this browser** (or phone) and its
   volume. The heading is "Playing now" while anything plays, "Paused" when all of
   it is paused, and "In use now" when a device is in use for something that is no
@@ -813,6 +815,7 @@ Devices answers two questions: what is playing, and where something could play
   when each was last heard. A device not heard from says its age ("Not sure, last
   heard 6 min ago", after a day "Not heard from since Tuesday") and has a small
   hollow, dashed mark on a dimmed icon, in grey, so it looks neither on nor off.
+  A phone whose app is closed says "Open the app on the phone to play here".
 - **The name opens the device's page; the magnifier at the end** finds something to
   play on it (`fleet/FindButton.jsx`): it opens the one search for that device and
   one pick (see "One pick for one device"), and gets the focus back. A device that
@@ -1232,8 +1235,8 @@ by the right-click or long press on any ▶. Its rows: the screens that can play
 the thing (a film never lists a speaker; this browser and other browser tabs
 are not rows), ranked by `fleet/screenRanking.js` — the screen ▶ would use,
 then habit weight, then what is on now, then by name — the top three, then
-**More (k)** in place. Each row says what a play there would do: **Ready**,
-**Asleep · will wake**, **Playing <title> · will be replaced** (or "Paused on
+**More (k)** in place. Each row says what the device does and what a play there would do: **On**,
+**Off · will wake**, **Not reporting** (one line under the screens then says "You can still play on a device that is not reporting."), **Not sure, last heard 6 min ago**, **Playing <title> · will be replaced** (or "Paused on
 …", or "Playing this · will start over" for the item itself). A long title is
 cut; what the play does stays whole, on a line of its own when the text is
 large. The list is never taller than the room beside its control: a longer one
@@ -1414,7 +1417,7 @@ a look reach outside this device):
    `shell/screenHandleModel.js` (`pickHandlePlay`, `handlePlayView`). Once a
    screen that had reported goes idle, the start is over and the bar falls
    back to the screen last steered (STEER.1a).
-2. **Picker states.** Play on… rows read **Asleep** (a tap still sends: waking
+2. **Picker states.** Play on… rows read **Off** (a tap still sends: waking
    it is the send), **Waking up…** or **Starting <title>…** with a spinner
    while a start is in flight there (disabled, its status line says why),
    **✓ Playing this** (disabled: Start over lives on the info view), else the
@@ -2275,7 +2278,8 @@ Paths are under `B/` unless they start elsewhere.
 
 **Plays-on list** (`search/DestinationList.jsx`)
 - Art shape: rows are screens, with icons.
-- Presence, B1; Outcome, B1: a screen not heard from reads "Ready" (`cast/castCopy.js:117-125`), with no freshness check and no state for a device list still loading.
+- Presence: the same words as Devices, by its one rule (`fleet/fleetStatus.js`); a screen not heard from says so.
+- Outcome: the rows' shape while the device list is read, and a failure with Try again.
 - Length: the name and a playing title are cut with an ellipsis; what the play does is not (`search/Search.scss`, `.media-dest-list`).
 - Count: three screens and the current one, then "More (k)" (`:202,293-307`); with no other screen, This device alone (`:323`).
 - Kind: the list is built for the item's kind (`:67`).
@@ -2317,7 +2321,7 @@ Paths are under `B/` unless they start elsewhere.
 
 **Screens admin** (`house/ScreenAdminView.jsx`)
 - Art shape, Kind, Target ability: rows are screens to name, merge or retire; nothing has a cover, plays or is sent.
-- Presence, B1: "Online now", "Last seen …" or "Not seen yet" (`:36-40`) by a rule of its own, polled every 120 s (`house/useScreenRegistry.js:15`).
+- Presence: the same words as Devices, by its one rule (`fleet/fleetStatus.js`); a screen that never answered but played says when it last played. The folds give the day and time of the last sign.
 - Length: names wrap (`house/House.scss:242`).
 - Count: grouped by kind with a count each (`:386-392`), a count line (`:400-404`), and folds for unnamed browsers, screens not seen lately and retired ones (`:180-236`).
 - Outcome: the list's shape before the first answer; a first read that fails says so with Retry and gives no count; a failed refresh keeps the list and says so.
@@ -3564,15 +3568,14 @@ start rides the snapshot `position`, which both destinations already honour —
 no new wire field.
 
 A Remote names its screen once, in the header (name, then room, then
-**Offline** or **Out of date** as outlined words when that is so); the hero's
+what Devices says of it, as outlined words, when it is not there: "Off", "Not sure, last heard 6 min ago"); the hero's
 state line is the state alone ("Playing", "Paused"). A screen with nothing on
 says "Nothing playing right now" and, under it, what it last played and when
 ("Last on", `shell/PeekLastOn.jsx`, the first row of its Played earlier read)
-with that picture; its **Add to this queue** is then the page's one filled
-button. A reachable screen with nothing on shows no "controls are unavailable"
-line (the disabled transport says it), the end-of-queue and sleep controls
-appear once the screen has reported a session, and a screen that cannot be
-added to shows no "Your next Play goes to" line. Played earlier reads
+with that picture; its **Add to <screen>’s queue** is then the page's one filled
+button. The Remote names no other device: where this page's own plays go is said by the header alone. A reachable screen with nothing on shows no "controls are unavailable"
+line (the disabled transport says it), and the end-of-queue and sleep controls
+appear once the screen has reported a session. Played earlier reads
 titles, never ids (`householdModel.readableTitle`: a row whose title is its own
 id reads as its show or album, else "Untitled <kind>"). Hidden screen-reader
 text (`.media-sr-only`) is `user-select: none`, so a copy of the page carries

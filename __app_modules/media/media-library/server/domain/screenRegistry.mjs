@@ -189,7 +189,7 @@ function viewOne(id, entry, device, now, signal) {
   const recent = renames.filter((r) => Date.parse(r.at) >= windowStart);
   const name = effectiveName(id, entry, device) ?? `Screen ${id.slice(id.indexOf(':') + 1, id.indexOf(':') + 9)}`;
   const wasName = recent.length && nameKey(recent[0].from || '') !== nameKey(name) ? recent[0].from : null;
-  const lastSeen = latest(entry?.lastSeen, signal?.lastSeen, signal?.lastPlayed);
+  const lastSeen = latest(entry?.lastSeen, signal?.lastSeen);
   return {
     id,
     kind: screenKind(id),
@@ -250,18 +250,22 @@ export function buildScreenView({ configured = [], state, now, signals = {} }) {
     const aliasPlayed = latest(view.lastPlayed, was?.playedAt, signals[alias]?.lastPlayed);
     if (aliasPlayed) view.lastPlayed = aliasPlayed;
     const signal = signals[alias];
-    view.lastSeen = latest(view.lastSeen, signal?.lastSeen, signal?.lastPlayed);
+    view.lastSeen = latest(view.lastSeen, signal?.lastSeen);
     if (signal?.online === true) view.online = true;
   }
   const byName = (a, b) => a.name.localeCompare(b.name);
   const out = { screens: [], notSeenLately: [], retired: [], unnamed: [] };
   for (const view of views.values()) {
+    // An age, so a page whose clock differs from this one still knows how long ago it was.
+    view.heardAgoMs = view.lastSeen ? Math.max(0, now - Date.parse(view.lastSeen)) : null;
     if (view.retiredAt) { out.retired.push(view); continue; }
     if (view.kind === 'browser' && isPlaceholderBrowserName(view.name) && !view.lastPlayed && !view.aliases.length) {
       out.unnamed.push(view);
       continue;
     }
-    const quiet = view.lastSeen && now - Date.parse(view.lastSeen) > SCREEN_DEFAULTS.notSeenAfterMs;
+    // Heard from, or a play on it: either is a sign of it.
+    const lastSign = latest(view.lastSeen, view.lastPlayed);
+    const quiet = lastSign && now - Date.parse(lastSign) > SCREEN_DEFAULTS.notSeenAfterMs;
     (quiet && view.online !== true ? out.notSeenLately : out.screens).push(view);
   }
   out.screens.sort(byName);
@@ -275,27 +279,29 @@ export function buildScreenView({ configured = [], state, now, signals = {} }) {
 export const UNNAMED_KEPT_MS = 24 * 60 * 60 * 1000;
 
 /** The most one pass drops: this many, or this part of the list. More at once is likelier a wrong clock than so many closed tabs. */
-const FORGET_AT_ONCE = { count: 2, share: 0.2 };
+const FORGET_SHARE = 0.2;
 /** An open tab says so every few seconds and its entry keeps that every 10 min: heard within this, it is open. */
 export const UNNAMED_OPEN_MS = 15 * 60 * 1000;
 
-export const tooManyToForget = (state, count) => count > Math.max(FORGET_AT_ONCE.count, Object.keys(state.screens || {}).length * FORGET_AT_ONCE.share);
+/** How many one pass may drop. */
+export const forgetLimit = (state) => Math.max(1, Math.floor(Object.keys(state.screens || {}).length * FORGET_SHARE));
 
 /**
- * The unnamed browsers to forget: their last play is known and long ago. Never one with a name or a room, one that is
+ * The unnamed browsers to forget, the longest unplayed first: their last play is known and long ago. Never one with a name or a room, one that is
  * open, one another was merged into, one somebody retired or put back.
  * @param {{now: number, signals?: Object, lastPlays?: Object<string, string>}} input - `lastPlays`: the ledger's, by screen
  */
 export function staleUnnamed(state, { now, signals = {}, lastPlays = {} }) {
   const merged = new Set(Object.values(state.aliases || {}).map(({ into }) => into));
+  const playedOf = ([id, entry]) => latest(entry.playedAt, lastPlays[id]);
   return Object.entries(state.screens || {}).filter(([id, entry]) => {
     if (!id.startsWith('browser:') || merged.has(id) || entry?.retiredAt || entry?.restoredAt || entry?.room
       || !isPlaceholderBrowserName(entry?.name)) return false;
     const heard = latest(entry.lastSeen, signals[id]?.lastSeen);
     if (signals[id]?.online === true || (heard && now - Date.parse(heard) <= UNNAMED_OPEN_MS)) return false;
-    const played = latest(entry.playedAt, lastPlays[id]);
+    const played = playedOf([id, entry]);
     return played !== null && now - Date.parse(played) > UNNAMED_KEPT_MS;
-  }).map(([id]) => id);
+  }).sort((a, b) => Date.parse(playedOf(a)) - Date.parse(playedOf(b))).map(([id]) => id);
 }
 
 /** `now` for a view returned by a write: the write's own timestamp. */
@@ -518,12 +524,19 @@ export function retireScreen(state, id, { at, configured = [] } = {}) {
 }
 
 /**
- * Undo a retirement, or put back an entry the registry dropped by itself (`removed`: the copy that was kept; it is then
- * never dropped again). Refused when its name was taken in the meantime.
+ * Undo a retirement, or put back an entry the registry dropped by itself (`removed`: the copy that was kept). It
+ * is never dropped again. Refused when its name was taken in the meantime, and for one that is part of another.
  */
 export function restoreScreen(state, id, { configured = [], at = null, removed = null } = {}) {
   const next = clone(state);
-  if (removed && !next.screens[id]) next.screens[id] = { ...structuredClone(removed), restoredAt: at };
+  const alias = next.aliases[id];
+  if (alias) {
+    const name = effectiveName(alias.into, next.screens[alias.into], configuredById(configured).get(alias.into));
+    // One the device file folds in was not merged by anybody.
+    throw new ScreenRegistryError(`It is part of ${name ? `“${name}”` : 'another device'}.${alias.mergedAt ? ' Unmerge it first.' : ''}`,
+      { code: 'SCREEN_MERGED', details: { id, into: alias.into } });
+  }
+  if (removed && !next.screens[id]) next.screens[id] = structuredClone(removed);
   const entry = writableEntry(next, id, { configured, create: false });
   const device = configuredById(configured).get(id);
   const name = effectiveName(id, entry, device);
@@ -533,6 +546,7 @@ export function restoreScreen(state, id, { configured = [], at = null, removed =
     });
   }
   entry.retiredAt = null;
+  if (at) entry.restoredAt = at;
   return { state: next, screen: findView(next, id, configured, nowOf(at)) };
 }
 
