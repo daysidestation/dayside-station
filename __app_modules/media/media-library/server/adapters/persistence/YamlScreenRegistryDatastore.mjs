@@ -78,13 +78,24 @@ export class YamlScreenRegistryDatastore extends IScreenRegistryDatastore {
     writeHouseholdYamlFile(this._path(householdId), data);
   }
 
-  async keepRemoved(removed, householdId) {
-    const file = `${this._path(householdId)}-removed`;
-    const { found, value } = readHouseholdYamlFile(file);
+  _removedPath(householdId) {
+    return `${this._path(householdId)}-removed`;
+  }
+
+  _removed(householdId) {
+    const { found, value } = readHouseholdYamlFile(this._removedPath(householdId));
     if (found && !(isMap(value) && Array.isArray(value.removed))) {
       throw new InfrastructureError('Invalid list of removed media screens', { code: 'INVALID_SCREEN_REGISTRY', householdId });
     }
-    writeHouseholdYamlFile(file, { removed: [...(value?.removed ?? []), ...removed] });
+    return value?.removed ?? [];
+  }
+
+  async keepRemoved(removed, householdId) {
+    writeHouseholdYamlFile(this._removedPath(householdId), { removed: [...this._removed(householdId), ...removed] });
+  }
+
+  async lastRemoved(id, householdId) {
+    return this._removed(householdId).findLast((row) => row?.id === id && isMap(row.entry)) ?? null;
   }
 }
 

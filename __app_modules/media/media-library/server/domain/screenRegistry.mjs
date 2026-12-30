@@ -189,8 +189,7 @@ function viewOne(id, entry, device, now, signal) {
   const recent = renames.filter((r) => Date.parse(r.at) >= windowStart);
   const name = effectiveName(id, entry, device) ?? `Screen ${id.slice(id.indexOf(':') + 1, id.indexOf(':') + 9)}`;
   const wasName = recent.length && nameKey(recent[0].from || '') !== nameKey(name) ? recent[0].from : null;
-  const seen = [entry?.lastSeen, signal?.lastSeen].filter((t) => Number.isFinite(Date.parse(t)));
-  const lastSeen = seen.length ? seen.sort((a, b) => Date.parse(b) - Date.parse(a))[0] : null;
+  const lastSeen = latest(entry?.lastSeen, signal?.lastSeen, signal?.lastPlayed);
   return {
     id,
     kind: screenKind(id),
@@ -229,7 +228,7 @@ function viewOne(id, entry, device, now, signal) {
 /**
  * The household's screen list.
  * @param {{configured: Array<{id,screenId,name,room,type,wakeable,power,volume,controls,shortName?,preposition?}>, state: Object, now: number,
- *          signals?: Object<string,{lastSeen?:string, online?:boolean}>}} input
+ *          signals?: Object<string,{lastSeen?:string, online?:boolean, lastPlayed?:string}>}} input
  * @returns {{screens: Object[], notSeenLately: Object[], retired: Object[], unnamed: Object[]}}
  *   `unnamed`: browsers nobody named that never played — every private window
  *   or test browser that merely opened the app; kept out of the main list.
@@ -251,7 +250,7 @@ export function buildScreenView({ configured = [], state, now, signals = {} }) {
     const aliasPlayed = latest(view.lastPlayed, was?.playedAt, signals[alias]?.lastPlayed);
     if (aliasPlayed) view.lastPlayed = aliasPlayed;
     const signal = signals[alias];
-    if (signal?.lastSeen && (!view.lastSeen || Date.parse(signal.lastSeen) > Date.parse(view.lastSeen))) view.lastSeen = signal.lastSeen;
+    view.lastSeen = latest(view.lastSeen, signal?.lastSeen, signal?.lastPlayed);
     if (signal?.online === true) view.online = true;
   }
   const byName = (a, b) => a.name.localeCompare(b.name);
@@ -275,13 +274,27 @@ export function buildScreenView({ configured = [], state, now, signals = {} }) {
 /** An unnamed browser that has not played for this long is not a screen any more. */
 export const UNNAMED_KEPT_MS = 24 * 60 * 60 * 1000;
 
-/** The unnamed browsers to forget: never one with a name, one it was merged with, or one somebody retired. */
-export function staleUnnamed(state, { now, signals = {} }) {
+/** The most one pass drops: this many, or this part of the list. More at once is likelier a wrong clock than so many closed tabs. */
+const FORGET_AT_ONCE = { count: 2, share: 0.2 };
+/** An open tab says so every few seconds and its entry keeps that every 10 min: heard within this, it is open. */
+export const UNNAMED_OPEN_MS = 15 * 60 * 1000;
+
+export const tooManyToForget = (state, count) => count > Math.max(FORGET_AT_ONCE.count, Object.keys(state.screens || {}).length * FORGET_AT_ONCE.share);
+
+/**
+ * The unnamed browsers to forget: their last play is known and long ago. Never one with a name or a room, one that is
+ * open, one another was merged into, one somebody retired or put back.
+ * @param {{now: number, signals?: Object, lastPlays?: Object<string, string>}} input - `lastPlays`: the ledger's, by screen
+ */
+export function staleUnnamed(state, { now, signals = {}, lastPlays = {} }) {
   const merged = new Set(Object.values(state.aliases || {}).map(({ into }) => into));
   return Object.entries(state.screens || {}).filter(([id, entry]) => {
-    if (!id.startsWith('browser:') || merged.has(id) || entry?.retiredAt || !isPlaceholderBrowserName(entry?.name)) return false;
-    const last = Date.parse(latest(entry.playedAt, signals[id]?.lastPlayed) ?? entry.firstSeen ?? '');
-    return !(now - last <= UNNAMED_KEPT_MS);
+    if (!id.startsWith('browser:') || merged.has(id) || entry?.retiredAt || entry?.restoredAt || entry?.room
+      || !isPlaceholderBrowserName(entry?.name)) return false;
+    const heard = latest(entry.lastSeen, signals[id]?.lastSeen);
+    if (signals[id]?.online === true || (heard && now - Date.parse(heard) <= UNNAMED_OPEN_MS)) return false;
+    const played = latest(entry.playedAt, lastPlays[id]);
+    return played !== null && now - Date.parse(played) > UNNAMED_KEPT_MS;
   }).map(([id]) => id);
 }
 
@@ -504,9 +517,13 @@ export function retireScreen(state, id, { at, configured = [] } = {}) {
   return { state: next, screen: findView(next, id, configured, nowOf(at)) };
 }
 
-/** Undo a retirement. Refused when its name was taken in the meantime. */
-export function restoreScreen(state, id, { configured = [], at = null } = {}) {
+/**
+ * Undo a retirement, or put back an entry the registry dropped by itself (`removed`: the copy that was kept; it is then
+ * never dropped again). Refused when its name was taken in the meantime.
+ */
+export function restoreScreen(state, id, { configured = [], at = null, removed = null } = {}) {
   const next = clone(state);
+  if (removed && !next.screens[id]) next.screens[id] = { ...structuredClone(removed), restoredAt: at };
   const entry = writableEntry(next, id, { configured, create: false });
   const device = configuredById(configured).get(id);
   const name = effectiveName(id, entry, device);

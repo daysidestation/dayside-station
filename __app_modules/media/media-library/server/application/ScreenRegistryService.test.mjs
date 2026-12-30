@@ -1,6 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
 import { ScreenRegistryService } from "./ScreenRegistryService.mjs";
+import { ScreenSignalsReader } from "./ScreenSignalsReader.mjs";
 
+const HOUR = 60 * 60 * 1000;
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = Date.parse('2026-10-03T12:00:00.000Z');
 
@@ -9,15 +11,16 @@ function memoryStore(initial = { screens: {}, aliases: {} }) {
   return {
     load: vi.fn(async () => structuredClone(state)),
     save: vi.fn(async (next) => { state = structuredClone(next); }),
-    removed: [],
-    async keepRemoved(rows) { this.removed.push(...structuredClone(rows)); },
+    kept: [],
+    async keepRemoved(rows) { this.kept.push(...structuredClone(rows)); },
+    async lastRemoved(id) { return structuredClone(this.kept.findLast((row) => row.id === id) ?? null); },
     get state() { return state; },
   };
 }
 
 function build(overrides = {}) {
   const store = overrides.store ?? memoryStore();
-  let now = NOW;
+  let now = overrides.startedAt ?? NOW;
   const logger = { info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn() };
   const service = new ScreenRegistryService({
     store,
@@ -31,6 +34,7 @@ function build(overrides = {}) {
     clock: { now: () => now },
     logger,
   });
+  now = NOW;
   return { service, store, logger, advance: (ms) => { now += ms; } };
 }
 
@@ -51,33 +55,89 @@ describe('ScreenRegistryService', () => {
     expect(store.save).not.toHaveBeenCalled();
   });
 
-  it('an unnamed browser with no play in 24 h is removed by the sweep; a named one, a merged one or a routine\'s never', async () => {
+  describe('dropping unnamed browsers', () => {
     const at = (days) => new Date(NOW - days * DAY).toISOString();
-    const entry = (name, days) => ({ name, room: null, firstSeen: at(30), lastSeen: at(0), playedAt: at(days) });
-    const store = memoryStore({ aliases: { 'browser:old': { into: 'browser:merged', mergedAt: at(9) } }, screens: {
-      'browser:idle0001': entry('Browser idle0001', 2), 'browser:late0001': entry('Browser late0001', 0.5),
-      'browser:heard001': entry('Browser heard001', 9), 'browser:named': entry('Kitchen tablet', 30),
-      'browser:merged': entry('Browser merged', 9), 'browser:routine1': entry('Browser routine1', 9), 'browser:me': { ...entry('Browser me', 9), lastSeen: at(1) },
-    } });
-    const { service, logger } = build({ store, signals: { read: async () => ({ 'browser:heard001': { lastPlayed: at(0.2) } }) },
-      routines: { targeting: async (id) => (id === 'browser:routine1' ? [{ id: 'morning' }] : []) } });
-    await service.announce({ id: 'browser:me', playing: true });
-    expect(Object.keys(store.state.screens)).toContain('browser:me');
-    expect(store.state.screens).not.toHaveProperty('browser:idle0001');
-    for (const id of ['late0001', 'heard001', 'named', 'merged', 'routine1']) expect(store.state.screens).toHaveProperty(`browser:${id}`);
-    expect(logger.info).toHaveBeenCalledWith('media.screens.unnamed_forgotten', { householdId: null, reason: 'unnamed-not-played', ids: ['browser:idle0001'] });
-    // A copy that can be put back as it stood.
-    expect(store.removed).toMatchObject([{ id: 'browser:idle0001', name: 'Browser idle0001', lastSeen: at(0), removedAt: at(0), reason: 'unnamed-not-played', entry: entry('Browser idle0001', 2) }]);
-  });
+    const entry = (name, days, more) => ({ name, room: null, firstSeen: at(30), lastSeen: at(2), playedAt: at(days), renames: [], ...more });
+    const named = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`browser:named${i}`, entry(`Tablet ${i}`, 30)]));
+    /** The reader the station uses, over a play ledger that is read or fails. */
+    const reader = (plays = [], { online = [] } = {}) => new ScreenSignalsReader({
+      livenessService: { knownDeviceIds: () => online, getLastSnapshot: () => ({ lastSeenAt: at(0), online: true }) },
+      playLedger: { plays: async () => { if (plays instanceof Error) throw plays; return plays; } },
+      clock: { now: () => NOW }, logger: { warn: vi.fn() },
+    });
+    const sweep = async (screens, { signals = reader(), aliases = {}, routines, keep, running = HOUR } = {}) => {
+      const store = memoryStore({ aliases, screens: { ...named, ...screens } });
+      if (keep) store.keepRemoved = keep;
+      const built = build({ store, signals, routines, startedAt: NOW - running });
+      await built.service.announce({ id: 'browser:me', name: 'Kitchen tablet' });
+      const left = Object.keys(store.state.screens).filter((id) => !id.startsWith('browser:named') && id !== 'browser:me');
+      return { ...built, left, after: async () => { await built.service.announce({ id: 'browser:other', name: 'Den tablet' }); return Object.keys(store.state.screens); } };
+    };
 
-  it('removes nothing when the copy cannot be kept', async () => {
-    const at = (days) => new Date(NOW - days * DAY).toISOString();
-    const store = memoryStore({ aliases: {}, screens: { 'browser:idle0001': { name: 'Browser idle0001', room: null, firstSeen: at(9), lastSeen: at(9), playedAt: at(9) } } });
-    store.keepRemoved = async () => { throw new Error('disk full'); };
-    const { service, logger } = build({ store });
-    await service.announce({ id: 'browser:new', name: 'Kitchen tablet' });
-    expect(Object.keys(store.state.screens)).toEqual(['browser:idle0001', 'browser:new']);
-    expect(logger.warn).toHaveBeenCalledWith('media.screens.unnamed_kept', expect.objectContaining({ ids: ['browser:idle0001'], error: 'disk full' }));
+    it('one with no play in 24 h goes; a merged one or a routine\'s stays', async () => {
+      const { left, store, logger } = await sweep({
+        'browser:idle0001': entry('Browser idle0001', 2), 'browser:late0001': entry('Browser late0001', 0.5),
+        'browser:merged': entry('Browser merged', 9), 'browser:routine1': entry('Browser routine1', 9),
+      }, { aliases: { 'browser:old': { into: 'browser:merged', mergedAt: at(9) } },
+        routines: { targeting: async (id) => (id === 'browser:routine1' ? [{ id: 'morning' }] : []) } });
+      expect(left).toEqual(['browser:late0001', 'browser:merged', 'browser:routine1']);
+      expect(logger.info).toHaveBeenCalledWith('media.screens.unnamed_forgotten', { householdId: null, id: 'browser:idle0001', lastSeen: at(2), reason: 'unnamed-not-played' });
+      expect(store.kept).toEqual([{ id: 'browser:idle0001', name: 'Browser idle0001', lastSeen: at(2), removedAt: at(0), reason: 'unnamed-not-played', entry: entry('Browser idle0001', 2) }]);
+    });
+
+    it('one whose last play is only in the play ledger stays', async () => {
+      const { left } = await sweep({ 'browser:heard001': entry('Browser heard001', 9) },
+        { signals: reader([{ deviceId: 'browser:heard001', startedAt: at(1 / 24) }]) });
+      expect(left).toEqual(['browser:heard001']);
+    });
+
+    it('all stay when the ledger cannot be read, and one with no known play stays', async () => {
+      const old = { 'browser:idle0001': entry('Browser idle0001', 2) };
+      const { left, logger } = await sweep(old, { signals: reader(new Error('disk')) });
+      expect(left).toEqual(['browser:idle0001']);
+      expect(logger.warn).toHaveBeenCalledWith('media.screens.unnamed_kept', expect.objectContaining({ why: 'plays-unread', error: 'disk' }));
+      expect((await sweep(old, { signals: null })).left).toEqual(['browser:idle0001']);
+      expect((await sweep({ 'browser:never001': entry('Browser never001', 0, { playedAt: undefined }) })).left).toEqual(['browser:never001']);
+    });
+
+    it('one with a room, and one that is online or was heard from in the last minutes, stay', async () => {
+      const { left } = await sweep({
+        'browser:room0001': entry('Browser room0001', 9, { room: 'Kitchen' }),
+        'browser:live0001': entry('Browser live0001', 9),
+        'browser:open0001': entry('Browser open0001', 9, { lastSeen: new Date(NOW - 10 * 60_000).toISOString() }),
+      }, { signals: reader([], { online: ['browser:live0001'] }) });
+      expect(left).toEqual(['browser:room0001', 'browser:live0001', 'browser:open0001']);
+    });
+
+    it('none goes in the first minutes after a start: an open tab has not reported in yet', async () => {
+      const { left } = await sweep({ 'browser:idle0001': entry('Browser idle0001', 2) }, { running: 60_000 });
+      expect(left).toEqual(['browser:idle0001']);
+    });
+
+    it('when one pass would take a large part of the list, as after a clock that jumped, none goes', async () => {
+      const many = Object.fromEntries(Array.from({ length: 6 }, (_, i) => [`browser:idle000${i}`, entry(`Browser idle000${i}`, 2)]));
+      const { left, store, logger } = await sweep(many);
+      expect(left).toHaveLength(6);
+      expect(store.kept).toEqual([]);
+      expect(logger.warn).toHaveBeenCalledWith('media.screens.unnamed_kept', expect.objectContaining({ why: 'too-many', count: 6 }));
+    });
+
+    it('none goes when the copy cannot be kept', async () => {
+      const { left, logger } = await sweep({ 'browser:idle0001': entry('Browser idle0001', 9) }, { keep: async () => { throw new Error('disk full'); } });
+      expect(left).toEqual(['browser:idle0001']);
+      expect(logger.warn).toHaveBeenCalledWith('media.screens.unnamed_kept', expect.objectContaining({ why: 'copy-failed', ids: ['browser:idle0001'], error: 'disk full' }));
+    });
+
+    it('restore puts a dropped one back as it stood, and it is not dropped again', async () => {
+      const was = entry('Browser idle0001', 9, { renames: [{ from: 'A', to: 'Browser idle0001', at: at(20) }], source: 'seen' });
+      const { left, service, store, after } = await sweep({ 'browser:idle0001': was });
+      expect(left).toEqual([]);
+      const { screen } = await service.restore({ id: 'browser:idle0001' });
+      expect(screen).toMatchObject({ id: 'browser:idle0001', lastPlayed: at(9) });
+      expect(store.state.screens['browser:idle0001']).toEqual({ ...was, retiredAt: null, restoredAt: at(0) });
+      expect(await after()).toContain('browser:idle0001');
+      await expect(service.restore({ id: 'browser:unknown' })).rejects.toMatchObject({ code: 'SCREEN_NOT_FOUND' });
+    });
   });
 
   it('an announce from a known screen does not rewrite the file every time', async () => {

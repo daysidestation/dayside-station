@@ -31,6 +31,8 @@ import {
   ScreenRegistryError,
   isPlaceholderBrowserName,
   staleUnnamed,
+  tooManyToForget,
+  UNNAMED_OPEN_MS,
 } from "../domain/screenRegistry.mjs";
 import { foldSpot, unfoldSpot } from "../../../../../__capabilities/playback/server/spot-history.mjs";
 
@@ -48,12 +50,14 @@ export class ScreenRegistryService {
   #queues = new Map();
   /** @type {Map<string, string>} key `${hid}|${id}` → ISO lastSeen not yet persisted */
   #seen = new Map();
+  /** Epoch ms this service started. */
+  #startedAt;
 
   /**
    * @param {Object} deps
    * @param {import('./ports/IScreenRegistryDatastore.mjs').IScreenRegistryDatastore} deps.store
    * @param {{list: Function}} deps.configuredScreens - devices.yml media screens
-   * @param {{read: Function}|null} [deps.signals] - live lastSeen/online per id
+   * @param {{read: Function, lastPlays: Function}|null} [deps.signals] - live lastSeen/online/lastPlayed per id
    * @param {{targeting: Function}|null} [deps.routines] - RoutineCatalogService
    * @param {{listAllProgress: Function, updateSpots: Function}|null} [deps.progress] - spot folds on merge/unmerge
    */
@@ -67,6 +71,7 @@ export class ScreenRegistryService {
     this.#routines = routines;
     this.#progress = progress;
     this.#clock = clock;
+    this.#startedAt = clock.now();
     this.#logger = logger;
   }
 
@@ -270,31 +275,37 @@ export class ScreenRegistryService {
 
   /**
    * Drops from `state` the unnamed browsers that have not played for a day, as part of a write another
-   * screen causes. The one reporting in stays, and so does one a routine names. A copy is kept first; without it none goes.
+   * screen causes. The one reporting in stays, and so does one a routine names. None goes when the last plays
+   * cannot be read, when it would be a large part of the list at once, before open tabs had time to report in
+   * after a start, or without a copy (`restore` puts one back).
    */
   async #forgetUnnamed(state, touched, householdId) {
-    const stale = staleUnnamed(state, { now: this.#clock.now(), signals: await this.#signalMap(householdId) });
+    const now = this.#clock.now();
+    if (now - this.#startedAt < UNNAMED_OPEN_MS) return;
+    const base = { householdId: householdId ?? null };
+    const kept = (why, detail) => this.#logger.warn?.('media.screens.unnamed_kept', { ...base, why, ...detail });
+    if (!this.#signals?.lastPlays) return;
+    let lastPlays;
+    try { lastPlays = await this.#signals.lastPlays(); } catch (error) { kept('plays-unread', { error: error.message }); return; }
     const gone = [];
-    for (const id of stale) {
+    for (const id of staleUnnamed(state, { now, signals: await this.#signalMap(householdId), lastPlays })) {
       if (id === touched || (await this.#routines?.targeting?.(id, householdId))?.length) continue;
       gone.push(id);
     }
     if (!gone.length) return;
+    if (tooManyToForget(state, gone.length)) { kept('too-many', { count: gone.length, of: Object.keys(state.screens).length }); return; }
     const removedAt = this.#iso();
-    try {
-      await this.#store.keepRemoved(gone.map((id) => {
-        const entry = state.screens[id];
-        return { id, name: entry.name ?? null, lastSeen: entry.lastSeen ?? null, removedAt, reason: 'unnamed-not-played', entry };
-      }), householdId);
-    } catch (error) {
-      this.#logger.warn?.('media.screens.unnamed_kept', { householdId: householdId ?? null, ids: gone, error: error.message });
-      return;
-    }
-    for (const id of gone) {
+    const reason = 'unnamed-not-played';
+    const rows = gone.map((id) => {
+      const entry = state.screens[id];
+      return { id, name: entry.name ?? null, lastSeen: entry.lastSeen ?? null, removedAt, reason, entry };
+    });
+    try { await this.#store.keepRemoved(rows, householdId); } catch (error) { kept('copy-failed', { ids: gone, error: error.message }); return; }
+    for (const { id, lastSeen } of rows) {
       delete state.screens[id];
       this.#seen.delete(`${householdId ?? ''}|${id}`);
+      this.#logger.info?.('media.screens.unnamed_forgotten', { ...base, id, lastSeen, reason });
     }
-    this.#logger.info?.('media.screens.unnamed_forgotten', { householdId: householdId ?? null, reason: 'unnamed-not-played', ids: gone });
   }
 
   /**
@@ -450,12 +461,15 @@ export class ScreenRegistryService {
     });
   }
 
+  /** Undo a retirement, or put back an entry that was dropped by itself (from the copy kept of it). */
   async restore({ householdId, id } = {}) {
     const qualified = await this.resolve(id, householdId);
     return this.#write(householdId, async () => {
-      const result = restoreScreen(await this.#state(householdId), qualified, { configured: this.#configuredList(householdId), at: this.#iso() });
+      const state = await this.#state(householdId);
+      const removed = state.screens[qualified] ? null : (await this.#store.lastRemoved(qualified, householdId))?.entry ?? null;
+      const result = restoreScreen(state, qualified, { configured: this.#configuredList(householdId), at: this.#iso(), removed });
       await this.#save(result.state, householdId);
-      this.#logger.info?.('media.screens.restored', { householdId: householdId ?? null, id: qualified });
+      this.#logger.info?.('media.screens.restored', { householdId: householdId ?? null, id: qualified, wasDropped: removed !== null });
       return { screen: await this.get({ householdId, id: qualified }) };
     });
   }

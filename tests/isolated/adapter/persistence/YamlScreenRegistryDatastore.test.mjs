@@ -41,6 +41,8 @@ describe('YamlScreenRegistryDatastore', () => {
     expect(kept.indexOf('id: a')).toBeGreaterThan(-1);
     expect(kept.indexOf('id: b')).toBeGreaterThan(kept.indexOf('id: a'));
     expect(kept).toContain('reason: unnamed-not-played');
+    expect(await store.lastRemoved('b')).toEqual(row('b'));
+    expect(await store.lastRemoved('z')).toBeNull();
     writeFileSync(file, 'nope: 1\n');
     await expect(store.keepRemoved([row('c')])).rejects.toThrow('Invalid list of removed media screens');
   });

@@ -1223,7 +1223,7 @@ names no household) and answers **501** when its service is not wired.
 | Id | Screen | Source of name/room |
 |---|---|---|
 | `fleet:<devices.yml key>` | a configured TV, kiosk, tablet or speaker — devices with `content_control`, a `fleet` lane, a `plex` client or a playback type | `devices.yml` `name` / `location` (read-only; optional `short_name` for chips, e.g. `name: Piano Tablet`, `short_name: Piano`); an app rename or room change is an **override stored in the registry**, never a `devices.yml` write |
-| `browser:<clientId>` | a browser running the app | registered when it has a name or plays (an idle tab's `playback_state` frame only refreshes `lastSeen`); the registry name is then authoritative. One nobody named is forgotten 24 h after its last play, unless it was merged with another or a routine names it |
+| `browser:<clientId>` | a browser running the app | registered when it has a name or plays (an idle tab's `playback_state` frame only refreshes `lastSeen`); the registry name is then authoritative. One nobody named is dropped 24 h after its last play (rules below) |
 | `screen:<slug>` | a screen added by hand | the registry |
 
 Bare devices.yml keys are accepted wherever a screen id is (`livingroom-tv`
@@ -1232,10 +1232,18 @@ Bare devices.yml keys are accepted wherever a screen id is (`livingroom-tv`
 **Stored** at `household[-{id}]/media/screens.yml` (`{ screens: {<id>: …},
 aliases: {<duplicate id>: {into, mergedAt}}, adjacency?: {<room>: [<neighbouring rooms>]} }`;
 `adjacency` is optional and read symmetrically, rooms matched case-insensitively), written only through the app.
-What the registry drops by itself is first added to `screens-removed.yml` beside it (`{ removed:
-[{id, name, lastSeen, removedAt, reason, entry}] }`, logged as `media.screens.unnamed_forgotten`); if
-that copy cannot be written nothing is dropped. To put one back, set `screens.<id>` to its `entry` with a
-name somebody would know it by (an unnamed one is dropped again) while the station is stopped.
+
+**Dropped by itself.** While it writes for another screen, the registry drops a browser nobody named whose
+last play (its own `playedAt`, or the play ledger's) is more than 24 h ago. It keeps one that has a room, was
+merged with another, is named by a routine, was put back, is online or was heard from in the last 15 min, or
+has no known play. Nothing is dropped (`media.screens.unnamed_kept`, with `why`) when the ledger cannot be
+read (`plays-unread`), when one pass would take more than a fifth of the list and more than two
+(`too-many`: likelier a clock that jumped), or when the copy fails (`copy-failed`); nor in the first 15 min
+after a start. The whole entry goes first to `screens-removed.yml` beside the registry (`{ removed: [{id, name,
+lastSeen, removedAt, reason, entry}] }`); each one is logged as `media.screens.unnamed_forgotten`.
+**To put one back**, take its `id` from that file and call `POST /api/v1/media/screens/<id>/restore`: the entry
+returns as it stood, with `restoredAt`, and is not dropped again.
+
 An announce from a known screen refreshes an in-memory `lastSeen` and
 persists it at most every 10 min. `lastSeen` also comes from fleet
 `device-state` heartbeats (online/offline) and each screen's newest play-ledger
