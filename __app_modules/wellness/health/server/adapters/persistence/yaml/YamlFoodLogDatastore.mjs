@@ -19,7 +19,7 @@ import {
   ensureDir,
   dirExists,
   listYamlFiles,
-  readYamlFromPath,
+  selectFromYamlCached,
   resolveYamlPathStrict,
   saveYamlToPathAtomic
 } from '#system/utils/FileIO.mjs';
@@ -119,17 +119,20 @@ export class YamlFoodLogDatastore extends IFoodLogDatastore {
   /**
    * Read a data file
    * @param {string} basePath
+   * @param {(entity: Object) => boolean} [keep] - leave the other entries out
    * @returns {Object}
    */
-  #readFile(basePath) {
+  #readFile(basePath, keep = null) {
     const file = resolveYamlPathStrict(basePath);
     if (!file) return {};
     try {
-      const data = readYamlFromPath(file);
-      if (!isPlainMapping(data)) {
-        throw new InfrastructureError(`Invalid food log document: ${file}`, { code: 'INVALID_FOOD_LOG', file });
-      }
-      return data;
+      const { found, value } = selectFromYamlCached(file, (data) => {
+        if (!isPlainMapping(data)) {
+          throw new InfrastructureError(`Invalid food log document: ${file}`, { code: 'INVALID_FOOD_LOG', file });
+        }
+        return keep ? Object.fromEntries(Object.entries(data).filter(([, entity]) => keep(entity))) : data;
+      });
+      return found ? value : {};
     } catch (error) {
       this.#logger.warn?.('YamlFoodLogDatastore.readFile.error', { basePath, error: error.message });
       throw error;
@@ -294,8 +297,13 @@ export class YamlFoodLogDatastore extends IFoodLogDatastore {
         Object.assign(data, this.#loadArchive(userId, month));
       }
     }
-    // Active copies win when an entry exists in both tiers.
-    Object.assign(data, this.#readFile(filePath));
+    // Active copies win when an entry exists in both tiers, so nothing is left
+    // out before that. On its own, the active file gives only the asked status;
+    // a legacy record states its status in its own way and is judged below.
+    const wanted = options.status && !options.includeArchives
+      ? entity => !entity?.status || Boolean(entity.food_data) || entity.status === options.status
+      : null;
+    Object.assign(data, this.#readFile(filePath, wanted));
 
     let logs = Object.values(data)
       .map(entity => this.#hydrate(userId, entity))

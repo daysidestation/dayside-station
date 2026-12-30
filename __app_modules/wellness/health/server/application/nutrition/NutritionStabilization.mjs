@@ -8,7 +8,7 @@ export class NutritionStabilization {
     await this.review.recover(userId);
     return this.review.runExclusive(userId, async () => {
       const now = this.clock.now();
-      const rows = await this.items.findByDateRange(userId, '0001-01-01', '9999-12-31');
+      const rows = await this.items.findUnderReview(userId);
       let count = 0;
       for (const row of rows.filter(item => reviewExpired(item, now))) {
         const id = row.uuid || row.id;
