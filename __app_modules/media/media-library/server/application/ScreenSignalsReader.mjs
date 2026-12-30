@@ -1,6 +1,6 @@
 /**
- * ScreenSignalsReader — when each screen was last heard from, for the screen
- * registry's lastSeen / "Not seen lately" (RQ-HOUSE-08).
+ * ScreenSignalsReader — when each screen was last heard from and when it last
+ * played, for the screen registry's lastSeen / lastPlayed (RQ-HOUSE-08).
  *
  *   fleet device-state   DeviceLivenessService: online now + last heartbeat
  *                        (in memory, since this process started)
@@ -35,14 +35,21 @@ export class ScreenSignalsReader {
     return left !== null && !(Date.parse(entry.lastSeenAt) > left);
   }
 
-  /** @returns {Promise<Object<string, {lastSeen?:string, online?:boolean}>>} */
+  /** Each screen's newest play in the ledger. Rejects when the ledger cannot be read. @returns {Promise<Object<string, string>>} */
+  async lastPlays() {
+    if (!this.#ledger?.plays) throw new Error('No play ledger');
+    const out = {};
+    const from = new Date(this.#clock.now() - LOOKBACK_DAYS * DAY_MS).toISOString();
+    for (const { deviceId, startedAt } of await this.#ledger.plays({ from, limit: 100000, nowEpoch: this.#clock.now() })) {
+      const at = Date.parse(startedAt);
+      if (deviceId && Number.isFinite(at) && !(at <= Date.parse(out[deviceId]))) out[deviceId] = startedAt;
+    }
+    return out;
+  }
+
+  /** @returns {Promise<Object<string, {lastSeen?:string, online?:boolean, lastPlayed?:string}>>} */
   async read() {
     const out = {};
-    const bump = (id, lastSeen) => {
-      if (!id || !Number.isFinite(Date.parse(lastSeen))) return;
-      const prev = out[id]?.lastSeen;
-      if (!prev || Date.parse(lastSeen) > Date.parse(prev)) out[id] = { ...(out[id] || {}), lastSeen };
-    };
     if (this.#liveness) {
       try {
         for (const screenId of this.#liveness.knownDeviceIds()) {
@@ -50,8 +57,7 @@ export class ScreenSignalsReader {
           if (!entry) continue;
           // A browser screen's id is already its registry id.
           const id = screenId.startsWith('browser:') ? screenId : `fleet:${screenId}`;
-          bump(id, entry.lastSeenAt);
-          out[id] = { ...(out[id] || {}), online: entry.online === true && !this.#hasLeft(screenId, entry) };
+          out[id] = { ...(Number.isFinite(Date.parse(entry.lastSeenAt)) ? { lastSeen: entry.lastSeenAt } : {}), online: entry.online === true && !this.#hasLeft(screenId, entry) };
           // What its command handler said it takes (null when it said none): only said, never an empty set.
           const capabilities = this.#capabilitiesOf?.(screenId) ?? null;
           if (capabilities) out[id].capabilities = capabilities;
@@ -62,10 +68,7 @@ export class ScreenSignalsReader {
     }
     if (this.#ledger?.plays) {
       try {
-        const from = new Date(this.#clock.now() - LOOKBACK_DAYS * DAY_MS).toISOString();
-        for (const row of await this.#ledger.plays({ from, limit: 100000, nowEpoch: this.#clock.now() })) {
-          bump(row.deviceId, row.startedAt);
-        }
+        for (const [id, lastPlayed] of Object.entries(await this.lastPlays())) out[id] = { ...(out[id] || {}), lastPlayed };
       } catch (error) {
         this.#logger.warn?.('media.screens.ledger_read_failed', { error: error.message });
       }

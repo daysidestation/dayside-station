@@ -1,10 +1,8 @@
 import { test, expect } from '@playwright/test';
 import { expectStarted } from './lib/receivers.mjs';
-import { markFirstUseDone } from './lib/firstUse.mjs';
 import { aimAt, aimLabel, stepChip } from './lib/aim.mjs';
 import { playResult } from './lib/search.mjs';
 
-test.beforeEach(async ({ context }) => { await markFirstUseDone(context); });
 
 test.use({ trace: 'retain-on-failure' });
 test.describe.configure({ mode: 'serial' });

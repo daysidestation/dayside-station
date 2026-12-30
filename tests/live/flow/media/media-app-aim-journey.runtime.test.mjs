@@ -1,5 +1,4 @@
 import { test, expect } from '@playwright/test';
-import { markFirstUseDone } from './lib/firstUse.mjs';
 import { aimAt, aimHere, aimLocator, stepChip } from './lib/aim.mjs';
 
 // The phone's search sheet names where ▶ plays with the header's own
@@ -8,7 +7,6 @@ const chipIn = (scope) => scope.getByTestId('search-destination-chip');
 const RECEIVER = '▶ Acceptance receiver';
 const HERE = '▶ This browser';
 
-test.beforeEach(async ({ context }) => { await markFirstUseDone(context); });
 
 test.use({ viewport: { width: 390, height: 844 }, trace: 'retain-on-failure', actionTimeout: 10000 });
 test.setTimeout(90000);

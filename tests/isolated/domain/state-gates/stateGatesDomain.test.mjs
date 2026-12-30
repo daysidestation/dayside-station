@@ -1,8 +1,11 @@
-import moment from 'moment-timezone';
+import { createRequire } from 'node:module';
 import { describe, expect, it, vi } from 'vitest';
 import {
   Assertion, PolicyGraph, PeriodRef, SubjectRef, decideEntitlement, evaluateGate, fourState,
 } from "../../../../__capabilities/state-gates/server/domain/index.mjs";
+
+// The evaluator's own copy: a checkout can hold one for the root and one for the backend.
+const moment = createRequire(new URL('../../../../__capabilities/state-gates/server/domain/services/GateEvaluator.mjs', import.meta.url))('moment-timezone');
 
 const timezone = 'America/Los_Angeles';
 const now = Date.parse('2026-08-29T12:00:00-07:00');

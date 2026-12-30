@@ -57,16 +57,16 @@
 // (container queries in rem), so large text on a wide page and a narrow page
 // are one case. The search box, the destination and the house indicator share
 // one line by the window's width: all three change with it, none by a step.
-// Below $header-compact (900 px): the house indicator counts. Below
-// $header-large-text (large text only): the brand is its mark, and the
-// destination drops "Plays on".
+// Below $header-name-only (920 px) the destination drops "Plays on". Below
+// $header-compact (900 px): the house indicator counts. Below
+// $header-large-text (large text only): the brand is its mark.
 .media-dock {
   // The longest a destination may be, the house indicator's width, and what
   // they and the brand, the gear and the gaps (18.5rem) leave to the box.
-  --media-dock-destination: clamp(12rem, calc(15vw + 4.8rem), 18rem);
+  --media-dock-destination: clamp(12rem, calc(28vw - 2.75rem), 18rem);
   --media-dock-house: 0rem;
   --media-search-box: clamp(14.2rem, calc(100vw - 18.5rem - var(--media-dock-destination) - var(--media-dock-house)), 56rem);
-  &:has(> .media-house-indicator) { --media-dock-house: clamp(5rem, calc(90vw - 40.1rem), 14rem); }
+  &:has(> .media-house-indicator) { --media-dock-house: clamp(5rem, calc(100vw - 32.7rem - var(--media-dock-destination)), 14rem); }
 
   container-type: inline-size;
   display: flex;
@@ -83,13 +83,20 @@
     > .mantine-ActionIcon-root { margin-left: auto; }
     > .media-house-indicator + .mantine-ActionIcon-root { margin-left: 0; }
 
-    // It is cut before the search box, which has to hold words and the filter's name.
-    > .media-destination-anchor, > .media-destination-group { flex: 0 100 auto; max-width: var(--media-dock-destination); }
+    // A device's name that fits is never short of a pixel: with one thing more in the
+    // row ("Name this device") the indicator's words are cut first, then the search box.
+    > .media-destination-anchor, > .media-destination-group { flex: none; max-width: var(--media-dock-destination); }
+    @container (max-width: #{$header-name-only}) {
+      .media-destination-control-lead { display: none; }
+    }
+    // Without room for all, it gives way to a box that still holds words and the filter's name.
+    @container (max-width: #{$header-compact}) {
+      > .media-destination-anchor, > .media-destination-group { flex: 0 100 auto; }
+    }
     @container (max-width: #{$header-large-text}) {
       > .ds-wordmark { flex: none; :is(strong, span) { @include sr-only; } }
       > .mantine-ActionIcon-root { flex: none; width: 44px !important; min-width: 44px !important; }
       > .media-house-indicator { margin-left: 0; }
-      .media-destination-control-lead { display: none; }
       .media-destination-control { max-width: min(9rem, 32cqw); }
       // The box's room is for words: the brand is already a mark beside it.
       .media-search-input-wrap .mantine-Input-section[data-position='left'] { display: none; }
@@ -146,23 +153,30 @@
 }
 
 .media-first-use {
-  background: var(--media-surface);
-  border-color: var(--media-line);
+  display: flex;
+  align-items: center;
+  flex: none;
 
-  // Phone: hanging under the destination control it would cover the first rows
-  // of the page until answered. It docks above the handle instead: an overlay
-  // that leaves the header, the bottom bar and the page reachable.
-  @include mobile-only {
-    position: fixed !important;
-    top: auto !important;
-    left: calc(var(--media-gutter, 16px) + var(--browser-safe-area-left)) !important;
-    right: calc(var(--media-gutter, 16px) + var(--browser-safe-area-right)) !important;
-    width: auto !important;
-    bottom: calc(var(--media-tabbar-h, 56px) + var(--media-mini-h, 60px) + var(--browser-safe-area-bottom) + 8px) !important;
-    // Large text: it ends below the header, whose control it names, and scrolls.
-    max-height: calc(100dvh - var(--browser-safe-area-top) - var(--media-tabbar-h, 56px) - var(--media-mini-h, 60px) - var(--browser-safe-area-bottom) - 8px - 6.5rem);
-    overflow-y: auto;
+  // It has its room from the first paint, so nothing moves when its words come.
+  &[data-waiting] { visibility: hidden; }
+
+  &--page {
+    justify-content: space-between;
+    margin-block: -12px 12px; // close under the header, clear of the title
+    border-bottom: 1px solid var(--media-line);
+    > .mantine-ActionIcon-root { margin-right: -12px; } // the icon, not its box, ends at the edge
   }
+}
+
+.media-first-use-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  color: var(--media-text);
+  font-size: 0.9375rem;
+  font-weight: 500;
+  text-align: start;
 }
 
 // House indicator: hidden at 0 (FleetIndicator), what is on with a small dot.
@@ -174,8 +188,9 @@
   min-height: 44px;
   // One width while the words of what plays change ("1 playing", then a title):
   // the box and the control before it move once, when it starts, and not again.
-  flex: none;
+  flex: 0 100 auto;
   width: var(--media-dock-house);
+  min-width: min(9rem, var(--media-dock-house));
   margin-left: auto;
   .mantine-Button-inner { justify-content: flex-end; }
   .mantine-Button-label > span { overflow: hidden; text-overflow: ellipsis; }

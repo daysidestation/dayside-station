@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { SIZES, smallTargets, offscreenControls, noHorizontalScroll, contrastOf, layoutShiftDuring } from './lib/a11yProbe.mjs';
-import { freshPage, isPhone, playArrivalHere, searchFor, skipFirstUse } from './lib/mediaDriver.mjs';
+import { freshPage, isPhone, playArrivalHere, searchFor, asPersonsBrowser } from './lib/mediaDriver.mjs';
 import { resetHouseholdAt } from './lib/household.mjs';
 import { showAllRows } from './lib/search.mjs';
 
@@ -17,8 +17,9 @@ for (const [size, viewport] of SIZES) {
     test.use({ viewport });
 
     test(`[RELY.11a][NF-DEV-02] ${size}: every main action is in the viewport and a 44px target, in every state`, async ({ page }) => {
+      await asPersonsBrowser(page);
       await freshPage(page);
-      await expect(page.getByTestId('first-use-card')).toBeVisible({ timeout: 30000 });
+      await expect(page.getByTestId('first-use-open')).toBeVisible({ timeout: 30000 });
       // Home, first use, with the aim explained.
       expect(await smallTargets(page), 'home: ').toEqual([]);
       const phone = isPhone(page);
@@ -31,16 +32,8 @@ for (const [size, viewport] of SIZES) {
         phone ? '[data-testid="app-tab-devices"]' : '[data-testid="app-nav-devices"]',
       ])).toEqual([]);
       expect(await noHorizontalScroll(page)).toBe(true);
-      // The naming popover is an overlay that never hides search: its button is
-      // clickable (not intercepted) while it is still open.
-      if (phone) {
-        const searchButton = page.getByTestId('app-tab-search');
-        const lb = await searchButton.boundingBox();
-        const cb = await page.getByTestId('first-use-card').boundingBox();
-        expect(cb.y >= lb.y + lb.height || cb.y + cb.height <= lb.y, 'first-use card overlaps the Search button').toBe(true);
-        await searchButton.click({ trial: true });
-      }
-      await skipFirstUse(page);
+      await page.getByTestId('first-use-skip').click();
+      await expect(page.getByTestId('first-use-card')).toHaveCount(0);
 
       // Search open, with results (incl. the row action icons and the aim line).
       await searchFor(page, 'Arrival');
@@ -83,7 +76,6 @@ for (const [size, viewport] of SIZES) {
 
     test(`[RELY.11a/AC2][RELY.11a/AC3] ${size}: one polite announcement per outcome, ticking values hidden, fleet status in words`, async ({ page }) => {
       await freshPage(page);
-      await skipFirstUse(page);
       await playArrivalHere(page);
       const announcer = page.getByTestId('media-outcome-announcer');
       await expect(announcer).toHaveAttribute('aria-live', 'polite');
@@ -112,7 +104,6 @@ for (const [size, viewport] of SIZES) {
 
     test(`[RELY.11a/AC1] ${size}: text at 200% reflows without clipping, overlap or a sideways page`, async ({ page }) => {
       await freshPage(page);
-      await skipFirstUse(page);
       await playArrivalHere(page);
       await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
       await page.waitForTimeout(500);
@@ -145,7 +136,6 @@ for (const [size, viewport] of SIZES) {
     test(`[NF-A11Y-04] ${size}: reduced motion removes the shell's own transitions and animations`, async ({ page }) => {
       await page.emulateMedia({ reducedMotion: 'reduce' });
       await freshPage(page);
-      await skipFirstUse(page);
       await playArrivalHere(page);
       await page.getByTestId('settings-menu-trigger').click();
       await expect(page.getByTestId('settings-menu-panel')).toBeVisible();
@@ -217,7 +207,6 @@ for (const [size, viewport] of SIZES) {
 
     test(`[NF-DEV-03][NF-A11Y-01] ${size}: Tab reaches every control in order with a visible focus ring; Esc dismisses menu and dialog and returns focus`, async ({ page }) => {
       await freshPage(page);
-      await skipFirstUse(page);
       await playArrivalHere(page);
       await page.mouse.click(2, 2);
       const seen = [];
@@ -289,7 +278,6 @@ test.describe('keyboard shortcut', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
   test('[NF-DEV-03] "/" focuses search from anywhere on a laptop', async ({ page }) => {
     await freshPage(page);
-    await skipFirstUse(page);
     await page.mouse.click(700, 600);
     await page.keyboard.press('/');
     await expect(page.getByRole('textbox', { name: 'Search the library…' })).toBeFocused();
@@ -300,7 +288,6 @@ test.describe('keyboard shortcut (phone)', () => {
   test.use({ viewport: { width: 390, height: 844 } });
   test('[NF-DEV-03] "/" opens search on a phone with a keyboard attached', async ({ page }) => {
     await freshPage(page);
-    await skipFirstUse(page);
     await page.mouse.click(200, 500);
     await page.keyboard.press('/');
     await expect(page.getByRole('searchbox', { name: 'Search the library', exact: true })).toBeVisible();
@@ -311,7 +298,6 @@ test.describe('floor and navigation names', () => {
   test.use({ viewport: { width: 360, height: 740 } });
   test('[NF-DEV-01] 360 px: no sideways page, controls in view at 44px, Back names where it goes', async ({ page }) => {
     await freshPage(page);
-    await skipFirstUse(page);
     expect(await noHorizontalScroll(page)).toBe(true);
     expect(await smallTargets(page)).toEqual([]);
     await playArrivalHere(page);
@@ -336,7 +322,6 @@ for (const [size, viewport] of SIZES) {
 
     test(`[RELY.13a] ${size}: text and confirmations keep 4.5:1 contrast; the aim label reads at 14px or more`, async ({ page }) => {
       await freshPage(page);
-      await skipFirstUse(page);
       await playArrivalHere(page);
       const phone = isPhone(page);
       // Once the house is playing the header says so, or on a phone the bar's Devices.
@@ -376,7 +361,6 @@ for (const [size, viewport] of SIZES) {
 
     test(`[RELY.1a/NF] ${size}: a confirmation appearing and leaving moves nothing on the page`, async ({ page }) => {
       await freshPage(page);
-      await skipFirstUse(page);
       await playArrivalHere(page);
       const row = page.locator('[data-testid^="dispatch-row-"]').first();
       await expect(row).toBeVisible({ timeout: 10000 });
@@ -398,7 +382,6 @@ test.describe('one-thumb reach (phone)', () => {
   // (no multi-finger gesture, no press-and-hold: every one is a single tap).
   test('[RELY.12a] search, play/pause and the aim are all within the lower 60% of the screen', async ({ page }) => {
     await freshPage(page);
-    await skipFirstUse(page);
     const lowerZone = page.viewportSize().height * 0.4;
     const centreY = async (locator) => { const b = await locator.boundingBox(); expect(b).toBeTruthy(); return b.y + b.height / 2; };
 
@@ -436,7 +419,6 @@ for (const [size, viewport] of SIZES) {
     test.afterEach(async ({ request, baseURL }) => { await resetHouseholdAt(request, baseURL); });
     test(`[RELY.14a/AC3] ${size}: a household with nothing played yet is offered a way into browsing by kind`, async ({ page }) => {
       await freshPage(page);
-      await skipFirstUse(page);
       // Nothing has been played on this device: no handle, no resume card.
       await expect(page.getByTestId('media-mini-player')).toHaveCount(0);
       const browse = page.getByTestId('home-browse');
@@ -454,7 +436,6 @@ for (const [size, viewport] of SIZES) {
     test.use({ viewport });
     test(`[NF-A11Y-02][NF-DEV-02] ${size}: Browse, Devices, Remote, Screens, Routines and the sleep timer hold the 44px floor and fit the width`, async ({ page }) => {
       await freshPage(page);
-      await skipFirstUse(page);
       const check = async (label) => {
         const small = await smallTargets(page);
         expect(small, `${label}: ${fmt(small)}`).toEqual([]);

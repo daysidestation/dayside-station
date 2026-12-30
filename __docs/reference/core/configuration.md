@@ -105,7 +105,7 @@ data/
 │   ├── school/  piano/  finance/  weather/  automotive/    …one per domain
 │   ├── hardware/               #   devices.yml, scales.yml, barcode/, omr/, pressure-mats/
 │   ├── gaming/                 #   rules, content, manifests, profiles, assets
-│   ├── media/                  #   config.yml = DOMAIN, app.yml = SURFACE; screens.yml (screen registry),
+│   ├── media/                  #   config.yml = DOMAIN, app.yml = SURFACE; screens.yml (screen registry; screens-removed.yml keeps what it dropped),
 │   │                           #   routines.yml (imported routine catalog) — written by the app only
 │   ├── history/                #   media-plays/<day>.yml (play ledger), media-routines (routine runs), media-occasions
 │   └── triggers/               #   sources/responses/endpoints + bindings/ + state/

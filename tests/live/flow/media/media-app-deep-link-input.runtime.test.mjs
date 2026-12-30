@@ -1,5 +1,4 @@
 import { test, expect } from '@playwright/test';
-import { markFirstUseDone } from './lib/firstUse.mjs';
 
 // The search box used to pin a "Play This ID" suggestion when a source:id was
 // typed. The unified selector retired it: a typed content id is just a query
@@ -10,7 +9,6 @@ import { markFirstUseDone } from './lib/firstUse.mjs';
 // settles to a stated outcome, and it never starts playback by itself.
 test.describe('LibraryApp — deep-link content-ID input', () => {
   test('typing source:id keeps the text, settles to a stated outcome and starts nothing', async ({ page, context }) => {
-    await markFirstUseDone(context);
     await page.addInitScript(() => { try { localStorage.removeItem('media-app.session'); } catch {} });
     await page.goto('/library');
     const search = page.getByRole('textbox', { name: 'Search the library…' });

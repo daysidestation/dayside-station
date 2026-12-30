@@ -5,20 +5,11 @@
 // support line ("<screen> · 7 songs") and what Play again replays. No React, no fetch. Every string is words: a row from before
 // play contexts (no kind, no title) never shows an id or "undefined".
 // Spec: __docs/reference/media/media-app.md, "History (job 6)".
+import { kindNouns } from "../../../../../__capabilities/content-catalog/browser/kind-labels.mjs";
 import { FILE_AUDIO, FILE_VIDEO, readableTitle } from "../household/householdModel.js";
 
 /** Kinds whose row carries ▶: an app's or a routine's plays are its own to start. */
 const PLAYABLE_KINDS = new Set(['media', 'occasion', 'ambient']);
-
-const NOUNS = {
-  track: ['song', 'songs'],
-  episode: ['episode', 'episodes'],
-  movie: ['film', 'films'],
-  video: ['video', 'videos'],
-  clip: ['clip', 'clips'],
-  chapter: ['chapter', 'chapters'],
-  audiobook: ['book', 'books'],
-};
 
 const MAX_REPLAYED = 50;
 const LOCAL_DATE = /^(\d{4})-(\d\d)-(\d\d)/;
@@ -279,7 +270,7 @@ export function countLabel(sitting) {
   const count = Number.isFinite(sitting?.count) ? sitting.count : (sitting?.items?.length ?? 0);
   const known = (Array.isArray(sitting?.items) ? sitting.items : []).map(itemType).filter(Boolean);
   const types = new Set(known);
-  const noun = types.size === 1 ? NOUNS[[...types][0]] : null;
+  const noun = types.size === 1 ? kindNouns({ type: [...types][0] }) : null;
   const [one, many] = noun ?? ['play', 'plays'];
   return `${count} ${count === 1 ? one : many}`;
 }

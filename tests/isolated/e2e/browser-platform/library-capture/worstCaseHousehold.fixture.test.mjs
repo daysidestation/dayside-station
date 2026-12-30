@@ -111,6 +111,9 @@ describe('the sample household', () => {
     expect(read('', { signedIn: false })).toEqual(['activity', null, 401]);
     const [pace, summary] = read('', { inUse: true });
     expect(pace).toBe('activity');
+    expect(answerFor('/api/v1/device/activities', '?version=1', { signedIn: false, playing: false })).toEqual(['activity', null, 401]);
+    const all = answerFor('/api/v1/device/activities', '?version=1', { signedIn: true, playing: true })[1].devices.map(readSnapshot);
+    expect(all.find(({ deviceId }) => deviceId === 'den-tv').activities.map((row) => row.schema)).toEqual(['media.playback']);
     expect(readSnapshot(summary).activities.map((row) => row.schema)).toEqual(['learning.session']);
     expect(read(`&view=detail&revision=${summary.revision}`, { inUse: true })[1].revision).toBe(summary.revision);
     // Nothing has changed since: the read is held.

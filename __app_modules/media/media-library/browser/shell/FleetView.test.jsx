@@ -162,6 +162,18 @@ describe('FleetView: what a device offers', () => {
         move: (document ?? player)?.includes('move') ?? true });
   });
 
+  it('says to sign in when signed out, and keeps every device with what it last said', async () => {
+    fleet.activityAccess = { state: 'signed-out', denied: new Set(), retry: vi.fn() };
+    const view = renderFleet();
+    expect(screen.getByTestId('fleet-signed-out')).toHaveTextContent('Sign in to see everything your devices are doing.');
+    expect(within(screen.getByTestId('fleet-signed-out')).getByRole('button', { name: 'Sign in' })).toBeEnabled();
+    expect(screen.getByTestId('fleet-card-office-tv')).toBeInTheDocument();
+    view.unmount();
+    fleet.activityAccess = { state: 'unknown', denied: new Set(), retry: vi.fn() };
+    renderFleet();
+    expect(screen.queryByTestId('fleet-signed-out')).toBeNull();
+  });
+
   it('says nothing about a screen whose activities it may not read, and shows what its session has', () => {
     fleet.activityAccess = { denied: new Set(['office-tv']), retry: vi.fn() };
     renderFleet();

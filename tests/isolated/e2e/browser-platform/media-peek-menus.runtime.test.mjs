@@ -8,7 +8,6 @@ async function reopenAfterEscape(page, chooser) {
   const commands = [];
   const audio = silentWave(30);
   let socket;
-  await page.addInitScript(() => localStorage.setItem('media-app.first-use-done', 'done'));
   await page.routeWebSocket('**/ws', connection => {
     socket = connection;
     connection.onMessage(raw => {

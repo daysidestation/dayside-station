@@ -302,10 +302,11 @@
     &.now-playing-view--audio .np-head { flex-direction: row; align-items: center; gap: var(--mantine-spacing-sm); }
     .np-art { --art-size: 72px; &[data-art-frame='landscape'] { --art-size: 54px; } }
     .np-stage { gap: 6px; }
-    // The sticky hero must leave the queue room: one title line, small lines.
+    // The sticky hero must leave the queue room: small lines. The title wraps: this is
+    // the one place a finger can read a name the bar cut short.
     // Title on its own line; the subtitle (shortened if need be) and where it plays share the next.
     .np-titles { display: grid; grid-template-columns: minmax(0, max-content) auto; justify-content: start; align-items: baseline; }
-    .now-playing-title { grid-column: 1 / -1; font-size: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .now-playing-title { grid-column: 1 / -1; font-size: 18px; }
     .np-subtitle { min-width: 0; font-size: 13px; }
     .np-where { font-size: 13px; white-space: nowrap; }
     .np-where:first-child, .now-playing-title + .np-where { grid-column: 1 / -1; }

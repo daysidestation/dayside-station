@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { HOUSE_FIXTURE_TITLE } from '../../../_lib/media-house-fixture.mjs';
+import { asPersonsBrowser } from './lib/mediaDriver.mjs';
 import { playResult, playResultHere, playFromDevices, answerSpotChooser } from './lib/search.mjs';
 
 // House view, naming, screen admin and routine history (Media P1/P2 batch C)
@@ -62,7 +63,6 @@ async function newDevice(browser, viewport, { name = null } = {}) {
   if (name) {
     await context.addInitScript(([n]) => {
       if (!localStorage.getItem('media-app.display-name')) localStorage.setItem('media-app.display-name', n);
-      localStorage.setItem('media-app.first-use-done', 'journey');
     }, [name]);
   }
   const page = await context.newPage();
@@ -199,12 +199,14 @@ test('RELY.14a + HOUSE.4a: first use asks for a name once; names are unique, per
   const first = await browser.newContext({ viewport: VIEWPORTS.phone, serviceWorkers: 'block' });
   const second = await browser.newContext({ viewport: VIEWPORTS.phone, serviceWorkers: 'block' });
   try {
+    await asPersonsBrowser(first);
+    await asPersonsBrowser(second);
     const a = await first.newPage();
     await openMedia(a);
     const card = a.getByTestId('first-use-card');
-    await expect(card).toBeVisible({ timeout: 60000 });
+    await a.getByTestId('first-use-open').click({ timeout: 60000 });
     await expect(a.getByTestId('first-use-name')).toHaveValue(/\S/); // a sensible default
-    await expect(a.getByTestId('first-use-aim')).toContainText('Things you play go to the device named at the top of the page');
+    await expect(a.getByTestId('first-use-intro')).toContainText('Things you play go to the device named at the top of the page');
     await shot(a, 'first-use-phone');
     await a.getByTestId('first-use-name').fill(`Hall phone ${RUN}`);
     await a.getByTestId('first-use-save').click();
@@ -216,12 +218,12 @@ test('RELY.14a + HOUSE.4a: first use asks for a name once; names are unique, per
     // A second device choosing the same name gets the free suggestion.
     const b = await second.newPage();
     await openMedia(b);
-    await expect(b.getByTestId('first-use-card')).toBeVisible({ timeout: 60000 });
+    await b.getByTestId('first-use-open').click({ timeout: 60000 });
     await b.getByTestId('first-use-name').fill(`Hall phone ${RUN}`);
     await b.getByTestId('first-use-save').click();
     await expect(b.getByTestId('first-use-taken')).toContainText('is already taken');
     await shot(b, 'first-use-name-taken-phone');
-    await b.getByTestId('first-use-suggestion').click();
+    await b.getByTestId('first-use-use-suggestion').click();
     await expect(b.getByTestId('first-use-card')).toHaveCount(0);
     // Skipping is always possible (checked on a third, fresh device below).
 
@@ -248,6 +250,7 @@ test('RELY.14a + HOUSE.4a: first use asks for a name once; names are unique, per
     await shot(a, 'house-was-name-phone');
 
     const third = await browser.newContext({ viewport: VIEWPORTS.phone, serviceWorkers: 'block' });
+    await asPersonsBrowser(third);
     const c = await third.newPage();
     await openMedia(c);
     await c.getByTestId('first-use-skip').click();

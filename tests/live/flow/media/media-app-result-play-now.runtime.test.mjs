@@ -1,10 +1,8 @@
 import { test, expect } from '@playwright/test';
 import { expectStarted } from './lib/receivers.mjs';
-import { markFirstUseDone } from './lib/firstUse.mjs';
 import { aimAt, aimHere } from './lib/aim.mjs';
 import { playResult, openRowMenuAll } from './lib/search.mjs';
 
-test.beforeEach(async ({ context }) => { await markFirstUseDone(context); });
 
 // Requires `media-redesign-server.mjs`: its local EventBus/device composition
 // is the only permitted receiver. This test has no route interception and no

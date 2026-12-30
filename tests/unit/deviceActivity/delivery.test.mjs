@@ -403,7 +403,7 @@ it('checks only revision while waiting and clones no queue on summary or fleet r
   }
 });
 
-it('invalidates assembled fleet data when a prior device grant changes mid-read', async () => {
+it('leaves out of the fleet read a device whose grant changes mid-read', async () => {
   const service = new DeviceActivityService();
   service.contact('first');
   service.contact('second');
@@ -413,9 +413,20 @@ it('invalidates assembled fleet data when a prior device grant changes mid-read'
     if (id === 'first' && revoked) return null;
     return household;
   });
-  const result = await request(app).get('/activities?version=1');
-  expect(result.status).toBe(403);
+  const result = await request(app).get('/activities?version=1').expect(200);
+  expect(result.body.devices.map(d=>d.deviceId)).toEqual(['second']);
+  expect(result.body.withheld).toBe(1);
   expect(result.text).not.toContain('first');
+});
+
+it('the batch route leaves out screens the viewer may not see and reports how many', async () => {
+  const service = new DeviceActivityService({canonicalize:id=>id==='old-name'?'tv':id});
+  for (const id of ['tv','hidden','private']) service.contact(id);
+  vi.spyOn(service,'knownDeviceIds').mockReturnValue(['tv','old-name','hidden','private']);
+  const app = router(service,async id => ['hidden','private'].includes(id) ? null : household);
+  const {body} = await request(app).get('/activities?version=1').expect(200);
+  expect(body.devices.map(d=>d.deviceId)).toEqual(['tv']);
+  expect(body.withheld).toBe(2);
 });
 
 it('discards fleet summaries that span two authority revisions', async () => {

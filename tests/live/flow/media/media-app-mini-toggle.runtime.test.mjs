@@ -1,5 +1,4 @@
 import { test, expect } from '@playwright/test';
-import { markFirstUseDone } from './lib/firstUse.mjs';
 import { playArrivalHere } from './lib/mediaDriver.mjs';
 
 test.describe('LibraryApp — mini player toggle', () => {
@@ -7,8 +6,6 @@ test.describe('LibraryApp — mini player toggle', () => {
     // Clear localStorage BEFORE any app script runs so a previously
     // persisted paused session does not hydrate into state.
     await page.addInitScript(() => { try { localStorage.clear(); } catch {} });
-    // After the clear (init scripts run in order): the first-use card is a real overlay.
-    await markFirstUseDone(page);
   });
 
   // Search and tap the movie (a tap plays at the aim: this device); leaves the handle up.

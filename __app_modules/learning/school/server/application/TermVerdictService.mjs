@@ -148,8 +148,9 @@ export class TermVerdictService {
    * served a payout settled seconds after a day turned green the row from
    * just before it, and the green day waited for the hourly reconcile.
    */
-  invalidate(learnerId) {
+  invalidate(learnerId, cause = null) {
     if (typeof learnerId !== 'string' || !learnerId) return;
+    this.#logDropped(cause, learnerId);
     this.#changedAt.set(learnerId, this.#clock().getTime());
     // The shared in-flight projection behind every completion read must not
     // be joined by a read that arrives after the evidence did.
@@ -160,7 +161,8 @@ export class TermVerdictService {
    * An input that names no learner (a calendar, plan or config edit): every
    * learner's today and yesterday rows computed before it are void.
    */
-  invalidateAll() {
+  invalidateAll(cause = null) {
+    this.#logDropped(cause);
     this.#changedAllAt = this.#clock().getTime();
     this.#completion.invalidateAll?.();
   }
@@ -168,7 +170,12 @@ export class TermVerdictService {
   /** Lessons came or went: also void every day that could not be judged without them. */
   curriculumChanged() {
     this.#faultsVoidBefore = this.#clock().getTime();
-    this.invalidateAll();
+    this.invalidateAll('curriculum');
+  }
+
+  /** What made the live days void. Every reader then projects them anew, about a second each. */
+  #logDropped(cause, learnerId = null) {
+    this.#logger.sampled?.('school.term-verdicts.dropped', { cause, learnerId }, { maxPerMinute: 10 });
   }
 
   #retryDue(row, nowMs) {

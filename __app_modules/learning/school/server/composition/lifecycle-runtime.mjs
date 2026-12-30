@@ -912,10 +912,10 @@ try {
       index: {
         // Past-day statuses FIRST: dropping the day-read can start a prefetch
         // on the next turn, and its projection must not find the old replays.
-        invalidate: (learnerId) => {
-          pastDayStatuses?.invalidate?.(learnerId); dayReadIndex.invalidate(learnerId); termVerdicts?.invalidate?.(learnerId);
+        invalidate: (learnerId, cause) => {
+          pastDayStatuses?.invalidate?.(learnerId); dayReadIndex.invalidate(learnerId); termVerdicts?.invalidate?.(learnerId, cause);
         },
-        invalidateAll: () => { pastDayStatuses?.invalidateAll?.(); dayReadIndex.invalidateAll(); termVerdicts?.invalidateAll?.(); },
+        invalidateAll: (cause) => { pastDayStatuses?.invalidateAll?.(); dayReadIndex.invalidateAll(); termVerdicts?.invalidateAll?.(cause); },
       },
     });
   }

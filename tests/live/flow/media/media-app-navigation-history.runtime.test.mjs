@@ -1,7 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { markFirstUseDone } from './lib/firstUse.mjs';
 
-test.beforeEach(async ({ context }) => { await markFirstUseDone(context); });
 import { revealBrowseRow } from '../../../_lib/mediaBrowseScroll.mjs';
 import { answerSpotChooser } from './lib/search.mjs';
 import { aimHere } from './lib/aim.mjs';
@@ -55,7 +53,7 @@ async function startLocalPlaybackFromBrowse(page, surface) {
 
 for (const [surface, viewport] of surfaces) {
   test(`[RELY.9a/10a] ${surface}: primary ownership, truthful Back, and reselect history`, async ({ page }) => {
-    await page.addInitScript(() => { try { (() => { const k = 'media-app.first-use-done'; const v = localStorage.getItem(k); localStorage.clear(); if (v) localStorage.setItem(k, v); })(); } catch {} });
+    await page.addInitScript(() => { try { localStorage.clear(); } catch {} });
     await page.setViewportSize(viewport);
     await page.goto('/library');
 
@@ -96,7 +94,7 @@ for (const [surface, viewport] of surfaces) {
 }
 
 test('[RELY.10a] phone: SearchMode consumes one browser Back and sheet Escape keeps it open', async ({ page }) => {
-  await page.addInitScript(() => { try { (() => { const k = 'media-app.first-use-done'; const v = localStorage.getItem(k); localStorage.clear(); if (v) localStorage.setItem(k, v); })(); } catch {} });
+  await page.addInitScript(() => { try { localStorage.clear(); } catch {} });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/library');
   await primary(page, 'phone', 'catalog').click();
@@ -122,7 +120,7 @@ test('[RELY.10a] phone: SearchMode consumes one browser Back and sheet Escape ke
 
 for (const [surface, viewport] of surfaces.filter(([surface]) => surface !== 'phone')) {
   test(`[RELY.10a] ${surface}: search popup consumes one Escape before route Back`, async ({ page }) => {
-    await page.addInitScript(() => { try { (() => { const k = 'media-app.first-use-done'; const v = localStorage.getItem(k); localStorage.clear(); if (v) localStorage.setItem(k, v); })(); } catch {} });
+    await page.addInitScript(() => { try { localStorage.clear(); } catch {} });
     await page.setViewportSize(viewport);
     await page.goto('/library');
     await primary(page, surface, 'catalog').click();
@@ -144,7 +142,7 @@ for (const [surface, viewport] of surfaces.filter(([surface]) => surface !== 'ph
 
 for (const [surface, viewport] of surfaces) {
   test(`[RELY.10a] ${surface}: a page opened by its link goes back to its own menu page, and an unknown one shows Today`, async ({ page }) => {
-    await page.addInitScript(() => { try { (() => { const k = 'media-app.first-use-done'; const v = localStorage.getItem(k); localStorage.clear(); if (v) localStorage.setItem(k, v); })(); } catch {} });
+    await page.addInitScript(() => { try { localStorage.clear(); } catch {} });
     await page.setViewportSize(viewport);
     await page.goto('/library?view=detail&contentId=plex:55854');
     await expect(page.getByTestId('detail-back')).toBeVisible({ timeout: 30000 });

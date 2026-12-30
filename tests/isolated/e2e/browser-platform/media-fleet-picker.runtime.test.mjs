@@ -12,7 +12,6 @@ test('A device\'s magnifier opens the search for one pick there, while local aud
   await page.context().route('**/*', route => (
     new URL(route.request().url()).origin === origin ? route.fallback() : route.abort()
   ));
-  await page.addInitScript(() => localStorage.setItem('media-app.first-use-done', 'done'));
   await page.routeWebSocket('**/ws', socket => {
     socket.onMessage(raw => {
       const message = JSON.parse(raw);

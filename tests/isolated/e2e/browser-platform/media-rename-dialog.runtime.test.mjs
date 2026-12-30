@@ -9,7 +9,6 @@ const audio = silentWave(30);
 for (const width of [390, 1440]) {
   test(`Media rename owns Escape before Browse Back while audio plays at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 850 });
-    await page.addInitScript(() => localStorage.setItem('media-app.first-use-done', 'done'));
     await page.routeWebSocket('**/ws', () => {});
     await page.route('**/fixture-audio.wav', route => route.fulfill({ contentType: 'audio/wav', body: audio }));
     await page.route('**/api/**', route => {

@@ -1,5 +1,5 @@
 // frontend/src/modules/Media/session/usePlayerHost.js
-import { useContext, useEffect, useId } from 'react';
+import { useContext, useId, useLayoutEffect } from 'react';
 import { PlayerHostRegistryContext } from "./playerHostContext.js";
 
 /**
@@ -22,7 +22,8 @@ import { PlayerHostRegistryContext } from "./playerHostContext.js";
 export function usePlayerHost(ref, priority = 1, active = true, { forceShader = null } = {}) {
   const { claim, release } = useContext(PlayerHostRegistryContext);
   const id = useId();
-  useEffect(() => {
+  // A layout effect, so that the Player is moved in the commit that takes this view away (PlayerBridge).
+  useLayoutEffect(() => {
     if (active) claim(id, ref.current ?? null, priority, { forceShader });
     else release(id);
     return () => release(id);

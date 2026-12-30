@@ -108,6 +108,7 @@ export async function createStateGatesModule({
   const principals = { ...producerPrincipals, [APPROVER_CODE_PUBLISHER]: approverCodePrincipal, [APPROVER_PHONE_PUBLISHER]: approverPhonePrincipal };
   const publisherIds = async () => ['manual-attestation', ...Object.keys(principals)];
   const container = new StateGatesContainer({
+    letOthersRun: () => new Promise(resolve => { setImmediate(resolve); }),
     policySource, authorizeIssuer,
     projectionRepository,
     transitionRepository,

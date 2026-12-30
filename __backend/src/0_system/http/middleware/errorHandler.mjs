@@ -27,6 +27,9 @@ function getHttpStatus(error) {
   return getHttpStatusByName(error);
 }
 
+/** A plain error that carries only a code: what it says about the request. */
+const STATUS_BY_CODE = Object.freeze({ not_found: 404, invalid_request: 400 });
+
 /**
  * Map an error to an HTTP status WITHOUT relying on `instanceof`.
  *
@@ -34,7 +37,7 @@ function getHttpStatus(error) {
  * ValidationError, DomainInvariantError, EntityNotFoundError) are DIFFERENT
  * classes from the system errors `getHttpStatus` checks via instanceof, so an
  * instanceof-based mapping would treat every domain error as a 500. This maps
- * by `err.status`/`err.statusCode` and `err.name` instead.
+ * by `err.status`/`err.statusCode`, then `err.name`, then `err.code`.
  *
  * @param {Error} error
  * @returns {number}
@@ -65,7 +68,7 @@ function getHttpStatusByName(error) {
     case 'TimeoutError':
       return 503;
     default:
-      return 500;
+      return STATUS_BY_CODE[error?.code] ?? 500;
   }
 }
 
@@ -152,7 +155,7 @@ export function errorHandlerMiddleware(options = {}) {
     // Log based on error type
     if (['DomainError', 'ValidationError', 'NotFoundError', 'AuthorizationError',
       'ConflictError', 'BusinessRuleError', 'DomainInvariantError',
-      'EntityNotFoundError'].includes(err?.name)) {
+      'EntityNotFoundError'].includes(err?.name) || (!(err instanceof InfrastructureError) && STATUS_BY_CODE[err?.code] === actualStatus)) {
       logger.warn('http.error.domain', {
         traceId,
         errorType: err.constructor.name,

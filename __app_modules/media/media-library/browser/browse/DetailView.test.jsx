@@ -187,11 +187,11 @@ describe('DetailView in the server\'s words', () => {
     const track = { title: 'Lantern', type: 'track', duration: 180, metadata: { type: 'track', artist: 'Ada Quill', album: 'Night Songs' }, terms: { kind: 'music', unit: 'track', collection: 'album', ordinal: 'Track 3 of 12' } };
     contentState.info = { ...track, relations: { tree: [{ role: 'parent', kind: 'album', id: 'plex:2', title: 'Night Songs' }], credits: [{ role: 'maker', label: 'Artist', name: 'Ada Quill' }] } };
     const { unmount } = render(<MantineProvider><DetailView contentId="plex:3" /></MantineProvider>);
-    expect(screen.getByTestId('detail-facts')).toHaveTextContent(/^Track · 3 min$/);
+    expect(screen.getByTestId('detail-facts')).toHaveTextContent(/^Song · 3 min$/);
     unmount();
     contentState.info = { ...track, relations: { tree: [], credits: [] } };
     render(<MantineProvider><DetailView contentId="plex:3" /></MantineProvider>);
-    expect(screen.getByTestId('detail-facts')).toHaveTextContent('Track · Ada Quill — Night Songs · 3 min');
+    expect(screen.getByTestId('detail-facts')).toHaveTextContent('Song · Ada Quill — Night Songs · 3 min');
   });
   it('an episode\'s show is said once, by its link', () => {
     contentState.info = { title: 'The Kite', type: 'episode', duration: 720, metadata: { type: 'episode' },

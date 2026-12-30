@@ -92,14 +92,14 @@ describe('ReadingControls', () => {
     });
 
     it('asks a signed-out viewer to sign in', () => {
-      render(<Mounted access={{ denied: new Set(), signedOut: new Set(['office']), retry: vi.fn() }} />);
+      render(<Mounted access={{ denied: new Set(), state: 'signed-out', retry: vi.fn() }} />);
       expect(screen.getByRole('status')).toHaveTextContent('Sign in to see which page Office is on');
       button('Sign in');
       none('Retry');
     });
 
     it('closes the document without reading its pages, and counts it done when the session shows none', async () => {
-      render(<Mounted access={{ denied: new Set(), signedOut: new Set(['office']), retry: vi.fn() }} />);
+      render(<Mounted access={{ denied: new Set(), state: 'signed-out', retry: vi.fn() }} />);
       fireEvent.click(button('Close document'));
       expect(bodies()).toEqual([{ action: 'close' }]);
       act(() => vi.advanceTimersByTime(400));

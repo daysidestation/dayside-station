@@ -29,6 +29,7 @@ import { reorder as reorderQueue, remove as removeFromQueue, clear as clearQueue
 import { SUBTITLES_OFF } from '@shared-contracts/media/playerFeatures.mjs';
 import { reportedPosition, reportedVolume } from '@shared-contracts/media/shapes.mjs';
 import { normalizePlaybackQuality } from '@shared-contracts/media/playbackQuality.mjs';
+import { itemName } from '@shared-contracts/media/itemName.mjs';
 import { READING_ZOOMS } from '@shared-contracts/media/reading.mjs';
 import { getDeviceId } from "../../../../../frontend/src/lib/deviceIdentity.js";
 
@@ -114,7 +115,7 @@ export function itemOf(snap) {
   return {
     queueItemId: own ?? fromRow,
     contentId: item.contentId ?? null,
-    title: item.title ?? item.contentId ?? null,
+    title: itemName(item),
   };
 }
 
@@ -142,7 +143,7 @@ export function itemTarget(entry, snap, from = itemOf(snap)) {
   return {
     queueItemId: entry?.queueItemId ?? null,
     contentId: entry?.contentId ?? null,
-    title: entry?.title ?? entry?.contentId ?? null,
+    title: itemName(entry),
     fromQueueItemId: from?.queueItemId ?? null,
     fromContentId: from?.contentId ?? null,
   };

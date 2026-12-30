@@ -2,7 +2,6 @@ import { test, expect } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { markFirstUseDone } from './lib/firstUse.mjs';
 import { searchFor, isPhone } from './lib/mediaDriver.mjs';
 import { aimAt } from './lib/aim.mjs';
 import { playResult } from './lib/search.mjs';
@@ -16,7 +15,6 @@ import { playResult } from './lib/search.mjs';
 // channel (a real HLS stream) so something is genuinely playing HERE; the item
 // sent is a real catalog title. Ordinary pointer input only; API calls only
 // start the screen or read what it reports.
-test.beforeEach(async ({ context }) => { await markFirstUseDone(context); });
 test.use({ trace: 'retain-on-failure', serviceWorkers: 'block' });
 test.setTimeout(420000);
 test.describe.configure({ mode: 'serial' });
@@ -168,7 +166,6 @@ for (const [size, viewport] of Object.entries(VIEWPORTS)) {
 test('[HOUSE.2a/AC2+AC4, PLACE.7a/AC1+AC2] the house row\'s Move here brings that screen\'s playback here, same item, same moment, same queue; the screen stops', async ({ browser, context, request }) => {
   const receiver = await openReceiver(context, request);
   const senderContext = await browser.newContext({ viewport: VIEWPORTS.laptop, serviceWorkers: 'block' });
-  await markFirstUseDone(senderContext);
   const sender = await senderContext.newPage();
   try {
     // The screen plays Hospital with Keepy Uppy queued behind it, built the way a person would:
@@ -222,7 +219,6 @@ test('[HOUSE.2a/AC2+AC4, PLACE.7a/AC1+AC2] the house row\'s Move here brings tha
 test('[PLACE.7a/AC4] [HOUSE.2a/AC2+AC4] if it cannot move, the person is told why and the other screen keeps playing; the row\'s Pause and Stop work', async ({ browser, context, request }) => {
   const receiver = await openReceiver(context, request);
   const senderContext = await browser.newContext({ viewport: VIEWPORTS.laptop, serviceWorkers: 'block' });
-  await markFirstUseDone(senderContext);
   const sender = await senderContext.newPage();
   try {
     expect((await routineLoad(request, `play=${HOSPITAL}`)).body?.ok).toBe(true);
