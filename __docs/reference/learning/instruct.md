@@ -128,10 +128,18 @@ review, lessons directed in person and calls to a piano. Each request checks the
 and each change is audited. The administrator can also
 prepare, start and direct a lesson in **Lessons**, with the learner beside them. The
 lesson connection checks the session, the role and the policy with every message, and
-one record per ten minutes says who directed. Clips, consent, restricted instructors,
-media inside a lesson, and a lesson on the learner's own screen stay closed, because
-they need each person's own sign-in. Other apps show no **My assignments** button, and
-a lesson offers no handoff. The permissions are listed in
+one record per ten minutes says who directed. Clips can be found, planned and played.
+
+Nobody else signs in. On a screen at home, the picked profile says who the learner is.
+School and Piano show **My assignments** when that learner has a released lesson. The
+learner can read it there, and the instructor can call that screen from the lesson with
+voice, camera or a shared screen. The learner accepts each call, and their microphone,
+camera and screen start off. Anyone on the home network can pick a profile, so this
+shows as much as School and Piano do. A page from outside the home network is refused.
+
+Not available in this mode: instructors who are not administrators and the approvals
+written for them, handing direction to the learner's screen, and **My assignments** in
+Fitness, where several people share one screen. The permissions are listed in
 [`householdInstruct.mjs`](../../../__backend/src/5_composition/access/householdInstruct.mjs).
 
 Without scoped sign-in, the old Teacher addresses still open School's instructor tools

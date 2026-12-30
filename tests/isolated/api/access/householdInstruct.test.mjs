@@ -34,11 +34,12 @@ function fixture() {
     },
   });
   const access = createHouseholdInstruct({ policy, householdId: 'home', tokenOptions: { jwtSecret: 'fixture', jwtConfig, sessionStore } });
-  let register;
+  const protocols = [];
   const dir = mkdtempSync(path.join(tmpdir(), 'household-instruct-'));
   const file = name => path.join(dir, name);
   const { router } = createInstruct({
-    scopedAuth: access, eventBus: null, openLessons: (name, connect) => { register = bus => bus.registerPrivateProtocol(name, connect, { access: access.lessonAccess }); }, householdId: 'home', timezone: 'UTC',
+    scopedAuth: access, eventBus: null, authorizePlayback: access.authorizePlayback, displayName: id => ({ adult: 'Jordan' })[id],
+    household: { registerPrivateProtocol: (...args) => protocols.push(args) }, householdId: 'home', timezone: 'UTC',
     sessionPath: file('sessions.json'), programPath: file('library.json'), runPath: file('runs.json'), relationshipPath: file('relationships.json'),
     schoolLearnerDirectory: { listLearners: () => [{ id: 'sam', name: 'Sam' }] },
     completion: { execute: async () => ({ state: 'complete', required: [], completed: [] }) },
@@ -56,7 +57,8 @@ function fixture() {
     return 'dayside_session=' + signToken({ sub, hid, sid: 'sid', roles: ['sysadmin', 'admin'] }, 'fixture', { ...jwtConfig, expiresIn: '1h' });
   };
   const send = (url, body, cookie) => request(app).post(url).set('Cookie', cookie).set('Sec-Fetch-Site', 'same-origin').send(body);
-  return { state, access, client: request(app), as, send, connectWith: bus => register(bus) };
+  return { state, access, client: request(app), as, send, connectWith: bus => protocols.forEach(([name, connect, options]) =>
+    bus.registerPrivateProtocol(name, connect, { ...options, access: access.connections[name] })) };
 }
 
 const reads = ['/instruct/today', '/instruct/courses', '/instruct/library', '/instruct/enrollments', '/instruct/reviews'];
@@ -144,6 +146,26 @@ it('opens lessons to an administrator and keeps consent and revocation closed', 
   }
 });
 
+// Sam's planned lesson, opened by the administrator.
+async function plannedLesson(send, cookie) {
+  const post = async (url, body) => {
+    const reply = await send('/instruct/' + url, body, cookie);
+    expect(reply.status, url + ' ' + JSON.stringify(reply.body)).toBe(200);
+    return reply.body;
+  };
+  const draft = { id: 'scales', title: 'Scales', activities: [{ slotId: 'one', section: 'Practice', provider: 'instruct.prompt',
+    config: { instructions: 'Play a scale' } }] };
+  await post('library/draft', { draft, expectedRevision: 0 });
+  await post('library/publish', { draft, expectedRevision: 1 });
+  const ref = { id: 'scales', revision: 1 };
+  await post('library/adopt', { ref, expectedRevision: 2 });
+  const { runId } = await post('enrollments/enroll', { ref, participantId: 'sam',
+    term: { calendar: { kind: 'on-demand', timezone: 'UTC', rollover: '00:00' }, range: { count: 1 } } });
+  const key = runId + ':step:1';
+  const launched = await post('enrollments/launch', { runId, key, expectedRevision: 1 });
+  return post('sessions', { mode: 'instructor-led', assignmentId: key, expectedRevision: launched.revision });
+}
+
 async function liveRoom() {
   const { state, access, as, send, connectWith } = fixture();
   const server = createServer();
@@ -154,8 +176,8 @@ async function liveRoom() {
   await once(server, 'listening');
   const { port } = server.address(), sockets = [];
   onTestFinished(async () => { sockets.forEach(ws => ws.terminate()); await bus.stop(); server.close(); });
-  const open = async (cookie, { protocol = 'instruct.v1', origin = 'http://127.0.0.1:' + port } = {}) => {
-    const ws = new WebSocket('ws://127.0.0.1:' + port + '/ws', protocol, { headers: { cookie, ...(origin && { origin }) } });
+  const open = async (cookie, { protocol = 'instruct.v1', origin = 'http://127.0.0.1:' + port, headers = {} } = {}) => {
+    const ws = new WebSocket('ws://127.0.0.1:' + port + '/ws', protocol, { headers: { cookie, ...headers, ...(origin && { origin }) } });
     sockets.push(ws);
     const frames = [];
     let code;
@@ -190,7 +212,7 @@ it('lets an administrator direct a lesson over the live connection, and closes i
   await vi.waitFor(() => expect(room.code()).toBe(1008));
 });
 
-it('admits nobody else to the lesson connection, and no other private connection exists', async () => {
+it('admits nobody else to the lesson connection, and gives other instructors none', async () => {
   const { state, as, open } = await liveRoom();
   const cookie = as();
   await expect(open('')).rejects.toThrow('403');
@@ -199,13 +221,11 @@ it('admits nobody else to the lesson connection, and no other private connection
   as();
   await expect(open(cookie, { origin: null })).rejects.toThrow('403');
   await expect(open(cookie, { origin: 'https://elsewhere.test' })).rejects.toThrow('403');
-  for (const protocol of ['instruct.media.v1', 'instruct.participant.v1', 'instruct.activity.v1']) {
-    // An unregistered name joins the ordinary public connection, which knows nothing of lessons.
-    const other = await open(cookie, { protocol });
-    other.send({ type: 'observe', sessionId: 'any' });
-    await new Promise(done => setTimeout(done, 100));
-    expect(other.last('snapshot')).toBeUndefined();
-  }
+  // An unregistered name joins the ordinary public connection, which knows nothing of lessons.
+  const other = await open(cookie, { protocol: 'instruct.activity.v1' });
+  other.send({ type: 'observe', sessionId: 'any' });
+  await new Promise(done => setTimeout(done, 100));
+  expect(other.last('snapshot')).toBeUndefined();
   state.enabled = false;
   await expect(open(cookie)).rejects.toThrow('403');
 });
@@ -213,26 +233,10 @@ it('admits nobody else to the lesson connection, and no other private connection
 it('runs a planned lesson for a learner who never signs in, from the schedule to the live step', async () => {
   const { state, access, as, send, open } = await liveRoom();
   const cookie = as();
-  const post = async (url, body) => {
-    const reply = await send('/instruct/' + url, body, cookie);
-    expect(reply.status, url + ' ' + JSON.stringify(reply.body)).toBe(200);
-    return reply.body;
-  };
-  const draft = { id: 'scales', title: 'Scales', activities: [{ slotId: 'one', section: 'Practice', provider: 'instruct.prompt',
-    config: { instructions: 'Play a scale' } }] };
-  await post('library/draft', { draft, expectedRevision: 0 });
-  await post('library/publish', { draft, expectedRevision: 1 });
-  const ref = { id: 'scales', revision: 1 };
-  await post('library/adopt', { ref, expectedRevision: 2 });
-  const { runId } = await post('enrollments/enroll', { ref, participantId: 'sam',
-    term: { calendar: { kind: 'on-demand', timezone: 'UTC', rollover: '00:00' }, range: { count: 1 } } });
-  const key = runId + ':step:1';
-  const launched = await post('enrollments/launch', { runId, key, expectedRevision: 1 });
-  const { sessionId } = await post('sessions', { mode: 'instructor-led', assignmentId: key, expectedRevision: launched.revision });
+  const { sessionId } = await plannedLesson(send, cookie);
   const room = await open(cookie);
   room.send({ type: 'observe', sessionId });
   await vi.waitFor(() => expect(room.last('snapshot')).toMatchObject({ name: 'Sam', participantId: 'sam', canDirect: true, instructions: 'Play a scale' }));
-  expect(room.last('snapshot').media).toBeUndefined();
   room.send({ type: 'acquire', sessionId });
   await vi.waitFor(() => expect(room.last('acquire')).toMatchObject({ status: 'accepted' }));
   room.send({ type: 'direct', sessionId, action: 'start', generation: room.last('acquire').generation, sequence: 1, id: 'tap', revision: room.last('snapshot').revision });
@@ -244,4 +248,60 @@ it('runs a planned lesson for a learner who never signs in, from the schedule to
   expect(await workout()).toBe('allow');
   state.users.adult = { ...owner, type: 'adult', roles: ['parent'] };
   expect(await workout()).toBe('deny');
+});
+
+it('shows a lesson on the screen where its learner is picked, and calls that screen with nobody signed in there', async () => {
+  const { as, send, open } = await liveRoom();
+  const cookie = as();
+  const { sessionId } = await plannedLesson(send, cookie);
+  const mine = (screen, participantId, host = 'school') => screen.send({ type: 'assignments', host, participantId });
+  const tablet = await open('', { protocol: 'instruct.participant.v1' });
+  mine(tablet, 'sam');
+  await vi.waitFor(() => expect(tablet.last('assignments')?.assignments).toHaveLength(1));
+  const [assignment] = tablet.last('assignments').assignments;
+  expect(assignment).toMatchObject({ title: 'Scales', instructions: 'Play a scale', guidance: [] });
+
+  // The profile holds for the life of the connection, and an unknown one gets nothing.
+  mine(tablet, 'robin');
+  await vi.waitFor(() => expect(tablet.code()).toBe(1008));
+  const unknown = await open('', { protocol: 'instruct.participant.v1' });
+  mine(unknown, 'robin');
+  await vi.waitFor(() => expect(unknown.code()).toBe(1008));
+  // A visitor from outside the house has no screen here, whatever profile they would pick.
+  for (const protocol of ['instruct.participant.v1', 'instruct.media.v1']) {
+    await expect(open('', { protocol, headers: { 'cf-connecting-ip': '203.0.113.9' } })).rejects.toThrow('403');
+  }
+
+  const again = await open('', { protocol: 'instruct.participant.v1' });
+  mine(again, 'sam');
+  await vi.waitFor(() => expect(again.last('assignments')?.assignments[0]?.media).toBeTruthy());
+  const room = await open(cookie);
+  room.send({ type: 'observe', sessionId });
+  await vi.waitFor(() => expect(room.last('snapshot')?.media).toBeTruthy());
+  // The instructor's ticket is no use to a screen that is not signed in.
+  const thief = await open('', { protocol: 'instruct.media.v1' });
+  thief.send({ type: 'join', token: room.last('snapshot').media, overlay: true });
+  await vi.waitFor(() => expect(thief.code()).toBe(1008));
+  const learner = await open('', { protocol: 'instruct.media.v1' });
+  learner.send({ type: 'join', token: again.last('assignments').assignments[0].media, overlay: true });
+  await vi.waitFor(() => expect(learner.last('ready')).toMatchObject({ role: 'participant' }));
+  const teacher = await open(cookie, { protocol: 'instruct.media.v1' });
+  teacher.send({ type: 'join', token: room.last('snapshot').media, overlay: true });
+  await vi.waitFor(() => expect(teacher.last('ready')).toMatchObject({ role: 'instructor' }));
+  teacher.send({ type: 'invite' });
+  await vi.waitFor(() => expect(learner.last('incoming')).toMatchObject({ name: 'Jordan' }));
+  learner.send({ type: 'accept', callId: learner.last('incoming').callId });
+  await vi.waitFor(() => expect(teacher.last('accepted')).toMatchObject({ directions: ['sendrecv', 'sendrecv', 'sendrecv'] }));
+  learner.send({ type: 'leave', callId: learner.last('incoming').callId });
+  await vi.waitFor(() => expect(teacher.last('ended')).toMatchObject({ reason: 'leave' }));
+});
+
+it('lets the administrator find and play clips, and nobody else', async () => {
+  const { access } = fixture();
+  const ask = (id, action, type, resource) => access.accessService.authorize({ householdId: 'home', surface: 'browser', actor: { kind: 'account', id },
+    evidence: [{ kind: 'session', ref: 'sid', expiresAt: Date.now() + 60_000 }] }, action, { type, id: resource, householdId: 'home' });
+  for (const target of [['content.read', 'router', 'content'], ['proxy.read', 'router', 'proxy'], ['device.write', 'device', 'tv']]) {
+    expect((await ask('adult', ...target)).effect).toBe('allow');
+    expect((await ask('parent', ...target)).effect).toBe('deny');
+  }
 });

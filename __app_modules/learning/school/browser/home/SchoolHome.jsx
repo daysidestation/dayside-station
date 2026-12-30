@@ -1,12 +1,14 @@
 import { AssignmentLauncher } from '@/lib/identity/AssignmentLauncher.jsx';
 import { SchoolActivityFrame } from '../portal/SchoolActivityFrame.jsx';
 import { SchoolButton } from '../portal/SchoolButton.jsx';
+import { useSchoolProfile } from "../identity/SchoolProfileContext.jsx";
 import { SUBJECTS, subjectHasContent } from "./subjects.js";
 import StudentPanel from "./StudentPanel.jsx";
 import Icon from "./icons/Icon.jsx";
 
 /** School's subject shelves, learner panel and resources on a single workspace. */
 export default function SchoolHome({ grouped, onOpen, bankTitles }) {
+  const { currentUser } = useSchoolProfile();
   const libraryCount = grouped.library.materials.length + grouped.library.banks.length;
   return (
     <SchoolActivityFrame className="school-home-workspace">
@@ -34,7 +36,7 @@ export default function SchoolHome({ grouped, onOpen, bankTitles }) {
             <span className="school-home2__subject-label"><Icon name="print" className="school-home2__library-icon" /> Print</span>
             <span className="school-home2__subject-hint">Worksheets you can print</span>
           </SchoolButton>
-          <AssignmentLauncher host="school" bare className="school-home2__library" />
+          <AssignmentLauncher host="school" learner={currentUser?.id} bare className="school-home2__library" />
         </nav>
         <section className="school-home2__subjects" aria-label="Subjects">
           {SUBJECTS.map((s) => {
