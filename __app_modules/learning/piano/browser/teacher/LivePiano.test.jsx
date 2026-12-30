@@ -149,3 +149,16 @@ it('resumes unsubmitted notes after reconnect but does not carry them to a new t
   render(lesson(2));
   expect(screen.getByText(/0 student notes/)).toBeTruthy();
 });
+
+it('can resume saved demo stages while a shared demonstration uses the room handoff', () => {
+  const view = { title: 'C major scale', scale: 'C', tempo: 80, attempts: 0, stage: 'demo' };
+  const direct = vi.fn();
+  const lesson = teaching => <MantineProvider>
+    <LivePiano view={view} direct={direct} teaching={teaching} />
+  </MantineProvider>;
+  const { rerender } = render(lesson());
+  fireEvent.click(screen.getByText('Resume practice'));
+  expect(direct).toHaveBeenCalledWith({ type: 'practice' });
+  rerender(lesson({ turn: 'demonstrator' }));
+  expect(screen.queryByText('Resume practice')).toBeNull();
+});

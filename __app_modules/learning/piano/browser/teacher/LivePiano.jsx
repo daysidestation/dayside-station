@@ -39,11 +39,11 @@ export default function LivePiano({ view, name, busy, direct, teaching, watching
     {(demonstrating || watching) && <p role="status">
       {Number.isInteger(teaching?.preview?.midi) ? 'Last note · ' + pitch(teaching.preview.midi) : 'Waiting for a note'}
     </p>}
-    {direct && <Keyboard {...{ view, busy, direct, preview, sendingPreview, draft, draftKey }} events={prepared.events} />}
+    {direct && <Keyboard {...{ view, busy, direct, preview, sendingPreview, draft, draftKey, demonstrating }} events={prepared.events} />}
   </section>;
 }
 
-function Keyboard({ view, direct, busy, events, preview, sendingPreview, draft, draftKey }) {
+function Keyboard({ view, direct, busy, events, preview, sendingPreview, draft, draftKey, demonstrating }) {
   // An in-flight preview may skip intermediate display updates, but the
   // local performance must still receive every press and release.
   const blocked = busy && !sendingPreview;
@@ -151,7 +151,7 @@ function Keyboard({ view, direct, busy, events, preview, sendingPreview, draft, 
   const notes = input.notes();
   const held = input.held();
   return <>
-    {stage !== 'demo' && <nav aria-label="Piano directions">
+    {!demonstrating && <nav aria-label="Piano directions">
       {Object.entries({ playback: 'Play example', backing: 'Backing track', video: 'Video',
         practice: 'Resume practice' }).map(([type, label]) => type !== stage &&
         <Button key={type} variant="secondary" density="compact" disabled={busy} onClick={() => command(type)}>{label}</Button>)}

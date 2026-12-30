@@ -62,7 +62,7 @@ export function pianoInstruction({ householdId, scores, pianoAttemptStore: attem
     teaching: () => ['demonstrate', 'your-turn', 'watch', 'clear'],
     preview: input => input?.type === 'preview' && Number.isInteger(input.midi) && input.midi >= 0 && input.midi <= 127
       ? { midi: input.midi } : null,
-    accepts: input => input?.type !== 'demo' && accepts(input),
+    accepts,
     validate: (config, mode) => Boolean(material(config)) && ['supervised', 'instructor-led'].includes(mode),
     preflight: async config => {
       const result = await prepare(config);
