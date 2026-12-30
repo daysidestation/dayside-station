@@ -985,7 +985,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
       runtime: scopedAuthRuntime, dataService, householdId: configService.getDefaultHouseholdId(),
     })));
   } else if (pairAhead) {
-    app.use('/api/v1/device/station', stationIngress(), stationRouter(pairAhead.registry, stationOptions));
+    app.use('/api/v1/device/station', stationIngress({ enforce: false, logger: rootLogger.child({ module: 'workloads' }) }), stationRouter(pairAhead.registry, stationOptions));
     app.use('/api/v1/device', pairAhead.activities());
   }
 
