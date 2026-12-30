@@ -19,8 +19,11 @@ A game has two kinds of progress:
 | Means | "I meant to keep this" | "where the machine happened to be" |
 | Loaded by | the game's own Continue | the console, restoring the exact moment |
 
-A snapshot carries **its own copy of the in-game save from when it was
-taken**. Loading an old snapshot puts that older in-game save back, and the
+A Game Boy snapshot carries **its own copy of the in-game save from when it was
+taken**. The Game Boy Advance and Genesis cores leave it out, so a snapshot is
+loaded together with the in-game save of the same capture (`resume.battery`);
+without it the cartridge would be blank, and the next capture would keep it so.
+Either way, loading an old snapshot puts an older in-game save back, and the
 next capture would then store it over the real one. So a battery game never
 loads a snapshot over an existing in-game save unless the player picks it.
 
@@ -161,3 +164,7 @@ launch boots straight to that save.
 Do it while the game is closed: a running console's next autosave would
 conflict with the new head. Confirm with `emulator.progress.restored`, whose
 `artifactHash` should equal the imported battery hash.
+
+## Check on the real cores
+
+`tests/isolated/e2e/browser-platform/emulator-core-moments.runtime.test.mjs` needs no server and no ROMs: name a copy of the engine folder in `EMULATOR_ENGINE_ROOT`. On each core it opens a moment in a new boot, and checks that both the moment and the in-game save of its capture are back. Run it before releasing a change to saves or cores.

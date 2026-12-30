@@ -177,7 +177,7 @@ The [registry](../../../shared/contracts/device-activity/registry.mjs) defines t
 | `camera.live` | feedId | deadline (time), returnCondition while mounted |
 | `navigation.browse` | collectionId | depth (ordinal) while visible |
 | `scene.display` | sceneId | rotation, paused (boolean), deadline (time), returnCondition while visible |
-| `learning.session` | courseId, phase | contentId, checkpoint (ordinal), waitingReason, accuracyPercent (percentage), wordsPerMinute and cardsPerMinute (rates) during a lesson |
+| `learning.session` | courseId, phase | contentId, checkpoint (ordinal), waitingReason, accuracyPercent (percentage), wordsPerMinute and cardsPerMinute (rates) during a lesson. The `label` names it: the lesson's own title, else the School's public name for the activity, such as Quiz |
 | `reading.session` | workId | chapter, verse, page (ordinals), narrator, title, cover (a picture address), nearby (up to 8 of `page` and `picture`: small pictures of the pages around the open ones, in the detailed view) while visible. Station fills `cover` from the player that holds the document |
 | `supervision.session` | state | remainingSeconds while enabled. State is allowed, blocked, approval-pending or checking. |
 | `media.slideshow` | queryId | runId, title, phase, ordinal and photoOrdinal (ordinals), count and photoCount (counts), cover during a show |
@@ -186,7 +186,7 @@ The [registry](../../../shared/contracts/device-activity/registry.mjs) defines t
 | `media.playback` | sessionId, state, currentItem (object or null), position (seconds), queue, config and meta (objects) | hiddenControls, muted, ducked (booleans), volumePercent (percentage), audience and controls (objects), filter (object or null) during playback including pause |
 | `piano.practice` | instrument, performing (boolean) | voice, exercise while open, cover (the piece's picture) |
 | `piano.studio` | recording (boolean) | None. A recording's length is its progress |
-| `game.session` | gameId, title, phase | runId, platform, runtime, systemId, playSeconds, participants (text array), turn, scores (finite number array) per run |
+| `game.session` | gameId, title, phase | runId, platform, runtime, systemId, playSeconds, participants (text array), turn, scores (finite number array) per run. A console game's progress is how long it has been played |
 | `agenda.session` | agendaId | step while active |
 | `fitness.workout` | sessionId | exercise, riderCount, ringsTotal (counts), participants (object array) while active |
 

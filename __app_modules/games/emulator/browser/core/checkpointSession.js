@@ -76,7 +76,9 @@ export function createCheckpointSession({ key, saveMode, client, journal,
   function resumePoint() {
     const source = chosenSource(head);
     if (source.kind === 'fresh') return { kind: 'fresh', data: null, intentionalReset: head?.kind === 'reset' };
-    return { kind: source.kind, data: head[source.artifact] };
+    // A moment brings the in-game save of its capture along: the state of some cores leaves it out.
+    const inGame = source.kind === 'state' && head.kind === 'save' ? head.battery : null;
+    return { kind: source.kind, data: head[source.artifact], ...(inGame ? { battery: inGame } : {}) };
   }
   const restoredHash = record => {
     const { artifact } = chosenSource(record);

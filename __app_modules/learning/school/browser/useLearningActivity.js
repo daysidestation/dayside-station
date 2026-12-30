@@ -1,15 +1,19 @@
 import { useMemo } from 'react';
+import { activityFor } from './activities/activityManifest.js';
 import { mountId, useDeviceActivity } from '../../../../__capabilities/screen-host/browser/publishers.mjs';
 
+// `activity` is its id in the School's own list, whose public name every viewer shows; `title` is a lesson's own.
 // Session IDs and answer documents stay local. The recipient policy filters the learner.
 export function useLearningActivity({
-  run, courseId, contentId, learnerId, phase, current, total, waitingReason, metrics, media, checkpoint,
+  run, activity, title, courseId, contentId, learnerId, phase, current, total, waitingReason, metrics, media, checkpoint,
 }) {
   const id = useMemo(mountId, [run, courseId]);
+  const label = (typeof title === 'string' && title.trim()) || activityFor(activity)?.label;
   const state = phase === 'complete' ? 'ended' : waitingReason ? 'waiting' : 'active';
   const transitionedAt = useMemo(() => Date.now(), [id, state, phase]);
   const entry = {
     id, schema: 'learning.session', focused: true,
+    ...(label && { label }),
     payload: { courseId, phase, ...(typeof contentId === 'string' && contentId.trim() && contentId !== courseId && { contentId }), ...metrics, ...(waitingReason && { waitingReason }), ...(checkpoint && { checkpoint }) },
     ...(typeof learnerId === 'string' && learnerId.trim() && !/^guest(?:$|:)/i.test(learnerId)
       && { audience: { people: [{ id: learnerId, role: 'learner' }] } }),

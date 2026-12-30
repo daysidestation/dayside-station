@@ -428,7 +428,7 @@ export function MediaLessonScreen({ location = 'livingroom', checkpointCelebrate
   const contentId = lesson?.contentId ?? null;
   const checkpoint = dueCheckpoint ? checkpoints.findIndex(cp => cp.id === dueCheckpoint.id) + 1 : 0;
   useLearningActivity({
-    run: view !== 'idle' && view !== 'done' && sessionId,
+    activity: 'media-lesson', title: lesson?.title, run: view !== 'idle' && view !== 'done' && sessionId,
     courseId: lesson?.courseId ?? contentId, contentId,
     learnerId: learner?.guest ? null : learner?.id,
     phase: celebration === 'lesson' && view === 'celebrating' ? 'complete' : view,
