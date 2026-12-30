@@ -22,3 +22,6 @@ export function formatOf(item) {
   if (isGameId(item?.contentId ?? item?.id)) return 'game';
   return item?.format ?? ((item?.type ?? item?.metadata?.type) === 'game' ? 'game' : 'video');
 }
+
+/** The play meter's id for a page: its own id, and a browser's without its colon (`browser:<token>`). */
+export const meterDeviceId = (id) => String(id ?? '').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '-');

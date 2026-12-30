@@ -31,6 +31,8 @@ import { decodeItemAction } from '#shared-contracts/media/item-action.mjs';
 import { displayParams, formatDisplayRange, isLoadContentQueueOp } from '#shared-contracts/media/commands.mjs';
 import { hasOpenDocument } from '#shared-contracts/media/reading.mjs';
 import { commandAllowed } from '#shared-contracts/media/capabilities.mjs';
+import { ERROR_CODES } from '#shared-contracts/media/errors.mjs';
+import { GameLoads, showsGame } from './GameLoads.mjs';
 import { isBrowserScreen, isDisplayQuery, loadIntent, isBriefQuery, isPausedQuery, resolveCastEndOfQueue, itemActionParams } from './wakeAndLoadQuery.mjs';
 
 /** How long a document may take to report its place once a browser screen took it. */
@@ -60,6 +62,10 @@ const STEPS = ['power', 'verify', 'volume', 'prepare', 'prewarm', 'load', 'playb
 const AUTOMATION_ORIGIN = Object.freeze({ kind: 'routine', name: 'Automation' });
 const VOLUME_TIMEOUT_MS = 3000;
 const URL_RECEIVER_ACK_TIMEOUT_MS = 15_000;
+const ACK_TIMEOUT_MS = 4000;
+/** A screen answers for a game once it has read it, and one that shows a game saves it before it opens anything. */
+const GAME_ACK_TIMEOUT_MS = 15_000;
+const OUTCOME_TIMEOUT_MS = 90_000;
 // Prewarm is best-effort and resolves the queue through Plex, which serializes
 // requests: under load it can take minutes (2026-10-03: 12 min). It must never
 // hold the load hostage — past this deadline the dispatch proceeds unprewarmed.
@@ -91,6 +97,7 @@ export class WakeAndLoadService {
   #prewarmDeadlineMs;
   #hubSpeakerLoad;
   #screenNowPlaying;
+  #gameLoads;
 
   /**
    * @param {Object} deps
@@ -108,6 +115,7 @@ export class WakeAndLoadService {
    *   playing on the screen now; read once before a playback timeout is declared
    * @param {(contentId: string) => boolean} [deps.isPagedDocument] - Whether the id belongs to a source of paged
    *   documents. Answered from the id alone, with no read of the source
+   * @param {import('./GameLoads.mjs').GamePort} [deps.games] - Sending games: what one is, whose it is and the grant for it
    * @param {Object} [deps.logger]
    */
   /** @type {Map<string, Promise<Object>>} In-flight wake-and-load per device */
@@ -150,6 +158,10 @@ export class WakeAndLoadService {
     this.#scheduler = deps.scheduler;
     this.#prewarmDeadlineMs = Number.isFinite(deps.prewarmDeadlineMs) && deps.prewarmDeadlineMs > 0
       ? deps.prewarmDeadlineMs : DEFAULT_PREWARM_DEADLINE_MS;
+    this.#gameLoads = new GameLoads({
+      games: deps.games ?? null, liveness: this.#commandHandlerLivenessService, newSendId: deps.createDispatchId, logger: this.#logger,
+      pageOf: (id) => this.#deviceScreens?.pageOf(this.#deviceScreens.placeOf(id)) ?? id,
+    });
     if (!this.#commandHandlerLivenessService) {
       this.#logger.warn?.('wake-and-load.no-liveness-service', {
         note: 'WS-first warm-switch will fall back to subscriber-count gate only',
@@ -172,6 +184,7 @@ export class WakeAndLoadService {
    * @param {Object} [options.adoptSnapshot] - If present, run the wake steps but replace
    *   the final `load` step with an `adopt-snapshot` command dispatched via
    *   SessionControlService (Hand Off / §4.7). Skips transcode prewarm.
+   * @param {string|null} [options.senderId] - The signed-in member who sends a game, on a device of their own.
    * @returns {Promise<Object>} - Result with per-step outcomes + dispatchId
    */
   async execute(deviceId, query = {}, options = {}) {
@@ -271,6 +284,9 @@ export class WakeAndLoadService {
     return this.execute(deviceId, query, options);
   }
 
+  /** A screen says a game that was sent there did not start (`{ deviceId, contentId, code }`, as the play meter hears it). */
+  startFailed(report) { this.#gameLoads.startFailed(report); }
+
   async #executeInner(deviceId, query = {}, options = {}) {
     // Watch the screen from the start of the dispatch: a cold page can start
     // playing before the load step returns (2026-12-09 living room: playing
@@ -281,13 +297,17 @@ export class WakeAndLoadService {
     while (this.#deviceScreens?.settled(deviceId)) await this.#deviceScreens.settled(deviceId);
     const loaded = this.#deviceScreens?.loading(deviceId) ?? null;
     const adopt = options.adoptSnapshot ?? null;
+    const game = adopt ? null : this.#gameLoads.of(deviceId, query, options);
     const watched = adopt
       ? !!adopt.currentItem?.contentId && adopt.state !== 'paused'
-      : (!!resolveContentId(query) || !!this.#documentOf(query)) && !isPausedQuery(query);
+      : !!game || ((!!resolveContentId(query) || !!this.#documentOf(query)) && !isPausedQuery(query));
     const observer = watched ? this.#observeScreen(deviceId) : UNWATCHED;
+    let result = null;
     try {
-      return await this.#runDispatch(deviceId, query, options, observer);
+      result = await this.#runDispatch(deviceId, query, options, observer, game);
+      return result;
     } finally {
+      if (result?.ok !== true) game?.lost();
       observer.release();
       // The page says what it plays shortly after it took it; only then can it be moved.
       if (loaded) this.#scheduler.after(REPORTED_MS, loaded);
@@ -327,7 +347,7 @@ export class WakeAndLoadService {
     };
   }
 
-  async #runDispatch(deviceId, query, options, observer) {
+  async #runDispatch(deviceId, query, options, observer, game) {
     const startTime = this.#clock.now();
     // A caller that supplies its own dispatchId can correlate the whole cast
     // in its own logs; one that doesn't gets a server-minted id and is
@@ -388,7 +408,7 @@ export class WakeAndLoadService {
     if (!device) {
       if (!isAdopt && isBrowserScreen(deviceId) && isDisplayQuery(query) && this.#sessionControlService && this.#screenGateway) {
         if (authorize && stopIfCancelled('load', await authorize())) return result;
-        return this.#loadBrowserScreen(deviceId, query, { dispatchId, startTime, origin: commandOrigin });
+        return this.#loadBrowserScreen(deviceId, query, { dispatchId, startTime, origin: commandOrigin, game });
       }
       return { ok: false, error: 'Device not found', deviceId, dispatchId };
     }
@@ -433,6 +453,10 @@ export class WakeAndLoadService {
     // A screen that said what it takes and shows no documents is refused now, before anything is switched on.
     if (documentId) {
       const refusal = this.#documentRefusal(deviceId, isDisplayQuery(query));
+      if (refusal) return this.#refuseLoad(result, { deviceId, dispatchId, refusal, startTime });
+    }
+    if (game) {
+      const refusal = await this.#gameRefusal(deviceId, game);
       if (refusal) return this.#refuseLoad(result, { deviceId, dispatchId, refusal, startTime });
     }
 
@@ -519,7 +543,7 @@ export class WakeAndLoadService {
         result.allowOverride = true; // Phone can choose "Connect anyway"
         result.totalElapsedMs = this.#clock.now() - startTime;
         if (!options._isRetry && options.deferredRetry !== false) {
-          this.#scheduleRetry(deviceId, query, options);
+          this.#scheduleRetry(deviceId, query, options, game);
         }
         return result;
       }
@@ -576,14 +600,15 @@ export class WakeAndLoadService {
 
     if (stopIfCancelled('volume')) return result;
 
-    // Remove volume from query so it's not passed to the frontend URL
-    const contentQuery = { ...query };
+    // Remove volume from query so it's not passed to the frontend URL.
+    // A game is its own app on the screen: nothing else about it is sent.
+    const contentQuery = game ? game.contentQuery : { ...query };
     delete contentQuery.volume;
 
     // Trigger end-behavior — propagate to the frontend via both the WS envelope
     // params and the URL fallback. The Player appends a virtual side-effect
     // tail item to the queue when these are present (see useQueueController).
-    if (options.endBehavior && options.endBehavior !== 'nothing') {
+    if (!game && options.endBehavior && options.endBehavior !== 'nothing') {
       contentQuery.endBehavior = options.endBehavior;
       contentQuery.endDeviceId = deviceId;
       if (options.endLocation) contentQuery.endLocation = options.endLocation;
@@ -592,8 +617,8 @@ export class WakeAndLoadService {
     // What the screen does when this programme plays through (cast mode:
     // screen off by default). Rides in contentQuery, so it reaches the screen
     // by the WS queue op AND by the cold-wake URL.
-    // A document has no end to play to.
-    if (Object.keys(contentQuery).length > 0 && !adoptSnapshot && !documentId) {
+    // A document has no end to play to, nor has a game.
+    if (Object.keys(contentQuery).length > 0 && !adoptSnapshot && !documentId && !game) {
       const end = resolveCastEndOfQueue(contentQuery, {
         origin: commandOrigin,
         canPowerOff: device.hasCapability?.('deviceControl') === true,
@@ -888,9 +913,9 @@ export class WakeAndLoadService {
 
     const screenName = screenPath.replace(/^\/screen\//, '');
     const hasContentQuery = Object.keys(contentQuery).length > 0;
-    // What goes to a warm screen as a `display` command: an ambience picture, and a document. Any other
+    // What goes to a warm screen as a `display` command: an ambience picture, a document and a game. Any other
     // picture goes by page address.
-    const displayByCommand = isDisplayQuery(contentQuery) && (typeof options.guardAmbience === 'function' || !!documentId);
+    const displayByCommand = isDisplayQuery(contentQuery) && (typeof options.guardAmbience === 'function' || !!documentId || !!game);
     const hasAcknowledgedContent = displayByCommand || !!resolveContentId(contentQuery);
 
     // --- WS-first delivery ---
@@ -912,6 +937,18 @@ export class WakeAndLoadService {
     // Add only turns a play-now into an add (RQ-PLAY-10).
     let receiverAppliedAs = null;
     const outcomeBaseline = this.#deviceLivenessService?.getLastSnapshot?.(deviceId)?.snapshot ?? null;
+    // A game coming or going: the screen's own no is final. Its page address would open what it refused, or take
+    // away a game that could not be saved.
+    const overGame = !!game || showsGame(outcomeBaseline);
+    const refusedByScreen = (ack) => {
+      if (!overGame || ack?.ok !== false || typeof ack.code !== 'string') return null;
+      if (game) game.reached = false;
+      const error = ack.error || 'The screen refused the request';
+      this.#logger.warn?.('wake-and-load.load.refused-by-screen', { deviceId, dispatchId, code: ack.code, error });
+      this.#emitProgress(deviceId, dispatchId, 'load', 'failed', { error, code: ack.code });
+      result.steps.load = { ok: false, error, code: ack.code };
+      return Object.assign(result, { error, code: ack.code, failedStep: 'load', totalElapsedMs: this.#clock.now() - startTime });
+    };
 
     if (warmPrepare) {
       this.#logger.info?.('wake-and-load.load.ws-check', {
@@ -960,11 +997,14 @@ export class WakeAndLoadService {
           // Armed before the command goes out, so a fast answer cannot be missed. The wait is the shared one:
           // device-ack:<id>, the same topic every other command's answer comes on.
           const ackStart = this.#clock.now();
-          const pendingAck = this.#screenGateway.awaitCommandAck(deviceId, dispatchId, 4000);
+          const pendingAck = this.#screenGateway.awaitCommandAck(deviceId, dispatchId, overGame ? GAME_ACK_TIMEOUT_MS : ACK_TIMEOUT_MS);
           if (!pendingAck) throw new Error('screen gateway cannot await acknowledgements');
           Promise.resolve(pendingAck).catch(() => {});
           this.#screenGateway.publishScreenCommand(deviceId, envelope);
+          if (game) game.reached = true;
           const ack = await pendingAck;
+          const refused = refusedByScreen(ack);
+          if (refused) return refused;
           if (ack?.ok !== true) {
             throw new Error(ack?.error || ack?.code || 'receiver rejected command');
           }
@@ -1042,8 +1082,11 @@ export class WakeAndLoadService {
         : await device.loadContent(screenPath, receiverContentQuery, { verifyAsync: true });
 
       if (loadResult.ok) {
+        if (game) game.reached = true;
         if (urlAckPromise) {
           const ack = await urlAckPromise;
+          const refused = refusedByScreen(ack);
+          if (refused) return refused;
           outcomeCommandAcknowledged = ack?.ok === true;
           if (!outcomeCommandAcknowledged && options.guardAmbience) {
             result.error = ack?.error || 'Ambience delivery was not acknowledged';
@@ -1057,6 +1100,7 @@ export class WakeAndLoadService {
             // A queued command no one collected in time (the phone): take it back and
             // say not delivered, so it never starts late and no retry sends it twice.
             if (typeof device.cancelPendingContent === 'function' && device.cancelPendingContent(dispatchId)) {
+              if (game) game.reached = false;
               this.#emitProgress(deviceId, dispatchId, 'load', 'failed', { error: 'Not picked up' });
               this.#logger.warn?.('wake-and-load.load.not-picked-up', { deviceId, dispatchId });
               result.error = ack?.ok === false && ack?.error && !/time(?:d )?out/i.test(ack.error) ? ack.error : 'Not picked up';
@@ -1188,11 +1232,14 @@ export class WakeAndLoadService {
           const fbRefusal = this.#loadRefusal(deviceId, fbEnvelope);
           if (fbRefusal) return this.#refuseLoad(result, { deviceId, dispatchId, refusal: fbRefusal, startTime });
           this.#screenGateway.publishScreenCommand(deviceId, fbEnvelope);
+          if (game) game.reached = true;
           this.#logger.info?.('wake-and-load.load.wsFallbackSent', {
             deviceId, dispatchId, contentId: fbContentId,
           });
           if (urlAckPromise) {
             const ack = await urlAckPromise;
+            const refused = refusedByScreen(ack);
+            if (refused) return refused;
             outcomeCommandAcknowledged = ack?.ok === true;
             if (outcomeCommandAcknowledged && typeof ack.appliedAs === 'string' && ack.appliedAs !== fbOp) {
               receiverAppliedAs = ack.appliedAs;
@@ -1275,7 +1322,7 @@ export class WakeAndLoadService {
       result.playbackReport = 'none';
     } else if (result.ok && !isAdopt) {
       const watched = this.#armReceiverOutcomeWatchdog({
-        deviceId, dispatchId, contentQuery, outcomeBaseline, documentId,
+        deviceId, dispatchId, contentQuery, outcomeBaseline, documentId, game,
         commandAcknowledged: outcomeCommandAcknowledged,
         appliedAs: receiverAppliedAs,
         resolvedQueueContentIds,
@@ -1286,7 +1333,10 @@ export class WakeAndLoadService {
       result.playbackReport = watched ? 'watched' : 'none';
     }
     // Nothing further will be reported (a picture never plays), so the start is over now.
-    if (result.playbackReport === 'none') this.#emitProgress(deviceId, dispatchId, 'load', 'done', { final: true, ...(receiverAppliedAs ? { appliedAs: receiverAppliedAs } : {}) });
+    if (result.playbackReport === 'none') {
+      game?.over();
+      this.#emitProgress(deviceId, dispatchId, 'load', 'done', { final: true, ...(receiverAppliedAs ? { appliedAs: receiverAppliedAs } : {}) });
+    }
 
     return result;
   }
@@ -1296,7 +1346,11 @@ export class WakeAndLoadService {
    * The _isRetry flag prevents cascading retries.
    * @private
    */
-  #scheduleRetry(deviceId, query, options) {
+  #scheduleRetry(deviceId, query, options, game = null) {
+    if (game) {
+      game.retrying = true;
+      options = { ...options, sendId: game.sendId };
+    }
     const RETRY_DELAY_MS = 45_000;
     this.#scheduler.after(RETRY_DELAY_MS, async () => {
       this.#logger.info?.('wake-and-load.retry.start', { deviceId, delayMs: RETRY_DELAY_MS });
@@ -1379,6 +1433,11 @@ export class WakeAndLoadService {
     return verdict.allowed ? null : verdict;
   }
 
+  /** Why this game is not sent to this screen: what it runs, whether it takes the command, then who may play and when. */
+  async #gameRefusal(deviceId, game) {
+    return this.#loadRefusal(deviceId, { command: 'display' }) ?? game.refusal();
+  }
+
   /** The paged document a query opens: a display with a place in it, or an id from a source of documents. */
   #documentOf(query) {
     const contentId = isDisplayQuery(query) ? query.display : resolveContentId(query)?.contentId;
@@ -1391,25 +1450,31 @@ export class WakeAndLoadService {
    * Show something on a browser screen. There is nothing to switch on and no address to load: it takes the
    * command now, or it is not connected and nothing is kept for later.
    */
-  async #loadBrowserScreen(deviceId, query, { dispatchId, startTime, origin }) {
+  async #loadBrowserScreen(deviceId, query, { dispatchId, startTime, origin, game }) {
     const result = { ok: false, deviceId, dispatchId, steps: {} };
     const documentId = this.#documentOf(query);
-    const refusal = documentId ? this.#documentRefusal(deviceId, true) : this.#loadRefusal(deviceId, { command: 'display' });
+    const refusal = game ? await this.#gameRefusal(deviceId, game)
+      : documentId ? this.#documentRefusal(deviceId, true) : this.#loadRefusal(deviceId, { command: 'display' });
     if (refusal) return this.#refuseLoad(result, { deviceId, dispatchId, refusal, startTime });
 
     this.#emitProgress(deviceId, dispatchId, 'load', 'running', { method: 'websocket' });
-    // Watched from before the command: a quick screen may report the document open ahead of its answer.
-    const opened = documentId
-      ? this.#sessionControlService.waitForStateChange(deviceId,
-        (snapshot) => hasOpenDocument(snapshot) && snapshot.currentItem.contentId === documentId, BROWSER_DOCUMENT_CONFIRM_MS)
+    // Watched from before the command: a quick screen may report the document or the game open ahead of its answer.
+    const isOpen = game ? (snapshot) => game.isOpen(snapshot)
+      : (snapshot) => hasOpenDocument(snapshot) && snapshot.currentItem.contentId === documentId;
+    const opened = game || documentId
+      ? this.#sessionControlService.waitForStateChange(deviceId, isOpen, game ? OUTCOME_TIMEOUT_MS : BROWSER_DOCUMENT_CONFIRM_MS)
         .then((snapshot) => snapshot ?? true, () => null)
       : null;
+    const overGame = !!game || showsGame(this.#deviceLivenessService?.getLastSnapshot?.(deviceId)?.snapshot);
+    if (game) game.reached = true;
     const ack = await this.#sessionControlService.sendCommand(this.#screenGateway.buildCommand({
       targetDevice: deviceId, command: 'display', commandId: dispatchId,
-      params: displayParams(query.display, query), origin,
-    }));
+      params: game ? displayParams(game.contentQuery.display) : displayParams(query.display, query), origin,
+    }), ...(overGame ? [{ ackTimeoutMs: GAME_ACK_TIMEOUT_MS }] : []));
     result.totalElapsedMs = this.#clock.now() - startTime;
     if (ack?.ok !== true) {
+      // Without an answer in time the game may have opened all the same.
+      if (game) game.reached = ack?.code === ERROR_CODES.DEVICE_REFUSED;
       const error = ack?.code === 'DEVICE_OFFLINE' ? 'Screen not connected' : ack?.error ?? 'Not picked up';
       this.#emitProgress(deviceId, dispatchId, 'load', 'failed', { error, code: ack?.code ?? null });
       this.#logger.warn?.('wake-and-load.browser-screen.failed', { deviceId, dispatchId, code: ack?.code ?? null, error });
@@ -1417,10 +1482,20 @@ export class WakeAndLoadService {
     }
     this.#emitProgress(deviceId, dispatchId, 'load', 'done', { method: 'websocket', ...(!opened && { final: true }) });
     this.#logger.info?.('wake-and-load.browser-screen.done', { deviceId, dispatchId, contentId: query.display });
-    opened?.then((snapshot) => this.#emitProgress(deviceId, dispatchId, 'playback', snapshot ? 'confirmed' : 'timeout', {
-      operation: 'play-now', contentId: documentId, sessionId: snapshot?.sessionId ?? null, ownerId: snapshot?.meta?.ownerId ?? null,
-    }));
+    let failed = false;
+    game?.onFailed((failure) => { failed = true; this.#emitGameFailed(deviceId, dispatchId, game, failure); });
+    opened?.then((snapshot) => {
+      if (failed) return;
+      game?.over();
+      this.#emitProgress(deviceId, dispatchId, 'playback', snapshot ? 'confirmed' : 'timeout', {
+        operation: 'play-now', contentId: game ? game.reportsAs[0] : documentId, sessionId: snapshot?.sessionId ?? null, ownerId: snapshot?.meta?.ownerId ?? null,
+      });
+    });
     return { ...result, ok: true };
+  }
+
+  #emitGameFailed(deviceId, dispatchId, game, { code, title, detail }) {
+    this.#emitProgress(deviceId, dispatchId, 'playback', 'failed', { operation: 'play-now', contentId: game.reportsAs[0], error: title, detail, code });
   }
 
   /** Why this screen cannot be sent a document: it advertises no reading, or no display. Null when it can, or said nothing. */
@@ -1433,11 +1508,12 @@ export class WakeAndLoadService {
 
   #refuseLoad(result, { deviceId, dispatchId, refusal, startTime }) {
     const error = refusal.error ?? `This device does not take ${refusal.group} "${refusal.word}"`;
-    this.#logger.warn?.('wake-and-load.load.unsupported-by-capabilities', { deviceId, dispatchId, group: refusal.group, word: refusal.word });
+    const code = refusal.code ?? 'UNSUPPORTED';
+    this.#logger.warn?.('wake-and-load.load.refused', { deviceId, dispatchId, code, error, group: refusal.group, word: refusal.word });
     this.#emitProgress(deviceId, dispatchId, 'load', 'failed', { error });
-    result.steps.load = { ok: false, method: 'websocket', wsError: error, code: 'UNSUPPORTED' };
+    result.steps.load = { ok: false, method: 'websocket', wsError: error, code };
     result.error = error;
-    result.code = 'UNSUPPORTED';
+    result.code = code;
     result.failedStep = 'load';
     result.totalElapsedMs = this.#clock.now() - startTime;
     return result;
@@ -1483,9 +1559,9 @@ export class WakeAndLoadService {
    */
   #armReceiverOutcomeWatchdog({
     deviceId, dispatchId, contentQuery, outcomeBaseline,
-    commandAcknowledged, appliedAs = null, timeoutMs = 90_000,
+    commandAcknowledged, appliedAs = null, timeoutMs = OUTCOME_TIMEOUT_MS,
     resolvedQueueContentIds = [], prewarmTimedOut = false, observer = null,
-    deferredQueueContentIds = null, documentId = null,
+    deferredQueueContentIds = null, documentId = null, game = null,
   }) {
     if (!this.#screenGateway?.canObserveDeviceState?.()) return false;
 
@@ -1530,6 +1606,7 @@ export class WakeAndLoadService {
       contentQuery.contentId,
       requested?.contentId,
       documentId,
+      ...(game?.reportsAs ?? []),
     ].filter(Boolean))];
     if (!expectedContentIds.length) {
       observer?.release();
@@ -1542,7 +1619,7 @@ export class WakeAndLoadService {
     let resolvedSet = new Set(resolvedCandidates);
     // `unresolved`: nothing concrete could be resolved (prewarm timed out, or
     // a deferred queue resolve came back empty).
-    const basisFor = (unresolved) => (documentId && operation !== 'add' ? 'document' : itemAction ? 'item-action'
+    const basisFor = (unresolved) => (game ? 'game' : documentId && operation !== 'add' ? 'document' : itemAction ? 'item-action'
       : resolvedSet.size > 0 ? 'resolved-queue'
         : (requested?.resolvedKey === 'queue' || requested?.resolvedKey === 'play-next' || unresolved) ? 'fresh-owned-playing'
           : 'requested-id');
@@ -1590,6 +1667,7 @@ export class WakeAndLoadService {
 
     const cleanup = () => {
       resolved = true;
+      game?.over();
       timer?.();
       if (unsubscribe) unsubscribe();
     };
@@ -1641,6 +1719,13 @@ export class WakeAndLoadService {
             operation: 'brief', contentId: brief.contentId, sessionId: snapshot.sessionId ?? null, ownerId: snapshot.meta?.ownerId ?? null,
           });
         }
+        return;
+      }
+      // A game has started once the screen shows it, also on its start card. Open before the load it proves
+      // nothing, as with a document.
+      if (game) {
+        const wasOpen = game.isOpen(outcomeBaseline) && snapshot?.sessionId === outcomeBaseline.sessionId;
+        if (game.isOpen(snapshot) && (commandAcknowledged || !wasOpen)) confirmFrom('game', snapshot.currentItem.contentId, snapshot);
         return;
       }
       // A document never plays: it has started once the screen reports it open. The document that was
@@ -1750,6 +1835,17 @@ export class WakeAndLoadService {
         });
       }
     };
+
+    // The screen may have said already that the game did not start.
+    game?.onFailed((failure) => {
+      if (resolved) return;
+      cleanup();
+      this.#emitGameFailed(deviceId, dispatchId, game, failure);
+    });
+    if (resolved) {
+      observer?.release();
+      return true;
+    }
 
     // Take over the subscription opened when the dispatch began, and replay
     // what the screen reported before now; without one, subscribe here.

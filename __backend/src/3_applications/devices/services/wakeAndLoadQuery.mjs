@@ -14,11 +14,12 @@ export const isDisplayQuery = (query) => typeof query?.display === 'string' && q
 /**
  * What a load is FOR, for folding repeats: the title, and the share it carries (shareJob / sharePlaylist). The same
  * id played from a menu and from a share are different intents: folding them would drop the share, or make a menu
- * play a share. Two displays are the same only at the same place: another page or article is a new load.
+ * play a share. Two displays are the same only at the same place: another page or article is a new load, and so is a game for
+ * another player or from the beginning.
  */
 export function loadIntent(query) {
   if (query?.play == null) {
-    return isDisplayQuery(query) ? `display=${query.display}|${query.page ?? ''}|${query.range ?? ''}|${query.stay ?? ''}|${query.silent ?? ''}` : null;
+    return isDisplayQuery(query) ? `display=${query.display}|${query.page ?? ''}|${query.range ?? ''}|${query.stay ?? ''}|${query.silent ?? ''}|${query.player ?? ''}|${query.start ?? ''}` : null;
   }
   const share = SHARE_PARAMS.map((key) => (query[key] != null ? `${key}=${query[key]}` : '')).join('|');
   return `${String(query.play)}|${share}`;

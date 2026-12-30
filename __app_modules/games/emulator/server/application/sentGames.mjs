@@ -1,4 +1,4 @@
-import { playedGameId } from '#shared/contracts/media/itemFormat.mjs';
+import { meterDeviceId, playedGameId } from '#shared/contracts/media/itemFormat.mjs';
 import { GAME_CLOSE_REASONS } from '#shared/contracts/media/gameCloseReasons.mjs';
 import { PLAY_WINDOW_MS } from './EmulatorAccessPolicy.mjs';
 
@@ -40,8 +40,6 @@ const CLOCK_SKEW_MS = 60_000;
 const PERSIST_EVERY_MS = 60_000;
 
 const norm = (id) => String(id ?? '').trim().toLowerCase();
-/** The play meter's id for a page: a browser's own id without its colon (`meterDeviceFor`). */
-const meterId = (id) => norm(id).replace(/[^a-z0-9_-]/g, '-');
 const isText = (value) => typeof value === 'string' && value !== '';
 const isPerson = (value) => value === null || isText(value);
 /** Saves under a grant name the sender, so a send that opens a player's saves must have one. */
@@ -89,7 +87,7 @@ export function createSentGames({ now = () => Date.now(), store = null, logger =
   }
   const latest = (matches) => [...grants.values()].findLast((grant) => isLive(grant) && matches(grant)) ?? null;
 
-  const isShown = (grant, { deviceId, contentId }) => meterId(grant.screenId) === meterId(deviceId)
+  const isShown = (grant, { deviceId, contentId }) => meterDeviceId(grant.screenId) === meterDeviceId(deviceId)
     && playedGameId({ catalogId: grant.catalogId, system: grant.system, id: grant.gameId }) === contentId;
   const latestOpen = (matches) => latest((grant) => !grant.closed && matches(grant));
 
@@ -140,7 +138,7 @@ export function createSentGames({ now = () => Date.now(), store = null, logger =
     close({ sendId, deviceId, why }) {
       if (!GAME_CLOSE_REASONS.includes(why)) throw Object.assign(new Error('A game is closed for a known reason'), { code: 'ECLOSEREASON' });
       const grant = grants.get(sendId);
-      if (!grant || meterId(grant.screenId) !== meterId(deviceId)) return false;
+      if (!grant || meterDeviceId(grant.screenId) !== meterDeviceId(deviceId)) return false;
       if (!grant.closed) {
         grants.set(sendId, Object.freeze({ ...grant, closed: Object.freeze({ at: now(), why }) }));
         persist();
@@ -156,7 +154,7 @@ export function createSentGames({ now = () => Date.now(), store = null, logger =
     seen({ deviceId, contentId, at }) {
       let changed = false;
       for (const grant of [...grants.values()]) {
-        if (grant.closed || meterId(grant.screenId) !== meterId(deviceId) || !(at > (grant.seenAt ?? -Infinity))) continue;
+        if (grant.closed || meterDeviceId(grant.screenId) !== meterDeviceId(deviceId) || !(at > (grant.seenAt ?? -Infinity))) continue;
         if (isShown(grant, { deviceId, contentId })) {
           changed ||= grant.seenAt === null;
           grants.set(grant.sendId, Object.freeze({ ...grant, seenAt: at }));
