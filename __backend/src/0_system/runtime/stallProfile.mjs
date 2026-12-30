@@ -16,6 +16,8 @@ const READ_EVERY_MS = 5 * 60_000;
 /** Samples are held in memory until read, so an uneventful profile is renewed. */
 const RENEW_MS = 6 * 60 * 60_000;
 const OWN_CODE = /\/(__app_modules|__backend|__capabilities|__platforms|shared)\//;
+/** What every request passes through: on top of any list, and never the cause. */
+const PLUMBING = /\/node_modules\/|\/middleware\/|\/__backend\/src\/(app\.mjs|0_system\/runtime\/)/;
 
 function place({ functionName, url, lineNumber }) {
   const at = url.replace(/^file:\/\//, '').replace(/^.*?\/(?=(__app_modules|__backend|__capabilities|__platforms|shared|node_modules)\/)/, '');
@@ -49,7 +51,7 @@ export function longestStall({ nodes, samples = [], timeDeltas = [], startTime }
     const seen = new Set();
     for (let id = samples[i]; id !== undefined; id = parentOf.get(id)) {
       const { callFrame } = byId.get(id);
-      if (OWN_CODE.test(callFrame.url) && !callFrame.url.includes('/node_modules/')) seen.add(place(callFrame));
+      if (OWN_CODE.test(callFrame.url) && !PLUMBING.test(callFrame.url)) seen.add(place(callFrame));
     }
     for (const name of seen) within.set(name, (within.get(name) ?? 0) + spent);
   }

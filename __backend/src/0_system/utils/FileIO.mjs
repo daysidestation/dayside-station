@@ -101,7 +101,7 @@ export function loadYaml(basePath) {
 
 // resolved path -> { signature, value }, least-recently-used first.
 const yamlParseCache = new Map();
-const YAML_PARSE_CACHE_MAX = 64;
+const YAML_PARSE_CACHE_MAX = 256;
 
 /**
  * loadYaml for a file read far more often than it changes (a background tick
@@ -864,6 +864,11 @@ export async function loadYamlFromPathAsync(filePath) {
  */
 export function readYamlFromPath(filePath) {
   return yaml.load(fs.readFileSync(filePath, 'utf8'));
+}
+
+/** readYamlFromPath, parsed again only when the file has changed (see loadYamlCached). */
+export function readYamlFromPathCached(filePath) {
+  return loadYamlCachedResolved(filePath);
 }
 
 /**

@@ -4,7 +4,8 @@ import { createStallProfile, longestStall } from '#system/runtime/stallProfile.m
 
 const frame = (functionName, url = '') => ({ functionName, url, lineNumber: 9 });
 const nodes = [
-  { id: 1, callFrame: frame('(root)'), children: [2, 3, 5] },
+  { id: 1, callFrame: frame('(root)'), children: [2, 6, 5] },
+  { id: 6, callFrame: frame('everyRequest', 'file:///srv/app/__backend/src/4_api/middleware/m.mjs'), children: [3] },
   { id: 2, callFrame: frame('(idle)') },
   { id: 3, callFrame: frame('rebuild', 'file:///srv/app/__app_modules/a/x.mjs'), children: [4] },
   { id: 4, callFrame: frame('parse', 'file:///srv/app/node_modules/yaml/y.js') },

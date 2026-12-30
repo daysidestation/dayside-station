@@ -27,12 +27,34 @@ const PART_OPTIONS = {
   hour12: false,
 };
 
+// Only the formatters are kept, never a result: building one costs far more
+// than using it, and every log line needs both.
+const formatters = new Map(); // zone -> { parts, offset }
+function formattersFor(timeZone) {
+  let kept = formatters.get(timeZone);
+  if (!kept) {
+    kept = {
+      parts: new Intl.DateTimeFormat('en-US', { timeZone, ...PART_OPTIONS }),
+      offset: new Intl.DateTimeFormat('en-US', { timeZone, timeZoneName: 'longOffset' }),
+    };
+    formatters.set(timeZone, kept);
+  }
+  return kept;
+}
+
+let system = { env: null, zone: null };
+function systemZone() {
+  const env = process.env.TZ ?? '';
+  if (system.env !== env) system = { env, zone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' };
+  return system.zone;
+}
+
 /**
  * The zone's UTC offset AT THIS INSTANT, as `+HH:MM` / `-HH:MM`.
  * Derived per-call rather than cached so dayside saving is handled for free.
  */
 function offsetFor(at, timeZone) {
-  const label = new Intl.DateTimeFormat('en-US', { timeZone, timeZoneName: 'longOffset' })
+  const label = formattersFor(timeZone).offset
     .formatToParts(at)
     .find((part) => part.type === 'timeZoneName')?.value ?? 'GMT+00:00';
   // 'GMT-07:00' → '-07:00'. Plain 'GMT' (some runtimes, for UTC) → '+00:00'.
@@ -46,9 +68,9 @@ function offsetFor(at, timeZone) {
  * @returns {string} e.g. `2026-08-22T15:00:58.668-07:00`
  */
 export function formatLocalTimestamp(at = new Date(), timeZone = null) {
-  const zone = timeZone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  const zone = timeZone || systemZone();
   const parts = Object.fromEntries(
-    new Intl.DateTimeFormat('en-US', { timeZone: zone, ...PART_OPTIONS })
+    formattersFor(zone).parts
       .formatToParts(at)
       .map((part) => [part.type, part.value]),
   );
