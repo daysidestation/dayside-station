@@ -52,6 +52,14 @@ it('remembers what one reader read, also after a restart', async () => {
   expect(await ids('olive')).toContain(story.id);
 });
 
+it('acknowledges an edit in plain text, as FreshRSS does', async () => {
+  const response = await fetch(`http://127.0.0.1:${server.address().port}/api/greader.php/reader/api/0/edit-tag`, {
+    method: 'POST', headers: { Authorization: 'GoogleLogin auth=demo-olive' }, body: new URLSearchParams({ i: 'made-up', a: 'user/-/state/com.google/read' }),
+  });
+  expect(response.headers.get('content-type')).toMatch(/^text\/plain/);
+  expect(await response.text()).toBe('OK');
+});
+
 it('refuses anybody without a demo key', async () => {
   await expect(reader.getFeeds('nobody')).rejects.toThrow('401');
 });
