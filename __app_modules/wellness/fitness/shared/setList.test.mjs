@@ -1,6 +1,5 @@
 import { expect, it } from 'vitest';
-import { choose, countRep, finishSet, finished, parsePlan, readPlan, readWorkout, reopenSet, startWorkout, summary } from './workout.mjs';
-import { move, nothingOpen, openActivity, readVisitMessage } from './visit.mjs';
+import { choose, countRep, finishSet, finished, parsePlan, readPlan, readWorkout, reopenSet, startWorkout, summary } from './setList.mjs';
 
 const plan = [{ name: 'Squat', sets: 2, reps: 10 }, { name: 'Row', sets: 1, reps: 12 }];
 const reps = (at, n) => Array.from({ length: n }).reduce(now => countRep(now), at);
@@ -24,12 +23,9 @@ it('counts, closes sets and moves on to what is left', () => {
   expect(countRep(startWorkout({ plan }), -1).count).toBe(0);
   expect(finishSet(reps(choose(startWorkout({ plan }), 1), 5), plan).item).toBe(0); // back to the one skipped
 });
-it('travels in a visit like any other material', () => {
-  const open = openActivity(nothingOpen, { kind: 'workout', id: 'sets:1', title: 'Today', plan }, 'k');
-  const next = move(open, 'teacher', 'k', countRep(open.at));
-  expect(next.at.count).toBe(1);
-  expect(readVisitMessage(JSON.parse(JSON.stringify({ type: 'shared', shared: next, camera: true }))).shared).toEqual(next);
-  expect(move(open, 'teacher', 'k', { item: 7, count: 0, done: [[], []] })).toBe(open);
+it('refuses a count that does not fit its list', () => {
+  const at = countRep(startWorkout({ plan }));
+  expect(readWorkout(JSON.parse(JSON.stringify(at)), { plan })).toEqual(at);
+  expect(readWorkout({ item: 7, count: 0, done: [[], []] }, { plan })).toBeNull();
   expect(readWorkout({ item: 0, count: 0, done: [[]] }, { plan })).toBeNull();
-  expect(readVisitMessage({ type: 'shared', shared: { ...open, activity: { ...open.activity, plan: [] } } })).toBeNull();
 });

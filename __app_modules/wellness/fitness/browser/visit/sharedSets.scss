@@ -1,4 +1,4 @@
-.visit-workout {
+.visit-sets {
   container: workout / size; display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) minmax(12rem, 28%); gap: 1rem; padding: 1rem; box-sizing: border-box;
   min-width: 0; min-height: 0; height: 100%; overflow: hidden; background: #17181c; color: #f4f4f5;
   &__now { min-height: 0; display: grid; justify-items: center; align-content: center; text-align: center;
@@ -9,7 +9,7 @@
   &__count { grid-row: 2; display: flex; justify-content: center; align-items: center; gap: .75rem; }
   button { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; min-width: 56px; min-height: 56px; padding-inline: 1rem; font: inherit; color: inherit; background: transparent;
     border: 1px solid #6a6b73; border-radius: 999px; cursor: pointer; &:disabled { opacity: .4; cursor: default; } &:focus-visible { outline: 4px solid hsl(200 100% 60%); outline-offset: 2px; } }
-  &__rep.visit-workout__rep { min-width: 9rem; min-height: 72px; background: hsl(145 65% 42%); border-color: transparent; color: #06170c; svg { width: 2.5rem; height: 2.5rem; } }
+  &__rep.visit-sets__rep { min-width: 9rem; min-height: 72px; background: hsl(145 65% 42%); border-color: transparent; color: #06170c; svg { width: 2.5rem; height: 2.5rem; } }
   ol { grid-column: 2; grid-row: 1 / -1; margin: 0; padding: 0; list-style: none; overflow-y: auto; display: grid; align-content: center; gap: .75rem; }
   ol > li { display: block; padding: .5rem .75rem; border-radius: 12px; border: 1px solid transparent; box-shadow: none; &::before, &::after { content: none; } font-size: clamp(1rem, 3cqmin, 1.75rem); &[aria-current] { border-color: #6a6b73; background: #22242a; }
     button { min-width: 0; min-height: 44px; justify-content: flex-start; padding-inline: 0; border: 0; border-radius: 6px; font-weight: 700; text-align: start; }

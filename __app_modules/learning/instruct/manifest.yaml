@@ -35,7 +35,7 @@ experiences:
         name: device
       appContainer: true
       entry:
-        file: ./browser/visit-screen.mjs
+        file: "@shell/composition/visitScreen.jsx"
         exported: default
       placeholder:
         file: ./browser/visit-shape.mjs

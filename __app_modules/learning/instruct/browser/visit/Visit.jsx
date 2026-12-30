@@ -3,10 +3,9 @@ import { IconArrowsExchange, IconMaximize, IconMicrophone, IconMicrophoneOff, Ic
 import { Button } from '@/lib/ui';
 import getLogger from '../../../../../frontend/src/lib/logging/Logger.js';
 import { Face, Level, useCaller, useLevel, Voice } from '../../../../../__capabilities/calling/browser/public.mjs';
-import { arrange, closeActivity, handOver, move, nothingOpen, openActivity, readVisitMessage } from '../../portable/visit.mjs';
-import { summary } from '../../portable/workout.mjs';
+import { arrange, closeActivity, handOver, nothingOpen, visitRules } from '../../portable/visit.mjs';
 import { Lineup } from './Lineup.jsx';
-import { layoutNames, Material, wording } from './Material.jsx';
+import { layoutNames, Material } from './Material.jsx';
 import './visit.scss';
 
 const CHANNELS = [{ kind: 'audio', direction: 'sendrecv' }, { kind: 'video', direction: 'sendrecv' }];
@@ -21,8 +20,9 @@ const endings = {
 };
 
 /** The instructor's end of a visit to a screen in the house. It holds the shared copy of what is open there. */
-export function Visit({ place, calls, books, lineup, onDone, onDenied }) {
+export function Visit({ place, calls, activities, lineup, onDone, onDenied }) {
   const logger = useMemo(() => getLogger().child({ component: 'visit', deviceId: place.id }), [place.id]);
+  const { move, openActivity, readVisitMessage } = useMemo(() => visitRules(activities), [activities]);
   const [shared, setShared] = useState(nothingOpen);
   const [there, setThere] = useState({ answered: false, camera: false, mic: false, voice: null });
   const [moved, setMoved] = useState(null); // how loud the instructor just asked to be there; the screen keeps the level
@@ -38,7 +38,7 @@ export function Visit({ place, calls, books, lineup, onDone, onDenied }) {
       const heard = readVisitMessage(raw);
       if (heard?.type === 'here') setThere(heard);
       if (heard?.type === 'ask') setShared(now => (heard.layout ? arrange(now, heard.layout) : move(now, 'learner', heard.key, heard.at)));
-    }, []) });
+    }, [move, readVisitMessage]) });
   const { live, sendMessage, camera, microphone, muted, finish } = caller;
   const talking = live && there.answered;
 
@@ -62,11 +62,11 @@ export function Visit({ place, calls, books, lineup, onDone, onDenied }) {
     setShared(now => openActivity(now, item, crypto.randomUUID()));
   };
   const go = next => { count.current.moves += 1; setShared(now => move(now, 'teacher', activity.key, next)); };
-  // What was counted stays with the set list, also when the call ends by itself.
-  const counted = activity?.kind === 'workout' ? summary(at, activity.plan) : '';
-  const { note } = lineup, workoutId = activity?.id;
-  useEffect(() => { if (counted) note(workoutId, counted); }, [counted, note, workoutId]);
-  const words = activity && wording[activity.kind];
+  const offered = activity && activities.get(activity.kind), words = offered?.words;
+  // What was done stays with the item, also when the call ends by itself.
+  const did = offered?.summary?.(at, activity) ?? '';
+  const { note } = lineup, openId = activity?.id;
+  useEffect(() => { if (did) note(openId, did); }, [did, note, openId]);
   const voiceThere = moved ?? there.voice;
 
   return <section className="visit" aria-label={'Visit to ' + place.name}>
@@ -85,10 +85,10 @@ export function Visit({ place, calls, books, lineup, onDone, onDenied }) {
     {caller.problem && <p role="alert">{caller.problem}</p>}
     <div className="visit__room" data-open={activity ? '' : undefined}>
       {activity && <div className="visit__stage" ref={stage}>
-        <Material activity={activity} at={at} leading={lead === 'teacher'} onMove={go} />
+        <Material offered={offered} activity={activity} at={at} leading={lead === 'teacher'} onMove={go} />
         <div className="visit__controls">
           <strong>{activity.title}</strong>
-          <span role="group" aria-label="On their screen"><small>Their screen</small>{Object.entries(layoutNames(activity)).map(([key, label]) =>
+          <span role="group" aria-label="On their screen"><small>Their screen</small>{Object.entries(layoutNames(offered)).map(([key, label]) =>
             <Button key={key} density="compact" variant="secondary" aria-pressed={layout === key} onClick={() => setShared(now => arrange(now, key))}>{label}</Button>)}</span>
           <Button density="compact" variant="secondary" aria-pressed={lead === 'learner'} onClick={() => setShared(now => handOver(now, lead === 'teacher' ? 'learner' : 'teacher'))}>
             <IconArrowsExchange aria-hidden="true" size={18} /> {lead === 'teacher' ? words.give : words.take}</Button>
@@ -102,7 +102,7 @@ export function Visit({ place, calls, books, lineup, onDone, onDenied }) {
           <figcaption>{place.name}{talking && !there.camera && ' · camera off'}{talking && !there.mic && ' · microphone off'}</figcaption></figure>
         {camera && <figure><Face stream={camera} label="Your camera" mirrored /><figcaption>You</figcaption></figure>}
       </div>
-      <Lineup books={books} lineup={lineup} openId={activity?.id} onOpen={open} />
+      <Lineup activities={activities} lineup={lineup} openId={openId} onOpen={open} />
     </div>
     <Voice stream={caller.remoteStream} level={hear} onBlocked={() => logger.warn('visit.voice-blocked', { callId: caller.callId })} />
   </section>;

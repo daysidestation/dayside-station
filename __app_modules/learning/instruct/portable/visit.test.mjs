@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { arrange, closeActivity, follow, handOver, move, nothingOpen, openActivity, readVisitMessage } from './visit.mjs';
+import { arrange, closeActivity, follow, handOver, nothingOpen, visitRules } from './visit.mjs';
 
-const book = { kind: 'book', id: 'komga:1', title: 'A Book' };
+// Two made-up activities: one with pages, and one whose items carry a plan. Instruct knows no real one.
+const activities = new Map([
+  ['sample.pages', { start: () => ({ page: 1 }), readPlace: raw => (raw?.page > 0 ? { page: raw.page } : null) }],
+  ['sample.steps', { readPlan: raw => (raw?.steps > 0 ? { steps: raw.steps } : null), start: ({ plan }) => ({ left: plan.steps }), readPlace: (raw, { plan }) => (raw?.left <= plan.steps ? { left: raw.left } : null) }],
+]);
+const { move, openActivity, readItem, readVisitMessage } = visitRules(activities);
+const book = { kind: 'sample.pages', id: 'komga:1', title: 'A Book' };
 const open = openActivity(nothingOpen, book, 'k1');
 
 describe('what a visit shares', () => {
@@ -27,6 +33,22 @@ describe('what a visit shares', () => {
     expect(follow(ahead, { ...open, at: { page: 5 } }).at).toEqual({ page: 5 }); // taken back
     expect(follow(open, { ...led, at: { page: 5 } }).at).toEqual({ page: 5 }); // just handed over
     expect(follow(ahead, openActivity(led, book, 'k2')).at).toEqual({ page: 1 });
+  });
+});
+
+describe('an activity with a plan', () => {
+  const steps = { kind: 'sample.steps', id: 's', title: 'Steps', plan: { steps: 3, extra: 'dropped' } };
+  it('starts from its plan, and a place outside the plan is refused', () => {
+    const now = openActivity(nothingOpen, steps, 'k');
+    expect(now).toMatchObject({ activity: { plan: { steps: 3 } }, at: { left: 3 } });
+    expect(now.activity.plan).toEqual({ steps: 3 });
+    expect(move(now, 'teacher', 'k', { left: 9 })).toBe(now);
+  });
+  it('keeps a saved item only while something on offer can open it', () => {
+    expect(readItem(steps)).toBe(steps);
+    expect(readItem({ ...steps, plan: {} })).toBeNull();
+    expect(readItem({ ...steps, kind: 'gone' })).toBeNull();
+    expect(openActivity(nothingOpen, { ...steps, kind: 'gone' }, 'k')).toBe(nothingOpen);
   });
 });
 
