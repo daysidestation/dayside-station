@@ -114,8 +114,8 @@ each time, up to a minute. This holds on every screen, also one set to hold a si
 The surface owns its own input: left/right shuffle the artwork (and advance the song), up/down brighten/dim, OK/Enter or Escape exit, fwd/rew scrub within the current song, pause toggles the music. On macro-keypad screens that emit semantic actions plus spurious companion keys, the raw-key handler is disabled so those keys don't double-fire. An optional ambient-light curve auto-dims the surface from a light-sensor topic, layered with the manual brightness bias.
 
 **The music is on the device's session.** While a scene has music, the song is the
-screen's `SessionSnapshot`: title, artist, cover, position, playing or paused. Devices,
-the phone and `GET /api/v1/device/playing` show it like anything else that plays. It is
+screen's `SessionSnapshot`: title, artist, cover, position, playing or paused. Devices
+and the phone show it like anything else that plays. It is
 marked `meta.background: true`, because it has no queue anyone owns: it cannot be put
 back or restored, and it does not hold a screen against a meeting. A scene with music
 answers play, pause, stop, seek, next and previous by what happened. It can be moved to

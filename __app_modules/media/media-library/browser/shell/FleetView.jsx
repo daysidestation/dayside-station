@@ -1,6 +1,7 @@
 import { moveIdentity } from '../../../../../shared/contracts/media/soundMove.mjs';
 import { ActivityControls } from '../fleet/ActivityControls.jsx';
 import { ActivityView, activityPicture } from '../fleet/ActivityView.jsx';
+import { sessionActivity } from '../fleet/sessionActivity.js';
 import { isPlayerOfAnother, isScreenItself } from '../../../../../shared/contracts/device-activity/registry.mjs';
 import { offeredActions } from '../../../../../frontend/src/lib/deviceActivity/activityActions.js';
 // frontend/src/modules/Media/shell/FleetView.jsx
@@ -24,7 +25,7 @@ import { offeredActions } from '../../../../../frontend/src/lib/deviceActivity/a
 // the same ones its handle and Peek show: the asked state at once, then the
 // screen's answer, with plain words when it did not happen.
 import React, { useCallback, useMemo, useRef, useState } from 'react';
-import { Title, Text, Progress, Group, Menu } from '@mantine/core';
+import { Title, Text, Menu } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
 import { IconChevronRight, IconPlayerPlay, IconPlayerPauseFilled, IconPlugConnectedX } from '@tabler/icons-react';
 import { ArtCollection } from "../shared/ArtCollection.jsx";
@@ -39,7 +40,6 @@ import { useNav } from "./NavProvider.jsx";
 import { usePeek } from "../peek/usePeek.js";
 import { useIntent } from "../peek/useIntent.js";
 import { intentCue, intentWords } from "../peek/intent.js";
-import { useDevicePosition } from "../peek/useDevicePosition.js";
 import { stateColor } from "../theme/mediaTheme.js";
 import { deviceStateLabel } from "./stateCopy.js";
 import Skeleton from '@/lib/ui/Skeleton.jsx';
@@ -52,7 +52,6 @@ import { canShowNotes, wasNameLabel } from "../house/houseCopy.js";
 import { useStartStatuses, useStartedByAll } from "../house/useHouseSignals.js";
 import { useMoveHere } from "../household/useMoveHere.js";
 import { useSlideshowStopGuard } from "./PlayerFeatureControls.jsx";
-import { formatTime } from "./formatTime.js";
 import { StartStatusLine, StartedByLine, AddOnlyNotice, RowNotes, ScreenStopControl } from "../house/RowExtras.jsx";
 import { HouseQuietBar } from "../house/HouseQuietControls.jsx";
 import { TopMoreList } from '@/lib/ui/TopMore.jsx';
@@ -140,19 +139,11 @@ function FleetCard({ device, activity, match, startStatus, startedBy, featured =
   const lineWords = intentWords(stopIntent) ?? intentCue(stopIntent)
     ?? intentWords(playIntent) ?? intentCue(playIntent);
   const item = snap?.currentItem;
-  // A filtered activity set can look empty too. Only use the separately
-  // delivered legacy item before the first authoritative report.
-  const useLegacyItem = !!item && ACTIVE_STATES.has(snap.state) && !activity?.activities.length
-    && (!activity || activity.revision === 0 || activity.contactOnly === true);
-  const duration = item?.duration ?? 0;
-  // The screen's clock (the one its Remote draws), re-read once a second
-  // while it plays (peek/useDevicePosition.js).
-  // This device's own card (as fleet/usePlayingOn.js decides) never asks
-  // for a remote controller; an idle or offline card asks for nothing.
-  const isThisDevice = device?.isLocal === true || (localId != null && deviceId === localId);
-  const position = useDevicePosition(item && !offline ? sourceId : null, {
-    entry, playing: !offline && !entry?.isStale && snap?.state === 'playing', remote: !isThisDevice,
-  }) ?? snap?.position ?? 0;
+  // A filtered activity set can look empty too. Only read the session itself before the first authoritative report.
+  const unreported = !activity || activity.revision === 0 || activity.contactOnly === true;
+  const readsSession = !!item && !activity?.activities.length && (!activity || (unreported && ACTIVE_STATES.has(snap.state)));
+  const still = offline || entry?.isStale === true;
+  const ownSession = useMemo(() => (readsSession ? sessionActivity(snap, { still }) : null), [readsSession, snap, still]);
   const isActive = !offline && !stopping && ACTIVE_STATES.has(devState);
   const isPaused = devState === 'paused';
   const location = deviceLocation(device);
@@ -266,23 +257,8 @@ function FleetCard({ device, activity, match, startStatus, startedBy, featured =
         )}
         <StartStatusLine deviceId={deviceId} status={startStatus} kind={deviceKind(device)} />
         {match && <strong className="fleet-card-match">Shared match</strong>}
-        {activity && !useLegacyItem && (somethingOn || item) ? (
-          <div className="fleet-activity"><ActivityView snapshot={activity} /></div>
-        ) : item ? (
-          <div className="fleet-card-item">
-            <ArtFrame item={item} iconSize={28} className="fleet-card-thumb" />
-            <div className="fleet-card-item-meta">
-              <Text className="fleet-card-item-title" lineClamp={2}>{item.title ?? item.contentId}</Text>
-              {isActive && <StartedByLine deviceId={deviceId} info={startedBy ?? null} />}
-              {duration > 0 && (
-                <Group gap="xs" wrap="nowrap" className="fleet-card-progress">
-                  <Text size="xs" span>{formatTime(position)}</Text>
-                  <Progress aria-label={`Playback progress on ${name}`} value={(100 * position) / duration} size="xs" color="gray.2" style={{ flex: 1 }} />
-                  <Text size="xs" span>{formatTime(duration)}</Text>
-                </Group>
-              )}
-            </div>
-          </div>
+        {ownSession || (activity && (somethingOn || item)) ? (
+          <div className="fleet-activity"><ActivityView snapshot={ownSession ?? activity} /></div>
         ) : lastPlayed ? (
           <div className="fleet-card-item fleet-card-last" data-testid={`fleet-last-on-${deviceId}`}>
             <ArtFrame item={lastPlayed} iconSize={28} className="fleet-card-thumb" />
@@ -300,7 +276,7 @@ function FleetCard({ device, activity, match, startStatus, startedBy, featured =
           <Text size="xs" className="fleet-card-hint">This device hasn't reported yet</Text>
         ) : null}
         {!activity && <AudienceRow audience={snap?.audience} deviceId={deviceId} />}
-        {isActive && !(item && !(activity && !useLegacyItem)) && <StartedByLine deviceId={deviceId} info={startedBy ?? null} />}
+        {isActive && <StartedByLine deviceId={deviceId} info={startedBy ?? null} />}
         <AddOnlyNotice deviceId={deviceId} name={name} controls={controls} />
         {!canShowNotes(device) && <RowNotes deviceId={deviceId} name={name} controls={controls} />}
       </div>

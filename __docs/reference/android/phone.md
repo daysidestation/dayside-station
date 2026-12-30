@@ -2501,15 +2501,13 @@ and the screen remote.
   flick moves the bottom tabs). Each pane scrolls on its own, so the strip never scrolls away.
   The pane chosen is remembered (prefs `dayside.home` `devicesPaneOf4`, never Active); a first open
   with nothing active lands on Screens. The tab's icon carries a badge with how many of its players are playing now (paused
-  not counted): home answers `GET /api/v1/device/playing` (`{count, devices}`, from its cache of
-  each player's last state: online, and playing or buffering) in one call, the payload's
-  `playing` op; the home asks on start and every 30 s while it is in front, counts the ids on
+  not counted): the payload's `playing` op reads `GET /api/v1/device/activities` once and gives
+  the count, the words and the cards from that one answer (a player playing or buffering counts, whatever is
+  in front of it); the home asks on start and every 30 s while it is in front, counts the ids on
   its Devices list (`PlayingCount`), and the badge reads "Devices, 2 playing" to TalkBack
   (shell-kit `AdaptiveNav.badge`). The header's button (a phone, or a tablet on a 600 dp screen) opens **This device**.
-  In scoped mode the phone payload attaches its shell-provisioned phone credential to this
-  exact HTTPS request on the pinned phone origin. The enrolled device needs an explicit
-  `device.read` resource grant for `fleet` with the household ID. Older payloads, an
-  unpaired phone, or an enrollment without this grant cannot read the scoped count.
+  The read goes out as the phone's owner, like every read of what a device does. When home refuses it the
+  count stays as it was last read.
   Provision or rotate the owner-bound credential with the reviewed fleet grant and rehearse
   the count before household cutover.
   - **Screens** and **Speakers:** short tiles, two across a phone (`AdaptiveGrid`, up to four on
