@@ -5,10 +5,11 @@ import '@mantine/core/styles.css';
 import '@mantine/notifications/styles.css';
 import "./LifeApp.scss";
 import { PACKS } from '@/lib/theme/packs.mjs';
-import { AppThemeProvider, AppChrome, DismissStackProvider, LoadingState, createAppLogger, useFocusRegion, useViewScroll } from '@/lib/ui';
+import { AppThemeProvider, AppChrome, DismissStackProvider, DataSlot, createAppLogger, useFocusRegion, useViewScroll } from '@/lib/ui';
 import { configure } from "../../../../frontend/src/lib/logging/Logger.js";
 import useDocumentTitle from "../../../../frontend/src/hooks/useDocumentTitle.js";
 import { ChromeRegion } from '@/lib/ui/chrome/ChromeRegion.jsx';
+import { LifeRouteShape } from './components/LifeRouteShape.jsx';
 import { LifePageScrollRef } from './components/LifePage.jsx';
 import { PublicAuthContext } from '@/modules/Auth/PublicAuthContext.jsx';
 import { getUser } from '@/lib/auth.js';
@@ -115,6 +116,9 @@ function LifeAppShell({ identity, features }) {
 
   const mainRef = useRef(null);
   const owner = lifeUser?.username;
+  // A single-member roster can arrive before the profile. Reserve the avatar
+  // instead of briefly offering to switch to the member already being loaded.
+  const waitingForMember = !personal && identityPhase === 'loading' && lifeUsers.length < 2 && !rosterError;
   const pathname = location.pathname;
   const logVisit = /^\/life\/log\/?$/.test(pathname) ? readLogVisit(location, owner) : null;
   const logTabState = logVisit && !location.search && !location.hash ? location.state : null;
@@ -169,7 +173,7 @@ function LifeAppShell({ identity, features }) {
 
   const overviewActions = { onCapture: () => setPanel('capture'), onCustomize: () => setPanel('settings') };
   const routes = (
-    <Suspense fallback={<LoadingState label={active?.label || 'Life'} />}>
+    <Suspense fallback={<DataSlot name={active?.label ?? 'Life'} outcome="loading" placeholder={LifeRouteShape} />}>
       <Routes>
         {landingPages.now.map(page =>
           <Route key={page.href} path={page.href.slice('/life/'.length)} element={page.id === 'triage'
@@ -208,8 +212,8 @@ function LifeAppShell({ identity, features }) {
   return (
     <AppChrome app="Life" navigation="tabs" appearance={Boolean(PACKS.life.light)}
       mainRef={mainRef} tabs={tabs} commands={commands} activeTab={activeTab}
-      headerActions={<HeaderControls setPanel={setPanel} />}
-      account={personal ? undefined : account}
+      headerActions={<HeaderControls setPanel={setPanel} waitingForMember={waitingForMember} />}
+      account={personal || waitingForMember ? undefined : account}
       notices={<Notifications withinPortal={false} position="top-right" autoClose={8000}
         styles={{ root: { position: 'static', width: '100%', zIndex: 'auto' } }} />}
     >
@@ -223,7 +227,7 @@ function LifeAppShell({ identity, features }) {
               <div className="life-content">
                 {personal ? routes :
                   <ChromeRegion owner={owner ?? null} resourceKey={activeTab} phase={identityPhase}
-                    minBlockSize={240} retry={retryIdentity} error={identityError ? { message: identityError } : undefined}>
+                    placeholder={LifeRouteShape} retry={retryIdentity} error={identityError ? { message: identityError } : undefined}>
                     {lifeUser && routes}
                   </ChromeRegion>}
               </div>

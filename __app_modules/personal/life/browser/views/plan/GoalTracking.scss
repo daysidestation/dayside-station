@@ -15,6 +15,9 @@
 }
 
 .life-goal-item {
+  @include bp.mobile-only {
+    .life-reading-shape { min-height: 2lh; }
+  }
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -23,7 +26,10 @@
   padding-block: var(--ds-space-sm);
 
   .life-plan__goal {
+    position: relative;
     flex: 1 1 15rem;
+    .life-goal-link::after { content: ''; position: absolute; inset: 0; }
+    .ds-slot button { position: relative; z-index: 1; }
     @include bp.mobile-only { flex-basis: 100%; padding-block-end: 0; }
   }
 }

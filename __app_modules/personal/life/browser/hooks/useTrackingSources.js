@@ -1,3 +1,4 @@
+import { accessDenied } from '../lib/accessDenied.js';
 import { useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { DaysideAPI } from '@/lib/api.mjs';
 import { getUser, subscribeToken } from '@/lib/auth.js';
@@ -78,13 +79,19 @@ async function schoolMaterials({ username }, signal) {
 function useReading({ available, requested, owner, load, empty, unavailable }) {
   const scope = available && requested ? owner : null;
   const [result, setResult] = useState(null);
-  const fail = useCallback(() => setResult({ scope, data: null }), [scope]);
+  const fail = useCallback(error => {
+    const retain = scope && signedIn() === scope.username && !accessDenied(error) && error?.status !== 404;
+    setResult(previous => ({
+      scope, data: retain && previous?.scope === scope ? previous.data : null, failed: true,
+    }));
+  }, [scope]);
   const read = useCallback(async (isCurrent, signal) => {
+    setResult(previous => previous?.scope === scope && (previous.failed || !previous.data) ? { scope, data: previous.data, pending: true } : previous);
     try {
       const data = await load(scope, signal);
       if (isCurrent()) setResult({ scope, data: signedIn() === scope.username ? data : null });
-    } catch {
-      if (isCurrent()) fail();
+    } catch (error) {
+      if (isCurrent()) fail(error);
     }
   }, [scope, load, fail]);
   const { reload } = useRefreshableRead(read, { timeoutMs: 10000, onTimeout: fail });
@@ -97,8 +104,9 @@ function useReading({ available, requested, owner, load, empty, unavailable }) {
     return () => window.removeEventListener('focus', refresh);
   }, [scope, reload]);
   if (!scope) return { ...empty, available, loading: false, error: requested ? unavailable : null };
-  if (result?.scope !== scope) return { ...empty, available, loading: true, error: null };
-  return { ...(result.data ?? empty), available, loading: false, error: result.data ? null : unavailable };
+  if (result?.scope !== scope || (result.pending && !result.data)) return { ...empty, available, loading: true, error: null };
+  const recovery = result.failed || !result.data ? { retry: reload, refreshFailed: !!result.data } : {};
+  return { ...(result.data ?? empty), available, loading: false, error: result.data ? null : unavailable, ...recovery };
 }
 
 export function useTrackingSources({ exercise = false, entropy = false, school = false, today }) {

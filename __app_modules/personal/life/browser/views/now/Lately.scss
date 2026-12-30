@@ -37,6 +37,13 @@
   gap: var(--ds-space-xxl);
   padding-block-start: var(--ds-space-sm);
   aside { display: grid; align-content: start; gap: var(--ds-space-xxl); }
+  aside .life-photos-empty {
+    display: grid;
+    align-content: center;
+    margin: 0;
+    width: calc(100% - 3 * var(--ds-space-sm));
+    aspect-ratio: 4;
+  }
   .life-row { margin-bottom: var(--ds-space-sm); }
   @include bp.tablet-up {
     &:has(.life-recent-days):has(aside > :not(:empty)) {

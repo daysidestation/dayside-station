@@ -4,7 +4,7 @@ import { sourceCatalog } from './shared/logModels.js';
 import { SourceIcon } from './shared/SourceIcon.jsx';
 import { formatDate } from '../../lib/format.js';
 import { DailyRows } from './DailyRows.jsx';
-import { LifePage } from '../../components/index.js';
+import { WeekShape } from './LogShapes.jsx';
 import { LogReadRegion } from './shared/LogReadRegion.jsx';
 import { formatLogRangeTitle } from './shared/formatLogRangeTitle.js';
 
@@ -41,17 +41,19 @@ function WeekSources({ days }) {
 export function LogWeekView({ username, at, end, categories }) {
   const read = useLogActivity({ scope: 'week', username, at, end, categories });
   const hasRecords = Object.values(read.days).some(day => Object.keys(day.sources ?? {}).length);
+  const rows = <div className="life-log-week">
+    <div><DailyRows days={read.days} categories={categories} includeEmpty={!categories?.length} /></div>
+    <WeekSources days={read.days} />
+  </div>;
   return (
-    <LogReadRegion read={read}>
-      <LifePage title={formatLogRangeTitle('Week', read)}>
-        {!hasRecords && <p className="life-muted">{categories?.length
+    <LogReadRegion read={read} title={formatLogRangeTitle('Week', read)} placeholder={WeekShape}
+      empty={!hasRecords && <>
+        <p className="life-muted">{categories?.length
           ? 'No activity matches the selected categories this week. Try clearing a filter.'
-          : 'No activity recorded this week. Choose a different end date.'}</p>}
-        <div className="life-log-week">
-          <div><DailyRows days={read.days} categories={categories} includeEmpty={!categories?.length} /></div>
-          <WeekSources days={read.days} />
-        </div>
-      </LifePage>
+          : 'No activity recorded this week. Choose a different end date.'}</p>
+        {rows}
+      </>}>
+      {rows}
     </LogReadRegion>
   );
 }

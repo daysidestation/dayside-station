@@ -41,6 +41,35 @@ function open({ flags = ['triage'], pick, onCustomize, section } = {}) {
 beforeEach(() => api.mockReset());
 
 describe('Now', () => {
+  it('holds both lists during the initial read and keeps the queue after a failed refresh', async () => {
+    const initial = Promise.withResolvers();
+    api.mockResolvedValueOnce(summary).mockReturnValueOnce(initial.promise)
+      .mockResolvedValueOnce({ passId: 'next' }).mockResolvedValueOnce({ ...summary, mode: 'dryRun' })
+      .mockRejectedValueOnce(new Error('offline'));
+    const { container } = open();
+    expect(container.querySelectorAll('.ds-slot--loading .life-decision')).toHaveLength(6);
+    expect(screen.getByRole('heading', { name: 'Triage' })).toBeVisible();
+    initial.resolve(session);
+    fireEvent.click(await screen.findByRole('button', { name: 'Run triage' }));
+    expect(await screen.findByText('Couldn’t refresh triage.')).toBeVisible();
+    expect(screen.getByText(email.display.title)).toBeVisible();
+    expect(screen.getByText(todo.display.title)).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Run triage' })).toHaveAccessibleDescription(/can archive email/);
+    expect(screen.getByRole('button', { name: 'Run triage' })).toBeDisabled();
+    expect(container.querySelector('.ds-slot--loading')).toBeNull();
+  });
+
+  it('drops previous decisions if a refresh loses access', async () => {
+    api.mockResolvedValueOnce(summary).mockResolvedValueOnce(session)
+      .mockResolvedValueOnce({ passId: 'next' }).mockResolvedValueOnce(summary)
+      .mockRejectedValueOnce({ status: 403, body: { error: 'forbidden' } });
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: 'Run triage' }));
+    expect(await screen.findByText('Triage unavailable.')).toBeVisible();
+    expect(screen.queryByText(email.display.title)).toBeNull();
+    expect(screen.queryByText(todo.display.title)).toBeNull();
+  });
+
   it.each([
     ['inbox', 'Inbox decisions', email, todo],
     ['todos', 'To-do decisions', todo, email],

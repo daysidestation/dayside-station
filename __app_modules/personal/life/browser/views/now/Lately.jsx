@@ -1,23 +1,23 @@
+import { accessDenied } from '../../lib/accessDenied.js';
 import { useContext } from 'react';
 import { LifePageScrollRef } from '../../components/LifePage.jsx';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Button, Select, UiIcon } from '@/lib/ui';
+import { Button, DataSlot, dataOutcome, Select, UiIcon } from '@/lib/ui';
 import { addCalendarDays } from '@/lib/calendarDay.js';
 import { useApiResource } from '@/lib/hooks/useApiResource.js';
 import { getUser } from '@/lib/auth.js';
-import { useLifeFeatures } from '../../hooks/useLifeFeatures.js';
+import { canCapture, useLifeFeatures } from '../../hooks/useLifeFeatures.js';
 import { useLifeUsername } from '../../hooks/useLifeUser.js';
 import { useLogActivity } from '../log/shared/useLogActivity.js';
 import { useRecentStory } from '../story/StoryView.jsx';
 import { ASSET, dateOf, media } from '../log/photoResources.js';
 import { DailyRows } from '../log/DailyRows.jsx';
+import { DailyRowsShape } from '../log/LogShapes.jsx';
 import { ReviewDueCard } from './ReviewDueCard.jsx';
+import { LATELY_TITLES as TITLES, RecentImagesShape } from './NowShapes.jsx';
 import { formatDate, formatDateRange } from '../../lib/format.js';
-import { LoadingState, ErrorState } from '../../components/index.js';
 import { useGoalDay } from '../plan/GoalTracking.jsx';
 import './Lately.scss';
-
-const TITLES = { overview: 'Lately', days: 'Recent days', photos: 'Recent photos', reflections: 'Reflections' };
 
 function useLookback(owner) {
   const today = useGoalDay();
@@ -77,38 +77,46 @@ function RecentDays({ range, owner }) {
   const { start, end, days, today } = range;
   const read = useLogActivity({ start, end });
   const ready = useContext(LifePageScrollRef);
-  const hasRecords = Object.values(read.days).some(day => Object.keys(day.sources ?? {}).length);
-  return <section ref={read.loading ? null : ready} aria-label="Recent days" className="life-recent-days">
-    {read.loading ? <LoadingState label="recent days"/> : read.error
-      ? <ErrorState label="Recent days" error={read.error} onRetry={read.refetch}/>
-      : !hasRecords ? <p className="life-muted">No records for these dates. Try an earlier period.</p>
-      : <DailyRows days={read.days} fromLife="Lately" today={today} />}
+  const outcome = dataOutcome({
+    data: read.hasResult ? read.days : null,
+    loading: read.loading, error: read.error,
+    isEmpty: records => !Object.values(records).some(day => Object.keys(day.sources ?? {}).length),
+  });
+  return <section ref={outcome === 'loading' ? null : ready} aria-label="Recent days" className="life-recent-days">
+    <DataSlot name="recent days" outcome={outcome} placeholder={DailyRowsShape} count={days}
+      onRetry={read.refetch} refreshFailed={!!read.error}
+      empty={<p className="life-muted">No records for these dates. Try an earlier period.</p>}>
+      <DailyRows days={read.days} fromLife="Lately" today={today} />
+    </DataSlot>
     <Link className="life-action" to="/life/log"
       state={{ logView: { owner, date: end, scope: days === 7 ? 'week' : 'month' } }}>Browse timeline</Link>
   </section>;
 }
 
-function RecentImages({ period, preview, gallery = false }) {
+function RecentImages({ period, gallery = false }) {
   const limit = gallery ? 48 : 4;
   const path = '/api/v1/content/query/search?source=immich&withExif=1&sort=date&limit=' + limit
     + '&time=' + period.start + '..' + period.end;
-  const { data, error, loading, reload } = useApiResource(path, { label: 'recent photos', dedupe: false });
-  const photos = data?.items?.filter(item => ASSET.test(item.id) && !item.metadata?.isHidden).slice(0, limit);
-  if (preview && !photos?.length) return null;
+  const { data, error, loading, reload } = useApiResource(path, {
+    label: 'recent photos', dedupe: false, clearDataOnError: accessDenied,
+  });
+  const photos = data && (data.items ?? []).filter(item => ASSET.test(item.id) && !item.metadata?.isHidden).slice(0, limit);
+  const outcome = dataOutcome({ data: photos, error, loading });
   return <section>
     <div className="life-row">
       {!gallery && <h3>Photos</h3>}
       {gallery && photos?.length === limit && <small>Showing the latest {limit} photos</small>}
       <Link to="/life/log/photos" className="life-action">Library</Link>
     </div>
-    {loading ? <LoadingState label="photos" /> : error ? <ErrorState label="Photos" error={error.message} onRetry={reload} />
-      : !photos?.length ? <p className="life-muted">No photos for these dates.</p>
-      : <div className="life-negative-strip">{photos.map(item => {
-      const date = dateOf(item);
-      return <Link key={item.id} to="/life/log/photos" state={{date}} aria-label={'Photos ' + (formatDate(date) || item.title)}>
-        <img alt="" loading="lazy" src={media(item)}/>
-      </Link>;
-    })}</div>}
+    <DataSlot name="photos" outcome={outcome} placeholder={RecentImagesShape} count={gallery ? 12 : 4}
+      onRetry={reload} refreshFailed={!!error} empty={<p className="life-muted life-photos-empty">No photos for these dates.</p>}>
+      <div className="life-negative-strip">{photos?.map(item => {
+        const date = dateOf(item);
+        return <Link key={item.id} to="/life/log/photos" state={{date}} aria-label={'Photos ' + (formatDate(date) || item.title)}>
+          <img alt="" loading="lazy" src={media(item)}/>
+        </Link>;
+      })}</div>
+    </DataSlot>
   </section>;
 }
 
@@ -122,11 +130,10 @@ export function Lately({ onCapture, onCustomize, section = 'overview' }) {
   const showReview = (overview || section === 'reflections') && enabled('review');
   const showPhotos = (overview || section === 'photos') && enabled('photos') && !!owner && owner === getUser()?.sub;
   const hasLookback = showDays || showReview || showPhotos;
-  const canCapture = enabled('capture') && (enabled('journal') || enabled('story') || enabled('notes'));
   return <div className="life-lately">
     <header className="life-row">
       <h2>{TITLES[section]}</h2>
-      {canCapture && <Button density="compact" wrapLabel={false} onClick={onCapture}><UiIcon name="edit" />Capture</Button>}
+      {canCapture(enabled) && <Button density="compact" wrapLabel={false} onClick={onCapture}><UiIcon name="edit" />Capture</Button>}
     </header>
     {!hasLookback &&
       <section>
@@ -135,20 +142,21 @@ export function Lately({ onCapture, onCustomize, section = 'overview' }) {
           <Link className="life-action life-shortcut" key={m.id} to={m.href}>{m.label}<UiIcon name="forward" /></Link>)}
         <Button variant="plain" density="compact" onClick={onCustomize}>Customize Life</Button>
       </section>}
-    {showReview && <ReviewDueCard/>}
     {hasLookback && <LookbackControls range={range} review={overview && showReview} />}
     {hasLookback && <div className="life-edition">
       {showDays && <RecentDays range={range} owner={owner} />}
-      {!overview && showPhotos && <RecentImages period={range.period} gallery />}
+      {!overview && showPhotos && <RecentImages key={owner} period={range.period} gallery />}
       {!overview && showReview && <ReflectionPrompts range={range} />}
+      {!overview && showReview && <ReviewDueCard />}
       {overview && <aside>
-        {showPhotos && <RecentImages period={range.period} preview={showDays} />}
+        {showPhotos && <RecentImages key={owner} period={range.period} />}
         {recent && <Link to={recent.href} className="life-action life-shortcut" onClick={recent.onSelect}>
           <span><small>{recent.detail}</small>{recent.label}</span><UiIcon name="forward" /></Link>}
         <div>
           {enabled('alignment') && <Link className="life-action life-shortcut" to="/life/plan/alignment">Priorities and alignment<UiIcon name="forward" /></Link>}
           {enabled('ceremonies') && <Link className="life-action life-shortcut" to="/life/ceremony/unit_intention">Set an intention<UiIcon name="forward" /></Link>}
         </div>
+        {showReview && <ReviewDueCard />}
       </aside>}
     </div>}
   </div>;

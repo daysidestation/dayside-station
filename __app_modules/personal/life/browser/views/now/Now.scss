@@ -51,16 +51,24 @@
   border-top: 1px solid var(--ds-border);
 }
 .life-focus-goal {
+  position: relative;
   color: var(--ds-text-high);
-  text-decoration: none;
-  &:hover > span:first-child { text-decoration: underline; }
   min-width: 0;
   flex: 1 1 10rem;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--ds-space-sm);
   padding-block: var(--ds-space-lg);
-  > span:first-child { font-weight: 500; }
+  > a {
+    color: inherit;
+    font-weight: 500;
+    text-decoration: none;
+    &::after { content: ''; position: absolute; inset: 0; }
+    &:hover { text-decoration: underline; }
+  }
+  // The measurement can offer its own Retry, separate from the goal link.
+  button { position: relative; z-index: 1; }
+  .ds-slot { gap: var(--ds-space-sm); }
 }
 .life-meter {
   display: grid;

@@ -7,7 +7,7 @@ import { useLifelog } from '../../../hooks/useLifelog.js';
 export function useLogActivity({ categories, ...query }) {
   const { enabled } = useLifeFeatures();
   const range = query.scope && query.end ? periodEnding(query.scope, query.end) : query;
-  const { data, loading, error, refetch } = useLifelog({ ...range, username: query.username });
+  const { data, hasResult = data != null, loading, error, refetch } = useLifelog({ ...range, username: query.username });
   const activity = useMemo(() => {
     const days = data?.days ?? {};
     const summaries = data?.summaries ?? [];
@@ -31,6 +31,7 @@ export function useLogActivity({ categories, ...query }) {
 
   return {
     ...activity,
+    hasResult,
     startDate: data?.startDate ?? null,
     endDate: data?.endDate ?? null,
     loading,

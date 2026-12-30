@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { IconSearch, IconPencil, IconAdjustmentsHorizontal, IconChevronDown, IconCheck, IconNotebook } from '@tabler/icons-react';
-import { Button, Sheet } from '@/lib/ui';
+import { Button, DataSlot, dataOutcome, Sheet, Skeleton, SkeletonText } from '@/lib/ui';
 import { ModuleIcon } from './SectionLinks.jsx';
 import { lifeSections, useLifeFeatures } from '../hooks/useLifeFeatures.js';
 import { useLifeUsername } from '../hooks/useLifeUser.js';
@@ -9,6 +9,7 @@ import { useGoals } from '../hooks/useLifePlan.js';
 import { useLogActivity } from '../views/log/shared/useLogActivity.js';
 import { useDirectionSearch } from '../views/direction/DirectionView.jsx';
 import { useStorySearch } from '../views/story/StoryView.jsx';
+import { sourceLabel } from '../views/log/shared/SourceIcon.jsx';
 import { formatDate } from '../lib/format.js';
 
 function Preferences({ close }) {
@@ -61,23 +62,40 @@ function Results({ items, close }) {
     </Link>);
 }
 
+function SearchResultsShape({ count = 2 }) {
+  return <div aria-hidden="true">
+    {Array.from({ length: count }, (_, i) => (
+      <div className="life-result" key={i}>
+        <span style={{ flex: 1 }}><SkeletonText width="56%" /><small><SkeletonText width="25%" /></small></span>
+      </div>
+    ))}
+  </div>;
+}
+
+function Matches({ name, read, items, empty, close }) {
+  const { hasResult, loading, error, refetch } = read;
+  return <DataSlot name={name} placeholder={SearchResultsShape} onRetry={refetch}
+    outcome={dataOutcome({ data: hasResult ? items : null, loading, error })} refreshFailed={!!error}
+    empty={<p>{empty}</p>}>
+    <Results items={items} close={close} />
+  </DataSlot>;
+}
+
 function GoalMatches({ term, close }) {
-  const { goals, loading, error } = useGoals();
-  if (loading || error) return <p role="status">{error ? 'Goals unavailable.' : 'Checking goals…'}</p>;
-  const items = goals.filter(g => g.name?.toLowerCase().includes(term)).slice(0,6)
+  const read = useGoals();
+  const items = read.goals.filter(g => g.name?.toLowerCase().includes(term)).slice(0,6)
     .map(g => ({ label: g.name, detail: 'Goal', href: '/life/plan/goals/' + encodeURIComponent(g.id) }));
-  return items.length ? <Results items={items} close={close}/> : <p>No matching goals.</p>;
+  return <Matches name="goals" read={read} items={items} close={close} empty="No matching goals." />;
 }
 
 function DayMatches({ term, close }) {
-  const { days, loading, error } = useLogActivity({ scope:'month' });
-  if (loading || error) return <p role="status">{error ? 'Lifelog unavailable.' : 'Checking this month…'}</p>;
-  const items = Object.entries(days).sort(([a],[b]) => b.localeCompare(a)).flatMap(([date,day]) => {
-    const found = day.summaries?.find(s => [s.source,s.text].some(v => v?.toLowerCase().includes(term)));
+  const read = useLogActivity({ scope:'month' });
+  const items = Object.entries(read.days).sort(([a],[b]) => b.localeCompare(a)).flatMap(([date,day]) => {
+    const found = day.summaries?.find(s => [sourceLabel(s.source), s.text].some(v => v?.toLowerCase().includes(term)));
     if (!found && !date.includes(term) && !formatDate(date).toLowerCase().includes(term)) return [];
     return [{ label: formatDate(date), detail: found?.text?.slice(0,110), href:'/life/log/' + date }];
   }).slice(0,6);
-  return items.length ? <Results items={items} close={close}/> : <p>No matching days this month.</p>;
+  return <Matches name="recent days" read={read} items={items} close={close} empty="No matching days this month." />;
 }
 
 function Search({ close }) {
@@ -125,10 +143,17 @@ export function LifeTools({ panel, setPanel }) {
   </Sheet>;
 }
 
-export function HeaderControls({ setPanel }) {
+function MemberShape() {
+  return <div className="ds-chrome-account" aria-hidden="true">
+    <Skeleton circle height="2em" /><span><SkeletonText width="7ch" /></span>
+  </div>;
+}
+
+export function HeaderControls({ setPanel, waitingForMember }) {
   const { enabled } = useLifeFeatures();
   return <>
     {enabled('search') && <Button variant="plain" density="compact" wrapLabel={false} aria-label="Search Life" onClick={() => setPanel('search')}><IconSearch size={20}/></Button>}
     <Button variant="plain" density="compact" wrapLabel={false} aria-label="Life tools" onClick={() => setPanel('tools')}>Tools<IconChevronDown size={15}/></Button>
+    {waitingForMember && <DataSlot name="household member" outcome="loading" placeholder={MemberShape} />}
   </>;
 }

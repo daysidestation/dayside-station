@@ -1,5 +1,5 @@
 import { startOfCalendarWeek } from '@/lib/calendarDay.js';
-import { LifePage } from '../../components/index.js';
+import { periodShapes } from './LogShapes.jsx';
 import { formatDate, humanize } from '../../lib/format.js';
 import { ActivityHeatmap } from './shared/ActivityHeatmap.jsx';
 import { LogReadRegion } from './shared/LogReadRegion.jsx';
@@ -25,29 +25,24 @@ export function LogPeriodView({ scope, username, end, categories }) {
   }
 
   return (
-    <LogReadRegion read={read}>
-      <LifePage title={formatLogRangeTitle(humanize(scope), read)}>
-        {periods.size === 0 ? <p className="life-muted">No records for this period. Try a different end date.</p> : (
-          <>
-            <ActivityHeatmap days={read.days} weekStartsOn={1} />
-            <div>
-              {Array.from(periods, ([name, days]) => {
-                const { activeDayCount, dayCount, distinctSourceCount: count } = summarizeActivityDays(days);
-                return (
-                  <details className="life-log-range" key={name}>
-                    <summary>
-                      {name}
-                      <span>{activeDayCount} of {dayCount} days recorded</span>
-                      <span>{count} {count === 1 ? 'source' : 'sources'}</span>
-                    </summary>
-                    {count ? <DailyRows days={days} categories={categories} /> : <p className="life-muted">No matching records. Try a different period or filter.</p>}
-                  </details>
-                );
-              })}
-            </div>
-          </>
-        )}
-      </LifePage>
+    <LogReadRegion read={read} title={formatLogRangeTitle(humanize(scope), read)} placeholder={periodShapes[scope]}
+      empty={periods.size === 0 && <p className="life-muted">No records for this period. Try a different end date.</p>}>
+      <ActivityHeatmap days={read.days} weekStartsOn={1} />
+      <div>
+        {Array.from(periods, ([name, days]) => {
+          const { activeDayCount, dayCount, distinctSourceCount: count } = summarizeActivityDays(days);
+          return (
+            <details className="life-log-range" key={name}>
+              <summary>
+                {name}
+                <span>{activeDayCount} of {dayCount} days recorded</span>
+                <span>{count} {count === 1 ? 'source' : 'sources'}</span>
+              </summary>
+              {count ? <DailyRows days={days} categories={categories} /> : <p className="life-muted">No matching records. Try a different period or filter.</p>}
+            </details>
+          );
+        })}
+      </div>
     </LogReadRegion>
   );
 }

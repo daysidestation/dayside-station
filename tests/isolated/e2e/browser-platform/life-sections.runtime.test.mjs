@@ -107,3 +107,56 @@ test('hidden Life sections redirect before fetching their data and omit single-i
   }
   expect(reads.filter(path => /\/(triage|life\/log|life\/plan|content\/query|reviews)\//.test(path))).toEqual([]);
 });
+
+for (const width of [390, 1440]) {
+  test('Lifelog holds the week through member and source reads at ' + width + 'px', async ({ page }) => {
+    await page.setViewportSize({ width, height: 850 });
+    await install(page);
+    const profile = Promise.withResolvers();
+    const records = Promise.withResolvers();
+    await page.route('**/life/user', async route => {
+      await profile.promise;
+      return route.fallback();
+    });
+    await page.route('**/life/log/amy/**', async route => {
+      await records.promise;
+      const days = Object.fromEntries(Array.from({ length: 7 }, (_, index) => [
+        '2026-07-' + (10 + index), { sources: { todoist: [{}], gmail: [{}], checkins: [{}], lastfm: [{}] } },
+      ]));
+      return route.fulfill({ json: { days, startDate: '2026-07-10', endDate: '2026-07-16' } });
+    });
+    try {
+      await page.goto('/life/log');
+      const main = page.getByRole('main');
+      const pending = main.locator('.ds-slot--loading .life-log-week');
+      await expect(pending.locator('.life-day-link')).toHaveCount(7);
+      await expect(pending.locator('.life-week-sources')).toHaveCount(1);
+      await expect(main.locator('.ds-slot__fallback')).toHaveCount(0);
+      await expect(pending.locator('a, input, button, [tabindex]')).toHaveCount(0);
+      profile.resolve();
+      const filters = main.getByRole('button', { name: 'Filters' });
+      await expect(filters).toBeVisible();
+      await expect(pending.locator('.life-day-link')).toHaveCount(7);
+      await expect(main.getByRole('link', { name: /Email/ })).toHaveCount(0);
+      await page.evaluate(() => document.fonts.ready);
+      const before = await filters.boundingBox();
+      await filters.focus();
+      records.resolve();
+      await expect(main.locator('a.life-day-link')).toHaveCount(7);
+      await expect(filters).toBeFocused();
+      expect(await filters.boundingBox()).toEqual(before);
+      const row = main.locator('a.life-day-link').first();
+      const table = main.getByRole('table', { name: 'Recorded days' });
+      for (const name of ['To-do list', 'Email', 'Check-ins', 'Music log']) {
+        await expect(row.getByText(name)).toBeVisible();
+        await expect(table.getByRole('rowheader', { name })).toBeVisible();
+      }
+      await expect(main).not.toContainText(/todoist|gmail|last\.fm/i);
+      await expect(main.locator('.life-source-badge [class*="icon-brand-"]')).toHaveCount(0);
+      await expect(pending).toHaveCount(0);
+    } finally {
+      profile.resolve();
+      records.resolve();
+    }
+  });
+}

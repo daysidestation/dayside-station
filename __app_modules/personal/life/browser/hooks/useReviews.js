@@ -1,9 +1,12 @@
-import { useCallback, useEffect, useState } from 'react';
+import { accessDenied } from '../lib/accessDenied.js';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { inPhoneApp } from "../../../../../frontend/src/lib/daysideKiosk.js";
 import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
-import { subscribeToken } from "../../../../../frontend/src/lib/auth.js";
+import { getUser, subscribeToken } from "../../../../../frontend/src/lib/auth.js";
 import { phoneNotSignedIn } from "../../../../../frontend/src/lib/phoneSignIn.js";
+import { useRefreshableRead } from '@/lib/hooks/useRefreshableRead.js';
 
+const account = () => getUser()?.sub ?? null;
 const BASE = 'api/v1/life/reviews';
 
 /** What a failed review call means to the screen: a kind, the API code and the status. */
@@ -50,21 +53,27 @@ export const reviewApi = Object.freeze({
  * running on this install, or the account has no profile) | error.
  */
 export function useReviews() {
-  const [state, setState] = useState({ status: 'loading', reviews: [] });
-
-  const refresh = useCallback(async () => {
+  const owner = useSyncExternalStore(subscribeToken, account);
+  const [state, setState] = useState(null);
+  const read = useCallback(async isCurrent => {
+    setState(previous => previous?.owner === owner && previous.status === 'ready'
+      ? { ...previous, refreshFailed: false } : null);
     try {
       const body = await reviewApi.list();
-      setState({ status: 'ready', reviews: Array.isArray(body?.reviews) ? body.reviews : [] });
+      if (isCurrent()) setState({ owner, status: 'ready', reviews: Array.isArray(body?.reviews) ? body.reviews : [] });
     } catch (error) {
+      if (!isCurrent()) return;
       const status = error.kind === 'signin' ? 'signin' : error.kind === 'missing' ? 'unavailable' : 'error';
-      setState({ status, reviews: [] });
+      const retain = status === 'error' && !accessDenied(error);
+      setState(previous => retain && previous?.owner === owner && previous.status === 'ready'
+        ? { ...previous, refreshFailed: true } : { owner, status, reviews: [] });
     }
-  }, []);
-
+  }, [owner]);
+  const { reload: refresh } = useRefreshableRead(read);
   useEffect(() => { refresh(); }, [refresh]);
-  const waiting = state.status === 'error' && inPhoneApp();
+  const current = state?.owner === owner ? state : { status: 'loading', reviews: [] };
+  const waiting = current.status === 'error' && inPhoneApp();
   useEffect(() => (waiting ? subscribeToken(refresh) : undefined), [waiting, refresh]);
 
-  return { ...state, refresh, api: reviewApi };
+  return { ...current, refresh, api: reviewApi };
 }

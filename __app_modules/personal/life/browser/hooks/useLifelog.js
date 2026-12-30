@@ -1,3 +1,4 @@
+import { accessDenied } from '../lib/accessDenied.js';
 import { useMemo } from 'react';
 import { useApiResource } from "../../../../../frontend/src/lib/hooks/useApiResource.js";
 import { useLifeUsername } from "./useLifeUser.js";
@@ -49,6 +50,8 @@ export function useLifelog(params = {}) {
     return `${base}/scope/week`;
   }, [username, date, start, end, scope, at, category]);
 
-  const { data, loading, error, reload } = useApiResource(url, { label: 'lifelog' });
-  return { data, loading, error: error?.message ?? null, refetch: reload };
+  const { data, hasResult = data != null, loading, error, reload } = useApiResource(url, {
+    label: 'lifelog', clearDataOnError: accessDenied,
+  });
+  return { data, hasResult, loading, error: error?.message ?? null, refetch: reload };
 }

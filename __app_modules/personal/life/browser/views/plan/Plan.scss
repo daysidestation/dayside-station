@@ -27,7 +27,7 @@
     text-decoration: none;
     min-height: var(--ds-control-touch-target);
     padding-block: var(--ds-space-md);
-    &:hover strong, &:focus-visible strong { text-decoration: underline; }
+    &:hover strong, .life-goal-link:focus-visible strong { text-decoration: underline; }
   }
   &__measure { width: 9rem; max-width: 100%; }
   &__statement { white-space: pre-wrap; }
@@ -43,7 +43,7 @@
     border-inline-start: 2px solid var(--ds-border);
     time { margin-inline-start: var(--ds-space-md); }
   }
-  summary {
+  summary, &__summary {
     cursor: pointer;
     min-height: var(--ds-control-touch-target);
     padding-block: var(--ds-space-md);

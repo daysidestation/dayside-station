@@ -104,6 +104,10 @@ const available = { enabled: () => true, home: '/life/now', modules: lifeModules
 export const LifeFeatures = createContext(available);
 export const useLifeFeatures = () => useContext(LifeFeatures);
 
+export function canCapture(enabled) {
+  return enabled('capture') && (enabled('journal') || enabled('story') || enabled('notes'));
+}
+
 // These are presentation preferences. API permissions remain server-owned.
 export function useLifePreferences(account, off) {
   const storage = useMemo(() => {

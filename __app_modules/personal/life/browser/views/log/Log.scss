@@ -27,6 +27,24 @@
   input[type=date] { inline-size: auto; min-inline-size: 0; max-inline-size: 100%; }
   input[type=search] { inline-size: min(14rem, 100%); }
   h2 { margin-inline-end: auto; }
+  > .ds-skeleton-line { width: auto; }
+}
+.life-log-page, .life-log-page-shape {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-md);
+  @include bp.mobile-only {
+    h2 { font-size: var(--mantine-h3-font-size); }
+  }
+}
+// The photo grid and the journal can reserve several screens of space.
+// Keep Retry in view at the start of the list.
+:is(.life-log, .life-log-page) .ds-slot__failed {
+  place-content: start;
+  padding-block: var(--ds-space-lg);
+}
+.life-log-range > .life-log-tools, .life-record > .life-log-tools {
+  min-block-size: var(--ds-control-touch-target);
 }
 .life-log-period {
   select { width: auto; }
@@ -36,6 +54,14 @@
   }
 }
 .life-log-scopes { min-width: 0; max-width: 100%; overflow-x: auto; }
+.life-log-scopes.ds-skeleton {
+  width: 20rem;
+  height: calc(var(--ds-control-touch-target) + var(--ds-space-sm));
+  @include bp.mobile-only {
+    width: 11.5ch;
+    height: var(--ds-control-compact-height);
+  }
+}
 .life-log-scopes label, .life-log-filters label {
   display: flex;
   align-items: center;
@@ -102,7 +128,7 @@
 }
 .life-journal {
   max-width: 50rem;
-  form {
+  form, .life-journal-compose-shape {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: var(--ds-space-sm);

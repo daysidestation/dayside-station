@@ -30,11 +30,22 @@ function signInReasonFor(status, code) {
  */
 export function useTriage({ withSession = false } = {}) {
   const username = useLifeUsername();
+  const [owner, setOwner] = useState(username);
   const [summary, setSummary] = useState(null);
   const [session, setSession] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [signInReason, setSignInReason] = useState(null);
+
+  // A previous member's snapshot must never survive into this render.
+  if (owner !== username) {
+    setOwner(username);
+    setSummary(null);
+    setSession(null);
+    setLoading(true);
+    setError(null);
+    setSignInReason(null);
+  }
 
   const url = useCallback((path) => `${BASE}/${path}${username ? `${path.includes('?') ? '&' : '?'}username=${encodeURIComponent(username)}` : ''}`, [username]);
 
@@ -50,7 +61,10 @@ export function useTriage({ withSession = false } = {}) {
       const code = codeOf(err);
       const signInReason = signInReasonFor(err?.status, code);
       if (signInReason) {
-        if (reportLogin) setSignInReason(signInReason);
+        if (reportLogin) {
+          setSession(null);
+          setSignInReason(signInReason);
+        }
         logger().info('life.triage.login_required', { call: name, reason: signInReason });
       } else {
         logger().warn('life.triage.error', { call: name, status: err?.status ?? null, code, error: err?.message });
@@ -66,16 +80,21 @@ export function useTriage({ withSession = false } = {}) {
     try {
       const s = await call('summary', 'summary', undefined, 'GET', options);
       if (!isCurrent()) return;
-      setSummary(s);
       const nextSession = withSession && s?.enrolled
         ? await call('session', 'session', undefined, 'GET', options)
         : null;
       if (!isCurrent()) return;
+      // A session and its run mode are one snapshot. Keep both until the
+      // replacement has arrived, including during a recoverable failure.
+      setSummary(s);
       setSession(nextSession);
       setSignInReason(null);
     } catch (err) {
       if (!isCurrent()) return;
-      setSession(null);
+      if (err.status === 401 || err.status === 403) {
+        setSummary(null);
+        setSession(null);
+      }
       const signInReason = withSession ? err.signInReason : null;
       setSignInReason(signInReason);
       if (!signInReason) setError(err.message);
@@ -85,7 +104,6 @@ export function useTriage({ withSession = false } = {}) {
   }, [call, withSession]);
 
   const onTimeout = useCallback(() => {
-    setSession(null);
     setSignInReason(null);
     setError('Triage read timed out');
     setLoading(false);
