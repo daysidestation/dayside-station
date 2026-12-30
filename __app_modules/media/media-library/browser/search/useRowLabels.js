@@ -27,6 +27,7 @@ import { usePlayingOn, wordsOn } from "../fleet/usePlayingOn.js";
 import { useFavourites } from "../household/useHousehold.js";
 import { itemMenuEntries, menuItemKind, splitItemMenu } from "../actions/itemMenuTable.js";
 import { usePutOnDisplay } from '../browse/PutOnDisplay.jsx';
+import { useOpenWindow } from '../cast/useOpenWindow.js';
 import mediaLog from "../logging/mediaLog.js";
 import { usePhoneKeeps } from "../cast/usePhoneKeeps.jsx";
 
@@ -44,6 +45,7 @@ export function useRowExtras() {
   const favourites = useFavourites();
   const phoneKeeps = usePhoneKeeps();
   const putOnDisplay = usePutOnDisplay();
+  const { offered: windows } = useOpenWindow();
   const rowExtrasFor = useCallback((item) => {
     if (!item?.id) return { menu: null, playingOn: null, playBusy: false };
     const where = destinationFor(item);
@@ -75,10 +77,11 @@ export function useRowExtras() {
       favourite: favourites.has(item.id),
       keep: phoneKeeps.forItem(item).entries,
       displayable: putOnDisplay.offers(item),
+      windows,
     }));
     // Item 6: this row's ▶ alone spins while its start is in flight.
     return { menu, onMenuMore: logRowMenuMore, playingOn, playBusy: isStarting(item.id) };
-  }, [isStarting, destinationFor, playingOnFor, press, favourites, phoneKeeps, putOnDisplay]);
+  }, [isStarting, destinationFor, playingOnFor, press, favourites, phoneKeeps, putOnDisplay, windows]);
   const screenFor = useCallback((item) => playingOnFor(item?.id)?.deviceId ?? null, [playingOnFor]);
   return { rowExtrasFor, screenFor };
 }

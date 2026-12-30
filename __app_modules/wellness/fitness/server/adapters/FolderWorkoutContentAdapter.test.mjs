@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { FileAdapter } from '../../../../../__backend/src/1_adapters/content/media/files/FileAdapter.mjs';
-import { filterMenuItems, isShowInScope } from '../application/contentScope.mjs';
+import { filterMenuItems, isShowInScope } from '../../portable/contentScope.mjs';
 import { FolderWorkoutContentAdapter } from './FolderWorkoutContentAdapter.mjs';
 
 let media;

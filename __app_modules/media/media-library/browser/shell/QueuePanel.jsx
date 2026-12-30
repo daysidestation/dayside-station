@@ -17,6 +17,7 @@ import { useSessionController } from "../controller/useSessionController.js";
 import { lockedControls } from "../controller/lockedControls.js";
 import { createOperationId } from "../actions/itemAction.js";
 import { DispatchContext } from "../cast/DispatchProvider.jsx";
+import { useOpenWindow } from "../cast/useOpenWindow.js";
 import { FleetContext } from "../fleet/FleetProvider.jsx";
 import { deviceName } from "../fleet/deviceDisplay.js";
 import { EndOfQueueChoice } from "./EndOfQueueChoice.jsx";
@@ -114,6 +115,7 @@ export function EmbeddedQueue({ target, available = true }) {
 export function QueuePanel({ target = 'local', availability = null, showPlayedEarlier = true, embedded = false, emptySaid = false }) {
   const { controller, snapshot, queue, config } = useSessionController(target);
   const { push } = useContext(NavContext) ?? {};
+  const newWindow = useOpenWindow();
   const [earlierOpen, setEarlierOpen] = useState(false);
   const outcomes = useContext(DispatchContext);
   const remoteId = target === 'local' ? null : target?.deviceId ?? null;
@@ -289,9 +291,10 @@ export function QueuePanel({ target = 'local', availability = null, showPlayedEa
     else if (kind === 'moveDown') move(it, 1);
     else if (kind === 'remove') edit('remove', it.queueItemId);
     else if (kind === 'details') openDetail(it);
+    else if (kind === 'openWindow') newWindow.open({ id: it.contentId, title: readableTitle(it) });
   };
   const QUEUE_EDIT_VERBS = new Set(['moveUp', 'moveDown', 'remove']);
-  const VERB_TESTID = { playNow: 'queue-jump', moveUp: 'queue-moveup', moveDown: 'queue-movedown', remove: 'queue-remove', details: 'queue-details' };
+  const VERB_TESTID = { playNow: 'queue-jump', moveUp: 'queue-moveup', moveDown: 'queue-movedown', remove: 'queue-remove', openWindow: 'queue-open-window', details: 'queue-details' };
   const renderRow = (it) => {
     const idx = indexOf.get(it.queueItemId);
     const isCurrent = idx === shownIndex;
@@ -306,6 +309,7 @@ export function QueuePanel({ target = 'local', availability = null, showPlayedEa
     const entries = itemMenuEntries({
       surface: 'queue',
       household: false,
+      windows: newWindow.offered && !!it.contentId,
       queue: { current: isCurrent, first: idx === 0, last: idx === q.items.length - 1 },
     }).filter(entry => {
       if (embedded && (entry.kind === 'details' || entry.divider)) return false;

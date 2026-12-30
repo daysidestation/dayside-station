@@ -35,7 +35,7 @@ vi.mock('../nav/FitnessModuleMenu.jsx', () => ({ default: () => null }));
 import FitnessShow, { useDeniedShows } from './FitnessShow.jsx';
 
 import { createFitnessRouter } from '../../server/api/fitness.mjs';
-import * as contentScope from '../../server/application/contentScope.mjs';
+import * as contentScope from '../../portable/contentScope.mjs';
 import { FitnessConfigService } from '../../server/application/FitnessConfigService.mjs';
 
 const unexpected = vi.hoisted(() => {

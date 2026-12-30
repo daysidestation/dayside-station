@@ -87,6 +87,8 @@ A scene key also resolves to a representative menu thumbnail. The thumbnail pick
 
 The widget renders one matted, framed picture (single or diptych) with engraved nameplate(s) and optional background music. It reads the work dimensions to lay out the opening and, for a diptych, to balance the two panels under one mat.
 
+With `picture` (an answer in the shape of the featured route) it holds that one picture: nothing is fetched, and next and previous keep it. The Library's window of one title uses it.
+
 ### View modes
 
 Five view modes cycle from museum to immersive: gallery (matted), framed-contain, framed-cover, bare-contain, bare-cover. The viewer cycles modes by hand (Tab/Shift+Tab, the remote's rewind, or a repurposed rate button on macro-keypad screens); a hand-picked mode sticks across advances until the surface remounts.

@@ -801,7 +801,7 @@ describe('DetailView: row 1 and More ⋯', () => {
     openMore();
     expect(menuGroups()).toEqual([
       ['Play Next on Office Screen', 'Play First on Office Screen', 'Add to Queue on Office Screen', 'Add on…'],
-      ['Show briefly on…'],
+      ['Open in a new window', 'Show briefly on…'],
       ['Quality…'],
       ['Add to favourites', 'Mark watched', 'Mark unwatched'],
     ]);
@@ -818,7 +818,7 @@ describe('DetailView: row 1 and More ⋯', () => {
     openMore();
     expect(menuGroups()).toEqual([
       ['Play Next on Office Screen', 'Play First on Office Screen', 'Add to Queue on Office Screen', 'Add on…'],
-      ['Show briefly on…'],
+      ['Open in a new window', 'Show briefly on…'],
       ['Add to favourites', 'Mark watched', 'Mark unwatched'],
     ]);
   });
@@ -834,7 +834,7 @@ describe('DetailView: row 1 and More ⋯', () => {
     openMore();
     expect(menuGroups()).toEqual([
       ['Shuffle', 'Play Next', 'Play First', 'Add to Queue', 'Add on…'],
-      ['Show briefly on…'],
+      ['Open in a new window', 'Show briefly on…'],
       ['Add to favourites'],
     ]);
   });

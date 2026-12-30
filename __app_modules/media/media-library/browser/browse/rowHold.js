@@ -2,11 +2,21 @@
 // Touch has no hover, and a listing's rows carry no ⋮ there (a mark on every
 // row read as a column of buttons). Pressing and holding a row opens its menu
 // instead: the same menu, from the same trigger, which stays in the page for
-// a screen reader. A tap still opens the item.
+// a screen reader. A tap still opens the item. A mouse's right-click opens it too.
 const HOLD_MS = 500;
 const SLOP_PX = 10;
 
 const touchOnly = () => typeof window !== 'undefined' && !!window.matchMedia?.('(hover: none)')?.matches;
+
+/**
+ * A mouse's right-click on a row or a tile opens its own menu. A ▶ has another (search/PlayChoice.jsx), and Shift
+ * keeps the browser's. A menu's own presses reach here too, through React, and are not the row's.
+ */
+export const mouseMenu = (open) => (event) => {
+  if (touchOnly() || event.shiftKey || event.defaultPrevented || !event.currentTarget.contains(event.target)) return;
+  event.preventDefault();
+  open(event.currentTarget);
+};
 
 /**
  * Props for a row element. `state` is one object shared by a list's rows (only
@@ -32,9 +42,9 @@ export function rowHoldProps(state, open) {
     onPointerUp: clear,
     onPointerCancel: clear,
     onPointerLeave: clear,
-    // Android reports a long press as a context menu; a mouse's right-click is left alone.
+    // A mouse's right-click opens the same menu, and Android reports a long press as one.
     onContextMenu: (event) => {
-      if (!touchOnly()) return;
+      if (!touchOnly()) { clear(); mouseMenu(open)(event); return; }
       event.preventDefault();
       if (!state.fired) fire(event.currentTarget);
     },

@@ -1,4 +1,5 @@
-import { IFitnessContentCatalog, STARTER_FITNESS_LIBRARY } from '../application/ports/IFitnessContentCatalog.mjs';
+import { IFitnessContentCatalog } from '../application/ports/IFitnessContentCatalog.mjs';
+import { STARTER_FITNESS_LIBRARY } from '../../portable/contentScope.mjs';
 
 const isStarter = (id) => String(id ?? '').startsWith('starter:');
 const inOrder = (a, b) => a.number - b.number || a.item.id.localeCompare(b.item.id);

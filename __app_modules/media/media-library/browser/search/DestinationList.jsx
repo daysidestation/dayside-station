@@ -26,7 +26,7 @@
 // pick, once, `dest.list-picked {from, to, via, rank, oneOff}`.
 import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Menu } from '@mantine/core';
-import { IconCheck, IconChevronDown, IconDevicesPlus, IconSquare, IconSquareCheck, IconX } from '@tabler/icons-react';
+import { IconAppWindow, IconCheck, IconChevronDown, IconDevicesPlus, IconSquare, IconSquareCheck, IconX } from '@tabler/icons-react';
 import { Skeleton, SkeletonText, dataOutcome } from '@/lib/ui';
 import { useDismissLayer } from '@/lib/ui/dismiss/useDismissLayer.js';
 import { splitTopMore } from '@/lib/ui/splitTopMore.js';
@@ -46,6 +46,8 @@ import { canPlayOn, deviceWords, unableWords } from "../habits/playDestination.j
 import { itemKind } from "../habits/mediaHabits.js";
 import { usePlayDestination } from "../habits/usePlayDestination.js";
 import mediaLog from "../logging/mediaLog.js";
+import { useOpenWindow } from '../cast/useOpenWindow.js';
+import { MENU_LABELS } from '../actions/itemMenuTable.js';
 import { ReadSlot } from '../shared/ReadSlot.jsx';
 
 const NO_IDS = Object.freeze([]);
@@ -297,6 +299,7 @@ export function DestinationMenu({
     return { flip: true, shift: { padding }, size: { padding } };
   }, [opened]);
   const here = thisPage();
+  const newWindow = useOpenWindow();
   const ranked = [...split.top, ...split.more];
   const someUnsure = opened && fleet?.statesKnown !== false && (expanded ? ranked : split.top)
     .some((device) => stillPlays(statusIn(fleet, device, fleet?.store?.getEntry?.(device.sourceId ?? device.id) ?? null)));
@@ -386,6 +389,16 @@ export function DestinationMenu({
         >
           <RowBody name={here.name} state={PLAYS_HERE} />
         </Menu.Item>
+        {oneOff && newWindow.offered && (
+          <Menu.Item
+            data-testid={`${testId}-window`}
+            className="media-dest-list-several"
+            leftSection={<IconAppWindow size={16} stroke={1.6} aria-hidden />}
+            onClick={() => { close(true); newWindow.open({ id: item.id ?? item.contentId, title: item.title }); }}
+          >
+            {MENU_LABELS.openWindow}
+          </Menu.Item>
+        )}
         {onChooseSeveral && (
           <Menu.Item
             data-testid={`${testId}-several`}
