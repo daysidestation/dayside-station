@@ -209,6 +209,8 @@ export class OccasionsService {
         id: o.id, name: o.name, target: o.target, kind: o.listKind ?? (o.source === 'history' ? 'history' : null),
         mode: o.mode, verdict: o.verdict, usualScreen: o.usualScreen, usualWeekdays: o.usualWeekdays,
         usualHour: o.usualHour, days: o.evidence?.days ?? 0, fit: o.fit,
+        // An occasion is a line of words: it has no picture, and says so.
+        art: { url: null, shape: null },
       })),
     };
   }

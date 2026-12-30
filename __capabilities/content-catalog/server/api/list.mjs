@@ -327,7 +327,7 @@ export function describeListResponse(describer, response, { container, items, pa
   const kind = shared ?? describer.containerKindOf(container, items);
   const described = describer.describe(container ?? { metadata: {} }, { kind });
   // The container's own picture is the answer's image when it has none of its own.
-  if (!described.art.url && response.image) described.art = { ...described.art, url: response.image };
+  if (!described.art.url && response.image) described.art = describer.describe({ ...container, thumbnail: response.image }, { kind }).art;
   Object.assign(response, described);
   return response;
 }

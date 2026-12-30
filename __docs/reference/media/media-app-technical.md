@@ -1024,7 +1024,7 @@ most 200), newest first.
     "localTime" (the first start, household-local),
     "count" (distinct items), "label",
     "audience": [{ "id", "name" }],
-    "items": [{ "contentId", "title", "thumbnail", "type", "startedAt", "localTime", "parentId", "grandparentId",
+    "items": [{ "contentId", "title", "thumbnail", "art", "type", "startedAt", "localTime", "parentId", "grandparentId",
                 "grandparentTitle"?, "parentTitle"? }]
   }],
   "tz": "<IANA zone>"|null,
@@ -1065,7 +1065,7 @@ A favourite with `deviceId` is a **pin**: it is stored with `device` in the same
 (suggestions, picks, the web list) never include pins, and the same item can be a
 household favourite and a pin at once (`householdMediaList.favouritesIn`).
 
-`Favourite`: `{ id, kind, title, thumbnail, type, addedAt }`. Adding an id
+`Favourite`: `{ id, kind, title, thumbnail, type, addedAt }`, with `art` when listed. Adding an id
 already present refreshes it (no duplicates). Missing `title`/`thumbnail` are
 filled from the catalog at add time. **400**: missing `id`, unknown `kind`.
 
@@ -1504,6 +1504,10 @@ the ledger title and a null picture. Merged duplicates are included
 (`playedOn` says which id).
 
 ### 2.9 Suggestions
+
+Every item here, in the picks (2.9a), the occasions (2.9b), the household lists and the queue has
+`art: {url, shape}`; `shape` is `null` when it is not known. See "`art`" in
+`content-playback.md` for where it comes from and what measuring costs.
 
 **Exists.** The start page's Favourites and Carry on, built server-side
 (RQ-FIND-16, FIND.7a). Service:
@@ -4733,7 +4737,7 @@ nearest ancestor that holds another cover, short of the page's own view.
 ### 13.3 The sample household
 
 `worstCaseHousehold.fixture.mjs` holds the cases a page has to survive: a Carry
-on of poster, wide and square art; an item with no art; an item with no title;
+on of poster, wide and square art, with a square programme and a tall saved query; an item with no art; an item with no title;
 a 90-character title; a screen whose name equals its room; a section with one
 item (Favourites) and one with none (today's picks); eight screens. Answers
 arrive after fixed, staggered delays, pictures after 600 ms, and the live socket

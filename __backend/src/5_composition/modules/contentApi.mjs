@@ -2,7 +2,7 @@ import { createCatalogProxyServices } from "../../../../__capabilities/content-c
 import { createContentQueryRouter } from '../../../../__capabilities/content-catalog/server/composition/api-context.mjs';
 import { createPlaybackQueueRouter } from '../../../../__capabilities/playback/server/composition/content-api.mjs';
 import { createLocalMediaRouter } from '../../../../__app_modules/media/media-library/server/composition/content-api.mjs';
-import { createContentQueryContext, createContentBrowseOperations, createLegacyContentOperations, createTextApi, createLibraryApi } from '../../../../__capabilities/content-catalog/server/composition/api-context.mjs';
+import { createContentQueryContext, createContentBrowseOperations, createLegacyContentOperations, createTextApi, createLibraryApi, createArtShapes } from '../../../../__capabilities/content-catalog/server/composition/api-context.mjs';
 import { createPlaybackSurroundContext, createPlaybackProgressOperations, createPlaybackReadOperations, createPlaybackSettingsOperations } from '../../../../__capabilities/playback/server/composition/content-api.mjs';
 import { createMediaResourceOperations, createMediaBrowseState } from '../../../../__app_modules/media/media-library/server/composition/content-api.mjs';
 // __backend/src/5_composition/modules/contentApi.mjs
@@ -67,7 +67,8 @@ export function createApiRouters(config) {
 
   const { contentCatalog, contentIdResolver, aliasResolver, contentQueryService, siblingsService } = createContentQueryContext({ prefixAliases, registry, logger, configService, mediaProgressMemory, searchIntentGateway, genreWordsGateway });
 
-  const { surroundStore, surroundEnforceOrder, playResponseService, mediaDescriber } = createPlaybackSurroundContext({ dataPath, logger, configService, mediaProgressMemory, progressSyncService, progressSyncSources });
+  const artShapes = createArtShapes({ configService, dataPath, logger });
+  const { surroundStore, surroundEnforceOrder, playResponseService, mediaDescriber } = createPlaybackSurroundContext({ dataPath, artShapes, logger, configService, mediaProgressMemory, progressSyncService, progressSyncSources });
 
   // Per-user video course progress store (piano kiosk). Injected into the play
   // router (write side, via /play/log) and exposed for the piano router (read side).
@@ -123,7 +124,7 @@ export function createApiRouters(config) {
 
   return {
     routers: {
-      content: createContentQueryRouter({ cacheBasePath, composePresentationUseCase, contentQueryService, contentAccessPolicy, contentDiscovery, updateContentProgress, contentAlternatesService, validateSearchQuery, logger, aliasResolver }),
+      content: createContentQueryRouter({ cacheBasePath, composePresentationUseCase, contentQueryService, contentAccessPolicy, contentDiscovery, updateContentProgress, contentAlternatesService, validateSearchQuery, artShapes, logger, aliasResolver }),
       proxy: createProxyRouter({
         scopedAuth: config.scopedAuth,
         proxyMediaService,
@@ -164,6 +165,7 @@ export function createApiRouters(config) {
       contentIdResolver,
       contentCatalog,
       mediaDescriber,
+      artShapes,
       savedQueryService,
       userVideoProgressStore,
       lessonExpectations,

@@ -9,6 +9,8 @@ import { MediaQueue } from "../domain/entities/MediaQueue.mjs";
 import path from "path";
 
 export async function createMediaApiRuntime({ configService, mediaProgressMemory, contentServices, deviceLivenessService, capabilitiesOf = null, leftAt = null, playLedger, rootLogger, v1Routers, mediaServices, eventBus, loadOriginHints, contentRegistry, notificationStack, contentProxyService, decisionGateway = null, agendaListId = null }) {
+  // One measurer of pictures for every media answer (createApiRouters composes it).
+  const { artShapes } = contentServices;
   // Household media memory — recent across screens, carry on with per-screen
   // spots, favourites, removal, watched marks (Media app P1). Reads progress
   // from the same media memory play/log writes; lists live beside the
@@ -49,8 +51,10 @@ export async function createMediaApiRuntime({ configService, mediaProgressMemory
       // play_on_demand config (library_kinds, default_terms), read per answer.
       mediaDescriber: new MediaDescriber({
         readConfig: () => playOnDemandWithShelfKinds(configService.getHouseholdAppConfig?.(null, 'media')),
+        artShapes,
         logger: rootLogger?.child?.({ module: 'media-terms' }) ?? rootLogger,
       }),
+      artShapes,
       // The text: source: a scripture chapter, talk or poem in Continue is its book,
       // conference or poem collection (spec 8.4, B9). Looked up per answer.
       textCollections: () => contentRegistry?.get?.('text') ?? null,
@@ -130,6 +134,7 @@ export async function createMediaApiRuntime({ configService, mediaProgressMemory
     createMediaQueue: (props) => new MediaQueue(props),
     householdMediaMemory,
     occasions,
+    artShapes,
     logger: rootLogger.child({ module: 'media-api' }),
   });
 
@@ -148,6 +153,7 @@ export async function createMediaApiRuntime({ configService, mediaProgressMemory
       progressMemory: mediaProgressMemory,
       originHints: loadOriginHints,
       householdMediaMemory,
+      artShapes,
       plexAdapter: contentRegistry?.get?.('plex') ?? null,
       nowLocal: (await import("#system/utils/index.mjs")).nowTs24,
       logger: rootLogger,

@@ -303,6 +303,28 @@ picture's size when known, else the source's hint (Plex track/album square, epis
 landscape, movie tall, or landscape when no agent matched the film, which has a frame of the
 video for a picture), else the kind's default.
 
+**List answers.** Every row of these answers has `art`, and a `shape` that is not known is
+`null`, never a default by kind: `media/suggestions`, `media/picks`, `media/queue`,
+`media/occasions` (always `{url: null, shape: null}`: an occasion has no picture),
+`media/household/{carry-on,recent,history,favourites}` and `content/query/search` (and its
+stream). `application/ArtShapes.mjs` decides, in this order: the picture's known size, the
+size it measured, the shape the source states. Search does not measure a picture whose source
+states a shape. A programme, a saved query and anything of unknown kind take the measured
+shape in `info`, `list`, `queue` and `play` answers too, since their picture can be any shape.
+
+**Measuring.** An answer never waits for it. A picture not measured yet answers `null` and is
+measured behind the answer, two at a time with at most 200 waiting; the next answer has its
+shape. `adapters/artwork/ImageSizeProbe.mjs` reads at most the first 256 KB, with 8 seconds to
+do it. An outside address goes through the guard for outside addresses
+(`#system/http/publicUrl.mjs`, with the household's `allowedWebHosts`). A path on this server
+is asked of this server, only when it is one of the picture routes listed there: a favourite's
+address was sent by a caller. The stand-in picture of a failed proxy is never measured. A
+picture that could not be measured is left alone for 30 minutes. Shapes are kept in
+`<data>/system/cache/art-shapes.json` by a hash of the address (an outside address can carry
+its own access key), 5,000 at most; deleting the file loses only time.
+
+The browser reads a shape in one place, `browse/artShape.js` in the Library app.
+
 ---
 
 ## Compose API (Multi-Track)

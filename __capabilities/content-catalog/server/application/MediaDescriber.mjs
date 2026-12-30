@@ -14,19 +14,26 @@ import { describeMedia } from '../domain/media/describeMedia.mjs';
 import { validateTermsOverride } from '../domain/media/mediaTerms.mjs';
 import { launchSource } from '../domain/media/mediaRelations.mjs';
 
+/** Types whose picture is whatever someone chose for it. */
+const ANY_SHAPE_TYPES = new Set(['program', 'query']);
+
 export class MediaDescriber {
   #readConfig;
   #logger;
   #cachedConfig = undefined;
   #cachedKinds = new Map();
   #warnedDefaultTerms = false;
+  #artShapes;
 
   /**
    * @param {Object} [deps]
    * @param {() => Object|null} [deps.readConfig] - the household media config's `play_on_demand`
    * @param {Object} [deps.logger]
+   * @param {import('./ArtShapes.mjs').ArtShapes|null} [deps.artShapes] - measures the pictures
+   *   whose shape no kind can tell; absent: those take the default shape
    */
-  constructor({ readConfig = () => null, logger = null } = {}) {
+  constructor({ readConfig = () => null, logger = null, artShapes = null } = {}) {
+    this.#artShapes = artShapes;
     this.#readConfig = typeof readConfig === 'function' ? readConfig : () => null;
     this.#logger = logger;
   }
@@ -80,11 +87,18 @@ export class MediaDescriber {
    */
   describe(item, { context = null, source = null, kind = null } = {}) {
     const config = this.#config();
-    return describeMedia(item, {
+    const described = describeMedia(item, {
       libraryKinds: this.#kinds(config),
       defaultTerms: this.#defaultTerms(config),
       context, source: source ? launchSource(source) : null, kind,
     });
+    if (this.#artShapes && this.#anyShape(item, kind)) described.art = this.#artShapes.artOf(item);
+    return described;
+  }
+
+  /** Whether an item's picture can have any shape: a programme, a saved query, or no kind at all. */
+  #anyShape(item, kind) {
+    return ANY_SHAPE_TYPES.has(item?.metadata?.type ?? item?.type) || (kind ?? this.kindOf(item)) === 'unknown';
   }
 
   /** `target` with the description of `item` assigned onto it (returns target). */

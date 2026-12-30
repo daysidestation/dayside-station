@@ -4,7 +4,8 @@
  *
  * The shape comes from the image's known size (`metadata.width`/`height`, or a
  * `thumbRatio` of height/width), else the shape the source states for its own
- * picture (`metadata.artShape`), else the kind's default.
+ * picture (`metadata.artShape`), else the kind's default. The list answers that measure
+ * pictures use no default: see application/ArtShapes.mjs.
  *
  * @module content-catalog/domain/media/mediaArt
  */
@@ -40,6 +41,19 @@ export function kindShape(kind) {
   return KIND_SHAPES[normalizeKind(kind) ?? 'unknown'] ?? 'square';
 }
 
+/** The shape of a picture whose size its source knows (`width` / `height`, or `thumbRatio`), or null. */
+export function sizeShapeOf(item) {
+  const meta = item?.metadata ?? {};
+  const ratio = Number(meta.thumbRatio);
+  return shapeFromSize(meta.width, meta.height) ?? (ratio > 0 ? shapeFromSize(1, ratio) : null);
+}
+
+/** The shape the source states for its own picture (`metadata.artShape`), or null. */
+export function statedShapeOf(item) {
+  const stated = item?.metadata?.artShape;
+  return typeof stated === 'string' && SHAPE_SET.has(stated) ? stated : null;
+}
+
 /**
  * The art hint of an item.
  * @param {Object} item
@@ -47,13 +61,8 @@ export function kindShape(kind) {
  * @returns {{url: string|null, shape: string}}
  */
 export function artOf(item, kind) {
-  const meta = item?.metadata ?? {};
   const url = item?.thumbnail ?? item?.imageUrl ?? item?.image ?? null;
-  const ratio = Number(meta.thumbRatio);
-  const bySize = shapeFromSize(meta.width, meta.height)
-    ?? (ratio > 0 ? shapeFromSize(1, ratio) : null);
-  const stated = typeof meta.artShape === 'string' && SHAPE_SET.has(meta.artShape) ? meta.artShape : null;
-  return { url: typeof url === 'string' && url ? url : null, shape: bySize ?? stated ?? kindShape(kind) };
+  return { url: typeof url === 'string' && url ? url : null, shape: sizeShapeOf(item) ?? statedShapeOf(item) ?? kindShape(kind) };
 }
 
-export default { ART_SHAPES, shapeFromSize, kindShape, artOf };
+export default { ART_SHAPES, shapeFromSize, kindShape, sizeShapeOf, statedShapeOf, artOf };

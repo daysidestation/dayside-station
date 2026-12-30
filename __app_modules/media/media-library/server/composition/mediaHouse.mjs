@@ -68,6 +68,7 @@ export function plexLibraryIdsFromScopes(scopes) {
  * @param {Object} [deps.progressMemory] - media progress (spot folds on merge/unmerge; needs updateSpots)
  * @param {LoadOriginHints} [deps.originHints] - shared with the PlayLedgerRecorder
  * @param {Object} [deps.householdMediaMemory] - HouseholdMediaMemoryService (display fields, now playing)
+ * @param {Object} [deps.artShapes] - ArtShapes (content-catalog): the shape of each row's picture
  * @param {{getRecentlyAdded?: Function, getUnwatched?: Function}|null} [deps.plexAdapter] - the library picks draw from
  * @param {Function} [deps.nowLocal] - local `YYYY-MM-DD HH:mm:ss` (the date seeds the day's picks)
  * @param {Object} deps.logger
@@ -84,6 +85,7 @@ export function createMediaHouseModule({
   progressMemory = null,
   originHints = new LoadOriginHints(),
   householdMediaMemory = null,
+  artShapes = undefined,
   plexAdapter = null,
   nowLocal = null,
   logger,
@@ -154,6 +156,7 @@ export function createMediaHouseModule({
     ? new MediaSuggestionsService({
       memory: householdMediaMemory,
       playLedger,
+      artShapes,
       logger: log('media-suggestions'),
     })
     : null;
@@ -178,6 +181,7 @@ export function createMediaHouseModule({
           : null,
       },
       nowLocal,
+      artShapes,
       // The day's picks survive a restart (household media/picks-today.yml).
       dayStore: typeof configService.getHouseholdPath === 'function' ? new YamlMediaPicksDayDatastore({ configService }) : null,
       logger: log('media-picks'),

@@ -858,7 +858,7 @@ describe('history in sittings (Phase 5)', () => {
       startedAt: song(0).startedAt, lastStartedAt: song(38).startedAt, audience: [],
     });
     expect(sittings[0].items).toHaveLength(20);
-    expect(sittings[0].items[0]).toEqual({ contentId: 'plex:song0', title: 'Song 0', thumbnail: null, type: 'track',
+    expect(sittings[0].items[0]).toEqual({ contentId: 'plex:song0', title: 'Song 0', thumbnail: null, art: { url: null, shape: null }, type: 'track',
       startedAt: song(0).startedAt, localTime: song(0).localTime, parentId: null, grandparentId: null });
   });
 

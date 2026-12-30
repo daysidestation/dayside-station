@@ -57,6 +57,7 @@ import {
 import { withPlace } from "../domain/continuePlace.mjs";
 import { canonicalTextId, textKindOf, textProgressKey, scriptureProgressKey } from "../../../../../__capabilities/content-catalog/server/domain/text/textIds.mjs";
 import { libraryKindMap, libraryKindOf } from "../../../../../__capabilities/content-catalog/server/queue-policy.mjs";
+import { plainArtShapes } from "../../../../../__capabilities/content-catalog/server/media-describer.mjs";
 import { audioFamilyOf } from "../../../../../__capabilities/content-catalog/server/media-terms.mjs";
 
 /** The metadata a media description reads (media kinds spec), copied off a catalog item. */
@@ -200,6 +201,7 @@ export class HouseholdMediaMemoryService {
   // A cached display → the media facts of its item (kept apart so other lists never send them).
   #displayMedia = new WeakMap();
   #mediaDescriber = null;
+  #art;
   /** @type {Map<string, {at:number, value:Array|null}>} a book's parts, by book id */
   #partsCache = new Map();
   /** @type {Map<string, {at:number, ttl:number, value:Object|null}>} */
@@ -270,6 +272,9 @@ export class HouseholdMediaMemoryService {
     // content-catalog MediaDescriber: Continue rows carry terms, relations and art (media
     // kinds spec). Absent = rows as before.
     mediaDescriber = null,
+    // content-catalog ArtShapes: every row says the shape of its picture (`art`). Absent =
+    // only what the source knows, nothing measured.
+    artShapes = plainArtShapes,
   }) {
     if (typeof progressMemory?.listAllProgress !== 'function') throw new TypeError('HouseholdMediaMemoryService requires progressMemory.listAllProgress');
     if (!listsStore) throw new TypeError('HouseholdMediaMemoryService requires listsStore');
@@ -290,6 +295,7 @@ export class HouseholdMediaMemoryService {
     this.#continueConfig = typeof continueConfig === 'function' ? continueConfig : () => null;
     this.#libraryKinds = typeof libraryKinds === 'function' ? libraryKinds : () => null;
     this.#mediaDescriber = typeof mediaDescriber?.describe === 'function' ? mediaDescriber : null;
+    this.#art = artShapes;
     this.#textCollections = typeof textCollections === 'function' ? textCollections : () => textCollections;
     this.#playReadingConfig = typeof playReadingConfig === 'function' ? playReadingConfig : () => null;
     this.#screenAliases = typeof screenAliases === 'function' ? screenAliases : async (id) => [id];
@@ -343,7 +349,7 @@ export class HouseholdMediaMemoryService {
       lastPlayedAt: zone ? (stamp) => stampIso(stamp, zone) : null,
     });
     const budget = this.#budget();
-    const items = await this.#withDisplay(entries, budget);
+    const items = (await this.#withDisplay(entries, budget)).map((item) => this.#art.withArt(item));
     return { items, degraded: budget.degraded };
   }
 
@@ -360,7 +366,12 @@ export class HouseholdMediaMemoryService {
     const ranked = await this.rankCarryOnBuild(build, { householdId, deviceId, limit });
     // Each row names the device it was left on when that is not the asking one (the phone's Continue watching).
     const place = await this.#placer({ householdId, deviceId, live: build.live });
-    return { ...ranked, items: ranked.items.map((item) => place(item, item.playedOn?.deviceId ?? null)) };
+    // The picture's shape is said now, not when the row was built: it may have been measured since.
+    return {
+      ...ranked,
+      items: ranked.items.map((item) => this.#art.withArt(place(item, item.playedOn?.deviceId ?? null))),
+      nowOn: ranked.nowOn.map((item) => this.#art.withArt(item)),
+    };
   }
 
   /**
@@ -592,6 +603,7 @@ export class HouseholdMediaMemoryService {
           contentId: item.contentId,
           title: display?.title ?? item.title ?? null,
           thumbnail: display?.thumbnail ?? null,
+          art: this.#art.withArt({ thumbnail: display?.thumbnail ?? null, art: display?.art ?? null }).art,
           type: display?.type ?? item.kind ?? null,
           startedAt: item.startedAt,
           localTime: item.localTime ?? null,
@@ -683,7 +695,8 @@ export class HouseholdMediaMemoryService {
 
   /** The household's favourites, or with `device` that player's pins (never mixed). */
   async listFavourites(householdId, { device = null } = {}) {
-    return { items: favouritesIn(await this.#listsStore.loadFavourites(householdId), device) };
+    const items = favouritesIn(await this.#listsStore.loadFavourites(householdId), device);
+    return { items: items.map((item) => this.#art.withArt(item)) };
   }
 
   async listRemoved(householdId) {
@@ -1022,6 +1035,7 @@ export class HouseholdMediaMemoryService {
     return {
       title: item?.title ?? null,
       thumbnail: item?.thumbnail ?? item?.imageUrl ?? item?.image ?? null,
+      art: this.#art.artOf(item),
       type: meta.type ?? item?.type ?? null,
       parentTitle: meta.parentTitle ?? item?.parentTitle ?? null,
       grandparentTitle: meta.grandparentTitle ?? item?.grandparentTitle ?? null,
