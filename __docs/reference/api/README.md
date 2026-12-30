@@ -6,12 +6,18 @@ Use the [contract playbook](../../runbooks/api-contract-playbook.md) for setup, 
 
 ## From handler to checked action
 
-1. Start in the [owning module](../core/project-layout.md). Its version 1 `api.contract.yml` declares permissions and operations. Match the [schema](../../../__backend/src/5_composition/access/apiContract.schema.json) and capture the actual mounted `surfaceId`, channel, literal operation and variant. Include implicit HEAD routes, aliases and the exact selector at dispatch. Give aliases separate IDs. Variants under one HTTP method and path share `operationId` and the same HTTP documentation. Admin identifies each by `operationId~variant`.
+1. Start in the [owning module](../core/project-layout.md). Its version 1 `api.contract.yml` declares permissions and operations. Match the [schema](../../../__backend/src/5_composition/access/apiContract.schema.json) and capture the actual mounted `surfaceId`, channel, literal operation and variant. Include MQTT dispatch, implicit HEAD routes, aliases and the exact selector at dispatch. Give aliases separate IDs. Variants under one HTTP method and path share `operationId` and the same HTTP documentation. Admin identifies each by `operationId~variant`.
 2. Name the authority the operation needs. A protected entry's `action` points to a permission. Several operations may use one permission when their authority and effects agree. Keep one canonical definition across owners with reviewed `sharedWith` and `permissionRef`. Use a plain verb and object for the label. Group by `serviceId`. Record all actual effects, including writes triggered by GET and reads performed through POST. Only a wholly read-only effect list qualifies for read selection.
 3. Locate the IAM resource before checking access. The resolver must derive the verified target type, ID, household and subject from trusted state. A path, body field or command argument can request a target. Verify ownership, active membership and any required relationship independently. A person scope protects a particular subject, household scope covers a household resource and system scope protects installation-wide resources. Check foreign and missing targets. For `registered.dispatch`, match the mounted owner, action and data projection or command effect target. Native adapters need a composition-registered resolver.
 4. Specify allowed caller kinds, surfaces and proof. An account session, enrolled phone and service credential establish different identities. Check freshness, required authority, relationship and mandatory limits at use. Set `defaultRoles` explicitly, using `[]` for sensitive and non-household permissions. Inspect [inheritance, role patterns and direct grants](../iam/permission-matrix.md) even when defaults are empty. Declare prerequisites in `additionalActions`, enforce each in the handler before disclosure or mutation, and test each denial. Check independent gates such as Admin entry too.
 5. Classify deliberate public access with a reason and no required authentication. Document fixed refusals with their reason and response. Avoid attaching executable permissions to either HTTP case. Leave an unresolved proposal out of registration until reviewed. For protected cases document the exact proof schemes and actual refusal statuses, including concealment where used. Distinguish a reviewed conditional policy from blanket public access.
 6. Mark configuration-dependent mounts `installed: when-configured`. Include a configured fixture and an absent-feature run. The declaration describes installation requirements. Actual mounts depend on assembly, [activation and review](../iam/api-contracts.md). A listed declaration can be unavailable to this viewer. An unsupported HTTP transport may offer documentation only. A deliberately refused route stays visible in Access with its reason and has no Explorer link.
+
+The [compiler](../../../__backend/src/5_composition/access/contractCatalog.mjs) checks individual operations and groups. Use `operationGroups` for HTTP operations with identical declaration fields. Each group supplies `defaults` (all operation fields other than `operation` and `operationId`), a literal `methods` array, and a `paths` array of `{path, id}` entries. The compiler expands each method for each explicit path, assigning `<id>.<lowercase-method>` as the operation ID. Keep `operations` for individual declarations. Both forms use the same validation and duplicate checks. A trailing Express `{/*splat}` additionally requires `http.optionalPath` with a distinct OpenAPI `operationId`, a description and responses for the empty path. Its documentation uses the same mounted permission selector.
+
+Register the owner, resolvers and adapters in [composition](../../../__backend/src/5_composition/access/foundation.mjs). Use [contract dispatch](../../../__backend/src/5_composition/access/contractDispatch.mjs) and the shared AccessService. Retain the policy writer and independent proof and eligibility checks. Replace a check only when the shared path covers the same restriction. Compare [weekly rewards](../iam/api-contracts.md#weekly-rewards) with [Explorer role assumption](../iam/api-contracts.md#explorer-role-assumption) before changing caller or subject checks.
+
+Register each new owner and its source in the [registry](../../../__contracts/api.manifest.yml). Choose publication, stability and sandbox support independently of access and installation. Explain each exclusion. Follow the [guide and example standards](authoring/style.md) for public journeys.
 
 ## Worked example · one POST with separate permissions
 
@@ -58,21 +64,44 @@ In Actions, choose APIs and the channel to see the literal selector, authority, 
 | [Job](../iam/workloads.md#scheduled-work) | Use configured job input and scheduler authority. Inspect the effect at the bound target. | Missing or ambiguous binding, inactive subject or stale credential must block scoped work. |
 | [Page](/admin/access/actions?mode=pages) | Match renderer, parent gate and declared access. Follow the main permission and prerequisites to their rules. | Check direct entry as a restricted viewer and check each backing API separately. |
 
+## Labels
+
+Every permission has a `label`, the name Actions shows alongside its ID. It is required, 3 to 60 characters, and a manifest without one is refused with the permission named.
+
+- Read the operations that use the permission, including those that list it under `additionalActions`, then write a verb and its object: "See the household tags", "Map a tag on a phone". Use sentence case and no full stop, and aim for under 40 characters.
+- Promise what the operations do, no more and no less. If a read permission also changes something, say so: "See and start a piano speaker repair".
+- Write "your own" only when the code limits the permission to the signed-in person. If a parent or a shared screen can use it for somebody else, write "a person's".
+- Avoid code words, IDs and the names of people or rooms. Start test tools with "Test tools:" and operator commands with "Command line:".
+- Make each label unique. Permissions that differ in scope need labels that show the difference: "Map a tag on a phone" and "Map a household tag".
+
+A label is only a name. It takes no part in an access decision and isn't in the reviewed baseline, so changing one needs no baseline update. It is part of the [catalog version](../../runbooks/iam-observability.md).
+
+## Access cases
+
+| Case | Example | Review |
+| --- | --- | --- |
+| Restricted roles | `nfc.household.map` | Independent adult administrator authority, verified household and current browser session. Map and remove additionally authorize `nfc.household.read` before mutation and disclosure. |
+| Device proof and no default | `otp.cards.enroll` | Verified enrolled device and owner, explicit grants and a fresh single-use biometric proof. Provisioning is restricted from ordinary role selection and Explorer execution. |
+| Mandatory limit | `tablet.escape.request` | Verified tablet and owner, parent code or verified phone approval, state-gate rules. A broad allow cannot override mandatory limits. |
+| Public | `/call` in the frontend manifest | Deliberate public browser entry with an explicit reason. The calling API and signalling have independent checks. |
+| Conditional proof | `POST /api/v1/device/station/redeem` | Secure station ingress and the original embedded claim check. `security: [{}]` describes proof in the body, only for checked conditional policy exceptions. |
+| Refused | A mounted fixed refusal in the backend contract | Verify the intentional response without an executable action. |
+| Unresolved | A generated proposal | Complete the unknown decisions before installing the contract. |
+
+For phone NFC administration, retain the enrolled phone, NFC-admin eligibility, verified owner, device and owner grants, lock-state and configured signing requirements. The browser route uses household authority. Shared execution infrastructure evaluates proof and mandatory restrictions for each transport.
+
+For WebSocket, jobs or CLI dispatch, use the actual channel and selector from capture. The [backend manifest](../../../__backend/api.contract.yml) describes WebSocket session, subscription, queue command and delivery bindings independently. For example, `publish media:command` on `browser-socket` uses the checked `media.queue` effect. Delivery uses a real projection for the verified current recipient and subscription. The delegated job `fitness:recap-sweep` uses `job.run` with an exact `job.fitness.recap-sweep` effect and registered scheduler authority. [Local operator commands and delegated jobs](../iam/workloads.md) require independently verified workload authority, source, scope and credential. They use their own selector and shared authorization infrastructure.
+
 ## Change, retire and verify
 
 Preserve IDs for compatible changes. Give a new meaning or authority its own reviewed ID. Migrate clients and persisted policy deliberately. Update selectors, request and response schemas, redacted synthetic examples, security and tests together. Document every response with its real media type and status. HEAD has no response body. On retirement remove the registration, handler, variant, selector value, links and examples. Check aliases, secondary references and saved grants before removing a permission or its baseline. Recapture and confirm retired links open no editor.
 
-After the [five-assembly capture](../../runbooks/api-contract-playbook.md#1-capture-the-installed-surface), run from the repository root with the same private work directory.
-
-```sh
-npm run test:file -- scripts/access/reference-links.test.mjs tests/isolated/composition/nfcContract.test.mjs
-node scripts/access/reference-links.mjs "$work/inventory.json" > "$work/api-reference-links.json"
-npm run api:contracts:check -- --inventory "$work/inventory.json"
-npm run api:contracts:ci -- --inventory "$work/inventory.json"
-```
+Follow the [playbook checks](../../runbooks/api-contract-playbook.md#check-contributor-links-and-examples) after capture.
 
 ### Exit checklist
 
+- [ ] Register tests with the [checker](../../../scripts/access/check-api-contracts.mjs). Exercise unknown selectors, retries and revocation across transports. Verify [decision and outcome correlation](../../runbooks/iam-observability.md) using `X-Request-Id`. Exclude tokens, raw payloads and tag IDs from logs.
+- [ ] Review every affected journey and its prerequisites. Check anchor destinations, example ownership, recovery and public visibility. Resolve gaps before publishing. Keep contributor files and private evidence out of the release.
 - [ ] Record revision, assembly, owner, reviewer and UTC date. Link test IDs, expected and observed outcomes. Use disposable identities and data.
 - [ ] Compare the mounted inventory, owner declarations, Admin and published documents both ways. In the [Architecture workflow](../../../.github/workflows/architecture.yml) inspect the `api-contract-coverage` artifact, particularly `api-reconciliation.json` and `api-reference-links.json`. The latter uses the unfiltered union. Check signed-in and restricted navigation separately.
 - [ ] Validate OpenAPI, examples and real payloads. Test allowed effects, invalid input, stale proof, foreign targets and each refused prerequisite in the mounted owner suite. Verify zero unauthorized effects or disclosure.

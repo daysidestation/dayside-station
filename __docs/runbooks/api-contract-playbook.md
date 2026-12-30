@@ -58,94 +58,21 @@ An incomplete native selector registry can block the reviewed installation at co
 
 ## 3. Decide and document the mapping
 
-Keep one owner-local manifest with `version: 1`, `owner`, `permissions` and `operations`. Follow each operation through the following decisions.
-
-1. Assign a stable `operationId`. Record the actual mounted `surfaceId`, `channel`, literal method/path or non-HTTP selector, and `variant`. Aliases use distinct HTTP operation IDs. Multiple commands behind one method/path share one OpenAPI operation ID and each has a distinct selector and action. Declare implicit HEAD mounts and their real effects. HEAD responses have no content body.
-2. Map the operation to its IAM permission ID (`action`). Reuse an existing action when its semantics and authority match. Declare a stable `serviceId` and the action's complete semantic `effects`. A POST can be a pure read and a GET can execute a command. List every effect an action can perform. When multiple owners use the same action, maintain one canonical permission with reviewed `sharedWith` and `permissionRef`.
-3. Verify `resourceType`, `scope` (`person`, `household` or `system`) and the resolver against the actual dispatch target. Use a composition-registered resolver for native contract dispatch. Existing checked handlers may use `resolver: registered.dispatch` when the captured mounted and registered binding match exactly, including the data `projectionId` or command `effectTarget`. Runtime identity, resource, proof, authority and relationship come from verified context. Request parameters select a target for verification.
-4. Set `defaultRoles` explicitly. Use `[]` for sensitive permissions and permissions outside household scope. Check the [permission matrix](../reference/iam/permission-matrix.md) for membership, inheritance and pattern eligibility. A separate policy grant to a role stays with that role. A read selection requires every effect to be `read`. Verify authority, membership, target, credentials and proof independently of any grant.
-5. Classify access as `protected`, `public`, `refused` or `unresolved`. A protected operation references its permission. Deliberately public HTTP operations have no permission grant, an explicit reason and no required security scheme. A refused declaration records the intended refusal. Document actual supported security schemes, request and response shapes, status-specific refusals and synthetic examples. Unresolved decisions must be reviewed before registration. Add `installed: when-configured` to an operation whose route is mounted only after a feature is set up. A server without the feature then starts and logs `access.contracts.not_installed`. The contract check still requires the full capture to contain it, and reports `uncaptured-declaration` when it does not. Keep household data and live credentials out of examples, capture files and logs.
-
-The [NFC manifest](../../__capabilities/device-dispatch/api.contract.yml) shows the structure. The household read permission requires administrator authority alongside its reviewed defaults.
-
-```yaml
-version: 1
-owner: __capabilities/device-dispatch
-permissions:
-  - id: nfc.household.read
-    label: See the household tags
-    serviceId: nfc
-    resourceType: household
-    scope: household
-    resolver: nfc.household
-    effects: [read]
-    callerKinds: [account]
-    surfaces: [browser]
-    proof: [session]
-    authority: admin
-    defaultRoles: [admin, owner]
-    sensitive: false
-operations:
-  - surfaceId: http.household
-    channel: http
-    operation: POST /api/v1/admin/household/nfc
-    variant: read
-    action: nfc.household.read
-    operationId: nfc.household
-    access: protected
-    selector: {in: body, name: op, value: read}
-    http:
-      security: [{session: []}]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [op]
-              properties:
-                op: {type: string, enum: [read]}
-      responses:
-        '200': {description: NFC list or detail}
-        '401': {description: Session required}
-        '403': {description: Access refused}
-```
-
-Use the complete owner manifest for the shared HTTP schema and examples across read, map and remove.
+Follow [the owner and permission decisions](../reference/api/README.md#from-handler-to-checked-action). Check the configured mount in the full capture. A missing feature logs `access.contracts.not_installed` at startup. An operation missing from the full capture produces `uncaptured-declaration`.
 
 ### Labels
 
-Every permission has a `label`, the name Actions shows alongside its ID. It is required, 3 to 60 characters, and a manifest without one is refused with the permission named.
-
-- Read the operations that use the permission, including those that list it under `additionalActions`, then write a verb and its object: "See the household tags", "Map a tag on a phone". Use sentence case and no full stop, and aim for under 40 characters.
-- Promise what the operations do, no more and no less. If a read permission also changes something, say so: "See and start a piano speaker repair".
-- Write "your own" only when the code limits the permission to the signed-in person. If a parent or a shared screen can use it for somebody else, write "a person's".
-- Avoid code words, IDs and the names of people or rooms. Start test tools with "Test tools:" and operator commands with "Command line:".
-- Make each label unique. Permissions that differ in scope need labels that show the difference: "Map a tag on a phone" and "Map a household tag".
-
-A label is only a name. It takes no part in an access decision and isn't in the reviewed baseline, so changing one needs no baseline update. It is part of the [catalog version](iam-observability.md).
+Use the [label rules](../reference/api/README.md#labels) before accepting a proposed permission.
 
 ### Access cases
 
-| Case | Example | Review |
-| --- | --- | --- |
-| Restricted roles | `nfc.household.map` | Independent adult administrator authority, verified household and current browser session. Map and remove additionally authorize `nfc.household.read` before mutation and disclosure. |
-| Device proof and no default | `otp.cards.enroll` | Verified enrolled device and owner, explicit grants and a fresh single-use biometric proof. Provisioning is restricted from ordinary role selection and Explorer execution. |
-| Mandatory limit | `tablet.escape.request` | Verified tablet and owner, parent code or verified phone approval, state-gate rules. A broad allow cannot override mandatory limits. |
-| Public | `/call` in the frontend manifest | Deliberate public browser entry with an explicit reason. The calling API and signalling have independent checks. |
-| Conditional proof | `POST /api/v1/device/station/redeem` | Secure station ingress and the original embedded claim check. `security: [{}]` describes proof in the body, only for checked conditional policy exceptions. |
-| Refused | A mounted fixed refusal in the backend contract | Verify the intentional response without an executable action. |
-| Unresolved | A generated proposal | Complete the unknown decisions before installing the contract. |
-
-For phone NFC administration, retain the enrolled phone, NFC-admin eligibility, verified owner, device and owner grants, lock-state and configured signing requirements. The browser route uses household authority. Shared execution infrastructure evaluates proof and mandatory restrictions for each transport.
-
-For WebSocket, jobs or CLI dispatch, use the actual channel and selector from capture. The [backend manifest](../../__backend/api.contract.yml) describes WebSocket session, subscription, queue command and delivery bindings independently. For example, `publish media:command` on `browser-socket` uses the checked `media.queue` effect. Delivery uses a real projection for the verified current recipient and subscription. The delegated job `fitness:recap-sweep` uses `job.run` with an exact `job.fitness.recap-sweep` effect and registered scheduler authority. [Local operator commands and delegated jobs](../reference/iam/workloads.md) require independently verified workload authority, source, scope and credential. They use their own selector and shared authorization infrastructure.
+Compare the [access cases](../reference/api/README.md#access-cases) and exercise the applicable proof and refusal paths.
 
 ## 4. Add, change and retire NFC variants
 
 The browser NFC router at `__backend/src/4_api/v1/routers/admin/nfc.mjs` registers its selector map with `registerHttpSelectors`. The checked `householdAdapter` and `nfc.household` resolver are in `__backend/src/5_composition/access/deviceDispatch.mjs`. The canonical declaration is in `__capabilities/device-dispatch/api.contract.yml`.
 
-For a new variant, implement the bounded action and register its selector. Add its permission and another operation entry at the same method and URL. Keep `operationId: nfc.household` and distinct `variant`, `action` and body selector. All variants share identical HTTP fields. Extend the shared `op` enum and include a body example for each selector. Record secondary permissions using `additionalActions` and enforce them in the adapter. Protect new variants in both enabled and disabled modes when their required check exists only in compiled dispatch.
+For a new variant, implement the bounded action and register its selector. Add its permission and another operation entry at the same method and URL. Keep `operationId: nfc.household` and distinct `variant`, `action` and body selector. All variants share identical HTTP fields. For publication follow the [shared selector rules](../reference/api/authoring/style.md#describe-a-shared-route). Include a body example for each selector. Record secondary permissions using `additionalActions` and enforce them in the adapter. Protect new variants in both enabled and disabled modes when their required check exists only in compiled dispatch.
 
 Actions lists the **Main permission** separately from **Also needs**. A reviewed condition can limit when an extra permission applies. The only accepted annotation is `additionalActionConditions: {nfc.tags.read: tag_lookup}` on the unvarianted `nfc.taps` operation in the device-dispatch manifest. Keep `nfc.tags.read` in `additionalActions`. The schema checks the owner, surface, method, address, operation ID, primary action and secondary reference. Actions shows **Looking up a tag first also needs** for this condition. Dispatch still checks the secondary permission wherever the adapter asks for it. Test both the ordinary action and denial of inspection on a phone whose owner lacks read access.
 
@@ -228,7 +155,7 @@ test -s __docs/runbooks/api-contract-playbook.md
 
 - In `__backend/src/4_api/v1/routers/household.mjs`, extract the existing roster handler into a named function and add `GET /roster-preview` to the same router with that function. In `__backend/api.contract.yml`, copy the roster GET and HEAD operations with the new literal paths and distinct IDs `household.roster-preview.get` and `household.roster-preview.head`. Keep `household.read`, its verified resolver and its empty defaults. Update the aliases’ bindings, descriptions and response schemas to match the mounted handler.
 - In the browser NFC router, add `inspect: true` to `householdNfcCommands`. For this read-only exercise, pass a copy of the command with `op: read` to the existing manager, while retaining the real selected `inspect` value on the original request for authorization. Return 403 for inspect unless `contracts.has(req)` confirms the checked adapter binding. The existing adapter requires the additional read permission for commands other than read.
-- In the NFC manifest, copy the household read permission as `nfc.household.inspect`, with a distinct label such as “Inspect household tag assignments”, `defaultRoles: []` and the same read effect, resolver, scope, service and authority. Add the inspect variant under the existing POST with `operationId: nfc.household`, `variant: inspect`, `action: nfc.household.inspect`, `http: *web`, `selector: {in: body, name: op, value: inspect}` and `additionalActions: [nfc.household.read]`. Extend the shared web command enum to include inspect. In the shared `&web` request body, add the inspect example beside read under `content.application/json.examples`.
+- In the NFC manifest, copy the household read permission as `nfc.household.inspect`, with a distinct label such as “Inspect household tag assignments”, `defaultRoles: []` and the same read effect, resolver, scope, service and authority. Add the inspect variant under the existing POST with `operationId: nfc.household`, `variant: inspect`, `action: nfc.household.inspect`, `http: *web`, `selector: {in: body, name: op, value: inspect}` and `additionalActions: [nfc.household.read]`. Extend the shared web schema to accept inspect, using a distinct constrained branch when preparing it for publication. In the shared `&web` request body, add the inspect example beside read under `content.application/json.examples`.
 
 ```yaml
 read: {summary: List the tags, value: {op: read}}
@@ -252,6 +179,18 @@ API_CONTRACT_BASELINE_REF="$base_revision" npm run api:contracts:ci -- --invento
 Expect exit 0 with no blocking errors. Check that inspect has its own example and review any remaining advisories.
 
 Discard the disposable checkout and fixture after the exercise.
+
+### Check contributor links and examples
+
+After the five-assembly capture, run from the repository root with the same private work directory.
+
+```sh
+npm run test:file -- scripts/access/docs/guides.test.mjs scripts/access/reference-links.test.mjs tests/isolated/composition/nfcContract.test.mjs
+npm run audit:docs
+node scripts/access/reference-links.mjs "$work/inventory.json" > "$work/api-reference-links.json"
+npm run api:contracts:check -- --inventory "$work/inventory.json"
+npm run api:contracts:ci -- --inventory "$work/inventory.json"
+```
 
 ## Operation evidence and CI
 
