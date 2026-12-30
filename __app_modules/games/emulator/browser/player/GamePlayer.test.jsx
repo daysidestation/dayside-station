@@ -229,4 +229,19 @@ describe('GamePlayer calls through the host', () => {
       expect(observation?.[1]).toMatchObject({ deviceId: 'garage-tv', surface: 'browser-emulator', userId: null });
     });
   });
+
+  it.each([['gbc/sample-usa', 'arcade:gbc/sample-usa'], [null, null]])('reports a game with the catalog id %s under its one id', async (catalogId, reported) => {
+    const lib = library('none');
+    lib.games[0].catalogId = catalogId;
+    api.mockImplementation((path) => (path === 'api/v1/emulator/library' ? Promise.resolve(lib) : Promise.resolve({})));
+    render(<GamePlayer host={makeHost()} renderShell={shell} />);
+    fireEvent.click(await screen.findByText('Example Quest'));
+    await waitFor(() => {
+      const observation = api.mock.calls.find(([p]) => p === 'api/v1/arcade-game-sessions/observations');
+      // The console stays the library's own: it is what the page runs.
+      expect(observation?.[1].observation.content).toMatchObject({
+        contentId: reported ?? `arcade:${lib.games[0].system}/${lib.games[0].id}`, console: lib.games[0].system,
+      });
+    });
+  });
 });

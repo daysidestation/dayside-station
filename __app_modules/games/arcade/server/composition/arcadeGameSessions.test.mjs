@@ -403,3 +403,46 @@ describe('launch eligibility asks the grant source for paid time', () => {
     expect((await r.checkEligibility.execute({ deviceId: 'tv' })).allowed).toBe(true);
   });
 });
+
+describe('a game sent to a screen', () => {
+  const inHouse = async (over, run) => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dayside-arcade-payer-'));
+    try {
+      return await run(build({}, { configService: { ...configService, getHouseholdPath: (relative) => path.join(root, relative), getUserDir: (id) => path.join(root, 'users', id) }, ...over }));
+    } finally { fs.rmSync(root, { recursive: true, force: true }); }
+  };
+  const at = (seconds) => new Date(Date.parse('2030-01-05T18:00:00.000Z') + seconds * 1000).toISOString();
+  const play = (r, seconds, over = {}) => r.recordObservation.execute({
+    deviceId: 'office-tv', surface: 'browser-emulator', userId: 'child-a', ...over,
+    observation: { state: 'playing', loaded: true, loadId: 'load-1', observedAt: at(seconds), confidenceMs: 0, content: { contentId: 'arcade:gb/sample', title: 'Sample' } },
+  });
+
+  it('is charged to the sender, while the screen shows the player', async () => {
+    const activityService = { acceptsPublisher: () => true, open: () => ({}), replace: vi.fn(), close() {} };
+    const sendFor = vi.fn(() => ({ startedBy: 'adult-a', player: 'child-a' }));
+    await inHouse({ sendFor, activityService }, async (r) => {
+      const { session } = await play(r, 0);
+      expect(session.toSnapshot()).toMatchObject({ userId: 'adult-a', participants: ['child-a'] });
+      expect(sendFor).toHaveBeenCalledWith(expect.objectContaining({ deviceId: 'office-tv', contentId: 'arcade:gb/sample' }));
+      expect(await r.summariseArcadeGameUsage.execute({ since: at(-60), until: at(60) })).toMatchObject({ byUser: [{ key: 'adult-a' }] });
+      r.stop();
+    });
+    const [{ activities }] = activityService.replace.mock.calls.at(-1).slice(2);
+    expect(activities[0].audience.people).toEqual([{ id: 'child-a', role: 'player' }]);
+  });
+
+  it('has no limit when a parent sent it, whatever their profile says, and a child\'s time is counted', async () => {
+    for (const [sender, limited] of [['adult-a', false], ['child-b', true]]) {
+      const events = [];
+      await inHouse({
+        gamesConfig: { ...gamesConfig, arcade_sessions: { mode: 'enabled' } }, eventBus: { broadcast: (_topic, payload) => events.push(payload) },
+        sendFor: () => ({ startedBy: sender, player: 'child-a' }), profileFor: async () => null, isParent: (id) => id === 'adult-a',
+      }, async (r) => {
+        await r.grantArcadeGameTime.execute({ userId: sender, minutes: 1 });
+        for (const seconds of [0, 20, 40]) await play(r, seconds);
+        r.stop();
+      });
+      expect([sender, events.some((payload) => Number.isFinite(payload.remainingMs))]).toEqual([sender, limited]);
+    }
+  });
+});

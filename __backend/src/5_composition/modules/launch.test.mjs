@@ -131,10 +131,12 @@ describe('what app.mjs gives the parts around it', () => {
     expect(app.indexOf('const signedIn =')).toBeGreaterThan(0);
   });
 
-  it('gives the arcade the household\'s timezone and its parents', () => {
+  it('gives the arcade the household\'s timezone, its parents and who sent a game', () => {
     const arcade = argumentOf('createArcadeGameSessionTracking');
     expect(arcade).toContain('timezoneFor: () => configService.getHouseholdTimezone(householdId),');
     expect(arcade).toContain('isParent: gamePlayers.isParent,');
+    expect(arcade).toContain('sendFor: emulatorRuntime.sentGames.sendFor,');
+    expect(app.indexOf('const emulatorRuntime =')).toBeLessThan(app.indexOf('createArcadeGameSessionTracking({'));
     expect(app.indexOf('const gamePlayers =')).toBeLessThan(app.indexOf('createArcadeGameSessionTracking({'));
   });
 });

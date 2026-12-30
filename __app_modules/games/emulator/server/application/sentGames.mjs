@@ -1,3 +1,4 @@
+import { playedGameId } from '#shared/contracts/media/itemFormat.mjs';
 import { PLAY_WINDOW_MS } from './EmulatorAccessPolicy.mjs';
 
 /**
@@ -33,6 +34,8 @@ const CLOCK_SKEW_MS = 60_000;
 const PERSIST_EVERY_MS = 60_000;
 
 const norm = (id) => String(id ?? '').trim().toLowerCase();
+/** The play meter's id for a page: a browser's own id without its colon (`meterDeviceFor`). */
+const meterId = (id) => norm(id).replace(/[^a-z0-9_-]/g, '-');
 const isText = (value) => typeof value === 'string' && value !== '';
 const isPerson = (value) => value === null || isText(value);
 /** Saves under a grant name the sender, so a send that opens a player's saves must have one. */
@@ -120,5 +123,14 @@ export function createSentGames({ now = () => Date.now(), store = null, logger =
     /** The grant that opens this player's saves for this game on this screen. @returns {SentGame|null} */
     find: ({ screenId, system, gameId, player }) => (norm(player) ? latest((grant) => norm(grant.screenId) === norm(screenId)
       && grant.system === system && grant.gameId === gameId && norm(grant.player) === norm(player)) : null),
+    /**
+     * Who sent the game a screen reports playing, and for whom.
+     * @returns {{startedBy: string|null, player: string|null}|null}  null when nobody sent it there
+     */
+    sendFor({ deviceId, contentId }) {
+      const grant = latest((sent) => meterId(sent.screenId) === meterId(deviceId)
+        && playedGameId({ catalogId: sent.catalogId, system: sent.system, id: sent.gameId }) === contentId);
+      return grant && { startedBy: grant.startedBy, player: grant.player };
+    },
   };
 }

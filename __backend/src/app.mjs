@@ -3630,6 +3630,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     grants: economyApi.market.arcadeGrants,
     timezoneFor: () => configService.getHouseholdTimezone(householdId),
     isParent: gamePlayers.isParent,
+    sendFor: emulatorRuntime.sentGames.sendFor,
     logger: rootLogger.child({ module: 'arcade-game-sessions' }),
   });
   await arcadeGameSessionTracking.start();

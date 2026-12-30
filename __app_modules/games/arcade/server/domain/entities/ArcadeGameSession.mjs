@@ -127,7 +127,8 @@ export class ArcadeGameSession {
    */
   get payerId() { return this.#userId; }
   /**
-   * Everyone recorded as present, payer included. Not charged today; recorded so
+   * Everyone recorded as playing. The payer is among them only when they play too:
+   * a parent may send a child's game. Not charged today; recorded so
    * cost-splitting remains possible later without rewriting history.
    */
   get participants() { return [...this.#participants]; }

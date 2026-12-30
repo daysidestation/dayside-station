@@ -16,9 +16,13 @@ import { ArcadeGameSessionState } from "../../domain/value-objects/ArcadeGameSes
  * value, which keeps this use case free of "is it really gone?" heuristics.
  */
 export class RecordArcadeGameObservation {
-  #sessions; #announcer; #newSessionId; #trustedGapMs; #logger;
+  #sessions; #announcer; #newSessionId; #trustedGapMs; #startFor; #logger;
 
-  constructor({ sessions, announcer = null, newSessionId, trustedGapMs, logger = console }) {
+  /**
+   * @param {Function} [deps.startFor] ({deviceId, surface, contentId, loadId}) -> {startedBy, player} | null:
+   *   who started this game there, as the server recorded it. `startedBy` null: somebody unknown did.
+   */
+  constructor({ sessions, announcer = null, newSessionId, trustedGapMs, startFor = () => null, logger = console }) {
     if (!sessions) throw new Error('RecordArcadeGameObservation requires a sessions repository');
     if (typeof newSessionId !== 'function') throw new Error('RecordArcadeGameObservation requires newSessionId()');
     if (!Number.isFinite(trustedGapMs) || trustedGapMs <= 0) {
@@ -28,6 +32,7 @@ export class RecordArcadeGameObservation {
     this.#announcer = announcer;
     this.#newSessionId = newSessionId;
     this.#trustedGapMs = trustedGapMs;
+    this.#startFor = startFor;
     this.#logger = logger;
   }
 
@@ -35,7 +40,7 @@ export class RecordArcadeGameObservation {
    * @param {Object} input
    * @param {string} input.deviceId
    * @param {string} input.surface        Kind of play surface, never a vendor name.
-   * @param {string|null} [input.userId]  Who the time belongs to.
+   * @param {string|null} [input.userId]  Who the surface says is playing. They pay only when no start is on record.
    * @param {string|null} [input.grantRef] The authorisation this play is charged against.
    * @param {Object} input.observation    { state, observedAt, confidenceMs, content }
    */
@@ -96,13 +101,22 @@ export class RecordArcadeGameObservation {
       // Only a confirmed PLAYING observation may open a session (FR-1): a game
       // that is merely loaded, or paused at a menu, has not started.
       if (state !== ArcadeGameSessionState.PLAYING || loaded !== true) return result;
+      const id = this.#newSessionId();
       session = ArcadeGameSession.open({
-        id: this.#newSessionId(), deviceId, surface, userId, content, loadId, loadedAt, grantRef,
-        trustedGapMs: this.#trustedGapMs,
+        id, deviceId, surface, content, loadId, loadedAt, grantRef, trustedGapMs: this.#trustedGapMs,
+        ...this.#whoPays({ sessionId: id, deviceId, surface, contentId: nowPlayingId, loadId, userId }),
       });
     } else {
       const contentAttribution = session.attributeContent(content);
-      const userAttribution = session.attributeUser(userId);
+      // Asked again while nobody pays: once the title is known, or when the surface names a player.
+      const { userId: payer, participants } = !session.userId && (contentAttribution.attributed || userId)
+        ? this.#whoPays({
+          sessionId: contentAttribution.attributed ? session.id : null, deviceId, surface,
+          contentId: session.content?.contentId ?? null, loadId: session.loadId ?? loadId, userId,
+        })
+        : { userId: null, participants: [] };
+      const userAttribution = session.attributeUser(payer);
+      participants.forEach((person) => session.addParticipant(person));
       const loadAttribution = session.attributeLoad({ loadId, loadedAt });
       if (contentAttribution.attributed || userAttribution.attributed || loadAttribution.attributed) {
         this.#logger.info?.('arcade.session.attributed', {
@@ -121,7 +135,7 @@ export class RecordArcadeGameObservation {
 
     if (folded.started) {
       this.#logger.info?.('arcade.session.started', {
-        sessionId: session.id, deviceId, surface, userId,
+        sessionId: session.id, deviceId, surface, userId: session.userId,
         contentId: nowPlayingId, grantRef, startedAt: session.startedAt,
         confidenceMs: session.confidenceMs,
       });
@@ -141,6 +155,19 @@ export class RecordArcadeGameObservation {
     }
 
     return result;
+  }
+
+  /**
+   * Whoever started the game pays, by the server's own record; the surface's word counts only without one.
+   * A start by somebody unknown is charged to nobody, and logged when `sessionId` is given.
+   */
+  #whoPays({ sessionId, deviceId, surface, contentId, loadId, userId }) {
+    const start = this.#startFor({ deviceId, surface, contentId, loadId });
+    if (!start) return { userId, participants: [] };
+    if (!start.startedBy && sessionId) {
+      this.#logger.info?.('arcade.session.payer_unknown', { sessionId, deviceId, contentId });
+    }
+    return { userId: start.startedBy, participants: start.player ? [start.player] : [] };
   }
 
   async #announce(kind, session, observation) {

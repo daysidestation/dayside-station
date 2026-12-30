@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { RecordArcadeGameObservation } from "./RecordArcadeGameObservation.mjs";
 import { ArcadeGameSessionState } from "../../domain/value-objects/ArcadeGameSessionState.mjs";
 
@@ -208,5 +208,53 @@ describe('RecordArcadeGameObservation — resilience', () => {
     const r = await observe(ArcadeGameSessionState.PLAYING, 3600);
     expect(r.accruedMs).toBe(25_000);
     expect(r.session.playedMs).toBe(25_000);
+  });
+});
+
+describe('RecordArcadeGameObservation — who pays', () => {
+  const play = (over = {}, observation = {}) => useCase.execute({
+    deviceId: 'office-tv', surface: 'browser-emulator', userId: 'child-a', ...over,
+    observation: { state: 'playing', loaded: true, loadId: 'load-1', observedAt: at(0), content: GAME_A, ...observation },
+  });
+  let starts, logger;
+  const meter = (start) => {
+    starts = vi.fn((asked) => (asked.contentId ? start : null));
+    logger = { info: vi.fn(), warn: vi.fn() };
+    useCase = new RecordArcadeGameObservation({
+      sessions, announcer, newSessionId: () => `ps_${++n}`, trustedGapMs: 25_000, startFor: starts, logger,
+    });
+  };
+
+  it('charges the sender, whoever the page says is playing, and records the player', async () => {
+    meter({ startedBy: 'adult-a', player: 'child-a' });
+    const { session } = await play({ userId: 'child-b' });
+    expect(starts).toHaveBeenCalledWith({ deviceId: 'office-tv', surface: 'browser-emulator', contentId: 'game:a', loadId: 'load-1' });
+    expect(session.toSnapshot()).toMatchObject({ userId: 'adult-a', participants: ['child-a'] });
+  });
+
+  it('charges a child who sent a game for nobody, and keeps the bill there when a player is named later', async () => {
+    meter({ startedBy: 'child-b', player: null });
+    expect((await play({ userId: null })).session.toSnapshot()).toMatchObject({ userId: 'child-b', participants: [] });
+    expect((await play({ userId: 'child-a' }, { observedAt: at(10) })).session.userId).toBe('child-b');
+  });
+
+  it('without a start, takes the page\'s word, then or later', async () => {
+    meter(null);
+    expect((await play({ userId: null })).session.toSnapshot()).toMatchObject({ userId: null, participants: [] });
+    expect((await play({}, { observedAt: at(10) })).session.userId).toBe('child-a');
+  });
+
+  it('charges nobody for a start by somebody unknown, says so once, and never takes the page\'s word for it', async () => {
+    meter({ startedBy: null, player: null });
+    await play();
+    expect((await play({}, { observedAt: at(10) })).session.userId).toBeNull();
+    expect(logger.info.mock.calls.filter(([event]) => event === 'arcade.session.payer_unknown'))
+      .toEqual([['arcade.session.payer_unknown', { sessionId: 'ps_1', deviceId: 'office-tv', contentId: 'game:a' }]]);
+  });
+
+  it('charges the sender once a game that opened without a title is known', async () => {
+    meter({ startedBy: 'adult-a', player: null });
+    expect((await play({ userId: null }, { content: null })).session.userId).toBeNull();
+    expect((await play({ userId: null }, { observedAt: at(10) })).session.userId).toBe('adult-a');
   });
 });

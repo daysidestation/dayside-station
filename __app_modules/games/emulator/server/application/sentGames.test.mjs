@@ -192,4 +192,34 @@ describe('createSentGames', () => {
     expect(sent.find(asked(grant()))).not.toBeNull();
     expect(logger.warn).toHaveBeenCalledWith('emulator.sent_games.write_failed', { error: 'full' });
   });
+
+  describe('sendFor, asked by the play meter', () => {
+    const played = (rest = {}) => ({ deviceId: 'office-tv', contentId: 'arcade:gb/sample-game-usa', ...rest });
+
+    it('names who sent the game this screen reports, and for whom', () => {
+      const { sent, clock } = setup();
+      sent.record(grant());
+      sent.record(grant({ sendId: 'send-2', gameId: 'other-game', catalogId: 'gb/other-game', startedBy: 'child-b', player: null }));
+      expect(sent.sendFor(played())).toEqual({ startedBy: 'adult-a', player: 'child-a' });
+      expect(sent.sendFor(played({ contentId: 'arcade:gb/other-game' }))).toEqual({ startedBy: 'child-b', player: null });
+      for (const other of [{ deviceId: 'den-tv' }, { contentId: 'arcade:gb/sample-game' }, { contentId: null }]) {
+        expect(sent.sendFor(played(other)), JSON.stringify(other)).toBeNull();
+      }
+      clock.now += 2 * HOUR + 1;
+      expect(sent.sendFor(played())).toBeNull();
+    });
+
+    it('answers for the latest send of a game', () => {
+      const { sent } = setup();
+      sent.record(grant());
+      sent.record(grant({ sendId: 'send-2', startedBy: 'child-a' }));
+      expect(sent.sendFor(played())).toEqual({ startedBy: 'child-a', player: 'child-a' });
+    });
+
+    it('knows a game without a catalog id, and a browser under the id its page meters with', () => {
+      const { sent } = setup();
+      sent.record(grant({ catalogId: null, screenId: 'browser:abc123' }));
+      expect(sent.sendFor({ deviceId: 'browser-abc123', contentId: 'arcade:gb/sample-game' })).toMatchObject({ startedBy: 'adult-a' });
+    });
+  });
 });

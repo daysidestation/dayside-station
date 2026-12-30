@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom';
 import { DaysideAPI, DaysideMediaPath } from "../../../../../frontend/src/lib/api.mjs";
 import { isLocalDevHost } from '@/lib/kioskEnv.js';
+import { playedGameId } from '@shared-contracts/media/itemFormat.mjs';
 import { wsService } from "../../../../../frontend/src/services/WebSocketService.js";
 import { EmulatorConsole } from "../EmulatorConsole.jsx";
 import { PlayerPanel } from "../ui/PlayerPanel.jsx";
@@ -219,7 +220,7 @@ export default function GamePlayer({ host: hostProp, directLaunch = null, onMoun
       loadId: launchKey,
       loadedAt: new Date(launch.startedAt).toISOString(),
       content: {
-        contentId: `arcade:${game.system}/${game.id}`,
+        contentId: playedGameId(game),
         title: game.title ?? null,
         console: game.system ?? null,
         consoleLabel: consoleEntry?.label ?? null,

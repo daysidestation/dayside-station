@@ -128,6 +128,8 @@ export function buildBezelTable(gamesConfig = null, logger = console) {
  * @param {Object} config.configService
  * @param {Object} config.eventBus
  * @param {Object} config.httpClient
+ * @param {Function} [config.isParent]   (userId) => boolean. A parent's play has no limit and no play windows.
+ * @param {Function} [config.sendFor]    ({deviceId, contentId}) => {startedBy, player} | null: who sent this game there.
  * @param {Function} [config.createAdbAdapter] `(target, deps) => adbAdapter`; defaults to AdbAdapter.
  * @returns {{ trackers: ArcadeGameSessionTracker[], sessions, intents, start(): Promise<void>, stop(): void,
  *   deviceReconciliation: Promise<void> }}
@@ -147,7 +149,7 @@ export function createArcadeGameSessionTracking(config) {
     devicesConfig, gamesConfig, gamesCatalog = null, arcadeOverlayConfig = null, configService, eventBus, httpClient,
     daysideHost = null, overlayPath = '/arcade-film.html',
     grants = null, haGateway = null, sendPush = null, profileFor = null, assertionsFor = null,
-    timezoneFor = null, isParent = null,
+    timezoneFor = null, isParent = null, sendFor = () => null,
     intervalMs = DEFAULT_INTERVAL_MS,
     scheduler = new NodeApplicationScheduler(),
     now = () => new Date().toISOString(),
@@ -224,7 +226,7 @@ export function createArcadeGameSessionTracking(config) {
   // household deliberately selects `arcade_sessions.mode: enabled`.
   const grantLedger = configService ? new YamlArcadeGameGrantLedger({ configService, logger }) : null;
   const isAdmin = profileFor
-    ? async (userId) => rolesAllow(profileRoles(await profileFor(userId)), 'arcade.play-unlimited')
+    ? async (userId) => isParent?.(userId) === true || rolesAllow(profileRoles(await profileFor(userId)), 'arcade.play-unlimited')
     : null;
   const playGrants = (grantLedger && isAdmin)
     ? new LedgerArcadeGameTimeGrants({ ledger: grantLedger, isAdmin, logger })
@@ -348,6 +350,7 @@ export function createArcadeGameSessionTracking(config) {
     announcer,
     newSessionId: newSessionId || (() => `ps_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`),
     trustedGapMs: Math.round(intervalMs * TRUSTED_GAP_FACTOR),
+    startFor: sendFor,
     logger,
   });
 

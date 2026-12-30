@@ -57,8 +57,8 @@ client subscribes, so a page mounting during a pause does not wait for another
 heartbeat to learn what is open.
 
 Each message carries the session's identity (device, session, status), what is
-being played (content id, title, emulated system and its label), who is playing
-(user id and display name), how many compatible controllers were connected,
+being played (content id, title, emulated system and its label), whose time it
+is (user id and display name: the [payer](#attribution)), how many compatible controllers were connected,
 cumulative played time and its accuracy bound, and where the countdown may be
 drawn on this system's bezel. When enforcement emits a warning, that progress
 message also carries granted/remaining time and warning copy.
@@ -74,9 +74,20 @@ ends; generic kiosk heartbeats are suppressed during that window so they cannot
 make an active game flicker to idle. A game is content on a device; it needs no
 separate view.
 
-Catalog identities use one surface-independent namespace:
-`arcade:<system>/<game-id>`. A title therefore rolls up once whether it was
-played in the browser or on the living-room console.
+A game has one id on every surface: `arcade:<system>/<game-id>`, its place in the
+household's catalog. The living-room console reports that id. The web library reports it
+for a game whose manifest names its `catalog_id`, and `arcade:<library system>/<library id>`
+for a game that has none (`playedGameId` in `shared/contracts/media/itemFormat.mjs`).
+
+Sessions recorded before a game was linked keep the id they were written with; nothing is
+rewritten. What reads an id:
+
+| Reader | Old ids |
+|---|---|
+| `GET /devices/:deviceId/history`, `GET /usage` rows | Shown as recorded, so a linked game can appear under two ids across the day it was linked |
+| `GET /usage`, played time by title | Groups by the title text, never by id. A game with one title in both libraries is one row, before and after |
+| `arcade_session_policy.titles.<content id>` | Matched against the id the start check was asked for (`retroarch:<system>/<game-id>` from a launch). The web player does not ask with its meter id, so no limit changes |
+| The Library and device state | Know a game by the form of its id (`isGameId`), which both ids have |
 
 ## How played time is counted
 
@@ -136,7 +147,26 @@ seconds of ADB timeouts and must not hold backend startup.
 
 ## Attribution
 
-A session belongs to one person, or to an adult. Shared play — several children
+A session is charged to one person, the payer (`userId`). `participants` names who plays
+when the server knows it. Whoever started the game pays:
+
+| How it started | Payer | `participants` |
+|---|---|---|
+| Sent to the screen, for a player | The sender | The player |
+| Sent to the screen, for nobody ("just play") | The sender | Nobody |
+| Nobody sent it there | The player the page names, or nobody | Nobody |
+
+The server takes the sender from its own record of the send (`sendFor`, joined in
+`app.mjs`), which lasts two hours after the send or its last save. While that record
+lasts, the same game opened again on that screen is still the sender's. A name from the
+page never decides who pays for a sent game, and a payer never changes once there is one.
+Live activity names the player, not the payer.
+
+A parent's time has no limit, and a child's is counted, whichever way the game started. A
+parent is who [play hours do not bind](#before-a-game-starts), or a holder of
+`arcade.play-unlimited`.
+
+Shared play — several children
 on the couch — is attributed to an admin, who has unlimited time; that removes
 any need to work out who is holding a controller.
 
