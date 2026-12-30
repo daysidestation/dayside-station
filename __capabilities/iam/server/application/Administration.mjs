@@ -10,6 +10,21 @@ const denied = { status: 403 };
 const stale = { status: 409 };
 const unavailable = { status: 503 };
 
+// Internal Admin projection. Callers must authorize the viewer before disclosing grant sources.
+export function createDecisionProjection(accessService) {
+  return async function projectDecision(ctx, descriptor, snapshot, resource, unavailable = false, catalogAvailable = true) {
+    const { matchedGrants, ...effective } = await accessService.explain({ ctx, action: descriptor.id, resource, policy: snapshot });
+    const { exceptions: _exceptions, mandatoryLimits: _limits, ...grant } = matchedGrants
+      ?? { effect: 'deny', reason: effective.reason, sources: [], revision: effective.policyRevision };
+    const access = unavailable ? 'unavailable'
+      : effective.conditional || effective.effect === 'challenge' ? 'conditional'
+        : effective.effect === 'allow' ? 'allowed' : effective.effect === 'unavailable' ? 'unavailable' : 'denied';
+    return { ...grant, access, effective: catalogAvailable ? effective : {
+      effect: effective.effect, reason: effective.reason, policyRevision: effective.policyRevision, conditional: effective.conditional,
+    } };
+  };
+}
+
 export function createAdministration({ hash, policies, directory, accessService, current, audit, actions, services, history, permissions = () => [], catalogVersion = () => null, eligibleTargets = async () => [], externalSubject = async () => null, externalSubjects = () => [], householdWide = entry => entry.resourceType === 'household', workloadTargets = async () => [], enrolledWorkloads = () => [], targetVersion = () => null, matrixActions = () => [], unlistedActions = () => [], clock = Date.now }) {
   const pending = new Map();
   const assignmentTargets = createAssignmentTargets({ eligibleTargets, externalSubject, workloadTargets, directory, canDelegate, accessService, householdWide });
@@ -70,17 +85,7 @@ export function createAdministration({ hash, policies, directory, accessService,
       : { ...descriptor.resource, ownerId: descriptor.relationship === 'subject' ? member.personId : null };
   }
 
-  async function projectDecision(ctx, descriptor, snapshot, resource, unavailable = false, catalogAvailable = true) {
-    const { matchedGrants, ...effective } = await accessService.explain({ ctx, action: descriptor.id, resource, policy: snapshot });
-    const { exceptions: _exceptions, mandatoryLimits: _limits, ...grant } = matchedGrants
-      ?? { effect: 'deny', reason: effective.reason, sources: [], revision: effective.policyRevision };
-    const access = unavailable ? 'unavailable'
-      : effective.conditional || effective.effect === 'challenge' ? 'conditional'
-        : effective.effect === 'allow' ? 'allowed' : effective.effect === 'unavailable' ? 'unavailable' : 'denied';
-    return { ...grant, access, effective: catalogAvailable ? effective : {
-      effect: effective.effect, reason: effective.reason, policyRevision: effective.policyRevision, conditional: effective.conditional,
-    } };
-  }
+  const projectDecision = createDecisionProjection(accessService);
 
   function review(identity, action, effect, mode, catalogAvailable = true) {
     return authorized(identity, action, (_input, trace) => accessService.review(async () => {
