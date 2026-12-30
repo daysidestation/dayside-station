@@ -48,6 +48,15 @@ describe('speakerStartResolution', () => {
       expect(speakerStartResolution(start(), heard('plex:11', { position: 2 }), T0 + 5000)).toBe('confirmed');
     });
 
+    it('the hub saying that ours has started is enough: the same list again, from its first track', () => {
+      // Sent while the list was on its second track; the first one starts, and the place is not known yet.
+      const before = start({ playedBefore: whatPlayed(heard('plex:12').snapshot) });
+      const lane = (dispatchId, dispatchPhase) => heard('plex:11', { position: null, lane: { dispatchId, dispatchPhase } });
+      expect(speakerStartResolution(before, lane('a1', 'started'), T0 + 5000)).toBe('confirmed');
+      expect(speakerStartResolution(before, lane('a1', 'loading'), T0 + 5000)).toBeNull();
+      expect(speakerStartResolution(before, lane('b2', 'started'), T0 + 5000)).toBeNull();
+    });
+
     it('a play the hub names as another person\'s is not ours', () => {
       const lane = (dispatchId) => heard('plex:21', { ...lists('plex:21'), lane: { dispatchId } });
       expect(speakerStartResolution(start(), lane('b2'), T0 + 5000)).toBeNull();

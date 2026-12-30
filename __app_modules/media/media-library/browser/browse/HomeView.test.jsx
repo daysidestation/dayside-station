@@ -252,6 +252,15 @@ describe('HomeView: Playing now', () => {
     expect(within(row).queryByTestId('home-now-livingroom-tv-left')).toBeNull();
   });
 
+  it('a screen not heard of lately says so and takes no Pause, Stop or move', async () => {
+    fleetEntries['livingroom-tv'].isStale = true;
+    renderHome();
+    const row = await screen.findByTestId('home-now-livingroom-tv');
+    expect(row).toHaveTextContent('Waiting to hear from');
+    for (const name of [/Pause/, /Stop/, /Move here/]) expect(within(row).getByRole('button', { name })).toBeDisabled();
+    expect(within(row).getByRole('button', { name: /Remote/ })).toBeEnabled();
+  });
+
   it('a paused screen offers Resume', async () => {
     fleetEntries['livingroom-tv'].snapshot.state = 'paused';
     renderHome();

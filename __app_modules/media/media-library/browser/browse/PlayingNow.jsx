@@ -16,6 +16,7 @@
 // row at once, and a stop or pause the screen did not carry out brings the
 // row back with words ("Office didn't stop").
 import { findDevice } from '../fleet/findDevice.js';
+import { awayReason } from '../fleet/deviceDisplay.js';
 import { reportedPosition } from '../../../../../shared/contracts/media/shapes.mjs';
 import { moveIdentity } from '../../../../../shared/contracts/media/soundMove.mjs';
 import React, { useContext, useMemo, useSyncExternalStore } from 'react';
@@ -85,7 +86,9 @@ function PlayingNowRow({ entry, position, device, fleetEntry, startedBy, startin
   // A line surface: a stop's words only when it did not happen (an open
   // stop hides the row), and play/pause's cue and words alike.
   const lineRole = useLineRole(deviceId);
-  const words = (stopIntent?.state === 'contradicted' ? intentWords(stopIntent) : null)
+  // Not heard of lately: what it had on is remembered, and it takes nothing until it answers.
+  const away = fleetEntry?.isStale ? awayReason(fleetEntry, screen) : null;
+  const words = away ?? (stopIntent?.state === 'contradicted' ? intentWords(stopIntent) : null)
     ?? intentWords(playIntent) ?? intentCue(playIntent);
   const activity = appActivity({ appScreen: device?.appScreen ?? null, surface: startedBy?.surface ?? null });
   const itemTitle = presentTitle(entry) ?? entry.title ?? 'Something';
@@ -152,14 +155,14 @@ function PlayingNowRow({ entry, position, device, fleetEntry, startedBy, startin
       </div>
       <div className="home-now-actions">
         {canTransport && (
-          <Button size="sm" variant="default" data-testid={`${testId}-pause`} aria-describedby={describedBy}
+          <Button size="sm" variant="default" disabled={Boolean(away)} data-testid={`${testId}-pause`} aria-describedby={describedBy}
             leftSection={paused ? <IconPlayerPlayFilled size={14} aria-hidden /> : <IconPlayerPauseFilled size={14} aria-hidden />}
             onClick={() => { command(paused ? 'resume' : 'pause'); toggle(on, entry.contentId); }}>
             {paused ? 'Resume' : 'Pause'}
           </Button>
         )}
         {canTransport && (
-          <Button size="sm" variant="default" data-testid={`${testId}-stop`} aria-describedby={describedBy}
+          <Button size="sm" variant="default" disabled={Boolean(away)} data-testid={`${testId}-stop`} aria-describedby={describedBy}
             leftSection={<IconPlayerStopFilled size={14} aria-hidden />}
             onClick={(event) => { command('stop'); guardStop((opts) => stop(on, entry.contentId, opts), event.currentTarget); }}>
             Stop
@@ -173,7 +176,7 @@ function PlayingNowRow({ entry, position, device, fleetEntry, startedBy, startin
           </Button>
         )}
         {canMove && (
-          <Button size="sm" variant="subtle" color="gray" data-testid={`${testId}-move-here`} aria-describedby={describedBy}
+          <Button size="sm" variant="subtle" color="gray" disabled={Boolean(away)} data-testid={`${testId}-move-here`} aria-describedby={describedBy}
             leftSection={<IconArrowBarToDown size={14} aria-hidden />}
             onClick={() => { command('move-here'); moveHere(entry.deviceId, entry); }}>
             Move here

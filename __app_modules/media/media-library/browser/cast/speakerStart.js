@@ -54,6 +54,7 @@ function playsOurs(record, entry) {
   if (!readsPlaying(entry)) return false;
   const { snapshot } = entry;
   if (snapshot.lane?.dispatchId && snapshot.lane.dispatchId !== record.attemptId) return false;
+  if (snapshot.lane?.dispatchId && snapshot.lane.dispatchPhase === 'started') return true;
   const before = record.playedBefore ?? null;
   if (!before) return true;
   const id = (contentId) => hubPlayableContentId(contentId) ?? contentId ?? null;
