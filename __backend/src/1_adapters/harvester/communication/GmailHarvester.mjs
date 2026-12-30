@@ -131,8 +131,7 @@ export class GmailHarvester extends IHarvester {
       ]);
 
       // Load existing lifelog
-      const existingLifelog = await this.#lifelogStore.load(username, 'gmail') || {};
-      const existingDateKeyed = Array.isArray(existingLifelog) ? {} : existingLifelog;
+      const existingLifelog = await this.#lifelogStore.load(username, 'gmail');
 
       // Categorize and merge messages
       const today = nowDate();
@@ -144,10 +143,8 @@ export class GmailHarvester extends IHarvester {
 
       // Merge into lifelog
       const lifelogMessages = [...sentCategorized, ...todaysReceived];
-      const updatedLifelog = this.#mergeByDate(existingDateKeyed, lifelogMessages);
-
-      // Save lifelog
-      await this.#lifelogStore.save(username, 'gmail', updatedLifelog);
+      const { merged, changed } = this.#mergeByDate(existingLifelog, lifelogMessages);
+      if (changed) await this.#lifelogStore.save(username, 'gmail', merged);
 
       // Save current inbox state
       if (this.#currentStore) {
@@ -170,7 +167,7 @@ export class GmailHarvester extends IHarvester {
       });
 
       // Get latest date from lifelog (keys sorted descending)
-      const latestDate = Object.keys(updatedLifelog).sort().reverse()[0] || null;
+      const latestDate = Object.keys(merged).sort().reverse()[0] || null;
 
       return {
         inbox: inboxMessages.length,
@@ -318,22 +315,29 @@ export class GmailHarvester extends IHarvester {
    * @private
    */
   #mergeByDate(existing, newMessages) {
-    const merged = { ...existing };
+    const dateKeyed = existing && typeof existing === 'object' && !Array.isArray(existing);
+    const merged = dateKeyed ? { ...existing } : {};
+    let changed = !dateKeyed;
 
     for (const msg of newMessages) {
       if (!msg.date) continue;
       if (!merged[msg.date]) merged[msg.date] = [];
       if (!merged[msg.date].find(m => m.id === msg.id)) {
         merged[msg.date].push(msg);
+        changed = true;
       }
     }
 
-    // Sort each day's messages by time
-    for (const date of Object.keys(merged)) {
-      merged[date].sort((a, b) => (a.time || '').localeCompare(b.time || ''));
+    // An older day may still need sorting even when no new messages arrived.
+    const byTime = (a, b) => (a.time || '').localeCompare(b.time || '');
+    for (const day of Object.values(merged)) {
+      if (day.some((message, i) => i > 0 && byTime(day[i - 1], message) > 0)) {
+        day.sort(byTime);
+        changed = true;
+      }
     }
 
-    return merged;
+    return { merged, changed };
   }
 
   /**
