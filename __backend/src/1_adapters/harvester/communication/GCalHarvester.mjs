@@ -13,7 +13,7 @@
  * @module harvester/communication/GCalHarvester
  */
 
-import { google } from 'googleapis';
+import google from '@googleapis/calendar';
 import moment from 'moment-timezone';
 import { IHarvester, HarvesterCategory } from '#apps/harvester/ports/IHarvester.mjs';
 import { CircuitBreaker } from '../CircuitBreaker.mjs';
