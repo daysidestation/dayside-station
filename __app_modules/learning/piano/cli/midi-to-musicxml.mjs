@@ -66,8 +66,6 @@ export function readMidi(absPath) {
 }
 
 // ---------- quantization to a divisions grid ----------
-const q = (ticks, ppq) => Math.round((ticks / ppq) * DIVISIONS); // ticks -> divisions
-
 // Greedy decomposition of a duration (in divisions) into notatable pieces,
 // each { div, type, dots }. Assumes the span does not cross a barline.
 const ATOMS = [

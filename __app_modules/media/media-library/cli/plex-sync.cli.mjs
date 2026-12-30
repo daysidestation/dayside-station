@@ -29,7 +29,6 @@
  */
 
 import path from 'path';
-import { fileURLToPath } from 'url';
 import { existsSync } from 'fs';
 import fs from 'fs';
 import yaml from 'js-yaml';
@@ -37,7 +36,6 @@ import axios from 'axios';
 import { openSecrets } from '#composition/secrets/openSecrets.mjs';
 
 // Resolve data directory (same search order as backend)
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DATA_PATH = process.env.DAYSIDE_DATA_PATH
     || `${process.env.DAYSIDE_BASE_PATH}/data`;
 

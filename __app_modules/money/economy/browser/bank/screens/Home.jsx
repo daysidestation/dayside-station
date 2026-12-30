@@ -130,8 +130,6 @@ export function dayLabel(iso, now = Date.now()) {
   if (diff === 1) return 'Yesterday';
   return d.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
 }
-const timeText = (iso) => new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
-
 /** History lines grouped by the day they happened, newest first. */
 export function historyByDay(history, now = Date.now()) {
   const groups = [];

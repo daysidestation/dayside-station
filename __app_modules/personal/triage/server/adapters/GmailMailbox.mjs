@@ -12,7 +12,6 @@ function labelVersion(labelIds) {
 }
 
 const b64url = (s) => Buffer.from(s, 'utf8').toString('base64url');
-const fromB64url = (s) => Buffer.from(s || '', 'base64url').toString('utf8');
 const noop = () => {};
 const INVALID_HEADER = 'MAILBOX_INVALID_HEADER';
 

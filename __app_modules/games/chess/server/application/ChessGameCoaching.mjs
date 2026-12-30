@@ -41,11 +41,6 @@ export function phaseOf(fen, ply) {
   return 'middlegame';
 }
 
-/** What sits on a square, as `{ type, color }`, or null. */
-function pieceAt(fen, square) {
-  return new Chess(fen).get(square) || null;
-}
-
 /** Is `square` defended by `color` in this position? */
 function isDefended(fen, square, color) {
   // chess.js reports attackers of a square for a given colour; a defender is
