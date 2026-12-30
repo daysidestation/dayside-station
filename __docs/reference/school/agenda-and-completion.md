@@ -293,9 +293,9 @@ registry does not know falls back to the shelf icon and logs
 icon yet. The printed agenda still draws the subject icon.
 
 **Rewards.** Each card has the Economy module's treasure chest
-(`rewards/RewardsChest.jsx` wraps `RewardChest`), with the learner's available
-silver beside it when the server authorizes that figure. The accessible name is
-"Open <name>'s rewards", plus the silver. A tap, or Enter or Space, plays the
+(`rewards/RewardsChest.jsx` wraps `RewardChest`). The board is a shared screen, so
+the closed chest never shows the learner's balance; it is inside the modal. The
+accessible name is "Open <name>'s rewards" and nothing more. A tap, or Enter or Space, plays the
 480 ms opening (none under reduced motion) and then opens the rewards modal.
 Only one chest opens at a time.
 

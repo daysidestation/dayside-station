@@ -56,7 +56,10 @@ it.each([true,false])('Restore focus and protect history (scoped %s)', async sco
   render(<Host scoped={scoped} />);
   const chest = await openChest();
   expect(screen.getByText('Practice piano')).toBeVisible();
-  expect(chest).toHaveTextContent('24 Silver');
+  // The closed chest is on a shared wall: the balance is only inside it.
+  expect(chest.textContent).toBe('');
+  expect(chest.getAttribute('aria-label')).not.toMatch(/\d|Silver/);
+  expect(screen.getByLabelText('Available balance')).toHaveTextContent('24 Silver');
   expect(screen.queryByText(/last available|out of date/)).toBeNull();
   expect(DaysideAPI.mock.calls.filter(([url]) => !url.includes('events')).map(([url]) => url))
     .toEqual(['api/v1/earnings/rewards?learnerId=one']);
@@ -129,7 +132,8 @@ it('keeps the paired display on approved Silver without asking for credentials o
   });
   render(<Host account={null} />);
   const chest = await openChest();
-  expect(chest).toHaveTextContent('7 Silver');
+  expect(chest.textContent).toBe('');
+  expect(screen.getByLabelText('Available balance')).toHaveTextContent('7 Silver');
   expect(screen.queryByRole('button', { name: /Bank log|Sign in|Coin history/ })).toBeNull();
   expect(screen.getByText(/personal device/)).toBeVisible();
   expect(DaysideAPI.mock.calls.every(([path]) => /earnings\/rewards|economy\/events/.test(path))).toBe(true);

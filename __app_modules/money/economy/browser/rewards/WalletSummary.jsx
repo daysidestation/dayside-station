@@ -32,7 +32,8 @@ export function ExchangeValue({ stone, value }) {
   return <small className="ec-value">{stone || 'Gem'} · <RewardIcon type="gold" size="1.15em" /><RewardAmount amount={value} unit="Gold" /></small>;
 }
 
-export function RewardChest({ name, available, loading = false, onOpen, disabled, open = false }) {
+/** The closed chest on a shared screen: private, so it never takes, shows or reads out a balance. */
+export function RewardChest({ name, onOpen, disabled }) {
   const [opening, setOpening] = useState(false);
   const timer = useRef(null);
   const latestOpen = useRef(onOpen);
@@ -45,20 +46,9 @@ export function RewardChest({ name, available, loading = false, onOpen, disabled
     setOpening(false);
     latestOpen.current?.();
   };
-  const content = <>
-    <TreasureChest open={open} />
-    {available === undefined && loading && <span className="ec-balance is-loading" aria-hidden="true">
-      <RewardIcon type="silver" size="2.8em" /><span><b>10</b> Silver</span>
-    </span>}
-    {available !== undefined && some(available) && <span className="ec-balance" aria-label="Available balance">
-      <RewardIcon type="silver" size="2.8em" />
-      <span><b>{number(available)}</b> Silver</span>
-    </span>}
-  </>;
-  if (!onOpen) return <span className="ec-chest">{content}</span>;
   return <button type="button" className={'ec-chest school-rewards-door' + (opening ? ' is-opening' : '')}
     disabled={disabled} aria-disabled={opening || undefined}
-    aria-label={`Open ${name ? name + "'s " : ''}rewards` + (available !== undefined && some(available) ? ` · ${number(available)} Silver available` : '')}
+    aria-label={`Open ${name ? name + "'s " : ''}rewards`}
     onClick={() => {
       if (timer.current != null) return;
       if (window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) return onOpen();
@@ -68,7 +58,7 @@ export function RewardChest({ name, available, loading = false, onOpen, disabled
     }}
     onAnimationEnd={event => {
       if (opening && event.target.classList.contains('school-rewards-chest') && !event.pseudoElement) finish();
-    }}>{content}</button>;
+    }}><TreasureChest /></button>;
 }
 
 /** Silver a finished workout will pay once nothing can be added to it, and when. */
@@ -79,7 +69,13 @@ export function OnTheWay({ silver, unit = ' Silver' }) {
 }
 
 export function WalletSummary({ view }) {
-  return <div className="ec-wallet"><RewardChest open available={view.wallet?.available ?? null} />
+  const available = view.wallet?.available ?? null;
+  return <div className="ec-wallet">
+    <span className="ec-chest"><TreasureChest open />
+      {some(available) && <span className="ec-balance" aria-label="Available balance">
+        <RewardIcon type="silver" size="2.8em" /><span><b>{number(available)}</b> Silver</span>
+      </span>}
+    </span>
     <OnTheWay silver={view.learners?.find(row => row.learnerId === view.learnerId)?.onTheWay} /></div>;
 }
 
