@@ -23,6 +23,21 @@ import { resolveAdvance } from './resolveAdvance.js';
 import './ArtMode.css';
 import './ArtModeFonts.css';
 
+function Curtain({ open = false }) {
+  return (
+    <div className={`artmode__curtain${open ? ' artmode__curtain--open' : ''}`}
+         data-testid="artmode-curtain" aria-hidden="true">
+      <div className="artmode__curtain-panel artmode__curtain-panel--l" />
+      <div className="artmode__curtain-panel artmode__curtain-panel--r" />
+    </div>
+  );
+}
+
+/** Before a picture is up, the picture's space with its curtain closed: how the scene itself waits. */
+export function ArtShape() {
+  return <div className="artmode"><div className="artmode__stage"><Curtain /></div></div>;
+}
+
 // How often to ask again after installed artwork was withdrawn and nothing replaced it.
 const STARTER_RETRY_MS = 30_000;
 // A picture that did not load is asked for again after this, then twice as long each time up to the most.
@@ -870,11 +885,7 @@ function ArtMode({
             })}
 
             {/* Curtain: down by default, parts once the artwork has loaded. */}
-            <div className={`artmode__curtain${revealed ? ' artmode__curtain--open' : ''}`}
-                 data-testid="artmode-curtain" aria-hidden="true">
-              <div className="artmode__curtain-panel artmode__curtain-panel--l" />
-              <div className="artmode__curtain-panel artmode__curtain-panel--r" />
-            </div>
+            <Curtain open={revealed} />
 
             {mode.frame && (
               <img className="artmode__frame" data-testid="artmode-frame" src={frameSrc} alt="" onError={hideMissingFrame} />

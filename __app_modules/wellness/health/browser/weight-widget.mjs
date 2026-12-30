@@ -1,1 +1,1 @@
-export { default } from "./Weight.jsx";
+export { default, WeightShape } from "./Weight.jsx";

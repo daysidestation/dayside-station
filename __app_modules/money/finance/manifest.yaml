@@ -22,6 +22,9 @@ experiences:
         activityId: finance
     widget:
       data: self
+      placeholder:
+        file: ./browser/widget.mjs
+        exported: FinanceShape
       key: finance
       entry:
         file: ./browser/widget.mjs

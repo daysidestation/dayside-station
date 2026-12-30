@@ -2,6 +2,7 @@ import React, { useContext, useLayoutEffect, useEffect, useMemo, useRef, useStat
 import { useScreenData } from "../../../../../../__capabilities/screen-host/browser/data.mjs";
 import { useFitnessScreen } from "../../useFitnessScreen.js";
 import { resolveUserDisplayName } from "../../hooks/fitness/DisplayNameResolver.js";
+import { Skeleton } from '@/lib/ui/Skeleton.jsx';
 import RingIcon from '@/lib/icons/RingIcon.jsx';
 import CoinIcon from '@/lib/icons/CoinIcon.jsx';
 import GemIcon from '@/lib/icons/GemIcon.jsx';
@@ -227,6 +228,33 @@ function Hero({ rings, loading }) {
   );
 }
 
+/** Four people's cards, for the moment before anyone on this screen is known. */
+export function MomentumShape() {
+  const weeks = Array.from({ length: 4 }, () => ({ rings: 0 }));
+  return (
+    <div className="fitness-momentum screen-surface" aria-hidden="true">
+      <div className="fitness-momentum__headline">
+        <span className="fitness-momentum__flame">🔥</span>
+        <span className="fitness-momentum__window">this week</span>
+        <span className="fitness-momentum__house-rings fitness-momentum__house-rings--skel" />
+      </div>
+      <div className="fitness-momentum__cards" style={{ '--cols': 4 }}>
+        {[1, 2, 3, 4].map(n => (
+          <div key={n} className="fitness-momentum__card">
+            <span className="fitness-momentum__who">
+              <span className="fitness-momentum__face"><Skeleton circle className="fitness-momentum__avatar" /></span>
+              <span className="fitness-momentum__name">{'\u00a0'}</span>
+            </span>
+            <Hero loading />
+            <WeekBars weeks={weeks} loading />
+            <RailPlaceholder />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export default function FitnessMomentum() {
   // The 'sessions' source returns a wrapped object ({ sessions, total, ... }),
   // not a bare array (see FitnessSessionsWidget) — unwrap before computing.
@@ -298,6 +326,8 @@ export default function FitnessMomentum() {
 
   const { household, members } = data;
   const rewards = useRewardEpisodes(members.map((m) => m.id));
+  if (loading && !members.length) return <MomentumShape />;
+
   const anyActive = household.weeks.some((w) => w.rings > 0);
 
   return (

@@ -65,9 +65,12 @@ export const placeholders = {
   "fitness:nutrition": "NutritionShape",
   "fitness:upnext": "UpNextShape",
   "fitness:coach": "CoachShape",
+  "fitness:session-detail": "SessionDetailShape",
   "fitness:calendar": "CalendarShape",
   "fitness:longitudinal": "LongitudinalShape",
-  "fitness:suggestions": "SuggestionsShape"
+  "fitness:suggestions": "SuggestionsShape",
+  "fitness:momentum": "MomentumShape",
+  "fitness:hardware-manager": "HardwareRowShape"
 };
 
 export const widgetLabels = {

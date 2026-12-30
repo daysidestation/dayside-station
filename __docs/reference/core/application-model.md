@@ -50,6 +50,10 @@ and Retry. Choose `self` when the component owns a conversation with its API, su
 `waitsFor` names the sources a widget cannot draw without. Leave it out to wait for all of them. Use an empty list for
 a widget that handles each missing source itself.
 
+An applet inside the Fitness bundle can also declare `waitsFor: []`: its first screen is there at once, and whatever
+loads later has its own space inside. An applet the shell loads on demand always needs a `placeholder`, because its
+code arrives after the launch. Put that shape in a small file that imports nothing from the app.
+
 ## What it shows while it waits
 
 A component that waits declares its `placeholder` in the same block: an exported component that draws its own shape.
