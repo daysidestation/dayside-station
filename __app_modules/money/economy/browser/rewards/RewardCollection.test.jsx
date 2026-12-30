@@ -74,11 +74,11 @@ it('uses contenders, keeps wins separate and preserves unavailable results', () 
     expect(document.querySelector('[data-state="' + state + '"]')).toBeTruthy();
 });
 
-it('segments progress, counts explicit awards and shows only earned trophies', () => {
+it('segments progress, counts explicit awards and shows no trophies', () => {
   render(<Host view={{ ...view, goals: [goal, { ...goal, ruleId: 'achieved', state: 'earned',
     label: 'First piece', awardedAmount: 0.5, progress: 4 }], achievements: { trophies: [{ label: 'Encore', day: view.week }] } }} />);
   expect(screen.getByLabelText('Weekly earnings').textContent).toContain('0.5 Pearls');
-  expect(screen.getByText('Encore')).toBeTruthy();
+  expect(screen.queryByText('Encore')).toBeNull();
   const progress = within(button(/Piano practice/)).getByRole('progressbar');
   expect(progress.children).toHaveLength(4);
   expect(progress.getAttribute('aria-valuenow')).toBe('2');
@@ -260,4 +260,38 @@ it('reads a gain over last week as a percentage, and says when nobody has one', 
   rerender(page({ ...improved, contenderIds: ['a'], standings: [{ learnerId: 'a', value: 26.5 }] }));
   expect(screen.getByText('27% more than last week')).toBeTruthy();
   expect(screen.getByText('Ada leads')).toBeTruthy();
+});
+
+it('gives one learner an overview and a page each for Pearls and Gems', () => {
+  const goals = Array.from({ length: 10 }, (_, i) => ({ ...goal, ruleId: String(i), label: 'Goal ' + i, progress: i === 7 ? 3 : 0 }));
+  const contests = Array.from({ length: 13 }, (_, i) => ({ ...race, contestId: String(i), label: 'Contest ' + i, contenderIds: i === 9 ? ['a'] : [] }));
+  const page = props => <Host view={{ ...view, goals, contests, achievements: { medallions: { bronze: 2, silver: 3, gold: 1 }, trophies: [{ label: 'Encore', day: view.week }] } }} layout="paged" {...props} />;
+  const { container, rerender } = render(page());
+  const count = kind => container.querySelectorAll(`[data-${kind}]`).length;
+  expect([count('goal'), count('contest')]).toEqual([4, 6]);
+  expect(container.querySelector('[data-goal]').dataset.goal).toBe('7');
+  expect(container.querySelector('[data-contest]').dataset.contest).toBe('9');
+  expect(screen.getByText('3 silver')).toBeTruthy();
+  expect(screen.queryByText(/Encore|Troph/)).toBeNull();
+  fireEvent.click(button('See all 10 goals'));
+  expect([count('goal'), count('contest')]).toEqual([10, 0]);
+  fireEvent.click(button(/Goal 3/));
+  fireEvent.click(button(/Back/));
+  expect(button('Pearls').getAttribute('aria-pressed')).toBe('true'); // back to the page it was opened from
+  fireEvent.click(button('Gems'));
+  expect([count('goal'), count('contest')]).toEqual([0, 13]);
+  // A shared room screen may not show one child's goals: it keeps the plain board.
+  rerender(page({ view: { ...view, actions: ['room.view'], goals: [], contests } }));
+  expect(screen.queryByRole('button', { name: 'Pearls' })).toBeNull();
+  expect(count('contest')).toBe(13);
+});
+
+it('turns pages when a list is longer than the screen', () => {
+  const goals = Array.from({ length: 14 }, (_, i) => ({ ...goal, ruleId: String(i), label: 'Goal ' + i }));
+  const { container } = render(<Host view={{ ...view, goals }} layout="paged" />);
+  fireEvent.click(button('Pearls'));
+  expect(container.querySelectorAll('[data-goal]')).toHaveLength(12);
+  fireEvent.click(button('More goals'));
+  expect(container.querySelectorAll('[data-goal]')).toHaveLength(2);
+  expect(button('More goals').disabled).toBe(true);
 });
