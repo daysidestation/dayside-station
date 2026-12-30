@@ -31,8 +31,8 @@ import { isDeviceTransportGateway } from '../ports/IDeviceTransportGateway.mjs';
 import { RoutineTriggerDedupeService } from './RoutineTriggerDedupeService.mjs';
 
 const DEFAULT_ACK_TIMEOUT_MS       = 5000;
-/** An app's own control answers when it is done: a game that stops gives its server 8 seconds to take the save. */
-const ACTIVITY_ACK_TIMEOUT_MS      = 12_000;
+/** For a control that saves before it answers: a game gives its server 8 seconds to take the save. */
+const SAVING_ACK_TIMEOUT_MS        = 12_000;
 
 // Origin is optional on every command; never put `origin: undefined` on the
 // envelope (it would change the idempotency fingerprint shape for no reason).
@@ -118,7 +118,7 @@ export class SessionControlService extends ISessionControl {
     this.#handlerLiveness = handlerLiveness ?? null;
   }
 
-  async sendCommand(envelope) {
+  async sendCommand(envelope, { ackTimeoutMs = this.#ackTimeoutMs } = {}) {
     // 1. Validate envelope shape.
     const validation = this.#transport.validateCommand(envelope);
     if (!validation.valid) {
@@ -216,9 +216,7 @@ export class SessionControlService extends ISessionControl {
       origin: envelope.origin,
     }, async () => {
       // 5. Arm ack subscription BEFORE publishing to avoid races.
-      const ackResult = await this.#transport.sendCommand(targetDevice, envelope, {
-        timeoutMs: envelope.command === 'activity' ? Math.max(this.#ackTimeoutMs, ACTIVITY_ACK_TIMEOUT_MS) : this.#ackTimeoutMs,
-      });
+      const ackResult = await this.#transport.sendCommand(targetDevice, envelope, { timeoutMs: ackTimeoutMs });
 
       // 6. Record in idempotency cache regardless of outcome.
       this.#recordIdempotency(commandId, envelope, ackResult);
@@ -285,9 +283,10 @@ export class SessionControlService extends ISessionControl {
     return this.sendCommand(this.#transport.buildCommand({ targetDevice: deviceId, command: 'reading', commandId, params, ...originField(origin) }));
   }
 
-  /** One of the controls an activity on the screen offers. Same gates as any command. */
-  activity(deviceId, { commandId, origin, ...params }) {
-    return this.sendCommand(this.#transport.buildCommand({ targetDevice: deviceId, command: 'activity', commandId, params, ...originField(origin) }));
+  /** One of the controls an activity on the screen offers. Same gates as any command. `saves`: it saves first, so wait longer. */
+  activity(deviceId, { commandId, origin, saves = false, ...params }) {
+    return this.sendCommand(this.#transport.buildCommand({ targetDevice: deviceId, command: 'activity', commandId, params, ...originField(origin) }),
+      saves ? { ackTimeoutMs: Math.max(this.#ackTimeoutMs, SAVING_ACK_TIMEOUT_MS) } : {});
   }
 
   queue(deviceId, commandId, params, origin) {

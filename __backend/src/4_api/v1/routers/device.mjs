@@ -1014,7 +1014,7 @@ export function createDeviceRouter({ meetings, activityService, logger = console
     if (control.confirm && confirmed !== true) {
       return res.status(409).json(buildErrorBody({ error: `Confirm "${control.label}" first`, code: 'CONFIRMATION_REQUIRED' }));
     }
-    return mapCommand(await sessionService.activity(deviceId, { activityId, action, commandId, origin }), res);
+    return mapCommand(await sessionService.activity(deviceId, { activityId, action, commandId, origin, ...(control.saves && { saves: true }) }), res);
   }));
 
   // Cancellation is coordinated before a cold screen owns a session. A claim

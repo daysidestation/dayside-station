@@ -264,9 +264,9 @@ A button may be a moment old, so Station looks at the item again before it sends
 
 ### Giving an activity controls
 
-Pass `controls` with the activity: `useDeviceActivity({ schema, payload, controls: [{ id, label, confirm, available, run }] })`. The report carries everything but `run`, which stays on the page. No screen, station or viewer code changes. `run` may answer `{ ok: false, code, error }`. Offer only what the app can already do, and leave out a control that has no meaning now.
+Pass `controls` with the activity: `useDeviceActivity({ schema, payload, controls: [{ id, label, confirm, available, saves, run }] })`. The report carries everything but `run`, which stays on the page. No screen, station or viewer code changes. `run` may answer `{ ok: false, code, error }`. Offer only what the app can already do, and leave out a control that has no meaning now.
 
-A viewer sends `POST /api/v1/device/:deviceId/activity-control` with `commandId`, `activityId`, `action` (the control's `id`) and, for one that asks first, `confirmed: true`. It passes the same access check as every other command to a screen. The station answers 409 `CONTROL_UNAVAILABLE` for what the activity does not offer now, and `CONFIRMATION_REQUIRED` where the person was not asked. The screen checks again before it runs it. It waits up to 12 seconds for the answer, because an app may have to save first. From a terminal: `dscli device controls ID` and `dscli device do ID CONTROL`.
+A viewer sends `POST /api/v1/device/:deviceId/activity-control` with `commandId`, `activityId`, `action` (the control's `id`) and, for one that asks first, `confirmed: true`. It passes the same access check as every other command to a screen. The station answers 409 `CONTROL_UNAVAILABLE` for what the activity does not offer now, and `CONFIRMATION_REQUIRED` where the person was not asked. The screen checks again before it runs it. The station waits 5 seconds for the answer, or 12 for a control with `saves: true`, which saves before it answers. From a terminal: `dscli device controls ID` and `dscli device do ID CONTROL`.
 
 | Activity | Controls |
 | --- | --- |

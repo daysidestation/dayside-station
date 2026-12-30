@@ -36,7 +36,7 @@ export function ScreenGameActivity({ launch, phase, stop }) {
     };
     const sample = (sampledAt) => ({ ...entry, progress: [{ key: 'played', kind: 'elapsed', unit: 'seconds', direction: 'up',
       current: Math.floor((ms + (playing ? Date.now() - since : 0)) / 1000), sampledAt, advancing: playing, rate: playing ? 1 : 0 }] });
-    return { ...entry, sample, controls: [{ id: 'save-and-stop', label: 'Save and stop', confirm: true, run: stop }] };
+    return { ...entry, sample, controls: [{ id: 'save-and-stop', label: 'Save and stop', confirm: true, saves: true, run: stop }] };
   }, [id, game, contentId, consoleLabel, userId, phase, stop]));
   return null;
 }

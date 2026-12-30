@@ -44,7 +44,7 @@ export function registerActivity(entry) {
 }
 
 const controlsContext = (activityId,offered) => ({schema:'controls',version:1,payload:{activityId,
-  items:offered.map(({id,label,confirm,available}) => ({id,label,...(confirm && {confirm}),...(available === false && {available}) }))}});
+  items:offered.map(({id,label,confirm,available,saves}) => ({id,label,...(confirm && {confirm}),...(available === false && {available}),...(saves && {saves}) }))}});
 
 /** Does one of the controls an activity on this page offers now. A control's `run` may answer `{ ok: false, code, error }`. */
 export async function runActivityControl({activityId,action}) {

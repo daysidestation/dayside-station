@@ -17,9 +17,9 @@ export const fields = (required, optional = {}) => v => object(v)
 export const audience = v => object(v) && validateAudience({...v, activity:'video'}).valid
   && v.people.every(p => !p.guest || !Object.hasOwn(p,'name'));
 // What an app lets people do to its own activity. Viewers draw the labels as they come and know none of the ids.
-const control = fields({id:v => text(v) && v.length <= 64,label:v => text(v) && v.length <= 40},{confirm:bool,available:bool});
+const control = fields({id:v => text(v) && v.length <= 64,label:v => text(v) && v.length <= 40},{confirm:bool,available:bool,saves:bool});
 const controls = v => list(control)(v) && v.length > 0 && v.length <= 8 && new Set(v.map(c => c.id)).size === v.length;
-/** The controls an activity offers now: `{ id, label, confirm?, available? }`. Empty when it offers none to this reader. */
+/** The controls an activity offers now: `{ id, label, confirm?, available?, saves? }`. Empty when it offers none to this reader. */
 export const controlsOf = entry => entry?.contexts?.find(c => c.schema === 'controls' && c.version === 1
   && c.payload.activityId === entry.id)?.payload.items ?? [];
 const states = ['starting','active','paused','waiting','interrupted','ending','ended','failed','unknown'];

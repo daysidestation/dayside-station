@@ -50,7 +50,7 @@ export class DeviceCommandService {
    * @param {(deviceId: string, sinceMs: number) => Promise<string|null>} deps.lastUse what somebody last did on it in
    *   that time, in words, or null. Throws when that cannot be read.
    * @param {{ controls(deviceId): { activityId: string, on: string|null, controls: object[] }|null,
-   *   run(deviceId, { activityId, action, by }): Promise<{ ok: boolean, error?: string, code?: string }> }} [deps.app]
+   *   run(deviceId, { activityId, action, by, saves? }): Promise<{ ok: boolean, error?: string, code?: string }> }} [deps.app]
    * @param {(deviceId: string) => object|null} [deps.equipment] what is attached to a station (HardwareNames), or null
    */
   constructor({ reports, remote = null, isRemote = () => false, nowPlaying = () => null, lastUse, app = null, equipment = () => null, clock = Date, logger = null }) {
@@ -123,7 +123,7 @@ export class DeviceCommandService {
   async #doInApp({ deviceId, activityId, control, confirmed, by }) {
     if (!control || control.available === false) return { state: 'failed', error: 'What is on does not offer that now' };
     if (control.confirm && !confirmed) return { state: 'failed', error: `"${control.label}" has to be confirmed` };
-    const answer = await this.#app.run(deviceId, { activityId, action: control.id, by });
+    const answer = await this.#app.run(deviceId, { activityId, action: control.id, by, ...(control.saves && { saves: true }) });
     this.#logger?.[answer?.ok ? 'info' : 'warn']?.('device.command.app', { deviceId, control: control.id, by, ok: answer?.ok === true, code: answer?.code ?? null });
     return answer?.ok ? { state: 'done', result: { done: control.id } } : { state: 'failed', error: answer?.error ?? 'The screen did not do it' };
   }

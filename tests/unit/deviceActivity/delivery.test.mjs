@@ -492,7 +492,7 @@ it('sends a control on only while the activity offers it, and one that asks firs
   const service = new DeviceActivityService();
   const lease = service.open({deviceId:'tv',connectionId:'c',slot:'browser',instanceId:'page',generation:1});
   service.replace(lease,1,{mode:'full',observedAt:Date.now(),activities:[{...entry('app.running'),id:'kite',version:1,primary:true,label:'Kite',
-    contexts:[{schema:'controls',version:1,payload:{activityId:'kite',items:[{id:'reel',label:'Reel in'},{id:'cut',label:'Cut',confirm:true},{id:'loop',label:'Loop',available:false}]}}]}]});
+    contexts:[{schema:'controls',version:1,payload:{activityId:'kite',items:[{id:'reel',label:'Reel in'},{id:'cut',label:'Cut',confirm:true,saves:true},{id:'loop',label:'Loop',available:false}]}}]}]});
   let reply = {ok:true};
   const activity = vi.fn(async () => reply);
   const app = express().use(express.json()).use(createDeviceRouter({activityService:service,
@@ -507,6 +507,7 @@ it('sends a control on only while the activity offers it, and one that asks firs
   await send({}).expect(400);
   expect(activity).toHaveBeenCalledTimes(1);
   await send({action:'cut',confirmed:true}).expect(200);
+  expect(activity.mock.calls.map(([, { saves }]) => saves)).toEqual([undefined,true]);
   reply = {ok:false,code:'ACTIVITY_ENDED',error:'gone'};
   await send({action:'reel'}).expect(409);
 });

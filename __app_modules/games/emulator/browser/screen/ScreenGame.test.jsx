@@ -198,7 +198,7 @@ describe('ScreenGame', () => {
       let answer; save.guard = () => new Promise((resolve) => { answer = resolve; });
       const { closed } = await hosted();
       const [entry] = shown();
-      expect(controlsOf(entry)).toEqual([{ id: 'save-and-stop', label: 'Save and stop', confirm: true }]);
+      expect(controlsOf(entry)).toEqual([{ id: 'save-and-stop', label: 'Save and stop', confirm: true, saves: true }]);
       let result = null;
       await act(async () => { void runActivityControl({ activityId: entry.id, action: 'save-and-stop' }).then((r) => { result = r; }); });
       expect([result, closed.mock.calls.length]).toEqual([null, 0]);
