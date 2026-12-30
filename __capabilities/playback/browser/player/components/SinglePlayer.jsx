@@ -49,6 +49,7 @@ export function SinglePlayer(props = {}) {
     // snapshot reports a load in progress instead of the exposed node.
     onRequestHold = null,
     onMediaInfoError,
+    onPlaysNothing,
     // Told while the installed intro's frame says the playing source is a
     // stand-in for a better one being prepared (`frame.provisional`: a shared
     // video playing from its stream while its file is fetched), and null
@@ -551,8 +552,8 @@ export function SinglePlayer(props = {}) {
 
   const unopenedRef = useRef(false);
   unopenedRef.current = play?.unopened === true;
-  const advanceRef = useRef(advance);
-  advanceRef.current = advance;
+  const playsNothingRef = useRef(onPlaysNothing);
+  playsNothingRef.current = onPlaysNothing;
   const infoErrorRef = useRef(onMediaInfoError);
   infoErrorRef.current = onMediaInfoError;
   const { reload: fetchVideoInfo } = useRefreshableRead(readVideoInfo);
@@ -569,17 +570,17 @@ export function SinglePlayer(props = {}) {
       if (attempt && !retired) playbackLog('media-info-recovered', { attempts: attempt, waitedMs: Date.now() - startedAt }, { level: 'info' });
     }, (error) => {
       if (retired) return;
-      // A title of a query, opened now that its turn has come: nothing in it plays, or it is gone. One that could
-      // not be read (503) is asked for again below, or an outage would run through the whole queue.
-      if (unopenedRef.current && error?.status === 404) {
-        playbackLog('title-passed-over', { reason: error.body?.reason ?? 'not-there' }, { level: 'info' });
-        advanceRef.current?.();
-        return;
-      }
       // An interactive owner can offer an immediate retry before a renderer
       // exists; one that answers `false` leaves it to the Player.
       // Unattended screens still wait out transient server outages.
       if (infoErrorRef.current && infoErrorRef.current(error) !== false) return;
+      // A title of a query, opened now that its turn has come: nothing in it plays, or it is gone. One that could
+      // not be read (503) is asked for again below, or an outage would run through the whole queue.
+      if (unopenedRef.current && error?.status === 404) {
+        playbackLog('title-passed-over', { reason: error.body?.reason ?? 'not-there' }, { level: 'info' });
+        playsNothingRef.current?.();
+        return;
+      }
       if (!error?.transient || Date.now() - startedAt >= INFO_RETRY_MAX_MS) return;
       attempt += 1;
       timer = setTimeout(ask, Math.min(INFO_RETRY_MIN_MS * attempt, INFO_RETRY_STEP_MAX_MS));
@@ -861,6 +862,7 @@ SinglePlayer.propTypes = {
   seekToIntentSeconds: PropTypes.number,
   onSeekRequestConsumed: PropTypes.func,
   onMediaInfoError: PropTypes.func,
+  onPlaysNothing: PropTypes.func,
   resilienceSessionKey: PropTypes.string,
   remountDiagnostics: PropTypes.shape({
     reason: PropTypes.string,

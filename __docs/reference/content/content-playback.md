@@ -204,6 +204,12 @@ music do not, since they need the address of a stream beforehand.
 
 When one part could be read and another could not, what was found plays.
 
+Passing over a title goes the way the queue was going: after Previous further back, and forward again from the start.
+Such a title counts as neither played nor watched. A queue that does not repeat ends after its last title. One that
+repeats asks for each title once; when a whole round finds nothing that plays, the Player stops and shows its held card
+("Nothing in this list plays right now"), with Try again. The web media app keeps its own queue and does the same, with
+a notice for each title it passed over.
+
 Queues can contain items of **mixed formats**:
 ```json
 {

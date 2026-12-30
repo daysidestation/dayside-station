@@ -50,6 +50,7 @@ import { createIdentityChurnCounter } from './lib/identityChurn.js';
 import { getLogger } from '../../../../frontend/src/lib/logging/Logger.js';
 import { OnDeckCard } from './components/OnDeckCard.jsx';
 import { advanceSteps } from './advanceSteps.js';
+import { createPassedOver } from './lib/passedOver.js';
 import { getPlayerQueueOpRegistry } from './lib/queueOpRegistry.js';
 import { getNaturalEndPolicy } from './lib/naturalEndPolicy.js';
 import { episodePlaceToOpen } from './lib/episodePlace.js';
@@ -130,6 +131,8 @@ const PLAYBACK_START_QUEUE_OPS = ['play-now', 'play-next'];
 // a larger jump between samples is a seek landing, not playback.
 const HELD_PROGRESS_CLEAR_SEC = 3;
 const HELD_PROGRESS_JUMP_SEC = 30;
+/** Held because a round of the queue found nothing that plays, not because an item failed. */
+const PLAYS_NOTHING = 'plays-nothing';
 
 const isShuffleParam = (v) => v === true || v === 1 || v === '1' || v === 'true';
 
@@ -351,6 +354,8 @@ const Player = forwardRef(function PlayerImpl(props, ref) {
     queuePosition,
     playbackRate: queuePlaybackRate,
     playQueue,
+    originalQueue,
+    isContinuous,
     advance: rawAdvance,
     queueSource,
     queueAudio,
@@ -401,7 +406,10 @@ const Player = forwardRef(function PlayerImpl(props, ref) {
   // behind it. Read through a ref so the gate never changes advance's identity.
   const advanceGateRef = useRef(advanceGate);
   advanceGateRef.current = advanceGate;
+  const passedOverRef = useRef(null);
+  passedOverRef.current ??= createPassedOver();
   const advance = useCallback((...args) => {
+    passedOverRef.current.moved(args[0]);
     const run = () => {
       beginRecoveryVisit();
       setQueueHasAdvanced(true);
@@ -1065,6 +1073,7 @@ const Player = forwardRef(function PlayerImpl(props, ref) {
     if (!meta) {
       return;
     }
+    passedOverRef.current.played();
     setResolvedMeta(singlePlayerProps?.qualityOverrides
       ? withPlaybackQuality(meta, singlePlayerProps.qualityOverrides) : meta);
   }, [singlePlayerProps?.qualityOverrides, setResolvedMeta]);
@@ -2022,6 +2031,37 @@ const Player = forwardRef(function PlayerImpl(props, ref) {
       lastProblemRef.current = null;
     }
   }, [currentMediaGuid, refusalHeldGuid]);
+  // Stay on this item, with the card that says so, until someone decides.
+  const holdCurrent = useCallback(({ reason, attempts }) => {
+    publishHeldProblem(reason || 'playback-failed');
+    const target = recoveryIdentity.getTarget();
+    const retryAfterMs = getRecoveryLedger().snapshot(recoverySessionKey(target))?.retryAfterMs ?? 0;
+    Object.assign(lastProblemRef.current, { target, attempts, retryAfterMs });
+    setHeldFailure({ reason, attempts, target, retryAfterMs });
+    onResilienceEvent?.({ kind: 'resilience-held', reason, attempts, target, retryAfterMs });
+    setRefusalHeldGuid(currentMediaGuid);
+  }, [publishHeldProblem, recoveryIdentity, onResilienceEvent, currentMediaGuid]);
+  // A title of a query, opened on its turn, that plays nothing. It never played, so this is no end of an item: the
+  // queue goes on in the direction it was going, ends if that was its last, and holds if it repeats and nothing plays.
+  const handlePlaysNothing = useCallback(() => {
+    const at = originalQueue.findIndex((item) => item.guid === currentMediaGuid);
+    const guids = (items) => items.map((item) => item.guid);
+    const step = passedOverRef.current.stepFrom({
+      guid: currentMediaGuid,
+      before: guids(originalQueue.slice(0, Math.max(0, at))),
+      after: guids(onDeck ? [onDeck, ...playQueue.slice(1)] : playQueue.slice(1)),
+    });
+    const repeats = isContinuous || repeatMode === 'all';
+    playbackLog('title-passed-over-to', { step, repeats, queueRemaining: playQueue.length }, { level: step == null ? 'warn' : 'info' });
+    if (step == null) {
+      if (repeats) holdCurrent({ reason: PLAYS_NOTHING, attempts: 0 });
+      else clear?.();
+      return;
+    }
+    // What is on deck comes first whatever the step, and takes the place of this title.
+    advance(step > 0 && onDeck ? 1 : step);
+    if (step < 0) passedOverRef.current.moved(-1);
+  }, [originalQueue, playQueue, onDeck, isContinuous, repeatMode, currentMediaGuid, holdCurrent, clear, advance]);
   const handleResilienceExhausted = useCallback(({ reason, attempts, waitKey: exhaustedWaitKey }) => {
     // A screen never gives a refused video up to its queue, even after the
     // maximum wait: it stays on the held card until someone decides.
@@ -2029,13 +2069,7 @@ const Player = forwardRef(function PlayerImpl(props, ref) {
       playbackLog('resilience-exhausted-hold', {
         reason, attempts, ...describeWaitKey(exhaustedWaitKey), action: 'hold', queueRemaining: playQueue?.length ?? 0,
       }, { level: 'warn' });
-      publishHeldProblem(reason || 'playback-failed');
-      const target = recoveryIdentity.getTarget();
-      const retryAfterMs = getRecoveryLedger().snapshot(recoverySessionKey(target))?.retryAfterMs ?? 0;
-      Object.assign(lastProblemRef.current, { target, attempts, retryAfterMs });
-      setHeldFailure({ reason, attempts, target, retryAfterMs });
-      onResilienceEvent?.({ kind: 'resilience-held', reason, attempts, target, retryAfterMs });
-      setRefusalHeldGuid(currentMediaGuid);
+      holdCurrent({ reason, attempts });
       return;
     }
     {
@@ -2071,7 +2105,7 @@ const Player = forwardRef(function PlayerImpl(props, ref) {
       onResilienceEvent?.({ kind: 'resilience-exhausted', reason, attempts });
       clear();
     }
-  }, [isQueue, hasNextQueueItem, advance, clear, playQueue, onResilienceEvent, effectiveMeta, currentMediaGuid, holdRefusals, publishHeldProblem, finiteVideo, recoveryIdentity]);
+  }, [isQueue, hasNextQueueItem, advance, clear, playQueue, onResilienceEvent, effectiveMeta, holdRefusals, holdCurrent, finiteVideo]);
 
   // The installed intro holding this title's play request (a shared video
   // still being fetched: SinglePlayer onRequestHold). The session bridge reads
@@ -3040,12 +3074,14 @@ const Player = forwardRef(function PlayerImpl(props, ref) {
     signal: mediaAccess, item: effectiveMeta, onLost: reloadForLostAudio,
   });
   const heldExhausted = heldForCurrentVisit || overlayProps?.isExhausted === true;
+  const nothingPlays = heldForCurrentVisit && heldFailure?.reason === PLAYS_NOTHING;
   const heldNext = useMemo(() => {
-    if (!(isQueue && hasNextQueueItem)) return null;
+    // Everything after it was found to play nothing as well: there is nowhere to skip to.
+    if (nothingPlays || !(isQueue && hasNextQueueItem)) return null;
     const nextId = queueSnapshot.executionOrder?.[1];
     const entry = nextId != null ? queueSnapshot.items.find((it) => it.queueItemId === nextId) : null;
     return { title: entry?.title ?? entry?.label ?? null };
-  }, [isQueue, hasNextQueueItem, queueSnapshot]);
+  }, [nothingPlays, isQueue, hasNextQueueItem, queueSnapshot]);
   // The picture height, remembered per item: the ladder's last remount leaves
   // a fresh element with no frame (videoHeight 0) at exactly the moment the
   // card needs to know whether a lower rung exists.
@@ -3600,6 +3636,7 @@ const Player = forwardRef(function PlayerImpl(props, ref) {
         onLowerQuality={lowerHeldQuality}
         videoHeight={heldVideoHeight}
         next={heldNext}
+        nothingPlays={nothingPlays}
         autoAttempt={autoHeld.attempt}
         autoRetryInSec={autoHeld.retryInSec}
         onSkipSource={sourceWaitSkippable ? skipRefusedSource : null}
@@ -3653,6 +3690,7 @@ const Player = forwardRef(function PlayerImpl(props, ref) {
     onMediaRef: rendererRegistration.onMediaRef,
     onController: rendererRegistration.onController,
     onResolvedMeta: handleResolvedMeta,
+    onPlaysNothing: handlePlaysNothing,
     resolveTracks,
     onPlaybackMetrics: handlePlaybackMetrics,
     onDeliveryObservation: handleDeliveryObservation,

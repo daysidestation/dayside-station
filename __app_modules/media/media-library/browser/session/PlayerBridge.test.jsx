@@ -1058,6 +1058,15 @@ describe('PlayerBridge — an item the Library no longer has', () => {
     expect(controller.problems.get()).toMatchObject({ kind: 'skipped', reason: 'missing', replacement: { title: 'Nova' } });
   });
 
+  it('a title of a query that plays nothing makes way for the next at once, and is not looked up', async () => {
+    const controller = start([{ contentId: 'plex:1', title: 'Arrival', unopened: true }, film('plex:2', 'Nova')]);
+    const nothing = Object.assign(refuse(404), { body: { reason: 'plays-nothing' } });
+    await act(async () => { expect(latestPlayerProps.onMediaInfoError(nothing)).toBe(true); });
+    expect(apiMock).not.toHaveBeenCalled();
+    expect(controller.getSnapshot().currentItem.contentId).toBe('plex:2');
+    expect(controller.problems.get()).toMatchObject({ kind: 'skipped', reason: 'plays-nothing', replacement: { title: 'Nova' } });
+  });
+
   it('one that merely could not be read is left to the Player', async () => {
     const controller = start();
     apiMock.mockResolvedValue({ title: 'Arrival' });

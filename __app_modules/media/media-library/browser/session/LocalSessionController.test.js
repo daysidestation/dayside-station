@@ -678,6 +678,30 @@ describe('LocalSessionController — player events', () => {
       expect(run.on()).toBe('c');
     });
 
+    it('Previous onto one that turns out to play nothing goes further back, and at the start forward again', () => {
+      const gone = [];
+      const run = play(['a', 'b', 'c'], gone);
+      run.c.queue.jump(run.c.getSnapshot().queue.items[2].queueItemId); run.settle();
+      gone.push('b');
+      run.c.transport.skipPrev(); run.settle();
+      expect(run.on()).toBe('a');
+      run.c.queue.jump(run.c.getSnapshot().queue.items[2].queueItemId); run.settle();
+      gone.push('a');
+      run.c.transport.skipPrev(); run.settle();
+      expect(run.on()).toBe('c');
+    });
+
+    it('a title of a query that plays nothing is not said to be gone from the Library', () => {
+      const c = makeController();
+      for (const id of ['a', 'b']) c.queue.add({ contentId: id, title: id, unopened: true });
+      c.transport.play();
+      expect(c.getSnapshot().currentItem).toMatchObject({ contentId: 'a', unopened: true });
+      c.onPlayerMissing('a', { reason: 'plays-nothing' });
+      expect(c.problems.get()).toMatchObject({ kind: 'skipped', reason: 'plays-nothing', replacement: { contentId: 'b' } });
+      c.onPlayerMissing('b');
+      expect(c.problems.get()).toMatchObject({ kind: 'failed', reason: 'plays-nothing-all' });
+    });
+
     it('is tried again when a person asks for it, or the queue is replaced', () => {
       const run = play(['a', 'b'], ['a', 'b'], { repeat: 'all' });
       const [first] = run.c.getSnapshot().queue.items;

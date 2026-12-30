@@ -24,6 +24,7 @@ import { createLocalSessionControls } from "./localSessionControls.js";
 import { normalizePlaybackQuality, playbackQualityChange } from '@shared-contracts/media/playbackQuality.mjs';
 import { formatOf } from '@shared-contracts/media/itemFormat.mjs';
 import { presentedMedia, withStartedFrom } from '@shared-contracts/media/itemMedia.mjs';
+import { titleFields } from '@shared-contracts/media/openedTitle.mjs';
 
 function defaultUuid() {
   try {
@@ -50,6 +51,7 @@ function itemFromQueueEntry(entry) {
     ...(entry.artist != null ? { artist: entry.artist } : {}),
     ...(entry.album != null ? { album: entry.album } : {}),
     ...presentedMedia(entry),
+    ...titleFields(entry),
     ...(entry.mediaType != null ? { mediaType: entry.mediaType } : {}),
     ...(entry.contentTimeline ? { contentTimeline: { ...entry.contentTimeline } } : {}),
     ...(entry.segment ? { segment: { ...entry.segment } } : {}),
@@ -412,7 +414,9 @@ export function createLocalSessionController({
 
   const snap = () => store.getSnapshot();
   const defaultOrigin = () => ({ kind: 'device', id: `browser:${clientId}` });
+  let goingBack = false; // the last move was Previous: a title it lands on that is missing is passed further back
   const beginAction = () => {
+    goingBack = false;
     if (!pendingOrigin) pendingOrigin = defaultOrigin();
   };
   // "Who last commanded this screen" — dispatched synchronously by transport
@@ -653,6 +657,7 @@ export function createLocalSessionController({
   // `initiation`: a start a person made (Play on a held queue, Play after an
   // end) rewrites the entry's context, which the queue had marked `queue`.
   const moveCurrentTo = (entry, { consumeExecutionOrder = false, preserveExecutionOrder = false, playerDriven = false, initiation = null } = {}, opOrigin) => {
+    goingBack = false;
     const tag = { __opOrigin: opOrigin, ...(playerDriven ? { __playerDriven: true } : {}) };
     const initial = initiation ? qOps.markInitiation(snap(), entry.queueItemId, initiation) : snap();
     if (initiation) entry = initial.queue.items.find((item) => item.queueItemId === entry.queueItemId) ?? entry;
@@ -675,7 +680,7 @@ export function createLocalSessionController({
   // Titles of this queue the Library was found not to have. No advance lands on one; it is tried again when a
   // person asks for it or the queue is replaced.
   const QUALITY_REASONS = new Set(['manual-quality', 'recovery-quality']);
-  const missing = new Set();
+  const missing = new Map(); // content id → why: `missing`, or `plays-nothing` for a title that is there
   const isMissing = (item) => missing.has(item?.contentId);
   const pickNext = (snapshot, reason) => pickNextQueueItem(snapshot, { reason, passOver: isMissing });
   store.onTransition((_prev, _next, action) => {
@@ -727,10 +732,13 @@ export function createLocalSessionController({
     }, opOrigin);
   };
 
-  const advanceBack = () => {
+  const advanceBack = ({ playerDriven = false } = {}) => {
     const { items, currentIndex } = snap().queue;
     const previous = items.slice(0, Math.max(0, currentIndex)).findLast((item) => !isMissing(item));
-    if (previous) moveCurrentTo(previous);
+    if (!previous) return false;
+    moveCurrentTo(previous, { playerDriven });
+    goingBack = true;
+    return true;
   };
 
   const setConfig = (patch) => {
@@ -1336,17 +1344,21 @@ export function createLocalSessionController({
       controller.transport.stop();
       raiseProblem(failed, 'lookup-failed');
     },
-    // The Library no longer has it: no wait or retry brings it, so the queue goes on to one it has, or stops.
-    onPlayerMissing: (contentId) => {
+    // The Library no longer has it, or it is a title of a query in which nothing plays: no wait or retry brings it, so
+    // the queue goes on, the way it was going, to one that plays, or stops.
+    onPlayerMissing: (contentId, { reason = 'missing' } = {}) => {
       const gone = snap().currentItem;
       if (!gone || gone.contentId !== contentId) return;
       clearSourceWaitTimer();
-      missing.add(contentId);
-      mediaLog.playbackError({ sessionId: snap().sessionId, contentId, error: 'not in the library', code: 'missing' });
-      store.dispatch({ type: 'ITEM_ERROR', error: 'not in the library', code: 'missing', __playerDriven: true });
-      advance('item-error', { playerDriven: true });
+      missing.set(contentId, reason);
+      const error = reason === 'plays-nothing' ? 'nothing in it plays' : 'not in the library';
+      mediaLog.playbackError({ sessionId: snap().sessionId, contentId, error, code: reason });
+      store.dispatch({ type: 'ITEM_ERROR', error, code: reason, __playerDriven: true });
+      if (!(goingBack && advanceBack({ playerDriven: true }))) advance('item-error', { playerDriven: true });
       const { items } = snap().queue;
-      raiseProblem(gone, items.length > 1 && items.every(isMissing) ? 'missing-all' : 'missing');
+      const none = items.length > 1 && items.every(isMissing);
+      const all = items.every((item) => missing.get(item.contentId) === 'missing') ? 'missing-all' : 'plays-nothing-all';
+      raiseProblem(gone, none ? all : reason);
     },
     onPlayerHeld: (event) => holdFailure(event),
     onPlayerError: ({ message, code } = {}) => {

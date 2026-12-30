@@ -283,6 +283,16 @@ describe('DispatchProgressTray outcomes', () => {
     expect(screen.getByTestId('dispatch-row-g2')).toHaveTextContent('Now playing Nova');
   });
 
+  it('a title in which nothing plays is there all the same, and a queue of such titles says so', () => {
+    const none = { dispatchId: 'n1', targetId: 'local', deviceId: 'local', distance: 'here', kind: 'playback', reason: 'plays-nothing', item: { contentId: 'plex:1', title: 'Arrival' }, title: 'Arrival', command: { kind: 'playNow', item: { contentId: 'plex:1' } } };
+    outcomes.set('n1', record({ ...none, attemptId: 'n1', phase: 'skipped', replacement: { contentId: 'plex:2', title: 'Nova' } }));
+    outcomes.set('n2', record({ ...none, attemptId: 'n2', dispatchId: 'n2', phase: 'failed', reason: 'plays-nothing-all' }));
+    render(<MantineProvider><DispatchProgressTray /></MantineProvider>);
+    expect(screen.getByTestId('dispatch-row-n1')).toHaveTextContent('Nothing to play in Arrival');
+    expect(screen.getByTestId('dispatch-row-n1')).toHaveTextContent('Now playing Nova');
+    expect(screen.getByTestId('dispatch-row-n2')).toHaveTextContent('Nothing in the queue plays');
+  });
+
   it('a queue with nothing left in it says that, and names no title', () => {
     outcomes.set('g3', record({ attemptId: 'g3', dispatchId: 'g3', targetId: 'local', deviceId: 'local', distance: 'here', kind: 'playback', phase: 'failed', reason: 'missing-all', item: { contentId: 'plex:1', title: 'Arrival' }, title: 'Arrival', command: { kind: 'playNow', item: { contentId: 'plex:1' } } }));
     render(<MantineProvider><DispatchProgressTray /></MantineProvider>);

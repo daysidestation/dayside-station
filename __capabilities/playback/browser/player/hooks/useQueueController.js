@@ -752,6 +752,7 @@ export function useQueueController({ play, queue, clear, shuffle, onError, conte
     advance,
     jumpTo,
     queuePosition,
+    originalQueue,
     queueSource,
     queueAudio,
     // Stable identity for the whole queue (volume/rate/etc. persist across item swaps).

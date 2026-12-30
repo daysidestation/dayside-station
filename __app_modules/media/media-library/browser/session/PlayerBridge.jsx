@@ -593,6 +593,11 @@ export function PlayerBridge({ reportLookupFailure = false }) {
       if (current()) controller.onLookupFailure(contentId);
       return true;
     }
+    // A title of a query, opened now that its turn has come. It is looked for again when a person asks for it.
+    if (error?.status === 404 && currentItem?.unopened) {
+      if (current()) controller.onPlayerMissing(contentId, { reason: error.body?.reason });
+      return true;
+    }
     const url = error?.status === 404 ? infoUrl(contentId) : null;
     if (url) DaysideAPI(url).catch((refusal) => { if (refusal?.status === 404 && current()) controller.onPlayerMissing(contentId); });
     return false;
