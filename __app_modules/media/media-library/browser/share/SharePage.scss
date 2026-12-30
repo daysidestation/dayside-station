@@ -71,7 +71,9 @@
   &__recent-row { min-height: 3rem; }
   &__recent-open { display: flex; flex: 1; min-width: 0; align-items: center; gap: .75rem; padding-block: .25rem; text-align: left; }
   &__recent-cover { flex: none; display: grid; place-items: center; color: var(--mantine-color-dimmed); width: 4rem; aspect-ratio: 16 / 10; object-fit: contain; border-radius: var(--mantine-radius-sm); background: var(--mantine-color-dark-6); }
-  .mantine-Tabs-tab { min-height: 2.75rem; &:not([data-active]) { color: var(--mantine-color-dimmed); } }
+  // Four tabs stand on one line of a phone.
+  .mantine-Tabs-list { flex-wrap: nowrap; }
+  .mantine-Tabs-tab { min-height: 2.75rem; @media (max-width: 26.9rem) { padding-inline: .5rem; } &:not([data-active]) { color: var(--mantine-color-dimmed); } }
   .mantine-Button-root[data-variant='subtle'] { color: var(--mantine-color-dimmed); font-weight: 400; }
   // Mantine cuts a label at its line: letters that hang below it, as in Living, lost their tails.
   .mantine-Button-label { white-space: normal; overflow: visible; line-height: 1.3; }
