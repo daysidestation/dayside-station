@@ -4,7 +4,7 @@ import {readRequestContextHeaders} from './requestContextHeaders.mjs';
 import getLogger from './logging/Logger.js';
 import { getDeviceId } from './deviceIdentity.js';
 import { inPhoneApp } from './daysideKiosk.js';
-import { afterRefusedChange, askedBeforeSignIn, beforePhoneChange, phoneIsSomebodyElses, phonePerson, phoneSessionIsGood, phoneSignInState, signPhoneIn } from './phoneSignIn.js';
+import { afterRefusedChange, askedBeforeSignIn, beforePhoneChange, phoneIsSomebodyElses, phonePerson, phoneSessionIsGood, phoneSignInState, signPhoneIn, typedSignInRefused } from './phoneSignIn.js';
 import { isRestartFailure, noteFailure, noteSuccess } from './backendAvailability.mjs';
 
 /**
@@ -104,6 +104,18 @@ export async function fromAnotherPerson(response) {
     return true;
 }
 
+const isContext = path => path.replace(/^\/+/, '').split('?')[0] === 'api/v1/auth/context';
+
+/** What became of the typed sign-in this was sent with, when home did not accept it (`typedSignInRefused`). */
+async function typedSignIn(response, path, token) {
+    if (!token || !inPhoneApp()) return null;
+    const asked = response?.ok && isContext(path);
+    if (!asked && (response?.status !== 401 || aboutSignIn(path))) return null;
+    const body = await response.clone().json().catch(() => null);
+    if (asked) return body && !body.user ? typedSignInRefused(token, { theirs: body }) : null;
+    return typedSignInRefused(token, { said: body?.code === 'signed_out' });
+}
+
 /** A change is refused: what the page says of it waits for one look at who is signed in. */
 const reasonKnown = (status, path, method = 'GET') => (status === 401 && method !== 'GET' && inPhoneApp() && !aboutSignIn(path)
     ? afterRefusedChange() : null);
@@ -118,10 +130,15 @@ export async function daysideApiResponse(path, init, fetcher = fetch) {
     const effect = init?.reads ? 'GET' : init?.method;
     const held = inPhoneApp() ? await heldBack(path, effect) : null;
     if (held) return new Response('', { status: held });
+    const token = requestToken();
     const { url, options } = prepareApiRequest(path, init);
     const askedAt = Date.now();
     const response = await fetcher(url, options);
     if (await fromAnotherPerson(response)) return new Response('', { status: 401 });
+    const typed = await typedSignIn(response, path, token);
+    if (typed === 'over' && !isContext(path)) return new Response('', { status: 401 });
+    // The token is gone, so this is asked once more by the cookie alone.
+    if (typed === 'same' && (effect ?? 'GET') === 'GET') return daysideApiResponse(path, init, fetcher);
     void phoneSignedIn(response?.status, path, askedAt);
     await reasonKnown(response?.status, path, effect);
     return response;
@@ -174,6 +191,9 @@ export const DaysideAPI = async (path, data = {}, method = 'GET', requestOptions
 
     if (!response.ok) {
         if (await fromAnotherPerson(response)) throw somebodyElse();
+        const typed = await orAborted(typedSignIn(response, path, token), requestOptions.signal);
+        if (typed === 'over') throw somebodyElse();
+        if (typed === 'same' && method === 'GET') return DaysideAPI(path, data, method, requestOptions);
         const errorText = await response.text().catch(error => {
             if (error?.name === 'AbortError') throw error;
             return '';

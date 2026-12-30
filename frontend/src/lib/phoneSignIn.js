@@ -27,6 +27,9 @@ let person = null;
 /** Whether the phone has an owner. Asked once; undefined until home has said. */
 let owned;
 let looking = null;
+/** A typed sign-in that home refused by name: over, whatever it says of itself. */
+let ended = null;
+let healing = null;
 const listeners = new Set();
 
 function set(next) {
@@ -61,6 +64,8 @@ function reset() {
   told = false;
   person = null;
   owned = undefined;
+  ended = null;
+  healing = null;
   set(RESTING);
 }
 /** Test seam: the page is loaded again. */
@@ -117,6 +122,9 @@ async function context(token) {
   }
 }
 
+/** Whether a typed sign-in is over, by what home says of it. One from before sessions is told only by a refusal of its own. */
+const isOver = (token, theirs) => !theirs.user && (expired(token) || ended === token || Boolean(payload(token).sid));
+
 /**
  * One look: `{ user }` when the phone is signed in, `{ works: true }` when the typed sign-in still is, `{ unanswered: true }`
  * when home did not say, else `{}`.
@@ -131,7 +139,7 @@ async function look() {
   const theirs = await context(token);
   if (!theirs) return { unanswered: true };
   if (theirs.user) return { works: true };
-  return user && payload(token).sid ? { user } : {};
+  return user && isOver(token, theirs) ? { user } : {};
 }
 const lookNow = () => (looking ??= look().finally(() => { looking = null; }));
 
@@ -147,8 +155,34 @@ function startOver() {
 
 /** Home refused a change because somebody else is signed in by now. */
 export function phoneIsSomebodyElses() {
-  if (pages) startOver();
-  else window.location.reload();
+  startOver();
+  // A page inside PhoneServiceAuth is loaded again by it, once it is closed.
+  if (!pages) window.location.reload();
+}
+
+/**
+ * Home refused a request made with the typed sign-in `token`, or did not know it. Once it is over it is dropped, on
+ * every page: kept, it would hide the cookie's person and have each change refused. Resolves to 'same' when the cookie
+ * is the same person's, so the page goes on; 'over' when it is not, and the page starts over; null when nothing was
+ * dropped. `said`: home refused it by name. `theirs`: what home's context said to it, when that was the request.
+ */
+export async function typedSignInRefused(token, { said = false, theirs = null } = {}) {
+  if (said && token) ended = token;
+  // A page inside PhoneServiceAuth waits for the app first, and says so (`run`).
+  if (!token || pages || state.over || token !== typedToken()) return null;
+  healing ??= heal(token, theirs).finally(() => { healing = null; });
+  return healing;
+}
+
+async function heal(token, said) {
+  const theirs = said ?? (expired(token) || ended === token ? {} : await context(token));
+  if (!theirs || !isOver(token, theirs)) return null;
+  const own = await context();
+  if (!own || state.over || token !== typedToken()) return null;
+  if (own.user?.sub !== payload(token).sub) { phoneIsSomebodyElses(); return 'over'; }
+  setSessionUser(own.user);
+  clearToken();
+  return 'same';
 }
 
 /** Takes what a look found. False when it found nobody. */

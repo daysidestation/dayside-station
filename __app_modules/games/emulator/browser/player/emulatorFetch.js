@@ -11,6 +11,7 @@
  */
 
 import { buildHeaders, fromAnotherPerson } from "../../../../../frontend/src/lib/api.mjs";
+import { signPhoneIn } from "../../../../../frontend/src/lib/phoneSignIn.js";
 import { getToken } from "../../../../../frontend/src/lib/auth.js";
 
 function token() {
@@ -35,6 +36,8 @@ export function createEmulatorFetch({ requestDevice = null, fetchImpl = (...a) =
     const response = await fetchImpl(url, { ...init, headers: { ...base, ...(init.headers || {}) } });
     // Refused because somebody else is signed in on this phone by now: the page starts over.
     await fromAnotherPerson(response);
+    // The save itself stays in its journal and goes out with the next one (checkpointSession.js).
+    if (response?.status === 401) void signPhoneIn();
     return response;
   };
 }

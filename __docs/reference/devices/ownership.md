@@ -24,6 +24,15 @@ A page whose session ends while it is open stays as it is (`frontend/src/lib/pho
   refuses: it signs nobody in and gives no right. A request without it is decided as before.
   With nobody signed in, routes that need a person take the head of household. So the same change is then refused
   with 401, code `signed_out`, unless the page is the head's own (or the request is one of `/api/v1/auth/*`).
+- The first press of somebody other than the head of household after their session ended is refused and not sent again by
+  itself: they press once more. Two saves nobody presses for are kept and go out once the same person is signed in again:
+  the place in what plays (only the last of each title, `recordPlaybackProgress.js`) and a game's save (it stays in its
+  journal and goes ahead of the next one, `checkpointSession.js`). Anything else a page saves by itself in that gap is lost,
+  and so is a place kept by a page that is closed first, or by one outside `PhoneServiceAuth`, which waits for no renewal.
+- A sign-in typed on the phone that is over is dropped on every page, also those without `PhoneServiceAuth`
+  (`typedSignInRefused`, asked by `frontend/src/lib/api.mjs`): as a page loads, or at the first request home refuses for it. Where
+  the cookie is the same person's the page goes on. Otherwise the page starts over as whoever the cookie says, or as nobody,
+  and then sends no name. A sign-in that still works, or that home could not be asked about, stays.
 - If nobody is signed in by then, a notice beside the page says "Couldn’t sign this phone in", with **Retry**. Coming
   back to the page tries again too. Closing the app and opening it again asks for a new session with the phone's own
   credential. If home refuses that credential, an administrator pairs the phone again from a trusted computer
