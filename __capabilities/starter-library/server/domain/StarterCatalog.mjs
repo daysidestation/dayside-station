@@ -45,6 +45,14 @@ const isCount = value => Number.isSafeInteger(value) && value >= 0;
 export const isAssetPath = value => typeof value === 'string' && value.split('/').every(segment =>
   matches(PATH_SEGMENT, segment) && !segment.endsWith('.') && !RESERVED_PATH_SEGMENT.test(segment));
 
+// A logical object key. No drive letters, host separators, symlinks or URL escapes.
+// All allowed characters are URL-safe, including each slash between segments.
+export function artifactKey(pack, asset) {
+  if (!isId(pack?.id) || !isId(pack.version) || !isAssetPath(asset?.path)
+    || !isAssetPath(pack.id) || !isAssetPath(pack.version)) invalid('Invalid artifact reference', 'unsafe_path');
+  return [pack.id, pack.version, asset.path].join('/');
+}
+
 function invalid(message, code = 'invalid_catalog') {
   throw Object.assign(new Error(message), { code });
 }

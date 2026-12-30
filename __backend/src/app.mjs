@@ -6197,7 +6197,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   v1Routers.admin = createAdminRouter({
     checkAuthority,
     recordingRouter: recordingStation?.operatorRouter,
-    demoReset: createDemoReset(),
+    demoReset: createDemoReset({ checkAuthority: signedInAdmin }),
     directorRouter: createDemoDirectorRouter({
       dataDir: configService.getDataDir(), mediaDir: configService.getMediaDir(), checkAuthority,
       nameOf: displayNameOf,

@@ -1,7 +1,6 @@
-import { rehearsalOrigin } from '#adapters/demo/rehearsalOrigin.mjs';
 import {
   createEmptyStarterLibraryRouter, createPackReview, createStarterLibraryInvalidation, createStarterLibraryReviewRouter, createStarterLibraryRuntime,
-  createStarterLibraryServing, createStarterPackAdminRouter, hasInstalledStarterLibrary,
+  createStarterLibraryServing, createStarterPackAdminRouter, rehearsalOrigin, hasInstalledStarterLibrary,
   readStarterLibraryRelease, snapshotStarterRelease,
 } from '../../../__capabilities/starter-library/server/public.mjs';
 

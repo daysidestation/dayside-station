@@ -40,12 +40,11 @@ export function createAdminDirectorRouter({ director, checkAuthority }) {
 }
 
 /** Remains available after erasing the fictional cast, only on an armed station. */
-export function createDemoResetRouter({ demoReset, checkAuthority }) {
+export function createDemoResetRouter({ demoReset }) {
   const router = express.Router();
   router.post('/reset', asyncHandler(async (req, res) => {
     res.set('Cache-Control', 'no-store');
-    if (!req.user?.sub) return res.status(401).json({ code: 'login_required' });
-    const { allowed, status = 403 } = await checkAuthority(req);
+    const { allowed, status = 403 } = await demoReset.checkAuthority(req);
     if (!allowed) return res.status(status).json({ code: 'forbidden' });
     if (!req.is('application/json') || !demoReset.request(req.body, res)) {
       return res.status(409).json({ code: 'reset_not_confirmed' });

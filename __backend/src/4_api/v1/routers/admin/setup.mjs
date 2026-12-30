@@ -22,7 +22,7 @@ export function createAdminSetupRouter({ appSetup, demoReset, logger = console }
   };
   router.get('/', answer(async req => {
     const settings = await appSetup.read();
-    return demoReset && req.user?.sub ? { ...settings, resetChallenge: demoReset.challenge } : settings;
+    return demoReset && (await demoReset.checkAuthority(req)).allowed ? { ...settings, resetChallenge: demoReset.challenge } : settings;
   }));
   router.post('/:app', answer(async req => {
     const result = await appSetup.apply(req.params.app, req.body);

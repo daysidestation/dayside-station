@@ -1,3 +1,4 @@
+import { isAssetPath } from '../domain/StarterCatalog.mjs';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { createReadStream, resolveRealPathStrict, getFileStats } from '#system/utils/FileIO.mjs';
@@ -13,9 +14,9 @@ export function rehearsalOrigin(folder) {
       if (!url.startsWith(base) || init.method !== 'GET' || init.credentials !== 'omit' || init.redirect !== 'error') {
         throw Error('Unexpected rehearsal request');
       }
-      const segments = url.slice(base.length).split('/').map(decodeURIComponent);
-      if (segments.some(value => !value || value === '.' || value === '..' || /[\\/]/.test(value))) throw Error('Invalid artifact');
-      const file = path.resolve(root, ...segments);
+      const key = url.slice(base.length);
+      if (!isAssetPath(key)) throw Error('Invalid artifact');
+      const file = path.resolve(root, ...key.split('/'));
       if (!file.startsWith(root) || resolveRealPathStrict(file) !== file) throw Error('Unexpected artifact path');
       const stat = getFileStats(file);
       if (!stat.isFile()) throw Error('Expected a regular file');

@@ -17,11 +17,13 @@ it('requires both explicit opt-in and the supervisor', () => {
 
 it('rejects unauthorized, stale, unconfirmed and repeated commands', async () => {
   const stop = vi.fn();
-  const demoReset = createDemoReset({ env, stop });
+  const demoReset = createDemoReset({
+    env, stop, checkAuthority: req => ({ allowed: req.get('admin') === 'yes', status: req.user ? 403 : 401 }),
+  });
   const app = express().use(express.json()).use((req, res, next) => {
     if (req.get('admin')) req.user = { sub: 'owner' };
     next();
-  }).use(createDemoResetRouter({ demoReset, checkAuthority: req => ({ allowed: req.get('admin') === 'yes' }) }));
+  }).use(createDemoResetRouter({ demoReset }));
   const body = { confirmation: 'RESET DEMO', challenge: demoReset.challenge };
   const send = values => request(app).post('/reset').set('admin','yes').send(values);
   await request(app).post('/reset').send(body).expect(401);
