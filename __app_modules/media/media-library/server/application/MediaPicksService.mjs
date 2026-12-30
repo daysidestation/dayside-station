@@ -20,6 +20,9 @@
  * anything removed from the household list and anything marked watched since
  * the day was chosen drops out. The line may then hold fewer than five; nothing
  * new is drawn in its place that day. No gateway call.
+ *
+ * The day is chosen and stored for the household, without the limits of whoever
+ * asked first; each answer leaves out what its caller may not see.
  */
 import { choosePicks, PICKS_DEFAULTS } from "../domain/mediaPicks.mjs";
 import { withArt } from "../../../../../__capabilities/content-catalog/server/media-terms.mjs";
@@ -90,12 +93,14 @@ export class MediaPicksService {
    */
   async picks({ householdId } = {}) {
     const date = String(this.#nowLocal()).slice(0, 10);
-    const day = await this.#day(householdId, date);
-    const exclude = await this.#excluded(householdId);
+    const forHousehold = (fn) => (this.#memory.forHousehold ? this.#memory.forHousehold(fn) : fn());
+    const day = await forHousehold(() => this.#day(householdId, date));
+    const exclude = await forHousehold(() => this.#excluded(householdId));
     for (const id of day.watched || []) exclude.add(id);
     const items = day.items.filter((p) => ![p.id, p.parentId, p.grandparentId].some((k) => k && exclude.has(k)));
+    const allowed = await this.#memory.permittedIds?.(items.map((p) => p.id));
     // Said on every read: a stored day may be older than the table of shapes.
-    return { date, items: items.map((item) => withArt(item)) };
+    return { date, items: items.filter((p) => !allowed || allowed.has(p.id)).map((item) => withArt(item)) };
   }
 
   /**

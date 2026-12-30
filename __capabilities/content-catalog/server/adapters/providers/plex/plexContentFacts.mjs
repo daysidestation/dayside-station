@@ -55,9 +55,11 @@ export class PlexContentFacts {
 
   /** @returns {Promise<Map<object, object>>} facts for each item; nothing for an item Plex does not know */
   async forItems(items) {
-    const own = await this.#load(items.map(keyOf).filter(Boolean));
+    // Parents an item names are read together with it, not after it.
+    const named = items.flatMap(item => (keyOf(item) ? [item.parentId, item.grandparentId] : [])).filter(Boolean).map(id => keyOf({ id }));
+    const own = await this.#load([...items.map(keyOf), ...named].filter(Boolean));
     const above = row => [row?.parentRatingKey, row?.grandparentRatingKey].filter(Boolean).map(String);
-    const parents = await this.#load([...own.values()].flatMap(above));
+    const parents = await this.#load(items.flatMap(item => above(own.get(keyOf(item)))));
     return new Map(items.map(item => {
       const key = keyOf(item);
       // A library, a search heading or another entry with no record of its own.

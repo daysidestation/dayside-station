@@ -67,6 +67,16 @@ and `__capabilities/content-catalog/server/composition/installation.mjs`.
 The registry wraps each adapter, so a request limited to some content (`currentContentAccess`) is checked for every source
 in one place (`adapters/guardContentSource.mjs`).
 
+A feature that remembers titles across requests uses `createCallerContent` (`server/caller-content.mjs`):
+
+- `unrestricted(fn)`: read what is to be remembered without the current caller's limits.
+- `factsOf(item)`: what limits read of an item. Keep it beside the title.
+- `permitted(rows, { factsFor })`: the rows (`{ id, facts }`) the current caller may see, in their order. The source that
+  owns each id decides (`permittedContent`). An unknown source, missing facts or an error means hidden. `factsFor(id)`
+  reads the facts of a row without any; a source with `limitFactsById` (Plex) needs only the id.
+
+Never store what `permitted` returned.
+
 ---
 
 ## Search Tiers

@@ -115,6 +115,10 @@ const LIBRARY_DECIDES_TYPES = new Set(['track', 'audio', 'audiobook', 'podcast']
 const REMEMBERED_MAX = 5000;
 const SLOW_BUILD_MS = 1000;
 const RECENT_LEDGER_DAYS = 14;
+// For a caller with content limits, this many times the rows are read, so what is hidden leaves room.
+const LIMITED_READ = 3;
+// No limits on anyone: every answer is the household's.
+const NO_LIMITS = Object.freeze({ factsOf: () => null, permitted: async (rows) => rows, limited: () => false, unrestricted: (fn) => fn() });
 // History: the window and the sittings returned, and how many of each sitting's
 // items are described (a catalog lookup each on a cold cache). The ledger keeps
 // 90 days, so a longer window reads nothing more.
@@ -251,8 +255,9 @@ export class HouseholdMediaMemoryService {
   // What carry on's sources last said, for when one cannot be read.
   #lastGood = new Map();
   #outsideSources;
+  #callerContent;
   #rememberedMax;
-  /** @type {Map<string, {at:number, ttl:number, value:Object|null}>} */
+  /** @type {Map<string, {at:number, ttl:number, value:Object|null, facts:Object|null}>} `facts`: what a caller's limits read of it */
   #describeCache = new Map();
   // Lookups under way, by content id: { at, answer }. See #lookUp.
   #lookups = new Map();
@@ -327,6 +332,9 @@ export class HouseholdMediaMemoryService {
     // Content sources that are sites outside the house, slow to describe an item.
     outsideSources = [],
     rememberedMax = REMEMBERED_MAX,
+    // content-catalog createCallerContent: what is remembered is read without anyone's
+    // limits, and every answer is checked for the current caller. Absent = no limits.
+    callerContent = NO_LIMITS,
   }) {
     if (typeof progressMemory?.listAllProgress !== 'function') throw new TypeError('HouseholdMediaMemoryService requires progressMemory.listAllProgress');
     if (!listsStore) throw new TypeError('HouseholdMediaMemoryService requires listsStore');
@@ -338,6 +346,7 @@ export class HouseholdMediaMemoryService {
     this.#nowPlaying = nowPlaying;
     this.#nowTimestamp = nowTimestamp;
     this.#rememberedMax = rememberedMax;
+    this.#callerContent = callerContent;
     this.#clock = clock;
     this.#logger = logger;
     this.#describeTimeoutMs = describeTimeoutMs;
@@ -380,6 +389,35 @@ export class HouseholdMediaMemoryService {
     return () => this.#listChanged.delete(listener);
   }
 
+  /**
+   * Which of these the current caller may see. Every answer of this service goes through it;
+   * for others that show ids or titles of their own (the ledger's, the day's picks).
+   * @param {string[]} contentIds
+   * @returns {Promise<Set<string>>}
+   */
+  async permittedIds(contentIds) {
+    const unique = [...new Set((contentIds || []).filter((id) => typeof id === 'string' && id))];
+    if (!this.#callerContent.limited()) return new Set(unique);
+    const budget = this.#budget();
+    const factsOf = (id) => this.#describeCache.get(id)?.facts ?? null;
+    const kept = await this.#callerContent.permitted(unique.map((id) => ({ id, facts: factsOf(id) })), {
+      factsFor: async (id) => { await this.#describe(id, budget); return factsOf(id); },
+    });
+    return new Set(kept.map(({ id }) => id));
+  }
+
+  /** Run `fn` for the household: what it reads is kept for everyone, so nobody's limits apply. Check the answer. */
+  forHousehold(fn) {
+    return this.#callerContent.unrestricted(fn);
+  }
+
+  /** The rows whose every id (`idsOf`) the current caller may see. */
+  async #onlyPermitted(rows, idsOf) {
+    if (!this.#callerContent.limited()) return rows;
+    const allowed = await this.permittedIds(rows.flatMap(idsOf));
+    return rows.filter((row) => idsOf(row).every((id) => !id || allowed.has(id)));
+  }
+
   #emitListChanged(change) {
     for (const listener of [...this.#listChanged]) {
       try { listener(change); } catch (error) {
@@ -397,12 +435,14 @@ export class HouseholdMediaMemoryService {
       this.#ledgerPlays({ from: new Date(this.#clock.now() - RECENT_LEDGER_DAYS * DAY_MS).toISOString() }),
     ]);
     const zone = this.#progressTimeZone;
+    const max = clampLimit(limit, 24);
     const entries = buildHouseholdRecent(records, {
-      removed, plays, limit: clampLimit(limit, 24),
+      removed, plays, limit: this.#callerContent.limited() ? max * LIMITED_READ : max,
       lastPlayedAt: zone ? (stamp) => stampIso(stamp, zone) : null,
     });
     const budget = this.#budget();
-    const items = (await this.#withDisplay(entries, budget)).map((item) => withArt(item));
+    const described = await this.#onlyPermitted(await this.#withDisplay(entries, budget), (item) => [item.contentId]);
+    const items = described.slice(0, max).map((item) => withArt(item));
     return { items, degraded: budget.degraded };
   }
 
@@ -493,14 +533,18 @@ export class HouseholdMediaMemoryService {
       // Never an id for a name: a list nothing can name is left out of this answer.
       .filter((entry) => entry.title)
       .map(({ fromName, ...entry }) => ({ item: entry, at: entry.lastPlayed }));
-    const candidates = newestFirst([...judged, ...parents], ({ at }) => at)
+    const [allowed, shownNow] = await Promise.all([
+      this.#onlyPermitted([...judged, ...parents], ({ item }) => [item.contentId, item.playContentId]),
+      this.#onlyPermitted(nowOnDescribed, (item) => [item.contentId]),
+    ]);
+    const candidates = newestFirst(allowed, ({ at }) => at)
       .slice(0, Math.max(max, CARRY_ON_CANDIDATES))
       .map(({ item }) => item);
     this.#carryOnSettled = true;
     const data = { householdId: householdId ?? null, ms: this.#clock.now() - started, candidates: candidates.length, degraded: budget.degraded };
     if (data.ms >= SLOW_BUILD_MS || typeof this.#logger.sampled !== 'function') this.#logger.info?.('media.carry-on.built', data);
     else this.#logger.sampled('media.carry-on.built', data, { maxPerMinute: 2, aggregate: true });
-    return { candidates, nowOn: nowOnDescribed, nowPlayingKnown: live.known, degraded: budget.degraded, reading, live };
+    return { candidates, nowOn: shownNow, nowPlayingKnown: live.known, degraded: budget.degraded, reading, live };
   }
 
   /** Have the catalog's answers ready before anyone asks (after a start). Never throws. */
@@ -594,7 +638,8 @@ export class HouseholdMediaMemoryService {
       this.#playReading(),
       this.#readNowPlaying(),
     ]);
-    const { rows, minListenedMin } = await this.#continueRows(records, removed, decisions, budget, reading.latestKind);
+    const { rows: all, minListenedMin } = await this.#continueRows(records, removed, decisions, budget, reading.latestKind);
+    const rows = await this.#onlyPermitted(all, (row) => [row.contentId, row.playContentId]);
     // Each row names the device its newest part was last heard on, when that is not the asking device.
     const place = await this.#placer({ householdId, deviceId, live });
     return {
@@ -615,7 +660,8 @@ export class HouseholdMediaMemoryService {
       this.#playReading(),
     ]);
     const { rows } = await this.#continueRows(records, removed, decisions, budget, reading.latestKind);
-    return { items: rows.filter((row) => row.legacy), degraded: budget.degraded };
+    const legacy = rows.filter((row) => row.legacy);
+    return { items: await this.#onlyPermitted(legacy, (row) => [row.contentId, row.playContentId]), degraded: budget.degraded };
   }
 
   /**
@@ -654,7 +700,7 @@ export class HouseholdMediaMemoryService {
    * first. Plays that are not household use are left out. Removal is applied
    * after grouping: an item removed from the household list at or after its
    * play leaves its sitting (a sitting left empty goes), so a removal never
-   * splits a sitting in two. Each sitting is named server-side (sittingLabel);
+   * splits a sitting in two; what the caller may not see is left out the same way. Each sitting is named server-side (sittingLabel);
    * the first few items of each are described from the catalog, newest
    * sittings first, each content id once. `audience` keeps only members of
    * this household. `tz` is the timezone the `localTime` stamps are in.
@@ -672,9 +718,10 @@ export class HouseholdMediaMemoryService {
     ]);
     const appScreens = this.appScreens();
     const sittings = [];
+    const allowed = await this.permittedIds(plays.map((row) => row.contentId));
     for (const sitting of groupSittings(plays, { appScreens })) {
       if (sittings.length >= max) break;
-      const items = sitting.items.filter((item) => !isHiddenByRemoval(removed, item.contentId, item.localTime ?? item.startedAt));
+      const items = sitting.items.filter((item) => allowed.has(item.contentId) && !isHiddenByRemoval(removed, item.contentId, item.localTime ?? item.startedAt));
       if (!items.length) continue;
       sittings.push({ ...sitting, items, count: Math.max(items.length, sitting.count - (sitting.items.length - items.length)) });
     }
@@ -760,22 +807,22 @@ export class HouseholdMediaMemoryService {
   async plays({ deviceId = null, from = null, to = null, limit } = {}) {
     if (!this.#playLedger) return { items: [], ledger: false };
     const rows = await this.#playLedger.plays({ deviceId, from, to, limit: clampLimit(limit, 100, 1000), nowEpoch: this.#clock.now() });
-    return { items: rows, ledger: true };
+    return { items: await this.#onlyPermitted(rows, (row) => [row.contentId]), ledger: true };
   }
 
   /**
    * Display fields for several content ids under one request budget — the
    * same cache, concurrency limit and deadlines as recent / carry on. A miss
-   * maps to null. For other household views (played earlier, suggestions).
+   * maps to null; an item the caller may not see is not in the answer. For other household views (played earlier, suggestions).
    * @param {string[]} contentIds
    * @returns {Promise<Map<string, Object|null>>}
    */
   async describeMany(contentIds) {
     const budget = this.#budget();
     const unique = [...new Set((contentIds || []).filter((id) => typeof id === 'string' && id))];
-    const out = new Map();
-    await Promise.all(unique.map(async (id) => { out.set(id, await this.#describe(id, budget)); }));
-    return out;
+    const found = new Map(await Promise.all(unique.map(async (id) => [id, await this.#describe(id, budget)])));
+    const allowed = await this.permittedIds(unique);
+    return new Map(unique.filter((id) => allowed.has(id)).map((id) => [id, found.get(id)]));
   }
 
   /**
@@ -788,8 +835,13 @@ export class HouseholdMediaMemoryService {
 
   /** The household's favourites, or with `device` that player's pins (never mixed). */
   async listFavourites(householdId, { device = null } = {}) {
-    const items = favouritesIn(await this.#listsStore.loadFavourites(householdId), device);
+    const items = await this.#shownFavourites(await this.#listsStore.loadFavourites(householdId), device);
     return { items: items.map((item) => withArt(item)) };
+  }
+
+  /** Favourites keep the title they were saved with, so they are checked like any other. */
+  async #shownFavourites(all, device) {
+    return this.#onlyPermitted(favouritesIn(all, device), (item) => [item.id]);
   }
 
   async listRemoved(householdId) {
@@ -814,7 +866,10 @@ export class HouseholdMediaMemoryService {
     await this.#listsStore.saveFavourites(next, householdId);
     const device = next[0].device ?? null;
     this.#logger.info?.('media.favourite.added', { householdId: householdId ?? null, id: next[0].id, kind: next[0].kind, device });
-    return { item: next[0], items: favouritesIn(next, device) };
+    const items = await this.#shownFavourites(next, device);
+    // The list keeps the title for the household; the answer has only what the caller may see (or sent).
+    const item = items.includes(next[0]) ? next[0] : { ...next[0], title: entry?.title ?? null, thumbnail: entry?.thumbnail ?? null, type: entry?.type ?? null };
+    return { item, items };
   }
 
   async removeFavourite(householdId, id, device = null) {
@@ -822,7 +877,7 @@ export class HouseholdMediaMemoryService {
     const next = removeFavourite(before, id, device);
     if (next.length !== before.length) await this.#listsStore.saveFavourites(next, householdId);
     this.#logger.info?.('media.favourite.removed', { householdId: householdId ?? null, id, device: device ?? null, existed: next.length !== before.length });
-    return { removed: next.length !== before.length, items: favouritesIn(next, device) };
+    return { removed: next.length !== before.length, items: await this.#shownFavourites(next, device) };
   }
 
   async removeFromList(householdId, id) {
@@ -1338,7 +1393,7 @@ export class HouseholdMediaMemoryService {
       remember(store.known, id, { at: this.#clock.now(), ttl: PARTS_FAILED_TTL_MS, value: lastKnown, failed: lastKnown === null, old: true }, this.#rememberedMax);
     };
     const load = () => this.#shared(store.running, id, async () => {
-      const value = read(listItemsOf(await this.#catalog.getList(resolution, localIdOf(id))));
+      const value = read(listItemsOf(await this.forHousehold(() => this.#catalog.getList(resolution, localIdOf(id)))));
       remember(store.known, id, { at: this.#clock.now(), value }, this.#rememberedMax);
       return value;
     });
@@ -1377,7 +1432,7 @@ export class HouseholdMediaMemoryService {
     if (typeof source?.containerOf !== 'function') return null;
     if (this.#expired(budget)) { budget.degraded = true; return null; }
     try {
-      return (await this.#withTimeout(source.containerOf(contentId), budget)) || null;
+      return (await this.#withTimeout(this.forHousehold(() => source.containerOf(contentId)), budget)) || null;
     } catch (error) {
       if (budget) budget.degraded = true;
       this.#logger.warn?.('media.continue.text_container_failed', { contentId, error: error.message });
@@ -1461,9 +1516,11 @@ export class HouseholdMediaMemoryService {
   #lookUp(contentId) {
     return this.#shared(this.#lookups, contentId, async () => {
       const resolution = this.#catalog?.resolveSource?.(contentId.split(':')[0], contentId);
-      const item = resolution ? await this.#catalog.getItem(resolution, contentId, { contents: false }) : null;
+      const item = resolution ? await this.forHousehold(() => this.#catalog.getItem(resolution, contentId, { contents: false })) : null;
       const value = item ? this.#displayOf(item) : null;
-      remember(this.#describeCache, contentId, { at: this.#clock.now(), ttl: value ? this.#describeTtlMs : NOT_FOUND_TTL_MS, value }, this.#rememberedMax);
+      remember(this.#describeCache, contentId, {
+        at: this.#clock.now(), ttl: value ? this.#describeTtlMs : NOT_FOUND_TTL_MS, value, facts: item ? this.#callerContent.factsOf(item) : null,
+      }, this.#rememberedMax);
       return value;
     });
   }

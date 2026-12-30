@@ -122,6 +122,13 @@ export class ScreenPlaybackService {
     }
   }
 
+  /** The plays of items the current caller may see. */
+  async #shown(rows) {
+    if (!this.#memory?.permittedIds) return rows;
+    const allowed = await this.#memory.permittedIds(rows.map((row) => row.contentId));
+    return rows.filter((row) => allowed.has(row.contentId));
+  }
+
   #browserState(aliases) {
     if (!this.#browserPlayback) return null;
     for (const id of aliases) {
@@ -226,7 +233,8 @@ export class ScreenPlaybackService {
       at = originRow.startedAt;
       source = 'ledger';
     }
-    const playingTitle = currentRow?.title ?? snapshot?.currentItem?.title ?? null;
+    const mayName = currentId ? (await this.#shown([{ contentId: currentId }])).length > 0 : false;
+    const playingTitle = mayName ? currentRow?.title ?? snapshot?.currentItem?.title ?? null : null;
     const audience = Array.isArray(currentRow?.context?.audience)
       ? currentRow.context.audience.filter((id) => typeof id === 'string' && id)
       : [];
@@ -269,7 +277,7 @@ export class ScreenPlaybackService {
   async playedHere({ householdId, deviceId, limit } = {}) {
     const { screenId, aliases } = await this.#ids(deviceId, householdId);
     const max = clampLimit(limit, 8, 48);
-    const rows = await this.#rows(aliases, this.#clock.now() - 90 * DAY_MS, 1000);
+    const rows = await this.#shown(await this.#rows(aliases, this.#clock.now() - 90 * DAY_MS, 1000));
     const groups = groupPlays(rows, max);
     const display = this.#memory?.describeMany ? await this.#memory.describeMany(groups.map((g) => g.id)) : new Map();
     return {
@@ -302,7 +310,7 @@ export class ScreenPlaybackService {
     const live = await this.#nowPlaying(aliases);
     const currentId = snapshot?.currentItem?.contentId ?? live?.contentId ?? null;
     if (!before && currentId && rows[0]?.contentId === currentId) rows = rows.slice(1);
-    rows = rows.slice(0, max);
+    rows = (await this.#shown(rows)).slice(0, max);
     const display = this.#memory?.describeMany ? await this.#memory.describeMany(rows.map((r) => r.contentId)) : new Map();
     return {
       deviceId: screenId,

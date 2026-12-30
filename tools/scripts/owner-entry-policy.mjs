@@ -601,6 +601,7 @@ export const OWNER_ENTRY_POLICY = Object.freeze({
   '__capabilities/content-catalog/server/presentation.mjs': 'domain',
   '__capabilities/content-catalog/server/queue-policy.mjs': 'domain',
   '__capabilities/content-catalog/server/media-policy.mjs': 'composition',
+  '__capabilities/content-catalog/server/caller-content.mjs': 'composition',
   '__capabilities/content-catalog/server/list-codec.mjs': 'domain',
   '__capabilities/content-catalog/server/list-menu-projector.mjs': 'application',
   '__capabilities/content-catalog/portable/list-structure.mjs': 'domain',
