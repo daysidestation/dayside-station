@@ -1434,7 +1434,9 @@ Pause / Open (item 5, status rather than an action), row 1 is exactly
   **Continue S3E7 on <dest>**, or **Start over on <screen>** when the item is
   already on that screen; it takes focus when the view was opened with Enter
   from search, so a second Enter plays. When ▶ would ask it reads **Play on…**
-  and opens the list. Its **▾** (a 44 px part joined to it, "Choose where to
+  and opens the list. The saved time is always whole: a long device name is cut,
+  and with no room beside the words the time goes on a second line of the
+  button. Its **▾** (a 44 px part joined to it, "Choose where to
   play <title>"; ↓ opens it too) opens the destination list for this one play,
   with This device and Choose several screens… in it. There are no separate
   Play here and Play on… buttons;
