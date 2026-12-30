@@ -1,7 +1,7 @@
 // Owner fixtures supply actual mounted routers and their authorization catalog.
 // Validate the declared and observed selector sets independently before
 // exercising the resulting compiled authorization against real handlers.
-import { expect } from 'vitest';
+import { expect, TestRunner } from 'vitest';
 import { inventory } from '../../../scripts/access/api-inventory.mjs';
 import { compileContracts } from '#composition/access/contractCatalog.mjs';
 import { expandContractManifest } from '#composition/access/contractManifest.mjs';
@@ -32,5 +32,15 @@ export function verifyRegisteredOwnerContract({ catalog, capture, owner, owned, 
   expect(compiled.operations.map(selector).sort()).toEqual(rows.map(selector).sort());
   expect(validateApiDocument(compiled.openApi)).toEqual([]);
   expect(checkSurfaceCoverage({ catalog, mounted: capture.mounted }).ok).toBe(true);
+  // Preserve exactly the selectors this fixture checked. Compilation alone
+  // says nothing about which handler outcomes the enclosing test exercised.
+  const test = TestRunner.getCurrentTest();
+  if (test) {
+    const ids = test.meta.verifiedSelectors ??= [];
+    for (const row of compiled.operations) {
+      const id = row.operationId + (row.variant ? '~' + row.variant : '');
+      if (!ids.includes(id)) ids.push(id);
+    }
+  }
   return compiled;
 }

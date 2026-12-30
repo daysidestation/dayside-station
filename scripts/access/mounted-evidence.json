@@ -1,0 +1,163 @@
+{
+  "tests": [
+    {
+      "id": "arcade-bluetooth.deviceId.get",
+      "file": "__app_modules/games/arcade/api.contract.test.mjs",
+      "fullName": "lets a grant holder see a controller bridge without letting them drive it",
+      "assembly": "routerFixture",
+      "cases": {
+        "positive": "member with read grant, den-tv, HTTP 200 with guide",
+        "denied": "member without read grant, den-tv, HTTP 403",
+        "invalid-context": "missing account, den-tv, HTTP 401",
+        "unavailable": "member with read grant, bare device, HTTP 503"
+      }
+    },
+    {
+      "id": "supervision.bootstrap.get",
+      "file": "__app_modules/household/supervision/api.contract.test.mjs",
+      "fullName": "tells anyone whether supervision is on, so a signed-out browser can reach the sign-in page",
+      "assembly": "routerFixture, disabled supervision",
+      "cases": {
+        "public": "signed out and member, HTTP 200 with enabled false"
+      }
+    },
+    {
+      "id": "platform.test.refused",
+      "file": "tests/isolated/composition/platformContract.test.mjs",
+      "fullName": "publishes the health, version and test-control answers with no permission",
+      "assembly": "platform test router",
+      "cases": {
+        "refused": "unsigned GET, POST, PUT and DELETE on the test endpoint return HTTP 403"
+      }
+    },
+    {
+      "id": "nfc.taps",
+      "file": "tests/isolated/composition/nfcContract.test.mjs",
+      "fullName": "preserves NFC rollout modes and rechecks exact permissions after revocation (enforce=true)",
+      "assembly": "enforced NFC composition",
+      "cases": {
+        "positive": "ordinary tap triggers the mapped book once",
+        "denied": "phone owner without submit permission, HTTP 403",
+        "conditional": "without tag read, edit denied and cached inspection omits the title",
+        "invalid-context": "replayed signed tap, HTTP 401"
+      }
+    },
+    {
+      "id": "proxy",
+      "dimensions": [
+        [
+          "abs",
+          "immich",
+          "komga",
+          "plex",
+          "plex-live",
+          "plex-live-art",
+          "reddit"
+        ],
+        [
+          "base",
+          "nested"
+        ],
+        [
+          "acl",
+          "bind",
+          "checkout",
+          "copy",
+          "delete",
+          "link",
+          "lock",
+          "m-search",
+          "merge",
+          "mkactivity",
+          "mkcalendar",
+          "mkcol",
+          "move",
+          "notify",
+          "options",
+          "patch",
+          "post",
+          "propfind",
+          "proppatch",
+          "purge",
+          "put",
+          "query",
+          "rebind",
+          "report",
+          "search",
+          "source",
+          "subscribe",
+          "trace",
+          "unbind",
+          "unlink",
+          "unlock",
+          "unsubscribe"
+        ]
+      ],
+      "file": "__backend/api.contract.test.mjs",
+      "fullName": "compiles the installed proxy declarations and preserves every mounted delivery and refusal",
+      "assembly": "mounted proxy with synthetic upstream",
+      "cases": {
+        "refused": "verified playback caller, unsupported method, HTTP 403 Forbidden without effects"
+      }
+    },
+    {
+      "id": "proxy",
+      "dimensions": [
+        [
+          "abs",
+          "immich",
+          "komga",
+          "plex",
+          "plex-live",
+          "plex-live-art",
+          "reddit"
+        ],
+        [
+          "base",
+          "nested"
+        ],
+        [
+          "get",
+          "head"
+        ]
+      ],
+      "file": "__backend/api.contract.test.mjs",
+      "fullName": "compiles the installed proxy declarations and preserves every mounted delivery and refusal",
+      "assembly": "mounted proxy with synthetic upstream",
+      "cases": {
+        "positive": "verified playback caller and exact provider target, HTTP 200 with one effect",
+        "invalid-context": "missing proof, HTTP 403 with no further effects",
+        "denied": "altered playback target, HTTP 403 with no further effects"
+      }
+    },
+    {
+      "id": "proxy",
+      "dimensions": [
+        [
+          "audio",
+          "komga.composite",
+          "komga.page",
+          "local-content",
+          "media",
+          "media.stream",
+          "plex.subtitle",
+          "retroarch.thumbnail",
+          "stream"
+        ],
+        [
+          "get",
+          "head"
+        ]
+      ],
+      "file": "__backend/api.contract.test.mjs",
+      "fullName": "compiles the installed proxy declarations and preserves every mounted delivery and refusal",
+      "assembly": "mounted proxy with synthetic upstream",
+      "cases": {
+        "positive": "verified caller, fixture media route, HTTP 200 with one effect",
+        "invalid-context": "missing proof, HTTP 403 without cache writes",
+        "denied": "withdrawn proxy grant, HTTP 403 without cache writes"
+      }
+    }
+  ],
+  "exceptions": []
+}

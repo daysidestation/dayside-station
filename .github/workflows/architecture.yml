@@ -113,6 +113,9 @@ jobs:
       - name: Verify contributor examples and signed-in navigation
         run: >-
           npm run test:file --
+          scripts/access/operation-evidence.test.mjs
+          scripts/access/decision-parity.test.mjs
+          scripts/access/permission-matrix.test.mjs
           scripts/access/http-contract-review.test.mjs
           scripts/access/reference-links.test.mjs
           frontend/src/modules/Admin/Access/ActionsPage.test.jsx
@@ -125,6 +128,15 @@ jobs:
           npm run api:scaffold -- --owner __capabilities/iam --inventory /tmp/api-inventory.json --dry-run
       - name: Reconcile each assembly with Admin and the published catalogs
         run: node scripts/access/reconcile-inventory.mjs --capture /tmp/api-contract-capture.json --out /tmp/api-reconciliation.json
+      - name: Review historical HTTP examples and refusals
+        if: always()
+        run: node scripts/access/http-contract-review.mjs /tmp/api-inventory.json > /tmp/api-http-review.json
+      - name: Verify declared permission and role selections
+        if: always()
+        run: node scripts/access/permission-matrix.mjs > /tmp/api-permission-matrix.json
+      - name: Compare simulated decisions with enforcement
+        if: always()
+        run: node scripts/access/decision-parity.mjs > /tmp/api-decision-parity.json
       - name: Verify rendered references and variant links
         if: always()
         run: node scripts/access/reference-links.mjs /tmp/api-inventory.json > /tmp/api-reference-links.json
@@ -133,6 +145,11 @@ jobs:
         env:
           API_CONTRACT_BASELINE_REF: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: npm run api:contracts:ci -- --inventory /tmp/api-inventory.json
+      - name: Enforce operation evidence
+        if: always()
+        env:
+          API_CONTRACT_BASELINE_REF: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: node scripts/access/operation-evidence.mjs /tmp
       - name: Verify fleet command authorization in Warn mode
         run: npm run test:file -- --project=installed-access tests/isolated/api/access/warningMode.test.mjs
       - name: Verify sign-in, sessions and extension pairing
@@ -169,6 +186,10 @@ jobs:
         with:
           name: api-contract-coverage
           path: |
+            /tmp/api-evidence.json
+            /tmp/api-http-review.json
+            /tmp/api-permission-matrix.json
+            /tmp/api-decision-parity.json
             /tmp/api-contract-coverage.json
             /tmp/api-reconciliation.json
             /tmp/api-reference-links.json

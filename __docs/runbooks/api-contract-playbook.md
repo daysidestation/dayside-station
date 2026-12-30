@@ -251,3 +251,33 @@ API_CONTRACT_BASELINE_REF="$base_revision" npm run api:contracts:ci -- --invento
 Expect exit 0 with no blocking errors. Check that inspect has its own example and review any remaining advisories.
 
 Discard the disposable checkout and fixture after the exercise.
+
+## Operation evidence and CI
+
+The Architecture workflow retains `api-evidence.json` in the `api-contract-coverage` artifact, alongside the reports named in `sources`. In a clean Linux checkout with history, use the private working directory, capture, inventory and reconciliation from section 1. Keep every report outside the checkout. Run from the repository root at one committed revision.
+
+```sh
+export API_CONTRACT_BASELINE_REF=$(git rev-parse origin/main)
+npm run api:contracts:baseline -- --ref HEAD
+node scripts/access/permission-matrix.mjs > "$work/api-permission-matrix.json"
+node scripts/access/decision-parity.mjs > "$work/api-decision-parity.json"
+node scripts/access/http-contract-review.mjs "$work/inventory.json" > "$work/api-http-review.json"
+node scripts/access/reference-links.mjs "$work/inventory.json" > "$work/api-reference-links.json"
+node scripts/access/check-api-contracts.mjs --mode ci --inventory "$work/inventory.json" --out "$work/api-contract-coverage.json"
+node scripts/access/operation-evidence.mjs "$work"
+```
+
+Use the destination commit before the push for historical comparison. The final command also runs after failed producers in CI. Inspect `issues`, `counts` and `complete` together. A zero exit allows pre-existing missing mounted evidence on unchanged operation identities from `6ba6de0438`. Each such scenario has `residual: true` and status `missing`. The release checklist stays open while `complete` is false. A passing owner suite alone establishes no scenario. Stale inputs, failures, skips, missing required tests, duplicate IDs, orphan evidence and expired exceptions block the gate.
+
+```sh
+jq '.owners["__capabilities/device-dispatch"].operations[] | select(.id == "nfc.taps")' "$work/api-evidence.json"
+jq '[.owners[].operations[] | .id as $id | .evidence[] | select(.status == "missing") | {id: $id, testId}]' "$work/api-evidence.json"
+```
+
+For a new operation or variant, complete sections 1–5 and then follow these steps.
+
+1. Check the exact owner and `operationId~variant` in all five assembly records. The unvarianted ID has no suffix. Check every published HTTP status against the manifest. Document public and refused access with a reason explaining why IAM role selection is inapplicable.
+2. For protected operations, inspect the primary and secondary permission records. Check the selection map, each exclusion reason, caller kinds, proof, scope and target relationship. Selection measures grant eligibility. To compare an actual decision and explanation, add a named synthetic scenario in [decision parity](../../scripts/access/decision-parity.mjs) with a specific role, caller, target and expected result.
+3. Exercise mounted requests in a registered file. Add the exact ID, repository-relative file, Vitest JSON `fullName`, fixture assembly and scenario expectations to [mounted evidence](../../scripts/access/mounted-evidence.json). For protected operations register `positive`, `denied` and `invalid-context`, plus `conditional` for a conditional prerequisite or dispatch policy. Register `unavailable` for HTTP 502, 503 or 504 and for protected sockets, jobs and CLI. Check the per-operation rationale for other HTTP statuses and page entry guards. Review undocumented outage behavior with the owner. For public or refused operations register the corresponding access name. Use separate entries when assertions live in different tests. Include caller, target and result in each expectation. The observed value records the named test result. Review its assertions to verify the actual response and effects. Register only cases the test exercises. For parameterized tests, `dimensions` lists exact suffixes appended to the ID with dots. Review each combination against the test loops. Shared fixture selector checks identify the precise operations compiled by each test. They give no credit for mounted behavior.
+4. For an inapplicable case, record an individually reviewed exception with `testId` equal to the variant-aware ID followed by `/scenario`, a `rationale`, `approver`, `followUp` and future UTC `reviewDate` in YYYY-MM-DD format. Missing tests stay open. CI compares registrations with the previous revision to catch deletion.
+5. Recreate the reports and attach the revision, UTC review date, reviewer, affected IDs and open items to the release record. Keep the original capture and inventory private. The reports describe synthetic checks only. Record deployment verification separately.

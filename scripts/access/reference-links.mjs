@@ -102,6 +102,11 @@ export function referenceLinks(inventory, compiled, manifests) {
           || actual.access !== access || actual.action !== action || actual.variant !== variant
           || !isDeepStrictEqual(actual.selector, op.selector)) report(key, 'http-publication');
     };
+    const pathItem = document.paths[expected.path];
+    const publishedOperation = expected.method === '*' ? pathItem?.['x-dayside-any-method']
+      : pathItem?.[expected.method.toLowerCase()] ?? pathItem?.additionalOperations?.[expected.method];
+    result.responses = Object.keys(publishedOperation?.responses ?? {}).sort();
+    if (op.http && !isDeepStrictEqual(result.responses, Object.keys(op.http.responses).sort())) fail('response-variants');
     check(id, expected.path);
     if (aliases.has(id)) {
       result.optionalId = aliases.get(id);

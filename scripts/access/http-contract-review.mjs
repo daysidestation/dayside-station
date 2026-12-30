@@ -70,6 +70,20 @@ export function auditFlags(manifests) {
   }));
 }
 
+export function verifyHistoricalFlags(rows, flagged) {
+  const issues = [];
+  const expected = new Map(flagged.map(row => [idOf(row), row.flags]));
+  if (expected.size !== 492 || flagged.length !== expected.size) issues.push({ code: 'historical-ids' });
+  for (const [flag, count] of Object.entries({ example: 22, description: 13, 401: 477, 403: 22 })) {
+    if (flagged.filter(row => row.flags.includes(flag)).length !== count) issues.push({ code: 'historical-count', flag });
+  }
+  for (const { id, flags } of rows) {
+    if (!isDeepStrictEqual(expected.get(id), flags) || !expected.delete(id)) issues.push({ code: 'unexpected-disposition', id });
+  }
+  for (const id of expected.keys()) issues.push({ code: 'missing-disposition', id });
+  return issues;
+}
+
 export function reviewHttp(document, flagged) {
   const issues = validateApiDocument(document);
   const resolve = item => {
@@ -171,7 +185,10 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const compiled = compileInventory(inventory);
   if (!compiled.openApi || compiled.issues.length) throw Error(JSON.stringify(compiled.issues.slice(0, 5)));
   const { paths, read } = contractTree(audit);
-  const report = reviewHttp(compiled.openApi, auditFlags(declarationsAt(paths, read)));
+  const flagged = auditFlags(declarationsAt(paths, read));
+  const report = reviewHttp(compiled.openApi, flagged);
+  report.issues.push(...verifyHistoricalFlags(report.rows, flagged));
+  report.complete = !report.issues.length;
   console.log(JSON.stringify({ revision: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
     dirty: Boolean(execFileSync('git', ['status', '--porcelain'], { encoding: 'utf8' }).trim()),
     generatedAt: new Date().toISOString(), assembly: 'inventory union', inventoryRows: inventory.rows.length, ...report }, null, 2));

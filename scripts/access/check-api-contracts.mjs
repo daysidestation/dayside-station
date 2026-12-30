@@ -2,7 +2,7 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs, isDeepStrictEqual } from 'node:util';
 import { describeRoles, rolePermissions } from '../../__capabilities/iam/server/domain/roleGrants.mjs';
@@ -439,7 +439,11 @@ function runIntegrationTests(operations) {
         ...(run.signal ? [`runner: stopped by ${run.signal} (180 s limit)`] : []),
       ] : [];
       if (failed && !failures.length) failures.push(`runner exit ${run.status}: ${String(run.stderr ?? '').trim().split('\n').slice(-12).join(' | ')}`);
-      return [owner, { files, passed: result.numPassedTests ?? 0, failed, pending: (result.numPendingTests ?? 0) + (result.numTodoTests ?? 0), ...(failures.length ? { failures } : {}) }];
+      const assertions = (result.testResults ?? []).flatMap(file =>
+        (file.assertionResults ?? []).map(({ fullName, status, meta }) => ({
+          file: relative(process.cwd(), file.name), fullName, status, verifiedSelectors: meta?.verifiedSelectors,
+        })));
+      return [owner, { files, assertions, passed: result.numPassedTests ?? 0, failed, pending: (result.numPendingTests ?? 0) + (result.numTodoTests ?? 0), ...(failures.length ? { failures } : {}) }];
     }));
   } finally { rmSync(directory, { recursive: true, force: true }); }
 }
@@ -460,7 +464,10 @@ if (existsSync(process.argv[1] ?? '') && import.meta.url === pathToFileURL(realp
     }
     const compiled = compileInventory(inventory);
     const result = checkApiContracts({ inventory, compiled, baseline, ...previous, mode: values.mode, inventoryPath: values.inventory === '/tmp/api-inventory.json' ? null : values.inventory, tests: runIntegrationTests(compiled.operations ?? []) });
-    if (values.out) writeFileSync(values.out, JSON.stringify(result, null, 2) + '\n');
+    if (values.out) writeFileSync(values.out, JSON.stringify({
+      revision: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
+      assembly: 'inventory union', ...result,
+    }, null, 2) + '\n');
     for (const issue of result.issues) process.stderr.write(`${issue.severity} ${issue.code} ${issue.owner ?? '(unknown)'} ${issue.operation ?? ''} ${issue.variant}${issue.action ? ` [${issue.action}]` : ''} ${issue.location} — ${issue.remediation}\n${(issue.detail?.failures ?? []).map(line => `  failed: ${line}\n`).join('')}`);
     process.stdout.write(JSON.stringify({ exitCode: result.exitCode, reviewRequired: result.reviewRequired, roleComparisonUnavailable: result.roleComparisonUnavailable, pureReadChanges: result.pureReadChanges, roleDeltas: result.roleDeltas, permissionDeltas: result.permissionDeltas, services: result.services }, null, 2) + '\n');
     process.exitCode = result.exitCode;

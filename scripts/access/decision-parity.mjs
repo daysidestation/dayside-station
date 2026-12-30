@@ -43,7 +43,7 @@ function fixture(permissions, spec) {
   return { ctx, access, project: createDecisionProjection(access) };
 }
 
-function* scenarios(matrix, permissions) {
+export function* scenarios(matrix, permissions = new Map(matrix.permissions.map(p => [p.id, p]))) {
   for (const op of matrix.operations.filter(op => op.secondary.length)) {
     // All mandatory checks run even when a different check would already refuse the operation.
     yield { name: 'member', id: op.id, expected: 'deny', tag_lookup: true };
