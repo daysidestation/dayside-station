@@ -332,3 +332,30 @@ test('15. a game goes on from its save alone, and a film sent after it from wher
   await filmPlays(tv);
   expect(await tv.locator('video').evaluate((video) => video.currentTime)).toBeGreaterThanOrEqual(9.5);
 });
+
+test('16. a TV that is turned off saves the game first, and goes off also when the save has no answer', async ({ browser, baseURL }) => {
+  await house.saved({ battery: 3, moment: 7 });
+  const tv = await screen(browser), phone = await library(browser, baseURL);
+  await send(phone);
+  await playOn(tv);
+  // The station has heard from the screen that there is something to save.
+  const maySave = () => expect.poll(() => house.liveness.activityService.savingControlsOf('office-tv')).toHaveLength(1);
+  const turnOff = () => fetch(`${house.url}/api/v1/device/office-tv/off`, { headers: { 'x-test-who': 'member:adult-a' } });
+  await maySave();
+  const release = hold(SAVE);
+  const answer = turnOff();
+  await expect(tv.getByText('Saving progress…')).toBeVisible();
+  expect(house.off).toEqual([]);
+  release();
+  expect((await answer).ok).toBe(true);
+  expect(house.off).toEqual(['office-tv']);
+  expect(await savedSteps()).toBe(8);
+
+  await send(await library(browser, baseURL));
+  await playOn(tv);
+  await maySave();
+  const never = hold(SAVE);
+  expect((await turnOff()).ok).toBe(true);
+  expect(house.off).toEqual(['office-tv', 'office-tv']);
+  never();
+});

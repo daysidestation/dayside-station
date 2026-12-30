@@ -18,6 +18,7 @@ import { DeviceLivenessService } from '../../../../__backend/src/3_applications/
 import { DeviceSessionApiService } from '../../../../__backend/src/3_applications/devices/services/DeviceSessionApiService.mjs';
 import { DeviceStartStatusService } from '../../../../__backend/src/3_applications/devices/services/DeviceStartStatusService.mjs';
 import { DispatchIdempotencyService } from '../../../../__backend/src/3_applications/devices/services/DispatchIdempotencyService.mjs';
+import { DeviceFleetControlService } from '../../../../__backend/src/3_applications/devices/services/DeviceFleetControlService.mjs';
 import { SessionControlService } from '../../../../__backend/src/3_applications/devices/services/SessionControlService.mjs';
 import { WakeAndLoadService } from '../../../../__backend/src/3_applications/devices/services/WakeAndLoadService.mjs';
 import { registerClientIngress } from '../../../../__backend/src/5_composition/modules/clientIngress.mjs';
@@ -35,7 +36,8 @@ import { COVER, PEOPLE as TWO, exact, inGame, standInCore } from './screenGame.f
 export const SAMPLE = 'gb/sample-game-usa', OTHER = 'gb/other-game-usa', UNSAVED = 'gb/unsaved-game-usa';
 const PEOPLE = { ...TWO, 'child-b': 'Child B' };
 const AGES = { 'adult-a': 'adult', 'child-a': 'child', 'child-b': 'child' };
-const SCREENS = { 'office-tv': 'Office TV', 'den-tv': 'Den TV' };
+/** The attic's is away until a test needs a third. */
+const SCREENS = { 'office-tv': 'Office TV', 'den-tv': 'Den TV', 'attic-tv': 'Attic TV' };
 const GAMES = { [SAMPLE]: ['sample-game', 'Sample Game', 'battery'], [OTHER]: ['other-game', 'Other Game', 'battery'], [UNSAVED]: ['unsaved-game', 'Unsaved Game', 'none'] };
 /** A film that plays: 22 seconds of colour, for the made-up one of the household. */
 const CLIP = fileURLToPath(new URL('../../../_fixtures/media/video/school-checkpoint.webm', import.meta.url));
@@ -113,11 +115,14 @@ async function startStation() {
   };
   launch = createLaunch({ householdId: 'home', configService, contentCatalog, deviceLauncher: { canLaunch: async () => false, launch: async () => {} }, prepareLaunch: null,
     parentalSupervision: { enabled: false }, gamePlayers, arcade, launchOrders: new LaunchOrders({ newId: randomUUID }), rootLogger: quiet });
+  /** Screens that were turned off, as it happened. */
+  const off = [];
   const receivers = new Map(Object.keys(SCREENS).map((id) => {
     const content = new WebSocketContentAdapter({ deviceId: id, topic: `homeline:${id}` }, { wsBus: eventBus, logger: quiet });
     return [id, {
       screenPath: `/screen/${id}`, defaultVolume: null, hasCapability: () => false,
       powerOn: async () => ({ ok: true, skipped: 'no_device_control' }),
+      powerOff: async () => { off.push(id); return { ok: true }; },
       prepareForContent: async (options) => ({ ...(await content.prepareForContent(options)), coldRestart: false, cameraSkipped: true }),
       loadContent: (_path, query) => content.load(_path, query),
     }];
@@ -131,13 +136,15 @@ async function startStation() {
   });
   const known = (id) => (SCREENS[id] ? { id, content_control: { type: 'websocket' }, fleet: true } : null);
   /** Screens that are out of the household's list for a while. */
-  const away = new Set();
+  const away = new Set(['attic-tv']);
   const here = () => Object.entries(SCREENS).filter(([id]) => !away.has(id));
   const configuration = () => ({ devices: Object.fromEntries(here().map(([id, name]) => [id, { name, type: 'tv', fleet: true, content_control: { type: 'websocket' }, screen_path: `/screen/${id}` }])) });
   const unavailable = { configured: () => false };
+  const power = new DeviceFleetControlService({ devices: { get: (id) => receivers.get(id) ?? null }, configuration: null, callControl: { hasActive: () => false }, logger: quiet,
+    activities: liveness.activityService, sessions: sessionControl, newCommandId: randomUUID });
   const router = createDeviceRouter({
     activityService: liveness.activityService, logger: quiet,
-    fleetService: { configuration, state: async () => ({ kind: 'not_found' }), list: () => here().map(([id, name]) => ({ id, name, fleet: true })) },
+    fleetService: { configuration, powerOff: (id, options) => power.powerOff(id, options), state: async () => ({ kind: 'not_found' }), list: () => here().map(([id, name]) => ({ id, name, fleet: true })) },
     dispatchService: new DeviceContentDispatchService({ wakeAndLoad, configuration: { device: known }, logger: quiet,
       idempotency: new DispatchIdempotencyService({ clock: { now: () => Date.now() }, logger: quiet }) }),
     presenceService: unavailable, screenService: unavailable, recoveryService: unavailable, startStatusService: startStatus,
@@ -171,7 +178,7 @@ async function startStation() {
   const { port } = server.address();
   const saves = new FilesystemEmulatorCheckpointRepository({ emulationDir: path.join(mediaDir, 'emulation') });
   return {
-    url: `http://127.0.0.1:${port}`, socketUrl: `ws://127.0.0.1:${port}/ws`, loads, away, saves, handlers, liveness,
+    url: `http://127.0.0.1:${port}`, socketUrl: `ws://127.0.0.1:${port}/ws`, loads, away, off, saves, handlers, liveness,
     /** The household's play hours from now on: `schedule` of games.yml. */
     playHours(schedule) { games.schedule = schedule; },
     async stop() {

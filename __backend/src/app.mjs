@@ -3837,6 +3837,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   const deviceFleetService = createDeviceFleetControlService({
     deviceServices, configService,
     callControl: { hasActive: hasActiveCall, forceEnd: forceEndCall },
+    activityService: deviceLivenessService.activityService, sessionControlService,
     logger: rootLogger.child({ module: 'device-api' }),
   });
   const ambienceLogger = rootLogger.child({ module: 'ambience' });

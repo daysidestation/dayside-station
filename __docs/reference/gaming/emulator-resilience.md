@@ -171,6 +171,10 @@ never shows the arcade grid.
   save the remote is told that the save is still on that screen and goes to the server later. When
   nothing is saved (nobody plays by name, or the console's games cannot be saved here) the control
   is "Stop", and its question says "This game does not keep progress."
+- **Screen off.** `GET /device/:id/off` and `/toggle` first ask the screen for every control it
+  offers that saves (`savingControlsOf`), so a game is saved and closed. The wait is that of Save
+  and stop, 12 seconds; then the screen goes off in any case. A TV turned off with its own remote,
+  or by a call or the ambient schedule, does not ask.
 - **Reloads.** A reload that the app itself starts (`reloadPage` in
   `frontend/src/lib/reloadGuard.js`: a new build, a missing chunk, the `reload` command, Home's
   last resort, a socket that stays down) waits up to 5 seconds for the running game to save. A

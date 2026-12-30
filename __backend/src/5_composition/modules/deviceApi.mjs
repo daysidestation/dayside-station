@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { isIPv4 } from 'node:net';
 import { JoinMeetingService } from '#apps/devices/services/JoinMeetingService.mjs';
 import { parseZoomUrl } from '../../../../__capabilities/device-dispatch/shared/zoomInvite.mjs';
@@ -81,13 +82,15 @@ export function createExcursionProbes({ configService, httpClient = null, kioskP
  * Built once at boot and shared: the device router serves it, and Home Line's
  * call volume hold writes through it, so both see the same boost timers.
  */
-export function createDeviceFleetControlService({ deviceServices, configService, callControl, logger = console }) {
+export function createDeviceFleetControlService({ deviceServices, configService, callControl, activityService = null, sessionControlService = null, logger = console }) {
   return new DeviceFleetControlService({
     devices: deviceServices.deviceService,
     configuration: new ConfigDeviceConfiguration({ configService }),
     callControl,
     volumeBoosts: getVolumeBoostService(),
     scheduler: new NodeApplicationScheduler(),
+    // What is on a screen is saved before the screen is turned off.
+    ...(sessionControlService && { activities: activityService, sessions: sessionControlService, newCommandId: randomUUID }),
     logger,
   });
 }
@@ -243,7 +246,7 @@ export function createDeviceApiRouter(config) {
   const idempotency = dispatchIdempotencyService
     ?? new DispatchIdempotencyService({ clock: { now: () => Date.now() }, logger });
 
-  const fleet = fleetService ?? createDeviceFleetControlService({ deviceServices, configService, callControl, logger });
+  const fleet = fleetService ?? createDeviceFleetControlService({ deviceServices, configService, callControl, activityService: config.activityService, sessionControlService, logger });
   const meetings = createMeetings(config, screenCatalog, fleet);
   config.onMeetings?.(meetings);
   return createDeviceRouter({
