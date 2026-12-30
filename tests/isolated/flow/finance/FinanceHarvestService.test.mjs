@@ -183,13 +183,15 @@ describe('FinanceHarvestService', () => {
 
       it('runs after compilation and reports its result', async () => {
         const order = [];
-        mockCompilationService.compile.mockImplementation(async () => { order.push('compile'); });
+        const snapshot = { budgets: {}, mortgage: {} };
+        mockCompilationService.compile.mockImplementation(async () => { order.push('compile'); return snapshot; });
         const rebalanceService = { rebalance: vi.fn(async () => { order.push('rebalance'); return { moved: 2 }; }) };
 
         const result = await withRebalance(rebalanceService).harvest('default');
 
         expect(order).toEqual(['compile', 'rebalance']);
-        expect(rebalanceService.rebalance).toHaveBeenCalledWith('default');
+        expect(rebalanceService.rebalance).toHaveBeenCalledWith('default', snapshot);
+        expect(rebalanceService.rebalance.mock.calls[0][1]).toBe(snapshot);
         expect(result.details.rebalance).toEqual({ moved: 2 });
       });
 

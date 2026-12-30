@@ -44,12 +44,13 @@ export class DayToDayRebalanceService {
 
   /**
    * @param {string} [householdId]
+   * @param {Object} [snapshot] - The budget compiled by this harvest. Standalone runs read it from storage.
    * @returns {Promise<{ months: Object[], moved: number, failed: number, recompiled: boolean }>}
    */
-  async rebalance(householdId) {
+  async rebalance(householdId, snapshot) {
     const today = this.#today();
     const config = this.#financeStore.getBudgetConfig(householdId);
-    const compiled = this.#financeStore.getCompiledFinances(householdId);
+    const compiled = snapshot ?? this.#financeStore.getCompiledFinances(householdId);
     const result = { months: [], moved: 0, failed: 0, recompiled: false };
     if (!config?.budget || !compiled?.budgets) return result;
 
