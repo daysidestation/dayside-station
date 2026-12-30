@@ -1,8 +1,8 @@
 /**
  * What Plex knows about an item's kind, place, people and picture, as the
  * neutral media facts describeMedia reads (spec 2026-12-11): `defaultKind`,
- * `labels`, `itemIndex` / `itemCount` / `parentIndex` / `discCount`, `relations`
- * and `artShape`.
+ * `labels`, `itemIndex` / `itemCount` / `parentIndex` / `discCount` and `relations`.
+ * The shape of its picture (`plexArtShape`) is put on every row by plexRows.mjs.
  *
  * Plex states its own type defaults here (show → show, movie → film, artist →
  * music, and their children). No kind is ever read from a library or season title.
@@ -33,7 +33,7 @@ const FRAME_AGENT = 'com.plexapp.agents.none:';
 /** The shape of the picture this adapter hands out for an item. */
 export function plexArtShape(item) {
   switch (item?.type) {
-    case 'track': case 'album': case 'artist': return 'square';
+    case 'track': case 'album': case 'artist': case 'playlist': return 'square';
     case 'episode': return item.thumb ? 'landscape' : 'tall';
     case 'clip': return 'landscape';
     case 'movie': return String(item.guid ?? '').startsWith(FRAME_AGENT) ? 'landscape' : 'tall';
@@ -115,8 +115,6 @@ export function plexMediaFacts(item, { trackCount = null, discCount = null, epis
   const facts = {};
   const defaultKind = plexDefaultKind(item.type);
   if (defaultKind) facts.defaultKind = defaultKind;
-  const shape = plexArtShape(item);
-  if (shape) facts.artShape = shape;
   if (item.type === 'track') {
     const index = positive(item.index);
     if (index) facts.itemIndex = index;

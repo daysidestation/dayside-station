@@ -427,7 +427,7 @@ export function createContentRouter(options = {}) {
       res.json({
         from: query.from,
         ...result,
-        items: (result.items || []).map(stripEmpty),
+        items: (result.items || []).map((item) => withArt(stripEmpty(item))),
       });
     } catch (error) {
       logger.error?.('content.query.list.error', { query, error: error.message });

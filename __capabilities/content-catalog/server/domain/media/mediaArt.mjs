@@ -30,6 +30,9 @@ export const SHAPES = Object.freeze({
   author: 'square', person: 'square', unknown: 'square',
 });
 
+/** What a collection holds, by the type of the library it is in: posters, or records. */
+const HOLDS = Object.freeze({ movie: SHAPES.film, show: SHAPES.show, artist: SHAPES.music });
+
 /** Types that say only "a set of these": its kind says of what, so the kind goes first. */
 const SETS = new Set(['collection', 'series']);
 
@@ -54,6 +57,9 @@ const inTable = (word) => (Object.hasOwn(SHAPES, word) ? SHAPES[word] : null);
 /** The shape of an item's picture by what the item is. */
 function shapeByTable(item, kind) {
   const type = String(item?.metadata?.type ?? item?.type ?? '').trim().toLowerCase();
+  const holds = type === 'collection' && Object.hasOwn(HOLDS, item?.metadata?.librarySectionType ?? '')
+    ? HOLDS[item.metadata.librarySectionType] : null;
+  if (holds) return holds;
   const byKind = kind === 'unknown' ? null : inTable(kind);
   const byType = inTable(type);
   return (SETS.has(type) ? byKind ?? byType : byType ?? byKind)

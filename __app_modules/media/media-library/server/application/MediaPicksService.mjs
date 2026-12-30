@@ -43,6 +43,8 @@ const display = (e) => ({
   type: e.type ?? null,
   title: e.title ?? null,
   thumbnail: e.thumbnail ?? null,
+  // The shape its source said, kept with the day.
+  ...(e.art ? { art: e.art } : {}),
   ...(e.parentId ? { parentId: e.parentId } : {}),
   ...(e.grandparentId ? { grandparentId: e.grandparentId } : {}),
 });
