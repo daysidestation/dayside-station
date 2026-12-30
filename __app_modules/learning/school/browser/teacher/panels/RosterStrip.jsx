@@ -1,3 +1,4 @@
+import { RosterDotsShape, RosterPlanShape } from './shapes.jsx';
 import { ProportionBar } from '#frontend/lib/ui/ProportionBar.jsx';
 import { useWorkspaceQuery } from '../useWorkspaceQuery.js';
 import { useSchoolApi } from '../../runtime/useSchoolApi.js';
@@ -754,6 +755,7 @@ function RosterEntry({ row, kids, studyDay: studyDayProp, open, onToggle, onNeed
         <ProfileAvatar id={learnerId} name={name} />
         <span className="teacher-roster__identity">
           <span className="teacher-roster__name">{name}</span>
+          {agenda.state === 'loading' && <RosterPlanShape />}
           {settled && summary && <span className="teacher-roster__stats">{summary}</span>}
           {settled && lessons > 0 && <ProportionBar label={doneCount + ' of ' + lessons + ' lessons done'}
             parts={[{ value: doneCount, tone: 'success', label: 'Done' },
@@ -766,6 +768,7 @@ function RosterEntry({ row, kids, studyDay: studyDayProp, open, onToggle, onNeed
             carrying its subject's mark and its own state. Rendered only once
             the plan has settled: dots that multiply as the read lands are the
             same rug pull the grid below refuses. */}
+        {agenda.state === 'loading' && <RosterDotsShape />}
         {settled && <DayDots rows={joined.rows} />}
         {row.pendingReview > 0 && (
           <span className="teacher-roster__badge">{row.pendingReview} to review</span>

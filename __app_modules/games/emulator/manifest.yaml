@@ -4,6 +4,7 @@ experiences:
     label: Controllers
     feature: null
     launch:
+      data: self
       key: controllers
       order: 14
       browserOrder: 15

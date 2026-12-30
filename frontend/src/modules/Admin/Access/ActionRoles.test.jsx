@@ -4,7 +4,7 @@ import { act, configure, cleanup, fireEvent, render, screen, waitFor, within } f
 import { BrowserRouter, Route } from 'react-router-dom';
 import { MantineProvider } from '@mantine/core';
 import { PublicAuthContext } from '../../Auth/PublicAuthContext.jsx';
-import { useHeldRoute } from '../shared/heldRoute.js';
+import { useHeldRoute } from '../../Auth/heldRoute.jsx';
 import { RoleRoutes } from './ActionRoles.jsx';
 import AccessLayout from './AccessLayout.jsx';
 import ActionsPage from './ActionsPage.jsx';

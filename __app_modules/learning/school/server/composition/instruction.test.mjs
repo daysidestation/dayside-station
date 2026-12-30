@@ -191,6 +191,33 @@ it('uses the assigned Guided Lesson action and native receipt, keeping private t
   expect(stored()).not.toContain(native.status.target);
 });
 
+it('never counts an answer the instructor entered as the learner\'s own work', async ({ onTestFinished }) => {
+  const { GuidedLessonService } = await import('../application/GuidedLessonService.mjs');
+  const { loadCourse } = await import('../domain/guidedLesson/course.mjs');
+  const { fixture: guidedFixture } = await import('../domain/guidedLesson/fixture.mjs');
+  const { currentItem } = await import('../domain/guidedLesson/engine.mjs');
+  const course = loadCourse(guidedFixture());
+  let native = { status: {}, events: [], safety: {} };
+  const guidedLessonService = new GuidedLessonService({
+    store: { read: () => structuredClone(native), update: (_, change) => { change(native); return structuredClone(native); } },
+    readCourse: () => course, listCourseIds: () => ['test'],
+    assignment: ({ learnerId }) => learnerId === 'sam' && {}, today: () => '2026-12-17', now: () => 1000,
+  });
+  const { launch } = await fixture(onTestFinished, { schoolReads: { guidedLessonService, materials: () => [] } });
+  const { send, act } = await launch('guided:test');
+  let { sitting } = await send('start');
+  for (let step = 0; step < 12 && !sitting.allowed.includes('answer'); step++) {
+    const operation = ['continue', 'inventory', 'confirm'].find(type => sitting.allowed.includes(type));
+    ({ sitting } = await act({ type: 'guided', operation, ...(operation === 'inventory' && { value: [] }) }));
+  }
+  const item = currentItem({ ...native.status.progress, course });
+  await act({ type: 'guided', operation: 'answer', value: item.answer });
+  const [answer] = native.status.progress.evidence.filter(row => 'correct' in row).slice(-1);
+  expect(answer).toMatchObject({ correct: true, assisted: true, independent: false });
+  expect(native.events.at(-1)).toMatchObject({ type: 'answer', enteredBy: 'adult' });
+  expect(Object.values(native.status.progress.skills).every(skill => skill.passes.length === 0)).toBe(true);
+});
+
 it('recovers a committed close after a lost evidence acknowledgement with one durable result', async ({ onTestFinished }) => {
   const { launch, install, sessions, evidence, frame } = await fixture(onTestFinished);
   const { sessionId, send, act } = await launch('lesson:earth');

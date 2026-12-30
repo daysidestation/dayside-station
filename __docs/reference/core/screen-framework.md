@@ -311,7 +311,9 @@ data:
     refresh: 60   # seconds
 ```
 
-Widgets consume via hook: `const data = useScreenData('weather')`. Returns `null` until data arrives. Two widgets referencing the same key share one fetch.
+Widgets consume via hook: `const data = useScreenData('weather')`. Returns `null` until data arrives. The host draws the widget's declared
+[placeholder](./application-model.md#what-it-shows-while-it-waits) until the sources it waits for have answered, and a
+failure with Retry in the same space, so a widget is not mounted without its data. Two widgets referencing the same key share one fetch.
 
 **Stale-while-revalidate cache.** `persistKey` + `persist={['key', ...]}` cache
 those sources in localStorage (`screenData:{persistKey}:{key}`). The cached

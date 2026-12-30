@@ -104,7 +104,7 @@ it.each(Object.keys(apps))('%s aligns its live shell and keeps controls reachabl
       if (name === 'Instruct') {
         const targets = await page.locator('.ds-chrome-account__button, .ds-chrome__tab').evaluateAll(nodes =>
           nodes.map(node => Math.min(node.offsetHeight, node.offsetWidth)));
-        expect(await page.locator('.ds-chrome__tab-label').allTextContents()).toEqual(['Courses', 'People', 'Today', 'Live', 'Tools']);
+        expect(await page.locator('.ds-chrome__tab-label').allTextContents()).toEqual(['Courses', 'People', 'Today', 'Lessons', 'Tools']);
         expect(targets).toHaveLength(6);
         expect(Math.min(...targets)).toBeGreaterThanOrEqual(44);
       }

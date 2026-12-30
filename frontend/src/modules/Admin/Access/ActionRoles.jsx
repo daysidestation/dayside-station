@@ -14,7 +14,7 @@ import { usePolicyEditing } from './usePolicyEditing.js';
 import { RoleOutline } from './GivenTree.jsx';
 import { reachable } from './rolePatterns.js';
 import { buildPermissionTree, permissionBranch } from './treeShapes.js';
-import { AdminNavigationType } from '../shared/heldRoute.js';
+import { AdminNavigationType } from '../../Auth/heldRoute.jsx';
 import { isActionsPath } from './accessLinks.js';
 import { mapTo, readMapLocation } from './actionMapLinks.js';
 import { ACTIONS, COMMON, TREE } from './words.js';

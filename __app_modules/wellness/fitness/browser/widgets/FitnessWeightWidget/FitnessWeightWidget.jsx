@@ -2,7 +2,6 @@ import React from 'react';
 import { Text, Title, Stack, Badge } from '@mantine/core';
 import { useScreenData } from "../../../../../../__capabilities/screen-host/browser/data.mjs";
 import { DashboardCard } from "../_shared/DashboardCard.jsx";
-import Skeleton from '@/lib/ui/Skeleton.jsx';
 
 function parseWeightData(raw) {
   if (!raw || typeof raw !== 'object') return null;
@@ -18,7 +17,6 @@ function parseWeightData(raw) {
 
 export default function FitnessWeightWidget() {
   const rawWeight = useScreenData('weight');
-  if (!rawWeight) return <Skeleton height={120} />;
   const weight = parseWeightData(rawWeight);
 
   if (!weight || weight.current == null) {

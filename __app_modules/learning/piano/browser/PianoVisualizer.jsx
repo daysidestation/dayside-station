@@ -1,3 +1,5 @@
+import { onChunkReload } from '../../../../frontend/src/lib/chunkReload.js';
+import { rememberGame } from './reopenGame.js';
 import { usePairedPractice } from './PianoKiosk/modes/SheetMusic/pairedPracticeClient.js';
 import { usePianoOwnership } from '../../../../__capabilities/screen-host/browser/piano.mjs';
 import { useCallback, useEffect, useMemo, useRef, useState, Suspense } from 'react';
@@ -70,6 +72,22 @@ function MountedGame({ Component, activeNotes, inputPaused = false, ...rest }) {
   // across a press — a key tapped to pick a game must not also play a card,
   // ask to end a 2048 game, or confirm it.
   return <Component activeNotes={inputPaused ? NO_KEYS : live} inputPaused={inputPaused} {...rest} />;
+}
+
+/**
+ * Says a game is on this screen, in the tablet's words (Games.jsx). The check before an update reads it:
+ * somebody thinking over a board presses nothing, and is still playing. Inside the Suspense boundary, so
+ * it speaks once the game is really up.
+ */
+function GameOnScreen({ gameId, learnerId }) {
+  useEffect(() => {
+    const logger = getLogger().child({ component: 'piano-launcher' });
+    const startedAt = Date.now();
+    const game = { game: gameId, learnerId: learnerId ?? 'guest' };
+    logger.info('game.mount', game);
+    return () => logger.info('game.unmount', { ...game, playedMs: Date.now() - startedAt });
+  }, [gameId, learnerId]);
+  return null;
 }
 
 const recoveryKeys = [{ note: 60, item: 'retry' }, { note: 62, item: 'leave' }];
@@ -367,6 +385,9 @@ export function PianoVisualizer({ onClose, onSessionEnd, initialGame = null }) {
     return () => clearTimeout(timer);
   }, [schoolLocked, dismiss, isCurrent]);
 
+  // An update can remove the files of the game being opened. The page then reloads, and opens this one again.
+  useEffect(() => (activeGameId ? onChunkReload(() => rememberGame(activeGameId)) : undefined), [activeGameId]);
+
   const quitGame = useCallback(() => exitGame('game-exit'), [exitGame]);
   const quitCrashedGame = useCallback(() => exitGame('crash'), [exitGame]);
 
@@ -653,6 +674,7 @@ export function PianoVisualizer({ onClose, onSessionEnd, initialGame = null }) {
             onExit={quitCrashedGame}
           >
             <Suspense fallback={null}>
+              {!activeIsPractice && <GameOnScreen gameId={activeGameId} learnerId={currentUser} />}
               <MatchGateContext.Provider value={officeMatchGate}>
               <GameBudgetContext.Provider value={gameBudget}><PianoGameLeave.Provider value={quitGame}>
               {practice && activeGameId === 'sheet-music' && (!users.length || !appConfig)

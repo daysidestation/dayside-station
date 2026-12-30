@@ -17,6 +17,7 @@ vi.mock('../../../../../__capabilities/screen-host/browser/companion/useOtherScr
 }));
 vi.mock('../../../../../__app_modules/learning/piano/browser/widget.mjs', async () => ({
   ...await import('../../../../../__app_modules/learning/piano/browser/PianoKiosk/modes/SheetMusic/pairedPracticeClient.js'),
+  ...await import('../../../../../__app_modules/learning/piano/browser/reopenGame.js'),
   PianoVisualizer({ initialGame }) {
     React.useEffect(() => {
       mounts++;
@@ -242,6 +243,20 @@ it.each([false, true])('waits for the checkpoint and opens one office game (layo
   expect(screen.getByText('coach').dataset.initial).toBe('sheet-music');
   expect(Boolean(screen.getByText('coach').closest('[data-testid="layout"]'))).toBe(layout);
   expect(mounts).toBe(1);
+});
+
+it.each(['checkers', null])('after a reload, opens the game somebody had just picked, and only then (%s)', async game => {
+  const kept = new Map(game ? [['dayside.piano.reopen', JSON.stringify({ gameId: game, at: Date.now() })]] : []);
+  Object.defineProperty(window, 'sessionStorage', { configurable: true,
+    value: { getItem: k => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v), removeItem: k => kept.delete(k) } });
+  const owner = { grant: reply({ instanceId: 'page' }), isCurrent: () => true };
+  render(<PianoOwnership.Provider value={owner}>
+    <PianoResumeProvider><ScreenOverlayProvider><PipManager><PianoResumeOverlay /></PipManager></ScreenOverlayProvider></PianoResumeProvider>
+  </PianoOwnership.Provider>);
+  await tick(0);
+  expect(mounts).toBe(game ? 1 : 0);
+  if (game) expect(screen.getByText('coach').dataset.initial).toBe('checkers');
+  expect(kept.size).toBe(0);
 });
 
 it.each(['socket first', 'renewal first'])('keeps the original deadline across a display report (%s)', async order => {

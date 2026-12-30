@@ -19,6 +19,7 @@ experiences:
       - path: /health/*
         activityId: health
     widget:
+      data: self
       key: health
       entry:
         file: ./browser/weight-widget.mjs

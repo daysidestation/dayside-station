@@ -5,6 +5,7 @@ experiences:
     feature: party-games
     order: 13
     launch:
+      data: self
       key: party-games
       order: 11
       browserOrder: 12
@@ -25,6 +26,7 @@ experiences:
       requires: []
       optional: []
     widget:
+      data: self
       key: party-games
       entry:
         file: ./browser/widget.mjs

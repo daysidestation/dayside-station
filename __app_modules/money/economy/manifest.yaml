@@ -4,6 +4,7 @@ experiences:
     label: Bank
     feature: economy
     launch:
+      data: self
       key: bank
       order: 15
       browserOrder: 14

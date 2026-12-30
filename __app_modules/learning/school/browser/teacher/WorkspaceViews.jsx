@@ -1,3 +1,5 @@
+import { DataSlot } from "#frontend/lib/ui";
+import { LinesShape } from './panels/shapes.jsx';
 import { useLocation } from 'react-router-dom';
 import { ProportionBar } from '#frontend/lib/ui/ProportionBar.jsx';
 import { useWorkspaceQuery } from './useWorkspaceQuery.js';
@@ -1480,7 +1482,7 @@ export function SessionInspector({ learnerId, sessionId, kids, onBack, backLabel
       </header>
     }>
       {settlementNotice && <p ref={settlementStatus} role="status" tabIndex={-1} className="teacher-action-receipt">{settlementNotice}</p>}
-      {result.state === 'loading' && <div className="teacher-panel__skeleton" aria-label="Loading session" />}
+      {result.state === 'loading' && <DataSlot name="the session" outcome="loading" placeholder={LinesShape} role="status" aria-label="Loading session" />}
       {result.state === 'error' && <p className="teacher-panel__error">Couldn’t load this session. <SchoolButton variant="plain" type="button" onClick={() => setAttempt((n) => n + 1)}>Retry</SchoolButton></p>}
       {result.state === 'empty' && <CapabilityNotice>This session is not present in the available learner-history window. A dedicated session read endpoint is required to inspect older records.</CapabilityNotice>}
       {result.state === 'unavailable' && <CapabilityNotice>Session inspection is not enabled on this install.</CapabilityNotice>}
