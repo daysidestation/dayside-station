@@ -21,7 +21,7 @@ import { useDevice } from "../fleet/useDevice.js";
 import { useFleetContext } from "../fleet/useFleetContext.js";
 import { deviceName } from "../fleet/deviceDisplay.js";
 import { useNav } from "../shell/NavProvider.jsx";
-import { friendlyStepLabel, friendlyStepPhrase, deviceKind, notSentReason, heldForFileRepair, speakerRefusal } from "./castCopy.js";
+import { startStepLabel, friendlyStepPhrase, deviceKind, notSentReason, heldForFileRepair, speakerRefusal } from "./castCopy.js";
 import { pickHandlePlay } from "../shell/screenHandleModel.js";
 import { rowPhase } from "./dispatchRowPhase.js";
 import mediaLog from "../logging/mediaLog.js";
@@ -214,13 +214,15 @@ function farCopy(d, phase, name, kind) {
             ? `${title ? `Adding ${title} to the queue on ${name}` : `Adding to the queue on ${name}`}`
             : `${title ? `Adding ${title} to ${name}` : `Adding to ${name}`}`)
           : (title ? `Sending ${title} to ${name}` : `Sending to ${name}`),
-        secondary: last ? friendlyStepLabel(last.step, kind) : 'Starting…',
+        secondary: last ? startStepLabel(last, kind) : 'Starting…',
       };
     }
-    case 'sent':
+    case 'sent': {
       // A playback-hub speaker took the play and may still be connecting (speakerStart.js).
       if (isHubSpeaker(d.targetId ?? d.deviceId)) return { primary: `Starting on ${name}…`, secondary: title };
-      return { primary: `Sent to ${name}`, secondary: title };
+      const late = d.steps?.[d.steps.length - 1];
+      return { primary: `Sent to ${name}`, secondary: late?.detail ? startStepLabel(late, kind) : title };
+    }
     case 'confirmed':
       if (isAdd && d.appliedAs === 'add') {
         // PLAY.10a/AC2: the screen queues what others send, so this Play became an add.

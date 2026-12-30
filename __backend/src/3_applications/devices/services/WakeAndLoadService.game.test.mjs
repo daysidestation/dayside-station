@@ -218,6 +218,17 @@ describe('a screen that says the game did not start', () => {
     expect(games.release).toHaveBeenCalledTimes(1);
   });
 
+  it('takes the send back for a save it cannot read, and keeps it while the screen offers to try again', async () => {
+    const damaged = build(); await run(damaged.svc);
+    damaged.svc.startFailed({ ...failed, code: 'SAVE_UNREADABLE' });
+    expect(damaged.steps('playback')).toEqual([expect.objectContaining({ status: 'failed', error: 'The saved game could not be read', code: 'SAVE_UNREADABLE' })]);
+    expect(damaged.games.release).toHaveBeenCalledTimes(1);
+    const crashed = build(); await run(crashed.svc);
+    crashed.svc.startFailed({ ...failed, code: 'CORE_FAILED' });
+    expect(crashed.steps('playback')).toEqual([expect.objectContaining({ status: 'failed', error: 'The game did not start' })]);
+    expect(crashed.games.release).not.toHaveBeenCalled();
+  });
+
   it('is heard while the load still waits for an answer', async () => {
     let answer; const { svc, gateway, steps } = build({ ack: () => new Promise((resolve) => { answer = resolve; }) });
     svc.startFailed(failed);
@@ -237,15 +248,91 @@ describe('a screen that says the game did not start', () => {
   });
 });
 
+describe('two people and one screen', () => {
+  const waking = (more = {}) => {
+    let wake; const built = build({ ...more });
+    built.device.powerOn.mockImplementation(() => new Promise((resolve) => { wake = () => resolve({ ok: true, verified: true }); }));
+    return { ...built, wake: () => wake() };
+  };
+  const forSomeoneElse = { ok: false, failedStep: 'load', code: 'GAME_OPENING', error: 'The screen is about to open a game for someone else. Try again in a moment.' };
+  const unnamed = { player: undefined, start: undefined };
+
+  it.each([
+    ['the same game, neither naming a player', unnamed, unnamed, { senderId: 'adult-b' }],
+    ['another game', {}, { display: 'retroarch:gb/other-game' }, { senderId: 'adult-b' }],
+    ['the same child\'s game, from another parent', {}, {}, { senderId: 'adult-b' }],
+    ['nobody known, for another player', {}, { player: 'child-b' }, { senderId: null }],
+  ])('while the screen wakes the second is refused in words, and the first opens: %s', async (_name, one, two, second) => {
+    const { svc, games, gateway, wake } = waking();
+    const first = run(svc, one);
+    await vi.waitFor(() => expect(games.admit).toHaveBeenCalledTimes(1));
+    expect(await run(svc, two, { dispatchId: 'd-2', ...second })).toMatchObject({ ...forSomeoneElse, dispatchId: 'd-2' });
+    wake();
+    expect(await first).toMatchObject({ ok: true, dispatchId: 'd-1' });
+    expect(games.admit).toHaveBeenCalledTimes(1);
+    expect(gateway.publishScreenCommand).toHaveBeenCalledTimes(1);
+  });
+
+  it('so is one that comes after the screen took the game and before it shows it; then it may', async () => {
+    const { svc, publish } = build();
+    await run(svc);
+    expect(await run(svc, {}, { senderId: 'adult-b' })).toMatchObject(forSomeoneElse);
+    publish(shown());
+    expect((await run(svc, {}, { senderId: 'adult-b' })).ok).toBe(true);
+  });
+
+  it('a load that failed is in nobody\'s way', async () => {
+    const { svc } = build({ admit: { ok: false, code: 'GAME_OWNED', error: 'no' } });
+    await run(svc);
+    expect(await run(svc, {}, { senderId: 'adult-b' })).toMatchObject({ code: 'GAME_OWNED' });
+  });
+
+  it('the same person sending again is one load, and with another player it is a second one', async () => {
+    const { svc, games, wake, device } = waking();
+    const loads = [run(svc, unnamed), run(svc, unnamed)];
+    await vi.waitFor(() => expect(device.powerOn).toHaveBeenCalled());
+    const changed = run(svc, { player: 'child-b' });
+    device.powerOn.mockResolvedValue({ ok: true, verified: true });
+    wake();
+    expect((await Promise.all([...loads, changed])).map(({ ok }) => ok)).toEqual([true, true, true]);
+    expect(games.admit.mock.calls.map(([{ player }]) => player)).toEqual([undefined, 'child-b']);
+  });
+
+  it('the sender, or whoever is signed in there, is part of what a load is for', () => {
+    const intents = [{}, { senderId: 'adult-a' }, { senderId: 'adult-b' }, { asker: { account: 'adult-c', atHome: true } }, { asker: { account: null, atHome: true } }]
+      .map((options) => loadIntent({ display: ID, player: 'child-a' }, options));
+    expect(new Set(intents).size).toBe(5);
+    expect(loadIntent({ display: ID }, { senderId: 'adult-a' })).toBe(loadIntent({ display: ID, player: 'adult-a', start: 'resume' }, { senderId: 'adult-a' }));
+    expect(loadIntent({ display: 'plex:1' }, { senderId: 'adult-a' })).toBe(loadIntent({ display: 'plex:1' }, { senderId: 'adult-b' }));
+  });
+});
+
+describe('a game that takes its time', () => {
+  it('says after 15 seconds that it is still starting, unless it opened', async () => {
+    const slow = build();
+    await run(slow.svc);
+    await slow.fire(15_000);
+    expect(slow.steps('playback')).toEqual([expect.objectContaining({ status: 'running', detail: 'Still starting', dispatchId: 'd-1' })]);
+    slow.publish(shown());
+    expect(slow.steps('playback').map(({ status }) => status)).toEqual(['running', 'confirmed']);
+    const quick = build();
+    await run(quick.svc);
+    quick.publish(shown());
+    await quick.fire(15_000);
+    expect(quick.steps('playback').map(({ status }) => status)).toEqual(['confirmed']);
+  });
+});
+
 describe('a game on a browser screen', () => {
   const PAGE = 'browser:0123456789abcdef';
   function page({ ack = { ok: true }, state = new Promise(() => {}), capabilities = words(['gb:web']), admit = { ok: true, player: null } } = {}) {
     const steps = []; const sessions = { sendCommand: vi.fn(async () => ack), waitForStateChange: vi.fn(() => state) };
     const games = { describe: async () => GAME, admit: vi.fn(async () => admit), release: vi.fn() };
-    const svc = new WakeAndLoadService({ ...testApplicationRuntime(), contentRequiresCamera: () => false, games, deviceService: { get: () => null }, readinessPolicy: {},
+    const runtime = testApplicationRuntime(); const later = [];
+    const svc = new WakeAndLoadService({ ...runtime, scheduler: { ...runtime.scheduler, after: (ms, task) => { later.push({ ms, task }); return () => {}; } }, contentRequiresCamera: () => false, games, deviceService: { get: () => null }, readinessPolicy: {},
       sessionControlService: sessions, screenGateway: { publishProgress: ({ step, status, error }) => steps.push([step, status, error].filter(Boolean).join(':')), buildCommand: (x) => x },
       commandHandlerLivenessService: { capabilitiesOf: () => capabilities, lastGameWordsOf: () => null }, logger });
-    return { svc, sessions, games, steps, send: () => svc.execute(PAGE, { display: ID, player: 'nobody' }, { dispatchId: 'd-1' }) };
+    return { svc, sessions, games, steps, later, send: () => svc.execute(PAGE, { display: ID, player: 'nobody' }, { dispatchId: 'd-1' }) };
   }
 
   it('gets the same command and 15 seconds to answer, and is confirmed by its report', async () => {
@@ -281,6 +368,13 @@ describe('a game on a browser screen', () => {
     svc.startFailed({ deviceId: 'browser-0123456789abcdef', contentId: 'arcade:gb/sample-game', code: 'CORE_FAILED' });
     await flush();
     expect(steps.at(-1)).toBe('playback:failed:The game did not start');
-    expect(games.release).toHaveBeenCalledTimes(1);
+    expect(games.release).not.toHaveBeenCalled();
+  });
+
+  it('says that it is still starting', async () => {
+    const { steps, later, send } = page();
+    await send();
+    later.find(({ ms }) => ms === 15_000).task();
+    expect(steps.at(-1)).toBe('playback:running');
   });
 });

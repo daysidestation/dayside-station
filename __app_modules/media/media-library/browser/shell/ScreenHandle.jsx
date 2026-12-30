@@ -41,7 +41,7 @@ import { DispatchContext } from "../cast/DispatchProvider.jsx";
 import { LocalSessionContext } from "../session/LocalSessionContext.js";
 import { useCastTarget } from "../cast/useCastTarget.js";
 import { deviceName } from "../fleet/deviceDisplay.js";
-import { deviceKind, friendlyStepLabel, failureReason } from "../cast/castCopy.js";
+import { deviceKind, startStepLabel, failureReason } from "../cast/castCopy.js";
 import { executeItemAction } from "../actions/itemAction.js";
 import { UndoAction } from "../cast/DispatchProgressTray.jsx";
 import { useNav } from "./NavProvider.jsx";
@@ -230,7 +230,7 @@ function PlayBar({ record }) {
   const hubSpeaker = isHubSpeaker(deviceId, device);
   if (view.status === 'starting') {
     const last = record.steps?.[record.steps.length - 1];
-    const step = hubSpeaker ? speakerLinkStep(snapshot) : (last ? friendlyStepLabel(last.step, deviceKind(device)) : null);
+    const step = hubSpeaker ? speakerLinkStep(snapshot) : (last ? startStepLabel(last, deviceKind(device)) : null);
     return (
       <Bar deviceId={deviceId} status="starting" title={title} name={name} onOpen={open}
         stateLine={`Starting on ${name}…${step ? ` ${step}` : ''}`}

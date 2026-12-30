@@ -59,7 +59,7 @@ describe('GET /api/v1/device/:id/load: a game', () => {
 
   it.each([
     ['PLAYER_UNKNOWN', 400], ['BAD_START', 400],
-    ['PLAYER_NOT_YOURS', 409], ['GAME_OWNED', 409], ['PLAY_TIME_NEEDED', 409], ['NOT_ELIGIBLE', 409],
+    ['PLAYER_NOT_YOURS', 409], ['GAME_OWNED', 409], ['GAME_OPENING', 409], ['PLAY_TIME_NEEDED', 409], ['NOT_ELIGIBLE', 409],
     ['OUTSIDE_SCHEDULE', 409], ['SCHEDULE_UNREADABLE', 409], ['SUPERVISION_APPROVAL_REQUIRED', 409],
     ['UNSUPPORTED', 422], ['CONTENT_NOT_FOUND', 422],
   ])('%s is answered with %i, and the words', async (code, status) => {

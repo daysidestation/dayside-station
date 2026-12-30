@@ -98,7 +98,7 @@ export function DispatchProvider({ children }) {
   // dispatchToTarget's identity stays stable.
   const inFlightRef = useRef(new Map());
   const handleHomeline = useCallback((msg, topicDeviceId) => {
-    const { dispatchId, step, status, elapsedMs, error, operation, queueLength, ordinal, count,
+    const { dispatchId, step, status, elapsedMs, error, detail, operation, queueLength, ordinal, count,
       sessionId, ownerId, ownerInstanceId, playbackRevision, queueRevision, appliedAs } = msg;
     if (typeof dispatchId !== 'string' || !dispatchId) return;
     if (!step || !status) return;
@@ -120,11 +120,11 @@ export function DispatchProvider({ children }) {
       });
     }
     mediaLog.dispatchStep({ dispatchId, step, status, elapsedMs });
-    if (step === 'playback' || step === 'queue') {
+    if (step === 'queue' || (step === 'playback' && status !== 'running')) {
       mediaLog.outcomeResolved({ attemptId: dispatchId, targetId: topicDeviceId, step, status });
     }
     dispatch({
-      type: 'STEP', dispatchId, step, status, elapsedMs, error, operation, queueLength, ordinal, count,
+      type: 'STEP', dispatchId, step, status, elapsedMs, error, detail, operation, queueLength, ordinal, count,
       sessionId, ownerId, ownerInstanceId, playbackRevision, queueRevision,
       ...(appliedAs ? { appliedAs } : {}),
       targetId: topicDeviceId,

@@ -60,6 +60,14 @@ export function friendlyStepLabel(step, kind = 'tv') {
   return STEP_LABELS[kind]?.[step] ?? STEP_LABELS.screen[step] ?? COMMON_STEPS[step] ?? 'Working…';
 }
 
+/**
+ * The step a start is at, for wording. A game that takes its time brings its own words ("Still starting"); a speaker's
+ * are the link's, which speakerStart.js reads.
+ */
+export function startStepLabel({ step, detail = null }, kind = 'tv') {
+  return detail && step === 'playback' && kind !== 'speaker' ? `${detail}…` : friendlyStepLabel(step, kind);
+}
+
 /** "Turning on TV" (no ellipsis) — for failure sentences. */
 export function friendlyStepPhrase(step, kind = 'tv') {
   const label = STEP_LABELS[kind]?.[step] ?? STEP_LABELS.screen[step] ?? COMMON_STEPS[step];

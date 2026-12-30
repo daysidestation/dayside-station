@@ -51,6 +51,12 @@ describe('DispatchProgressTray', () => {
     expect(within(tray).getByText('2nd in queue')).toBeTruthy();
     expect(screen.queryByText(/Playing on/i)).toBeNull();
   });
+  it('says that a game it sent is still starting', () => {
+    dispatches.set('game-1', { dispatchId: 'game-1', deviceId: 'office', contentId: 'retroarch:gb/sample-game', title: 'Sample Game', status: 'success',
+      steps: [{ step: 'load', status: 'done' }, { step: 'playback', status: 'running', detail: 'Still starting' }] });
+    render(<MantineProvider><DispatchProgressTray /></MantineProvider>);
+    expect(screen.getByText('Still starting…')).toBeTruthy();
+  });
   it('RELY.6a each failed tray row retries its own dispatchId', () => {
     render(<MantineProvider><DispatchProgressTray /></MantineProvider>);
 

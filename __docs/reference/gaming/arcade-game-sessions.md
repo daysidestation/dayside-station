@@ -47,7 +47,8 @@ only with the first confirmed playing observation.
 A page whose game did not start says so once, with `loaded: false` and
 `failure: { code }`. The codes and their words are one list,
 `shared/contracts/media/gameStartFailures.mjs`: `NO_COPY` (the game file is not
-here), `ROM_REFUSED` (this screen may not read it) and `CORE_FAILED` (anything
+here), `ROM_REFUSED` (this screen may not read it), `SAVE_UNREADABLE` (the saved
+game is damaged; it is left as it is) and `CORE_FAILED` (anything
 else that kept the first picture away). The page sends the code only; the route
 refuses an unknown one and drops any words. Such a report opens no session and
 bills nothing. It is logged as `arcade.game.start_failed` and handed to

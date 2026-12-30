@@ -152,7 +152,7 @@ export class WakeAndLoadService {
     this.#prewarmDeadlineMs = Number.isFinite(deps.prewarmDeadlineMs) && deps.prewarmDeadlineMs > 0
       ? deps.prewarmDeadlineMs : DEFAULT_PREWARM_DEADLINE_MS;
     this.#gameLoads = new GameLoads({
-      games: deps.games ?? null, liveness: this.#commandHandlerLivenessService, newSendId: deps.createDispatchId, logger: this.#logger,
+      games: deps.games ?? null, liveness: this.#commandHandlerLivenessService, newSendId: deps.createDispatchId, scheduler: deps.scheduler, logger: this.#logger,
       pageOf: (id) => this.#deviceScreens?.pageOf(this.#deviceScreens.placeOf(id)) ?? id,
     });
     if (!this.#commandHandlerLivenessService) {
@@ -215,7 +215,9 @@ export class WakeAndLoadService {
         return { ...loaded.result, repeated: true };
       }
     }
-    const intent = ambient ? null : loadIntent(query);
+    const asked = this.#gameLoads.ask(deviceId, query, options);
+    if (asked?.refusal) return { ok: false, failedStep: 'load', ...asked.refusal, deviceId, dispatchId: options.dispatchId ?? null };
+    const intent = ambient ? null : loadIntent(query, options);
     const ticket = intent ? { play: String(query.play ?? query.display), intent } : null;
     const previous = this.#latestRequest.get(deviceId) ?? null;
     if (ticket) this.#latestRequest.set(deviceId, ticket);
@@ -224,6 +226,7 @@ export class WakeAndLoadService {
       if (moveKey && result?.ok === true && !result.superseded) this.#recentMoves.set(moveKey, { at: this.#clock.now(), result });
       return result;
     } finally {
+      asked?.done();
       if (ticket && this.#latestRequest.get(deviceId) === ticket) this.#latestRequest.delete(deviceId);
     }
   }
@@ -255,7 +258,7 @@ export class WakeAndLoadService {
     }
 
     let completedDispatchId = options.dispatchId;
-    this.#inflightPlay.set(deviceId, loadIntent(query));
+    this.#inflightPlay.set(deviceId, loadIntent(query, options));
     if (typeof options.guardAmbience === 'function') this.#inflightAmbient.add(deviceId);
     const promise = this.#executeInner(deviceId, query, options)
       .then(result => { completedDispatchId = result?.dispatchId || completedDispatchId; return result; })
@@ -1788,6 +1791,7 @@ export class WakeAndLoadService {
       }
     }
     if (resolved) return true;
+    game?.onSlow((words) => this.#emitProgress(deviceId, dispatchId, 'playback', 'running', words));
 
     timer = this.#scheduler.after(timeoutMs, () => {
       if (resolved) return;

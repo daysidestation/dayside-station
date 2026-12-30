@@ -3,7 +3,7 @@
 // screen notes (§9.14 controls.notes), rename history, house-wide actions and
 // routine runs (§2.6). Everything returned is meant for a person; raw ids,
 // step names and codes stop here.
-import { friendlyStepLabel, friendlyStepPhrase } from "../cast/castCopy.js";
+import { startStepLabel, friendlyStepLabel, friendlyStepPhrase } from "../cast/castCopy.js";
 import { isPlaceholderName } from "../identity/browserIdentity.js";
 
 const STARTED_SHOWN_MS = 60_000;
@@ -58,12 +58,13 @@ function failureText({ step, error, at }, kind, now) {
  */
 export function startStatusLine(status, { kind = 'screen', now = Date.now() } = {}) {
   if (!status || typeof status !== 'object') return null;
-  const { phase, step, error, updatedAt, lastFailure, stale } = status;
+  const { phase, step, detail, error, updatedAt, lastFailure, stale } = status;
   if (phase === 'failed') return { tone: 'failed', text: failureText({ step, error, at: updatedAt }, kind, now) };
   if ((phase === 'starting' || phase === 'delivered') && stale) {
     return { tone: 'failed', text: `A start stopped reporting${timeSuffix(updatedAt, now)}` };
   }
   if (phase === 'starting' || phase === 'delivered') {
+    if (step === 'playback' && detail && kind !== 'speaker') return { tone: 'progress', text: startStepLabel({ step, detail }, kind) };
     return { tone: 'progress', text: `Starting: ${friendlyStepLabel(step ?? 'load', kind)}` };
   }
   if (lastFailure) return { tone: 'failed', text: failureText(lastFailure, kind, now) };

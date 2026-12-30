@@ -257,6 +257,13 @@ export function EmulatorConsole({
     setError({ kind, code });
     onStartFailedRef.current?.(code);
   }, []);
+  // A saved game that kept this one from starting. The saved-progress card has the words and what can be done here; a
+  // screen the game was sent to shows the reason alone, because its send has ended and no copy can be chosen under it.
+  const failSave = useCallback((fault) => {
+    if (fault?.code !== 'ECHECKPOINTCORRUPT') onStartFailedRef.current?.('CORE_FAILED');
+    else if (persistenceRef.current?.checkpoint?.sendId) failStart('save-unreadable', 'SAVE_UNREADABLE');
+    else onStartFailedRef.current?.('SAVE_UNREADABLE');
+  }, [failStart]);
   const [bootNonce, setBootNonce] = useState(0);
   const retryBoot = useCallback(() => {
     logger.info('emulator.console.retry', { fromError: error?.kind || null });
@@ -1143,7 +1150,7 @@ export function EmulatorConsole({
             if (point.status === 'recovery') {
               const copies = await checkpoint.inspectRecovery();
               if (!cancelled) setRecoveryCopies(copies.status === 'ok' ? copies : { error: copies.error });
-            }
+            } else if (point.status === 'error') failSave(point);
             return false;
           }
           const card = handoff || skipCard ? null : launchCardCopy({ ...cardFactsRef.current, choices: point.choices,
@@ -1337,6 +1344,7 @@ export function EmulatorConsole({
         checkpoint?.abortBoot?.();
         logger.error('emulator.console.start-error', { error: err && err.message });
         if (!checkpoint || checkpoint.getState().phase !== 'error') failStart('start-error', err?.startFailure);
+        else failSave(checkpoint.getState().error);
       });
 
     // Seed + subscribe + poll governance status.
@@ -1613,7 +1621,7 @@ export function EmulatorConsole({
             <h2>{gameStartFailure(error.code).title}</h2>
             <p className="emulator-error-message">{gameStartFailure(error.code).detail}</p>
             <div className="emulator-error-actions">
-              <button type="button" className="emulator-error-retry" onClick={retryBoot}>Try again</button>
+              {error.code !== 'SAVE_UNREADABLE' && <button type="button" className="emulator-error-retry" onClick={retryBoot}>Try again</button>}
               {typeof onExit === 'function' && (
                 <button type="button" className="emulator-error-exit" onClick={requestExit}>Exit game</button>
               )}

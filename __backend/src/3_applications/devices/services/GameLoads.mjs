@@ -8,12 +8,19 @@ import { gameRuntime } from '#shared-contracts/media/capabilities.mjs';
 import { ERROR_CODES } from '#shared-contracts/media/errors.mjs';
 import { gameStartFailure } from '#shared-contracts/media/gameStartFailures.mjs';
 import { formatOf, isGameId, meterDeviceId } from '#shared-contracts/media/itemFormat.mjs';
-import { isDisplayQuery } from './wakeAndLoadQuery.mjs';
+import { gameAsk, isDisplayQuery } from './wakeAndLoadQuery.mjs';
 
 /** A screen answers for a game once it has read it, and one that shows a game saves it before it opens anything. */
 export const GAME_ACK_TIMEOUT_MS = 15_000;
 /** How long a load waits for the screen to show what it was told to. */
 export const OUTCOME_TIMEOUT_MS = 90_000;
+/** A core can take a minute to start: this long after the screen was told, the sender hears that it is still coming. */
+const STILL_STARTING_MS = 15_000;
+/** The screen offers to start the game again, under the same send, which has to take its saves then. */
+const MAY_START_AGAIN = 'CORE_FAILED';
+
+/** Somebody we know may change their own mind; anybody else is another person, or asks for another player. */
+const isSomeoneElses = (one, other) => one.who !== other.who || (!one.who && one.player !== other.player);
 
 /** The last screen state that shows a game: it saves before anything else opens. */
 export const showsGame = (snapshot) => !!snapshot?.currentItem && formatOf(snapshot.currentItem) === 'game';
@@ -26,8 +33,10 @@ export const showsGame = (snapshot) => !!snapshot?.currentItem && formatOf(snaps
  * @property {(sendId: string) => void} release  takes it back
  */
 export class GameLoads {
-  #games; #liveness; #meterIdOf; #newSendId; #logger;
+  #games; #liveness; #meterIdOf; #newSendId; #scheduler; #logger;
   #underway = new Set();
+  /** Loads of games that were asked for and have not ended, also the ones that wait. */
+  #asked = new Set();
 
   /**
    * @param {object} deps
@@ -35,12 +44,28 @@ export class GameLoads {
    * @param {object|null} deps.liveness  CommandHandlerLivenessService: what a screen said it runs
    * @param {(deviceId: string) => string} deps.pageOf  the page of a device that shows what is sent to it now
    */
-  constructor({ games, liveness, pageOf, newSendId, logger }) {
+  constructor({ games, liveness, pageOf, newSendId, scheduler, logger }) {
     this.#games = games;
     this.#liveness = liveness;
     this.#meterIdOf = (deviceId) => meterDeviceId(pageOf(deviceId));
     this.#newSendId = newSendId;
+    this.#scheduler = scheduler;
     this.#logger = logger;
+  }
+
+  /**
+   * Asked before a load waits for anything. A game on its way there for one person is not replaced by another's.
+   * @returns {{ refusal: { code: string, error: string } } | { done: () => void } | null}  null: no game's load
+   */
+  ask(deviceId, query, options) {
+    if (!this.#games || !isDisplayQuery(query) || !isGameId(query.display)) return null;
+    const asked = { deviceId, ...gameAsk(query, options) };
+    if ([...this.#asked, ...this.#underway].some((one) => one.deviceId === deviceId && isSomeoneElses(one, asked))) {
+      this.#logger.info?.('wake-and-load.game.opening-for-another', { deviceId, contentId: query.display });
+      return { refusal: { code: 'GAME_OPENING', error: 'The screen is about to open a game for someone else. Try again in a moment.' } };
+    }
+    this.#asked.add(asked);
+    return { done: () => this.#asked.delete(asked) };
   }
 
   /** The game a load sends, or null when it is no game's. @returns {GameLoad|null} */
@@ -48,7 +73,7 @@ export class GameLoads {
     if (!this.#games || !isDisplayQuery(query) || !isGameId(query.display)) return null;
     return new GameLoad({
       deviceId, query, senderId, asker, sendId: sendId ?? this.#newSendId(), again: sendId !== null, games: this.#games,
-      cannotRun: (game) => this.#cannotRun(deviceId, game), underway: this.#underway,
+      cannotRun: (game) => this.#cannotRun(deviceId, game), underway: this.#underway, scheduler: this.#scheduler,
     });
   }
 
@@ -77,12 +102,15 @@ export class GameLoads {
 
 /** One game on its way to one screen, from the question whether it may until its outcome is known. */
 class GameLoad {
-  #query; #senderId; #asker; #again; #games; #cannotRun; #underway;
-  #game = null; #failure = null; #onFailed = null;
+  #query; #senderId; #asker; #again; #games; #cannotRun; #underway; #scheduler;
+  #game = null; #failure = null; #onFailed = null; #slow = null;
 
-  constructor({ deviceId, query, senderId, asker, sendId, again, games, cannotRun, underway }) {
+  constructor({ deviceId, query, senderId, asker, sendId, again, games, cannotRun, underway, scheduler }) {
     this.deviceId = deviceId;
     this.sendId = sendId;
+    const { who, player } = gameAsk(query, { senderId, asker });
+    this.who = who;
+    this.player = player;
     /** Whether the screen may have opened it: something went out that it did not refuse. */
     this.reached = false;
     /** Whether the same send is tried again later. */
@@ -94,6 +122,7 @@ class GameLoad {
     this.#games = games;
     this.#cannotRun = cannotRun;
     this.#underway = underway;
+    this.#scheduler = scheduler;
   }
 
   /** What the screen is told to show. Whose game it is stays here. */
@@ -126,15 +155,24 @@ class GameLoad {
     if (this.#failure) listener(this.#failure);
   }
 
+  /** @param {(words: { detail: string }) => void} listener  told once when the game is not there after a while */
+  onSlow(listener) {
+    this.#slow = this.#scheduler.after(STILL_STARTING_MS, () => { if (this.#underway.has(this)) listener({ detail: 'Still starting' }); });
+  }
+
   fail(failure) {
     this.#failure = failure;
     this.over();
-    this.#games.release(this.sendId);
+    if (failure.code !== MAY_START_AGAIN) this.#games.release(this.sendId);
     this.#onFailed?.(failure);
   }
 
   /** Nothing more is awaited of the screen. */
-  over() { this.#underway.delete(this); }
+  over() {
+    this.#underway.delete(this);
+    this.#slow?.();
+    this.#slow = null;
+  }
 
   /** The load ended without it: the send is taken back, unless the game may be open or the send is tried again. */
   lost() {

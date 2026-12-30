@@ -40,6 +40,7 @@ export async function loadOnBrowserScreen({ sessionControl, screenGateway, liven
   logger.info?.('wake-and-load.browser-screen.done', { deviceId, dispatchId, contentId: query.display });
   let failed = false;
   game?.onFailed((failure) => { failed = true; emitGameFailed(deviceId, dispatchId, game, failure); });
+  if (!failed) game?.onSlow((words) => emitProgress(deviceId, dispatchId, 'playback', 'running', words));
   opened?.then((snapshot) => {
     if (failed) return;
     game?.over();

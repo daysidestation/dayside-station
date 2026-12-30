@@ -183,7 +183,7 @@ export function reduceDispatch(state, action) {
       return { ...state, byId: next };
     }
     case 'STEP': {
-      const { dispatchId, step, status, elapsedMs, error, targetId } = action;
+      const { dispatchId, step, status, elapsedMs, error, detail, targetId } = action;
       return update(state, dispatchId, (prev) => {
         // A `playback` step is the watchdog resolving — it can (and usually
         // does) arrive AFTER the dispatch already SUCCEEDED. Record it as a
@@ -193,7 +193,7 @@ export function reduceDispatch(state, action) {
           ? normalizePlaybackStatus(status)
           : null;
         return {
-          steps: [...prev.steps, { step, status, elapsedMs, error: error ?? null, ts: now() }],
+          steps: [...prev.steps, { step, status, elapsedMs, error: error ?? null, ...(detail ? { detail } : {}), ts: now() }],
           // PLAY.10a: the screen's Add only took this Play as an add; it is
           // reported (and resolved by its queue step) as an add.
           ...(action.appliedAs === 'add' ? { kind: 'add', operation: 'add', appliedAs: 'add' } : {}),

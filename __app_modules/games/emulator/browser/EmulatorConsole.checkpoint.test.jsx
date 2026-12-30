@@ -363,6 +363,41 @@ describe('the start card on a screen a game was sent to', () => {
     missing = false; fireEvent.click(view.getByRole('button', { name: 'Try again' }));
     expect(await view.findByRole('button', { name: CONTINUE })).toBeTruthy();
   });
+  describe('a save that cannot be opened is reported at once', () => {
+    const unread = (code) => ({ ...client, getCheckpoint: vi.fn(async () => ({ status: 'error', code, error: 'raw words' })), putCheckpoint: vi.fn(), resetCheckpoint: vi.fn() });
+    const sentHere = (protectedClient) => ({ userId: env.key.user, persist: true, saveMode: 'battery', checkpoint: { key: env.key, client: protectedClient, journal, variant: 'wasm', sendId: 'send-1' } });
+    it('on a screen it was sent to: the player reads why, with nothing left to do there, and the save is not touched', async () => {
+      const onStartFailed = vi.fn(); const damaged = unread('ECHECKPOINTCORRUPT');
+      const view = setup({ props: { onStartFailed, persistence: sentHere(damaged) } });
+      expect(await view.findByText('The saved game could not be read')).toBeTruthy();
+      expect(onStartFailed.mock.calls).toEqual([['SAVE_UNREADABLE']]);
+      expect(view.queryByRole('button', { name: /Try again|Retry|recovery/ })).toBeNull();
+      expect(view.container.textContent).not.toContain('raw words');
+      fireEvent.click(view.getAllByRole('button', { name: 'Exit game' }).at(-1));
+      await waitFor(() => expect(view.onExit).toHaveBeenCalled());
+      expect(damaged.putCheckpoint).not.toHaveBeenCalled(); expect(damaged.resetCheckpoint).not.toHaveBeenCalled();
+      expect(view.engines[0].boot).not.toHaveBeenCalled();
+    });
+    it('in the arcade the recovery copies stay on offer', async () => {
+      const onStartFailed = vi.fn();
+      const view = setup({ protectedClient: unread('ECHECKPOINTCORRUPT'), props: { onStartFailed } });
+      expect(await view.findByRole('button', { name: 'Review recovery copies' })).toBeTruthy();
+      expect(onStartFailed.mock.calls).toEqual([['SAVE_UNREADABLE']]);
+    });
+    it('a server that did not answer can be tried again', async () => {
+      const onStartFailed = vi.fn(); const away = unread('ECHECKPOINTUNAVAILABLE');
+      const view = setup({ props: { onStartFailed, persistence: sentHere(away) } });
+      expect(await view.findByRole('button', { name: 'Retry' })).toBeTruthy();
+      expect(onStartFailed.mock.calls).toEqual([['CORE_FAILED']]);
+    });
+    it('so is one the emulator does not take', async () => {
+      await seed('own'); const onStartFailed = vi.fn();
+      const view = setup({ rejectRestore: true, props: { onStartFailed } });
+      await continueSave(view);
+      expect(await view.findByText('Could not restore saved progress.')).toBeTruthy();
+      expect(onStartFailed.mock.calls).toEqual([['CORE_FAILED']]);
+    });
+  });
   it('says so when that save cannot be read, and asks again on Retry', async () => {
     await seed('own'); await visit('visit');
     const view = setup({ props: { nowPlaying }, protectedClient: { ...client, getRecoveryRevision: async () => ({ status: 'error', code: 'ECHECKPOINTUNAVAILABLE', error: 'Offline' }) } });

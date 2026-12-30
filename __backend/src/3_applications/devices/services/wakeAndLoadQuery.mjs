@@ -4,6 +4,7 @@
  * @module applications/devices/services
  */
 import { decodeItemAction } from '#shared-contracts/media/item-action.mjs';
+import { isGameId } from '#shared-contracts/media/itemFormat.mjs';
 import { isEndOfQueueMode } from '#shared-contracts/media/sessionControls.mjs';
 import { SHARE_PARAMS } from '#shared-contracts/media/shareRef.mjs';
 
@@ -14,15 +15,26 @@ export const isDisplayQuery = (query) => typeof query?.display === 'string' && q
 /**
  * What a load is FOR, for folding repeats: the title, and the share it carries (shareJob / sharePlaylist). The same
  * id played from a menu and from a share are different intents: folding them would drop the share, or make a menu
- * play a share. Two displays are the same only at the same place: another page or article is a new load, and so is a game for
- * another player or from the beginning.
+ * play a share. Two displays are the same only at the same place: another page or article is a new load, and so is a game
+ * from another person, for another player or from the beginning: each of them is asked about on its own.
  */
-export function loadIntent(query) {
+export function loadIntent(query, options = {}) {
   if (query?.play == null) {
-    return isDisplayQuery(query) ? `display=${query.display}|${query.page ?? ''}|${query.range ?? ''}|${query.stay ?? ''}|${query.silent ?? ''}|${query.player ?? ''}|${query.start ?? ''}` : null;
+    if (!isDisplayQuery(query)) return null;
+    const game = isGameId(query.display) ? gameAsk(query, options) : {};
+    return ['display', query.display, query.page, query.range, query.stay, query.silent, ...Object.values(game)].map((part) => part ?? '').join('|');
   }
   const share = SHARE_PARAMS.map((key) => (query[key] != null ? `${key}=${query[key]}` : '')).join('|');
   return `${String(query.play)}|${share}`;
+}
+
+/**
+ * Who asks for a game, and whose. Without a player it is the sender's own. `who` is the member who sends it or is signed
+ * in there; with nobody known, `atHome` still decides whom they may name.
+ */
+export function gameAsk({ player, start }, { senderId = null, asker = null } = {}) {
+  const who = senderId ?? asker?.account ?? null;
+  return { who, atHome: !who && asker?.atHome === true, player: player === 'nobody' ? null : player ?? senderId, start: start ?? 'resume' };
 }
 
 /** brief=1|<seconds>|true asks to show OVER the programme; brief=0 does not. */
