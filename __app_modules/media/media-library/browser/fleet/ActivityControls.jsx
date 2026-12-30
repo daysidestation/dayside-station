@@ -12,9 +12,11 @@ const SAID_MS = 30_000;
 /**
  * What the app on a screen says may be done to it now, as it says it: this page knows no app and no control by name.
  * One that loses something asks first, in place. What the screen says of it stays a while, also when the app has gone.
+ * `only`: the one activity these are for; none are drawn when another is on. `named`: what they act on, for a page that
+ * draws them away from its device.
  */
-export function ActivityControls({ deviceId, activity }) {
-  const entry = activity?.activities.find(row => row.primary);
+export function ActivityControls({ deviceId, activity, only = null, named = null }) {
+  const entry = activity?.activities.find(row => row.primary && (!only || row.id === only));
   const [asked, setAsked] = useState(null);
   const [sending, setSending] = useState(null);
   const [failed, setFailed] = useState(null);
@@ -28,6 +30,7 @@ export function ActivityControls({ deviceId, activity }) {
   const controls = controlsOf(entry);
   if (!controls.length || activity.status?.reachable === false) return words || null;
   const key = control => entry.id + ' ' + control.id;
+  const label = words => (named ? { 'aria-label': `${words}: ${named}` } : {});
 
   async function send(control) {
     setAsked(null);
@@ -48,11 +51,11 @@ export function ActivityControls({ deviceId, activity }) {
   const waiting = controls.find(control => control.confirm && control.available !== false && key(control) === asked);
   if (waiting) return <>
     {waiting.warning && <span className="fleet-card-why">{waiting.warning}</span>}
-    <PlainButton className="fleet-act fleet-act--second" onClick={() => send(waiting)}>Yes, {waiting.label.toLowerCase()}</PlainButton>
+    <PlainButton className="fleet-act fleet-act--second" {...label(`Yes, ${waiting.label.toLowerCase()}`)} onClick={() => send(waiting)}>Yes, {waiting.label.toLowerCase()}</PlainButton>
     <PlainButton className="fleet-act" onClick={() => setAsked(null)}>Cancel</PlainButton>
   </>;
   return <>
-    {controls.map(control => <PlainButton key={control.id} className="fleet-act" disabled={control.available === false || sending === key(control)}
+    {controls.map(control => <PlainButton key={control.id} className="fleet-act" {...label(control.label)} disabled={control.available === false || sending === key(control)}
       onClick={() => (control.confirm ? setAsked(key(control)) : send(control))}>{control.label}</PlainButton>)}
     {failed?.of === entry.id && <span className="fleet-card-why" role="status">{failed.words}</span>}
     {words}

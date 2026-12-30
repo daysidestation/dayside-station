@@ -13,7 +13,7 @@
 //  - problems (failed, not sent, skipped) never auto-clear; each has its own
 //    Retry and a way to send that attempt to another screen.
 // One polite live region announces the newest outcome. Never modal (N1.3).
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { PlainButton } from "../shared/PlainButton.jsx";
 import { IconAlertCircle, IconRefresh, IconX, IconDeviceRemote, IconPlayerPlayFilled, IconArrowBackUp, IconDevices, IconCheck, IconPlayerStopFilled, IconPlayerSkipForwardFilled, IconRotate } from '@tabler/icons-react';
 import { useDispatch } from "./useDispatch.js";
@@ -21,6 +21,8 @@ import { useDevice } from "../fleet/useDevice.js";
 import { useFleetContext } from "../fleet/useFleetContext.js";
 import { deviceName } from "../fleet/deviceDisplay.js";
 import { ActivityControls } from "../fleet/ActivityControls.jsx";
+import { gameOn } from "../fleet/houseNow.js";
+import { sameContent } from "./gameTargets.js";
 import { useNav } from "../shell/NavProvider.jsx";
 import { startStepLabel, friendlyStepPhrase, deviceKind, notSentReason, heldForFileRepair, speakerRefusal, wordsOfReason } from "./castCopy.js";
 import { refusedAnywhere, refusedForGood } from "./refusedSends.js";
@@ -374,19 +376,25 @@ export function UndoAction({ d, removeDispatch, recordLocal }) {
 
 const leftWords = ({ title, name }) => `Left on: ${title} on ${name}`;
 
-/** Which games that Stop all left on are on still. One whose device tells nothing of it counts as on. */
+/** Which games that Stop all left on are on still: that very run or, of a device that told no activity, that game. */
 function useStillOn(left) {
-  const activities = useFleetContext()?.activities;
-  return left.filter(({ id, activityId }) => !activityId || activities?.get(id)?.activities.some((row) => row.id === activityId));
+  const { activities, store } = useFleetContext() ?? {};
+  const subscribe = useCallback((cb) => store?.subscribeAll?.(cb) ?? (() => {}), [store]);
+  const all = useCallback(() => store?.getAll?.() ?? null, [store]);
+  useSyncExternalStore(subscribe, all, all);
+  return left.filter(({ id, deviceId, activityId, contentId }) => {
+    const now = gameOn(activities?.get(deviceId), store?.getEntry?.(id));
+    return !!now && (activityId ? now.activityId === activityId : sameContent(now.contentId, contentId));
+  });
 }
 
-/** What Stop all did not end, each with its device's own way to end it. What the device answers shows here too. */
+/** What Stop all did not end, each with its device's own way to end that game and no other. What the device answers shows here too. */
 function LeftOn({ left, stillOn }) {
   const activities = useFleetContext()?.activities;
   return left.map((game) => (
     <div key={game.id} className="cast-tray-left">
       {stillOn.includes(game) && <span>{leftWords(game)}</span>}
-      <ActivityControls deviceId={game.id} activity={activities?.get(game.id)} />
+      {game.activityId && <ActivityControls deviceId={game.id} activity={activities?.get(game.deviceId)} only={game.activityId} named={`${game.title} on ${game.name}`} />}
     </div>
   ));
 }

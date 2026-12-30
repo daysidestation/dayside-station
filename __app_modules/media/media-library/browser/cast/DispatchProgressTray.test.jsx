@@ -1,5 +1,5 @@
 import React from 'react';
-import { beforeEach, describe, it, expect, vi } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 
 const { push, retry, removeDispatch } = vi.hoisted(() => ({
@@ -27,6 +27,8 @@ vi.mock("../fleet/useDevice.js", () => ({
   useDevice: (id) => ({ device: { id, name: id === 'livingroom-tv' ? 'Living Room TV' : 'Office TV' } }),
 }));
 vi.mock("../shell/NavProvider.jsx", () => ({ useNav: () => ({ push }) }));
+const api = vi.hoisted(() => vi.fn(async () => ({ ok: true })));
+vi.mock('../../../../../frontend/src/lib/api.mjs', async (original) => ({ ...(await original()), DaysideAPI: api }));
 const house = vi.hoisted(() => ({ devices: [], activities: new Map() }));
 vi.mock("../fleet/useFleetContext.js", () => ({ useFleetContext: () => house }));
 
@@ -58,31 +60,68 @@ describe('DispatchProgressTray', () => {
     render(<MantineProvider><DispatchProgressTray /></MantineProvider>);
     expect(screen.getByText('Still starting…')).toBeTruthy();
   });
-  it('names each game that Stop all left on, with its own way to end it, and stays while one is on', () => {
-    vi.useFakeTimers();
-    try {
-      dispatches.clear();
-      const controls = { schema: 'controls', version: 1, payload: { activityId: 'game-1', items: [{ id: 'save-and-stop', label: 'Save and stop', confirm: true, saves: true }] } };
-      const on = { status: { reachable: true }, activities: [{ id: 'game-1', primary: true, contexts: [controls] }] };
-      house.activities = new Map([['office-tv', on]]);
-      dispatches.set('stop-1', { attemptId: 'stop-1', targetId: 'local', distance: 'here', kind: 'stopAll', phase: 'confirmed', item: {},
-        command: { copy: { primary: 'Stopped 1 screen', secondary: 'Den TV' }, left: [{ id: 'office-tv', name: 'Office TV', title: 'Sample Game', activityId: 'game-1' }] } });
-      const view = render(<MantineProvider><DispatchProgressTray /></MantineProvider>);
-      const tray = within(screen.getByTestId('dispatch-tray'));
-      expect(tray.getByText('Left on: Sample Game on Office TV')).toBeTruthy();
-      expect(tray.getByRole('button', { name: 'Save and stop' })).toBeTruthy();
-      expect(screen.getByRole('status', { hidden: true, name: '' }).textContent).toContain('Left on: Sample Game on Office TV');
+  describe('what Stop all left on', () => {
+    const run = (id, title) => ({ id, schema: 'game.session', version: 1, label: title, primary: true, payload: { gameId: `gb/${id}`, title },
+      contexts: [{ schema: 'controls', version: 1, payload: { activityId: id, items: [{ id: 'save-and-stop', label: 'Save and stop', confirm: true, saves: true }] } }] });
+    const on = (...activities) => ({ status: { reachable: true }, activities });
+    const left = (id, name, activityId, title) => ({ id, deviceId: id, name, title, activityId, contentId: `gb/${activityId}` });
+    const [A, B] = [left('office-tv', 'Office TV', 'a', 'Game A'), left('den-tv', 'Den TV', 'b', 'Game B')];
+    const row = (...games) => dispatches.set('stop-1', { attemptId: 'stop-1', targetId: 'local', distance: 'here', kind: 'stopAll', phase: 'confirmed', item: {},
+      command: { copy: { primary: 'Stopped 1 screen', secondary: 'Attic TV' }, left: games } });
+    const tray = () => within(screen.getByTestId('dispatch-tray'));
+    const draw = () => render(<MantineProvider><DispatchProgressTray /></MantineProvider>);
+    const names = () => tray().getAllByRole('button').map((button) => button.getAttribute('aria-label'));
+    beforeEach(() => { vi.useFakeTimers(); dispatches.clear(); });
+    afterEach(() => { vi.useRealTimers(); Object.assign(house, { activities: new Map(), store: undefined }); });
+
+    it('is named, each with its own way to end it, and the row stays while one is on', () => {
+      house.activities = new Map([['office-tv', on(run('a', 'Game A'))]]);
+      row(A);
+      const view = draw();
+      expect(tray().getByText('Left on: Game A on Office TV')).toBeTruthy();
+      expect(names()).toEqual(['Dismiss', 'Save and stop: Game A on Office TV']);
+      expect(screen.getByTestId('media-outcome-announcer').textContent).toContain('Left on: Game A on Office TV');
       vi.advanceTimersByTime(60_000);
       expect(removeDispatch).not.toHaveBeenCalled();
-      fireEvent.click(tray.getByRole('button', { name: 'Dismiss' }));
-      expect(removeDispatch).toHaveBeenCalledWith('stop-1');
-      removeDispatch.mockClear();
-      house.activities = new Map([['office-tv', { ...on, activities: [] }]]);
+      house.activities = new Map([['office-tv', on()]]);
       view.rerender(<MantineProvider><DispatchProgressTray /></MantineProvider>);
-      expect(tray.queryByText(/Left on/)).toBeNull();
+      expect(tray().queryByText(/Left on/)).toBeNull();
       vi.advanceTimersByTime(10_000);
       expect(removeDispatch).toHaveBeenCalledWith('stop-1');
-    } finally { vi.useRealTimers(); house.activities = new Map(); }
+    });
+
+    it('offers nothing for another game that has begun there since, though the row stays for the other one', async () => {
+      house.activities = new Map([['office-tv', on(run('a', 'Game A'))], ['den-tv', on(run('b', 'Game B'))]]);
+      row(A, B);
+      const view = draw();
+      // Asked, not yet answered: the question goes with its game.
+      fireEvent.click(tray().getByRole('button', { name: 'Save and stop: Game A on Office TV' }));
+      expect(tray().getByRole('button', { name: 'Yes, save and stop: Game A on Office TV' })).toBeTruthy();
+      house.activities = new Map([['office-tv', on(run('c', 'Game C'))], ['den-tv', on(run('b', 'Game B'))]]);
+      view.rerender(<MantineProvider><DispatchProgressTray /></MantineProvider>);
+      expect(names()).toEqual(['Dismiss', 'Save and stop: Game B on Den TV']);
+      expect(tray().queryByText(/Office TV/)).toBeNull();
+      fireEvent.click(tray().getByRole('button', { name: 'Save and stop: Game B on Den TV' }));
+      fireEvent.click(tray().getByRole('button', { name: 'Yes, save and stop: Game B on Den TV' }));
+      expect(api).toHaveBeenCalledWith('api/v1/device/den-tv/activity-control', expect.objectContaining({ activityId: 'b', action: 'save-and-stop', confirmed: true }), 'POST');
+      await vi.runAllTimersAsync();
+    });
+
+    it.each([['ended', { state: 'idle', currentItem: null }], ['given way to another', { state: 'playing', currentItem: { contentId: 'retroarch:gb/c', title: 'Game C' } }]])(
+      'without a word of its activity, goes when the game has %s', (_what, next) => {
+        let snapshot = { state: 'playing', currentItem: { contentId: 'retroarch:gb/a', title: 'Game A' } };
+        house.store = { subscribeAll: () => () => {}, getAll: () => snapshot, getEntry: () => ({ snapshot }) };
+        row({ ...A, activityId: null, contentId: 'retroarch:gb/a' });
+        const view = draw();
+        expect(tray().getByText('Left on: Game A on Office TV')).toBeTruthy();
+        vi.advanceTimersByTime(60_000);
+        expect(removeDispatch).not.toHaveBeenCalled();
+        snapshot = next;
+        view.rerender(<MantineProvider><DispatchProgressTray /></MantineProvider>);
+        expect(tray().queryByText(/Left on/)).toBeNull();
+        vi.advanceTimersByTime(10_000);
+        expect(removeDispatch).toHaveBeenCalledWith('stop-1');
+      });
   });
   it('RELY.6a each failed tray row retries its own dispatchId', () => {
     render(<MantineProvider><DispatchProgressTray /></MantineProvider>);

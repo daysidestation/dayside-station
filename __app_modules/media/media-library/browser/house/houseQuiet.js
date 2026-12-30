@@ -11,10 +11,7 @@ import { PeekContext } from "../peek/PeekContext.js";
 import { LocalSessionContext } from "../session/LocalSessionContext.js";
 import { DispatchContext } from "../cast/DispatchProvider.jsx";
 import { getLocalPlayerFeatures } from "../session/localPlayerFeatures.js";
-import { formatOf } from '../../../../../shared/contracts/media/itemFormat.mjs';
-import { activityTitle } from '../../../../../shared/contracts/device-activity/title.mjs';
-import { kindOf, shownActivities } from "../fleet/houseNow.js";
-import { readableTitle } from '../household/householdModel.js';
+import { gameOn, kindOf } from "../fleet/houseNow.js";
 import { thisPage } from "../fleet/thisPage.js";
 import { useFleetSummary } from "../fleet/useFleetSummary.js";
 import { quietSummary } from "./houseCopy.js";
@@ -35,14 +32,6 @@ function unreachable(device, entry) {
   return entry?.offline === true || device?.state === 'offline' || device?.connected === false;
 }
 
-/** The game a device has on, or null: `{ title, activityId }`, without an id when the device tells no activity of it. */
-function gameOn(activity, entry) {
-  const row = shownActivities(activity).find(({ schema }) => schema === 'game.session');
-  if (row) return { title: activityTitle(row), activityId: row.id };
-  const item = entry?.snapshot?.currentItem;
-  return item && formatOf(item) === 'game' ? { title: readableTitle(item), activityId: null } : null;
-}
-
 /**
  * Which devices a house-wide action touches: those the Devices page counts as playing or paused (`on`, from
  * fleet/houseNow.js), so not one in use for something else and not one that is only remembered. Pure.
@@ -51,7 +40,7 @@ function gameOn(activity, entry) {
  * slideshow (kept after a Stop): those targets are `musicOnly` — only the
  * music is stopped, there is no transport to stop.
  * A Stop all never ends a game: that is for whoever is told that it is `left` on.
- * @returns {{targets: {id,name,musicOnly?}[], missed: {id,name,reason}[], left: {id,name,title,activityId}[]}}
+ * @returns {{targets: {id,name,musicOnly?}[], missed: {id,name,reason}[], left: {id,deviceId,name,title,activityId,contentId}[]}}  `left`: `id` takes its commands, `deviceId` finds its activities
  */
 export function planQuiet(verb, { devices = [], on = new Map(), getEntry = () => null, localState = null, resumable = null, localMusic = false, activities = null } = {}) {
   const wanted = (kind, id) => {
@@ -70,7 +59,7 @@ export function planQuiet(verb, { devices = [], on = new Map(), getEntry = () =>
     // A resume targets a remembered screen whatever it reports now.
     const now = on.get(device.id);
     const game = verb === 'stop' && now?.sure ? gameOn(activities?.get(device.id), entry) : null;
-    if (game) left.push({ id, name, ...game });
+    if (game) left.push({ id, deviceId: device.id, name, ...game });
     if (game || !wanted(now?.sure ? now.kind : null, id)) {
       const keptMusic = verb === 'stop' && !entry?.isStale && !!(entry?.snapshot?.controls?.musicBehind ?? device.snapshot?.controls?.musicBehind);
       if (keptMusic && !unreachable(device, entry)) targets.push({ id, name, musicOnly: true });
