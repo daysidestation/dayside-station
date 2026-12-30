@@ -707,16 +707,16 @@ it('enumerates long patterns and keeps unsafe operations unresolved without disc
   const route = { surfaceId: 'http.fixture', owner: 'fixture', channel: 'http', unboundTerminal: true };
   const long = { ...route, operation: 'POST /' + 'a'.repeat(520) };
   const mounted = [long, { ...route, operation: 'GET /test?token=private', variants: ['read', 'write'] },
-    { ...route, operation: 'GET /test#private' }];
+    { ...route, operation: 'GET /test?/private=value' }, { ...route, operation: 'GET /test#private' }];
   const unchecked = uncheckedRoutes({ mounted, opaque: [], routes: new Map() }, null,
     [{ operations: [{ ...long, operationId: 'fixture.long', access: 'refused' }] }]);
   const view = model({ unchecked });
-  expect(view.summary().unchecked).toMatchObject({ discrepancyCount: 4, undeclared: 2, undeclaredRoutes: [] });
+  expect(view.summary().unchecked).toMatchObject({ discrepancyCount: 5, undeclared: 3, undeclaredRoutes: [] });
   const { discrepancies } = view.surveyPage(0);
   expect(discrepancies).toContainEqual(expect.objectContaining({ operation: long.operation, id: null, causes: ['unboundTerminal'] }));
   expect(JSON.stringify(discrepancies)).not.toContain('private');
   const unresolved = discrepancies.filter(row => row.operation === null);
-  expect(unresolved).toHaveLength(3);
-  expect(new Set(unresolved.map(row => row.unresolvedRoute)).size).toBe(2);
+  expect(unresolved).toHaveLength(4);
+  expect(new Set(unresolved.map(row => row.unresolvedRoute)).size).toBe(3);
   expect(unresolved.every(row => row.id === null && Number.isInteger(row.unresolvedRoute))).toBe(true);
 });
