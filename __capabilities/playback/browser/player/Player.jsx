@@ -1,3 +1,4 @@
+import { encodeContentId } from '../../../../frontend/src/lib/contentIdPath.js';
 import { itemWindow, rendererSeek } from '../../../../shared/contracts/media/effectiveSession.mjs';
 import { useClipDetails } from './hooks/useClipDetails.js';
 import { createClipPrebuffer, isOwnFileVideo } from './lib/clipPrebuffer.js';
@@ -144,7 +145,7 @@ const isShuffleParam = (v) => v === true || v === 1 || v === '1' || v === 'true'
 async function resolveQueueCommand(contentId, { clearRest, containerAware = false, shuffle = false, startItem = null, quality, signal }) {
   if (clearRest || containerAware) {
     try {
-      const queue = await DaysideAPI(`api/v1/queue/${contentId}${queueRequestQuery({ shuffle, startItem })}`, {}, 'GET', { signal, headers: { 'X-Clip-Details': 'progressive' } });
+      const queue = await DaysideAPI(`api/v1/queue/${encodeContentId(contentId)}${queueRequestQuery({ shuffle, startItem })}`, {}, 'GET', { signal, headers: { 'X-Clip-Details': 'progressive' } });
       if (signal.aborted) return null;
       if (Array.isArray(queue?.items) && queue.items.length > (clearRest ? 0 : 1)) {
         const items = queue.items.map(item => item.format === 'audio' || item.mediaType === 'audio'
@@ -158,7 +159,7 @@ async function resolveQueueCommand(contentId, { clearRest, containerAware = fals
   }
   if (signal.aborted) return null;
   const query = new URLSearchParams(quality).toString();
-  const info = await DaysideAPI(`api/v1/play/${contentId}${query ? `?${query}` : ''}`, {}, 'GET', { signal });
+  const info = await DaysideAPI(`api/v1/play/${encodeContentId(contentId)}${query ? `?${query}` : ''}`, {}, 'GET', { signal });
   return { info };
 }
 
@@ -3494,7 +3495,7 @@ const Player = forwardRef(function PlayerImpl(props, ref) {
       ...withPlaybackQuality(info, quality),
       id: info.id || info.contentId || contentId,
       contentId,
-      thumbnail: info.thumbnail || `/api/v1/display/${contentId}`,
+      thumbnail: info.thumbnail || `/api/v1/display/${encodeContentId(contentId)}`,
       title: info.title || contentId,
       // A share plays from its start (shareRef.withItemShares), never from the household's playhead.
       ...(share ? { share: itemShare(share, 0, payload.origin ?? null), resume: false } : {}),

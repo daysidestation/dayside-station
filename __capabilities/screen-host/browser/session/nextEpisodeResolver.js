@@ -6,6 +6,7 @@
 // it is the next episode, rolling into the next season after a finale. Each
 // later episode comes with its own saved place. An episode the show does not
 // list (or no showId) has no next episode.
+import { encodeContentId } from '../../../../frontend/src/lib/contentIdPath.js';
 import { DaysideAPI } from '../../../../frontend/src/lib/api.mjs';
 import getLogger from '../../../../frontend/src/lib/logging/Logger.js';
 
@@ -25,7 +26,7 @@ export function createNextEpisodeResolver({ api = DaysideAPI, batch = NEXT_EPISO
     if (typeof showId !== 'string' || !showId || typeof contentId !== 'string' || !contentId) return [];
     let answer;
     try {
-      answer = await api(`api/v1/queue/${showId}?start=${encodeURIComponent(contentId)}`);
+      answer = await api(`api/v1/queue/${encodeContentId(showId)}?start=${encodeURIComponent(contentId)}`);
     } catch (err) {
       logger().warn('next-episode.unreadable', { showId, contentId, error: String(err?.message ?? err) });
       return [];

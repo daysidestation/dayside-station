@@ -3724,8 +3724,8 @@ one table of them, both ways, and the only place an address is written:
 | `/library/catalog/<shelf>` | One shelf of the Catalog |
 | `/library/catalog/source/<name>` | One source's page |
 | `/library/catalog/<source>/<id…>` | A folder, album, show or series |
-| `/library/item/<source:id>` | An item |
-| `/library/read/<source:id>` | The reader |
+| `/library/item/<source>/<id…>` | An item |
+| `/library/read/<source>/<id…>` | The reader |
 | `/library/devices` | Devices |
 | `/library/devices/here` | Now playing, here |
 | `/library/devices/<device>` | A device's remote |
@@ -3736,9 +3736,16 @@ one table of them, both ways, and the only place an address is written:
 | `/library?play=<contentId>&shuffle=1&shader=<s>&volume=<v>` | Deep-link autoplay (J9), on any page's address |
 | `/library?queue=<contentId>` | Deep-link queue append, no autostart |
 
-- **An id keeps its slashes and its colon**: each segment is encoded alone, so no
-  address shows `%2F`. An id with an empty, `.` or `..` segment has no address; its page
-  shows the address it was opened from.
+- **An id's source is a part of its own, and an id keeps its slashes**: `plex:12` is
+  `/library/item/plex/12`. Each part is encoded alone, so no address shows `%2F`. The form
+  with the colon (`/library/item/plex:12`) is read for ever and never written. An id with
+  an empty, `.` or `..` part has no address; its page shows the address it was opened from.
+- **A phone app installed before 2027 keeps a page only when nothing in its path needs an
+  escape**: letters, digits and `._~-` between the slashes (`Backend.pagePath`). An ordinary
+  id fits. One with a space, a colon inside it or an accent does not: that app answers "not
+  a page path" when the page is bookmarked, and does not open a link to it. The page itself works.
+- **Capitals in the fixed words are read** (`/Library/Item/…`); an id, a tab and a shelf are
+  taken as they are written.
 - **Words that name a page are taken**: `source` after `/catalog`, `here` after
   `/devices`, `shelf` and `arrange` after `/on-display`. A tab whose id is one of the
   last two is reached as the first tab.
@@ -3750,8 +3757,9 @@ one table of them, both ways, and the only place an address is written:
   a file name (`CONTENT_PAGE` in `platformHttp.mjs`), so a reload works everywhere. Parental supervision
   takes all of them for one activity (`frontend/src/lib/supervisedPath.js`).
 - **An address that leads nowhere says so** (`shell/NotFoundView.jsx`): "That isn't in the
-  Library", what was asked for, and Catalog and Search. So does a page whose item, source or
-  device the house does not have. Only an answer counts: a 404, or a device list
+  Library", what was asked for, and Catalog and Search. So does a page whose item, document,
+  source or device the house does not have. A tab of On display that is gone gives its address
+  to the first tab, which is shown in its place. Only an answer counts: a 404, or a device list
   that was read and has none by that id. A failed read keeps its Retry.
 
 Rules of the navigation model:
@@ -3792,7 +3800,8 @@ Rules of the navigation model:
   `shader`, `volume`) say what to do there. Neither writes over the other.
 - A play in an address runs **once** and leaves the address, so a reload, Back or
   the address passed on never plays it again; following the link again does. One that cannot
-  run says so in the outcome tray. Unknown parameters are ignored and logged, and stay.
+  run says so in the outcome tray. When the phone app turns out to be signed out, the play is kept
+  over the reload the sign-in makes: once, and for at most five minutes. Unknown parameters are ignored and logged, and stay.
 - Remote-dispatch parameters (e.g. `device=`) are deliberately **not** part of
   the URL contract; external remote dispatch uses the Device API.
 - `/media/channels/*` belongs to the separate livestream-admin app.

@@ -1,3 +1,4 @@
+import { encodeContentId } from '../../../../../frontend/src/lib/contentIdPath.js';
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 
@@ -56,7 +57,7 @@ function prewarmTransportFormat(url, fallbackFormat) {
 /** Whether an item that has no queue is a document, which the Player shows in its reader. */
 async function isDocument(contentRef, timeoutMs) {
   try {
-    const info = await withTimeout(DaysideAPI(`api/v1/play/${contentRef}`, {}, 'GET'), timeoutMs, 'fetch-timeout', { contentRef });
+    const info = await withTimeout(DaysideAPI(`api/v1/play/${encodeContentId(contentRef)}`, {}, 'GET'), timeoutMs, 'fetch-timeout', { contentRef });
     return String(info?.format ?? '').startsWith('readable');
   } catch {
     return false;
@@ -347,7 +348,7 @@ export function useQueueController({ play, queue, clear, shuffle, onError, conte
         if (contentRef) {
           // startItem: a hand-off names the item it was on; the list starts there.
           const response = await withTimeout(
-            DaysideAPI(`api/v1/queue/${contentRef}${queueRequestQuery({ shuffle: isShuffle, startItem: sourceObj.startItem })}`, {}, 'GET',
+            DaysideAPI(`api/v1/queue/${encodeContentId(contentRef)}${queueRequestQuery({ shuffle: isShuffle, startItem: sourceObj.startItem })}`, {}, 'GET',
               { headers: { 'X-Clip-Details': 'progressive' } }),
             queueFetchTimeoutMs,
             'fetch-timeout',

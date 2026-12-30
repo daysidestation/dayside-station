@@ -13,6 +13,7 @@
 //   - the queue API supplies playable items and household `lastPlayed`
 //     (MediaProgress) for the 7-day preference.
 //   - excluded: anything queued here and anything playing on another screen.
+import { contentIdPath, encodeContentId } from '../../../../frontend/src/lib/contentIdPath.js';
 import { DaysideAPI } from '../../../../frontend/src/lib/api.mjs';
 import getLogger from '../../../../frontend/src/lib/logging/Logger.js';
 import { isLibraryFallbackParent, selectContinuationBatch } from '@shared-contracts/media/continuation.mjs';
@@ -26,11 +27,6 @@ function logger() {
 const CLIMB_TYPES = new Set(['show', 'artist']);
 const ACTIVE = new Set(['playing', 'paused', 'buffering', 'loading', 'stalled']);
 const idOf = (item) => item?.contentId ?? item?.id ?? null;
-
-function splitId(contentId) {
-  const index = String(contentId).indexOf(':');
-  return index > 0 ? [contentId.slice(0, index), contentId.slice(index + 1)] : [null, contentId];
-}
 
 const naturalKey = (item) => [Number(item.parentIndex ?? 0), Number(item.itemIndex ?? 0)];
 
@@ -56,10 +52,9 @@ export function createContinuationResolver({ api = DaysideAPI, ownerId, now = ()
   return async function resolveContinuation({ finished, queue = null, exclude: alreadyAdded = [] } = {}) {
     const finishedId = idOf(finished);
     if (!finishedId) return [];
-    const [source, localId] = splitId(finishedId);
     let siblings;
     try {
-      siblings = await api(`api/v1/siblings/${source}/${localId}?offset=0&limit=500`);
+      siblings = await api(`api/v1/siblings/${contentIdPath(finishedId)}?offset=0&limit=500`);
     } catch (err) {
       logger().warn('continuation.siblings-failed', { ownerId, contentId: finishedId, error: String(err?.message ?? err) });
       return [];
@@ -77,7 +72,7 @@ export function createContinuationResolver({ api = DaysideAPI, ownerId, now = ()
 
     let pool = [];
     try {
-      const response = await api(`api/v1/queue/${containerId}`);
+      const response = await api(`api/v1/queue/${encodeContentId(containerId)}`);
       pool = Array.isArray(response?.items) ? response.items : [];
     } catch (err) {
       logger().warn('continuation.queue-failed', { ownerId, containerId, error: String(err?.message ?? err) });

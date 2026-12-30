@@ -1,3 +1,4 @@
+import { encodeContentId } from '../../../../../frontend/src/lib/contentIdPath.js';
 import { createContentTimeline } from '../lib/recovery/contentTimeline.js';
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import PropTypes from 'prop-types';
@@ -454,7 +455,7 @@ export function SinglePlayer(props = {}) {
       if (!isPlayable && effectiveContentId) {
         // This is a collection - fetch first playable item
         try {
-          const { items } = await DaysideAPI(`/api/v1/queue/${effectiveContentId}?limit=1`, {}, 'GET', { signal });
+          const { items } = await DaysideAPI(`/api/v1/queue/${encodeContentId(effectiveContentId)}?limit=1`, {}, 'GET', { signal });
           if (!isCurrent()) return;
           if (items && items.length > 0) {
             const firstItem = items[0];

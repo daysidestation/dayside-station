@@ -7,7 +7,7 @@ import { resetApiResourceCache } from '../../../../../frontend/src/lib/hooks/use
 const api = vi.fn();
 const pop = vi.fn();
 vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({ normalizeImageUrl: (url) => url, DaysideAPI: (...args) => api(...args) }));
-vi.mock('../shell/NavProvider.jsx', () => ({ useNav: () => ({ pop }) }));
+vi.mock('../shell/NavProvider.jsx', () => ({ useNav: () => ({ pop, view: 'read', params: { contentId: 'komga:b' } }) }));
 vi.mock('../../../../../__capabilities/playback/browser/reader.mjs', () => ({
   PagedReader: ({ contentId, initialData, clear }) => <button type="button" onClick={clear}>{`${contentId} ${initialData.manifestUrl}`}</button>,
 }));
@@ -26,9 +26,23 @@ describe('ReadView', () => {
     expect(pop).toHaveBeenCalledTimes(1);
   });
 
-  it('says so when it cannot be opened', async () => {
-    api.mockRejectedValue(Object.assign(new Error('gone'), { status: 404 }));
+  it('says so when it cannot be opened, and asks again', async () => {
+    api.mockRejectedValue(Object.assign(new Error('down'), { status: 503 }));
     show();
     expect(await screen.findByTestId('read-error')).toBeTruthy();
+    expect(screen.queryByTestId('not-found')).toBeNull();
+  });
+
+  it('a document the house does not have is missing, not failed', async () => {
+    api.mockRejectedValue(Object.assign(new Error('gone'), { status: 404 }));
+    show();
+    expect(await screen.findByTestId('not-found')).toBeTruthy();
+    expect(screen.queryByTestId('read-error')).toBeNull();
+  });
+
+  it('asks for a document by its whole name', () => {
+    api.mockReturnValue(new Promise(() => {}));
+    render(<MantineProvider><ReadView contentId="files:a#1?.pdf" /></MantineProvider>);
+    expect(api.mock.calls[0][0]).toBe('api/v1/play/files:a%231%3F.pdf');
   });
 });

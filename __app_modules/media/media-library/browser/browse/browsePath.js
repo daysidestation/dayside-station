@@ -4,6 +4,8 @@
 // BrowseView feeds to /api/v1/list/{path}. Only the FIRST colon splits —
 // ids like `files:clips/x.mp4` keep the rest of their path intact.
 
+import { contentIdPath, encodeContentId } from '../../../../../frontend/src/lib/contentIdPath.js';
+
 export function contentIdToBrowsePath(contentId) {
   if (contentId == null) return '';
   return String(contentId).replace(':', '/');
@@ -15,6 +17,8 @@ export function contentIdToBrowsePath(contentId) {
  */
 export function canonicalBrowsePath(path) {
   const clean = String(path ?? '').replace(/^\/|\/$/g, '');
+  // A letter's page was once kept with its escape escaped.
+  if (/\/firstCharacter\/%25[0-9A-F]{2}/i.test(clean)) return clean.replace(/%25(?=[0-9A-F]{2})/gi, '%');
   const match = clean.match(/^files\/(?:audio|video)\/readalong\/(.+)$/);
   if (!match) return path;
 
@@ -25,7 +29,7 @@ export function canonicalBrowsePath(path) {
 /** The List-API path for a browse path and its modifiers. */
 export function buildPath(path, { modifiers = {} }) {
   const clean = String(path).replace(/^\/|\/$/g, '');
-  const segs = [clean];
+  const segs = [encodeContentId(clean)];
   if (modifiers.playable) segs.push('playable');
   if (modifiers.shuffle) segs.push('shuffle');
   if (modifiers.recent_on_top) segs.push('recent_on_top');
@@ -38,6 +42,11 @@ export function buildPath(path, { modifiers = {} }) {
 /** The first-page URL a browse list asks for — what a hover prefetch warms. */
 export function browseListUrl(path, { modifiers = {}, take = 50 } = {}) {
   return `${buildPath(path, { modifiers })}?take=${take}`;
+}
+
+/** What one content id says of itself; null for an id with no source. */
+export function infoUrl(contentId) {
+  return /^[^:]+:/.test(contentId ?? '') ? `api/v1/info/${contentIdPath(contentId)}` : null;
 }
 
 export default contentIdToBrowsePath;

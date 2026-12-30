@@ -4,16 +4,11 @@
 // paints at once. GET only; nothing is played, woken or recorded.
 import { readApiResource } from "../../../../../frontend/src/lib/hooks/useApiResource.js";
 import mediaLog from "../logging/mediaLog.js";
-import { browseListUrl } from "./browsePath.js";
+import { browseListUrl, infoUrl } from "./browsePath.js";
 import { pathFor } from "./browseHeaderModel.js";
 
 const AGAIN_AFTER_MS = 30_000;
 const recent = new Map();
-
-export function infoUrl(contentId) {
-  const at = String(contentId).indexOf(':');
-  return `api/v1/info/${contentId.slice(0, at)}/${contentId.slice(at + 1)}`;
-}
 
 /**
  * Warm one container's page. Returns false when there is nothing to warm (a

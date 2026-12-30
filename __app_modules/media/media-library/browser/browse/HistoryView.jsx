@@ -1,3 +1,4 @@
+import { infoUrl } from './browsePath.js';
 import { ResumeChapter } from '../household/ResumeChapter.jsx';
 // History (job 6): what the household played, on every screen, as sittings
 // (GET /api/v1/media/household/history). One list grouped by day, one row per
@@ -48,12 +49,6 @@ const EMPTY_COPY = 'Things played on any screen will show up here.';
 const WIDE_QUERY = '(min-width: 1100px)';
 // Up to this width a row is a phone's (History.scss uses the same number): an opened sitting's items have no time column.
 const NARROW_QUERY = '(max-width: 480px)';
-
-/** The info read for a content id ("plex:123"), or null for an id with no source. */
-function infoPath(contentId) {
-  const at = contentId.indexOf(':');
-  return at > 0 ? `api/v1/info/${contentId.slice(0, at)}/${contentId.slice(at + 1)}` : null;
-}
 
 const keyOf = (sitting) => sitting.id ?? `${sitting.deviceId}|${sitting.startedAt}`;
 
@@ -130,7 +125,7 @@ function useSeen() {
  */
 function useDescribedSitting(sitting, seen) {
   const id = seen ? sittingLookupId(sitting) : null;
-  const { data: info } = useApiResource(id ? infoPath(id) : null, { swr: true });
+  const { data: info } = useApiResource(id ? infoUrl(id) : null, { swr: true });
   return useMemo(() => describedSitting(sitting, info), [sitting, info]);
 }
 
@@ -147,7 +142,7 @@ function useDescribedSitting(sitting, seen) {
  */
 function SittingItem({ row: stored, position, sitting, testId, favourites, run, tz, inline, track = null, allFrom = null }) {
   const [ref, seen] = useSeen();
-  const lookup = seen && !stored.thumbnail ? infoPath(stored.contentId) : null;
+  const lookup = seen && !stored.thumbnail ? infoUrl(stored.contentId) : null;
   const { data: info } = useApiResource(lookup, { swr: true });
   const row = useMemo(() => describedRow(stored, info), [stored, info]);
   const named = itemOf(row);

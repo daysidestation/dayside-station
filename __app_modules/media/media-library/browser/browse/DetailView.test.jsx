@@ -390,7 +390,7 @@ describe('DetailView Play Now', () => {
   it('an item the library does not have says so; a failed read keeps its Retry', () => {
     contentState = { info: null, loading: false, error: Object.assign(new Error('HTTP 404'), { status: 404 }) };
     const { unmount } = render(<MantineProvider><DetailView contentId="plex:404" /></MantineProvider>);
-    expect(screen.getByTestId('not-found')).toHaveTextContent('/library/item/plex:404');
+    expect(screen.getByTestId('not-found')).toHaveTextContent('/library/item/plex/404');
     expect(screen.queryByTestId('detail-error-state')).toBeNull();
     unmount();
     contentState = { info: null, loading: false, error: Object.assign(new Error('HTTP 503'), { status: 503 }) };

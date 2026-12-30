@@ -66,6 +66,69 @@ describe('useUrlCommand', () => {
     expect(location.search).toBe('');
   });
 
+  describe('on a phone that is signed out', () => {
+    const signInNeeded = () => window.dispatchEvent(new Event('dayside:phone-sign-in-needed'));
+    const reload = (controller) => renderHook(() => useUrlCommand(controller));
+    const PLAY = [{ contentId: 'plex:1', maxResolution: '720', playContext: LINK }, { clearRest: true }];
+    beforeEach(() => { sessionStorage.clear(); vi.useFakeTimers({ toFake: ['Date'] }); });
+    afterEach(() => vi.useRealTimers());
+
+    /** The link was followed, the server asked for a sign-in, and the page went away. */
+    const refused = () => {
+      const { unmount } = follow(makeController(), '?play=plex:1&maxResolution=720');
+      signInNeeded();
+      unmount();
+      window.history.replaceState({ mediaNavStack: [{ view: 'today', params: {} }] }, '', '/library');
+    };
+
+    it('runs over the reload the sign-in makes, and never again', () => {
+      refused();
+      const after = makeController();
+      const { unmount } = reload(after);
+      expect(after.queue.playNow).toHaveBeenCalledExactlyOnceWith(...PLAY);
+      // Refused once more: it was kept once already.
+      signInNeeded();
+      unmount();
+      const later = makeController();
+      reload(later);
+      expect(later.queue.playNow).not.toHaveBeenCalled();
+    });
+
+    it('is given up after a few minutes', () => {
+      refused();
+      vi.advanceTimersByTime(6 * 60_000);
+      const after = makeController();
+      reload(after);
+      expect(after.queue.playNow).not.toHaveBeenCalled();
+      expect(sessionStorage.length).toBe(0);
+    });
+
+    it('is not kept when the sign-in ran out long after it played, nor when nobody asked for one', () => {
+      const { unmount } = follow(makeController(), '?play=plex:1');
+      vi.advanceTimersByTime(6 * 60_000);
+      signInNeeded();
+      unmount();
+      window.history.replaceState(null, '', '/library');
+      const after = makeController();
+      const next = reload(after);
+      next.unmount();
+      follow(makeController(), '?play=plex:1').unmount();
+      window.history.replaceState(null, '', '/library');
+      reload(after);
+      expect(after.queue.playNow).not.toHaveBeenCalled();
+    });
+
+    it('gives way to a link followed since', () => {
+      refused();
+      const after = makeController();
+      follow(after, '?play=plex:2').unmount();
+      expect(after.queue.playNow).toHaveBeenCalledExactlyOnceWith({ contentId: 'plex:2', playContext: LINK }, { clearRest: true });
+      window.history.replaceState(null, '', '/library');
+      reload(after);
+      expect(after.queue.playNow).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it('a command that cannot run says so, and Retry runs it as it can', () => {
     const ctl = makeController();
     const recordLocal = vi.fn();

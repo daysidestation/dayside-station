@@ -1,3 +1,4 @@
+import { contentIdPath } from '../../../../../frontend/src/lib/contentIdPath.js';
 import { useEffect, useState } from 'react';
 import { validatePageManifest } from '@shared-contracts/reading/pageManifest.mjs';
 import { DaysideAPI } from '@/lib/api.mjs';
@@ -14,8 +15,7 @@ export const hasPages = (item) => isPhoto(item) || item?.format === 'readable_pa
 const sized = (url, width) => `${stationPicture(url)}${url.includes('?') ? '&' : '?'}w=${width}`;
 
 async function pagesOf({ contentId, format }, signal) {
-  const at = contentId.indexOf(':');
-  const path = `${encodeURIComponent(contentId.slice(0, at))}/${contentId.slice(at + 1).split('/').map(encodeURIComponent).join('/')}`;
+  const path = contentIdPath(contentId);
   if (isPhoto({ format })) {
     const { imageUrl, image, metadata } = await DaysideAPI(`api/v1/info/${path}`, {}, 'GET', { signal });
     if (!(imageUrl || image)) return false;

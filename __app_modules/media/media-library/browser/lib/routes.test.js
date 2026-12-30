@@ -20,10 +20,11 @@ const PLACES = [
   ['/library/catalog/source/plex', 'catalog', { path: 'plex' }],
   ['/library/catalog/plex/12', 'catalog', { path: 'plex/12' }],
   ['/library/catalog/files/a%20b/c%23d.mp4', 'catalog', { path: 'files/a b/c#d.mp4' }],
-  ['/library/item/plex:12', 'item', { contentId: 'plex:12' }],
-  ['/library/item/files:a/b%20c.mp3', 'item', { contentId: 'files:a/b c.mp3' }],
-  ['/library/item/files:100%25/caf%C3%A9%3F.mp3', 'item', { contentId: 'files:100%/café?.mp3' }],
-  ['/library/read/komga:book/7', 'read', { contentId: 'komga:book/7' }],
+  ['/library/item/plex/12', 'item', { contentId: 'plex:12' }],
+  ['/library/item/files/a/b%20c.mp3', 'item', { contentId: 'files:a/b c.mp3' }],
+  ['/library/item/files/100%25/caf%C3%A9%3F.mp3', 'item', { contentId: 'files:100%/café?.mp3' }],
+  ['/library/read/komga/book/7', 'read', { contentId: 'komga:book/7' }],
+  ['/library/item/abs/lib:7', 'item', { contentId: 'abs:lib:7' }],
   ['/library/devices', 'devices', {}],
   ['/library/devices/here', 'now-playing', {}],
   ['/library/devices/den-tv', 'device', { deviceId: 'den-tv' }],
@@ -54,9 +55,9 @@ const SAVED = [
   ['view=browse&path=plex%2F123', '/library/catalog/plex/123'],
   ['view=browse&path=/plex/123/', '/library/catalog/plex/123'],
   ['view=browse&path=files/audio/readalong/scripture/one.mp3', '/library/catalog/readalong/scripture/one'],
-  ['view=detail&contentId=plex:1', '/library/item/plex:1'],
-  ['view=detail&contentId=files%3Aa%2Fb+c.mp3', '/library/item/files:a/b%20c.mp3'],
-  ['view=read&contentId=komga:7', '/library/read/komga:7'],
+  ['view=detail&contentId=plex:1', '/library/item/plex/1'],
+  ['view=detail&contentId=files%3Aa%2Fb+c.mp3', '/library/item/files/a/b%20c.mp3'],
+  ['view=read&contentId=komga:7', '/library/read/komga/7'],
   ['view=nowPlaying', '/library/devices/here'],
   ['view=fleet', '/library/devices'],
   ['view=peek&deviceId=den-tv', '/library/devices/den-tv'],
@@ -103,6 +104,30 @@ describe('the addresses of the Library', () => {
     expect(fromUrl(at('/library/history/')).entry).toEqual({ view: 'history', params: {} });
   });
 
+  it.each([
+    ['/library/item/plex:12', '/library/item/plex/12'], ['/library/item/files:a/b%20c.mp3', '/library/item/files/a/b%20c.mp3'],
+    ['/library/read/komga:book/7', '/library/read/komga/book/7'], ['/library/item/abs:lib:7', '/library/item/abs/lib:7'],
+  ])('%s, from when an id kept its colon, is %s', (before, address) => {
+    expect(fromUrl(at(before)).entry).toEqual(fromUrl(at(address)).entry);
+    expect(toUrl(fromUrl(at(before)).entry)).toBe(address);
+  });
+
+  it('an ordinary id needs no escape, so an installed phone takes its address', () => {
+    // Backend.pagePath of the apps installed before 2027.
+    const taken = /^(\/[A-Za-z0-9._~-]+)+$/;
+    for (const contentId of ['plex:12', 'komga:0ABC', 'files:music/one_two.mp3', 'singalong:hymn/2']) expect(toUrl({ view: 'item', params: { contentId } })).toMatch(taken);
+  });
+
+  it.each([
+    ['/Library/item/plex:1', 'item', { contentId: 'plex:1' }], ['/LIBRARY/Item/files/A/B.mp3', 'item', { contentId: 'files:A/B.mp3' }],
+    ['/library/Today/Up-Next', 'today-section', { section: 'up-next' }], ['/Library/Devices/Here', 'now-playing', {}],
+    ['/library/Devices/Den/Kept', 'kept', { deviceId: 'Den' }], ['/library/On-Display/Shelf/Advent', 'display', { display: 'Advent' }],
+    ['/library/On-Display/Arrange/Winter', 'arrange', { tab: 'Winter' }], ['/library/Catalog/Source/plex', 'catalog', { path: 'plex' }],
+    ['/library/Catalog/Films', 'catalog', { shelf: 'Films' }], ['/library/Settings/Devices', 'house-devices', {}],
+  ])('%s: capitals in the fixed words lead to the same page, and ids stay as they are', (address, view, params) => {
+    expect(fromUrl(at(address)).entry).toEqual({ view, params });
+  });
+
   it('a page with its own address is not moved by an old parameter', () => {
     expect(fromUrl(at('/library/history?view=fleet'))).toEqual({ entry: { view: 'history', params: {} }, saved: false });
   });
@@ -116,7 +141,7 @@ describe('the addresses of the Library', () => {
   });
 
   it.each([
-    ['item', { contentId: 'url:https://a.test/b' }], ['item', { contentId: 'files:a/../b' }], ['item', { contentId: 'files:a/' }], ['item', {}],
+    ['item', { contentId: 'url:https://a.test/b' }], ['item', { contentId: 'files:a/../b' }], ['item', { contentId: 'files:a/' }], ['device', { deviceId: 'Here' }], ['item', {}],
     ['device', { deviceId: 'here' }], ['device', { deviceId: 'a/b' }], ['catalog', { path: 'source/one' }],
     ['arrange', { display: 'advent' }], ['item', { contentId: 'files:\ud800' }], ['nothing', {}],
   ])('%s %j has no address', (view, params) => {

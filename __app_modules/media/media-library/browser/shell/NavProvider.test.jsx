@@ -46,7 +46,7 @@ describe('Back and what is open on the page', () => {
     expect(screen.queryByTestId('open-list')).toBeNull();
     expect(probe()).toHaveAttribute('data-view', 'item');
     expect(window.history.state.mediaNavStack.at(-1).view).toBe('item');
-    expect(location.pathname).toBe('/library/item/plex:1');
+    expect(location.pathname).toBe('/library/item/plex/1');
 
     act(() => window.history.back());
     await waitFor(() => expect(probe()).toHaveAttribute('data-view', 'today'));
@@ -184,7 +184,7 @@ describe('NavProvider area and browser-history contract', () => {
 
     expect(historyGo).toHaveBeenCalledWith(-1);
     expect(probe()).toHaveAttribute('data-view', 'item');
-    expect(location.pathname).toBe('/library/item/plex:arrival');
+    expect(location.pathname).toBe('/library/item/plex/arrival');
     expect(window.history.state.mediaNavStack.at(-1)).toMatchObject({ view: 'item' });
     historyGo.mockRestore();
   });
@@ -363,8 +363,8 @@ describe('the address and the page', () => {
     ['view=browse', 'catalog', '/library/catalog'],
     ['view=browse&path=plex', 'catalog', '/library/catalog/source/plex'],
     ['view=browse&path=plex%2F123', 'catalog', '/library/catalog/plex/123'],
-    ['view=detail&contentId=plex%3A1', 'item', '/library/item/plex:1'],
-    ['view=read&contentId=komga%3A1', 'read', '/library/read/komga:1'],
+    ['view=detail&contentId=plex%3A1', 'item', '/library/item/plex/1'],
+    ['view=read&contentId=komga%3A1', 'read', '/library/read/komga/1'],
     ['view=nowPlaying', 'now-playing', '/library/devices/here'],
     ['view=fleet', 'devices', '/library/devices'],
     ['view=peek&deviceId=tv-1', 'device', '/library/devices/tv-1'],
@@ -380,7 +380,7 @@ describe('the address and the page', () => {
   });
 
   it('keeps what a link carries beside its page', () => {
-    expect(open('/library?view=detail&contentId=plex:1&from=phone#chapter-2')).toBe('/library/item/plex:1?from=phone#chapter-2');
+    expect(open('/library?view=detail&contentId=plex:1&from=phone#chapter-2')).toBe('/library/item/plex/1?from=phone#chapter-2');
   });
 
   it('wins over what history remembered', () => {

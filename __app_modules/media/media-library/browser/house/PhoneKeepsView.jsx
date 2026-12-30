@@ -12,6 +12,7 @@
 // On a wide window the page is a pane beside the house's devices (house/KeepsDeviceList.jsx),
 // so the way back, the other phones and every Remote stay in reach in every state.
 // Reads through PhoneKeepsProvider, so it refreshes only while shown.
+import { contentIdPath } from '../../../../../frontend/src/lib/contentIdPath.js';
 import React, { useContext, useEffect, useMemo, useState } from 'react';
 import { Button, Title } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
@@ -38,9 +39,7 @@ import "./House.scss";
 
 /** The display route for an item's picture; null for an id with no source. */
 function coverSrc(contentId) {
-  const [source, ...rest] = String(contentId ?? '').split(':');
-  if (!source || rest.length === 0) return null;
-  return `/api/v1/display/${encodeURIComponent(source)}/${rest.join(':').split('/').map(encodeURIComponent).join('/')}`;
+  return /^[^:]+:/.test(contentId ?? '') ? `/api/v1/display/${contentIdPath(contentId)}` : null;
 }
 
 /** A kept item with its picture; the phone reports no shape, so every one stands whole in a square. */

@@ -15,6 +15,7 @@
 // single-item behavior — a tap must never be dead.
 
 /** Metadata types that mark a container in search/browse rows. */
+import { encodeContentId } from '../../../../../frontend/src/lib/contentIdPath.js';
 import { daysideApiResponse } from '../../../../../frontend/src/lib/api.mjs';
 import { normalizePlaybackQuality } from '@shared-contracts/media/playbackQuality.mjs';
 import { presentedMedia } from '@shared-contracts/media/itemMedia.mjs';
@@ -162,7 +163,7 @@ export async function expandContainerInput(input, {
     if (isSavedQueryId(containerContentId)) {
       // The queue route resolves a saved query whole, in its own order, with
       // each clip's `segment` window and `surround`; the list route drops both.
-      const res = await doFetch(`/api/v1/queue/${containerContentId}`, { headers: { 'X-Clip-Details': 'progressive' } });
+      const res = await doFetch(`/api/v1/queue/${encodeContentId(containerContentId)}`, { headers: { 'X-Clip-Details': 'progressive' } });
       if (!res || !res.ok) return null;
       const body = await res.json();
       for (const item of Array.isArray(body?.items) ? body.items : []) {

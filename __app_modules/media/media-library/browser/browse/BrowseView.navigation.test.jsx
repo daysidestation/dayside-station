@@ -188,7 +188,7 @@ describe('Browse Detail browser history', () => {
       fireEvent.click(await screen.findByRole('menuitem', { name: 'Open detail' }));
     }
     expect(screen.getByTestId('detail-route')).toHaveTextContent('plex:e2');
-    expect(location.pathname).toBe('/library/item/plex:e2');
+    expect(location.pathname).toBe('/library/item/plex/e2');
     host.scrollTop = 0;
 
     act(() => window.history.back());

@@ -8,7 +8,9 @@ const ROOT = '/library';
 
 /** Tab ids that On display's own pages take. A tab with one is reached as the first tab. */
 export const RESERVED_TAB_IDS = Object.freeze(['shelf', 'arrange']);
-const isReservedTab = (tab) => RESERVED_TAB_IDS.includes(tab);
+/** Whether a part of an address is a word of ours: those are read in capitals too, an id is taken as it is. */
+const is = (part, word) => part?.toLowerCase() === word;
+const isReservedTab = (tab) => RESERVED_TAB_IDS.some((word) => is(tab, word));
 
 const page = (view, params = {}) => ({ view, params });
 
@@ -29,6 +31,16 @@ function join(...segments) {
 
 /** The parts of an id or a path: it may hold slashes. */
 const parts = (id) => String(id ?? '').split('/');
+
+/**
+ * An item's address: its source, then the parts of its id. The colon between the two is a slash
+ * here, because phone apps installed before 2027 take only letters, digits and `._~-` between
+ * slashes in a page they keep. Both forms are read (`readId`).
+ */
+function itemUrl(area, contentId) {
+  const [, source, local] = /^([^:]*):(.+)$/s.exec(contentId ?? '') ?? [];
+  return source ? join(area, source, ...parts(local)) : join(area, ...parts(contentId));
+}
 
 function catalogUrl({ path, shelf }) {
   if (shelf) return join('catalog', shelf);
@@ -52,12 +64,12 @@ const WRITE = Object.freeze({
   display: ({ display }) => join('on-display', 'shelf', display),
   arrange: arrangeUrl,
   catalog: catalogUrl,
-  item: ({ contentId }) => join('item', ...parts(contentId)),
-  read: ({ contentId }) => join('read', ...parts(contentId)),
+  item: ({ contentId }) => itemUrl('item', contentId),
+  read: ({ contentId }) => itemUrl('read', contentId),
   devices: () => join('devices'),
   'now-playing': () => join('devices', 'here'),
-  device: ({ deviceId }) => (deviceId === 'here' ? null : join('devices', deviceId)),
-  kept: ({ deviceId }) => (deviceId === 'here' ? null : join('devices', deviceId, 'kept')),
+  device: ({ deviceId }) => (is(deviceId, 'here') ? null : join('devices', deviceId)),
+  kept: ({ deviceId }) => (is(deviceId, 'here') ? null : join('devices', deviceId, 'kept')),
   history: () => join('history'),
   'house-devices': () => join('settings', 'devices'),
   'started-by-itself': () => join('settings', 'started-by-itself'),
@@ -78,16 +90,24 @@ export function toUrl({ view, params }) {
 const SECTIONS = Object.values(SECTION_PAGE).map(({ params }) => params.section).filter(Boolean);
 const only = (rest, entry) => (rest.length ? null : entry);
 
+/** An item's id from its address; the one from before kept the colon after its source. */
+const readId = (view) => ([first, ...rest]) => {
+  if (!first) return null;
+  const contentId = rest.length && !first.includes(':') ? `${first}:${rest.join('/')}` : [first, ...rest].join('/');
+  return page(view, { contentId });
+};
+
 const READ = Object.freeze({
   today: ([section, ...rest]) => {
     if (!section) return page('today');
-    return SECTIONS.includes(section) ? only(rest, page('today-section', { section })) : null;
+    const known = SECTIONS.find((word) => is(section, word));
+    return known ? only(rest, page('today-section', { section: known })) : null;
   },
   favourites: (rest) => only(rest, page('favourites')),
   'on-display': ([first, ...rest]) => {
     if (!first) return page('displays');
-    if (first === 'shelf' && rest.length) return only(rest.slice(1), page('display', { display: rest[0] }));
-    if (first === 'arrange') {
+    if (is(first, 'shelf') && rest.length) return only(rest.slice(1), page('display', { display: rest[0] }));
+    if (is(first, 'arrange')) {
       const [tab, display, ...more] = rest;
       return only(more, page('arrange', { ...(tab && { tab }), ...(display && { display }) }));
     }
@@ -95,21 +115,21 @@ const READ = Object.freeze({
   },
   catalog: ([first, ...rest]) => {
     if (!first) return page('catalog');
-    if (first === 'source') return rest.length === 1 ? page('catalog', { path: rest[0] }) : null;
+    if (is(first, 'source')) return rest.length === 1 ? page('catalog', { path: rest[0] }) : null;
     return page('catalog', rest.length ? { path: canonicalBrowsePath([first, ...rest].join('/')) } : { shelf: first });
   },
-  item: (id) => (id.length ? page('item', { contentId: id.join('/') }) : null),
-  read: (id) => (id.length ? page('read', { contentId: id.join('/') }) : null),
+  item: readId('item'),
+  read: readId('read'),
   devices: ([deviceId, what, ...rest]) => {
     if (!deviceId) return page('devices');
-    if (deviceId === 'here') return what ? null : page('now-playing');
+    if (is(deviceId, 'here')) return what ? null : page('now-playing');
     if (!what) return page('device', { deviceId });
-    return what === 'kept' ? only(rest, page('kept', { deviceId })) : null;
+    return is(what, 'kept') ? only(rest, page('kept', { deviceId })) : null;
   },
   history: (rest) => only(rest, page('history')),
   settings: ([which, ...rest]) => {
-    if (which === 'devices') return only(rest, page('house-devices'));
-    return which === 'started-by-itself' ? only(rest, page('started-by-itself')) : null;
+    if (is(which, 'devices')) return only(rest, page('house-devices'));
+    return is(which, 'started-by-itself') ? only(rest, page('started-by-itself')) : null;
   },
 });
 
@@ -119,7 +139,8 @@ function readPath(pathname) {
   let segments;
   try { segments = path.split('/').map(decodeURIComponent); } catch { return null; }
   if (segments.some((segment) => !segment)) return null;
-  const [area, ...rest] = segments;
+  const [first, ...rest] = segments;
+  const area = first.toLowerCase();
   return Object.hasOwn(READ, area) ? READ[area](rest) : null;
 }
 
@@ -167,9 +188,9 @@ function savedParams(search) {
  *   before, to be replaced by `toUrl(entry)`. One that leads nowhere is `not-found`, with what was `asked`.
  */
 export function fromUrl({ pathname, search }) {
-  const own = pathname === ROOT || pathname.startsWith(`${ROOT}/`) ? pathname : ROOT;
+  const own = is(pathname.split('/').slice(0, 2).join('/'), ROOT) ? pathname : ROOT;
   const params = Object.fromEntries(new URLSearchParams(search || ''));
-  const isRoot = own.replace(/\/$/, '') === ROOT;
+  const isRoot = is(own.replace(/\/$/, ''), ROOT);
   if (isRoot && params.view) {
     const entry = Object.hasOwn(SAVED, params.view) ? SAVED[params.view](params) : null;
     if (entry) return { entry, saved: true };

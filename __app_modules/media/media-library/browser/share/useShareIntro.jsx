@@ -35,6 +35,7 @@
  *
  * Reference: __docs/reference/core/share.md
  */
+import { encodeContentId } from '../../../../../frontend/src/lib/contentIdPath.js';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { daysideApiResponse } from '../../../../../frontend/src/lib/api.mjs';
 import { getChildLogger } from '../../../../../frontend/src/lib/logging/singleton.js';
@@ -582,7 +583,7 @@ export function useShareIntro({ media }) {
     warmed.add(`${ceremonyKey}|${warmTarget}`);
     while (warmed.size > 200) warmed.delete(warmed.values().next().value);
     logger().debug('share-intro.warm-next', { playlist: ref.playlist?.playlistId ?? null, contentId: warmTarget });
-    daysideApiResponse(`/api/v1/play/${warmTarget}?resume=false`).catch(() => {});
+    daysideApiResponse(`/api/v1/play/${encodeContentId(warmTarget)}?resume=false`).catch(() => {});
   }, [warmTarget, ceremonyKey]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // A failed (or lost) share shows its scene (a later item: its quiet line), then the play is abandoned.

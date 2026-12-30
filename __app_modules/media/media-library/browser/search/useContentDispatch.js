@@ -50,6 +50,7 @@
 // tray names with the screen and its progress, then confirms or fails with
 // its own Retry; a local action is a quiet record naming the item "here",
 // carrying its Undo. No branch raises a second, ad-hoc toast.
+import { encodeContentId } from '../../../../../frontend/src/lib/contentIdPath.js';
 import React, { useCallback, useContext, useMemo } from 'react';
 import { useNav } from "../shell/NavProvider.jsx";
 import { useDispatch } from "../cast/useDispatch.js";
@@ -81,7 +82,7 @@ import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
  */
 export async function showQueueFrom(showId, episodeId, { api = DaysideAPI } = {}) {
   try {
-    const answer = await api(`api/v1/queue/${showId}?start=${encodeURIComponent(episodeId)}`);
+    const answer = await api(`api/v1/queue/${encodeContentId(showId)}?start=${encodeURIComponent(episodeId)}`);
     const items = Array.isArray(answer?.items) ? answer.items : [];
     const at = items.findIndex((entry) => entry?.contentId === episodeId);
     if (at < 0) return [];

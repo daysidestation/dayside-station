@@ -45,6 +45,10 @@ function Page({ tab: addressed }) {
   useEffect(() => { if (shownTab) mediaLog.displaysShown({ tab: shownTab }); }, [shownTab]);
   useEffect(() => { if (outcome === 'failed') mediaLog.displaysFailed({ tab: asked }); }, [asked, outcome]);
 
+  // A tab that is gone shows the first in its place: the address says so too.
+  const stoodIn = addressed && page && !page.pending && page.tab !== addressed ? page.tab : null;
+  useEffect(() => { if (stoodIn) replace('displays', { tab: stoodIn }); }, [stoodIn, replace]);
+
   const panel = useRef(null);
   const coversOf = useCallback((other) => coversAtOnce(other.displays, panel.current?.clientWidth), []);
   const ids = useMemo(() => tabs.map(({ id }) => id), [tabs]);

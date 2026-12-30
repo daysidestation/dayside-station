@@ -1,3 +1,4 @@
+import { encodeContentId } from '../../../../../frontend/src/lib/contentIdPath.js';
 import { useCallback } from 'react';
 import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 import { wsService } from '../../../../../frontend/src/services/WebSocketService.js';
@@ -173,7 +174,7 @@ export function useKioskLaunchCommand({
     let target;
     let params;
     try {
-      const intent = await DaysideAPI(`api/v1/launch/intent/${contentId}`);
+      const intent = await DaysideAPI(`api/v1/launch/intent/${encodeContentId(contentId)}`);
       target = intent?.target;
       params = intent?.params || {};
     } catch (err) {

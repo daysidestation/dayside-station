@@ -77,6 +77,26 @@ describe('the tabs', () => {
     expect(selected()).toHaveTextContent('One');
   });
 
+  it('a tab that is gone gives its address to the one shown in its place', async () => {
+    answers({ ...all, any: page('one') });
+    render(inHome(<DisplaysView tab="gone" />));
+    await screen.findByText('Shelf of one');
+    await waitFor(() => expect(nav.replace).toHaveBeenCalledWith('displays', { tab: 'one' }));
+    expect(nav.replace).toHaveBeenCalledTimes(1);
+  });
+
+  it('a tab that is there, a tab still being filled and the page itself keep their address', async () => {
+    const { unmount } = render(inHome(<DisplaysView tab="two" />));
+    await screen.findByText('Shelf of two');
+    unmount();
+    render(inHome(<DisplaysView />));
+    await screen.findByText('Shelf of two');
+    answers({ ...all, any: page('one', { pending: true }) });
+    render(inHome(<DisplaysView tab="gone" />));
+    await screen.findByText('Shelf of one');
+    expect(nav.replace).not.toHaveBeenCalled();
+  });
+
   it('a refresh leaves a row that is being swiped where it is', async () => {
     const { rerender } = render(inHome(<DisplaysView />));
     await screen.findByText('Shelf of one');

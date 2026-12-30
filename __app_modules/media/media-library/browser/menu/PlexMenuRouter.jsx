@@ -1,3 +1,4 @@
+import { encodeContentId } from '../../../../../frontend/src/lib/contentIdPath.js';
 import React, { Suspense, lazy, useState, useEffect } from 'react';
 import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import { TVMenu } from "./Menu.jsx";
@@ -104,7 +105,7 @@ export function PlexMenuRouter({ stackReportsBrowse, plexId, contentId, depth, o
     async function fetchAndRoute() {
       try {
         // Fetch item data to determine type (show, season, etc.)
-        const data = await DaysideAPI(`api/v1/info/${resolvedId}`);
+        const data = await DaysideAPI(`api/v1/info/${encodeContentId(resolvedId)}`);
 
         if (!canceled) {
           setRouteInfo({

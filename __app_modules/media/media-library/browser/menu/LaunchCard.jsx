@@ -1,3 +1,4 @@
+import { encodeContentId } from '../../../../../frontend/src/lib/contentIdPath.js';
 import { useState, useEffect, useMemo, useRef } from 'react';
 import getLogger from "../../../../../frontend/src/lib/logging/Logger.js";
 import { DaysideMediaPath } from "../../../../../frontend/src/lib/api.mjs";
@@ -69,7 +70,7 @@ const LaunchCard = ({ launch, title, thumbnail, metadata, onClose }) => {
 
         // If the kiosk bridge is available, try to launch via intent (no ADB needed)
         if (isKioskBridgeAvailable()) {
-          return fetch(`/api/v1/launch/intent/${launch.contentId}${deviceId ? `?device=${encodeURIComponent(deviceId)}` : ''}`)
+          return fetch(`/api/v1/launch/intent/${encodeContentId(launch.contentId)}${deviceId ? `?device=${encodeURIComponent(deviceId)}` : ''}`)
             // A gate refusal (403 PLAY_TIME_NEEDED / NOT_ELIGIBLE) is an answer,
             // not a missing intent: never fall through to a second launch path.
             .then(r => r.ok ? r.json() : (r.status === 403 ? r.json().then(d => Promise.reject(d)) : null))

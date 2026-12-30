@@ -27,7 +27,7 @@ it('says so, shows what was asked for and offers the Catalog and Search', () => 
 
 it('shows the address of a page whose subject is missing', () => {
   show('/library/item/plex:404');
-  expect(screen.getByTestId('not-found')).toHaveTextContent('/library/item/plex:404');
+  expect(screen.getByTestId('not-found')).toHaveTextContent('/library/item/plex/404');
 });
 
 const fleet = { devices: [{ id: 'tv-1' }, { id: 'browser:new', sourceId: 'browser:old' }], loading: false, error: null, unread: {}, statesSettled: true,

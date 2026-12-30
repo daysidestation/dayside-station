@@ -1,3 +1,4 @@
+import { encodeContentId } from '../../../../../frontend/src/lib/contentIdPath.js';
 import { useEffect, useMemo, useReducer, useRef } from 'react';
 import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 
@@ -38,7 +39,7 @@ export function useClipDetails(queue, active) {
     const load = async id => {
       if (!id || cache.has(id) || signal.aborted) return;
       try {
-        const answer = await DaysideAPI('api/v1/queue/' + id + '?limit=1', {}, 'GET', { signal });
+        const answer = await DaysideAPI('api/v1/queue/' + encodeContentId(id) + '?limit=1', {}, 'GET', { signal });
         const item = answer?.items?.[0];
         if (signal.aborted || item?.contentId !== id || !item.surround?.id) return;
         cache.set(id, item.surround);

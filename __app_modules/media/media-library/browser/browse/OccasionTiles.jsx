@@ -12,6 +12,7 @@
 // A tile is shown only once its list resolves to at least one item. A failed
 // or empty answer hides the whole section without a word: there is never an
 // empty Occasions section.
+import { contentIdPath } from '../../../../../frontend/src/lib/contentIdPath.js';
 import { SkeletonText } from '@/lib/ui/Skeleton.jsx';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Title } from '@mantine/core';
@@ -20,7 +21,6 @@ import { IconPlayerPlayFilled, IconChevronRight } from '@tabler/icons-react';
 import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import mediaLog from "../logging/mediaLog.js";
 import { inTime } from "../shared/waits.jsx";
-import { contentIdToBrowsePath } from "./browsePath.js";
 
 export const OCCASIONS_PATH = 'api/v1/media/occasions';
 
@@ -63,7 +63,7 @@ export function occasionLine(occasion, preview) {
 }
 
 async function resolvePreview(occasion) {
-  const path = contentIdToBrowsePath(occasion.target);
+  const path = contentIdPath(occasion.target);
   if (occasion.mode === 'start') {
     const body = await DaysideAPI(`api/v1/queue/${path}`);
     return { title: null, items: Array.isArray(body?.items) ? body.items : [], totalDuration: body?.totalDuration ?? null };
