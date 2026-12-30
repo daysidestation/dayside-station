@@ -19,6 +19,7 @@ import { displaysVisit } from './displaysMemory.js';
 import { arrangeServer, refused } from './arrangeServer.fixture.mjs';
 import { ArrangeNotices } from './ArrangeNotices.jsx';
 import { ArrangeView } from './ArrangeView.jsx';
+import { whyNot } from './arrangeEdits.js';
 
 let server;
 let visits = 0;
@@ -599,6 +600,11 @@ describe('reading', () => {
 });
 
 describe('who may not arrange', () => {
+  it('is told so in the words of every other refusal', () => {
+    expect(whyNot({ status: 401 })).toBe('Sign in to change what is on display.');
+    expect(whyNot({ status: 403 })).toBe('This browser can’t change what is on display.');
+  });
+
   it('sees On display at the address of Arrange, without a control', async () => {
     may = false;
     api.mockImplementation(async (path) => { if (path.startsWith('api/v1/media/display-tabs')) throw refused(403, {}); return { date: '2026-01-05', pending: false, tab: 'one', tabs: [{ id: 'one', name: 'One' }], displays: [], mayArrange: false }; });

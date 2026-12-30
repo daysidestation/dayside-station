@@ -22,7 +22,7 @@ import { documentOf } from "./openDocument.js";
 import mediaLog from "../logging/mediaLog.js";
 import { useClientIdentity } from "../identity/useClientIdentity.js";
 import { TIMING } from "../constants.js";
-import { getDeviceId } from '../../../../../frontend/src/lib/deviceIdentity.js';
+import { isStation } from '../shared/refusal.js';
 import { UNNAMED_BROWSER } from "./deviceDisplay.js";
 import { deviceNow } from './houseNow.js';
 import { canonicalFleetEntries, canonicalFleetId, sortFleetDevices } from "./browserLiveness.js";
@@ -288,9 +288,6 @@ const SIGNED_OUT_REST_MS = 60_000;
 /** How long the reads of the single screens wait for the one that covers them all. */
 const SUMMARIES_WAIT_MS = 2_000;
 
-/** A household screen proves itself and has nobody to sign in: it goes on asking, a person's page waits for the sign-in. */
-const isStation = () => getDeviceId().startsWith('fleet:');
-
 /** What every screen this viewer may see has on now, in one read. */
 async function readSummaries(signal) {
   const response = await daysideApiResponse('/api/v1/device/activities?version=1', { signal, withContentType: false });
@@ -379,6 +376,11 @@ export function useFleetActivities(devices, connected, { clientId, onAccess, onR
     const standing = new Map();
     const { denied } = viewer;
     let offReturn;
+    // Refused devices: id -> what calls off asking again when somebody comes back to the page. A household screen waits
+    // for a new pairing or a change of its areas.
+    const refusedRests = new Map();
+    const restRefused = (id) => { if (!isStation()) refusedRests.set(id, onReturn(() => retry(id), SIGNED_OUT_REST_MS)); };
+    for (const id of ids) if (denied.has(id)) restRefused(id);
     // What this viewer last read stands until it is read again; while the house is out of touch it is marked as old.
     setFrames(previous => {
       if (previous?.viewer !== viewer) return { viewer, activities: viewer.empty };
@@ -422,6 +424,8 @@ export function useFleetActivities(devices, connected, { clientId, onAccess, onR
     function retry(id) {
       if (id === undefined && viewer.access === 'signed-out' && !controller.signal.aborted) { offReturn?.(); void start(); return; }
       if (controller.signal.aborted || !ids.includes(id) || !denied.delete(id)) return;
+      refusedRests.get(id)?.();
+      refusedRests.delete(id);
       publishAccess();
       subscribe(id);
     }
@@ -503,6 +507,7 @@ export function useFleetActivities(devices, connected, { clientId, onAccess, onR
       }
       if (delay === null) {
         denied.add(id);
+        restRefused(id);
         publishAccess();
         const page = globalThis.location?.pathname?.split('/')[1];
         const surface = ['media', 'feed', 'share', 'dispatch'].includes(page) ? page : 'other';
@@ -560,6 +565,7 @@ export function useFleetActivities(devices, connected, { clientId, onAccess, onR
       offWatch?.();
       for (const timer of timers.values()) clearTimeout(timer);
       for (const callOff of standing.values()) callOff();
+      for (const callOff of refusedRests.values()) callOff();
     };
   }, [key, connected, viewer, store]);
   // What is marked as old stands for as long as a silent screen's state does, whatever the reads are doing.

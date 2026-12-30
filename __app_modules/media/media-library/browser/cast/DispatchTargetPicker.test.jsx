@@ -117,7 +117,7 @@ describe('DispatchTargetPicker / useDispatchTargetPicker', () => {
     expect(screen.getByTestId('picker-why')).toHaveTextContent('Kitchen Speaker can’t show video');
   });
 
-  it.each([[401, 'Sign in to see the devicesSign in'], [403, 'This account can’t see the devices'], [500, 'Couldn’t load the devicesRetry']])('devices that could not be read (%i) are not "none available"', (status, words) => {
+  it.each([[401, 'Sign in to see the devicesSign in'], [403, 'This browser can’t see the devices'], [500, 'Couldn’t load the devicesRetry']])('devices that could not be read (%i) are not "none available"', (status, words) => {
     fleetDevices = [];
     fleetState = { loading: false, error: Object.assign(new Error('refused'), { status }), refresh: vi.fn() };
     render(<DispatchTargetPicker source={{ play: 'plex:1' }} />);

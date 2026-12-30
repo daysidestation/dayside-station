@@ -13,7 +13,7 @@ async function open(page, baseURL, width, path = '/library') {
 }
 
 for (const width of [360, 1440]) {
-  for (const [status, words] of [[401, 'Sign in to see search results'], [403, 'This account can’t see search results']]) {
+  for (const [status, words] of [[401, 'Sign in to see search results'], [403, 'This browser can’t see search results']]) {
     test(`${width}px: a search refused with ${status} says so`, async ({ page, baseURL }) => {
       const go = await open(page, baseURL, width);
       let asked = 0;
@@ -47,7 +47,7 @@ for (const width of [360, 1440]) {
     await page.route('**/api/v1/info/plex/123**', (route) => route.fulfill({ status: 403, json: { error: 'refused' } }));
     await go();
     const said = page.getByRole('region', { name: 'Item details' }).getByRole('alert');
-    await expect(said).toHaveText('This account can’t see this item');
+    await expect(said).toHaveText('This browser can’t see this item');
     await expect(page.getByRole('button', { name: 'Retry', exact: true })).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   });

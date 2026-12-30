@@ -955,6 +955,21 @@ describe('per-screen activity reads', () => {
     unmount();
   });
 
+  it('asks again for a refused screen when somebody comes back to the page after a minute, and not before', async () => {
+    let answer = refuse;
+    const { result, reads, unmount } = run(async () => answer);
+    await flush(30_000);
+    await act(async () => window.dispatchEvent(new Event('focus')));
+    expect(reads).toHaveLength(1);
+    answer = snapshot(tv.id);
+    await flush(30_000);
+    await act(async () => window.dispatchEvent(new Event('focus')));
+    await flush();
+    expect(result.current.frames.has(tv.id)).toBe(true);
+    expect(result.current.access.denied.size).toBe(0);
+    unmount();
+  });
+
   it('starts fresh after a session change or a different viewing screen', async () => {
     let response = refuse;
     const { result, rerender, reads, unmount } = run(async () => response);

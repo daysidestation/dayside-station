@@ -71,7 +71,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('SearchMode streaming lifecycle', () => {
-  it.each([[401, 'Sign in to see search resultsSign in'], [403, 'This account can’t see search results']])('a search refused with %i says so and has no Retry', async (status, words) => {
+  it.each([[401, 'Sign in to see search resultsSign in'], [403, 'This browser can’t see search results']])('a search refused with %i says so and has no Retry', async (status, words) => {
     render(<Harness />);
     await issueSearch();
     vi.stubGlobal('fetch', vi.fn(async () => ({ status })));

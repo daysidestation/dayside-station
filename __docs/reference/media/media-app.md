@@ -2445,11 +2445,16 @@ signs in, the shelves on the page go and are read again.
 
 | Answer | What stands there | Asks again |
 |---|---|---|
-| 401, signed out | "Sign in to see …" with **Sign in** (`SignInModal`) | once somebody signs in |
-| 403, not permitted | "This account can’t see …", no button | once somebody else signs in |
+| 401, signed out | "Sign in to see …" with **Sign in** (`SignInModal`) | once somebody signs in, or on coming back to the page |
+| 403, not permitted | "This account can’t see …", no button | once somebody else signs in, or on coming back to the page |
 | anything else | "Couldn’t load …" with **Retry** | on Retry |
 
-A refused read is never asked again by the clock; coming back to the page may ask. `ReadSlot`
+Where nobody is signed in, the page itself is named: "This browser can’t see …", "This phone can’t see …".
+A read that is asked by the clock (device names, what plays, phone keeps, the start page's shelves) stops
+the clock while it is refused, and one refusal does not end it: coming back to the page asks again (what plays: after a
+minute away from the refusal), and an answer starts the clock again. A household screen (`isStation`) has nobody to
+sign in, so it keeps asking by the clock; for what one other device plays it waits for its own pairing or areas to
+change. 401 and 403 are only for a caller who may not: a server that cannot tell answers 503, which reads as failed. `ReadSlot`
 (`shared/ReadSlot.jsx`) is the `DataSlot` that takes the read's `error`; `WaitSlot`, `SectionSlot`
 and `LoadErrorLine` draw through the same words. A command to a device that is refused says
 "Sign in to use Office TV" or "This account can’t use Office TV". Only an answer from the server
@@ -2463,7 +2468,7 @@ their account may see ([content limits](../iam/content-limits.md)), and limits h
 | Surface | A child with limits, once the rules are enforced |
 |---|---|
 | Today, Catalog, shelf pages, search, a collection's rows | What the limits hide is left out on the server, and counts leave it out; nothing says that something is missing |
-| Item page | A hidden item answers as one that does not exist |
+| Item page | A hidden item answers 404, the same answer as one that does not exist |
 | Carry on, History, Played earlier, Devices | The household's own: a title somebody else played shows by its name; it does not open |
 | Plays-on list, Play-on picker, a device's page | The same devices; one the account may not use says so when it is pressed |
 | Rename or remove devices, Routine history, Phone keeps | Shown; without the right, "This account can’t see …" or "can’t change the devices" |

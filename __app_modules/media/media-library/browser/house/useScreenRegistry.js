@@ -11,7 +11,7 @@ import { useVisibleRefresh } from '@/lib/hooks/useVisibleRefresh.js';
 import { houseApi as defaultApi, screenIdFor } from "./houseApi.js";
 import houseLog from "./houseLog.js";
 import { useReadAfterSignIn } from "../shared/ReadSlot.jsx";
-import { refusalOf } from "../shared/refusal.js";
+import { isStation, refusalOf } from "../shared/refusal.js";
 
 const EMPTY = { screens: [], notSeenLately: [], retired: [], unnamed: [], roomAdjacency: {} };
 export const REGISTRY_POLL_MS = 120_000;
@@ -59,10 +59,12 @@ export function useScreenRegistry({ api = defaultApi, pollMs = REGISTRY_POLL_MS 
     refresh();
   }, [refresh]);
 
-  // Refused is not down: nothing asks by the clock. Somebody who signs in, or comes back to the page, does.
+  // Refused is not down: a person's page does not ask by the clock. A sign-in, somebody coming back to it or a new
+  // connection (FleetProvider) asks, and an answer starts the clock again. A household screen has none of these.
   const refusal = refusalOf(state.error);
   useReadAfterSignIn(refusal, refresh);
-  useVisibleRefresh({ intervalMs: refusal ? 0 : pollMs, reload: refresh, poll });
+  const rests = refusal !== null && !isStation();
+  useVisibleRefresh({ intervalMs: rests ? 0 : pollMs, reload: refresh, poll, refreshOnFocus: rests });
 
   const setRoomNeighbours = useCallback(async (room, neighbours) => {
     const scope = roomWriteScope.current;

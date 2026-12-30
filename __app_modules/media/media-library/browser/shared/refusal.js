@@ -1,8 +1,15 @@
+import { getUser } from '@/lib/auth.js';
+import { getDeviceId } from '@/lib/deviceIdentity.js';
+import { thisPage } from '../fleet/thisPage.js';
+
 // The one reading of a 401 and a 403 in the Library. A refused read or command did not fail:
 // asked again it gets the same answer, until somebody signs in or is given the right to it.
 
 /** 'signed-out', 'not-permitted', or null for anything else: an error, or a plain `{ status }`. */
 export const refusalOf = (error) => ({ 401: 'signed-out', 403: 'not-permitted' })[error?.status] ?? null;
+
+/** A household screen proves itself and has nobody to sign in: it goes on asking by the clock, a person's page does not. */
+export const isStation = () => getDeviceId().startsWith('fleet:');
 
 /** What a device's own reads say of this viewer (`activityAccess`, fleet/FleetProvider.jsx). */
 export function deviceRefusal(access, deviceId) {
@@ -10,7 +17,10 @@ export function deviceRefusal(access, deviceId) {
   return access?.denied?.has(deviceId) ? 'not-permitted' : null;
 }
 
-const saying = (verb) => (refusal, what) => ({ 'signed-out': `Sign in to ${verb} ${what}`, 'not-permitted': `This account can’t ${verb} ${what}` })[refusal] ?? null;
+/** Who was refused: the account, or this page itself where nobody is signed in. */
+const who = () => (getUser() ? 'This account' : thisPage().name);
+
+const saying = (verb) => (refusal, what) => ({ 'signed-out': `Sign in to ${verb} ${what}`, 'not-permitted': `${who()} can’t ${verb} ${what}` })[refusal] ?? null;
 
 /** `what` as it stands after "to see". Null without a refusal. */
 export const cannotSee = saying('see');

@@ -405,7 +405,7 @@ describe('DetailView Play Now', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(reload).toHaveBeenCalledTimes(1);
   });
-  it.each([[401, 'Sign in to see this item', 'Sign in'], [403, 'This account can’t see this item', null]])('a read refused with %i says so and has no Retry', (status, words, action) => {
+  it.each([[401, 'Sign in to see this item', 'Sign in'], [403, 'This browser can’t see this item', null]])('a read refused with %i says so and has no Retry', (status, words, action) => {
     contentState = { info: null, loading: false, error: Object.assign(new Error('refused'), { status }), reload: vi.fn() };
     render(<MantineProvider><DetailView contentId="plex:685088" /></MantineProvider>);
     expect(screen.getByRole('alert')).toHaveTextContent(words + (action ?? ''));
@@ -446,7 +446,7 @@ describe('DetailView Play Now', () => {
       fireEvent.click(within(slot).getByRole('button', { name: 'Retry' }));
       expect(await screen.findByTestId('detail-contents-row-plex:10')).toHaveTextContent('First song');
     });
-    it.each([[401, 'Sign in to see what is in it', 'Sign in'], [403, 'This account can’t see what is in it', null]])('say when their read was refused with %i, and are not asked for again by the clock', async (status, words, action) => {
+    it.each([[401, 'Sign in to see what is in it', 'Sign in'], [403, 'This browser can’t see what is in it', null]])('say when their read was refused with %i, and are not asked for again by the clock', async (status, words, action) => {
       lists(() => Promise.reject(Object.assign(new Error('refused'), { status })));
       const slot = album();
       await waitFor(() => expect(within(slot).getByRole('alert')).toHaveTextContent(words + (action ?? '')));

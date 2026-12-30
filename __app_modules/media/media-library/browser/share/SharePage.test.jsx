@@ -589,7 +589,7 @@ it('asks once more by itself when a link cannot be looked up, then offers to try
   await screen.findByText('Living Room TV');
 });
 
-it.each([[401, 'Sign in to see what this link playsSign in'], [403, 'This account can’t see what this link plays']])('a link refused with %i is asked for once and says why', async (status, words) => {
+it.each([[401, 'Sign in to see what this link playsSign in'], [403, 'This browser can’t see what this link plays']])('a link refused with %i is asked for once and says why', async (status, words) => {
   describeShare.mockRejectedValue(Object.assign(new Error('refused'), { status }));
   mount({ url });
   expect(await screen.findByRole('alert', {}, { timeout: 4000 })).toHaveTextContent(new RegExp(`^${words}$`));

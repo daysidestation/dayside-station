@@ -189,13 +189,12 @@ function OpenDocument({ deviceId, reading, commands, hotkeys }) {
 function PagesUnknown({ deviceId, commands, hotkeys }) {
   const { device, entry } = useDevice(deviceId);
   const fleet = useContext(FleetContext);
-  const access = fleet?.activityAccess;
   const words = fleet?.registry?.byId?.get?.(screenIdFor(deviceId))?.capabilities?.reading ?? null;
   const takes = (word) => !words || words.includes(word);
   const closeIntent = useIntent(deviceId, 'reading:close');
   const [failure, setFailure] = useState(null);
   const name = deviceName(device, deviceId);
-  const refusal = deviceRefusal(access, deviceId);
+  const refusal = deviceRefusal(fleet?.activityAccess, deviceId);
   const away = !!(entry?.offline || entry?.isStale);
   const reason = awayReason(entry, name)
     ?? cannotSee(refusal, `which page ${name} is on`) ?? `Waiting for ${name} to say which page it is on`;
@@ -233,7 +232,6 @@ function PagesUnknown({ deviceId, commands, hotkeys }) {
           </PlainButton>
         )}
         {refusal === 'signed-out' && <SignInButton bare className="media-plain np-go-live" />}
-        {refusal === 'not-permitted' && <PlainButton className="np-go-live" onClick={() => access.retry(deviceId)}>Retry</PlainButton>}
         {takes('close') && (
           <PlainButton className="np-go-live" data-intent={phaseOf(closeIntent)} disabled={away} onClick={close}>
             Close document

@@ -138,3 +138,12 @@ it('a refused phone is not asked again by the clock; a sign-in asks again', asyn
     expect(captured.views.phone.installs).toHaveLength(1);
   } finally { vi.useRealTimers(); }
 });
+
+it('a refused phone is asked for again when somebody comes back to the page', async () => {
+  devices = [phone];
+  apiMock.mockReset().mockRejectedValueOnce(Object.assign(new Error('refused'), { status: 403 })).mockResolvedValue(keepsView());
+  renderWith(<Watcher item={{ id: 'plex:1', type: 'album' }} />);
+  await act(async () => {});
+  await act(async () => { window.dispatchEvent(new Event('focus')); });
+  expect(captured.views.phone.installs).toHaveLength(1);
+});

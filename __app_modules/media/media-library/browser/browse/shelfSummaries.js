@@ -16,9 +16,9 @@ import { useEffect, useState, useReducer } from 'react';
 import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import { subscribeToken } from '@/lib/auth.js';
 import mediaLog from "../logging/mediaLog.js";
-import { afterSeen } from "../fleet/useConnection.js";
+import { afterSeen, onReturn } from "../fleet/useConnection.js";
 import { inTime } from "../shared/waits.jsx";
-import { refusalOf } from "../shared/refusal.js";
+import { isStation, refusalOf } from "../shared/refusal.js";
 import { isShelfRow, summaryOf, summaryUrl } from "./shelfModel.js";
 
 // What a reader hears when the read failed: nothing to show, and that it failed.
@@ -114,8 +114,9 @@ function noteFailure(url, status) {
   if (failure.final) {
     cache.delete(url);
     saveSoon(url);
-    // Whether this viewer may see it is not a matter of time: a sign-in or a person asks again.
-    if (refusalOf(failure)) { failure.cancel = () => {}; return; }
+    // Whether this viewer may see it is not a matter of time: a sign-in, or somebody coming back to the page, asks
+    // again. A household screen has neither, so it waits as for any other refusal.
+    if (refusalOf(failure) && !isStation()) { failure.cancel = onReturn(askAgain, 0); return; }
     failure.until = Date.now() + REFUSED_MS;
     failure.cancel = onceSeenAt(askAgain, failure.until);
     return;

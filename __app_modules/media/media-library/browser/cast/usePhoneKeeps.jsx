@@ -15,7 +15,7 @@ import { DispatchContext } from "./DispatchProvider.jsx";
 import mediaLog from "../logging/mediaLog.js";
 import { keepTargets, keepStatus, keepEntries, parseKeepKind, isKeepable } from "./phoneKeeps.js";
 import { useReadAfterSignIn } from '../shared/ReadSlot.jsx';
-import { cannotUse, refusalOf } from '../shared/refusal.js';
+import { cannotUse, isStation, refusalOf } from '../shared/refusal.js';
 
 export const KEEPS_REFRESH_MS = 20_000;
 
@@ -79,8 +79,9 @@ export function PhoneKeepsProvider({ children }) {
   const read = useCallback(async () => {
     if (reading.current) return;
     reading.current = true;
-    // A phone this viewer may not see stays unasked until somebody signs in or asks for it.
-    for (const phone of phones) if (alive.current && !refused.current.has(phone.id)) await readPhone(phone);
+    // A phone this viewer may not see stays unasked until somebody signs in, asks for it or comes back to the page.
+    // A household screen has nobody to do that: it goes on asking.
+    for (const phone of phones) if (alive.current && (isStation() || !refused.current.has(phone.id))) await readPhone(phone);
     reading.current = false;
   }, [phones, readPhone]);
   const anyRefusal = Object.values(failures).map(refusalOf).find(Boolean) ?? null;
@@ -99,10 +100,15 @@ export function PhoneKeepsProvider({ children }) {
     const visible = () => typeof document === 'undefined' || document.visibilityState !== 'hidden';
     if (visible()) read();
     const timer = setInterval(() => { if (visible()) read(); }, KEEPS_REFRESH_MS);
-    const onVisible = () => { if (visible()) read(); };
+    const onVisible = () => { if (!visible()) return; refused.current.clear(); read(); };
+    const onReturn = () => { if (refused.current.size) onVisible(); };
+    window.addEventListener('focus', onReturn);
+    window.addEventListener('online', onReturn);
     if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisible);
     return () => {
       clearInterval(timer);
+      window.removeEventListener('focus', onReturn);
+      window.removeEventListener('online', onReturn);
       if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisible);
     };
   }, [watchers, phones, read]);

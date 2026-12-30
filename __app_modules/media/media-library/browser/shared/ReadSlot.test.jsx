@@ -4,7 +4,7 @@ import React from 'react';
 import { expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
-import { notifySessionChange } from '@/lib/auth.js';
+import { notifySessionChange, setSessionUser } from '@/lib/auth.js';
 import { LoadErrorLine } from './LoadErrorLine.jsx';
 import { ReadSlot, SignInProvider } from './ReadSlot.jsx';
 import { SectionSlot } from './SectionSlot.jsx';
@@ -37,7 +37,7 @@ it.each(Object.entries(SLOTS))('%s draws signed out, not permitted and failed ap
   act(() => notifySessionChange());
   expect(read).toHaveBeenCalledTimes(1);
   rerender(<MantineProvider>{slot(refused(403), read)}</MantineProvider>);
-  expect(screen.getByRole('alert')).toHaveTextContent(/^This account can’t see this item$/);
+  expect(screen.getByRole('alert')).toHaveTextContent(/^This browser can’t see this item$/);
   expect(screen.queryByRole('button')).toBeNull();
   rerender(<MantineProvider>{slot(refused(500), read)}</MantineProvider>);
   expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t load this itemRetry');
@@ -48,7 +48,7 @@ it.each(Object.entries(SLOTS))('%s draws signed out, not permitted and failed ap
 it('what is on the page stays when a later read is refused, and the line under it says so', () => {
   show(<ReadSlot name="the list" outcome="loaded" refreshFailed error={refused(403)} placeholder={Shape} onRetry={() => {}}>rows</ReadSlot>);
   expect(screen.getByText('rows')).toBeInTheDocument();
-  expect(screen.getByRole('status')).toHaveTextContent(/^This account can’t see the list$/);
+  expect(screen.getByRole('status')).toHaveTextContent(/^This browser can’t see the list$/);
 });
 
 it('the sign-in outlives the list it was asked from', () => {
@@ -67,7 +67,16 @@ it('a failed search says the same three things', () => {
   act(() => notifySessionChange());
   expect(again).toHaveBeenCalledTimes(1);
   rerender(<MantineProvider>{line({ kind: 'connection', status: 403 })}</MantineProvider>);
-  expect(screen.getByRole('alert')).toHaveTextContent(/^This account can’t see search results$/);
+  expect(screen.getByRole('alert')).toHaveTextContent(/^This browser can’t see search results$/);
   rerender(<MantineProvider>{line({ kind: 'connection' })}</MantineProvider>);
   expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+});
+
+it('names the account only where somebody is signed in, and the page itself where nobody is', () => {
+  const words = () => cannotUse('not-permitted', 'Office TV');
+  expect(words()).toBe('This browser can’t use Office TV');
+  setSessionUser({ sub: 'pat' });
+  try { expect(words()).toBe('This account can’t use Office TV'); } finally { setSessionUser(null); }
+  window.dayside = { deviceId: 'phone' };
+  try { expect(words()).toBe('This phone can’t use Office TV'); } finally { delete window.dayside; }
 });

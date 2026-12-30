@@ -197,15 +197,17 @@ const readGrants = [['device.read','fleet','home'],['device.read','device','tv']
 const both = {version:1,publishers:['tv'],readers:['viewer']};
 const shortAliasPath = '/browser:old/activities?version=1';
 const aliasPath = '/browser:old1/activities?version=1';
-function mounted({rollout,actor,grants,canonicalize=id=>id,sessionService}) {
+function mounted({rollout,actor,grants,canonicalize=id=>id,sessionService,resolve}) {
   const service = new DeviceActivityService({canonicalize});
   const app = express().use(express.json(),deviceResolver());
   const policyRecord = loadDeviceActivityRollout({
     configService:{getDefaultHouseholdId:()=>'home'},
     dataService:{household:{readStrictEntry:()=>({found:true,value:rollout})}},
   });
+  let resolved = 0;
   const runtime = {accessService:{
     resolveDataContext:async (_ctx,_action,target,current,check) => {
+      resolve?.(++resolved);
       if (target.id === 'hidden' || !await check()) throw Object.assign(Error('denied'),{code:'forbidden'});
       return {policyRevision:1};
     },
@@ -434,7 +436,7 @@ it('discards fleet summaries that span two authority revisions', async () => {
   service.contact('tv');
   let policyRevision = 1;
   const app = router(service,async id => ({...household,policyRevision:id ? ++policyRevision : policyRevision}));
-  await request(app).get('/activities?version=1').expect(403);
+  await request(app).get('/activities?version=1').expect(409);
 });
 
 it('binds extended legacy queue reads to the live session, owner, occurrence and queue revision', async()=>{
@@ -520,4 +522,33 @@ it('sends a control on only while the activity offers it, and one that asks firs
   await send({action:'cut',confirmed:true}).expect(200);
   reply = {ok:false,code:'ACTIVITY_ENDED',error:'gone'};
   await send({action:'reel'}).expect(409);
+});
+
+it('answers a fault as a fault: 403 is only for a caller who may not', async () => {
+  const service = new DeviceActivityService();
+  service.contact('tv');
+  const broken = async () => { throw new Error('policy file unreadable'); };
+  const open = app => request(app).post(path).send({protocol,action:'open',slot:'browser',instanceId:'test'});
+  for (const app of [router(undefined,async()=>household), router(service,undefined), router(service,broken)]) {
+    await request(app).get(path).expect(503);
+    await request(app).get('/activities?version=1').expect(503);
+    await open(app).expect(503);
+  }
+  const refused = router(service,async()=>null);
+  await request(refused).get(path).expect(403);
+  await open(refused).expect(403);
+  // One device that cannot be told of is left out; the others are read.
+  service.contact('den');
+  const partly = router(service,async id => { if (id === 'den') return broken(); return household; });
+  expect((await request(partly).get('/activities?version=1').expect(200)).body).toMatchObject({devices:[{deviceId:'tv'}],withheld:1});
+});
+
+it('tells a policy that cannot be read from one that says no', async () => {
+  for (const [code,status] of [['forbidden',403],['store_unreadable',503],[undefined,503]]) {
+    const {app,service} = mounted({rollout:both,actor:'viewer',grants:readGrants,
+      // The first check is the dispatcher's own, before the route.
+      resolve:n => { if (n > 1) throw Object.assign(Error('denied'),{code}); }});
+    service.contact('tv');
+    await request(app).get(path).expect(status);
+  }
 });

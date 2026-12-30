@@ -272,7 +272,7 @@ describe('app screens never become the destination without a pick', () => {
     expect(failed.refresh).toHaveBeenCalledTimes(1);
   });
 
-  it.each([[401, 'Sign in to see the devices', 'Sign in'], [403, 'This account can’t see the devices', null]])('devices refused with %i say so and have no Retry', (status, words, action) => {
+  it.each([[401, 'Sign in to see the devices', 'Sign in'], [403, 'This browser can’t see the devices', null]])('devices refused with %i say so and have no Retry', (status, words, action) => {
     render(tree({}, { ...fleetValue({ devices: [] }), error: Object.assign(new Error('refused'), { status }) }));
     open();
     expect(screen.getByRole('alert')).toHaveTextContent(words + (action ?? ''));

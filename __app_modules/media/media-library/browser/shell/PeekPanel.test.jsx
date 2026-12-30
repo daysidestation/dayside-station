@@ -659,7 +659,7 @@ describe('a device whose reads are refused', () => {
   afterEach(() => { delete state.access; delete state.settled; });
   it.each([
     [{ state: 'signed-out', denied: new Set() }, 'Sign in to see what is on Living Room TV', true],
-    [{ state: 'signed-in', denied: new Set(['tv-1']) }, 'This account can’t see what is on Living Room TV', false],
+    [{ state: 'signed-in', denied: new Set(['tv-1']) }, 'This browser can’t see what is on Living Room TV', false],
   ])('says so in place of "has not said", and stops nobody from using it', (access, words, signIn) => {
     Object.assign(state, { snapshot: null, entry: {}, access });
     renderPeekPanel();
@@ -675,7 +675,7 @@ describe('a device whose reads are refused', () => {
       Object.assign(state, { snapshot: null, entry: {}, settled: false, access: { state: 'signed-in', denied: new Set(['tv-1']) } });
       renderPeekPanel();
       await act(async () => { vi.advanceTimersByTime(60_000); });
-      expect(screen.getByRole('alert')).toHaveTextContent(/^This account can’t see what is on Living Room TV$/);
+      expect(screen.getByRole('alert')).toHaveTextContent(/^This browser can’t see what is on Living Room TV$/);
     } finally { vi.useRealTimers(); }
   });
 });
