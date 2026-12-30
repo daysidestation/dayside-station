@@ -26,9 +26,9 @@ describe('LessonCalls', () => {
     const { line, bound } = setup();
     expect(await bound.start(ask)).toEqual({ callId: 'c', attemptId: 'a', topic: 't', peerId: 'phone', credential: 'p' });
     expect(line.reserve).toHaveBeenCalledWith(expect.objectContaining({ kind: 'lesson', deviceId: 'den', callerId: 'instructor:adult',
-      detail: { name: 'Jordan', answer: 'drop-in' } }));
+      detail: { name: 'Jordan', person: 'adult', answer: 'drop-in' } }));
     await bound.start({ ...ask, deviceId: 'tv' });
-    expect(line.reserve).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'visit', deviceId: 'tv', detail: { name: 'Jordan', answer: 'ask' } }));
+    expect(line.reserve).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'visit', deviceId: 'tv', detail: { name: 'Jordan', person: 'adult', answer: 'ask' } }));
   });
   it('refuses a piano set to off, one in a call, and anyone without the permission', async () => {
     await expect(setup().bound.start({ ...ask, deviceId: 'hall' })).rejects.toMatchObject({ code: 'call_unavailable' });
