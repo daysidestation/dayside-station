@@ -108,7 +108,7 @@ export function PlayedEarlier({ screenId, currentContentId = null, waiting = fal
                 >
                   <ArtFrame item={row} />
                   <span className="played-earlier-text">
-                    <span className="played-earlier-name">{title}<ResumeChapter row={row} /></span>
+                    <span className="played-earlier-name" title={title}>{title}<ResumeChapter row={row} /></span>
                     <span className="played-earlier-meta" data-testid={`${testId}-when`}>{context}</span>
                   </span>
                 </PlainButton>

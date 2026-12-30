@@ -1697,7 +1697,8 @@ remain generic filesystem media.
   through the source). On a phone a source is words, as a library is: its
   name and its count over its first titles, with no icon; a small source's
   folders are that line of titles (they are the first thing on its own
-  page). A source with nothing in it, or whose list could not be read, is not
+  page). A source whose list could not be read keeps its row, which says
+  "Couldn’t read this shelf". A source with nothing in it is not
   a row: they end the page as one sentence, **Connected, nothing listed:**
   and their names, each still a link to its page (on a phone the words are
   the last band's name, with the names as a short paragraph under it).
@@ -2055,7 +2056,7 @@ the work in the legend.
 | Surface | Art shape | Presence | Length | Count | Outcome | Kind | Input | Target ability | Viewer |
 |---|---|---|---|---|---|---|---|---|---|
 | Today · Playing now | ok | C1 | ok | ok | A2 | C3 | ok | ok | E4 |
-| Today · Carry on | ok | A3 | ok | ok | A2 | C3 | ok | D2 | E4 |
+| Today · Carry on | ok | ok | ok | ok | A2 | C3 | ok | D2 | E4 |
 | Today · Occasions | n/a | ok | ok | C2 | A2 | ok | ok | D2 | E4 |
 | Today · Something for now | ok | A3 | ok | ok | A2 | C3 | ok | D2 | E4 |
 | Favourites | ok | A3 | ok | ok | A2 | C3 | ok | D2 | E4 |
@@ -2064,15 +2065,15 @@ the work in the legend.
 | Catalog · library listing | ok | ok | ok | ok | ok | ok | D3 | D2 | E4 |
 | Catalog · Recently added | ok | ok | ok | ok | A2 | ok | D3 | D2 | E4 |
 | Catalog · look column | ok | ok | ok | n/a | ok | n/a | ok | n/a | n/a |
-| Item page (Play row and contents list) | ok | C2 | ok | ok | A4 | ok | ok | D2 | E4 |
-| Search results (desktop) | ok | C2 | ok | ok | ok | ok | ok | D2 | E4 |
-| Search sheet (phone) | ok | C2 | ok | ok | ok | ok | ok | D2 | E4 |
+| Item page (Play row and contents list) | ok | ok | ok | ok | A4 | ok | ok | D2 | E4 |
+| Search results (desktop) | ok | ok | ok | ok | ok | ok | ok | D2 | E4 |
+| Search sheet (phone) | ok | ok | ok | ok | ok | ok | ok | D2 | E4 |
 | History | ok | ok | ok | C2 | ok | C3 | ok | D2 | E4 |
-| Devices list | ok | C2 | ok | ok | ok | ok | D3 | D2 | E1 |
+| Devices list | ok | ok | ok | ok | ok | ok | D3 | D2 | E1 |
 | Plays-on list | n/a | B1 | ok | ok | B1 | ok | ok | ok | E4 |
 | Play-on picker | n/a | B1 | ok | ok | B1 | ok | ok | ok | E4 |
-| Remote · queue | n/a | C2 | ok | ok | ok | n/a | ok | ok | E4 |
-| Now Playing · queue | n/a | C2 | ok | ok | ok | n/a | ok | n/a | n/a |
+| Remote · queue | n/a | ok | ok | ok | ok | n/a | ok | ok | E4 |
+| Now Playing · queue | n/a | ok | ok | ok | ok | n/a | ok | n/a | n/a |
 | Played earlier (in both queues) | ok | ok | ok | ok | ok | ok | ok | D2 | E4 |
 | Screens admin | n/a | B1 | ok | ok | A2 | n/a | ok | n/a | E4 |
 | Phone keeps | ok | ok | ok | ok | A2 | n/a | ok | ok | E4 |
@@ -2084,6 +2085,11 @@ no separate model of a D-pad or a keypad: on a TV they move the same focus
 the keyboard does. Whether that focus order works at couch distance is
 checked on the devices themselves (H3), and this column is corrected from
 what that finds.
+
+**Names and long titles.** A device is named through `nameAndPlace` or
+`nameWithPlace` (`fleet/deviceDisplay.js`): its room follows only when the
+name does not already say it, by whole words ("Office TV" in Office is just
+"Office TV"). A title that may be cut carries the whole of it in `title`.
 
 ### Legend: the work each label names
 
@@ -2120,10 +2126,10 @@ Paths are under `B/` unless they start elsewhere.
 
 **Today · Carry on** (`browse/HomeView.jsx`, `browse/useHomeTiles.jsx`, `browse/HomeTile.jsx`, `browse/TileLine.jsx`)
 - Art shape: the lead stands alone in its own shape; the rows are an `ArtCollection` and share one frame (`browse/TileLine.jsx`).
-- Presence, A3: a missing title prints "Untitled" (`browse/useHomeTiles.jsx`, `HomeTile.jsx:53`). Missing art shows the kind's icon (`HomeTile.jsx:152`); no progress, no bar (`tilePresentation.js:143-148`).
+- Presence: ok. The server leaves out what it cannot name, and a skeleton keeps the place of what it is still asking for. Missing art shows the kind's icon (`HomeTile.jsx:152`); no progress, no bar (`tilePresentation.js:143-148`).
 - Length: two-line clamp with `title` (`Home.scss:638-647`, `HomeTile.jsx:170`).
 - Count: none, no section (`browse/HomeView.jsx`); at most five, then "See all (k)" (`SECTION_LIMIT`, `TileLine.jsx:39-59`).
-- Outcome, A2: loading and failed hold the section's shape, the second with Retry (`shared/SectionSlot.jsx`), but empty draws nothing and a degraded answer swaps rows in place ten seconds later (`useRetryDegradedResource`).
+- Outcome, A2: loading and failed hold the section's shape, the second with Retry (`shared/SectionSlot.jsx`), but empty draws nothing.
 - Kind, C3: the lead's words are "Play" for every kind (`playWordsFor` in `browse/useHomeTiles.jsx`) and the meta line counts time (`tileMeta`).
 - Input: ▶ and ⋯ are always drawn; choosing a screen is a right-click or long press and also an entry in ⋯ (`HomeTile.jsx:100-106,184`).
 - Target ability, D2: ▶ goes where `destinationFor` says, and a remembered aim is returned unchecked (`habits/playDestination.js:57-59`).
@@ -2195,7 +2201,7 @@ Paths are under `B/` unless they start elsewhere.
 
 **Item page** (`browse/DetailView.jsx`, `browse/ItemActionRow.jsx`, `browse/DetailAside.jsx`)
 - Art shape: the page's own picture stands alone; the contents list is an `ArtCollection` with one frame.
-- Presence, C2: a page with no title prints the item's id (`DetailView.jsx:146`). A contents row with no picture shows its kind's icon (`DetailAside.jsx:82-84`); facts, progress and summary are each conditional.
+- Presence: a page with no title reads as its show or album, else "Untitled" and its kind (`readableTitle`), never its id. A contents row with no picture shows its kind's icon (`DetailAside.jsx:82-84`); facts, progress and summary are each conditional.
 - Length: contents rows are cut with an ellipsis (`Browse.scss:830-831`); the title wraps.
 - Count: no contents, no section (`DetailAside.jsx:62`); the first rows, then "See all N" (`DetailAside.jsx:68-73`).
 - Outcome, A4: Play is a spinner over its label until the resume read answers (`ItemActionRow.jsx:228`). The page and its contents list hold their own shapes while they are read and after a failure, with Retry (`DetailShape`, `DetailContentsShape`).
@@ -2206,7 +2212,7 @@ Paths are under `B/` unless they start elsewhere.
 
 **Search results (desktop)** (`search/MediaContentSearch.jsx`) and **search sheet (phone)** (`search/SearchMode.jsx`); both draw `__capabilities/content-catalog/browser/combobox/ResultRow.jsx`
 - Art shape: all results shown are one `ArtCollection`, 44 px frames (36 px in the desktop list).
-- Presence, C2: a result with no title prints its id (`ResultRow.jsx:336`). No artwork shows the sign of its kind.
+- Presence: a result with no title reads "Untitled", never its id. No artwork shows the sign of its kind.
 - Length: one line with an ellipsis (`shell/MediaShell.scss:772-796`).
 - Count: nothing found has its words, naming the scope when one is chosen (`SearchMode.jsx:475-479`); the first results, then "Show all N" (`lib/ui/TopMore.jsx`).
 - Outcome: results are shown as they arrive, and the leading rows go above them when they come. Skeleton rows while nothing is found yet; after a failure with nothing found, a line with Retry over the rows' room.
@@ -2258,7 +2264,7 @@ Paths are under `B/` unless they start elsewhere.
 
 **Remote · queue** and **Now Playing · queue** (`shell/QueuePanel.jsx`)
 - Art shape: a row is its number and title; no cover (`:304-313`).
-- Presence, C2: a row with no title prints its content id (`:281`). A length is shown only when known (`:316-318`).
+- Presence: a row with no title reads as `readableTitle` says, never its content id. A length is shown only when known (`:316-318`).
 - Length: one line with an ellipsis (`shell/MediaShell.scss:586-600`).
 - Count: empty has its words, different when one item plays alone (`:205-218`); a queue of only the current item lists nothing (`:233-244`); otherwise the current item and the next few, with earlier and later folded (`shell/nowPlayingModel.js:15`, `:423-448`) and "n items" (`:372`).
 - Outcome: until the device has answered, the Remote's picture, controls and queue hold their shapes (`PeekPlayerShape`, `QueueShape`); then it says offline, out of date or unavailable and disables its controls. A queue nobody has reported reads "What is queued here is not known.", not empty. The local queue has no read to wait for.
@@ -2827,7 +2833,7 @@ to carry on is correct, and leads with search and Catalog.
   video after a workout is not offered either. Then, in order, an entry is
   dropped as: `kind:<kind>` (any kind but media), `song` (type `track`),
   `finished`, `too-short` (under 5 minutes long), `barely-started` (under a
-  minute or under 3% in), `credits` (past 95%), `stale` (last played more than
+  minute or under 3% in), `stale` (last played more than
   30 days ago for a film, 21 for an episode, 14 for anything else; a next
   episode by when the one before it was finished). A Continue listening row
   (a book, a talk) has already been judged by
@@ -2836,8 +2842,28 @@ to carry on is correct, and leads with search and Catalog.
   which leave out a book whose newest play was an app's or a test's, for the
   phone's Continue and here alike. Ambient (the car, a phone), scheduled (a
   routine-started bedtime story) and occasion (a talk from a household list)
-  plays keep it: carry on's own kind rule would drop every book. Forty candidates are read before the cut so
+  plays keep it: carry on's own kind rule would drop every book. A book is
+  finished when every part of it is, never by its last part alone.
+  "Finished" is the library's own completion rule (`watch_completion`, by the
+  progress namespace and the length; 90% where the household set none), and
+  nothing else ends an item: the next episode is offered by the same rule, so
+  a series always has one or the other. Forty candidates are read before the cut so
   dropped ones do not starve the list.
+- *Never provisional.* An item is a row only once it has a name: from the
+  catalog, or as the play ledger wrote it down. The name is its own title (an
+  id is none), else the show, album or container it is in
+  (`shared/contracts/media/itemName.mjs`); the server applies this one rule to
+  Carry on, the next episodes, Favourites and Something for now, and the page
+  names what it draws by the same function. One whose lookup has not
+  answered is left out and counted (`unresolved`, after the same rules and
+  limit), and the answer is `degraded`. The page keeps that many places in
+  skeleton after the rows; the one more read, ten seconds later, fills them
+  without moving a row already drawn (`browse/useFilledRows.js`), and a place
+  nothing came for goes. What the reader has just played themselves (on this
+  browser, or started from this page) does move: it leads at once. One nothing
+  names, or the library no longer holds, is dropped as `gone`.
+  A tile that still comes without a name reads "Untitled" and logs
+  `home.tile-untitled` with its id.
 - *Order.* How recently, how much time was put in, how much is left, whether a
   series has momentum (several parts this week), whether it played on this
   screen or the one this device plays to, whether this is its usual time, and

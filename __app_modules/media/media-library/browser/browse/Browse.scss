@@ -536,7 +536,8 @@ $support: 0.82;
     .browse-row--library.browse-row--library:not(.browse-row--lead) {
       .media-result-title { flex: 1 1 auto; }
       .browse-row-count { flex: 0 0 auto; }
-      .browse-row-samples { display: none; }
+      .browse-row-samples:not(.browse-row-unread) { display: none; }
+      .browse-row-unread { flex: 0 1 auto; }
     }
     @include lead-over-titles;
     .browse-row--lead.browse-row--lead .media-result-text { grid-template-columns: minmax(0, 1fr) auto; }

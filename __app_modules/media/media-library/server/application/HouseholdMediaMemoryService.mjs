@@ -74,6 +74,7 @@ function mediaFactsOf(item) {
   for (const key of MEDIA_FACT_KEYS) if (meta[key] != null) metadata[key] = meta[key];
   return { thumbnail: item?.thumbnail ?? item?.imageUrl ?? null, duration: item?.duration ?? null, metadata };
 }
+import { itemName } from "#shared/contracts/media/itemName.mjs";
 import { ValidationError } from '#domains/core/errors/index.mjs';
 
 const DEFAULT_DESCRIBE_TIMEOUT_MS = 4000;
@@ -255,6 +256,7 @@ export class HouseholdMediaMemoryService {
   // What carry on's sources last said, for when one cannot be read.
   #lastGood = new Map();
   #outsideSources;
+  #completionRules;
   #callerContent;
   #rememberedMax;
   /** @type {Map<string, {at:number, ttl:number, value:Object|null, facts:Object|null}>} `facts`: what a caller's limits read of it */
@@ -302,6 +304,9 @@ export class HouseholdMediaMemoryService {
     carryOnDeadlineMs = DEFAULT_REQUEST_DEADLINE_MS,
     // () => household media config `continue` ({minListenedMin, unplayedDays}).
     continueConfig = () => null,
+    // { ruleFor(namespace, duration) }: when each library counts something as finished
+    // (household media config `watch_completion`); absent = 90% for all.
+    completionRules = null,
     // () => household media config `play_on_demand.library_kinds` (books / talks / music).
     libraryKinds = () => null,
     // The text: source ({containerOf(id)}), or a function answering it: the book,
@@ -355,6 +360,7 @@ export class HouseholdMediaMemoryService {
     this.#playLedger = playLedger;
     this.#requestDeadlineMs = carryOnDeadlineMs;
     this.#continueConfig = typeof continueConfig === 'function' ? continueConfig : () => null;
+    this.#completionRules = completionRules;
     this.#libraryKinds = typeof libraryKinds === 'function' ? libraryKinds : () => null;
     this.#mediaDescriber = typeof mediaDescriber?.describe === 'function' ? mediaDescriber : null;
     this.#textCollections = typeof textCollections === 'function' ? textCollections : () => textCollections;
@@ -480,7 +486,7 @@ export class HouseholdMediaMemoryService {
   async carryOnBuild({ householdId, limit } = {}) {
     const max = clampLimit(limit, 20);
     const started = this.#clock.now();
-    const budget = { ...this.#budget(), lastKnownFirst: true };
+    const budget = { ...this.#budget(), lastKnownFirst: true, unanswered: new Set() };
     const [records, removed, live, reading, decisions] = await Promise.all([
       this.#orLast('progress', budget, async (last) => {
         const read = await this.#records();
@@ -530,7 +536,13 @@ export class HouseholdMediaMemoryService {
     // Why each play happened (continuePolicy.mjs): an item left out keeps its
     // verdict (rankCarryOn drops it, saying why); a list it was queued from is
     // offered in its place, once.
-    const judged = this.#judgeCandidates([...unfinished, ...listening, ...nextEpisodes], reading.latestRow);
+    // An item is a row only once it has a name (itemName): one still asked for is `unresolved`
+    // (counted, not shown), one nothing names is `gone`.
+    const named = [...unfinished, ...listening, ...nextEpisodes].map(({ item, at }) => {
+      if (budget.unanswered.has(item.playContentId ?? item.contentId)) return { item: { ...item, unresolved: true }, at };
+      return { item: itemName(item) ? item : { ...item, gone: true }, at };
+    });
+    const judged = this.#judgeCandidates(named, reading.latestRow);
     const parents = (await this.#withDisplay(this.#parentEntries(judged, removed), budget))
       .map((entry) => ({ ...entry, title: entry.title ?? entry.fromName ?? nameFromId(entry.contentId), type: entry.type ?? entry.from.kind }))
       // Never an id for a name: a list nothing can name is left out of this answer.
@@ -585,7 +597,7 @@ export class HouseholdMediaMemoryService {
    * row is kept, so nothing vanishes for lack of history.
    * @param {Awaited<ReturnType<HouseholdMediaMemoryService['carryOnBuild']>>} build
    * @param {{householdId?: string, deviceId?: string|null, limit?: number|string}} [q]
-   * @returns {Promise<{items: Object[], nowOn: Object[], nowPlayingKnown: boolean, degraded: boolean}>}
+   * @returns {Promise<{items: Object[], unresolved: number, nowOn: Object[], nowPlayingKnown: boolean, degraded: boolean}>}
    */
   async rankCarryOnBuild(build, { householdId, deviceId = null, limit } = {}) {
     const max = clampLimit(limit, 20);
@@ -593,7 +605,7 @@ export class HouseholdMediaMemoryService {
     const latestKind = build?.reading?.latestKind || new Map();
     const momentum = build?.reading?.momentum || new Map();
     const thisScreenIds = await this.#screenIdsOf(deviceId, householdId);
-    const { items, dropped } = rankCarryOn(candidates, {
+    const { items: ranked, dropped } = rankCarryOn(candidates, {
       now: this.#nowTimestamp(),
       // A Continue listening row is a book: its plays are its parts'.
       kindOf: (id, entry) => latestKind.get(entry?.playContentId ?? id) ?? null,
@@ -601,11 +613,14 @@ export class HouseholdMediaMemoryService {
       momentumOf: (key) => momentum.get(key) ?? 0,
       limit: max,
     });
+    // Judged and ranked like the others, so the count is of rows that may still come.
+    const items = ranked.filter((item) => !item.unresolved);
+    const unresolved = ranked.length - items.length;
     const byReason = {};
     for (const { reason } of dropped) byReason[reason] = (byReason[reason] ?? 0) + 1;
     const data = {
       householdId: householdId ?? null, deviceId: deviceId ?? null, candidates: candidates.length,
-      kept: items.length, dropped: byReason, ledgerRows: build?.reading?.ledgerRows ?? 0,
+      kept: items.length, unresolved, dropped: byReason, ledgerRows: build?.reading?.ledgerRows ?? 0,
     };
     // Every start-page load ranks, and nearly every ranking drops a same-series part,
     // so a line is worth an info only when it left a play out for its kind (an app,
@@ -618,6 +633,8 @@ export class HouseholdMediaMemoryService {
       // What was left out and why (`kind:app`, `stale`, `same-series`, ...):
       // Something for now must not offer what carry on left out for its kind.
       dropped,
+      // Rows left out because their lookup has not answered: they may be there on the next read.
+      unresolved,
       nowOn: build?.nowOn || [],
       nowPlayingKnown: build?.nowPlayingKnown === true,
       degraded: build?.degraded === true,
@@ -939,6 +956,7 @@ export class HouseholdMediaMemoryService {
       lastDevice: progress.lastDevice,
       listenedSec: progress.listenedSec,
       listenLegacy: progress.listenLegacy === true,
+      completionRule: this.#completionRules?.ruleFor?.(namespaceId, progress.duration) ?? null,
     }));
   }
 
@@ -1570,6 +1588,7 @@ export class HouseholdMediaMemoryService {
         if (waits) remember(this.#failedAt, contentId, this.#clock.now(), this.#rememberedMax);
       }
       budget.degraded = true;
+      if (!written?.title) budget.unanswered.add(contentId);
       return written;
     }
     const found = await this.#askNow(contentId, budget);

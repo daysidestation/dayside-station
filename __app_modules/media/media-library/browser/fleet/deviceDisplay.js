@@ -135,4 +135,28 @@ export function deviceLocation(device) {
   return typeof loc === 'string' ? loc.trim() : '';
 }
 
+// Whole words only: "Den" is not in "Garden TV".
+const words = (text) => ` ${text.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean).join(' ')} `;
+
+/** The room to say beside a name, or null when there is none or the name says it already ("Office TV" in "Office"). */
+export function placeBeside(name, room) {
+  const place = typeof room === 'string' ? room.trim() : '';
+  return place && !words(name ?? '').includes(words(place)) ? place : null;
+}
+
+/**
+ * A device as a person is told of it: its name, and its room when that adds something.
+ * @returns {{ name: string, place: string|null }}
+ */
+export function nameAndPlace(device, fallbackId) {
+  const name = deviceName(device, fallbackId);
+  return { name, place: placeBeside(name, deviceLocation(device)) };
+}
+
+/** The two as one phrase: "Projector · Den", or the name alone. */
+export function nameWithPlace(device, fallbackId) {
+  const { name, place } = nameAndPlace(device, fallbackId);
+  return place ? `${name} · ${place}` : name;
+}
+
 export default { deviceName, displayDeviceName, deviceIcon, deviceGlyph, deviceLocation };

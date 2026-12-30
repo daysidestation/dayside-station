@@ -2144,8 +2144,8 @@ How the Media frontend consumes §2.4–2.9 (`__app_modules/media/media-library/
   and `play/log` sends it as `origin` (`session/playOrigin.js`); this device's own default origin is
   never sent.
 
-Log events (frontend, `mediaLog`): `home.shown` (`sections`, counts), `home.nameless-dropped`
-(warn: how many items of each section had no name to show), `home.see-all`
+Log events (frontend, `mediaLog`): `home.shown` (`sections`, counts), `home.tile-untitled`
+(warn: a tile came without a name), `home.see-all`
 (`section`, `shown`, `hidden`), `home.line-fit` (debug), `home.find-opened` (`area`, `kind`),
 `home.surprise` (`contentId`, `reason`), `home.playing-now-command`
 (`deviceId`, `action`), `home.picks-failed` (and the section shows "Couldn't load picks for

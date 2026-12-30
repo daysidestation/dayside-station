@@ -1373,7 +1373,7 @@ export class ContentQueryService extends IContentQueryPort {
   async resolve(source, localId, context = {}, overrides = {}, { playables = null } = {}) {
     const resolution = this.#contentCatalog.resolveSource(source, localId);
     if (!resolution) {
-      throw new Error(`Unknown source: ${source}`);
+      throw Object.assign(new Error(`Unknown source: ${source}`), { code: 'not_found' });
     }
 
     const items = Array.isArray(playables)

@@ -1,7 +1,11 @@
 // What each shelf of a Browse index page holds: one small read per shelf
 // (`GET /api/v1/list/<path>?take=3`: its total and its first three titles),
 // six at a time, kept five minutes. GET only; nothing is played or recorded.
-// A shelf whose read fails is treated as having nothing to show; it still opens.
+// A shelf whose read fails is marked `failed`; it still opens. A failure that
+// may pass (a server fault, no network) is asked again after a wait that grows,
+// while somebody is on the page. An answer of "no such thing" (or another
+// refusal) is remembered for an hour, or until the person changes, presses Retry
+// or opens the shelf.
 // A shelf already known keeps what is known through a refresh that fails.
 //
 // The Catalog's own list of shelves (`OVERVIEW_URL`, catalog/overview.js) is also kept
@@ -14,6 +18,7 @@ import { AccessSessionContext } from '../../../../../frontend/src/modules/Auth/u
 import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import { subscribeToken } from '@/lib/auth.js';
 import mediaLog from "../logging/mediaLog.js";
+import { afterSeen } from "../fleet/useConnection.js";
 import { inTime } from "../shared/waits.jsx";
 import { isShelfRow, summaryOf, summaryUrl } from "./shelfModel.js";
 import { OVERVIEW_URL, overviewOf } from "../catalog/overview.js";
@@ -26,7 +31,14 @@ const valueOf = (url, response) => (url === OVERVIEW_URL ? overviewOf(response) 
 const FRESH_MS = 5 * 60_000;
 const AT_ONCE = 6;
 
+// The waits before a failed read is made again; the last one repeats.
+const ASK_AGAIN_MS = [10_000, 30_000, 60_000, FRESH_MS];
+
+// How long a refusal is believed, by the clock: a page left open overnight asks again.
+const REFUSED_MS = 60 * 60_000;
+
 const cache = new Map(); // url -> { at, value }
+const failures = new Map(); // url -> { times, final, until, cancel }: `cancel` ends the wait, null once it is over
 const listeners = new Map(); // url -> Set<fn>
 const queue = [];
 const queued = new Set();
@@ -73,6 +85,60 @@ export function useShelvesReader() {
   return reader ?? 'unknown';
 }
 
+// 4xx says something of the request, which stays the same; these two only say "not now".
+const isFinal = (status) => status >= 400 && status < 500 && status !== 408 && status !== 429;
+
+function clearFailure(url) {
+  failures.get(url)?.cancel?.();
+  failures.delete(url);
+}
+function clearFailures() { for (const url of [...failures.keys()]) clearFailure(url); }
+
+function noteFailure(url, status) {
+  const times = (failures.get(url)?.times ?? 0) + 1;
+  clearFailure(url);
+  const failure = { times, final: isFinal(status), until: 0, cancel: null };
+  failures.set(url, failure);
+  const askAgain = () => {
+    failure.cancel = null;
+    // With nobody there, the next reader asks.
+    if (listeners.get(url)?.size) { ask(url); pump(); }
+  };
+  if (failure.final) {
+    cache.delete(url);
+    failure.until = Date.now() + REFUSED_MS;
+    failure.cancel = onceSeenAt(askAgain, failure.until);
+    return;
+  }
+  failure.cancel = afterSeen(askAgain, ASK_AGAIN_MS[Math.min(times, ASK_AGAIN_MS.length) - 1]);
+}
+
+/** Runs `run` at a time of the clock, or when the page is next seen after it. Returns what calls it off. */
+function onceSeenAt(run, at) {
+  let timer;
+  const look = () => {
+    clearTimeout(timer);
+    if (document.hidden) return;
+    if (Date.now() >= at) { cancel(); run(); } else timer = setTimeout(look, at - Date.now());
+  };
+  const cancel = () => { clearTimeout(timer); document.removeEventListener('visibilitychange', look); };
+  document.addEventListener('visibilitychange', look);
+  look();
+  return cancel;
+}
+
+/** A shelf was opened: a refusal remembered for it is forgotten, so its row is asked for again. */
+export function openedShelf(url) {
+  const shelf = (of) => of.split('?')[0];
+  for (const [failed, failure] of [...failures]) if (failure.final && shelf(failed) === shelf(url)) clearFailure(failed);
+}
+
+/** What a reader hears of a shelf whose read failed. */
+function failedValue(url) {
+  const known = cache.get(url)?.value;
+  return known ? { ...known, refreshFailed: true } : NO_ANSWER;
+}
+
 /** What is known of a shelf now, however old. */
 export const knownShelf = (url) => cache.get(url)?.value ?? null;
 
@@ -81,6 +147,7 @@ function forgetShelves() {
   era += 1;
   person = null;
   cache.clear();
+  clearFailures();
   queue.length = 0;
   queued.clear();
   try { localStorage.removeItem(KEPT_KEY); } catch { /* no storage */ }
@@ -119,6 +186,7 @@ function pump() {
     const answer = Promise.resolve().then(() => DaysideAPI(url)).then((response) => {
       if (!current()) return;
       const value = valueOf(url, response);
+      clearFailure(url);
       cache.set(url, { at: Date.now(), value });
       if (url === OVERVIEW_URL) keep(value);
       publish(url, value);
@@ -129,9 +197,8 @@ function pump() {
         mediaLog.shelfSummaryFailed({ url, error: error?.message ?? String(error) });
         // Someone who may no longer see the Catalog is not shown the remembered one.
         if (url === OVERVIEW_URL && [401, 403].includes(error?.status)) forgetShelves();
-        // Not kept: the next reader asks again. Whoever waits hears that nothing came.
-        const known = cache.get(url)?.value;
-        publish(url, known ? { ...known, refreshFailed: true } : NO_ANSWER);
+        noteFailure(url, error?.status);
+        publish(url, failedValue(url));
       })
       .finally(() => {
         if (asked === era) queued.delete(url);
@@ -146,7 +213,9 @@ export function watchShelf(url, fn) {
   if (!listeners.has(url)) listeners.set(url, new Set());
   listeners.get(url).add(fn);
   const hit = cache.get(url);
-  if (hit && Date.now() - hit.at < FRESH_MS) fn(hit.value);
+  const failure = failures.get(url);
+  if (failure?.cancel) fn(failedValue(url));
+  else if (hit && Date.now() - hit.at < FRESH_MS) fn(hit.value);
   else {
     ask(url);
     pump();
@@ -156,7 +225,7 @@ export function watchShelf(url, fn) {
 
 /**
  * The summaries of a page's shelf rows, by row id: `{ [id]: { total, samples, folders } }`.
- * A row that is not a shelf, is not read yet, or whose read failed has no entry.
+ * A row that is not a shelf or is not read yet has no entry; one whose read failed has `failed`.
  */
 export function useShelfSummaries(rows) {
   const wanted = (rows ?? []).filter(isShelfRow).map((row) => [String(row.id ?? row.itemId), summaryUrl(row)]);
@@ -195,6 +264,7 @@ export function useShelfRows(url) {
   }, [url, attempt]);
   const current = state.url === url ? state : { value: url ? cache.get(url)?.value ?? null : null, settled: !url || cache.has(url) };
   return { refreshFailed: !!current.value?.refreshFailed, reload: () => {
+    clearFailure(url);
     setState({ url, value: knownShelf(url), settled: cache.has(url) });
     retry();
   }, error: current.value?.failed, data: current.value?.failed ? null : current.value, items: current.value?.items ?? null, total: current.value?.total ?? 0, settled: current.settled };
@@ -203,6 +273,7 @@ export function useShelfRows(url) {
 /** Tests only. */
 export function resetShelfSummaries() {
   cache.clear();
+  clearFailures();
   listeners.clear();
   queue.length = 0;
   queued.clear();

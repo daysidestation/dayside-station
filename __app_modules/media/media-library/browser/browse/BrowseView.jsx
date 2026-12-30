@@ -84,7 +84,7 @@ import { TopMoreList } from '@/lib/ui/TopMore.jsx';
 import { FEATURED_SOURCE, OTHER_SOURCES_PATH, countLabel, groupLibraries, groupSources, isEmptyShelf, isLibraryIndex, isPagesOnly, isShelfRow, orderSources, recentPathOf, sampleLine, sourceOf, wholeShelf } from "./shelfModel.js";
 import { readingOf } from "../lib/reading.js";
 import { rowHoldProps } from "./rowHold.js";
-import { knownShelf, useShelfRows, useShelfSummaries, useShelvesReader } from "./shelfSummaries.js";
+import { knownShelf, openedShelf, useShelfRows, useShelfSummaries, useShelvesReader } from "./shelfSummaries.js";
 import { browseListUrl, sectionOfPath } from "./browsePath.js";
 import { DataSlot } from '@/lib/ui/DataSlot.jsx';
 import { dataOutcome } from '@/lib/ui/dataOutcome.js';
@@ -142,7 +142,7 @@ function OtherSourcesFoot({ onOpen }) {
   );
   const summaries = useShelfSummaries(rest);
   if (!rest.length) return null;
-  const names = rest.filter((row) => { const summary = summaries[String(row.id ?? row.itemId)]; return summary && !isEmptyShelf(summary); })
+  const names = rest.filter((row) => { const summary = summaries[String(row.id ?? row.itemId)]; return summary && !summary.failed && !isEmptyShelf(summary); })
     .map((row) => sourceRootPresentation(row).title);
   return <OtherSourcesLink names={names} settled={rest.every((row) => summaries[String(row.id ?? row.itemId)])} onOpen={() => onOpen(rest.length)} />;
 }
@@ -288,6 +288,7 @@ function BrowsePage({
   const list = useListBrowse(
     listPath, { modifiers: listModifiers, take, initialTake: loadedCount, shelf, panel, onPageAppended: rememberAppendFocus },
   );
+  useEffect(() => { if (!shelf) openedShelf(browseListUrl(path)); }, [shelf, path]);
   // What the shelf is and which panels it has: kept while another panel is read.
   const [toldFacts, setToldFacts] = useState(null);
   const shelfFacts = list.shelf ? list : toldFacts;
@@ -306,7 +307,7 @@ function BrowsePage({
   const summaries = useShelfSummaries(items);
   const [oneShot, setOneShot] = useState(null);
   const { push, replace, nameEntry } = useNav();
-  const { dispatchLeafVerb, playContainerAsQueue, addContainerToQueue } = useContentDispatch();
+  const { dispatchLeafVerb, playContainerAsQueue } = useContentDispatch();
   const { extraActions, runHousehold } = useHouseholdResultActions();
   const { labelsFor, destinationFor } = usePlayDestination();
   // Addendum items 5–7: the ⋯ entries (one table), "On <screen>" and the
@@ -696,6 +697,7 @@ function BrowsePage({
                   subtitle={(isSourceRow ? null : rowExtrasFor({ ...row, id }).playingOn?.onLine)
                     // A shelf: its count, then its first titles.
                     ?? (shelf && !summary ? <ShelfCountShape at={at} /> : null)
+                    ?? (summary?.failed ? <><span className="browse-row-count" /><span className="browse-row-samples browse-row-unread">Couldn’t read this shelf</span></> : null)
                     ?? (shelf && (count || samples || lead) ? (
                       <>
                         {count}

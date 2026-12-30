@@ -14,6 +14,7 @@ import { useFleetContext } from "../fleet/useFleetContext.js";
 import { deviceName } from "../fleet/deviceDisplay.js";
 import { thisPage } from "../fleet/thisPage.js";
 import { formatTime } from "./formatTime.js";
+import { readableTitle } from '../household/householdModel.js';
 
 const ALL_CLEARED = Object.freeze({ playing: true, queue: true, spot: true, aim: true });
 
@@ -31,7 +32,7 @@ export function StartFreshDialog({ open, onClose }) {
   const current = snapshot?.currentItem ?? null;
   const items = snapshot?.queue?.items ?? [];
   const others = current ? items.filter((entry) => entry.queueItemId !== items[snapshot.queue.currentIndex]?.queueItemId) : items;
-  const title = current?.title ?? current?.contentId ?? null;
+  const title = current ? readableTitle(current) : null;
   const position = snapshot?.position ?? 0;
   const aimNames = targetIds.map((id) => deviceName(findDevice(devices, id), id)).join(', ');
   const spotLocked = clear.playing;

@@ -42,7 +42,7 @@ function memoryService(records) {
     },
     contentCatalog: {
       resolveSource: vi.fn((source, id) => ({ source, localId: String(id).replace(/^\w+:/, '') })),
-      getItem: vi.fn(async (_r, id) => ({ id, title: id, type: 'movie', metadata: { type: 'movie' } })),
+      getItem: vi.fn(async (_r, id) => ({ id, title: `Title of ${id}`, type: 'movie', metadata: { type: 'movie' } })),
       getList: vi.fn(async () => []),
     },
     markContentWatched: { execute: vi.fn() },
@@ -108,7 +108,7 @@ describe('a share: id is in no household list', () => {
   it('suggestions: favourites and carry-on rows', async () => {
     const rows = [1, 2, 3].map(() => ledgerRow(SHARE)).concat([1, 2, 3].map(() => ledgerRow(MOVIE)));
     const memory = {
-      listFavourites: vi.fn(async () => ({ items: [{ id: SHARE, kind: 'item' }, { id: MOVIE, kind: 'item' }] })),
+      listFavourites: vi.fn(async () => ({ items: [{ id: SHARE, kind: 'item' }, { id: MOVIE, kind: 'item', title: 'A film' }] })),
       carryOnBuild: vi.fn(async () => ({ candidates: [], nowOn: [] })),
       rankCarryOnBuild: vi.fn(async () => ({ items: [], nowOn: [] })),
       listRemoved: vi.fn(async () => ({ items: [] })),

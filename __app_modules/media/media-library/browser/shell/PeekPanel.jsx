@@ -26,7 +26,7 @@ import { FleetContext } from "../fleet/FleetProvider.jsx";
 import { LIST_WAIT_MS } from "../fleet/useConnection.js";
 import { useEnded } from "../shared/waits.jsx";
 import mediaLog from "../logging/mediaLog.js";
-import { awayReason, deviceName, deviceLocation } from "../fleet/deviceDisplay.js";
+import { awayReason, deviceName, nameAndPlace, nameWithPlace } from "../fleet/deviceDisplay.js";
 import { DeviceIcon } from "../fleet/DeviceIcon.jsx";
 import { useIntent } from "../peek/useIntent.js";
 import { intentCue, intentWords } from "../peek/intent.js";
@@ -59,6 +59,7 @@ import { RehearsalPanel } from "../content-filter/rehearsal/RehearsalPanel.jsx";
 
 import { ZoomJoinDialog } from '../meetings/ZoomJoinDialog.jsx';
 import { zoomAvailability } from '../meetings/zoomApi.js';
+import { readableTitle } from '../household/householdModel.js';
 
 function PeekZoom({ deviceId, name }) {
   const [available, setAvailable] = useState(false);
@@ -201,7 +202,7 @@ function DevicePage({ deviceId }) {
   const shownItem = asked
     ? (asked.queueItemId != null && heroEntry?.queueItemId === asked.queueItemId ? heroEntry : { contentId: asked.contentId, title: asked.title })
     : snap?.currentItem ?? null;
-  const itemTitle = shownItem?.title ?? shownItem?.contentId ?? null;
+  const itemTitle = shownItem ? readableTitle(shownItem) : null;
   const heroSub = heroSubtitle(shownItem, heroEntry);
   const heroArt = shownItem?.thumbnail ?? heroEntry?.thumbnail ?? null;
   // The item's gap: a quiet cue while pending, plain words when it did not
@@ -215,7 +216,7 @@ function DevicePage({ deviceId }) {
   const itemWords = intentWords(itemIntent);
   const itemAnnounced = bannerOwnsItem ? null : (itemCue ?? itemWords);
   const statusLine = remoteStatusLine(snap?.state, itemTitle);
-  const location = deviceLocation(device);
+  const location = nameAndPlace(device, deviceId).place;
   // An open document has pages in place of a clock: its controls take the
   // place of the seek bar and the transport row until it closes.
   const openDocument = useOpenDocument(deviceId);
@@ -291,7 +292,7 @@ function DevicePage({ deviceId }) {
       )}
       {!heroArt && (lastLoading ? <PeekLastArtShape /> : <PeekLastOnArt row={lastOn} />)}
       <div className="np-titles">
-        {shownItem && <h2 className="now-playing-title peek-item-title" data-testid="peek-item-title" data-intent={itemPending ? itemIntent.state : undefined}>{itemTitle}</h2>}
+        {shownItem && <h2 className="now-playing-title peek-item-title" title={itemTitle} data-testid="peek-item-title" data-intent={itemPending ? itemIntent.state : undefined}>{itemTitle}</h2>}
         {heroSub && <div className="np-subtitle">{heroSub}</div>}
         <Text
           size="sm"
@@ -359,7 +360,7 @@ function DevicePage({ deviceId }) {
                 onExpand={(counts) => mediaLog.listMoreExpanded({ surface: 'peek-switch', ...counts })}
                 renderItem={(d) => (
                   <Menu.Item key={d.id} data-testid={`peek-switch-${d.id}`} className="session-controls-menu-item" onClick={() => switchTo(d.id)}>
-                    {deviceName(d, d.id)}{deviceLocation(d) ? ` · ${deviceLocation(d)}` : ''}
+                    {nameWithPlace(d, d.id)}
                   </Menu.Item>
                 )}
               />

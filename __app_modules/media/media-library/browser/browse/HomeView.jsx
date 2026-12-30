@@ -32,7 +32,7 @@ import { useNav } from "../shell/NavProvider.jsx";
 import { AREA_LABEL } from "../shell/navContext.js";
 import mediaLog from "../logging/mediaLog.js";
 import { SECTION_PAGE } from "../lib/routes.js";
-import { tileName } from "./tilePresentation.js";
+import { useFilledRows } from "./useFilledRows.js";
 import { CARRY_DAYS, rowItems, tileDay, useHomeTiles } from "./useHomeTiles.jsx";
 import { TileLine, TileGrid, TileLineShape } from "./TileLine.jsx";
 import { PicksLine } from "./PicksLine.jsx";
@@ -60,13 +60,6 @@ export const SECTION_ORDER = Object.freeze(['now-on', 'carry-on', 'occasions', '
 const EXPANDABLE = new Set(['carry-on', 'picks']);
 const SECTION_TITLES = Object.freeze({ 'carry-on': 'Carry on', picks: 'Something for now' });
 
-/** Says once per answer how many of a section's items had no name to show. */
-function logNameless(rows) {
-  const dropped = (Array.isArray(rows) ? rows : []).filter(row => EXPANDABLE.has(row?.id))
-    .map(row => [row.id, (row.items ?? []).filter(raw => !tileName(raw)).length]).filter(([, count]) => count);
-  if (dropped.length) mediaLog.homeNamelessDropped({ sections: Object.fromEntries(dropped) });
-}
-
 // Whether something was playing elsewhere the last time this browser was told. Usually nothing is,
 // so room for Playing now is held only after a visit that had it.
 const hadNowOn = browserPreference('media.home.now-on', false, saved => saved === '1');
@@ -83,9 +76,9 @@ export function HomeView({ section = null }) {
   const suggestions = useApiResource(suggestionsPath(deviceId), { swr: true, label: 'media-suggestions', logger: householdResourceLogger });
   const carryOn = useApiResource(HOUSEHOLD_PATHS.carryOn, { swr: true, label: 'media-carry-on', logger: householdResourceLogger });
   const picks = useApiResource(PICKS_PATH, { swr: true, label: 'media-picks', logger: householdResourceLogger });
-  useRetryDegradedResource(suggestions, deviceId);
+  const carryPending = useRetryDegradedResource(suggestions, deviceId);
   useRetryDegradedResource(carryOn, deviceId);
-  const { tileFor, tilesFor, carryById, run, overlays, nameFor, favourites, destinationFor } = useHomeTiles({ carryOn: carryOn.data, section });
+  const { tileFor, tilesFor, carryById, run, startedHere, overlays, nameFor, favourites, destinationFor } = useHomeTiles({ carryOn: carryOn.data, section });
   // Occasions rank the screen this browser plays to (a film's destination) as well as its own.
   const aimId = destinationFor({ type: 'movie' })?.targetIds?.[0] ?? null;
   const occasionsTarget = aimId ? (aimId.includes(':') ? aimId : `fleet:${aimId}`) : null;
@@ -103,8 +96,10 @@ export function HomeView({ section = null }) {
   const nowOn = useMemo(() => (carryOn.data?.nowOn ?? []).filter(entry => entry?.deviceId && entry.deviceId !== deviceId), [carryOn.data, deviceId]);
   const [expectNowOn] = useState(() => hadNowOn.read());
   useEffect(() => { if (carryOn.data) hadNowOn.write(nowOn.length ? '1' : '0'); }, [carryOn.data, nowOn.length]);
-  const carryItems = rowItems(suggestions.data, 'carry-on');
-  const pickItems = (Array.isArray(picks.data?.items) ? picks.data.items : []).filter(tileName);
+  // Rows the server cannot name yet keep a place until the one more read has answered.
+  const carryWaiting = carryPending ? suggestions.data?.unresolved ?? 0 : 0;
+  const carryItems = useFilledRows(rowItems(suggestions.data, 'carry-on'), carryWaiting, (row) => row.playedOn === deviceId || startedHere(row.id));
+  const pickItems = Array.isArray(picks.data?.items) ? picks.data.items : [];
 
   const shownKey = `${suggestions.data?.generatedAt ?? ''}|${picks.data?.date ?? ''}`;
   const loggedRef = useRef(null);
@@ -119,8 +114,6 @@ export function HomeView({ section = null }) {
       nowOn: nowOn.length, carryOn: carryItems.length, picks: pickItems.length,
     });
   }, [section, suggestions.data, shownKey, deviceId, nowOn.length, carryItems.length, pickItems.length]);
-  useEffect(() => { logNameless(suggestions.data?.rows); }, [suggestions.data]);
-  useEffect(() => { logNameless([{ id: 'picks', items: picks.data?.items }]); }, [picks.data]);
   useEffect(() => {
     for (const [name, resource] of [['suggestions', suggestions], ['carry-on', carryOn]]) {
       if (resource.error) mediaLog.householdLoadFailed({ section: name, error: resource.error.message });
@@ -147,7 +140,7 @@ export function HomeView({ section = null }) {
     const known = section === 'picks' ? pickItems : carryItems;
     const slot = {
       name: SECTION_TITLES[section], onRetry: resource.reload, refreshFailed: Boolean(resource.error) && !resource.revalidating,
-      outcome: dataOutcome({ ...resource, isEmpty: () => known.length === 0 }),
+      outcome: dataOutcome({ ...resource, isEmpty: () => known.length === 0 && !(section === 'carry-on' && carryWaiting) }),
     };
     let body;
     if (slot.outcome === 'loading' || slot.outcome === 'failed') {
@@ -177,7 +170,7 @@ export function HomeView({ section = null }) {
         tiles = tilesFor(section, items, { firstLarge: true });
       }
       body = (
-        <TileGrid id={section} title={SECTION_TITLES[section]} tiles={tiles} labels={labels} onBack={back} backTo={backDestination} slot={slot}
+        <TileGrid id={section} title={SECTION_TITLES[section]} tiles={tiles} labels={labels} waiting={section === 'carry-on' ? carryWaiting : 0} onBack={back} backTo={backDestination} slot={slot}
           empty={(
             <StateMessage state="empty" className="home-empty-state" data-testid="home-section-empty"
               title={section === 'carry-on' ? 'Nothing to carry on' : 'No picks today'}
@@ -198,9 +191,10 @@ export function HomeView({ section = null }) {
   // ── The start page ───────────────────────────────────────────────────────
 
   const carryOnSection = (
-    <SectionSlot name="Carry on" resource={suggestions} items={carryItems} placeholder={CarryOnShape}
+    <SectionSlot name="Carry on" resource={suggestions} items={carryWaiting ? [...carryItems, null] : carryItems} placeholder={CarryOnShape}
       className="home-area--carry" data-testid="home-carry-on-region">
       <TileLine id="carry-on" title="Carry on" limit={SECTION_LIMIT['carry-on']}
+        waiting={carryWaiting}
         tiles={tilesFor('carry-on', carryItems, { firstLarge: true })} onSeeAll={seeAll('carry-on')} />
     </SectionSlot>
   );

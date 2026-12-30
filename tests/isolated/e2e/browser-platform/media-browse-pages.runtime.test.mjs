@@ -84,3 +84,43 @@ test('Media Browse keeps loaded titles and retries the failed offset once', asyn
   await expect(browse.getByRole('alert')).toHaveCount(0);
   expect(reads).toEqual([null, '24', '24']);
 });
+
+for (const width of [360, 1280]) {
+  test(`a shelf that could not be read keeps its row and says so at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 860 });
+    await page.routeWebSocket('**/*', () => {});
+    const library = (id, title, type) => ({ id: `plex:library/sections/${id}/all`, title, type, itemType: 'container', sourceType: 'librarySection' });
+    const asked = [];
+    await page.route('**/api/**', async route => {
+      const { pathname, searchParams } = new URL(route.request().url());
+      if (isShellRead(pathname)) return route.fulfill({ json: shellAnswer(pathname) });
+      if (!pathname.startsWith('/api/v1/list')) return route.fulfill({ json: {} });
+      if (/^\/api\/v1\/list\/?$/.test(pathname)) return route.fulfill({ json: { items: ['plex', 'app', 'singalong'].map(id => ({ id: `${id}:`, title: id, itemType: 'container' })), total: 3 } });
+      if (pathname === '/api/v1/list/plex') return route.fulfill({ json: { items: [library(6, 'Movies', 'movie'), library(7, 'Sample Documentaries', 'movie'), library(2, 'TV Shows', 'show')], total: 3 } });
+      if (searchParams.get('take') === '3' && !pathname.endsWith('/sections/2/all')) {
+        asked.push(pathname);
+        return route.fulfill({ status: 404, json: { error: { code: 'not_found' } } });
+      }
+      return route.fulfill({ json: { items: [{ id: 'plex:1', title: 'First', itemType: 'item' }], total: 9 } });
+    });
+    const said = page.getByText('Couldn’t read this shelf', { exact: true });
+    await page.goto('/media?view=browse');
+    await expect(said).toHaveCount(2);
+    if (process.env.LOADING_SHOTS) await page.screenshot({ path: `${process.env.LOADING_SHOTS}/unread-shelf-${width}.png` });
+    for (const words of await said.all()) await expect(words).toBeVisible();
+    for (const row of await page.locator('.browse-row--library').all()) {
+      const cut = await row.locator('.media-result-title').evaluate(name => name.scrollWidth > name.clientWidth);
+      expect(cut).toBe(false);
+    }
+    await page.goto('/media?view=browse&path=sources');
+    await expect(said).toHaveCount(2);
+    for (const words of await said.all()) await expect(words).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    // Remembered: another look at the same page asks nothing again.
+    const before = asked.length;
+    await page.getByTestId('browse-open-app:').click();
+    await page.goBack();
+    await expect(said).toHaveCount(2);
+    expect(asked.length).toBe(before);
+  });
+}

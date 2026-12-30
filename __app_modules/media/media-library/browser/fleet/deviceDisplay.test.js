@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { deviceName, deviceLabel, deviceIcon, deviceLocation, displayDeviceName, isMachineDeviceLabel } from "./deviceDisplay.js";
+import { deviceName, deviceLabel, deviceIcon, deviceLocation, displayDeviceName, isMachineDeviceLabel, nameAndPlace, nameWithPlace } from "./deviceDisplay.js";
 
 describe('deviceName', () => {
   it('prefers the configured name', () => {
@@ -69,5 +69,31 @@ describe('displayDeviceName — no hash ever reaches the UI', () => {
   it('a label that stands by itself starts with a capital', () => {
     expect(deviceLabel({ id: 'browser:4778f429aa11' })).toBe('A browser');
     expect(deviceLabel({ id: 'den-tv' })).toBe('Den TV');
+  });
+});
+
+describe('nameAndPlace', () => {
+  const at = (name, location) => nameAndPlace({ id: 'x', name, location });
+  it('drops the place when it equals the name', () => {
+    expect(at('Office', 'Office')).toEqual({ name: 'Office', place: null });
+    expect(at('Office', ' office ').place).toBeNull();
+  });
+  it('drops it when the name already contains it', () => {
+    expect(at('Office TV', 'Office').place).toBeNull();
+    expect(at('Living Room TV', 'Living room').place).toBeNull();
+  });
+  it('keeps a different place', () => {
+    expect(at('Projector', 'Den')).toEqual({ name: 'Projector', place: 'Den' });
+    // Not a word of the name.
+    expect(at('Garden TV', 'Den').place).toBe('Den');
+    expect(at('Office', 'Home Office').place).toBe('Home Office');
+  });
+  it('has no place when none is known, and names a device by its id', () => {
+    expect(nameAndPlace(null, 'office-tv')).toEqual({ name: 'Office TV', place: null });
+    expect(at('Projector', '').place).toBeNull();
+  });
+  it('is one phrase where one is needed', () => {
+    expect(nameWithPlace({ id: 'x', name: 'Projector', location: 'Den' })).toBe('Projector · Den');
+    expect(nameWithPlace({ id: 'x', name: 'Office', location: 'Office' })).toBe('Office');
   });
 });

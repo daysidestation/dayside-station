@@ -115,16 +115,17 @@ describe('Browse index pages', () => {
     expect(within(empty).queryByTestId('browse-open-app:')).toBeNull();
   });
 
-  it('a source that does not answer is named there too, and still opens', async () => {
+  it('a source that could not be read keeps its row, says so, and still opens', async () => {
     DaysideAPI.mockImplementation(async (url) => {
       if (url === 'api/v1/list/app?take=3') throw new Error('500');
       return ANSWERS[url];
     });
     show({ path: 'sources' });
-    const empty = await screen.findByTestId('browse-empty-shelves');
-    const app = await within(empty).findByTestId('browse-open-app:');
-    fireEvent.click(app);
-    expect(window.location.pathname).toBe('/library/catalog/source/app');
+    const app = await screen.findByTestId('browse-row-app:');
+    await waitFor(() => expect(app).toHaveTextContent('Couldn’t read this shelf'));
+    expect(within(screen.getByTestId('browse-empty-shelves')).queryByTestId('browse-open-app:')).toBeNull();
+    fireEvent.click(within(app).getByTestId('browse-open-app:'));
+      expect(window.location.pathname).toBe('/library/catalog/source/app');
   });
 
   it('a source whose rows are libraries lists them by kind under its own title, and ends with the line to the other sources', async () => {

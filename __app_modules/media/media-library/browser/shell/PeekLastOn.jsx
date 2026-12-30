@@ -47,7 +47,7 @@ export function PeekLastOnLine({ row, label = 'Last on' }) {
   return (
     <div className="peek-last" data-testid="peek-last-on">
       <span className="peek-last-label">{label}</span>
-      <span className="peek-last-title">{readableTitle(row)}</span>
+      <span className="peek-last-title" title={readableTitle(row)}>{readableTitle(row)}</span>
       {when && <span className="peek-last-when">{when}</span>}
     </div>
   );

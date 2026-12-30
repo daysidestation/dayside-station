@@ -465,6 +465,70 @@ describe('HomeView: partial answers', () => {
     }
   });
 
+  const partly = (ids, unresolved, generatedAt) => ({ deviceId: 'browser:me', generatedAt, degraded: unresolved > 0, unresolved, rows: ids.length ? [
+    { id: 'carry-on', title: 'Carry on', items: ids.map(id => ({ id, kind: 'item', type: 'movie', title: `Film ${id}`, reason: 'unfinished', playhead: 1800, duration: 7200 })) },
+  ] : [] });
+  const drawn = () => [...document.querySelectorAll('[data-testid="home-line-carry-on"] .home-line-cell:not([hidden])')]
+    .map(cell => cell.querySelector('.home-tile-title').getAttribute('title') ?? 'place');
+
+  it('shows skeleton rows for unresolved entries and fills them in place after the re-poll; resolved rows keep their order', async () => {
+    vi.useFakeTimers();
+    try {
+      routes({ [SUGGESTIONS]: partly(['plex:1', 'plex:2'], 2, 'g1') });
+      await act(async () => { renderHome(); });
+      expect(drawn()).toEqual(['Film plex:1', 'Film plex:2', 'place', 'place']);
+      expect(screen.getByTestId('home-line-carry-on')).toHaveAttribute('aria-busy', 'true');
+      // The server ranks one of the late rows first.
+      routes({ [SUGGESTIONS]: partly(['plex:3', 'plex:2', 'plex:1', 'plex:4'], 0, 'g2') });
+      await act(() => vi.advanceTimersByTimeAsync(10_000));
+      expect(drawn()).toEqual(['Film plex:1', 'Film plex:2', 'Film plex:3', 'Film plex:4']);
+      expect(screen.getByTestId('home-line-carry-on')).not.toHaveAttribute('aria-busy');
+      // Nor does the read after that move them.
+      routes({ [SUGGESTIONS]: partly(['plex:3', 'plex:2', 'plex:1', 'plex:4'], 0, 'g3') });
+      await act(async () => { invalidateApiResources(path => path === SUGGESTIONS); });
+      expect(drawn()).toEqual(['Film plex:1', 'Film plex:2', 'Film plex:3', 'Film plex:4']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('with nothing named yet the section holds a lead and rows; places nothing came for go, and are not kept past their time', async () => {
+    vi.useFakeTimers();
+    try {
+      routes({ [SUGGESTIONS]: partly([], 2, 'g1') });
+      let view;
+      await act(async () => { view = renderHome(); });
+      expect(drawn()).toEqual(['place', 'place']);
+      expect(document.querySelector('[data-testid="home-line-carry-on"] .home-tile--as-lead')).toBeTruthy();
+      routes({ [SUGGESTIONS]: partly(['plex:1'], 1, 'g2') });
+      await act(() => vi.advanceTimersByTimeAsync(10_000));
+      expect(drawn()).toEqual(['Film plex:1']);
+      view.unmount();
+      resetApiResourceCache();
+      // The one more read never answers.
+      routes({ [SUGGESTIONS]: partly(['plex:1'], 1, 'g3') });
+      await act(async () => { renderHome(); });
+      expect(drawn()).toEqual(['Film plex:1', 'place']);
+      apiMock.mockImplementation(() => new Promise(() => {}));
+      await act(() => vi.advanceTimersByTimeAsync(26_000));
+      expect(drawn()).toEqual(['Film plex:1']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('no more places than the section has room for; the opened section keeps them all', async () => {
+    const ids = ['plex:1', 'plex:2', 'plex:3', 'plex:4'];
+    routes({ [SUGGESTIONS]: partly(ids, 3, 'g1') });
+    const view = renderHome();
+    await screen.findByTestId('home-line-carry-on');
+    expect(drawn()).toHaveLength(5);
+    view.unmount();
+    renderHome({ section: 'carry-on' });
+    const grid = await screen.findByTestId('home-grid-carry-on');
+    expect([...grid.querySelectorAll('.home-tile-title')].map(n => n.getAttribute('title') ?? 'place')).toEqual([...ids.map(id => `Film ${id}`), 'place', 'place', 'place']);
+  });
+
   it('revalidates each delayed partial response once and keeps other reads undisturbed', async () => {
     vi.useFakeTimers();
     try {
@@ -602,8 +666,9 @@ describe('HomeView: the lead, the rows and what a part belongs to', () => {
   });
 
   it('tileContext and tileWhen', () => {
-    expect(tileContext({ grandparentTitle: 'Bluey', parentTitle: 'Season 1' })).toBe('Bluey · Season 1');
-    expect(tileContext({ parentTitle: 'Abbey Road' })).toBe('Abbey Road');
+    expect(tileContext({ title: 'Camping', grandparentTitle: 'Bluey', parentTitle: 'Season 1' })).toBe('Bluey · Season 1');
+    expect(tileContext({ title: 'Something', parentTitle: 'Abbey Road' })).toBe('Abbey Road');
+    expect(tileContext({ grandparentTitle: 'Bluey', parentTitle: 'Season 1' })).toBe('Season 1');
     expect(tileContext({ title: 'Arrival' })).toBeNull();
     expect(tileWhen(null)).toBeNull();
     expect(tileWhen({ lastPlayed: '2020-03-04 21:00:00' })).toMatch(/2020/);
@@ -629,36 +694,14 @@ describe('HomeView: covers shown together share one frame', () => {
 
 describe('HomeView: something with no name', () => {
   const nameless = (id, more = {}) => ({ id, kind: 'item', type: 'movie', title: null, reason: 'unfinished', playhead: 60, duration: 600, ...more });
-  const film = (n) => ({ ...nameless(`plex:n${n}`), title: `Film ${n}` });
   const offering = (items) => ({ [SUGGESTIONS]: { deviceId: 'browser:me', generatedAt: 'g2', empty: false, rows: [{ id: 'carry-on', title: 'Carry on', items }] } });
   const names = () => within(screen.getByTestId('home-row-carry-on')).getAllByRole('button', { name: /^Open / }).map((b) => b.getAttribute('aria-label'));
-
-  it('is not offered, and the section still fills its rows', async () => {
-    routes(offering([nameless('plex:a'), film(1), film(2), nameless('plex:b', { title: '  ' }), film(3), film(4), film(5), film(6)]));
-    mediaLog.homeNamelessDropped.mockClear();
-    renderHome();
-    await screen.findByTestId('home-row-carry-on');
-    expect(names()).toEqual([1, 2, 3, 4, 5].map((n) => `Open Film ${n}`));
-    expect(document.body).not.toHaveTextContent(/Untitled/);
-    expect(mediaLog.homeNamelessDropped).toHaveBeenCalledTimes(1);
-    expect(mediaLog.homeNamelessDropped).toHaveBeenCalledWith({ sections: { 'carry-on': 2 } });
-  });
 
   it('goes by its series where that has a name', async () => {
     routes(offering([nameless('plex:a', { type: 'episode', grandparentTitle: 'Harbor Lane' })]));
     renderHome();
     await screen.findByTestId('home-row-carry-on');
     expect(names()).toEqual(['Open Harbor Lane']);
-  });
-
-  it('leaves no heading over an empty section, and opened whole it says there is nothing', async () => {
-    routes(offering([nameless('plex:a')]));
-    const start = renderHome();
-    await screen.findByTestId('home-tile-picks-plex:700');
-    expect(screen.queryByTestId('home-row-carry-on')).toBeNull();
-    start.unmount();
-    renderHome({ section: 'carry-on' });
-    expect(await screen.findByTestId('home-section-empty')).toHaveTextContent('Nothing to carry on');
   });
 });
 

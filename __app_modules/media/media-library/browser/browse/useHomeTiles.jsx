@@ -2,7 +2,7 @@ import { ChapterContext } from '../../../../../__capabilities/playback/browser/c
 // browse/useHomeTiles.jsx
 // The items of Today and of Favourites as tiles: what each says of itself, its one
 // tap rule (the picture opens, ▶ plays where its name says) and its ⋯ menu.
-import React, { useMemo } from 'react';
+import React, { useMemo, useRef } from 'react';
 import { HomeTile } from "./HomeTile.jsx";
 import { collapseEditions, editionsLabel, progressPercent, tileName } from "./tilePresentation.js";
 import { kindLabel } from "../../../../../__capabilities/content-catalog/browser/kind-labels.mjs";
@@ -58,6 +58,8 @@ export function tileMeta(rowId, item, entry, nameFor, { editionCount = 1 } = {})
 export function tileContext(item) {
   const line = [item?.grandparentTitle, item?.parentTitle]
     .filter((part) => typeof part === 'string' && part.trim())
+    // One that goes by its show does not say it twice.
+    .filter((part) => part.trim() !== tileName(item))
     .filter((part, i, all) => all.indexOf(part) === i)
     .join(' · ');
   return line || null;
@@ -94,10 +96,10 @@ export function tileDay(entry, now = new Date()) {
   return /\d:\d\d/.test(label) ? 'This week' : 'Earlier';
 }
 
-/** The named items of one row of the start page's answer: something with no name is not offered. */
+/** The items of one row of the start page's answer. */
 export function rowItems(suggestions, id) {
   const rows = Array.isArray(suggestions?.rows) ? suggestions.rows : [];
-  return (rows.find(row => row?.id === id)?.items ?? []).filter(tileName);
+  return rows.find(row => row?.id === id)?.items ?? [];
 }
 
 /**
@@ -106,7 +108,14 @@ export function rowItems(suggestions, id) {
  */
 export function useHomeTiles({ carryOn, section = null }) {
   const favourites = useFavourites();
-  const { run, overlays, nameFor } = useItemVerbs();
+  const { run: runVerb, overlays, nameFor } = useItemVerbs();
+  // What was started from this page, here or on a device: the reader's own plays.
+  const started = useRef(new Set());
+  const startedHere = (id) => started.current.has(id);
+  const run = (kind, item, from) => {
+    if (/^(play|continue)/.test(kind) && item?.id) started.current.add(item.id);
+    return runVerb(kind, item, from);
+  };
   const { labelsFor, destinationFor } = usePlayDestination();
   const { startingOnFor } = useStartingOn();
   // The tile's ▶ names its screen, the same words the detail page's Play uses.
@@ -120,6 +129,7 @@ export function useHomeTiles({ carryOn, section = null }) {
     // Where the tap was, for the play's context (media tech doc, "The item channel").
     const entryPoint = { point: 'home', section: rowId, position };
     const title = tileName(raw);
+    const spoken = title ?? 'this';
     const entry = carryById.get(item.id) ?? null;
     const favourite = favourites.has(item.id);
     const testId = tileTestId(rowId, item.id);
@@ -144,11 +154,11 @@ export function useHomeTiles({ carryOn, section = null }) {
         // A tile's picture is a look: it opens the item (or its list). The ▶
         // disc is the one deliberate play, aimed where it says.
         onPicture={() => run('open', item, { entry, via: 'tile' })}
-        pictureLabel={`Open ${title}`}
+        pictureLabel={`Open ${spoken}`}
         onPlay={() => run('playNow', item, { entry, entryPoint })}
         onPlayOn={(targetIds) => run('playNow', item, { entry, entryPoint, targetIds })}
         playAsks={destinationFor(item).source === 'ask'}
-        playLabel={playLabelFor(item, title)}
+        playLabel={playLabelFor(item, spoken)}
         playElsewhere={destinationFor(item).targetIds.length > 0}
         onVerb={kind => (kind === 'continue' && cont ? run('playNow', cont, { entryPoint }) : run(kind, item, { entry, entryPoint }))}
         favourite={favourite}
@@ -165,5 +175,5 @@ export function useHomeTiles({ carryOn, section = null }) {
     collapseEditions(items, { idOf: raw => raw?.contentId ?? raw?.id, collapse: rowId !== 'carry-on' })
       .map((group, position) => tileFor(rowId, group.entry, group, position, { large: firstLarge && position === 0 }))
       .filter(Boolean);
-  return { tileFor, tilesFor, carryById, run, overlays, nameFor, favourites, destinationFor };
+  return { tileFor, tilesFor, carryById, run, startedHere, overlays, nameFor, favourites, destinationFor };
 }

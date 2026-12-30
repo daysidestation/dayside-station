@@ -32,6 +32,7 @@ export function shownCount(total, limit = null) {
 }
 
 const isLead = (tile) => tile?.props?.layout === 'lead';
+const placesFor = (count, draw) => Array.from({ length: count }, (_, i) => draw(i));
 const itemsOf = (tiles) => tiles.map((tile) => tile?.props?.item ?? null);
 
 /** Keeps how the section was drawn, for the shape of the next visit. */
@@ -51,8 +52,9 @@ function useRememberSection(id, lead, rows) {
  * @param {(hidden: number) => void} [props.onSeeAll] - opens the section whole
  * @param {React.ReactNode} [props.action] - a control at the heading's right (e.g. Surprise me)
  * @param {2|3} [props.level] - heading level (3 inside another section)
+ * @param {number} [props.waiting] - items still asked for: their places are kept after the rows, within `limit`
  */
-export function TileLine({ id, title, tiles, limit = null, onSeeAll = null, action = null, level = 2 }) {
+export function TileLine({ id, title, tiles, limit = null, onSeeAll = null, action = null, level = 2, waiting = 0 }) {
   const total = tiles.length;
   const shown = shownCount(total, limit);
   const hidden = total - shown;
@@ -65,6 +67,9 @@ export function TileLine({ id, title, tiles, limit = null, onSeeAll = null, acti
   }, [id, shown, total]);
   const titleId = `home-line-${id}-title`;
   const from = isLead(tiles[0]) ? 1 : 0;
+  const places = shownCount(total + waiting, limit) - shown;
+  // With nothing named yet, the first place is the lead's.
+  const leadWaits = total === 0 && places > 0;
   useRememberSection(id, from ? tiles[0] : null, tiles.slice(from, shown));
   const cell = (tile, index) => (
     <div key={tile?.key ?? index} className="home-line-cell" hidden={index >= shown || undefined}>{tile}</div>
@@ -83,11 +88,14 @@ export function TileLine({ id, title, tiles, limit = null, onSeeAll = null, acti
           )}
         </div>
       </div>
-      <div className="home-line" data-testid={`home-line-${id}`} data-shown={shown}>
+      <div className="home-line" data-testid={`home-line-${id}`} data-shown={shown} aria-busy={places > 0 || undefined}>
         {from === 1 && cell(tiles[0], 0)}
-        {total > from && (
+        {leadWaits && <div className="home-line-cell"><TileShape lead /></div>}
+        {(total > from || places > (leadWaits ? 1 : 0)) && (
           <ArtCollection className="home-line-rows" items={itemsOf(tiles.slice(from, shown))}>
-            {tiles.slice(from).map((tile, i) => cell(tile, i + from))}
+            {tiles.slice(from, shown).map((tile, i) => cell(tile, i + from))}
+            {placesFor(places - (leadWaits ? 1 : 0), (i) => <div key={`place-${i}`} className="home-line-cell"><TileShape at={i} /></div>)}
+            {tiles.slice(shown).map((tile, i) => cell(tile, i + shown))}
           </ArtCollection>
         )}
       </div>
@@ -138,9 +146,10 @@ export function TileGridShape({ id }) {
  * @param {React.ReactNode} [props.empty] - what the page says when it holds nothing
  * @param {(string|null)[]|null} [props.labels] - a group name per tile (the lead's is unused): the rows are headed by
  *   each new name ("Today", "Yesterday")
+ * @param {number} [props.waiting] - items still asked for: their places are kept after the rows
  * @param {{name: string, outcome: string, onRetry: Function, refreshFailed?: boolean}} [props.slot] - how far its read is
  */
-export function TileGrid({ id, title, tiles, onBack = null, backTo = null, action = null, empty = null, labels = null, slot = { name: 'this section', outcome: tiles.length ? 'loaded' : 'empty' } }) {
+export function TileGrid({ id, title, tiles, onBack = null, backTo = null, action = null, empty = null, labels = null, waiting = 0, slot = { name: 'this section', outcome: tiles.length ? 'loaded' : 'empty' } }) {
   const [lead, ...rest] = tiles;
   useRememberSection(`${id}/all`, lead, rest);
   const Shape = useCallback(() => <TileGridShape id={id} />, [id]);
@@ -153,6 +162,8 @@ export function TileGrid({ id, title, tiles, onBack = null, backTo = null, actio
     }
     rows.push(tile);
   });
+  // With nothing named yet, the first place is the lead's.
+  rows.push(...placesFor(Math.max(0, lead ? waiting : waiting - 1), (i) => <TileShape key={`place-${i}`} at={i} />));
   return (
     <section className={`home-row home-row--${id} home-row--grid`} data-testid={`home-grid-${id}`} aria-label={typeof title === 'string' ? title : undefined}>
       {onBack && (
@@ -169,9 +180,9 @@ export function TileGrid({ id, title, tiles, onBack = null, backTo = null, actio
         <div className="home-row-head-actions">{action}</div>
       </div>
       <DataSlot {...slot} outcome={outcome} onRetry={retry} placeholder={Shape} empty={empty} data-testid={`home-grid-${id}-${outcome}`}>
-        <div className={`home-grid${rest.length ? '' : ' home-grid--single'}`}>
-          <div className="home-grid-lead">{lead}</div>
-          {rest.length > 0 && <ArtCollection className="home-grid-rows" items={itemsOf(rest)}>{rows}</ArtCollection>}
+        <div className={`home-grid${rows.length ? '' : ' home-grid--single'}`} aria-busy={waiting > 0 || undefined}>
+          <div className="home-grid-lead">{lead ?? (waiting > 0 ? <TileShape lead /> : null)}</div>
+          {rows.length > 0 && <ArtCollection className="home-grid-rows" items={itemsOf(rest)}>{rows}</ArtCollection>}
         </div>
       </DataSlot>
     </section>

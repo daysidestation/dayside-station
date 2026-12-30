@@ -11,7 +11,6 @@ export const CARRY_ON_RULES = Object.freeze({
   minDurationSec: 300,
   minPlayedSec: 60,
   minPercent: 3,
-  maxPercent: 95,
   staleDays: Object.freeze({ movie: 30, episode: 21, default: 14 }),
 });
 
@@ -47,6 +46,8 @@ export function carryOnVerdict(entry, { kind, now, rules = CARRY_ON_RULES }) {
   // (not-household). With no matching rule (no
   // reason) the kind still decides. The other checks below still apply.
   const chosen = policy?.count === 'continue' && policy.reason != null;
+  // Nobody can name it any more: the library does not hold it.
+  if (entry.gone === true) return drop('gone');
   // A list offered in place of its plays: no playhead of its own, only its age.
   if (entry.reason === 'resume-parent') {
     const age = ageDays(entry, now);
@@ -66,13 +67,14 @@ export function carryOnVerdict(entry, { kind, now, rules = CARRY_ON_RULES }) {
   const age = ageDays(entry, now);
   const staleAfter = rules.staleDays[entry.type] ?? rules.staleDays.default;
   if (entry.reason === 'next-episode') return age !== null && age > staleAfter ? drop('stale') : { keep: true, reason: null };
+  // Finished by its library's own completion rule (watch_completion), and by nothing else: the next
+  // episode is offered by the same rule, so a series is never without either.
   if (entry.finished === true) return drop('finished');
   const duration = Number(entry.duration) || 0;
   const playhead = Number(entry.playhead) || 0;
   const percent = Number(entry.percent) || 0;
   if (duration > 0 && duration < rules.minDurationSec) return drop('too-short');
   if (playhead < rules.minPlayedSec || percent < rules.minPercent) return drop('barely-started');
-  if (percent > rules.maxPercent) return drop('credits');
   if (age !== null && age > staleAfter) return drop('stale');
   return { keep: true, reason: null };
 }

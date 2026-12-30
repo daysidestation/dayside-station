@@ -49,6 +49,16 @@ describe('continue listening — one row per book', () => {
     expect(row.remainingSec).toBe(2400 + 9000);
   });
 
+  it('is finished by the whole book, never by its last part', () => {
+    const short = [...parts.slice(0, 4), { id: 'plex:105', title: 'Afterword', duration: 90 }];
+    const current = rec('plex:105', { playhead: 10, duration: 90 });
+    const heard = (ids) => ids.map((n) => rec(`plex:10${n}`, { playhead: 3000, listenedSec: 2900 }));
+    const at = (records) => judge({ current, parts: short, display: { ...display, title: 'Afterword' }, groupRecords: records });
+    expect(at([...heard([1]), current]).row).toMatchObject({ playContentId: 'plex:105', partIndex: 5 });
+    expect(at([...heard([1, 2, 3, 4]), current]).status).toBe('qualified');
+    expect(at([...heard([1, 2, 3, 4]), { ...current, playhead: 85 }])).toEqual({ status: 'out', reason: 'finished' });
+  });
+
   it('a standalone item is its own row', () => {
     const r = rec('plex:300', { duration: 4000 });
     const { row } = judgeContinueGroup({

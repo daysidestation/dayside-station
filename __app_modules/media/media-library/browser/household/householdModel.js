@@ -4,7 +4,8 @@
 // play plan they imply (RQ-PLAY-08/09), and the mapping from a household
 // entry / suggestion to the item shape every verb already understands.
 // No React, no fetch.
-import { kindLabel, kindNouns } from "../../../../../__capabilities/content-catalog/browser/kind-labels.mjs";
+import { containerName, ownTitle } from "../../../../../shared/contracts/media/itemName.mjs";
+import { kindLabel, untitled } from "../../../../../__capabilities/content-catalog/browser/kind-labels.mjs";
 import { deviceName, displayDeviceName } from "../fleet/deviceDisplay.js";
 
 /** `fleet:livingroom-tv` → `livingroom-tv` (the fleet/peek device key). */
@@ -187,20 +188,12 @@ function fromFileName(title) {
  * @param {{ saidParent?: boolean }} [options] the programme is said beside the title: the date is enough
  */
 export function readableTitle(row, { saidParent = false } = {}) {
-  const raw = typeof row?.title === 'string' ? row.title.trim() : '';
-  const id = typeof row?.contentId === 'string' ? row.contentId : '';
-  const local = id.includes(':') ? id.slice(id.indexOf(':') + 1) : id;
-  const isId = !raw || raw === id || raw === local || /^(\w+:)?\d+#\d+$/.test(raw);
-  const kind = kindLabel(row);
-  const parent = [row?.parentTitle, row?.grandparentTitle, row?.containerTitle].find((t) => typeof t === 'string' && t.trim())?.trim();
-  if (!isId) {
-    const { name, date } = fromFileName(raw);
-    if (!date) return name;
-    const of = parent ?? kind;
-    return saidParent || !of ? date : `${of}, ${date}`;
-  }
-  if (parent) return parent;
-  return kind ? `Untitled ${kindNouns(row)[0]}` : 'Untitled';
+  const title = ownTitle(row);
+  if (!title) return containerName(row) ?? untitled(row);
+  const { name, date } = fromFileName(title);
+  if (!date) return name;
+  const of = containerName(row) ?? kindLabel(row);
+  return saidParent || !of ? date : `${of}, ${date}`;
 }
 
 /** The screen an entry last played on, by name. */

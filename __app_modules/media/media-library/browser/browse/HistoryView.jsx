@@ -157,7 +157,7 @@ function SittingItem({ row: stored, position, sitting, testId, favourites, run, 
       <>
         <span className="history-item-no" aria-hidden>{track}</span>
         <span className="history-text">
-          <span className="history-item-name">{title}<ResumeChapter row={row} /></span>
+          <span className="history-item-name" title={title}>{title}<ResumeChapter row={row} /></span>
           {from && from !== allFrom ? <span className="history-meta">{from}</span> : null}
         </span>
         <span className="history-time">{time}</span>
@@ -169,7 +169,7 @@ function SittingItem({ row: stored, position, sitting, testId, favourites, run, 
         {inline ? null : <span className="history-time">{time}</span>}
         <ArtFrame item={row} icon={kindIcon(sitting)} iconSize={18} className="history-item-thumb" />
         <span className="history-text">
-          <span className="history-item-name">{title}<ResumeChapter row={row} /></span>
+          <span className="history-item-name" title={title}>{title}<ResumeChapter row={row} /></span>
           {inline
             ? <span className="history-meta">{[time, from].filter(Boolean).join(' · ')}</span>
             : (from ? <span className="history-meta">{from}</span> : null)}

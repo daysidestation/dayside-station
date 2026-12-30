@@ -204,9 +204,9 @@ export function wholeShelf(summary) {
 
 /** A source of nothing but pages to read: there is nothing to play or shuffle in it. */
 export const isPagesOnly = (source) => source === 'komga';
-/** A source that holds nothing, or whose read failed (`failed`): it has nothing to show. */
+/** A shelf that answered and holds nothing. One whose read failed (`failed`) is not known to be empty. */
 export function isEmptyShelf(summary) {
-  return !!summary && summary.total === 0;
+  return !!summary && !summary.failed && summary.total === 0;
 }
 
 /**

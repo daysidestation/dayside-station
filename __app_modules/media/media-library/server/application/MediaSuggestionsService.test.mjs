@@ -45,6 +45,15 @@ describe('MediaSuggestionsService', () => {
     ]);
   });
 
+  it('says how many carry on rows wait for their title', async () => {
+    const { service, memory } = build({ carry: [{ contentId: 'plex:film', title: 'Film' }] });
+    expect((await service.suggest({})).unresolved).toBe(0);
+    memory.rankCarryOnBuild.mockResolvedValueOnce({ items: [], unresolved: 2, nowOn: [], degraded: true });
+    expect(await service.suggest({})).toMatchObject({ rows: [], unresolved: 2 });
+    memory.rankCarryOnBuild.mockRejectedValueOnce(new Error('no'));
+    expect((await service.suggest({})).unresolved).toBe(0);
+  });
+
   it('applies now-playing and removal on every request', async () => {
     const { service, memory } = build({
       rows: blueyRows('fleet:livingroom-tv'),
@@ -84,7 +93,7 @@ describe('MediaSuggestionsService', () => {
   });
 
   it('a failing section is logged and left empty; the others still come back', async () => {
-    const { service, memory } = build({ favourites: [{ id: 'plex:fav', kind: 'item' }] });
+    const { service, memory } = build({ favourites: [{ id: 'plex:fav', kind: 'item', title: 'Fav' }, { id: 'plex:none', kind: 'item', title: null }] });
     memory.carryOnBuild.mockRejectedValueOnce(new Error('plex down'));
     const result = await service.suggest({});
     expect(result.rows.map((r) => r.id)).toEqual(['favourites']);

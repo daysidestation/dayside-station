@@ -1,6 +1,6 @@
 // The muted line under a device's name: what it is doing, then its room when the name does not say it already.
 import { BROWSER_UNCERTAIN_AFTER_MS, silenceMs } from './browserLiveness.js';
-import { deviceLocation } from './deviceDisplay.js';
+import { deviceLocation, placeBeside } from './deviceDisplay.js';
 import { deviceStateLabel } from '../shell/stateCopy.js';
 import { activityTitle } from '../../../../../shared/contracts/device-activity/title.mjs';
 import { shownActivities } from './houseNow.js';
@@ -33,8 +33,7 @@ function silence(ms) {
 export function statusLine({ name = '', room = '', on = false, said = null, known = true, heardAgoMs = null, app = null, tellApart = false }) {
   const doing = known ? (app ? `In use: ${app}` : said ?? (on ? 'On' : 'Off')) : silence(heardAgoMs);
   const heard = tellApart && known && Number.isFinite(heardAgoMs) && `last heard ${agoWords(heardAgoMs)}`;
-  const elsewhere = room && !name.toLowerCase().includes(room.toLowerCase());
-  return [doing, heard, elsewhere && room].filter(Boolean).join(' · ');
+  return [doing, heard, placeBeside(name, room)].filter(Boolean).join(' · ');
 }
 
 /**

@@ -135,6 +135,11 @@ export function kindNouns(item) {
   return [one, plural(one)];
 }
 
+/** What an item that nothing names is called: "Untitled film", or "Untitled". */
+export function untitled(item) {
+  return ['Untitled', kindNouns(item)?.[0]].filter(Boolean).join(' ');
+}
+
 /** The kind a library is named for ("Movies" is "Film"), or null for a name of its own ("News"). */
 export function kindNamed(name) {
   return NAMED.get(String(name).trim().toLowerCase()) ?? null;

@@ -46,6 +46,20 @@ describe('errorHandlerMiddleware shape:string', () => {
     expect(res.body).toEqual({ error: 'nope', code: undefined });
   });
 
+  it.each([['not_found', 404], ['invalid_request', 400]])('an error with code %s and no status answers %i', (code, status) => {
+    const err = Object.assign(new Error('Unknown address'), { code });
+    expect(run(err).statusCode).toBe(status);
+    const res = mockRes();
+    errorHandlerMiddleware()(err, { traceId: 't1' }, res, () => {});
+    expect(res.statusCode).toBe(status);
+    expect(res.body.error).toMatchObject({ code, message: 'Unknown address' });
+  });
+
+  it('the code does not outrank a status or a known name', () => {
+    expect(run({ status: 410, code: 'not_found' }).statusCode).toBe(410);
+    expect(run({ name: 'PersistenceError', code: 'not_found' }).statusCode).toBe(503);
+  });
+
   it('maps EntityNotFoundError name to 404', () => {
     const res = run({ name: 'EntityNotFoundError', message: 'User not found: 5' });
     expect(res.statusCode).toBe(404);

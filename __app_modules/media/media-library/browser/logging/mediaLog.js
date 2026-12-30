@@ -180,13 +180,13 @@ export const mediaLog = {
   // Household media memory on the start page and item menus (batch A:
   // FIND.7a/9a/10a/11a/12a/13a, PLAY.4a).
   homeShown:              info('home.shown'),
-  homeNamelessDropped:    warn('home.nameless-dropped'),
   // A tile's editions opened.
   tileEditionOpened:      info('home.tile-edition-opened'),
   // Start page by job (2026-12-01): a line's See all, the line's fit when it
   // changes, a Find area, Surprise me, the History link, a Playing now control.
   homeSeeAll:             info('home.see-all'),
   homeLineFit:            debug('home.line-fit'),
+  homeTileUntitled:       warn('home.tile-untitled'),
   catalogOpened:          info('catalog.opened'),
   homeSurprise:           info('home.surprise'),
   homePlayingNowCommand:  info('home.playing-now-command'),

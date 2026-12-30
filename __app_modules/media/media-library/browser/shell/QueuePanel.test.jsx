@@ -275,3 +275,16 @@ it('a snapshot that locks shuffle, repeat and queue edits offers none of them (a
   expect(screen.queryByTestId('queue-remove-c')).toBeNull();
   expect(screen.queryByTestId('queue-moveup-c')).toBeNull();
 });
+
+it('a row carries its whole title, and one without a title never shows its id', () => {
+  const long = 'The Remarkably Long and Winding Chronicle of the Lighthouse Keepers of the Northern Shores';
+  mountRemote({ state: 'playing', currentItem: { contentId: 'plex:1', queueItemId: 'a', title: 'Song A' },
+    queue: { items: [
+      { queueItemId: 'a', contentId: 'plex:1', title: 'Song A' },
+      { queueItemId: 'b', contentId: 'plex:2', title: long },
+      { queueItemId: 'c', contentId: 'plex:3', title: 'plex:3', type: 'movie' },
+    ], currentIndex: 0 }, config: {} });
+  expect(screen.getByText(long)).toHaveAttribute('title', long);
+  expect(screen.getByTestId('queue-open-c')).toHaveTextContent('Untitled');
+  expect(screen.queryByText('plex:3')).toBeNull();
+});
