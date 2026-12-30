@@ -37,6 +37,8 @@ async function open(page, baseURL, width, { config = { json: { searchScopes: SCO
   await page.goto('/library');
   await expect(page.getByTestId('home-view')).toBeVisible();
   if (playing) await expect(page.getByTestId('house-indicator')).toBeVisible();
+  // The brand is as wide as its letters: a font that comes in later is not the search moving the header.
+  await page.evaluate(() => document.fonts.ready);
   return { searches, reads, box: page.getByTestId('media-search-bar').locator('input'), panel: page.locator('.media-search-dropdown') };
 }
 const headerBoxes = (page) => page.evaluate(() => {

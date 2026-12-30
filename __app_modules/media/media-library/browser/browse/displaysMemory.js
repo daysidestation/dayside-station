@@ -1,0 +1,75 @@
+// browse/displaysMemory.js
+// On display in this browser: the addresses it reads, whose answers are kept,
+// and the little that outlasts a visit. See media-app-technical.md §2.9c.
+//
+// Answers stay in memory for the visit, each under the key of the person it was given
+// to, so nobody is ever shown another's. The key is the address's fragment, which a
+// browser does not send. On the device stays only whether
+// there was anything on display, the tabs' ids, the one last open today, and the shapes
+// of the covers on each (never a title), so that waiting has the page's own size.
+import { browserPreference } from '../../../../../frontend/src/lib/browserPreference.js';
+
+const BASE = 'api/v1/media/displays';
+export const PAGE_SIZE = 60;
+/** The pauses before asking again while an answer is `pending`; after the last one it counts as failed. */
+export const ASK_AGAIN_MS = Object.freeze([1000, 2000, 4000, 8000, 15000, 30000]);
+
+/** One tab; without an id the first. */
+export const displaysPath = (tab = null) => (tab ? `${BASE}?tab=${encodeURIComponent(tab)}` : BASE);
+
+/** One page of an opened shelf. */
+export function displayPath(id, { skip = 0, order = null } = {}) {
+  const query = new URLSearchParams({ skip: String(skip), take: String(PAGE_SIZE), ...(order ? { order } : {}) });
+  return `${BASE}/${encodeURIComponent(id)}?${query}`;
+}
+
+const keys = new Map();
+/** A short name for whose answers these are; says nothing about the person. */
+export function answersKey(owner) {
+  if (!keys.has(owner)) keys.set(owner, String(keys.size + 1));
+  return keys.get(owner);
+}
+
+/** The local date, `YYYY-MM-DD`. */
+export function localDay(now = new Date()) {
+  const two = (n) => String(n).padStart(2, '0');
+  return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
+}
+
+const stored = browserPreference('media.displays', null, (raw) => {
+  const value = JSON.parse(raw);
+  return value && typeof value === 'object' && !Array.isArray(value) ? value : null;
+});
+
+/**
+ * One person's On display: what this device remembers (another person's is as good as
+ * nothing), and the addresses their answers are kept under.
+ */
+export function displaysVisit(person, key = '') {
+  const own = (path) => (key ? `${path}#${key}` : path);
+  const read = () => { const value = stored.read(); return value?.person === person ? value : {}; };
+  const keep = (change) => {
+    const was = read();
+    const next = JSON.stringify({ ...was, ...change, person });
+    if (next !== JSON.stringify(was)) stored.write(next);
+  };
+  return {
+    key,
+    person,
+    tabPath: (tab) => own(displaysPath(tab)),
+    titlesPath: (id, page) => own(displayPath(id, page)),
+    on: () => read().on === true,
+    keepOn: (on) => keep({ on }),
+    tab: (now) => { const { tab, day } = read(); return typeof tab === 'string' && day === localDay(now) ? tab : null; },
+    keepTab: (tab, now) => keep({ tab, day: localDay(now) }),
+    /** How many tabs there were. */
+    tabCount: () => read().tabs?.length ?? 0,
+    /** The covers of a tab's shelves (`frameCodes`); without an id the first tab's. */
+    shapesOf: (tab) => { const { shapes, tabs } = read(); const kept = shapes?.[tab ?? tabs?.[0]]; return Array.isArray(kept) && kept.length ? kept : null; },
+    /** `tabs`: the ids there are now; what is kept of any other goes. */
+    keepShapes: (tab, shapes, tabs) => {
+      const all = { ...read().shapes, [tab]: shapes };
+      keep({ tabs, shapes: Object.fromEntries(tabs.filter((id) => all[id]).map((id) => [id, all[id]])) });
+    },
+  };
+}

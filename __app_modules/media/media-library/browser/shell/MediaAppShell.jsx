@@ -18,6 +18,7 @@ import { ReconnectingNote } from "./ReconnectingNote.jsx";
 import { LocalPlaybackOutcomes } from "./LocalPlaybackOutcomes.jsx";
 import { RemoteScreenProblems } from "./RemoteScreenProblems.jsx";
 import { LocalStopFeedbackProvider, useLocalStopFeedbackCount } from "./LocalStopFeedbackContext.jsx";
+import { DisplaysProvider } from "../browse/DisplaysProvider.jsx";
 import { SearchLauncherContext } from "./SearchLauncherContext.js";
 import { PickForContext, makePick } from "../search/pickFor.js";
 import { FleetContext } from "../fleet/FleetProvider.jsx";
@@ -175,7 +176,7 @@ export function MediaAppShell() {
     <DismissStackProvider onBaseDismiss={() => baseDismissRef.current?.()}>
       <NavProvider>
         <LocalStopFeedbackProvider>
-          <ShellInner baseDismissRef={baseDismissRef} />
+          <DisplaysProvider><ShellInner baseDismissRef={baseDismissRef} /></DisplaysProvider>
         </LocalStopFeedbackProvider>
       </NavProvider>
     </DismissStackProvider>

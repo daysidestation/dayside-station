@@ -2479,7 +2479,7 @@ on a phone the bottom bar's Devices has the mark instead.
 the state in words ("Ready to play", "Paused", "Playing on <this browser>") —
 with **Resume** as its one filled control when ready or paused (the word shows
 from 480 px up; on a narrower phone the filled play glyph, still named Resume,
-leaves the title the room). The rail keeps Today, Catalog, Devices and History; the selected
+leaves the title the room). The rail keeps the menu's pages (Today, On display, Catalog, Devices and History); the selected
 item is text colour with a 3 px accent left marker, the others muted.
 
 ## What This App Is
@@ -3406,15 +3406,17 @@ and a **canvas** that shows exactly one view at a time:
 │ phone: brand · Plays on Mac ▾ · ⚙  (one row)               │
 ├──────┬─────────────────────────────────────────────────────┤
 │ NAV  │  CANVAS                                             │
-│Today │    one of: Today · Catalog · Detail · Now Playing · │
-│Catal.│            Devices · Remote · History                │
-│Devic.│            (+ the house pages)                      │
+│Today │    one of: Today · On display · Catalog · Detail ·  │
+│On dis│            Now Playing · Devices · Remote · History  │
+│Catal.│            (+ the house pages)                      │
+│Devic.│                                                     │
 │Histo.│                                                     │
 ├──────┴─────────────────────────────────────────────────────┤
 │ outcome rows (overlay: one per attempt, never in the page)  │
 │ handle: art · title + state · Resume/Pause · next · stop ·  │
 │         Play on a screen (while playing here) · ⋯            │
-│ phone only: Today · Catalog · Devices · History │ Search    │
+│ phone only: Today · On display · Catalog · Devices ·        │
+│             History │ Search                                │
 └────────────────────────────────────────────────────────────┘
 ```
 
@@ -3703,6 +3705,8 @@ parameters coexist in one URL:
 | URL | Shows |
 |---|---|
 | `/library` | Today |
+| `/library?view=displays&tab=<id>` | On display at a tab; without `tab`, the one last open today on this device, else the first |
+| `/library?view=display&display=<id>` | One shelf of On display opened whole |
 | `/library?view=browse&path=<source/segment>` | Catalog at a catalog path |
 | `/library?view=detail&contentId=<source:id>` | Item detail |
 | `/library?view=nowPlaying` | Now Playing |
@@ -3715,11 +3719,13 @@ parameters coexist in one URL:
 
 Rules of the navigation model:
 
-- **The menu has four pages**: Today, Catalog, Devices, History (`AREA_LABEL` in
-  `shell/navContext.js`). On a phone **Search** follows them in the bottom bar as
+- **The menu has five pages**: Today, On display, Catalog, Devices, History (`AREA_LABEL` in
+  `shell/navContext.js`). **On display** is there only while something is on
+  display for the person signed in (`browse/DisplaysProvider.jsx`); it holds its
+  place from the first paint when it was there last time. On a phone **Search** follows them in the bottom bar as
   a button of its own: a line before it, its icon in the accent, never lit, and
   `aria-expanded` while the search is open. On a wider page the header's box is
-  the only search, and the rail has none. The five words keep one line at every
+  the only search, and the rail has none. The six words keep one line at every
   text size: they grow with it until they would no longer fit side by side at
   that width, and `--media-tabbar-h` stops growing with them. Pressing the lit
   entry goes to the top of its page.
@@ -3744,7 +3750,7 @@ Rules of the navigation model:
 - Reselecting a primary area traverses to its existing root entry; one Back
   then reaches the prior area. Saved browse scroll and focus do not change
   that root's route identity, and are dropped: the root shows its top.
-- Navigation parameters (`view`, `path`, `contentId`, `deviceId`, `section`) and playback
+- Navigation parameters (`view`, `path`, `contentId`, `deviceId`, `section`, `tab`, `display`) and playback
   parameters (`play`, `queue`, `shuffle`, `shader`, `volume`) are disjoint
   namespaces; writing one never clobbers the other.
 - Deep-link playback parameters are processed **once** — a dedupe token makes

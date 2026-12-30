@@ -19,6 +19,7 @@ vi.mock("../fleet/useFleetSummary.js", () => ({
 }));
 
 import { NavRail, TabBar } from "./PrimaryNav.jsx";
+import { DisplaysContext } from "../browse/DisplaysProvider.jsx";
 import { SearchLauncherContext } from "./SearchLauncherContext.js";
 
 function renderWithMantine(ui) {
@@ -44,6 +45,15 @@ describe('PrimaryNav', () => {
     expect(search).toHaveAttribute('aria-expanded', 'false');
     fireEvent.click(search);
     expect(openSearch).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers On display after Today, only while something is on display', () => {
+    const { rerender } = render(<MantineProvider><DisplaysContext.Provider value={{ shown: true }}><NavRail /></DisplaysContext.Provider></MantineProvider>);
+    expect(names('app-nav')).toEqual(['Today', 'On display', 'Catalog', 'Devices', 'History']);
+    fireEvent.click(screen.getByTestId('app-nav-display'));
+    expect(goToAreaMock).toHaveBeenCalledWith('display');
+    rerender(<MantineProvider><DisplaysContext.Provider value={{ shown: false }}><NavRail /></DisplaysContext.Provider></MantineProvider>);
+    expect(names('app-nav')).toEqual(['Today', 'Catalog', 'Devices', 'History']);
   });
 
   it('says that Search is open while it is', () => {

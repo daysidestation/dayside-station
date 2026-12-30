@@ -22,6 +22,9 @@ import { KomgaAdapter } from "../adapters/providers/readable/komga/KomgaAdapter.
 import { QueryAdapter } from "../adapters/providers/query/QueryAdapter.mjs";
 import { mediaLibraryKinds } from "../domain/library/library.mjs";
 import { SavedQueryService } from "../application/SavedQueryService.mjs";
+import { QueryTitlesService } from "../application/QueryTitlesService.mjs";
+import { limitFactsOf } from "../adapters/CallerContent.mjs";
+import { NodePromiseDeadline } from "#adapters/scheduling/NodePromiseDeadline.mjs";
 import { YamlSavedQueryDatastore } from "../adapters/persistence/YamlSavedQueryDatastore.mjs";
 import { YamlRotationStore } from "../adapters/persistence/YamlRotationStore.mjs";
 import { YamlSurroundSegmentReader } from "../adapters/persistence/YamlSurroundSegmentReader.mjs";
@@ -154,6 +157,27 @@ export function createCatalogSources(config, deps = {}, { curriculumEnrichment }
   }
 
   return { registry, savedQueryService, sequenceStore, httpClient, mediaProgressMemory, app };
+}
+
+/**
+ * What saved queries hold, as titles to look at. Null where there are no saved queries.
+ * @param {Object} deps
+ * @param {Object} deps.registry - the content source registry
+ * @param {Object|null} deps.savedQueryService
+ * @param {Object} deps.contentCatalog
+ * @param {Object} [deps.logger]
+ */
+export function createQueryTitles({ registry, savedQueryService, contentCatalog, logger = console }) {
+  if (!savedQueryService) return null;
+  const plex = registry.get('plex');
+  return new QueryTitlesService({
+    savedQueries: savedQueryService,
+    contentCatalog,
+    factsOf: limitFactsOf,
+    films: plex ? { source: 'plex', read: (rule) => plex.getFilms(rule) } : null,
+    deadline: new NodePromiseDeadline(),
+    logger: logger.child?.({ module: 'query-titles' }) ?? logger,
+  });
 }
 
 export function registerRemoteCatalogSources(registry, config, httpClient, { logger = null } = {}) {

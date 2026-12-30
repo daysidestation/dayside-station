@@ -18,6 +18,9 @@ const AREA_FOR_VIEW = Object.freeze({
   home: 'today',
   // One section of Today opened whole (its See all).
   'home-section': 'today',
+  // On display: a tab of shelves, and one shelf opened whole.
+  displays: 'display',
+  display: 'display',
   browse: 'catalog',
   detail: 'catalog',
   // A document open in the reader on this device.
@@ -36,13 +39,14 @@ const AREA_FOR_VIEW = Object.freeze({
 
 const AREA_TOP = Object.freeze({
   today: { view: 'home', params: {} },
+  display: { view: 'displays', params: {} },
   catalog: { view: 'browse', params: { path: '' } },
   devices: { view: 'fleet', params: {} },
   history: { view: 'history', params: {} },
 });
 
 // The menu pages' own views.
-const AREA_ROOTS = Object.freeze({ home: 'today', browse: 'catalog', fleet: 'devices', history: 'history' });
+const AREA_ROOTS = Object.freeze({ home: 'today', displays: 'display', browse: 'catalog', fleet: 'devices', history: 'history' });
 
 /** The entry to light: the last menu page on the trail, else the page's own area. */
 function areaOf(stack) {
@@ -51,7 +55,7 @@ function areaOf(stack) {
 }
 
 const VIEW_TITLES = Object.freeze({
-  home: AREA_LABEL.today, history: AREA_LABEL.history, fleet: AREA_LABEL.devices, nowPlaying: 'Now playing',
+  home: AREA_LABEL.today, displays: AREA_LABEL.display, history: AREA_LABEL.history, fleet: AREA_LABEL.devices, nowPlaying: 'Now playing',
   screens: 'Rename or remove devices', routines: 'What started by itself',
 });
 
@@ -109,6 +113,8 @@ function withoutPlace(entry) {
 /** Whether an entry is a menu page itself, as its menu entry opens it. */
 function isTopOf(area, entry) {
   const top = AREA_TOP[area];
+  // On display is one menu page on whichever tab it stands.
+  if (entry.view === 'displays') return top.view === 'displays';
   return entry.view === top.view && JSON.stringify(withoutPlace(entry).params) === JSON.stringify(top.params);
 }
 

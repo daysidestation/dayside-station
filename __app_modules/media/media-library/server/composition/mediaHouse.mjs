@@ -25,6 +25,8 @@ import { MediaSuggestionsService } from "../application/MediaSuggestionsService.
 import { MediaPicksService } from "../application/MediaPicksService.mjs";
 import { MediaSurfaceConfigService } from "../application/MediaSurfaceConfigService.mjs";
 import { YamlMediaPicksDayDatastore } from "../adapters/persistence/YamlMediaPicksDayDatastore.mjs";
+import { DisplaysService } from "../application/DisplaysService.mjs";
+import { YamlDisplaysDatastore } from "../adapters/persistence/YamlDisplaysDatastore.mjs";
 
 /**
  * Audience ids are named only when they are members of THIS household (the
@@ -68,6 +70,8 @@ export function plexLibraryIdsFromScopes(scopes) {
  * @param {Object} [deps.progressMemory] - media progress (spot folds on merge/unmerge; needs updateSpots)
  * @param {LoadOriginHints} [deps.originHints] - shared with the PlayLedgerRecorder
  * @param {Object} [deps.householdMediaMemory] - HouseholdMediaMemoryService (display fields, now playing)
+ * @param {Object|null} [deps.queryTitles] - the catalog's createQueryTitles (On display)
+ * @param {Object|null} [deps.callerContent] - the catalog's createCallerContent; without it there is no On display
  * @param {{getRecentlyAdded?: Function, getUnwatched?: Function}|null} [deps.plexAdapter] - the library picks draw from
  * @param {Function} [deps.nowLocal] - local `YYYY-MM-DD HH:mm:ss` (the date seeds the day's picks)
  * @param {Object} deps.logger
@@ -84,6 +88,8 @@ export function createMediaHouseModule({
   progressMemory = null,
   originHints = new LoadOriginHints(),
   householdMediaMemory = null,
+  queryTitles = null,
+  callerContent = null,
   plexAdapter = null,
   nowLocal = null,
   logger,
@@ -194,13 +200,19 @@ export function createMediaHouseModule({
     });
   }
 
+  const displays = queryTitles && callerContent && nowLocal && typeof configService.getHouseholdPath === 'function'
+    ? new DisplaysService({
+      store: new YamlDisplaysDatastore({ configService }), queries: queryTitles, callerContent, nowLocal, logger: log('media-displays'),
+    })
+    : null;
+
   const router = createMediaHouseRouter({
-    screenRegistry, routineCatalog, routineHistory, screenPlayback, suggestions, picks,
+    screenRegistry, routineCatalog, routineHistory, screenPlayback, suggestions, picks, displays,
     householdExists: typeof configService.householdExists === 'function' ? (h) => configService.householdExists(h) : null,
     logger: log('media-house-api'),
   });
 
-  return { router, screenRegistry, routineCatalog, routineHistory, screenPlayback, suggestions, picks, originHints, wrapWakeAndLoad };
+  return { router, screenRegistry, routineCatalog, routineHistory, screenPlayback, suggestions, picks, displays, originHints, wrapWakeAndLoad };
 }
 
 export default createMediaHouseModule;
