@@ -1791,10 +1791,9 @@ remain generic filesystem media.
     another script it files titles under are there. From 1200px with a pointer
     they are a column beside the rows that stays in view while
     the list scrolls, and the letter being read (that of the first row in
-    view) is in the text colour; elsewhere they are lines of letters
-    under **All (k)**, nine to a line on a phone and each 44px tall for a
-    finger, all in view (one line that scrolled sideways read as an alphabet
-    that stopped at H). A letter opens its own
+    view) is in the text colour; elsewhere one button, **A–Z**, at the end
+    of the line that says **All (k)** opens a sheet with all of them, each large enough for a
+    finger, so the letters take no room from the covers. A letter opens its own
     page (`…/firstCharacter/<letter>`, a list like any other: the header, then
     **M (271)** over the letter's titles, the index still there with its
     letter marked, the breadcrumb Movies / M). From the whole library
@@ -1862,7 +1861,10 @@ remain generic filesystem media.
   A poem's collection opens its Library page (`text:poem/<collection>`), which
   has a header and lists the poems. A talk's page has no such chip.
 - **Focus on arrival**: Back returns to the row you left, scrolled where you
-  left it; otherwise a container page puts focus on its PLAY (unless you are
+  left it, however far down (`useListBrowse.js` keeps the rows of the last three long
+  lists while the app is open, shows them at once and reads only the 200 around that row
+  again; a list whose rows or count changed is read afresh behind them, and after a reload
+  of the page every row down to it is read, 200 at a time on a shelf); otherwise a container page puts focus on its PLAY (unless you are
   typing). The focus ring is the keyboard's: a browser draws it on focus a
   page sets whenever no pointer has been used yet, so a page opened by its
   address showed a ring round PLAY that nobody had gone to. The ring now
@@ -1889,7 +1891,9 @@ remain generic filesystem media.
   header, no list of itself.
 - **Width**: Catalog runs to 1280px on a wide screen. Index pages are one
   table per kind; a grid of covers and a list of names use all of it; rows with a sentence
-  are one column beside their look (above). A wide page has its title and its controls on one line.
+  are one column beside their look (above). A wide page has its title and its controls on one line. On a phone
+  the controls are one line under it (Play as wide as its words, Shuffle, ⋯; a long device name takes a second), so that
+  two rows of a library's covers are in sight at 360 by 780.
 - **Kinds are named by library** (`content-catalog/browser/lib/kindLabel.js`,
   shared by the search rows, result subtitles and the headers): an audiobook
   library's track is an **Audiobook**, its album a **Book**, its artist an

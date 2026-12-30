@@ -4,6 +4,8 @@
 // tokens. Three text tones: the text colour for names and what you act on,
 // muted for what supports them, and muted at 82 % for counts and labels
 // (5:1 on the body, where the ramp's own dim step is 4:1).
+@use "../theme/sr-only" as *;
+
 $support: 0.82;
 
 .browse-view {
@@ -19,6 +21,25 @@ $support: 0.82;
   // The name with its row of controls beside it, where there is room; under it on a phone.
   .browse-top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--mantine-spacing-sm) var(--mantine-spacing-xl); }
   @media (min-width: 601px) { .browse-top .browse-header--bare { display: block; } }
+  // On a phone a shelf's covers begin as high as they can: one line under the name (Play as wide as
+  // its words, Shuffle, and ⋯ for the rest), and small gaps. A long device name, or large text, takes
+  // a second line; no word is cut.
+  @media (max-width: 600px) {
+    &:has(> .browse-top) { gap: 12px; }
+    > nav:has(.home-back) { margin-bottom: -10px; }
+    .browse-top { row-gap: 6px; }
+    .browse-top .browse-header--bare { padding: 0; margin: 0; row-gap: 0; }
+    .browse-top .browse-header--bare .detail-row-one {
+      gap: 6px;
+      > .detail-play-split.detail-play-split { flex: 0 1 auto; }
+      .detail-play-primary:first-child { padding-inline: 10px; .mantine-Button-section { margin-inline-end: 6px; } }
+      .detail-shuffle-switch { .mantine-Switch-label { padding-inline-start: 8px; } }
+      .detail-more { min-width: 44px; padding: 0; .mantine-Button-label { @include sr-only; } .mantine-Button-section { margin: 0; } }
+    }
+    .browse-recent + .browse-all { margin-top: -10px; }
+    // "All" stands over the first letter: its name is there for a screen reader only.
+    .browse-all .browse-list > .browse-letter:first-child { @include sr-only; }
+  }
   .browse-page-count { color: var(--media-muted); font-size: 0.875rem; }
 
   // A shelf's panels, on the line its rows start under.
@@ -351,13 +372,18 @@ $support: 0.82;
   // With no look beside them the rows keep their measure and the index stands next to them.
   .browse-listing--plain { grid-template-columns: minmax(0, 760px) 24px; }
   .browse-listing--whole { grid-template-columns: minmax(0, 1fr) 24px; }
-  // Elsewhere: lines of letters over the list, all in view, each large enough for a finger.
-  .browse-letters--lines {
+  // Elsewhere: one button at the end of the list's name, which opens them all.
+  .browse-section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--mantine-spacing-sm);
+  }
+  .browse-letters-open.browse-letters-open { flex: 0 0 auto; display: inline-flex; align-items: center; height: 44px; min-height: 44px; margin-right: -12px; padding: 0 12px; font-size: 0.9375rem; }
+  .browse-letters--sheet {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(36px, 1fr));
-    max-width: 760px;
-    padding-bottom: var(--mantine-spacing-xs);
-    .browse-letters__letter { min-height: 44px; font-size: 0.9375rem; }
+    grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
+    .browse-letters__letter { min-height: 48px; font-size: 1rem; }
   }
   .browse-letters__letter {
     display: grid;

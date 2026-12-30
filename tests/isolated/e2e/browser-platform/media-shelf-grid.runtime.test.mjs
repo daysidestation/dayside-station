@@ -20,6 +20,7 @@ const answer = ({ pathname, searchParams }) => {
     return { ...shelf, items: Array.from({ length: Math.min(take, TOTAL - skip) }, (_, i) => film(skip + i)), total: TOTAL };
   }
   if (pathname.endsWith('/api/v1/library')) return { groups: [{ title: 'Watch', shelves: [{ ...shelf.shelf, count: TOTAL }] }] };
+  if (/firstCharacter\/S/.test(decodeURIComponent(pathname))) return { items: Array.from({ length: 30 }, (_, i) => film(2600 + i)), total: 30 };
   if (pathname.includes('firstCharacter')) return { items: LETTERS.map((title) => ({ id: `plex:letter/${title}`, title, itemType: 'container' })), total: LETTERS.length };
   if (pathname.includes('recentlyAdded')) return { items: Array.from({ length: 14 }, (_, i) => film(i, `plex:9${i}`)), total: 14 };
   return undefined;
@@ -53,6 +54,26 @@ for (const width of [360, 390]) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
   });
 }
+
+test('on a phone two rows of covers are in sight, and the letters are one press away', async ({ page }) => {
+  await open(page, 360);
+  await page.setViewportSize({ width: 360, height: 780 });
+  await expect(page.locator('.browse-all [data-row-at="0"]')).toBeVisible();
+  // Play, Shuffle and More stand on one line.
+  const lines = await page.locator('.browse-header--bare .detail-row-one > *').evaluateAll((els) => els.map((el) => { const box = el.getBoundingClientRect(); return Math.round(box.top + box.height / 2); }));
+  expect(lines).toHaveLength(3);
+  expect(Math.max(...lines) - Math.min(...lines)).toBeLessThanOrEqual(2);
+  const under = await page.evaluate(() => document.querySelector('.media-canvas').getBoundingClientRect().bottom);
+  const cover = await page.locator('.browse-all [data-row-at="0"] .art-frame').boundingBox();
+  expect(cover.y + cover.height).toBeLessThanOrEqual(under);
+
+  await page.getByTestId('browse-letters-open').click();
+  const letters = page.getByRole('dialog', { name: 'Jump to a letter' }).getByTestId('browse-letters');
+  await expect(letters.getByRole('button')).toHaveCount(27);
+  await page.keyboard.press('Escape');
+  await expect(letters).toHaveCount(0);
+  await expect(page.getByTestId('browse-letters-open')).toBeFocused();
+});
 
 test('every row of the grid is as tall, also where rows are not drawn in full', async ({ page }) => {
   await open(page, 1440);
@@ -117,5 +138,104 @@ test.describe('with a finger', () => {
     await page.keyboard.press('Tab');
     await expect(more).toBeFocused();
     expect(await seen(more)).toBe(true);
+  });
+});
+
+test.describe('far down the shelf', () => {
+  const canvas = (page) => page.locator('.media-canvas');
+  /** Scrolls until the row at this place is read, and to it. */
+  const goTo = async (page, at) => {
+    const row = page.locator(`.browse-all [data-row-at="${at}"]`);
+    await expect(async () => {
+      await canvas(page).evaluate((el) => { el.scrollTop = el.scrollHeight; });
+      await expect(row).toBeAttached({ timeout: 40 });
+    }).toPass({ intervals: [30], timeout: 90_000 });
+    await row.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    await expect(row.locator('.result-row-main')).toBeVisible();
+    return row;
+  };
+
+  for (const width of [390, 1440]) {
+    test(`Back from a film under S comes to the same film, at ${width}`, async ({ page }) => {
+      test.setTimeout(180_000);
+      const asked = [];
+      page.on('request', (request) => { const url = new URL(request.url()); if (url.pathname.endsWith('/library/shelf/movies')) asked.push([Number(url.searchParams.get('skip')) || 0, Number(url.searchParams.get('take'))]); });
+      await open(page, width);
+      const at = 2600;
+      expect(letterOf(at)).toBe('S');
+      const row = await goTo(page, at);
+      await expect(row.locator('button').first()).toBeVisible();
+      const before = (await row.boundingBox()).y;
+      asked.length = 0;
+      await row.locator('.result-row-main').click();
+      await expect(page).toHaveURL(/plex\/3600$/);
+      await page.goBack();
+      await expect(row).toBeInViewport();
+      await expect(row.locator('.result-row-main')).toBeFocused();
+      expect(Math.abs((await row.boundingBox()).y - before)).toBeLessThanOrEqual(2);
+      // Only the films around it were read again.
+      expect(asked.reduce((sum, [, take]) => sum + take, 0)).toBeLessThanOrEqual(400);
+    });
+  }
+
+  test('a row that wakes is the same element; the whole shelf stays light, and a fast jump finds its films drawn', async ({ page }) => {
+    test.setTimeout(180_000);
+    await open(page, 1440);
+    await goTo(page, TOTAL - 1);
+    const drawn = () => page.locator('.browse-all [data-row-at]').evaluateAll((els) => ({ all: els.length, awake: els.filter((el) => el.querySelector('button')).length }));
+    await expect.poll(async () => (await drawn()).awake).toBeLessThan(250);
+    expect((await drawn()).all).toBe(TOTAL);
+    const cdp = await page.context().newCDPSession(page);
+    const used = async () => {
+      await cdp.send('HeapProfiler.collectGarbage');
+      const { metrics } = await cdp.send('Performance.getMetrics');
+      return Object.fromEntries(metrics.map(({ name, value }) => [name, value]));
+    };
+    await cdp.send('Performance.enable');
+    const first = await used();
+    const middle = page.locator('.browse-all [data-row-at="1800"]');
+    expect(await middle.locator('button').count()).toBe(0);
+    await middle.evaluate((el) => { window.sameRow = el; });
+    for (const at of [3, 3400, 900, 3000, 20, 2500, 1800]) {
+      const target = page.locator(`.browse-all [data-row-at="${at}"]`);
+      await target.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+      await expect(target.locator('button').first()).toBeVisible({ timeout: 3000 });
+    }
+    expect(await middle.evaluate((el) => el === window.sameRow)).toBe(true);
+    const last = await used();
+    test.info().annotations.push({ type: 'memory', description: `${Math.round(first.JSHeapUsedSize / 1e6)} -> ${Math.round(last.JSHeapUsedSize / 1e6)} MB, ${first.Nodes} -> ${last.Nodes} nodes` });
+    console.log(test.info().annotations.at(-1).description);
+    // Going up and down leaves nothing behind.
+    expect(last.JSHeapUsedSize).toBeLessThan(first.JSHeapUsedSize * 1.3 + 10e6);
+    expect(last.JSHeapUsedSize).toBeLessThan(250e6);
+  });
+
+  test('a letter opens its films, and Back is where the shelf was left', async ({ page }) => {
+    test.setTimeout(180_000);
+    await open(page, 1440);
+    await goTo(page, 1500);
+    const top = await canvas(page).evaluate((el) => el.scrollTop);
+    await page.getByTestId('browse-letter-link-S').click();
+    await expect(page.getByTestId('browse-letter-link-S')).toHaveAttribute('aria-current', 'true');
+    await expect(page.locator('.browse-row--item')).toHaveCount(30);
+    await page.goBack();
+    await expect(page.locator('.browse-all [data-row-at="1500"]')).toBeInViewport();
+    expect(Math.abs(await canvas(page).evaluate((el) => el.scrollTop) - top)).toBeLessThanOrEqual(2);
+  });
+
+  test('the keyboard keeps its film while the shelf is scrolled far away, and shows it on the way on', async ({ page }) => {
+    test.setTimeout(180_000);
+    await open(page, 1440);
+    const row = await goTo(page, 700);
+    await row.locator('.result-row-main').focus();
+    await canvas(page).evaluate((el) => { el.scrollTop = 0; });
+    await expect(page.locator('.browse-all [data-row-at="0"] button').first()).toBeVisible();
+    await expect(row.locator('.result-row-main')).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(row.locator('.result-play-icon')).toBeFocused();
+    await expect(row).toBeInViewport();
+    await expect(row.locator('.media-result-actions')).toHaveCSS('opacity', '1');
+    await page.keyboard.press('Tab');
+    await expect(row.locator('[data-testid^="result-more-"]')).toBeFocused();
   });
 });

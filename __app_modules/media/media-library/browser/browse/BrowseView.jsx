@@ -223,7 +223,7 @@ export function BrowseView(props) {
 /** A library by its section number: the shelf made of it alone, else the folder it is. */
 function SectionPage({ section, ...props }) {
   const overview = useShelfRows(OVERVIEW_URL);
-  const wide = useMediaQuery('(min-width: 1200px) and (hover: hover)') ?? false;
+  const wide = useMediaQuery('(min-width: 1200px) and (hover: hover)', false, { getInitialValueInEffect: false }) === true;
   const { push } = useNav();
   const shelf = shelfOfSection(overview.data, section);
   // Decided once: shelves that come late do not take away a folder already open.
@@ -282,7 +282,7 @@ function BrowsePage({
     }
   }, [place]);
   const list = useListBrowse(
-    listPath, { modifiers: listModifiers, take, initialTake: loadedCount, shelf, panel, onPageAppended: rememberAppendFocus },
+    listPath, { modifiers: listModifiers, take, initialTake: loadedCount, focusedId, shelf, panel, onPageAppended: rememberAppendFocus },
   );
   useEffect(() => { if (!shelf) openedShelf(browseListUrl(path)); }, [shelf, path]);
   // What the shelf is and which panels it has: kept while another panel is read.
@@ -600,7 +600,7 @@ function BrowsePage({
   // A listing of items (not an index of shelves) on a wide screen with a
   // pointer has a second column: a look at one row (BrowseLook.jsx). It is the
   // row the pointer or the keyboard is on, else the first row in view.
-  const wide = useMediaQuery('(min-width: 1200px) and (hover: hover)') ?? false;
+  const wide = useMediaQuery('(min-width: 1200px) and (hover: hover)', false, { getInitialValueInEffect: false }) === true;
   const isIndex = isSources || isLibraryIndex(items);
   const withLook = wide && !loading && !error && !hideSelfList && !isIndex && !twoColumns && !few && !covers && !columns && items.length > 0
     && !sections?.some((section) => coverFrameOf(section.items));
@@ -654,11 +654,12 @@ function BrowsePage({
   const coverFacts = (row, id) => (
     <RowSubtitle row={{ ...row, id }} base={watchedSubtitle(coverLine(row, sourceRootPresentation(withoutLibrary(row)).subtitle, kindLabel(row)), watchState(row))} />
   );
-  // A row of a long page that is far from the window (LongRows.jsx): its place and its name.
+  // A row of a long page that is far from the window (LongRows.jsx): its place and its name. Its key is the
+  // full row's, so that it is one element, asleep or awake.
   const restingRow = (row, at) => {
     const id = String(row.id ?? row.itemId);
     return (
-      <li data-testid={`browse-row-${id}`} data-row-at={at} data-look-id={id} className="browse-row result-row browse-row--item">
+      <li key={id} data-testid={`browse-row-${id}`} data-row-at={at} data-look-id={id} className="browse-row result-row browse-row--item">
         <span className="result-row-main">
           <span className="art-frame" data-art-frame={covers ?? 'square'} />
           <span className="media-result-text"><span className="media-result-title">{sourceRootPresentation(row).title}</span></span>
@@ -952,8 +953,10 @@ function BrowsePage({
                 </section>
               </SectionSlot>
               <section className="browse-all" aria-label="All" data-testid="browse-all">
-                <Text component="h2" className="browse-section-title">{`All (${Number(total).toLocaleString('en-US')})`}</Text>
-                {!wide && letterIndex('lines')}
+                <div className="browse-section-head">
+                  <Text component="h2" className="browse-section-title">{`All (${Number(total).toLocaleString('en-US')})`}</Text>
+                  {!wide && letterIndex('sheet')}
+                </div>
                 {listing}
               </section>
             </>
@@ -962,8 +965,10 @@ function BrowsePage({
           // A letter's page (or a library with no latest arrivals): the list under its name and count.
           listing = (
             <section className="browse-all" aria-label={letterPage ? letterPage.letter : 'All'} data-testid="browse-all">
-              <Text component="h2" className="browse-section-title">{`${letterPage ? letterPage.letter : 'All'} (${Number(total).toLocaleString('en-US')})`}</Text>
-              {!wide && letterIndex('lines')}
+              <div className="browse-section-head">
+                <Text component="h2" className="browse-section-title">{`${letterPage ? letterPage.letter : 'All'} (${Number(total).toLocaleString('en-US')})`}</Text>
+                {!wide && letterIndex('sheet')}
+              </div>
               {listing}
             </section>
           );

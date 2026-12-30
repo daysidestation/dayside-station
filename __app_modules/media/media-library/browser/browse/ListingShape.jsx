@@ -4,6 +4,7 @@
 import React from 'react';
 import { Stack, Text } from '@mantine/core';
 import { Skeleton, SkeletonText } from '@/lib/ui/Skeleton.jsx';
+import { LETTERS_WORD } from "./LetterIndex.jsx";
 import { ArtCollection } from "../shared/ArtCollection.jsx";
 import { ArtShape } from "../shared/ArtFrame.jsx";
 
@@ -64,6 +65,7 @@ export const RecentShape = ({ covers }) => <CoversShape covers={covers} count={c
 
 /** The jump index before the library's letters are known. */
 export function LettersShape({ form }) {
+  if (form === 'sheet') return <span className="browse-letters-open" aria-hidden="true"><SkeletonText width={`${LETTERS_WORD.length}ch`} /></span>;
   return (
     <div className={`browse-letters browse-letters--${form}`} aria-hidden="true">
       {Array.from({ length: LETTERS }, (_, at) => <span key={at} className="browse-letters__letter"><Skeleton height=".75rem" width=".75rem" radius="sm" /></span>)}
@@ -99,8 +101,10 @@ export function ListingShape({ frame = null, library = false, all = null, indexe
   const list = whole ? <CoversShape covers={covers} lettered={library && indexed} /> : <RowsShape frame={frame} few={rows === 'few'} numbered={rows === 'numbered'} down={rows === 'numbered'} lettered={library && indexed} count={rows === 'few' ? 3 : ROWS} />;
   const under = all === null ? list : (
     <div className="browse-all">
-      <Text component="div" className="browse-section-title">{all}</Text>
-      {indexed && !wide && <LettersShape form="lines" />}
+      <div className="browse-section-head">
+        <Text component="div" className="browse-section-title">{all}</Text>
+        {indexed && !wide && <LettersShape form="sheet" />}
+      </div>
       {list}
     </div>
   );

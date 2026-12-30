@@ -239,7 +239,7 @@ for (const width of [360, 1440]) {
       probe.expectStill(at, await probe.places(marks));
       recent.resolve({ items: Array.from({ length: 14 }, (_, i) => i).map((i) => row(100 + i)), total: 97 });
       letters.resolve({ items: ['#', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].map((letter) => ({ id: `plex:library/sections/6/firstCharacter/${letter}`, title: letter, size: 3, itemType: 'container' })), total: 27 });
-      await expect(page.getByTestId('browse-letters')).toBeVisible();
+      await expect(page.getByTestId(width > 1100 ? 'browse-letters' : 'browse-letters-open')).toBeVisible();
       await expect(page.getByTestId('browse-recent')).toBeVisible();
       await probe.settle();
       await probe.shoot('3-loaded');

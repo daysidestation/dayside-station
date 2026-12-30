@@ -201,6 +201,94 @@ describe('useListBrowse', () => {
     await waitFor(() => expect(result.current.items).toHaveLength(450));
   });
 
+  describe('the way back to a row far down', () => {
+    const TOTAL = 3656;
+    let rows;
+    const asked = () => apiMock.mock.calls.map(([url]) => { const q = new URLSearchParams(url.split('?')[1]); return [Number(q.get('skip') ?? 0), Number(q.get('take'))]; });
+    beforeEach(() => {
+      rows = Array.from({ length: TOTAL }, (_, i) => ({ id: `r${i}`, watched: false }));
+      apiMock.mockImplementation(async (url) => {
+        const q = new URLSearchParams(url.split('?')[1]);
+        const skip = Number(q.get('skip') ?? 0);
+        return { items: rows.slice(skip, skip + Math.min(200, Number(q.get('take')))), total: rows.length, shelf: { key: 'far', title: 'Far', from: [] } };
+      });
+    });
+    const goDown = async (key, count) => {
+      const first = renderHook(() => useListBrowse('', { shelf: key, initialTake: count }));
+      await waitFor(() => expect(first.result.current.items).toHaveLength(count));
+      first.unmount();
+      apiMock.mockClear();
+    };
+    const back = (key, count, focusedId) => renderHook(() => useListBrowse('', { shelf: key, initialTake: count, focusedId }));
+
+    it('without the rows in memory every row down to it is read, past the first thousand too', async () => {
+      const { result } = back('far-cold', 2650, 'r2600');
+      await waitFor(() => expect(result.current.loading).toBe(false));
+      expect(result.current.items.map((row) => row.id)).toEqual(rows.slice(0, 2650).map((row) => row.id));
+    });
+
+    it('the rows read a moment ago are there at once, and only those around the row are read again', async () => {
+      await goDown('far', 2650);
+      rows[2600] = { id: 'r2600', watched: true };
+      const { result } = back('far', 2650, 'r2600');
+      expect(result.current).toMatchObject({ loading: false, answered: true, total: TOTAL });
+      expect(result.current.items).toHaveLength(2650);
+      await waitFor(() => expect(result.current.items[2600].watched).toBe(true));
+      expect(asked()).toEqual([[2500, 200]]);
+      expect(result.current.items).toHaveLength(2700);
+      await act(async () => { result.current.loadMore(); });
+      await waitFor(() => expect(result.current.items).toHaveLength(2750));
+      expect(new Set(result.current.items.map((row) => row.id)).size).toBe(2750);
+    });
+
+    it('rows added while those around the row are read again lose nothing, whichever comes first', async () => {
+      for (const first of ['around', 'more']) {
+        const key = `far-both-${first}`;
+        apiMock.mockImplementation(async (url) => { const q = new URLSearchParams(url.split('?')[1]); const skip = Number(q.get('skip') ?? 0); return { items: rows.slice(skip, skip + Math.min(200, Number(q.get('take')))), total: TOTAL }; });
+        await goDown(key, 2650);
+        const answers = {};
+        apiMock.mockImplementation((url) => { const q = new URLSearchParams(url.split('?')[1]); const d = deferred(); const skip = Number(q.get('skip')); answers[skip] = () => d.resolve({ items: rows.slice(skip, skip + Number(q.get('take'))).map((row) => ({ ...row, watched: true })), total: TOTAL }); return d.promise; });
+        const { result, unmount } = back(key, 2650, 'r2550');
+        await act(async () => { result.current.loadMore(); });
+        for (const skip of first === 'around' ? [2450, 2650] : [2650, 2450]) await act(async () => { answers[skip](); });
+        const ids = result.current.items.map((row) => row.id);
+        expect(ids).toEqual(rows.slice(0, ids.length).map((row) => row.id));
+        expect(ids.length).toBeGreaterThanOrEqual(2650);
+        expect(result.current.items[2550].watched).toBe(true);
+        unmount();
+      }
+    });
+
+    it('a shelf that changed meanwhile is read afresh, behind the rows it had', async () => {
+      await goDown('far-changed', 450);
+      rows.unshift({ id: 'new' });
+      const { result } = back('far-changed', 450, 'r400');
+      expect(result.current.loading).toBe(false);
+      await waitFor(() => expect(result.current.items[0].id).toBe('new'));
+      expect(result.current.items).toHaveLength(450);
+      expect(result.current.total).toBe(TOTAL + 1);
+    });
+
+    it('a read that fails behind them leaves the rows', async () => {
+      await goDown('far-failed', 450);
+      apiMock.mockRejectedValue(new Error('away'));
+      const { result } = back('far-failed', 450, 'r400');
+      await waitFor(() => expect(apiMock).toHaveBeenCalled());
+      await act(async () => {});
+      expect(result.current).toMatchObject({ error: null, loading: false });
+      expect(result.current.items).toHaveLength(450);
+    });
+
+    it('are for one person: after a sign-in they are read again', async () => {
+      await goDown('far-person', 450);
+      act(() => setToken('for-the-second'));
+      const { result } = back('far-person', 450, 'r400');
+      expect(result.current.loading).toBe(true);
+      await waitFor(() => expect(result.current.items).toHaveLength(450));
+      localStorage.clear();
+    });
+  });
+
   it('a short first page is taken as it is: the rest is for the next read', async () => {
     apiMock.mockResolvedValueOnce({ items: [{ id: 'a' }], total: 25 });
     const { result } = renderHook(() => useListBrowse('plex/1'));

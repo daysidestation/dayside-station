@@ -28,7 +28,7 @@ export function BrowseHeader({
   item, contentId, itemCount = null, durationSeconds = null, unwatched = null, onOpenParent, onPrefetchParent = null, playRef = null, summary: summaryOverride,
   shownLinks = [], infoPending = false, titled = true,
 }) {
-  const phone = useMediaQuery('(max-width: 480px)') ?? false;
+  const phone = useMediaQuery('(max-width: 480px)', false, { getInitialValueInEffect: false }) === true;
   const facts = headerFacts(item, { itemCount, durationSeconds, unwatched });
   const kind = kindLabel(item);
   const art = headerArt(item);
@@ -76,7 +76,7 @@ export function BrowseHeader({
 
 /** The header before the page's own info is known. `title`: its name, when the page it was opened from said it. */
 export function BrowseHeaderShape({ title = null, frame = null, titled = true }) {
-  const phone = useMediaQuery('(max-width: 480px)') ?? false;
+  const phone = useMediaQuery('(max-width: 480px)', false, { getInitialValueInEffect: false }) === true;
   const summary = <Text component="div"><SkeletonText width="95%" /><SkeletonText width="70%" /></Text>;
   const row = <div className="detail-row-shape"><Skeleton height="100%" width="10em" radius="sm" /><Skeleton height="100%" width="5em" radius="sm" /></div>;
   if (!titled) return <div className="browse-header browse-header--bare" aria-hidden="true"><div className="browse-header__body">{row}</div></div>;

@@ -171,7 +171,7 @@ describe('Browse item listings', () => {
     const shape = screen.getByTestId('browse-view-loading');
     // One row of the grid; the stylesheet leaves out what is past its end.
     expect(shape.querySelectorAll('.browse-recent .browse-row--item')).toHaveLength(14);
-    expect(shape.querySelectorAll('.browse-letters--lines .browse-letters__letter')).toHaveLength(27);
+    expect(shape.querySelector('.browse-all .browse-section-head .browse-letters-open')).not.toBeNull();
     expect(shape.querySelectorAll('.browse-all .browse-list--covers .browse-row--item')).toHaveLength(28);
     expect(shape.querySelector('.browse-look')).toBeNull();
     expect(screen.queryByTestId('browse-empty')).toBeNull();
@@ -204,7 +204,7 @@ describe('Browse item listings', () => {
     slow('firstCharacter');
     show(LIBRARY);
     await screen.findByTestId('browse-row-plex:1');
-    expect(screen.getByTestId('browse-all').querySelectorAll('.browse-letters__letter')).toHaveLength(27);
+    expect(screen.getByTestId('browse-all').querySelector('.browse-section-head .browse-letters-open')).toHaveAttribute('aria-hidden', 'true');
     // The rows say their own letters: their headings do not push them down later.
     expect(screen.getByTestId('browse-all').querySelector('.browse-letter')).not.toBeNull();
   });
@@ -294,12 +294,15 @@ describe('Browse item listings', () => {
     expect(within(look).getByTestId('browse-look-art').querySelector('svg')).not.toBeNull();
   });
 
-  it('a library with letters has a jump index: lines of letters over the list, and each letter named where it starts', async () => {
+  it('a library with letters has a jump index: one button beside its name opens the letters, and each letter is named where it starts', async () => {
     ANSWERS['api/v1/list/plex/library/sections/6/firstCharacter?take=50'] = { items: ['#', 'A', 'F'].map((title) => ({ id: `plex:${title}`, title, itemType: 'leaf' })), total: 3 };
     try {
       show({ path: 'plex/library/sections/6/all', label: 'Movies' });
-      const index = await screen.findByTestId('browse-letters');
-      expect(index).toHaveClass('browse-letters--lines');
+      const button = await screen.findByRole('button', { name: 'Jump to a letter' });
+      expect(button).toHaveTextContent('A–Z');
+      expect(screen.queryByTestId('browse-letters')).toBeNull();
+      fireEvent.click(button);
+      const index = within(screen.getByRole('dialog', { name: 'Jump to a letter' })).getByTestId('browse-letters');
       expect(within(index).getAllByRole('button').map((b) => b.textContent)).toEqual(['#', 'A', 'F']);
       // "Abe" starts A, "Film 3" starts F; "About Time" is under A.
       expect(screen.getByTestId('browse-letter-A').nextElementSibling).toBe(screen.getByTestId('browse-row-plex:1'));
@@ -313,6 +316,7 @@ describe('Browse item listings', () => {
       // A letter opens its own page.
       fireEvent.click(screen.getByTestId('browse-letter-link-F'));
       expect(window.location.pathname).toBe('/library/catalog/plex/library/sections/6/firstCharacter/F');
+      expect(screen.queryByRole('dialog')).toBeNull();
     } finally {
       delete ANSWERS['api/v1/list/plex/library/sections/6/firstCharacter?take=50'];
     }
