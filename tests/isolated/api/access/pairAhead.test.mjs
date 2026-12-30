@@ -8,6 +8,7 @@ import request from 'supertest';
 import { beforeEach, expect, it, onTestFinished } from 'vitest';
 import { createPairAhead } from '#composition/access/pairAhead.mjs';
 import { arrivesFromHome } from '#system/http/homeArrival.mjs';
+import { createEconomyRouter } from '../../../../__app_modules/money/economy/server/api/economy.mjs';
 import { createPianoRouter } from '../../../../__app_modules/learning/piano/server/api/piano.mjs';
 import { buildPianoAttemptEvidence } from '../../../../__app_modules/learning/piano/browser/performance/attemptEvidence.js';
 import { pianoCoachFixture } from '../../../_lib/pianoCoachFixture.mjs';
@@ -306,4 +307,50 @@ it('says who is at home for a live connection too: by address, or by the screenâ
   expect(await ask({ ...outside, cookie: '__Host-dayside_station=' + credential })).toBe(true);
   expect(await ask({ ...outside, cookie: '__Host-dayside_station=made-up' })).toBe(false);
   expect(await ask({ ...outside, origin: 'https://elsewhere.example', cookie: '__Host-dayside_station=' + credential })).toBe(false);
+});
+
+it('refuses a paired screen no reward read in Warn, and an unproven page from outside every one', async () => {
+  const den = newScreen();
+  const { code } = await den.ask();
+  await manage('pair', { screenId: 'den', code, areas: [{ id: 'piano', act: false }] }).expect(200);
+  const { credentialId } = (await den.ask()).paired;
+  const { body: session } = await den.open(credentialId);
+  user = null;
+  const atHome = restarted('the station secret', { fromHome: req => req.get('X-Test-Home') === 'yes' });
+  app.use(deviceResolver(), atHome.home());
+  app.use((req, res, next) => { req.accessEnforced = false; next(); });
+  let seen;
+  app.use('/economy', createEconomyRouter({ economyService: {}, displayLearners: () => ['pat'], bankService: { bank: () => ({ mode: 'off' }) },
+    rewardEvents: { read: ({ scope }) => { seen = scope; return { events: [] }; } } }));
+  const read = (area = 'piano', method = 'get') => request(app)[method]('/economy/events?context=' + area)
+    .set({ Host: 'station.example', 'X-Forwarded-Proto': 'https' });
+  const bank = () => request(app).get('/economy/users/pat/bank').set({ Host: 'station.example', 'X-Forwarded-Proto': 'https' });
+  const cookie = '__Host-dayside_station=' + session.credential;
+  await read().expect(401);
+  await read().set('X-Test-Home', 'yes').expect(200);
+  // At home, while the rules only warn, being paired refuses nothing: neither another area nor the bank.
+  await read('fitness').set({ 'X-Test-Home': 'yes', Cookie: cookie }).expect(200);
+  expect(seen).toMatchObject({ screen: null, contexts: ['fitness'] });
+  await read().set({ 'X-Test-Home': 'yes', Cookie: cookie }).expect(200);
+  expect(seen).toMatchObject({ screen: 'den', contexts: ['piano'] });
+  await bank().set({ 'X-Test-Home': 'yes', Cookie: cookie }).expect(200);
+  // The key proves it for a screen that comes in from outside.
+  await bank().set('Cookie', cookie).expect(200);
+  await bank().set('Cookie', '__Host-dayside_station=made-up').expect(401);
+  // An app page in the paired browser sends the browser's own id. Another screen's name is still not believed.
+  await read('fitness').set({ 'X-Dayside-Device': 'browser:one', Cookie: cookie }).expect(200);
+  await read('fitness').set({ 'X-Dayside-Device': 'browser:one' }).expect(401);
+  await read('fitness').set({ 'X-Dayside-Device': 'fleet:other', Cookie: cookie }).expect(401);
+  await read().set('X-Dayside-Device', 'fleet:den').expect(401);
+  await read().set('Cookie', cookie).expect(200);
+  expect(seen).toMatchObject({ screen: 'den', contexts: ['piano'], subjects: ['pat'],
+    fields: ['identity', 'silver', 'standings', 'progress'] });
+  await read('piano', 'head').set('Cookie', cookie).expect(200);
+  await read('fitness').set('Cookie', cookie).expect(200);
+  expect(seen).toMatchObject({ screen: null, contexts: ['fitness'] });
+  user = owner;
+  await manage('revoke', { credentialId, expectedVersion: 1 }).expect(200);
+  user = null;
+  await read().set('Cookie', cookie).expect(401);
+  await read().set({ 'X-Test-Home': 'yes', Cookie: cookie }).expect(200);
 });

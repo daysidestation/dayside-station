@@ -70,9 +70,17 @@ GET and HEAD on `/api/v1/earnings/rewards` and `/api/v1/economy/events`
 use registered dispatch. Every read checks household, operation, actor,
 subject, current grant and proof. Context can only narrow this scope.
 
-These checks apply when the access mode is Enforce. In Off and Warn no sign-in
-is needed: the household's learners are all readable, another household is still
-refused, and Gold appears only in the bank. See [Access mode](access-mode.md).
+Before enforcement (Off and Warn), a paired screen reads its assigned areas
+through its station cookie: roster Silver, standings and selected goal
+progress. A signed-in administrator may read household rewards and a verified
+learner may read their own. Nobody at home is refused
+([warning mode](warning-mode.md)), and a valid station key proves a screen is at
+home whichever way it came in: what its grants do not cover, the Bank included,
+is answered with ordinary household access. Requests from outside with no valid
+key and no sign-in are refused.
+See [weekly rewards](../economy/rewards.md#result-sign-off).
+
+In Enforce the registered rules apply.
 
 - The household projection requires `earnings.roster.rewards.read` with a
   verified account session. The self path requires `earnings.history` and a

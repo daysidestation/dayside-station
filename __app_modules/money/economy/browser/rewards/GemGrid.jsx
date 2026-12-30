@@ -1,3 +1,4 @@
+import { reviewLabel } from './reviewLabel.js';
 import { useState } from 'react';
 import { IconCalendar, IconHourglassHigh, IconTrophy, IconUser, IconUsers } from '@tabler/icons-react';
 import ActivityIcon from '@/lib/icons/ActivityIcon.jsx';
@@ -28,7 +29,7 @@ export function ContestBadge({ contest, learners, onSelect }) {
   const { label, stone, color, value, activity } = contest;
   const { state, ids } = result(contest);
   const Tag = onSelect ? 'button' : 'div';
-  const caption = captions[state];
+  const caption = reviewLabel[contest.review] ?? captions[state];
   return <Tag className="ec-badge" data-contest={contest.contestId} data-state={state} style={{ '--stone': color || '#8193a8' }}
     {...(onSelect ? { type: 'button', onClick: () => onSelect(contest) } : { role: 'group' })}
     aria-label={[label, caption, ...ids.map(id => nameOf(learners, id)), stone,
@@ -42,7 +43,7 @@ export function ContestBadge({ contest, learners, onSelect }) {
       </span>
     </span>
     <b>{label}</b>
-    {!['leading','empty'].includes(state) && <small className="ec-caption">{caption}</small>}
+    {(reviewLabel[contest.review] || !['leading','empty'].includes(state)) && <small className="ec-caption">{caption}</small>}
   </Tag>;
 }
 

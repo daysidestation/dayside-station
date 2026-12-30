@@ -105,7 +105,9 @@ it('does not exist in an ordinary household', async () => {
     schedulerAdminService: {}, integrationsQueryService: {}, householdAdminService: {}, adminImageService: {}, adminArtService: { listWorks() {}, patchWork() {} } })));
   const answers = async () => {
     const http = admin();
-    return Promise.all([http.get(at + '/moments'), http.get(at + '/status'), http.post(at + '/start').send({ moment: RIDE.id }), http.post(at + '/reset')].map(async call => (await call).status));
+    // One at a time: they share a listener, and the first answer closes it under the others.
+    return [(await http.get(at + '/moments')).status, (await http.get(at + '/status')).status,
+      (await http.post(at + '/start').send({ moment: RIDE.id })).status, (await http.post(at + '/reset')).status];
   };
   expect(make()).toBeNull();
   expect(await answers()).toEqual([404, 404, 404, 404]);

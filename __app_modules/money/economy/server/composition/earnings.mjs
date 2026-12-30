@@ -229,7 +229,9 @@ export async function createEconomyEarningsRuntime({schoolLifecycle,economyApi,f
     const unavailableSchool = {
       schoolWeek: async () => { throw new Error('school term verdicts are not wired'); },
     };
+    const { reviewDecisions } = await import('../application/ResultReviews.mjs');
     const earningsPreview = new EarningsPreviewService({
+      reviewDecisions: week => reviewDecisions(economyApi.market.store, week),
       rules: economyApi.earnRulesService,
       weekTerms: economyApi.weekTerms,
       schoolEvidence: termVerdicts && learnerSessions
@@ -346,6 +348,7 @@ export async function createEconomyEarningsRuntime({schoolLifecycle,economyApi,f
       rewardsBoard.invalidate(source ?? 'evidence-changed');
       notifier.notify(source);
     };
+    economyApi.market?.bindAdmin?.({ onReview: onEvidenceChanged });
     return { router, earningsPreview, payoutService, weekCloseService, workoutEarnings, rewardsBoard, evidenceWatch, onEvidenceChanged };
 }
 

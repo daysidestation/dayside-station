@@ -153,6 +153,12 @@ export class RewardsBoardService {
     const selected = scope.subjects.includes(learnerId) && roster?.learners.find(l => l.learnerId === learnerId);
     const details = data.details ?? { contests: [], goals: new Map() };
     const contests = allowed('standings') || allowed('rewards') ? details.contests.filter(relevant).map(row => visibleContest(row, visible)) : [];
+    if (selected && (allowed('progress') || allowed('rewards'))) {
+      for (const contest of contests) {
+        const review = selected.lines?.find(line => line.ruleId === contest.ruleId)?.review;
+        if (review) contest.review = review.state;
+      }
+    }
     const result = scopedRewards(board, scope);
     if (allowed('silver')) {
       const priced = new Map(roster?.learners.map(l => [l.learnerId, l]));
@@ -170,7 +176,7 @@ export class RewardsBoardService {
     const profile = selected && board.rewards.personal[learnerId];
     const available = selected && allowed('silver') ? wallets[learnerId]?.available ?? null : null;
     const privateView = Boolean(selected && allowed('gold'));
-    const goals = selected && !scope.screen && allowed('rewards') ? details.goals.get(learnerId).filter(relevant) : [];
+    const goals = selected && (allowed('progress') || (!scope.screen && allowed('rewards'))) ? details.goals.get(learnerId).filter(relevant) : [];
     const started = privateView && roster.today >= board.week;
     const closed = started && (Date.parse(roster.today) >= Date.parse(board.week) + 7 * 86400000
       || (terms && this.#weekTerms.dueWeek?.() >= board.week));
@@ -189,7 +195,7 @@ export class RewardsBoardService {
       wallet: { available, ...(privateView ? { gold: profile.gold } : {}) },
       period: { earned: selected && allowed('silver') ? profile.silver : null, spent: history?.spent ?? null,
         pending: selected && allowed('silver') ? selected.pending?.silver ?? null : null },
-      goals, contests, achievements, actions: scope.actions, settlement });
+      goals, contests, achievements, ...(allowed('progress') && { areaProgress: true }), actions: scope.actions, settlement });
   }
 
   async #history(id, week, closedTerms, available) {
