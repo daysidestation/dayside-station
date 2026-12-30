@@ -4,7 +4,6 @@
 // to move around; a press goes closer at that spot; the pages below jump to any page. The screen follows
 // (useScreenPlace.js). Commands: shared/contracts/media/reading.mjs, `goTo` and `view`.
 import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { Text, Title } from '@mantine/core';
 import { IconArrowAutofitWidth, IconArrowsMaximize, IconChevronLeft, IconChevronRight, IconPlayerPauseFilled, IconPlayerPlayFilled, IconX, IconZoomIn, IconZoomOut } from '@tabler/icons-react';
 import { useHotkey } from '@/lib/hooks/useHotkey.js';
 import { aspectOf, columnsFor, groupOf, groupPages } from '../../../../../__capabilities/playback/browser/page-layout.mjs';
@@ -15,7 +14,7 @@ import { readingRefusal } from '../peek/intentControls.js';
 import { PlainButton } from '../shared/PlainButton.jsx';
 import { useSessionController } from '../controller/useSessionController.js';
 import { MAX_ZOOM, SCREEN_SHAPE, WHOLE, seenPart, stepView, viewOf, widthView } from './pageFrame.js';
-import { Control, PageStage } from './PageStage.jsx';
+import { Control, PageStage, StageFrame } from './PageStage.jsx';
 import { useScreenPages } from './useScreenPages.js';
 import { useScreenPlace } from './useScreenPlace.js';
 import './PageRemote.scss';
@@ -99,31 +98,24 @@ function OpenPages({ deviceId, name, title, item, found, snapshot, commands, tra
   const rail = pages.length > 1;
   // Two arrows for one page that is all there is would say that there is more.
   const turns = rail || others;
-  return <div className="page-remote" data-rail={rail || undefined} data-wide={shape > 1 || undefined} onKeyDown={hotkeys ? undefined : key}>
-    <PageStage pages={rtl ? [...open].reverse() : open} shape={shape} view={place} onView={see} onTurn={side} disabled={disabled}
-      onSize={(index, width, height) => setSizes((was) => (Math.abs(aspectOf({ width, height }) - aspectOf(pages[index - 1])) < 0.01 ? was : { ...was, [index]: { width, height } }))} />
-    <div className="page-remote__side">
-      <div className="page-remote__name">
-        <Title order={2} size="h4" lineClamp={2}>{title}</Title>
-        {(said || article) && <Text size="sm" c={said ? undefined : 'dimmed'} lineClamp={said ? 2 : 1} role={said ? 'status' : undefined}>{said || article}</Text>}
-      </div>
-      {children && <div className="page-remote__where">{children}</div>}
-      {turns && <div className="page-remote__turns">
-        <Control label={rtl ? 'Next page' : photo ? 'Photo before' : 'Previous page'} icon={IconChevronLeft} disabled={disabled || !can[rtl ? 'next' : 'prev']} onClick={() => side('left')} />
-        <Text size="sm" className="page-remote__place" role="status">{where}</Text>
-        {others && transport?.pause && <Control label={showing ? 'Pause the slideshow' : 'Go on with the slideshow'} icon={showing ? IconPlayerPauseFilled : IconPlayerPlayFilled} disabled={disabled} onClick={pace} />}
-        <Control label={rtl ? 'Previous page' : photo ? 'Next photo' : 'Next page'} icon={IconChevronRight} disabled={disabled || !can[rtl ? 'prev' : 'next']} onClick={() => side('right')} />
-      </div>}
-      <div className="page-remote__zoom" role="group" aria-label="View">
-        <Control label="Zoom out" icon={IconZoomOut} disabled={disabled || place.zoom === 1} onClick={() => see(stepView(shape, place, -1))} />
-        <Control label="Zoom in" icon={IconZoomIn} disabled={disabled || place.zoom >= MAX_ZOOM} onClick={() => see(stepView(shape, place, 1))} />
-        <Control label="Fit to width" icon={IconArrowAutofitWidth} aria-pressed={asWide} disabled={disabled || filled === WHOLE} onClick={() => see(filled)} />
-        <Control label={photo ? 'Whole photo' : 'Whole page'} icon={IconArrowsMaximize} aria-pressed={place.zoom === 1} disabled={disabled} onClick={() => see(WHOLE)} />
-        <Control label={`Close on ${name}`} icon={IconX} disabled={disabled} onClick={close} />
-      </div>
-    </div>
-    {rail && <Rail groups={groups} pages={pages} rtl={rtl} open={at} onOpen={go} disabled={disabled} />}
-  </div>;
+  return <StageFrame title={title} said={said} where={children} onKeyDown={hotkeys ? undefined : key} data-photo={photo || undefined}
+    place={where} line={article}
+    stage={<PageStage pages={rtl ? [...open].reverse() : open} shape={shape} view={place} onView={see} onTurn={side} disabled={disabled}
+      onSize={(index, width, height) => setSizes((was) => (Math.abs(aspectOf({ width, height }) - aspectOf(pages[index - 1])) < 0.01 ? was : { ...was, [index]: { width, height } }))} />}
+    toolsLabel="View"
+    tools={<>
+      <Control label="Zoom in" icon={IconZoomIn} disabled={disabled || place.zoom >= MAX_ZOOM} onClick={() => see(stepView(shape, place, 1))} />
+      <Control label="Zoom out" icon={IconZoomOut} disabled={disabled || place.zoom === 1} onClick={() => see(stepView(shape, place, -1))} />
+      <Control label="Fit to width" icon={IconArrowAutofitWidth} aria-pressed={asWide} disabled={disabled || filled === WHOLE} onClick={() => see(filled)} />
+      <Control label={photo ? 'Whole photo' : 'Whole page'} icon={IconArrowsMaximize} aria-pressed={place.zoom === 1} disabled={disabled} onClick={() => see(WHOLE)} />
+      <Control label={`Close on ${name}`} icon={IconX} disabled={disabled} onClick={close} />
+    </>}
+    foot={turns && <>
+      <Control label={rtl ? 'Next page' : photo ? 'Photo before' : 'Previous page'} icon={IconChevronLeft} disabled={disabled || !can[rtl ? 'next' : 'prev']} onClick={() => side('left')} />
+      {rail && <Rail groups={groups} pages={pages} rtl={rtl} open={at} onOpen={go} disabled={disabled} />}
+      {others && transport?.pause && <Control label={showing ? 'Pause the slideshow' : 'Go on with the slideshow'} icon={showing ? IconPlayerPauseFilled : IconPlayerPlayFilled} disabled={disabled} onClick={pace} />}
+      <Control label={rtl ? 'Previous page' : photo ? 'Next photo' : 'Next page'} icon={IconChevronRight} disabled={disabled || !can[rtl ? 'prev' : 'next']} onClick={() => side('right')} />
+    </>} />;
 }
 
 /**
@@ -133,7 +125,7 @@ function OpenPages({ deviceId, name, title, item, found, snapshot, commands, tra
  * @param {string} props.title
  * @param {boolean} [props.stale] - the screen has not answered for a while
  * @param {boolean} [props.hotkeys] - its keys work wherever the focus is, and not only inside it
- * @param {React.ReactNode} [props.children] - shown under the title: the screen, and the way to another
+ * @param {React.ReactNode} [props.children] - shown beside the title: the screen, and the way to another
  * @param {React.ReactNode} props.otherwise - the remote for something whose pages cannot be shown here
  */
 export default function PageRemote({ deviceId, name, title, stale, hotkeys, children, otherwise }) {

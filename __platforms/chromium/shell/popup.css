@@ -2,7 +2,7 @@
    their own styles (app.css); this is only what stands there before them or in their place. */
 @import "fonts.css";
 :root { color-scheme: dark; background: #0f1419 }
-body { position: relative; width: 440px; height: 420px; margin: 0; overflow: hidden }
+body { position: relative; width: 440px; height: 500px; margin: 0; overflow: hidden }
 body.window { width: 100vw; height: 100vh }
 .shell { padding: 1rem; font: 1rem/1.5 "Roboto Condensed", system-ui; color: #94a3b8 }
 .shell[hidden] { display: none }

@@ -40,9 +40,9 @@ function Cover({ src: path }) {
   </span>;
 }
 
-/** What is being sent, and under it the screen it is on (`where`). It takes the same room while it is looked up, with a cover and without one. */
-function Item({ cover, title, line, where }) {
-  return <Group wrap="nowrap" className="share-page__item">
+/** What is being sent, and under it the screen it is on (`where`). It takes the same room while it is looked up as with its cover. `bare`: there is none to wait for. */
+function Item({ cover, title, line, where, bare }) {
+  return <Group wrap="nowrap" className="share-page__item" data-bare={bare || undefined}>
     <Cover src={cover} />
     <div className="share-page__about">
       <Title order={2} size="h3" lineClamp={where ? 2 : 3}>{title}</Title>
@@ -155,7 +155,7 @@ export function SendToScreen({ url, sender: { state, offer, retry }, title, sent
   if (state === 'checking') return <Stack><Item title={title || hostname} line={hostname} /><Looking /></Stack>;
   if (state === 'none') return <Text>Nothing at this link plays on a screen.</Text>;
   if (state !== 'ready') return <Stack align="flex-start">
-    <Item title={title || hostname} line={hostname} />
+    <Item bare title={title || hostname} line={hostname} />
     <Text role="alert">Your station could not look this link up.</Text>
     <Button onClick={retry}>Try again</Button>
   </Stack>;
@@ -181,7 +181,7 @@ export function SendToScreen({ url, sender: { state, offer, retry }, title, sent
     const device = deviceOf(screen), status = pickerRowState({ entry: reports.get(screen.deviceId) ?? null, device });
     const room = deviceLocation(device);
     const doing = device ? status.text : '';
-    return { ...screen, Icon: deviceRowIcon(device), status: doing, disabled: status.disabled, holds: remotes.includes(screen),
+    return { ...screen, Icon: deviceRowIcon(device), status: status.tone === 'idle' ? '' : doing, disabled: status.disabled, holds: remotes.includes(screen),
       // A room that the name already says is not said again.
       meta: metaLine(offer.actions ? screen.name.includes(room) ? '' : room : screen.label, doing) };
   });
@@ -198,7 +198,7 @@ export function SendToScreen({ url, sender: { state, offer, retry }, title, sent
   });
   const where = steering && <ScreenMenu alone name={only?.name ?? `${remotes.length} screens`} Icon={only ? choices.find(({ id }) => id === only.id).Icon : IconDevices}
     screens={choices} screen={only?.id} onScreen={pickScreen} />;
-  const heading = <Item cover={offer.thumbnail} title={name} where={where} line={offer.subtitle || (offer.title ? '' : pathname)} />;
+  const heading = <Item cover={offer.thumbnail} bare={!offer.thumbnail} title={name} where={where} line={offer.subtitle || (offer.title ? '' : pathname)} />;
   return <Stack>
     {!(steering && only) && heading}
     {steering && <Suspense fallback={<>{only && heading}<div className="share-page__remote" /></>}>
