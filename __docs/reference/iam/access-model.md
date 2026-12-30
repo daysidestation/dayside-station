@@ -271,6 +271,9 @@ and a zero-based `offset`. Catalog filters do not apply to these reads.
 The response contains `total`, `offset` and `discrepancies`. Advance by 100
 until the number of unique identities equals `unchecked.discrepancyCount`.
 Each identity includes `surfaceId`, `channel`, mounted `operation` and `variant`.
+The Warnings label limit does not truncate survey patterns. If a label
+contains a query, fragment or malformed pattern, the operation and ID are
+null. Only the survey-local `unresolvedRoute` position groups its selectors.
 Each row also gives the known owner, matching declaration ID or null, and
 all applicable causes (`undeclared`, `withoutRule`, `ambiguous` or
 `unboundTerminal`). A single route can span pages. Unbound terminals and

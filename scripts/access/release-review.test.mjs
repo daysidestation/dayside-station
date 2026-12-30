@@ -153,3 +153,26 @@ it('keeps complete unbound prefixes open and rejects substitutions and duplicate
     'walk/selector-unique', 'walk/selector-navigation', 'walk/selector-owners', 'walk/undeclared/complete',
   ]));
 });
+
+it('requires explicit survey evidence even for an empty walk', () => {
+  const data = fixture();
+  delete data.walk.discrepancyCount;
+  delete data.walk.discrepancies;
+  expect(releaseReview(data).issues.map(row => row.testId)).toContain('walk/selector-total');
+  Object.assign(data.walk, { discrepancyCount: 0, discrepancies: { length: 0 } });
+  expect(releaseReview(data).issues.map(row => row.testId)).toContain('walk/selector-total');
+  Object.assign(data.walk, { discrepancyCount: '0', discrepancies: [] });
+  expect(releaseReview(data).issues.map(row => row.testId)).toContain('walk/selector-total');
+});
+
+it('retains withheld route counts without promoting a survey position to a path', () => {
+  const { walk, ...rest } = fixture();
+  walk.survey.undeclared = 2;
+  walk.discrepancies = [1, 1, 2].map((unresolvedRoute, i) => ({ channel: 'http', operation: null,
+    surfaceId: 'http.fixture', id: null, variant: String(i), owner: 'fixture', unresolvedRoute, causes: ['undeclared'] }));
+  walk.discrepancyCount = 3;
+  walk.rendered = walk.discrepancies.map(row => JSON.stringify([row.surfaceId, 'http', row.unresolvedRoute, row.variant]));
+  const result = releaseReview({ ...rest, walk });
+  expect(result.synthetic.surveyDetails.undeclared).toMatchObject({ reported: 2, prefixes: [], disposition: 'open' });
+  expect(result.issues.map(i => i.testId)).toEqual(['walk/survey', 'walk/selector-open']);
+});

@@ -1113,6 +1113,7 @@ export const CATALOG_REVIEW = {
   previous: 'Previous', next: 'Next', empty: 'No entries match these filters.',
   partial: 'Partial results. Some entries are missing or inconsistent.', unavailable: 'Catalog unavailable.',
   loading: 'Reading route survey…',
+  withheld: position => `Unresolved route ${position} · pattern withheld`,
   ambiguous: ['Ambiguous identity', 'Resolve duplicate registrations and repeat the survey.'],
   unboundTerminal: ['Unbound terminal', 'Check the forwarding prefix and verify dispatch after activation.'],
   survey: 'Partial review. Some route or contract details are unavailable.',

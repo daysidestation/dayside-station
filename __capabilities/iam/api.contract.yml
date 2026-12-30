@@ -1379,7 +1379,8 @@ components:
       properties:
         id: {type: [string, 'null']}
         channel: {enum: [http]}
-        operation: {type: string}
+        operation: {type: [string, 'null'], description: Registered HTTP pattern or null when withheld}
+        unresolvedRoute: {type: integer, minimum: 1, description: Survey-local position for a withheld pattern. Never a declaration ID.}
         surfaceId: {type: [string, 'null']}
         variant: {type: string}
         owner: {type: [string, 'null']}

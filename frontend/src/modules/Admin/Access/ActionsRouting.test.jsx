@@ -645,6 +645,7 @@ it('retries a short selector page and navigates the signed-in survey beyond the 
   const fixture = actionFixture();
   const rows = Array.from({ length: 103 }, (_, i) => ({ operation: 'POST /prefix/' + i, surfaceId: 'unattributed-http',
     channel: 'http', variant: '', owner: 'fixture', id: null, causes: ['undeclared', 'unboundTerminal'] }));
+  rows[101] = { ...rows[101], operation: null, unresolvedRoute: 1 };
   fixture.model.unchecked = { discrepancyCount: rows.length, routes: 1, withoutRule: 0, undeclared: rows.length };
   let short = true;
   read.mockImplementation(async path => {
@@ -664,6 +665,7 @@ it('retries a short selector page and navigates the signed-in survey beyond the 
   await screen.findByRole('button', { name: /^Discrepancies \(10[3-9]/ });
   fireEvent.click(button(/^Discrepancies/));
   fireEvent.click(panel().getByRole('button', { name: 'Next' }));
+  expect(panel().getByText(/Unresolved route 1/)).toBeTruthy();
   const last = panel().getByText('POST /prefix/102').closest('article');
   expect(last.textContent).toContain('Unbound terminal');
   expect(last.textContent).toContain('fixture');

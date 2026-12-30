@@ -49,9 +49,11 @@ export function releaseReview({ revision, dirty, manifests, index, links, reconc
   check('walk/survey', { undeclared: 0, withoutRule: 0,
     routes: new Set(catalog.filter(r => r.unchecked && r.channel === 'http').map(r => r.operation)).size }, walk?.survey);
   check('walk/surveyReads', navigation.reads, walk?.surveyReads);
-  const discrepancies = walk?.discrepancies ?? [];
+  const hasRows = Array.isArray(walk?.discrepancies);
+  const hasCount = Number.isSafeInteger(walk?.discrepancyCount) && walk.discrepancyCount >= 0;
+  const discrepancies = hasRows ? walk.discrepancies : [];
   const identities = discrepancies.map(surveyKey);
-  check('walk/selector-total', walk?.discrepancyCount, walk?.discrepancies?.length);
+  check('walk/selector-total', true, hasCount && hasRows && walk.discrepancyCount === discrepancies.length);
   check('walk/selector-unique', identities.length, new Set(identities).size);
   check('walk/selector-navigation', identities.sort(), walk?.rendered?.slice().sort());
   check('walk/selector-open', 0, discrepancies.length);
@@ -62,9 +64,10 @@ export function releaseReview({ revision, dirty, manifests, index, links, reconc
     const groups = new Map();
     for (const selector of discrepancies) {
       if (!selector.causes?.includes(reason)) continue;
-      const [method, path] = selector.operation.split(' ');
-      if (!groups.has(selector.operation)) groups.set(selector.operation, { method, path, selectors: [] });
-      groups.get(selector.operation).selectors.push(selector);
+      const key = selector.operation ?? selector.unresolvedRoute;
+      const [method, path] = selector.operation?.split(' ') ?? [null, null];
+      if (!groups.has(key)) groups.set(key, { method, path, selectors: [] });
+      groups.get(key).selectors.push(selector);
     }
     const routes = [...groups.values()];
     const total = walk?.survey?.[reason];
@@ -72,7 +75,7 @@ export function releaseReview({ revision, dirty, manifests, index, links, reconc
     check('walk/' + reason + '/complete', total, reported);
     surveyDetails[reason] = { total, reported, unknown: Number.isInteger(total) ? Math.max(0, total - reported) : null,
       next: 'Identify every omitted route, verify each selector binding and obtain owner review before release',
-      prefixes: [...new Set(routes.map(row => row.path))],
+      prefixes: [...new Set(routes.map(row => row.path).filter(Boolean))],
       disposition: total === 0 && reported === 0 ? 'clear' : 'open', routes };
   }
   const filters = expectedFilters.map(([channel, domain, scope]) => {

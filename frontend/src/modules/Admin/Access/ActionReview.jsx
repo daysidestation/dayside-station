@@ -46,7 +46,7 @@ function reviewRows(catalog, model, details) {
     }
     for (const cause of ['undeclared', 'withoutRule']) {
       const affected = details.items.filter(row => row.causes.includes(cause));
-      if (new Set(affected.map(row => row.operation)).size !== survey[cause]) partial = true;
+      if (new Set(affected.map(row => row.operation ?? row.unresolvedRoute)).size !== survey[cause]) partial = true;
     }
   } else {
     // An older server supplies only the bounded Warnings sample.
@@ -135,7 +135,7 @@ function ReviewList({ catalog, model, params, update, retry }) {
         <UnstyledButton unstyled disabled={start + pageSize >= matches.length} onClick={() => update({ page: page + 1 })}>{CATALOG_REVIEW.next}</UnstyledButton>
       </div>
       {matches.slice(start, start + pageSize).map((row, index) => <article key={start + index} data-variant={row.id} data-survey={row.surveyKey}>
-        <div><strong>{CATALOG_REVIEW.variant}</strong> <code>{row.id || CATALOG_REVIEW.unknown}{row.surfaceId && ' · ' + row.surfaceId}{row.variant && '~' + row.variant}</code><br /><code>{row.operation}</code></div>
+        <div><strong>{CATALOG_REVIEW.variant}</strong> <code>{row.id || CATALOG_REVIEW.unknown}{row.surfaceId && ' · ' + row.surfaceId}{row.variant && '~' + row.variant}</code><br /><code>{row.unresolvedRoute ? CATALOG_REVIEW.withheld(row.unresolvedRoute) : row.operation}</code></div>
         <div>{CATALOG_REVIEW.channels[row.channel]} · {domains[row.group]} · {CATALOG_REVIEW.scopes[row.scope]} · {row.access}<br />
           {CATALOG_REVIEW.owner} <code>{row.owner || CATALOG_REVIEW.unknown}</code></div>
         {row.issues.map(cause => <div className="access-catalog-review__issue" key={cause}>

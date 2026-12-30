@@ -2,7 +2,7 @@ import { createAccessModel, rolePermissions } from '../../../../__capabilities/i
 import { loadContractManifests } from '#system/config/apiContractLoader.mjs';
 import { isAdminPath } from '#api/middleware/sensitiveBrowserAccess.mjs';
 import { BACKGROUND_SERVICES } from '#apps/auth/backgroundService.mjs';
-import { API_LIST_LIMIT, httpApi } from '#apps/auth/AccessWarnings.mjs';
+import { API_LIST_LIMIT, httpApi, registeredHttpPattern } from '#apps/auth/AccessWarnings.mjs';
 import { pairableScreens, sharedScreenAreas, sharedScreenOpens } from '#apps/auth/sharedScreen.mjs';
 import { createJudgeRuntime, installedWarningBindings } from './accessWarningMode.mjs';
 import { matchingAction } from './contractCatalog.mjs';
@@ -54,7 +54,7 @@ function selectorOf(row, declared) {
   const entry = declared.get(operationKey(row));
   const id = entry?.operationId && entry.operationId + (entry.variant ? '~' + entry.variant : '');
   return { surfaceId: row.surfaceId ?? null, variant: row.variant, owner: row.owner,
-    id: row.ambiguous || row.unboundTerminal ? null : httpApi(row.operation, id).id };
+    id: row.ambiguous || row.unboundTerminal ? null : registeredHttpPattern(row.operation, id)?.id ?? null };
 }
 
 function routeReports(observed, declared, fallback) {
@@ -71,6 +71,7 @@ function surveyDetails(survey, manifests, surfaces, declared, withoutRule) {
   const missing = new Map();
   const unruled = new Map();
   const discrepancies = [];
+  const withheld = new Map();
   const result = undeclaredReason => ({
     discrepancies,
     withoutRuleRoutes: routeReports(unruled, declared, withoutRule),
@@ -97,9 +98,13 @@ function surveyDetails(survey, manifests, surfaces, declared, withoutRule) {
     }
     if (row.unboundTerminal) causes.push('unboundTerminal');
     if (row.ambiguous) causes.push('ambiguous');
-    if (causes.length && httpApi(row.operation)) {
-      discrepancies.push({ channel: row.channel, operation: row.operation, ...selectorOf(row, declared), causes });
-    }
+    if (!causes.length) continue;
+    // Never expose a query, fragment or malformed label. A survey-local
+    // position keeps selectors together without inventing a declaration ID.
+    const operation = registeredHttpPattern(row.operation) ? row.operation : null;
+    if (!operation && !withheld.has(row.operation)) withheld.set(row.operation, withheld.size + 1);
+    discrepancies.push({ channel: row.channel, operation, ...selectorOf(row, declared), causes,
+      ...(!operation && { unresolvedRoute: withheld.get(row.operation) }) });
   }
   if (!contractsAvailable) return result('contracts_unavailable');
   return result(survey.opaque?.length !== 0 || issues.some(issue => issue.code === 'opaque') ? 'incomplete_route_survey' : null);
