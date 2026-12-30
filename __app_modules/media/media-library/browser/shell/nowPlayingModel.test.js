@@ -47,15 +47,15 @@ describe('earlierLabel', () => {
 
 describe('miniBarVisible', () => {
   it('never shows on Now Playing: the hero is the one status there', () => {
-    expect(miniBarVisible({ view: 'nowPlaying', hasItem: true, queueCount: 3 })).toBe(false);
+    expect(miniBarVisible({ view: 'now-playing', hasItem: true, queueCount: 3 })).toBe(false);
     // A ready queue (nothing started) too — the hero names it and offers Play.
-    expect(miniBarVisible({ view: 'nowPlaying', hasItem: false, queueCount: 3 })).toBe(false);
+    expect(miniBarVisible({ view: 'now-playing', hasItem: false, queueCount: 3 })).toBe(false);
   });
 
   it('shows elsewhere while there is an item or a retained queue', () => {
-    expect(miniBarVisible({ view: 'home', hasItem: true, queueCount: 0 })).toBe(true);
-    expect(miniBarVisible({ view: 'browse', hasItem: false, queueCount: 2 })).toBe(true);
-    expect(miniBarVisible({ view: 'home', hasItem: false, queueCount: 0 })).toBe(false);
+    expect(miniBarVisible({ view: 'today', hasItem: true, queueCount: 0 })).toBe(true);
+    expect(miniBarVisible({ view: 'catalog', hasItem: false, queueCount: 2 })).toBe(true);
+    expect(miniBarVisible({ view: 'today', hasItem: false, queueCount: 0 })).toBe(false);
   });
 });
 

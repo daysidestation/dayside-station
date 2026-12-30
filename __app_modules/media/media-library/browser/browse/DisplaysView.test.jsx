@@ -11,7 +11,7 @@ vi.mock('../../../../../frontend/src/lib/api.mjs', async (original) => ({ ...(aw
 vi.mock('../shell/NavProvider.jsx', () => ({ useNav: () => nav }));
 vi.mock('../household/useItemVerbs.jsx', () => ({ useItemVerbs: () => ({ run }), isCollection: ({ type }) => type === 'album' }));
 
-import { pollApiResources, resetApiResourceCache } from '../../../../../frontend/src/lib/hooks/useApiResource.js';
+import { peekApiResource, pollApiResources, primeApiResource, resetApiResourceCache } from '../../../../../frontend/src/lib/hooks/useApiResource.js';
 import { PublicAuthContext } from '@/modules/Auth/PublicAuthContext.jsx';
 import { DisplaysContext, DisplaysProvider } from './DisplaysProvider.jsx';
 import { ASK_AGAIN_MS, displaysPath, displaysVisit } from './displaysMemory.js';
@@ -77,6 +77,26 @@ describe('the tabs', () => {
     expect(selected()).toHaveTextContent('One');
   });
 
+  it('a tab that is gone gives its address to the one shown in its place', async () => {
+    answers({ ...all, any: page('one') });
+    render(inHome(<DisplaysView tab="gone" />));
+    await screen.findByText('Shelf of one');
+    await waitFor(() => expect(nav.replace).toHaveBeenCalledWith('displays', { tab: 'one' }));
+    expect(nav.replace).toHaveBeenCalledTimes(1);
+  });
+
+  it('a tab that is there, a tab still being filled and the page itself keep their address', async () => {
+    const { unmount } = render(inHome(<DisplaysView tab="two" />));
+    await screen.findByText('Shelf of two');
+    unmount();
+    render(inHome(<DisplaysView />));
+    await screen.findByText('Shelf of two');
+    answers({ ...all, any: page('one', { pending: true }) });
+    render(inHome(<DisplaysView tab="gone" />));
+    await screen.findByText('Shelf of one');
+    expect(nav.replace).not.toHaveBeenCalled();
+  });
+
   it('a refresh leaves a row that is being swiped where it is', async () => {
     const { rerender } = render(inHome(<DisplaysView />));
     await screen.findByText('Shelf of one');
@@ -135,6 +155,24 @@ describe('waiting, failure, nothing', () => {
     answers(all);
     fireEvent.click(within(alert).getByRole('button', { name: 'Retry' }));
     await screen.findByText('Shelf of one');
+  });
+
+  it('signed out, it asks for a sign-in in place of a Retry, stops the clock, and reads when somebody comes back', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    answers({ any: Object.assign(new Error('no'), { status: 401 }) });
+    render(inHome(<DisplaysView />));
+    expect(await screen.findByText('Sign in to see what is on display')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Sign in' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+    api.mockClear();
+    await act(async () => { await vi.advanceTimersByTimeAsync(2 * 3_600_000); });
+    expect(api).not.toHaveBeenCalled();
+    answers(all);
+    await act(async () => { window.dispatchEvent(new Event('focus')); });
+    await screen.findByText('Shelf of one');
+    api.mockClear();
+    await act(async () => { await vi.advanceTimersByTimeAsync(31 * 60_000); });
+    expect(api).toHaveBeenCalled();
   });
 
   it('pending is loading; it asks again and in the end says it could not', async () => {
@@ -262,6 +300,22 @@ describe('an opened shelf', () => {
     await waitFor(() => expect(names().length).toBeGreaterThan(60));
   });
 
+  it('a shelf, or its next page, that this viewer may not see says so and offers no Retry', async () => {
+    const refused = Object.assign(new Error('no'), { status: 403 });
+    serve();
+    const { unmount } = render(inHome(<DisplayView display="s" />));
+    await screen.findByText(/130 titles/);
+    api.mockRejectedValue(refused);
+    await near();
+    expect(await screen.findByText(/can’t see more titles/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+    unmount();
+    resetApiResourceCache();
+    render(inHome(<DisplayView display="s" />));
+    expect(await screen.findByText(/can’t see /)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+  });
+
   it('a page that cannot be read keeps its place, and Retry reads it', async () => {
     serve();
     render(inHome(<DisplayView display="s" />));
@@ -282,6 +336,20 @@ describe('an opened shelf', () => {
 });
 
 describe('another person signs in with the page open', () => {
+  it('the answers of the other pages go with the first person, also when only the server says who it is', () => {
+    const PATH = 'api/v1/media/household/favourites';
+    const { rerender, unmount } = render(signedIn('ada', null));
+    primeApiResource(PATH, { items: ['of ada'] });
+    rerender(signedIn(undefined, null));
+    expect(peekApiResource(PATH)).toBeTruthy();
+    rerender(signedIn('ben', null));
+    expect(peekApiResource(PATH)).toBeUndefined();
+    primeApiResource(PATH, { items: ['of ben'] });
+    unmount();
+    render(signedIn('ada', null));
+    expect(peekApiResource(PATH)).toBeUndefined();
+  });
+
   it('Back to a shelf the first opened: its name shows for them while it is read, not for the second', async () => {
     api.mockImplementation(async () => shelf);
     const first = render(signedIn('ada', <DisplayView display="s" />));

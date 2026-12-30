@@ -40,7 +40,7 @@ export function heroStateWord(state) {
  * so the bar is hidden there whatever the session holds.
  */
 export function miniBarVisible({ view, hasItem = false, queueCount = 0 }) {
-  if (view === 'nowPlaying') return false;
+  if (view === 'now-playing') return false;
   return !!hasItem || queueCount > 0;
 }
 

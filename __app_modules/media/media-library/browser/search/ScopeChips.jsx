@@ -13,6 +13,7 @@ import { IconChevronDown, IconRefresh } from '@tabler/icons-react';
 import { useSearchContext } from "./useSearchContext.js";
 import getLogger from "../../../../../frontend/src/lib/logging/Logger.js";
 import { Button } from '@/lib/ui/Button.jsx';
+import { refusalOf } from '../shared/refusal.js';
 
 /** The filters before they are known. */
 export function ScopeChipsShape() {
@@ -115,7 +116,8 @@ export function ScopeChips() {
           ))}
         </div>
       ))}
-      {scopeError && (
+      {/* Refused, the results' own line says so. */}
+      {scopeError && !refusalOf(scopeError) && (
         <Button bare
           type="button"
           className="media-scope-retry"

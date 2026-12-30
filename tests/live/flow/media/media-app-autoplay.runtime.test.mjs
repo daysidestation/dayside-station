@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 
-// In P2 the default canvas view is HomeView. These tests click the MiniPlayer
+// In P2 the default canvas view is Today. These tests click the MiniPlayer
 // title (available when a current item exists) to navigate to NowPlayingView,
 // where the "Now Playing: X" heading lives. When idle (STEER.7a) there is no
 // session to show a handle for, so the MiniPlayer renders nothing: no strip and
@@ -9,13 +9,10 @@ import { test, expect } from '@playwright/test';
 test.describe('LibraryApp — P1 foundation', () => {
   test.beforeEach(async ({ page, context }) => {
     await page.goto('/library');
-    await page.evaluate(() => {
-      localStorage.removeItem('media-app.session');
-      localStorage.removeItem('media-app.url-command-token');
-    });
+    await page.evaluate(() => localStorage.removeItem('media-app.session'));
   });
 
-  test('renders an idle shell at /media', async ({ page }) => {
+  test('renders an idle shell at /library', async ({ page }) => {
     await page.goto('/library');
     await expect(page.getByTestId('media-dock')).toBeVisible();
     await expect(page.getByTestId('media-canvas')).toBeVisible();

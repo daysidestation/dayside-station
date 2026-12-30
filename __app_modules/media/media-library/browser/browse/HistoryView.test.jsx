@@ -2,7 +2,7 @@
 // Play again and its items with the full verbs; an app's sitting has no Play again.
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, within, waitFor } from '@testing-library/react';
+import { act, render, screen, fireEvent, within, waitFor } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 
 const apiMock = vi.fn();
@@ -24,12 +24,13 @@ vi.mock("../logging/mediaLog.js", () => {
 });
 
 import { HistoryView } from "./HistoryView.jsx";
+import { setToken } from '../../../../../frontend/src/lib/auth.js';
 import mediaLog from "../logging/mediaLog.js";
-import { resetApiResourceCache } from "../../../../../frontend/src/lib/hooks/useApiResource.js";
+import { invalidateApiResources, resetApiResourceCache } from "../../../../../frontend/src/lib/hooks/useApiResource.js";
 import {
   groupByDay, sittingWhereLine, sittingTimes, sittingTitle, sittingMore, itemTitle, spanLabel, countLabel, sittingPlayTarget,
   clockLabel, sittingDate, partOfDay, groupByPart, describedRow, describedSitting, sittingLookupId,
-  itemWindow, sharedCover, sharedFrom, sittingEnd, itemFrom,
+  itemWindow, sharedCover, sharedFrom, sittingEnd, itemFrom, playStart, placeWords, sittingDevices, playedOn,
 } from "./historyModel.js";
 
 const HISTORY = 'api/v1/media/household/history?days=14&limit=60';
@@ -72,7 +73,7 @@ beforeEach(() => {
   historyAnswer = () => Promise.resolve({ sittings: [carSitting, pianoSitting, filmSitting], degraded: false });
   apiMock.mockImplementation((path, body, method) => {
     if (method && method !== 'GET') return Promise.resolve({ ok: true });
-    if (path === HISTORY) return historyAnswer();
+    if (path.startsWith(HISTORY)) return historyAnswer(path);
     if (path === 'api/v1/media/household/favourites') return Promise.resolve({ items: [] });
     return Promise.reject(new Error(path));
   });
@@ -92,6 +93,18 @@ describe('HistoryView', () => {
     // The log is written in an effect, which can land after the rows are in the page.
     await waitFor(() => expect(mediaLog.historyShown)
       .toHaveBeenCalledWith(expect.objectContaining({ sittings: 3, days: 3, degraded: false })));
+  });
+
+  it('another person signs in: what the first was shown is gone at once, open or opened again', async () => {
+    const { unmount } = renderView();
+    await screen.findByTestId('history-sitting-0');
+    historyAnswer = () => new Promise(() => {});
+    act(() => setToken('for-the-second'));
+    expect(screen.queryByTestId('history-sitting-0')).toBeNull();
+    unmount();
+    renderView();
+    expect(screen.queryByTestId('history-sitting-0')).toBeNull();
+    localStorage.clear();
   });
 
   it('twenty car songs are one row that opens to its songs', async () => {
@@ -130,8 +143,8 @@ describe('HistoryView', () => {
     renderView();
     const piano = await screen.findByTestId('history-sitting-1');
     expect(within(piano).getByTestId('history-sitting-1-label')).toHaveTextContent('Piano lesson · Person A');
-    // A browser nobody named is left out of the line: "a browser" says nothing about where.
-    expect(within(piano).getByTestId('history-sitting-1-line')).toHaveTextContent(/^2 episodes$/);
+    // A browser nobody named says that it is one.
+    expect(within(piano).getByTestId('history-sitting-1-line')).toHaveTextContent(/^A browser · 2 episodes$/);
     fireEvent.click(within(piano).getByTestId('history-sitting-1-toggle'));
     await screen.findByTestId('history-sitting-1-items');
     expect(within(piano).queryByTestId('history-sitting-1-play')).not.toBeInTheDocument();
@@ -140,7 +153,7 @@ describe('HistoryView', () => {
     expect(face).toHaveAttribute('alt', 'Person A');
 
     const film = screen.getByTestId('history-sitting-2');
-    expect(within(film).getByTestId('history-sitting-2-line')).toHaveTextContent(/^Test TV$/);
+    expect(within(film).getByTestId('history-sitting-2-line')).toHaveTextContent(/^Test TV · Film$/);
     expect(within(film).getByTestId('history-sitting-2-time')).toHaveTextContent(/^7:05 PM$/);
     // Play again is in the opened sitting, not on every row.
     expect(within(film).queryByTestId('history-sitting-2-play')).not.toBeInTheDocument();
@@ -148,7 +161,7 @@ describe('HistoryView', () => {
     expect(within(film).getByTestId('history-sitting-2-play')).toHaveTextContent('Play again');
     fireEvent.click(within(film).getByTestId('history-sitting-2-play'));
     expect(dispatchLeafVerb).toHaveBeenCalledWith('playNow', 'plex:film', expect.objectContaining({ id: 'plex:film' }),
-      { entry: { point: 'history', position: 2 } });
+      { entry: { point: 'history', position: 2 }, startAt: 0 });
   });
 
   it('a sitting of one item opens in place to Play again and Details, with no list repeating it and no third control', async () => {
@@ -269,7 +282,7 @@ describe('HistoryView', () => {
     const [items, opts] = playItemsAsQueue.mock.calls[0];
     expect(items.map((i) => i.id)).toEqual(carSongs.map((s) => s.contentId));
     expect(items.every((i) => i.itemType === 'leaf')).toBe(true);
-    expect(opts).toEqual({ entry: { point: 'history', position: 0 } });
+    expect(opts).toEqual({ entry: { point: 'history', position: 0 }, startAt: 0 });
     expect(dispatchLeafVerb).not.toHaveBeenCalled();
   });
 
@@ -292,7 +305,7 @@ describe('HistoryView', () => {
     expect(sent).not.toContain('menu:fhe');
   });
 
-  it('a show\'s sitting carries on from its newest episode, not from the first', async () => {
+  it('a show\'s sitting left in the middle of an episode resumes that one; else all of it plays again, in order', async () => {
     const ep = (n, minute) => ({ contentId: `plex:ep${n}`, title: `Episode ${n}`, thumbnail: null, type: 'episode',
       startedAt: localAt(0, 18, minute), parentId: 'plex:s1', grandparentId: 'plex:show' });
     const show = {
@@ -300,13 +313,126 @@ describe('HistoryView', () => {
       startedAt: localAt(0, 18, 0), lastStartedAt: localAt(0, 18, 50), count: 3, label: 'Show A', audience: [],
       items: [ep(1, 0), ep(2, 25), ep(3, 50)],
     };
-    historyAnswer = () => Promise.resolve({ sittings: [show], degraded: false });
-    renderView();
+    const left = { ...show, items: [ep(1, 0), ep(2, 25), { ...ep(3, 50), place: { playhead: 600, duration: 1200, finished: false } }] };
+    historyAnswer = () => Promise.resolve({ sittings: [left], degraded: false });
+    const { unmount } = renderView();
     fireEvent.click(await screen.findByTestId('history-sitting-0-toggle'));
     fireEvent.click(await screen.findByTestId('history-sitting-0-play'));
     expect(playItemsAsQueue).not.toHaveBeenCalled();
     expect(dispatchLeafVerb).toHaveBeenCalledWith('playNow', 'plex:ep3', expect.objectContaining({ id: 'plex:ep3', itemType: 'leaf' }),
-      { entry: { point: 'history', position: 0 } });
+      { entry: { point: 'history', position: 0 }, startAt: 600 });
+    unmount();
+    resetApiResourceCache();
+    historyAnswer = () => Promise.resolve({ sittings: [show], degraded: false });
+    renderView();
+    fireEvent.click(await screen.findByTestId('history-sitting-0-toggle'));
+    fireEvent.click(await screen.findByTestId('history-sitting-0-play'));
+    expect(playItemsAsQueue.mock.calls[0][0].map((i) => i.id)).toEqual(['plex:ep1', 'plex:ep2', 'plex:ep3']);
+  });
+
+  it('a book is gone on with and listened to again', async () => {
+    const at = (place) => ({ ...filmSitting, label: 'Book A', items: [{ ...filmSitting.items[0], title: 'Book A', type: 'audiobook', place }] });
+    for (const [playhead, words, name] of [[2400, 'Continue', 'Continue Book A'], [0, 'Listen again', 'Listen to Book A again']]) {
+      resetApiResourceCache();
+      historyAnswer = () => Promise.resolve({ sittings: [at({ playhead, duration: 3000, finished: false })], degraded: false });
+      const { unmount } = renderView();
+      fireEvent.click(await screen.findByTestId('history-sitting-0-toggle'));
+      expect(screen.getByTestId('history-sitting-0-play')).toHaveTextContent(words);
+      expect(screen.getByTestId('history-sitting-0-play')).toHaveAccessibleName(name);
+      unmount();
+    }
+  });
+
+  it('something left unfinished is resumed where it was left; something finished is played again from the start', async () => {
+    const at = (place) => ({ ...filmSitting, items: [{ ...filmSitting.items[0], place }] });
+    historyAnswer = () => Promise.resolve({ sittings: [at({ playhead: 2400, duration: 3000, finished: false })], degraded: false });
+    const { unmount } = renderView();
+    fireEvent.click(await screen.findByTestId('history-sitting-0-toggle'));
+    expect(screen.getByTestId('history-sitting-0-line')).toHaveTextContent('Stopped 10 min before the end');
+    expect(screen.getByTestId('history-sitting-0-play')).toHaveTextContent('Resume');
+    expect(screen.getByTestId('history-sitting-0-play')).toHaveAccessibleName('Resume Film A');
+    fireEvent.click(screen.getByTestId('history-sitting-0-play'));
+    expect(dispatchLeafVerb).toHaveBeenLastCalledWith('playNow', 'plex:film', expect.anything(), { entry: { point: 'history', position: 0 }, startAt: 2400 });
+    unmount();
+    resetApiResourceCache();
+    historyAnswer = () => Promise.resolve({ sittings: [at({ playhead: 2990, duration: 3000, finished: true })], degraded: false });
+    renderView();
+    fireEvent.click(await screen.findByTestId('history-sitting-0-toggle'));
+    expect(screen.getByTestId('history-sitting-0-line')).toHaveTextContent('Finished');
+    expect(screen.getByTestId('history-sitting-0-play')).toHaveTextContent('Play again');
+    fireEvent.click(screen.getByTestId('history-sitting-0-play'));
+    expect(dispatchLeafVerb).toHaveBeenLastCalledWith('playNow', 'plex:film', expect.anything(), { entry: { point: 'history', position: 0 }, startAt: 0 });
+  });
+
+  it('a device chosen shows only what played on it, with no empty days, and asks the server nothing', async () => {
+    renderView();
+    await screen.findByTestId('history-sitting-0');
+    const filter = screen.getByRole('combobox', { name: 'Played on' });
+    expect(within(filter).getAllByRole('option').map((option) => option.textContent)).toEqual(['Every device', 'Test Phone', 'Test TV', 'A browser']);
+    const asked = () => apiMock.mock.calls.filter(([path]) => path === HISTORY).length;
+    const before = asked();
+    fireEvent.change(filter, { target: { value: 'Test TV' } });
+    expect(screen.getAllByTestId(/^history-sitting-\d+$/)).toHaveLength(1);
+    expect(screen.getByTestId('history-sitting-0-label')).toHaveTextContent('Film A');
+    expect(screen.queryByRole('heading', { name: 'Today' })).toBeNull();
+    fireEvent.change(filter, { target: { value: 'A browser' } });
+    expect(screen.getByTestId('history-sitting-0-line')).toHaveTextContent('A browser');
+    fireEvent.change(filter, { target: { value: '' } });
+    expect(screen.getAllByTestId(/^history-sitting-\d+$/)).toHaveLength(3);
+    expect(asked()).toBe(before);
+  });
+
+  it('a chosen device that has gone from the list says so by name, and stays chosen', async () => {
+    renderView();
+    await screen.findByTestId('history-sitting-0');
+    fireEvent.change(screen.getByRole('combobox', { name: 'Played on' }), { target: { value: 'Test TV' } });
+    historyAnswer = () => Promise.resolve({ sittings: [carSitting, pianoSitting], degraded: false });
+    act(() => invalidateApiResources((path) => path === HISTORY));
+    expect(await screen.findByTestId('history-empty')).toHaveTextContent('Nothing played on Test TV in the last 14 days.');
+    expect(screen.getByRole('combobox', { name: 'Played on' })).toHaveValue('Test TV');
+  });
+
+  it('when the server had more than it sent, a chosen device is asked for by itself', async () => {
+    const kitchen = { ...filmSitting, id: 'fleet:test-kitchen|z', deviceId: 'fleet:test-kitchen', label: 'Film B', items: [{ ...filmSitting.items[0], title: 'Film B', contentId: 'plex:film-b' }] };
+    let answer;
+    const asked = [];
+    historyAnswer = (path) => {
+      asked.push(path);
+      return path === HISTORY ? Promise.resolve({ sittings: [carSitting, filmSitting], devices: ['fleet:test-phone', 'fleet:test-tv', 'fleet:test-kitchen'], more: true, degraded: false })
+        : new Promise((resolve) => { answer = resolve; });
+    };
+    renderView();
+    await screen.findByTestId('history-sitting-0');
+    fireEvent.change(screen.getByRole('combobox', { name: 'Played on' }), { target: { value: 'Test Kitchen' } });
+    expect(await screen.findByTestId('history-loading')).toBeInTheDocument();
+    expect(screen.queryByTestId('history-empty')).toBeNull();
+    expect(asked.at(-1)).toBe(`${HISTORY}&devices=fleet%3Atest-kitchen`);
+    await act(async () => answer({ sittings: [kitchen], devices: ['fleet:test-kitchen'], more: false, degraded: false }));
+    expect(screen.getByTestId('history-sitting-0-label')).toHaveTextContent('Film B');
+    // Another device's newest are shown while the rest of them are read.
+    fireEvent.change(screen.getByRole('combobox', { name: 'Played on' }), { target: { value: 'Test TV' } });
+    expect(screen.getByTestId('history-sitting-0-label')).toHaveTextContent('Film A');
+    expect(asked.at(-1)).toBe(`${HISTORY}&devices=fleet%3Atest-tv`);
+  });
+
+  it('an item that is on a device now says so', async () => {
+    const on = (now) => ({ ...filmSitting, items: [{ ...filmSitting.items[0], now, place: { playhead: 2400, duration: 3000, finished: false } }] });
+    historyAnswer = () => Promise.resolve({ sittings: [on('playing')], degraded: false });
+    const { unmount } = renderView();
+    expect(await screen.findByTestId('history-sitting-0-line')).toHaveTextContent(/Playing now$/);
+    unmount();
+    resetApiResourceCache();
+    historyAnswer = () => Promise.resolve({ sittings: [on('paused')], degraded: false });
+    renderView();
+    expect(await screen.findByTestId('history-sitting-0-line')).toHaveTextContent(/Paused now$/);
+  });
+
+  it('one device is no choice: no filter, and its place is kept while the list is read', async () => {
+    historyAnswer = () => Promise.resolve({ sittings: [filmSitting], degraded: false });
+    renderView();
+    expect(document.querySelector('.history-head .history-filter')).toHaveAttribute('aria-hidden', 'true');
+    await screen.findByTestId('history-sitting-0');
+    expect(screen.queryByRole('combobox', { name: 'Played on' })).toBeNull();
   });
 
   it('a mixed media sitting (a film and an episode) replays both as a queue', async () => {
@@ -368,7 +494,7 @@ describe('HistoryView', () => {
   it('says what will show up here when nothing has played', async () => {
     historyAnswer = () => Promise.resolve({ sittings: [], degraded: false });
     renderView();
-    expect(await screen.findByTestId('history-empty')).toHaveTextContent('Things played on any screen will show up here.');
+    expect(await screen.findByTestId('history-empty')).toHaveTextContent('Things played on any device will show up here.');
   });
 
   it('a failed read keeps the space with Retry, and Retry reads again', async () => {
@@ -486,16 +612,29 @@ describe('HistoryView', () => {
       expect(screen.getByTestId('history-sitting-2')).toHaveAttribute('data-open', 'true');
       fireEvent.click(within(screen.getByTestId('history-pane')).getByTestId('history-sitting-2-play'));
       expect(dispatchLeafVerb).toHaveBeenCalledWith('playNow', 'plex:film', expect.objectContaining({ id: 'plex:film' }),
-        { entry: { point: 'history', position: 2 } });
+        { entry: { point: 'history', position: 2 }, startAt: 0 });
     } finally {
       window.matchMedia = before;
     }
   });
 
+  it('on a phone the newest day is always headed by its part, and the shape before it holds that line', async () => {
+    const before = window.matchMedia;
+    window.matchMedia = (query) => ({ matches: query === '(max-width: 767px)', media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
+    try {
+      let answer;
+      historyAnswer = () => new Promise((resolve) => { answer = resolve; });
+      renderView();
+      expect((await screen.findByTestId('history-loading')).querySelectorAll('.history-part')).toHaveLength(1);
+      await act(async () => answer({ sittings: [carSitting, pianoSitting], degraded: false }));
+      expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Morning']);
+    } finally { window.matchMedia = before; }
+  });
+
   it('on a phone a day is headed by its parts, and an opened sitting\'s items carry their time in the support line', async () => {
     const before = window.matchMedia;
     window.matchMedia = (query) => ({
-      matches: query === '(max-width: 480px)', media: query, onchange: null,
+      matches: query === '(max-width: 767px)', media: query, onchange: null,
       addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false,
     });
     try {
@@ -524,7 +663,7 @@ describe('HistoryView', () => {
   it('on a phone a run of music named by its first song says only where it played; opened, the count is beside Play again', async () => {
     const before = window.matchMedia;
     window.matchMedia = (query) => ({
-      matches: query === '(max-width: 480px)', media: query, onchange: null,
+      matches: query === '(max-width: 767px)', media: query, onchange: null,
       addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false,
     });
     try {
@@ -622,11 +761,49 @@ describe('historyModel', () => {
     const song = { contentId: 'plex:1', title: 'Song A', type: 'track', grandparentTitle: 'Band A' };
     expect(sittingWhereLine({ deviceId: 'fleet:tv', kind: 'ambient', label: 'Music', count: 1, items: [song] }, nameFor)).toBe('Test TV · Band A');
     expect(sittingWhereLine({ deviceId: 'fleet:tv', kind: 'app', label: 'Workout', count: 1, items: [song] }, nameFor)).toBe('Test TV · Song A');
-    expect(sittingWhereLine({ deviceId: 'browser:x', kind: 'app', label: 'Workout', count: 1, items: [song] }, nameFor)).toBe('Song A');
+    expect(sittingWhereLine({ deviceId: 'browser:x', kind: 'app', label: 'Workout', count: 1, items: [song] }, nameFor)).toBe('A browser · Song A');
   });
   it('a sitting with no start reads under "Earlier"; no screen name leaves the screen out', () => {
     expect(groupByDay([{ startedAt: 'nope', items: [] }])[0].label).toBe('Earlier');
     expect(sittingWhereLine({ count: 1, label: 'Film A', startedAt: null, items: [{ contentId: 'x', title: 'Film A' }] }, () => null)).toBe('');
+  });
+  it('one item says its place in the series, or its kind, and how far it got when that is known', () => {
+    const one = (item, label = item.title) => sittingWhereLine({ deviceId: 'fleet:tv', kind: 'media', label, count: 1, items: [{ contentId: 'plex:1', ...item }] }, () => 'Test TV');
+    const place = { playhead: 2400, duration: 3000, finished: false };
+    expect(one({ title: 'Film A', type: 'movie', place })).toBe('Test TV · Film · Stopped 10 min before the end');
+    expect(one({ title: 'Film A', type: 'movie', place: { playhead: 2990, duration: 3000, finished: true } })).toBe('Test TV · Film · Finished');
+    expect(sittingWhereLine({ deviceId: 'fleet:tv', kind: 'media', label: 'Film A', count: 1, items: [{ contentId: 'plex:1', title: 'Film A', type: 'movie', place: { ...place, deviceId: 'fleet:den' } }] },
+      (id) => (id === 'fleet:den' ? 'Den TV' : 'Test TV'))).toBe('Test TV · Film · Stopped 10 min before the end on Den TV');
+    expect(one({ title: 'Film A', type: 'movie' })).toBe('Test TV · Film');
+    expect(one({ title: 'The Pilot', type: 'episode', parentIndex: 2, itemIndex: 4, grandparentTitle: 'Show A' }, 'Show A')).toBe('Test TV · S2 E4 · The Pilot');
+  });
+  it('a play starts where it was left when it was left, and at the start when it was finished or nothing is known', () => {
+    expect(playStart({ place: { playhead: 1200, duration: 3000, finished: false } })).toEqual({ startAt: 1200 });
+    expect(playStart({ place: { playhead: 2990, duration: 3000, finished: true } })).toEqual({ startAt: 0 });
+    expect(playStart({ place: { playhead: 0, duration: 3000, finished: false } })).toEqual({ startAt: 0 });
+    expect(playStart({})).toEqual({ startAt: 0 });
+  });
+  it('a place on this browser or on one nobody named reads as part of the sentence', () => {
+    const on = (name) => placeWords({ place: { playhead: 2400, duration: 3000, finished: false, deviceId: 'browser:x' } }, () => name);
+    expect(on('This browser')).toBe('Stopped 10 min before the end on this browser');
+    expect(on('A browser')).toBe('Stopped 10 min before the end on a browser');
+    expect(on(null)).toBe('Stopped 10 min before the end');
+  });
+  it('how far it got, in words', () => {
+    const at = (playhead, duration = 9000) => placeWords({ place: { playhead, duration, finished: false } });
+    expect(at(8400)).toBe('Stopped 10 min before the end');
+    expect(at(600)).toBe('Stopped 2 h 20 min before the end');
+    expect(at(1800)).toBe('Stopped 2 h before the end');
+    expect(at(8980)).toBe('Stopped under a minute before the end');
+    expect(at(600, 0)).toBeNull();
+    expect(at(0)).toBeNull();
+    expect(placeWords(null)).toBeNull();
+  });
+  it('the devices of a list: each name once, in the alphabet, a browser nobody named last', () => {
+    const nameFor = (id) => ({ 'fleet:tv': 'Test TV', 'fleet:tv-old': 'Test TV', 'browser:me': 'this device', 'fleet:den': 'Den TV' }[id] ?? 'a browser');
+    const named = playedOn(nameFor, 'This browser');
+    const list = ['browser:x', 'fleet:tv', 'browser:me', 'fleet:tv-old', 'browser:y', 'fleet:den', null];
+    expect(sittingDevices(list, named)).toEqual(['Den TV', 'Test TV', 'This browser', 'A browser']);
   });
   it('▶ replays the items an occasion, album or playlist sitting played, never its list id', () => {
     const occasion = { kind: 'occasion', count: 2, label: 'Family Home Evening', launchedFrom: { kind: 'list', id: 'menu:fhe', name: 'Family Home Evening' },
@@ -641,7 +818,12 @@ describe('historyModel', () => {
   it('episodes of one show in an occasion still replay as played, not as the show', () => {
     const ep = (n) => ({ contentId: `plex:${n}`, title: `E${n}`, type: 'episode', grandparentId: 'plex:show', startedAt: `2026-12-01T1${n}:00:00Z` });
     expect(sittingPlayTarget({ kind: 'occasion', count: 2, items: [ep(1), ep(2)] }).mode).toBe('queue');
-    expect(sittingPlayTarget({ kind: 'media', count: 2, items: [ep(1), ep(2)] })).toMatchObject({ mode: 'continue', item: { id: 'plex:2' } });
+    const open = { playhead: 600, duration: 1200, finished: false };
+    expect(sittingPlayTarget({ kind: 'media', count: 2, items: [ep(1), { ...ep(2), place: open }] })).toMatchObject({ mode: 'continue', item: { id: 'plex:2' } });
+    // One that came round again was the last: it is the one left open, and it plays twice.
+    const played = ['plex:1', 'plex:2', 'plex:1'];
+    expect(sittingPlayTarget({ kind: 'media', count: 2, played, items: [{ ...ep(1), place: open }, ep(2)] })).toMatchObject({ mode: 'continue', item: { id: 'plex:1' }, start: { startAt: 600 } });
+    expect(sittingPlayTarget({ kind: 'media', count: 2, played, items: [ep(1), ep(2)] }).items.map((i) => i.id)).toEqual(played);
     expect(sittingPlayTarget({ kind: 'media', count: 2, items: [ep(1), { ...ep(2), grandparentId: 'plex:other' }] }).mode).toBe('queue');
   });
   it('a sitting of more than 50 items replays the first 50', () => {

@@ -28,6 +28,7 @@ import { DeviceIcon } from "../fleet/DeviceIcon.jsx";
 import { moveDestinations } from "./MoveToMenu.jsx";
 import { itemKind } from "../habits/mediaHabits.js";
 import { usePlayDestination } from "../habits/usePlayDestination.js";
+import { thisPage } from "../fleet/thisPage.js";
 import { formatTime } from "./formatTime.js";
 import { useDismissLayer } from "@/lib/ui/dismiss/useDismissLayer.js";
 import { MediaRadioOption } from '../shared/MediaRadioOption.jsx';
@@ -41,7 +42,7 @@ const ACTIVE_STATES = new Set(['playing', 'paused', 'buffering', 'stalled']);
 
 /** Plain words for a fling that did not finish. Local playback is untouched. */
 function flingFailureCopy(result, targetName) {
-  if (result?.status === 'adopted') return `Started on ${targetName}, but this device kept playing.`;
+  if (result?.status === 'adopted') return `Started on ${targetName}, but ${thisPage().name.toLowerCase()} kept playing.`;
   if (result?.error === 'no-snapshot' || result?.error === 'invalid-source') return 'Nothing here can be sent right now.';
   return `${targetName} did not confirm. Still playing here.`;
 }
@@ -76,8 +77,8 @@ function FlingControl({ fleet, outcomes, onTransferred, position: placement = 't
   useDismissLayer(open, close, { managed: true });
 
   const item = snapshot?.currentItem ?? null;
-  // Only screens that can play this; the usual one first (habits/).
-  const { destinationFor, recordPlay, screenWeightsFor } = usePlayDestination();
+  // Only screens that can play this; the usual one first (habits/). It is sent away from this page, so that plays go here says nothing.
+  const { destinationFor, recordPlay, screenWeightsFor } = usePlayDestination({ here: false });
   const usual = item ? destinationFor(item) : null;
   const targets = moveDestinations(fleet.devices ?? [], null, {
     kind: itemKind(item),

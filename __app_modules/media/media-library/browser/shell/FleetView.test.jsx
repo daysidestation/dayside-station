@@ -31,7 +31,7 @@ vi.mock("../fleet/useDevice.js", () => ({
   }),
 }));
 vi.mock("./NavProvider.jsx", () => ({
-  useNav: () => ({ push, view: 'fleet', area: 'devices', goToArea: () => {} }),
+  useNav: () => ({ push, view: 'devices', area: 'devices', goToArea: () => {} }),
 }));
 vi.mock("../peek/useTakeOver.js", () => ({
   useTakeOver: () => vi.fn(),
@@ -128,6 +128,10 @@ describe('FleetView: what a device offers', () => {
     expect(screen.queryByTestId('fleet-stop-office-tv')).toBeNull();
     expect(screen.queryByTestId('fleet-stop-more-office-tv')).toBeNull();
     view.unmount();
+    fleet.activities = new Map();
+    const unread = renderFleet();
+    expect(screen.queryByTestId('fleet-pause-office-tv')).toBeNull();
+    unread.unmount();
     fleet.activities = game([]);
     renderFleet();
     expect(screen.getByTestId('fleet-stop-office-tv')).toBeInTheDocument();
@@ -244,14 +248,14 @@ describe('FleetView: what a device offers', () => {
     const idle = renderFleet();
     expect(screen.getByTestId('fleet-state-browser:a')).toHaveTextContent('You are using it now');
     fireEvent.click(screen.getByTestId('fleet-peek-browser:a'));
-    expect(push).toHaveBeenLastCalledWith('peek', { deviceId: 'browser:a' });
+    expect(push).toHaveBeenLastCalledWith('device', { deviceId: 'browser:a' });
     idle.unmount();
     fleet.entries = { 'browser:a': { snapshot: { state: 'playing', currentItem: { title: 'Arrival', contentId: 'plex:55854' } } } };
     renderFleet();
     expect(screen.getByTestId('fleet-card-browser:a')).toHaveTextContent('Study laptop');
     expect(screen.getByTestId('fleet-state-browser:a')).toHaveTextContent(/This (browser|phone)/);
     fireEvent.click(screen.getByTestId('fleet-peek-browser:a'));
-    expect(push).toHaveBeenLastCalledWith('nowPlaying', {});
+    expect(push).toHaveBeenLastCalledWith('now-playing', {});
   });
 
   it('HOUSE.2a/AC4: Move here on an active row hands that screen\'s playback to this device', () => {
@@ -393,7 +397,7 @@ describe('FleetView: what a device offers', () => {
     render(<PhoneKeepsContext.Provider value={{ views, watch }}><MantineProvider><FleetView /></MantineProvider></PhoneKeepsContext.Provider>);
     expect(watch).toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Kept on this phone (2): Phone' }));
-    expect(push).toHaveBeenLastCalledWith('phone-keeps', { deviceId: 'browser:p' });
+    expect(push).toHaveBeenLastCalledWith('kept', { deviceId: 'browser:p' });
   });
 
   it('two devices of one name are told apart by when each was last heard', () => {
@@ -500,6 +504,26 @@ const playing = (title, contentId) => ({ snapshot: { state: 'playing', currentIt
 
 describe('FleetView: what is on leads, then every device', () => {
   afterEach(() => vi.restoreAllMocks());
+
+  it('says of the item it names how far it is, not of the next one', () => {
+    fleet.devices = [{ id: 'den-tv', name: 'Den TV', type: 'shield-tv', state: 'playing' }];
+    fleet.entries = { 'den-tv': playing('Dune', 'plex:2') };
+    const payload = { state: 'playing', position: 1800, currentItem: { contentId: 'plex:1', title: 'Arrival', duration: 3600 } };
+    fleet.activities = new Map([['den-tv', { version: 1, revision: 2, status: { reachable: true }, lastContactAt: Date.now(), activities: [{ id: 'p', schema: 'media.playback', version: 1, label: 'Arrival', primary: true, payload }] }]]);
+    renderFleet();
+    const card = within(screen.getByTestId('fleet-card-den-tv'));
+    expect(card.getByText('Arrival')).toBeInTheDocument();
+    expect(card.getByText('30 min left')).toBeInTheDocument();
+  });
+
+  it('does not call it at its beginning once the device has stopped', () => {
+    fleet.devices = [{ id: 'den-tv', name: 'Den TV', type: 'shield-tv', state: 'idle' }];
+    fleet.entries = { 'den-tv': { snapshot: { state: 'idle', currentItem: null, position: 0 } } };
+    const payload = { state: 'playing', position: 1800, currentItem: { contentId: 'plex:1', title: 'Arrival', duration: 3600 } };
+    fleet.activities = new Map([['den-tv', { version: 1, revision: 2, status: { reachable: true }, lastContactAt: Date.now(), activities: [{ id: 'p', schema: 'media.playback', version: 1, label: 'Arrival', primary: true, payload }] }]]);
+    renderFleet();
+    expect(within(screen.getByTestId('fleet-card-den-tv')).getByText('30 min left')).toBeInTheDocument();
+  });
 
   it('shows a playing device large with one main action, and the others in their groups', () => {
     fleet.devices = [

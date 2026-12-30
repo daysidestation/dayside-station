@@ -7,7 +7,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 
 const goToAreaMock = vi.fn();
-let navState = { view: 'home', area: 'today' };
+let navState = { view: 'today', area: 'today' };
 vi.mock("./NavProvider.jsx", () => ({
   useNav: () => ({ ...navState, goToArea: goToAreaMock }),
 }));
@@ -28,7 +28,7 @@ function renderWithMantine(ui) {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  navState = { view: 'home', area: 'today' };
+  navState = { view: 'today', area: 'today' };
   fleetSummary = nothingOn;
 });
 

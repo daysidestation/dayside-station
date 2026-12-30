@@ -45,7 +45,8 @@ export function useItemVerbs() {
   const [choice, setChoice] = useState(null);
 
   const playLeaf = useCallback((item, record, from) => {
-    const plan = resumePlan(record, item);
+    // The caller knows where it starts (History names the place, a next episode its beginning): no question, whatever is saved.
+    const plan = Number.isFinite(from.startAt) ? { kind: 'start' } : resumePlan(record, item);
     // A TV episode plays in its show: the show begun at the episode, its later
     // episodes after it (useContentDispatch `showId`). The household entry
     // names the show (its grandparentId); a bare tile item does not.
@@ -71,6 +72,7 @@ export function useItemVerbs() {
   // `ctx.entryPoint` is where the tap was, `{point, section, position}`, and
   // `ctx.launchedFrom` the container page it was on: both ride the play's
   // context to the ledger (media tech doc, "The item channel").
+  // `ctx.start` is where a play begins when the caller knows: `{startAt: seconds}` (History).
   const run = useCallback((kind, item, ctx = {}) => {
     if (!item?.id) return undefined;
     // Keep on Phone / Remove / Cancel (lifecycle spec §3.2).
@@ -79,6 +81,7 @@ export function useItemVerbs() {
     const from = {
       ...(ctx.entryPoint ? { entry: ctx.entryPoint } : {}),
       ...(ctx.launchedFrom ? { launchedFrom: ctx.launchedFrom } : {}),
+      ...ctx.start,
     };
     const record = collection ? null : ctx.entry === undefined ? householdEntryFor(item.id) : ctx.entry;
     const start = fixedStart(record);
@@ -89,7 +92,7 @@ export function useItemVerbs() {
       case 'open':
         return dispatch(item.id, item, { via: ctx.via ?? kind });
       case 'details':
-        push('detail', { contentId: item.id });
+        push('item', { contentId: item.id });
         return 'detail';
       case 'playNow': {
         // A game goes on from its own save, not from a spot in it, and its screen is always asked.

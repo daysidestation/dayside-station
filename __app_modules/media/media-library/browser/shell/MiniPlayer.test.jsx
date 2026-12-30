@@ -5,7 +5,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 const transport = { play: vi.fn(), pause: vi.fn(), stop: vi.fn(), skipNext: vi.fn() };
 const state = { snapshot: null, position: { seconds: 30, ts: 0 } };
 const push = vi.fn();
-const nav = { push, view: 'home' };
+const nav = { push, view: 'today' };
 // 9bf72f2680 added Mantine's VisuallyHidden (queue position for screen readers).
 // The app root supplies MantineProvider; a bare render does not, and the provider's
 // own style node would break the "renders nothing" container checks, so stand it in.
@@ -66,7 +66,7 @@ function makeSnapshot({
 
 beforeEach(() => {
   vi.clearAllMocks();
-  nav.view = 'home';
+  nav.view = 'today';
   state.snapshot = makeSnapshot();
   state.position = { seconds: 30, ts: 0 };
 });
@@ -136,7 +136,7 @@ describe('MiniPlayer', () => {
     expect(screen.queryByText(/items? ready/)).not.toBeInTheDocument();
     const openQueue = screen.getByRole('button', { name: /^Open queue, First retained item/ });
     fireEvent.click(openQueue);
-    expect(push).toHaveBeenCalledWith('nowPlaying', {});
+    expect(push).toHaveBeenCalledWith('now-playing', {});
 
     fireEvent.click(screen.getByRole('button', { name: 'Play' }));
     expect(playerHandle.play).toHaveBeenCalledTimes(1);
@@ -193,7 +193,7 @@ describe('MiniPlayer', () => {
     renderMiniPlayer();
     expect(screen.getByTestId('mini-queue-count')).toHaveTextContent('1/3');
     fireEvent.click(screen.getByTestId('mini-player-open-nowplaying'));
-    expect(push).toHaveBeenCalledWith('nowPlaying', {});
+    expect(push).toHaveBeenCalledWith('now-playing', {});
   });
 
   it('keeps stop working', () => {
@@ -218,7 +218,7 @@ describe('MiniPlayer', () => {
 
   it('docks the live video (not the thumbnail) for video while browsing', () => {
     state.snapshot = makeSnapshot({ format: 'video' });
-    nav.view = 'home';
+    nav.view = 'today';
     renderMiniPlayer();
     expect(screen.getByTestId('mini-player-video-dock')).toBeInTheDocument();
     expect(document.querySelector('.mini-player-thumb')).toBeNull();
@@ -226,7 +226,7 @@ describe('MiniPlayer', () => {
 
   it('docks a resolved DASH video while browsing', () => {
     state.snapshot = makeSnapshot({ format: 'dash_video' });
-    nav.view = 'home';
+    nav.view = 'today';
     renderMiniPlayer();
     expect(screen.getByTestId('mini-player-video-dock')).toBeInTheDocument();
   });
@@ -240,16 +240,16 @@ describe('MiniPlayer', () => {
 
   it('clicking the docked video promotes to Now Playing', () => {
     state.snapshot = makeSnapshot({ format: 'video' });
-    nav.view = 'home';
+    nav.view = 'today';
     renderMiniPlayer();
     fireEvent.click(screen.getByTestId('mini-player-video-dock'));
-    expect(push).toHaveBeenCalledWith('nowPlaying', {});
+    expect(push).toHaveBeenCalledWith('now-playing', {});
   });
 
   it('shows the thumbnail for audio but hides the compact handle while full local controls are open', () => {
     // audio → thumbnail
     state.snapshot = makeSnapshot(); // no format
-    nav.view = 'home';
+    nav.view = 'today';
     const { unmount } = renderMiniPlayer();
     expect(screen.queryByTestId('mini-player-video-dock')).toBeNull();
     expect(document.querySelector('.mini-player-thumb')).not.toBeNull();
@@ -257,7 +257,7 @@ describe('MiniPlayer', () => {
 
     // Full local controls own the surface; the compact handle must not duplicate it.
     state.snapshot = makeSnapshot({ format: 'video' });
-    nav.view = 'nowPlaying';
+    nav.view = 'now-playing';
     renderMiniPlayer();
     expect(screen.queryByTestId('media-mini-player')).toBeNull();
   });

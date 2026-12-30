@@ -214,3 +214,20 @@ describe('what is kept', () => {
     }
   });
 });
+
+it('refused, the menu does not ask by the clock; coming back does, and an answer starts the clock again', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    api.mockRejectedValue(Object.assign(new Error('no'), { status: 401 }));
+    render(home('eve'));
+    await waitFor(() => expect(api).toHaveBeenCalledTimes(1));
+    await act(async () => { await vi.advanceTimersByTimeAsync(2 * 3_600_000); });
+    expect(api).toHaveBeenCalledTimes(1);
+    api.mockResolvedValue(page());
+    await act(async () => { window.dispatchEvent(new Event('focus')); });
+    await says('true');
+    api.mockClear();
+    await act(async () => { await vi.advanceTimersByTimeAsync(3_600_000); });
+    expect(api).toHaveBeenCalled();
+  } finally { vi.useRealTimers(); }
+});

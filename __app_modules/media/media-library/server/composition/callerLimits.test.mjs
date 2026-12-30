@@ -132,6 +132,24 @@ describe('what a sitting, a list or a check says of the films left out', () => {
     expect(await as(child, () => home.memory.history({}))).toMatchObject({ sittings: [], degraded: true });
   });
 
+  it.each([
+    ['a list the child may not see', 'films:r'], ['a list that cannot be judged', 'films:unknown'], ['a list with a name only', null],
+  ])('%s is not named by a sitting, its label or a play', async (_what, id) => {
+    const from = { kind: 'list', id, name: 'The secret list' };
+    const home = house({ plays: [{ ...play('films:g', 0), context: { launchedFrom: from } }] });
+    const { sittings } = await as(child, () => home.memory.history({}));
+    expect(sittings).toMatchObject([{ kind: 'occasion', label: 'A household list', launchedFrom: { kind: 'list', id: null, name: null }, count: 1 }]);
+    const { items } = await as(child, () => home.memory.plays({}));
+    expect(items).toMatchObject([{ contentId: 'films:g', context: { launchedFrom: { kind: 'list', id: null, name: null } } }]);
+    expect((await as(adult, () => home.memory.history({}))).sittings).toMatchObject([{ label: 'The secret list', launchedFrom: from }]);
+    expect((await as(adult, () => home.memory.plays({}))).items[0].context.launchedFrom).toEqual(from);
+  });
+
+  it('a list the child may see keeps its name', async () => {
+    const home = house({ plays: [{ ...play('films:g', 0), context: { launchedFrom: { kind: 'list', id: 'films:g', name: 'Saturday' } } }] });
+    expect((await as(child, () => home.memory.history({}))).sittings[0].label).toBe('Saturday');
+  });
+
   it('the removed list', async () => {
     const home = house({ removed: { 'films:r': { removedAt: 'x' }, 'films:g': { removedAt: 'x' } } });
     expect((await as(child, () => home.memory.listRemoved())).items.map((i) => i.id)).toEqual(['films:g']);

@@ -1,4 +1,6 @@
 const refused = Object.freeze({ ok: false });
+// The rules could not be read. Nothing plays, and it is not the caller who is at fault.
+const unavailable = Object.freeze({ ok: false, unavailable: true });
 const delivery = new Set(['play', 'audio', 'subtitle', 'range', 'resume', 'cast']);
 
 // Grants are request-local. Never accept an earlier grant from a player.
@@ -38,8 +40,8 @@ export class PlaybackAudiencePolicy {
       // Its credential was admitted for this app when the request came in.
       if (station) return await revalidate() ? grant() : refused;
       return await this.runAuthorized({ ctx: actor, action, resource, revalidate }, grant) || refused;
-    } catch {
-      return refused;
+    } catch (error) {
+      return error?.accessDecision && error.accessDecision.effect !== 'unavailable' ? refused : unavailable;
     }
   }
 }

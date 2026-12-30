@@ -21,6 +21,9 @@ export const HOUSEHOLD_PATHS = Object.freeze({
   history: `${BASE}/household/history?days=14&limit=60`,
 });
 
+/** History of some devices only (their ids). */
+export const historyOf = (deviceIds) => `${HOUSEHOLD_PATHS.history}&devices=${encodeURIComponent(deviceIds.join(',')).replace(/%2C/g, ',')}`;
+
 export function suggestionsPath(deviceId) {
   return `${BASE}/suggestions?deviceId=${encodeURIComponent(deviceId)}`;
 }

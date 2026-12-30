@@ -17,6 +17,7 @@ vi.mock("../logging/mediaLog.js", () => {
 
 import { PhoneKeepsProvider, usePhoneKeeps, useWatchPhoneKeeps, KEEPS_REFRESH_MS } from './usePhoneKeeps.jsx';
 import { DispatchContext } from './DispatchProvider.jsx';
+import { notifySessionChange } from '@/lib/auth.js';
 import { LIST_WAIT_MS } from '../fleet/useConnection.js';
 import { PhoneKeepsView } from '../house/PhoneKeepsView.jsx';
 
@@ -121,4 +122,28 @@ describe('PhoneKeepsProvider', () => {
     renderWith(<PhoneKeepsView deviceId="phone" />);
     await waitFor(() => expect(screen.getByTestId('phone-keeps-gone')).toBeVisible());
   });
+});
+
+it('a refused phone is not asked again by the clock; a sign-in asks again', async () => {
+  vi.useFakeTimers();
+  try {
+    devices = [phone];
+    apiMock.mockReset().mockRejectedValue(Object.assign(new Error('refused'), { status: 401 }));
+    render(<MantineProvider><DispatchContext.Provider value={null}><PhoneKeepsProvider><Watcher item={{ id: 'plex:1', type: 'album' }} /><Capture /></PhoneKeepsProvider></DispatchContext.Provider></MantineProvider>);
+    await act(async () => {});
+    await act(async () => { await vi.advanceTimersByTimeAsync(KEEPS_REFRESH_MS * 3); });
+    expect(apiMock).toHaveBeenCalledTimes(1);
+    apiMock.mockResolvedValue(keepsView());
+    await act(async () => { notifySessionChange(); });
+    expect(captured.views.phone.installs).toHaveLength(1);
+  } finally { vi.useRealTimers(); }
+});
+
+it('a refused phone is asked for again when somebody comes back to the page', async () => {
+  devices = [phone];
+  apiMock.mockReset().mockRejectedValueOnce(Object.assign(new Error('refused'), { status: 403 })).mockResolvedValue(keepsView());
+  renderWith(<Watcher item={{ id: 'plex:1', type: 'album' }} />);
+  await act(async () => {});
+  await act(async () => { window.dispatchEvent(new Event('focus')); });
+  expect(captured.views.phone.installs).toHaveLength(1);
 });

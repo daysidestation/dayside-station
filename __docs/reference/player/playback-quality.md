@@ -29,9 +29,8 @@ For example, using installation-specific identifiers and origin:
 ```
 
 Screen autoplay URLs and LibraryApp `?play=` / `?queue=` deep links preserve
-the same fields, including `adaptive=false`; quality changes also distinguish
-Media deep-link dedupe tokens. Links without quality fields retain the legacy
-saved token, preventing an unchanged Play URL from replaying after an upgrade.
+the same fields, including `adaptive=false`. The Library takes them out of the address
+with the command they belong to, so a reload plays nothing again.
 
 The same quality query is accepted by the neutral stream request
 `GET /api/v1/stream/:contentId` and the legacy `/api/v1/play/plex/mpd/<rating-key>`

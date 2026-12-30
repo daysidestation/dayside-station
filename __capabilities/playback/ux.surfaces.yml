@@ -32,10 +32,6 @@ media.handle:
   profile: mini
   targets: [screen, browser, speaker]
   source: __app_modules/media/media-library/browser/shell/ScreenHandle.jsx
-media.playing-now:
-  profile: compact
-  targets: [screen, browser, speaker]
-  source: __app_modules/media/media-library/browser/browse/PlayingNow.jsx
 media.fleet:
   profile: compact
   targets: [screen, browser, speaker]

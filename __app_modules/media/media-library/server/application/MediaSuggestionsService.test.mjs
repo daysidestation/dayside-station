@@ -40,7 +40,7 @@ describe('MediaSuggestionsService', () => {
     const result = await service.suggest({ deviceId: 'fleet:livingroom-tv' });
     expect(result.empty).toBe(false);
     expect(result.rows.map((r) => [r.id, r.title, r.items.map((i) => i.id)])).toEqual([
-      ['carry-on', 'Carry on', ['plex:film']],
+      ['carry-on', 'Up next', ['plex:film']],
       ['favourites', 'Favourites', ['plex:fav']],
     ]);
   });

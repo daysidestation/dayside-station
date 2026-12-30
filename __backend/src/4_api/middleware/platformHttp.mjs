@@ -3,7 +3,7 @@ import { sendInternalError } from '#api/utils/internalError.mjs';
 
 const STATIC_ASSET_EXTENSION = /\.(js|mjs|cjs|css|map|json|png|jpe?g|gif|svg|webp|avif|ico|bmp|woff2?|ttf|otf|eot|mp[34]|m4a|ogg|oga|wav|webm|mov|pdf|wasm|txt|zip)$/i;
 // Pages whose address ends in the content they show, which may be a file name.
-const CONTENT_PAGE = /^\/fitness\/play\//;
+const CONTENT_PAGE = /^\/(?:fitness\/play|library)\//;
 const ACCESS_DETAIL = /^\/admin\/access\/(?:permission|operation|role)\/[^/]+$/;
 
 // An identifier can end in a file extension, for example nfc.tags.map.

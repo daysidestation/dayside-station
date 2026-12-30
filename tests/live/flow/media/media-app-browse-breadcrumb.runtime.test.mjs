@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { oneShelf } from './lib/catalog.mjs';
 
 
 test.use({ viewport: { width: 1280, height: 800 }, trace: 'retain-on-failure', actionTimeout: 10000 });
@@ -11,8 +12,10 @@ const json = (route, items, total = items.length) => route.fulfill({
 });
 
 async function openBrowse(page) {
+  await oneShelf(page, 'demo:top');
   await page.goto('/library');
   await page.getByTestId('app-nav-catalog').click();
+  await page.getByTestId('catalog-shelf-sample').click();
   await expect(page.getByTestId('browse-view')).toBeVisible({ timeout: 15000 });
 }
 
@@ -38,7 +41,7 @@ test.describe('LibraryApp — browse lifecycle', () => {
       if (pathname === '/api/v1/list/demo/season-2' && !expand) {
         return json(route, [{ id: 'demo:season-2', title: 'Season 2', itemType: 'container', type: 'show', sourceType: 'season', childCount: 3 }]);
       }
-      if (pathname === '/api/v1/list/') {
+      if (pathname === '/api/v1/list/demo/top') {
         return json(route, [
           { id: 'demo:show', title: 'Example Show', itemType: 'container', type: 'show', thumbnail: '/art/example.jpg' },
           { id: 'demo:other', title: 'Other Show', itemType: 'container', type: 'show' },
@@ -84,7 +87,8 @@ test.describe('LibraryApp — browse lifecycle', () => {
     await page.getByTestId('browse-open-demo:season-2').click();
 
     await expect(page.getByTestId('browse-crumb-parent-0')).toHaveText('Catalog');
-    await expect(page.getByTestId('browse-crumb-parent-1')).toHaveText('Example Show');
+    await expect(page.getByTestId('browse-crumb-parent-1')).toHaveText('Sample shelf');
+    await expect(page.getByTestId('browse-crumb-parent-2')).toHaveText('Example Show');
     await expect(page.locator('.browse-crumb--current')).toHaveText('Season 2');
     await expect(page.locator('.browse-list .media-result-title')).toHaveText([
       'Episode 1', 'Episode 2', 'Episode 10',
@@ -93,7 +97,7 @@ test.describe('LibraryApp — browse lifecycle', () => {
     await expectKindPlaceholder(page, 'browse-row-demo:e1');
     await expect(page.getByTestId('browse-row-demo:e1')).toContainText('Episode');
 
-    await page.getByTestId('browse-crumb-parent-1').click();
+    await page.getByTestId('browse-crumb-parent-2').click();
     await expect(page.locator('.browse-crumb--current')).toHaveText('Example Show');
     await expect(page.getByTestId('browse-open-demo:season-1')).toBeVisible();
   });
@@ -108,7 +112,7 @@ test.describe('LibraryApp — browse lifecycle', () => {
     }));
     await page.route('**/api/v1/list/**', async route => {
       const pathname = new URL(route.request().url()).pathname.replace(/\/expand$/, '');
-      if (pathname === '/api/v1/list/') return json(route, rootItems);
+      if (pathname === '/api/v1/list/demo/top') return json(route, rootItems);
       return json(route, [{ id: 'demo:leaf', title: 'Leaf', itemType: 'item', type: 'movie' }]);
     });
 
@@ -147,9 +151,10 @@ test.describe('LibraryApp — browse lifecycle', () => {
     await expect(page.getByTestId('browse-row-demo:p51')).toBeVisible({ timeout: 10000 });
   });
 
-  test('the root has no trail', async ({ page }) => {
-    await page.route('**/api/v1/list/**', route => json(route, []));
-    await openBrowse(page);
+  test('the Catalog itself has no trail', async ({ page }) => {
+    await oneShelf(page, 'demo:top');
+    await page.goto('/library/catalog');
+    await expect(page.getByTestId('catalog-shelf-sample')).toBeVisible();
     await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).toHaveCount(0);
   });
 });

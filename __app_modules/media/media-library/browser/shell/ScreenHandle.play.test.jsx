@@ -102,7 +102,7 @@ describe('ScreenHandle follows a PLAY to a screen (addendum item 1)', () => {
   it('opens that screen\'s remote from the title', () => {
     mount(record());
     fireEvent.click(screen.getByTestId('screen-handle-open'));
-    expect(push).toHaveBeenCalledWith('peek', { deviceId: 'office-tv' });
+    expect(push).toHaveBeenCalledWith('device', { deviceId: 'office-tv' });
   });
 
   it('the tray leaves the start the handle shows to the handle', () => {

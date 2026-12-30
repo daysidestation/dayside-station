@@ -17,7 +17,7 @@ export function decodeItemAction(value) {
 /**
  * Several leaf items played as one queue (History's replay) travel in a GET
  * query, so each entry is cut to what a screen needs to queue it (its id and
- * title; the Player reads the rest) and the play context is sent once, as
+ * title, and where it starts when that was said; the Player reads the rest) and the play context is sent once, as
  * `collectionPlayContext`, instead of once per entry. Every decoder applies it
  * to the entries (collectionItemsOf). An action without a collection is
  * returned as it was.
@@ -30,14 +30,18 @@ export function compactCollection(action) {
   // Titles, in play order, while the encoded collection stays inside its budget:
   // the first items (the ones that play soonest) keep theirs.
   const entries = action.collectionItems.filter((entry) => typeof entry?.contentId === 'string' && entry.contentId);
-  let used = entries.reduce((sum, { contentId }) => sum + encodedLength({ contentId }) + 3, 0);
-  const collectionItems = entries.map(({ contentId, title }) => {
-    const text = wireTitle(title);
-    if (!text) return { contentId };
+  const bare = ({ contentId, seconds, resume }) => ({
+    contentId, ...(Number.isFinite(seconds) ? { seconds } : {}), ...(typeof resume === 'boolean' ? { resume } : {}),
+  });
+  let used = entries.reduce((sum, entry) => sum + encodedLength(bare(entry)) + 3, 0);
+  const collectionItems = entries.map((entry) => {
+    const { contentId, ...start } = bare(entry);
+    const text = wireTitle(entry.title);
+    if (!text) return { contentId, ...start };
     const extra = encodedLength({ contentId, title: text }) - encodedLength({ contentId });
-    if (used + extra > COLLECTION_WIRE_BUDGET) return { contentId };
+    if (used + extra > COLLECTION_WIRE_BUDGET) return { contentId, ...start };
     used += extra;
-    return { contentId, title: text };
+    return { contentId, title: text, ...start };
   });
   return { ...action, collectionItems, ...(shared ? { collectionPlayContext: shared } : {}) };
 }

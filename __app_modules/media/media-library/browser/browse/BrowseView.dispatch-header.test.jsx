@@ -135,7 +135,7 @@ describe('BrowseView — container dispatch header (Task 15)', () => {
     expect(nav).toHaveTextContent('Bluey (2018)/Season 1');
     expect(nav).not.toHaveTextContent('59494');
     fireEvent.click(screen.getByTestId('browse-crumb-parent-0'));
-    expect(navReplace).toHaveBeenCalledWith('browse', expect.objectContaining({ path: 'plex/59493', label: 'Bluey (2018)', breadcrumbs: [] }));
+    expect(navReplace).toHaveBeenCalledWith('catalog', expect.objectContaining({ path: 'plex/59493', label: 'Bluey (2018)', breadcrumbs: [] }));
     expect(screen.getByTestId('browse-crumb-current').tagName).toBe('BUTTON');
   });
   describe('in the server\'s words', () => {
@@ -187,7 +187,7 @@ describe('BrowseView — container dispatch header (Task 15)', () => {
       pageInfo = course;
       renderBrowse({ path: 'plex/12', breadcrumbs: [{ path: 'plex/library/sections/5/all', label: 'Courses' }] });
       fireEvent.click(screen.getByTestId('browse-header-parent'));
-      expect(navPush).toHaveBeenCalledWith('browse', expect.objectContaining({ path: 'plex/11', label: 'Great Lessons' }), expect.anything());
+      expect(navPush).toHaveBeenCalledWith('catalog', expect.objectContaining({ path: 'plex/11', label: 'Great Lessons' }), expect.anything());
     });
     it('a page without words shows both, as it did', () => {
       const { terms: _t, relations: _r, ...bare } = course;
@@ -241,10 +241,10 @@ describe('BrowseView — container dispatch header (Task 15)', () => {
     expect(screen.queryByTestId('browse-dispatch-header')).not.toBeInTheDocument();
   });
 
-  it('a library opened by its address gets the header: its info names it a container by category', () => {
+  it('a library opened by its address gets the header: its info names it a container by category', async () => {
     pageInfo = { id: 'plex:library/sections/7/all', title: 'Stage', format: 'list', metadata: { category: 'container' } };
     renderBrowse({ containerItem: null, path: 'plex/library/sections/7/all' });
-    expect(screen.getByTestId('browse-dispatch-header')).toBeInTheDocument();
+    expect(await screen.findByTestId('browse-dispatch-header')).toBeInTheDocument();
     expect(screen.getByTestId('browse-header-title')).toHaveTextContent('Stage');
   });
 
@@ -304,6 +304,7 @@ describe('BrowseView — container dispatch header (Task 15)', () => {
     renderBrowse({ containerItem: null, path: 'plex/505133' });
     const row = screen.getByTestId('browse-row-plex:505134');
     expect(row).toHaveTextContent('Audiobook · 9 hr 5 min');
+    expect(screen.getByTestId('result-play-all-plex:505134')).toHaveAccessibleName('Listen to Part 1 here');
     expect(row).not.toHaveTextContent(/Track|Song/);
   });
   it('a show page lists episodes as "E3 · 12 min · 9 min left", without the library name', () => {
@@ -418,7 +419,7 @@ describe('BrowseView — nested drill carries containerItem forward', () => {
     };
     renderBrowse({ containerItem: { id: 'plex:663508', title: 'Tuttle Twins', type: 'show' } });
     fireEvent.click(screen.getByTestId('browse-open-plex:9999'));
-    expect(navPush).toHaveBeenCalledWith('browse', expect.objectContaining({
+    expect(navPush).toHaveBeenCalledWith('catalog', expect.objectContaining({
       path: 'plex/9999',
       label: 'Season 1',
       containerItem: expect.objectContaining({ id: 'plex:9999', title: 'Season 1', itemType: 'container' }),
@@ -440,7 +441,7 @@ describe('BrowseView — a playable row: the tap looks, its ▶ plays', () => {
     expect(row.closest('li')).toHaveClass('result-row');
     fireEvent.click(row);
 
-    expect(navPush).toHaveBeenCalledWith('detail', { contentId: 'plex:55854' }, {
+    expect(navPush).toHaveBeenCalledWith('item', { contentId: 'plex:55854' }, {
       currentPatch: { path: 'plex/663508', scrollTop: 0, focusedId: 'plex:55854', loadedCount: 1 },
     });
     expect(dispatchLeafVerbMock).not.toHaveBeenCalled();

@@ -2,8 +2,8 @@
 // asked again. A read that never answers is a failure once its time is up; an answer that
 // comes later still takes its place.
 import React, { useReducer } from 'react';
-import { DataSlot } from '@/lib/ui/DataSlot.jsx';
 import { READ_WAIT_MS, useOverdue } from '../fleet/useConnection.js';
+import { ReadSlot } from './ReadSlot.jsx';
 
 /**
  * `outcome` with an end to its loading, and the `retry` that starts the time again.
@@ -16,10 +16,10 @@ export function useEnded(outcome, reload, { of = '', limit = READ_WAIT_MS } = {}
   return { outcome: overdue ? 'failed' : outcome, retry };
 }
 
-/** A DataSlot whose wait ends. */
+/** A ReadSlot whose wait ends. */
 export function WaitSlot({ outcome, onRetry, of, limit, ...props }) {
   const ended = useEnded(outcome, onRetry, { of, limit });
-  return <DataSlot {...props} outcome={ended.outcome} onRetry={ended.retry} />;
+  return <ReadSlot {...props} outcome={ended.outcome} onRetry={ended.retry} />;
 }
 
 /**

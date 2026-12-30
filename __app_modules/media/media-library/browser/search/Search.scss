@@ -302,7 +302,7 @@
 // On a phone, in search and in Browse alike, it is a 44 px target both ways;
 // a labelled ▶ (Continue S2E7) keeps 44 px of height and shows its icon only,
 // since the title needs the room — its spoken name still says it all.
-@media (max-width: 479px) {
+@media (max-width: 767px) {
   // The theme sizes the button in text units; with large text that room is the title's.
   .search-mode .result-play-icon,
   .browse-row .result-play-icon {

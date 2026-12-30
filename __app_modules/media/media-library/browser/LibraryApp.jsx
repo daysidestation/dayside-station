@@ -6,7 +6,6 @@ import React, { useEffect } from 'react';
 import '@mantine/core/styles.css';
 import { AppThemeProvider } from '@/lib/ui';
 import { configure as configureLogger } from "../../../../frontend/src/lib/logging/Logger.js";
-import useDocumentTitle from "../../../../frontend/src/hooks/useDocumentTitle.js";
 import { MEDIA_PACK } from "./theme/mediaTheme.js";
 import { MediaAppShell } from "./shell/MediaAppShell.jsx";
 import { SearchProvider } from "./search/SearchProvider.jsx";
@@ -16,6 +15,7 @@ import { RouteActivity } from "../../../../__capabilities/screen-host/browser/pu
 import { useClientIdentity } from "./identity/useClientIdentity.js";
 import { LocalSessionContext } from "./session/LocalSessionContext.js";
 import "./LibraryApp.scss";
+import { SignInProvider } from './shared/ReadSlot.jsx';
 
 function MediaActivity() {
   const { clientId } = useClientIdentity();
@@ -24,8 +24,6 @@ function MediaActivity() {
 }
 
 export default function LibraryApp() {
-  useDocumentTitle('Library');
-
   useEffect(() => {
     // `sessionLog` on the root logger is what makes mediaLog's events DURABLE
     // (the backend session-file transport gates on context.app +
@@ -60,11 +58,13 @@ export default function LibraryApp() {
   return (
     <AppThemeProvider pack={MEDIA_PACK} forceColorScheme="dark">
       <MediaPlaybackProvider activity={<MediaActivity />}>
+        <SignInProvider>
         <SearchProvider>
           <div className="media-app">
             <MediaAppShell />
           </div>
         </SearchProvider>
+        </SignInProvider>
       </MediaPlaybackProvider>
     </AppThemeProvider>
   );

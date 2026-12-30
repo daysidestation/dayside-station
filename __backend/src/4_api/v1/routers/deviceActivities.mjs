@@ -18,7 +18,10 @@ export function mountActivityRoutes(router, { activityService, deviceScreens = n
       || (cursor !== undefined && (!decimal(cursor) || revision === undefined || view === 'summary'))
       || (since !== undefined && (!decimal(since) || revision !== undefined || view !== 'summary'))
       || (!id && (view !== 'summary' || revision !== undefined || since !== undefined))) return res.sendStatus(400);
-    if (!activityService || !req.activityAccess) return res.sendStatus(403);
+    // Without either there is nobody to say no: that is a fault, and so is a check that throws. 403 is only for a caller who may not.
+    if (!activityService || !req.activityAccess) return res.sendStatus(503);
+    // One device that cannot be told of now does not end the read of the others.
+    const readerOf = async deviceId => { try { return await req.activityAccess(deviceId); } catch { return null; } };
     try {
       let principal = await req.activityAccess(id);
       if (!principal?.canView) return res.sendStatus(req.activityAccess.refusal?.(id) ?? 403);
@@ -29,9 +32,9 @@ export function mountActivityRoutes(router, { activityService, deviceScreens = n
         for (const deviceId of activityService.knownDeviceIds()) {
           // An old name: the device answers under its own.
           if (canonical(deviceId) !== deviceId) continue;
-          const reader = await req.activityAccess(deviceId);
+          const reader = await readerOf(deviceId);
           if (!reader?.canView) { withheld += 1; continue; }
-          if (reader.policyRevision !== principal.policyRevision) return res.sendStatus(403);
+          if (reader.policyRevision !== principal.policyRevision) return res.sendStatus(409);
           const page = activityService.summary(deviceId,reader);
           if (typeof page.status === 'number') { withheld += 1; continue; }
           devices.push(page);
@@ -40,14 +43,15 @@ export function mountActivityRoutes(router, { activityService, deviceScreens = n
         // whole if any decision belongs to another policy revision.
         const allowed = [];
         for (const page of devices) {
-          const fresh = await req.activityAccess(page.deviceId);
+          const fresh = await readerOf(page.deviceId);
           if (!fresh?.canView) { withheld += 1; continue; }
-          if (fresh.policyRevision !== principal.policyRevision) return res.sendStatus(403);
+          if (fresh.policyRevision !== principal.policyRevision) return res.sendStatus(409);
           allowed.push(page);
         }
         devices = allowed;
         const fleet = await req.activityAccess();
-        if (!fleet?.canView || fleet.policyRevision !== principal.policyRevision) return res.sendStatus(403);
+        if (!fleet?.canView) return res.sendStatus(403);
+        if (fleet.policyRevision !== principal.policyRevision) return res.sendStatus(409);
         return res.json({devices,withheld});
       }
       if (since !== undefined && activityService.revision(id) === Number(since)) {
@@ -76,7 +80,7 @@ export function mountActivityRoutes(router, { activityService, deviceScreens = n
       return res.json(page);
     } catch {
       logger.warn?.('device-activity.read-failed',{view});
-      return res.sendStatus(403);
+      return res.sendStatus(503);
     }
   });
   router.get('/activities',readActivities);
@@ -88,10 +92,11 @@ export function mountActivityRoutes(router, { activityService, deviceScreens = n
     const {deviceId} = req.params;
     const {protocol,action,slot,instanceId,lease,revision,report} = req.body ?? {};
     if (req.query.version !== '1' || protocol !== 'device-activities.v1') return res.sendStatus(400);
+    if (!activityService || !req.activityAccess) return res.sendStatus(503);
     let sender;
-    try { sender = await req.activityAccess?.(deviceId); } catch { return res.sendStatus(403); }
-    if (!activityService || (activityService.canonicalId?.(deviceId) ?? deviceId) !== deviceId
-        || sender?.deviceId !== deviceId || !sender.connectionId) return res.sendStatus(req.activityAccess?.refusal?.(deviceId) ?? 403);
+    try { sender = await req.activityAccess(deviceId); } catch { return res.sendStatus(503); }
+    if ((activityService.canonicalId?.(deviceId) ?? deviceId) !== deviceId
+        || sender?.deviceId !== deviceId || !sender.connectionId) return res.sendStatus(req.activityAccess.refusal?.(deviceId) ?? 403);
     const {connectionId} = sender;
     try {
       if (action === 'open') {

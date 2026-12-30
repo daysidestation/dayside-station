@@ -4,4 +4,4 @@ label: Dayside Links
 capabilities: [links]
 links:
   - {label: Home, path: /home}
-  - {label: Media, path: /media}
+  - {label: Library, path: /library}

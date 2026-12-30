@@ -443,6 +443,7 @@ import { tokenResolver } from '#api/middleware/tokenResolver.mjs';
 import { admittedStationRequest, roomAccess, stationIngress, screenIdentityResolver, pianoStationResolver } from '#api/middleware/screenIdentityResolver.mjs';
 import { permissionGate } from '#api/middleware/permissionGate.mjs';
 import { outsideDoor, OUTSIDE_DOOR_APPS } from '#api/middleware/outsideDoor.mjs';
+import { statedPerson } from '#api/middleware/statedPerson.mjs';
 import { arrivesFromHome, defaultGateways } from '#system/http/homeArrival.mjs';
 import { currentService, serviceAccess, serviceOf } from '#api/middleware/serviceAccess.mjs';
 import { featureGate } from '#api/middleware/featureGate.mjs';
@@ -1015,6 +1016,9 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     resolveToken(req, null, () => {});
     return req.user ?? null;
   };
+  app.use('/api/v1', markHttpMiddleware(statedPerson({
+    headOfHousehold: () => configService.getHeadOfHousehold(), logger: rootLogger.child({ module: 'auth' }),
+  })));
   app.use('/api/v1', markHttpMiddleware(restrictedInstructionSession));
 
   // Who is at home is said once, by the access layer. Every check after this asks it.
@@ -1099,6 +1103,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
       installationHousehold: configService.getDefaultHouseholdId(), appRoutes: authConfig?.app_routes,
     }));
     app.use('/api/v1', sensitiveBrowserAccess({
+      watchBrowserEntry: accessObservation?.watchBrowserEntry,
       installationHousehold: configService.getDefaultHouseholdId(),
       scopedAuth: scopedAuthRuntime, browserCutover, appRoutes: authConfig?.app_routes,
       sessionCurrent: ({ householdId, actor, session }) => Boolean(authSessionStore.resolve({
@@ -1115,6 +1120,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
       householdId: configService.getDefaultHouseholdId(), tokenOptions: { jwtSecret, jwtConfig, sessionStore: authSessionStore },
       homeSocket: pairAhead?.homeSocket ?? (req => arrivesFromHome(req, { gateways })) });
     app.use('/api/v1', liveBrowserAccess({
+      watchBrowserEntry: accessObservation?.watchBrowserEntry,
       policy, instruct: true,
       appRoutes: authConfig?.app_routes, logger, fromHome,
       screenMayRead: (id, householdId, grant) => {
@@ -5950,6 +5956,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
       tokenAccepted: ownedDeviceTokenCheck, isLost: isLostDevice, pairings,
       verifyStation: (credential, home) => (pairAhead?.registry ?? workloads).verifyStation(credential, home),
     }),
+    deviceOwned: deviceId => Boolean(configService.getDeviceConfig?.(deviceId)?.owner), fromHome,
     deviceLost: ({ deviceId, token }) => ownedDeviceTokenCheck(deviceId, token) === 'device_lost',
     authService,
     jwtSecret,

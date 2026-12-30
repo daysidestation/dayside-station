@@ -27,7 +27,7 @@ export const isAdminPath = (path, appRoutes = {}) => adminPrefixes.some(prefix =
   || resolveRouteApp(path, { admin: appRoutes.admin ?? [], finance: appRoutes.finance ?? [] }) === 'admin';
 
 /** Apply live grants before handing sensitive requests to the existing app routers. */
-export function sensitiveBrowserAccess({ scopedAuth, browserCutover, appRoutes = {}, sessionCurrent = () => true, installationHousehold }) {
+export function sensitiveBrowserAccess({ scopedAuth, browserCutover, appRoutes = {}, sessionCurrent = () => true, installationHousehold, watchBrowserEntry }) {
   const router = Router();
   // A fixed station operation can share a prefix with a configured admin alias.
   router.use((req, res, next) => admittedStationRequest(req) ? next('router') : next());
@@ -36,13 +36,15 @@ export function sensitiveBrowserAccess({ scopedAuth, browserCutover, appRoutes =
   const finance = browserCutover.surface('finance-household');
   const guard = (surface, id, execute, entry) => {
     const handler = async (req, res, next) => {
+      // Express otherwise invokes a GET guard for HEAD before the explicit HEAD guard.
+      if (entry && !entry.operation.startsWith(req.method + ' ')) return next('route');
+      const stop = watchBrowserEntry?.(res);
       const handoff = () => {
+        stop?.();
         if (entry) financeAdmissions.set(req, { handler, binding: entry, method: req.method,
           url: req.originalUrl, identity: req.authIdentity, householdId: req.householdId });
         return next();
       };
-      // Express otherwise invokes a GET guard for HEAD before the explicit HEAD guard.
-      if (entry && !entry.operation.startsWith(req.method + ' ')) return next('route');
       // A scoped household must never fall through to network roles on rollback.
       if (!surface.enabledFor(req) && !scopedAuth.routes.enabledFor(req)) return handoff();
       res.set('Cache-Control', 'private, no-store');
@@ -76,7 +78,10 @@ export function sensitiveBrowserAccess({ scopedAuth, browserCutover, appRoutes =
         return await execute(req, res, admit);
       } catch (error) {
         const status = accessErrorStatus(error) ?? error.status;
-        if (!status || res.headersSent) return next(error);
+        if (!status || res.headersSent) {
+          stop?.();
+          return next(error);
+        }
         return res.status(status).json({ code: error.code });
       }
     };
@@ -95,7 +100,10 @@ export function sensitiveBrowserAccess({ scopedAuth, browserCutover, appRoutes =
   router.use((req, res, next) => {
     if (routePathWithin(req.path, '/automotive') && scopedAuth.routes.enabledFor(req)) {
       // Vehicle stores currently bind to the installation household at boot.
-      if (req.householdId !== installationHousehold) return res.sendStatus(403);
+      if (req.householdId !== installationHousehold) {
+        watchBrowserEntry?.(res);
+        return res.sendStatus(403);
+      }
       return ownPermission(req.path) ? next() : adminGuard(req, res, next);
     }
     // Fixed Finance mounts take precedence over configured aliases.
@@ -103,7 +111,10 @@ export function sensitiveBrowserAccess({ scopedAuth, browserCutover, appRoutes =
     if (isAdminPath(req.path, appRoutes)) {
       // The older admin routers still capture the default household at boot.
       if (installationHousehold && scopedAuth.routes.enabledFor(req) && req.householdId !== installationHousehold
-          && !routePathWithin(req.path, '/admin/access')) return res.status(403).json({ code: 'forbidden' });
+          && !routePathWithin(req.path, '/admin/access')) {
+        watchBrowserEntry?.(res);
+        return res.status(403).json({ code: 'forbidden' });
+      }
       if (ownPermission(req.path)) return next();
       return adminGuard(req, res, next);
     }
@@ -124,7 +135,10 @@ export function sensitiveBrowserAccess({ scopedAuth, browserCutover, appRoutes =
   router.use((req, res, next) => {
     const financial = routePathWithin(req.path, '/finance') || routePathWithin(req.path, '/cost')
       || resolveRouteApp(req.path, sensitiveApps) === 'finance';
-    if (financial && (finance.enabledFor(req) || scopedAuth.routes.enabledFor(req))) return res.status(503).json({ code: 'access_surface_unavailable' });
+    if (financial && (finance.enabledFor(req) || scopedAuth.routes.enabledFor(req))) {
+      watchBrowserEntry?.(res);
+      return res.status(503).json({ code: 'access_surface_unavailable' });
+    }
     return next();
   });
   return router;

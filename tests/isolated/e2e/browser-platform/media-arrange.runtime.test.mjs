@@ -13,7 +13,7 @@ const tabs = (page) => page.locator('.arrange-tab__name');
 const standing = (page) => page.locator('.arrange-displays .arrange-display__name');
 const drag = (page, name) => page.getByRole('button', { name: `Drag ${name} to another place` });
 
-async function open(page, baseURL, [width, height], address = '/media?view=arrange&tab=one') {
+async function open(page, baseURL, [width, height], address = '/library/on-display/arrange/one') {
   const server = arrangeServer();
   await page.setViewportSize({ width, height });
   await serveHousehold(page, new URL(baseURL).origin, { signedIn: true, firstUseCard: false, playing: false, onDisplay: true });
@@ -46,7 +46,7 @@ for (const size of SIZES) {
 
 for (const size of [SIZES[0], COMPUTER]) {
   test(`titles are added by name and by rule, by keyboard too, at ${size[0]}px`, async ({ page, baseURL }) => {
-    const server = await open(page, baseURL, size, '/media?view=arrange&tab=one&display=a');
+    const server = await open(page, baseURL, size, '/library/on-display/arrange/one/a');
     const sheet = page.getByRole('dialog', { name: 'Add titles to Display A' });
     const lines = page.locator('.arrange-lines > li');
     await page.getByRole('button', { name: 'Add titles from' }).click();
@@ -116,11 +116,11 @@ test('on a phone a display is a page of its own, and Back is the list', async ({
 });
 
 test('on a phone Back of a display opened by its address is the list with its tab open', async ({ page, baseURL }) => {
-  await open(page, baseURL, [360, 780], '/media?view=arrange&display=b');
+  await open(page, baseURL, [360, 780], '/library/on-display/shelf/b/arrange');
   await expect(page.getByTestId('arrange-back')).toHaveText('One');
   await page.getByTestId('arrange-back').click();
   await expect(standing(page)).toHaveCount(3);
-  await expect(page).toHaveURL(/tab=one/);
+  await expect(page).toHaveURL(/\/on-display\/arrange\/one$/);
   await page.getByTestId('arrange-back').click();
   await expect(page.getByTestId('displays-view')).toBeVisible();
 });
@@ -143,7 +143,7 @@ test('the same by keyboard alone, and Escape leaves it where it was', async ({ p
 });
 
 test('a change stands through a reload, and Back leaves in one step however many tabs were opened', async ({ page, baseURL }) => {
-  await open(page, baseURL, [360, 780], '/media?view=displays');
+  await open(page, baseURL, [360, 780], '/library/on-display');
   await page.getByTestId('display-arrange').click();
   await page.getByRole('button', { name: /^One 3 displays/ }).click();
   await page.getByRole('button', { name: 'Move One down' }).click();
@@ -151,7 +151,7 @@ test('a change stands through a reload, and Back leaves in one step however many
   // The notice stays until it is answered, and what it lies over can be scrolled clear of it.
   await page.getByTestId('media-canvas').evaluate((el) => el.scrollTo(0, el.scrollHeight));
   await page.getByRole('button', { name: /^Four/ }).click();
-  await expect(page).toHaveURL(/tab=four/);
+  await expect(page).toHaveURL(/\/on-display\/arrange\/four$/);
   await page.reload();
   await expect(tabs(page)).toHaveText(['Two', 'One', 'Three', 'Four']);
   await page.getByTestId('arrange-back').click();
@@ -160,7 +160,7 @@ test('a change stands through a reload, and Back leaves in one step however many
 
 for (const size of [SIZES[0], COMPUTER]) {
   test(`a title is put on display from its page and from a tile's menu, at ${size[0]}px`, async ({ page, baseURL }) => {
-    const server = await open(page, baseURL, size, '/media?view=detail&contentId=plex:42');
+    const server = await open(page, baseURL, size, '/library/item/plex/42');
     await page.getByTestId('detail-more').click();
     await page.getByRole('menuitem', { name: 'Put on display…' }).click();
     const sheet = page.getByRole('dialog', { name: /^Put .* on display$/ });
@@ -173,7 +173,7 @@ for (const size of [SIZES[0], COMPUTER]) {
     await page.getByRole('button', { name: /^Undo/ }).click();
     await expect.poll(() => server.displays()[1].pins).toEqual(['plex:b1', 'plex:b2']);
 
-    await page.goto('/media');
+    await page.goto('/library');
     await page.getByRole('button', { name: /^More actions for/ }).first().click();
     await page.getByRole('menuitem', { name: /^More \(/ }).click();
     await page.getByRole('menuitem', { name: 'Put on display…' }).click();

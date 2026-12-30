@@ -10,6 +10,7 @@ import { DismissStackProvider } from "@/lib/ui/dismiss/DismissStackProvider.jsx"
 import { Dock } from "./Dock.jsx";
 import { NavRail, TabBar } from "./PrimaryNav.jsx";
 import { Canvas } from "./Canvas.jsx";
+import { PageName } from "./PageName.jsx";
 import { MiniPlayer } from "./MiniPlayer.jsx";
 import { ScreenHandle } from "./ScreenHandle.jsx";
 import { DispatchProgressTray } from "../cast/DispatchProgressTray.jsx";
@@ -110,8 +111,8 @@ function ShellInner({ baseDismissRef }) {
   useEffect(() => {
     const last = lastPlaceRef.current;
     lastPlaceRef.current = { view, params, depth };
-    const opened = view === 'detail' || (view === 'browse' && !!params?.path);
-    const backToSearch = last.view === 'detail' && last.params?.from === 'search' && depth < last.depth;
+    const opened = view === 'item' || (view === 'catalog' && !!params?.path);
+    const backToSearch = last.view === 'item' && last.params?.from === 'search' && depth < last.depth;
     if (!opened && !backToSearch) setPickFor(null);
   }, [view, params, depth]);
   const queueKeptCount = useLocalStopFeedbackCount();
@@ -165,6 +166,7 @@ function ShellInner({ baseDismissRef }) {
       >
         <div className="media-shell-body ds-playback-body">
           <NavRail />
+          <PageName />
           <Canvas destinationControlRef={destinationControlRef} />
         </div>
       </PlaybackFrame>

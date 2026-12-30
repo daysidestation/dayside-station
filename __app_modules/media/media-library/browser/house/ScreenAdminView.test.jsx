@@ -149,6 +149,23 @@ describe('ScreenAdminView', () => {
     expect(ctx.registry.refresh).toHaveBeenCalledTimes(1);
   });
 
+  it.each([[401, 'Sign in to see the list of devices', 'Sign in'], [403, 'This browser can’t see the list of devices', null]])('a list refused with %i says so and has no Retry', (status, words, action) => {
+    ctx.registry = { ...ctx.registry, screens: [], known: false, error: Object.assign(new Error('refused'), { status }) };
+    wrap();
+    expect(screen.getByRole('alert')).toHaveTextContent(words + (action ?? ''));
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+  });
+
+  it.each([[401, 'Sign in to change the devices'], [403, 'This browser can’t change the devices']])('an action refused with %i says so in the house\'s words', async (status, words) => {
+    api.screenRoutines.mockRejectedValue(Object.assign(new Error('Insufficient permissions'), { status }));
+    wrap();
+    open('fleet:livingroom-tv');
+    fireEvent.click(screen.getByTestId('screen-admin-retire-fleet:livingroom-tv'));
+    expect(await screen.findByRole('alert')).toHaveTextContent(words);
+    expect(screen.queryByText('Insufficient permissions')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Retry routines' })).toBeNull();
+  });
+
   it('keeps the list when a refresh fails, and says so', () => {
     ctx.registry = { ...ctx.registry, error: new Error('down') };
     wrap();

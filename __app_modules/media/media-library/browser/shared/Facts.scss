@@ -1,0 +1,20 @@
+// Each separator stands in the space before its fact. The first place of every line lies
+// outside the line's own edge, where it is cut off: a fact that starts a line shows none.
+.media-facts {
+  --sep: 0.85em;
+  display: block;
+  margin-left: calc(-1 * var(--sep));
+  clip-path: inset(0 0 0 var(--sep));
+}
+.media-fact {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  padding-left: var(--sep);
+}
+.media-fact__sep {
+  position: absolute;
+  left: 0;
+  width: var(--sep);
+  text-align: center;
+}

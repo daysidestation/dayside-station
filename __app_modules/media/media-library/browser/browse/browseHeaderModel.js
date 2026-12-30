@@ -6,6 +6,7 @@
 import { formatDuration } from "../search/resultPresentation.js";
 import { contentIdToBrowsePath } from "./browsePath.js";
 import { artShapeOf } from "./artShape.js";
+import { progressLine } from "../shared/itemVerbs.js";
 import { textLibraryPageOf } from "./textLibraryPage.js";
 import { kindLabel, isBook, unitWords, wordsOf } from "../../../../../__capabilities/content-catalog/browser/kind-labels.mjs";
 
@@ -340,9 +341,10 @@ export function watchState(row) {
   const duration = Number(row.duration ?? row.metadata?.duration);
   // Of something to read, the place is a page and the length its pages.
   const page = Number(row.watchSeconds ?? row.metadata?.watchSeconds);
-  if (reading) return page > 0 && duration > 0 ? { kind: 'partial', place: `Page ${page} of ${duration}` } : null;
+  if (reading) return page > 0 && duration > 0 ? { kind: 'partial', line: progressLine(row, { playhead: page, duration }) } : null;
   if (Number.isFinite(pct) && pct > 0 && Number.isFinite(duration) && duration > 0) {
-    return { kind: 'partial', leftSeconds: Math.round(duration * (1 - pct / 100)) };
+    const playhead = duration * pct / 100;
+    return { kind: 'partial', leftSeconds: Math.round(duration - playhead), line: progressLine(row, { playhead, duration }) };
   }
   return null;
 }
@@ -352,9 +354,7 @@ export function watchedSubtitle(base, state) {
   if (!state) return base;
   const { word = 'Watched' } = state;
   if (state.kind === 'watched') return base ? `${word} · ${base}` : word;
-  if (state.place) return [base, state.place].filter(Boolean).join(' · ');
-  const left = formatDuration(state.leftSeconds);
-  return left ? [base, `${left} left`].filter(Boolean).join(' · ') : base;
+  return [base, state.line].filter(Boolean).join(' · ');
 }
 
 /** How many listed episodes are not yet watched, on a complete list of leaves; null otherwise. */
@@ -379,8 +379,7 @@ export function episodeSubtitle(row) {
   const state = watchState(row);
   if (state?.kind === 'watched') parts.push('Watched');
   else if (state?.kind === 'partial' && (!Number.isFinite(duration) || state.leftSeconds < duration - 60)) {
-    const left = formatDuration(state.leftSeconds);
-    if (left) parts.push(`${left} left`);
+    parts.push(state.line);
   }
   return parts.filter(Boolean).join(' · ');
 }

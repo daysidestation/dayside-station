@@ -5,7 +5,7 @@
 // can drop it and refuse new ones until the network "comes back".
 //
 //   const net = await installNetworkControl(page);   // BEFORE the first goto
-//   await page.goto('/media');
+//   await page.goto('/library');
 //   await net.lose();        // offline + live sockets closed + new sockets refused
 //   ...assert the app's offline behaviour...
 //   await net.restore();     // online again; the app's own reconnect runs

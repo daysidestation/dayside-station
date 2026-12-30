@@ -611,6 +611,97 @@ describe('LocalSessionController — player events', () => {
     expect(c.getSnapshot().state).toBe('ended');
   });
 
+  describe('titles the Library no longer has', () => {
+    // Every load of a gone title is answered by `onPlayerMissing`, as the player does.
+    const play = (ids, gone, { repeat = 'off', shuffle = false } = {}) => {
+      const c = makeController();
+      const problems = [];
+      c.problems.subscribe((p) => { if (p) problems.push(p); });
+      for (const id of ids) c.queue.add({ contentId: id, format: 'video', title: id });
+      c.config.setRepeat(repeat);
+      c.config.setShuffle(shuffle);
+      const loads = [];
+      const settle = () => {
+        for (;;) {
+          const { currentItem, state } = c.getSnapshot();
+          if (state === 'ended' || !currentItem) return;
+          loads.push(currentItem.contentId);
+          if (!gone.includes(currentItem.contentId)) return;
+          if (loads.length > 20) throw new Error('it goes round for ever');
+          c.onPlayerMissing(currentItem.contentId);
+        }
+      };
+      c.transport.play();
+      settle();
+      return { c, loads, problems, settle, state: () => c.getSnapshot().state, on: () => c.getSnapshot().currentItem?.contentId };
+    };
+
+    it.each([
+      ['off', false], ['all', false], ['one', false], ['off', true], ['all', true], ['one', true],
+    ])('repeat %s, shuffle %s: each is tried once, then it stops and says why', (repeat, shuffle) => {
+      const run = play(['a', 'b', 'c'], ['a', 'b', 'c'], { repeat, shuffle });
+      expect(new Set(run.loads).size).toBe(run.loads.length);
+      if (!shuffle) expect(run.loads).toEqual(['a', 'b', 'c']);
+      expect(run.state()).toBe('ended');
+      expect(run.problems.at(-1)).toMatchObject({ kind: 'failed', replacement: null });
+      if (!shuffle || repeat === 'all') expect(run.problems.at(-1).reason).toBe('missing-all');
+    });
+
+    it.each(['off', 'one', 'all'])('a queue of one, repeat %s, is tried once', (repeat) => {
+      const run = play(['a'], ['a'], { repeat });
+      expect(run.loads).toEqual(['a']);
+      expect(run.state()).toBe('ended');
+      expect(run.problems).toHaveLength(1);
+      expect(run.problems[0]).toMatchObject({ kind: 'failed', reason: 'missing', replacement: null });
+    });
+
+    it('repeat one goes on to a title that is there, and repeats that one', () => {
+      const run = play(['a', 'b', 'c'], ['a'], { repeat: 'one' });
+      expect(run.problems.at(-1)).toMatchObject({ kind: 'skipped', reason: 'missing', replacement: { contentId: 'b' } });
+      run.c.onPlayerEnded('b');
+      expect(run.on()).toBe('b');
+    });
+
+    it.each([false, true])('repeat all goes round the ones that are there, shuffle %s', (shuffle) => {
+      const run = play(['a', 'b', 'c'], ['b', 'c'], { repeat: 'all', shuffle });
+      for (let i = 0; i < 6; i += 1) { run.c.onPlayerEnded('a'); run.settle(); expect(run.on()).toBe('a'); expect(run.state()).not.toBe('ended'); }
+      expect(run.loads.filter((id) => id !== 'a').length).toBeLessThanOrEqual(2);
+    });
+
+    it('Next and Previous pass over one found missing', () => {
+      const run = play(['a', 'b', 'c'], ['b']);
+      run.c.transport.skipNext(); run.settle();
+      expect(run.on()).toBe('c');
+      run.c.transport.skipPrev();
+      expect(run.on()).toBe('a');
+      run.c.transport.skipNext();
+      expect(run.on()).toBe('c');
+    });
+
+    it('is tried again when a person asks for it, or the queue is replaced', () => {
+      const run = play(['a', 'b'], ['a', 'b'], { repeat: 'all' });
+      const [first] = run.c.getSnapshot().queue.items;
+      run.loads.length = 0;
+      run.c.queue.jump(first.queueItemId); run.settle();
+      expect(run.loads).toEqual(['a']);
+      run.c.transport.play(); run.settle();
+      expect(run.loads).toEqual(['a', 'a']);
+      run.c.queue.playNow({ contentId: 'b', format: 'video', title: 'b' }, { clearRest: true }); run.settle();
+      expect(run.loads).toEqual(['a', 'a', 'b']);
+      run.c.queue.add({ contentId: 'a', format: 'video', title: 'a' });
+      run.c.transport.skipNext(); run.settle();
+      expect(run.loads.at(-1)).toBe('a');
+    });
+
+    it('a handed-over queue starts with nothing known', () => {
+      const run = play(['a', 'b'], ['a', 'b'], { repeat: 'all' });
+      run.loads.length = 0;
+      const { snapshot } = run.c.portability.capture();
+      run.c.portability.adopt(snapshot); run.settle();
+      expect(new Set(run.loads)).toEqual(new Set(['a', 'b']));
+    });
+  });
+
   it('excluded audio stalls log and advance; no-op without a current item', () => {
     const c = makeController();
     c.queue.playNow({ contentId: 'p:1', format: 'audio', title: 'A', duration: 60 });

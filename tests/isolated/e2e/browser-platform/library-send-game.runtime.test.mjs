@@ -130,7 +130,7 @@ test('4 and 5. "Save and stop" from the phone saves before the game leaves, and 
   const office = await screen(browser), phone = await library(browser, baseURL);
   await send(phone);
   await playOn(office);
-  await phone.goto('/library?view=fleet');
+  await phone.goto('/library/devices');
   await phone.getByRole('button', { name: 'Save and stop', exact: true }).click();
   const release = hold(SAVE);
   await phone.getByRole('button', { name: 'Yes, save and stop' }).click();
@@ -171,7 +171,7 @@ test('7. a second game over the first: the last save of the first is taken', asy
   const tv = await screen(browser), phone = await library(browser, baseURL);
   await send(phone);
   await playOn(tv);
-  await phone.goto(`/library?view=detail&contentId=${encodeURIComponent(`retroarch:${OTHER}`)}`);
+  await phone.goto(`/library/item/retroarch:${OTHER}`);
   await send(phone, { whose: null });
   await replace(phone, 'Sample Game', () => expect(house.loads).toHaveLength(1));
   await expect(tv.getByRole('heading', { name: 'Other Game' }).first()).toBeAttached({ timeout: 20_000 });
@@ -187,7 +187,7 @@ test('8. the screen\'s page loaded again in play is the normal page: no game, an
   await expect.poll(() => house.loads.length).toBe(1);
   await filmPlays(tv);
   await expect.poll(() => house.liveness.getLastSnapshot('office-tv')?.snapshot.currentItem?.contentId).toBe(FILM.contentId);
-  await phone.goto(`/library?view=detail&contentId=${encodeURIComponent(`retroarch:${SAMPLE}`)}`);
+  await phone.goto(`/library/item/retroarch:${SAMPLE}`);
   await phone.getByTestId('detail-play').click();
   await phone.getByTestId('game-saved-child-a').click();
   await replace(phone, 'The Paper Kite');
@@ -373,7 +373,7 @@ test('17. Stop all ends the films, leaves the game on and says so, with the way 
     await fetch(`${house.url}/api/v1/device/${id}/load?play=${encodeURIComponent(FILM.contentId)}`, { headers: { 'x-test-who': 'member:adult-a' } });
     await filmPlays(page);
   }
-  await phone.goto('/library?view=fleet');
+  await phone.goto('/library/devices');
   await phone.getByTestId('house-stop-all').click();
   const tray = phone.getByTestId('dispatch-tray');
   await expect(tray).toContainText('Left on: Sample Game on Office TV');
@@ -385,5 +385,23 @@ test('17. Stop all ends the films, leaves the game on and says so, with the way 
   await tray.getByRole('button', { name: 'Yes, save and stop' }).click();
   await expect(playing(tv)).toHaveCount(0);
   await expect(tray).not.toContainText('Left on');
+  expect(await savedSteps()).toBe(8);
+});
+
+test('18. the page of a game that is on a screen offers no Pause, and saves and stops it', async ({ browser, baseURL }, info) => {
+  await house.saved({ battery: 3, moment: 7 });
+  const tv = await screen(browser), phone = await library(browser, baseURL);
+  await send(phone);
+  await playOn(tv);
+  const on = phone.getByTestId('detail-playing-on');
+  await expect(on).toContainText('On Office TV');
+  await expect(phone.getByRole('button', { name: /^(Pause|Resume)/ })).toHaveCount(0);
+  await expect(on.getByRole('button', { name: /^Save and stop/ })).toBeVisible();
+  await phone.setViewportSize({ width: 360, height: 780 });
+  await phone.screenshot({ path: info.outputPath('on-screen.png') });
+  await on.getByRole('button', { name: 'Save and stop: Sample Game on Office TV', exact: true }).click();
+  await phone.screenshot({ path: info.outputPath('asked.png') });
+  await on.getByRole('button', { name: 'Yes, save and stop: Sample Game on Office TV', exact: true }).click();
+  await expect(playing(tv)).toHaveCount(0);
   expect(await savedSteps()).toBe(8);
 });

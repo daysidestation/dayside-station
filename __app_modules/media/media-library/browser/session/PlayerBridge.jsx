@@ -30,6 +30,8 @@ import { TIMING } from "../constants.js";
 import { registerTrackOwner, createTrackPreferenceStore, readContentPosition } from "../../../../../__capabilities/playback/browser/contracts.mjs";
 import { getLocalPlayerFeatures } from "./localPlayerFeatures.js";
 import { playLogOrigin } from "./playOrigin.js";
+import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
+import { infoUrl } from "../browse/browsePath.js";
 
 import { hasNativePlaybackRenderer } from '@shared-contracts/media/playback-owner.mjs';
 
@@ -583,6 +585,19 @@ export function PlayerBridge({ reportLookupFailure = false }) {
     });
   }, [controller, contentId, playbackGeneration]);
 
+  // A refusal to play is no word on whether the item is there (a source that is down answers the same): its own record
+  // says. Gone from both, it is given up at once; anything else is left to the Player, which asks again (`false`).
+  const onMediaInfoError = (error) => {
+    const current = () => playbackGenerationRef.current === playbackGeneration;
+    if (reportLookupFailure) {
+      if (current()) controller.onLookupFailure(contentId);
+      return true;
+    }
+    const url = error?.status === 404 ? infoUrl(contentId) : null;
+    if (url) DaysideAPI(url).catch((refusal) => { if (refusal?.status === 404 && current()) controller.onPlayerMissing(contentId); });
+    return false;
+  };
+
   const hostEl = useContext(PlayerHostContext);
   const { forceShader } = useContext(PlayerHostPresentationContext);
 
@@ -641,9 +656,7 @@ export function PlayerBridge({ reportLookupFailure = false }) {
       play={playProp}
       clear={onClear}
       onProgress={onProgress}
-      onMediaInfoError={reportLookupFailure ? () => {
-        if (playbackGenerationRef.current === playbackGeneration) controller.onLookupFailure(contentId);
-      } : undefined}
+      onMediaInfoError={onMediaInfoError}
       onResilienceEvent={onPlayerError}
       onSkipHeldPlayback={() => controller.transport.skipNext()}
       mediaResilienceConfig={MEDIA_RESILIENCE_CONFIG}

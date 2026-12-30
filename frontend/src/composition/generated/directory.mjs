@@ -214,6 +214,9 @@ export const webApps = [
     "routes": [
       {
         "path": "/library"
+      },
+      {
+        "path": "/library/*"
       }
     ],
     "icon": {

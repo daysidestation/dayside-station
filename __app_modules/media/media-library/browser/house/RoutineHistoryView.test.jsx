@@ -93,3 +93,9 @@ describe('RoutineHistoryView', () => {
     expect(screen.getByTestId('routine-summary')).toHaveTextContent('Button 32 starts');
   });
 });
+
+it.each([[401, 'Sign in to see the latest starts', 'Sign in'], [403, 'This browser can’t see the latest starts', null]])('a history refused with %i says so and has no Retry', async (status, words, action) => {
+  wrap({ routineHistory: vi.fn(async () => { throw new HouseApiError('refused', { status }); }), routineFlags: vi.fn(async () => ({ items: [] })) });
+  expect(await screen.findByRole('alert')).toHaveTextContent(words + (action ?? ''));
+  expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+});

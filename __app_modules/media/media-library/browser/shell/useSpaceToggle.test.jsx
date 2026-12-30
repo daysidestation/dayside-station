@@ -49,6 +49,11 @@ describe('spaceTarget', () => {
     expect(spaceTarget({ entryFor, localSnapshot: { state: 'ended', currentItem: {} } })).toBeNull();
     expect(spaceTarget({ entryFor })).toBeNull();
   });
+  it('a game does not pause: Space passes over the screen it is on', () => {
+    const entryFor = () => ({ snapshot: { state: 'playing', currentItem: { contentId: 'arcade:gb/sample' } } });
+    expect(spaceTarget({ aimIds: ['tv'], entryFor })).toBeNull();
+    expect(spaceTarget({ aimIds: ['tv'], entryFor, localSnapshot: { state: 'playing', currentItem: { contentId: 'plex:1' } } })).toEqual({ target: 'local', action: 'pause' });
+  });
 });
 
 describe('useSpaceToggle', () => {

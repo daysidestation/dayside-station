@@ -118,8 +118,11 @@ keys of background services are not touched.
 | `iam.policy.defaults_added` | A build declared new permissions and their default grants were added to the saved policy. Gives the new revision and the number of grants. |
 | `iam.policy.retired_grants_ignored` | The saved policy holds grants for permissions this build does not declare. |
 
-When a matched route sets an HTTP error status, Warn records the status on
-response close and skips the policy comparison. The summary splits
+Warn counts HTTP errors from matched routes and from the Admin and Finance
+entry checks. If an entry check ends the request, only the total and status
+bucket increase. There is no matched API to list. If the check lets the
+request through, only the route can count its response. Warn skips the
+policy comparison for these errors. The summary splits
 `alreadyRefused` into five counters for that interval. A response code
 alone cannot identify the cause. For example, a 409 can mean the screen
 state changed while a command was in flight.
@@ -209,7 +212,7 @@ A caller that varies them makes new kinds, which is why the list stops at 2,000.
 | `wouldRefuse` | Those it would refuse |
 | `unchecked` | Requests and live messages observed without a separate Warn decision. These are included in `checked`. |
 | `failed` | Those the judge broke on |
-| `alreadyRefused` | Requests a route answered 400 or above today. They were not judged and are not in `checked`. A request stopped before it reached any route, such as one the sign-in in front of Admin and Finance turned away, is not seen and not counted. |
+| `alreadyRefused` | Responses of 400 or above from a matched route or the Admin or Finance entry check. These requests stay out of `checked`. Other refusals before a route matches remain outside the count. |
 | `kinds`, `listIsFull` | How many kinds are listed, and whether the list is full |
 | `live` | The live switch, `on` or `off`. With `off`, live connections stay open to the home network under enforcement and outside the rules. |
 | `policyRevision`, `catalogVersion` | The revision and the catalog judged by. `iam.warning.started` carries the catalog too. |
@@ -325,8 +328,9 @@ follow the [rollout runbook](../../runbooks/identity-access-rollout.md).
 - A play from a paired screen is checked for its area, not for
   what is being played. [Playback rules](content-limits.md#playback-rules) are not applied. This matters only
   for a person or screen that has rules.
-- A request a route already refused today is counted (`alreadyRefused`) and not judged or
-  listed. One stopped before any route is not seen at all. A device that is refused now,
+- A refusal by a route or the Admin or Finance entry check counts toward
+  `alreadyRefused` and skips the judge. Other checks that end a request before
+  a route matches remain outside the count. A device that is refused now,
   such as a phone with no key, never appears as a kind. Try one real action on each device
   as well.
 - Enforcement also asks for a secure connection, a recent sign-in for some changes

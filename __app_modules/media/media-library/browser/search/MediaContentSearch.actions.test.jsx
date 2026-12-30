@@ -18,7 +18,7 @@ vi.mock("../logging/mediaLog.js", () => ({
 }));
 // Mutable so a test can walk the nav stack (home → detail → Back).
 let navState;
-const resetNav = () => { navState = { view: 'home', params: {}, depth: 1, push: vi.fn() }; };
+const resetNav = () => { navState = { view: 'today', params: {}, depth: 1, push: vi.fn() }; };
 resetNav();
 vi.mock("../shell/NavProvider.jsx", () => ({ useNav: () => navState }));
 vi.mock("./useSearchContext.js", () => ({
@@ -293,9 +293,9 @@ describe('MediaContentSearch: select opens the info view, Back returns to the sa
     const { input, navigate } = await openSecondRowWithEnter();
     await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull());
     // The info view takes focus (its PLAY), then Back pops it.
-    navigate({ view: 'detail', params: { contentId: 'plex:697368', focusPlay: true, from: 'search' }, depth: 2 });
+    navigate({ view: 'item', params: { contentId: 'plex:697368', focusPlay: true, from: 'search' }, depth: 2 });
     act(() => screen.getByTestId('outside-focus').focus());
-    navigate({ view: 'home', params: {}, depth: 1 });
+    navigate({ view: 'today', params: {}, depth: 1 });
     await waitFor(() => expect(document.activeElement).toBe(input));
     expect(await screen.findByRole('listbox')).toBeVisible();
     expect(input).toHaveValue('Disclosure');
@@ -305,9 +305,9 @@ describe('MediaContentSearch: select opens the info view, Back returns to the sa
 
   it('a detail not opened from search does not pull focus back to the box', async () => {
     const { input, navigate } = renderSearch();
-    navigate({ view: 'detail', params: { contentId: 'plex:697368' }, depth: 2 });
+    navigate({ view: 'item', params: { contentId: 'plex:697368' }, depth: 2 });
     act(() => screen.getByTestId('outside-focus').focus());
-    navigate({ view: 'home', params: {}, depth: 1 });
+    navigate({ view: 'today', params: {}, depth: 1 });
     await nextFrame();
     expect(document.activeElement).toBe(screen.getByTestId('outside-focus'));
     expect(screen.queryByRole('listbox')).toBeNull();

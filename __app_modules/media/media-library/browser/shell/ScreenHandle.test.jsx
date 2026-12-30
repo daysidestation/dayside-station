@@ -5,7 +5,7 @@ import { act, render, screen, fireEvent } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 
 const push = vi.fn();
-const nav = { push, view: 'home', params: {} };
+const nav = { push, view: 'today', params: {} };
 vi.mock("./NavProvider.jsx", () => ({ useNav: () => nav }));
 vi.mock("../logging/mediaLog.js", () => {
   const stub = new Proxy({}, { get: (t, k) => (t[k] ??= vi.fn()) });
@@ -41,7 +41,7 @@ function mount(overrides = {}) {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  nav.view = 'home'; nav.params = {};
+  nav.view = 'today'; nav.params = {};
   cast = { targetIds: [] };
   activities = undefined;
   for (const k of Object.keys(entries)) delete entries[k];
@@ -105,11 +105,11 @@ describe('ScreenHandle', () => {
   it('opens that screen\'s full controls from the title, and steps aside while they are open', () => {
     mount({ lastSteeredId: 'tv' });
     fireEvent.click(screen.getByTestId('screen-handle-open'));
-    expect(push).toHaveBeenCalledWith('peek', { deviceId: 'tv' });
+    expect(push).toHaveBeenCalledWith('device', { deviceId: 'tv' });
   });
 
   it('does not duplicate the controls while that screen\'s Remote is open', () => {
-    nav.view = 'peek'; nav.params = { deviceId: 'tv' };
+    nav.view = 'device'; nav.params = { deviceId: 'tv' };
     const { container } = mount({ lastSteeredId: 'tv' });
     expect(container.querySelector('[data-testid="screen-handle"]')).toBeNull();
   });
@@ -125,6 +125,15 @@ describe('ScreenHandle', () => {
 });
 
 describe('ScreenHandle with a game on, which is ended by its own controls', () => {
+  it('has no such button either before the screen has told what is on', () => {
+    entries.tv = { snapshot: { sessionId: 's', state: 'playing', currentItem: { contentId: 'arcade:sample-game', format: 'game', title: 'Sample Game' } } };
+    activities = new Map();
+    cast = { targetIds: ['tv'] };
+    mount();
+    expect(screen.getByTestId('screen-handle')).toBeTruthy();
+    for (const id of ['screen-handle-toggle', 'screen-handle-next', 'screen-handle-stop']) expect(screen.queryByTestId(id), id).toBeNull();
+  });
+
   it('has no button of a player that is not there, and opens the screen\'s page', () => {
     entries.tv = { snapshot: { sessionId: 's', state: 'playing', currentItem: { contentId: 'arcade:sample-game', format: 'game', title: 'Sample Game' } } };
     activities = new Map([['tv', { version: 1, deviceId: 'tv', revision: 1, status: { reachable: true }, activities: [{
@@ -135,6 +144,6 @@ describe('ScreenHandle with a game on, which is ended by its own controls', () =
     mount();
     for (const id of ['screen-handle-toggle', 'screen-handle-next', 'screen-handle-stop']) expect(screen.queryByTestId(id), id).toBeNull();
     fireEvent.click(screen.getByTestId('screen-handle').querySelector('.screen-handle-open'));
-    expect(push).toHaveBeenCalledWith('peek', { deviceId: 'tv' });
+    expect(push).toHaveBeenCalledWith('device', { deviceId: 'tv' });
   });
 });

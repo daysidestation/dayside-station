@@ -1,3 +1,4 @@
+import { encodeContentId } from '../../../../../frontend/src/lib/contentIdPath.js';
 import { useCallback } from 'react';
 import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 import { wsService } from '../../../../../frontend/src/services/WebSocketService.js';
@@ -180,7 +181,7 @@ export function useKioskLaunchCommand({
     try {
       // The order came with the message, from the server: it tells the server who sent the game.
       const order = typeof msg.order === 'string' ? `&order=${encodeURIComponent(msg.order)}` : '';
-      const intent = await DaysideAPI(`api/v1/launch/intent/${contentId}?device=${encodeURIComponent(deviceId)}${order}`);
+      const intent = await DaysideAPI(`api/v1/launch/intent/${encodeContentId(contentId)}?device=${encodeURIComponent(deviceId)}${order}`);
       target = intent?.target;
       params = intent?.params || {};
     } catch (err) {

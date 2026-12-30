@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { MEDIA_KINDS } from '../../../../../__capabilities/content-catalog/server/media-terms.mjs';
-import { ITEM_VERBS, progressLine, verbKindOf, verbsOf } from './itemVerbs.js';
+import { ITEM_VERBS, progressLine, verbKindOf, verbsOf, againLabels } from './itemVerbs.js';
 
 const terms = (kind) => ({ terms: { kind, unit: 'x', collection: 'y' } });
 const document = { mediaType: 'document', metadata: { contentFormat: 'readable_paged' } };
@@ -79,4 +79,12 @@ describe('progressLine', () => {
     expect(progressLine(book, at({ partIndex: 3, partCount: 8, remainingSec: 21780 }), { settled: false })).toBe('Part 3 of 8 · 6 h 3 min left');
     expect(progressLine(film, at(), { settled: false })).toBe('44 min left');
   });
+});
+
+describe('againLabels', () => {
+  it.each([
+    [{ type: 'movie' }, ['Play again', 'Play X again']], [{ type: 'audiobook' }, ['Listen again', 'Listen to X again']],
+    [{ type: 'issue' }, ['Read again', 'Read X again']],
+  ])('%o', (item, [short, sentence]) => expect(againLabels([item], 'X')).toEqual({ short, sentence }));
+  it('several kinds are played', () => expect(againLabels([{ type: 'audiobook' }, { type: 'movie' }], 'X').short).toBe('Play again'));
 });

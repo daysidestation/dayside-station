@@ -11,6 +11,8 @@ import { PlayedEarlier } from "../household/PlayedEarlier.jsx";
 import { ArtFrame, ArtShape } from "../shared/ArtFrame.jsx";
 import { useLastPlay, PeekLastArtShape, PeekLastLineShape, PeekLastOnArt, PeekLastOnLine } from "./PeekLastOn.jsx";
 import { DataSlot } from '@/lib/ui/DataSlot.jsx';
+import { ReadSlot, SignInButton } from '../shared/ReadSlot.jsx';
+import { cannotSee, deviceRefusal } from '../shared/refusal.js';
 import { SkeletonText } from '@/lib/ui/Skeleton.jsx';
 import { ActionMenu } from '@/lib/ui/ActionMenu.jsx';
 import { IconPlaylistAdd, IconSwitchHorizontal, IconChevronDown } from '@tabler/icons-react';
@@ -19,6 +21,8 @@ import { browserPreference } from '../../../../../frontend/src/lib/browserPrefer
 import { UiIcon } from '@/lib/ui/UiIcon.jsx';
 import { useSessionController } from "../controller/useSessionController.js";
 import { usePeek } from "../peek/usePeek.js";
+import { useDeviceMissing } from "../fleet/useDeviceMissing.js";
+import { NotFoundView } from "./NotFoundView.jsx";
 import { useDevice } from "../fleet/useDevice.js";
 import { statusIn } from "../fleet/fleetStatus.js";
 import { FleetContext } from "../fleet/FleetProvider.jsx";
@@ -37,6 +41,7 @@ import { TransportBar, TransportShape, nothingLinedUp } from "./TransportBar.jsx
 import { useOpenDocument } from '../fleet/useOpenDocument.js';
 import { showsDocument } from '../fleet/openDocument.js';
 import { ActivityControls } from "../fleet/ActivityControls.jsx";
+import { isGame } from "../cast/gameTargets.js";
 import { endsItself } from '../../../../../frontend/src/lib/deviceActivity/activityActions.js';
 import { ReadingControls } from "./ReadingControls.jsx";
 import PageRemote from "./PageRemote.jsx";
@@ -130,7 +135,12 @@ const idleScreens = browserPreference('media.device.idle', [], (raw) => {
   return Array.isArray(saved) ? saved : null;
 });
 
+/** One device's page. A device the house does not have says so. */
 export function PeekPanel({ deviceId }) {
+  return useDeviceMissing(deviceId) ? <NotFoundView /> : <DevicePage deviceId={deviceId} />;
+}
+
+function DevicePage({ deviceId }) {
   const { enterPeek, exitPeek } = usePeek();
   useEffect(() => {
     enterPeek(deviceId);
@@ -151,7 +161,7 @@ export function PeekPanel({ deviceId }) {
     // selected Peek visit still owns navigation until the user leaves it.
     const startedIn = visit.current;
     return () => {
-      if (startedIn && visit.current === startedIn) push('nowPlaying', {});
+      if (startedIn && visit.current === startedIn) push('now-playing', {});
     };
   };
   const fleet = useContext(FleetContext);
@@ -159,6 +169,8 @@ export function PeekPanel({ deviceId }) {
   const status = statusIn(fleet, device ?? { id: deviceId }, entry);
   // Until the screens have given their first answers, one without a report is not yet known.
   const waiting = !realSnap && !entry?.offline && fleet?.statesSettled === false;
+  // Without a report, whether this viewer may see what the device does is the reason nothing is known.
+  const refusal = !realSnap && !entry?.offline ? deviceRefusal(fleet?.activityAccess, deviceId) : null;
   const answer = useEnded(waiting ? 'loading' : 'loaded', fleet?.retryList, { of: deviceId, limit: LIST_WAIT_MS });
   // Steer another screen in one step (STEER.1b/AC3): the controls move to it; my aim is untouched.
   // Every screen with something on, then the few this browser uses most; the
@@ -173,7 +185,7 @@ export function PeekPanel({ deviceId }) {
   const switchCanTop = (d) => !onNowIds.includes(d.id) && usedFirst(d);
   const switchTo = (toId) => {
     mediaLog.peekSwitched({ from: deviceId, to: toId });
-    push('peek', { deviceId: toId });
+    push('device', { deviceId: toId });
   };
   const queueRef = useRef(null);
   const searchLauncher = useSearchLauncher();
@@ -227,9 +239,9 @@ export function PeekPanel({ deviceId }) {
   const availability = useMemo(() => {
     const away = awayReason({ offline: entry?.offline, isStale: entry?.isStale }, calledBy);
     if (away) return { available: false, reason: away };
-    if (!realSnap) return { available: false, reason: `${calledBy} has not said what it is playing` };
+    if (!realSnap) return { available: false, reason: cannotSee(refusal, `what is on ${calledBy}`) ?? `${calledBy} has not said what it is playing` };
     return { available: true };
-  }, [entry?.isStale, entry?.offline, realSnap, calledBy]);
+  }, [entry?.isStale, entry?.offline, realSnap, calledBy, refusal]);
 
   // Return the actual ack promise to TransportBar. It displays a plain failure
   // when an optimistic remote command cannot be confirmed; swallowing it here
@@ -263,7 +275,7 @@ export function PeekPanel({ deviceId }) {
   // On a phone with a queue to steer, what played earlier waits under one
   // line: the queue is the list in use. With nothing queued it is the page's
   // list and stays open, as it does in its own column on a wide window.
-  const phone = useMediaQuery('(max-width: 767px)') === true;
+  const phone = useMediaQuery('(max-width: 767px)', false, { getInitialValueInEffect: false }) === true;
   const foldHistory = phone && hasQueue && !liveOnly;
   const [historyOpen, setHistoryOpen] = useState(false);
   useEffect(() => { setHistoryOpen(false); }, [deviceId]);
@@ -283,7 +295,7 @@ export function PeekPanel({ deviceId }) {
 
   // The app on the screen says itself what may be done to it, in the words and by the rule of Devices.
   const activity = fleet?.activities?.get(deviceId) ?? null;
-  const ownEnd = !reading && endsItself(activity?.activities, realSnap?.sessionId);
+  const ownEnd = !reading && (isGame(realSnap?.currentItem) || endsItself(activity?.activities, realSnap?.sessionId));
   const appControls = <div className="fleet-app-controls"><ActivityControls deviceId={deviceId} activity={activity} /></div>;
   // With nothing lined up the bar says so and offers the way to change it; else that stands under the queue.
   const addInBar = !waiting && availability.available !== false && nothingLinedUp(snap, itemIntent);
@@ -410,10 +422,11 @@ export function PeekPanel({ deviceId }) {
       <div className="peek-layout">
       <SessionControlFrame targetKind="remote">
       <section className="peek-main" aria-label="Playback">
-        {waiting ? <DataSlot name={`what is on ${name}`} outcome={answer.outcome} onRetry={answer.retry} placeholder={wasIdle ? PeekIdleShape : PeekPlayerShape} data-testid="peek-loading" /> : pages ? (
+        {waiting ? <ReadSlot name={`what is on ${name}`} refusal={refusal} outcome={answer.outcome} onRetry={answer.retry} placeholder={wasIdle ? PeekIdleShape : PeekPlayerShape} data-testid="peek-loading" /> : pages ? (
           <PageRemote deviceId={deviceId} name={name} title={itemTitle} stale={availability.available === false} hotkeys
             otherwise={player}>{reading ? null : moveTo}</PageRemote>
         ) : player}
+        {!waiting && refusal === 'signed-out' && <SignInButton />}
         {pages && startedByLine}
         {pages && (itemWords ?? itemCue) && <Text size="sm" role="status">{itemWords ?? itemCue}</Text>}
 

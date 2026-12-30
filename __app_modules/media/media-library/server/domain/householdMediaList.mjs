@@ -115,7 +115,8 @@ export function isHiddenByRemoval(removed, contentId, lastPlayed) {
 
 // ── Projections ───────────────────────────────────────────────────────────
 
-function playedOnOf(deviceId) {
+/** A device as an entry names it (`playedOn`), or null. */
+export function playedOnOf(deviceId) {
   if (!deviceId) return null;
   return { deviceId, kind: spotDeviceKind(deviceId), screenId: fleetIdOf(deviceId) };
 }
@@ -308,6 +309,29 @@ export function hasCarryOnRow(record, { removed = {}, shows = () => true } = {})
 /** The places an item could go on from, for a row that starts at the beginning: a second choice, never where it plays. */
 export function earlierSpotsOf(record, { removed = {} } = {}) {
   return record ? placesOf(record).filter(keptBy(record, removed)).map((place) => spotView(record, place.deviceId, place)) : [];
+}
+
+/**
+ * Where each item stands, for History: the place a play of it goes on from (`placesOf`), its end when it was
+ * finished last, else its beginning.
+ * @param {Object[]} records
+ * @returns {{ get(contentId: string, mediaType?: string|null): {deviceId: string|null, playhead: number, duration: number, finished: boolean}|null }}
+ */
+export function savedPlaces(records) {
+  const known = new Map(latestPerContent(records).map((record) => [record.contentId, record]));
+  return {
+    get(contentId, mediaType = null) {
+      const record = known.get(contentId);
+      if (!record) return null;
+      const finished = isSpotFinished(record);
+      const [first] = placesOf(record, mediaType);
+      const at = first ?? record;
+      return {
+        deviceId: first ? first.deviceId : record.lastDevice ?? null,
+        playhead: first || finished ? Number(at.playhead) || 0 : 0, duration: Number(at.duration) || 0, finished,
+      };
+    },
+  };
 }
 
 /**

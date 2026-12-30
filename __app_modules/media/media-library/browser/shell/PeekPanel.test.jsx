@@ -1,5 +1,5 @@
 import React from 'react';
-import { readNavFromSearch } from '../lib/urlParams.js';
+import { fromUrl } from '../lib/routes.js';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
@@ -65,7 +65,7 @@ const peekFleetStore = { subscribeAll: () => () => {}, getAll: () => emptyFleetE
 const retryList = vi.fn();
 function PeekTestProviders({ deviceId = 'tv-1', extraDevices = [] }) {
   return (
-    <FleetContext.Provider value={{ devices: [{ id: 'tv-1', name: 'Office TV', location: 'Office' }, ...extraDevices], store: peekFleetStore, activities: state.activities, statesSettled: state.settled, retryList }}>
+    <FleetContext.Provider value={{ devices: [{ id: 'tv-1', name: 'Office TV', location: 'Office' }, ...extraDevices], store: peekFleetStore, activities: state.activities, statesSettled: state.settled, activityAccess: state.access, retryList }}>
       <CastTargetProvider><MantineProvider><PeekPanel deviceId={deviceId} /></MantineProvider></CastTargetProvider>
     </FleetContext.Provider>
   );
@@ -473,7 +473,7 @@ describe('PeekPanel screen switcher (STEER.1b/AC3)', () => {
     fireEvent.click(screen.getByTestId('peek-switch'));
     expect(screen.queryByTestId('peek-switch-tv-1')).toBeNull();
     fireEvent.click(await screen.findByTestId('peek-switch-kitchen'));
-    expect(peekPush).toHaveBeenCalledWith('peek', { deviceId: 'kitchen' });
+    expect(peekPush).toHaveBeenCalledWith('device', { deviceId: 'kitchen' });
   });
 
   it('lists every screen with something on plus three more; the rest under More', async () => {
@@ -608,9 +608,8 @@ describe('Peek Zoom destination', () => {
     state.snapshot = null;
     state.entry = { offline: true, power: 'off' };
     zoomAvailability.mockResolvedValueOnce({ available: true, wakeable: true });
-    const route = new URL('/media?view=peek&deviceId=livingroom-tv', window.location.origin);
-    const { view: page, params } = readNavFromSearch(route.search);
-    expect(page).toBe('peek');
+    const { view: page, params } = fromUrl(new URL('/library/devices/livingroom-tv', window.location.origin)).entry;
+    expect(page).toBe('device');
     const view = render(<PeekTestProviders deviceId={params.deviceId} extraDevices={[{ id: 'office', name: 'Office' }]} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Join Zoom' }));
     fireEvent.change(screen.getByLabelText('Zoom link or invitation'), { target: { value: 'Invite\n' + link + '\nMeeting' } });
@@ -712,17 +711,51 @@ describe('PeekPanel with an app on that says itself how it is ended', () => {
     expect(transport.stop).not.toHaveBeenCalled();
   });
 
+  it('has only the volume for a game while its controls are not read', () => {
+    state.activities = new Map();
+    renderPeekPanel();
+    for (const id of ['np-toggle', 'np-stop', 'np-seekbar']) expect(screen.queryByTestId(id), id).toBeNull();
+    expect(screen.getByTestId('np-volume')).toBeInTheDocument();
+  });
+
   it('keeps the player\'s buttons beside the app\'s own when the app takes both', () => {
     state.activities = says([{ id: 'end', label: 'End workout', confirm: true }], ['pause']);
+    state.snapshot.currentItem = { contentId: 'plex:1', format: 'video', title: 'A film' };
     renderPeekPanel();
     expect(screen.getByRole('button', { name: 'End workout' })).toBeInTheDocument();
     expect(screen.getByTestId('np-toggle')).toBeInTheDocument();
   });
 
   it('keeps the player\'s buttons where the app says nothing about its end', () => {
+    state.snapshot.currentItem = { contentId: 'plex:1', format: 'video', title: 'A film' };
     state.activities = says([]);
     renderPeekPanel();
     expect(screen.getByTestId('np-toggle')).toBeInTheDocument();
     expect(screen.getByTestId('np-more')).toBeInTheDocument();
+  });
+});
+
+describe('a device whose reads are refused', () => {
+  afterEach(() => { delete state.access; delete state.settled; });
+  it.each([
+    [{ state: 'signed-out', denied: new Set() }, 'Sign in to see what is on Living Room TV', true],
+    [{ state: 'signed-in', denied: new Set(['tv-1']) }, 'This browser can’t see what is on Living Room TV', false],
+  ])('says so in place of "has not said", and stops nobody from using it', (access, words, signIn) => {
+    Object.assign(state, { snapshot: null, entry: {}, access });
+    renderPeekPanel();
+    expect(screen.getAllByText(words).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/has not said/)).toBeNull();
+    expect(screen.queryAllByRole('button', { name: 'Sign in' })).toHaveLength(signIn ? 1 : 0);
+    expect(screen.getByTestId('peek-panel')).toBeInTheDocument();
+  });
+
+  it('a wait that ends in a refusal has no Retry', async () => {
+    vi.useFakeTimers();
+    try {
+      Object.assign(state, { snapshot: null, entry: {}, settled: false, access: { state: 'signed-in', denied: new Set(['tv-1']) } });
+      renderPeekPanel();
+      await act(async () => { vi.advanceTimersByTime(60_000); });
+      expect(screen.getByRole('alert')).toHaveTextContent(/^This browser can’t see what is on Living Room TV$/);
+    } finally { vi.useRealTimers(); }
   });
 });

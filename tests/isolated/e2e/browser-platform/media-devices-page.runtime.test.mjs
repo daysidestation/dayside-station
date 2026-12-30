@@ -17,7 +17,7 @@ const PLAYING = {
 async function open(page, baseURL, width, conditions) {
   await page.setViewportSize({ width, height: width < 700 ? 780 : 900 });
   await serveHousehold(page, new URL(baseURL).origin, conditions);
-  await page.goto('/library?view=fleet');
+  await page.goto('/library/devices');
   await expect(page.getByTestId('fleet-card-den-tv')).toBeVisible();
   if (width >= 900) await expect(page.locator('[data-testid^="fleet-last-"]').first()).toBeVisible();
 }

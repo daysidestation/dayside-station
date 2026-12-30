@@ -96,7 +96,7 @@ public class BookmarksCapabilityTest {
         assertEquals("front", r.getString("effect"));
         assertEquals("told to the page as a load from outside the app", "[https://kiosk.example:3111/feed]", outside.toString());
         assertTrue(loaded.isEmpty());
-        for (String other : new String[] { "/media", "/feed?tab=1", "/feed#x", "/feed/", "/Feed", "/feed/more", "/" }) {
+        for (String other : new String[] { "/library", "/feed?tab=1", "/feed#x", "/feed/", "/Feed", "/feed/more", "/" }) {
             try { handler("open").handle("", path(other), false); fail("opened " + other + " without the key"); }
             catch (IllegalArgumentException expected) { }
         }
@@ -120,7 +120,7 @@ public class BookmarksCapabilityTest {
     @Test public void aCallFromInsideTheAppIsNotALinkFromOutside() throws Exception {
         // What a one-tap action does once its own keyed link was accepted.
         handler("bookmark").handle("feed", Collections.<String, String>emptyMap());
-        handler("open").handle("", path("/media"));
+        handler("open").handle("", path("/library"));
         assertEquals(2, loaded.size());
         assertTrue(outside.isEmpty());
     }

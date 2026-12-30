@@ -36,7 +36,7 @@ export function useArrangement(visit, edits) {
   const told = read.data && (read.data.revision || read.data.tabs?.length) ? read.data : null;
   const all = useMemo(() => told && edits.reduce((now, edit) => (edit.kind === 'display' ? edit.over?.(now) : edit.apply(now)) ?? now, told), [told, edits]);
   const waiting = read.loading || (read.data?.pending === true && !gaveUp);
-  return { all, outcome: dataOutcome({ data: told, loading: waiting, error: read.error || gaveUp }), refreshFailed: Boolean(told && read.error), retry };
+  return { all, outcome: dataOutcome({ data: told, loading: waiting, error: read.error || gaveUp }), error: read.error, refreshFailed: Boolean(told && read.error), retry };
 }
 
 /** The most titles of one display that the server lists. */
@@ -53,5 +53,5 @@ export function useDisplaySettings(visit, id, { edits, full }) {
   const settings = useMemo(() => told && edits.reduce((now, edit) => (edit.kind === 'display' && edit.id === id ? edit.apply(now) : now), told), [edits, id, told]);
   const waiting = read.loading || (read.data?.pending === true && !gaveUp);
   // Changes are made on what is shown, so they are saved with the same titles.
-  return { settings, take: told === read.data ? take : PAGE_SIZE, outcome: dataOutcome({ data: told, loading: waiting, error: read.error || gaveUp }), refreshFailed: Boolean(told && read.error), retry };
+  return { settings, take: told === read.data ? take : PAGE_SIZE, outcome: dataOutcome({ data: told, loading: waiting, error: read.error || gaveUp }), error: read.error, refreshFailed: Boolean(told && read.error), retry };
 }

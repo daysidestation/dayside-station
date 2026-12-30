@@ -6,7 +6,7 @@ import { MantineProvider } from '@mantine/core';
 const push = vi.fn();
 const nothingOn = { playing: 0, paused: 0, inUse: 0, total: 0, title: null };
 let summary = nothingOn;
-vi.mock("./NavProvider.jsx", () => ({ useNav: () => ({ view: 'home', push }) }));
+vi.mock("./NavProvider.jsx", () => ({ useNav: () => ({ view: 'today', push }) }));
 vi.mock("../fleet/useFleetSummary.js", () => ({ useFleetSummary: () => summary }));
 
 import { FleetIndicator } from "./FleetIndicator.jsx";
@@ -53,6 +53,6 @@ describe('FleetIndicator', () => {
 
   it('opens Devices in one press', () => {
     fireEvent.click(show({ playing: 1, total: 1 }));
-    expect(push).toHaveBeenCalledExactlyOnceWith('fleet', {});
+    expect(push).toHaveBeenCalledExactlyOnceWith('devices', {});
   });
 });

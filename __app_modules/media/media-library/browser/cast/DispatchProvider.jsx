@@ -28,7 +28,9 @@ import { PeekContext } from "../peek/PeekContext.js";
 import { FleetContext } from "../fleet/FleetProvider.jsx";
 import { LocalSessionContext } from "../session/LocalSessionContext.js";
 import { executeItemAction, createOperationId } from "../actions/itemAction.js";
+import { whatPlayed } from "../../../../../shared/contracts/media/hubSpeaker.mjs";
 import { isHubSpeaker, speakerStartResolution, speakerStartDueAt, SPEAKER_DID_NOT_CONNECT, SPEAKER_NOTHING_TO_PLAY, SPEAKER_REPORTED_PLAYING } from "./speakerStart.js";
+import { cannotUse, refusalOf } from '../shared/refusal.js';
 
 export const DispatchContext = createContext(null);
 
@@ -297,6 +299,7 @@ export function DispatchProvider({ children }) {
         command: { targetIds: [targetId], play, queue, show, mode, shader, volume, shuffle, snapshot: retrySnapshot, title, itemAction },
         snapshot: retrySnapshot,
         undo,
+        ...(isHubSpeaker(deviceId) ? { playedBefore: whatPlayed(fleetStore?.getEntry?.(deviceId)?.snapshot) } : {}),
         ...(startOver ? { startOver: true, resumedFrom } : {}),
       });
       mediaLog.dispatchInitiated({ dispatchId, deviceId, contentId, mode });
@@ -331,14 +334,14 @@ export function DispatchProvider({ children }) {
           // The load was refused, or asks first ("Replace it?"): its own words, and its code.
           const { error: words, code, failedStep } = err?.body ?? {};
           const refused = typeof words === 'string' && !!code && (failedStep === 'load' || code === 'SCREEN_BUSY');
-          dispatch({ type: 'FAILED', dispatchId, error: err?.message ?? 'network-error', failedStep: null, ...(refused ? { code, said: words } : {}) });
+          dispatch({ type: 'FAILED', dispatchId, error: cannotUse(refusalOf(err), 'this device') ?? err?.message ?? 'network-error', failedStep: null, ...(refused ? { code, said: words } : {}) });
           mediaLog.dispatchFailed({ dispatchId, error: err?.message, ...(refused ? { code } : {}) });
         });
     }
 
     dedupCacheRef.current.set(key, { ts: Date.now(), dispatchIds });
     return dispatchIds;
-  }, [peek, getQualityOverrides, retainHomelineAttempt]);
+  }, [peek, getQualityOverrides, retainHomelineAttempt, fleetStore]);
 
   const retry = useCallback((attemptId) => {
     const record = recordsRef.current.get(attemptId);

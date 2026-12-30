@@ -18,6 +18,7 @@ import houseLog from "./houseLog.js";
 import { TopMoreList } from '@/lib/ui/TopMore.jsx';
 import mediaLog from "../logging/mediaLog.js";
 import "./House.scss";
+import { ReadSlot } from '../shared/ReadSlot.jsx';
 
 const ROUTINE_RUNS_SHOWN = 10;
 
@@ -112,7 +113,7 @@ export function RoutineHistoryView({ api = defaultApi }) {
   const flags = useRoutineSection(readFlags, 'flags');
   const { regionProps: historyRegion, retry: retryHistory } = useRetryRegion(history.reload, history.loading);
   const { regionProps: flagsRegion, retry: retryFlags } = useRetryRegion(flags.reload, flags.loading);
-  useEffect(() => { houseLog.viewOpened({ view: 'routines' }); }, []);
+  useEffect(() => { houseLog.viewOpened({ view: 'started-by-itself' }); }, []);
   const [expectFlags] = useState(() => hadFlags.read());
   useEffect(() => { if (flags.data) hadFlags.write(flags.data.length ? '1' : '0'); }, [flags.data]);
   const flagsStale = !!flags.error && !flags.loading;
@@ -160,7 +161,7 @@ export function RoutineHistoryView({ api = defaultApi }) {
       </header>
 
       <section {...flagsRegion} className="routines-flags-region" aria-label={flagsTitle}>
-        {(flags.outcome !== 'loading' || expectFlags) && <DataSlot name="routines that need attention" outcome={flags.outcome} placeholder={RoutineFlagsShape}
+        {(flags.outcome !== 'loading' || expectFlags) && <ReadSlot name="routines that need attention" error={flags.error} outcome={flags.outcome} placeholder={RoutineFlagsShape}
           onRetry={retryFlags} refreshFailed={flagsStale} data-testid={flagsStale ? 'routine-flags-error' : undefined}>
           <div className="routines-flags" data-testid="routine-flags">
             <Title order={2}>{flagsTitle}</Title>
@@ -184,7 +185,7 @@ export function RoutineHistoryView({ api = defaultApi }) {
               ))}
             </ul>
           </div>
-        </DataSlot>}
+        </ReadSlot>}
       </section>
 
       <div className="routines-cols">
@@ -193,7 +194,7 @@ export function RoutineHistoryView({ api = defaultApi }) {
             <Title order={2} id="routine-history-title">Recent starts</Title>
             {rows.length > 0 && <p className="routines-tally" data-testid="routine-history-tally">{tally}</p>}
           </div>
-          <DataSlot name="the latest starts" outcome={rows.length || history.outcome !== 'loaded' ? history.outcome : 'empty'} placeholder={RoutineRunsShape}
+          <ReadSlot name="the latest starts" error={history.error} outcome={rows.length || history.outcome !== 'loaded' ? history.outcome : 'empty'} placeholder={RoutineRunsShape}
             onRetry={retryHistory} refreshFailed={historyStale} data-testid={historyStale ? 'routine-history-error' : undefined}
             empty={<StateMessage state="empty" data-testid="routine-history-empty" title="No routine has started anything in the last 30 days" />}>
             <ul className="house-list" data-testid="routine-history-list">
@@ -227,7 +228,7 @@ export function RoutineHistoryView({ api = defaultApi }) {
                 )}
               />
             </ul>
-          </DataSlot>
+          </ReadSlot>
         </section>
 
         {history.outcome === 'loading' && <DataSlot name="the routines" outcome="loading" placeholder={RoutineSummaryShape} />}

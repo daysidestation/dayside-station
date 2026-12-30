@@ -4,7 +4,7 @@
 import React, { useEffect, useState } from 'react';
 import { Menu } from '@mantine/core';
 import { IconPin, IconPinFilled, IconX } from '@tabler/icons-react';
-import { DataSlot } from '@/lib/ui/DataSlot.jsx';
+import { ReadSlot } from '../shared/ReadSlot.jsx';
 import { SkeletonText } from '@/lib/ui/Skeleton.jsx';
 import { PlainButton } from '../shared/PlainButton.jsx';
 import { AddTitles } from './AddTitles.jsx';
@@ -135,7 +135,7 @@ const Shape = () => (
 /** @param {{visit: Object, display: Object, all: Object, edits: Object[], wide: boolean, run: Function, as?: 'h1'|'h2', beside?: React.ReactNode}} props `display`: as it is in the list; `beside`: next to its name */
 export function DisplaySettings({ visit, display, all, edits, wide, run: save, as: Heading = 'h2', beside = null }) {
   const [full, setFull] = useState(false);
-  const { settings, take, outcome, refreshFailed, retry } = useDisplaySettings(visit, display.id, { edits, full });
+  const { settings, take, outcome, error, refreshFailed, retry } = useDisplaySettings(visit, display.id, { edits, full });
   const openTitle = useOpenTitle();
   const run = (edit, then) => save({ ...edit, take }, then);
   const { name } = settings ?? display;
@@ -143,7 +143,7 @@ export function DisplaySettings({ visit, display, all, edits, wide, run: save, a
   return (
     <section className="arrange-settings" aria-label={name} data-testid="arrange-settings">
       <div className="arrange-head"><Heading className="arrange-settings__name">{name}</Heading>{beside}</div>
-      <DataSlot name={name} outcome={outcome} placeholder={Shape} onRetry={retry} refreshFailed={refreshFailed}>
+      <ReadSlot name={name} outcome={outcome} error={error} placeholder={Shape} onRetry={retry} refreshFailed={refreshFailed}>
         {settings && (
           <>
             <OneShelf titles={settings.titles} rows={settings.rows} onTitle={(title, position) => openTitle(title, { display: display.id, position })} />
@@ -160,7 +160,7 @@ export function DisplaySettings({ visit, display, all, edits, wide, run: save, a
             </div>
           </>
         )}
-      </DataSlot>
+      </ReadSlot>
     </section>
   );
 }

@@ -20,7 +20,6 @@ test('Media Home independently recovers delayed partial reads', async ({ page })
   const releaseSuggestions = Promise.withResolvers();
   const releaseSuggestionRefresh = Promise.withResolvers();
   const item = (contentId, title) => ({ id: contentId, contentId, title, kind: 'item', type: 'movie' });
-  const nowOn = (title) => [{ contentId: 'plex:200', title, type: 'movie', deviceId: 'fleet:family-screen' }];
 
   await page.routeWebSocket('**/*', () => {});
   await page.clock.install();
@@ -31,23 +30,20 @@ test('Media Home independently recovers delayed partial reads', async ({ page })
       const first = reads[path] === 1;
       await (first ? releaseSuggestions : releaseSuggestionRefresh).promise;
       const movie = item('plex:100', first ? 'Partial suggestion' : 'Recovered suggestion');
-      return route.fulfill({ json: { degraded: first, rows: [{ id: 'carry-on', title: 'Carry on', items: [movie] }] } });
+      return route.fulfill({ json: { degraded: first, rows: [{ id: 'carry-on', title: 'Up next', items: [movie] }] } });
     }
     if (path === carryOn) {
-      const first = reads[path] === 1;
-      return route.fulfill({ json: { degraded: true, items: [], nowOn: nowOn(first ? 'Partial playing result' : 'Updated playing result') } });
+      return route.fulfill({ json: { degraded: true, items: [], nowOn: [] } });
     }
     if (path === picks) return route.fulfill({ json: { date: '2026-12-01', items: [] } });
     return route.fulfill({ json: shellAnswer(path) });
   });
 
   try {
-    await page.goto('/media');
-    await expect(page.getByText('Partial playing result', { exact: true })).toBeVisible();
+    await page.goto('/library');
     await expect.poll(() => ({ ...reads })).toEqual({ [suggestions]: 1, [carryOn]: 1, [picks]: 1 });
     await page.clock.fastForward(10_500);
-    await expect(page.getByText('Updated playing result', { exact: true })).toBeVisible();
-    expect(reads).toEqual({ [suggestions]: 1, [carryOn]: 2, [picks]: 1 });
+    await expect.poll(() => ({ ...reads })).toEqual({ [suggestions]: 1, [carryOn]: 2, [picks]: 1 });
 
     releaseSuggestions.resolve();
     await expect(page.getByText('Partial suggestion', { exact: true })).toBeVisible();
@@ -56,7 +52,6 @@ test('Media Home independently recovers delayed partial reads', async ({ page })
     const suggestionRegion = page.getByTestId('home-carry-on-region');
     await expect(suggestionRegion).toHaveAttribute('aria-busy', 'true');
     await expect(suggestionRegion.getByText('Partial suggestion', { exact: true })).toBeVisible();
-    await expect(page.getByText('Updated playing result', { exact: true })).toBeVisible();
     releaseSuggestionRefresh.resolve();
     await expect(page.getByText('Recovered suggestion', { exact: true })).toBeVisible();
     await expect(suggestionRegion).not.toHaveAttribute('aria-busy', 'true');
@@ -75,13 +70,18 @@ test('Media Home and Search use the same Continue episode after returning to Hom
     parentIndex: 1, itemIndex, duration: 240, playhead: 60,
   });
   let reads = 0;
+  let asked = 0;
   await page.routeWebSocket('**/*', () => {});
   await page.route('**/api/**', route => {
     const { pathname } = new URL(route.request().url());
     if (pathname === '/api/v1/media/household/carry-on') {
       reads++;
       const active = reads === 1 ? episode(1, 'First episode') : episode(2, 'Second episode');
-      return route.fulfill({ json: { items: [active], nowOn: [{ ...active, deviceId: 'family-screen' }] } });
+      return route.fulfill({ json: { items: [active], nowOn: [] } });
+    }
+    if (pathname === '/api/v1/media/suggestions') {
+      const { contentId, ...next } = (asked += 1) === 1 ? episode(1, 'First episode') : episode(2, 'Second episode');
+      return route.fulfill({ json: { rows: [{ id: 'carry-on', title: 'Up next', items: [{ ...next, id: contentId, kind: 'item' }] }] } });
     }
     if (pathname === '/api/v1/content/query/search/stream') {
       return route.fulfill({ contentType: 'text/event-stream', body: [
@@ -91,9 +91,9 @@ test('Media Home and Search use the same Continue episode after returning to Hom
     return route.fulfill({ json: shellAnswer(pathname) });
   });
 
-  await page.goto('/media');
-  const playing = page.getByTestId('home-row-now-on');
-  await expect(playing).toContainText('First episode');
+  await page.goto('/library');
+  const upNext = page.getByTestId('home-row-carry-on');
+  await expect(upNext).toContainText('First episode');
   const search = page.getByRole('textbox', { name: 'Search the library…', exact: true });
   const play = page.getByTestId(`result-play-all-${show.id}`);
   await search.fill(show.title);
@@ -101,9 +101,9 @@ test('Media Home and Search use the same Continue episode after returning to Hom
   expect(reads).toBe(1);
 
   await page.getByTestId('app-nav-catalog').click();
-  await expect(page).toHaveURL(/view=browse/);
+  await expect(page).toHaveURL(/\/library\/catalog/);
   await page.getByTestId('app-nav-today').click();
-  await expect(playing).toContainText('Second episode');
+  await expect(upNext).toContainText('Second episode');
   await search.fill('');
   await search.fill(show.title);
   await expect(play).toHaveText('Continue S1E2');
@@ -111,13 +111,13 @@ test('Media Home and Search use the same Continue episode after returning to Hom
 });
 
 for (const width of [390, 1440]) {
-  test(`Media Home keeps the Carry on Retry local at ${width}px`, async ({ page }) => {
+  test(`Media Home keeps the Up next Retry local at ${width}px`, async ({ page }) => {
     const suggestions = '/api/v1/media/suggestions';
     const carryOn = '/api/v1/media/household/carry-on';
     const picks = '/api/v1/media/picks';
     const reads = { [suggestions]: [], [carryOn]: [], [picks]: [] };
     const payloads = {
-      [suggestions]: { rows: [{ id: 'carry-on', title: 'Carry on', items: [{ contentId: 'plex:100', title: 'Suggested fixture', type: 'movie' }] }] },
+      [suggestions]: { rows: [{ id: 'carry-on', title: 'Up next', items: [{ contentId: 'plex:100', title: 'Suggested fixture', type: 'movie' }] }] },
       [carryOn]: { items: [], nowOn: [] },
       [picks]: { date: '2026-12-01', items: [{ id: 'plex:200', kind: 'item', title: 'Pick fixture', type: 'movie', reason: { code: 'unwatched', text: 'Not watched yet' } }] },
     };
@@ -134,7 +134,7 @@ for (const width of [390, 1440]) {
       recovery = route;
     });
 
-    await page.goto('/media');
+    await page.goto('/library');
     const other = page.getByText('Pick fixture', { exact: true });
     await expect(other).toBeVisible();
     const retry = page.getByTestId('home-carry-on-region').getByRole('button', { name: 'Retry' });
@@ -168,7 +168,7 @@ test('Today never scrolls sideways: whole tiles on one line, then See all', asyn
       const items = Array.from({ length: 12 }, (_, index) => ({
         id: `plex:${500 + index}`, kind: 'item', type: 'movie', title: `Film ${index + 1}`, reason: 'unfinished', percent: 20, playhead: 600, duration: 3000,
       }));
-      return route.fulfill({ json: { rows: [{ id: 'carry-on', title: 'Carry on', items }] } });
+      return route.fulfill({ json: { rows: [{ id: 'carry-on', title: 'Up next', items }] } });
     }
     if (pathname === '/api/v1/media/household/carry-on') return route.fulfill({ json: { items: [], nowOn: [] } });
     if (pathname === '/api/v1/media/picks') return route.fulfill({ json: { items: [] } });
@@ -177,7 +177,7 @@ test('Today never scrolls sideways: whole tiles on one line, then See all', asyn
 
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 850 });
-    await page.goto('/media');
+    await page.goto('/library');
     const line = page.getByTestId('home-line-carry-on');
     await expect(line).toBeVisible();
     const fit = await line.evaluate(el => {

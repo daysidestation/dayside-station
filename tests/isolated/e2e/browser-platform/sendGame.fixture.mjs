@@ -270,7 +270,7 @@ export async function sendGameHouse() {
           metadata: { type: 'game', parentTitle: 'Game Boy', runtimes: ['library'], library: { system: 'gb', gameId, saves: saveMode !== 'none' } } } });
       });
       await toStation(page, `member:${who}`);
-      await page.goto(`/library?view=detail&contentId=${encodeURIComponent(at)}`);
+      await page.goto(`/library/item/${at}`);
     },
     async stop() { for (const bridge of bridges) bridge.terminate(); await station.stop(); },
   };

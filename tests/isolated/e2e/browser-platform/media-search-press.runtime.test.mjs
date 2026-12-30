@@ -45,7 +45,7 @@ async function open(page, baseURL, width, { first = FIRST } = {}) {
     await say({ event: 'top', items: LEAD, groups: ['Movies'] }, { event: 'results', source: 'abs', items: [film(9, 'Harbor', { source: 'abs', id: 'abs:9' })], pending: [] }, { event: 'complete' });
     await expect(row(7)).toBeVisible();
   };
-  const opened = (id) => expect(page).toHaveURL(new RegExp(`plex(:|%3A)${id}(?!\\d)`));
+  const opened = (id) => expect(page).toHaveURL(new RegExp(`/item/plex/${id}(?!\\d)`));
   const middle = async (id) => { const b = await row(id).boundingBox(); return { x: b.x + b.width / 3, y: b.y + b.height / 2 }; };
   return { box, row, top, late, opened, middle };
 }

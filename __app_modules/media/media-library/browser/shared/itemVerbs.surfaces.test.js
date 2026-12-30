@@ -22,6 +22,8 @@ const NOT_AN_ITEM = {
   'browse/shelfModel.js': ["'Watch and listen'"], // the name of a group of libraries
   'surround/modules/ClipBand.jsx': ['Play next: '],
   'surround/modules/PlaceCarousel.jsx': ['View of '],
+  'browse/HistoryView.jsx': ['`Show ${shown.back.label}`', '`Show ${shown.next.label}`'], // the pages of a long evening
+  'browse/browseHeaderModel.js': ["Title, 'Show')", "return 'Show'", "word: 'Read'"], // a TV show, and what has been read
   'menu/ShowView.jsx': ["|| 'Show'"], // a TV show with no name
   // The filter editor plays scenes of the film it is open on.
   'content-filter/FilterPoc.jsx': ['Play'], 'content-filter/preview/WorkshopPanel.jsx': ['Play it'],
@@ -29,15 +31,10 @@ const NOT_AN_ITEM = {
   'shell/TransportBar.jsx': ['Play the queue'],
   'house/HouseQuietControls.jsx': ['Resume all ('],
   'shell/FlingButton.jsx': ['Play on a screen'], // everything in this browser's queue
-  'habits/playDestination.js': ["verb = 'Play'"], // labelsFor's own default: goes with the last caller below
 };
 
 /** Still to switch to the table. Take a file off this list when it has. */
-const TO_SWITCH = [
-  // Today, the Catalog, shelf pages and History
-  'browse/HomeView.jsx', 'browse/useHomeTiles.jsx', 'browse/HomeTile.jsx', 'browse/HistoryView.jsx', 'browse/BrowseView.jsx',
-  'browse/browseHeaderModel.js', 'today/OccasionTiles.jsx',
-];
+const TO_SWITCH = [];
 
 const VERB = '(?:Play|Resume|Read|Listen|Continue|View|Show|Watch)';
 // The transport's own pair, the same for every kind.
@@ -47,7 +44,6 @@ const OWN_WORDS = [
   new RegExp(`['"\`>}]\\s*${VERB}(?=[ '"\`<…]|$)`), // a string, or text in a tag
   new RegExp(`^\\s*${VERB}( [a-z].*)?$`), // text on a line of its own
   new RegExp(`\\^${VERB}`), // one verb put in another's place
-  /labelsFor\(\w+\)\.sentence|\bsentence\b.*= labelsFor\(\w+\)/, // the verb left to its default, Play
 ];
 
 /** The lines that write a verb. */
@@ -58,14 +54,14 @@ function ownWords(source) {
     .map(({ line, number }) => ({ number, line: line.trim() }));
 }
 
-const files = readdirSync(BROWSER, { recursive: true }).filter((name) => /\.jsx?$/.test(name) && !/\.(test|audit)\./.test(name));
+const files = readdirSync(BROWSER, { recursive: true }).filter((name) => /\.jsx?$/.test(name) && !name.split('/').includes('node_modules') && !/\.(test|audit)\./.test(name));
 const hits = new Map(files.filter((name) => name !== TABLE)
   .map((name) => [name, ownWords(readFileSync(join(BROWSER, name), 'utf8'))]).filter(([, found]) => found.length));
 
 describe('the verb on a play control comes from the table', () => {
   it.each([
     ["<Button>Play here</Button>", 1], ["label: 'Read on…'", 1], ['title={`Play ${title}`}', 1], ["sentence.replace(/^Play/, words)", 1],
-    ['  Listen again', 1], ['labelsFor(item).sentence', 1],
+    ['  Listen again', 1],
     ["on.paused ? 'Resume' : 'Pause'", 0], ["on ? 'Pause' : 'Play here'", 1], ["'Show more'", 0], ["on ? 'Pause' : ended ? 'Play again' : words", 1], ["label: 'Continue'", 1], ['<b>Watch on…</b>', 1], ['// Play here', 0], ['<PlayChoice item={item}>', 0], ['label={words.sentence}', 0],
   ])('%s', (line, found) => expect(ownWords(line)).toHaveLength(found));
 

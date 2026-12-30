@@ -13,7 +13,7 @@ const stored = browserPreference('media.home.shapes', {}, (raw) => {
   return saved && typeof saved === 'object' ? saved : null;
 });
 
-/** `{ lead, rows, frame, context }` as last drawn; `usual` where there is no such visit. */
+/** `{ lead, rows, frame, context, lines }` as last drawn; `usual` where there is no such visit. */
 export function sectionShape(id, usual) {
   const saved = stored.read()[id];
   if (!saved) return usual;
@@ -22,12 +22,13 @@ export function sectionShape(id, usual) {
     rows: Number.isInteger(saved.rows) && saved.rows >= 0 ? saved.rows : usual.rows,
     frame: FRAMES.has(saved.frame) ? saved.frame : usual.frame,
     context: saved.context === true,
+    lines: saved.lines === 1 || saved.lines === 2 ? saved.lines : usual.lines ?? 1,
   };
 }
 
-/** @param {{lead: Object|null, rows: Object[], context: boolean}} drawn - the items now on the page */
-export function rememberSection(id, { lead, rows, context }) {
-  const next = { lead: lead ? artShapeOf(lead) ?? 'square' : null, rows: rows.length, frame: frameShapeOf(artMix(rows)), context };
+/** @param {{lead: Object|null, rows: Object[], context: boolean, lines?: number}} drawn - the items now on the page */
+export function rememberSection(id, { lead, rows, context, lines = 1 }) {
+  const next = { lead: lead ? artShapeOf(lead) ?? 'square' : null, rows: rows.length, frame: frameShapeOf(artMix(rows)), context, lines };
   const all = stored.read();
   if (JSON.stringify(all[id]) === JSON.stringify(next)) return;
   stored.write(JSON.stringify({ ...all, [id]: next }));

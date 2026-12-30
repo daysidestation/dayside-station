@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { whatPlayed } from '../../../../../shared/contracts/media/hubSpeaker.mjs';
 import { isHubSpeaker, speakerStartResolution, speakerStartDueAt, speakerLinkStep, SPEAKER_CONNECT_TIMEOUT_MS } from './speakerStart.js';
 
 const T0 = Date.parse('2026-12-01T12:00:00.000Z');
@@ -26,6 +27,41 @@ describe('speakerStartResolution', () => {
 
   it('confirms once the speaker reads playing, whatever track it reports', () => {
     expect(speakerStartResolution(sent(), playing, T0 + 5000)).toBe('confirmed');
+  });
+
+  describe('while something else played there when it was sent', () => {
+    const heard = (id, over = {}) => ({ snapshot: { state: 'playing', position: 40, currentItem: { contentId: id, queueItemId: `hub:1:${id}` }, queue: { items: ['plex:11', 'plex:12'].map((contentId) => ({ contentId })) }, ...over } });
+    const start = (over) => sent({ playedBefore: whatPlayed(heard('plex:11').snapshot), ...over });
+    const lists = (...ids) => ({ queue: { items: ids.map((contentId) => ({ contentId })) } });
+
+    it('the old song still playing is not the start, nor is the old list going on to its next', () => {
+      expect(speakerStartResolution(start(), heard('plex:11', { position: 45 }), T0 + 5000)).toBeNull();
+      expect(speakerStartResolution(start(), heard('plex:12', { position: 1 }), T0 + 5000)).toBeNull();
+      // The hub names the new list from the tap on, while the old one plays.
+      expect(speakerStartResolution(start(), { snapshot: { state: 'playing', currentItem: { contentId: 'plex:100001' } } }, T0 + 5000)).toBeNull();
+      expect(speakerStartResolution(start(), heard('plex:11', { position: 45 }), T0 + SPEAKER_CONNECT_TIMEOUT_MS)).toBe('timeout');
+    });
+
+    it('what was sent is, and so is a new list, or the same one begun again', () => {
+      expect(speakerStartResolution(start(), heard('plex:21', lists('plex:21', 'plex:22')), T0 + 5000)).toBe('confirmed');
+      expect(speakerStartResolution(start({ item: { contentId: 'plex:12' } }), heard('plex:12', { position: 1 }), T0 + 5000)).toBe('confirmed');
+      expect(speakerStartResolution(start(), heard('plex:11', { position: 2 }), T0 + 5000)).toBe('confirmed');
+    });
+
+    it('the hub saying that ours has started is enough: the same list again, from its first track', () => {
+      // Sent while the list was on its second track; the first one starts, and the place is not known yet.
+      const before = start({ playedBefore: whatPlayed(heard('plex:12').snapshot) });
+      const lane = (dispatchId, dispatchPhase) => heard('plex:11', { position: null, lane: { dispatchId, dispatchPhase } });
+      expect(speakerStartResolution(before, lane('a1', 'started'), T0 + 5000)).toBe('confirmed');
+      expect(speakerStartResolution(before, lane('a1', 'loading'), T0 + 5000)).toBeNull();
+      expect(speakerStartResolution(before, lane('b2', 'started'), T0 + 5000)).toBeNull();
+    });
+
+    it('a play the hub names as another person\'s is not ours', () => {
+      const lane = (dispatchId) => heard('plex:21', { ...lists('plex:21'), lane: { dispatchId } });
+      expect(speakerStartResolution(start(), lane('b2'), T0 + 5000)).toBeNull();
+      expect(speakerStartResolution(start(), lane('a1'), T0 + 5000)).toBe('confirmed');
+    });
   });
 
   it('times out at 120 s without playing', () => {

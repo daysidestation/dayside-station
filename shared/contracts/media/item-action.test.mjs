@@ -47,6 +47,13 @@ it('a compact collection keeps each entry\'s id and title, with one shared play 
   expect(sent.item).toEqual({ contentId: 'plex:0', playContext: ctx });
 });
 
+it('an entry keeps where it starts', () => {
+  const [first, second] = many(2);
+  const sent = compactCollection({ kind: 'playNow', operationId: 'op', tappedAt: 1, item: first, collectionItems: [{ ...first, seconds: 0, resume: false }, second] });
+  expect(decodeItemAction(JSON.stringify(sent)).collectionItems).toMatchObject([{ contentId: 'plex:0', seconds: 0, resume: false }, { contentId: 'plex:1' }]);
+  expect(sent.collectionItems[1]).toEqual({ contentId: 'plex:1', title: 'Song 1' });
+});
+
 it('decoding applies the shared context to every entry and drops the shared field', () => {
   const wire = JSON.stringify(compactCollection({ kind: 'playNow', operationId: 'op', tappedAt: 1, item: { contentId: 'plex:0' }, collectionItems: many(2) }));
   const decoded = decodeItemAction(wire);

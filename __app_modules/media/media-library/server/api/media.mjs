@@ -54,7 +54,9 @@ import { asyncHandler } from '#system/http/middleware/index.mjs';
 // A screen id as the ledger and the screen registry write it (mediaHouse.mjs has the same).
 const CARRY_ON_SCREEN_ID = /^(fleet|browser|screen):[A-Za-z0-9._-]{1,96}$/;
 
-class QueueDenied extends Error {}
+class QueueDenied extends Error {
+  constructor(status) { super('Queue denied'); this.status = status; }
+}
 const queueGuard = req => req.checkQueue ? [req.checkQueue] : [];
 
 function serializeMediaQueue(queue, withArt) {
@@ -117,6 +119,7 @@ export function createMediaRouter(config) {
     const queue = /^\/queue(?:\/|$)/i.test(req.path);
     const operation = queue ? 'queue' : ['GET', 'HEAD'].includes(req.method) ? 'history' : 'progress';
     const grant = await req.authorizePlayback(req.path, operation);
+    if (grant.unavailable) return res.sendStatus(503);
     if (!grant.ok || (req.query.household && req.query.household !== grant.ownerId)) return res.sendStatus(403);
     req.playbackOwner = grant.ownerId;
     if (queue) {
@@ -125,7 +128,8 @@ export function createMediaRouter(config) {
       const operation = ['PUT', 'POST'].includes(req.method) && !/\/advance\/?$/i.test(req.path) ? 'cast' : 'resume';
       req.checkQueue = async snapshot => {
         for (const item of snapshot.items) {
-          if (!(await req.authorizePlayback(item?.contentId, operation)).ok) throw new QueueDenied();
+          const grant = await req.authorizePlayback(item?.contentId, operation);
+          if (!grant.ok) throw new QueueDenied(grant.unavailable ? 503 : 403);
         }
       };
     }
@@ -387,7 +391,7 @@ export function createMediaRouter(config) {
 
   router.get('/household/history', asyncHandler(async (req, res) => {
     if (!requireHouseholdMemory(res)) return;
-    res.json(await householdMediaMemory.history({ householdId: resolveHid(req), days: req.query.days, limit: req.query.limit }));
+    res.json(await householdMediaMemory.history({ householdId: resolveHid(req), days: req.query.days, limit: req.query.limit, devices: req.query.devices }));
   }));
 
   router.get('/household/plays', asyncHandler(async (req, res) => {
@@ -481,7 +485,7 @@ export function createMediaRouter(config) {
   }));
 
   router.use((error, req, res, next) => {
-    if (error instanceof QueueDenied) return res.sendStatus(403);
+    if (error instanceof QueueDenied) return res.sendStatus(error.status);
     return next(error);
   });
   return router;

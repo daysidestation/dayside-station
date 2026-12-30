@@ -19,6 +19,8 @@ const log = vi.hoisted(() => {
 vi.mock("../logging/mediaLog.js", () => ({ default: log.stub, mediaLog: log.stub }));
 
 import { createSessionStore } from "../session/sessionStore.js";
+import { CastTargetContext } from "../cast/CastTargetProvider.jsx";
+import { habitsStore, resetHabitsStoreForTests } from "../habits/mediaHabits.js";
 import { FlingButton } from "./FlingButton.jsx";
 
 const devices = [
@@ -48,7 +50,7 @@ function snapshotAt({ playerState = 'playing', duration = 6000, isLive = false }
   };
 }
 
-function renderFling({ fleetDevices = devices, controller = makeController(), outcomes } = {}) {
+function renderFling({ fleetDevices = devices, controller = makeController(), outcomes, aim = null } = {}) {
   const recordLocal = vi.fn(() => 'attempt-1');
   const resolveLocal = vi.fn();
   const utils = render(
@@ -56,7 +58,7 @@ function renderFling({ fleetDevices = devices, controller = makeController(), ou
       <FleetContext.Provider value={{ devices: fleetDevices, store: null }}>
         <LocalSessionContext.Provider value={{ controller }}>
           <DispatchContext.Provider value={outcomes ?? { recordLocal, resolveLocal }}>
-            <FlingButton />
+            <CastTargetContext.Provider value={aim}><FlingButton /></CastTargetContext.Provider>
           </DispatchContext.Provider>
         </LocalSessionContext.Provider>
       </FleetContext.Provider>
@@ -200,12 +202,12 @@ describe('FlingButton picker', () => {
     expect(screen.getByTestId('fling-error')).toHaveTextContent('Den TV did not confirm. Still playing here.');
   });
 
-  it('says so when the screen started but this device kept playing', async () => {
+  it('says so when the screen started but this browser kept playing', async () => {
     handOff.mockResolvedValue({ ok: false, status: 'adopted', sourceStopped: false, error: 'source-changed' });
     renderFling();
     fireEvent.click(screen.getByTestId('fling-button'));
     await act(async () => { fireEvent.click(await screen.findByTestId('fling-target-office-tv')); });
-    expect(screen.getByTestId('fling-error')).toHaveTextContent('Started on Office TV, but this device kept playing.');
+    expect(screen.getByTestId('fling-error')).toHaveTextContent('Started on Office TV, but this browser kept playing.');
   });
 
   it('disables the targets while a fling is in flight', async () => {
@@ -246,5 +248,17 @@ describe('FlingButton: smart long list', () => {
     fireEvent.click(screen.getByTestId('fling-more'));
     expect(screen.getAllByTestId(/^fling-target-/)).toHaveLength(6);
     expect(log.calls.listMoreExpanded?.[0]?.[0]).toEqual({ surface: 'fling', shown: 3, hidden: 3 });
+  });
+
+  it('leads with the usual device for such a thing, though plays go to this page and another is used more', async () => {
+    localStorage.clear();
+    resetHabitsStoreForTests();
+    const three = (ids) => [ids, ids, ids];
+    for (const ids of [...three(['tv-c']), ['tv-c'], ...three(['tv-b']), ...three(['tv-a', 'tv-b'])]) habitsStore().recordScreen('video', ids);
+    const house = ['a', 'b', 'c'].map((x) => ({ id: `tv-${x}`, name: `TV ${x.toUpperCase()}`, content_control: {} }));
+    renderFling({ fleetDevices: house, aim: { targetIds: [], here: true } });
+    fireEvent.click(screen.getByTestId('fling-button'));
+    await screen.findByTestId('fling-target-tv-a');
+    expect(screen.getAllByTestId(/^fling-target-/)[0].dataset.testid).toBe('fling-target-tv-c');
   });
 });

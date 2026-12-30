@@ -136,10 +136,26 @@ describe('LibraryService.overview', () => {
     expect(other.map((s) => s.key)).not.toContain('plex:7');
   });
 
+  it('a library no shelf names cannot be read while its source is down: that is never "no such shelf"', async () => {
+    const { svc } = service({ catalog: fakeCatalog({ down: new Set(['plex:']) }) });
+    expect(await svc.shelf('plex:12')).toEqual({ mode: 'unreachable', source: 'plex' });
+    expect(await svc.shelf('nothing-here')).toBeNull();
+    const { svc: up } = service();
+    expect(await up.shelf('plex:999')).toBeNull();
+  });
+
+  it('with settings that cannot be read no shelf is said to be missing', async () => {
+    const svc = new LibraryService({
+      contentCatalog: fakeCatalog(), listBrowse: { browse: vi.fn() }, readMediaConfig: () => { throw new Error('disk'); },
+      artLocator: { exists: () => false }, deadline, clock: () => 0, logger: logger(), timeouts: { sourceMs: 30, shelfMs: 30 },
+    });
+    expect(await svc.shelf('films')).toEqual({ mode: 'unreachable', source: null });
+  });
+
   it('art that exists is a static image url with no covers; art that does not falls back to covers', async () => {
     const { svc } = service();
     const [films, serials] = (await svc.overview()).groups[0].shelves;
-    expect(films).toEqual({ key: 'films', title: 'Films', word: 'Pictures', kind: 'film', art: '/api/v1/static/img/library/shelves/films.png', covers: [], count: 2 });
+    expect(films).toEqual({ key: 'films', title: 'Films', word: 'Pictures', kind: 'film', art: '/api/v1/static/img/library/shelves/films.png', covers: [], count: 2, from: ['plex:3'] });
     expect(serials).toMatchObject({ art: null, covers: ['/thumb/plex:41'], count: 1 });
   });
 
@@ -153,7 +169,7 @@ describe('LibraryService.overview', () => {
   it('a source that is down leaves its shelf on the page without covers, and is logged', async () => {
     const { svc, log } = service({ catalog: fakeCatalog({ down: new Set(['stories:']) }) });
     const tales = (await svc.overview()).groups[1].shelves[1];
-    expect(tales).toEqual({ key: 'tales', title: 'Tales', word: 'Stories', kind: 'book', art: null, covers: [] });
+    expect(tales).toEqual({ key: 'tales', title: 'Tales', word: 'Stories', kind: 'book', art: null, covers: [], from: ['stories:lib:s1'] });
     expect(log.warn).toHaveBeenCalledWith('library.source_failed', expect.objectContaining({ shelf: 'tales', id: 'stories:lib:s1' }));
   });
 
@@ -305,8 +321,8 @@ describe('LibraryService.shelf', () => {
     const [lists] = (await svc.overview()).groups;
     expect(lists.title).toBe('Your lists');
     expect(lists.shelves).toEqual([
-      { key: 'playlists', title: 'Playlists', word: 'Yours', kind: null, art: null, covers: [], count: 0 },
-      { key: 'programs', title: 'Programs', word: 'Daily', kind: null, art: null, covers: [] },
+      { key: 'playlists', title: 'Playlists', word: 'Yours', kind: null, art: null, covers: [], count: 0, from: ['plex:playlists'] },
+      { key: 'programs', title: 'Programs', word: 'Daily', kind: null, art: null, covers: [], from: ['program:'] },
     ]);
   });
 

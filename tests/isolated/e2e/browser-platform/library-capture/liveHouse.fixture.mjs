@@ -22,9 +22,10 @@ const whoOf = (origin) => (origin?.name && !/^Browser [0-9a-f]{8}$/i.test(origin
 
 /**
  * @param {Record<string, Start>} devices  what each device is doing to begin with
- * @param {{ ackMs?: number, publishMs?: number, reportMs?: number, startMs?: number }} [times]
+ * @param {{ ackMs?: number, publishMs?: number, reportMs?: number, startMs?: number, lists?: Record<string, { items: object[], startIndex?: number }> }} [options]
+ *   the times; and `lists`, what is in a container that is sent whole, and where its queue starts
  */
-export function createLiveHouse(devices, { ackMs = 80, publishMs = 500, reportMs = 5000, startMs = 1500 } = {}) {
+export function createLiveHouse(devices, { ackMs = 80, publishMs = 500, reportMs = 5000, startMs = 1500, lists = {} } = {}) {
   const pages = new Set();
   const timers = new Set();
   const changed = new Set();
@@ -52,15 +53,17 @@ export function createLiveHouse(devices, { ackMs = 80, publishMs = 500, reportMs
     notes: [], restore: null,
   }]));
 
+  /** The one playing: in the queue, or the one that plays on after the queue was cleared. */
+  const currentOf = (screen) => screen.items[screen.index] ?? screen.loose ?? null;
   const positionOf = (screen) => (screen.state === 'playing' ? screen.position + ((Date.now() - screen.at) / 1000) * screen.rate : screen.position);
   const frameOf = (id) => {
     const screen = screens.get(id);
     const ts = new Date().toISOString();
-    const current = screen.items[screen.index] ?? null;
+    const current = currentOf(screen);
     return {
       topic: `device-state:${id}`, deviceId: id, ts,
       snapshot: {
-        sessionId: screen.sessionId, state: screen.state, position: positionOf(screen), currentItem: current,
+        sessionId: screen.sessionId, state: screen.state, ...(screen.link && { link: screen.link }), position: positionOf(screen), currentItem: current,
         queue: { items: screen.items, currentIndex: screen.index, upNextCount: 0 },
         config: { shader: null, shuffle: screen.shuffle, repeat: screen.repeat, volume: screen.volume, playbackRate: screen.rate },
         controls: { ...createDefaultSessionControls(), notes: screen.notes.map((note) => ({ ...note, putBack: screen.restore?.noteId === note.id ? { availableUntil: screen.restore.until } : null })) },
@@ -78,7 +81,7 @@ export function createLiveHouse(devices, { ackMs = 80, publishMs = 500, reportMs
     logger: {},
     progressGateway: {
       subscribeWakeProgress: (listener) => { hearStep = listener; return () => {}; },
-      publishStartStatus: (id, status) => tell({ topic: `device-start:${id}`, ...status }),
+      publishStartStatus: (id, status) => tell({ ...status, topic: `device-start:${id}` }),
     },
   });
   starts.start();
@@ -91,12 +94,13 @@ export function createLiveHouse(devices, { ackMs = 80, publishMs = 500, reportMs
   const hold = (screen) => { screen.position = positionOf(screen); screen.at = Date.now(); };
   const show = (screen, index, position = 0) => {
     screen.index = index;
+    screen.loose = null;
     screen.position = position;
     screen.at = Date.now();
     screen.playbackRevision += 1;
   };
   const stop = (screen) => {
-    Object.assign(screen, { state: 'idle', items: [], index: -1, position: 0, sessionId: null });
+    Object.assign(screen, { state: 'idle', items: [], index: -1, loose: null, position: 0, sessionId: null });
     screen.playbackRevision += 1;
   };
   const begin = (screen, items, { index = 0, position = 0, state = 'playing' } = {}) => {
@@ -110,7 +114,7 @@ export function createLiveHouse(devices, { ackMs = 80, publishMs = 500, reportMs
   after(reportMs, report);
   const watch = () => {
     for (const [id, screen] of screens) {
-      const item = screen.items[screen.index];
+      const item = currentOf(screen);
       if (screen.state === 'playing' && item && positionOf(screen) >= item.duration - ENDS) { next(screen); publish(id); }
     }
     after(200, watch);
@@ -129,7 +133,7 @@ export function createLiveHouse(devices, { ackMs = 80, publishMs = 500, reportMs
   };
   const takeItem = (screen, { kind, item, collectionItems }) => {
     const items = collectionItems?.length ? collectionItems : [item];
-    if (kind === 'playNow' || kind === 'shuffle' || screen.index < 0) begin(screen, items, { position: item?.seconds ?? 0 });
+    if (kind === 'playNow' || kind === 'shuffle' || !currentOf(screen)) begin(screen, items, { position: item?.seconds ?? 0 });
     else {
       const at = kind === 'add' ? screen.items.length : screen.index + 1;
       screen.items = screen.items.toSpliced(at, 0, ...items.map(queued));
@@ -148,14 +152,14 @@ export function createLiveHouse(devices, { ackMs = 80, publishMs = 500, reportMs
       if (at < screen.index) screen.index -= 1;
       screen.queueRevision += 1;
     },
-    clear: (screen) => { screen.items = screen.items.slice(0, screen.index + 1); screen.queueRevision += 1; },
-    'item-action': takeItem,
+    clear: (screen) => { Object.assign(screen, { loose: currentOf(screen), items: [], index: -1 }); screen.queueRevision += 1; },
+    'item-action': (screen, body) => (['remove', 'clear'].includes(body.kind) ? QUEUE[body.kind](screen, body) : takeItem(screen, body)),
   };
   const SETTINGS = { volume: (screen, body) => { screen.volume = body.level; }, shuffle: (screen, body) => { screen.shuffle = body.enabled; }, repeat: (screen, body) => { screen.repeat = body.mode; } };
 
   /** What a command did to what somebody was playing, kept on the device for its pages to say, as a real screen keeps it. */
   function noteOf(screen, kind, origin) {
-    if (!kind || screen.index < 0 || (kind === 'paused' && screen.state === 'paused')) return;
+    if (!kind || !currentOf(screen) || (kind === 'paused' && screen.state === 'paused')) return;
     const at = new Date().toISOString();
     const note = { id: `note-${randomUUID().slice(0, 8)}`, kind, origin: origin ?? null, count: 1, at, label: `${VERBS[kind]} by ${whoOf(origin)}` };
     screen.notes = [note, ...screen.notes].slice(0, 5);
@@ -185,6 +189,31 @@ export function createLiveHouse(devices, { ackMs = 80, publishMs = 500, reportMs
     tell({ topic: `device-ack:${id}`, deviceId: id, commandId, ok: true, appliedAt });
     after(publishMs, () => publish(id));
     return { status: 200, json: { ok: true, commandId, appliedAt, ...answer } };
+  }
+
+  /**
+   * A speaker takes a play at once and sounds it later: until then it goes on with what it played, or is
+   * still being connected (`HubSpeakerLoad.mjs`). It plays a list from the part it was told to start at, or else from where the list's own queue starts.
+   */
+  async function sound(id, query, action) {
+    const screen = screens.get(id);
+    await wait(ackMs);
+    const fault = faults.get(id);
+    if (fault === 'busy') return { status: 200, json: { ok: false, failedStep: 'load', refusal: 'contention', error: 'contention' } };
+    const step = (name, status) => tell({ topic: `homeline:${id}`, type: 'wake-progress', deviceId: id, dispatchId: query.get('dispatchId'), step: name, status });
+    if (!currentOf(screen)) { screen.link = { code: 'absent', detail: 'reconnecting' }; publish(id); }
+    if (fault !== 'never-plays') {
+      after(startMs, () => {
+        const { items: parts, startIndex = 0 } = lists[action.item.contentId] ?? { items: [action.item] };
+        const asked = parts.findIndex(({ contentId }) => contentId === query.get('start'));
+        const index = asked < 0 ? startIndex : asked;
+        screen.link = null;
+        begin(screen, parts, { index, position: Number(query.get('startSeconds')) || 0 });
+        publish(id);
+        step('playback', 'confirmed');
+      });
+    }
+    return { status: 200, json: { ok: true, dispatchId: query.get('dispatchId'), delivery: 'playback-hub', hubAck: 'applied' } };
   }
 
   /** A start: its steps on the socket, the change once it is ready, and the word that it plays. */
@@ -223,6 +252,7 @@ export function createLiveHouse(devices, { ackMs = 80, publishMs = 500, reportMs
     commands.push({ at: Date.now(), method, deviceId: id, path: rest, body: body ?? Object.fromEntries(query) });
     if (rest === 'load' && method === 'GET') {
       const action = JSON.parse(query.get('itemAction') ?? 'null') ?? { kind: query.get('queue') ? 'add' : 'playNow', item: { contentId: query.get('play') ?? query.get('queue') } };
+      if (id.startsWith('speaker-')) return sound(id, query, action);
       return start(id, query.get('dispatchId'), action.item?.contentId, (screen) => takeItem(screen, action), ['playNow', 'shuffle'].includes(action.kind) ? 'replaced' : null);
     }
     if (rest === 'load') {

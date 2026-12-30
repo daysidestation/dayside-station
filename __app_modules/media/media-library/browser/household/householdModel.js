@@ -147,6 +147,9 @@ export function resumePlan(entry, item = entry) {
   return places.length ? { kind: 'continue', spot: places[0] } : { kind: 'start' };
 }
 
+/** Whether a play of this entry goes on from a place, so its button says Resume and not Play. */
+export const goesOn = (entry, item = entry) => !('startAt' in fixedStart(entry)) && resumePlan(entry, item).kind !== 'start';
+
 /** "1 h 20 m on Living Room TV · 12 m on Kid's tablet" — only when they differ. */
 export function spotsSummary(entry, nameFor) {
   const spots = differingSpots(entry);
@@ -239,7 +242,6 @@ function clock(date) {
 export function playedAtLabel(value, now = new Date()) {
   const date = parseWhen(value);
   if (!date) return null;
-  const startOfDay = d => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
   const days = Math.round((startOfDay(now) - startOfDay(date)) / 86_400_000);
   if (days <= 0) return `Today ${clock(date)}`;
   if (days === 1) return `Yesterday ${clock(date)}`;
@@ -247,6 +249,21 @@ export function playedAtLabel(value, now = new Date()) {
   const dateOptions = { month: 'short', day: 'numeric' };
   if (date.getFullYear() !== now.getFullYear()) dateOptions.year = 'numeric';
   return date.toLocaleDateString([], dateOptions);
+}
+
+const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+
+/** When something was last on, as people say it: "today", "last night", "yesterday", "Saturday", "Sep 28". */
+export function playedWhen(value, now = new Date()) {
+  const date = parseWhen(value);
+  if (!date) return null;
+  const days = Math.round((startOfDay(now) - startOfDay(date)) / 86_400_000);
+  // Evening until bed, also past midnight.
+  if (days === 1 && date.getHours() >= 17) return 'last night';
+  if (days <= 0) return date.getHours() < 4 && now.getHours() >= 4 ? 'last night' : 'today';
+  if (days === 1) return 'yesterday';
+  if (days < 7) return date.toLocaleDateString([], { weekday: 'long' });
+  return playedAtLabel(value, now);
 }
 
 /** contentId → screen ids it is playing on right now (carry-on `nowOn`). */

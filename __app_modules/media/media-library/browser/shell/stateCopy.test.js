@@ -1,5 +1,5 @@
 // frontend/src/modules/Media/shell/stateCopy.test.js
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import {
   playbackStateLabel,
   deviceStateLabel,
@@ -103,7 +103,10 @@ describe('handleStateLabel', () => {
     expect(handleStateLabel('stopped', { hasItem: true })).toBe('Ready to play');
     expect(handleStateLabel('paused', { hasItem: true })).toBe('Paused');
     expect(handleStateLabel('playing', { hasItem: true, where: 'Mac' })).toBe('Playing on Mac');
-    expect(handleStateLabel('buffering', { hasItem: true })).toBe('Playing on this device');
+    expect(handleStateLabel('buffering', { hasItem: true })).toBe('Playing in this browser');
+    vi.stubGlobal('window', { dayside: { deviceId: 'phone' } });
+    expect(handleStateLabel('playing', { hasItem: true })).toBe('Playing on this phone');
+    vi.unstubAllGlobals();
     expect(handleStateLabel('loading', { hasItem: true })).toBe('Starting…');
     expect(handleStateLabel('error', { hasItem: true })).toBe('Something went wrong');
   });

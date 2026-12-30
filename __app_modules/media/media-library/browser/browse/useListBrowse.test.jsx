@@ -7,6 +7,7 @@ vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({
 }));
 
 import { useListBrowse } from "./useListBrowse.js";
+import { setToken } from '../../../../../frontend/src/lib/auth.js';
 import { primeApiResource, resetApiResourceCache } from "../../../../../frontend/src/lib/hooks/useApiResource.js";
 
 const requestOptions = [{}, 'GET', { signal: expect.any(AbortSignal) }];
@@ -27,6 +28,18 @@ describe('useListBrowse', () => {
     expect(result.current.loading).toBe(false);
     expect(result.current.items).toEqual([{ id: 'plex:457030' }]);
     expect(apiMock).not.toHaveBeenCalled();
+  });
+
+  it('another person signs in: the rows of the first go and are asked for again', async () => {
+    const second = deferred();
+    apiMock.mockResolvedValueOnce({ items: [{ id: 'first' }], total: 1 }).mockReturnValueOnce(second.promise);
+    const { result } = renderHook(() => useListBrowse('plex/1'));
+    await waitFor(() => expect(result.current.items).toHaveLength(1));
+    act(() => setToken('for-the-second'));
+    expect(result.current).toMatchObject({ items: [], loading: true });
+    await act(async () => second.resolve({ items: [{ id: 'second' }], total: 1 }));
+    expect(result.current.items).toEqual([{ id: 'second' }]);
+    localStorage.clear();
   });
 
   it('fetches on mount with take param and exposes items', async () => {
@@ -101,6 +114,18 @@ describe('useListBrowse', () => {
     expect(result.current.items).toEqual([]);
   });
 
+  it('says which sources of a shelf did not answer; with none of them left it is a failed read, not an empty shelf', async () => {
+    apiMock.mockResolvedValueOnce({ items: [{ id: '1' }], total: 1, shelf: { key: 'films' }, unavailable: ['plex:7'] });
+    const some = renderHook(() => useListBrowse('', { shelf: 'films' }));
+    await waitFor(() => expect(some.result.current.items).toHaveLength(1));
+    expect(some.result.current).toMatchObject({ incomplete: true, error: null });
+    apiMock.mockResolvedValueOnce({ items: [], total: 0, shelf: { key: 'films' }, unavailable: ['plex:7'] });
+    const none = renderHook(() => useListBrowse('', { shelf: 'films' }));
+    await waitFor(() => expect(none.result.current.loading).toBe(false));
+    expect(none.result.current.error).toBeTruthy();
+    expect(none.result.current).toMatchObject({ answered: false, incomplete: false, shelf: { key: 'films' } });
+  });
+
   it('does not append an old path page after navigation', async () => {
     const oldPageTwo = deferred();
     const newPageOne = deferred();
@@ -150,5 +175,164 @@ describe('useListBrowse', () => {
 
     await act(async () => { newPageOne.resolve({ items: [{ id: 'new-1' }], total: 1 }); });
     await waitFor(() => expect(result.current.items).toEqual([{ id: 'new-1' }]));
+  });
+
+  it('a shelf is read by its own key, and says its name, its panels and the one it answered', async () => {
+    const shelf = { key: 'plex:9', title: 'Radio Plays', from: ['plex:9'] };
+    const panels = [{ key: 'all', title: 'All', count: 1 }];
+    apiMock.mockResolvedValueOnce({ items: [{ id: 'a' }], total: 1, shelf, panels, panel: 'all' });
+    const { result } = renderHook(() => useListBrowse('', { shelf: 'plex:9', panel: 'all' }));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(apiMock).toHaveBeenCalledWith('api/v1/library/shelf/plex%3A9?panel=all&take=50', ...requestOptions);
+    expect(result.current).toMatchObject({ shelf, panels, panel: 'all', total: 1 });
+  });
+
+  it('a shelf answers 200 rows at most: a longer way back is read in pieces, the row first, with no hole between them', async () => {
+    const rows = Array.from({ length: 450 }, (_, i) => ({ id: `r${i}` }));
+    apiMock.mockImplementation(async (url) => {
+      const query = new URLSearchParams(url.split('?')[1]);
+      const skip = Number(query.get('skip') ?? 0);
+      return { items: rows.slice(skip, skip + Math.min(200, Number(query.get('take')))), total: 450, shelf: { key: 'films', title: 'Films', from: [] } };
+    });
+    const { result } = renderHook(() => useListBrowse('', { shelf: 'films', initialTake: 430, focusedAt: 320 }));
+    await waitFor(() => expect(result.current).toMatchObject({ loading: false, start: 0 }));
+    expect(result.current.items.map((row) => row.id)).toEqual(rows.slice(0, 420).map((row) => row.id));
+    await act(async () => { result.current.loadMore(); });
+    await waitFor(() => expect(result.current.items).toHaveLength(450));
+  });
+
+  describe('the way back to a row far down', () => {
+    const TOTAL = 3656;
+    let rows;
+    const asked = () => apiMock.mock.calls.map(([url]) => { const q = new URLSearchParams(url.split('?')[1]); return [Number(q.get('skip') ?? 0), Number(q.get('take'))]; });
+    beforeEach(() => {
+      rows = Array.from({ length: TOTAL }, (_, i) => ({ id: `r${i}`, watched: false }));
+      apiMock.mockImplementation(async (url) => {
+        const q = new URLSearchParams(url.split('?')[1]);
+        const skip = Number(q.get('skip') ?? 0);
+        return { items: rows.slice(skip, skip + Math.min(200, Number(q.get('take')))), total: rows.length, shelf: { key: 'far', title: 'Far', from: [] } };
+      });
+    });
+    const goDown = async (key, count) => {
+      const first = renderHook(() => useListBrowse('', { shelf: key, initialTake: count, focusedAt: count - 100 }));
+      await waitFor(() => expect(first.result.current).toMatchObject({ loading: false, start: 0 }));
+      while (first.result.current.items.length < count) await act(async () => { first.result.current.loadMore(); });
+      first.unmount();
+      apiMock.mockClear();
+    };
+    const back = (key, count, focusedId) => renderHook(() => useListBrowse('', { shelf: key, initialTake: count, focusedId }));
+
+    const cold = (key, count, at) => renderHook(() => useListBrowse('', { shelf: key, initialTake: count, focusedId: `r${at}`, focusedAt: at }));
+
+    it('without the rows in memory the page around it is read and shown first, then those above it, a few at a time', async () => {
+      const open = [];
+      const read = apiMock.getMockImplementation();
+      let most = 0;
+      apiMock.mockImplementation(async (url) => { const d = deferred(); open.push(d); most = Math.max(most, open.length); await d.promise; open.splice(open.indexOf(d), 1); return read(url); });
+      const { result } = cold('far-cold', 2650, 2600);
+      await act(async () => { open[0].resolve(); });
+      expect(asked()[0]).toEqual([2500, 200]);
+      expect(result.current).toMatchObject({ loading: false, start: 2500, total: TOTAL });
+      expect(result.current.items[100].id).toBe('r2600');
+      while (open.length) await act(async () => { open.at(-1).resolve(); });
+      expect(most).toBe(3);
+      expect(result.current.start).toBe(0);
+      expect(result.current.items.map((row) => row.id)).toEqual(rows.slice(0, 2700).map((row) => row.id));
+    });
+
+    it('one of them that fails is asked for again by itself, and the rows below go on meanwhile', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      try {
+        const read = apiMock.getMockImplementation();
+        let failed = 0;
+        apiMock.mockImplementation(async (url) => { if (url.includes('skip=300') && failed++ < 2) throw new Error('away'); return read(url); });
+        const { result } = cold('far-retry', 650, 600);
+        await waitFor(() => expect(result.current).toMatchObject({ loading: false, start: 500 }));
+        await act(async () => { result.current.loadMore(); });
+        await waitFor(() => expect(result.current.items.at(-1).id).toBe('r749'));
+        await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+        expect(result.current).toMatchObject({ start: 0, error: null });
+        expect(result.current.items.map((row) => row.id)).toEqual(rows.slice(0, 750).map((row) => row.id));
+        expect(asked().filter(([skip]) => skip === 300)).toHaveLength(3);
+        expect(asked().filter(([skip]) => skip === 500)).toHaveLength(1);
+      } finally { vi.useRealTimers(); }
+    });
+
+    it('a place past the end of a shelf that became shorter opens at its end', async () => {
+      rows = rows.slice(0, 300);
+      const { result } = cold('far-shorter', 2650, 2600);
+      await waitFor(() => expect(result.current).toMatchObject({ loading: false, start: 0 }));
+      expect(result.current.items).toHaveLength(300);
+    });
+
+    it('the rows read a moment ago are there at once, and only those around the row are read again', async () => {
+      await goDown('far', 2650);
+      rows[2600] = { id: 'r2600', watched: true };
+      const { result } = back('far', 2650, 'r2600');
+      expect(result.current).toMatchObject({ loading: false, answered: true, total: TOTAL });
+      expect(result.current.items).toHaveLength(2650);
+      await waitFor(() => expect(result.current.items[2600].watched).toBe(true));
+      expect(asked()).toEqual([[2500, 200]]);
+      expect(result.current.items).toHaveLength(2700);
+      await act(async () => { result.current.loadMore(); });
+      await waitFor(() => expect(result.current.items).toHaveLength(2750));
+      expect(new Set(result.current.items.map((row) => row.id)).size).toBe(2750);
+    });
+
+    it('rows added while those around the row are read again lose nothing, whichever comes first', async () => {
+      for (const first of ['around', 'more']) {
+        const key = `far-both-${first}`;
+        apiMock.mockImplementation(async (url) => { const q = new URLSearchParams(url.split('?')[1]); const skip = Number(q.get('skip') ?? 0); return { items: rows.slice(skip, skip + Math.min(200, Number(q.get('take')))), total: TOTAL }; });
+        await goDown(key, 2650);
+        const answers = {};
+        apiMock.mockImplementation((url) => { const q = new URLSearchParams(url.split('?')[1]); const d = deferred(); const skip = Number(q.get('skip')); answers[skip] = () => d.resolve({ items: rows.slice(skip, skip + Number(q.get('take'))).map((row) => ({ ...row, watched: true })), total: TOTAL }); return d.promise; });
+        const { result, unmount } = back(key, 2650, 'r2550');
+        await act(async () => { result.current.loadMore(); });
+        for (const skip of first === 'around' ? [2450, 2650] : [2650, 2450]) await act(async () => { answers[skip](); });
+        const ids = result.current.items.map((row) => row.id);
+        expect(ids).toEqual(rows.slice(0, ids.length).map((row) => row.id));
+        expect(ids.length).toBeGreaterThanOrEqual(2650);
+        expect(result.current.items[2550].watched).toBe(true);
+        unmount();
+      }
+    });
+
+    it('a shelf that changed meanwhile is read afresh, behind the rows it had', async () => {
+      await goDown('far-changed', 450);
+      rows.unshift({ id: 'new' });
+      // Fewer were there when the person left than are in memory: none of them goes.
+      const { result } = back('far-changed', 400, 'r380');
+      expect(result.current.loading).toBe(false);
+      await waitFor(() => expect(result.current.items[0].id).toBe('new'));
+      expect(result.current.items).toHaveLength(450);
+      expect(result.current.total).toBe(TOTAL + 1);
+    });
+
+    it('a read that fails behind them leaves the rows', async () => {
+      await goDown('far-failed', 450);
+      apiMock.mockRejectedValue(new Error('away'));
+      const { result } = back('far-failed', 450, 'r400');
+      await waitFor(() => expect(apiMock).toHaveBeenCalled());
+      await act(async () => {});
+      expect(result.current).toMatchObject({ error: null, loading: false });
+      expect(result.current.items).toHaveLength(450);
+    });
+
+    it('are for one person: after a sign-in they are read again', async () => {
+      await goDown('far-person', 450);
+      act(() => setToken('for-the-second'));
+      const { result } = back('far-person', 450, 'r400');
+      expect(result.current.loading).toBe(true);
+      await waitFor(() => expect(result.current).toMatchObject({ start: 0, loading: false }));
+      localStorage.clear();
+    });
+  });
+
+  it('a short first page is taken as it is: the rest is for the next read', async () => {
+    apiMock.mockResolvedValueOnce({ items: [{ id: 'a' }], total: 25 });
+    const { result } = renderHook(() => useListBrowse('plex/1'));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(apiMock).toHaveBeenCalledTimes(1);
+    expect(result.current.items).toHaveLength(1);
   });
 });

@@ -13,7 +13,7 @@ const push = vi.fn();
 const replace = vi.fn();
 const pop = vi.fn();
 vi.mock("../shell/NavProvider.jsx", () => ({
-  useNav: () => ({ push, replace, pop, depth: 3, backDestination: 'Catalog' }),
+  useNav: () => ({ view: 'catalog', params: { path: 'plex/season-2' }, push, replace, pop, depth: 3, backDestination: 'Catalog' }),
 }));
 vi.mock("../search/useContentDispatch.js", () => ({
   useContentDispatch: () => ({
@@ -85,7 +85,7 @@ describe('BrowseView lifecycle', () => {
     expect(screen.getByRole('button', { name: 'Bluey' })).toBeVisible();
     expect(screen.getByTestId('browse-crumb-current')).toHaveAttribute('aria-current', 'page');
     fireEvent.click(screen.getByRole('button', { name: 'TV' }));
-    expect(replace).toHaveBeenCalledWith('browse', expect.objectContaining({ path: 'plex/tv', label: 'TV' }));
+    expect(replace).toHaveBeenCalledWith('catalog', expect.objectContaining({ path: 'plex/tv', label: 'TV' }));
   });
 
   it('shows parts in natural order with a picture or placeholder, title, and kind', () => {
@@ -157,6 +157,17 @@ describe('BrowseView lifecycle', () => {
     expect(screen.getByTestId('scroll-host').scrollTop).toBe(88);
   });
 
+  it('a source nobody has says so; a failed read keeps its Retry', () => {
+    browseState = { ...browseState, items: [], total: 0, error: Object.assign(new Error('HTTP 404'), { status: 404 }) };
+    const { unmount } = renderBrowse();
+    expect(screen.getByTestId('not-found')).toBeInTheDocument();
+    unmount();
+    browseState = { ...browseState, error: Object.assign(new Error('HTTP 503'), { status: 503 }) };
+    renderBrowse();
+    expect(screen.queryByTestId('not-found')).toBeNull();
+    expect(screen.getByTestId('browse-view-error')).toBeInTheDocument();
+  });
+
   it('stores path, scrollTop, and focusedId before drilling and restores them on return', () => {
     browseState.items = [{ id: 'plex:s3', title: 'Season 3', type: 'season', itemType: 'container' }];
     const { unmount } = renderBrowse();
@@ -167,7 +178,7 @@ describe('BrowseView lifecycle', () => {
     fireEvent.click(row);
 
     expect(push).toHaveBeenCalledWith(
-      'browse',
+      'catalog',
       expect.objectContaining({ path: 'plex/s3', label: 'Season 3' }),
       expect.objectContaining({ currentPatch: { path: 'plex/season-2', scrollTop: 137, focusedId: 'plex:s3', loadedCount: 1 } }),
     );

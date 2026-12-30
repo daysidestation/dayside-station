@@ -1,8 +1,10 @@
 import React from 'react';
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { render, renderHook, screen, waitFor, act } from '@testing-library/react';
 import { useScreenRegistry, mergeRegistryNames, registryLagsLiveNames } from "./useScreenRegistry.js";
 import { HouseApiError } from "./houseApi.js";
+import { notifySessionChange } from "@/lib/auth.js";
+import * as identity from "@/lib/deviceIdentity.js";
 
 let captured;
 function Probe({ api, pollMs = 0 }) {
@@ -215,4 +217,50 @@ it('says when it is reading a list it does not have, and only then', async () =>
   expect(result.current).toMatchObject({ reading: false, known: true });
   act(() => { result.current.refresh(); });
   expect(result.current.reading).toBe(false);
+});
+
+it('a refused list is not asked for again by the clock; a sign-in asks again', async () => {
+  vi.useFakeTimers();
+  try {
+    const api = { listScreens: vi.fn(async () => { throw new HouseApiError('refused', { status: 401 }); }) };
+    render(<Probe api={api} pollMs={1000} />);
+    await act(async () => {});
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+    expect(api.listScreens).toHaveBeenCalledTimes(1);
+    api.listScreens.mockResolvedValue({ screens: [{ id: 'fleet:den', name: 'Den' }] });
+    await act(async () => { notifySessionChange(); });
+    expect(captured.screens).toHaveLength(1);
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+    expect(api.listScreens).toHaveBeenCalledTimes(3);
+  } finally { vi.useRealTimers(); }
+});
+
+describe('one passing refusal', () => {
+  const refused = async () => { throw new HouseApiError('refused', { status: 403 }); };
+  const tick = (ms = 0) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
+
+  it('ends no polling for good: somebody coming back asks, and the clock runs again', async () => {
+    const api = { listScreens: vi.fn(async () => ({ screens: [{ id: 'fleet:den', name: 'Den' }] })).mockImplementationOnce(refused) };
+    render(<Probe api={api} pollMs={1000} />);
+    await tick();
+    await tick(5000);
+    expect(api.listScreens).toHaveBeenCalledTimes(1);
+    await act(async () => { window.dispatchEvent(new Event('focus')); });
+    expect(captured.screens).toHaveLength(1);
+    await tick(1000);
+    expect(api.listScreens).toHaveBeenCalledTimes(3);
+  });
+
+  it('is asked past by the clock on a household screen, where nobody signs in', async () => {
+    vi.spyOn(identity, 'getDeviceId').mockReturnValue('fleet:den');
+    const api = { listScreens: vi.fn(async () => ({ screens: [{ id: 'fleet:den', name: 'Den' }] })).mockImplementationOnce(refused) };
+    render(<Probe api={api} pollMs={1000} />);
+    await tick();
+    expect(captured.error.status).toBe(403);
+    await tick(1000);
+    expect(api.listScreens).toHaveBeenCalledTimes(2);
+    expect(captured.screens).toHaveLength(1);
+  });
 });

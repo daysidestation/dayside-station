@@ -2,6 +2,8 @@ import React, { useContext, useEffect, useRef, useState } from 'react';
 import { Button, Group, Stack, Tabs, Text, Textarea } from '@mantine/core';
 import { IconDeviceTv, IconExternalLink, IconLink } from '@tabler/icons-react';
 import { getToken } from '@/lib/auth.js';
+import { inPhoneApp } from '@/lib/daysideKiosk.js';
+import { phoneNotSignedIn, phoneRefusedWords } from '@/lib/phoneSignIn.js';
 import getLogger from '@/lib/logging/Logger.js';
 import LoginScreen from '@/modules/Auth/LoginScreen.jsx';
 import { PublicAuthContext } from '@/modules/Auth/PublicAuthContext.jsx';
@@ -54,6 +56,7 @@ function MappingNote({ sent, url, sender: { state, offer } }) {
  * is `{ text, source, at }` and the answer is null once it is kept, `{ waiting }` when it will be sent later, or a refusal in words;
  * and `takesLinks: false` for one that a page's address means nothing to: it opens empty then. One with a `Page`
  * keeps the page itself, not its address: it draws what it found there and calls `onSave(entry, name)`.
+ * In the phone app nobody is asked to sign in (lib/phoneSignIn.js): a refused save stays as it is, to be sent again.
  * In Dispatch an entry is kept on the computer first, so nobody has to be signed in to save one.
  */
 export function ShareTabs({ proposal, destinations, onSent, onPick }) {
@@ -97,7 +100,7 @@ export function ShareTabs({ proposal, destinations, onSent, onPick }) {
   /** `value` is what makes two attempts the same one. */
   async function save(value, entry, shows = value) {
     if (!value || state === 'saving' || deciding) return;
-    if (!inDispatch() && !scoped && !getToken()) return setAskSignIn(true);
+    if (!inDispatch() && !inPhoneApp() && !scoped && !getToken()) return setAskSignIn(true);
     // A repeat of the same text is the same entry, so trying again cannot save it twice.
     if (attempt.current.value !== value || attempt.current.to !== tab)
       attempt.current = { value, to: tab, id: crypto.randomUUID(), at: Date.now() };
@@ -113,7 +116,8 @@ export function ShareTabs({ proposal, destinations, onSent, onPick }) {
       if (!refusal) setSavedTo({ tab, shows, waiting: answer?.waiting });
     } catch (error) {
       logger().warn('share.save-failed', { to: tab, status: error.status ?? null });
-      if (error.status === 401) setAskSignIn(true);
+      if (phoneNotSignedIn(error)) setProblem(phoneRefusedWords());
+      else if (error.status === 401) setAskSignIn(true);
       else setProblem('Not confirmed as saved. Try again; it will not be added twice.');
     }
     setState('editing');
@@ -142,7 +146,7 @@ export function ShareTabs({ proposal, destinations, onSent, onPick }) {
           </Group>
           <Text lineClamp={6} style={{ whiteSpace: 'pre-line' }}>{savedTo.shows}</Text>
         </Stack> : clips ? <destination.Page url={link} title={proposal.title} readPage={pageHtml} saving={state === 'saving'} problem={problem}
-          onSave={(entry, name) => save(link, entry, name)} onSignIn={inDispatch() ? null : () => setAskSignIn(true)} /> : <Stack>
+          onSave={(entry, name) => save(link, entry, name)} onSignIn={inDispatch() || inPhoneApp() ? null : () => setAskSignIn(true)} /> : <Stack>
           <Textarea aria-label={destination.title} placeholder={destination.placeholder} rows={7} data-autofocus autoFocus
             value={text} readOnly={state === 'saving'} onChange={event => setText(event.currentTarget.value)}
             onKeyDown={event => {

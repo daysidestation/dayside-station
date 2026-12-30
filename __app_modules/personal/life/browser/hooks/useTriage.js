@@ -1,6 +1,8 @@
 import { useState, useEffect, useCallback } from 'react';
 import getLogger from "../../../../../frontend/src/lib/logging/Logger.js";
 import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
+import { subscribeToken } from "../../../../../frontend/src/lib/auth.js";
+import { inPhoneApp } from "../../../../../frontend/src/lib/daysideKiosk.js";
 import { useRefreshableRead } from "../../../../../frontend/src/lib/hooks/useRefreshableRead.js";
 import { useLifeUsername } from "./useLifeUser.js";
 
@@ -15,7 +17,8 @@ const BASE = 'api/v1/triage';
 /** The API error code for a failed call: the body's `error` when there is one. */
 const codeOf = (err) => err?.body?.error ?? null;
 function signInReasonFor(status, code) {
-  const signedOut = status === 401 && code === 'login_required';
+  // The phone app signs its pages in by itself (lib/phoneSignIn.js): there the call failed, and can be tried again.
+  const signedOut = !inPhoneApp() && status === 401 && code === 'login_required';
   const wrongOwner = status === 403 && code === 'session_user_mismatch';
   return signedOut || wrongOwner ? code : null;
 }
@@ -90,6 +93,8 @@ export function useTriage({ withSession = false } = {}) {
   }, []);
   const { reload: refetch } = useRefreshableRead(read, { timeoutMs: 10000, onTimeout });
   useEffect(() => { refetch(); }, [refetch]);
+  const waiting = Boolean(error) && inPhoneApp();
+  useEffect(() => (waiting ? subscribeToken(() => { void refetch(); }) : undefined), [waiting, refetch]);
 
   const answer = useCallback((cardId, body) => call('answer', `cards/${encodeURIComponent(cardId)}/answer`, body, 'POST'), [call]);
   const skip = useCallback((cardId) => call('skip', `cards/${encodeURIComponent(cardId)}/skip`, {}, 'POST'), [call]);

@@ -3,6 +3,9 @@
 // "stalled", "unknown") must never reach the UI — every surface that shows a
 // state goes through here so the whole app describes playback the same way.
 
+import { thisPage } from '../fleet/thisPage.js';
+import { cannotUse, refusalOf } from '../shared/refusal.js';
+
 /** Raw engine state → short human label (Now Playing header, status lines). */
 export function playbackStateLabel(state) {
   switch (state) {
@@ -22,13 +25,13 @@ export function playbackStateLabel(state) {
 /**
  * The bottom handle's state line: what is waiting or playing, in words.
  * "Ready to play" (a queue nobody started), "Paused", "Playing on <where>".
- * `where` is this browser's own name ("this device" when it has none).
+ * `where` is this browser's own name; without one it is "in this browser" or "on this phone".
  */
-export function handleStateLabel(state, { hasItem = false, where = 'this device' } = {}) {
+export function handleStateLabel(state, { hasItem = false, where = null } = {}) {
   if (!hasItem) return 'Ready to play';
   switch (state) {
     case 'playing':
-    case 'buffering': return `Playing on ${where}`;
+    case 'buffering': return `Playing ${where ? `on ${where}` : thisPage().here}`;
     case 'paused': return 'Paused';
     case 'ended': return 'Finished';
     case 'loading': return 'Starting…';
@@ -100,6 +103,8 @@ export function playbackRateLabel(rate) {
 /** Command rejection copy distinguishes an explicit offline refusal from an
  * ambiguous failure such as an acknowledgement timeout. */
 export function commandFailureCopy(error) {
+  const refused = cannotUse(refusalOf(error), 'this device');
+  if (refused) return refused;
   return error?.code === 'DEVICE_OFFLINE' || /\bDEVICE_OFFLINE\b/.test(String(error?.message ?? error))
     ? 'Not sent — device is offline'
     : 'Could not confirm change';

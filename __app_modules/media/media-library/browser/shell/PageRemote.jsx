@@ -21,6 +21,8 @@ import { useSessionController } from '../controller/useSessionController.js';
 import { MAX_ZOOM, SCREEN_SHAPE, WHOLE, seenPart, stepView, viewOf, widthView } from './pageFrame.js';
 import { Control, PageStage, StageFrame } from './PageStage.jsx';
 import { useScreenPages } from './useScreenPages.js';
+import { Refused, useReadAfterSignIn } from '../shared/ReadSlot.jsx';
+import { refusalOf } from '../shared/refusal.js';
 import { useScreenPlace } from './useScreenPlace.js';
 import './PageRemote.scss';
 
@@ -151,8 +153,10 @@ export default function PageRemote({ deviceId, name, title, stale, hotkeys, chil
   const { controller, snapshot, transport } = useSessionController({ deviceId });
   const item = snapshot?.currentItem ?? null;
   const [attempt, again] = useReducer((n) => n + 1, 0);
-  const found = useScreenPages(item?.contentId ?? '', item?.format, attempt);
+  const { pages: found, error } = useScreenPages(item?.contentId ?? '', item?.format, attempt);
   const { regionProps, retry } = useRetryRegion(again, found === undefined);
+  const refusal = refusalOf(error);
+  useReadAfterSignIn(refusal, again);
   // The words a screen takes, where it says them. One that takes no exact view has the buttons.
   const words = useContext(FleetContext)?.registry?.byId?.get?.(screenIdFor(deviceId))?.capabilities?.reading ?? null;
   const able = Boolean(controller?.reading?.view) && (!words || (words.includes('view') && words.includes('goTo')));
@@ -161,7 +165,8 @@ export default function PageRemote({ deviceId, name, title, stale, hotkeys, chil
   if (!found) return <>
     <div {...regionProps} className="page-remote-wait">
       {found === undefined ? <DataSlot name="the pages" outcome="loading" placeholder={PagesShape} data-testid="pages-loading" />
-        : <div className="ds-slot__stale" role="alert"><span>Couldn’t load the pages</span><Button density="compact" variant="secondary" onClick={retry}>Retry</Button></div>}
+        : <div className="ds-slot__stale" role="alert">{refusal ? <Refused refusal={refusal} name="the pages" />
+          : <><span>Couldn’t load the pages</span><Button density="compact" variant="secondary" onClick={retry}>Retry</Button></>}</div>}
     </div>
     {found === null && otherwise}
   </>;

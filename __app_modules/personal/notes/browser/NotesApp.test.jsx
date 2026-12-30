@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DaysideAPI } from '@/lib/api.mjs';
+import { notifySessionChange } from '@/lib/auth.js';
 import NotesApp from './NotesApp.jsx';
 
 vi.mock('@/lib/api.mjs', () => ({ DaysideAPI: vi.fn() }));
@@ -132,6 +133,52 @@ describe('load failures never show a raw error', () => {
     mount();
     expect(await screen.findByText('Sign in to open Notes')).toBeVisible();
     expect(screen.getByText('Sign-in form')).toBeVisible();
+    noHttp();
+  });
+
+  it('in the phone app a 401 shows no form: a refused note stays as typed, and Save sends it again', async () => {
+    window.dayside = { deviceId: 'phone' };
+    try {
+      let signedIn = false;
+      DaysideAPI.mockImplementation(async (path, data, method) => {
+        if (method === 'POST') { if (!signedIn) throw httpError(401); return { id: 'new', ...data }; }
+        if (path.endsWith('/notebooks')) return { notebooks: [{ id: 'folder', title: 'Home' }] };
+        return { notes: [] };
+      });
+      mount();
+      await screen.findByText('No notes yet');
+      fireEvent.click(screen.getByRole('button', { name: 'New note' }));
+      fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'My note' } });
+      fireEvent.change(screen.getByLabelText('Markdown'), { target: { value: 'Typed' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+      expect(await screen.findByRole('alert')).toHaveTextContent('This phone isn’t signed in yet. Try again.');
+      expect(screen.getByLabelText('Markdown')).toHaveValue('Typed');
+      signedIn = true;
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+      expect(await screen.findByRole('heading', { name: 'My note' })).toBeVisible();
+      expect(screen.queryByText('Sign-in form')).toBeNull();
+    } finally { delete window.dayside; }
+  });
+
+  it('in the phone app a refused list keeps the page and reads again once the phone is signed in', async () => {
+    window.dayside = { deviceId: 'phone' };
+    try {
+      DaysideAPI.mockRejectedValue(httpError(401));
+      mount();
+      expect(await screen.findByText('Reconnecting…')).toBeVisible();
+      expect(screen.queryByText('Sign-in form')).toBeNull();
+      DaysideAPI.mockImplementation(async path => (path.endsWith('/notebooks') ? { notebooks: [{ id: 'folder', title: 'Home' }] } : { notes: [] }));
+      await act(async () => notifySessionChange());
+      expect(screen.getByText('No notes yet')).toBeVisible();
+    } finally { delete window.dayside; }
+  });
+
+  it('403 says in the service’s own words who may not open them, and asks no further', async () => {
+    DaysideAPI.mockClear();
+    DaysideAPI.mockRejectedValue(httpError(403, { error: 'These notes belong to another user' }));
+    mount();
+    expect(await screen.findByText('These notes belong to another user')).toBeVisible();
+    expect(screen.queryByText('Reconnecting…')).toBeNull();
     noHttp();
   });
 

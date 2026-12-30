@@ -74,9 +74,16 @@ export const verbsOf = (item) => ITEM_VERBS[verbKindOf(item)];
  * @param {{ title?: string|null, resume?: boolean }} [options] `title`: named, for a screen reader ("Listen to Dune here")
  */
 export function itemLabels(item, destination, { title = null, resume = false } = {}) {
-  const { resumeVerb } = verbsOf(item);
   const away = destination?.source === 'ask' || destination?.targetIds?.length > 0;
-  return destinationLabels(destination, { verb: resume ? resumeVerb : title ? `${wordsAt(item, away).to} ${title}` : wordsAt(item, away).verb });
+  const at = resume ? { verb: verbsOf(item).resumeVerb, to: verbsOf(item).resumeVerb } : wordsAt(item, away);
+  return destinationLabels(destination, { verb: title ? `${at.to} ${title}` : at.verb });
+}
+
+/** Played once more: "Listen again", and named "Listen to Dune again". Several kinds together are played. */
+export function againLabels(items, title) {
+  const [first, ...rest] = items.map(verbsOf);
+  const { verb, to } = rest.every((words) => words === first) ? first : PLAY;
+  return { short: `${verb} again`, sentence: `${to} ${title} again` };
 }
 
 /** The verb here, or sent to a device: photos are viewed here and shown there. */

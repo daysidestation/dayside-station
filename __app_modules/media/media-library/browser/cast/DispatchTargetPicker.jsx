@@ -45,9 +45,12 @@ import { outcomePhase } from "./dispatchReducer.js";
 import { aimName } from "./AimLabel.jsx";
 import { screenRoomsFromRegistry, sharedRoomGroups, neighbouringRoomGroups, driftWarningText } from "./screenRooms.js";
 import mediaLog from "../logging/mediaLog.js";
+import { Skeleton } from '@/lib/ui/Skeleton.jsx';
+import { dataOutcome } from '@/lib/ui/dataOutcome.js';
 import { TopMoreList } from '@/lib/ui/TopMore.jsx';
 import { SCREEN_TOP_N } from "../fleet/screenRanking.js";
 import "./Cast.scss";
+import { ReadSlot } from '../shared/ReadSlot.jsx';
 
 /** This browser's own icon: a phone on a touch-only screen, else a laptop. */
 function hereGlyph() {
@@ -261,6 +264,15 @@ function Note({ testId, children, tone = 'plain' }) {
   );
 }
 
+/** The first devices before they are known. */
+export function PickerRowsShape() {
+  return (
+    <div className="cast-picker__list" aria-hidden="true">
+      {Array.from({ length: SCREEN_TOP_N }, (_, i) => <Skeleton key={i} height="3.25rem" radius="md" />)}
+    </div>
+  );
+}
+
 export function DispatchTargetPicker({ source, onComplete, autoFocus = true, verb = 'Cast', intent = 'dispatch', heading = null, sendTo = null, why: givenWhy = null }) {
   const {
     devices, audioOutputs, audioOutputsDisabled, kind, selected, aimed, multi, mode, asksKeepOrStop, canSubmit, localPlaying, moveUnavailable, dispatchError,
@@ -304,7 +316,11 @@ export function DispatchTargetPicker({ source, onComplete, autoFocus = true, ver
     <div data-testid="dispatch-target-picker" className="cast-picker" data-intent={intent}>
       {heading && <div className="cast-picker__heading">{heading}</div>}
       {why && !hasMoveSnapshot && !isDestination && <Note testId="picker-why">{why}</Note>}
-      {pickable.length === 0 && (
+      {pickable.length === 0 && (fleet?.loading || fleet?.error) && (
+        <ReadSlot name="the devices" data-testid="picker-devices-slot" error={fleet.error} placeholder={PickerRowsShape} onRetry={fleet.retryList ?? fleet.refresh}
+          outcome={dataOutcome({ loading: fleet.loading && !fleet.unread?.list, error: fleet.error || fleet.unread?.list })} />
+      )}
+      {pickable.length === 0 && !fleet?.loading && !fleet?.error && (
         <div data-testid="picker-no-devices" className="cast-picker__empty">
           {isDestination ? 'No other screens are available.' : kind === 'game' ? 'No screen here runs this game.' : 'No screens are available.'}
         </div>

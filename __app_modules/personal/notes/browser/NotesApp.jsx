@@ -6,6 +6,8 @@ import LoginScreen from '@/modules/Auth/LoginScreen.jsx';
 import getLogger from '@/lib/logging/Logger.js';
 import useDocumentTitle from '@/hooks/useDocumentTitle.js';
 import { DaysideAPI } from '@/lib/api.mjs';
+import { subscribeToken } from '@/lib/auth.js';
+import { phoneNotSignedIn, phoneRefusedWords } from '@/lib/phoneSignIn.js';
 import NotebookRail, { NotebookSelect } from './NotebookRail.jsx';
 import NoteList from './NoteList.jsx';
 import NoteReader, { ReaderMessage } from './NoteReader.jsx';
@@ -16,6 +18,8 @@ const notePath = id => `${base}/${encodeURIComponent(id)}`;
 
 let _logger;
 const logger = () => (_logger ??= getLogger().child({ component: 'notes' }));
+
+const refused = error => (phoneNotSignedIn(error) ? { message: phoneRefusedWords() } : error);
 
 const RETRY_SECONDS = [2, 4, 8, 30];
 const INBOX = 'Inbox';
@@ -97,9 +101,12 @@ export default function NotesApp() {
     const path = query ? `${base}?q=${encodeURIComponent(query)}` : base;
     let timer = null;
     let attempt = 0;
+    let stopWaiting = null;
     setLoadIssue(null);
     const sorted = list => list.notes.toSorted((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
     const load = () => {
+      stopWaiting?.();
+      stopWaiting = null;
       // A search only refetches the whole list when a save or trash has changed it.
       const refreshAll = query && allNotesStale.current;
       Promise.all([
@@ -125,6 +132,13 @@ export default function NotesApp() {
         if (status === 503 && Array.isArray(error.body?.missing) && error.body.missing.length) {
           setNotes(null);
           setLoadIssue({ kind: 'setup', missing: error.body.missing });
+        } else if (status === 403) {
+          setNotes(null);
+          setLoadIssue({ kind: 'refused', words: typeof error.body?.error === 'string' ? error.body.error : 'You can’t open Notes' });
+        } else if (phoneNotSignedIn(error)) {
+          // The phone is being signed in (lib/phoneSignIn.js). What is open stays, and the read starts again after it.
+          setLoadIssue({ kind: 'reconnecting' });
+          stopWaiting = subscribeToken(load);
         } else if (status === 401) {
           setNotes(null);
           setLoadIssue({ kind: 'auth' });
@@ -135,7 +149,7 @@ export default function NotesApp() {
       });
     };
     load();
-    return () => { controller.abort(); clearTimeout(timer); };
+    return () => { controller.abort(); clearTimeout(timer); stopWaiting?.(); };
   }, [query, revision]);
 
   useEffect(() => () => readRequest.current?.abort(), []);
@@ -218,7 +232,7 @@ export default function NotesApp() {
       setRevision(value => value + 1);
     } catch (error) {
       logger().warn('notes.notebook.create.failed', { status: error?.status ?? null });
-      setInboxError("Couldn't create the Inbox. Try again.");
+      setInboxError(phoneNotSignedIn(error) ? phoneRefusedWords() : "Couldn't create the Inbox. Try again.");
     } finally {
       setCreatingInbox(false);
     }
@@ -243,7 +257,7 @@ export default function NotesApp() {
       allNotesStale.current = true;
       setRevision(value => value + 1);
     } catch (error) {
-      setActionError(error);
+      setActionError(refused(error));
     } finally {
       setBusy(false);
     }
@@ -259,7 +273,7 @@ export default function NotesApp() {
       allNotesStale.current = true;
       setRevision(value => value + 1);
     } catch (error) {
-      setActionError(error);
+      setActionError(refused(error));
     } finally {
       setBusy(false);
     }
@@ -273,6 +287,13 @@ export default function NotesApp() {
   const source = note?.sourceUrl && URL.canParse(note.sourceUrl) ? new URL(note.sourceUrl) : null;
   const sourceHref = source && ['http:', 'https:'].includes(source.protocol) ? source.href : null;
   const retry = () => setRevision(value => value + 1);
+
+  // Something being written stays open, whoever may not read the list.
+  if (loadIssue?.kind === 'refused' && !draft) {
+    return <AppChrome app="Notes" width="wide"><section className="notes-app notes-app--blocked" aria-label="Notes">
+      <ReaderMessage title={loadIssue.words} action={{ label: 'Check again', onClick: retry }} />
+    </section></AppChrome>;
+  }
 
   if (loadIssue?.kind === 'setup' || loadIssue?.kind === 'auth') {
     return <AppChrome app="Notes" width="wide"><section className="notes-app notes-app--blocked" aria-label="Notes">

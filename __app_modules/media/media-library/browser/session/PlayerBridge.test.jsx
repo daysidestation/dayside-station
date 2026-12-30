@@ -54,6 +54,9 @@ vi.mock("../../../../../__capabilities/playback/browser/player/Player.jsx", () =
   }),
 }));
 
+const apiMock = vi.fn();
+vi.mock("../../../../../frontend/src/lib/api.mjs", async (original) => ({ ...(await original()), DaysideAPI: (...args) => apiMock(...args) }));
+
 // Imported after the mock so PlayerBridge picks up the mocked Player.
 const { PlayerBridge } = await import("./PlayerBridge.jsx");
 
@@ -1025,5 +1028,46 @@ describe('PlayerBridge — session volume survives the Player resetting the elem
     await act(async () => { mediaElement.dispatchEvent(new Event('loadedmetadata')); });
     expect(mediaElement.volume).toBeCloseTo(0.3);
     mediaElement = null;
+  });
+});
+
+describe('PlayerBridge — an item the Library no longer has', () => {
+  const refuse = (status) => Object.assign(new Error(`HTTP ${status}`), { status });
+  const film = (id, title) => ({ contentId: id, title, format: 'video', duration: 600 });
+  function start(items = [film('plex:1', 'Arrival')]) {
+    apiMock.mockReset();
+    const controller = makeRealController();
+    render(<Harness controller={controller} />);
+    act(() => { controller.queue.playNow(items[0]); items.slice(1).forEach((item) => controller.queue.add(item)); });
+    return controller;
+  }
+
+  it('is given up at once and says so, when its own record is gone too', async () => {
+    const controller = start();
+    apiMock.mockRejectedValue(refuse(404));
+    await act(async () => { expect(latestPlayerProps.onMediaInfoError(refuse(404))).toBe(false); });
+    expect(apiMock.mock.calls.map(([url]) => url)).toEqual(['api/v1/info/plex/1']);
+    expect(controller.problems.get()).toMatchObject({ kind: 'failed', reason: 'missing', item: { title: 'Arrival' } });
+  });
+
+  it('the queue goes on to the next one', async () => {
+    const controller = start([film('plex:1', 'Arrival'), film('plex:2', 'Nova')]);
+    apiMock.mockRejectedValue(refuse(404));
+    await act(async () => { latestPlayerProps.onMediaInfoError(refuse(404)); });
+    expect(controller.getSnapshot().currentItem.contentId).toBe('plex:2');
+    expect(controller.problems.get()).toMatchObject({ kind: 'skipped', reason: 'missing', replacement: { title: 'Nova' } });
+  });
+
+  it('one that merely could not be read is left to the Player', async () => {
+    const controller = start();
+    apiMock.mockResolvedValue({ title: 'Arrival' });
+    await act(async () => { latestPlayerProps.onMediaInfoError(refuse(404)); });
+    apiMock.mockRejectedValue(refuse(503));
+    await act(async () => { latestPlayerProps.onMediaInfoError(refuse(404)); });
+    apiMock.mockClear();
+    await act(async () => { expect(latestPlayerProps.onMediaInfoError(refuse(500))).toBe(false); });
+    expect(apiMock).not.toHaveBeenCalled();
+    expect(controller.problems.get()).toBeNull();
+    expect(controller.getSnapshot().currentItem.contentId).toBe('plex:1');
   });
 });

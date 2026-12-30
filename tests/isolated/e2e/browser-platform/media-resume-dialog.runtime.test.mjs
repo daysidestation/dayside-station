@@ -30,7 +30,7 @@ async function openDetailsWithPlayback(page, baseURL) {
     if (path === '/api/v1/media/screens') return route.fulfill({ json: { screens: [
       { id: 'fleet:lounge', name: 'Lounge TV' }, { id: 'browser:tablet', name: 'Kitchen Tablet' },
     ] } });
-    if (path === '/api/v1/media/suggestions') return route.fulfill({ json: { rows: [{ id: 'carry-on', title: 'Carry on', items: [item] }] } });
+    if (path === '/api/v1/media/suggestions') return route.fulfill({ json: { rows: [{ id: 'carry-on', title: 'Up next', items: [item] }] } });
     if (path === '/api/v1/media/household/carry-on') return route.fulfill({ json: { items: [item] } });
     if (path === '/api/v1/info/plex/123') return route.fulfill({ json: item });
     if (path.includes('/play/')) playRequests.push(path);
@@ -42,7 +42,7 @@ async function openDetailsWithPlayback(page, baseURL) {
     return route.fulfill({ json: {} });
   });
 
-  await page.goto('/media?play=plex%3A42');
+  await page.goto('/library?play=plex%3A42');
   const original = await page.waitForFunction(() => [...document.querySelectorAll('audio,video')]
     .find(media => media.currentSrc.includes('fixture-audio.wav') && !media.paused && media.currentTime > 0));
   const playbackTime = () => original.evaluate(media => media.isConnected && !media.paused ? media.currentTime : -1);
@@ -64,12 +64,12 @@ test('Media resume chooser owns Escape before Details Back while audio plays', a
   await page.keyboard.press('Escape');
   await expect(chooser).toBeHidden();
   await expect(playNow).toBeFocused();
-  await expect(page).toHaveURL(/view=detail/);
+  await expect(page).toHaveURL(/\/library\/item\//);
   await expect.poll(playbackTime).toBeGreaterThan(beforeEscape);
   expect(playRequests).toEqual(['/api/v1/play/plex:42']);
 
   await page.keyboard.press('Escape');
-  await expect(page).not.toHaveURL(/view=detail/);
+  await expect(page).not.toHaveURL(/\/library\/item\//);
   const afterBack = await playbackTime();
   expect(afterBack).toBeGreaterThan(0);
   await expect.poll(playbackTime).toBeGreaterThan(afterBack);
@@ -95,13 +95,13 @@ test('Media Detail Cast stays visible on resize and owns the first Escape', asyn
   await page.keyboard.press('Escape');
   await expect(popover).toBeHidden();
   await expect(trigger).toBeFocused();
-  await expect(page).toHaveURL(/view=detail/);
+  await expect(page).toHaveURL(/\/library\/item\//);
   await expect.poll(playbackTime).toBeGreaterThan(beforeResize);
   expect(playRequests).toEqual(['/api/v1/play/plex:42']);
   expect(castRequests).toEqual([]);
 
   await page.keyboard.press('Escape');
-  await expect(page).not.toHaveURL(/view=detail/);
+  await expect(page).not.toHaveURL(/\/library\/item\//);
 });
 
 test('Media Detail Cast stays anchored while its scroll container moves', async ({ page, baseURL }) => {
@@ -115,6 +115,8 @@ test('Media Detail Cast stays anchored while its scroll container moves', async 
     detail.append(spacer);
     element.style.height = '650px';
     element.style.flex = 'none';
+    // Out of the shell's flex row it keeps the width it had: the page inside is measured by it.
+    element.style.width = '100%';
   });
 
   const trigger = page.getByRole('button', { name: 'Choose where to play Resume fixture film' });
