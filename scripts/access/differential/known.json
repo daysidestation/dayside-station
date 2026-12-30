@@ -180,6 +180,8 @@
   {"id":"service-key.service-home-assistant.get.finance-accounts","kind":"unchecked","enforcing":403,"reason":"Refused today as well, so the judge is not asked. Enforcement refuses it too."},
   {"id":"service-key.service-eink-panels.get.eink-sample-panel-config","kind":"unchecked","enforcing":404,"reason":"Today's handler answers 404 to this sample (it names something the disposable installation does not have), so the judge is not asked. Enforcement answers 404."},
   {"id":"service-key.service-eink-panels.get.finance-accounts","kind":"unchecked","enforcing":403,"reason":"Refused today as well, so the judge is not asked. Enforcement refuses it too."},
+  {"id":"service-key.service-watch-remote.post.device-sample-input","kind":"other","enforcing":502,"reason":"The sample names a device the disposable installation does not have, so the handler answers 502 today and under enforcement. Access lets the call through both times."},
+  {"id":"service-key.service-watch-remote.get.finance-accounts","kind":"unchecked","enforcing":403,"reason":"Refused today as well, so the judge is not asked. Enforcement refuses it too."},
   {"id":"service-key.service-house-upkeep.get.finance-accounts","kind":"unchecked","enforcing":403,"reason":"Refused today as well, so the judge is not asked. Enforcement refuses it too."},
   {"id":"service-key.service-outside.get.finance-accounts","kind":"unchecked","enforcing":403,"reason":"Refused today as well, so the judge is not asked. Enforcement refuses it too."},
   {"id":"service-key.service-outside.get.admin-people","kind":"unchecked","enforcing":403,"reason":"Refused today as well, so the judge is not asked. Enforcement refuses it too."},
