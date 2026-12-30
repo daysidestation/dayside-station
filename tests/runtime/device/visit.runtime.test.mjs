@@ -52,7 +52,7 @@ test.beforeAll(async () => {
   app.get('/app.css', (_req, res) => res.type('css').send(file('.css')))
   app.post('/lesson/start', async (req, res) => {
     const { deviceId, attemptId, peerId } = req.body
-    const { kind, body } = await lease.reserve({ deviceId, attemptId, phonePeerId: peerId, kind: deviceId === 'gym' ? 'page-visit' : 'visit', callerId: 'teacher', detail: { name: 'Jordan', answer } })
+    const { kind, body } = await lease.reserve({ deviceId, attemptId, phonePeerId: peerId, kind: deviceId === 'gym' ? 'page-visit' : 'visit', callerId: 'teacher', detail: { name: 'Jordan', person: 'jordan', answer } })
     res.json(kind === 'ok' ? { callId: body.callId, attemptId, topic: body.topic, peerId, credential: body.phoneCredential } : { error: 'Busy' })
   })
   app.post('/lesson/ring', async (req, res) => {
@@ -67,6 +67,7 @@ test.beforeAll(async () => {
   app.get('/api/v1/content/query/search', (_req, res) => res.json({ items: [issue, { id: 'komga:series:S', title: 'Sample Comics', itemType: 'container' }] }))
   app.get('/api/v1/list/komga/series:S', (_req, res) => res.json({ items: [issue] }))
   app.get('/api/v1/page/:n', (req, res) => res.type('svg').send(svg(Number(req.params.n), 1000)))
+  app.get('/api/v1/static/img/users/:id', (_req, res) => res.type('svg').send('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9" width="512" height="512"><rect width="9" height="9" fill="#7ab"/><circle cx="4.5" cy="3.5" r="2" fill="#fff"/><circle cx="4.5" cy="9" r="3.5" fill="#fff"/></svg>'))
   app.use('/api', (_req, res) => res.json({}))
   app.get(/.*/, (_req, res) => res.type('html').send('<!doctype html><link rel=stylesheet href=/app.css><body style="margin:0"><div id=app></div><script src=/app.js></script>'))
   server = createServer(app)
@@ -139,6 +140,16 @@ test('it rings with the camera off, then both see each other, and read a book to
   await expect.poll(() => moving(tv, 'Jordan'), { timeout: 20000 }).toBe(true)
   await teacher.screenshot({ path: info.outputPath('teacher-faces.png') })
   await tv.screenshot({ path: info.outputPath('faces.png') })
+  // Without a picture the teacher's portrait takes its place, not the browser's own play button.
+  const portrait = tv.locator('.call-face').first().getByRole('img', { includeHidden: true })
+  await expect(portrait).toHaveCount(0)
+  await teacher.getByRole('button', { name: 'Stop camera' }).click()
+  await expect(portrait).toHaveAttribute('src', /users\/jordan/)
+  await expect(tv.getByLabel('Jordan', { exact: true })).toBeHidden()
+  await tv.screenshot({ path: info.outputPath('no-camera.png') })
+  await teacher.getByRole('button', { name: 'Show my face' }).click()
+  await expect.poll(() => moving(tv, 'Jordan'), { timeout: 20000 }).toBe(true)
+  await expect(portrait).toHaveCount(0)
 
   await teacher.getByRole('button', { name: 'Read', exact: true }).click()
   for (const page of [teacher, tv]) await expect(shown(page).first()).toHaveAttribute('alt', 'Page 1', { timeout: 20000 })

@@ -13,7 +13,7 @@
   }
 }
 .lesson-keys { width: 100%; min-width: 0; }
-.call-face { max-width: 100%; border-radius: var(--ds-space-sm); &[data-mirrored] { transform: scaleX(-1); } }
+.call-face { max-width: 100%; border-radius: var(--ds-space-sm); }
 
 // What the learner has open, on paper as they see it.
 .student-view {
