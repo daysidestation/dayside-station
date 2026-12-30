@@ -1,6 +1,6 @@
 # Enforcement
 
-`enforce` is the third [access mode](access-mode.md). In `off` and `warn` each route's existing checks answer every request. In `enforce` the access rules answer, and a request they refuse is refused.
+`enforce` is the third [access mode](access-mode.md). In `off` and `warn` [nobody at home is refused](warning-mode.md#who-may-refuse) for who they are. In `enforce` the access rules answer, and a request they refuse is refused.
 
 ## What the mode names
 

@@ -131,9 +131,9 @@ describe('the door', () => {
     expect(await send(operation)).toEqual({ status: 401, handled: 0 });
   });
 
-  it.each(['outside', 'home'])('keeps a signed-in person to their own data (%s)', async arrival => {
+  it('keeps a signed-in person outside to their own data', async () => {
     const refused = { status: 403, handled: 0 };
-    const options = { arrival, user: 'alice' };
+    const options = { arrival: 'outside', user: 'alice' };
     for (const query of ['user=bob', 'username=bob', 'userId=bob', 'personId=bob', 'user=alice&user=bob', 'user=']) {
       expect(await send('GET /api/v1/health/mentions/all?' + query, options), query).toEqual(refused);
     }
@@ -145,6 +145,12 @@ describe('the door', () => {
     }
     expect(await send('GET /API/v1/HEALTH-DASHBOARD/*', { ...options, person: 'bob' })).toEqual(refused);
     expect(await send('GET /api/v1/health/mentions/all?user=alice', options)).toEqual({ status: 204, handled: 1 });
+  });
+
+  it('takes nothing away from somebody who signs in at home', async () => {
+    for (const user of [undefined, 'alice']) {
+      expect(await send('GET /api/v1/health/mentions/all?user=bob', { arrival: 'home', user })).toEqual({ status: 204, handled: 1 });
+    }
   });
 
   it('lets an administrator name another person', async () => {

@@ -342,7 +342,7 @@ export function createDeviceRouter({ meetings, activityService, logger = console
     if (!activityService || !req.activityAccess) return res.sendStatus(403);
     try {
       let principal = await req.activityAccess(id);
-      if (!principal?.canView) return res.sendStatus(req.activityAccess.nobody ? 401 : 403);
+      if (!principal?.canView) return res.sendStatus(req.activityAccess.refusal?.(id) ?? 403);
       if (!id) {
         const devices = [];
         for (const deviceId of activityService.knownDeviceIds()) {
@@ -405,7 +405,7 @@ export function createDeviceRouter({ meetings, activityService, logger = console
     let sender;
     try { sender = await req.activityAccess?.(deviceId); } catch { return res.sendStatus(403); }
     if (!activityService || (activityService.canonicalId?.(deviceId) ?? deviceId) !== deviceId
-        || sender?.deviceId !== deviceId || !sender.connectionId) return res.sendStatus(403);
+        || sender?.deviceId !== deviceId || !sender.connectionId) return res.sendStatus(req.activityAccess?.refusal?.(deviceId) ?? 403);
     const {connectionId} = sender;
     try {
       if (action === 'open') {

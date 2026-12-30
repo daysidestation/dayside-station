@@ -5,9 +5,11 @@ already has. It adds no behaviour and no stored field, and it is installation-wi
 
 | Existing state | Mode | A request the rules would refuse |
 |---|---|---|
-| Warnings off, no pinned release | `off` | Answered by today's checks; nothing logged |
-| Warnings on, no pinned release | `warn` | Answered by today's checks; a [warning](warning-mode.md) is logged |
+| Warnings off, no pinned release | `off` | Answered at home, else by today's checks; nothing logged |
+| Warnings on, no pinned release | `warn` | Answered at home, else by today's checks; a [warning](warning-mode.md) is logged |
 | Pinned release, scoped sessions in every household | `enforce` | Refused |
+
+In `off` and `warn` nobody at home is refused for who they are. [Who may refuse](warning-mode.md#who-may-refuse) lists the exceptions.
 
 The mode reads two places:
 

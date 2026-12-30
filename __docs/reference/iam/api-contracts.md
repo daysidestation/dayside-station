@@ -61,6 +61,10 @@ GET and HEAD on `/api/v1/earnings/rewards` and `/api/v1/economy/events`
 use registered dispatch. Every read checks household, operation, actor,
 subject, current grant and proof. Context can only narrow this scope.
 
+These checks apply when the access mode is Enforce. In Off and Warn no sign-in
+is needed: the household's learners are all readable, another household is still
+refused, and Gold appears only in the bank. See [Access mode](access-mode.md).
+
 - The household projection requires `earnings.roster.rewards.read` with a
   verified account session. The self path requires `earnings.history` and a
   selected learner matching the account's household membership and storage

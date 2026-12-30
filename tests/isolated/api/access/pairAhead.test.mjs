@@ -33,7 +33,7 @@ beforeEach(() => {
   logged = [];
   const configService = { getDataDir: () => root, getDefaultHouseholdId: () => 'home', getHouseholdPath: (path = '') => join(root, 'household', path),
     getUserDir: id => join(root, 'users', id) };
-  restarted = sealWith => createPairAhead({ dataService: new DataService({ configService }), householdId: 'home', clock: () => now, roles, sealWith, logger });
+  restarted = (sealWith, more) => createPairAhead({ dataService: new DataService({ configService }), householdId: 'home', clock: () => now, roles, sealWith, logger, ...more });
   ahead = restarted('the station secret');
   app = express();
   app.set('trust proxy', 'loopback');
@@ -260,4 +260,30 @@ it('takes a lesson result from the paired piano tablet under its own name, befor
   const answer = await write(den, 'fleet:den');
   expect([answer.status, answer.body.details]).toEqual([201, undefined]);
   expect(saved).toEqual([['learner', 'one']]);
+});
+
+it('saves a take from any page at home before enforcement, whatever it calls itself', async () => {
+  let home = true;
+  const open = restarted('the station secret', {
+    fromHome: () => home, isDeclaredScreen: id => id === 'den' });
+  user = null;
+  networkRoles = ['kiosk'];
+  const saved = [];
+  app.use('/piano', deviceResolver(), open.home(), createPianoRouter({ pianoContainer: { studioDatastore: { isKnownUser: id => id === 'learner' } }, producerRecords: {}, idFactory: () => 'id', logger,
+    pianoAttemptStore: { save: (id, attempt) => { saved.push(attempt.attempt_id); return { ...attempt, user_id: id }; } },
+    pairFor: () => null, pianoStation: pianoStationResolver(open.screenOf, sharedScreenPolicy.sharedScreenAreas) }));
+  const write = (attemptId, headers = {}) => request(app).post('/piano/users/learner/attempts')
+    .set({ Host: 'station.example', 'X-Forwarded-Proto': 'https', Origin: origin, ...headers })
+    .send(buildPianoAttemptEvidence({ result: { ...pianoCoachFixture().outcome('unused').event.result, rubric: { id: 'piano-assessment-v2' }, verdict: { passed: true, score: 1 } }, attemptId, activityId: 'learn:song:notes',
+      kind: 'score', purpose: 'practice', prompt: { exercise_id: 'song' }, context: { surface: 'sheet-music-learn' } }));
+  await write('named', { 'X-Dayside-Device': 'fleet:den' }).expect(201);
+  await write('browser', { 'X-Dayside-Device': 'browser:a1b2c3d4e5f60718' }).expect(201);
+  await write('unnamed').expect(201);
+  user = { sub: 'parent', sid: 'two', roles: ['family'] };
+  await write('signed-in').expect(201);
+  user = null;
+  await write('elsewhere', { 'Sec-Fetch-Site': 'cross-site' }).expect(403);
+  home = false;
+  await write('outside', { 'X-Dayside-Device': 'fleet:den' }).expect(403);
+  expect(saved).toEqual(['named', 'browser', 'unnamed', 'signed-in']);
 });

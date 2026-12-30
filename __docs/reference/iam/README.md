@@ -4,8 +4,8 @@ An installation runs in one of three [access modes](access-mode.md):
 
 | Mode | A request the access rules would refuse |
 | --- | --- |
-| `off` | Answered by the checks each route has always had. Nothing is logged. |
-| `warn` | Answered by the same checks. Afterwards the access rules judge it, and a [warning](warning-mode.md) says what they would have refused, and for whom. |
+| `off` | [Nobody at home is refused](warning-mode.md#who-may-refuse) for who they are; outside, today's checks answer. Nothing is logged. |
+| `warn` | [Nobody at home is refused](warning-mode.md#who-may-refuse) for who they are. Afterwards the access rules judge it, and a [warning](warning-mode.md) says what they would have refused, and for whom. |
 | `enforce` | Refused. |
 
 `off` and `warn` are switched from Admin or the command line and take effect without a restart. `enforce` is entered only through the [activation procedure](../../runbooks/identity-access-rollout.md), a separate decision for each household. In every mode the [live browser policy](browser-policy.md), where it is on, keeps Admin, Finance, the sessions list and invitation creation to administrators.

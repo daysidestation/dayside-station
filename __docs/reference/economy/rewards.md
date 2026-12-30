@@ -170,6 +170,11 @@ projection as an estimate. There is no nested `rewards` response. See
 [access checks](../iam/api-contracts.md#weekly-rewards) and
 [server cache behavior](economy.md#rewards-board).
 
+Nobody signs in to see rewards while the access mode is
+[Off or Warn](../iam/access-mode.md). The board, a learner's own rewards and
+the bank's Sunday deposit then open for the whole household. A slow or failed
+sign-in check leaves the board in place. Fitness shows it between workouts too.
+
 In School, open your chest and choose **Bank log** to see the Sunday deposit.
 The bank verifies `economy.history` separately for the signed-in learner.
 `GET /api/v1/economy/users/:userId/bank` includes the same current-week

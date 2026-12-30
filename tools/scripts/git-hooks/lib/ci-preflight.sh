@@ -11,7 +11,8 @@
 #      or contract test. The backend mounts routes and binds their permissions
 #      under src. Other owners use a server directory.
 #
-#   3. The public-tree audit (3 s).
+#   3. The public-tree audit (3 s), and the count of 401/403 answers outside the
+#      access layer (audit-access-refusals.mjs, 1 s).
 #   4. For a server, CLI or contract change: the contract tests that count and
 #      call every operation (25 s), and the comparison of a disposable
 #      installation with the contracts (35 s, see installed-contracts.sh). These
@@ -90,6 +91,11 @@ fi
 if [ -f tools/scripts/audit-public-tree.mjs ] && grep -q '"audit:public"' package.json 2>/dev/null; then
   if out=$(npm run -s audit:public 2>&1); then echo "pre-push: public-tree audit passed"
   else failed=1; printf '\n── pre-push: public-tree audit FAILED ──\n%s\n' "$(printf '%s\n' "$out" | tail -n 20)" >&2; fi
+fi
+
+if [ -f tools/scripts/audit-access-refusals.mjs ]; then
+  if out=$(node tools/scripts/audit-access-refusals.mjs 2>&1); then echo "pre-push: access refusals passed"
+  else failed=1; printf '\n── pre-push: a route refuses callers by itself ──\n%s\n' "$(printf '%s\n' "$out" | tail -n 20)" >&2; fi
 fi
 
 server=$(printf '%s\n' "$files" | grep -E '^__backend/|/server/|/cli/|(^|/)api\.contract\.yml$|^(scripts/access|shared/contracts|tools/cli|tests/isolated/composition)/' | grep -vE '\.md$' || true)
