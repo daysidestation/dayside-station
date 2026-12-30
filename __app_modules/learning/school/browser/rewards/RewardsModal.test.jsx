@@ -43,7 +43,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   page = { cursor: 'first', events: [] };
   wsService.subscribeTopic.mockImplementation((topic, callback) => { if (topic === 'economy-rewards') wake = callback; return () => {}; });
-  DaysideAPI.mockImplementation(async path => path.includes('events') ? page : view);
+  DaysideAPI.mockImplementation(async path => path.includes('events') ? page : path.includes('/reviews?') ? { reviews: [] } : view);
 });
 afterEach(() => { cleanup(); localStorage.removeItem('dayside.station'); vi.restoreAllMocks(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.clearAllMocks(); });
 async function openChest() {
@@ -62,7 +62,7 @@ it.each([true,false])('Restore focus and protect history (scoped %s)', async sco
   expect(screen.getByLabelText('Available balance')).toHaveTextContent('24 Silver');
   expect(screen.queryByText(/last available|out of date/)).toBeNull();
   expect(DaysideAPI.mock.calls.filter(([url]) => !url.includes('events')).map(([url]) => url))
-    .toEqual(['api/v1/earnings/rewards?learnerId=one']);
+    .toEqual(['api/v1/earnings/rewards?learnerId=one', 'api/v1/economy/reviews?context=earnings']);
   expect(bank).not.toHaveBeenCalled();
   fireEvent.click(screen.getByText('Practice piano'));
   expect(screen.getByRole('button', { name: /Back/ })).toHaveFocus();

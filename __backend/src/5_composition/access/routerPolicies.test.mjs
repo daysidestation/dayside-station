@@ -159,3 +159,12 @@ it('opens only the supervision routes that check their own cookie, token or pass
     expect(proof(method, path), path).not.toContain('open');
   }
 });
+
+it.each([
+  ['GET', '/api/v1/economy/reviews', 'economy.reviews.read'],
+  ['POST', '/api/v1/economy/reviews/:id', 'economy.reviews.write'],
+])('binds %s %s to a signed-in household reviewer', (method, path, id) => {
+  expect(policyForHttp(method, path)).toMatchObject({
+    id, scope: 'household', callerKinds: ['account'], proof: ['session'], authority: null,
+  });
+});

@@ -622,7 +622,8 @@ function windowDates(window) {
 // a different week's evidence must never inherit a previous decision.
 function reviewFor(rule, week, person, score, evidence, reviews, closed) {
   const key = JSON.stringify([week, rule.id, person, rule.kind, rule.match, score, evidence]);
-  const state = reviews[key]?.state ?? (closed ? 'expired' : 'pending');
+  const decision = reviews[key]?.state ?? 'pending';
+  const state = closed && ['pending', 'disputed'].includes(decision) ? 'expired' : decision;
   return { key, state, person, week, ruleId: rule.id, title: rule.label, score };
 }
 
@@ -635,12 +636,18 @@ function reviewedScores({ ruleset, week, learnerId, standings, contests, reviews
     const event = contests?.[activity];
     const rows = rings ? standings : event?.standings;
     if (!Array.isArray(rows)) continue;
+    // A deadlock covers every score in this contest, including later replacements.
+    const excluded = new Set(Object.values(reviews)
+      .filter(review => review.state === 'disqualified' && review.week === week && review.ruleId === rule.id)
+      .flatMap(review => review.participants));
     let mine;
     const accepted = rows.filter(row => {
       const score = rings ? row.rings : row.score;
       if (!Number.isFinite(score) || score <= 0) return false;
       const review = reviewFor(rule, week, row.learnerId, row.value ?? score,
         [score, row.unit, event?.course], reviews, closed || Boolean(decided?.[rule.id]));
+      if (row.unit) review.unit = row.unit;
+      if (excluded.has(row.learnerId)) review.state = 'disqualified';
       if (row.learnerId === learnerId) mine = review;
       return review.state === 'approved';
     });
@@ -817,7 +824,8 @@ export function evaluateEarnings({ reviews = {}, reviewsClosed = false, ruleset,
       line.amount = { ...line.amount, silver: silver.amount.silver };
       if (['earned', 'none'].includes(line.status)) line.status = paid(line.amount) || line.sharedGem ? 'earned' : 'none';
     }
-    let review = reviewed.get(rule.id)?.mine;
+    // A recorded winner is final even when live evidence has since changed.
+    let review = line.decided ? undefined : reviewed.get(rule.id)?.mine;
     if (rule.requiresApproval && rule.reward.pearls && line.status === 'earned') {
       review = reviewFor(rule, period, learnerId, line.progress?.have ?? line.count, line.evidence.filter(item => item.state !== 'over-cap'), reviews, reviewsClosed);
     }
@@ -826,8 +834,11 @@ export function evaluateEarnings({ reviews = {}, reviewsClosed = false, ruleset,
       if (review.state !== 'approved') {
         // The contest's status governs recording the winner for everyone.
         // A decline during play cannot close it early for the other players.
-        if (!CONTEST_KINDS.has(rule.kind)) line.status = review.state === 'pending' ? 'pending' : 'none';
-        line.note = { pending: 'Waiting for sign-off', declined: 'Declined', expired: 'Week closed without sign-off' }[review.state];
+        if (!CONTEST_KINDS.has(rule.kind)) line.status = ['pending', 'disputed'].includes(review.state) ? 'pending' : 'none';
+        line.note = {
+          pending: 'Waiting for sign-off', disputed: 'Disputed · Waiting for a parent',
+          disqualified: 'Disqualified this week', declined: 'Declined', expired: 'Week closed without sign-off',
+        }[review.state];
         line.amount = ZERO;
         if (CONTEST_KINDS.has(rule.kind)) line.count = 0;
       }

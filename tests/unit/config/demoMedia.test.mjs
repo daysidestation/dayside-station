@@ -5,6 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { stringify, parse } from 'yaml';
 import { TIME_ZONE, TODAY, renderDemoHousehold, snapshotTree } from '../../_lib/demoHousehold.mjs';
 import { seedMedia } from '../../../tools/config/demo/media.mjs';
+import { readableDisplays } from '../../../__app_modules/media/media-library/server/domain/displays.mjs';
 import { createContentRegistry } from '../../../__backend/src/5_composition/contentRegistry.mjs';
 import { YamlMediaProgressMemory } from '../../../__capabilities/playback/server/adapters/persistence/YamlMediaProgressMemory.mjs';
 import { YamlPlayLedgerDatastore } from '../../../__app_modules/media/media-library/server/adapters/persistence/YamlPlayLedgerDatastore.mjs';
@@ -225,6 +226,24 @@ describe('demo media reruns', () => {
       expect(fs.readFileSync(tv, 'utf8')).toContain('watchlist:film-night');
       expect(mentions().filter((name) => fs.readFileSync(path.join(other.dataDir, name), 'utf8').includes('slow-seasons'))).toEqual([]);
       expect(fs.existsSync(path.join(other.dataDir, 'content/lists/watchlists/film-night.yml'))).toBe(true);
+      const episodes = path.join(mediaDir, 'video/slow-seasons');
+      fs.mkdirSync(episodes, { recursive: true });
+      for (const name of ['01 Spring', '02 Summer', '03 Autumn']) fs.writeFileSync(path.join(episodes, name + '.mp4'), 'x');
+      await run({ mediaDir, ffmpeg: 'no-such-program' });
+      const file = path.join(other.dataDir, 'household/media/displays.yml');
+      const original = fs.readFileSync(file, 'utf8');
+      const { tabs, displays, problems } = readableDisplays(parse(original));
+      expect(problems).toEqual([]);
+      expect(tabs[0].displays[0]).toBe('sampler');
+      expect(new Set(tabs.flatMap(tab => tab.displays))).toEqual(new Set(displays.map(d => d.id)));
+      for (const { query, name } of displays) {
+        const saved = parse(fs.readFileSync(path.join(other.dataDir, 'content/lists/queries', query + '.yml'), 'utf8'));
+        expect(saved.title).toBe(name);
+        expect(saved.items.length).toBeGreaterThan(0);
+      }
+      fs.writeFileSync(file, 'displays: []\n');
+      await run({ mediaDir, ffmpeg: 'no-such-program' });
+      expect(fs.readFileSync(file, 'utf8')).toBe('displays: []\n');
       fs.appendFileSync(tv, '# ours now\n');
       await run();
       expect(fs.readFileSync(tv, 'utf8')).toContain('# ours now');
