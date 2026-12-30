@@ -2210,9 +2210,9 @@ Paths are under `B/` unless they start elsewhere.
 - Art shape: the page's sittings are one `ArtCollection`, an opened sitting's items another; the pane's picture stands alone.
 - Presence: a missing or failed picture shows the kind's icon, and the image waits unseen until it has decoded (`:77-90,125`).
 - Length: two-line clamp; one line on a phone (`History.scss:202,318,510`).
-- Count, C2: none has its words (`:489-490`); every sitting the server sends is drawn, with no cap or paging.
+- Count, C2: none has its words, also for one device; every sitting the server sends is drawn, with no cap or paging.
 - Outcome: its own shape while it is read and after a failure, with Retry; empty; and a failed refresh said under the rows it still holds.
-- Kind, C3: "Play again" for every sitting (`:130-131,300`).
+- Kind, C3: "Resume" or "Play again" for every kind; how far it got counts time.
 - Input: rows and ⋯ are buttons; the layout follows two width queries (`:438-439`).
 - Target ability, D2: Play again follows the aim.
 - Viewer, E4: the household's history, whoever looks.
@@ -3002,10 +3002,11 @@ contexts plays come from are the things the start page offers to start.
       have a lighter name than a film, a show, a list
       or an app's sitting, so an evening's film stands out from the songs
       around it;
-    - its name, then "<screen> · 7 songs". A sitting of one item reads
-      "<screen> · <its title>", or, when the name is already that title,
-      who or what it is from ("<screen> · <artist or show>"). A browser
-      nobody named is left out of the line. Counts use the item kind (songs,
+    - its name, then "<device> · 7 songs". A sitting of one item says after its device its place in the
+      series ("S2 E4"), then its title, or, when the name is already that title,
+      who or what it is from ("<device> · <artist or show>"), else its kind ("Film"); and last how far it got,
+      where that is known: "Stopped 10 min before the end" or "Finished" (`placeWords`). A browser
+      nobody named is "A browser", the one in use "This browser". Counts use the item kind (songs,
       episodes, films, videos); an item with no kind takes the kind its file
       name shows, and does not hide what the rest are; "plays" when the
       kinds are mixed or unknown.
@@ -3026,6 +3027,11 @@ contexts plays come from are the things the start page offers to start.
     (`groupByPart` in `browse/historyModel.js`); there is no clock column
     to read down. When the sitting's last play started is in the opened
     sitting, where each item has its time.
+  - **One select beside the title shows a single device's plays** ("Every device" first, then the
+    devices that appear in the list, each name once, unnamed browsers as one "A browser" at the end; `sittingDevices`).
+    It filters what was read and asks the server nothing; days left empty go. With one device there is no select, and the
+    title's row is as tall. A chosen device that a refresh leaves with nothing stays chosen: "Nothing played on
+    Den TV in the last 14 days."
   - Names: an occasion by its list ("Family Home Evening"), a routine by its
     name, an app by its activity ("Piano lesson", "Workout", "School"),
     listening in the car as "In the car", a media sitting by
@@ -3060,16 +3066,18 @@ contexts plays come from are the things the start page offers to start.
     pane's lower edge, as the list does.
     Below that width it opens in place under its row, and a second press
     closes it.
-  - An opened media, occasion or ambient sitting has one main button, Play
-    again (there is no ▶ on every row), and it replays what the sitting
+  - An opened media, occasion or ambient sitting has one main button, **Resume** or **Play
+    again** (there is no ▶ on every row), and it replays what the sitting
     played, nothing else (`sittingPlayTarget` in `browse/historyModel.js`):
     - a show or a season (a media sitting whose items are all episodes of
-      one series) carries on from its newest episode, through the usual play
-      with its saved spot, rather than starting again at the first episode;
-      a sitting of one item plays that item the same way;
+      one series) carries on from its newest episode, rather than starting again at the first;
+      a sitting of one item plays that item the same way. Left unfinished, it resumes where it was left;
+      finished, or with no saved place, it starts over (`playStart`). The server sends the saved place with an item's
+      newest play only (`place: { playhead, duration, finished }`, "finished" by the rule Up next uses): how far an
+      earlier play got is not kept. A song has none and starts at its start;
     - anything else (an occasion such as a household list, ambient listening,
       an album, a playlist, or a mix) plays the sitting's own items as one
-      queue, in the order they played, at most 50
+      queue, in the order they played, the first from its start, at most 50
       (`useContentDispatch.playItemsAsQueue`: one item action with
       `collectionItems`, here or on a screen, compacted to ids and short
       titles with one shared play context so it fits the load URL; with no
@@ -3127,12 +3135,13 @@ contexts plays come from are the things the start page offers to start.
     `HistoryPaneShape`) under the page's title. A failed read keeps that
     space with "Couldn’t load history" and Retry; an answer without a
     list of sittings counts as failed. Nothing played says "Things
-    played on any screen will show up here."
+    played on any device will show up here."
   - Rows from before play contexts (2026-12-01) have many null kinds and
     some missing titles. They still read as words: "Something played", "2
     plays", "Untitled"; no id or "undefined" reaches the page.
   - Logged: `history.shown {sittings, days, kinds, degraded, tz}` and
-    `history.sitting-opened {kind, surface, count, position}` (info).
+    `history.sitting-opened {kind, surface, count, position}`, and
+    `history.filtered {device}` (info).
 
 ### The header: what, and where
 

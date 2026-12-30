@@ -5,8 +5,8 @@
 // support line ("<screen> · 7 songs") and what Play again replays. No React, no fetch. Every string is words: a row from before
 // play contexts (no kind, no title) never shows an id or "undefined".
 // Spec: __docs/reference/media/media-app.md, "History (job 6)".
-import { kindNouns } from "../../../../../__capabilities/content-catalog/browser/kind-labels.mjs";
-import { FILE_AUDIO, FILE_VIDEO, readableTitle } from "../household/householdModel.js";
+import { kindNouns, kindWord } from "../../../../../__capabilities/content-catalog/browser/kind-labels.mjs";
+import { FILE_AUDIO, FILE_VIDEO, formatLeft, readableTitle } from "../household/householdModel.js";
 
 /** Kinds whose row carries ▶: an app's or a routine's plays are its own to start. */
 const PLAYABLE_KINDS = new Set(['media', 'occasion', 'ambient']);
@@ -228,6 +228,8 @@ export function describedRow(row, info) {
     type: row.type ?? text(info.type),
     grandparentTitle: row.grandparentTitle ?? text(meta.grandparentTitle) ?? undefined,
     parentTitle: row.parentTitle ?? text(meta.parentTitle) ?? undefined,
+    parentIndex: row.parentIndex ?? meta.parentIndex,
+    itemIndex: row.itemIndex ?? meta.itemIndex,
   };
 }
 
@@ -327,17 +329,46 @@ export function isMinorSitting(sitting) {
   return sitting?.kind === 'ambient';
 }
 
-/** The screen a sitting played on, by name; null for a browser nobody named ("a browser" tells nobody where). */
+const capital = (name) => (name ? name[0].toUpperCase() + name.slice(1) : null);
+
+/** The household's names for devices, with this one by what it is: "This browser" (fleet/thisPage.js). */
+export const playedOn = (nameFor, here) => (id) => {
+  const name = nameFor?.(id) ?? null;
+  return name === 'this device' ? here : capital(name);
+};
+
+/** The device a sitting played on, by name; "A browser" for one nobody named. */
 export function sittingScreen(sitting, nameFor) {
-  const id = sitting?.deviceId;
-  const name = id ? (nameFor?.(id) ?? null) : null;
-  return name && name !== (nameFor?.('browser:~') ?? null) ? name : null;
+  return sitting?.deviceId ? capital(nameFor?.(sitting.deviceId) ?? null) : null;
+}
+
+/** The devices these sittings played on, each name once, in the alphabet; browsers nobody named come last, as one. */
+export function sittingDevices(sittings, nameFor) {
+  const unnamed = capital(nameFor?.('browser:~') ?? null);
+  return [...new Set(sittings.map((sitting) => sittingScreen(sitting, nameFor)).filter(Boolean))]
+    .sort((a, b) => (a === unnamed) - (b === unnamed) || a.localeCompare(b));
+}
+
+/** How far an item got: "Finished", "Stopped 10 min before the end"; null when nobody knows, or it had not begun. */
+export function placeWords(place) {
+  if (!place) return null;
+  if (place.finished) return 'Finished';
+  if (!(place.playhead > 0) || !(place.duration > 0)) return null;
+  const left = Math.max(0, place.duration - place.playhead);
+  return `Stopped ${left < 30 ? 'under a minute' : formatLeft(place.playhead, place.duration).replace(/ left$/, '')} before the end`;
+}
+
+/** Where a play from History starts: where it was left, or at the start when it was finished or nothing is known. */
+export function playStart(row) {
+  const place = row?.place;
+  return place && !place.finished && place.playhead > 0 ? { resumedFrom: place.playhead } : { startAt: 0 };
 }
 
 /**
  * The row's support line; the times have their own column. Several items:
- * "<screen> · 7 songs". One item: "<screen> · <its title>", or when the row's
- * name is already that title, who or what it is from ("<screen> · <artist>").
+ * "<screen> · 7 songs". One item: its place in its series ("S2 E4"), its title, or when the row's
+ * name is already that title, who or what it is from, else its kind; then how far it got
+ * ("Den TV · Film · Stopped 10 min before the end").
  */
 export function sittingWhereLine(sitting, nameFor) {
   const screen = sittingScreen(sitting, nameFor);
@@ -349,7 +380,9 @@ export function sittingWhereLine(sitting, nameFor) {
   const named = title && !title.startsWith('Untitled') && !name0.startsWith(title) ? title : null;
   const from = named ? null : [only?.grandparentTitle, only?.parentTitle]
     .find((t) => typeof t === 'string' && t.trim() && !name0.startsWith(t.trim()));
-  return [screen, named ?? (from ? from.trim() : null)].filter(Boolean).join(' · ');
+  const about = named ?? (from ? from.trim() : null);
+  const word = only ? kindWord({ ...only, type: itemType(only) }) : null;
+  return [screen, about && !/^S\d/.test(word ?? '') ? null : word, about, placeWords(only?.place)].filter(Boolean).join(' · ');
 }
 
 /** An item's artist, show or album: the first of them it has that is not its own name. */
@@ -438,19 +471,18 @@ function oneSeries(items) {
 /**
  * What the row's ▶ does. It replays what the sitting played, nothing else:
  * - a show or season (a media sitting of episodes of one series), or a single
- *   item: `continue` the newest item, through the usual play with its saved
- *   spot, so the series carries on rather than restarting;
+ *   item: `continue` the newest item, from where it was left or from its start (playStart);
  * - anything else (an occasion, ambient listening, an album, a playlist, a
- *   mix): `queue` the sitting's own items, in played order, at most 50.
+ *   mix): `queue` the sitting's own items, in played order, at most 50, the first from its start.
  * Never a list id: what a list holds now is not what was played.
- * @returns {{mode: 'continue', item: Object}|{mode: 'queue', items: Object[]}|null}
+ * @returns {{mode: 'continue', item: Object, start: Object}|{mode: 'queue', items: Object[], start: Object}|null}
  */
 export function sittingPlayTarget(sitting) {
   if (!isPlayableSitting(sitting)) return null;
   const items = sitting.items.filter((item) => item?.contentId);
   if (items.length === 1 || (sitting.kind === 'media' && oneSeries(items))) {
     const newest = items.reduce((best, item) => ((Date.parse(item.startedAt) || 0) >= (Date.parse(best.startedAt) || 0) ? item : best));
-    return { mode: 'continue', item: asLeaf(newest) };
+    return { mode: 'continue', item: asLeaf(newest), start: playStart(newest) };
   }
-  return { mode: 'queue', items: items.slice(0, MAX_REPLAYED).map(asLeaf) };
+  return { mode: 'queue', items: items.slice(0, MAX_REPLAYED).map(asLeaf), start: { startAt: 0 } };
 }

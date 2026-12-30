@@ -219,6 +219,7 @@ export const mediaLog = {
   // History (job 6): the page read, and a sitting opened to its items.
   historyShown:           info('history.shown'),
   historySittingOpened:   info('history.sitting-opened'),
+  historyFiltered:        info('history.filtered'),
   householdDegradedReload: info('household.degraded-reload'),
   moveHereIgnored:        debug('move-here.ignored'),
   // P0 features (Phase 2a)

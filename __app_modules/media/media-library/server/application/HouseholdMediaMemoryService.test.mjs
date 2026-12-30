@@ -953,6 +953,45 @@ describe('history in sittings (Phase 5)', () => {
     expect((await plain.history({})).tz).toBe(null);
   });
 
+  describe('how far it got', () => {
+    const film = (hour, contentId = 'plex:film') => song(0, { deviceId: `fleet:test-${hour}`, contentId, kind: 'movie', startedAt: `2026-12-01T${hour}:00:00.000Z`, localTime: null });
+    const record = (localId, progress) => ({ namespaceId: 'plex', progress: { contentId: `plex:${localId}`, lastPlayed: '2026-12-01 09:00:00', ...progress } });
+    const placesOf = async (rows, records, extra = {}) => {
+      const { service, deps } = withLedger(rows, extra);
+      deps.progressMemory.listAllProgress = typeof records === 'function' ? records : vi.fn(async () => records);
+      const answer = await service.history({});
+      return { ...answer, places: answer.sittings.map((s) => [s.startedAt.slice(11, 13), s.items.map((i) => i.place ?? null)]) };
+    };
+
+    it('the newest play of an item carries its saved place, an older one does not, and one with no record has none', async () => {
+      const { places } = await placesOf([film('17'), film('15'), film('16', 'plex:doc')], [record('film', { playhead: 1200, duration: 3000 })]);
+      expect(places).toEqual([['17', [{ playhead: 1200, duration: 3000, finished: false }]], ['16', [null]], ['15', [null]]]);
+    });
+
+    it('is finished by the rule carry on uses', async () => {
+      const records = [record('film', { playhead: 2990, duration: 3000 })];
+      const { places } = await placesOf([film('17')], records);
+      expect(places[0][1]).toEqual([{ playhead: 2990, duration: 3000, finished: true }]);
+    });
+
+    it('a song has none: a song starts at its start, as in carry on', async () => {
+      const { places } = await placesOf([song(0)], [record('song0', { playhead: 60, duration: 200 })]);
+      expect(places[0][1]).toEqual([null]);
+    });
+
+    it('saved places that cannot be read leave the history whole and say it is not', async () => {
+      const { sittings, places, degraded } = await placesOf([film('17')], async () => { throw new Error('disk'); });
+      expect(sittings).toHaveLength(1);
+      expect(places[0][1]).toEqual([null]);
+      expect(degraded).toBe(true);
+    });
+  });
+
+  it('an episode says its season and its number', async () => {
+    const { service } = withLedger([song(0, { contentId: 'plex:21', kind: 'episode' })]);
+    expect((await service.history({})).sittings[0].items[0]).toMatchObject({ parentIndex: 2, itemIndex: 1 });
+  });
+
   it('describes the newest sittings first and each item once', async () => {
     const { service, deps } = withLedger([
       song(0, { deviceId: 'fleet:test-old', contentId: 'plex:11', localTime: '2026-12-01 07:00:00', startedAt: '2026-12-01T15:00:00.000Z' }),

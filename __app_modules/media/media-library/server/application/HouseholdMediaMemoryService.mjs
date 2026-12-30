@@ -489,12 +489,7 @@ export class HouseholdMediaMemoryService {
     const started = this.#clock.now();
     const budget = { ...this.#budget(), lastKnownFirst: true, unanswered: new Set() };
     const [records, removed, live, reading, decisions] = await Promise.all([
-      this.#orLast('progress', budget, async (last) => {
-        const read = await this.#records();
-        // Progress that was there and is gone is a store that could not be read.
-        if (!read.length && last?.length) throw new Error('no progress records could be read');
-        return read;
-      }),
+      this.#recordsOrLast(budget),
       this.#orLast(`removed|${householdId ?? ''}`, budget, () => this.#listsStore.loadRemoved(householdId)),
       this.#readNowPlaying(),
       this.#playReading(budget),
@@ -736,7 +731,9 @@ export class HouseholdMediaMemoryService {
    * splits a sitting in two. What the caller may not see is left out before grouping, so no
    * count, time or name of a sitting tells of it. Each sitting is named server-side (sittingLabel);
    * the first few items of each are described from the catalog, newest
-   * sittings first, each content id once. `audience` keeps only members of
+   * sittings first, each content id once. An item's newest play carries its saved place
+   * (`place`): an older play of it got to a place nobody kept, and a song has none, as in
+   * carry on. `audience` keeps only members of
    * this household. `tz` is the timezone the `localTime` stamps are in.
    * @param {{householdId?: string, days?: number|string, limit?: number|string}} [q]
    * @returns {Promise<{sittings: Object[], tz: string|null, degraded: boolean}>}
@@ -746,13 +743,14 @@ export class HouseholdMediaMemoryService {
     const max = clampLimit(limit, HISTORY_SITTINGS);
     const tz = this.#readTimezone();
     if (!this.#playLedger) return { sittings: [], tz, degraded: false };
-    const [plays, removed] = await Promise.all([
+    const budget = this.#budget();
+    const [plays, removed, places] = await Promise.all([
       this.#ledgerPlays({ from: new Date(this.#clock.now() - window * DAY_MS).toISOString() }),
       this.#listsStore.loadRemoved(householdId),
+      this.#savedPlaces(budget),
     ]);
     const appScreens = this.appScreens();
     const sittings = [];
-    const budget = this.#budget();
     const shown = await this.#onlyPermitted(plays, (row) => [row.contentId], budget);
     for (const sitting of groupSittings(shown, { appScreens })) {
       if (sittings.length >= max) break;
@@ -770,21 +768,29 @@ export class HouseholdMediaMemoryService {
       if (!members.has(userId)) members.set(userId, this.#memberName(userId, householdId));
       return members.get(userId);
     };
+    const newest = new Map();
+    for (const item of sittings.flatMap((sitting) => sitting.items)) {
+      if (!((Date.parse(item.startedAt) || 0) <= (Date.parse(newest.get(item.contentId)?.startedAt) || -1))) newest.set(item.contentId, item);
+    }
     const out = sittings.map((sitting) => {
       const items = sitting.items.map((item, index) => {
         const display = index < HISTORY_DESCRIBED_ITEMS ? displays.get(item.contentId) ?? null : null;
+        const type = display?.type ?? item.kind ?? null;
+        const place = newest.get(item.contentId) === item && !NOT_RESUMABLE_TYPES.has(type) ? places.get(item.contentId) : null;
         return {
           contentId: item.contentId,
           title: display?.title ?? item.title ?? null,
           thumbnail: display?.thumbnail ?? null,
-          art: withArt({ thumbnail: display?.thumbnail ?? null, art: display?.art ?? null, type: display?.type ?? item.kind ?? null }).art,
-          type: display?.type ?? item.kind ?? null,
+          art: withArt({ thumbnail: display?.thumbnail ?? null, art: display?.art ?? null, type }).art,
+          type,
           startedAt: item.startedAt,
           localTime: item.localTime ?? null,
           parentId: item.parentId ?? null,
           grandparentId: item.grandparentId ?? null,
           ...(display?.grandparentTitle ? { grandparentTitle: display.grandparentTitle } : {}),
           ...(display?.parentTitle ? { parentTitle: display.parentTitle } : {}),
+          ...(type === 'episode' && display?.itemIndex != null ? { parentIndex: display.parentIndex, itemIndex: display.itemIndex } : {}),
+          ...(place ? { place } : {}),
         };
       });
       const audience = sitting.audience
@@ -959,6 +965,30 @@ export class HouseholdMediaMemoryService {
       listenLegacy: progress.listenLegacy === true,
       completionRule: this.#completionRules?.ruleFor?.(namespaceId, progress.duration) ?? null,
     }));
+  }
+
+  /** The records, or what they last said when they cannot be read (`degraded`). */
+  #recordsOrLast(budget) {
+    return this.#orLast('progress', budget, async (last) => {
+      const read = await this.#records();
+      // Progress that was there and is gone is a store that could not be read.
+      if (!read.length && last?.length) throw new Error('no progress records could be read');
+      return read;
+    });
+  }
+
+  /** Every item's saved place (contentId → { playhead, duration, finished }), by carry on's rule; none, and `degraded`, when they cannot be read. */
+  async #savedPlaces(budget) {
+    let records = [];
+    try {
+      records = await this.#recordsOrLast(budget);
+    } catch (error) {
+      budget.degraded = true;
+      this.#logger.warn?.('media.history.places_failed', { error: error.message });
+    }
+    return new Map(records.map((record) => [record.contentId, {
+      playhead: Number(record.playhead) || 0, duration: Number(record.duration) || 0, finished: isSpotFinished(record),
+    }]));
   }
 
   /** Every ledger row in the window, newest first; none when they cannot be read. */

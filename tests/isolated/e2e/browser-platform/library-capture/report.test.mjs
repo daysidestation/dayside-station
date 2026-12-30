@@ -77,9 +77,9 @@ describe('summarise', () => {
     expect(failed.exitCode).toBe(EXIT.harnessBroke);
   });
 
-  it('judges the done rule on Devices, Today and Catalog, signed in and signed out', () => {
-    const history = row({ page: 'history', pageName: 'History', layoutShift: { score: 0.5, total: 0.5, shifts: 1, worst: [] } });
-    const result = summarise({ rows: [row(), history], sweeps: [sweep()], expected: { rows: 2, sweeps: 1 }, runnerFailed: false });
+  it('judges the done rule on Devices, Today, Catalog and History, signed in and signed out', () => {
+    const search = row({ page: 'search', pageName: 'Search', layoutShift: { score: 0.5, total: 0.5, shifts: 1, worst: [] } });
+    const result = summarise({ rows: [row(), search], sweeps: [sweep()], expected: { rows: 2, sweeps: 1 }, runnerFailed: false });
     expect(result.layoutShift.ok).toBe(false);
     expect(result.doneRule.layoutShift).toBe(true);
     const audit = row({ set: 'as-audited', layoutShift: { score: 0.5, total: 0.5, shifts: 1, worst: [] } });

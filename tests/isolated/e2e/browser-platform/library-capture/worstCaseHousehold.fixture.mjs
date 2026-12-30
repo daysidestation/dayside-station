@@ -296,6 +296,9 @@ export function answerFor(pathname, search, { signedIn, playing, inUse = false, 
     return ['history', { tz: 'UTC', degraded: false, sittings: [
       sitting('a', 'den-tv', 'Evening in the den', first, [played(FILM, first), played(EPISODE, hoursAgo(2.5)), played(ALBUM, hoursAgo(2))]),
       sitting('b', 'kitchen', LONG_TITLE, second, [played(LONG, second), played(NO_ART, hoursAgo(26)), played(NO_TITLE, hoursAgo(25))]),
+      // The newest play of each: one left near its end, one finished.
+      sitting('d', 'den-tv', FILM.title, hoursAgo(1), [{ ...played(FILM, hoursAgo(1)), place: { playhead: 4800, duration: 5400, finished: false } }]),
+      sitting('e', 'kitchen', EPISODE.title, hoursAgo(2), [{ ...played(EPISODE, hoursAgo(2)), parentIndex: 1, itemIndex: 3, grandparentTitle: EPISODE.grandparentTitle, place: { playhead: 1490, duration: 1500, finished: true } }]),
       sitting('c', 'study-speaker', 'Songs for a Slow Morning', hoursAgo(50), [played(ALBUM, hoursAgo(50))], 'ambient'),
     ] }];
   }
