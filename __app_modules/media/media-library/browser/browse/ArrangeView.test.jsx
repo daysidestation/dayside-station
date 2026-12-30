@@ -50,7 +50,7 @@ beforeEach(() => {
   may = true;
   server = arrangeServer();
   api.mockImplementation(server.answer);
-  visit = displaysVisit('ada', `t${visits += 1}`);
+  visit = displaysVisit(`ada${visits += 1}`, `t${visits}`);
 });
 
 describe('the tabs', () => {
@@ -514,7 +514,7 @@ describe('one display', () => {
     await show();
     await inMenu('Title a1', /^Take out of this display/);
     expect(titles()[0]).toBe('Title a2');
-    await within(notice()).findByText('Took out Title a1');
+    await within(notice()).findByText('Left Title a1 out of Display A from now on');
     expect(last()[2]).toEqual({ revision: 'r1', pins: ['plex:a2'], leaveOut: ['plex:aout', 'plex:a1'], take: 60 });
     press('Put Title a1 back');
     await within(notice()).findByText('Put back Title a1');

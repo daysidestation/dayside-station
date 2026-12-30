@@ -14,7 +14,7 @@ import { PlainButton } from '../shared/PlainButton.jsx';
 import { ChoiceField } from './ArrangeFields.jsx';
 import { ArrangeNotices } from './ArrangeNotices.jsx';
 import { NewName, displayFacts } from './ArrangeTabs.jsx';
-import { isUnnamed, makeDisplay, putTitle, takeTitle } from './arrangeEdits.js';
+import { isUnnamed, leaveOut, makeDisplay, putTitle } from './arrangeEdits.js';
 import { canFaceOut, titleOf } from './displayLines.js';
 import { useDisplaysVisit } from './DisplaysProvider.jsx';
 import { useArranging } from './useArrange.js';
@@ -45,8 +45,10 @@ function Displays({ visit, title, onDone }) {
   const read = useApiResource(visit.holdingPath(title.id), { swr: true, label: 'media-put-on-display', logger: householdResourceLogger });
   const { gaveUp, retry } = useAskAgain(read);
   const all = read.data?.revision && !read.data.pending ? read.data : null;
-  // What is chosen here is changed from what is shown here, not from what Arrange once read.
-  useEffect(() => { if (all && !edits.length) patchApiResource(visit.arrangePath, () => all, { create: true }); }, [all, edits.length, visit]);
+  // What is chosen here is changed from what is shown here, not from what Arrange once read. An answer kept from
+  // before may be older than the last save: only one read since this opened counts.
+  const now = !read.revalidating && !read.error && all;
+  useEffect(() => { if (now && !edits.length) patchApiResource(visit.arrangePath, () => now, { create: true }); }, [now, edits.length, visit]);
   const [tab, setTab] = useState(null);
   const tabs = all?.tabs.filter(({ id }) => !isUnnamed(id)) ?? [];
   const on = tabs.find(({ id }) => id === tab) ?? tabs.find(({ hidden, now }) => !hidden && now) ?? tabs[0] ?? null;
@@ -64,7 +66,7 @@ function Displays({ visit, title, onDone }) {
                 const here = holds(display);
                 return (
                   <li key={display.id}>
-                    <PlainButton aria-pressed={here} onClick={() => save((here ? takeTitle : putTitle)(display, title))}>
+                    <PlainButton aria-pressed={here} onClick={() => save((here ? leaveOut : putTitle)(display, title))}>
                       <span className="arrange-display__words"><span className="arrange-display__name">{display.name}</span><span className="arrange-facts">{displayFacts(display)}</span></span>
                       {here && <IconCheck size={20} stroke={1.8} aria-hidden />}
                     </PlainButton>

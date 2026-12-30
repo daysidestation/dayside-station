@@ -391,6 +391,28 @@ describe('undo', () => {
   });
 });
 
+describe('whether titles are on a display already', () => {
+  const asked = (id, ids, child) => call('get', `/displays/${id}/settings?take=1&has=${encodeURIComponent(JSON.stringify(ids))}`, null, child);
+
+  it('is said of its whole order, not only of the titles listed', async () => {
+    const { body } = await asked('mixed', ['films:903', 'films:902', 'films:105']);
+    expect([body.titles.length, body.has]).toEqual([1, { 'films:903': true, 'films:902': false, 'films:105': false }]);
+    expect((await settings('mixed'))).not.toHaveProperty('has');
+  });
+
+  it('a caller with limits is told of a hidden one as of one that is not there', async () => {
+    await arrangement(true);
+    expect((await asked('mixed', ['films:901', 'films:101', 'films:105'], true)).body.has).toEqual({ 'films:901': false, 'films:101': true, 'films:105': false });
+  });
+
+  it('refuses what is no list of ids, and too many', async () => {
+    for (const bad of ['x', {}, [], [5], Array(61).fill('films:101')]) {
+      const { status, body } = await asked('mixed', bad);
+      expect([status, body.code]).toEqual([400, 'INVALID_PAGE']);
+    }
+  });
+});
+
 describe('trying lines before they are added', () => {
   const tried = (lines, child) => call('get', `/display-lines?lines=${encodeURIComponent(JSON.stringify(lines))}`, null, child);
 
@@ -431,6 +453,12 @@ describe('trying lines before they are added', () => {
     });
     expect((await call('get', '/film-libraries')).body).toEqual({ libraries: [{ library: 1, name: 'Films', ratings: ['G', 'R'] }, { library: 2, name: 'Late films', ratings: ['R'] }] });
     expect((await call('get', '/film-libraries', null, true)).body).toEqual({ libraries: [{ library: 1, name: 'Films', ratings: ['G'] }] });
+    // What could not be read, or not be checked, is not the same as nothing for them.
+    for (const answer of [{ titles: described(['films:101']), failed: [{ type: 'films' }] }, { titles: [], failed: [{ type: 'films' }] }]) {
+      start({ filmLibraries: async () => [{ library: 1, name: 'Films', ratings: ['G'] }], titlesIn: async () => answer });
+      const { status, body } = await call('get', '/film-libraries', null, true);
+      expect([status, body.code]).toEqual([503, 'CANNOT_CHECK']);
+    }
     start({ filmLibraries: async () => { throw new Error('down'); } });
     expect((await call('get', '/film-libraries')).status).toBe(503);
   });

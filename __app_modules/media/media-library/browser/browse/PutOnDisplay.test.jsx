@@ -2,7 +2,7 @@
 import React from 'react';
 import { MantineProvider } from '@mantine/core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
 const api = vi.hoisted(() => vi.fn());
 vi.mock('../../../../../frontend/src/lib/api.mjs', async (original) => ({ ...(await original()), DaysideAPI: api }));
@@ -21,7 +21,7 @@ function Menu({ item }) {
   return offers(item) ? <button type="button" onClick={() => open(item)}>Put it</button> : <p>Not offered</p>;
 }
 function show(item = ITEM, mayArrange = true) {
-  const visit = displaysVisit('ada', `p${visits += 1}`);
+  const visit = displaysVisit(`ada${visits += 1}`, `p${visits}`);
   return render(<MantineProvider><DisplaysContext.Provider value={{ shown: true, mayArrange, visit }}><PutOnDisplayProvider><Menu item={item} /><PutOnDisplayHost /></PutOnDisplayProvider></DisplaysContext.Provider></MantineProvider>);
 }
 const open = () => fireEvent.click(screen.getByRole('button', { name: 'Put it' }));
@@ -67,7 +67,7 @@ describe('the sheet', () => {
     show();
     open();
     fireEvent.click(await on(/^Display A/));
-    await within(notice()).findByText('Took Title a4 off Display A');
+    await within(notice()).findByText('Left Title a4 out of Display A from now on');
     expect(server.log.at(-1)[2]).toEqual({ revision: 'r1', leaveOut: ['plex:aout', 'plex:a4'] });
   });
 
@@ -82,6 +82,49 @@ describe('the sheet', () => {
     await within(notice()).findByText('Made Rainy days with Title a4');
     expect(server.log.at(-1)).toEqual(['POST', 'displays', { revision: 'r1', name: 'Rainy days', tabs: ['two'], pins: ['plex:a4'] }]);
     expect(server.displays().at(-1).titles.map(({ id }) => id)).toEqual(['plex:a4']);
+  });
+
+  it('opened again before anything is read again, it ticks what the save answered, and the next tap is made from that', async () => {
+    show();
+    open();
+    fireEvent.click(await on(/^Display B/));
+    await within(notice()).findByText('Put Title a4 on Display B');
+    api.mockImplementation((path, ...rest) => (path.includes('?title=') ? new Promise(() => {}) : server.answer(path, ...rest)));
+    open();
+    expect((await on(/^Display B/)).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(await on(/^Display C/));
+    await within(notice()).findByText('Put Title a4 on Display C');
+    expect(server.log.at(-1)).toEqual(['PUT', 'displays/c', { revision: 'r2', pins: ['plex:a4', 'plex:c1', 'plex:c2'] }]);
+    fireEvent.click(within(notice()).getByRole('button', { name: /^Undo/ }));
+    await within(notice()).findByText(/^Undone/);
+    open();
+    expect([(await on(/^Display B/)).getAttribute('aria-pressed'), (await on(/^Display C/)).getAttribute('aria-pressed')]).toEqual(['true', 'false']);
+  });
+
+  it('a read begun before a save never counts after it', async () => {
+    show();
+    open();
+    await on(/^Display B/);
+    let answerSave; let answerRead;
+    const held = [new Promise((done) => { answerSave = done; }), new Promise((done) => { answerRead = done; })];
+    api.mockImplementation(async (path, data, method) => {
+      if (method === 'PUT') { await held[0]; return server.answer(path, data, method); }
+      if (!path.includes('?title=')) return server.answer(path, data, method);
+      const was = await server.answer(path);
+      await held[1];
+      return was;
+    });
+    fireEvent.click(await on(/^Display B/));
+    open();
+    await on(/^Display B/);
+    answerSave();
+    await within(notice()).findByText('Put Title a4 on Display B');
+    answerRead();
+    await act(async () => { await new Promise((done) => { setTimeout(done, 20); }); });
+    expect((await on(/^Display B/)).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(await on(/^Display C/));
+    await within(notice()).findByText('Put Title a4 on Display C');
+    expect(server.log.filter(([method]) => method === 'PUT').map(([, , { revision }]) => revision)).toEqual(['r1', 'r2']);
   });
 
   it('is changed from what it shows, though Arrange was read before somebody else changed it', async () => {

@@ -1925,10 +1925,10 @@ the one it was made from.
 | Operation | What |
 |---|---|
 | `GET /display-tabs?title=<id>` | everything, hidden and out of date too. With `title`, each display also says `holds`: whether that title is on it, null while not read |
-| `GET /displays/:id/settings?take=60` | one display: settings, lines, the first `take` (1 to 1000) titles |
+| `GET /displays/:id/settings?take=60&has=<JSON>` | one display: settings, lines, the first `take` (1 to 1000) titles. With `has`, 1 to 60 ids, the answer's `has` says of each whether it is on the display, wherever it stands: `{"plex:42": true}`. One this caller may not see is false. Without `has` in the answer it could not be read |
 | `PUT /display-tabs` `{revision, tabs: [{id?, name?, up?, hidden?, displays?}]}` | the whole list, in order. Without `id`: a new tab. One left out is removed; its displays stay |
 | `GET /display-lines?lines=<JSON>` | 1 to 12 lines before they are added |
-| `GET /film-libraries` | the libraries a `films` line can read: `{libraries: [{library, name, ratings}]}`. 503 `CANNOT_CHECK` when they cannot be read |
+| `GET /film-libraries` | the libraries a `films` line can read: `{libraries: [{library, name, ratings}]}`. 503 `CANNOT_CHECK` when they cannot be read, or not be checked for a caller with limits |
 | `POST /displays` `{revision, name, …}` | a new display, 201. The server gives the id |
 | `PUT /displays/:id` `{revision, name?, note?, up?, turn?, rows?, pins?, leaveOut?, tabs?, lines?}` | `tabs`: the ids of the tabs it stands on. `lines`: the whole list |
 | `DELETE /displays/:id?revision=` | off every tab and out of the file; its query file stays |
@@ -1971,13 +1971,19 @@ a line that brings nothing, and the first three `titles`. A caller with limits g
 **Put on display** (`PutOnDisplay.jsx`) is in the menu of every title, for who has `mayArrange`: search and Catalog rows, tiles, History
 and the item page. It is not offered for what has no cover of its own to stand on a shelf (a collection, playlist, menu or
 library) or for a camera. The sheet lists the displays, a tick on those that hold the title. A tap pins it
-at the front, or takes it off (`leaveOut`); a new display can be made with it. The sheet and the
-notices about changes, with Undo, are the shell's, so they are on every page.
+at the front, or leaves it out from now on (`leaveOut`), and the notice says so; a new display can be made with it. The sheet and the
+notices about changes, with Undo, are the shell's, so they are on every page. A save's own answer sets the tick
+and the revision at once; a list read before the save, or kept from before the sheet opened, never replaces them.
+
+**Changes not saved yet** are kept in memory for each person (`arranging.js`). When the sign-in changes nothing more is
+sent: the change waits, nobody else sees it, and the same person is told "Not saved" with "Try again" when they are back.
+Changes made while nobody was signed in are dropped then, because the next one may be somebody else.
 
 **Adding titles** (`AddTitles.jsx`). "Add titles from" finds collections, series, menus and titles with the Library's
 own search. What holds others can be added whole (`list`), a series also by its newest (`newest`), and a work with a
 cover of its own as one title. Films by rule are chosen by library, newest or not seen for years, and rating. Each
-says how many titles it brings before it is added, and cannot be added when that is none. Titles added one by one share one
+says how many titles it brings before it is added, and cannot be added when that is none. A title that is on
+the display already, however far on, cannot be added again (`has`). Titles added one by one share one
 `titles` line. A display with nothing in it is not shown on the page, and Arrange says so.
 
 | Refused | When |

@@ -56,7 +56,7 @@ export const moveDisplay = (display, tab, from, to) => onTab(tab.id, `Moved ${di
 export function makeDisplay(name, tab, title = null) {
   const id = unnamed();
   return {
-    kind: 'make', adds: 'display', name, say: title ? `Made ${name} with ${nameOf(title)}` : `Made ${name}`, body: { name, tabs: tab ? [tab.id] : [], ...(title && { pins: [title.id] }) },
+    kind: 'make', adds: 'display', name, id, ...(title && { title: title.id, holds: true }), say: title ? `Made ${name} with ${nameOf(title)}` : `Made ${name}`, body: { name, tabs: tab ? [tab.id] : [], ...(title && { pins: [title.id] }) },
     apply: (all) => ({
       ...all,
       displays: [...all.displays.filter((display) => display.id !== id), { id, name, up: null, now: true, until: null, from: null, total: title ? 1 : 0, titles: title ? [title] : [] }],
@@ -71,7 +71,8 @@ export const deleteDisplay = (display) => ({
     tabs: all.tabs.map((tab) => ({ ...tab, displays: tab.displays.filter((id) => id !== display.id) })),
   } : null),
 });
-export const undoOf = ({ revision, before, say }) => ({ kind: 'undo', revision, before, say, apply: (all) => all });
+/** `on`: `{title, id, holds}` of the change undone, when it was about one title. */
+export const undoOf = ({ revision, before, say, on }) => ({ kind: 'undo', revision, before, say, ...(on && { ...on, holds: !on.holds }), apply: (all) => all });
 
 const ON_A_ROW = 3;
 /** The list with one display as its settings say it is now. */
@@ -107,20 +108,24 @@ export function showDisplay({ id, name }, up) {
   return onDisplay(id, `${name} ${whenOf({ up })}`, () => when, when);
 }
 export const sameLine = same;
+/** With one more title. One that is not among those listed may be further on: it is counted only when all are listed. */
+const oneMore = ({ titles, total }, title) => (titles.length < total || titles.some((each) => each.id === title.id) ? total : total + 1);
+/** Said of a change about one title: whether that is on the display after it. */
+const about = (title, holds, edit) => ({ ...edit, title: title.id, holds });
 /** `tried`: the line with what it reads and how many titles it brings, as the server says. */
 export const addLine = ({ id, name }, { line, lists, count }, said) => onDisplay(id, `Added ${said} to ${name}`, ({ lines }) => (
   lines.some((each) => same(each.line, line)) ? {} : { lines: [...lines, { line, lists, count }] }));
 /** One title by its name: with the others chosen so, and back when it was left out. */
-export const addTitle = ({ id, name }, title) => onDisplay(id, `Added ${nameOf(title)} to ${name}`, ({ lines, titles, total, leaveOut: out }) => {
+export const addTitle = ({ id, name }, title) => about(title, true, onDisplay(id, `Added ${nameOf(title)} to ${name}`, ({ lines, titles, total, leaveOut: out }) => {
   const at = lines.findIndex(({ line }) => line.type === 'titles');
   const chosen = lines[at] ?? { line: { type: 'titles', ids: [] }, lists: [], count: 0 };
   const more = chosen.line.ids.includes(title.id) ? chosen : { ...chosen, line: { ...chosen.line, ids: [...chosen.line.ids, title.id] }, count: (chosen.count ?? 0) + 1 };
   const here = titles.some((each) => each.id === title.id);
   return {
     lines: at < 0 ? [...lines, more] : lines.map((each, i) => (i === at ? more : each)),
-    leaveOut: out.filter((each) => each.id !== title.id), titles: here ? titles : [...titles, title], total: here ? total : total + 1,
+    leaveOut: out.filter((each) => each.id !== title.id), titles: here ? titles : [...titles, title], total: oneMore({ titles, total }, title),
   };
-});
+}));
 export const takeLine = ({ id }, { line }, name) => onDisplay(id, `Took out ${name}`, ({ lines }) => ({ lines: lines.filter((each) => !same(each.line, line)) }));
 
 const pinnedWords = (title) => `${nameOf(title)} stays at the front`;
@@ -146,15 +151,13 @@ const without = (title) => ({ titles, pins, leaveOut: out, total }) => ({
   total: titles.some((each) => each.id === title.id) ? total - 1 : total,
   leaveOut: out.some((each) => each.id === title.id) ? out : [...out, { id: title.id, title: title.title }],
 });
-export const leaveOut = ({ id }, title) => onDisplay(id, `Took out ${nameOf(title)}`, without(title));
-/** From a title's own menu: at the front of a display, or off it. `holds`: whether the title is on it after this. */
-export const putTitle = ({ id, name }, title) => ({
-  ...onDisplay(id, `Put ${nameOf(title)} on ${name}`, ({ titles, pins, leaveOut: out, total }) => ({
-    pins: [title.id, ...pins.filter((each) => each !== title.id)], leaveOut: out.filter((each) => each.id !== title.id),
-    ...(titles.some((each) => each.id === title.id) ? {} : { titles: [title, ...titles], total: total + 1 }),
-  })), title: title.id, holds: true,
-});
-export const takeTitle = ({ id, name }, title) => ({ ...onDisplay(id, `Took ${nameOf(title)} off ${name}`, without(title)), title: title.id, holds: false });
+/** Whatever brings it later, it stays off: the words say so. */
+export const leaveOut = ({ id, name }, title) => about(title, false, onDisplay(id, `Left ${nameOf(title)} out of ${name} from now on`, without(title)));
+/** From a title's own menu: at the front of a display. */
+export const putTitle = ({ id, name }, title) => about(title, true, onDisplay(id, `Put ${nameOf(title)} on ${name}`, ({ titles, pins, leaveOut: out, total }) => ({
+  pins: [title.id, ...pins.filter((each) => each !== title.id)], leaveOut: out.filter((each) => each.id !== title.id),
+  ...(titles.some((each) => each.id === title.id) ? {} : { titles: [title, ...titles], total: oneMore({ titles, total }, title) }),
+})));
 export const putBack = ({ id }, title) => onDisplay(id, `Put back ${nameOf(title)}`, ({ leaveOut: out }) => ({ leaveOut: out.filter((each) => each.id !== title.id) }));
 
 const sent = ({ name, up, turn, rows, pins, leaveOut: out, lines }) => ({ name, up, turn, rows, pins, leaveOut: out.map(({ id }) => id), lines: lines.map(({ line }) => line) });

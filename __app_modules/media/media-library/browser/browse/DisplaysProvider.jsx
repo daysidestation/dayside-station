@@ -9,6 +9,7 @@ import { getUser, subscribeToken } from '@/lib/auth.js';
 import { useApiResource } from '../../../../../frontend/src/lib/hooks/useApiResource.js';
 import { useVisibleRefresh } from '../../../../../frontend/src/lib/hooks/useVisibleRefresh.js';
 import { householdResourceLogger } from '../household/useHousehold.js';
+import { enterArranging } from './arranging.js';
 import { answersKey, displaysVisit } from './displaysMemory.js';
 import { isNotServed } from './useDisplays.js';
 import { useAskAgain } from './useAskAgain.js';
@@ -33,6 +34,7 @@ function usePerson() {
 
 function DisplaysOf({ person, answers, children }) {
   const visit = useMemo(() => displaysVisit(person, answers), [person, answers]);
+  useEffect(() => enterArranging(visit), [visit]);
   // As they were when this person came. The tab is the one the menu would open: its answer is then there already.
   const [start, setStart] = useState(() => ({ visit, expected: visit.on(), tab: visit.tab() }));
   if (start.visit !== visit) setStart({ visit, expected: visit.on(), tab: visit.tab() });

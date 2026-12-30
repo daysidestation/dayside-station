@@ -1,15 +1,20 @@
 // Whether the menu has On display, and whose answers this browser keeps.
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 const api = vi.hoisted(() => vi.fn());
 vi.mock('../../../../../frontend/src/lib/api.mjs', async (original) => ({ ...(await original()), DaysideAPI: api }));
 
 import { PublicAuthContext } from '@/modules/Auth/PublicAuthContext.jsx';
+import { notifySessionChange } from '@/lib/auth.js';
 import { resetApiResourceCache } from '../../../../../frontend/src/lib/hooks/useApiResource.js';
 import { ASK_AGAIN_MS, displaysPath, displaysVisit, localDay } from './displaysMemory.js';
 import { DisplaysProvider, useDisplaysVisit } from './DisplaysProvider.jsx';
+import { ArrangeNotices } from './ArrangeNotices.jsx';
+import { addTab } from './arrangeEdits.js';
+import { arrangeServer, refused } from './arrangeServer.fixture.mjs';
+import { useArranging } from './useArrange.js';
 
 const page = (more = {}) => ({ date: '2026-01-05', pending: false, tab: 'one', tabs: [{ id: 'one', name: 'One' }], displays: [], ...more });
 const nothing = page({ tab: null, tabs: [] });
@@ -84,6 +89,84 @@ describe('the menu entry', () => {
     for (let i = 0; i < 20; i += 1) await act(() => vi.advanceTimersByTimeAsync(30_000));
     expect(api).toHaveBeenCalledTimes(1 + ASK_AGAIN_MS.length);
     expect(screen.getByRole('status')).toHaveTextContent('false');
+  });
+});
+
+describe('a change not saved when its person signs out', () => {
+  const Arrange = () => {
+    const { visit } = useDisplaysVisit();
+    const { run } = useArranging(visit);
+    return <><button type="button" onClick={() => run(addTab('Rainy'))}>Add it</button><ArrangeNotices visit={visit} /></>;
+  };
+  const as = (owner) => <PublicAuthContext.Provider value={{ owner }}><DisplaysProvider><Arrange /></DisplaysProvider></PublicAuthContext.Provider>;
+  const notices = () => screen.getByRole('region', { name: 'Changes to what is on display' }).textContent;
+  const settle = () => act(async () => { await new Promise((done) => { setTimeout(done, 20); }); });
+  let server; let hold;
+  const start = (save) => {
+    server = arrangeServer();
+    api.mockImplementation((path, data, method = 'GET') => (path.includes('media/displays') ? Promise.resolve(page()) : method === 'PUT' ? save(path, data, method) : server.answer(path, data, method)));
+  };
+
+  it('is told to the same person when they are back, and to nobody else', async () => {
+    start(() => Promise.reject(refused(500, {})));
+    const { rerender } = render(as('cleo'));
+    const signIn = (owner) => { act(() => notifySessionChange()); rerender(as(owner)); };
+    fireEvent.click(screen.getByRole('button', { name: 'Add it' }));
+    await screen.findByText(/^Not saved: Added Rainy/);
+    for (const other of ['dan', null]) {
+      signIn(other);
+      await settle();
+      expect(notices()).toBe('');
+    }
+    start((...sent) => server.answer(...sent));
+    signIn('cleo');
+    expect(await screen.findByText(/^Not saved: Added Rainy/)).toBeInTheDocument();
+    expect(server.log).toEqual([]);
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await screen.findByText('Added Rainy');
+  });
+
+  it('what waits is not sent under another sign-in', async () => {
+    start(async (...sent) => { await new Promise((done) => { hold = done; }); return server.answer(...sent); });
+    const { rerender } = render(as('eve'));
+    for (let i = 0; i < 2; i += 1) fireEvent.click(screen.getByRole('button', { name: 'Add it' }));
+    await waitFor(() => expect(hold).toBeTruthy());
+    rerender(as('dan'));
+    hold();
+    await settle();
+    expect(server.log).toHaveLength(1);
+    expect(notices()).toBe('');
+    rerender(as('eve'));
+    expect(await screen.findByText(/^Not saved: Added Rainy\. The sign-in changed before it was saved\./)).toBeInTheDocument();
+    expect(server.log).toHaveLength(1);
+  });
+
+  it('nor when its person left while what it needs was still being read', async () => {
+    start((...sent) => server.answer(...sent));
+    const answer = api.getMockImplementation();
+    api.mockImplementation(async (path, ...rest) => { if (path.includes('display-tabs')) await new Promise((done) => { hold = done; }); return answer(path, ...rest); });
+    hold = null;
+    const { rerender } = render(as('fay'));
+    fireEvent.click(screen.getByRole('button', { name: 'Add it' }));
+    await waitFor(() => expect(hold).toBeTruthy());
+    rerender(as('dan'));
+    hold();
+    await settle();
+    expect([server.log, notices()]).toEqual([[], '']);
+    rerender(as('fay'));
+    expect(await screen.findByText(/^Not saved: Added Rainy\. The sign-in changed/)).toBeInTheDocument();
+  });
+
+  it('is not kept for whoever comes next when nobody was signed in', async () => {
+    start(() => Promise.reject(refused(401, {})));
+    const { rerender } = render(as(null));
+    fireEvent.click(screen.getByRole('button', { name: 'Add it' }));
+    await screen.findByText(/^Not saved: Added Rainy/);
+    rerender(as('dan'));
+    act(() => notifySessionChange());
+    rerender(as(null));
+    await settle();
+    expect(notices()).toBe('');
   });
 });
 

@@ -100,7 +100,9 @@ export function arrangeServer(state = invented()) {
     if (method === 'DELETE') { change({ tabs: state.tabs.map((tab) => ({ ...tab, displays: tab.displays.filter((each) => each !== id) })), displays: state.displays.filter((each) => each.id !== id) }); return overview(); }
     if (!state.displays.some((each) => each.id === id)) throw refused(404, { code: 'DISPLAY_NOT_FOUND' });
     if (method === 'PUT') { change(display(id, data)); return { ...settings(id, data.take), empty: [] }; }
-    return settings(id, Number(new URLSearchParams(query).get('take')) || 60);
+    const said = settings(id, Number(new URLSearchParams(query).get('take')) || 60);
+    const has = JSON.parse(new URLSearchParams(query).get('has') ?? 'null');
+    return { ...said, ...(has && { has: Object.fromEntries(has.map((each) => [each, state.displays.find((one) => one.id === id).titles.some((held) => held.id === each)])) }) };
   }
   const server = {
     answer, log, fail, changed: null,

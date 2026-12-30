@@ -108,17 +108,17 @@ export class DisplayArrangementService {
   /**
    * One display to arrange. Null for one that does not exist or has nothing for the caller;
    * `{date, id, pending: true}` while that cannot be said.
-   * @param {{householdId?: string, id: string, take?: number}} q
+   * @param {{householdId?: string, id: string, take?: number, has?: string[]}} q - `has`: ids to say of whether they are on it
    * @returns {Promise<{date, id, pending: false, revision: string, name, note, up, now, until, from, turn, rows: 1|2,
    *   tabs: string[], lines: Array<{line: Object, lists: Array<{title: string|null, type: string|null}>, count: number|null}>,
-   *   pins: string[], leaveOut: Object[], total: number, titles: Object[]}|{date, id, pending: true}|null>}
+   *   pins: string[], leaveOut: Object[], total: number, titles: Object[], has?: Object<string, boolean>}|{date, id, pending: true}|null>}
    *   `line` is what a change sends back for a line that stays; `lists`: what a `list` or `newest` line reads, by name; `leaveOut`: titles; `pins`: ids, their titles first in `titles`
    */
-  async display({ householdId, id, take = 60 }) {
-    return this.#settings(householdId, await this.#look(householdId, id), id, take);
+  async display({ householdId, id, take = 60, has = null }) {
+    return this.#settings(householdId, await this.#look(householdId, id), id, take, { has });
   }
 
-  async #settings(householdId, seen, id, take, { made = false } = {}) {
+  async #settings(householdId, seen, id, take, { made = false, has = null } = {}) {
     const { date } = seen;
     if (!seen.sure) return { date, id, pending: true };
     const one = seen.all.get(id);
@@ -133,6 +133,8 @@ export class DisplayArrangementService {
       lines: parts.lines.map(({ line, lists: held, count }) => line && { line, lists: held, count }).filter(Boolean),
       pins: parts.pins, leaveOut: parts.leaveOut.map((left) => drawn(parts.known.get(left) ?? { id: left, title: null, type: null, parentTitle: null, art: { url: null, shape: null } })),
       total: titles?.length ?? 0, titles: (titles ?? []).slice(0, take).map(drawn),
+      // Of its whole order, as this caller may see it. Not said while that is not read.
+      ...(has && titles && { has: Object.fromEntries(has.map((asked) => [asked, titles.some((title) => title.id === asked)])) }),
     };
   }
 
@@ -172,7 +174,10 @@ export class DisplayArrangementService {
     }
     if (!this.#limited()) return { libraries };
     const own = await Promise.all(libraries.map(async ({ library, name, ratings }) => {
-      const { titles } = await this.#displays.allowed((await this.#queries.titlesIn([{ type: 'films', library }])).titles);
+      const found = await this.#queries.titlesIn([{ type: 'films', library }]);
+      const { titles, sure } = await this.#displays.allowed(found.titles);
+      // Not read or not checked is not the same as nothing for them.
+      if (!sure || found.failed.length) throw this.#cannotCheck();
       const has = new Set(titles.map(({ facts }) => facts?.contentRating));
       return titles.length ? { library, name, ratings: ratings.filter((rating) => has.has(rating)) } : null;
     }));

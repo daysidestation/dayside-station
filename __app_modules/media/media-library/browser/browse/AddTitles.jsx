@@ -37,21 +37,31 @@ const Wait = () => (
   </ul>
 );
 
-function Found({ item, settings, onFrom, onTitle }) {
+/** Whether a title is on the display already: true, false, or null while the server is asked. It knows the whole order; the page has the first titles. */
+function useThere(visit, settings, ids) {
+  const [told, setTold] = useState({});
+  const listed = settings.titles.length >= settings.total;
+  const ask = listed ? [] : ids.filter((id) => !(id in told) && !settings.titles.some((title) => title.id === id));
+  const { data, error } = useApiResource(ask.length ? visit.hasPath(settings.id, ask) : null, { label: 'media-display-has', logger: householdResourceLogger });
+  useEffect(() => { if (data?.has) setTold((was) => ({ ...was, ...data.has })); }, [data]);
+  const known = { ...told, ...data?.has };
+  return (id) => settings.titles.some((title) => title.id === id) || (known[id] ?? (listed || error || data ? false : null));
+}
+
+function Found({ item, here, onFrom, onTitle }) {
   const title = titleOf(item);
   const holds = isContainer(item);
-  const here = !holds && settings.titles.some(({ id }) => id === item.id);
   return (
     <li data-held-row={item.id}>
-      <PlainButton disabled={here} onClick={() => (holds ? onFrom(item) : onTitle(title))}>
+      <PlainButton disabled={!holds && here !== false} onClick={() => (holds ? onFrom(item) : onTitle(title))}>
         <SmallCover title={title} />
-        <span className="arrange-display__words"><span className="arrange-display__name">{title.title}</span><span className="arrange-facts">{here ? 'Already on this display' : resultSubtitle(item)}</span></span>
+        <span className="arrange-display__words"><span className="arrange-display__name">{title.title}</span><span className="arrange-facts">{!holds && here ? 'Already on this display' : resultSubtitle(item)}</span></span>
       </PlainButton>
     </li>
   );
 }
 
-function Find({ settings, search, onFrom, onTitle, onRule }) {
+function Find({ visit, settings, search, onFrom, onTitle, onRule }) {
   const first = useFirst();
   const { state: { search: words, results }, handleInput, searchSettled, streamError, retrySource } = search;
   const typed = words ?? '';
@@ -63,6 +73,8 @@ function Find({ settings, search, onFrom, onTitle, onRule }) {
   }, [results]);
   // What comes later never moves a row under a hand.
   const { lists: [rows], handProps } = useHeldRows([found], typed);
+  const shown = rows.slice(0, MOST_FOUND);
+  const there = useThere(visit, settings, shown.filter((item) => !isContainer(item)).map(({ id }) => id));
   const outcome = dataOutcome({ data: rows.length || searchSettled ? rows : null, loading: !streamError, error: streamError });
   return (
     <>
@@ -72,7 +84,7 @@ function Find({ settings, search, onFrom, onTitle, onRule }) {
         <DataSlot name="what was found" outcome={outcome} placeholder={Wait} onRetry={() => retrySource()}
           empty={<p className="arrange-facts">Nothing in the library is called that.</p>}>
           <ul className="arrange-found" aria-label="Found" {...handProps}>
-            {rows.slice(0, MOST_FOUND).map((item) => <Found key={item.id} item={item} settings={settings} onFrom={onFrom} onTitle={onTitle} />)}
+            {shown.map((item) => <Found key={item.id} item={item} here={there(item.id)} onFrom={onFrom} onTitle={onTitle} />)}
           </ul>
           {rows.length > MOST_FOUND && <p className="arrange-facts">There is more. Type more of the name.</p>}
         </DataSlot>
@@ -102,7 +114,8 @@ function From({ visit, settings, item, onBack, onLine, onTitle }) {
   const first = useFirst();
   const choices = useMemo(() => linesOf(item), [item]);
   const { tried, outcome, retry } = useTried(visit, choices.map(({ line }) => line));
-  const here = (line) => settings.lines.some((each) => sameLine(each.line, line)) || (line.type === 'titles' && settings.titles.some(({ id }) => id === item.id));
+  const there = useThere(visit, settings, choices.some(({ line }) => line.type === 'titles') ? [item.id] : []);
+  const here = (line) => settings.lines.some((each) => sameLine(each.line, line)) || (line.type === 'titles' && there(item.id));
   const name = displayTitle(item);
   const add = ({ line }, i) => (line.type === 'titles' ? onTitle(tried[i].titles[0] ?? titleOf(item)) : onLine(tried[i]));
   const again = tried?.some(({ count }) => count === null);
@@ -115,7 +128,7 @@ function From({ visit, settings, item, onBack, onLine, onTitle }) {
           {choices.map((choice, i) => tried && (
             <li key={choice.key}>
               <span className="arrange-display__words"><span className="arrange-display__name">{choice.name}</span><span className="arrange-facts">{bringsWords({ tried: tried[i], here: here(choice.line) })}</span></span>
-              {tried[i].count > 0 && !here(choice.line) && <Button variant="secondary" density="compact" aria-label={`Add ${choice.name.toLowerCase()}`} onClick={() => add(choice, i)}>Add</Button>}
+              {tried[i].count > 0 && here(choice.line) === false && <Button variant="secondary" density="compact" aria-label={`Add ${choice.name.toLowerCase()}`} onClick={() => add(choice, i)}>Add</Button>}
             </li>
           ))}
         </ul>
@@ -185,7 +198,7 @@ function Body({ visit, settings, onAdd }) {
   const onTitle = (title) => onAdd(addTitle(settings, title));
   if (step.at === 'from') return <From visit={visit} settings={settings} item={step.item} onBack={find} onLine={onLine} onTitle={onTitle} />;
   if (step.at === 'rule') return <Rule visit={visit} settings={settings} onBack={find} onLine={onLine} />;
-  return <Find settings={settings} search={search} onFrom={(item) => setStep({ at: 'from', item })} onTitle={onTitle} onRule={() => setStep({ at: 'rule' })} />;
+  return <Find visit={visit} settings={settings} search={search} onFrom={(item) => setStep({ at: 'from', item })} onTitle={onTitle} onRule={() => setStep({ at: 'rule' })} />;
 }
 
 /** @param {{visit: Object, settings: Object, run: (edit: Object) => void}} props */

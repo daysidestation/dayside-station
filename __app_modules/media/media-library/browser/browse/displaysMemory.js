@@ -12,6 +12,8 @@ import { browserPreference } from '../../../../../frontend/src/lib/browserPrefer
 const BASE = 'api/v1/media/displays';
 export const PAGE_SIZE = 60;
 const ARRANGE = 'api/v1/media/display-tabs';
+/** The `person` of whoever is not signed in: the next one may be somebody else. */
+export const NOBODY = JSON.stringify([null, null]);
 /** The pauses before asking again while an answer is `pending`; after the last one it counts as failed. */
 export const ASK_AGAIN_MS = Object.freeze([1000, 2000, 4000, 8000, 15000, 30000]);
 
@@ -67,6 +69,8 @@ export function displaysVisit(person, key = '') {
     holdingPath: (title) => own(`${ARRANGE}?title=${encodeURIComponent(title)}`),
     /** One display to arrange, with its first `take` titles. */
     settingsPath: (id, take = PAGE_SIZE) => own(`${BASE}/${encodeURIComponent(id)}/settings?take=${take}`),
+    /** The same with only the first title, and in `has` whether each of these ids is on it: the server knows its whole order. */
+    hasPath: (id, ids) => own(`${BASE}/${encodeURIComponent(id)}/settings?take=1&has=${encodeURIComponent(JSON.stringify(ids))}`),
     /** What lines would bring to a display, before they are added. */
     linesPath: (lines) => own(`api/v1/media/display-lines?lines=${encodeURIComponent(JSON.stringify(lines))}`),
     /** The libraries films can be chosen from by rule. */

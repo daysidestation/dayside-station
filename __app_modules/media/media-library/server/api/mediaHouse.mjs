@@ -55,6 +55,8 @@ const SCREEN_ID = /^(fleet|browser|screen):[A-Za-z0-9._-]{1,96}$/;
 
 const DISPLAY_PAGE_MAX = 200;
 const ARRANGE_MAX = 1000;
+/** The most ids one read says of whether they are on a display. */
+const HAS_MAX = 60;
 
 const ERROR_STATUS = {
   INVALID_NAME: 400,
@@ -299,7 +301,14 @@ export function createMediaHouseRouter({ screenRegistry = null, routineCatalog =
     if (!/^\d{1,4}$/.test(take) || Number(take) < 1 || Number(take) > ARRANGE_MAX) {
       return res.status(400).json({ error: `take must be 1 to ${ARRANGE_MAX}`, code: 'INVALID_PAGE' });
     }
-    const display = await arrangement.display({ householdId: hid(req), id: req.params.id, take: Number(take) });
+    let has = null;
+    if (req.query.has !== undefined) {
+      try { has = JSON.parse(str(req.query.has)); } catch { /* refused below: no list */ }
+      if (!Array.isArray(has) || !has.length || has.length > HAS_MAX || has.some((one) => typeof one !== 'string' || !one)) {
+        return res.status(400).json({ error: `has must be a list of 1 to ${HAS_MAX} ids`, code: 'INVALID_PAGE' });
+      }
+    }
+    const display = await arrangement.display({ householdId: hid(req), id: req.params.id, take: Number(take), has });
     if (!display) return res.status(404).json({ error: 'Nothing on display under this name', code: 'DISPLAY_NOT_FOUND' });
     res.json(display);
   }));

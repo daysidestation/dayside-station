@@ -35,7 +35,7 @@ const type = (value) => fireEvent.change(within(sheet()).getByRole('searchbox'),
 const find = (...results) => { Object.assign(search, { results }); type(''); type('sa'); };
 const filled = () => [...settings().querySelectorAll('.arrange-lines > li')].map((line) => line.textContent);
 const show = () => {
-  const visit = displaysVisit('ada', `a${visits += 1}`);
+  const visit = displaysVisit(`ada${visits += 1}`, `a${visits}`);
   render(<MantineProvider><DisplaysContext.Provider value={{ shown: true, mayArrange: true, visit }}><ArrangeView tab="one" display="a" /><ArrangeNotices visit={visit} /></DisplaysContext.Provider></MantineProvider>);
 };
 async function open() {
@@ -104,12 +104,37 @@ describe('by name', () => {
     press('Add titles from');
     find(film('aout'), film('a1'));
     expect(within(sheet()).getByRole('button', { name: /^Title a1/ })).toBeDisabled();
+    await waitFor(() => expect(within(sheet()).getByRole('button', { name: /^Title aout/ })).toBeEnabled());
     press(/^Title aout/, within(sheet()));
     await within(notice()).findByText('Added Title aout to Display A');
     expect(server.log.at(-1)[2]).toMatchObject({ leaveOut: [], lines: [{ type: 'list', id: 'plex:70' }, { type: 'titles', ids: ['plex:x1', 'plex:aout'] }] });
     await waitFor(() => expect(filled().at(-1)).toBe('Chosen titles2 titles'));
     press('Undo: Added Title aout to Display A');
     await waitFor(() => expect(filled().at(-1)).toBe('Chosen titles1 title'));
+  });
+
+  describe('on a display of more titles than are listed', () => {
+    beforeEach(() => server.elsewhere((was) => ({ ...was, displays: was.displays.map((each) => (each.id === 'a' ? { ...each, titles: Array.from({ length: 100 }, (_, n) => title(n === 89 ? 'saga' : `a${n + 1}`)) } : each)) }), null));
+
+    it('one further on is already there: the server says so', async () => {
+      await open();
+      find(film('a80'), film('x1'), holder('saga', 'Saga', 'show'));
+      await waitFor(() => expect(within(sheet()).getByRole('button', { name: /^Title x1/ })).toBeEnabled());
+      expect(within(sheet()).getByRole('button', { name: /^Title a80.*Already on this display/ })).toBeDisabled();
+      expect(api.mock.calls.map(([path]) => decodeURIComponent(path)).filter((path) => path.includes('has='))).toEqual([expect.stringContaining('has=["plex:a80","plex:x1"]')]);
+      press(/^Saga/, within(sheet()));
+      await waitFor(() => expect(within(sheet()).getAllByRole('listitem').at(-1)).toHaveTextContent('The whole as one titleAlready on this display'));
+    });
+
+    it('a total never counts one twice, also when that could not be asked', async () => {
+      api.mockImplementation((path, data, method) => (path.includes('has=') ? Promise.reject(refused(500, {})) : method === 'PUT' ? new Promise(() => {}) : server.answer(path, data, method)));
+      await open();
+      expect(within(settings()).getByText('Show all 100')).toBeInTheDocument();
+      find(film('a80'));
+      await waitFor(() => expect(within(sheet()).getByRole('button', { name: /^Title a80/ })).toBeEnabled());
+      press(/^Title a80/, within(sheet()));
+      expect(within(settings()).getByText('Show all 100')).toBeInTheDocument();
+    });
   });
 
   it('waits, finds nothing, or fails, each in its words', async () => {
@@ -152,6 +177,7 @@ describe('films by rule', () => {
     await open();
     press(/^Films by rule/, within(sheet()));
     expect(await within(sheet()).findByRole('button', { name: 'Retry' })).toBeInTheDocument();
+    expect(within(sheet()).queryByText('There is no library of films.')).toBeNull();
   });
 });
 

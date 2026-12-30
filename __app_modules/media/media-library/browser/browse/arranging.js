@@ -1,7 +1,7 @@
 // browse/arranging.js
 // Saves the changes made on Arrange, one after another, each with the revision the
 // one before it answered with. One person's changes are kept here and not in the page,
-// so leaving Arrange loses none. See media-app-technical.md §2.9c.
+// so neither leaving Arrange nor signing out loses any. See media-app-technical.md §2.9c.
 //
 // A change shows at once, before it is saved. When it cannot be saved it still shows, the
 // ones after it wait, and `problem` says so until the person tries again or drops it. After a
@@ -9,7 +9,7 @@
 import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 import { invalidateApiResources, patchApiResource, peekApiResource, readApiResource } from '../../../../../frontend/src/lib/hooks/useApiResource.js';
 import mediaLog from '../logging/mediaLog.js';
-import { displaysPath } from './displaysMemory.js';
+import { NOBODY, displaysPath } from './displaysMemory.js';
 import { isAdded, listedWith, settingsBody, tabsBody, undoOf, whyNot } from './arrangeEdits.js';
 
 const TABS = 'api/v1/media/display-tabs';
@@ -29,21 +29,50 @@ function again(path) {
 // A change made as the page closes is still sent. A browser takes no more than 64 KB that way.
 const KEEPALIVE_MOST = 60_000;
 const send = (path, data, method) => DaysideAPI(path, data, method, { keepalive: JSON.stringify(data).length < KEEPALIVE_MOST });
+const AWAY = 'The sign-in changed before it was saved.';
 const refusal = (code, error) => Object.assign(new Error(error), { status: 503, body: { code, error } });
 
 export class Arranging {
   #visit;
   #listeners = new Set();
   #working = false;
+  // Somebody else is here, or nobody: nothing is sent until this person is back.
+  #away = false;
   // The change whose answer never came: the server may have made it all the same.
   #unanswered = null;
-  // What was saved in this visit and can be undone, the last one last: `{say, revision, before}`.
+  // What was saved in this visit and can be undone, the last one last: `{say, revision, before, on}`.
   #steps = [];
   #from = null;
   #state = Object.freeze({ edits: [], problem: null, done: null });
 
   constructor(visit) {
     this.#visit = visit;
+  }
+
+  is = (visit) => this.#visit.key === visit.key && this.#visit.person === visit.person;
+
+  /** The sign-in changed. What is not saved waits, and this person is told of it when they are back. */
+  leave() {
+    this.#away = true;
+    this.#set({ done: null });
+    this.#hold();
+  }
+
+  /** Its person is here, with the addresses of this visit. */
+  enter(visit) {
+    this.#visit = visit;
+    this.#away = false;
+  }
+
+  /** What waits while its person is away is not sent by itself later: it may not be what they want any more. */
+  #hold() {
+    const [edit] = this.#state.edits;
+    if (this.#away && edit && !this.#state.problem) this.#set({ problem: { edit, gone: false, why: AWAY } });
+  }
+
+  /** Before a change is sent: what was read for it may have taken until somebody else was here. */
+  #mine() {
+    if (this.#away) throw refusal('AWAY', AWAY);
   }
 
   subscribe = (listener) => { this.#listeners.add(listener); return () => this.#listeners.delete(listener); };
@@ -81,6 +110,7 @@ export class Arranging {
   };
 
   async #work() {
+    this.#hold();
     if (this.#working || this.#state.problem) return;
     this.#working = true;
     try {
@@ -105,6 +135,7 @@ export class Arranging {
     // Saved: from here on nothing may say that it is not.
     if (answer) {
       mediaLog.arrangeSaved({ kind: edit.kind });
+      this.#held(edit, answer);
       invalidateApiResources((path) => isPage(path) || isHolding(path));
       if (edit.kind !== 'display') invalidateApiResources(isSettings);
     }
@@ -112,16 +143,30 @@ export class Arranging {
     if (answer) edit.then?.(answer);
   }
 
+  /** What "Put on display" shows of the title a change was about, as the answer leaves it. */
+  #held({ kind, title, id, holds }, answer) {
+    const all = peekApiResource(this.#visit.arrangePath);
+    if (!title || !all?.revision) return;
+    const about = kind === 'make' ? answer.id : id;
+    patchApiResource(this.#visit.holdingPath(title), (was) => {
+      if (!was?.revision) return undefined;
+      const before = new Map(was.displays.map((display) => [display.id, display.holds]));
+      return { ...all, displays: all.displays.map((display) => ({ ...display, holds: display.id === about ? holds : before.get(display.id) ?? null })) };
+    });
+  }
+
   #done(edit, answer) {
     const edits = this.#state.edits.slice(1);
     const undone = edit.kind === 'undo';
     const now = answer?.revision ?? peekApiResource(this.#visit.arrangePath)?.revision;
     if (undone) this.#steps = this.#steps.slice(0, -1);
-    else if (answer) this.#steps = [...this.#steps, { say: edit.say, revision: answer.revision, before: this.#from }];
+    else if (answer) this.#steps = [...this.#steps, { say: edit.say, revision: answer.revision, before: this.#from, on: edit.title ? { title: edit.title, id: edit.id, holds: edit.holds } : null }];
     // The one before it is there to undo only when nobody else has changed anything in between.
     const next = now && this.#steps.at(-1)?.revision === now ? this.#steps.at(-1) : null;
     if (undone && !next) this.#steps = [];
-    this.#set({ edits, done: edits.length || (!answer && !undone) ? null : { say: edit.say, undone, next } });
+    // A save that was under way as its person left was made; what waited behind it still does.
+    const { problem } = this.#state;
+    this.#set({ edits, problem: problem && edits.length ? { ...problem, edit: edits[0] } : null, done: this.#away || edits.length || (!answer && !undone) ? null : { say: edit.say, undone, next } });
   }
 
   /** What there is to change, read when it is not known. */
@@ -147,6 +192,7 @@ export class Arranging {
     const settings = await this.#settings(edit, revision);
     const body = settingsBody(settings, edit.apply(settings));
     if (!body) return null;
+    this.#mine();
     const { empty, ...answer } = await send(one(edit.id), { revision, ...body, take: edit.take }, 'PUT');
     const path = this.#visit.settingsPath(edit.id, edit.take);
     show(path, answer);
@@ -157,6 +203,7 @@ export class Arranging {
   /** @returns {Promise<Object|null>} the server's answer; null when there was nothing left to change */
   async #save(edit) {
     const all = await this.#list();
+    this.#mine();
     const { revision } = all;
     this.#from = revision;
     if (edit.kind === 'display') return this.#display(edit, revision);
@@ -183,6 +230,8 @@ export class Arranging {
 
   /** What to tell; null when the server has the change already. */
   async #problem(edit, error) {
+    // What is there now would be read as whoever is here.
+    if (this.#away) return { edit, gone: false, why: error?.body?.code === 'AWAY' ? AWAY : whyNot(error) };
     const late = edit.kind === 'undo' && (error?.status === 409 || error?.status === 404);
     if (error?.status === 409 || late) {
       invalidateApiResources(isSettings);
@@ -205,9 +254,21 @@ export class Arranging {
 }
 
 const kept = new Map();
+// A person's changes outlast their sign-in. Nobody signed in is not one person.
+const ownerOf = ({ person, key }) => (person === NOBODY ? `${key} ${person}` : person);
 /** The changes of the person whose `visit` it is. */
 export function arrangingOf(visit) {
-  const key = `${visit.key} ${visit.person}`;
+  const key = ownerOf(visit);
   if (!kept.has(key)) kept.set(key, new Arranging(visit));
   return kept.get(key);
+}
+
+/** Whose `visit` it is now. Everybody else's changes wait for them; those of somebody not signed in go. */
+export function enterArranging(visit) {
+  for (const [key, arranging] of kept) {
+    if (arranging.is(visit)) continue;
+    arranging.leave();
+    if (key === ownerOf(visit)) arranging.enter(visit);
+    else if (key.endsWith(NOBODY)) kept.delete(key);
+  }
 }
