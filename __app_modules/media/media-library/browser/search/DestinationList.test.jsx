@@ -168,6 +168,13 @@ describe('DestinationMenu', () => {
     expect(screen.getByTestId('dest-list-status-livingroom-tv')).toHaveTextContent('On');
   });
 
+  it('says why the chosen device is passed over for this thing', () => {
+    localStorage.setItem('media-app.cast-target', JSON.stringify({ mode: 'transfer', targetIds: ['speaker-red'] }));
+    render(tree({ item: { id: 'plex:1', type: 'movie', title: 'Up' } }));
+    open();
+    expect(screen.getByTestId('dest-list-why')).toHaveTextContent(/can’t show video$/);
+  });
+
   it('says once, however many do not report, that a play there still works', () => {
     render(tree({}, fleetValue({ store: fakeStore() })));
     open();

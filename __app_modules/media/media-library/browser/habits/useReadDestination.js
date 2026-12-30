@@ -9,7 +9,7 @@ import { CastTargetContext } from '../cast/CastTargetProvider.jsx';
 import { useDispatch } from '../cast/useDispatch.js';
 import { usePickFor } from '../search/pickFor.js';
 import { FleetContext } from '../fleet/FleetProvider.jsx';
-import { AIM_UNKNOWN, canPlayOn, destinationLabels, ownComputer, readsDocuments } from './playDestination.js';
+import { AIM_UNKNOWN, canPlayOn, destinationLabels, deviceWords, ownComputer, readsDocuments } from './playDestination.js';
 import { ITEM_VERBS } from '../shared/itemVerbs.js';
 import { useHabits, usePlayDestination } from './usePlayDestination.js';
 
@@ -34,7 +34,7 @@ export function useReadDestination({ verb = ITEM_VERBS.reading.verb } = {}) {
 
   const where = useMemo(() => {
     const shows = ({ devices, targetIds }) => targetIds.length > 0 && devices.length === targetIds.length
-      && devices.every((device) => canPlayOn(device, 'document') && readsDocuments(device, fleet?.registry?.byId));
+      && devices.every((device) => canPlayOn(device, 'document', deviceWords(device, fleet?.registry?.byId)) && readsDocuments(device, fleet?.registry?.byId));
     const isAway = (id) => { const entry = fleet?.entries?.get?.(id); return !entry || entry.offline === true; };
     // Searching for one device: there, or here when the pick is for this page.
     const chosen = aimIds.length > 0 ? aimed.destinationFor(DOCUMENT) : HERE;

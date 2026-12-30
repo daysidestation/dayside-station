@@ -218,7 +218,7 @@ function allowed(entry,principal,view) {
 export function project(snapshot,principal,view='summary',cursor='0',queueFor=()=>[]) {
   if (!Object.hasOwn(limits,view) || !/^(0|[1-9]\d*)$/.test(cursor)) return {status:400};
   if (!principal?.canView) return {activities:[]};
-  const base = pick(snapshot,['version','deviceId','revision','observedAt','lastContactAt','launch','contactOnly']);
+  const base = pick(snapshot,['version','deviceId','revision','observedAt','lastContactAt','lastContactAgoMs','launch','contactOnly']);
   const status = snapshot.status ?? {};
   base.status = pick(status,['ready','reachable','capabilities']);
   for (const key of ['speaker','hub']) {

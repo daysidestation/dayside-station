@@ -28,13 +28,13 @@ export function ItemDestinationPicker({ action, onClose, returnFocusRef }) {
   if (readingOf(action.item)) {
     return <FormDialog {...modalProps} title={pickerHeading('Read', item.title)}>
       <DispatchTargetPicker source={{ document: { contentId: item.contentId }, title: item.title, item: { contentId: item.contentId, title: item.title, mediaType: 'document' } }}
-        verb="Read" onComplete={onClose} />
+        verb="Read" why={action.why} onComplete={onClose} />
     </FormDialog>;
   }
   if (action.kind === 'showBrieflyOn') {
     // Show briefly (RQ-PLAY-11): over the screen's programme, which then returns.
     return <FormDialog {...modalProps} title={pickerHeading('Show briefly', item.title)}>
-      <DispatchTargetPicker source={{ play: item.contentId, title: item.title, brief: true }} verb="Show briefly" onComplete={onClose} />
+      <DispatchTargetPicker source={{ play: item.contentId, title: item.title, brief: true }} verb="Show briefly" why={action.why} onComplete={onClose} />
     </FormDialog>;
   }
   const adding = action.kind === 'addOn';
@@ -59,6 +59,6 @@ export function ItemDestinationPicker({ action, onClose, returnFocusRef }) {
     }),
   };
   return <FormDialog {...modalProps} title={adding ? pickerHeading('Add', item.title) : `${whereHeading(action.item, item.title)}…`}>
-    <DispatchTargetPicker source={source} verb={adding ? 'Add' : sendVerbOf(action.item)} onComplete={onClose} />
+    <DispatchTargetPicker source={source} verb={adding ? 'Add' : sendVerbOf(action.item)} why={action.why} onComplete={onClose} />
   </FormDialog>;
 }

@@ -11,6 +11,8 @@ import { moveIdentity } from '../../../../../shared/contracts/media/soundMove.mj
 import { offeredActions } from '../../../../../frontend/src/lib/deviceActivity/activityActions.js';
 import { deviceKind } from '../cast/castCopy.js';
 import { DispatchContext } from '../cast/DispatchProvider.jsx';
+import { keptCount } from '../cast/phoneKeeps.js';
+import { usePhoneKeeps, useWatchPhoneKeeps } from '../cast/usePhoneKeeps.jsx';
 import { canShowNotes, startStatusLine, wasNameLabel } from '../house/houseCopy.js';
 import { AddOnlyNotice, RowNotes, ScreenStopControl, StartStatusLine, StartedByLine } from '../house/RowExtras.jsx';
 import { formatLeft, readableTitle } from '../household/householdModel.js';
@@ -281,14 +283,21 @@ export function DeviceRow({ device, state, now, activity, statesKnown, registere
         <AddOnlyNotice deviceId={deviceId} name={name} controls={controls} />
         {!canShowNotes(device) && <RowNotes deviceId={deviceId} name={name} controls={controls} />}
         {deviceKind(device) === 'phone' && (
-          <PlainButton data-testid={`fleet-keeps-${deviceId}`} className="fleet-act fleet-act--flush" title={`What is downloaded on ${name}`} aria-label={`Downloads: what is kept on ${name}`}
-            onClick={() => push('phone-keeps', { deviceId })}>
-            Downloads
-          </PlainButton>
+          <KeptLink deviceId={deviceId} name={name} onOpen={() => push('phone-keeps', { deviceId })} />
         )}
         <ActivityControls deviceId={sourceId} activity={activity} />
       </div>
     </li>
+  );
+}
+
+/** The way to what a phone keeps, with how many once it has said. */
+function KeptLink({ deviceId, name, onOpen }) {
+  useWatchPhoneKeeps(null, { always: true });
+  const count = keptCount(usePhoneKeeps().views[deviceId]);
+  const words = count == null ? 'Kept on this phone' : `Kept on this phone (${count})`;
+  return (
+    <PlainButton data-testid={`fleet-keeps-${deviceId}`} className="fleet-act fleet-act--flush" aria-label={`${words}: ${name}`} onClick={onOpen}>{words}</PlainButton>
   );
 }
 
