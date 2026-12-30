@@ -9,6 +9,8 @@ One place says who is at home: [`pairAhead.mjs`](../../../__backend/src/5_compos
 sets `req.openAtHome` on every request, before any check. It is true for a caller on the
 house network, and for a page whose own paired key proves which screen it is, whichever
 way it came in. It is false for another site's page, and it is not set under Enforce.
+`req.accessEnforced` is false in `off` and `warn`: a router whose answer needs a proof that only
+Enforce supplies (Rewards) reads it.
 
 At home, in `off` and `warn` alike:
 
