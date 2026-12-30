@@ -170,6 +170,11 @@ it('declares the errors the routes return', async ({ onTestFinished }) => {
   const refused = async (status, method, path, route, body) => f.valid(method, api + route, await send(member, method, path, body).expect(status));
   await refused(404, 'get', '/play/unknown:1', '/play/{source}');
   await refused(404, 'get', '/play/example/missing', '/play/{source}/{splat}');
+  f.catalog.resolvePlayables = async () => [];
+  f.getItem.mockResolvedValueOnce({ id: 'example:shelf', title: 'Shelf', itemType: 'container' });
+  expect(await refused(404, 'get', '/play/example:shelf', '/play/{source}')).toHaveProperty('reason', 'plays-nothing');
+  f.getItem.mockRejectedValueOnce(Object.assign(new Error('refused'), { code: 'ECONNREFUSED' }));
+  expect(await refused(503, 'get', '/play/example/shelf', '/play/{source}/{splat}')).toHaveProperty('code', 'source_unreachable');
   await refused(400, 'get', '/play/example:garden-tour?maxResolution=huge', '/play/{source}');
   await refused(400, 'post', '/play/log', '/play/log', {});
   await refused(400, 'post', '/play/log', '/play/log', { ...log, seconds: 1 });

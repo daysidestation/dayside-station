@@ -569,9 +569,10 @@ export function SinglePlayer(props = {}) {
       if (attempt && !retired) playbackLog('media-info-recovered', { attempts: attempt, waitedMs: Date.now() - startedAt }, { level: 'info' });
     }, (error) => {
       if (retired) return;
-      // A title of a query, opened now that its turn has come, and nothing in it plays.
-      if (unopenedRef.current && error?.body?.reason === 'plays-nothing') {
-        playbackLog('title-plays-nothing', { contentId: effectiveContentId }, { level: 'info' });
+      // A title of a query, opened now that its turn has come: nothing in it plays, or it is gone. One that could
+      // not be read (503) is asked for again below, or an outage would run through the whole queue.
+      if (unopenedRef.current && error?.status === 404) {
+        playbackLog('title-passed-over', { reason: error.body?.reason ?? 'not-there' }, { level: 'info' });
         advanceRef.current?.();
         return;
       }

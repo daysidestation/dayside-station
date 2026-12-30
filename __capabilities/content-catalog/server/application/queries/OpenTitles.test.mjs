@@ -80,10 +80,16 @@ describe('opening the titles of a queue', () => {
   it('the first that plays, and which it was', async () => {
     const { titles, next } = opener();
     const all = [title('a:none'), title('a:1'), title('a:2')];
-    expect(await titles.first(all)).toEqual({ item: expect.objectContaining({ id: 'a:1-next' }), of: all[1] });
+    expect(await titles.first(all)).toEqual({ item: expect.objectContaining({ id: 'a:1-next' }), of: all[1], unread: false });
     expect(next).toHaveBeenCalledTimes(2);
-    expect(await titles.first([title('a:none')])).toBeNull();
+    expect(await titles.first([title('a:none')])).toEqual({ item: null, unread: false });
     // Out of time: no time for the rest either.
-    expect(await titles.first([title('a:slow'), title('a:1')], { withinMs: 20 })).toBeNull();
+    expect(await titles.first([title('a:slow'), title('a:1')], { withinMs: 20 })).toEqual({ item: null, unread: true });
+  });
+
+  it('tells "nothing plays" from "could not be read", and goes on past what could not', async () => {
+    const { titles } = opener();
+    expect(await titles.first([title('a:broken'), title('a:none')])).toEqual({ item: null, unread: true });
+    expect(await titles.first([title('a:broken'), title('a:1')])).toMatchObject({ item: { id: 'a:1-next' } });
   });
 });

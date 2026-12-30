@@ -41,10 +41,10 @@ it('asks once for an item the server refuses', async () => {
   expect(fetchMediaInfo).toHaveBeenCalledTimes(1);
 });
 
-it('a title opened on its turn that plays nothing makes way for the next; any other refusal does not', async () => {
-  const refused = (reason) => Object.assign(new Error('HTTP 404: Not Found'), { status: 404, transient: false, body: { error: 'No', ...(reason && { reason }) } });
-  const advanced = async (item, reason) => {
-    fetchMediaInfo.mockReset().mockRejectedValue(refused(reason));
+it('a title opened on its turn that is gone or plays nothing makes way for the next; one that could not be read does not', async () => {
+  const refused = (reason, status) => Object.assign(new Error(`HTTP ${status}`), { status, transient: status >= 500, body: { error: 'No', ...(reason && { reason }) } });
+  const advanced = async (item, reason, status = 404) => {
+    fetchMediaInfo.mockReset().mockRejectedValue(refused(reason, status));
     const advance = vi.fn();
     const { unmount } = render(<SinglePlayer {...item} clear={vi.fn()} advance={advance} />);
     await wait(1_000);
@@ -53,7 +53,9 @@ it('a title opened on its turn that plays nothing makes way for the next; any ot
   };
   const title = { contentId: 'plex:1', unopened: true };
   expect(await advanced(title, 'plays-nothing')).toBe(1);
-  expect(await advanced(title)).toBe(0);
+  expect(await advanced(title)).toBe(1);
+  expect(await advanced(title, undefined, 403)).toBe(0);
+  expect(await advanced(title, undefined, 503)).toBe(0);
   expect(await advanced({ contentId: 'plex:1' }, 'plays-nothing')).toBe(0);
 });
 

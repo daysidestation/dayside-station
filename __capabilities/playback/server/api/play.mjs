@@ -59,7 +59,7 @@ function readReportedScope(req) {
  * @param {Object} [config.logger] - Logger instance
  * @returns {express.Router}
  */
-/** It is there, and nothing in it plays: a player that opens titles on their turn goes on to the next. */
+/** It could be read, and nothing in it plays: a player that opens titles on their turn goes on to the next. */
 const PLAYS_NOTHING = 'plays-nothing';
 /** How long a play waits for titles of a query to be opened: a person looks at a dark screen meanwhile. */
 const OPEN_WITHIN_MS = 9000;
@@ -67,6 +67,26 @@ const OPEN_WITHIN_MS = 9000;
 export function createPlayRouter(config) {
   const { recordPlaybackProgress, playbackReadService, logger = console } = config;
   const router = express.Router();
+
+  /** Answers a play that has nothing to give, and says why; false when there is something. */
+  function refused(req, res, result, compoundId, asked) {
+    if (result.kind === 'unknown_source') {
+      logger.warn?.('play.source.unknown', { compoundId, ...asked, ip: req.ip });
+      res.status(404).json({ error: `Unknown source: ${asked.source}` });
+    } else if (result.kind === 'item_not_found') {
+      logger.warn?.('play.item.not_found', {
+        compoundId, resolvedSource: result.source, resolvedLocalId: result.localId, adapterSource: result.adapterSource, ip: req.ip,
+      });
+      res.status(404).json({ error: 'Item not found', source: result.source, localId: result.localId });
+    } else if (result.kind === 'unreachable') {
+      res.status(503).json({ error: 'Source could not be reached', code: 'source_unreachable', source: result.source });
+    } else if (result.kind === 'no_playables') {
+      res.status(404).json({ error: 'No playable items found', reason: PLAYS_NOTHING });
+    } else if (result.kind === 'empty_container') {
+      res.status(404).json({ error: 'No playable items in container', reason: PLAYS_NOTHING });
+    } else return false;
+    return true;
+  }
 
   // ==========================================================================
   // Specific Routes (must come before wildcard route)
@@ -185,22 +205,7 @@ export function createPlayRouter(config) {
         unplayable: req.query.unplayable === 'true',
         reported: readReportedScope(req),
       });
-      if (result.kind === 'unknown_source') {
-        logger.warn?.('play.source.unknown', { compoundId, source, rawPath, ip: req.ip });
-        return res.status(404).json({ error: `Unknown source: ${source}` });
-      }
-      if (result.kind === 'item_not_found') {
-        logger.warn?.('play.item.not_found', {
-          compoundId,
-          resolvedSource: result.source,
-          resolvedLocalId: result.localId,
-          adapterSource: result.adapterSource,
-          ip: req.ip
-        });
-        return res.status(404).json({ error: 'Item not found', source: result.source, localId: result.localId });
-      }
-      if (result.kind === 'no_playables') return res.status(404).json({ error: 'No playable items found', reason: PLAYS_NOTHING });
-      if (result.kind === 'empty_container') return res.status(404).json({ error: 'No playable items in container', reason: PLAYS_NOTHING });
+      if (refused(req, res, result, compoundId, { source, rawPath })) return;
       res.json(presentPublicResources(result.body));
   }));
 
@@ -221,14 +226,7 @@ export function createPlayRouter(config) {
       unplayable: req.query.unplayable === 'true',
       reported: readReportedScope(req),
     });
-    if (result.kind === 'unknown_source') {
-      return res.status(404).json({ error: `Unknown source: ${source}` });
-    }
-    if (result.kind === 'item_not_found') {
-      return res.status(404).json({ error: 'Item not found', source: result.source, localId: result.localId });
-    }
-    if (result.kind === 'no_playables') return res.status(404).json({ error: 'No playable items found', reason: PLAYS_NOTHING });
-    if (result.kind === 'empty_container') return res.status(404).json({ error: 'No playable items in container', reason: PLAYS_NOTHING });
+    if (refused(req, res, result, compoundId, { source })) return;
     res.json(presentPublicResources(result.body));
   }));
 

@@ -684,12 +684,12 @@ export class ListAdapter {
    * @param {string} contentId
    * @param {{opening?: string[], withinMs?: number}} [how] - `opening`: lists being opened already: one of them holds
    *   itself, and gives null; `withinMs`: how long to wait for titles of a query to be opened
-   * @returns {Promise<Object|null>}
+   * @returns {Promise<Object|null>} it throws when that could not be read
    */
   async nextOf(contentId, { opening = [], withinMs } = {}) {
     const resolved = this.registry?.resolve(contentId);
     if (!resolved?.adapter || opening.includes(`${resolved.adapter.source}:${resolved.localId}`)) return null;
-    return this._getNextPlayableFromChild({ id: contentId, source: contentId.split(':')[0] }, resolved, opening, withinMs);
+    return this._getNextPlayableFromChild({ id: contentId, source: contentId.split(':')[0] }, resolved, { opening, withinMs, strict: true });
   }
 
   /**
@@ -698,10 +698,12 @@ export class ListAdapter {
    *
    * @param {Object} child - Child item from watchlist
    * @param {Object} resolved - Resolved registry entry {adapter, localId}
+   * @param {{opening?: string[], withinMs?: number, strict?: boolean}} [how] - as for `nextOf`; `strict`: throw when it
+   *   could not be read, in place of null
    * @returns {Promise<Object|null>}
    * @private
    */
-  async _getNextPlayableFromChild(child, resolved, opening = [], withinMs = SLOT_MS) {
+  async _getNextPlayableFromChild(child, resolved, { opening = [], withinMs = SLOT_MS, strict = false } = {}) {
     const { adapter } = resolved;
 
     // Build canonical ID from resolved info so legacy prefixes (e.g. "scriptures:")
@@ -712,14 +714,14 @@ export class ListAdapter {
     // Uses drill-down (show→season→episode) + bulk history instead of resolving ALL episodes
     if (adapter.loadPlayableItemFromKey) {
       const storagePath = (adapter.getStoragePath ? await adapter.getStoragePath(child.id) : null) || child.source || 'plex';
-      const item = await adapter.loadPlayableItemFromKey(child.id, { storagePath });
+      const item = await adapter.loadPlayableItemFromKey(child.id, { storagePath, ...(strict && { strict }) });
       return item || null;
     }
 
     let items = [];
     if (adapter.resolvePlayables) {
       // Only need a few items to find next playable (in-progress > unwatched > first)
-      items = await adapter.resolvePlayables(canonicalId, { limit: 10 });
+      items = await adapter.resolvePlayables(canonicalId, { limit: 10, ...(strict && adapter.reportsListFailure === true && { strict }) });
     } else if (adapter.getItem) {
       const item = await adapter.getItem(canonicalId);
       if (item?.mediaUrl || item?.isPlayable?.()) {
@@ -729,7 +731,11 @@ export class ListAdapter {
 
     if (!items || items.length === 0) return null;
     // Titles of a query: the first that plays, each opened as a slot of its own would be.
-    if (this.openTitles?.needed(items)) return (await this.openTitles.first(items, { withinMs, opening: [...opening, canonicalId] }))?.item ?? null;
+    if (this.openTitles?.needed(items)) {
+      const { item, unread } = await this.openTitles.first(items, { withinMs, opening: [...opening, canonicalId] });
+      if (!item && unread && strict) throw Object.assign(new Error('Titles could not be read'), { code: 'source_unreachable' });
+      return item;
+    }
     if (items.length === 1) return items[0];
 
     const storagePath = (adapter.getStoragePath ? await adapter.getStoragePath(canonicalId) : null) || child.source || 'files';
@@ -819,8 +825,8 @@ export class ListAdapter {
     );
     if (!this.openTitles?.needed(selected)) return selected;
     // A picked title of a query may play nothing: then another, by the same strategy's order.
-    const found = await this.openTitles.first([...selected, ...enriched.filter((it) => !selected.includes(it))], { withinMs: SLOT_MS, opening: [canonicalId] });
-    return found ? [found.item] : [];
+    const { item } = await this.openTitles.first([...selected, ...enriched.filter((it) => !selected.includes(it))], { withinMs: SLOT_MS, opening: [canonicalId] });
+    return item ? [item] : [];
   }
 
   // ─── List building ─────────────────────────────────────────────────

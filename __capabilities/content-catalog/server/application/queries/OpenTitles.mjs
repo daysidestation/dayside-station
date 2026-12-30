@@ -25,7 +25,7 @@ export class OpenTitles {
    * @param {Object} deps
    * @param {(contentId: string, how: {opening: string[], withinMs: number}) => Promise<Object|null>} deps.next -
    *   `opening`: the lists that are being opened, so that one that holds itself comes to an end; `withinMs`: the time
-   *   there is left
+   *   there is left. Null when nothing of it plays; it throws when that could not be read
    * @param {{run: Function}} deps.deadline - promise-deadline port
    * @param {() => number} [deps.clock]
    * @param {Object} [deps.logger]
@@ -52,9 +52,9 @@ export class OpenTitles {
    * @param {(item: Object) => Promise<Object|null>|Object|null} [how.use] - what whoever asks can do with an opened
    *   one; null: nothing
    * @param {string[]} [how.opening]
-   * @returns {Promise<{items: Object[], rest: Object[], opened: Set<Object>, left: number}>} `rest`: what comes after
+   * @returns {Promise<{items: Object[], rest: Object[], opened: Set<Object>, left: number, failed: number}>} `rest`: what comes after
    *   enough of them, as it was; `opened`: those of `items` that were opened now; `left`: how many titles there was
-   *   no time for. A title that plays nothing is left out
+   *   no time for; `failed`: how many could not be read. A title that plays nothing is left out
    */
   async open(items, { since = this.#clock(), withinMs = Infinity, want = Infinity, keep = false, use = (item) => item, opening = [] } = {}) {
     const opened = new Set();
@@ -83,17 +83,23 @@ export class OpenTitles {
       out.push(...(await Promise.all(some.map(openOne))).filter(Boolean));
     }
     if (counts.left || counts.failed) this.#logger.warn?.('content.query.titles_not_opened', { titles: items.length, opened: opened.size, ...counts });
-    return { items: out, rest: items.slice(at), opened, left: counts.left };
+    return { items: out, rest: items.slice(at), opened, ...counts };
   }
 
-  /** The first of these that plays, and the one of them that it was: `{item, of}`; null when none does. */
+  /**
+   * The first of these that plays, `item`, and the one of them that it was, `of`. Without one, `item` is null, and
+   * `unread` says that some could not be read, or not in time: then nobody knows that nothing plays.
+   * @returns {Promise<{item: Object|null, of?: Object, unread: boolean}>}
+   */
   async first(items, { since = this.#clock(), ...how } = {}) {
+    let unread = false;
     for (const of of items) {
-      const { items: [item], left } = await this.open([of], { ...how, since });
-      if (item) return { item, of };
-      if (left) return null;
+      const { items: [item], left, failed } = await this.open([of], { ...how, since });
+      if (item) return { item, of, unread };
+      if (left) return { item: null, unread: true };
+      unread ||= failed > 0;
     }
-    return null;
+    return { item: null, unread };
   }
 }
 

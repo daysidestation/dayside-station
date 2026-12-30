@@ -308,11 +308,12 @@ export class AudiobookshelfAdapter {
   /**
    * Resolve to playable items
    * @param {string} id - Item ID
+   * @param {{strict?: boolean}} [opts] - `strict`: throw a failure in place of []
    * @returns {Promise<PlayableItem[]>}
    */
-  async resolvePlayables(id) {
+  async resolvePlayables(id, { strict = false } = {}) {
     try {
-      const item = await this.getItem(id);
+      const item = await this.getItem(id, ...(strict ? [{ strict }] : []));
       if (!item) return [];
 
       // Only return if it's a PlayableItem (audiobook)
@@ -322,6 +323,7 @@ export class AudiobookshelfAdapter {
       return [];
     } catch (err) {
       console.error('[AudiobookshelfAdapter] resolvePlayables error:', err.message);
+      if (strict) throw err;
       return [];
     }
   }

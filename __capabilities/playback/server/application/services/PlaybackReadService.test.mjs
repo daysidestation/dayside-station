@@ -266,11 +266,11 @@ describe('PlaybackReadService — play on an ordered work', () => {
     expect(result.body).toMatchObject({ id: 'shelf:book-2', resume_position: 90 });
   });
 
-  it('an adapter that fails to resolve the parts is asked once more, then fails the play with its own error', async () => {
+  it('an adapter that fails to resolve the parts is asked once more, then the play says that it could not be read', async () => {
     const { service, calls } = build({
       resolvePlayables: async () => { throw new Error('shelf down'); },
     });
-    await expect(service.resolve({ compoundId: 'shelf:book' })).rejects.toThrow('shelf down');
+    expect(await service.resolve({ compoundId: 'shelf:book' })).toEqual({ kind: 'unreachable', source: 'shelf' });
     expect(calls.resolvePlayables).toBe(2);
   });
 

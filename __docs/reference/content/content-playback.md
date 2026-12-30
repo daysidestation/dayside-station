@@ -194,8 +194,15 @@ same both ways.
 Screens' Player and the web media app send `opens=titles`. The phone, the speaker hub, background music and the piano's
 music do not, since they need the address of a stream beforehand.
 
-When `/play` finds nothing to play in a title or container it answers 404 with `reason: "plays-nothing"`, and the Player
-goes on from such a title of a query to the next. On any other refusal it stays where it is.
+`/play` tells these apart, for a container and for a title of a query:
+
+| Answer | Meaning | The Player, on a title of a query |
+|---|---|---|
+| 404 with `reason: "plays-nothing"` | It was read, and nothing in it plays | Goes on to the next |
+| 404 without it | The title or its source is not there | Goes on to the next |
+| 503 `code: "source_unreachable"` | It could not be read: a refused connection, a time-out, a media server that is down | Stays, and asks again |
+
+When one part could be read and another could not, what was found plays.
 
 Queues can contain items of **mixed formats**:
 ```json

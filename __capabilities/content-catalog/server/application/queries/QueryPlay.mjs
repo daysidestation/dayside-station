@@ -99,10 +99,9 @@ export class QueryPlay {
       const resolution = this.#catalog.resolveSource(source, node.id.slice(source.length + 1));
       if (!resolution || !this.#catalog.plays(resolution, node.type)) { unplayable.push(node.id); return []; }
       if (!node.whole) { inOrder = true; return [unopened(node)]; }
-      const { value, reason } = await read(source, () => this.#catalog.resolvePlayables(resolution, resolution.localId), { whole: true });
-      if (value?.length) return value;
-      failed.push({ type: 'open', id: node.id, source, reason: reason ?? 'empty' });
-      return [];
+      const { value, reason } = await read(source, () => this.#catalog.resolvePlayables(resolution, resolution.localId, { strict: true }), { whole: true });
+      if (!value?.length || value.incomplete) failed.push({ type: 'open', id: node.id, source, reason: reason ?? (value?.length ? 'partial' : 'empty') });
+      return value ?? [];
     }));
     return { items: items.flat(), inOrder, failed, unplayable };
   }

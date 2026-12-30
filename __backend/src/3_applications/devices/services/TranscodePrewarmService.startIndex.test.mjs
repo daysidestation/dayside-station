@@ -54,6 +54,6 @@ it('names what the first title of a query opens into, which is what the screen r
   const openTitles = { needed: (items) => items.some(({ unopened }) => unopened), first: vi.fn(async ([of]) => ({ item: { id: `${of.id}1` }, of })) };
   const { service } = build(titles, undefined, { openTitles });
   expect(await service.queueContentIds('query:shelf')).toEqual(['plex:101', 'plex:10', 'plex:20']);
-  openTitles.first.mockResolvedValue(null);
+  openTitles.first.mockResolvedValue({ item: null, unread: false });
   expect(await service.queueContentIds('query:shelf')).toEqual(['plex:10', 'plex:20']);
 });

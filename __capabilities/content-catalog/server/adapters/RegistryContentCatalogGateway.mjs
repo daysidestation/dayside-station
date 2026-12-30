@@ -67,6 +67,16 @@ function isNotFoundError(error) {
   return error?.status === 404 || error?.statusCode === 404 || error?.response?.status === 404;
 }
 
+/** What `read` answers, or `gone` when the source says that there is no such thing. Any other failure throws. */
+async function unlessGone(read, gone) {
+  try {
+    return await read();
+  } catch (error) {
+    if (isNotFoundError(error)) return gone;
+    throw error;
+  }
+}
+
 export class RegistryContentCatalogGateway extends IContentCatalogGateway {
   constructor({ registry, isSearchable = null, prefixAliases = {}, logger = console }) {
     super();
@@ -179,11 +189,13 @@ export class RegistryContentCatalogGateway extends IContentCatalogGateway {
   /**
    * @param {{inheritKind?: boolean}} [options] - passed through only when given.
    *   `inheritKind: false` answers the item without reading its parent for its kind.
+   *   `strict: true`: null only for no such item, as far as the source can tell; a failure throws.
    */
   async getItem(resolution, contentRef = null, options) {
     const source = this.#source(resolution);
     if (typeof source?.getItem !== 'function') return null;
     const ref = contentRef ?? resolution.localId;
+    if (options?.strict) return unlessGone(() => source.getItem(ref, options), null);
     return options === undefined ? source.getItem(ref) : source.getItem(ref, options);
   }
 
@@ -269,12 +281,7 @@ export class RegistryContentCatalogGateway extends IContentCatalogGateway {
     if (typeof source?.getList !== 'function') return null;
     const ref = contentRef ?? resolution.localId;
     if (source.reportsListFailure !== true) return (await source.getList(ref)) ?? null;
-    try {
-      return await source.getList(ref, { strict: true });
-    } catch (error) {
-      if (isNotFoundError(error)) return null;
-      throw error;
-    }
+    return unlessGone(() => source.getList(ref, { strict: true }), null);
   }
 
   async getListPage(resolution, contentRef = null, page) {
@@ -290,10 +297,18 @@ export class RegistryContentCatalogGateway extends IContentCatalogGateway {
     return source.getContainerLeaves(contentRef ?? resolution.localId);
   }
 
-  async resolvePlayables(resolution, contentRef = null) {
+  /**
+   * What a title or container plays, in order; null from a source that plays nothing.
+   * @param {{strict?: boolean}} [options] - `strict`: for a caller that must not take "could not be read" for "nothing
+   *   plays". It throws when nothing could be read; what is only a part has `incomplete`. A source that declares
+   *   `reportsListFailure` is asked with it, any other answers as always
+   */
+  async resolvePlayables(resolution, contentRef = null, { strict = false } = {}) {
     const source = this.#source(resolution);
     if (typeof source?.resolvePlayables !== 'function') return null;
-    return source.resolvePlayables(contentRef ?? resolution.localId);
+    const ref = contentRef ?? resolution.localId;
+    if (!strict) return source.resolvePlayables(ref);
+    return unlessGone(() => (source.reportsListFailure === true ? source.resolvePlayables(ref, { strict }) : source.resolvePlayables(ref)), []);
   }
 
   /** A source that plays only some of its types, or none, says so itself: `plays(type)`. */

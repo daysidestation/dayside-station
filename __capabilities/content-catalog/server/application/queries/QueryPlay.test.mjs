@@ -74,6 +74,14 @@ describe('a query for a player', () => {
     });
   });
 
+  it('plays what could be read of a title, and names that it is a part', async () => {
+    const catalog = { ...contentCatalog, resolvePlayables: vi.fn(async () => Object.assign([{ id: 'plex:31' }], { incomplete: true })) };
+    const { play } = playing(result([all('plex:3')]), { contentCatalog: catalog });
+    expect(await play.play('q', moment)).toMatchObject({ items: [{ id: 'plex:31' }], failed: [{ type: 'open', id: 'plex:3', reason: 'partial' }] });
+    // The source is to say when it could not be read.
+    expect(catalog.resolvePlayables.mock.calls[0][2]).toEqual({ strict: true });
+  });
+
   it('is null when there is no such query', async () => {
     expect(await playing(null).play.play('q', moment)).toBeNull();
   });
