@@ -375,4 +375,14 @@ describe('ArtMode', () => {
     render(<ArtMode />);
     await waitFor(() => expect(DaysideAPI).toHaveBeenCalledWith('api/v1/art/featured'));
   });
+
+  it('holds the picture it is given: nothing is fetched, and next keeps it', async () => {
+    const picture = single();
+    const { getByTestId } = render(<ArtMode picture={picture} />);
+    await shown(getByTestId);
+    press('ArrowRight');
+    await shown(getByTestId);
+    expect(getByTestId('artmode-image').getAttribute('src')).toBe('/a.jpg');
+    expect(DaysideAPI).not.toHaveBeenCalled();
+  });
 });

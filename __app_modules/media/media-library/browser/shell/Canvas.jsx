@@ -13,6 +13,7 @@ import { DisplayView } from "../browse/DisplayView.jsx";
 import { ArrangeView } from "../browse/ArrangeView.jsx";
 import { ARRANGE, arrangePlace } from "../browse/arrangeAddress.js";
 import { ReadView } from "../browse/ReadView.jsx";
+import { PictureView } from "../browse/PictureView.jsx";
 import { NowPlayingView } from "./NowPlayingView.jsx";
 import { FleetView } from "./FleetView.jsx";
 import { PeekPanel } from "./PeekPanel.jsx";
@@ -41,6 +42,7 @@ function renderView(view, params, destinationControlRef) {
       loadedCount={params.loadedCount ?? 0} />;
     case 'item': return <DetailView key={params.contentId} contentId={params.contentId} focusPlay={params.focusPlay === true} />;
     case 'read': return <ReadView key={params.contentId} contentId={params.contentId} />;
+    case 'picture': return <PictureView key={params.contentId} contentId={params.contentId} label={params.label ?? null} thumbnail={params.thumbnail ?? null} />;
     case 'now-playing': return <NowPlayingView destinationControlRef={destinationControlRef} />;
     case 'devices': return <FleetView />;
     case 'device': return <PeekPanel deviceId={params.deviceId} />;

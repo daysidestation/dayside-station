@@ -26,12 +26,12 @@ describe('the row of a game', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Play on Den TV' }));
     expect(run).toHaveBeenCalledWith('playNow', expect.objectContaining({ id: GAME.id }));
   });
-  it('names no screen when none is chosen, and has a favourite and nothing else', () => {
+  it('names no screen when none is chosen, and has a favourite, a window of its own and nothing else', () => {
     draw(GAME);
-    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Play on…', 'Add to favourites']);
+    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Play on…', 'Add to favourites', 'Open in a new window']);
   });
   it('a console opens as a list: nothing plays it whole', () => {
     draw({ id: 'retroarch:gb', type: 'console', title: 'Sample Console', itemType: 'container' });
-    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Add to favourites']);
+    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Add to favourites', 'Open in a new window']);
   });
 });

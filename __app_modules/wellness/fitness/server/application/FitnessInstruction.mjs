@@ -4,7 +4,7 @@ import { SessionId } from '../domain/value-objects/SessionId.mjs';
 import { makeWorkout } from '../domain/workout/workout.mjs';
 import { accepts, advance, position, finishedSession, singleTarget, prescribe } from '../domain/workout/coaching.mjs';
 import { resolveContentMode } from '../../shared/contentMode.mjs';
-import { contentSettings } from './contentScope.mjs';
+import { contentSettings } from '../../portable/contentScope.mjs';
 
 const conflict = { status: 'conflict' };
 const denied = { status: 'denied' };

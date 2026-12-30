@@ -244,6 +244,22 @@ experiences:
       requires: []
       optional: []
       inputs: []
+  - id: title-window
+    order: 2
+    label: One title
+    feature: null
+    widget:
+      data: self
+      placeholder:
+        file: ./screens/widgets/TitleWindowShape.jsx
+        exported: TitleWindowShape
+      key: title-window
+      entry:
+        file: ./screens/widgets/TitleWindow.jsx
+        exported: default
+      requires: []
+      optional: []
+      inputs: []
   - id: art
     order: 10
     label: Art

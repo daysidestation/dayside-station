@@ -211,6 +211,15 @@ export const capabilities = {
       ]
     }
   },
+  "title-window": {
+    "feature": null,
+    "widget": {
+      "key": "title-window",
+      "requires": [],
+      "optional": [],
+      "inputs": []
+    }
+  },
   "weather": {
     "feature": null,
     "widget": {

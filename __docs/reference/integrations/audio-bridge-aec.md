@@ -208,6 +208,8 @@ On the main thread during `setupAudioPipeline()`, the Speex WASM is loaded via d
 
 ### Camera acquisition (useWebcamStream)
 
+The microphone and the camera are opened separately (`useScreenMedia`), and each joins the call when it is ready. A camera that does not answer costs only the picture; after 12 s the people in the call are told.
+
 Camera resolution is managed by a tier cascade system:
 
 1. Config specifies target resolution (`video_resolution` in devices.yml)

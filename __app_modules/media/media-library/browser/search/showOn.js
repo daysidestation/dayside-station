@@ -26,4 +26,9 @@ export function isShowItem(item) {
   return SHOW_SOURCES.has(sourceOf(item ?? {}));
 }
 
+/** One picture, which is looked at. A camera is live, and plays. */
+export function isPicture(item) {
+  return isShowItem(item) && typeOf(item) !== 'camera' && !SHOW_SOURCES.has(sourceOf(item));
+}
+
 export default isShowItem;

@@ -87,7 +87,7 @@ export function shellTarget(path, file, role) {
   if (shellFiles[role]?.some(name => file === '@shell/' + name))
     return file.replace('@shell/', 'frontend/src/');
   if ((role === 'entry' && file === './screens/index.js') ||
-      (['widget.entry', 'widget.placeholder'].includes(role) && /^\.\/screens\/widgets\/(ArtMode|MenuWidget|ScreenIdentity)\.jsx$/.test(file)))
+      (['widget.entry', 'widget.placeholder'].includes(role) && /^\.\/screens\/widgets\/(ArtMode|MenuWidget|ScreenIdentity|TitleWindow|TitleWindowShape)\.jsx$/.test(file)))
     return posix.join(posix.dirname(path), file);
 }
 

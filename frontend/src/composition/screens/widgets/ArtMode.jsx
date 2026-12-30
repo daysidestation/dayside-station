@@ -136,6 +136,8 @@ const smartQuotes = (s) => (s == null ? s : smartquotes.string(String(s)));
  *   covered         something is open over this picture (a backdrop, see
  *                   ScreenOverlayProvider): it stays painted, and its music, timer,
  *                   keys and reports are off until it is uncovered
+ *   picture         one picture to hold, in the shape the server answers ({mode, panels}):
+ *                   nothing is fetched, and next and previous keep it
  *   measureText     optional (s)=>px text measurer (test seam; canvas in browser)
  */
 function ArtMode({
@@ -146,7 +148,7 @@ function ArtMode({
   curtainMinMs = CURTAIN_MIN_MS, curtainMaxMs = CURTAIN_MAX_MS, curtainCloseMs = CURTAIN_CLOSE_MS,
   music = null, collection = null, matching = null, reviewProfile = null, sceneRef = null, commandId = null,
   advance = 'hold', transition = 'curtains', intervalSec = null, crossfadeMs = CROSSFADE_MS,
-  rawKeys = true, cycleKeys = DEFAULT_CYCLE_KEYS, cycleDedupeMs = CYCLE_DEDUPE_MS, covered = false,
+  rawKeys = true, cycleKeys = DEFAULT_CYCLE_KEYS, cycleDedupeMs = CYCLE_DEDUPE_MS, covered = false, picture = null,
 }) {
   const [art, setArt] = useState(null);
   const [failed, setFailed] = useState(false);
@@ -331,9 +333,9 @@ function ArtMode({
     : collection ? `api/v1/art/featured?collection=${encodeURIComponent(collection)}` : 'api/v1/art/featured';
   // Read the track through the ref so changing recordings does not recreate the
   // loader and accidentally trigger both a mount load and a track-change load.
-  const fetchArtwork = useCallback(() => matchingProfile
+  const fetchArtwork = useCallback(() => picture ? Promise.resolve(picture) : matchingProfile
     ? DaysideAPI(`api/v1/art/ambiance/${encodeURIComponent(matchingProfile)}/match`, { trackId: musicTrackRef.current?.id }, 'POST')
-    : DaysideAPI(featuredUrl), [matchingProfile, featuredUrl]);
+    : DaysideAPI(featuredUrl), [picture, matchingProfile, featuredUrl]);
 
   // Reveal a freshly-painted plane, then prune everything beneath it a crossfade
   // later (by which point the dissolve has fully covered them).

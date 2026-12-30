@@ -35,20 +35,42 @@ export const useMediaDevices = (options = {}) => {
     const mediaDevices = navigator.mediaDevices;
     let active = true;
     const getDevices = async () => {
+      // Android WebView lists nothing, and no names, until a kind has been opened once. The microphone goes first and
+      // alone: a camera can take many seconds to answer, or never do it, and the voice must not wait for that.
+      const read = async (kind, constraints) => {
+        const opened = await mediaDevices.getUserMedia(constraints);
+        opened.getTracks().forEach(t => t.stop());
+        return (await mediaDevices.enumerateDevices()).filter(d => d.kind === kind);
+      };
+      let audDevices = [], vidDevices = [];
       try {
-        // Must call getUserMedia first to grant permissions and get device labels
-        // (Android WebView returns empty list from enumerateDevices without this)
-        const tempStream = await mediaDevices.getUserMedia({ video: true, audio: true });
-        tempStream.getTracks().forEach(t => t.stop());
+        audDevices = await read('audioinput', { audio: true, video: false });
         if (!active) return;
-
-        const devicesList = await mediaDevices.enumerateDevices();
-        if (!active) return;
-        const vidDevices = devicesList.filter(d => d.kind === "videoinput");
-        const audDevices = devicesList.filter(d => d.kind === "audioinput");
-
-        setVideoDevices(vidDevices);
         setAudioDevices(audDevices);
+        // Select mic — config pattern, then hardcoded fallback, then first available
+        if (audDevices.length > 0) {
+          let micPattern = null;
+          try { if (micPrefRef.current) micPattern = new RegExp(micPrefRef.current, 'i'); } catch { /* invalid regex */ }
+          const preferred = micPattern
+            ? audDevices.find(d => micPattern.test(d.label))
+            : audDevices.find(d => /usb audio|angetube|camera/i.test(d.label));
+          const chosen = preferred || audDevices[0];
+          setSelectedAudioDevice(chosen.deviceId);
+          logger().info('audio-device-selected', {
+            id: chosen.deviceId.slice(0, 8),
+            label: chosen.label,
+            matchedPattern: !!preferred,
+            pattern: micPrefRef.current || '(default fallback)',
+          });
+        }
+      } catch (error) {
+        if (active) logger().warn('media-devices.enumerate-error', { kind: 'audio', error: error.message });
+      }
+      if (!active) return;
+      try {
+        vidDevices = await read('videoinput', { video: true, audio: false });
+        if (!active) return;
+        setVideoDevices(vidDevices);
 
         // Full diagnostics — untruncated IDs, groupIds, and labels
         logger().info('devices-diagnostics', {
@@ -72,25 +94,8 @@ export const useMediaDevices = (options = {}) => {
             pattern: cameraPrefRef.current || '(none)',
           });
         }
-
-        // Select mic — config pattern, then hardcoded fallback, then first available
-        if (audDevices.length > 0) {
-          let micPattern = null;
-          try { if (micPrefRef.current) micPattern = new RegExp(micPrefRef.current, 'i'); } catch { /* invalid regex */ }
-          const preferred = micPattern
-            ? audDevices.find(d => micPattern.test(d.label))
-            : audDevices.find(d => /usb audio|angetube|camera/i.test(d.label));
-          const chosen = preferred || audDevices[0];
-          setSelectedAudioDevice(chosen.deviceId);
-          logger().info('audio-device-selected', {
-            id: chosen.deviceId.slice(0, 8),
-            label: chosen.label,
-            matchedPattern: !!preferred,
-            pattern: micPrefRef.current || '(default fallback)',
-          });
-        }
       } catch (error) {
-        if (active) logger().warn('media-devices.enumerate-error', { error: error.message });
+        if (active) logger().warn('media-devices.enumerate-error', { kind: 'video', error: error.message });
       } finally {
         if (active) setHasEnumerated(true);
       }

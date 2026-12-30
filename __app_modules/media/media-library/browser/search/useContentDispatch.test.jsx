@@ -118,18 +118,32 @@ describe('useContentDispatch', () => {
   });
 
   describe('FIND.8b/AC3 cameras and single photos show on this device', () => {
-    it('a photo tap shows here even with another screen aimed; an ordinary leaf tap opens it', () => {
+    it('a photo opens large with no player, even with another screen aimed; a camera plays here; an ordinary leaf tap opens it', () => {
       castTargetState = { targetIds: ['livingroom-tv'], mode: 'fork' };
       const { dispatch } = setup();
       let photoRoute; let filmRoute;
       act(() => { photoRoute = dispatch('immich:asset:1', { id: 'immich:asset:1', title: 'Beach', type: 'photo' }); });
-      expect(photoRoute).toBe('local');
-      expect(dispatchToTarget).not.toHaveBeenCalled();
-      expect(playNow).toHaveBeenCalledWith(expect.objectContaining({ contentId: 'immich:asset:1' }), expect.anything());
+      expect(photoRoute).toBe('detail');
+      expect(push).toHaveBeenLastCalledWith('picture', { contentId: 'immich:asset:1', label: 'Beach' });
+      expect(playNow).not.toHaveBeenCalled();
+      act(() => { dispatch('camera:porch', { id: 'camera:porch', title: 'Porch', type: 'camera' }); });
+      expect(playNow).toHaveBeenCalledWith(expect.objectContaining({ contentId: 'camera:porch' }), expect.anything());
       act(() => { filmRoute = dispatch('plex:1', { id: 'plex:1', title: 'Arrival', type: 'movie' }); });
       expect(filmRoute).toBe('detail');
       expect(dispatchToTarget).not.toHaveBeenCalled();
     });
+  });
+
+  it('View here on a picture opens it large and plays nothing; View on a screen sends it', () => {
+    const photo = { id: 'immich:asset:1', title: 'Beach', type: 'photo', thumbnail: '/small.jpg' };
+    const { dispatchLeafVerb } = setup();
+    act(() => { dispatchLeafVerb('playNow', photo.id, photo, { targetIds: [] }); });
+    expect(push).toHaveBeenLastCalledWith('picture', { contentId: photo.id, label: 'Beach', thumbnail: '/small.jpg' });
+    expect(playNow).not.toHaveBeenCalled();
+    push.mockClear();
+    act(() => { dispatchLeafVerb('playNow', photo.id, photo, { targetIds: ['office-tv'] }); });
+    expect(push).not.toHaveBeenCalled();
+    expect(dispatchToTarget).toHaveBeenCalled();
   });
 
   it.each(['playNow', 'add', 'playNext'])('%s asks where when the chosen device cannot take it, and sends nothing', (verb) => {

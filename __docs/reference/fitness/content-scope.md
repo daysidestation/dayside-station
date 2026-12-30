@@ -35,7 +35,7 @@ Both checks fail closed: an item whose library is unknown counts as out of scope
 
 The fitness menu (`nav/FitnessMenu.jsx`) reads `/api/v1/fitness/menu/:id`, never the generic `/api/v1/list/plex/:id`, which the Library app uses and which is not filtered. Like that route, each item says what it is (`terms`, `relations`, `art`), and carries them into the play queue; an item that cannot be described is still listed (`fitness.menu.describe_failed`).
 
-The code is `server/application/contentScope.mjs` (rules), `FitnessConfigService` (`showScopeDenial`, `getMenuLibraries`), and the routes in `server/api/fitness.mjs`. The catalog method is `listCollectionItems` on `IFitnessContentCatalog`.
+The code is `portable/contentScope.mjs` (rules), `FitnessConfigService` (`showScopeDenial`, `getMenuLibraries`), and the routes in `server/api/fitness.mjs`. The catalog method is `listCollectionItems` on `IFitnessContentCatalog`.
 
 Workout shows installed from the Starter Library are in scope without being listed, because an administrator installed them. Menus that are switched off stay off. See [starter-library.md](../core/starter-library.md).
 

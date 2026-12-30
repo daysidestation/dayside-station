@@ -183,7 +183,7 @@ export function createFitnessRouter(config) {
     fitnessSessionOperations,
     defaultHouseholdId = null,
     fitnessContentService,
-    // The menu's scope rules (application/contentScope.mjs), handed in by the composition.
+    // The menu's scope rules (portable/contentScope.mjs), handed in by the composition.
     contentScope,
     // MediaDescriber (terms, relations, art) for the menu's items; without one they have none.
     mediaDescriber = null,

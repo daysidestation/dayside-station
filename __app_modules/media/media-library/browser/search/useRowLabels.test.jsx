@@ -66,7 +66,7 @@ describe('useRowLabels', () => {
     const { rowLabelsFor } = renderHook(() => useRowLabels(), { wrapper }).result.current;
     const game = rowLabelsFor({ id: 'retroarch:gb/sample-game', type: 'game', title: 'Sample Game', itemType: 'leaf' });
     expect(game).toMatchObject({ playTitle: 'Play Sample Game on Office Screen', playChoice: false, playHere: null });
-    expect(game.menu.filter((e) => !e.divider).map((e) => e.kind)).toEqual(['playOn', 'details', 'favourite']);
+    expect(game.menu.filter((e) => !e.divider).map((e) => e.kind)).toEqual(['playOn', 'openWindow', 'details', 'favourite']);
     expect(rowLabelsFor({ id: 'retroarch:gb', type: 'console', title: 'Sample Console', itemType: 'container' })).toMatchObject({ read: true });
   });
 });

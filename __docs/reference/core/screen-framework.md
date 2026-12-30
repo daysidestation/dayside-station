@@ -120,6 +120,13 @@ straight in the URL: `/screen?queue=<list>`, `/screen?play=<content id>`,
   (`object-fit: contain`, centred on black; `screen-host/browser/fullbleed.css`). It is
   scoped to `.screen-root--fullbleed` (`screenFrame`): configured screens keep their
   design resolution, centred, as below. Any screen YAML may set `fullbleed: true`.
+- **A window of one title.** `/screen/window?item=<content id>` is the other built-in screen: full-bleed,
+  one widget (`title-window`, `composition/screens/widgets/TitleWindow.jsx`) and no device, so it takes no
+  commands, announces nothing and is in no device list. The widget reads the item's record and opens it in what
+  its kind opens in: the player, the reader, art mode with that one picture, or sheet music in Perform. A game,
+  a workout and whatever only has a Library page go on to their own page (`openWayOf`, the Library's
+  `lib/openWays.js`). The address keeps the title, so a reload opens it again, and the window closes when the
+  title ends or is closed. The Library opens it (**Open in a new window**, [media-app.md](../media/media-app.md)).
 - **Remote control.** The device routes take a browser id (`browser:[A-Za-z0-9_-]{4,64}`;
   anything else that starts `browser:` is refused with 400), so `POST /api/v1/device/browser:<token>/input`
   and `GET /api/v1/device/browser:<token>/session` behave as for a configured screen. The
