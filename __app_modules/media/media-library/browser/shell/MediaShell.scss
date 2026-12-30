@@ -1295,7 +1295,8 @@
 
   // Only the row's own controls take pointer input.
   .cast-tray-actions,
-  .cast-tray-elsewhere {
+  .cast-tray-elsewhere,
+  .cast-tray-left button {
     pointer-events: auto;
   }
 }

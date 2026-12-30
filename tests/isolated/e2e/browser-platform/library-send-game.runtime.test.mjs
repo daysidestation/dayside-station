@@ -359,3 +359,31 @@ test('16. a TV that is turned off saves the game first, and goes off also when t
   expect(house.off).toEqual(['office-tv', 'office-tv']);
   never();
 });
+
+test('17. Stop all ends the films, leaves the game on and says so, with the way to end it', async ({ browser, baseURL }, info) => {
+  await house.saved({ battery: 3, moment: 7 });
+  house.away.delete('attic-tv');
+  const [tv, den, attic] = [await screen(browser), await screen(browser, 'den-tv'), await screen(browser, 'attic-tv')];
+  const phone = await library(browser, baseURL);
+  await send(phone);
+  await playOn(tv);
+  await expect(phone.getByText('Sample Game · Office TV')).toBeVisible();
+  await expect(phone.getByText(/is now playing/)).toHaveCount(0);
+  for (const [page, id] of [[den, 'den-tv'], [attic, 'attic-tv']]) {
+    await fetch(`${house.url}/api/v1/device/${id}/load?play=${encodeURIComponent(FILM.contentId)}`, { headers: { 'x-test-who': 'member:adult-a' } });
+    await filmPlays(page);
+  }
+  await phone.goto('/library?view=fleet');
+  await phone.getByTestId('house-stop-all').click();
+  const tray = phone.getByTestId('dispatch-tray');
+  await expect(tray).toContainText('Left on: Sample Game on Office TV');
+  await expect.poll(() => den.locator('video').evaluate((video) => video.paused)).toBe(true);
+  await expect(playing(tv)).toBeVisible();
+  await phone.setViewportSize({ width: 360, height: 780 });
+  await phone.screenshot({ path: info.outputPath('left-on.png') });
+  await tray.getByRole('button', { name: 'Save and stop' }).click();
+  await tray.getByRole('button', { name: 'Yes, save and stop' }).click();
+  await expect(playing(tv)).toHaveCount(0);
+  await expect(tray).not.toContainText('Left on');
+  expect(await savedSteps()).toBe(8);
+});

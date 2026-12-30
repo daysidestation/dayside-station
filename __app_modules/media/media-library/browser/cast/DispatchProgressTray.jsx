@@ -20,6 +20,7 @@ import { useDispatch } from "./useDispatch.js";
 import { useDevice } from "../fleet/useDevice.js";
 import { useFleetContext } from "../fleet/useFleetContext.js";
 import { deviceName } from "../fleet/deviceDisplay.js";
+import { ActivityControls } from "../fleet/ActivityControls.jsx";
 import { useNav } from "../shell/NavProvider.jsx";
 import { startStepLabel, friendlyStepPhrase, deviceKind, notSentReason, heldForFileRepair, speakerRefusal } from "./castCopy.js";
 import { refusedAnywhere, refusedForGood } from "./refusedSends.js";
@@ -47,6 +48,7 @@ export const SENT_RESOLUTION_TIMEOUT_MS = 100_000;
 // enough to notice the position once the picture is up (PLAY.4a).
 export const START_OVER_LINGER_MS = 15_000;
 
+const NONE_LEFT = [];
 const PROBLEM_PHASES = new Set(['failed', 'not-sent', 'skipped', 'unconfirmed', 'waiting', 'library-unavailable']);
 const RETRYABLE_PHASES = new Set(['failed', 'not-sent', 'skipped', 'unconfirmed', 'waiting', 'library-unavailable']);
 // A local item the Player is waiting on can be skipped by the person.
@@ -370,6 +372,25 @@ export function UndoAction({ d, removeDispatch, recordLocal }) {
   );
 }
 
+const leftWords = ({ title, name }) => `Left on: ${title} on ${name}`;
+
+/** Which games that Stop all left on are on still. One whose device tells nothing of it counts as on. */
+function useStillOn(left) {
+  const activities = useFleetContext()?.activities;
+  return left.filter(({ id, activityId }) => !activityId || activities?.get(id)?.activities.some((row) => row.id === activityId));
+}
+
+/** What Stop all did not end, each with its device's own way to end it. What the device answers shows here too. */
+function LeftOn({ left, stillOn }) {
+  const activities = useFleetContext()?.activities;
+  return left.map((game) => (
+    <div key={game.id} className="cast-tray-left">
+      {stillOn.includes(game) && <span>{leftWords(game)}</span>}
+      <ActivityControls deviceId={game.id} activity={activities?.get(game.id)} />
+    </div>
+  ));
+}
+
 function rowText(d, phase, name, kind) {
   return d.distance === 'here' || d.distance === 'direct' ? localCopy(d, phase, name) : farCopy(d, phase, name, kind);
 }
@@ -384,19 +405,23 @@ function TrayRow({ d, retry, replace, removeDispatch, sendElsewhere, recordLocal
   const phase = rowPhase(d);
   const attemptId = d.attemptId ?? d.dispatchId;
   const quiet = d.distance === 'here' && !PROBLEM_PHASES.has(phase);
+  const left = d.command?.left ?? NONE_LEFT;
+  const stillOn = useStillOn(left);
+  const waits = stillOn.length > 0;
 
   // Row lifecycle: confirmed lingers briefly; "sent" clears only after the
   // watchdog window has certainly passed; a quiet local confirmation clears
   // after its Undo window. Problems NEVER auto-clear — a problem the person
   // hasn't seen isn't handled.
   useEffect(() => {
+    if (waits) return undefined;
     let ms = null;
     // A local queue action resolves at once; a household write or Move here
     // waits on the server or two screens, so its running row stays until it
     // resolves (a failure must never be dropped unseen).
     const awaitingConfirmation = HOUSEHOLD_KINDS.has(d.kind) || d.kind === 'move';
     if (isLocal && (phase === 'confirmed' || (phase === 'running' && !awaitingConfirmation))) {
-      ms = Math.max(LOCAL_LINGER_MS, d.undo ? d.undo.expiresAt - Date.now() : 0);
+      ms = Math.max(left.length ? CONFIRMED_LINGER_MS : LOCAL_LINGER_MS, d.undo ? d.undo.expiresAt - Date.now() : 0);
     } else if (!isLocal && phase === 'confirmed') ms = Math.max(CONFIRMED_LINGER_MS, d.undo ? d.undo.expiresAt - Date.now() : 0);
     // A speaker start is resolved by the speaker's own deadline ("Didn't connect"), so its row must outlive it.
     else if (!isLocal && phase === 'sent') ms = isHubSpeaker(d.targetId ?? d.deviceId) ? SPEAKER_CONNECT_TIMEOUT_MS + 30_000 : SENT_RESOLUTION_TIMEOUT_MS;
@@ -405,7 +430,7 @@ function TrayRow({ d, retry, replace, removeDispatch, sendElsewhere, recordLocal
     if (ms == null) return undefined;
     const t = setTimeout(() => removeDispatch(attemptId), ms);
     return () => clearTimeout(t);
-  }, [phase, quiet, isLocal, attemptId, removeDispatch, d.undo, d.startOver, d.kind]);
+  }, [phase, quiet, isLocal, attemptId, removeDispatch, d.undo, d.startOver, d.kind, waits, left]);
 
   const openRemote = () => {
     push('peek', { deviceId: targetId });
@@ -434,14 +459,14 @@ function TrayRow({ d, retry, replace, removeDispatch, sendElsewhere, recordLocal
   // PLAY.4a: the confirmation of a play that continued from a saved spot.
   const showStartOver = d.startOver === true && typeof startOver === 'function'
     && ['running', 'sent', 'confirmed'].includes(phase);
-  const dismissible = PROBLEM_PHASES.has(phase);
+  const dismissible = PROBLEM_PHASES.has(phase) || waits;
 
   return (
     <div
       data-testid={`dispatch-row-${attemptId}`}
       data-phase={phase}
       data-target={targetId}
-      className={`cast-tray-row cast-tray-row--${phase}${quiet ? ' cast-tray-row--quiet' : ''}`}
+      className={`cast-tray-row cast-tray-row--${phase}${quiet ? ' cast-tray-row--quiet' : ''}${left.length ? ' cast-tray-row--left' : ''}`}
     >
       <StatusIcon phase={phase} quiet={quiet} />
       <div className="cast-tray-text">
@@ -498,6 +523,7 @@ function TrayRow({ d, retry, replace, removeDispatch, sendElsewhere, recordLocal
           </PlainButton>
         )}
       </div>
+      <LeftOn left={left} stillOn={stillOn} />
     </div>
   );
 }
@@ -523,7 +549,7 @@ function AnnouncedText({ d }) {
   const { device } = useDevice(d.distance === 'here' ? null : targetId);
   const phase = rowPhase(d);
   const { primary, secondary } = rowText(d, phase, deviceName(device, targetId), deviceKind(device));
-  return <>{[primary, secondary].filter(Boolean).join('. ')}</>;
+  return <>{[primary, secondary, ...(d.command?.left ?? []).map(leftWords)].filter(Boolean).join('. ')}</>;
 }
 
 /**

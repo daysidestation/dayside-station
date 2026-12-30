@@ -914,7 +914,8 @@ screens it paused. The same three sit in the handle's house menu (the house
 icon on the mini player). The outcome names how many screens were reached and
 lists every screen that wasn't ("Not paused: Office (not reachable)"); an
 offline screen is not sent anything, and one that doesn't answer within 8 s
-counts as not reached. The two house pages below open from the gear.
+counts as not reached. Stop all never ends a game: it says what it left ("Left on: Tetris on
+Office TV"), with **Save and stop** beside it. The two house pages below open from the gear.
 
 **Rename or remove devices** (RQ-HOUSE-08): every screen the household named, as one row each:
 an icon for its kind (green while it is online), its name, its room and when it

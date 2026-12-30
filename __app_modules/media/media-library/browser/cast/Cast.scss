@@ -430,6 +430,16 @@
   .cast-tray-primary { font-weight: 500; color: var(--mantine-color-dark-1); }
 }
 
+.cast-tray-row--left { flex-wrap: wrap; }
+
+.cast-tray-left {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px var(--mantine-spacing-xs);
+  flex-basis: 100%;
+}
+
 .cast-tray-actions {
   display: flex;
   flex-wrap: wrap;

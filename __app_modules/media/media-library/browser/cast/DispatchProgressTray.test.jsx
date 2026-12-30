@@ -27,7 +27,8 @@ vi.mock("../fleet/useDevice.js", () => ({
   useDevice: (id) => ({ device: { id, name: id === 'livingroom-tv' ? 'Living Room TV' : 'Office TV' } }),
 }));
 vi.mock("../shell/NavProvider.jsx", () => ({ useNav: () => ({ push }) }));
-vi.mock("../fleet/useFleetContext.js", () => ({ useFleetContext: () => ({ devices: [] }) }));
+const house = vi.hoisted(() => ({ devices: [], activities: new Map() }));
+vi.mock("../fleet/useFleetContext.js", () => ({ useFleetContext: () => house }));
 
 import { MantineProvider } from '@mantine/core';
 import { DispatchProgressTray } from "./DispatchProgressTray.jsx";
@@ -56,6 +57,32 @@ describe('DispatchProgressTray', () => {
       steps: [{ step: 'load', status: 'done' }, { step: 'playback', status: 'running', detail: 'Still starting' }] });
     render(<MantineProvider><DispatchProgressTray /></MantineProvider>);
     expect(screen.getByText('Still starting…')).toBeTruthy();
+  });
+  it('names each game that Stop all left on, with its own way to end it, and stays while one is on', () => {
+    vi.useFakeTimers();
+    try {
+      dispatches.clear();
+      const controls = { schema: 'controls', version: 1, payload: { activityId: 'game-1', items: [{ id: 'save-and-stop', label: 'Save and stop', confirm: true, saves: true }] } };
+      const on = { status: { reachable: true }, activities: [{ id: 'game-1', primary: true, contexts: [controls] }] };
+      house.activities = new Map([['office-tv', on]]);
+      dispatches.set('stop-1', { attemptId: 'stop-1', targetId: 'local', distance: 'here', kind: 'stopAll', phase: 'confirmed', item: {},
+        command: { copy: { primary: 'Stopped 1 screen', secondary: 'Den TV' }, left: [{ id: 'office-tv', name: 'Office TV', title: 'Sample Game', activityId: 'game-1' }] } });
+      const view = render(<MantineProvider><DispatchProgressTray /></MantineProvider>);
+      const tray = within(screen.getByTestId('dispatch-tray'));
+      expect(tray.getByText('Left on: Sample Game on Office TV')).toBeTruthy();
+      expect(tray.getByRole('button', { name: 'Save and stop' })).toBeTruthy();
+      expect(screen.getByRole('status', { hidden: true, name: '' }).textContent).toContain('Left on: Sample Game on Office TV');
+      vi.advanceTimersByTime(60_000);
+      expect(removeDispatch).not.toHaveBeenCalled();
+      fireEvent.click(tray.getByRole('button', { name: 'Dismiss' }));
+      expect(removeDispatch).toHaveBeenCalledWith('stop-1');
+      removeDispatch.mockClear();
+      house.activities = new Map([['office-tv', { ...on, activities: [] }]]);
+      view.rerender(<MantineProvider><DispatchProgressTray /></MantineProvider>);
+      expect(tray.queryByText(/Left on/)).toBeNull();
+      vi.advanceTimersByTime(10_000);
+      expect(removeDispatch).toHaveBeenCalledWith('stop-1');
+    } finally { vi.useRealTimers(); house.activities = new Map(); }
   });
   it('RELY.6a each failed tray row retries its own dispatchId', () => {
     render(<MantineProvider><DispatchProgressTray /></MantineProvider>);
