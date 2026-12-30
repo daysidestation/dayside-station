@@ -1,3 +1,4 @@
+import { observeOutcome } from '../tests/_lib/api-contract/observeOutcome.mjs';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
 import { Readable } from 'node:stream';
@@ -150,17 +151,18 @@ it('compiles the installed proxy declarations and preserves every mounted delive
     expect(refusalMethods).toHaveLength(32);
     for (const provider of providers) for (const suffix of ['', '/folder/item?variant=preview']) {
       playbackTarget = '/' + provider + suffix;
+      const proxyId = method => ['proxy', provider, suffix ? 'nested' : 'base', method].join('.');
       for (const method of ['get', 'head']) {
         const before = effects.length;
-        await send(method, playbackTarget).expect(200);
+        observeOutcome(proxyId(method), 'positive', await send(method, playbackTarget).expect(200));
         expect(effects.length).toBe(before + 1);
-        await send(method, playbackTarget, false).expect(403);
-        await send(method, playbackTarget + (suffix ? '&changed=1' : '?changed=1')).expect(403);
+        observeOutcome(proxyId(method), 'invalid-context', await send(method, playbackTarget, false).expect(403));
+        observeOutcome(proxyId(method), 'denied', await send(method, playbackTarget + (suffix ? '&changed=1' : '?changed=1')).expect(403));
         expect(effects.length).toBe(before + 1);
       }
       const before = effects.length;
       for (const method of refusalMethods) {
-        await send(method, playbackTarget).expect(403, 'Forbidden');
+        observeOutcome(proxyId(method), 'refused', await send(method, playbackTarget).expect(403, 'Forbidden'));
       }
       expect(effects.length).toBe(before);
     }
@@ -183,14 +185,16 @@ it('compiles the installed proxy declarations and preserves every mounted delive
     ];
     for (const [target, port] of routes) for (const method of ['get', 'head']) {
       playbackTarget = target;
+      const route = { composite: 'komga.composite', page: 'komga.page', thumbnail: 'retroarch.thumbnail', subtitle: 'plex.subtitle' }[port] ?? port;
+      const id = 'proxy.' + route + '.' + method;
       const before = effects.length;
-      await send(method, target).expect(200);
+      observeOutcome(id, 'positive', await send(method, target).expect(200));
       expect(effects.slice(before)).toEqual([{ port }]);
       const beforeRefusal = structuredClone(cacheWrites);
       proxyGrant = false;
-      await send(method, target).expect(403);
+      observeOutcome(id, 'denied', await send(method, target).expect(403));
       proxyGrant = true;
-      await send(method, target, false).expect(403);
+      observeOutcome(id, 'invalid-context', await send(method, target, false).expect(403));
       expect(effects.length).toBe(before + 1);
       expect(cacheWrites).toEqual(beforeRefusal);
     }

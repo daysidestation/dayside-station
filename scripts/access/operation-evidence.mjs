@@ -45,7 +45,8 @@ function loopTest(row) {
       file: row.owner + '/api.contract.installed.test.mjs',
       fullName: 'lets nobody in without a session or a grant, except the relay, which shows its own token',
       assembly: 'configured school routers', verifySelector: true,
-      cases: { denied: 'member without grant, HTTP 403 and zero service calls',
+      cases: { denied: [403], 'invalid-context': [401] },
+      descriptions: { denied: 'member without grant, HTTP 403 and zero service calls',
         'invalid-context': 'no session, HTTP 401 and zero service calls' },
     };
   }
@@ -54,9 +55,30 @@ function loopTest(row) {
       file: 'tests/isolated/api/access/scopedCli.test.mjs',
       fullName: 'requires operator authentication and a live exact grant for each installed dscli action',
       assembly: 'installed CLI operator authorization',
-      cases: { 'operator-authorization': 'valid operator with live exact grant authorized, expired proof and revoked grant rejected' },
+      cases: { 'operator-authorization': ['deny', 'allow', 'deny'] },
+      descriptions: { 'operator-authorization': 'valid operator with live exact grant authorized, expired proof and revoked grant rejected' },
     };
   }
+}
+
+function applicableScenarios(row, op) {
+  const cases = row.access === 'protected' ? ['positive', 'denied', 'invalid-context'] : [row.access];
+  if (row.access === 'protected' && row.channel !== 'spa' &&
+      (row.channel !== 'http' || Object.keys(row.http.responses).some(code => /^50[234]$/.test(code)))) {
+    cases.push('unavailable');
+  }
+  if (op?.secondary.some(s => s.condition) || Object.keys(row.additionalActionConditions ?? {}).length ||
+      row.registeredDispatch?.conditionalPolicy) cases.push('conditional');
+  return cases;
+}
+
+function decisionDimensions(permission) {
+  if (!permission) return {};
+  const personal = permission.scope === 'person' || permission.relationship;
+  return {
+    role: permission.callerKinds.includes('account') ? ['owner', 'admin', 'member'].filter(role => role in permission.selected) : [],
+    caller: permission.callerKinds, target: personal ? ['self', 'other'] : ['resource'],
+  };
 }
 
 function targetOf(url) {
@@ -65,7 +87,7 @@ function targetOf(url) {
 }
 
 export function evidenceIndex({ revision, reports, manifests, historical, matrix, decisions, flags,
-  registry = registration, previous, today = new Date().toISOString().slice(0, 10) }) {
+  registry = registration, previous, historicalMatrix = matrix, today = new Date().toISOString().slice(0, 10) }) {
   const issues = [];
   const counts = { passing: 0, missing: 0, stale: 0, skipped: 0, failing: 0, exempt: 0 };
   const issue = (code, id, status = 'failing') => issues.push({ code, id, status });
@@ -95,6 +117,7 @@ export function evidenceIndex({ revision, reports, manifests, historical, matrix
   const installed = indexed('installation', reconciliation?.rows);
   const operations = indexed('matrix', observed?.operations);
   const permissions = indexed('permission', observed?.permissions);
+  const oldPermissions = indexed('prior-permission', historicalMatrix.permissions);
   const expectedOps = indexed('expected-operation', matrix.operations);
   const expectedPermissions = indexed('expected-permission', matrix.permissions);
   const results = indexed('decision', parity?.results, 'testId');
@@ -105,17 +128,33 @@ export function evidenceIndex({ revision, reports, manifests, historical, matrix
     if (!planned.has(spec.id)) planned.set(spec.id, []);
     planned.get(spec.id).push(spec);
   }
-  const legacy = new Set(flatten(historical).map(signature));
+  const legacy = new Map(flatten(historical).map(row => [signature(row), applicableScenarios(row)]));
+  const requiredDecisions = new Set([...(registry.decisionIds ?? []), ...(previous?.decisionIds ?? [])]);
+  const currentDecisions = new Set(registry.decisionIds ?? []);
   const cases = new Map();
   for (const test of registrations(registry.tests)) {
     for (const [scenario, expected] of Object.entries(test.cases)) {
       const key = test.id + '/' + scenario;
-      if (cases.has(key) || ![expected, test.assembly, test.file, test.fullName].every(nonempty)) issue('invalid-registration', key);
+      if (cases.has(key) || !Array.isArray(expected) || !expected.length ||
+          ![test.assembly, test.file, test.fullName].every(nonempty)) issue('invalid-registration', key);
       cases.set(key, { ...test, expected });
     }
   }
   const enrolled = new Set(cases.keys());
   const exceptions = indexed('exception', registry.exceptions, 'testId');
+  const takeException = key => {
+    const exception = exceptions.get(key);
+    if (!exception) return null;
+    exceptions.delete(key);
+    const { rationale, approver, followUp, reviewDate } = exception;
+    if (![rationale, approver, followUp].every(nonempty) || !/^\d{4}-\d{2}-\d{2}$/.test(reviewDate)
+        || !Number.isFinite(Date.parse(reviewDate)) || new Date(reviewDate).toISOString().slice(0, 10) !== reviewDate
+        || reviewDate <= today) {
+      issue('invalid-or-expired-exception', key, 'stale');
+      return null;
+    }
+    return exception;
+  };
   const owners = Object.create(null);
   const seen = new Set();
   const verified = new Map();
@@ -199,48 +238,83 @@ export function evidenceIndex({ revision, reports, manifests, historical, matrix
       }
     } else if (!nonempty(row.reason)) issue('missing-access-rationale', id);
     else record('selection', 'links', access, ref?.access, { status: 'exempt', rationale: row.reason });
+    const executed = [];
+    const historicalCases = legacy.get(signature(row));
     for (const spec of planned.get(id) ?? []) {
       const testId = id + '/' + spec.name;
+      if (!currentDecisions.has(testId)) issue('unregistered-decision', testId);
+      requiredDecisions.delete(testId);
       const result = results.get(testId);
+      if (result && Object.keys(spec).some(key => !isDeepStrictEqual(spec[key], result[key]))) issue('decision-context', testId);
+      else if (result) executed.push(spec);
       results.delete(testId);
       record('decision/' + spec.name, 'parity', [spec.expected, spec.expected], result && [result.actual, result.explanation],
         { assertion: testId, role: spec.role ?? 'member', caller: spec.kind ?? 'account', target: spec.owner ?? spec.boundTarget });
     }
     planned.delete(id);
-    const applicable = access === 'protected' ? ['positive', 'denied', 'invalid-context'] : [access];
+    for (const prior of requiredDecisions) {
+      if (!prior.startsWith(id + '/')) continue;
+      requiredDecisions.delete(prior);
+      const key = 'decision/' + prior.slice(id.length + 1);
+      const exception = currentDecisions.has(prior) && takeException(id + '/' + key);
+      record(key, 'parity', 'registered decision', null, exception ? { status: 'exempt', exception } : {});
+    }
+    // Track untested dimensions explicitly. A single eligible role does not
+    // establish any other role, caller kind or ownership relationship.
+    const permission = expectedPermissions.get(action);
+    if (permission && access === 'protected') {
+      const account = permission.callerKinds.includes('account');
+      const personal = permission.scope === 'person' || permission.relationship;
+      const required = decisionDimensions(permission);
+      const before = decisionDimensions(oldPermissions.get(action));
+      if (!account) entry.roleRationale = 'The permission accepts no accounts. Check its declared caller kinds.';
+      if (!personal) entry.ownershipRationale = 'The permission has no person scope or ownership relationship.';
+      for (const [dimension, values] of Object.entries(required)) {
+        for (const value of values) {
+          const covered = executed.some(spec => {
+            const caller = spec.kind ?? 'account';
+            if (dimension === 'caller') return caller === value;
+            if (dimension === 'role') return caller === 'account' && (spec.role ?? 'member') === value;
+            return !spec.noTarget && !spec.foreign && (personal ? spec.owner ?? 'self' : 'resource') === value;
+          });
+          if (covered) continue;
+          const key = 'decision-' + dimension + '/' + value;
+          const exception = takeException(id + '/' + key);
+          record(key, 'parity', 'exercise ' + dimension + ' ' + value, null,
+            exception ? { status: 'exempt', exception } : { residual: Boolean(historicalCases && before[dimension]?.includes(value)) });
+        }
+      }
+    }
+    const applicable = applicableScenarios(row, op);
     if (access !== 'protected') entry.accessRationale = row.reason;
     else if (channel === 'spa') entry.unavailableRationale = 'The page declares an entry guard. Test service outages at its backing operation.';
     else if (channel === 'http' && !Object.keys(row.http.responses).some(code => /^50[234]$/.test(code))) {
       entry.unavailableRationale = 'No 502, 503 or 504 response declared. Review possible outages separately from published responses.';
-    } else applicable.push('unavailable');
-    if (op?.secondary.some(s => s.condition) || row.registeredDispatch?.conditionalPolicy) applicable.push('conditional');
+    }
     const loop = legacy.has(signature(row)) ? loopTest(row) : null;
     if (loop?.cases['operator-authorization']) applicable.push('operator-authorization');
     for (const scenario of applicable) {
       const key = id + '/' + scenario;
       const test = cases.get(key) ?? (loop?.cases[scenario] ? { ...loop, expected: loop.cases[scenario] } : null);
-      const exception = exceptions.get(key);
       cases.delete(key);
-      exceptions.delete(key);
+      const exception = !test && takeException(key);
       if (exception) {
-        const { rationale, approver, followUp, reviewDate } = exception;
-        if (test || ![rationale, approver, followUp].every(nonempty) || !/^\d{4}-\d{2}-\d{2}$/.test(reviewDate)
-            || !Number.isFinite(Date.parse(reviewDate)) || new Date(reviewDate).toISOString().slice(0, 10) !== reviewDate
-            || reviewDate <= today) issue('invalid-or-expired-exception', key, 'stale');
-        else {
-          record('mounted/' + scenario, 'coverage', scenario, null, { status: 'exempt', exception });
-          continue;
-        }
+        record('mounted/' + scenario, 'coverage', scenario, null, { status: 'exempt', exception });
+        continue;
       }
       const matches = test && tests?.assertions?.filter(a => a.file === test.file && a.fullName === test.fullName
         && (!test.verifySelector || a.verifiedSelectors?.includes(id)));
+      const actual = matches?.[0]?.outcomes?.[key];
       const status = !matches?.length ? 'missing' : matches.length !== 1 ? 'failing'
-        : ({ passed: 'passing', failed: 'failing', pending: 'skipped', skipped: 'skipped', todo: 'skipped' }[matches[0].status] ?? 'failing');
+        : matches[0].status === 'passed' ? undefined
+        : ['pending', 'skipped', 'todo'].includes(matches[0].status) ? 'skipped' : 'failing';
       const name = scenario === 'operator-authorization' ? scenario : 'mounted/' + scenario;
-      record(name, 'coverage', test?.expected ?? scenario, matches?.[0]?.status,
-        { status, residual: !test && legacy.has(signature(row)), assembly: test?.assembly, file: test?.file, assertion: test?.fullName });
+      record(name, 'coverage', test?.expected ?? scenario, actual,
+        { status, residual: !test && Boolean(historicalCases?.includes(scenario)), assembly: test?.assembly,
+          file: test?.file, assertion: test?.fullName, description: test?.descriptions?.[scenario] });
     }
   }
+  for (const testId of requiredDecisions) if (currentDecisions.has(testId)) issue('orphan-decision', testId);
   for (const test of registrations(previous?.tests ?? [])) {
     if (!seen.has(test.id)) continue;
     for (const scenario of Object.keys(test.cases)) {
@@ -249,7 +323,7 @@ export function evidenceIndex({ revision, reports, manifests, historical, matrix
     }
   }
   for (const owner of Object.values(owners)) {
-    if (owner.residuals) owner.next = 'Exercise each missing mounted scenario and register its exact test in mounted-evidence.json';
+    if (owner.residuals) owner.next = 'Add missing decision fixtures and register exact mounted observations in mounted-evidence.json';
   }
   if (!seen.size) issue('empty-inventory');
   for (const index of [refs, installed, operations, dispositions, results, planned, cases, exceptions, verified]) {
@@ -281,8 +355,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const file = contractTree(ref).read('scripts/access/mounted-evidence.json', true);
     if (file) previous = JSON.parse(file);
   }
+  const historical = declarations(baseline);
+  const historicalMatrix = permissionMatrix(historical);
+  if (historicalMatrix.issues.length) throw Error('Incomplete historical permission matrix');
   const report = evidenceIndex({ previous, revision: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
-    reports, manifests, historical: declarations(baseline), matrix, decisions: scenarios(matrix), flags });
+    reports, manifests, historical, historicalMatrix, matrix, decisions: scenarios(matrix), flags });
   report.issues.push(...verifyHistoricalFlags(reports.http?.rows ?? [], flags));
   if (report.issues.length) Object.assign(report, { complete: false, exitCode: 1 });
   writeFileSync(join(dir, 'api-evidence.json'), JSON.stringify(report) + '\n');

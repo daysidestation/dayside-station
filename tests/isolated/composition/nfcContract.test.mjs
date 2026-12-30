@@ -1,3 +1,4 @@
+import { observeOutcome } from '../../_lib/api-contract/observeOutcome.mjs';
 import { mountInspectableRouter } from '#system/http/inspectableRouterMount.mjs';
 import { TabletEscape } from '../../../__capabilities/state-gates/server/application/usecases/TabletEscape.mjs';
 import { createAdminNfcRouter } from '#api/v1/routers/admin/nfc.mjs';
@@ -640,9 +641,9 @@ it.each([false, true])('preserves NFC rollout modes and rechecks exact permissio
   installPolicy(runtime);
   await post('admin',readRequest).expect(403);
   await post('admin',{...edit,requestId:'new-edit1'}).expect(403);
-  await post('taps',{...sticker,edit:true,tapId:'edit-sticker'}).expect(403);
+  observeOutcome('nfc.taps', 'conditional', await post('taps',{...sticker,edit:true,tapId:'edit-sticker'}).expect(403));
   expect(handleEvent).toHaveBeenCalledOnce();
-  const noView = await post('taps', tap);
+  const noView = observeOutcome('nfc.taps', 'conditional', await post('taps', tap));
   expect(noView.status).toBe(200);
   expect(noView.body).not.toHaveProperty('admin');
   expect(noView.text).not.toContain('Synthetic book');
@@ -660,7 +661,7 @@ it.each([false, true])('preserves NFC rollout modes and rechecks exact permissio
   expect(proved.status).toBe(200);
   expect(proved.text).not.toContain('Synthetic book');
   expect(handleEvent).toHaveBeenCalledTimes(3);
-  await post('taps', { ...proofTap, proof: tapProof }).expect(401);
+  observeOutcome('nfc.taps', 'invalid-context', await post('taps', { ...proofTap, proof: tapProof }).expect(401));
   await post('taps', proofTap).expect(400);
   expect(handleEvent).toHaveBeenCalledTimes(3);
   // Removing nfc_admin cannot declassify a cached receipt created while the
@@ -674,7 +675,7 @@ it.each([false, true])('preserves NFC rollout modes and rechecks exact permissio
   expect(formerView.text).not.toContain('Synthetic book');
   expect(handleEvent).toHaveBeenCalledTimes(3);
   const ordinaryTap = { ...sticker, tapId: 'tap-ordinary-1' };
-  const ordinary = await post('taps', ordinaryTap);
+  const ordinary = observeOutcome('nfc.taps', 'positive', await post('taps', ordinaryTap));
   expect(ordinary.body).toMatchObject({ ok: true, status: 'triggered',
     label: 'Synthetic book', response: { title: 'Synthetic book' } });
   expect((await post('taps', ordinaryTap)).body).toEqual(ordinary.body);
@@ -697,7 +698,7 @@ it.each([false, true])('preserves NFC rollout modes and rechecks exact permissio
   installPolicy(runtime);
   grants = grants.filter(g => !(g.action === 'nfc.taps.submit' && g.grantee.kind === 'person'));
   installPolicy(runtime);
-  await post('taps', { ...tap, tapId: 'tap-example2' }).expect(403);
+  observeOutcome('nfc.taps', 'denied', await post('taps', { ...tap, tapId: 'tap-example2' }).expect(403));
   // Read access alone cannot substitute for map or submit.
   await post('admin', body).expect(403);
   grants = grants.filter(g => g.action !== 'nfc.tags.read');

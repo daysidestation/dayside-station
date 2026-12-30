@@ -441,7 +441,7 @@ function runIntegrationTests(operations) {
       if (failed && !failures.length) failures.push(`runner exit ${run.status}: ${String(run.stderr ?? '').trim().split('\n').slice(-12).join(' | ')}`);
       const assertions = (result.testResults ?? []).flatMap(file =>
         (file.assertionResults ?? []).map(({ fullName, status, meta }) => ({
-          file: relative(process.cwd(), file.name), fullName, status, verifiedSelectors: meta?.verifiedSelectors,
+          file: relative(process.cwd(), file.name), fullName, status, verifiedSelectors: meta?.verifiedSelectors, outcomes: meta?.apiOutcomes,
         })));
       return [owner, { files, assertions, passed: result.numPassedTests ?? 0, failed, pending: (result.numPendingTests ?? 0) + (result.numTodoTests ?? 0), ...(failures.length ? { failures } : {}) }];
     }));

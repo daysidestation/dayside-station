@@ -1,3 +1,4 @@
+import { observeOutcome } from '../../../_lib/api-contract/observeOutcome.mjs';
 import { expect, it, vi } from 'vitest';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -85,15 +86,22 @@ it('requires operator authentication and a live exact grant for each installed d
     });
     const personal = ['health', 'life'].includes(owner);
     const input = { operation, householdId: 'home', personId: personal ? 'alice' : null, dataRoot: '/data' };
-    await expect(authority.authorizeCli(input, 'expired')).rejects.toThrow();
+    const authorize = proof => authority.authorizeCli(input, proof).then(result => {
+      observeOutcome(id, 'operator-authorization', result.authorized ? 'allow' : 'deny');
+      return result;
+    }, error => {
+      observeOutcome(id, 'operator-authorization', 'deny');
+      throw error;
+    });
+    await expect(authorize('expired')).rejects.toThrow();
     expect(verifyWorkload).not.toHaveBeenCalled();
     if (personal) {
       for (const personId of [null, ' ', 'bob']) {
         await expect(authority.authorizeCli({ ...input, personId }, 'valid')).rejects.toThrow();
       }
     }
-    await expect(authority.authorizeCli(input, 'valid')).resolves.toEqual({ authorized: true });
+    await expect(authorize('valid')).resolves.toEqual({ authorized: true });
     live = false;
-    await expect(authority.authorizeCli(input, 'valid')).rejects.toThrow();
+    await expect(authorize('valid')).rejects.toThrow();
   }
 });

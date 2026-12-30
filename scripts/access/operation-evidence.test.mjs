@@ -15,16 +15,18 @@ function fixture() {
     operations: [{ id, owner, primary: operation.action, secondary: [] }] };
   const file = '__backend/api.contract.test.mjs';
   const fullName = 'verifies sample access';
-  const registry = { tests: [{ id, file, fullName, assembly: 'router',
-    cases: { positive: 'HTTP 200', denied: 'HTTP 403', 'invalid-context': 'HTTP 401', unavailable: 'HTTP 503' } }], exceptions: [] };
-  const tests = { files: [file], passed: 1, assertions: [{ file, fullName, status: 'passed' }] };
+  const registry = { decisionIds: [id + '/member'], tests: [{ id, file, fullName, assembly: 'router',
+    cases: { positive: [200], denied: [403], 'invalid-context': [401], unavailable: [503] } }], exceptions: [] };
+  const outcomes = { 'sample~read/positive': [200], 'sample~read/denied': [403],
+    'sample~read/invalid-context': [401], 'sample~read/unavailable': [503] };
+  const tests = { files: [file], passed: 1, assertions: [{ file, fullName, status: 'passed', outcomes }] };
   const assemblies = ['disabled', 'starter', 'reviewed', 'configured', 'single'];
   const map = value => Object.fromEntries(assemblies.map(key => [key, value]));
   const decisions = [{ name: 'member', expected: 'deny', id }];
   const reports = {
     matrix: structuredClone(matrix),
     coverage: { revision, exitCode: 0, services: { [owner]: { tests } } },
-    parity: { revision, results: [{ testId: id + '/member', actual: 'deny', explanation: 'deny' }] },
+    parity: { revision, results: [{ ...decisions[0], testId: id + '/member', actual: 'deny', explanation: 'deny' }] },
     http: { revision, complete: true, rows: [] },
     links: { revision, complete: true, rows: [{ id, ...operation, owner, assemblies, responses: ['200', '503'],
       adminUrl: '/actions?operation=' + id, explorerUrl: '/explorer?operation=' + id }] },
@@ -144,5 +146,58 @@ it('requires the School loop to have actually checked this fixture selector', ()
   const denied = () => evidenceIndex(input).owners[owner].operations[0].evidence.find(e => e.testId.endsWith('/denied'));
   expect(denied().status).toBe('missing');
   suite.assertions[0].verifiedSelectors.push('sample~read');
+  expect(denied().status).toBe('missing');
+  suite.assertions[0].outcomes = { 'sample~read/denied': [403] };
   expect(denied().status).toBe('passing');
+});
+
+it('blocks the first unavailable response on a legacy operation until its test is registered', () => {
+  const input = fixture();
+  input.historical = structuredClone(input.manifests);
+  delete input.historical[0].operations[0].http.responses[503];
+  delete input.registry.tests[0].cases.unavailable;
+  expect(evidenceIndex(input)).toMatchObject({ exitCode: 1, issues: [
+    { id: 'sample~read/mounted/unavailable', status: 'missing' },
+  ] });
+  input.registry.tests[0].cases.unavailable = [503];
+  expect(evidenceIndex(input).exitCode).toBe(0);
+});
+
+it('rejects a missing loop observation, wrong observed status and unrelated passing test', () => {
+  const input = fixture();
+  const assertion = input.reports.coverage.services.__backend.tests.assertions[0];
+  delete assertion.outcomes['sample~read/positive'];
+  expect(evidenceIndex(input)).toMatchObject({ exitCode: 1, counts: { missing: 1 } });
+  assertion.outcomes['sample~read/positive'] = [403];
+  expect(evidenceIndex(input)).toMatchObject({ exitCode: 1, counts: { failing: 1 } });
+  assertion.fullName = input.registry.tests[0].fullName = 'another passing test';
+  delete assertion.outcomes;
+  expect(evidenceIndex(input)).toMatchObject({ exitCode: 1, counts: { missing: 4 } });
+});
+
+it('detects removal of a prior decision even if its generator and registration both disappear', () => {
+  const input = fixture();
+  input.historical = input.manifests;
+  input.previous = structuredClone(input.registry);
+  input.decisions = [];
+  input.registry.decisionIds = [];
+  input.reports.parity.results = [];
+  expect(evidenceIndex(input)).toMatchObject({ exitCode: 1, issues: [
+    { id: 'sample~read/decision/member', status: 'missing' },
+  ] });
+  for (const dimension of ['role/member', 'caller/account', 'target/resource']) {
+    input.registry.exceptions.push({ testId: 'sample~read/decision-' + dimension, rationale: '' });
+  }
+  expect(evidenceIndex(input).issues.filter(i => i.code === 'invalid-or-expired-exception')).toHaveLength(3);
+});
+
+it('does not treat a newly accepted caller kind as an old decision gap', () => {
+  const input = fixture();
+  input.historical = input.manifests;
+  input.historicalMatrix = structuredClone(input.matrix);
+  input.matrix.permissions[0].callerKinds.push('device');
+  input.reports.matrix = structuredClone(input.matrix);
+  expect(evidenceIndex(input)).toMatchObject({ exitCode: 1, issues: [
+    { id: 'sample~read/decision-caller/device', status: 'missing' },
+  ] });
 });
