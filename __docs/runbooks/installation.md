@@ -4,10 +4,11 @@ This guide installs the Dayside Station server with Docker Compose. It is writte
 
 It assumes the machine already runs Docker, and usually already runs some of the services Dayside Station connects to: Plex, Audiobookshelf, Immich, Home Assistant.
 
-Two companion pages hold the detail; this guide links to them at the right step:
+These companion guides cover configuration, integrations and optional content.
 
 - [Starter configuration](../configuration/starter/README.md): the three data files a new install needs.
 - [Integration checklist](install-integrations.md): connecting each existing service.
+- [Cold start](cold-start.md) covers optional starter packs and isolated demo rehearsals.
 
 ## For agents: what to ask, what to decide
 
@@ -163,6 +164,8 @@ curl -s http://localhost:3111/api/v1/auth/setup-status
 Create a one-time setup code and set the admin's password with it, exactly as in [Starter configuration, step 3](../configuration/starter/README.md#3-set-the-administrators-password), which also lists the error answers. Claim works once; afterwards `setup-status` returns `{"needsSetup":false}`.
 
 Ask the human to sign in at `http://<host>:3111/admin` with that username and password, and confirm it works.
+
+After signing in, the owner can [install starter content](cold-start.md#install-starter-content) without connecting an external media library. Skip the private demo stages for an owner installation.
 
 ## 7. Connect their services
 
