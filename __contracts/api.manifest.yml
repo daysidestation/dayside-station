@@ -1,5 +1,9 @@
 version: 1
-guides: []
+guides:
+  - id: guide.inspect-tags
+    path: __docs/reference/api/guides/inspect-tags.md
+  - id: guide.assign-tag
+    path: __docs/reference/api/guides/assign-tag.md
 contracts:
   - owner: __app_modules/games/arcade
     source: __app_modules/games/arcade/api.contract.yml

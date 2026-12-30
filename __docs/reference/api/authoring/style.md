@@ -28,6 +28,8 @@ Run the [playbook checks](../../../runbooks/api-contract-playbook.md#check-contr
 
 Use constrained `oneOf` request branches with a required selector and a single value per branch. Give each response explicit `x-variants` ownership, for example `[map, remove]` for a conflict shared by two writes. Keep examples tied to the selector that accepts them. Check the published projection with one sibling withheld. Verify its fields, examples and links disappear.
 
+The installed catalog checks the shared request selector at the top level. Repeat only its required name and enum there, in branch order. For a status that never applies to one selector, name it in `x-excluded-variants` on that response. For example, a stale write conflict excludes `read`. To narrow a shared success response, put a complete replacement description and content under `x-variant-responses` keyed by its owning variant. Use YAML aliases to reuse the actual wire schema. Other owners receive the base response. Keep the same HTTP block on all variants.
+
 ## Test examples on disposable data
 
 Reference examples by contract ID. Record the source revision and test that verifies each one. Use invented names, identifiers and content that exist in the disposable fixture. Never paste credentials, household records, policy dumps or request traces. Start with an empty household, install the synthetic records and run the steps as a limited caller and an authorized caller. Verify success, denial without side effects and recovery. Record the observed result privately. Treat missing evidence as open.

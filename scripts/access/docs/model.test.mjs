@@ -10,7 +10,8 @@ import { expandBaseline, normalize, registeredRows, regressions, verifyBaseline,
 const owner = '__capabilities/device-dispatch';
 const read = path => readFileSync(path, 'utf8');
 const nfc = () => yaml.load(read(owner + '/api.contract.yml'));
-const map = nfc().operations.find(op => op.operationId === 'nfc.household' && op.variant === 'map');
+const { publication, stability, documentation, sandbox, ...map } =
+  nfc().operations.find(op => op.operationId === 'nfc.household' && op.variant === 'map');
 const unclassifiedMap = { ...map, owner, id: 'nfc.household~map' };
 const readDebt = { owner, id: 'nfc.household~read', dimension: 'publication' };
 const mapDebt = { ...readDebt, id: unclassifiedMap.id };

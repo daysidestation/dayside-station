@@ -1,5 +1,6 @@
 import { dispatchReference } from '../../../__capabilities/iam/server/application/dispatchReference.mjs';
 import Ajv from 'ajv/dist/2020.js';
+import { isDeepStrictEqual } from 'node:util';
 import { expandContractManifest } from '#composition/access/contractManifest.mjs';
 
 function check(condition, message = 'Unsafe or ambiguous public contract') {
@@ -48,7 +49,6 @@ const constraints = ['type', 'required', 'const', 'enum', 'minimum', 'maximum', 
 function selectBranch(schema, root, { name, value }) {
   const union = schema.oneOf ? 'oneOf' : 'anyOf';
   const branches = schema[union] ?? [schema];
-  if (schema[union]) check(entries(schema).every(([key]) => key === union || annotations.includes(key)));
   const byValue = new Map();
   for (const item of branches) {
     const branch = resolve(item, root);
@@ -59,6 +59,14 @@ function selectBranch(schema, root, { name, value }) {
     byValue.set(key, branch);
   }
   check(byValue.has(value), 'Missing selector branch');
+  if (schema[union]) {
+    // The runtime catalog also checks a redundant selector at the root.
+    // Discard it only when the branches imply exactly the same constraint.
+    const outer = Object.fromEntries(entries(schema).filter(([key]) => key !== union && !annotations.includes(key)));
+    if (Object.keys(outer).length) check(isDeepStrictEqual(outer, {
+      required: [name], properties: { [name]: { enum: [...byValue.keys()] } },
+    }), 'Ambiguous selector envelope');
+  }
   return byValue.get(value);
 }
 
@@ -135,24 +143,28 @@ function contentFor(content, validator, selector) {
   }));
 }
 
-function httpFor({ http, selector, variant, documentation, access }, validator) {
+function httpFor({ http, selector, variant, documentation, access }, validator, variants) {
   if (access === 'protected') {
     check(http.security?.length && http.security.every(scheme => entries(scheme).length), 'Missing HTTP proof');
   }
   function responsesFor(responses) {
-    return Object.fromEntries(entries(responses).map(([status, response]) => {
-      // A response has no request selector. Its owner attests that the
-      // entire status, including every example and branch, applies to each
-      // named variant. YAML aliases can reuse the same reviewed object.
+    return Object.fromEntries(entries(responses).flatMap(([status, response]) => {
       if (selector) {
         const owners = response['x-variants'];
-        check(Array.isArray(owners) && owners.includes(variant) && new Set(owners).size === owners.length
-          && owners.every(name => typeof name === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(name)),
+        const { 'x-excluded-variants': excluded = [], 'x-variant-responses': overrides = {} } = response;
+        check(Array.isArray(owners) && owners.length && Array.isArray(excluded)
+          && [...owners, ...excluded].every(name => variants.has(name) && /^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(name))
+          && new Set([...owners, ...excluded]).size === owners.length + excluded.length
+          && (owners.includes(variant) || excluded.includes(variant))
+          && entries(overrides).every(([name, item]) => owners.includes(name)
+            && typeof item?.description === 'string' && entries(item).every(([key]) => ['description', 'content'].includes(key))),
           'Missing or ambiguous response ownership');
+        if (excluded.includes(variant)) return [];
+        if (Object.hasOwn(overrides, variant)) response = overrides[variant];
       }
       const result = pick(response, ['description']);
       if (response.content !== undefined) result.content = contentFor(response.content, validator);
-      return [status, result];
+      return [[status, result]];
     }));
   }
   const result = pick(http, ['security', 'deprecated']);
@@ -180,7 +192,7 @@ function httpFor({ http, selector, variant, documentation, access }, validator) 
   return result;
 }
 
-function publicRow(row, selected, validator) {
+function publicRow(row, selected, validator, variants) {
   check(row.publication?.visibility === 'published', 'Unreviewed publication');
   check(['public', 'protected', 'refused'].includes(row.access), 'Unresolved access');
   check(row.stability && row.sandbox && row.documentation, 'Missing publication decisions');
@@ -203,7 +215,7 @@ function publicRow(row, selected, validator) {
   for (const id of result.documentation.related ?? []) check(selected.has(id), 'Excluded related operation');
   result.sandbox = pick(row.sandbox, ['support', 'adapter', 'reason']);
   if (row.selector !== undefined) result.selector = pick(row.selector, ['in', 'name', 'value']);
-  if (row.http !== undefined) result.http = httpFor(row, validator);
+  if (row.http !== undefined) result.http = httpFor(row, validator, variants);
 
   // Reuse the owner contract for nested shape checks. The private wire
   // classification rationale is validated at normalization and stays private.
@@ -245,7 +257,8 @@ export function project(rows, ids) {
   return ids.map(id => {
     check(index.has(id), 'Unknown operation');
     const row = index.get(id);
-    const result = publicRow(row, selected, validator);
+    const variants = new Set(rows.filter(item => item.operationId === row.operationId).map(item => item.variant));
+    const result = publicRow(row, selected, validator, variants);
     const json = JSON.stringify(result);
     check(!/[?&](?:token|api[_-]?key|password|access_token)=/i.test(json), 'Credential in public URL');
     check(!/\b(?:Bearer|Basic)\s+\S+|-----BEGIN [\w ]*PRIVATE KEY|"(?:password|authorization|secret|accessToken|apiKey|rawPolicy|privateNotes|credentials|__proto__|constructor|prototype)"\s*:/i.test(json),

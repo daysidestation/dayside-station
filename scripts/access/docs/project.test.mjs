@@ -49,6 +49,21 @@ function fixture(ids = [read]) {
 }
 
 const mixedNfc = fixture();
+test('requires explicit exclusions and rejects inconsistent ownership on shared responses', () => {
+  const input = fixture();
+  const conflict = input[1].http.responses[409];
+  input[0].http.responses[409] = conflict;
+  conflict['x-excluded-variants'] = ['read'];
+  expect(project(input, [read])[0].http.responses).not.toHaveProperty('409');
+  for (const invalid of [['unknown'], ['map', 'read'], ['read', 'read'], null]) {
+    conflict['x-excluded-variants'] = invalid;
+    expect(() => project(input, [read])).toThrow();
+  }
+  delete input[0].http.responses[409];
+  input[0].http.responses[200]['x-variant-responses'] = { unknown: { description: 'bad' } };
+  expect(() => project(input, [read])).toThrow();
+});
+
 test("drops hidden siblings from shared NFC schemas", async () => {
   expect(JSON.stringify(project(mixedNfc, ['nfc.household~read']))).not.toMatch(/PRIVATE_CANARY|nfc\.household~map|contentId/)
 })

@@ -20,6 +20,8 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import yaml from 'js-yaml';
+import { registeredRows } from '../../scripts/access/docs/model.mjs';
 
 export const DOC_ROOT = '__docs/reference';
 export const SOURCE_ROOTS = ['__app_modules', '__backend', '__capabilities', '__docs', '__platforms', 'frontend', 'shared', 'tests', 'tools', 'scripts', '_extensions', 'docs', 'cli'];
@@ -98,10 +100,10 @@ export function pathsIn(line) {
 }
 
 /**
- * @param {{pages: string[], read: (page: string) => string, exists: (path: string) => boolean, isGenerated?: (path: string) => boolean, existsInModule?: (path: string) => boolean}} tree
+ * @param {{pages: string[], read: (page: string) => string, exists: (path: string) => boolean, isGenerated?: (path: string) => boolean, existsInModule?: (path: string) => boolean, guideTargets?: Map<string, string|boolean|null>}} tree
  * @returns {Array<{page: string, line: number, kind: 'link'|'anchor'|'path', target: string}>}
  */
-export function auditPages({ pages, read, exists, isGenerated, existsInModule }) {
+export function auditPages({ pages, read, exists, isGenerated, existsInModule, guideTargets }) {
   const issues = [];
   const anchorCache = new Map();
   const anchors = (page) => {
@@ -112,7 +114,10 @@ export function auditPages({ pages, read, exists, isGenerated, existsInModule })
     for (const { line, number } of proseLines(read(page))) {
       for (const target of linksIn(line)) {
         const [rawFile, fragment] = target.split('#');
-        const file = rawFile ? path.posix.normalize(path.posix.join(path.posix.dirname(page), decodeURI(rawFile))).replace(/\/$/, '') : page;
+        const reference = page.startsWith(DOC_ROOT + '/api/guides/') && guideTargets?.get(rawFile);
+        if (reference === true && !fragment) continue;
+        const file = typeof reference === 'string' ? reference :
+          rawFile ? path.posix.normalize(path.posix.join(path.posix.dirname(page), decodeURI(rawFile))).replace(/\/$/, '') : page;
         if (!exists(file)) issues.push({ page, line: number, kind: 'link', target });
         else if (fragment && file.endsWith('.md') && !anchors(file).has(decodeURI(fragment).toLowerCase())) issues.push({ page, line: number, kind: 'anchor', target });
       }
@@ -128,6 +133,19 @@ export function auditPages({ pages, read, exists, isGenerated, existsInModule })
   return issues;
 }
 
+// Existence only. The guide resolver separately checks ownership, dependency
+// closure, publication and supported Markdown before a journey can be emitted.
+export function guideTargets(files, read) {
+  const registry = yaml.load(read('__contracts/api.manifest.yml'));
+  const targets = new Map(registry.guides.map(item => [item.id, item.path]));
+  for (const row of registeredRows(files, read)) targets.set(row.id, true);
+  for (const file of files.filter(name => name.includes('/api.docs/') && name.endsWith('.md'))) {
+    const name = file.slice(file.indexOf('/api.docs/') + 1);
+    targets.set(name, targets.has(name) ? null : file);
+  }
+  return targets;
+}
+
 /**
  * The files git knows about, and every folder that holds one. What merely sits on
  * this disk does not count, so a laptop and CI give the same answer.
@@ -136,13 +154,15 @@ export function trackedTree(root) {
   const files = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }).split('\0')
     .filter((file) => file && existsSync(path.join(root, file)));
   const known = new Set(files);
+  const read = page => readFileSync(path.join(root, page), 'utf8');
   for (const file of files) for (let dir = path.posix.dirname(file); dir !== '.' && !known.has(dir); dir = path.posix.dirname(dir)) known.add(dir);
   return {
     pages: files.filter((file) => file.startsWith(`${DOC_ROOT}/`) && file.endsWith('.md')),
     exists: (target) => known.has(target),
     isGenerated: (target) => spawnSync('git', ['check-ignore', '-q', '--no-index', target], { cwd: root }).status === 0,
     existsInModule: (target) => [...known].some((file) => file.endsWith(`/${target}`)),
-    read: (page) => readFileSync(path.join(root, page), 'utf8'),
+    read,
+    guideTargets: files.some(file => file.startsWith(DOC_ROOT + '/api/guides/')) ? guideTargets(files, read) : undefined,
   };
 }
 

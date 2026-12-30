@@ -4,6 +4,7 @@ import yaml from 'js-yaml';
 import { expect, test } from 'vitest';
 import { normalize, registeredRows } from './model.mjs';
 import { resolveGuides, registeredGuides, affectedGuides } from './guides.mjs';
+import { previewPilot } from './pilot.mjs';
 
 const read = path => readFileSync(path, 'utf8');
 const owner = '__capabilities/device-dispatch';
@@ -104,7 +105,9 @@ test('reconciles tracked paths with shared registrations, including identity', (
 test('checks the tracked registry and keeps legacy IAM destinations', () => {
   const patterns = ['*api.contract.yml', '*/api.docs/*.md', '__docs/reference/api/guides/*.md'];
   const paths = execFileSync('git', ['ls-files', '-z', ...patterns], { encoding: 'utf8' }).split('\0');
-  expect(registeredGuides(paths, read, registeredRows(paths, read))).toBeInstanceOf(Array);
+  const source = registeredRows(paths, read);
+  expect(() => registeredGuides(paths, read, source)).toThrow(/requires public review/);
+  expect(previewPilot(paths, read, source).guides).toHaveLength(2);
   const iam = read('__docs/reference/iam/api-contracts.md');
   for (const anchor of ['weekly-rewards', 'explorer-role-assumption']) {
     expect(read('__docs/reference/api/README.md')).toContain('api-contracts.md#' + anchor);

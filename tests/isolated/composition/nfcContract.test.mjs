@@ -1,4 +1,5 @@
 import { observeOutcome } from '../../_lib/api-contract/observeOutcome.mjs';
+import { pilotHttp } from '../../../scripts/access/docs/pilot.mjs';
 import { mountInspectableRouter } from '#system/http/inspectableRouterMount.mjs';
 import { TabletEscape } from '../../../__capabilities/state-gates/server/application/usecases/TabletEscape.mjs';
 import { createAdminNfcRouter } from '#api/v1/routers/admin/nfc.mjs';
@@ -129,7 +130,7 @@ it.each([false, true])('preserves NFC rollout modes and rechecks exact permissio
     const current = runtime.policies.read('home');
     runtime.policies.activate('home', current.revision, { ...current, grants });
   };
-  const captureRuntime = runtime => {
+  const captureRuntime = (runtime, manager = admin.manager) => {
     runtime.sessionStore = { resolve: ({ sid }) => {
       if (!sessionActive) return null;
       return [phoneOwnerSession, strangerSession].find(row => row.id === sid) ?? session;
@@ -159,7 +160,7 @@ it.each([false, true])('preserves NFC rollout modes and rechecks exact permissio
         roles:{admin:{apps:['admin']},owner:{apps:['admin']},member:{apps:['admin']}},appRoutes:{admin:['admin/*']}, inheritedAdmission: (...args) => runtime.inheritedAdmission(...args) }));
       router.use('/api/v1/device', createDeviceRouter({ tabletEscape, phoneInbox, phoneNfcAdmin: admin, phoneNfcTaps: taps,
         phoneNfcTokenCheck, phoneOtpEnrollment: otp, otpRegistry: registry, otpTlsProxyIp: '127.0.0.1' }));
-      router.use('/api/v1/admin/household/nfc',createAdminNfcRouter({manager:admin.manager}));
+      router.use('/api/v1/admin/household/nfc',createAdminNfcRouter({ manager }));
       const accessRouter = express.Router();
       mountAdministration(accessRouter, administration, { path: '/access' });
       mountInspectableRouter(accessRouter, '/api-explorer', createApiExplorerRouter(administration.explorer));
@@ -472,6 +473,47 @@ it.each([false, true])('preserves NFC rollout modes and rechecks exact permissio
       members: snapshot.members.map(m => m.accountId === accountId ? {...m, roles, revision, ageClass} : m) });
   };
   const setBrowser = (roles, ageClass) => reviseMembership(browser.accountId, roles, ageClass);
+  // Rehearse both guides with their wire examples on a separate, single-tag seed.
+  const pilot = build({ files: { 'triggers/bindings/nfc/books': {}, 'triggers/bindings/nfc/stickers': {} } });
+  const { manager } = createPhoneNfcTagAdmin({ householdId: 'home', tags: pilot.repo,
+    deviceConfigOf: () => null, describeContent, deviceProofs, logger });
+  const pilotRuntime = createAccessFoundation({ configService, dataService, contractRegistry: choose(false) });
+  pilotRuntime.routes = runtime.routes;
+  pilotRuntime.eligibilityConflicts = runtime.eligibilityConflicts;
+  const mountedPilot = await captureRuntime(pilotRuntime, manager);
+  const pilotCatalog = pilotRuntime.installContracts(observedWithSpa(mountedPilot));
+  const station = express().use(mountedPilot.result);
+  const pilotPost = browserPost(station);
+  const route = '/api/v1/admin/household/nfc';
+  const contract = pilotHttp(pilotCatalog.openApi.paths[route].post);
+  const examples = block => block.content['application/json'].examples;
+  const { read: list, detail: inspectTag, map } = examples(contract.requestBody);
+  const success = examples(contract.responses[200]);
+  const empty = structuredClone(pilot.disk);
+  setBrowser(['member']);
+  for (const { value } of [list, inspectTag, map]) {
+    await request(station).post(route).send(value).expect(401);
+    await pilotPost(value).expect(403);
+  }
+  setBrowser(['admin']);
+  expect((await pilotPost(list.value).expect(200)).body).toMatchObject(success.list.value);
+  const initial = (await pilotPost(inspectTag.value).expect(200)).body;
+  expect(initial).toMatchObject(success.detail.value);
+  expect(pilot.disk).toEqual(empty);
+  expect(map.value).toMatchObject({ uid: initial.admin.uid, revision: initial.admin.revision });
+  // A second editor gets there first. The old revision must never overwrite it.
+  await pilotPost({ ...map.value, contentId: 'plex:222' }).expect(200);
+  const intervening = structuredClone(pilot.disk);
+  expect((await pilotPost(map.value).expect(409)).body).toEqual(examples(contract.responses[409]).sample.value);
+  const fresh = (await pilotPost(inspectTag.value).expect(200)).body.admin;
+  expect(fresh.mapping.contentId).toBe('plex:222');
+  expect(pilot.disk).toEqual(intervening);
+  const saved = (await pilotPost({ ...map.value, revision: fresh.revision }).expect(200)).body.admin;
+  expect(saved).toMatchObject({ uid: inspectTag.value.uid, state: 'mapped', mapping: { contentId: map.value.contentId } });
+  const assignedDisk = structuredClone(pilot.disk);
+  expect((await pilotPost(inspectTag.value).expect(200)).body.admin).toEqual(saved);
+  expect(pilot.disk).toEqual(assignedDisk);
+  expect(pilot.observed).toEqual([]);
   const adminApi = suffix => request(app).get('/api/v1/admin/access' + suffix).set('Cookie', 'sid=x');
   const baselineDisk = structuredClone(h.disk);
   await web({op:'unknown'}).expect(400);
