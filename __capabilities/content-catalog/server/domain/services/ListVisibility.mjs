@@ -23,7 +23,7 @@ export function isShownNow(item, ctx = {}) {
     if (rule.days !== undefined && rule.days !== null) {
       const condition = { type: 'days', days: rule.days };
       if (conditions.problemOf(condition)) warn('list.show_when.invalid', { days: rule.days });
-      else if (!holds(condition)) return false;
+      if (conditions.usable(condition) && !holds(condition)) return false;
     }
 
     if (rule.season !== undefined && rule.season !== null) {

@@ -1,16 +1,6 @@
 // __backend/src/2_domains/content/services/QueueService.mjs
-
-/**
- * Day-of-week presets mapping strings to ISO weekday numbers.
- * ISO: 1=Monday, 7=Sunday
- */
-const DAY_PRESETS = {
-  'Weekdays': [1, 2, 3, 4, 5],
-  'Weekend': [6, 7],
-  'M•W•F': [1, 3, 5],
-  'T•Th': [2, 4],
-  'M•W': [1, 3]
-};
+import { localDay } from '#shared/calendar/seasonCalendar.mjs';
+import { daysAllow } from './dayWords.mjs';
 
 /**
  * Priority ordering for queue items.
@@ -206,35 +196,20 @@ export class QueueService {
   }
 
   /**
-   * Filter items by day of week.
-   * Items can have a `days` property that's either:
-   * - An array of ISO weekday numbers [1-7] where 1=Monday, 7=Sunday
-   * - A preset string like "Weekdays", "Weekend", "M•W•F"
+   * Filter items by day of week, in the words of dayWords.mjs.
    * Items without days field are always included.
    *
    * @param {Array} items - Items with optional days field
    * @param {Date} now - Current date (required, from application layer)
+   * @param {string} [timeZone] - the household's; else the server's
    * @returns {Array} Filtered items (new array, original unchanged)
    */
-  static filterByDayOfWeek(items, now) {
+  static filterByDayOfWeek(items, now, timeZone) {
     if (!now || !(now instanceof Date)) {
       throw new Error('now date required for filterByDayOfWeek');
     }
-    // ISO weekday: 1=Monday, 7=Sunday
-    // JS getDay(): 0=Sunday, 1=Monday, etc.
-    const jsDay = now.getDay();
-    const dayOfWeek = jsDay === 0 ? 7 : jsDay; // Convert Sunday from 0 to 7
-
-    return items.filter(item => {
-      if (!item.days) return true;
-
-      let allowedDays = item.days;
-      if (typeof allowedDays === 'string') {
-        allowedDays = DAY_PRESETS[allowedDays] || [];
-      }
-
-      return allowedDays.includes(dayOfWeek);
-    });
+    const { weekday } = localDay(now, timeZone);
+    return items.filter((item) => daysAllow(item.days, weekday));
   }
 
   /**
@@ -246,10 +221,11 @@ export class QueueService {
    * @param {boolean} [options.ignoreWait=false]
    * @param {boolean} [options.allowFallback=false]
    * @param {Date} options.now - Current date (required, from application layer)
+   * @param {string} [options.timeZone] - the household's, for `days`
    * @returns {Array}
    */
   static applyFilters(items, options = {}) {
-    const { ignoreSkips, ignoreWatchStatus, ignoreWait, allowFallback, now } = options;
+    const { ignoreSkips, ignoreWatchStatus, ignoreWait, allowFallback, now, timeZone } = options;
 
     if (!now || !(now instanceof Date)) {
       throw new Error('now date required for applyFilters');
@@ -271,7 +247,7 @@ export class QueueService {
       result = this.filterByWaitUntil(result, now);
     }
 
-    result = this.filterByDayOfWeek(result, now);
+    result = this.filterByDayOfWeek(result, now, timeZone);
 
     // Fallback cascade if empty
     if (result.length === 0 && allowFallback) {

@@ -37,12 +37,14 @@ export class SourceReads {
    * Starts a build. Its `read(source, work, { whole }?)` answers `{value}`, or `{reason}` when
    * there was no answer: `timeout` or `unreachable`. It never throws. `whole`: one read that is
    * many inside, with the time of the build.
+   * @param {{buildMs?: number, readMs?: number}} [limits] - for this build, of whoever asks
    */
-  begin() {
-    const until = this.#clock() + this.#limits.buildMs;
+  begin(limits = {}) {
+    const { buildMs, readMs } = { ...this.#limits, ...limits };
+    const until = this.#clock() + buildMs;
     return async (source, work, { whole = false } = {}) => {
       try {
-        return { value: await this.#read(source, until, work, whole) };
+        return { value: await this.#read(source, until, work, whole ? buildMs : readMs) };
       } catch (error) {
         this.#logger.debug?.('content.query_titles.read_failed', { source, error: error?.message });
         return { reason: error?.message === LATE ? 'timeout' : 'unreachable' };
@@ -50,10 +52,10 @@ export class SourceReads {
     };
   }
 
-  async #read(source, until, work, whole) {
+  async #read(source, until, work, readMs) {
     const lane = await this.#place(source, until);
     try {
-      return await this.#inTime(Promise.resolve().then(work), whole ? until : Math.min(until, this.#clock() + this.#limits.readMs));
+      return await this.#inTime(Promise.resolve().then(work), Math.min(until, this.#clock() + readMs));
     } finally {
       this.#leave(lane);
     }

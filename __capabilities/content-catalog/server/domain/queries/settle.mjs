@@ -8,13 +8,14 @@
  *            asked: the ids its line names, in order; dependsOn: facts its source goes by itself;
  *            gathered: of a query or group in it
  *   person   { id?, may?(title) -> true | false | null, facts?(ask) -> Fact }  null: nobody could say in time
- *   Ask      { fact, subject, by: person | household }     Fact { known, at?, count?, done? }
+ *   Ask      { fact, subject, by: person | household }     Fact { known, at?, count?, done?, failed? }
  *   Result   { query, nodes, ordered, audio?, failed, missing, pending, because, until?, dependsOn }
  *
  * Pure. The query chooses among its entries; each entry filters, orders and cuts its own
  * titles. It is not told who asks, so an answer for a player and one for a shelf are the
  * same. `failed`, `missing` and `facts` name titles a person may not see: they stay on
- * the server. `until` is when the answer may change, a Date.
+ * the server. `pending`: something of it could not be read or checked in time, so it may lack what
+ * should be there; it is then never "empty". `until` is when the answer may change, a Date.
  *
  * @module content-catalog/domain/queries/settle
  */
@@ -58,20 +59,27 @@ const idsOfPart = ({ nodes, asked = [], gathered }) => (gathered ? gathered.part
 
 const sourcesRestOn = ({ parts }) => parts.flatMap(({ dependsOn = [], gathered }) => [...dependsOn, ...(gathered ? sourcesRestOn(gathered) : [])]);
 
-/** Whether an entry stands today: `{holds, because, until}`. */
+/** The facts of a person, that remember whether one asked for could not be read. */
+function watchedFacts(facts) {
+  const seen = { failed: false };
+  return { seen, facts: (ask) => { const fact = facts(ask); if (fact.failed) seen.failed = true; return fact; } };
+}
+
+/** Whether an entry stands today: `{holds, because, until, pending}`. */
 function conditionsOf(entry, { moment, person, registers }) {
   const because = [];
   const untils = [];
+  const { seen, facts } = watchedFacts(person.facts);
   let holds = true;
   for (const condition of entry.when ?? []) {
     let said = { holds: false };
     // One nobody knows, or whose words cannot be used, does not hold.
-    try { if (knows(registers.conditions, condition)) said = registers.conditions.holds(condition, moment, person.facts); } catch { /* does not hold */ }
+    try { if (knows(registers.conditions, condition)) said = registers.conditions.holds(condition, moment, facts); } catch { /* does not hold */ }
     untils.push(said.until);
     if (said.holds) because.push({ entry: entry.id, type: condition.type, ...(said.until && { until: said.until }) });
     else holds = false;
   }
-  return { holds, because, until: soonest(untils) };
+  return { holds, because, until: soonest(untils), pending: seen.failed };
 }
 
 /** The parts a query answers with: of the entries that stand, or of the one it chooses. */
@@ -145,10 +153,11 @@ function ruled(nodes, entry, query, { moment, person, registers }) {
 
   const today = localDay(moment.now, moment.timeZone).num;
   const period = periodOf(per, today);
+  const { seen, facts } = watchedFacts(person.facts);
   const context = {
     now: moment.now,
     seed: `${query.id}|${period ? dateOfDay(period.first) : moment.now.toISOString()}`,
-    factOf: (fact, title, by) => person.facts({ fact, subject: title.id, by }),
+    factOf: (fact, title, by) => facts({ fact, subject: title.id, by }),
   };
   for (const filter of keep) {
     const stays = knows(registers.titles, { filter }) ? new Set(registers.titles.keep(titlesIn(held), filter, context)) : new Set();
@@ -164,14 +173,21 @@ function ruled(nodes, entry, query, { moment, person, registers }) {
     const stays = new Set(titlesIn(held).slice(0, take));
     held = withTitles(held, (title) => stays.has(title));
   }
-  return { nodes: held, pending, until: period && dayStart(period.next, moment.timeZone) };
+  const byChance = !period && order && knows(registers.titles, { order }) && registers.titles.drawsByChance?.(order);
+  return {
+    nodes: held,
+    pending: pending || seen.failed,
+    // Drawn for this one ask: another for the next, so nobody may keep it.
+    until: byChance ? moment.now : period && dayStart(period.next, moment.timeZone),
+  };
 }
 
 function settleEntry(part, query, given) {
   const { entry } = part;
   const stands = conditionsOf(entry, given);
   const none = { entry, holds: false, nodes: [], failed: [], missing: [], pending: false, because: [], untils: [stands.until], ordered: false };
-  if (!stands.holds) return none;
+  // Nobody could say whether it stands: it counts as one that is not ready, not as one that does not.
+  if (!stands.holds) return stands.pending ? { ...none, holds: true, pending: true } : none;
   const inner = part.gathered ? settleQuery(part.gathered, given) : null;
   const { nodes, pending, until } = ruled(inner?.nodes ?? part.nodes, entry, query, given);
   const audio = entry.audio ?? inner?.audio;
@@ -186,7 +202,7 @@ function settleEntry(part, query, given) {
     audio,
     failed: [...part.failed, ...(inner?.failed ?? [])],
     missing: [...part.missing, ...(inner?.missing ?? [])],
-    pending: pending || Boolean(inner?.pending),
+    pending: pending || stands.pending || Boolean(inner?.pending),
     because: [...stands.because, ...(inner?.because ?? [])],
     untils: [stands.until, until, part.until, inner?.until],
     ordered: Boolean(inner?.ordered),

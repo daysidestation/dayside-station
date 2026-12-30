@@ -1,12 +1,13 @@
 /**
  * The sources of what plays, for the register of sources (application/queries/titleSources.mjs
- * has the shape): every kind of entry QueryAdapter plays, through the same PlayerKinds. Each keeps
+ * has the shape): the kinds of entry that QueryAdapter plays, through the same PlayerKinds, but for
+ * `plex`, which names a title (titleSources.mjs). Each keeps
  * its own filters and order inside; a rule of the entry comes after.
  */
 import { withArt } from '../../../domain/media/mediaArt.mjs';
 import { cardNode, titleNode } from '../../../domain/queries/nodes.mjs';
 
-const KINDS = ['freshvideo', 'immich', 'plex', 'reviewed-rotation', 'surround-segments'];
+const KINDS = ['freshvideo', 'immich', 'reviewed-rotation', 'surround-segments'];
 const OWN_ORDER = ['reviewed-rotation', 'surround-segments'];
 // It leaves out what was watched, or puts it last, by itself.
 const GOES_BY = { freshvideo: ['played'] };

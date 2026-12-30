@@ -44,14 +44,15 @@ export class QueryGatherer {
   /**
    * @param {string|Object} query - the name of a saved query, or one as `queryOf` makes it
    * @param {{now: Date, timeZone: string, household?: string}} moment
-   * @param {{limit?: number}} [options] - how many titles of an entry are wanted; none said: all
+   * @param {{limit?: number, limits?: {buildMs?: number, readMs?: number}}} [options] - `limit`: how many titles of an
+   *   entry are wanted; none said: all. `limits`: how long whoever asks can wait
    * @returns {Promise<Object|null>} null when there is no query of this name
    */
-  async gather(query, moment, { limit } = {}) {
+  async gather(query, moment, { limit, limits } = {}) {
     const asked = typeof query === 'string' ? this.#saved(query) : query;
     if (!asked) return null;
     this.#say(asked);
-    return this.#query(asked, { moment, limit, read: this.#reads.begin(), path: [asked.id] });
+    return this.#query(asked, { moment, limit, read: this.#reads.begin(limits), path: [asked.id] });
   }
 
   /** The parts of entries that name a source, in their order, in one build. */
@@ -95,7 +96,7 @@ export class QueryGatherer {
   /** For an entry that does not stand now whoever it is for: `{until?}`, when that may change. Else null. */
   #standsNot(entry, moment) {
     for (const condition of entry.when ?? []) {
-      if (conditions.problemOf(condition)) return {};
+      if (!conditions.usable(condition)) return {};
       if (conditions.needs(condition).length) continue;
       const { holds, until } = conditions.holds(condition, moment);
       if (!holds) return { until };

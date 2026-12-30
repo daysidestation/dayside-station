@@ -9,7 +9,7 @@
  *
  * Reads only: the sources are asked with GET (and Immich's search), and nothing is written.
  * It starts no server. Feed queries (`tier:`) are left out. Both sides get the same clock and
- * the same numbers for chance. Exit 1 when anything differs.
+ * the same numbers for chance, and the model has the time it will have in use. Exit 1 when anything differs.
  */
 import axios from 'axios';
 import { formatLocalTimestamp } from '#system/utils/time.mjs';
@@ -20,7 +20,7 @@ import { ReadalongRuntimePaths } from '../../../../__capabilities/playback/serve
 import { getConfigService, resolveDataDir } from '../../../../tools/cli/_bootstrap.mjs';
 import { YamlDisplaysDatastore } from '../server/adapters/persistence/YamlDisplaysDatastore.mjs';
 import { readableDisplays } from '../server/domain/displays.mjs';
-import { compareDisplay, compareQueue } from './queryComparison.mjs';
+import { compareDisplay, compareQueue, isShelfQuery } from './queryComparison.mjs';
 
 const option = (name) => { const at = process.argv.indexOf(`--${name}`); return at < 0 ? null : process.argv[at + 1] ?? null; };
 const asJson = process.argv.includes('--json');
@@ -73,12 +73,11 @@ async function main() {
   if (Object.keys(aliases).length) registry.registerPrefixAliases(aliases);
   const readers = createQueryReaders({
     registry, savedQueryService, queryReading, prefixAliases: aliases, random: () => 0.37, now: () => now, logger,
-    // Today's queue waits as long as it takes; so does this.
-    limits: { buildMs: 300000, readMs: 60000 },
   });
 
-  // A query of titles to look at has an empty queue on both sides: its shelf is the comparison.
-  const names = savedQueryService.listQueries().filter((name) => !savedQueryService.isFeedQuery(name));
+  // A query of titles to look at plays nothing today, so only its shelf can be compared.
+  const names = savedQueryService.listQueries()
+    .filter((name) => !savedQueryService.isFeedQuery(name) && !isShelfQuery(savedQueryService.getQuery(name) ?? { items: [] }));
   const { displays } = readableDisplays(await new YamlDisplaysDatastore({ configService }).load(householdId));
   const jobs = [
     ...names.map((name) => ({ kind: 'queue', name, run: () => compareQueue({ name, ...readers, moment }) })),

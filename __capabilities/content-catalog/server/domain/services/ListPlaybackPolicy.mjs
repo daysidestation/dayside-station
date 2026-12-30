@@ -1,32 +1,10 @@
+import { daysAllow } from './dayWords.mjs';
+
 const WATCHED_THRESHOLD = 90;
 const MIN_PROGRESS_THRESHOLD = 1;
-const DAY_PRESETS = Object.freeze({
-  daily: ['M', 'T', 'W', 'Th', 'F', 'Saturday', 'Sunday'],
-  weekdays: ['M', 'T', 'W', 'Th', 'F'],
-  weekend: ['Saturday', 'Sunday'],
-  mwf: ['M', 'W', 'F'],
-  tth: ['T', 'Th'],
-});
-const DAYS = ['Sunday', 'M', 'T', 'W', 'Th', 'F', 'Saturday'];
 
-export function normalizeListDays(days) {
-  if (!days) return [];
-  if (typeof days === 'string') {
-    const preset = DAY_PRESETS[days.toLowerCase()];
-    if (preset) return preset;
-    if (days.includes('•')) return days.split('•').map(day => day.trim()).filter(Boolean);
-    return [days];
-  }
-  return Array.isArray(days) ? days : [];
-}
-
-export function listItemMatchesDay(item, dayIndex) {
-  if (!item?.days) return true;
-  const expected = DAYS[dayIndex];
-  const days = normalizeListDays(item.days);
-  if (!days.length) return true;
-  return days.some(day => String(day).toLowerCase() === expected.toLowerCase());
-}
+/** @param {string} weekday - today at home, a key of WEEKDAYS (seasonCalendar.mjs) */
+export const listItemMatchesDay = (item, weekday) => daysAllow(item?.days, weekday);
 
 export function watchlistPriority(item, watchState, nowMs) {
   if ((watchState?.percent || 0) > MIN_PROGRESS_THRESHOLD) return 'in_progress';

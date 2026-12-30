@@ -101,6 +101,7 @@ export function createContentQueryContext({ prefixAliases, registry, logger, con
     }) : null,
     wait: (ms) => scheduler.wait(ms),
     callerLimited: () => Boolean(currentContentAccess()),
+    timeZone: () => configService?.getHouseholdTimezone?.(),
     ...CONTENT_SEARCH_BUDGET,
     // A text search result's book, conference or collection (metadata.listId, readalong B14).
     textContainerOf: (id) => registry.get('text')?.containerOf?.(id) ?? null,

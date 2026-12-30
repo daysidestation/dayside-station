@@ -78,7 +78,9 @@ Worked out by `QueryAdapter`. The answer is ready for a queue: a show is already
 | `reviewed-rotation` | Approved videos, in an order that turns with the day |
 | `titlecard` | One slide of text |
 
-An entry's `days:` keeps it to those days. Photo options, title cards and background music are in
+An entry's `days:` keeps it to those days, in the household's time zone: `Sunday`, `Sun`, `M`, `T•Th`, `weekdays`,
+`weekend`, `[Monday, F]`. Menus, programs and the queue read the same words (`domain/services/dayWords.mjs`). A word that is no
+day counts for nothing beside others and is named in the log; alone, it allows no day. Photo options, title cards and background music are in
 [Content slideshows](content-slideshows.md), timed pieces in [Content segments](content-segments.md). Any other `type`
 gives nothing and writes a warning to the log.
 
@@ -139,7 +141,7 @@ the displays do, everything above holds.
     the player, or a shelf            decides how the answer is played or shown
 
 - A query **chooses among its entries**: all that stand today, or (`choose: first`) the first by `priority` that has
-  something. An entry whose source failed is not passed over.
+  something. An entry whose source failed, or that could not be checked, is not passed over.
 - With `once: true` a title that several entries hold is there **once, where it was found first**. Its rows are joined: a
   name or picture that a list gives it wins over its source's, and an id that only another entry knows (a menu's `app:`)
   is filled in from there. So a pinned title keeps its place and the menu's words.
@@ -149,6 +151,13 @@ the displays do, everything above holds.
 - The answer is titles, cards and groups. A **card** opens, divides or closes; a query in a query is a **group**. `because`
   and `until` say which conditions held and when the answer may change, and `dependsOn` what it rests on (`played`),
   also when a source goes by it itself, as fresh videos do.
+- An order drawn for each ask (`random` without `per`) says with `until` that nobody may keep it.
+- A `plex` entry is its title, unopened. What it opens into is the player's: everything that plays (`open: all`) or the
+  one that is next (`open: next`), in `application/queries/QueryPlay.mjs`.
+- `QueryAnswers` checks the caller's content limits for all titles at once, between the two steps. A check or a fact that
+  could not be read makes the answer `pending`, which is not empty.
+- Whoever asks says how long it can wait. A shelf waits 8 seconds, a player a minute (`PLAY_LIMITS`); a source cut short
+  is in `failed`.
 - A person's limits are applied in `settle`. `failed`, `missing` and a title's `facts` stay on the server.
 
 What it is made of is found by name. To add one, write its handler; nothing else changes.
@@ -156,19 +165,22 @@ What it is made of is found by name. To add one, write its handler; nothing else
 | Register | There are | In |
 |---|---|---|
 | Conditions | `days`; `dates` (`12-24`, `christmas`, `epiphany+1`); `season` (a name, or `from` and `to`) | `domain/queries/conditions.mjs` |
-| Filters and orders | those of menus and programs, with `leftOut`, `notPlayedFor`, `newest` and `turn` | `domain/services/ItemSelectionService.mjs` |
+| Filters | `watched`, `notPlayedFor` (with `days`), `leftOut` | `domain/queries/titleRules.mjs` |
+| Orders | those of menus and programs, and `turn` | `domain/services/ItemSelectionService.mjs` |
 | Sources | every kind above but the feed's | `application/queries/titleSources.mjs`, `adapters/providers/query/playerSources.mjs` |
-| Looks of a card | the player's slide; on a shelf nothing yet | `domain/queries/registers.mjs` |
+| Looks of a card | the player's slide; a shelf has none yet | with whoever draws: `application/queries/QueryPlay.mjs` |
 
 A handler says what it has to know (`played`, of the household or of one person) and is given it. A reader of facts
 (`application/ports/IFactReader.mjs`) fetches all of it in one read. What nobody can say is *not known*, which is not
 "never": `watched` keeps such a title, `notPlayedFor` does not. A person's own plays are not known yet.
 
 A word nobody knows is logged once (`content.query.problem`) and changes only its own entry: the condition does not hold,
-the source gives nothing, the filter keeps nothing, the order changes nothing.
+the source gives nothing, the filter keeps nothing, the order changes nothing. `hold`, `skipAfter`, `waitUntil` and `days`
+are for the lines of a list, so as filters of titles they are refused in the same way.
 
 `node tools/cli/compare-queries.cli.mjs` compares the model with today's readers for a household's own files, and only
-reads. `tests/isolated/content-queries/` does the same for invented files of every shape.
+reads. `tests/isolated/content-queries/` does the same for invented files of every shape, and with what the
+readers answered before they shared code with the model (`todaysAnswers.json`, not to be recorded again).
 
 ## In the code
 
@@ -177,7 +189,7 @@ reads. `tests/isolated/content-queries/` does the same for invented files of eve
 | Reads, lists and writes the files | `YamlSavedQueryDatastore`, `SavedQueryService` |
 | Items to play, search, siblings | `adapters/providers/query/QueryAdapter.mjs`; its kinds: `PlayerKinds.mjs` |
 | Titles to look at | `application/QueryTitlesService.mjs`; what the kinds may hold: `domain/titleLines.mjs`; reading them: `application/queries/` |
-| The model | `domain/queries/`, `application/queries/`; put together by `createQueryAnswers` |
+| The model | `domain/queries/`, `application/queries/`; put together by `createQueryAnswers` and `createQueryPlay` |
 | Displays | [Media app technical reference](../media/media-app-technical.md), 2.9c |
 
 All but the last are in `__capabilities/content-catalog/server/`.

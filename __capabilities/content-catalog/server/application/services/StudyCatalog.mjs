@@ -1,6 +1,7 @@
 import { fingerprint } from '#system/utils/canonicalJson.mjs';
 import { getCurrentDate } from '#system/utils/time.mjs';
 import { isWatchComplete } from '#shared/contracts/media/watchCompletion.mjs';
+import { localDay } from '#shared/calendar/seasonCalendar.mjs';
 import { isShownNow } from '../../domain/services/ListVisibility.mjs';
 import { applyCascade } from '../../domain/utils/listConfigCodec.mjs';
 import { extractContentId, extractActionName } from '../../domain/utils/listItemInput.mjs';
@@ -93,7 +94,7 @@ export class StudyCatalog {
     const today = getCurrentDate(this.timeZone, now);
     return {
       now, nowMs: now.getTime(), today, timeZone: this.timeZone,
-      day: new Date(today + 'T12:00Z').getUTCDay(), household, access,
+      day: localDay(now, this.timeZone).weekday, household, access,
     };
   }
 

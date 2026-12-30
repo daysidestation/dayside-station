@@ -75,12 +75,14 @@ export class ContentQueryService extends IContentQueryPort {
   #unwatchedCache = new Map();
   /** () => whether the current caller has content limits: their counts are their own, never kept for others. */
   #callerLimited;
+  #timeZone;
   /** (id) → the text: container a text item plays in, or null (TextCollectionAdapter.containerOf). */
   #textContainerOf = null;
 
-  constructor({ contentCatalog, mediaProgressMemory = null, prefixAliases = {}, logger = console, aliasResolver = null, adapterTimeoutMs = 3000, sourceTimeoutsMs = {}, deadline = { run: work => work }, clock = () => Date.now(), textContainerOf = null, prioritySources = DEFAULT_PRIORITY_SOURCES, intentJudge = null, topWaitMs = TOP_WAIT_MS, wait = null, callerLimited = () => false }) {
+  constructor({ contentCatalog, mediaProgressMemory = null, prefixAliases = {}, logger = console, aliasResolver = null, adapterTimeoutMs = 3000, sourceTimeoutsMs = {}, deadline = { run: work => work }, clock = () => Date.now(), textContainerOf = null, prioritySources = DEFAULT_PRIORITY_SOURCES, intentJudge = null, topWaitMs = TOP_WAIT_MS, wait = null, callerLimited = () => false, timeZone = null }) {
     super();
     this.#callerLimited = callerLimited;
+    this.#timeZone = timeZone;
     // The household's own hand-made content (watchlists, programs, menus, saved queries):
     // searched and streamed ahead of every other source, tagged `tier: 'own'`.
     this.#prioritySources = new Set(prioritySources);
@@ -1393,7 +1395,8 @@ export class ContentQueryService extends IContentQueryPort {
     const selectionContext = {
       ...context,
       containerType,
-      now: context.now || new Date()
+      now: context.now || new Date(),
+      timeZone: this.#timeZone?.(),
     };
 
     const strategy = ItemSelectionService.resolveStrategy(selectionContext, overrides);

@@ -17,14 +17,15 @@
  * @module content-catalog/domain/queries/query
  */
 import { lineTypeOf } from '../titleLines.mjs';
-import { normalizeListDays } from '../services/ListPlaybackPolicy.mjs';
+import { daysIn } from '../services/dayWords.mjs';
 
 const kindOf = (line) => (line?.type === 'titlecard' ? 'titlecard' : line?.query ? 'query' : lineTypeOf(line));
 
 function conditionsOf(line) {
   const when = Array.isArray(line.when) ? line.when : line.when ? [line.when] : [];
   // `days:` with no day in it keeps nothing out.
-  const days = normalizeListDays(line.days).length ? [{ type: 'days', days: line.days }] : [];
+  const { keys, unknown } = daysIn(line.days);
+  const days = keys.length || unknown.length ? [{ type: 'days', days: line.days }] : [];
   return [...days, ...when];
 }
 

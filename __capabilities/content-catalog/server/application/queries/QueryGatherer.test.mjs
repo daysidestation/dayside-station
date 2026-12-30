@@ -13,8 +13,10 @@ const deadline = {
 const moment = { now: new Date('2026-12-30T20:00:00Z'), timeZone: 'America/Los_Angeles', household: 'home' };
 const t = (id) => titleNode({ id, art: { url: null, shape: 'tall' } });
 
+const noLimits = { limited: () => false, permitted: async (rows) => rows, unrestricted: (work) => work() };
+
 /** `kinds`: kind → what its `find` does with (entry, moment, options). */
-function setup({ files, kinds = {}, readers = {}, limits } = {}) {
+function setup({ files, kinds = {}, readers = {}, limits, callerContent = noLimits } = {}) {
   const sources = {
     ids: { find: vi.fn(async ({ line }) => ({ nodes: line.ids.map(t), failed: [], missing: [] })) },
     ...Object.fromEntries(Object.entries(kinds).map(([kind, find]) => [kind, typeof find === 'function' ? { find: vi.fn(find) } : find])),
@@ -22,7 +24,7 @@ function setup({ files, kinds = {}, readers = {}, limits } = {}) {
   const logger = { warn: vi.fn(), debug: vi.fn() };
   const savedQueries = { getQuery: (name) => files[name] ?? null };
   const gatherer = new QueryGatherer({ sources, savedQueries, deadline, logger, limits });
-  return { sources, logger, gatherer, answers: new QueryAnswers({ gatherer, readers, logger, deadline }) };
+  return { sources, logger, gatherer, answers: new QueryAnswers({ gatherer, readers, callerContent, logger, deadline }) };
 }
 const ids = (result) => flat(result.nodes).map(({ id }) => id);
 
@@ -112,10 +114,66 @@ describe('what an answer has to know', () => {
     ]);
   });
 
-  it('without a reader, or when it fails, nothing is known of it, and that is no "never"', async () => {
+  it('without a reader nothing is known, and that is no "never"', async () => {
+    const result = await setup({ files }).answers.answer('q', moment);
+    expect(ids(result).sort()).toEqual(['a', 'b']);
+    expect(result.pending).toBe(false);
+  });
+
+  it('when reading fails the answer is pending', async () => {
     const { answers, logger } = setup({ files, readers: { played: { read: async () => { throw new Error('no'); } } } });
-    expect(ids(await answers.answer('q', moment)).sort()).toEqual(['a', 'b']);
+    expect((await answers.answer('q', moment)).pending).toBe(true);
     expect(logger.warn).toHaveBeenCalledWith('content.query.facts_failed', { fact: 'played', error: 'no' });
-    expect(ids(await setup({ files }).answers.answer('q', moment)).sort()).toEqual(['a', 'b']);
+  });
+});
+
+describe('how long whoever asks can wait', () => {
+  it('a source that needs longer than a shelf waits is named; a player gives it the time', async () => {
+    const { answers } = setup({
+      limits: { buildMs: 20 },
+      files: { q: { items: [{ type: 'slow' }] } },
+      kinds: { slow: async (_entry, _moment, { read }) => {
+        const { value, reason } = await read('slow', () => new Promise((resolve) => { setTimeout(() => resolve([t('a')]), 60); }), { whole: true });
+        return { nodes: value ?? [], missing: [], failed: reason ? [{ type: 'slow', id: null, source: 'slow', reason }] : [] };
+      } },
+    });
+    expect(await answers.answer('q', moment)).toMatchObject({ nodes: [], failed: [{ source: 'slow', reason: 'timeout' }] });
+    expect(ids(await answers.answer('q', moment, undefined, { limits: { buildMs: 5000 } }))).toEqual(['a']);
+  });
+});
+
+describe('content limits of the caller', () => {
+  const files = { q: { items: [{ type: 'ids', ids: ['a', 'b', 'c'] }] }, first: { choose: 'first', items: [{ type: 'ids', ids: ['a'] }, { type: 'ids', ids: ['b'] }] } };
+  const caller = (permitted) => ({ limited: () => true, permitted: vi.fn(permitted), unrestricted: vi.fn((work) => work()) });
+
+  it('are asked once for all titles, and reading is without them', async () => {
+    const callerContent = caller(async (rows) => rows.filter(({ id }) => id !== 'b'));
+    const result = await setup({ files, callerContent }).answers.answer('q', moment);
+    expect(ids(result)).toEqual(['a', 'c']);
+    expect(result.pending).toBe(false);
+    expect(callerContent.permitted).toHaveBeenCalledTimes(1);
+    expect(callerContent.permitted.mock.calls[0][0]).toEqual(['a', 'b', 'c'].map((id) => ({ id, facts: {} })));
+    expect(callerContent.unrestricted).toHaveBeenCalled();
+  });
+
+  it('a check without an answer hides what it did not clear, and the answer is pending', async () => {
+    const half = caller(async (rows, { unanswered }) => { unanswered(); return rows.slice(0, 1); });
+    expect(await setup({ files, callerContent: half }).answers.answer('q', moment)).toMatchObject({ nodes: [{ id: 'a' }], pending: true });
+    const down = caller(async () => { throw new Error('no'); });
+    expect(await setup({ files, callerContent: down }).answers.answer('first', moment)).toMatchObject({ nodes: [], pending: true });
+    const refused = caller(async (rows) => rows.filter(({ id }) => id === 'b'));
+    expect(ids(await setup({ files, callerContent: refused }).answers.answer('first', moment))).toEqual(['b']);
+  });
+
+  it('a piece of a recording is checked as the recording', async () => {
+    const callerContent = caller(async (rows) => rows);
+    const piece = titleNode({ id: 'v:1#2', of: 'v:1', part: { start: 0, end: 1 }, art: { url: null, shape: 'wide' }, facts: { labels: ['x'] } });
+    const { answers } = setup({ files: { q: { items: [{ type: 'cut' }] } }, kinds: { cut: async () => ({ nodes: [piece], failed: [], missing: [] }) }, callerContent });
+    expect(ids(await answers.answer('q', moment))).toEqual(['v:1#2']);
+    expect(callerContent.permitted.mock.calls[0][0]).toEqual([{ id: 'v:1', facts: { labels: ['x'] } }]);
+  });
+
+  it('there is no answering without them', () => {
+    expect(() => new QueryAnswers({ gatherer: {}, deadline })).toThrow(/callerContent/);
   });
 });

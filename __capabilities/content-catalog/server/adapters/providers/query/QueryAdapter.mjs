@@ -1,5 +1,6 @@
 // __backend/src/1_adapters/content/query/QueryAdapter.mjs
 
+import { localDay } from '#shared/calendar/seasonCalendar.mjs';
 import { holdsOnlyTitleLines } from "../../../domain/titleLines.mjs";
 import { listItemMatchesDay } from "../../../domain/services/ListPlaybackPolicy.mjs";
 import { PlayerKinds, pickOne } from "./PlayerKinds.mjs";
@@ -19,6 +20,7 @@ export class QueryAdapter {
   #kinds;
   #random;
   #now;
+  #timeZone;
 
   /**
    * @param {Object} deps
@@ -30,16 +32,21 @@ export class QueryAdapter {
    *   segment reader for surround-segments queries (YamlSurroundSegmentReader)
    * @param {() => number} [deps.random] - Uniform [0, 1) for query-owned shuffles
    * @param {() => Date} [deps.now] - Clock for per-entry `days:` filtering
+   * @param {() => string|undefined} [deps.timeZone] - the household's, for the same; else the server's
    */
-  constructor({ savedQueryService, fileAdapter, mediaProgressMemory, registry, surroundSegments, rotationStore, random, now } = {}) {
+  constructor({ savedQueryService, fileAdapter, mediaProgressMemory, registry, surroundSegments, rotationStore, random, now, timeZone = () => undefined } = {}) {
     this.#savedQueryService = savedQueryService;
     this.#registry = registry || null;
     this.#random = typeof random === 'function' ? random : Math.random;
     this.#now = typeof now === 'function' ? now : () => new Date();
+    this.#timeZone = timeZone;
     this.#kinds = new PlayerKinds({
       savedQueryService, fileAdapter, mediaProgressMemory, registry, surroundSegments, rotationStore, random: this.#random,
     });
   }
+
+  /** Today at home. */
+  #weekday() { return localDay(this.#now(), this.#timeZone()).weekday; }
 
   get source() { return 'query'; }
   get prefixes() { return [{ prefix: 'query' }]; }
@@ -104,7 +111,7 @@ export class QueryAdapter {
 
   /** The first entry's picture that plays today, opening no more of the query than that takes. */
   async #firstPicture(query) {
-    const today = this.#now().getDay();
+    const today = this.#weekday();
     const entry = query.items.find((candidate) => listItemMatchesDay(candidate, today));
     if (!entry || entry.type === 'titlecard') return null;
     if (entry.query) return (await this.getItem(entry.query, { contents: false }))?.thumbnail ?? null;
@@ -137,7 +144,7 @@ export class QueryAdapter {
     // An entry may carry its own `audio:` (the music that goes with it); the
     // first entry that plays today wins over the query's root `audio:`.
     let entryAudio = null;
-    const today = this.#now().getDay();
+    const today = this.#weekday();
 
     for (let i = 0; i < query.items.length; i++) {
       const entry = query.items[i];

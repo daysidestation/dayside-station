@@ -13,12 +13,13 @@ import {
 } from '#system/utils/FileIO.mjs';
 import { normalizeListItem, extractContentId, normalizeListConfig, applyCascade } from "./ListConfigCodec.mjs";
 import { getCurrentDate } from '#system/utils/time.mjs';
+import { localDay } from '#shared/calendar/seasonCalendar.mjs';
+import { daysIn } from "../../../domain/services/dayWords.mjs";
 import { isShownNow } from "../../../domain/services/ListVisibility.mjs";
 import { QueueService } from "../../../domain/services/QueueService.mjs";
 import { sequenceQueue, shuffleItems } from "../../../domain/utils/stationSequence.mjs";
 import { ItemSelectionService } from "../../../domain/services/ItemSelectionService.mjs";
 import {
-  normalizeListDays,
   listItemMatchesDay,
   watchlistPriority,
   shouldSkipListPlayback,
@@ -203,6 +204,9 @@ export class ListAdapter {
 
     // Cache for loaded lists
     this._listCache = new Map();
+
+    /** Words in `days:` that nobody knows, said once each. */
+    this._oddDays = new Set();
 
     // In-memory search index (see prepareSearch)
     this._searchIndex = null;
@@ -418,21 +422,19 @@ export class ListAdapter {
   }
 
   /**
-   * Normalize days specification to array format
-   * @param {string|string[]} days - Days specification (preset string or array)
-   * @returns {string[]}
-   */
-  _normalizeDays(days) {
-    return normalizeListDays(days);
-  }
-
-  /**
    * Check if an item matches today's schedule
    * @param {Object} item - List item with optional 'days' field
    * @returns {boolean}
    */
   _matchesToday(item) {
-    return listItemMatchesDay(item, this.now().getDay());
+    const { unknown } = daysIn(item?.days);
+    const said = JSON.stringify(unknown);
+    if (unknown.length && !this._oddDays.has(said)) {
+      this._oddDays.add(said);
+      this.logger?.warn?.('list.days.unknown', { words: unknown });
+    }
+    const timeZone = this.configService?.getHouseholdTimezone?.(this.householdId);
+    return listItemMatchesDay(item, localDay(this.now(), timeZone).weekday);
   }
 
   /**

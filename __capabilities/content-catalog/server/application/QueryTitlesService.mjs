@@ -12,7 +12,7 @@
  *
  * @module content-catalog/application/QueryTitlesService
  */
-import { lineTypeOf, linesInWords, titleLineProblem } from '../domain/titleLines.mjs';
+import { TITLE_LINE_TYPES, lineTypeOf, linesInWords, titleLineProblem } from '../domain/titleLines.mjs';
 import { QueryGatherer } from './queries/QueryGatherer.mjs';
 import { createTitleSources } from './queries/titleSources.mjs';
 
@@ -45,8 +45,9 @@ export class QueryTitlesService {
     if (typeof deadline?.run !== 'function') throw new TypeError('QueryTitlesService requires deadline');
     this.#savedQueries = savedQueries;
     this.#films = films;
+    const sources = createTitleSources({ contentCatalog, films, factsOf });
     this.#gatherer = new QueryGatherer({
-      sources: createTitleSources({ contentCatalog, films, factsOf }), savedQueries, deadline, clock, logger, limits,
+      sources: Object.fromEntries(TITLE_LINE_TYPES.map((type) => [type, sources[type]])), savedQueries, deadline, clock, logger, limits,
     });
     this.#clock = clock;
     this.#logger = logger;

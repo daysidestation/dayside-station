@@ -237,6 +237,20 @@ describe('settle: what it rests on', () => {
     expect(ids(run(parts()))).toEqual(['a', 'b']);
   });
 
+  it('a fact that could not be read makes the answer pending, never empty, and `first` waits for it', () => {
+    const down = { facts: () => ({ known: false, failed: true }) };
+    const nobody = { facts: () => ({ known: false }) };
+    const byFact = [part({ id: 'q:0', when: [{ type: 'fact' }] }, [t('a')]), part({ id: 'q:1' }, [t('b')])];
+    expect(run(byFact, { choose: 'first' }, down)).toMatchObject({ nodes: [], pending: true });
+    expect(run(byFact, { choose: 'first' }, nobody)).toMatchObject({ nodes: [t('b')], pending: false });
+    expect(run(byFact, {}, down)).toMatchObject({ nodes: [t('b')], pending: true });
+    // A filter that keeps only what is known would leave nothing.
+    const strict = { ...registers, titles: { ...registers.titles, keep: (titles, _filter, { factOf }) => titles.filter((title) => factOf('played', title, 'person').known) } };
+    const byRule = gathered([part({ id: 'q:0', rule: { keep: [{ type: 'watched' }] } }, [t('a')]), part({ id: 'q:1' }, [t('b')])], { choose: 'first' });
+    expect(settle(byRule, moment, down, strict)).toMatchObject({ nodes: [], pending: true });
+    expect(settle(byRule, moment, nobody, strict)).toMatchObject({ nodes: [t('b')], pending: false });
+  });
+
   it('until: the soonest of all it rests on', () => {
     const soon = new Date('2026-12-31T08:00:00Z');
     const later = new Date('2027-01-07T08:00:00Z');

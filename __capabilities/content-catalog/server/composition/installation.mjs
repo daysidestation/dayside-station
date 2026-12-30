@@ -25,6 +25,7 @@ import { mediaLibraryKinds } from "../domain/library/library.mjs";
 import { SavedQueryService } from "../application/SavedQueryService.mjs";
 import { QueryTitlesService } from "../application/QueryTitlesService.mjs";
 import { QueryAnswers } from "../application/queries/QueryAnswers.mjs";
+import { PLAY_LIMITS, QueryPlay } from "../application/queries/QueryPlay.mjs";
 import { QueryGatherer } from "../application/queries/QueryGatherer.mjs";
 import { createTitleSources } from "../application/queries/titleSources.mjs";
 import { PlayerKinds } from "../adapters/providers/query/PlayerKinds.mjs";
@@ -161,6 +162,7 @@ export function createCatalogSources(config, deps = {}, { curriculumEnrichment }
     });
     queryReading = {
       savedQueryService, fileAdapter, mediaProgressMemory, registry, surroundSegments,
+      timeZone: () => deps.configService?.getHouseholdTimezone?.(config.householdId || null),
       rotationStore: new YamlRotationStore({ rootDir: path.join(listDataPath, 'content', 'lists', 'rotations'), logger: deps.logger?.child?.({ module: 'reviewed-rotations' }) || deps.logger || null }),
     };
     registry.register(
@@ -203,19 +205,22 @@ function filmsOf(registry) {
  * @param {Object} deps
  * @param {Object|null} deps.queryReading - createCatalogSources': what QueryAdapter reads with
  * @param {Object} deps.contentCatalog
+ * @param {Object} deps.callerContent - createCallerContent's: whose content limits hold
  * @param {() => number} [deps.random]
  * @param {{buildMs?: number, readMs?: number, readsPerSource?: number}} [deps.limits]
  * @param {Object} [deps.logger]
  */
-export function createQueryAnswers({ queryReading, contentCatalog, random, limits, logger = console }) {
+export function createQueryAnswers({ queryReading, contentCatalog, callerContent, random, limits, logger = console }) {
   if (!queryReading) return null;
   const { registry, savedQueryService, mediaProgressMemory } = queryReading;
   const log = logger.child?.({ module: 'query-answers' }) ?? logger;
   const deadline = new NodePromiseDeadline();
+  const { named, ...titleSources } = createTitleSources({ contentCatalog, films: filmsOf(registry), factsOf: limitFactsOf });
   return new QueryAnswers({
     gatherer: new QueryGatherer({
       sources: {
-        ...createTitleSources({ contentCatalog, films: filmsOf(registry), factsOf: limitFactsOf }),
+        ...titleSources,
+        plex: named,
         ...createPlayerSources({ kinds: new PlayerKinds({ ...queryReading, random }), factsOf: limitFactsOf }),
       },
       savedQueries: savedQueryService,
@@ -223,6 +228,7 @@ export function createQueryAnswers({ queryReading, contentCatalog, random, limit
       logger: log,
       limits,
     }),
+    callerContent,
     readers: mediaProgressMemory ? { played: new PlayedFacts({ contentCatalog, mediaProgressMemory }) } : {},
     deadline,
     logger: log,
@@ -230,17 +236,32 @@ export function createQueryAnswers({ queryReading, contentCatalog, random, limit
 }
 
 /**
+ * What a player makes of such an answer. With `limits` it waits as somebody who pressed play does;
+ * give the same to `answer`.
+ * @param {{contentCatalog: Object, contentQueries?: Object, logger?: Object}} deps - `contentQueries`: for `open: next`
+ */
+export function createQueryPlay({ contentCatalog, contentQueries, logger = console }) {
+  const log = logger.child?.({ module: 'query-play' }) ?? logger;
+  const play = new QueryPlay({ contentCatalog, contentQueries, deadline: new NodePromiseDeadline(), logger: log });
+  return { limits: PLAY_LIMITS, items: (...asked) => play.items(...asked) };
+}
+
+/** For a program that no caller asks: the comparison. */
+const NOBODYS_LIMITS = { limited: () => false, permitted: async (rows) => rows, unrestricted: (work) => work() };
+
+/**
  * Today's two readers of saved queries and the model that takes their place, over the same sources,
  * clock and chance, so that they can be compared. It goes with the two readers.
  */
 export function createQueryReaders({
-  registry, savedQueryService, queryReading, prefixAliases = {}, random, now, limits, logger = console,
+  registry, savedQueryService, queryReading, prefixAliases = {}, random, now, logger = console,
   contentCatalog = new RegistryContentCatalogGateway({ registry, prefixAliases, logger }),
 }) {
   return {
     adapter: new QueryAdapter({ ...queryReading, random, now }),
     queryTitles: createQueryTitles({ registry, savedQueryService, contentCatalog, logger }),
-    answers: createQueryAnswers({ queryReading, contentCatalog, random, limits, logger }),
+    answers: createQueryAnswers({ queryReading, contentCatalog, callerContent: NOBODYS_LIMITS, random, logger }),
+    play: createQueryPlay({ contentCatalog, logger }),
   };
 }
 

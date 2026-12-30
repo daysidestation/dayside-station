@@ -7,36 +7,33 @@
  * It goes when the old readers go.
  */
 import { isDeepStrictEqual } from 'node:util';
-import { TITLE_LINE_TYPES, cardLooks, flat, isCard, lineTypeOf, titlesIn } from '../../../../__capabilities/content-catalog/server/queries.mjs';
+import { TITLE_LINE_TYPES, lineTypeOf, titlesIn } from '../../../../__capabilities/content-catalog/server/queries.mjs';
 import { pinsToDescribe, shelfOrder, upPeriod } from '../server/domain/displays.mjs';
-
-/** What a player is given of a Result today: groups laid flat, and no title that is only looked at. */
-export function queueOf(result) {
-  const items = flat(result.nodes).flatMap((node) => {
-    const played = isCard(node) ? cardLooks.of('player', node) : node.play;
-    return played ? [{ id: node.id, part: node.part, item: played }] : [];
-  });
-  return { items, audio: result.audio ?? null, ordered: result.ordered };
-}
 
 const firstUnlike = (a, b, same) => {
   const at = Array.from({ length: Math.max(a.length, b.length) }, (_, i) => i).find((i) => !same(a[i], b[i]));
   return at === undefined ? null : at;
 };
 
+/** A query's queue through the model, with the time a player gives it; `result` with it. */
+export async function queueByModel({ name, answers, play, moment }) {
+  const result = await answers.answer(name, moment, undefined, { limits: play.limits });
+  return { result, ...await play.items(result, moment, { open: 'all' }) };
+}
+
 /** Differences between a query's queue today and through the model; empty when there are none. */
-export async function compareQueue({ name, adapter, answers, moment }) {
+export async function compareQueue({ name, adapter, answers, play, moment }) {
   const old = await adapter.resolvePlayables(`query:${name}`);
-  const result = await answers.answer(name, moment);
-  const now = queueOf(result);
+  const { result, ...now } = await queueByModel({ name, answers, play, moment });
   const differences = [];
-  if (result.failed.length) differences.push({ what: 'failed', failed: result.failed });
+  const failed = [...result.failed, ...now.failed];
+  if (failed.length) differences.push({ what: 'failed', failed });
   const place = firstUnlike([...old], now.items, (a, b) => a?.id === b?.id);
   if (place !== null) differences.push({ what: 'ids', place, today: old[place]?.id ?? null, model: now.items[place]?.id ?? null, counts: [old.length, now.items.length] });
   else {
-    const part = firstUnlike([...old], now.items, (a, b) => isDeepStrictEqual(a.segment, b.part));
-    if (part !== null) differences.push({ what: 'part', id: old[part].id, today: old[part].segment, model: now.items[part].part });
-    const item = firstUnlike([...old], now.items, (a, b) => isDeepStrictEqual(a, b.item));
+    const part = firstUnlike([...old], now.items, (a, b) => isDeepStrictEqual(a.segment, b.segment));
+    if (part !== null) differences.push({ what: 'part', id: old[part].id, today: old[part].segment, model: now.items[part].segment });
+    const item = firstUnlike([...old], now.items, isDeepStrictEqual);
     if (item !== null) differences.push({ what: 'item', id: old[item].id });
   }
   if (!isDeepStrictEqual(old.audio ?? null, now.audio)) differences.push({ what: 'audio', today: old.audio ?? null, model: now.audio });

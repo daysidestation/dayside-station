@@ -36,7 +36,7 @@ export class PlayedFacts extends IFactReader {
         count: state?.playCount ?? 0,
       };
     } catch {
-      return { known: false };
+      return { known: false, failed: true };
     }
   }
 }
