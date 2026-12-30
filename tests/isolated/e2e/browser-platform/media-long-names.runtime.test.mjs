@@ -12,9 +12,12 @@ const DETAIL = `/library?view=detail&contentId=${encodeURIComponent('plex:101')}
 const LONG_TITLE = /^Playing The Remarkably Long/;
 const homePlay = (page) => page.getByTestId('home-tile-carry-on-plex:101-play');
 
-async function open(page, baseURL, { width, largeText }, url, ready) {
+async function open(page, baseURL, { width, largeText, longNames = true, spot = null }, url, ready) {
   await page.setViewportSize({ width, height: 780 });
-  await serveHousehold(page, new URL(baseURL).origin, { signedIn: true, firstUseCard: false, playing: true, longNames: true });
+  await serveHousehold(page, new URL(baseURL).origin, { signedIn: true, firstUseCard: false, playing: longNames, longNames });
+  if (spot) await page.route('**/api/v1/media/household/carry-on**', (route) => route.fulfill({ json: {
+    degraded: false, nowOn: [], items: [{ contentId: 'plex:101', title: 'The Paper Kite', type: 'movie', duration: 5400, playhead: spot, percent: 40, finished: false, lastPlayed: new Date().toISOString(), deviceId: 'fleet:den-tv' }],
+  } }));
   await page.route('**/api/v1/content/query/search/stream**', (route) => route.fulfill({
     contentType: 'text/event-stream',
     body: [{ event: 'results', source: 'plex', items: [{ id: 'plex:101', source: 'plex', title: 'The Paper Kite', itemType: 'leaf', metadata: { type: 'movie' } }], pending: [] }, { event: 'complete' }]
@@ -81,7 +84,7 @@ for (const [width, largeText] of [[360, false], [390, false], [360, true], [390,
     await open(page, baseURL, at, DETAIL, 'detail-view');
     const play = page.getByTestId('detail-play-now');
     await expect(play).toContainText(LONG_DEVICE_NAME);
-    const { drawn, needed } = await shownWidth(play.locator('.detail-play-label > span').first());
+    const { drawn, needed } = await shownWidth(play.locator('.detail-play-words'));
     expect(drawn).toBeGreaterThan(needed);
     expect(await pastTheirEdge(page)).toEqual([]);
     await page.getByRole('button', { name: /^More/ }).first().click();
@@ -92,6 +95,33 @@ for (const [width, largeText] of [[360, false], [390, false], [360, true], [390,
     await expect(page.getByTestId('detail-play-choose-list')).toBeVisible();
     expect(await pastTheirEdge(page)).toEqual([]);
   });
+
+  for (const [spot, clock] of [[600, '10:00'], [4222, '1:10:22']]) {
+    for (const longNames of [false, true]) {
+      test(`an item at ${size} with ${clock} saved, to play ${longNames ? 'on a long-named device' : 'here'}: the time is whole`, async ({ page, baseURL }) => {
+        await open(page, baseURL, { ...at, longNames, spot }, DETAIL, 'detail-view');
+        const play = page.getByTestId('detail-play-now');
+        await expect(play).toHaveAccessibleName(`Resume ${longNames ? `on ${LONG_DEVICE_NAME}` : 'here'} · ${clock}`);
+        // Polled: the label slides in as the button's loading sign goes.
+        await expect.poll(() => play.evaluate((button) => {
+          const time = button.querySelector('.detail-play-time');
+          const digits = document.createRange();
+          digits.selectNodeContents(time.lastChild);
+          const box = digits.getBoundingClientRect();
+          const past = [];
+          for (let around = time; around !== button.parentElement; around = around.parentElement) {
+            const edge = around.getBoundingClientRect();
+            if (box.left < edge.left - 1 || box.right > edge.right + 1 || box.top < edge.top - 1 || box.bottom > edge.bottom + 1) past.push(around.className);
+          }
+          return past;
+        })).toEqual([]);
+        // Only a long device name is ever cut.
+        const words = play.locator('.detail-play-words');
+        if (!longNames) expect(await words.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(0);
+        expect(await pastTheirEdge(page)).toEqual([]);
+      });
+    }
+  }
 
   if (width < 768) {
     test(`the phone's search at ${size} stays inside`, async ({ page, baseURL }) => {

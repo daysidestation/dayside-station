@@ -24,8 +24,10 @@ const EMPTY_ITEMS = [];
  *   loaded when the person left, so the row they came back to exists again.
  * @param {Function} [options.onPageAppended] - Capture view state before the
  *   accepted append changes the rendered list.
+ * @param {{items: Object[], total: number}|null} [options.known] - The list as last
+ *   seen: shown until the answer comes, and kept (`refreshFailed`) when the read fails.
  */
-export function useListBrowse(path, { modifiers = {}, take = 50, initialTake = 0, onPageAppended } = {}) {
+export function useListBrowse(path, { modifiers = {}, take = 50, initialTake = 0, onPageAppended, known = null } = {}) {
   const firstTake = Math.min(Math.max(take, Number(initialTake) || 0), Math.max(take, MAX_INITIAL_TAKE));
   const base = buildPath(path, { modifiers });
   const initialUrl = `${base}?take=${firstTake}`;
@@ -91,8 +93,15 @@ export function useListBrowse(path, { modifiers = {}, take = 50, initialTake = 0
   const { poll: loadMore } = useRefreshableRead(readMore);
 
   const reload = useCallback(() => setAttempt((n) => n + 1), []);
+  const showKnown = known && (!page || error);
+  if (showKnown) {
+    return {
+      items: known.items, total: known.items.length, loading: false, error: null, answered: false, refreshFailed: error,
+      loadingMore: false, appendError: null, loadMore, reload,
+    };
+  }
   return {
-    items, total, loading: !page, error,
+    items, total, loading: !page, error, answered: Boolean(page) && !error, refreshFailed: null,
     loadingMore: Boolean(activeAppend?.loading), appendError: activeAppend?.error ?? null,
     loadMore, reload,
   };

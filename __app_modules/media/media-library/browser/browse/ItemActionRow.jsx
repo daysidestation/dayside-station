@@ -184,10 +184,13 @@ function PlayActionRow({
   // Only the page's info says that it does: until then a remembered switch waits.
   const switchedOn = shuffleOn && !infoPending;
   const shuffled = shuffles && switchedOn && !on;
+  const resume = resumable && !cont ? resumeLabel(sentence, resumeAt) : null;
   const plainLabel = cont ? `${cont.label}${elsewhere ? ` on ${whereName}` : where.source === 'ask' ? ' on…' : ' here'}`
-    : resumable ? resumeLabel(sentence, resumeAt) : sentence;
+    : resume ? resume.words : sentence;
   const shuffleLabel = shuffles ? labelsFor(item, { verb: 'Shuffle' }).sentence : null;
   const playLabel = on ? `Start over on ${on.name}` : shuffled ? shuffleLabel : plainLabel;
+  // The saved time is drawn whole, on a second line when the first has no room.
+  const playTime = on || shuffled ? null : resume?.time ?? null;
   // The Shuffle switch flips the label; the other one is laid in the same
   // cell, unseen, so the control keeps the wider width and nothing beside it
   // moves (owner, 2026-12-01).
@@ -238,7 +241,12 @@ function PlayActionRow({
             }}
           >
             <span className="detail-play-label">
-              <span>{playLabel}</span>
+              {playTime ? (
+                <span className="detail-play-timed">
+                  <span className="detail-play-words">{playLabel}</span>
+                  <span className="detail-play-time"><span className="detail-play-dot"> · </span>{playTime}</span>
+                </span>
+              ) : <span className="detail-play-words">{playLabel}</span>}
               {spareLabel && spareLabel !== playLabel && (
                 <span className="detail-play-label-spare" aria-hidden="true" data-testid={`${ids.play}-spare`}>{spareLabel}</span>
               )}
