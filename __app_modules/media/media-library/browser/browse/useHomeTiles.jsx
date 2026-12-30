@@ -203,5 +203,5 @@ export function useHomeTiles({ carryOn, section = null }) {
     collapseEditions(items, { idOf: raw => raw?.contentId ?? raw?.id, collapse: rowId !== 'carry-on' })
       .map((group, position) => tileFor(rowId, group.entry, group, position, { large: firstLarge && position === 0 }))
       .filter(Boolean);
-  return { tileFor, tilesFor, carryById, run, startedHere, overlays, nameFor, favourites, destinationFor };
+  return { tileFor, tilesFor, carryById, run, startedHere, overlays, nameFor, favourites };
 }

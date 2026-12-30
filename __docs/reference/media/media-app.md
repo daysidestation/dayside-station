@@ -1015,7 +1015,8 @@ follow each other.
 **The page draws its sections together** (`today/placement.js`). It shows their shapes, the ones this browser had at
 the last visit, until all have answered or 1.5 seconds have passed. Then the ones with something in them take their
 places in the order below; one that is still on its way keeps its shape as the last of the page, and one that turns
-up later is added at the end. Nothing is ever drawn above what is already there. A section that is emptied while the
+up later is added at the end. Nothing is ever drawn above what is already there, and the page keeps the columns and
+the number of rows it was first drawn with until the next visit: a late section stands below them. A section that is emptied while the
 page is open keeps its heading and says so.
 
 The page has **one filled button**: the lead of Up next, which says where it
@@ -1044,7 +1045,9 @@ muted one. An item with no picture shows the sign for its kind, never a letter. 
    They are habits, so none has a clock time. Each has a cover from its own list, its name, and what it holds. A
    programme or a watchlist ends in **▶ Play on <its usual device>** ("Next: Genesis 12 · 3 items · 22 min"); a menu
    or a weekly list says its device and opens ("Living Room TV · Pick from 17"). A length
-   over three hours reads in hours. The section is drawn once every list has answered or failed.
+   over three hours reads in hours. The section is drawn once every list has answered or failed. A list that
+   could not be read is left out; when that leaves nothing, the section says so, with **Retry**. The occasions of
+   the screen films go to, chosen or by habit, come first, also with This browser chosen for the next play.
 3. **Something for now** (job 5): today's picks from the household's own
    library (`GET /picks`, technical §2.9a), at most five, chosen once for the
    day (kept across a restart; only what is playing, removed or marked watched
@@ -2108,9 +2111,9 @@ Paths are under `B/` unless they start elsewhere.
 **Today · Usual for today** (`today/OccasionTiles.jsx`)
 - Art shape: an `ArtCollection`, each cover the first its list has.
 - Presence: the name falls back to the list's title, then "Occasion"; the device is left out when none is usual; a row exists only when its list resolves to at least one item (`useOccasionOffers`).
-- Length: the line wraps between facts.
+- Length: the line wraps between facts, and a line never begins or ends with a separator (`shared/Facts.jsx`).
 - Count, C2: none, no section; every occasion the server sends is drawn, with no cap or See all.
-- Outcome: as Up next; it is drawn when every list has answered.
+- Outcome: as Up next; it is drawn when every list has answered, and is a failure when none could be offered and one was not read.
 - Kind: `occasion.mode` chooses Play or Pick and its line.
 - Input: one visible button per row.
 - Target ability, D2: Play sends to the usual device without checking that it exists or can take the list.

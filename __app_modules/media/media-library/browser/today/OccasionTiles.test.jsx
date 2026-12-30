@@ -28,7 +28,8 @@ const DATA = {
 
 const names = { 'fleet:living-tv': 'Living Room TV', 'fleet:office-tv': 'Office TV' };
 function Tiles({ occasions, run }) {
-  const offers = useOccasionOffers(occasions, 'browser:me');
+  const { offers, error, reload } = useOccasionOffers(occasions, 'browser:me');
+  if (error) return <button type="button" onClick={reload}>failed</button>;
   if (!offers) return <p>waiting</p>;
   return offers.length ? <OccasionTiles offers={offers} run={run} nameFor={(id) => names[id] ?? null} /> : <p>none</p>;
 }
@@ -108,7 +109,7 @@ describe('OccasionTiles', () => {
   });
 });
 
-it('a list that never answers is left out like one that failed', async () => {
+it('a list that never answers counts as one that failed', async () => {
   vi.useFakeTimers();
   try {
     apiMock.mockImplementation(() => new Promise(() => {}));
@@ -116,7 +117,7 @@ it('a list that never answers is left out like one that failed', async () => {
     expect(screen.getByText('waiting')).toBeInTheDocument();
     await act(async () => { vi.advanceTimersByTime(READ_WAIT_MS); });
     await act(async () => {});
-    expect(screen.getByText('none')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'failed' })).toBeInTheDocument();
   } finally { vi.useRealTimers(); }
 });
 

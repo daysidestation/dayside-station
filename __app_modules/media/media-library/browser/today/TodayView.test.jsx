@@ -3,7 +3,7 @@
 // nothing in it is absent; what is on now is the Devices page's to say. With nothing at all
 // the page leads to the Catalog.
 import React from 'react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, render, renderHook, screen, within, fireEvent, waitFor } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 
@@ -39,9 +39,11 @@ import { FavouritesView } from "../catalog/FavouritesView.jsx";
 import mediaLog from "../logging/mediaLog.js";
 import { createFleetStore } from "../fleet/fleetStore.js";
 import { FleetContext } from "../fleet/FleetProvider.jsx";
+import { CastTargetContext } from "../cast/CastTargetProvider.jsx";
 import { DispatchContext } from "../cast/DispatchProvider.jsx";
 import { SearchLauncherContext } from "../shell/SearchLauncherContext.js";
 import { invalidateApiResources, resetApiResourceCache, useApiResource } from "../../../../../frontend/src/lib/hooks/useApiResource.js";
+import { setToken } from '../../../../../frontend/src/lib/auth.js';
 import { HOUSEHOLD_PATHS } from '../household/householdApi.js';
 import { habitsStore as seedHabits } from "../habits/mediaHabits.js";
 
@@ -123,13 +125,13 @@ const fleetStore = {
   subscribeAll: () => () => {},
 };
 
-function renderHome({ store = fleetStore, registry = SCREENS, devices = DEVICES, outcomes = null, launcher = null, section = null, View = TodayView } = {}) {
+function renderHome({ store = fleetStore, registry = SCREENS, devices = DEVICES, outcomes = null, launcher = null, section = null, View = TodayView, aim = null } = {}) {
   return render(
     <MantineProvider>
       <SearchLauncherContext.Provider value={launcher}>
         <DispatchContext.Provider value={outcomes ? { outcomes } : null}>
           <FleetContext.Provider value={{ store, devices, registry }}>
-            <View section={section} />
+            <CastTargetContext.Provider value={aim}><View section={section} /></CastTargetContext.Provider>
           </FleetContext.Provider>
         </DispatchContext.Provider>
       </SearchLauncherContext.Provider>
@@ -188,6 +190,53 @@ describe('TodayView: sections by job', () => {
     await screen.findByTestId('home-row-picks');
     expect([...document.querySelectorAll('[data-job]')].map(el => el.dataset.job)).toEqual(['Something for now']);
     expect(document.querySelector('.home-view--start')).toHaveAttribute('data-sections', '1');
+  });
+
+  it('the screen films go to by habit raises its occasion, also with This browser chosen', async () => {
+    seedHabits().recordScreen('video', ['livingroom-tv']);
+    const usual = (id, screen) => ({ id: `menu:${id}`, name: id, target: `menu:${id}`, kind: 'menu', mode: 'pick', usualScreen: `fleet:${screen}` });
+    routes({
+      'api/v1/media/occasions': { occasions: [usual('songs', 'kitchen-speaker'), usual('films', 'livingroom-tv')] },
+      'api/v1/list/menu/songs': { items: [{ id: 'a' }] }, 'api/v1/list/menu/films': { items: [{ id: 'b' }] },
+    });
+    const order = () => screen.getAllByTestId(/^home-occasion-/).map((el) => el.dataset.testid);
+    renderHome({ aim: { targetIds: [], here: true } });
+    await screen.findByTestId('home-occasion-menu:films');
+    expect(order()).toEqual(['home-occasion-menu:films', 'home-occasion-menu:songs']);
+  });
+
+  it('usual lists of which none could be read are a failure with Retry, also when the rest is empty', async () => {
+    const list = 'api/v1/list/agenda/evening';
+    routes({
+      'api/v1/media/occasions': EVENING,
+      [SUGGESTIONS]: { deviceId: 'browser:me', generatedAt: 'g', rows: [] }, [PICKS]: { items: [] },
+    }); // no answer for the list: the read fails
+    renderHome();
+    const said = await screen.findByText(/couldn.t load usual for today/i);
+    expect(screen.queryByTestId('home-nothing')).toBeNull();
+    const respond = apiMock.getMockImplementation();
+    apiMock.mockImplementation((path, ...args) => (path === list ? Promise.resolve({ items: [{ id: 'a' }] }) : respond(path, ...args)));
+    fireEvent.click(within(said.closest('[data-job]')).getByRole('button', { name: /retry|try again/i }));
+    expect(await screen.findByTestId('home-occasion-agenda:evening')).toBeInTheDocument();
+    expect(readCount(list)).toBe(2);
+  });
+
+  it('a section that comes on a refresh stands below: the rows and columns already drawn stay for this visit', async () => {
+    const items = Array.from({ length: 12 }, (_, i) => ({ id: `plex:9${i}`, kind: 'item', type: 'movie', title: `Film ${i}`, reason: 'unfinished' }));
+    const alone = { [SUGGESTIONS]: { deviceId: 'browser:me', generatedAt: 'g8', rows: [{ id: 'carry-on', items }] }, 'api/v1/media/occasions': { occasions: [] } };
+    routes({ ...alone, [PICKS]: { items: [] } });
+    const { unmount } = renderHome();
+    expect(await screen.findByTestId('home-line-carry-on')).toHaveAttribute('data-shown', '9');
+    routes(alone);
+    await act(async () => { invalidateApiResources((path) => path === PICKS); });
+    await screen.findByTestId('home-row-picks');
+    expect(sectionIds()).toEqual(['home-row-carry-on', 'home-row-picks']);
+    expect(screen.getByTestId('home-line-carry-on')).toHaveAttribute('data-shown', '9');
+    expect(document.querySelector('.home-view--start')).toHaveAttribute('data-sections', '1');
+    unmount();
+    renderHome();
+    expect(await screen.findByTestId('home-line-carry-on')).toHaveAttribute('data-shown', '5');
+    expect(document.querySelector('.home-view--start')).toHaveAttribute('data-sections', '2');
   });
 
   it('nothing is drawn above what is already there: a late section comes after the others', async () => {
@@ -250,6 +299,21 @@ describe('TodayView: sections by job', () => {
     await screen.findByTestId('home-row-picks');
     expect(screen.queryByText('Favourites')).toBeNull();
     expect(screen.queryByText('History')).toBeNull();
+  });
+});
+
+describe('another person signs in', () => {
+  afterEach(() => localStorage.clear());
+  const never = () => apiMock.mockImplementation(() => new Promise(() => {}));
+  it.each([['Today', TodayView, 'Arrival'], ['Favourites', FavouritesView, 'Bluey']])('%s: what the first was shown is gone at once, open or opened again', async (_, View, title) => {
+    const first = renderHome({ View });
+    expect((await screen.findAllByText(title)).length).toBeGreaterThan(0);
+    never();
+    act(() => setToken('for-the-second'));
+    expect(screen.queryByText(title)).toBeNull();
+    first.unmount();
+    renderHome({ View });
+    expect(screen.queryByText(title)).toBeNull();
   });
 });
 

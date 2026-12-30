@@ -11,8 +11,9 @@
 // is drawn when every list has answered.
 import { contentIdPath } from '../../../../../frontend/src/lib/contentIdPath.js';
 import { SkeletonText } from '@/lib/ui/Skeleton.jsx';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Title } from '@mantine/core';
+import { Facts } from "../shared/Facts.jsx";
 import { PlainButton } from "../shared/PlainButton.jsx";
 import { IconPlayerPlayFilled, IconChevronRight } from '@tabler/icons-react';
 import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
@@ -81,43 +82,43 @@ async function resolvePreview(occasion) {
 
 /**
  * The occasions that can be offered: those whose list holds something, each with it
- * (`{occasion, preview}`), in the order given. null until every list has answered; a new
- * set of occasions keeps the last answer until its own is there.
+ * (`{occasion, preview}`), in the order given. `offers` is null until every list has answered; a new
+ * set of occasions keeps the last answer until its own is there. A list that could not be read is left
+ * out while there is something to offer; with nothing else to offer that is the `error`.
  * @param {Object[]|null} occasions - null while they are not known
+ * @returns {{offers: Object[]|null, loading: boolean, error: Error|null, reload: () => void}}
  */
 export function useOccasionOffers(occasions, deviceId = null) {
   const list = useMemo(() => (occasions ? occasions.filter((o) => o?.id && o?.target) : null), [occasions]);
-  const [previews, setPreviews] = useState(null);
+  const [read, setRead] = useState(null);
+  const [attempt, setAttempt] = useState(0);
   const key = list?.map((o) => `${o.id}|${o.mode}|${o.target}`).sort().join(',') ?? null;
   useEffect(() => {
+    // Not known (any more: they were somebody else's): nothing of them is kept.
+    if (!list) setRead(null);
     if (!list?.length) return undefined;
     let live = true;
+    let error = null;
     Promise.all(list.map((occasion) => inTime(resolvePreview(occasion))
       .then((preview) => [occasion.id, preview.items.length ? preview : null])
-      .catch((error) => {
-        mediaLog.homeOccasionUnresolved({ id: occasion.id, target: occasion.target, error: error?.message ?? String(error) });
+      .catch((failed) => {
+        error = failed;
+        mediaLog.homeOccasionUnresolved({ id: occasion.id, target: occasion.target, error: failed?.message ?? String(failed) });
         return [occasion.id, null];
       }))).then((answers) => {
       if (!live) return;
       const ids = answers.filter(([, preview]) => preview).map(([id]) => id);
       mediaLog.homeOccasionsShown({ deviceId, offered: list.length, shown: ids.length, ids });
-      setPreviews(new Map(answers));
+      setRead({ previews: new Map(answers), error: ids.length ? null : error });
     });
     return () => { live = false; };
-  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (!list) return null;
-  if (!list.length) return [];
-  return previews && list.map((occasion) => ({ occasion, preview: previews.get(occasion.id) })).filter((offer) => offer.preview);
+  }, [key, attempt]); // eslint-disable-line react-hooks/exhaustive-deps
+  const reload = useCallback(() => { setRead(null); setAttempt((n) => n + 1); }, []);
+  if (list && !list.length) return { offers: list, loading: false, error: null, reload };
+  if (!list || !read || read.error) return { offers: null, loading: !read?.error, error: read?.error ?? null, reload };
+  return { offers: list.map((occasion) => ({ occasion, preview: read.previews.get(occasion.id) })).filter((offer) => offer.preview), loading: false, error: null, reload };
 }
 
-// The line's facts break only between facts ("… · 4 items · 56 min").
-function facts(line) {
-  if (typeof line !== 'string' || !line.includes(' · ')) return line;
-  const parts = line.split(' · ');
-  return parts.map((part, i) => (
-    <span key={i} className="occasion-tile-fact">{part}{i < parts.length - 1 ? ' · ' : ''}</span>
-  ));
-}
 
 const kindOf = (occasion) => (occasion.kind && occasion.kind !== 'history' ? occasion.kind : undefined);
 
@@ -151,7 +152,7 @@ function OccasionTile({ offer, position, nameFor, run }) {
       <ArtFrame item={covered(offer)} />
       <div className="occasion-tile-words">
         <Title order={3} className="occasion-tile-name">{name}</Title>
-        <span className="occasion-tile-line">{facts(isStart || !device ? line : `${device} · ${line}`)}</span>
+        <span className="occasion-tile-line"><Facts line={isStart || !device ? line : `${device} · ${line}`} /></span>
       </div>
       <PlainButton
         className={`occasion-tile-action occasion-tile-action--${isStart ? 'start' : 'pick'}`}

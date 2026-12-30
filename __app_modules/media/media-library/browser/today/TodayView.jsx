@@ -27,12 +27,13 @@ import { useNav } from "../shell/NavProvider.jsx";
 import { AREA_LABEL } from "../shell/navContext.js";
 import mediaLog from "../logging/mediaLog.js";
 import { SECTION_PAGE } from "../lib/routes.js";
+import { usePlayDestination } from "../habits/usePlayDestination.js";
 import { useFilledRows } from "../browse/useFilledRows.js";
 import { CARRY_DAYS, rowItems, tileDay, useHomeTiles } from "../browse/useHomeTiles.jsx";
 import { TileLine, TileGrid, TileLineShape } from "../browse/TileLine.jsx";
 import { PICKS_NOTE, PicksLine } from "./PicksLine.jsx";
 import { OccasionTiles, OccasionsShape, occasionsPath, useOccasionOffers } from "./OccasionTiles.jsx";
-import { HOLD_MS, expectedSections, placeSections, rememberSections } from "./placement.js";
+import { HOLD_MS, expectedSections, layoutOf, placeSections, rememberSections } from "./placement.js";
 import { HOUSEHOLD_PATHS, suggestionsPath } from "../household/householdApi.js";
 import { toItem } from "../household/householdModel.js";
 import { householdResourceLogger } from "../household/useHousehold.js";
@@ -77,8 +78,10 @@ export function TodayView({ section = null }) {
   const picks = useApiResource(PICKS_PATH, { swr: true, label: 'media-picks', logger: householdResourceLogger });
   const carryPending = useRetryDegradedResource(suggestions, deviceId);
   useRetryDegradedResource(carryOn, deviceId);
-  const { tileFor, tilesFor, carryById, run, startedHere, overlays, nameFor, destinationFor } = useHomeTiles({ carryOn: carryOn.data, section });
-  // Occasions rank the screen this browser plays to (a film's destination) as well as its own.
+  const { tileFor, tilesFor, carryById, run, startedHere, overlays, nameFor } = useHomeTiles({ carryOn: carryOn.data, section });
+  // Occasions rank the screen films go to, chosen or by habit, as well as this browser's own. "This browser"
+  // chosen for the next play says nothing of where the household's usual things are.
+  const { destinationFor } = usePlayDestination({ here: false });
   const aimId = destinationFor({ type: 'movie' })?.targetIds?.[0] ?? null;
   const occasionsTarget = aimId ? (aimId.includes(':') ? aimId : `fleet:${aimId}`) : null;
   const occasions = useApiResource(occasionsPath(), { enabled: !section, swr: true, label: 'media-occasions', logger: householdResourceLogger });
@@ -88,7 +91,13 @@ export function TodayView({ section = null }) {
     if (!Array.isArray(items) || !occasionsTarget) return items;
     return [...items].sort((a, b) => Number(b?.usualScreen === occasionsTarget) - Number(a?.usualScreen === occasionsTarget));
   }, [occasions.data, occasionsTarget]);
-  const offers = useOccasionOffers(occasionItems, deviceId);
+  const usual = useOccasionOffers(occasionItems, deviceId);
+  const { offers } = usual;
+  // Known once its lists have answered; Retry asks for what did not.
+  const usualRead = {
+    ...occasions, data: occasions.data ? offers : null, loading: occasions.loading || (Boolean(occasions.data) && usual.loading),
+    error: usual.error ?? occasions.error, reload: usual.error ? usual.reload : occasions.reload,
+  };
   const { push, pop, goToArea, backDestination, nameEntry } = useNav();
   useEffect(() => { if (section) nameEntry?.(SECTION_TITLES[section]); }, [nameEntry, section]);
 
@@ -129,7 +138,7 @@ export function TodayView({ section = null }) {
   }, []);
   const parts = {
     'carry-on': { resource: suggestions, items: carryWaiting ? [...carryItems, null] : carryItems },
-    occasions: { resource: { ...occasions, data: offers }, items: offers ?? [] },
+    occasions: { resource: usualRead, items: offers ?? [] },
     picks: { resource: picks, items: pickItems },
   };
   const [placed, setPlaced] = useState(null);
@@ -139,6 +148,9 @@ export function TodayView({ section = null }) {
     return { id, settled: outcome !== 'loading', shows: outcome === 'loaded' || outcome === 'failed' };
   }), timeUp);
   if (next !== placed) setPlaced(next);
+  const [held, setHeld] = useState(null);
+  const layout = layoutOf(held, next);
+  if (layout !== held) setHeld(layout);
   const drawn = !section && next ? next.filter((id) => parts[id].items.length).join() : '';
   useEffect(() => { if (drawn) rememberSections(drawn.split(',')); }, [drawn]);
   const [expected] = useState(() => expectedSections(SECTION_ORDER));
@@ -209,7 +221,7 @@ export function TodayView({ section = null }) {
   // An empty house. A read that failed says so itself.
   const nothing = SECTION_ORDER.every((id) => parts[id].resource.data && !parts[id].items.length);
   const shown = nothing ? [] : next ?? expected;
-  const limitOf = (id) => (shown.length === 1 ? ALONE_LIMIT : SECTION_LIMIT[id]);
+  const limitOf = (id) => (layout?.alone === id ? ALONE_LIMIT : SECTION_LIMIT[id]);
 
   const drawSection = {
     'carry-on': () => (
@@ -226,7 +238,7 @@ export function TodayView({ section = null }) {
   return (
     <div data-testid="home-view" className="home-page">
       <Title order={1} className="home-title">{AREA_LABEL.today}</Title>
-      <div className="home-view home-view--start" data-sections={shown.length || undefined}>
+      <div className="home-view home-view--start" data-sections={(shown.length && (layout?.sections ?? shown.length)) || undefined}>
         {shown.map((id) => (
           <SectionSlot key={next ? id : `${id} waiting`} name={SECTION_TITLES[id]} resource={next ? parts[id].resource : WAITING}
             items={parts[id].items} placeholder={SECTION_SHAPES[id]} header={<SectionHead title={SECTION_TITLES[id]} note={id === 'picks' ? PICKS_NOTE : null} />}

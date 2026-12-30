@@ -15,6 +15,7 @@
 // shape, a row's the one frame of the list it stands in.
 import React, { useEffect } from 'react';
 import { Loader } from '@mantine/core';
+import { Facts } from "../shared/Facts.jsx";
 import { PlainButton } from "../shared/PlainButton.jsx";
 import { IconPlayerPlayFilled, IconPlayerPauseFilled, IconCast, IconCheck } from '@tabler/icons-react';
 import { untitled } from "../../../../../__capabilities/content-catalog/browser/kind-labels.mjs";
@@ -31,15 +32,6 @@ import { PlayChoice, DISC_HOLD_MS } from "../search/PlayChoice.jsx";
 // How long the disc is held before it asks where to play instead of playing.
 export { DISC_HOLD_MS };
 
-// A meta line's facts ("19 min left · Living Room TV") break only between
-// facts, never inside one.
-function facts(line) {
-  if (typeof line !== 'string' || !line.includes(' · ')) return line;
-  const parts = line.split(' · ');
-  return parts.map((part, i) => (
-    <span key={i} className="home-tile-fact">{part}{i < parts.length - 1 ? ' · ' : ''}</span>
-  ));
-}
 
 export function HomeTile({
   item, title: titleOverride = null, meta = null, chapter = null, size = 'normal', onPicture, pictureLabel,
@@ -150,11 +142,11 @@ export function HomeTile({
         <div className="home-tile-body">
           {/* The title is a second way to the same action; the picture button is
               the keyboard/AT path, so this one stays out of the tab order. */}
-          {context && <span className="home-tile-context" data-testid={`${testId}-context`}>{facts(context)}</span>}
+          {context && <span className="home-tile-context" data-testid={`${testId}-context`}><Facts line={context} /></span>}
           <span className="home-tile-title" title={title} onClick={onPicture} role="presentation">{title}</span>
           {onLine && <span className="home-tile-line home-tile-line--on" data-testid={`${testId}-on`}>{onLine}</span>}
           {metaLines.map((line, i) => (
-            <span key={i} className="home-tile-line" data-testid={`${testId}-line-${i}`}>{facts(line)}{i === 0 && chapter}</span>
+            <span key={i} className="home-tile-line" data-testid={`${testId}-line-${i}`}><Facts line={line}>{i === 0 && chapter}</Facts></span>
           ))}
           {when && <span className="home-tile-when" data-testid={`${testId}-when`}>{when}</span>}
         </div>

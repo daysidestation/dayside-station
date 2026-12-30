@@ -23,6 +23,17 @@ export function placeSections(placed, sections, timeUp) {
   return more.length ? [...placed, ...more] : placed;
 }
 
+/**
+ * How the page is laid out: by the sections it was first drawn with, for the whole visit. A section
+ * that comes later stands below them, so no row and no column changes under a finger.
+ * @param {{sections: number, alone: string|null}|null} held - as this visit has it
+ * @param {string[]|null} placed - the sections on the page
+ */
+export function layoutOf(held, placed) {
+  if (held || !placed?.length) return held;
+  return { sections: placed.length, alone: placed.length === 1 ? placed[0] : null };
+}
+
 // The sections the last visit had: a household without occasions is not shown a place for them.
 const lastPlaced = browserPreference('media.today.sections', null, (raw) => {
   const ids = JSON.parse(raw);

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from 'vitest';
-import { expectedSections, placeSections, rememberSections } from './placement.js';
+import { expectedSections, layoutOf, placeSections, rememberSections } from './placement.js';
 
 const section = (id, settled, shows = settled) => ({ id, settled, shows });
 const ALL = ['carry-on', 'occasions', 'picks'];
@@ -17,6 +17,17 @@ describe('placeSections', () => {
     const placed = ['occasions', 'carry-on'];
     expect(placeSections(placed, [section('carry-on', true, false), section('occasions', true), section('picks', true, false)], true)).toBe(placed);
     expect(placeSections(placed, ALL.map((id) => section(id, true)), true)).toEqual(['occasions', 'carry-on', 'picks']);
+  });
+});
+
+describe('layoutOf', () => {
+  it('is that of the first sections drawn, for the whole visit', () => {
+    expect(layoutOf(null, null)).toBeNull();
+    expect(layoutOf(null, [])).toBeNull();
+    const alone = layoutOf(null, ['carry-on']);
+    expect(alone).toEqual({ sections: 1, alone: 'carry-on' });
+    expect(layoutOf(alone, ['carry-on', 'picks'])).toBe(alone);
+    expect(layoutOf(null, ['carry-on', 'picks'])).toEqual({ sections: 2, alone: null });
   });
 });
 
