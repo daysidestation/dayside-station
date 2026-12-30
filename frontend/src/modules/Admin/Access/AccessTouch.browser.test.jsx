@@ -2325,7 +2325,7 @@ it('reviews scoped variant IDs across HTTP and job pages and recovers a missing 
   async function verify(expected) {
     const ids = [];
     do {
-      ids.push(...await panel.locator('[data-variant]').evaluateAll(elements => elements.map(row => row.dataset.variant)));
+      ids.push(...await panel.locator('article[data-variant]').evaluateAll(elements => elements.map(row => row.dataset.variant)));
       const next = panel.getByRole('button', { name: 'Next' });
       if (await next.isDisabled()) break;
       await next.click();
@@ -2340,6 +2340,7 @@ it('reviews scoped variant IDs across HTTP and job pages and recovers a missing 
     expect(await panel.innerText()).toContain('Personal (97)');
     expect(await panel.innerText()).toContain('Learning (595)');
     expect(await panel.evaluate(element => getComputedStyle(element).display)).toBe('block');
+    expect((await panel.locator('.access-catalog-review__filters').nth(1).boundingBox()).height).toBeLessThan(100);
     await shot('resolved');
     const entries = [...personal.operations, ...other.operations];
     await verify(entries.filter(row => row.channel === 'http' && row.action?.endsWith('.person')));

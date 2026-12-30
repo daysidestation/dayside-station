@@ -45,7 +45,7 @@ function reviewRows(catalog, model) {
 function Filter({ label, value, options, rows, field, choose }) {
   const counts = new Map();
   for (const row of rows) counts.set(row[field], (counts.get(row[field]) ?? 0) + 1);
-  return <NativeSelect unstyled rightSection={null} label={label} value={value} onChange={event => choose(event.target.value)}>
+  return <NativeSelect unstyled rightSection={<></>} label={label} value={value} onChange={event => choose(event.target.value)}>
       <option value="">{CATALOG_REVIEW.count(CATALOG_REVIEW.all, rows.length)}</option>
       {Object.entries(options).map(([id, name]) => <option value={id} key={id}>{CATALOG_REVIEW.count(name, counts.get(id) ?? 0)}</option>)}
       {value && !Object.hasOwn(options, value) && <option value={value}>{CATALOG_REVIEW.unknown}</option>}
