@@ -76,8 +76,8 @@ function FlingControl({ fleet, outcomes, onTransferred, position: placement = 't
   useDismissLayer(open, close, { managed: true });
 
   const item = snapshot?.currentItem ?? null;
-  // Only screens that can play this; the usual one first (habits/).
-  const { destinationFor, recordPlay, screenWeightsFor } = usePlayDestination();
+  // Only screens that can play this; the usual one first (habits/). It is sent away from this page, so that plays go here says nothing.
+  const { destinationFor, recordPlay, screenWeightsFor } = usePlayDestination({ here: false });
   const usual = item ? destinationFor(item) : null;
   const targets = moveDestinations(fleet.devices ?? [], null, {
     kind: itemKind(item),

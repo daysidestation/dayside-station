@@ -26,13 +26,14 @@
 // pick, once, `dest.list-picked {from, to, via, rank, oneOff}`.
 import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Menu } from '@mantine/core';
-import { IconCheck, IconChevronDown, IconDevicesPlus, IconSquare, IconSquareCheck } from '@tabler/icons-react';
+import { IconCheck, IconChevronDown, IconDevicesPlus, IconSquare, IconSquareCheck, IconX } from '@tabler/icons-react';
 import { DataSlot, Skeleton, SkeletonText, dataOutcome } from '@/lib/ui';
 import { useDismissLayer } from '@/lib/ui/dismiss/useDismissLayer.js';
 import { splitTopMore } from '@/lib/ui/splitTopMore.js';
 import { CastTargetContext } from "../cast/CastTargetProvider.jsx";
 import { FleetContext } from "../fleet/FleetProvider.jsx";
 import { PlainButton } from "../shared/PlainButton.jsx";
+import { findDevice } from "../fleet/findDevice.js";
 import { deviceName } from "../fleet/deviceDisplay.js";
 import { statusIn } from "../fleet/fleetStatus.js";
 import { deviceRowIcon } from "../fleet/deviceIcon.js";
@@ -200,7 +201,8 @@ export function DestinationMenu({
 }) {
   const fleet = useContext(FleetContext);
   const oneOff = item != null;
-  const setLasting = useContext(CastTargetContext)?.setTargets;
+  const lasting = useContext(CastTargetContext);
+  const setLasting = lasting?.setTargets;
   const [always, setAlways] = useState(false);
   const { destinationFor, screenWeightsFor } = usePlayDestination({ aimIds: NO_IDS, here: false });
   const subject = item ?? FILM;
@@ -266,6 +268,16 @@ export function DestinationMenu({
     onPick(ids, { rank });
   }, [checkedId, via, oneOff, item, close, onPick, always, setLasting]);
 
+  // What Always play here made lasting can be ended where it was made. Nothing is played.
+  const lastingIds = lasting?.targetIds ?? NO_IDS;
+  const lastingName = lastingIds.map((id) => findDevice(devices, id)).every(Boolean)
+    ? lastingIds.map((id) => deviceName(findDevice(devices, id))).join(' and ') : 'the device you chose';
+  const stopAlways = () => {
+    mediaLog.destListPicked({ from: aimKey(lastingIds), to: aimKey(NO_IDS), via, rank: 0, oneOff: false, contentId: item?.id ?? null });
+    close(true);
+    setLasting(NO_IDS);
+  };
+
   const onDropdownKeys = (event) => {
     if (event.key === 'Escape') {
       event.preventDefault();
@@ -330,6 +342,11 @@ export function DestinationMenu({
             Always play here
           </Menu.Item>
         )}
+        {oneOff && setLasting && lastingIds.length > 0 && (
+          <Menu.Item data-testid={`${testId}-stop-always`} className="media-dest-list-always" leftSection={<IconX size={18} stroke={1.6} aria-hidden />} onClick={stopAlways}>
+            {`Stop always playing on ${lastingName}`}
+          </Menu.Item>
+        )}
         {devices.length === 0 && (fleet?.loading || fleet?.error) && (
           <DataSlot name="the devices" outcome={dataOutcome({ loading: fleet.loading && !fleet.unread?.list, error: fleet.error || fleet.unread?.list })}
             placeholder={DestinationRowsShape} onRetry={fleet.retryList ?? fleet.refresh} />
@@ -384,7 +401,7 @@ export function DestinationMenu({
               onChooseSeveral();
             }}
           >
-            Choose several screens…
+            {always ? 'Choose several screens, just this once…' : 'Choose several screens…'}
           </Menu.Item>
         )}
       </Menu.Dropdown>

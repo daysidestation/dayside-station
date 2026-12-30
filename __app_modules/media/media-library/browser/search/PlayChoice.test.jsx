@@ -29,12 +29,12 @@ function AimProbe() {
   return <span data-testid="aim-probe">{targetIds.join(',')}</span>;
 }
 
-function tree({ onPlay, onPlayOn, asks = false }) {
+function tree({ onPlay, onPlayOn, onChooseSeveral = null, asks = false }) {
   return (
     <MantineProvider>
       <FleetContext.Provider value={fleet}>
         <CastTargetProvider>
-          <PlayChoice item={ITEM} onPlayOn={onPlayOn} asks={asks} via="row">
+          <PlayChoice item={ITEM} onPlayOn={onPlayOn} onChooseSeveral={onChooseSeveral} asks={asks} via="row">
             <ActionIcon data-testid="row-play" aria-label="Play Up on Office Screen" onClick={onPlay}>▶</ActionIcon>
           </PlayChoice>
           <AimProbe />
@@ -128,6 +128,26 @@ describe('PlayChoice (a row ▶)', () => {
     expect(mediaLog.destListPicked).toHaveBeenCalledWith(expect.objectContaining({ to: 'livingroom-tv', oneOff: false }));
     act(() => { fireEvent.contextMenu(play()); });
     expect(screen.getByRole('menuitemcheckbox')).toHaveAttribute('aria-checked', 'false');
+  });
+
+  it('a lasting choice can be ended from the list it was made in, without playing', () => {
+    const onPlayOn = vi.fn();
+    render(tree({ onPlay: vi.fn(), onPlayOn }));
+    act(() => { fireEvent.contextMenu(play()); });
+    act(() => { fireEvent.click(screen.getByRole('menuitem', { name: 'Stop always playing on Office Screen' })); });
+    expect(list()).toBeNull();
+    expect(onPlayOn).not.toHaveBeenCalled();
+    expect(screen.getByTestId('aim-probe')).toBeEmptyDOMElement();
+    act(() => { fireEvent.contextMenu(play()); });
+    expect(screen.queryByTestId('row-dest-list-stop-always')).toBeNull();
+  });
+
+  it('with Always ticked, several devices are said to be for this once', () => {
+    render(tree({ onPlay: vi.fn(), onPlayOn: vi.fn(), onChooseSeveral: vi.fn() }));
+    act(() => { fireEvent.contextMenu(play()); });
+    expect(screen.getByTestId('row-dest-list-several')).toHaveTextContent('Choose several screens…');
+    act(() => { fireEvent.click(screen.getByRole('menuitemcheckbox')); });
+    expect(screen.getByTestId('row-dest-list-several')).toHaveTextContent('Choose several screens, just this once…');
   });
 
   it('when ▶ would ask, a click opens the list instead of playing', () => {
