@@ -176,6 +176,17 @@ describe('ReviewFlow', () => {
     expect(screen.getByRole('status')).toHaveTextContent('changed on another device');
   });
 
+  it('warns before reloading with unsaved edits and clears the warning on save', async () => {
+    show({ review: review() });
+    const canLeave = () => window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+    expect(canLeave()).toBe(true);
+    type('Your answer from memory', 'A summer evening.');
+    expect(canLeave()).toBe(false);
+    press('Save and close');
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(canLeave()).toBe(true);
+  });
+
   it('keeps the text on screen when a save fails', async () => {
     api.save.mockRejectedValueOnce(failure('failed', 'save_failed', 500));
     show({ review: review({ revision: 4, cursor: 4, responses: [MEMORY] }) });

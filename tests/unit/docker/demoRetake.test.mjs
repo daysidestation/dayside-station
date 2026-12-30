@@ -35,8 +35,8 @@ function command(...args) {
   return { child, ended: new Promise((resolve) => child.once('exit', (code) => resolve({ code, text }))) };
 }
 const run = (...args) => command(...args).ended;
-/** A refresh that must succeed; what it said is in the failure. */
-const refresh = async () => { const { code, text } = await run('refresh'); expect(code, text).toBe(0); };
+// These checks read the fitness log. Leave media generation to the media tests.
+const refresh = async () => { const { code, text } = await run('refresh', '--media-dir='); expect(code, text).toBe(0); };
 
 /** The image makes demo-bin/node executable and puts it on the server's path; here the supervisor is given it by name. */
 function startServer() {
@@ -232,7 +232,7 @@ it('changes nothing during a recording take, and catches up after it', async () 
   const written = () => fs.existsSync(path.join(app, 'data/household/fitness/log'));
   for (const state of ['armed', 'recording', 'interrupted']) {
     take(state);
-    expect(await run('refresh')).toEqual({ code: 0, text: expect.stringContaining(`take is ${state}`) });
+    expect(await run('refresh', '--media-dir=')).toEqual({ code: 0, text: expect.stringContaining(`take is ${state}`) });
     expect(written()).toBe(false);
   }
   take('ended');

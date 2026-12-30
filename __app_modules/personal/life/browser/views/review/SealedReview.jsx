@@ -1,10 +1,10 @@
 import { useState } from 'react';
-import { Stack, Text, Title } from '@mantine/core';
+import { SimpleGrid, Stack, Text, Title } from '@mantine/core';
 import { SectionCard } from "../../components/index.js";
 import { CoverageList } from "./CoverageList.jsx";
 import { FollowUpForm } from "./FollowUpForm.jsx";
 import { MomentCard } from "./MomentCard.jsx";
-import { DECISION_KINDS, FOLLOW_UP_QUESTIONS, WORTH_IT, refId } from "./reviewText.js";
+import { DECISION_KINDS, FOLLOW_UP_QUESTIONS, WORTH_IT, refId, reviewOutcome } from "./reviewText.js";
 
 const textsOf = (review, basis) => (review.responses ?? []).filter((response) => response.basis === basis);
 const labelOf = (options, value) => options.find((option) => option.value === value)?.label ?? value;
@@ -30,6 +30,7 @@ export function SealedReview({ api, opened, onSignedOut }) {
   const gone = new Set(opened.unavailable ?? []);
   const followUp = review.followUp ?? {};
 
+  const outcome = reviewOutcome(review);
   const submit = async (answers) => {
     setBusy(true);
     setFailed(null);
@@ -56,28 +57,40 @@ export function SealedReview({ api, opened, onSignedOut }) {
   return (
     <Stack gap="md">
       <Title order={3}>{review.question}</Title>
-      <Text size="sm" c="dimmed">{review.period?.start} to {review.period?.end} ({review.period?.zone}). Sealed.</Text>
+      <Text size="sm" c="dimmed">{review.period?.start} up to {review.period?.end}, exclusive ({review.period?.zone}). Sealed.</Text>
 
-      <Answers title="From memory" items={textsOf(review, 'memory').map((response) => response.text)} />
+      <SimpleGrid cols={{ base: 1, sm: 2 }}>
+        <Answers title="From memory" items={textsOf(review, 'memory').map((response) => response.text)} />
+        <Answers title="What mattered" items={textsOf(review, 'evidence').map((response) => response.text)} />
+      </SimpleGrid>
+      {review.kept && <Text size="sm">
+        Moments kept from question-based suggestions · {review.kept.model} · From random selection · {review.kept.spread}
+      </Text>}
 
-      {(review.materials ?? []).length > 0 && (
-        <Stack gap="xs" aria-label="Moments shown">
-          <Text fw={600}>Moments shown</Text>
-          {review.materials.map((material, index) => (
-            <MomentCard key={refId(material.ref)} material={material} unavailable={gone.has(index)} readOnly />
-          ))}
-        </Stack>
-      )}
-      <CoverageList coverage={review.coverage} />
+      <details>
+        <summary>Moments and source coverage</summary>
+        {(review.materials ?? []).length > 0 && (
+          <Stack gap="xs" aria-label="Moments shown">
+            <Text fw={600}>Moments shown</Text>
+            {review.materials.map((material, index) => (
+              <MomentCard key={refId(material.ref)} material={material} unavailable={gone.has(index)} readOnly />
+            ))}
+          </Stack>
+        )}
+        <CoverageList coverage={review.coverage} />
+      </details>
 
-      <Answers title="What mattered" items={textsOf(review, 'evidence').map((response) => response.text)} />
       <Answers title="Moments you added" items={textsOf(review, 'added').map((response) => (
         response.occurredOn ? `${response.text} (${response.occurredOn})` : response.text
       ))} />
       <Answers title="Decisions" items={(review.decisions ?? []).map((decision) => `${labelOf(DECISION_KINDS, decision.kind)}: ${decision.text}`)} />
+      {Number.isFinite(Date.parse(review.letter?.writtenAt)) && (
+        <Text size="sm">Written {new Date(review.letter.writtenAt).toLocaleDateString(undefined, { timeZone: review.period.zone, dateStyle: 'long' })}</Text>
+      )}
       <Answers title="Letter" items={review.letter?.text ? [review.letter.text] : []} />
 
       <SectionCard title="Follow-up">
+        {outcome && <Text fw={600} mb="sm">{outcome}</Text>}
         {notice && <Text role="alert" size="sm" c="red" mb="xs">{notice}</Text>}
         {review.followUpState === 'complete' ? (
           <Stack gap="xs">
