@@ -243,6 +243,20 @@
   }
   &__coin { width: var(--momentum-icon); height: var(--momentum-icon); flex: none; display: block; }
   &__count { margin-top: 2px; }
+  // Full size when won, smaller while only leading.
+  &__gems {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 4px;
+    font-size: var(--momentum-icon);
+    line-height: 1;
+    align-content: flex-start;
+    align-items: center;
+    > span { display: grid; place-items: center; height: 1em; }
+    > .is-leading { font-size: 0.7em; height: calc(1em / 0.7); }
+  }
 }
 
 .fitness-competition {

@@ -905,6 +905,9 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   app.use('/api/v1', markHttpMiddleware(deviceResolver()), markHttpMiddleware((req,_res,next) => {
     req.activityRollout = activityRollout;
     req.canonicalActivityDevice = canonicalActivityDevice;
+    // False in the off and warn access modes: a router with rules of its own must not
+    // refuse what today's checks let in (__docs/reference/iam/warning-mode.md).
+    req.accessEnforced = Boolean(rollout.required);
     next();
   }));
 
