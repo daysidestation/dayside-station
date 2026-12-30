@@ -3127,16 +3127,16 @@ contexts plays come from are the things the start page offers to start.
     again** (there is no ▶ on every row), and it replays what the sitting
     played, nothing else (`sittingPlayTarget` in `browse/historyModel.js`):
     - a show or a season (a media sitting whose items are all episodes of
-      one series) carries on from its newest episode, rather than starting again at the first;
-      a sitting of one item plays that item the same way. Left unfinished, it resumes where it was left;
-      finished, or with no saved place, it starts over (`playStart`). The server sends the saved place with an item's
+      one series) whose last played episode was left unfinished resumes that episode where it was left;
+      else it plays again as below. A sitting of one item resumes the same way, and
+      finished, or with no saved place, starts over (`playStart`). The server sends the saved place with an item's
       newest play only: where a play of it goes on from, by the one rule every play goes by, so 40 minutes on
-      Den TV still count after a short look here. The play starts at exactly that place and never asks. How far an
+      Den TV still count after a short look here; listening counts from 30 s in, watching from 3 minutes. The play starts at exactly that place and never asks. How far an
       earlier play got is not kept. A song has none and starts at its start. What is on a device now says "Playing now"
-      or "Paused now" in place of how far it got (`now`);
+      or "Paused now" in place of how far it got, on the row of the device it is on (`now`);
     - anything else (an occasion such as a household list, ambient listening,
       an album, a playlist, or a mix) plays the sitting's own items as one
-      queue, in the order they played, the first from its start, at most 50
+      queue, in the order they played (one that came round again plays again: `played`), the first from its start, at most 50
       (`useContentDispatch.playItemsAsQueue`: one item action with
       `collectionItems`, here or on a screen, compacted to ids, short
       titles and where the first starts, with one shared play context so it fits the load URL; with no

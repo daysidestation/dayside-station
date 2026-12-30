@@ -477,19 +477,24 @@ function oneSeries(items) {
 
 /**
  * What the row's ▶ does. It replays what the sitting played, nothing else:
- * - a show or season (a media sitting of episodes of one series), or a single
- *   item: `continue` the newest item, from where it was left or from its start (playStart);
- * - anything else (an occasion, ambient listening, an album, a playlist, a
- *   mix): `queue` the sitting's own items, in played order, at most 50, the first from its start.
+ * - a single item, or a show or season (a media sitting of episodes of one series) whose last
+ *   episode was left open: `continue` that item, from where it was left or from its start (playStart);
+ * - anything else (a show watched to the end, an occasion, ambient listening, an album, a playlist, a
+ *   mix): `queue` the sitting's own items, in played order (`played`: one that came round
+ *   again plays again), at most 50, the first from its start.
  * Never a list id: what a list holds now is not what was played.
  * @returns {{mode: 'continue', item: Object, start: Object}|{mode: 'queue', items: Object[], start: Object}|null}
  */
 export function sittingPlayTarget(sitting) {
   if (!isPlayableSitting(sitting)) return null;
   const items = sitting.items.filter((item) => item?.contentId);
+  const byId = new Map(items.map((item) => [item.contentId, item]));
+  const order = Array.isArray(sitting.played) ? sitting.played.map((id) => byId.get(id)).filter(Boolean) : [];
+  const played = order.length ? order : items;
   if (items.length === 1 || (sitting.kind === 'media' && oneSeries(items))) {
-    const newest = items.reduce((best, item) => ((Date.parse(item.startedAt) || 0) >= (Date.parse(best.startedAt) || 0) ? item : best));
-    return { mode: 'continue', item: asLeaf(newest), start: playStart(newest) };
+    const newest = order.length ? order.at(-1) : items.reduce((best, item) => ((Date.parse(item.startedAt) || 0) >= (Date.parse(best.startedAt) || 0) ? item : best));
+    const start = playStart(newest);
+    if (items.length === 1 || start.startAt > 0) return { mode: 'continue', item: asLeaf(newest), start };
   }
-  return { mode: 'queue', items: items.slice(0, MAX_REPLAYED).map(asLeaf), start: { startAt: 0 } };
+  return { mode: 'queue', items: played.slice(0, MAX_REPLAYED).map(asLeaf), start: { startAt: 0 } };
 }

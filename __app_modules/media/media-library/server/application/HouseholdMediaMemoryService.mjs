@@ -76,7 +76,7 @@ function mediaFactsOf(item) {
   const meta = item?.metadata || {};
   const metadata = {};
   for (const key of MEDIA_FACT_KEYS) if (meta[key] != null) metadata[key] = meta[key];
-  return { thumbnail: item?.thumbnail ?? item?.imageUrl ?? null, duration: item?.duration ?? null, metadata };
+  return { mediaType: item?.mediaType ?? meta.mediaType ?? null, thumbnail: item?.thumbnail ?? item?.imageUrl ?? null, duration: item?.duration ?? null, metadata };
 }
 import { itemName } from "#shared/contracts/media/itemName.mjs";
 import { ValidationError } from '#domains/core/errors/index.mjs';
@@ -743,9 +743,9 @@ export class HouseholdMediaMemoryService {
    * the first few items of each are described from the catalog, newest
    * sittings first, each content id once. An item's newest play carries its saved place
    * (`place`): an older play of it got to a place nobody kept, and a song has none, as in
-   * carry on. An item that is on a device now says so on its newest play (`now`: 'playing' or
-   * 'paused'). `devices` in the answer names every device of the window, also those whose sittings
-   * did not fit in `limit` (`more`: some did not); `devices` in the question asks for some only.
+   * carry on. An item that is on a device now says so on that device's newest play of it (`now`: 'playing' or
+   * 'paused'). `played`: the order of the plays, when an item came round again. `devices`
+   * in the answer names every device of the window, also those whose sittings did not fit in `limit` (`more`: some did not); `devices` in the question asks for some only.
    * `audience` keeps only members of
    * this household. `tz` is the timezone the `localTime` stamps are in.
    * @param {{householdId?: string, days?: number|string, limit?: number|string, devices?: string}} [q] - `devices`: ids, a comma between them
@@ -785,18 +785,25 @@ export class HouseholdMediaMemoryService {
       return members.get(userId);
     };
     const newest = new Map();
+    const newestOn = new Map();
+    const keyOn = (deviceId, contentId) => `${deviceId}\u0000${contentId}`;
     const lastStart = (item) => (item ? Date.parse(item.lastStartedAt ?? item.startedAt) || 0 : -1);
-    for (const item of all.flatMap((sitting) => sitting.items)) {
-      if (lastStart(item) > lastStart(newest.get(item.contentId))) newest.set(item.contentId, item);
+    for (const { deviceId, items } of all) {
+      for (const item of items) {
+        const on = keyOn(deviceId, item.contentId);
+        if (lastStart(item) > lastStart(newest.get(item.contentId))) newest.set(item.contentId, item);
+        if (lastStart(item) > lastStart(newestOn.get(on))) newestOn.set(on, item);
+      }
     }
-    const nowOn = new Map(playing.map((np) => [np.contentId, np.state === 'paused' ? 'paused' : 'playing']));
+    const nowOn = new Map(playing.map((np) => [keyOn(np.deviceId, np.contentId), np.state === 'paused' ? 'paused' : 'playing']));
     const out = sittings.map((sitting) => {
       const items = sitting.items.map((item, index) => {
         const display = index < HISTORY_DESCRIBED_ITEMS ? displays.get(item.contentId) ?? null : null;
         const type = display?.type ?? item.kind ?? null;
         const isNewest = newest.get(item.contentId) === item;
-        const place = isNewest && !NOT_RESUMABLE_TYPES.has(type) ? placeSeenFrom(sitting.deviceId, places.get(item.contentId, type)) : null;
-        const now = isNewest ? nowOn.get(item.contentId) : null;
+        const place = isNewest && !NOT_RESUMABLE_TYPES.has(type) ? placeSeenFrom(sitting.deviceId, places.get(item.contentId, this.#displayMedia.get(display)?.mediaType ?? type)) : null;
+        const on = keyOn(sitting.deviceId, item.contentId);
+        const now = newestOn.get(on) === item ? nowOn.get(on) : null;
         return {
           contentId: item.contentId,
           title: display?.title ?? item.title ?? null,
@@ -818,6 +825,8 @@ export class HouseholdMediaMemoryService {
         .map((id) => ({ id, name: memberName(id) }))
         .filter((person) => person.name);
       const surface = sitting.surface ?? (sitting.kind === 'app' ? appScreens[sitting.deviceId] ?? null : null);
+      const kept = new Set(items.map((item) => item.contentId));
+      const played = sitting.played.filter((id) => kept.has(id)).filter((id, i, ids) => id !== ids[i - 1]);
       const described = { ...sitting, surface, items, audience: audience.map((person) => person.id) };
       return {
         id: `${sitting.deviceId}|${sitting.startedAt}`,
@@ -834,6 +843,7 @@ export class HouseholdMediaMemoryService {
         label: sittingLabel(described, { appScreens, nameOf: memberName }),
         audience,
         items,
+        ...(played.length > items.length ? { played } : {}),
       };
     });
     this.#logger.debug?.('media.history.read', {

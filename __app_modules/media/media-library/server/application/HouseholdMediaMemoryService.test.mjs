@@ -1024,6 +1024,19 @@ describe('history in sittings (Phase 5)', () => {
       expect(sittings.map((s) => s.items[0].now ?? null)).toEqual(['playing', 'paused', null]);
     });
 
+    it('says so on the row of the device it is on, not on a newer row of another', async () => {
+      const nowPlaying = { list: async () => [{ deviceId: 'fleet:test-15', contentId: 'plex:film', state: 'playing' }] };
+      const { sittings } = await placesOf([film('17'), film('15')], [record('film', { playhead: 1200, duration: 3000 })], { nowPlaying });
+      expect(sittings.map((s) => [s.deviceId, s.items[0].now ?? null])).toEqual([['fleet:test-17', null], ['fleet:test-15', 'playing']]);
+    });
+
+    it.each([['audio', 80], ['video', 0]])('a talk left at 1:20 of 15:00 goes on where a play of it does (%s)', async (mediaType, playhead) => {
+      const { service, deps } = withLedger([film('17', 'plex:talk')].map((row) => ({ ...row, kind: 'talk' })));
+      deps.progressMemory.listAllProgress = vi.fn(async () => [record('talk', { playhead: 80, duration: 900 })]);
+      deps.contentCatalog.getItem = vi.fn(async (_r, id) => ({ id, title: 'A talk', type: 'talk', mediaType, metadata: { type: 'talk' } }));
+      expect((await service.history({})).sittings[0].items[0].place).toEqual({ playhead, duration: 900, finished: false });
+    });
+
     it('is finished by the rule carry on uses', async () => {
       const records = [record('film', { playhead: 2990, duration: 3000 })];
       const { places } = await placesOf([film('17')], records);
@@ -1064,6 +1077,12 @@ describe('history in sittings (Phase 5)', () => {
       expect(places[0][1]).toEqual([null]);
       expect(degraded).toBe(true);
     });
+  });
+
+  it('says the order things were played in when one came round again; a restart is no second play', async () => {
+    const order = async (...ids) => (await withLedger(ids.map((id, i) => song(i * 5, { contentId: `plex:${id}`, kind: 'episode' }))).service.history({})).sittings[0].played;
+    expect(await order('a', 'b', 'a')).toEqual(['plex:a', 'plex:b', 'plex:a']);
+    expect(await order('a', 'a', 'b')).toBeUndefined();
   });
 
   it('an episode says its season and its number', async () => {

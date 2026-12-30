@@ -305,7 +305,7 @@ describe('HistoryView', () => {
     expect(sent).not.toContain('menu:fhe');
   });
 
-  it('a show\'s sitting carries on from its newest episode, not from the first', async () => {
+  it('a show\'s sitting left in the middle of an episode resumes that one; else all of it plays again, in order', async () => {
     const ep = (n, minute) => ({ contentId: `plex:ep${n}`, title: `Episode ${n}`, thumbnail: null, type: 'episode',
       startedAt: localAt(0, 18, minute), parentId: 'plex:s1', grandparentId: 'plex:show' });
     const show = {
@@ -313,13 +313,21 @@ describe('HistoryView', () => {
       startedAt: localAt(0, 18, 0), lastStartedAt: localAt(0, 18, 50), count: 3, label: 'Show A', audience: [],
       items: [ep(1, 0), ep(2, 25), ep(3, 50)],
     };
-    historyAnswer = () => Promise.resolve({ sittings: [show], degraded: false });
-    renderView();
+    const left = { ...show, items: [ep(1, 0), ep(2, 25), { ...ep(3, 50), place: { playhead: 600, duration: 1200, finished: false } }] };
+    historyAnswer = () => Promise.resolve({ sittings: [left], degraded: false });
+    const { unmount } = renderView();
     fireEvent.click(await screen.findByTestId('history-sitting-0-toggle'));
     fireEvent.click(await screen.findByTestId('history-sitting-0-play'));
     expect(playItemsAsQueue).not.toHaveBeenCalled();
     expect(dispatchLeafVerb).toHaveBeenCalledWith('playNow', 'plex:ep3', expect.objectContaining({ id: 'plex:ep3', itemType: 'leaf' }),
-      { entry: { point: 'history', position: 0 }, startAt: 0 });
+      { entry: { point: 'history', position: 0 }, startAt: 600 });
+    unmount();
+    resetApiResourceCache();
+    historyAnswer = () => Promise.resolve({ sittings: [show], degraded: false });
+    renderView();
+    fireEvent.click(await screen.findByTestId('history-sitting-0-toggle'));
+    fireEvent.click(await screen.findByTestId('history-sitting-0-play'));
+    expect(playItemsAsQueue.mock.calls[0][0].map((i) => i.id)).toEqual(['plex:ep1', 'plex:ep2', 'plex:ep3']);
   });
 
   it('something left unfinished is resumed where it was left; something finished is played again from the start', async () => {
@@ -797,7 +805,12 @@ describe('historyModel', () => {
   it('episodes of one show in an occasion still replay as played, not as the show', () => {
     const ep = (n) => ({ contentId: `plex:${n}`, title: `E${n}`, type: 'episode', grandparentId: 'plex:show', startedAt: `2026-12-01T1${n}:00:00Z` });
     expect(sittingPlayTarget({ kind: 'occasion', count: 2, items: [ep(1), ep(2)] }).mode).toBe('queue');
-    expect(sittingPlayTarget({ kind: 'media', count: 2, items: [ep(1), ep(2)] })).toMatchObject({ mode: 'continue', item: { id: 'plex:2' } });
+    const open = { playhead: 600, duration: 1200, finished: false };
+    expect(sittingPlayTarget({ kind: 'media', count: 2, items: [ep(1), { ...ep(2), place: open }] })).toMatchObject({ mode: 'continue', item: { id: 'plex:2' } });
+    // One that came round again was the last: it is the one left open, and it plays twice.
+    const played = ['plex:1', 'plex:2', 'plex:1'];
+    expect(sittingPlayTarget({ kind: 'media', count: 2, played, items: [{ ...ep(1), place: open }, ep(2)] })).toMatchObject({ mode: 'continue', item: { id: 'plex:1' }, start: { startAt: 600 } });
+    expect(sittingPlayTarget({ kind: 'media', count: 2, played, items: [ep(1), ep(2)] }).items.map((i) => i.id)).toEqual(played);
     expect(sittingPlayTarget({ kind: 'media', count: 2, items: [ep(1), { ...ep(2), grandparentId: 'plex:other' }] }).mode).toBe('queue');
   });
   it('a sitting of more than 50 items replays the first 50', () => {
