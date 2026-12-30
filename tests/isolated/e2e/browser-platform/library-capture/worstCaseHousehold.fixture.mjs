@@ -316,6 +316,10 @@ export function answerFor(pathname, search, { signedIn, playing, inUse = false, 
     return ['list', { items: LIBRARY_ROWS.slice(skip, skip + take), total: LIBRARY_ROWS.length, ...(path.startsWith('library/') && MOVIES_SHELF) }];
   }
   if (path === 'list/plex/library/sections/6/recentlyAdded') return ['recent', { items: LIBRARY_ROWS.slice(5, 9), total: 4 }];
+  if (path === 'list/plex/library/sections/6/firstCharacter') {
+    const letters = [...new Set(LIBRARY_ROWS.map(({ title }) => title?.[0]?.toUpperCase()).filter(Boolean))].sort();
+    return ['list', { items: letters.map((title) => ({ id: `plex:library/sections/6/firstCharacter/${title}`, title, itemType: 'container' })), total: letters.length }];
+  }
   if (/^list\/plex\/library\/sections\/\d+\//.test(path)) return ['list', { items: [], total: 0 }];
   if (path === `info/${LIBRARY_PATH}`) return ['info', { id: `plex:library/sections/6/all`, title: 'Movies', type: 'movie', itemType: 'container', capabilities: ['listable'] }];
   const item = /^info\/(plex|program|query)\/([\w-]+)$/.exec(path);

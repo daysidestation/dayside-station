@@ -1666,7 +1666,7 @@ remain generic filesystem media.
   `GET /api/v1/library/shelf/<key>` 200 rows at a time at most): its title, Play for the one
   source it is made of (none for several, for the household's lists, or for something to read),
   its panels as a row of tabs with their counts, then the rows in the server's order. The panel
-  that lists one whole library has its latest arrivals, letters and look. What is opened from it
+  that lists one whole library has its latest arrivals and its letters. What is opened from it
   has "Catalog / Movies" as its trail. A key nobody has is the "That isn't in the Library" page.
 - **Other sources is a page of its own** (`/library/catalog/source/sources`;
   `shelfModel.OTHER_SOURCES_PATH`, a path no source goes by), under
@@ -1723,11 +1723,25 @@ remain generic filesystem media.
   they lie over the row's end and show when the row is pointed at or holds
   focus. On touch an index row has neither: a library's page and a source's
   page each open with Play, Shuffle and More for the whole shelf.
-- **An item listing is one column of rows** (a library's films, a season's
+- **What is known by its cover is a grid of covers; what is looked for by name is a list**
+  (`browse/coverGrid.js`). Films, series, books, comics, magazines, audiobooks, albums and
+  collections are a grid when most rows of the first page are of such a kind and have a picture:
+  - One frame for the whole grid (tall, wide or square: the commonest shape), each picture whole in it. The columns follow
+    the room the grid has (container queries in `browse/Browse.scss`), covers from 128px wide, up to
+    14 across; three across on a phone, two for wide pictures. At 1440 by 900 a library of films has 16 in sight.
+  - Under a cover: its name (two lines at most) and one line that tells it from its neighbours: who made an album or a
+    book, the year, the length. The kind is left out (`coverLine`). ▶ and ⋮ lie on the cover and show when it is
+    pointed at or holds focus; with touch the ⋮ is always there, and its menu begins with Play.
+  - Playlists, artists, genres, songs and folders whose rows say nothing but their name and facts are a list in as
+    many columns as fit. Rows with a sentence about them (episodes) are one column, as below.
+- **A long shelf scrolls like a short one** (`browse/LongRows.jsx`). Over 150 rows, only those within a window and a
+  half of the view are drawn in full; the others keep their height and their name. The row that has focus, and the row
+  the page was opened at, stay drawn. More rows are read before the end is in sight.
+- **A row of a list** (a season's
   episodes, an album's tracks, a folder's hymns; `BrowseView.renderRow`,
-  styles in `browse/Browse.scss`). A row is the item's picture in the
-  frame its list shares (a library of films has poster frames; a list of
-  several shapes, square ones), its name, and under it one dimmer line: its facts and, wider than a phone, what it is
+  styles in `browse/Browse.scss`) is the item's picture in the
+  frame its list shares (a list of
+  several shapes has square ones), its name, and under it one dimmer line: its facts and, wider than a phone, what it is
   about, running on and cut at the row's end (`aboutLine`). Names share one
   edge. A watched item's name steps back to grey. Rows have no chevron: every
   row opens on a tap, a container as its page and an item as its info view.
@@ -1738,17 +1752,18 @@ remain generic filesystem media.
     "Watched", "2 min left"); the kind and the album artist are said by the
     page. A numbered list that is all on its first page (50 rows or fewer) is
     two columns from 1200px, read down the first and then the second.
-  - **A handful of pictured rows is larger** (`fewRows`: six or fewer, a
+  - **A handful of pictured rows is larger** (`fewRows`: six or fewer, and not a grid: a
     show's seasons): a bigger picture, a larger name, the facts, and two
     lines of what it is about.
   - **A library's page opens with Recently added** (`shelfModel.recentPathOf`:
-    `GET /api/v1/list/plex/library/sections/<n>/recentlyAdded?take=4`, read
-    and kept like a shelf summary): its four latest arrivals as larger rows,
+    `GET /api/v1/list/plex/library/sections/<n>/recentlyAdded?take=14`, read
+    and kept like a shelf summary): one row of covers, or six names in a list,
     then **All (k)** over the whole library in the server's order. Curated
     before alphabetical. A library with nothing recent has no such lead.
   - **The row's ▶ and ⋮ are marks without a box.** With a pointer they lie
     over the row's end and show when the row is pointed at or holds focus. On
-    touch they are not drawn: a mark on every row of a page read as a column
+    touch a list does not draw them until one of them holds focus (a television's remote control
+    moves focus and points at nothing): a mark on every row of a page read as a column
     of buttons. A tap opens the item, whose page has Play and every verb, and
     **pressing and holding a row opens its menu** (`browse/rowHold.js`: half a
     second without moving; Android's long-press context menu does the same;
@@ -1767,21 +1782,19 @@ remain generic filesystem media.
     `GET /api/v1/info/<id>` once the pointer has rested 150ms
     (`firstVerse`). It
     stays in view while the list scrolls, and the row it shows is tinted.
-    Nothing in it plays. A handful of rows, a two-column numbered list and an
-    index page have no such column.
+    Nothing in it plays. Only rows that say something about themselves have it: a grid, a list in
+    columns, a handful of rows and an index page do not.
   - **A library with letters has a jump index** (`browse/letterIndex.js`,
     `browse/LetterIndex.jsx`). The letters are the library's own
     (`GET /api/v1/list/plex/library/sections/<n>/firstCharacter?take=50`, read
     and kept like a shelf summary), in its order, so "#" and any letter of
     another script it files titles under are there. From 1200px with a pointer
-    they are a column between the rows and the look that stays in view while
-    the list scrolls, and the letter being read (the letter of the row the
-    look shows) is in the text colour; elsewhere they are lines of letters
+    they are a column beside the rows that stays in view while
+    the list scrolls, and the letter being read (that of the first row in
+    view) is in the text colour; elsewhere they are lines of letters
     under **All (k)**, nine to a line on a phone and each 44px tall for a
     finger, all in view (one line that scrolled sideways read as an alphabet
-    that stopped at H). A wide page with too few rows
-    for a look (a letter with a handful of titles) keeps the column beside
-    its rows. A letter opens its own
+    that stopped at H). A letter opens its own
     page (`…/firstCharacter/<letter>`, a list like any other: the header, then
     **M (271)** over the letter's titles, the index still there with its
     letter marked, the breadcrumb Movies / M). From the whole library
@@ -1839,8 +1852,8 @@ remain generic filesystem media.
 - **Breadcrumb**: the trail you took, or for a page opened by its
   address the content's own parents (`ancestorsOf`). Every part is a link (the
   current page's goes to its top). The root's part reads **Library**. A page
-  with its own title line (a source) leaves its own name out of the
-  trail: the title under it says it. It never names the app area you came from
+  with its own title line (a shelf, a source, a kept list) leaves its own name out of the
+  trail: the title under it says it, and the trail is the way back, **‹ Catalog**, in one form on all of them. It never names the app area you came from
   ("Devices") and never shows a raw id — "…" until the title arrives.
 - **One tap to what an item is in** from the info view: a chip under the title
   for each (its album and artist, its season and show). Above them one line
@@ -1875,9 +1888,8 @@ remain generic filesystem media.
 - **A one-file book** (its single track is the book itself) shows only its
   header, no list of itself.
 - **Width**: Catalog runs to 1280px on a wide screen. Index pages are one
-  table per kind; an item listing is one column beside its look (above); a
-  list with neither a sentence nor a look keeps a ~760px measure, as header
-  text does.
+  table per kind; a grid of covers and a list of names use all of it; rows with a sentence
+  are one column beside their look (above). A wide page has its title and its controls on one line.
 - **Kinds are named by library** (`content-catalog/browser/lib/kindLabel.js`,
   shared by the search rows, result subtitles and the headers): an audiobook
   library's track is an **Audiobook**, its album a **Book**, its artist an
@@ -1970,7 +1982,8 @@ The **layout in use at that width** picks the frame, never the section:
 
 | Layout | Frame |
 |---|---|
-| Shown together, in a column or a grid | One size for all. A uniform set takes its frame from its one shape; a mixed set, or one with no art, is square. |
+| Shown together, in a column or a row | One size for all. A uniform set takes its frame from its one shape; a mixed set, or one with no art, is square. |
+| A listing's grid of covers | One size for all: the shape most of the first page has (`coverFrameOf`). |
 | Search results | Always square: sources answer one after another, and a later one never resizes the covers already drawn. |
 | One large cover alone (a lead, a header, an item's page, what is playing) | Its own shape, in a box of a set height (`alone`). A shape that arrives after the picture is not taken if it would resize the box. |
 
@@ -2148,18 +2161,18 @@ Paths are under `B/` unless they start elsewhere.
 - Viewer: a person with content limits gets no count, and no name of a shelf with nothing they may see (library.md).
 
 **Catalog · library listing** (`browse/BrowseView.jsx`)
-- Art shape: each list is an `ArtCollection`, one frame for all its rows; a page that loads more keeps the frame it began with (`hold`).
-- Presence: a missing or failed picture shows the kind's icon (`:619,658-659`); a numbered list shows the number.
-- Length: ellipsis and a two-line clamp (`Browse.scss:98-105,162`).
-- Count: empty (`:759-760`); more rows load as the end nears (`:415-425,890`); a letter index for long lists (`:570-577`); a short list is laid out as few rows (`:162`).
+- Art shape: each grid or list is an `ArtCollection`, one frame for all its rows; a page that loads more keeps the frame it began with (`hold`).
+- Presence: a missing or failed picture shows the kind's icon; a numbered list shows the number.
+- Length: a list's line ends in an ellipsis; a name under a cover has two lines at most.
+- Count: empty; more rows load as the end nears; over 150 rows, those far from view are drawn as a name only (`LongRows`); a letter index for long lists; a handful that is no grid is laid out as few rows.
 - Outcome: its own shape while loading and after a failure with Retry (`ListingShape`), empty, and "More titles couldn't be loaded" with Retry (`:753-760,882-888`).
 - Kind: something to read has no ▶ and offers "Read on…" (`:268-270`).
-- Input, D3: ▶ and ⋮ appear under a pointer or focus; on touch they are not drawn and a long press opens the menu (`Browse.scss:179-215`).
+- Input, D3: ▶ and ⋮ appear under a pointer or focus; on touch a cover keeps its ⋮, a list row shows them only with focus, and a long press opens the menu.
 - Target ability, D2: playing a library follows the aim unchecked. Viewer, E4: as the Catalog.
 
 **Catalog · Recently added** (`browse/BrowseView.jsx:522-527,840-855`)
 - The same rows as the listing: Art shape, Presence, Length, Kind, Input (D3), Target ability (D2), Viewer (E4).
-- Count: none, no section (`:840`); capped (`:83,525`).
+- Count: none, no section; one row of covers, or six names.
 - Outcome, A2: a separate read with no loading or failed state, inserted above a list already shown.
 
 **Catalog · look column** (`browse/BrowseLook.jsx`)
@@ -2169,7 +2182,7 @@ Paths are under `B/` unless they start elsewhere.
 - Count: it shows one row, and is absent when the list is empty (`BrowseView.jsx:541-544`).
 - Outcome: absent while the list loads or has failed (`BrowseView.jsx:541`).
 - Kind, Target ability: nothing here plays; one link opens the row (`:86-88`).
-- Input: drawn only for `(min-width: 1200px) and (hover: hover)` (`BrowseView.jsx:539`), and follows the pointer or keyboard focus (`BrowseView.jsx:627-628`); touch gets the item page.
+- Input: drawn only for `(min-width: 1200px) and (hover: hover)` (`BrowseView.jsx:539`), beside rows that have a sentence about them, and follows the pointer or keyboard focus (`BrowseView.jsx:627-628`); touch gets the item page.
 - Viewer: it shows a row the listing already holds.
 
 **Item page** (`browse/DetailView.jsx`, `browse/ItemActionRow.jsx`, `browse/DetailAside.jsx`)
@@ -2361,7 +2374,7 @@ last played, are left out instead; pages that could not be read say so with
 signs in, the shelves on the page go and are read again. An empty answer has
 its own words or gives its room up; a failure never reads as empty. The shapes
 are named, and stand beside what they stand for: `CatalogShape`,
-`ListingShape` (rows, a library's latest arrivals, its letters and the look),
+`ListingShape` (a grid of covers or rows, as the shelf's kind says before any row is known; a library's latest arrivals, its letters and the look),
 `BrowseHeaderShape`, `DetailShape`, `DetailContentsShape`, `HistoryShape`,
 `TileLineShape`, `TileGridShape`, `OccasionsShape`,
 `PeekPlayerShape`, `QueueShape`, `PlayedEarlierShape`,

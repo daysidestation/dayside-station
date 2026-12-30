@@ -16,6 +16,9 @@ $support: 0.82;
   }
   .browse-page-title { font-size: 2.25rem; line-height: 1.2; }
   @media (max-width: 600px) { .browse-page-title { font-size: 1.75rem; } }
+  // The name with its row of controls beside it, where there is room; under it on a phone.
+  .browse-top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--mantine-spacing-sm) var(--mantine-spacing-xl); }
+  @media (min-width: 601px) { .browse-top .browse-header--bare { display: block; } }
   .browse-page-count { color: var(--media-muted); font-size: 0.875rem; }
 
   // A shelf's panels, on the line its rows start under.
@@ -215,6 +218,99 @@ $support: 0.82;
       }
     }
   }
+  // Focus on a mark a finger does not see: it is drawn, for a keyboard or a remote control.
+  @media (hover: none) {
+    .browse-row--item.browse-row--item {
+      .media-result-actions.media-result-actions:has(:focus-visible),
+      .media-result-actions.media-result-actions:has(:focus-visible) [data-testid^='result-more-'] { opacity: 1; pointer-events: auto; }
+    }
+  }
+
+  // ---- A grid of covers, a list of names in columns (coverGrid.js) ----------------------------
+  // As many columns as fit: three on a phone. A cover is whole in the grid's one frame; its name
+  // (two lines are kept for it) and one line of facts stand under it, so every row of the grid is as tall.
+  $cover: 128px;
+  $wide-cover: 200px;
+  $gap: 16px;
+  $most: 14;
+  $most-wide: 8;
+  .browse-covers { container: covers / inline-size; min-width: 0; }
+  .browse-list--covers.browse-list--covers {
+    --cols: 3;
+    display: grid;
+    grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+    gap: 14px 10px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    &[data-art-frame='landscape'] { --cols: 2; }
+
+    .browse-row--item {
+      display: block;
+      min-width: 0;
+      min-height: 0;
+      padding: 0;
+      background: none;
+      .result-row-main { display: flex; width: 100%; min-height: 0; padding: 0; flex-direction: column; align-items: stretch; gap: 6px; }
+      .art-frame { width: 100%; height: auto; aspect-ratio: 1; }
+      .art-frame[data-art-frame='tall'] { aspect-ratio: 2 / 3; }
+      .art-frame[data-art-frame='landscape'] { aspect-ratio: 16 / 9; }
+      .media-result-text { flex: none; display: block; height: calc(2 * 1.0625rem + 1.125rem); overflow: hidden; }
+      .media-result-title {
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        overflow: hidden;
+        white-space: normal;
+        overflow-wrap: anywhere;
+        font-size: 0.8125rem;
+        line-height: 1.0625rem;
+      }
+      .media-result-subtitle { display: block; font-size: 0.75rem; line-height: 1.125rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      &:hover .media-result-title { text-decoration: underline; }
+      // The marks lie on the cover's top corner.
+      .media-result-actions.media-result-actions { position: absolute; inset: 4px 4px auto auto; z-index: 1; max-width: calc(100% - 8px); padding: 2px; border-radius: var(--mantine-radius-sm); background: var(--mantine-color-dark-5); }
+    }
+  }
+  // A finger has the ⋮ on every cover; Play is the first of its entries.
+  @media (hover: none) {
+    .browse-list--covers.browse-list--covers .browse-row--item .media-result-actions.media-result-actions {
+      inset: 0 0 auto auto;
+      padding: 0;
+      background: none;
+      opacity: 1;
+      pointer-events: auto;
+      [data-testid^='result-more-'] { position: static; opacity: 1; pointer-events: auto; }
+      // The mark is small on the cover; what a finger can hit is not.
+      [data-testid^='result-more-'] svg { box-sizing: content-box; padding: 4px; border-radius: 50%; color: var(--media-text); background: color-mix(in srgb, var(--mantine-color-dark-7) 72%, transparent); }
+    }
+  }
+  @mixin columns-from($first, $last, $width) {
+    @for $n from $first through $last {
+      @container covers (min-width: #{$n * $width + ($n - 1) * $gap}) { @content($n); }
+    }
+  }
+  @include columns-from(4, $most, $cover) using ($n) { .browse-list--covers.browse-list--covers:not([data-art-frame='landscape']) { --cols: #{$n}; gap: $gap; } }
+  @include columns-from(3, $most-wide, $wide-cover) using ($n) { .browse-list--covers.browse-list--covers[data-art-frame='landscape'] { --cols: #{$n}; gap: $gap; } }
+  // The latest arrivals are one row of the grid: what is past its end is not drawn.
+  .browse-recent .browse-list--covers:not([data-art-frame='landscape']) {
+    .browse-row.browse-row:nth-child(n + 4) { display: none; }
+    @include columns-from(4, $most, $cover) using ($n) { .browse-row.browse-row:nth-child(-n + #{$n}) { display: block; } }
+  }
+  .browse-recent .browse-list--covers[data-art-frame='landscape'] {
+    .browse-row.browse-row:nth-child(n + 3) { display: none; }
+    @include columns-from(3, $most-wide, $wide-cover) using ($n) { .browse-row.browse-row:nth-child(-n + #{$n}) { display: block; } }
+  }
+  // Names: a row is its picture, its name and a line of facts, read across, then down.
+  .browse-list--columns.browse-list--items {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+    column-gap: var(--mantine-spacing-xl);
+    max-width: none;
+    .browse-row--item { height: 56px; min-width: 0; }
+  }
+  .browse-list--covers > :not(.browse-row), .browse-list--columns > :not(.browse-row) { grid-column: 1 / -1; }
+
   // A library's latest arrivals, then the whole of it.
   .browse-recent, .browse-all { display: flex; flex-direction: column; gap: var(--mantine-spacing-xs); }
   .browse-recent {
@@ -254,6 +350,7 @@ $support: 0.82;
   }
   // With no look beside them the rows keep their measure and the index stands next to them.
   .browse-listing--plain { grid-template-columns: minmax(0, 760px) 24px; }
+  .browse-listing--whole { grid-template-columns: minmax(0, 1fr) 24px; }
   // Elsewhere: lines of letters over the list, all in view, each large enough for a finger.
   .browse-letters--lines {
     display: grid;
@@ -616,9 +713,7 @@ $support: 0.82;
     }
     // A source's own page of libraries: one rule under its title, the width of
     // the page, in place of a rule over each column.
-    .browse-page-head--ruled:has(+ .browse-index--libraries) { padding-bottom: var(--mantine-spacing-sm); border-bottom: 1px solid var(--media-line); }
-    // With the source's row of controls under the title, the rule is under that row.
-    .browse-header--bare:has(+ .browse-index--libraries) { padding-bottom: var(--mantine-spacing-md); border-bottom: 1px solid var(--media-line); }
+    .browse-top:has(+ .browse-index--libraries) { padding-bottom: var(--mantine-spacing-sm); border-bottom: 1px solid var(--media-line); }
     .browse-index--libraries .browse-column > .browse-group:first-child { border-top: 0; }
     .browse-groups--libraries {
       @include lead-over-titles;

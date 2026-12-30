@@ -75,10 +75,11 @@ export function BrowseHeader({
 }
 
 /** The header before the page's own info is known. `title`: its name, when the page it was opened from said it. */
-export function BrowseHeaderShape({ title = null, frame = null }) {
+export function BrowseHeaderShape({ title = null, frame = null, titled = true }) {
   const phone = useMediaQuery('(max-width: 480px)') ?? false;
   const summary = <Text component="div"><SkeletonText width="95%" /><SkeletonText width="70%" /></Text>;
   const row = <div className="detail-row-shape"><Skeleton height="100%" width="10em" radius="sm" /><Skeleton height="100%" width="5em" radius="sm" /></div>;
+  if (!titled) return <div className="browse-header browse-header--bare" aria-hidden="true"><div className="browse-header__body">{row}</div></div>;
   return (
     <div className="browse-header" aria-hidden="true">
       {frame && <ArtShape alone frame={frame} className="browse-header__art" />}

@@ -229,7 +229,7 @@ for (const width of [360, 1440]) {
       await expect(page.getByTestId('browse-view-loading')).toBeVisible();
       await probe.settle();
       await probe.shoot('1-shape');
-      const marks = ['.browse-recent .browse-section-title', '.browse-recent .browse-row:nth-child(3)', '.browse-all .browse-section-title', '.browse-all .browse-row--item', '.browse-all .browse-list--items'];
+      const marks = ['.browse-recent .browse-section-title', '.browse-recent .browse-row:nth-child(3)', '.browse-all .browse-section-title', '.browse-all .browse-row--item', '.browse-all .browse-list--covers'];
       const at = await probe.places(marks);
       const row = (i, extra) => ({ id: `plex:${300 + i}`, title: `Sample film ${i}`, type: 'movie', itemType: 'leaf', duration: 5400, thumbnail: poster, art: { url: poster, shape: 'tall' }, episodeDescription: 'What happens in the film, said in a sentence that runs a little longer than the line it stands on so that it wraps to a second line of the row.', ...extra });
       list.resolve({ items: Array.from({ length: 50 }, (_, i) => row(i)), total: 97 });
@@ -237,7 +237,7 @@ for (const width of [360, 1440]) {
       await probe.settle();
       await probe.shoot('2-rows');
       probe.expectStill(at, await probe.places(marks));
-      recent.resolve({ items: [0, 1, 2, 3].map((i) => row(100 + i)), total: 97 });
+      recent.resolve({ items: Array.from({ length: 14 }, (_, i) => i).map((i) => row(100 + i)), total: 97 });
       letters.resolve({ items: ['#', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].map((letter) => ({ id: `plex:library/sections/6/firstCharacter/${letter}`, title: letter, size: 3, itemType: 'container' })), total: 27 });
       await expect(page.getByTestId('browse-letters')).toBeVisible();
       await expect(page.getByTestId('browse-recent')).toBeVisible();

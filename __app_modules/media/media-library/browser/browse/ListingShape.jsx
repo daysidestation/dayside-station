@@ -7,8 +7,11 @@ import { Skeleton, SkeletonText } from '@/lib/ui/Skeleton.jsx';
 import { ArtCollection } from "../shared/ArtCollection.jsx";
 import { ArtShape } from "../shared/ArtFrame.jsx";
 
-// A library's page opens with this many of its most recent arrivals.
-export const RECENT_SHOWN = 4;
+// A library's page opens with its most recent arrivals: one row of covers (the ones past the
+// row's end are not drawn: Browse.scss), or this many names.
+export const RECENT_COVERS = 14;
+export const RECENT_ROWS = 6;
+const COVERS = 28;
 const ROWS = 12;
 const LETTERS = 27;
 const NAME_WIDTHS = ['12em', '9em', '14em', '10em', '7em', '13em'];
@@ -45,7 +48,19 @@ export function RowsShape({ count = ROWS, frame = null, few = false, numbered = 
   );
 }
 
-export const RecentShape = ({ frame }) => <RowsShape few count={RECENT_SHOWN} frame={frame} />;
+/** A grid of covers in their frame, or a list of names in columns. */
+function CoversShape({ covers = null, count = covers ? COVERS : ROWS * 2, lettered = false }) {
+  return (
+    <div className="browse-covers" aria-hidden="true">
+      <ArtCollection as="ul" items={[]} frame={covers} className={`browse-list ${covers ? 'browse-list--covers' : 'browse-list--items browse-list--columns'}`}>
+        {lettered && <li className="browse-letter"><div className="browse-letter__name"><SkeletonText width="1ch" /></div></li>}
+        {Array.from({ length: count }, (_, at) => <ItemRowShape key={at} at={at} />)}
+      </ArtCollection>
+    </div>
+  );
+}
+
+export const RecentShape = ({ covers }) => <CoversShape covers={covers} count={covers ? RECENT_COVERS : RECENT_ROWS} />;
 
 /** The jump index before the library's letters are known. */
 export function LettersShape({ form }) {
@@ -71,15 +86,18 @@ function LookShape({ frame }) {
 /**
  * @param {object} props
  * @param {'tall'|'square'|null} [props.frame]  the frame of its covers, where its kind says it
+ * @param {'tall'|'square'|'landscape'|null} [props.covers]  a grid of covers, in this frame
+ * @param {boolean} [props.columns]   a list of names in columns
  * @param {boolean} [props.library]   a whole library: its latest arrivals, then all of it
  * @param {string|null} [props.all]   the heading over the rows, where the page has one
  * @param {boolean} [props.indexed]   it has a jump index
  * @param {boolean} [props.wide]      a second column looks at one row
  * @param {'few'|'numbered'|null} [props.rows]  a show's seasons; an album's tracks
  */
-export function ListingShape({ frame = null, library = false, all = null, indexed = false, wide = false, rows = null }) {
-  const list = <RowsShape frame={frame} few={rows === 'few'} numbered={rows === 'numbered'} down={rows === 'numbered'} lettered={library && indexed} count={rows === 'few' ? 3 : ROWS} />;
-  const whole = all === null ? list : (
+export function ListingShape({ frame = null, library = false, all = null, indexed = false, wide = false, rows = null, covers = null, columns = false }) {
+  const whole = Boolean(covers || columns);
+  const list = whole ? <CoversShape covers={covers} lettered={library && indexed} /> : <RowsShape frame={frame} few={rows === 'few'} numbered={rows === 'numbered'} down={rows === 'numbered'} lettered={library && indexed} count={rows === 'few' ? 3 : ROWS} />;
+  const under = all === null ? list : (
     <div className="browse-all">
       <Text component="div" className="browse-section-title">{all}</Text>
       {indexed && !wide && <LettersShape form="lines" />}
@@ -91,18 +109,18 @@ export function ListingShape({ frame = null, library = false, all = null, indexe
       <div className="browse-recent">
         <div>
           <Text component="div" className="browse-section-title">Recently added</Text>
-          <RecentShape frame={frame} />
+          <RecentShape covers={covers} />
         </div>
       </div>
-      {whole}
+      {under}
     </>
-  ) : whole;
-  if (!wide || rows) return <Stack gap="md" aria-hidden="true">{listing}</Stack>;
+  ) : under;
+  if (!wide || rows || (whole && !indexed)) return <Stack gap="md" aria-hidden="true">{listing}</Stack>;
   return (
-    <div className={`browse-listing${indexed ? ' browse-listing--indexed' : ''}`} aria-hidden="true">
+    <div className={`browse-listing${indexed ? ' browse-listing--indexed' : ''}${whole ? ' browse-listing--whole' : ''}`} aria-hidden="true">
       <div className="browse-listing__rows">{listing}</div>
       {indexed && <LettersShape form="column" />}
-      <LookShape frame={frame ?? 'square'} />
+      {!whole && <LookShape frame={frame ?? 'square'} />}
     </div>
   );
 }

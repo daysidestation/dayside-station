@@ -3,8 +3,9 @@
 // page. Beside a wide listing it is a column that stays in view and marks the
 // letter being read; elsewhere it is a few lines of letters over the list,
 // all of them in view, each large enough for a finger.
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { PlainButton } from "../shared/PlainButton.jsx";
+import { findScrollHost, firstThat, useScrollLook } from "./scrollRows.js";
 
 /**
  * @param {object} props
@@ -30,6 +31,31 @@ export function LetterIndex({ letters, current = null, form = 'lines', onOpen, o
       ))}
     </nav>
   );
+}
+
+/**
+ * The index of the page being read: it marks the letter of the first row in view. It follows the
+ * scroll by itself, so the rows are not drawn again for it.
+ * @param {string|null} props.of  the page's own letter, when it is one
+ * @param {Map<string, string>} props.under  the letter each row sits under
+ */
+export function ReadingLetters({ of, under, rootRef, ...index }) {
+  const [read, setRead] = useState(null);
+  const follows = !of && under.size > 0;
+  const look = (host) => {
+    const rows = rootRef.current?.querySelectorAll('[data-testid="browse-all"] [data-look-id]') ?? [];
+    const box = host.getBoundingClientRect();
+    const first = rows[firstThat(rows, (row) => row.top >= box.top)];
+    const inView = first && first.getBoundingClientRect().top <= box.bottom;
+    setRead(inView ? under.get(first.dataset.lookId) ?? null : null);
+  };
+  useScrollLook(rootRef, look, follows);
+  useEffect(() => {
+    const host = follows ? findScrollHost(rootRef.current) : null;
+    if (host) look(host);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [follows, under]);
+  return <LetterIndex {...index} current={of ?? read} />;
 }
 
 export default LetterIndex;

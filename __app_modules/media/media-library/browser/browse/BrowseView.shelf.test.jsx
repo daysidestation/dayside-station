@@ -36,7 +36,7 @@ beforeEach(() => {
     'api/v1/library': overview(tile('movies', 'Movies', ['plex:6'], { count: 12 }), tile('mixed', 'Mixed', ['plex:7', 'plex:8'])),
     'api/v1/library/shelf/movies?take=50': { items: [{ id: 'plex:900', title: 'Festive', type: 'collection', itemType: 'container' }], total: 1, shelf: MOVIES, panels, panel: 'collections' },
     'api/v1/library/shelf/movies?panel=all&take=50': { items: Array.from({ length: 12 }, (_, n) => film(n + 1)), total: 12, shelf: MOVIES, panels, panel: 'all' },
-    'api/v1/list/plex/library/sections/6/recentlyAdded?take=4': { items: [film(7), film(8)], total: 12 },
+    'api/v1/list/plex/library/sections/6/recentlyAdded?take=14': { items: [film(7), film(8)], total: 12 },
     'api/v1/list/plex/900/expand?take=50': { items: [film(3)], total: 1 },
   };
   DaysideAPI.mockReset();
@@ -140,7 +140,7 @@ describe("an address with a library's section number", () => {
 
   it('opens the folder when no shelf, or more than one, is made of it alone', async () => {
     answers['api/v1/list/plex/library/sections/7/all/expand?take=50'] = { items: [film(71)], total: 1 };
-    answers['api/v1/list/plex/library/sections/7/recentlyAdded?take=4'] = { items: [], total: 0 };
+    answers['api/v1/list/plex/library/sections/7/recentlyAdded?take=14'] = { items: [], total: 0 };
     const { unmount } = open('/library/catalog/plex/library/sections/7/all');
     expect(await screen.findByTestId('browse-row-plex:71')).toBeInTheDocument();
     unmount();
