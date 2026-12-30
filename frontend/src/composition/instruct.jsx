@@ -1,4 +1,4 @@
-import { useInstructionMedia } from '../../../__app_modules/household/homeline/browser/instructionMedia.mjs';
+import { useInstructionMedia } from '../../../__capabilities/calling/browser/public.mjs';
 import { createFitnessProvider } from '../../../__app_modules/wellness/fitness/browser/instruction.mjs';
 import { createPianoProvider } from '../../../__app_modules/learning/piano/browser/instruction.mjs';
 import { lazy, useContext } from 'react';
@@ -6,6 +6,7 @@ import { AccessSessionContext } from '../modules/Auth/useAccessSession.js';
 import { createSchoolProvider } from '../../../__app_modules/learning/school/browser/instruction.mjs';
 import { InstructApp, activityProtocol, lessonProtocol, participantProtocol, mediaProtocol, NativeAssignments } from '../../../__app_modules/learning/instruct/browser/InstructApp.jsx';
 
+const Tutor = lazy(() => import('../../../__app_modules/learning/piano/browser/lesson-call.mjs').then(({ PianoTutor }) => ({ default: PianoTutor })));
 const SchoolWorkspace = lazy(() => import('./school/teacher.jsx'));
 
 async function read(path, signal, method = 'GET') {
@@ -16,9 +17,9 @@ async function read(path, signal, method = 'GET') {
   return method === 'HEAD' ? true : response.json();
 }
 
-async function submit(path, input, signal) {
+async function submit(path, input, signal, keepalive = false) {
   const response = await fetch('/api/v1/instruct/' + path, {
-    signal, method: 'POST', credentials: 'same-origin', cache: 'no-store',
+    signal, keepalive, method: 'POST', credentials: 'same-origin', cache: 'no-store',
     headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input),
   });
   if ([401, 403].includes(response.status)) return null;
@@ -57,6 +58,14 @@ const api = {
   assignments: (participantId, signal) => read('assignments?' + new URLSearchParams({ participantId }), signal),
   enrollmentAction: (operation, input, signal) => submit('enrollments/' + operation, input, signal),
   courses: signal => read('courses', signal),
+  calls: {
+    Tutor,
+    pianos: signal => read('calls', signal),
+    start: input => submit('calls', input),
+    ring: input => submit('calls/ring', input),
+    // A closed tab still ends its call.
+    end: input => submit('calls/end', input, undefined, true),
+  },
   checkAccess: signal => read('courses', signal, 'HEAD'),
   reviews: signal => read('reviews', signal),
   resolveReview: (input, signal) => submit('reviews/resolve', input, signal),
@@ -64,8 +73,8 @@ const api = {
   person: (participantId, studyDay, signal) => read('people?' + new URLSearchParams({ participantId, studyDay }), signal),
 };
 
-// The administrator sign-in names no learner, so the server opens no live lesson,
-// clip or consent on it. Those controls are left out instead of failing.
+// The administrator sign-in names no learner, so the server opens no guided lesson
+// room, clip or consent on it. A call to a piano needs none. Those controls are left out instead of failing.
 const parentApi = { ...api, live: false, relationships: undefined, revoke: undefined, consent: undefined, findClips: undefined };
 
 export default function Instruct() {

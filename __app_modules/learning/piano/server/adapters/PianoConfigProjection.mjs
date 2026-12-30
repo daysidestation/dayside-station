@@ -46,6 +46,8 @@ export class PianoConfigProjection {
     try { this.configService.reloadHouseholdAppConfig(householdId ?? null, 'piano'); }
     catch (error) { this.logger?.warn?.('piano.config.reload-failed', { error: error?.message }); }
   }
+  /** The settings as they are in the file now. */
+  current() { this.#reload(null); return this.raw(); }
   raw() { return this.configService.getHouseholdAppConfig(null, 'piano') || {}; }
   roster() { return (this.configService.getHouseholdUsers?.() || []).map(String); }
   profile(userId) { return this.configService.getUserProfile(String(userId)) || null; }

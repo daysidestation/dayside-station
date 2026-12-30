@@ -315,7 +315,7 @@ The call page already avoids one cause: while a bridge is configured it does not
 | `frontend/src/modules/Input/hooks/useNativeAudioBridge.js` | WebSocket client, echo cancellation, PCM to `MediaStream` |
 | `__app_modules/household/homeline/browser/VideoCall.jsx` | Reads the device config, enables the bridge, merges the streams, feeds the far-end reference |
 | `frontend/src/modules/Input/hooks/useAudioProbe.js` | Tries the browser's own microphones |
-| `frontend/src/modules/Input/hooks/useWebRTCPeer.js` | Sends the merged stream |
+| `__capabilities/calling/browser/useWebRTCPeer.js` | Sends the merged stream |
 | `frontend/src/modules/Input/hooks/useMediaDevices.js` | Picks camera and microphone by the config's patterns |
 
 ## Gamepad recovery control API

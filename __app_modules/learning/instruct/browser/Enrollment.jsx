@@ -160,7 +160,7 @@ function Opportunity({ live, item, active, definition, submit, linked }) {
     })}
     <nav>
       {live && item.assignmentId && ['ready', 'launched'].includes(state) && <Link state={location.state}
-        to={instructLocation(location, { view: 'live', lesson: null, liveAssignment: item.assignmentId })}>Open in Live</Link>}
+        to={instructLocation(location, { view: 'live', lesson: null, liveAssignment: item.assignmentId })}>Open in Lessons</Link>}
       {live && state === 'ready' && <Button density="compact" onClick={() => submit('launch', target)}>Launch lesson</Button>}
       {reason === 'window' && <Button density="compact" onClick={() => submit('release', target)}>Release early</Button>}
       {canReschedule && <Button density="compact" variant="secondary" onClick={() => edit({ ...original,

@@ -96,7 +96,7 @@ devices:
 
 ### Volume ducking
 
-The server does this, in `__app_modules/household/homeline/server/application/CallVolumeHold.mjs`. The call page does not touch the volume, so a page that dies mid-call cannot leave the TV at 5.
+The server does this, in `__capabilities/calling/server/application/CallVolumeHold.mjs`. The call page does not touch the volume, so a page that dies mid-call cannot leave the TV at 5.
 
 - When a call goes active the server reads the TV's level, keeps it, and sets the TV to 5.
 - It puts that level back when the call ends, or when the TV page has sent no heartbeat for 60 s, and confirms it with a read. It uses 50 only when the first read failed.
@@ -122,7 +122,7 @@ Hardcoded in `useNativeAudioBridge.js`:
 | `frontend/src/modules/Input/hooks/useNativeAudioBridge.js` | Hook + inline AudioWorklet. Main-thread AEC via Speex WASM, AGC, echo suppression gate; the worklet is a simple PCM output device. |
 | `frontend/src/modules/Input/hooks/useWebcamStream.js` | Camera acquisition with resolution tier cascade, FPS monitoring, and resolution mismatch detection. |
 | `__app_modules/household/homeline/browser/VideoCall.jsx` | TV-side call component. AEC reference signal tap, config gating. |
-| `__app_modules/household/homeline/server/application/CallVolumeHold.mjs` | Volume ducking and restore. |
+| `__capabilities/calling/server/application/CallVolumeHold.mjs` | Volume ducking and restore. |
 | `frontend/src/lib/audio/speex_aec.js` | Speex DSP compiled to WASM via Emscripten (~90KB). Base64-embedded binary (`SINGLE_FILE=1`). |
 | `frontend/src/lib/audio/SpeexAEC.js` | Standalone JS wrapper for Speex WASM (available for other contexts). |
 | `frontend/src/lib/audio/build-speex-aec.sh` | Emscripten build script. Requires `~/emsdk`. |

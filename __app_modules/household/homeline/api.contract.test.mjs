@@ -1,7 +1,8 @@
 import { expect, it, vi } from 'vitest';
 import { routerFixture } from '../../../tests/_lib/api-contract/routerFixture.mjs';
 import { createHomelineRouter } from './server/api/homeline.mjs';
-import { CallLeaseService } from './server/application/CallLeaseService.mjs';
+import { homelineCallKinds } from './server/composition.mjs';
+import { CallLeaseService } from '../../../__capabilities/calling/server/application/CallLeaseService.mjs';
 
 const calls = '/api/v1/homeline/calls', one = calls + '/:callId', join = '/api/v1/homeline/devices/:deviceId/join-active';
 const logger = { debug() {}, info() {}, warn() {}, error() {} };
@@ -58,7 +59,7 @@ it('places and controls video calls only for a caller holding the household gran
   const wake = vi.fn(async () => ({ ok: true, steps: { power: { ok: true } } }));
   let number = 0, home = true, mayCall = true;
   const next = kind => () => `${kind}-${++number}`;
-  const leaseService = new CallLeaseService({ deviceService: { get: id => id === 'den-tv' ? tv : null }, wakeAndLoadService: { execute: wake }, logger,
+  const leaseService = new CallLeaseService({ kinds: homelineCallKinds, deviceService: { get: id => id === 'den-tv' ? tv : null }, wakeAndLoadService: { execute: wake }, logger,
     clock: { now: () => 1 }, scheduler: { after: () => () => {}, wait: async () => {} },
     identityIssuer: { newCallId: () => 'call-' + ++number, newDispatchId: next('dispatch'), newTvPeerId: next('tv'), newCredential: next('credential') } });
   let reached = 0;

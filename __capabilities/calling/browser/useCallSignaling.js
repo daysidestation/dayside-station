@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react';
-import wsService from "../../../../../frontend/src/services/WebSocketService.js";
-import getLogger from "../../../../../frontend/src/lib/logging/Logger.js";
+import wsService from "../../../frontend/src/services/WebSocketService.js";
+import getLogger from "../../../frontend/src/lib/logging/Logger.js";
 
 const SIGNAL_TYPES = new Set(['offer', 'answer', 'candidate', 'mute-state', 'hangup', 'ready', 'waiting', 'heartbeat', 'media-verified']);
 

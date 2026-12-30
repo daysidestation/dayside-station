@@ -8,16 +8,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 import getLogger from '../../../../../frontend/src/lib/logging/Logger.js';
-import { useWebRTCPeer } from '../../../../../frontend/src/modules/Input/hooks/useWebRTCPeer.js';
-import { useCallSignaling } from '../call/useCallSignaling.js';
+import { useCallSignaling, useDisplayPicker, useWebRTCPeer } from '../../../../../__capabilities/calling/browser/public.mjs';
 
 /** A TV that was off takes a while to start. */
 export const OPEN_TIMEOUT_MS = 75_000;
 /** A home network carries this easily; Chrome's own limit blurs moving pictures. */
 const MAX_BITRATE = 12_000_000;
-/** No household screen shows more than this, and a larger picture is too much for the computer to send. */
-const CAPTURE = { video: { frameRate: { ideal: 30 }, width: { max: 1920 }, height: { max: 1080 } }, audio: true };
-
 const problemOf = error => ({
   409: 'That screen is already in use. Stop what is being shared or the call on it, then try again.',
   401: 'Screen sharing works on the home network.',
@@ -25,17 +21,6 @@ const problemOf = error => ({
 }[error?.status] ?? 'The screen could not be opened. Check that it is on, then try again.');
 
 const id = prefix => `${prefix}-${crypto.randomUUID()}`;
-
-// Browser permission prompts cannot be dismissed by script. A late choice
-// must release the device without starting a sender or reserving a screen.
-export function useDisplayPicker() {
-  return useCallback(async (current, audio = false) => {
-    const stream = await navigator.mediaDevices.getDisplayMedia({ ...CAPTURE, audio });
-    if (current()) return stream;
-    stream.getTracks().forEach(track => track.stop());
-    return null;
-  }, []);
-}
 
 export function useScreenShare() {
   const pickDisplay = useDisplayPicker();
