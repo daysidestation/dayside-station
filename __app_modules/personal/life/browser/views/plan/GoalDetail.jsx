@@ -1,10 +1,12 @@
 import { Stack, Text, Group, Progress, Timeline, Button as MantineButton, Select, Alert } from '@mantine/core';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { IconFlag, IconHistory } from '@tabler/icons-react';
-import { SubmitButton } from '@/lib/ui';
+import { Button, SubmitButton } from '@/lib/ui';
 import { useGoalDetail } from "../../hooks/useLifePlan.js";
 import { Link, useInRouterContext } from 'react-router-dom';
 import { useLifeFeatures } from '../../hooks/useLifeFeatures.js';
+import { CheckIn, TrackingEditor, useGoalDay, useGoalReadings } from './GoalTracking.jsx';
+import { goalReading } from './goalTracking.js';
 import './Plan.scss';
 import { LifePage, LoadingState, ErrorState } from "../../components/index.js";
 import { formatDate, humanize } from "../../lib/format.js";
@@ -17,10 +19,26 @@ function formatHistoryDate(value) {
     : date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
+function TrackingSummary({ goal, updateTracking }) {
+  const [editing, setEditing] = useState(false);
+  const today = useGoalDay();
+  const sources = useGoalReadings([goal], today);
+  const reading = goalReading(goal, sources, today);
+  return <section className="life-plan__entry">
+    <h3>{reading.label}</h3>
+    <p>{reading.detail}</p>
+    <Group>
+      <CheckIn goal={goal} today={today} updateTracking={updateTracking} />
+      <Button bare className="life-action" onClick={() => setEditing(true)}>Edit tracking</Button>
+    </Group>
+    {editing && <TrackingEditor goal={goal} updateTracking={updateTracking} close={() => setEditing(false)} />}
+  </section>;
+}
+
 export function GoalDetail({ goalId, username }) {
   const routed = useInRouterContext();
   const { enabled } = useLifeFeatures();
-  const { goal, loading, error, refetch, transitionGoal } = useGoalDetail(goalId, username);
+  const { goal, loading, error, refetch, transitionGoal, updateTracking } = useGoalDetail(goalId, username);
   const [transitionState, setTransitionState] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState(null);
@@ -65,8 +83,9 @@ export function GoalDetail({ goalId, username }) {
       <div className="life-plan">
         <p className="life-muted">{[
           humanize(goal.state), goal.deadline && 'Due ' + formatDate(goal.deadline),
-          goal.progress != null && Math.round(goal.progress * 100) + '% complete',
+          !goal.tracking && goal.progress != null && Math.round(goal.progress * 100) + '% complete',
         ].filter(Boolean).join(' · ')}</p>
+        {goal.tracking && <TrackingSummary goal={goal} updateTracking={updateTracking} />}
         {goal.why && (
           <section className="life-plan__entry">
             <h3>Why</h3>

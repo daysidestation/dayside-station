@@ -74,3 +74,11 @@
   gap: .25rem;
   img { width: 100%; display: block; aspect-ratio: 1; object-fit: cover; }
 }
+.life-focus-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+  border-top: 1px solid var(--life-line);
+  .life-focus-goal { min-width: 0; flex: 1 1 10rem; border-top: none; }
+}

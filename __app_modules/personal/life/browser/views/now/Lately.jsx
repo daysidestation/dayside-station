@@ -16,6 +16,8 @@ import { sourceLabel } from '../log/shared/SourceIcon.jsx';
 import { ReviewDueCard } from './ReviewDueCard.jsx';
 import { formatDate, formatDateRange } from '../../lib/format.js';
 import { LoadingState, ErrorState } from '../../components/index.js';
+import { CheckIn, useGoalDay, useGoalReadings } from '../plan/GoalTracking.jsx';
+import { scheduled, goalReading } from '../plan/goalTracking.js';
 import './Lately.scss';
 
 function Week() {
@@ -58,19 +60,29 @@ function Week() {
 }
 
 function FocusGoals() {
-  const { goals, loading, error, refetch } = useGoals();
-  const current = goals.filter(g => ['committed','ready','considered'].includes(g.state)).slice(0,3);
-  return <section className="life-focus">
-    <div className="life-row"><h3>In focus</h3><Link className="life-action" to="/life/plan/goals">All goals</Link></div>
+  const { goals, loading, error, refetch, updateTracking } = useGoals();
+  const today = useGoalDay();
+  const current = goals.filter(goal => scheduled(goal, today));
+  const sources = useGoalReadings(current, today);
+  const visible = current.map(goal => ({ goal, reading: goalReading(goal, sources, today) }))
+    .filter(({ goal, reading }) => goal.tracking.focus !== 'pending' || !reading.met);
+
+  return <section className="life-focus" aria-label="In focus">
+    <div className="life-row"><h3>In focus</h3><Link className="life-action" to="/life/plan/goals">Choose goals</Link></div>
     {loading ? <LoadingState label="goals"/> : error ? <ErrorState label="Goals" error={error} onRetry={refetch}/> :
-      current.length ? current.map(goal =>
-        <Link className="life-focus-goal" key={goal.id} to={'/life/plan/goals/' + encodeURIComponent(goal.id)}>
-          <span>{goal.name}</span>
-          {goal.why && <small>{goal.why}</small>}
-          {Number.isFinite(goal.progress) && <span className="life-meter">
-            <progress aria-label={goal.name} value={goal.progress} max="1" />{Math.round(goal.progress * 100)}%
-          </span>}
-        </Link>) : <Link className="life-action" to="/life/plan/goals">Choose a goal to work toward</Link>}
+      visible.length ? visible.map(({ goal, reading }) =>
+        <div className="life-focus-item" key={goal.id}>
+          <Link className="life-focus-goal" to={'/life/plan/goals/' + encodeURIComponent(goal.id)}>
+            <span>{goal.name}</span>
+            <small>{reading.label} · <span>{reading.detail}</span></small>
+            {Number.isFinite(reading.progress) && <span className="life-meter">
+              <progress aria-label={goal.name} value={reading.progress} max="1" />{Math.round(reading.progress * 100)}%
+            </span>}
+          </Link>
+          <CheckIn goal={goal} today={today} updateTracking={updateTracking}/>
+        </div>) : <p className="life-muted">{current.length ? 'You’ve met today’s targets.' :
+          goals.some(goal => goal.tracking && goal.tracking.focus !== 'off') ? 'No goals scheduled today.' :
+            'Use Tracking in Goals to choose what appears here and when.'}</p>}
   </section>;
 }
 
@@ -94,6 +106,7 @@ export function Lately({ onCapture, onCustomize }) {
   const { modules, enabled } = useLifeFeatures();
   const recent = useRecentStory();
   const owner = useLifeUsername();
+  const showFocus = enabled('goals') && enabled('focus');
   const canCapture = enabled('capture') && (enabled('journal') || enabled('story') || enabled('notes'));
   const now = localDateKey();
   return <div className="life-lately">
@@ -101,7 +114,7 @@ export function Lately({ onCapture, onCustomize }) {
       <h2>{formatDate(now,{ weekday:'long', month:'long', day:'numeric' })}</h2>
       {canCapture && <Button bare className="life-primary" onClick={onCapture}><IconPencil size={18}/>Capture</Button>}
     </header>
-    {!enabled('timeline') && !enabled('goals') && !enabled('review') &&
+    {!enabled('timeline') && !showFocus && !enabled('review') &&
       <section>
         <h3>Where would you like to start?</h3>
         {modules.filter(m => m.href && m.id !== 'lately').map(m =>
@@ -109,13 +122,13 @@ export function Lately({ onCapture, onCustomize }) {
         <Button bare className="life-action" onClick={onCustomize}>Customize Life</Button>
       </section>}
     {enabled('review') && <ReviewDueCard/>}
-    {(enabled('timeline') || enabled('goals') || enabled('review')) && <div className="life-edition">
+    {(enabled('timeline') || showFocus || enabled('review')) && <div className="life-edition">
       {enabled('timeline') && <Week/>}
       <aside>
         {enabled('photos') && owner === getUser()?.sub && <RecentImages/>}
         {recent && <Link to={recent.href} className="life-shortcut" onClick={recent.onSelect}>
           <span><small>{recent.detail}</small>{recent.label}</span><IconChevronRight size={16}/></Link>}
-        {enabled('goals') && <FocusGoals/>}
+        {showFocus && <FocusGoals/>}
         {enabled('review') && <section className="life-reflect">
           <h3>Looking back</h3>
           <p>What do you want to remember about this week?</p>

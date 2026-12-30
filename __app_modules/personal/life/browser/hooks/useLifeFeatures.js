@@ -44,6 +44,7 @@ export const lifeSections = [
     ['search', 'Search'],
     ['capture', 'Capture'],
     ['notes', 'Links to Notes'],
+    ['focus', 'In focus on Lately'],
   ] },
 ];
 

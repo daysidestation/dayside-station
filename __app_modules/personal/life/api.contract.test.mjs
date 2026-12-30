@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { lifeFixture, date, lifeOwner } from '../../../tests/_lib/api-contract/lifeFixture.mjs';
 import { validateApiPayload } from '#composition/access/openApiValidation.mjs';
+import { GOAL_SOURCES } from './portable/goalSources.mjs';
 
 const base = '/api/v1/life';
 const plan = base + '/plan';
@@ -37,7 +38,31 @@ it('projects only the authorized Life subject and persists plan, ceremony and dr
   expect(f.snapshot()).toEqual(before);
   await write('POST', plan, undefined, plan, 201);
   await write('POST', plan, undefined, plan, 409);
-  const goal = (await write('POST', plan + '/goals', { name: 'Fixture goal', why: 'Practice', milestone: 'First lesson' }, plan + '/goals', 201)).body;
+  const tracking = { source: 'manual', focus: 'pending', days: [0, 2, 6] };
+  expect(f.compiled.openApi.components.schemas.LifeGoalTracking.properties.source.enum.slice().sort())
+    .toEqual(Object.keys(GOAL_SOURCES).sort());
+  const trackingSchema = f.compiled.openApi.paths[plan + '/{section}'].patch.requestBody.content['application/json'].schema;
+  for (const input of [{ date, done: 'true' }, { tracking: { ...tracking, checkIns: [date] } }, { tracking, date, done: true }]) {
+    expect(validateApiPayload(trackingSchema, { goalId: 'fixture-goal', ...input }, f.compiled.openApi)).not.toEqual([]);
+  }
+  await write('POST', plan + '/goals', { name: 'Invalid', tracking: { ...tracking, checkIns: [date] } }, plan + '/goals', 400);
+  const goal = (await write('POST', plan + '/goals', { name: 'Fixture goal', why: 'Practice', milestone: 'First lesson', tracking }, plan + '/goals', 201)).body;
+  expect(goal.tracking).toEqual({ ...tracking, checkIns: [] });
+  const patchGoal = (payload, status = 200) =>
+    write('PATCH', plan + '/goalTracking?username=reader', { goalId: goal.id, ...payload }, plan + '/{section}', status);
+  await patchGoal({ goalId: 'missing', tracking }, 404);
+  await patchGoal({ date, done: 'true' }, 400);
+  await patchGoal({ date, done: true });
+  await patchGoal({ date, done: true });
+  expect(f.plans.load('reader').goals[0].tracking.checkIns).toEqual([date]);
+  await patchGoal({ tracking: { ...tracking, source: 'school', sourceId: 'math' } });
+  expect(f.plans.load('reader').goals[0].tracking).toEqual({ ...tracking, source: 'school', sourceId: 'math', checkIns: [date] });
+  const exercise = { source: 'exercise', target: 30, focus: 'always', days: [1, 3] };
+  await patchGoal({ tracking: exercise });
+  await patchGoal({ date, done: false }, 400);
+  const saved = { ...exercise, checkIns: [date] };
+  expect((await read(plan + '/goals')).body.goals[0].tracking).toEqual(saved);
+  expect((await read(plan + '/goals/' + goal.id, plan + '/goals/{goalId}')).body.tracking).toEqual(saved);
   const value = (await write('POST', plan + '/values', { name: 'Learning', description: 'Fixture value' }, plan + '/values', 201)).body;
   const second = (await write('POST', plan + '/values', { name: 'Health' }, plan + '/values', 201)).body;
   await write('POST', plan + '/values/reorder', { valueId: second.id, neighborId: value.id, direction: 'up' });
@@ -59,6 +84,7 @@ it('projects only the authorized Life subject and persists plan, ceremony and dr
   expect(f.metrics.getHistory('reader')).toHaveLength(1);
   expect(refreshed.body).toEqual(f.metrics.getLatest('reader'));
   expect(f.plans.load('reader').purpose.statement).toBe('Fixture purpose');
+  expect((await read(plan)).body.goals[0].tracking).toEqual(saved);
   expect(f.plans.load('reader').values.map(v => v.id)).toEqual([second.id, value.id]);
   expect(f.ceremonyStore.getRecords('reader')).toHaveLength(1);
   const cases = [
@@ -130,6 +156,7 @@ it('projects only the authorized Life subject and persists plan, ceremony and dr
   const boundary = f.reads.length;
   await f.send('GET', log + '/other/' + date + '?personId=child').expect(403);
   await f.send('POST', plan + '/purpose?personId=child', { statement: 'Denied guardian write' }).expect(403);
+  await f.send('PATCH', plan + '/goalTracking?personId=child', { goalId: goal.id, tracking }).expect(403);
   f.member.roles = ['member'];
   await f.send('GET', plan + '?personId=child').expect(403);
   f.state.live = false;
