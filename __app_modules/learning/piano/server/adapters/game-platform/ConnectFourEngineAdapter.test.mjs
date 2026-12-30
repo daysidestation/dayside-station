@@ -31,14 +31,17 @@ test('the search runs in the worker, not on the calling thread', async () => {
 
 // The production budget is 1000ms for the SEARCH. Spawning the worker is a
 // one-off cost a loaded host can stretch past that on its own (fallback at
-// 1.9s, load ~60), so warm the worker first and time only the deepest search.
+// 1.9s, load ~60), so warm the worker first and time only the deepest search,
+// in processor time: a busy machine stretches the clock, not the work.
 test('the deepest rung answers inside the worker timeout', { retry: 2 }, async () => {
   const warm = engine({ timeoutMs: 15000 });
   expect((await warm.chooseMove({ transcript: { moves: [3] }, level: 1 }))?.engine).toBe('worker');
+  const before = process.cpuUsage();
   const answer = await warm.chooseMove({ transcript: { moves: [3, 3, 4] }, level: 7 });
+  const { user, system } = process.cpuUsage(before);
   expect(answer).not.toBe(null);
   expect(answer.engine).toBe('worker');
-  expect(answer.thinkingMs).toBeLessThan(1000);
+  expect((user + system) / 1000).toBeLessThan(1000);
 });
 
 test('adapter refuses invalid and finished transcripts', async () => {
