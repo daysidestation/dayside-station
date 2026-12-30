@@ -5,6 +5,7 @@
 // (`GET /api/v1/info/:source/:id`, PlexAdapter container metadata).
 import { formatDuration } from "../search/resultPresentation.js";
 import { contentIdToBrowsePath } from "./browsePath.js";
+import { artShapeOf } from "./artShape.js";
 import { textLibraryPageOf } from "./textLibraryPage.js";
 import { kindLabel, isBook, unitWords, wordsOf } from "../../../../../__capabilities/content-catalog/browser/kind-labels.mjs";
 
@@ -84,7 +85,7 @@ export function headerShape(item) {
   const type = typeOf(item);
   if (type === 'artist' || type === 'author') return 'round';
   if (['album', 'book', 'collection', 'playlist'].includes(type)) return 'square';
-  return wordsOf(item) && item.art?.shape === 'square' ? 'square' : null;
+  return wordsOf(item) && artShapeOf(item) === 'square' ? 'square' : null;
 }
 
 /** The header picture: the poster/thumb, else the background art. */

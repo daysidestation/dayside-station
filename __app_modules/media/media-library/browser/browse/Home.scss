@@ -158,7 +158,7 @@
 .home-row--favourites.home-row--grid { max-width: 1120px; }
 // Beside a cover or a poster the page is as wide as its two columns.
 .home-row--grid:has(.home-grid-lead > .home-tile--square) { max-width: 888px; }
-.home-row--grid:has(.home-grid-lead > .home-tile--poster) { max-width: 808px; }
+.home-row--grid:has(.home-grid-lead > :is(.home-tile--tall, .home-tile--vertical)) { max-width: 808px; }
 
 // In an opened section a row says when it was last on: a last short line on a
 // phone, a column of its own before ▶ with more room.
@@ -221,7 +221,7 @@
     .home-tile-head .home-tile-body { flex: 1 0 100%; margin-right: 0; gap: 4px; }
     .home-tile-title { font-size: 1.75rem; line-height: 1.2; }
     .home-tile-line, .home-tile-context, .home-tile-when { font-size: 0.875rem; }
-    &.home-tile--square, &.home-tile--poster {
+    &.home-tile--square, &:is(.home-tile--tall, .home-tile--vertical) {
       grid-template-columns: minmax(0, 1fr);
       row-gap: 12px;
       max-width: none;
@@ -229,7 +229,7 @@
     }
   }
   .home-grid:has(> .home-grid-lead > .home-tile--square) { grid-template-columns: 320px minmax(0, 520px); column-gap: 48px; }
-  .home-grid:has(> .home-grid-lead > .home-tile--poster) { grid-template-columns: 240px minmax(0, 520px); column-gap: 48px; }
+  .home-grid:has(> .home-grid-lead > :is(.home-tile--tall, .home-tile--vertical)) { grid-template-columns: 240px minmax(0, 520px); column-gap: 48px; }
   .home-grid-rows > .home-tile { --home-art-h: 104px; column-gap: 20px; padding: 14px 0; }
   .home-grid-rows > .home-tile:first-child, .home-grid-rows > .home-group-label + .home-tile { padding-top: 0; }
   .home-grid-rows .home-tile-title { font-size: 1.0625rem; }
@@ -237,12 +237,12 @@
   // a cover or poster as large as the window's height lets it be with its
   // button still in sight, and rows a size up beside it.
   .home-row--picks.home-row--grid:has(.home-grid-lead > .home-tile--square),
-  .home-row--picks.home-row--grid:has(.home-grid-lead > .home-tile--poster) { max-width: 1280px; }
+  .home-row--picks.home-row--grid:has(.home-grid-lead > :is(.home-tile--tall, .home-tile--vertical)) { max-width: 1280px; }
   .home-row--picks .home-grid:has(> .home-grid-lead > .home-tile--square) {
     grid-template-columns: minmax(0, clamp(280px, calc(100vh - 460px), 540px)) minmax(0, 640px);
     column-gap: 72px;
   }
-  .home-row--picks .home-grid:has(> .home-grid-lead > .home-tile--poster) {
+  .home-row--picks .home-grid:has(> .home-grid-lead > :is(.home-tile--tall, .home-tile--vertical)) {
     grid-template-columns: minmax(0, clamp(220px, calc((100vh - 460px) / 1.5), 380px)) minmax(0, 640px);
     column-gap: 72px;
   }
@@ -490,16 +490,13 @@
   // The picture column is as wide as a still, so every title in a list starts
   // on the same edge whatever the shapes of the pictures above and below it.
   --home-art-col: calc(var(--home-art-h) * 16 / 9);
-  --home-tile-ratio: 16 / 9;
-  &--wide { --home-tile-ratio: 16 / 9; }
-  &--poster { --home-tile-ratio: 2 / 3; }
-  &--square { --home-tile-ratio: 1 / 1; }
 
   @include tablet-up { --home-art-h: 72px; }
 
   .home-tile-art {
     position: relative;
     height: var(--home-art-h);
+    // The tile states its picture's own ratio (artShape.js).
     aspect-ratio: var(--home-tile-ratio);
     justify-self: start;
   }
@@ -514,7 +511,8 @@
     background: var(--media-surface);
     transition: opacity var(--ds-motion-fast) var(--ds-motion-easing);
 
-    img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    // Always whole: a cover is never cropped.
+    img { width: 100%; height: 100%; object-fit: contain; display: block; }
 
     &:hover { opacity: 0.88; }
   }
@@ -681,7 +679,7 @@
   --home-art-h: 72px;
   --home-art-col: var(--home-art-h);
   @include tablet-up { --home-art-h: 88px; }
-  &.home-tile--wide .home-tile-art { height: auto; width: 100%; }
+  &.home-tile--landscape .home-tile-art { height: auto; width: 100%; }
 }
 
 // The lead: the picture large, then its words with the page's one filled
@@ -693,9 +691,9 @@
   .home-tile-art { width: 100%; height: auto; }
   // A poster or a cover keeps its shape: the lead is as wide as its picture,
   // and its button sits under its words.
-  &.home-tile--poster { max-width: 240px; }
+  &:is(.home-tile--tall, .home-tile--vertical) { max-width: 240px; }
   &.home-tile--square { max-width: 340px; }
-  &.home-tile--poster .home-tile-head, &.home-tile--square .home-tile-head {
+  &:is(.home-tile--tall, .home-tile--vertical) .home-tile-head, &.home-tile--square .home-tile-head {
     flex-wrap: wrap;
     row-gap: 10px;
     .home-tile-body { flex: 1 0 100%; margin-right: 0; }
@@ -737,7 +735,7 @@
     grid-template-columns: clamp(104px, 40%, 150px) minmax(0, 1fr);
     column-gap: 12px;
     .home-tile-play { padding: 0 12px 0 10px; }
-    &.home-tile--poster { grid-template-columns: 100px minmax(0, 1fr); max-width: none; }
+    &:is(.home-tile--tall, .home-tile--vertical) { grid-template-columns: 100px minmax(0, 1fr); max-width: none; }
     &.home-tile--square { grid-template-columns: 120px minmax(0, 1fr); max-width: none; }
     .home-tile-head { flex-wrap: wrap; row-gap: 6px; }
     .home-tile-head .home-tile-body { flex: 1 0 100%; margin-right: 0; }
@@ -766,11 +764,10 @@
   .home-empty-offer--picks .home-grid-rows > .home-tile--as-row {
     --home-art-col: 56px;
     .home-tile-art { width: 56px; height: 80px; aspect-ratio: auto; }
-    .home-tile-picture img { object-fit: contain; }
     .home-tile-title { -webkit-line-clamp: 3; line-clamp: 3; }
   }
   .home-row--picks .home-grid-lead .home-tile--as-lead {
-    &, &.home-tile--square, &.home-tile--poster { grid-template-columns: 56px minmax(0, 1fr); align-items: start; }
+    &, &.home-tile--square, &:is(.home-tile--tall, .home-tile--vertical) { grid-template-columns: 56px minmax(0, 1fr); align-items: start; }
   }
 }
 

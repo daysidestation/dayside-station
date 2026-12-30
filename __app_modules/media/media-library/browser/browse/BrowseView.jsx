@@ -62,6 +62,7 @@ import { usePlayDestination } from "../habits/usePlayDestination.js";
 import { useContentInfo } from "./useContentInfo.js";
 import { BrowseHeader } from "./BrowseHeader.jsx";
 import { BrowseLook } from "./BrowseLook.jsx";
+import { artShapeOf } from "./artShape.js";
 import { focusOnArrival, trackKeyboardModality } from '@/lib/ui/keyboardModality.js';
 import { LetterIndex } from "./LetterIndex.jsx";
 import { letterIndexPathOf, letterOfRows, letterPageOf, letterPathOf, letterStarts, lettersOf } from "./letterIndex.js";
@@ -614,7 +615,7 @@ export function BrowseView({
             const isSourceRow = rowIsContainer && /^[\w-]+:$/.test(String(id));
             // An item's row: its picture in the shape it has, or its number.
             const number = !shelf && numbered ? Number(row.itemIndex ?? row.metadata?.itemIndex) : null;
-            const shape = shelf || number ? null : row.thumbnail ? (row.art?.shape ?? null) : null;
+            const shape = shelf || number ? null : row.thumbnail ? artShapeOf(row) : null;
             const about = shelf ? null : aboutLine(row);
             const pictureFailed = !!row.thumbnail && failedPictures.has(row.thumbnail);
             const watched = !shelf && watchState(row)?.kind === 'watched';

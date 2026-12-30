@@ -4,14 +4,16 @@
 //   - `lead`: the section's likeliest item. A large picture, what it belongs
 //     to (`context`, small, over the title), the title, ONE muted meta line, then the page's one filled button, which says where it
 //     plays ("Play here", "Play on Office Screen"), and ⋯.
-//   - `row`: every other item. A small picture at the start (shaped by the
-//     item's kind: stills 16:9, posters 2:3, music 1:1), the title and meta
+//   - `row`: every other item. A small picture at the start, the title and meta
 //     beside it, then a plain ▶ and ⋯ at the row's end. `quick` puts one
 //     named action in ▶'s place (the empty Favourites page's Add).
 // The art and the title OPEN the item (a look); ▶ is the one deliberate play,
 // and its accessible name says where it plays ("Play Sonic on Office Screen").
 // A right-click or a long press on ▶ opens the destination list for that one
-// play (search/PlayChoice.jsx). An item with no picture shows the sign for its
+// play (search/PlayChoice.jsx).
+// The picture's frame has the shape the server says (`art.shape`, artShape.js),
+// or the one the caller states (`kind`), and keeps it from the first paint. A
+// picture of unknown shape stands whole in a square frame. An item with no picture shows the sign for its
 // kind, never a letter.
 import React, { useState } from 'react';
 import { normalizeImageUrl } from '../../../../../frontend/src/lib/api.mjs';
@@ -20,16 +22,12 @@ import { PlainButton } from "../shared/PlainButton.jsx";
 import { IconPlayerPlayFilled, IconPlayerPauseFilled, IconCast, IconCheck } from '@tabler/icons-react';
 import { useUnwatchedCount } from "./unwatchedCounts.js";
 import { ItemMenu } from "../household/ItemMenu.jsx";
-import { tileKind } from "./tilePresentation.js";
+import { artShapeOf, ratioFor } from "./artShape.js";
 import { sourceIconComponent } from "./sourceIcons.jsx";
 import { usePlayingOn } from "../fleet/usePlayingOn.js";
 import { useStartingOn } from "../cast/useStartingOn.js";
 import { PlayChoice, DISC_HOLD_MS } from "../search/PlayChoice.jsx";
 
-// Plex serves an audiobook as an "album" with a book cover (taller than wide):
-// a poster on a square tile would lose its title, so art that is clearly
-// portrait switches an album tile to the poster shape once it has loaded.
-const PORTRAIT_RATIO = 1.3;
 // How long the disc is held before it asks where to play instead of playing.
 export { DISC_HOLD_MS };
 
@@ -55,12 +53,14 @@ export function HomeTile({
   const spokenPictureName = Number.isFinite(progress) && progress > 0
     ? `${pictureName}, ${Math.round(progress)}% played`
     : pictureName;
-  const [portraitThumbnail, setPortraitThumbnail] = useState(null);
   const [failedThumbnail, setFailedThumbnail] = useState(null);
-  const hasPortraitArtwork = Boolean(item?.thumbnail) && portraitThumbnail === item.thumbnail;
   const thumbnailFailed = Boolean(item?.thumbnail) && failedThumbnail === item.thumbnail;
-  let kind = kindOverride ?? tileKind(item);
-  if (kind === 'square' && hasPortraitArtwork) kind = 'poster';
+  // Held for as long as this item is in the tile: a later answer that has
+  // measured the picture never moves the page under someone's finger.
+  const said = kindOverride ?? artShapeOf(item);
+  const [held, setHeld] = useState({ id: item?.id, shape: said });
+  const shape = held.id === item?.id ? held.shape : said;
+  if (held.id !== item?.id) setHeld({ id: item?.id, shape: said });
   // Addendum item 5: on a screen now → "On <screen>", the disc pauses (or
   // resumes) it there and the menu opens its controls — never a fresh ▶.
   // Addendum item 6: the disc alone spins while this item's start is in flight.
@@ -125,7 +125,13 @@ export function HomeTile({
     </PlayChoice>
   );
   return (
-    <div className={`home-tile home-tile--${size} home-tile--${kind} home-tile--as-${layout}`} data-testid={testId} data-kind={kind} data-layout={layout}>
+    <div
+      className={`home-tile home-tile--${size} home-tile--${shape ?? 'square'} home-tile--as-${layout}`}
+      style={{ '--home-tile-ratio': ratioFor(shape) }}
+      data-testid={testId}
+      data-shape={shape ?? 'unknown'}
+      data-layout={layout}
+    >
       <div className="home-tile-art">
         <PlainButton
           className="home-tile-picture"
@@ -139,14 +145,7 @@ export function HomeTile({
                 src={normalizeImageUrl(item.thumbnail)}
                 alt=""
                 loading="lazy"
-                onLoad={(event) => {
-                  const { naturalWidth: w, naturalHeight: h } = event.currentTarget;
-                  setPortraitThumbnail(w > 0 && h / w > PORTRAIT_RATIO ? item.thumbnail : null);
-                }}
-                onError={() => {
-                  setFailedThumbnail(item.thumbnail);
-                  setPortraitThumbnail(current => current === item.thumbnail ? null : current);
-                }}
+                onError={() => setFailedThumbnail(item.thumbnail)}
               />
             )
             : <span className="home-tile-placeholder" aria-hidden><KindIcon size={lead ? 48 : 24} stroke={1.5} /></span>}

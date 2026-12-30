@@ -304,7 +304,7 @@ $support: 0.82;
   .browse-look__art {
     width: 200px;
     aspect-ratio: 1;
-    object-fit: cover;
+    object-fit: contain;
     border-radius: var(--mantine-radius-md);
     background: var(--media-surface);
     &--tall { aspect-ratio: 2 / 3; }

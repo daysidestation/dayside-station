@@ -10,6 +10,7 @@ import { useDebouncedValue } from '@mantine/hooks';
 import { IconChevronRight } from '@tabler/icons-react';
 import { normalizeImageUrl } from '../../../../../frontend/src/lib/api.mjs';
 import { PlainButton } from "../shared/PlainButton.jsx";
+import { artShapeOf } from "./artShape.js";
 import { useContentInfo } from "./useContentInfo.js";
 
 // A verse is shown to this many lines.
@@ -44,7 +45,8 @@ export function lookDetails(row) {
  * @param {() => void} props.onOpen
  */
 export function BrowseLook({ row, title, facts, place = null, about = null, container = false, shared = false, Icon = null, onOpen }) {
-  const shape = row?.art?.shape === 'tall' || row?.art?.shape === 'landscape' ? row.art.shape : 'square';
+  const said = artShapeOf(row);
+  const shape = said === 'tall' || said === 'landscape' ? said : 'square';
   // Only a text has more to read than its row; wait for the pointer to rest before asking.
   const id = row?.metadata?.textKind ? String(row.id ?? row.itemId ?? '') : null;
   const [settledId] = useDebouncedValue(id, 150);

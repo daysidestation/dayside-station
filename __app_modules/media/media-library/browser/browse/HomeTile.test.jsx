@@ -141,3 +141,52 @@ describe('HomeTile', () => {
     expect(picture).toHaveTextContent('');
   });
 });
+
+describe('HomeTile: the shape of its picture', () => {
+  const tile = (item, props = {}) => (
+    <MantineProvider>
+      <HomeTile item={{ id: 'plex:9', title: 'Sample', itemType: 'leaf', thumbnail: '/a.svg', ...item }} testId="tile" onPlay={onPlay} onVerb={onVerb} {...props} />
+    </MantineProvider>
+  );
+  const frame = () => ({ shape: screen.getByTestId('tile').getAttribute('data-shape'), ratio: screen.getByTestId('tile').style.getPropertyValue('--home-tile-ratio') });
+
+  it('takes its shape from art.shape, not from the type', () => {
+    const { rerender } = render(tile({ id: 'a', type: 'episode', art: { url: '/a.svg', shape: 'square' } }));
+    expect(frame()).toEqual({ shape: 'square', ratio: '1 / 1' });
+    rerender(tile({ id: 'b', type: 'program', art: { url: '/a.svg', shape: 'tall' } }));
+    expect(frame()).toEqual({ shape: 'tall', ratio: '2 / 3' });
+    rerender(tile({ id: 'c', type: 'album', art: { url: '/a.svg', shape: 'landscape' } }));
+    expect(frame()).toEqual({ shape: 'landscape', ratio: '16 / 9' });
+  });
+
+  it('does not change shape after the image loads', () => {
+    const { container } = render(tile({ type: 'album', art: { url: '/a.svg', shape: 'square' } }));
+    const img = container.querySelector('img');
+    Object.defineProperties(img, { naturalWidth: { value: 400 }, naturalHeight: { value: 600 } });
+    const before = screen.getByTestId('tile').className;
+    fireEvent.load(img);
+    expect(frame()).toEqual({ shape: 'square', ratio: '1 / 1' });
+    expect(screen.getByTestId('tile').className).toBe(before);
+  });
+
+  it('does not change shape when a later answer has measured the picture', () => {
+    const { rerender } = render(tile({ type: 'program', art: { url: '/a.svg', shape: null } }));
+    rerender(tile({ type: 'program', art: { url: '/a.svg', shape: 'tall' } }));
+    expect(frame()).toEqual({ shape: 'unknown', ratio: '1 / 1' });
+  });
+
+  it('a picture of unknown shape is shown in the neutral frame, and no picture is the sign for its kind', () => {
+    const { container, rerender } = render(tile({ type: 'movie', art: { url: '/a.svg', shape: null } }));
+    expect(frame()).toEqual({ shape: 'unknown', ratio: '1 / 1' });
+    expect(container.querySelector('img')).not.toBeNull();
+    rerender(tile({ id: 'bare', type: 'movie', thumbnail: null, art: { url: null, shape: null } }));
+    expect(frame()).toEqual({ shape: 'unknown', ratio: '1 / 1' });
+    expect(container.querySelector('img')).toBeNull();
+    expect(container.querySelector('.home-tile-placeholder svg')).not.toBeNull();
+  });
+
+  it('a caller that states the shape is obeyed', () => {
+    render(tile({ art: { url: '/a.svg', shape: 'tall' } }, { kind: 'landscape' }));
+    expect(frame().shape).toBe('landscape');
+  });
+});

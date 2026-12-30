@@ -15,6 +15,14 @@ describe('the sample household', () => {
     expect(artBody('square-2.svg')).toMatch(/width="500" height="500"/);
   });
 
+  it('says the shape of every cover as the station does, whatever the type', () => {
+    const { rows } = answerFor('/api/v1/media/suggestions', '', { signedIn: true, playing: false })[1];
+    const said = Object.fromEntries(rows[0].items.map((item) => [item.id, item.art]));
+    expect(said['program:sample-mornings']).toEqual({ url: '/fixture-art/square-5.svg', shape: 'square' });
+    expect(said['query:sample-shorts']).toEqual({ url: '/fixture-art/poster-6.svg', shape: 'tall' });
+    expect(said['plex:104']).toEqual({ url: null, shape: null });
+  });
+
   it('has exactly one item with no art, on purpose', () => {
     expect(CASES.filter((entry) => entry.thumbnail === null).map((entry) => entry.title)).toEqual(['A Film With No Poster']);
   });

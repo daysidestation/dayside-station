@@ -1960,7 +1960,7 @@ the work in the legend.
 | Browse · root | n/a | B3 | ok | ok | ok | ok | D3 | D2 | E4 |
 | Browse · library listing | C1 | ok | ok | ok | ok | ok | D3 | D2 | E4 |
 | Browse · Recently added | C1 | ok | ok | ok | A2 | ok | D3 | D2 | E4 |
-| Browse · look column | B2 | ok | ok | n/a | ok | n/a | ok | n/a | n/a |
+| Browse · look column | ok | ok | ok | n/a | ok | n/a | ok | n/a | n/a |
 | Item page (Play row and contents list) | C1 | C2 | ok | ok | A4 | ok | ok | D2 | E4 |
 | Search results (desktop) | C1 | C2 | ok | ok | A4 | ok | ok | D2 | E4 |
 | Search sheet (phone) | C1 | C2 | ok | ok | A4 | ok | ok | D2 | E4 |
@@ -1990,7 +1990,6 @@ what that finds.
 | A3 | Carry on draws no provisional rows as final: no "Untitled", no nearly finished items, no rows that change between loads. |
 | A4 | A waiting control says what it waits for: the item page's Play and search results. |
 | B1 | One screen-state rule (unknown, on, in use, unsure, off, each with an age) for the Plays-on list, Devices and Screens. |
-| B2 | One art-shape vocabulary: the server's `art.shape` everywhere; the browser's guess by type and its after-load switch are removed. |
 | B3 | A "not found" from a content source answers 404; a shelf that cannot be summarised still has one row that says so. |
 | C1 | Every collection knows its art mix (none, uniform, mixed) and declares a treatment for mixed; one component draws every cover. |
 | C2 | Names, lengths and counts: no repeated name, no raw id or missing state word, long titles fit, long lists have a cap. |
@@ -2017,7 +2016,7 @@ Paths are under `B/` unless they start elsewhere.
 - Viewer, E4: no state for a viewer who may not see or steer a screen.
 
 **Home · Carry on** (`browse/HomeView.jsx`, `browse/HomeTile.jsx`, `browse/TileLine.jsx`)
-- Art shape, C1: shape is guessed from the item's type (`tilePresentation.js:16-26`, `HomeTile.jsx:62`) and a square tile turns into a poster after its image loads (`HomeTile.jsx:58-63,142-145`).
+- Art shape, C1: each tile takes the server's `art.shape` (`browse/artShape.js`) and keeps it from the first paint; a shape not known is a square frame with the picture whole in it. The list holds no mix state.
 - Presence, A3: a missing title prints "Untitled" (`HomeView.jsx:237`, `HomeTile.jsx:53`). Missing art shows the kind's icon (`HomeTile.jsx:152`); no progress, no bar (`tilePresentation.js:143-148`).
 - Length: two-line clamp with `title` (`Home.scss:638-647`, `HomeTile.jsx:170`).
 - Count: none, no section (`HomeView.jsx:377`); at most five, then "See all (k)" (`HomeView.jsx:75`, `TileLine.jsx:39-59`).
@@ -2063,7 +2062,7 @@ Paths are under `B/` unless they start elsewhere.
 - Kind, C3: "Play" for every kind; a show adds "Next: <part>" (`:114`).
 
 **Home · a section opened whole** (`TileGrid` in `browse/TileLine.jsx:85-117`)
-- Art shape, C1: the page's column widths follow the lead tile's guessed shape (`Home.scss:160-161,231-232`).
+- Art shape, C1: the page's column widths follow the lead tile's shape (`Home.scss:160-161,231-232`).
 - Presence, A3; Length (three lines on a phone, `Home.scss:770`); Input; Target ability (D2); Kind (C3); Viewer (E4): the same tile.
 - Count, C2: empty has its own words (`HomeView.jsx:297-331,355-361`), one item has a single-column grid (`TileLine.jsx:111`), the count sits by the title (`TileLine.jsx:106`); every item is drawn, with no paging.
 - Outcome, A2: a skeleton while loading (`HomeView.jsx:366`); a failed read shows the empty words ("Nothing to carry on").
@@ -2095,7 +2094,7 @@ Paths are under `B/` unless they start elsewhere.
 - Outcome, A2: a separate read with no loading or failed state, inserted above a list already shown.
 
 **Browse · look column** (`browse/BrowseLook.jsx`)
-- Art shape, B2: one picture at a time, so no mix; it knows `tall` and `landscape` and draws anything else, `vertical` included, as square (`:47`).
+- Art shape: one picture at a time, so no mix; it knows `tall` and `landscape` and stands anything else, `vertical` included, whole in a square.
 - Presence: a picture that fails shows the kind's icon (`:56-58`); facts, about and details are each left out when absent.
 - Length: the title wraps; the about text clamps at eight lines (`Browse.scss:321`).
 - Count: it shows one row, and is absent when the list is empty (`BrowseView.jsx:541-544`).
@@ -2248,10 +2247,11 @@ operable, hidden when the row fits) sit at the heading's right end.
 
 **Tiles** (`browse/HomeTile.jsx`, rules in `browse/tilePresentation.js`):
 
-- *Art first, aspect by kind*: video / episode / clip stills 16:9; film, show,
-  book and audiobook posters 2:3; album / playlist / track 1:1; unknown types
-  fall back to 16:9. An "album" whose art loads clearly portrait (an audiobook
-  cover) switches to the poster shape so its title is not cropped.
+- *Art first, in its own shape*: the frame has the shape the server says
+  (`art.shape`: landscape 16:9, square 1:1, tall 2:3, vertical 9:16; read by
+  `browse/artShape.js`), never a guess from the type, and keeps it from the
+  first paint. The picture is always whole in it. A shape not known is a square
+  frame; no picture is the sign for the item's kind.
 - *Title* wraps to two lines (never a single-line ellipsis); *one* muted meta
   line carries the most useful fact — "2 h 39 min left · Garage", "Next
   episode", "Recently added", "4 editions". When screens stopped in different places, a Carry on tile shows one short
