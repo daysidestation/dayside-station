@@ -298,32 +298,34 @@ A manifest whose `kind` or `terms` is not valid is logged once at startup:
 
 ### `art`
 
-`{url, shape}`, `shape` one of `square`, `tall`, `landscape`, `vertical`: from the
-picture's size when known, else the source's hint (Plex track/album square, episode
-landscape, movie tall, or landscape when no agent matched the film, which has a frame of the
-video for a picture), else the kind's default.
+`{url, shape}` on every item, container and list row; `shape` is always one of `square`,
+`tall`, `landscape`, `vertical`. No picture is opened to find its shape. It comes from, in
+this order (`domain/media/mediaArt.mjs`):
 
-**List answers.** Every row of these answers has `art`, and a `shape` that is not known is
-`null`, never a default by kind: `media/suggestions`, `media/picks`, `media/queue`,
-`media/occasions` (always `{url: null, shape: null}`: an occasion has no picture),
-`media/household/{carry-on,recent,history,favourites}` and `content/query/search` (and its
-stream). `application/ArtShapes.mjs` decides, in this order: the picture's known size, the
-size it measured, the shape the source states. Search does not measure a picture whose source
-states a shape. A programme, a saved query and anything of unknown kind take the measured
-shape in `info`, `list`, `queue` and `play` answers too, since their picture can be any shape.
+1. the picture's size, when the source's own record has it (`width`/`height`, `thumbRatio`);
+2. the shape the source states (`artShape`): Plex says a film whose agent matched nothing is
+   `landscape`, since its picture is a frame of the video, and an episode with no still is
+   `tall`, since it shows its season's poster;
+3. what the item is, by this table (`SHAPES`): its type first, then its media kind. For a
+   `collection` or a `series` the kind goes first, since it says what the set holds.
 
-**Measuring.** An answer never waits for it. A picture not measured yet answers `null` and is
-measured behind the answer, two at a time with at most 200 waiting; the next answer has its
-shape. `adapters/artwork/ImageSizeProbe.mjs` reads at most the first 256 KB, with 8 seconds to
-do it. An outside address goes through the guard for outside addresses
-(`#system/http/publicUrl.mjs`, with the household's `allowedWebHosts`). A path on this server
-is asked of this server, only when it is one of the picture routes listed there: a favourite's
-address was sent by a caller. The stand-in picture of a failed proxy is never measured. A
-picture that could not be measured is left alone for 30 minutes. Shapes are kept in
-`<data>/system/cache/art-shapes.json` by a hash of the address (an outside address can carry
-its own access key), 5,000 at most; deleting the file loses only time.
+| Shape | What the item is |
+|-------|------------------|
+| `tall` | film, movie, show, series, season, book, ebook, audiobook, issue, magazine, comic |
+| `landscape` | episode, video, clip, short, recording, course, sessions, collection, image, photo, slideshow |
+| `square` | music, artist, album, track, song, playlist, program, query, game, console, talks, poems, scripture, hymns, songs, author, person, unknown |
 
-The browser reads a shape in one place, `browse/artShape.js` in the Library app.
+An item the table does not name is `landscape` when it plays a video, else `square`.
+`vertical` (a clip held upright) comes only from a size or a stated shape. A picture that
+does not fit its shape exactly is shown whole in it, never cropped.
+
+Lists that say it on every row (`withArt`): `media/suggestions`, `media/picks`, `media/queue`,
+`media/occasions` (an occasion has no picture: its `url` is `null`),
+`media/household/{carry-on,recent,history,favourites}`,
+`media/screens/:id/{played-earlier,played-here}` and `content/query/search` (and its stream).
+
+The browser reads a shape in one place, `browse/artShape.js` in the Library app, which draws
+`vertical` in the tall frame. The phone's player has a box for it.
 
 ---
 

@@ -12,7 +12,7 @@
  * then rows are cut to 12 each / 24 in all.
  */
 import { assembleSuggestions } from "../domain/mediaSuggestions.mjs";
-import { plainArtShapes } from "../../../../../__capabilities/content-catalog/server/media-describer.mjs";
+import { withArt } from "../../../../../__capabilities/content-catalog/server/media-terms.mjs";
 import { isEphemeralContentId } from "../../../../../__capabilities/playback/server/ephemeral-content.mjs";
 const DAY_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_TTL_MS = 5 * 60 * 1000;
@@ -33,7 +33,6 @@ function qualify(id, contentId) {
 export class MediaSuggestionsService {
   #memory;
   #ledger;
-  #art;
   #clock;
   #ttl;
   #logger;
@@ -46,13 +45,11 @@ export class MediaSuggestionsService {
    * @param {Object} deps
    * @param {Object} deps.memory - HouseholdMediaMemoryService (favourites, carryOnBuild + rankCarryOnBuild, removed, describeMany, nowPlaying)
    * @param {Object} [deps.playLedger] - PlayLedgerRecorder (parents of what is playing)
-   * @param {Object} [deps.artShapes] - ArtShapes: every item says the shape of its picture
    */
-  constructor({ memory, playLedger = null, artShapes = plainArtShapes, clock = Date, ttlMs = DEFAULT_TTL_MS, logger = console }) {
+  constructor({ memory, playLedger = null, clock = Date, ttlMs = DEFAULT_TTL_MS, logger = console }) {
     if (!memory) throw new TypeError('MediaSuggestionsService requires memory');
     this.#memory = memory;
     this.#ledger = playLedger;
-    this.#art = artShapes;
     this.#clock = clock;
     this.#ttl = ttlMs;
     this.#logger = logger;
@@ -77,7 +74,7 @@ export class MediaSuggestionsService {
       this.#section('carry-on', () => this.#rankCarryOn(house.carryBuild, householdId, deviceId)),
     ]);
     const { rows, empty } = assembleSuggestions({ favourites, carryOn, exclude });
-    for (const row of rows) row.items = row.items.map((item) => this.#art.withArt(item));
+    for (const row of rows) row.items = row.items.map((item) => withArt(item));
     return { deviceId, generatedAt: house.generatedAt, rows, empty, degraded: house.degraded === true };
   }
 

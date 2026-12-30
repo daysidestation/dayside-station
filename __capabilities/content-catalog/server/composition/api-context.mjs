@@ -19,16 +19,13 @@ import { SearchIntentJudge } from "../application/services/SearchIntentJudge.mjs
 import { SiblingsService } from "../application/services/SiblingsService.mjs";
 import { isMediaSearchable } from "../application/services/isMediaSearchable.mjs";
 import path from "path";
-import { ArtShapes } from "../application/ArtShapes.mjs";
-import { ImageSizeProbe } from "../adapters/artwork/ImageSizeProbe.mjs";
-import { FileArtShapeStore } from "../adapters/artwork/FileArtShapeStore.mjs";
-import { allowedWebHosts } from "./webHosts.mjs";
 import { ContentDiscoveryService } from "../application/services/ContentDiscoveryService.mjs";
 import { ListBrowseService } from "../application/services/ListBrowseService.mjs";
 import { LibraryService } from "../application/LibraryService.mjs";
 import { FilesystemLibraryArtLocator } from "../adapters/FilesystemLibraryArtLocator.mjs";
 import { createLibraryRouter } from "../api/library.mjs";
 import { mediaLibraryKinds } from "../domain/library/library.mjs";
+import { withArt } from "../domain/media/mediaArt.mjs";
 import { generatePlaceholderImage } from "#rendering/placeholder/placeholderImage.mjs";
 import { NodePromiseDeadline } from "#adapters/scheduling/NodePromiseDeadline.mjs";
 import { NodeApplicationScheduler } from "#adapters/scheduling/NodeApplicationScheduler.mjs";
@@ -146,24 +143,7 @@ export function createLegacyContentOperations({ registry, dataPath, mediaBasePat
   return { legacyLocalContentService };
 }
 
-/**
- * The one measurer of pictures' shapes (`art.shape` on every list answer). It asks this
- * server for the station's own pictures and keeps what it measured in
- * `<data>/system/cache/art-shapes.json`. With no port (a test's app) nothing is measured.
- */
-export function createArtShapes({ configService, dataPath, logger }) {
-  const port = configService?.getAppPort?.();
-  if (!port) return new ArtShapes({ logger });
-  const log = logger?.child?.({ module: 'art-shapes' }) ?? logger;
-  const probe = new ImageSizeProbe({ ownBaseUrl: `http://localhost:${port}`, allowHosts: () => allowedWebHosts(configService) });
-  return new ArtShapes({
-    measure: (url) => probe.measure(url),
-    ...(dataPath ? { store: new FileArtShapeStore({ file: path.join(dataPath, 'system', 'cache', 'art-shapes.json'), logger: log }) } : {}),
-    logger: log,
-  });
-}
-
-export function createContentQueryRouter({ cacheBasePath, composePresentationUseCase, contentQueryService, contentAccessPolicy, contentDiscovery, updateContentProgress, contentAlternatesService, validateSearchQuery, artShapes, logger, aliasResolver }) {
+export function createContentQueryRouter({ cacheBasePath, composePresentationUseCase, contentQueryService, contentAccessPolicy, contentDiscovery, updateContentProgress, contentAlternatesService, validateSearchQuery, logger, aliasResolver }) {
   return createContentRouter({
         cacheBasePath,
         composePresentationUseCase,
@@ -173,7 +153,7 @@ export function createContentQueryRouter({ cacheBasePath, composePresentationUse
         updateContentProgress,
         findContentAlternates: contentAlternatesService.findAlternates.bind(contentAlternatesService),
         validateSearchQuery,
-        artShapes,
+        withArt,
         logger,
         contentAliasCatalog: new ContentAliasCatalogService({ aliases: aliasResolver, discovery: contentDiscovery }),
       });

@@ -13,6 +13,7 @@
  * Reference: __docs/reference/media/media-app-technical.md (Occasions).
  */
 import { choice } from '#apps/common/ports/IDecisionGateway.mjs';
+import { artOf } from '../../../../../__capabilities/content-catalog/server/media-terms.mjs';
 import { groupSittings } from '../domain/playReading.mjs';
 import {
   OCCASION_VERDICTS, MIN_CONFIDENCE, WINDOW_DAYS,
@@ -210,7 +211,7 @@ export class OccasionsService {
         mode: o.mode, verdict: o.verdict, usualScreen: o.usualScreen, usualWeekdays: o.usualWeekdays,
         usualHour: o.usualHour, days: o.evidence?.days ?? 0, fit: o.fit,
         // An occasion is a line of words: it has no picture, and says so.
-        art: { url: null, shape: null },
+        art: artOf(null),
       })),
     };
   }

@@ -57,13 +57,13 @@ const CARRY_ON_SCREEN_ID = /^(fleet|browser|screen):[A-Za-z0-9._-]{1,96}$/;
 class QueueDenied extends Error {}
 const queueGuard = req => req.checkQueue ? [req.checkQueue] : [];
 
-function serializeMediaQueue(queue, artShapes) {
+function serializeMediaQueue(queue, withArt) {
   return {
     position: queue.position,
     shuffle: queue.shuffle,
     repeat: queue.repeat,
     volume: queue.volume,
-    items: queue.items.map((item) => (artShapes ? artShapes.withArt(item) : { ...item })),
+    items: queue.items.map((item) => withArt(item)),
     shuffleOrder: [...queue.shuffleOrder],
   };
 }
@@ -76,7 +76,7 @@ function serializeMediaQueue(queue, artShapes) {
  * @param {Object} config.mediaSurfaceConfig - Semantic browse config service
  * @param {Function} config.contentIdResolver - Resolves content IDs (reserved for future use)
  * @param {Object} config.mediaQueueEvents
- * @param {Object} [config.artShapes] - ArtShapes: every queue row says the shape of its picture; absent, rows go as stored
+ * @param {(row: Object) => Object} [config.withArt] - gives a queue row the shape of its picture (`art`)
  * @param {Object} config.logger - Structured logger
  * @returns {express.Router}
  */
@@ -89,13 +89,13 @@ export function createMediaRouter(config) {
     createMediaQueue,
     householdMediaMemory = null,
     occasions = null,
-    artShapes = null,
+    withArt = (row) => ({ ...row }),
     logger = console,
   } = config;
   if (typeof createMediaQueue !== 'function') throw new Error('createMediaRouter requires createMediaQueue');
 
   const router = express.Router();
-  const serialize = (queue) => serializeMediaQueue(queue, artShapes);
+  const serialize = (queue) => serializeMediaQueue(queue, withArt);
 
   router.use(async (req, res, next) => {
     if (!req.authorizePlayback) return next();
@@ -203,7 +203,7 @@ export function createMediaRouter(config) {
     const queue = await mediaQueueService.load(hid);
     await req.checkQueue?.(queue);
     broadcast(queue, mutationId);
-    res.json({ added, queue: serialize(queue) });
+    res.json({ added: added.map((item) => withArt(item)), queue: serialize(queue) });
   }));
 
   // ── 4. DELETE /queue/items/:queueId ────────────────────────────

@@ -1479,7 +1479,7 @@ client never shows an id as a title either (`householdModel.readableTitle`).
 of the last 90 days grouped by what they belong to (an episode under its show, a
 track under its album, anything else itself; `ScreenPlaybackService.playGroupOf`),
 newest first, one entry per group:
-`{ deviceId, items: [{ id, kind: "collection"|"item", title, thumbnail, type,
+`{ deviceId, items: [{ id, kind: "collection"|"item", title, thumbnail, art, type,
 lastPlayedAt, lastContentId, lastTitle, plays }] }`. Title and cover are the
 group's (`describeMany`); a group with no title is left out. The phone shows it
 under the player's pins (four across, two rows).
@@ -1491,6 +1491,7 @@ under the player's pins (four across, two rows).
   "items": [ { "contentId": "plex:10003", "startedAt": "2026-10-02T07:50:00.000Z",
     "localTime": "2026-10-02 00:50:00", "title": "Bike",
     "thumbnail": "/api/v1/proxy/plex/library/metadata/10003/thumb/17", "type": "episode",
+    "art": { "url": "/api/v1/proxy/plex/library/metadata/10003/thumb/17", "shape": "landscape" },
     "parentTitle": "Season 1", "grandparentTitle": "Bluey (2018)",
     "parentId": "plex:10004", "grandparentId": "plex:10005",
     "playedOn": "fleet:livingroom-tv", "origin": null } ] }
@@ -1505,9 +1506,9 @@ the ledger title and a null picture. Merged duplicates are included
 
 ### 2.9 Suggestions
 
-Every item here, in the picks (2.9a), the occasions (2.9b), the household lists and the queue has
-`art: {url, shape}`; `shape` is `null` when it is not known. See "`art`" in
-`content-playback.md` for where it comes from and what measuring costs.
+Every item here, in the picks (2.9a), the occasions (2.9b), the household lists, a screen's played
+earlier and played here (2.8), and the queue has `art: {url, shape}`. See "`art`" in
+`content-playback.md` for the table it comes from.
 
 **Exists.** The start page's Favourites and Carry on, built server-side
 (RQ-FIND-16, FIND.7a). Service:

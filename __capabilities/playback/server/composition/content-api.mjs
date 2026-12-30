@@ -69,7 +69,7 @@ export async function createPlaybackRiskMemory({ filePath, loadPlayerConfig, env
   };
 }
 
-export function createPlaybackSurroundContext({ dataPath, artShapes = null, logger, configService, mediaProgressMemory, progressSyncService, progressSyncSources }) {
+export function createPlaybackSurroundContext({ dataPath, logger, configService, mediaProgressMemory, progressSyncService, progressSyncSources }) {
   // Surround sidecars decorate playback; they are not a content source and so
   // never register with the registry. Composed here because this is the only
   // layer allowed to name the concrete store — consumers see ISurroundStore.
@@ -92,7 +92,6 @@ export function createPlaybackSurroundContext({ dataPath, artShapes = null, logg
   // reading play_on_demand (library_kinds, default_terms) on every call.
   const mediaDescriber = new MediaDescriber({
     readConfig: () => playOnDemandWithShelfKinds(configService?.getHouseholdAppConfig?.(null, 'media')),
-    artShapes,
     logger: logger?.child?.({ module: 'media-terms' }) ?? logger,
   });
 

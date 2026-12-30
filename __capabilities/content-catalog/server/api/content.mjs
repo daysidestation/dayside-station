@@ -30,7 +30,7 @@ import { presentPublicResources } from "#api/v1/presenters/publicResourceRefs.mj
  * @param {import('#apps/content/usecases/ComposePresentationUseCase.mjs').ComposePresentationUseCase} [options.composePresentationUseCase] - Use case for composing presentations
  * @param {import('#apps/content/ContentQueryService.mjs').ContentQueryService} [options.contentQueryService] - Content query service for unified search/list
  * @param {import('#apps/content/services/ContentQueryAliasResolver.mjs').ContentQueryAliasResolver} [options.aliasResolver] - Alias resolver for content queries
- * @param {import('../application/ArtShapes.mjs').ArtShapes} [options.artShapes] - the shape of each result's picture
+ * @param {(item: Object) => Object} [options.withArt] - gives a result the shape of its picture (`art`)
  * @param {Object} [options.logger] - Logger instance
  * @returns {express.Router}
  */
@@ -44,14 +44,12 @@ export function createContentRouter(options = {}) {
     updateContentProgress = null,
     findContentAlternates = null,
     validateSearchQuery = () => {},
-    // Says the shape of each result's picture (`art`); a search trusts what the source states.
-    artShapes = null,
+    withArt = (item) => item,
     logger = console,
     // Hard ceiling on one search stream (a test passes a short one).
     searchStreamDeadlineMs = 30000,
   } = options;
   const router = express.Router();
-  const withArt = (item) => (artShapes ? artShapes.withArt(item, { trustStated: true }) : item);
 
   /**
    * GET /api/content/item/:source/*

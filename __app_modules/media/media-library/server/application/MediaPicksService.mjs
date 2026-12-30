@@ -22,7 +22,7 @@
  * new is drawn in its place that day. No gateway call.
  */
 import { choosePicks, PICKS_DEFAULTS } from "../domain/mediaPicks.mjs";
-import { plainArtShapes } from "../../../../../__capabilities/content-catalog/server/media-describer.mjs";
+import { withArt } from "../../../../../__capabilities/content-catalog/server/media-terms.mjs";
 import { isEphemeralContentId } from "../../../../../__capabilities/playback/server/ephemeral-content.mjs";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -56,7 +56,6 @@ export class MediaPicksService {
   #logger;
   #max;
   #store;
-  #art;
   /** household → { date, items, watched: string[] } */
   #days = new Map();
   /** household|date → Promise */
@@ -69,9 +68,8 @@ export class MediaPicksService {
    * @param {{unwatched?: Function, recentlyAdded?: Function}} [deps.library] - the household's own library
    * @param {Function} deps.nowLocal - local `YYYY-MM-DD HH:mm:ss` (the date seeds the day's picks)
    * @param {{load: Function, save: Function}} [deps.dayStore] - the day's picks per household, kept across restarts
-   * @param {Object} [deps.artShapes] - ArtShapes: every pick says the shape of its picture
    */
-  constructor({ memory, playLedger = null, library = null, nowLocal, clock = Date, logger = console, max = PICKS_DEFAULTS.max, dayStore = null, artShapes = plainArtShapes }) {
+  constructor({ memory, playLedger = null, library = null, nowLocal, clock = Date, logger = console, max = PICKS_DEFAULTS.max, dayStore = null }) {
     if (!memory) throw new TypeError('MediaPicksService requires memory');
     if (typeof nowLocal !== 'function') throw new TypeError('MediaPicksService requires nowLocal');
     this.#memory = memory;
@@ -82,7 +80,6 @@ export class MediaPicksService {
     this.#logger = logger;
     this.#max = max;
     this.#store = dayStore;
-    this.#art = artShapes;
   }
 
   /**
@@ -95,8 +92,8 @@ export class MediaPicksService {
     const exclude = await this.#excluded(householdId);
     for (const id of day.watched || []) exclude.add(id);
     const items = day.items.filter((p) => ![p.id, p.parentId, p.grandparentId].some((k) => k && exclude.has(k)));
-    // Said on every read: a stored day may be older than what was measured since.
-    return { date, items: items.map((item) => this.#art.withArt(item)) };
+    // Said on every read: a stored day may be older than the table of shapes.
+    return { date, items: items.map((item) => withArt(item)) };
   }
 
   /**
