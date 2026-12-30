@@ -55,7 +55,7 @@
         capability/screen-host/terminal: __capabilities/screen-host/android/webview-host/payload/build.gradle
         capability/screen-host/shell: __capabilities/screen-host/android/webview-host/shell/build.gradle
   baseline:
-    source: 5741cf5ea60ad68f547d52e101ad45abd565906d3c3a4adbfa0d4994f8f230a7
+    source: 4fa55ed0ce07f4333c7e5c45318fde8a9d280b11d9db27379fd7ef772a9c1da7
     permissions:
       phone: 9173d03e7de4923a83fe615649e9b24bcc1ba700f369d857e3daf98047ce6fd3
       piano: d7318340b082c227ed73290950f2f8f623c4cc434f42f4829aa8574df3c28168
@@ -81,7 +81,7 @@
       piano: 356613ec2ac36f8d51083f620813ada93fa57a7beb0dda763801364c6e28cd5e
       portal: 356613ec2ac36f8d51083f620813ada93fa57a7beb0dda763801364c6e28cd5e
       shield: 356613ec2ac36f8d51083f620813ada93fa57a7beb0dda763801364c6e28cd5e
-    commands: 10b248efee264ac485f72d5dc6798529f4b525a98e2a8956ab85eaed814f6992
+    commands: 8569fe41f2e1b15382fb25430c6fccdfd3ea0c709c5b1aa5724b95e1d6e92ea9
     recipe: 724af22de4144ea68de57ee43bd6b165b6deab73febe89f5f46105a8a872b8dd
     registration:
       phone: e33e67eadeff049907bd52d896bad39566aa612aa2dceb104e28ba1437a66aab

@@ -70,8 +70,32 @@ travel over the same connection.
 4. Notes, the pedal and each side's state travel on the call's data channel
    ([`messages.mjs`](../../../__app_modules/learning/piano/portable/lesson-call/messages.mjs)).
 
-The piano repeats every note it is given. `playGuestNote` records what it sends and drops that echo before a game, take
-or grade reads it. When the line ends, held notes and the pedal are released.
+The piano sends back every note and pedal move it is given, usually within a tenth of a second and, when the Bluetooth
+link stalls, several together seconds later. `guestNotes.js` recognises a returned note by its key and exact velocity for
+ten seconds and drops it before a game, take, grade or recording reads it. When the line ends, held notes and the pedal
+are released.
+
+What the learner has open travels as data ([`view.mjs`](../../../__app_modules/learning/piano/portable/lesson-call/view.mjs)):
+the MusicXML once, in parts, then the bars, hands and cursor each time they change. The teacher's page engraves them with
+the learner's own components.
+
+The tablet's microphone is opened without echo cancellation, noise suppression or gain control. Asking for them puts
+Android in phone-call sound, which moves the page's sound from the Bluetooth speaker to the tablet's own. Instead the
+microphone is turned down while the teacher's voice is heard (`roomMicrophone.js`).
+
+#### What a lesson call records
+
+| Event | Says |
+|---|---|
+| `lesson-call.speaker` | Whether the sound leaves by the Bluetooth speaker, Android's sound mode and the volume. A warning when it does not |
+| `lesson-call.summary` | The learner's and the teacher's notes, how many came back, how many late and the slowest, the voice level |
+| `lesson-call.score-sent` | The piece sent to the teacher and its size |
+| `lesson-call.voice-blocked`, `piano-tutor.voice-blocked` | The browser refused to play the other end's voice |
+| `piano-tutor.ended` | Notes sent and heard, views received, all three levels |
+| `call-line.quality` | A warning when sound is lost, slow or not arriving, and a line when it is good again |
+| `call-line.summary` | For the whole call at each end: seconds, worst loss, delay and jitter, whether sound was heard and sent |
+
+`midi.out.note` carries `from: teacher` for a teacher's note.
 
 ## Calls from the Mac app
 

@@ -9,7 +9,7 @@ const cases = [
     path: '/media?view=detail&contentId=plex%3A123', endpoint: '/api/v1/info/plex/123',
     payload: { contentId: 'plex:123', title: 'Fixture Film', type: 'movie' },
     result: 'Fixture Film', retry: 'Try again', back: page => page.getByTestId('detail-back'),
-    exit: page => page.getByTestId('home-view'), destination: '/library',
+    exit: page => page.getByTestId('browse-view'), destination: '/library?view=browse',
   },
   {
     name: 'Admin Sessions', region: 'Sessions',
@@ -110,7 +110,8 @@ for (const width of [390, 1440]) {
           if (fixture.destination === integrationsPath) await expect(back).toHaveAttribute('href', integrationsPath);
           await page.keyboard.press('Enter');
           await expect(fixture.exit(page)).toBeVisible();
-          expect(new URL(page.url()).pathname).toBe(fixture.destination);
+          const { pathname, search } = new URL(page.url());
+          expect(pathname + search).toBe(fixture.destination);
           await canceled;
           expect(calls).toEqual([['GET', fixture.endpoint], ['GET', fixture.endpoint]]);
         });

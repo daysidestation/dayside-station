@@ -11,7 +11,7 @@ test.describe('LibraryApp — P5 peek', () => {
   test('FleetView has a Remote (peek) button per device that opens PeekPanel', async ({ page }) => {
     await page.goto('/library');
     // The header indicator hides when nothing plays; Devices is the always-there way in.
-    await page.getByTestId('app-nav-fleet').click();
+    await page.getByTestId('app-nav-devices').click();
     await expect(page.getByTestId('fleet-view')).toBeVisible({ timeout: 10000 });
 
     const peekBtn = page.locator('[data-testid^="fleet-peek-"]').first();

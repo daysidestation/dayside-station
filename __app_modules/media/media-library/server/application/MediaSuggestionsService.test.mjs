@@ -1,16 +1,17 @@
 import { describe, it, expect, vi } from 'vitest';
 import { MediaSuggestionsService } from "./MediaSuggestionsService.mjs";
-import { selectPlays } from "../domain/playLedger.mjs";
 
 const NOW = Date.parse('2026-10-03T14:30:00.000Z'); // 07:30 local in the fixtures below
 const local = (day, time) => `2026-10-${String(day).padStart(2, '0')} ${time}`;
 const iso = (day) => `2026-10-${String(day).padStart(2, '0')}T14:00:00.000Z`;
 
 function build({ rows = [], favourites = [], carry = [], nowPlaying = [], removed = [] } = {}) {
-  let now = NOW;
   const memory = {
     listFavourites: vi.fn(async () => ({ items: favourites })),
-    carryOnBuild: vi.fn(async () => ({ candidates: carry, nowOn: [], nowPlayingKnown: true, degraded: false })),
+    carryOnBuild: vi.fn(async () => ({
+      candidates: carry, nowOn: [], nowPlayingKnown: true, degraded: false,
+      reading: { latestRow: new Map(rows.map((row) => [row.contentId, row])) },
+    })),
     rankCarryOnBuild: vi.fn(async (built) => ({ items: built.candidates, nowOn: [], nowPlayingKnown: true, degraded: built.degraded === true })),
     listRemoved: vi.fn(async () => ({ items: removed.map((id) => ({ id, removedAt: 't' })) })),
     nowPlaying: vi.fn(async () => ({ known: true, list: nowPlaying })),
@@ -18,11 +19,10 @@ function build({ rows = [], favourites = [], carry = [], nowPlaying = [], remove
   };
   const service = new MediaSuggestionsService({
     memory,
-    playLedger: { plays: vi.fn(async (q) => selectPlays(rows, q)) },
-    clock: { now: () => now },
+    clock: { now: () => NOW },
     logger: { info: vi.fn(), warn: vi.fn() },
   });
-  return { service, memory, advance: (ms) => { now += ms; } };
+  return { service, memory };
 }
 
 const blueyRows = (deviceId) => [1, 2, 3].map((d) => ({
@@ -45,8 +45,8 @@ describe('MediaSuggestionsService', () => {
     ]);
   });
 
-  it('caches the build for 5 minutes but applies now-playing and removal on every request', async () => {
-    const { service, memory, advance } = build({
+  it('applies now-playing and removal on every request', async () => {
+    const { service, memory } = build({
       rows: blueyRows('fleet:livingroom-tv'),
       favourites: [{ id: 'plex:bluey', kind: 'collection', title: 'Bluey' }],
       carry: [{ contentId: 'plex:film', title: 'Film' }],
@@ -58,20 +58,16 @@ describe('MediaSuggestionsService', () => {
     expect(whilePlaying.rows.map((r) => r.id)).toEqual(['carry-on']);
     memory.listRemoved.mockResolvedValueOnce({ items: [{ id: 'plex:film' }] });
     expect((await service.suggest({ deviceId: 'fleet:livingroom-tv' })).rows.map((r) => r.id)).toEqual(['favourites']);
-    expect(memory.carryOnBuild).toHaveBeenCalledTimes(1);
-    // ...while favourites are read fresh each time (a new favourite shows at once).
+    // Favourites are read fresh each time (a new favourite shows at once).
     expect(memory.listFavourites).toHaveBeenCalledTimes(3);
-    advance(5 * 60_000 + 1);
-    await service.suggest({ deviceId: 'fleet:livingroom-tv' });
-    expect(memory.carryOnBuild).toHaveBeenCalledTimes(2);
   });
 
-  it('household-wide parts (carry on\'s build too) are built once per household; carry on is ranked per screen', async () => {
+  it('takes carry on\'s build and ranks it for the asking screen', async () => {
     const { service, memory } = build({ rows: blueyRows('fleet:livingroom-tv') });
-    await service.suggest({ deviceId: 'fleet:livingroom-tv' });
+    const first = await service.suggest({ deviceId: 'fleet:livingroom-tv' });
     await service.suggest({ deviceId: 'fleet:office-tv' });
     await service.suggest({ deviceId: 'browser:a' });
-    expect(memory.carryOnBuild).toHaveBeenCalledTimes(1);
+    expect(first.generatedAt).toBe(new Date(NOW).toISOString());
     expect(memory.carryOnBuild).toHaveBeenCalledWith(expect.objectContaining({ limit: 12 }));
     // Ranking is cheap (no catalog lookups) and ranks the asking screen's own spots a little higher.
     expect(memory.rankCarryOnBuild.mock.calls.map(([, q]) => q.deviceId)).toEqual(['fleet:livingroom-tv', 'fleet:office-tv', 'browser:a']);
@@ -92,30 +88,14 @@ describe('MediaSuggestionsService', () => {
     memory.carryOnBuild.mockRejectedValueOnce(new Error('plex down'));
     const result = await service.suggest({});
     expect(result.rows.map((r) => r.id)).toEqual(['favourites']);
+    // An empty Carry on that could not be read is not said to be the whole answer.
+    expect(result.degraded).toBe(true);
   });
-});
 
-describe('cache invalidation and degraded builds (batch A review)', () => {
-  it('invalidateAll drops every household cache', async () => {
+  it('says so when carry on is degraded', async () => {
     const { service, memory } = build();
-    await service.suggest({ deviceId: 'browser:a' });
-    await service.suggest({ householdId: 'h2', deviceId: 'browser:a' });
-    expect(memory.carryOnBuild).toHaveBeenCalledTimes(2);
-    service.invalidateAll();
-    await service.suggest({ deviceId: 'browser:a' });
-    await service.suggest({ householdId: 'h2', deviceId: 'browser:a' });
-    expect(memory.carryOnBuild).toHaveBeenCalledTimes(4);
-  });
-
-  it('a degraded carry on is flagged and cached only briefly', async () => {
-    const { service, memory, advance } = build();
+    expect((await service.suggest({ deviceId: 'browser:a' })).degraded).toBe(false);
     memory.carryOnBuild.mockResolvedValue({ candidates: [], nowOn: [], nowPlayingKnown: true, degraded: true });
-    const first = await service.suggest({ deviceId: 'browser:a' });
-    expect(first.degraded).toBe(true);
-    advance(11_000);
-    memory.carryOnBuild.mockResolvedValue({ candidates: [], nowOn: [], nowPlayingKnown: true, degraded: false });
-    const second = await service.suggest({ deviceId: 'browser:a' });
-    expect(memory.carryOnBuild).toHaveBeenCalledTimes(2);
-    expect(second.degraded).toBe(false);
+    expect((await service.suggest({ deviceId: 'browser:a' })).degraded).toBe(true);
   });
 });

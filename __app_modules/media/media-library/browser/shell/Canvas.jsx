@@ -1,5 +1,5 @@
 // frontend/src/modules/Media/shell/Canvas.jsx
-import React from 'react';
+import React, { useLayoutEffect, useRef } from 'react';
 import { useNav } from "./NavProvider.jsx";
 import { HomeView } from "../browse/HomeView.jsx";
 import { HistoryView } from "../browse/HistoryView.jsx";
@@ -33,10 +33,56 @@ function renderView(view, params, destinationControlRef) {
   }
 }
 
+// How long a page reached by Back may still be loading toward the height it was left at.
+const RESTORE_MS = 3000;
+
+/** Puts the scroller where the page was left, waiting for the page to be tall enough. Any touch of the page ends it. */
+function restoreScroll(host, top) {
+  host.scrollTop = top;
+  if (host.scrollTop >= top || typeof ResizeObserver === 'undefined') return undefined;
+  const ends = ['wheel', 'touchstart', 'pointerdown', 'keydown'];
+  let timer = 0;
+  const stop = () => {
+    clearTimeout(timer);
+    observer.disconnect();
+    ends.forEach((name) => window.removeEventListener(name, stop, true));
+  };
+  const observer = new ResizeObserver(() => {
+    host.scrollTop = top;
+    if (host.scrollTop >= top) stop();
+  });
+  if (host.firstElementChild) observer.observe(host.firstElementChild);
+  timer = setTimeout(stop, RESTORE_MS);
+  ends.forEach((name) => window.addEventListener(name, stop, true));
+  return stop;
+}
+
+/** One scroller holds every page: a fresh page starts at its top, and Back puts a page where it was left. */
+function usePageScroll({ view, depth, arrival }) {
+  const hostRef = useRef(null);
+  const leftAt = useRef(new Map()); // by depth on the trail
+  const seen = useRef(arrival);
+  useLayoutEffect(() => {
+    if (seen.current === arrival) return undefined; // the first page: a reload restores itself
+    seen.current = arrival;
+    const host = hostRef.current;
+    if (arrival.how === 'fresh') {
+      leftAt.current.set(depth, 0);
+      host.scrollTop = 0;
+      return undefined;
+    }
+    // Browse keeps its place in its own history entry.
+    if (arrival.how !== 'back' || view === 'browse') return undefined;
+    return restoreScroll(host, leftAt.current.get(depth) ?? 0);
+  }, [arrival, depth, view]);
+  return { ref: hostRef, onScroll: (event) => leftAt.current.set(depth, event.currentTarget.scrollTop) };
+}
+
 export function Canvas({ destinationControlRef }) {
-  const { view, params } = useNav();
+  const { view, params, depth, arrival } = useNav();
+  const scroll = usePageScroll({ view, depth, arrival });
   return (
-    <main data-testid="media-canvas" className="media-canvas">
+    <main data-testid="media-canvas" className="media-canvas" {...scroll}>
       {renderView(view, params, destinationControlRef)}
     </main>
   );

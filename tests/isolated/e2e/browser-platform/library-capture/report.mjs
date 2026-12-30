@@ -9,7 +9,7 @@ import { LAYOUT_SHIFT_LIMIT, PHONE_HEADER_LIMIT_PX } from './judgements.mjs';
 export const EXIT = Object.freeze({ pass: 0, overLimit: 1, harnessBroke: 2 });
 
 /** The pages and condition sets the done rule names. */
-const DONE_RULE_PAGES = new Set(['devices', 'home', 'browse-root', 'browse-library']);
+const DONE_RULE_PAGES = new Set(['devices', 'today', 'catalog', 'catalog-library']);
 const DONE_RULE_SETS = new Set(['signed-out', 'signed-in', 'signed-out-reversed', 'signed-in-reversed']);
 /** The "lost touch with the house" warning drawn on a load whose connection was never lost. */
 export const falseLostTouch = (row) => row.lostTouch?.seen === true && row.connectionLost !== true;
@@ -125,7 +125,7 @@ export function renderMarkdown({ commit, dirty, build, takenAt, rows, sweeps, su
     return out.join('\n');
   }
   out.push(`- Layout shift under ${summary.layoutShift.limit} on every page measured: ${passFail(summary.layoutShift.ok)} (${summary.layoutShift.over.length} of ${rows.length} loads over)`);
-  out.push(`- Layout shift, done rule (Devices, Home and Browse; signed in and signed out, both answer orders): ${passFail(summary.doneRule.layoutShift)}`);
+  out.push(`- Layout shift, done rule (Devices, Today and Catalog; signed in and signed out, both answer orders): ${passFail(summary.doneRule.layoutShift)}`);
   out.push(`- Ragged art: ${passFail(summary.raggedArt.ok)} (${summary.raggedArt.failures} failures)`);
   out.push(`- False "lost touch" warning: ${passFail(summary.lostTouch.ok)} (${summary.lostTouch.rows.length} of ${rows.length} loads)`);
   out.push(`- Top bar, 1500 down to 340 px: ${passFail(summary.topBar.ok)}${summary.topBar.widths.length ? ` (past its edge at ${ranges(summary.topBar.widths)} px)` : ''}`);

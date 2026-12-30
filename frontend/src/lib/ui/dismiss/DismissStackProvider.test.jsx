@@ -1,14 +1,44 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { DismissStackProvider } from './DismissStackProvider.jsx';
+import { useContext } from 'react';
+import { DismissContext, DismissStackProvider } from './DismissStackProvider.jsx';
 import { useDismissLayer } from './useDismissLayer.js';
 
-function Layer({ open = true, onDismiss, managed = false, isActive, children }) {
-  useDismissLayer(open, onDismiss, { managed, isActive });
+function Layer({ open = true, onDismiss, managed = false, isActive, ownsHistoryEntry, children }) {
+  useDismissLayer(open, onDismiss, { managed, isActive, ownsHistoryEntry });
   return children ?? null;
 }
 
 const afterNativeEventDispatch = () => new Promise(resolve => setTimeout(resolve, 0));
+
+describe('DismissStackProvider closeTop', () => {
+  function closeTopOf(layers) {
+    let stack;
+    const Read = () => { stack = useContext(DismissContext); return null; };
+    render(<DismissStackProvider>{layers}<Read /></DismissStackProvider>);
+    return stack.closeTop;
+  }
+
+  it('closes the top active layer, a managed one too, and says what it closed', () => {
+    const lower = vi.fn();
+    const upper = vi.fn();
+    const asleep = vi.fn();
+    const closeTop = closeTopOf(<>
+      <Layer onDismiss={lower} />
+      <Layer onDismiss={upper} managed ownsHistoryEntry />
+      <Layer onDismiss={asleep} isActive={() => false} />
+    </>);
+    const event = { type: 'popstate' };
+    expect(closeTop(event)).toEqual({ ownsHistoryEntry: true });
+    expect(upper).toHaveBeenCalledWith(event);
+    expect(lower).not.toHaveBeenCalled();
+    expect(asleep).not.toHaveBeenCalled();
+  });
+
+  it('says so when nothing is open', () => {
+    expect(closeTopOf(null)({ type: 'popstate' })).toBeNull();
+  });
+});
 
 describe('DismissStackProvider', () => {
   it('keeps an open lower layer in place when its dismissal callback changes', async () => {

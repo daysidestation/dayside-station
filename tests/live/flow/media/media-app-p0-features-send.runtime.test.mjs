@@ -191,7 +191,7 @@ test('[HOUSE.2a/AC2+AC4, PLACE.7a/AC1+AC2] the house row\'s Move here brings tha
     }).toBeGreaterThanOrEqual(5);
     const before = await state(request);
 
-    await sender.getByTestId('app-nav-fleet').click();
+    await sender.getByTestId('app-nav-devices').click();
     const button = sender.getByTestId(`fleet-takeover-${DEVICE}`);
     await expect(button).toBeVisible({ timeout: 30000 });
     await expect(button).toBeEnabled();
@@ -230,7 +230,7 @@ test('[PLACE.7a/AC4] [HOUSE.2a/AC2+AC4] if it cannot move, the person is told wh
     // This device's network refuses the stream: it genuinely cannot start the item here.
     await sender.route('**/api/v1/stream/plex:**', (route) => route.abort());
     await openMedia(sender, '/library');
-    await sender.getByTestId('app-nav-fleet').click();
+    await sender.getByTestId('app-nav-devices').click();
     await sender.getByTestId(`fleet-takeover-${DEVICE}`).click();
     await expect(sender.getByTestId('dispatch-tray')).toContainText(/Couldn.t move Hospital here/, { timeout: 90000 });
     await expect(sender.getByTestId('dispatch-tray')).toContainText(/the other screen keeps playing/i);

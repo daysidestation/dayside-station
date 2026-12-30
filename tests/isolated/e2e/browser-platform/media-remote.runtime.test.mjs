@@ -44,7 +44,7 @@ test('a remote screen supplies its own clock and recovers a missed start outcome
   }
 
   await page.goto('/media');
-  await page.getByTestId('app-tab-fleet').click();
+  await page.getByTestId('app-tab-devices').click();
   const target = page.getByTestId('fleet-peek-fixture');
   await expect(target).toBeVisible();
   await expect.poll(() => reads).toBe(1);
@@ -122,7 +122,7 @@ test('Media Fleet updates the same playing item’s attribution after reconnect 
   };
 
   await page.goto('/media');
-  await page.getByTestId('app-tab-fleet').click();
+  await page.getByTestId('app-tab-devices').click();
   await expect.poll(() => connections).toBe(1);
   sendPlayback(15);
   const attribution = page.getByTestId('fleet-view').getByTestId('house-started-by-browser:guest');

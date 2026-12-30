@@ -135,10 +135,11 @@ public class BridgeDispatcherTest {
         dev.daysidestation.dayside.core.ServiceRegistry services = new dev.daysidestation.dayside.core.ServiceRegistry();
         assertEquals("", PianoToolCalls.call(services, "pianoCheckVolume", ""));
         final org.json.JSONObject guard = new org.json.JSONObject().put("routeOk", true).put("musicIndex", 9)
-                .put("musicMax", 15).put("privateDiagnostic", "unused");
+                .put("musicMax", 15).put("audioMode", 3).put("privateDiagnostic", "unused");
         services.provide(dev.daysidestation.dayside.core.spi.PianoKioskTools.Volume.class, () -> guard);
         org.json.JSONObject result = new org.json.JSONObject(PianoToolCalls.call(services, "pianoCheckVolume", ""));
         assertEquals(9, result.getJSONObject("guard").getInt("musicIndex"));
+        assertEquals(3, result.getJSONObject("guard").getInt("audioMode"));
         assertFalse(result.toString().contains("privateDiagnostic"));
         services.provide(dev.daysidestation.dayside.core.spi.PianoKioskTools.Bluetooth.class, (action, body) -> {
             assertEquals("pair", action);

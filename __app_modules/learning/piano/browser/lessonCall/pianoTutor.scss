@@ -1,3 +1,6 @@
+@use 'callParts.scss';
+@use '../PianoKiosk/modes/Exercises/Exercises.scss';
+
 .piano-tutor {
   &__piano { display: flex; align-items: center; gap: var(--ds-space-md); small { display: block; font-size: var(--ds-type-detail); } }
   [role='alert'] { color: var(--ds-danger); }
@@ -6,9 +9,19 @@
     header { margin-block: 0; justify-content: flex-start; h3 { margin: 0; } > [role='status'] { margin-inline-end: auto; } }
     figure { margin: 0; display: grid; gap: var(--ds-space-sm); min-width: 0; }
     figcaption { display: flex; align-items: center; flex-wrap: wrap; gap: var(--ds-space-md); font-size: var(--ds-type-detail); strong { margin-inline-end: auto; } }
-    .lesson-keys { height: clamp(6rem, 18vh, 11rem); }
+    .lesson-keys { height: clamp(5rem, 14vh, 11rem); }
     .lesson-face { width: 16rem; aspect-ratio: 16 / 9; object-fit: cover; }
   }
 }
 .lesson-keys { width: 100%; min-width: 0; }
 .lesson-face { max-width: 100%; border-radius: var(--ds-space-sm); &[data-mirrored] { transform: scaleX(-1); } }
+
+// What the learner has open, on paper as they see it.
+.student-view {
+  display: grid; gap: var(--ds-space-sm); min-width: 0;
+  header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: flex-start; gap: var(--ds-space-md); margin: 0; }
+  header span { font-size: var(--ds-type-detail); }
+  &__drill, &__page { background: #f5f5f3; color: #111; border-radius: var(--ds-space-sm); min-width: 0; }
+  &__drill { height: clamp(12rem, 34vh, 22rem); padding: var(--ds-space-sm); }
+  &__page { max-height: clamp(14rem, 42vh, 28rem); overflow: auto; }
+}

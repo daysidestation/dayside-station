@@ -186,7 +186,6 @@ export const mediaLog = {
   homeLineFit:            debug('home.line-fit'),
   homeFindOpened:         info('home.find-opened'),
   homeSurprise:           info('home.surprise'),
-  homeHistoryOpened:      info('home.history-opened'),
   homePlayingNowCommand:  info('home.playing-now-command'),
   homePicksFailed:        warn('home.picks-failed'),
   // Occasions (job 3): the section drawn, a Start or a Pick pressed, a list

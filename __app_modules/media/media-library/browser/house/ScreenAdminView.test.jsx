@@ -94,6 +94,13 @@ describe('ScreenAdminView', () => {
     expect(screen.queryByTestId('screen-admin-merge-fleet:livingroom-tv')).toBeNull();
   });
 
+  it('speaks of devices and Remove, as its line in the gear does', () => {
+    wrap();
+    open('fleet:livingroom-tv');
+    expect(screen.getByRole('button', { name: 'Remove', exact: true })).toBeInTheDocument();
+    expect(screen.getByTestId('screen-admin-view').textContent).not.toMatch(/screen|retire/i);
+  });
+
   it('adds a screen with a name and a room', async () => {
     wrap();
     fireEvent.change(screen.getByTestId('screen-admin-add-name'), { target: { value: 'Den speaker' } });
@@ -134,7 +141,7 @@ describe('ScreenAdminView', () => {
     const routines = await screen.findByTestId('screen-admin-retire-routines');
     expect(routines).toHaveTextContent('Kitchen Button 1');
     expect(api.retireScreen).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Retire', exact: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove', exact: true }));
     await waitFor(() => expect(api.retireScreen).toHaveBeenCalledWith('fleet:livingroom-tv', { confirm: true }));
   });
 
@@ -144,12 +151,12 @@ describe('ScreenAdminView', () => {
     open('fleet:livingroom-tv');
     fireEvent.click(screen.getByTestId('screen-admin-retire-fleet:livingroom-tv'));
     expect(await screen.findByRole('alert')).toHaveTextContent('Routine lookup unavailable');
-    expect(screen.getByRole('button', { name: 'Retire', exact: true })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Remove', exact: true })).toBeDisabled();
     expect(api.retireScreen).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole('button', { name: 'Retry routines' }));
     expect(await screen.findByTestId('screen-admin-retire-routines')).toHaveTextContent('Kitchen Button 1');
-    fireEvent.click(screen.getByRole('button', { name: 'Retire', exact: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove', exact: true }));
     await waitFor(() => expect(api.retireScreen).toHaveBeenCalledTimes(1));
   });
 
@@ -159,7 +166,7 @@ describe('ScreenAdminView', () => {
     open('fleet:livingroom-tv');
     fireEvent.click(screen.getByTestId('screen-admin-retire-fleet:livingroom-tv'));
     expect(await screen.findByText('No routines point at it.')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Retire', exact: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove', exact: true }));
     await waitFor(() => expect(api.retireScreen).toHaveBeenCalledTimes(1));
   });
 

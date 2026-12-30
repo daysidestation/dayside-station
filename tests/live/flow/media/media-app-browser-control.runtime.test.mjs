@@ -94,7 +94,7 @@ test('[HOUSE.4a] stable browser identities route a queue command through the act
   });
   await expect.poll(() => received.get(target).filter(message => message.type === 'identify_ack' && message.ok === true).length).toBeGreaterThan(1);
 
-  await caller.getByTestId('app-nav-fleet').click();
+  await caller.getByTestId('app-nav-devices').click();
   const targetCard = caller.getByTestId(`fleet-card-browser:${targetStableId}`);
   await expect(targetCard).toContainText(tabletName, { timeout: 30000 });
   await expect(targetCard).toContainText('Kitchen');

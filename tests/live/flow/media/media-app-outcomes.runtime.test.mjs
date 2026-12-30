@@ -119,7 +119,7 @@ test('[RELY.2a] a far start shows its progress in plain words wherever the perso
   await expect(handle).toHaveAttribute('data-status', 'starting');
   await expect(handle.getByTestId('screen-handle-title')).toContainText('Arrival');
   await expect(state).toContainText('Starting on Acceptance receiver');
-  for (const area of ['fleet', 'browse', 'home']) {
+  for (const area of ['devices', 'catalog', 'today']) {
     await sender.getByTestId(`app-nav-${area}`).click();
     await expect(handle).toBeVisible();
   }

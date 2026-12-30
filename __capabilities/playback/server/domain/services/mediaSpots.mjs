@@ -187,6 +187,11 @@ export function openSpotsOf(record, policy = SPOT_DEFAULTS) {
     .sort((a, b) => compareTimestamps(b.lastPlayed, a.lastPlayed));
 }
 
+// Reading a local time is slow (the zone's rules), and a household list reads the
+// same few thousand stamps several times over on every build.
+const PARSED_STAMPS_KEPT = 50_000;
+const parsedStamps = new Map();
+
 /**
  * Epoch ms for the timestamp shapes progress records carry: the local
  * `YYYY-MM-DD HH:mm:ss` written by play/log, and ISO strings written by sync.
@@ -195,8 +200,13 @@ export function openSpotsOf(record, policy = SPOT_DEFAULTS) {
  */
 export function timestampEpoch(value) {
   if (typeof value !== 'string' || !value) return NaN;
+  const known = parsedStamps.get(value);
+  if (known !== undefined) return known;
   const normalized = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(value) ? value.replace(' ', 'T') : value;
-  return Date.parse(normalized);
+  const epoch = Date.parse(normalized);
+  if (parsedStamps.size >= PARSED_STAMPS_KEPT) parsedStamps.clear();
+  parsedStamps.set(value, epoch);
+  return epoch;
 }
 
 /** Comparator helper: missing timestamps sort last. */
@@ -207,6 +217,25 @@ export function compareTimestamps(a, b) {
   const vb = Number.isFinite(eb) ? eb : -Infinity;
   if (va === vb) return 0;
   return va < vb ? -1 : 1;
+}
+
+/**
+ * A new list, newest stamp first (missing stamps last, ties keep their order).
+ * Each stamp is read once: a comparator that parses both sides on every
+ * comparison took most of the time of a household list over thousands of records.
+ * @template T
+ * @param {T[]} items
+ * @param {(item: T) => string|null|undefined} [stampOf]
+ * @returns {T[]}
+ */
+export function newestFirst(items, stampOf = (item) => item.lastPlayed) {
+  return items
+    .map((item) => {
+      const at = timestampEpoch(stampOf(item));
+      return { item, at: Number.isFinite(at) ? at : -Infinity };
+    })
+    .sort((a, b) => (a.at === b.at ? 0 : (a.at < b.at ? 1 : -1)))
+    .map(({ item }) => item);
 }
 
 /**

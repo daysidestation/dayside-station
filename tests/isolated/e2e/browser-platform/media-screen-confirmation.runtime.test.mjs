@@ -51,7 +51,7 @@ test('Media Screen Admin ignores routine lookups from closed or reopened retire 
   const { aborted, lookups, writes } = await openScreenAdmin(page, baseURL);
   await page.getByTestId(`screen-admin-open-${lounge.id}`).click(); // a screen's actions sit under its row
   const opener = page.getByTestId(`screen-admin-retire-${lounge.id}`);
-  const dialog = page.getByRole('dialog', { name: `Retire ${lounge.name}?` });
+  const dialog = page.getByRole('dialog', { name: `Remove ${lounge.name}?` });
   await opener.press('Enter');
   await expect(dialog).toBeVisible();
   await expect.poll(() => lookups.length).toBe(1);

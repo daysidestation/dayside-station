@@ -19,9 +19,9 @@ export function ConfirmModal({
   loading = false,
   closeOnEscape = true,
 }) {
-  const usesDismissStack = useDismissLayer(opened, onClose, {
-    managed: loading || !closeOnEscape,
-  });
+  // While it may not be dismissed it still holds the top of the stack: Back stays on the page and closes nothing.
+  const dismissable = closeOnEscape && !loading;
+  const usesDismissStack = useDismissLayer(opened, dismissable ? onClose : undefined, { managed: !dismissable });
 
   return (
     <Modal

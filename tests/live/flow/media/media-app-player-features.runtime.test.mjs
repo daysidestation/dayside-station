@@ -175,7 +175,7 @@ test.describe('Subtitles and audio language (STEER.12a)', () => {
     const receiver = await openReceiver(context, request);
     const mints = streamMints(receiver);
     await playOnReceiver(request, receiver, `play=${EP1}`, EP1);
-    await openRemote(sender, 'app-nav-fleet');
+    await openRemote(sender, 'app-nav-devices');
 
     // AC2: the menu offers exactly the subtitle streams the file has (plus Off).
     const descriptor = await (await request.get(`/api/v1/play/${EP1}`)).json();
@@ -249,7 +249,7 @@ test.describe('Subtitles and audio language (STEER.12a)', () => {
       const receiver = await openReceiver(context, request);
       const mints = streamMints(receiver);
       await playOnReceiver(request, receiver, `play=${FILM}`, FILM);
-      await openRemote(sender, 'app-nav-fleet');
+      await openRemote(sender, 'app-nav-devices');
       const audio = sender.getByTestId('pf-audio');
       await expect(audio).toHaveText(/Audio: Français/, { timeout: 30000 });
       await audio.click();
@@ -410,7 +410,7 @@ test.describe('Show briefly (PLAY.8a, PLAY.8b)', () => {
     await shot(receiver, 'play8a-clip-over-programme');
 
     // The Remote says so and closes it.
-    await sender.getByTestId('app-nav-fleet').click();
+    await sender.getByTestId('app-nav-devices').click();
     await sender.getByTestId(`fleet-peek-${DEVICE}`).click();
     await expect(sender.getByTestId('pf-brief')).toHaveText(/^Showing Keepy Uppy · from /, { timeout: 15000 });
     await shot(sender, 'play8a-remote-shows-brief');
@@ -463,7 +463,7 @@ test.describe('Music behind a slideshow (PLAY.9a)', () => {
   test('choose music, steer it apart from the photos, and keep it when the slideshow stops', async ({ context, page: sender, request }) => {
     const receiver = await openReceiver(context, request);
     await startSlideshow(request, receiver);
-    await openRemote(sender, 'app-nav-fleet');
+    await openRemote(sender, 'app-nav-devices');
 
     // AC1: offered while the slideshow plays; choose a song.
     await expect(sender.getByTestId('pf-music-add')).toBeVisible({ timeout: 30000 });
@@ -517,7 +517,7 @@ test.describe('Music behind on a phone (PLAY.9a)', () => {
   test('Stop music too stops both', async ({ context, page: sender, request }) => {
     const receiver = await openReceiver(context, request);
     await startSlideshow(request, receiver);
-    await openRemote(sender, 'app-tab-fleet');
+    await openRemote(sender, 'app-tab-devices');
     await expect(sender.getByTestId('pf-music-add')).toBeVisible({ timeout: 30000 });
     await addMusicBehind(sender);
     await expect.poll(async () => (await state(request))?.controls?.musicBehind?.state, { timeout: 60000 }).toBe('playing');

@@ -19,7 +19,7 @@ Two more switches are outside the mode, and setting the mode never writes them:
 
 `enforce` is entered and left only by the [activation procedure](../../runbooks/identity-access-rollout.md#controlled-activation-and-rollback): installed acceptance, a release pinned to the tested build, per-surface cutover, and the household's second-factor and NFC decisions. `mode enforce` and `POST /api/v1/admin/access/mode` set nothing; they report what activation still needs (`enforce.missing`). With a pinned release that is not verified for the running build, every request is answered 503.
 
-Before activation, run in `warn` and read the [report](warning-mode.md#the-report) until every remaining kind is one that should be refused. [What warnings cannot tell you](warning-mode.md#what-warnings-cannot-tell-you) lists where the judge and the enforcing stack are known to differ, and [what is pending](pending.md) lists the open work.
+Before activation, run in `warn` and read the [report](warning-mode.md#the-report) until every remaining kind is one that should be refused. [What warnings cannot tell you](warning-mode.md#what-warnings-cannot-tell-you) lists where the judge and the enforcing stack are known to differ, and [what is pending](pending.md) lists the open work. Look in the log store for `access.station.would_refuse` as well: pairing has [a check of its own](access-mode.md#writing-a-check-that-follows-the-mode), which the report leaves out.
 
 ## The installed rehearsal
 

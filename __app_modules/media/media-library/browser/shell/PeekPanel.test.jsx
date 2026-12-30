@@ -178,9 +178,9 @@ describe('PeekPanel shared target controls', () => {
   });
 
   it('names the actual prior area on its visible Back control', () => {
-    backDestination = 'Browse';
+    backDestination = 'Catalog';
     renderPeekPanel();
-    expect(screen.getByTestId('peek-back')).toHaveTextContent('Browse');
+    expect(screen.getByTestId('peek-back')).toHaveTextContent('Catalog');
     fireEvent.click(screen.getByTestId('peek-back'));
     expect(peekPop).toHaveBeenCalledTimes(1);
   });

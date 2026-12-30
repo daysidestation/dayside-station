@@ -131,24 +131,24 @@
   gap: 0 var(--ds-space-md);
   margin-bottom: var(--ds-space-sm);
 }
-.fleet-title.mantine-Title-root { color: var(--fleet-hi); }
+.fleet-title.mantine-Title-root {
+  color: var(--fleet-hi);
+  font-size: 1.5rem;
+  // Its own line on a phone, so the summary and Play something… share the next one.
+  flex: 1 0 100%;
+  @include tablet-up { flex: none; }
+}
 .fleet-summary {
   margin: 0;
   font-size: var(--mantine-font-size-sm);
   line-height: 1.4;
   color: var(--fleet-mid);
-  // On a phone the summary sits under the title and its links, beside Play something….
+  // On a phone the summary sits under the title, beside Play something….
   order: 3;
   flex: 1 1 40%;
   @include tablet-up { order: 0; flex: 1 1 auto; flex-basis: auto; }
 }
-.fleet-admin {
-  display: flex;
-  align-items: center;
-  margin-left: auto;
-  margin-right: calc(-1 * var(--ds-space-sm));
-}
-// Pause all / Stop all: beside the links on a wide window, under the summary on a phone.
+// Pause all / Stop all: at the end of the title's line on a wide window, under the summary on a phone.
 .fleet-view .house-toolbar {
   order: 4;
   flex: 1 1 40%;

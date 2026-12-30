@@ -28,13 +28,13 @@ for (const width of [390, 1440]) {
     const original = await page.waitForFunction(() => [...document.querySelectorAll('audio,video')]
       .find(media => media.currentSrc.includes('fixture-audio.wav') && !media.paused && media.currentTime > 0));
     const playbackTime = () => original.evaluate(media => media.isConnected && !media.paused ? media.currentTime : -1);
-    await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Browse' }).click();
+    await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Catalog' }).click();
     await expect(page).toHaveURL(/view=browse/);
     const browseUrl = page.url();
     const settings = page.getByRole('button', { name: 'Settings', exact: true });
     await settings.click();
     await page.getByTestId('settings-rename-device').click();
-    const dialog = page.getByRole('dialog', { name: 'Rename this device' });
+    const dialog = page.getByRole('dialog', { name: 'Rename this browser' });
     const name = dialog.getByRole('textbox', { name: 'Device name' });
     await expect(name).toBeFocused();
     await name.fill('Unsaved fixture name');

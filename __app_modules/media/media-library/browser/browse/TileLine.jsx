@@ -95,7 +95,7 @@ export function TileLine({ id, title, tiles, limit = null, onSeeAll = null, acti
  * @param {(string|null)[]|null} [props.labels] - a group name per tile (the lead's is unused): the rows are headed by
  *   each new name ("Today", "Yesterday")
  */
-export function TileGrid({ id, title, tiles, onBack = null, action = null, empty = null, labels = null }) {
+export function TileGrid({ id, title, tiles, onBack = null, backTo = null, action = null, empty = null, labels = null }) {
   const [lead, ...rest] = tiles;
   const rows = [];
   rest.forEach((tile, i) => {
@@ -110,7 +110,7 @@ export function TileGrid({ id, title, tiles, onBack = null, action = null, empty
       {onBack && (
         <PlainButton className="home-link home-back" data-testid="home-section-back" onClick={onBack}>
           <IconChevronLeft size={16} aria-hidden />
-          Home
+          {backTo}
         </PlainButton>
       )}
       <div className="home-row-head">

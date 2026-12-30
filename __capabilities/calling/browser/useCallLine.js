@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import getLogger from '../../../frontend/src/lib/logging/Logger.js';
+import { createCallQuality, SAMPLE_MS } from './callQuality.js';
 import { useCallSignaling } from './useCallSignaling.js';
 import { useWebRTCPeer } from './useWebRTCPeer.js';
 
@@ -84,6 +85,25 @@ export function useCallLine({ role, session, audio = null, video = null, channel
     const timer = setTimeout(() => finish('lost'), LINE_LOST_MS);
     return () => clearTimeout(timer);
   }, [down, finish]);
+
+  // One record of how the sound travelled for the whole call, and a warning while it is bad.
+  const callId = session?.callId ?? null;
+  const quality = useRef(null);
+  useEffect(() => {
+    if (!callId) return undefined;
+    const startedAt = Date.now(), record = quality.current = createCallQuality();
+    return () => logger.info('call-line.summary', { callId, seconds: Math.round((Date.now() - startedAt) / 1000), ...record.summary() });
+  }, [callId, logger]);
+  useEffect(() => {
+    if (!live || !callId) return undefined;
+    const look = async () => {
+      const report = await base.pcRef.current?.getStats().catch(() => null);
+      const change = report && quality.current?.sample(report);
+      if (change) logger[change.state === 'good' ? 'info' : 'warn']('call-line.quality', { callId, ...change });
+    };
+    const timer = setInterval(look, SAMPLE_MS), first = setTimeout(look, 2_000);
+    return () => { clearInterval(timer); clearTimeout(first); };
+  }, [base, callId, live, logger]);
 
   useEffect(() => {
     if (!session) base.reset();

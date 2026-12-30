@@ -25,11 +25,11 @@ test.describe('LibraryApp — Resume and Recents on Home', () => {
     await expect(page.getByTestId('mini-toggle')).toHaveAccessibleName('Resume');
 
     // Home comes back with this device's session left alone (no resume card; the handle keeps it).
-    await page.getByTestId('app-nav-browse').click();
-    await page.getByTestId('app-nav-home').click();
+    await page.getByTestId('app-nav-catalog').click();
+    await page.getByTestId('app-nav-today').click();
     await expect(page.getByTestId('resume-card')).toHaveCount(0);
     await expect(page.getByTestId('mini-toggle')).toHaveAccessibleName('Resume');
-    await expect(page.getByTestId('home-history')).toBeVisible({ timeout: 8000 });
+    await expect(page.getByTestId('home-row-find')).toBeVisible({ timeout: 8000 });
   });
 });
 

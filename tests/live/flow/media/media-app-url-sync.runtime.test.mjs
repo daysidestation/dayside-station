@@ -10,7 +10,7 @@ test.describe('LibraryApp — URL / history sync', () => {
 
   test('fleet view writes a URL that survives a reload', async ({ page }) => {
     await page.goto('/library');
-    await page.locator('[data-testid="app-nav-fleet"]:visible, [data-testid="app-tab-fleet"]:visible').first().click();
+    await page.locator('[data-testid="app-nav-devices"]:visible, [data-testid="app-tab-devices"]:visible').first().click();
     await expect(page.getByTestId('fleet-view')).toBeVisible({ timeout: 5000 });
     const url = new URL(page.url());
     expect(url.searchParams.get('view')).toBe('fleet');
@@ -21,7 +21,7 @@ test.describe('LibraryApp — URL / history sync', () => {
 
   test('browser Back returns to the previous view', async ({ page }) => {
     await page.goto('/library');
-    await page.locator('[data-testid="app-nav-fleet"]:visible, [data-testid="app-tab-fleet"]:visible').first().click();
+    await page.locator('[data-testid="app-nav-devices"]:visible, [data-testid="app-tab-devices"]:visible').first().click();
     await expect(page.getByTestId('fleet-view')).toBeVisible({ timeout: 5000 });
     await page.goBack();
     await expect(page.getByTestId('home-view')).toBeVisible({ timeout: 5000 });
@@ -29,9 +29,9 @@ test.describe('LibraryApp — URL / history sync', () => {
 
   test('browse path survives reload', async ({ page }) => {
     await page.goto('/library');
-    // Home no longer has numbered cards: Browse is a primary destination, and
+    // Catalog is a page of the menu, and
     // opening a collection there writes the path into the URL.
-    await page.getByTestId('app-nav-browse').click();
+    await page.getByTestId('app-nav-catalog').click();
     await expect(page.getByTestId('browse-view')).toBeVisible({ timeout: 10000 });
     await page.locator('[data-testid^="browse-open-"]').first().click();
     await expect.poll(() => new URL(page.url()).searchParams.get('path'), { timeout: 10000 }).toBeTruthy();

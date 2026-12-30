@@ -42,7 +42,8 @@ export function FirstUseCard({ children = null }) {
     if (!busy) identity.completeFirstUse('skipped');
   }, [busy, identity]);
   // Escape answers it like "Not now" (the shell owns Escape, one layer at a time).
-  useDismissLayer(show, skip);
+  // Browser Back passes it by: nobody opened it, and an answer is kept for good.
+  useDismissLayer(show, skip, { isActive: (event) => event?.type !== 'popstate' });
 
   const save = async (override) => {
     if (busy) return;

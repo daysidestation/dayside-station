@@ -1,0 +1,11 @@
+// Whose keys are whose: the same two colours on both ends of a call. The learner keeps the piano's usual blue.
+.lesson-keys[data-player='teacher'] { --piano-key-hue: 24; --piano-black-key-hue: 24; }
+.lesson-player {
+  display: inline-flex; align-items: center; gap: .5rem;
+  &::before { content: ''; width: .8em; height: .8em; border-radius: 50%; background: hsl(200 100% 55%); }
+  &[data-player='teacher']::before { background: hsl(24 100% 55%); }
+}
+.lesson-level {
+  display: inline-flex; align-items: center; gap: .6rem; white-space: nowrap;
+  input { width: 8rem; accent-color: hsl(200 90% 50%); cursor: pointer; }
+}

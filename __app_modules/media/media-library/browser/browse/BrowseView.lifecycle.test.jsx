@@ -13,7 +13,7 @@ const push = vi.fn();
 const replace = vi.fn();
 const pop = vi.fn();
 vi.mock("../shell/NavProvider.jsx", () => ({
-  useNav: () => ({ push, replace, pop, depth: 3, backDestination: 'Browse' }),
+  useNav: () => ({ push, replace, pop, depth: 3, backDestination: 'Catalog' }),
 }));
 vi.mock("../search/useContentDispatch.js", () => ({
   useContentDispatch: () => ({

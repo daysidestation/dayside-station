@@ -115,7 +115,7 @@ test('[STEER.4a/AC3] a steered screen showing live content offers Go to live in 
     }, { timeout: 120000 }).toBe(true);
 
     await openMedia(sender, '/library', 'media-shell');
-    await sender.getByTestId('app-nav-fleet').click();
+    await sender.getByTestId('app-nav-devices').click();
     await sender.getByTestId(`fleet-peek-${DEVICE}`).click();
     const panel = sender.getByTestId('peek-panel');
     await expect(panel).toBeVisible();

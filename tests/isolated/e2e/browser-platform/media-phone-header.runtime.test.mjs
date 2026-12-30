@@ -19,7 +19,7 @@ async function open(page, baseURL, size, conditions = IDLE, { largeText = false 
   await expect(page.getByTestId('home-view')).toBeVisible();
   if (largeText) await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
   if (conditions.longNames) await expect(destination(page)).toContainText(LONG_DEVICE_NAME);
-  if (conditions.playing && size.width < 768) await expect(page.getByTestId('app-tab-fleet')).toHaveAccessibleName(/^Devices \(1 playing\)$/);
+  if (conditions.playing && size.width < 768) await expect(page.getByTestId('app-tab-devices')).toHaveAccessibleName(/^Devices \(1 playing\)$/);
 }
 const overflowing = async (page) => (await page.evaluate(measureTopBar)).flatMap((pair) => judgeOverflow(pair).failures.map((failure) => failure.name));
 
@@ -105,12 +105,12 @@ test('sixty seconds without the house, nothing in the header or the bottom bar l
   await page.clock.install();
   await serveHousehold(page, new URL(baseURL).origin, { ...IDLE, playing: true, inUse: true, dropSocket: true });
   await page.goto('/media');
-  const devices = page.getByTestId('app-tab-fleet');
+  const devices = page.getByTestId('app-tab-devices');
   await expect(devices).toHaveAccessibleName('Devices (1 playing)');
   await expect(page.getByTestId('media-reconnecting')).toBeVisible();
   await page.clock.fastForward(60_000);
   await expect(devices).toHaveAccessibleName('Devices (2 in use, out of date)');
-  await expect(page.getByTestId('app-tab-fleet-mark')).toHaveAttribute('data-state', 'old');
+  await expect(page.getByTestId('app-tab-devices-mark')).toHaveAttribute('data-state', 'old');
   await page.setViewportSize({ width: 1440, height: 900 });
   await expect(page.getByTestId('house-indicator')).toHaveAccessibleName('Out of date: 2 active devices');
   await expect(page.locator('.media-house-dot--playing')).toHaveCount(0);

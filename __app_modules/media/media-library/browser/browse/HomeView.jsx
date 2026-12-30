@@ -5,9 +5,10 @@ import { ChapterContext } from '../../../../../__capabilities/playback/browser/c
 // first: Playing now (dense rows, only when something is on), Carry on (its
 // first item large with the page's one filled button, the rest as rows; absent
 // when empty), Occasions (OccasionTiles.jsx: the household's occasions for
-// now as a list, the likeliest first; with a retry on failure), Something for now (today's picks as rows, Surprise me), Find (the
-// library's areas as words by kind, then the favourites), and the link to
-// History. With nothing in the first sections the page leads with Find.
+// now as a list, the likeliest first; with a retry on failure), Something for
+// now (today's picks as rows, Surprise me), Find (the library's areas as words
+// by kind, then the favourites). With nothing in the first sections the page
+// leads with Find. The page's name is Today.
 //
 // On a wide screen the jobs sit side by side (Carry on, Something for now,
 // then Occasions over Find), so the whole page is in sight without scrolling;
@@ -21,17 +22,18 @@ import { ChapterContext } from '../../../../../__capabilities/playback/browser/c
 // picture (or title) opens the item (a collection's list, an item's detail
 // page) and ▶ plays it where its name says.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { IconHeart, IconHeartPlus, IconHistory } from '@tabler/icons-react';
+import { Title } from '@mantine/core';
+import { IconHeart, IconHeartPlus } from '@tabler/icons-react';
 import { Button } from '@/lib/ui/Button.jsx';
 import { Callout } from '@/lib/ui/Callout.jsx';
 import { StateMessage } from '@/lib/ui/states.jsx';
-import { PlainButton } from "../shared/PlainButton.jsx";
 import { useApiResource } from "../../../../../frontend/src/lib/hooks/useApiResource.js";
 import { browserPreference } from "../../../../../frontend/src/lib/browserPreference.js";
 import { getDeviceId } from "../../../../../frontend/src/lib/deviceIdentity.js";
 import Skeleton from '@/lib/ui/Skeleton.jsx';
 import { SectionSlot } from '../shared/SectionSlot.jsx';
 import { useNav } from "../shell/NavProvider.jsx";
+import { AREA_LABEL } from "../shell/navContext.js";
 import mediaLog from "../logging/mediaLog.js";
 import { ArtCollection } from "../shared/ArtCollection.jsx";
 import { HomeTile } from "./HomeTile.jsx";
@@ -76,9 +78,8 @@ export const SECTION_LIMIT = Object.freeze({ 'carry-on': 5, picks: 5, favourites
 
 // The page, by job (media-app.md "The start page, section by section"):
 // what is on, what to carry on, the occasions we are about to start (job 3),
-// something for now, how to find
-// something, then the way to History. A section with nothing to say is absent.
-export const SECTION_ORDER = Object.freeze(['now-on', 'carry-on', 'occasions', 'picks', 'find', 'history']);
+// something for now, how to find something. A section with nothing to say is absent.
+export const SECTION_ORDER = Object.freeze(['now-on', 'carry-on', 'occasions', 'picks', 'find']);
 
 // Sections that open whole under See all (the `home-section` view).
 const EXPANDABLE = new Set(['carry-on', 'picks', 'favourites']);
@@ -199,7 +200,8 @@ export function HomeView({ section = null }) {
   // The tile's ▶ names its screen, the same words the detail page's Play uses.
   const playLabelFor = (item, title) => labelsFor(item, { verb: `Play ${title}` }).sentence;
   const { startingOnFor } = useStartingOn();
-  const { push, pop, goToArea } = useNav();
+  const { push, pop, goToArea, backDestination, nameEntry } = useNav();
+  useEffect(() => { if (section) nameEntry?.(SECTION_TITLES[section]); }, [nameEntry, section]);
 
   const carryById = useMemo(() => new Map((carryOn.data?.items ?? []).map(entry => [entry.contentId, entry])), [carryOn.data]);
   const nowOn = useMemo(() => (carryOn.data?.nowOn ?? []).filter(entry => entry?.deviceId && entry.deviceId !== deviceId), [carryOn.data, deviceId]);
@@ -221,7 +223,7 @@ export function HomeView({ section = null }) {
       deviceId,
       sections: [
         nowOn.length ? 'now-on' : null, carryItems.length ? 'carry-on' : null, pickItems.length ? 'picks' : null,
-        areas.length ? 'find' : null, 'history',
+        areas.length ? 'find' : null,
       ].filter(Boolean),
       nowOn: nowOn.length, carryOn: carryItems.length, picks: pickItems.length, favourites: favouriteItems.length, areas: areas.length,
     });
@@ -299,10 +301,10 @@ export function HomeView({ section = null }) {
 
   // ── One section opened whole (See all) ────────────────────────────────────
   if (section && EXPANDABLE.has(section)) {
-    const back = () => (typeof pop === 'function' ? pop() : goToArea('home'));
+    const back = () => (typeof pop === 'function' ? pop() : goToArea('today'));
     let body;
     if (section === 'picks' && pickItems.length) {
-      body = <PicksLine items={pickItems} expanded onSurprise={surprise} onBack={back}
+      body = <PicksLine items={pickItems} expanded onSurprise={surprise} onBack={back} backTo={backDestination}
         tileFor={(item, position) => tileFor('picks', item, null, position, { large: position === 0 })} />;
     } else if (section === 'favourites' && !favouriteItems.length) {
       // Nothing saved yet: say how a favourite is made, and offer what the
@@ -322,10 +324,10 @@ export function HomeView({ section = null }) {
       ].map(group => ({ ...group, rows: offered.map(([rowId, raw], position) => ({ rowId, raw, position })).filter(row => row.rowId === group.id) }))
         .filter(group => group.rows.length);
       body = (
-        <TileGrid id="favourites" title="Favourites" tiles={[]} onBack={back} empty={(
+        <TileGrid id="favourites" title="Favourites" tiles={[]} onBack={back} backTo={backDestination} empty={(
           <div className="home-empty" data-testid="home-favourites-empty" data-offers={offers.length}>
             <Callout icon={IconHeart} className="home-empty-note"
-              action={<Button density="compact" variant="primary" data-testid="home-favourites-browse" onClick={() => goToArea('browse')}>Browse the library</Button>}>
+              action={<Button density="compact" variant="primary" data-testid="home-favourites-browse" onClick={() => goToArea('catalog')}>Browse the catalog</Button>}>
               <strong>No favourites yet.</strong> Open ⋯ on anything and choose Add to favourites. A favourite is kept here for the whole household.
             </Callout>
             {offers.map(group => (
@@ -361,12 +363,12 @@ export function HomeView({ section = null }) {
         tiles = tilesFor(section, items, { firstLarge: true });
       }
       body = (
-        <TileGrid id={section} title={SECTION_TITLES[section]} tiles={tiles} labels={labels} onBack={back}
+        <TileGrid id={section} title={SECTION_TITLES[section]} tiles={tiles} labels={labels} onBack={back} backTo={backDestination}
           empty={(
             <StateMessage state="empty" className="home-empty-state" data-testid="home-section-empty"
               title={section === 'carry-on' ? 'Nothing to carry on' : 'No picks today'}
               detail={section === 'carry-on' ? 'Something stopped partway will be kept here.' : 'Today’s picks come from what the library holds.'}>
-              <Button density="compact" variant="secondary" onClick={() => goToArea('browse')}>Browse the library</Button>
+              <Button density="compact" variant="secondary" onClick={() => goToArea('catalog')}>Browse the catalog</Button>
             </StateMessage>
           )} />
       );
@@ -409,28 +411,21 @@ export function HomeView({ section = null }) {
     </FindSection>
   );
 
-  // History (job 6) is its own page; the start page carries the way there.
-  const historyLink = (
-    <PlainButton className="home-find-line home-history" data-testid="home-history"
-      onClick={() => { mediaLog.homeHistoryOpened({}); push('history', {}); }}>
-      <span className="home-find-kind" aria-hidden><IconHistory size={20} stroke={1.6} /></span>
-      <span className="home-find-area home-find-area--all">History</span>
-    </PlainButton>
-  );
-
   const playing = <PlayingNow entries={nowOn} nameFor={nameFor} run={run} favourites={favourites} localId={deviceId} />;
   return (
-    <div data-testid="home-view" className="home-view home-view--start">
-      <SectionSlot name="Playing now" resource={carryOn} items={nowOn} className="home-area--now" reserve={expectNowOn}
-        empty={playing}>
-        {playing}
-      </SectionSlot>
-      {carryOnSection}
-      {occasionsSection}
-      {picksSection}
-      {findSection}
-      {historyLink}
-      {overlays}
+    <div data-testid="home-view" className="home-page">
+      <Title order={1} className="home-title">{AREA_LABEL.today}</Title>
+      <div className="home-view home-view--start">
+        <SectionSlot name="Playing now" resource={carryOn} items={nowOn} className="home-area--now" reserve={expectNowOn}
+          empty={playing}>
+          {playing}
+        </SectionSlot>
+        {carryOnSection}
+        {occasionsSection}
+        {picksSection}
+        {findSection}
+        {overlays}
+      </div>
     </div>
   );
 }

@@ -83,9 +83,9 @@ async function openMedia(page) {
 }
 
 async function openHouse(page) {
-  const rail = page.getByTestId('app-nav-fleet');
+  const rail = page.getByTestId('app-nav-devices');
   if (await rail.isVisible().catch(() => false)) await rail.click();
-  else await page.getByTestId('app-tab-fleet').click();
+  else await page.getByTestId('app-tab-devices').click();
   await expect(page.getByTestId('fleet-view')).toBeVisible({ timeout: 30000 });
 }
 
@@ -269,7 +269,8 @@ test('HOUSE.4a/6a + AUTO.4a: renaming a routine target warns first; add, merge/u
   try {
     const page = admin.page;
     await openHouse(page);
-    await page.getByTestId('fleet-open-screens').click();
+    await page.getByTestId('settings-menu-trigger').click();
+    await page.getByTestId('settings-manage-screens').click();
     await expect(page.getByTestId('screen-admin-view')).toBeVisible();
     // A screen's actions sit under its row: open the row first (one row is open at a time).
     const openRow = async (id) => {
@@ -319,7 +320,7 @@ test('HOUSE.4a/6a + AUTO.4a: renaming a routine target warns first; add, merge/u
     await openRow(addedId);
     await page.getByTestId(`screen-admin-retire-${addedId}`).click();
     await expect(page.getByTestId('screen-admin-retire-routines')).toContainText('No routines point at it.');
-    await page.getByRole('dialog').getByRole('button', { name: 'Retire', exact: true }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Remove', exact: true }).click();
     await expect(page.getByTestId(`screen-admin-retired-${addedId}`)).toBeAttached();
     await page.getByTestId('screen-admin-retired').locator('summary').click();
     await shot(page, 'admin-retired-tablet');
@@ -337,7 +338,8 @@ test('HOUSE.4a/6a + AUTO.4a: renaming a routine target warns first; add, merge/u
     // Routine history: when, which screen, what, outcome + plain reason; flags.
     await page.goBack();
     await expect(page.getByTestId('fleet-view')).toBeVisible();
-    await page.getByTestId('fleet-open-routines').click();
+    await page.getByTestId('settings-menu-trigger').click();
+    await page.getByTestId('settings-routine-history').click();
     const runs = page.getByTestId('routine-run');
     await expect(runs.first()).toBeVisible({ timeout: 15000 });
     await expect(page.locator('[data-testid="routine-run"][data-outcome="failed"]').first()).toContainText(/Failed: .*Acceptance receiver/);

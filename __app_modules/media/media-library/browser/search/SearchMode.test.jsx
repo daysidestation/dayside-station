@@ -40,7 +40,7 @@ vi.mock("../controller/useSessionController.js", () => ({
 // ── NavProvider: "Open detail" push ──
 const navPush = vi.fn();
 vi.mock("../shell/NavProvider.jsx", () => ({
-  useNav: () => ({ push: navPush }),
+  useNav: () => ({ push: navPush, leaveOverlayEntry: () => window.history.back() }),
 }));
 
 // ── useContentCombobox: SearchMode uses the HOOK directly (not the popover
@@ -84,8 +84,9 @@ let fleetDevices = [];
 vi.mock("../fleet/useFleetContext.js", () => ({
   useFleetContext: () => ({ devices: fleetDevices }),
 }));
+let searchLayer = null; // the layer that owns a history entry is the search itself
 vi.mock("@/lib/ui/dismiss/useDismissLayer.js", () => ({
-  useDismissLayer: () => {},
+  useDismissLayer: (_open, onDismiss, options) => { if (options?.ownsHistoryEntry) searchLayer = onDismiss; },
 }));
 vi.mock("../cast/DispatchTargetPicker.jsx", () => ({
   DispatchTargetPicker: () => <div data-testid="picker-stub" />,
@@ -274,10 +275,13 @@ describe('SearchMode', () => {
     expect(mediaLog.searchModeExited).toHaveBeenCalledWith({ reason: 'dismiss' });
   });
 
-  it('browser back (popstate) closes the surface', async () => {
+  it('browser Back closes the surface, and its history entry is already gone', async () => {
+    const back = vi.spyOn(window.history, 'back');
     render(<Harness />);
     await screen.findByTestId('search-mode');
-    act(() => { window.dispatchEvent(new Event('popstate')); });
+    act(() => { searchLayer(new Event('popstate')); });
+    expect(back).not.toHaveBeenCalled();
+    back.mockRestore();
     expect(screen.queryByTestId('search-mode')).not.toBeInTheDocument();
     expect(mediaLog.searchModeExited).toHaveBeenCalledWith({ reason: 'back' });
   });

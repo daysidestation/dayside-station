@@ -115,7 +115,7 @@ for (const [size, viewport] of Object.entries(VIEWPORTS)) {
         .toEqual(['home-row-carry-on', 'home-row-picks', 'home-row-find']);
       // No New, no "Usually at this time", no Recent row; History is a link.
       for (const gone of ['home-row-time-of-day', 'home-row-new', 'home-row-recent']) await expect(page.getByTestId(gone)).toHaveCount(0);
-      await expect(page.getByTestId('home-history')).toBeVisible();
+      await expect(page.getByTestId('home-row-find')).toBeVisible();
       // Carry on's first card is the largest thing in it.
       await expect(page.getByTestId('home-row-carry-on').locator('.home-tile').first()).toHaveClass(/home-tile--large/);
       // A pick says why it is offered.
@@ -402,7 +402,7 @@ test.describe('Played earlier (FIND.11a)', () => {
         await expect(page.getByTestId('queue-panel').or(page.getByTestId('queue-empty'))).toBeVisible({ timeout: 30000 });
         await expect(page.getByTestId('now-playing-view').getByTestId('played-earlier')).toHaveCount(0);
         await page.getByTestId('now-playing-back').click();
-        await expect(page.getByTestId('home-history')).toBeVisible({ timeout: 30000 });
+        await expect(page.getByTestId('home-row-find')).toBeVisible({ timeout: 30000 });
         await shot(page, `played-earlier-${size}`);
       });
     });

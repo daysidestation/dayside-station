@@ -4,7 +4,7 @@
 
 .media-app {
   --media-dock-h: 56px;
-  --media-tabbar-h: calc(34px + 1.375rem); // 56px; taller with larger text
+  --media-tabbar-h: calc(34px + min(1.375rem, 7.2vw)); // 56px; taller with larger text, as far as the bar's words grow
   --media-mini-h: 60px;
   --media-dock-video-w: 96px;
 
