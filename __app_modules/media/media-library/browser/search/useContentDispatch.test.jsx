@@ -48,6 +48,8 @@ vi.mock('@mantine/notifications', () => ({
   notifications: { show: (...a) => notificationsShow(...a) },
 }));
 
+import React from 'react';
+import { PickForContext, makePick } from "./pickFor.js";
 import { useContentDispatch } from "./useContentDispatch.js";
 import { createLocalSessionController } from "../session/LocalSessionController.js";
 import { habitsStore as seedHabits } from "../habits/mediaHabits.js";
@@ -540,6 +542,35 @@ describe('useContentDispatch', () => {
       expect(notificationsShow).not.toHaveBeenCalled();
       expect(retry).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('useContentDispatch in a search opened for one device', () => {
+  const film = { id: 'plex:1', title: 'Arrival', type: 'movie' };
+  const setupFor = (pick) => renderHook(() => useContentDispatch(), {
+    wrapper: ({ children }) => <PickForContext.Provider value={pick}>{children}</PickForContext.Provider>,
+  }).result;
+
+  it('sends the pick there and not to the aim, ends the pick, and learns nothing', () => {
+    castTargetState = { targetIds: ['office-tv'], mode: 'transfer' };
+    const clear = vi.fn();
+    const result = setupFor({ ...makePick({ deviceId: 'livingroom-tv' }, { devices: fleetDevices }), clear });
+    const learned = seedHabits().screenFor('video');
+    act(() => { result.current.dispatchLeafVerb('playNow', film.id, film); });
+    expect(dispatchToTarget).toHaveBeenCalledWith(expect.objectContaining({ targetIds: ['livingroom-tv'], play: 'plex:1', mode: 'fork' }));
+    expect(clear).toHaveBeenCalledTimes(1);
+    expect(seedHabits().screenFor('video')).toEqual(learned);
+  });
+
+  it('a whole show goes there too, and opening one keeps the pick', () => {
+    const clear = vi.fn();
+    const result = setupFor({ ...makePick({ deviceId: 'livingroom-tv' }, { devices: fleetDevices }), clear });
+    const show = { id: 'plex:9', title: 'Bluey', type: 'show', itemType: 'container' };
+    act(() => { result.current.dispatch(show.id, show); });
+    expect(clear).not.toHaveBeenCalled();
+    act(() => { result.current.playContainerAsQueue(show.id, show); });
+    expect(dispatchToTarget).toHaveBeenCalledWith(expect.objectContaining({ targetIds: ['livingroom-tv'], play: 'plex:9' }));
+    expect(clear).toHaveBeenCalledTimes(1);
   });
 });
 

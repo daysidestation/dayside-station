@@ -159,6 +159,8 @@ export const mediaLog = {
   mediaSessionAction:     info('media-session.action'),
   mediaSessionFailed:     warn('media-session.failed'),
   addToQueueOpened:       info('add-to-queue.opened'),
+  pickForOpened:          info('pick-for.opened'),
+  pickForClosed:          info('pick-for.closed'),
   addToQueueClosed:       info('add-to-queue.closed'),
   lineUpRequested:        info('line-up.requested'),
   lineUpFailed:           warn('line-up.failed'),

@@ -7,6 +7,7 @@ import { CastTargetContext } from "../cast/CastTargetProvider.jsx";
 import { FleetContext } from "../fleet/FleetProvider.jsx";
 import { habitsStore, itemKind, screenWeights } from "./mediaHabits.js";
 import { resolvePlayDestination, destinationLabels } from "./playDestination.js";
+import { usePickFor } from "../search/pickFor.js";
 import mediaLog from "../logging/mediaLog.js";
 
 const NO_AIM = Object.freeze([]);
@@ -30,8 +31,10 @@ export function usePlayDestination({ aimIds: aimOverride, here: hereOverride } =
   // shells) get "here" for everything.
   const aim = useContext(CastTargetContext);
   const fleet = useContext(FleetContext);
-  const aimIds = aimOverride ?? aim?.targetIds ?? NO_AIM;
-  const here = hereOverride ?? aim?.here === true;
+  // A search opened for one device (search/pickFor.js) goes there, whatever is chosen or learned.
+  const pick = usePickFor();
+  const aimIds = aimOverride ?? pick?.targetIds ?? aim?.targetIds ?? NO_AIM;
+  const here = hereOverride ?? (pick ? pick.here : aim?.here === true);
   const devices = fleet?.devices ?? NO_AIM;
   const screens = fleet?.registry?.byId;
   const localId = fleet?.identity?.deviceId ?? null;
@@ -66,12 +69,13 @@ export function usePlayDestination({ aimIds: aimOverride, here: hereOverride } =
   /** A deliberate play of `item` went to `targetIds` ([] = here). */
   const recordPlay = useCallback((item, targetIds) => {
     const kind = itemKind(item);
-    if (!kind) return;
+    // One pick for one device is no habit.
+    if (!kind || pick) return;
     const ids = (targetIds ?? []).filter(id => id !== localId);
     if (store.recordScreen(kind, ids)) {
       mediaLog.habitScreenRecorded({ kind, targetIds: ids });
     }
-  }, [store, localId]);
+  }, [store, localId, pick]);
 
   /** The person chose `item` for the words `text`. */
   const recordPick = useCallback((text, item, via) => {

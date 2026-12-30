@@ -25,6 +25,7 @@ import { deviceName } from "../fleet/deviceDisplay.js";
 import { deviceRowIcon } from "../fleet/deviceIcon.js";
 import { thisPage } from "../fleet/thisPage.js";
 import { aimKey } from "../habits/aimKey.js";
+import { usePickFor } from "./pickFor.js";
 import { usePlayDestination } from "../habits/usePlayDestination.js";
 import { useDestinationInteraction } from "../cast/destinationInteraction.js";
 import mediaLog from "../logging/mediaLog.js";
@@ -120,7 +121,7 @@ export function DestinationControl({
   const fleet = useContext(FleetContext);
   const identity = useContext(ClientIdentityContext);
   const interaction = useDestinationInteraction();
-  const { current, pick } = useDestination();
+  const { current, pick: choose } = useDestination();
   const [ownOpen, setOwnOpen] = useState(false);
   const open = openProp ?? ownOpen;
   const setOpenRaw = onOpenChange ?? setOwnOpen;
@@ -144,7 +145,23 @@ export function DestinationControl({
     setTargets(present, { here: present.length === 0 });
   }, [current.stale, settled, setTargets, targetIds, fleet]);
 
+  const pick = usePickFor();
   if (!aim) return null;
+  // Searching for one device: said here, and nothing to change until that is over.
+  if (pick) {
+    const Icon = pick.here ? thisPage().Icon : deviceRowIcon(pick.device);
+    return (
+      <span className="media-destination-group" data-testid="search-destination-group">
+        <span className="media-destination-control" data-once data-stacked={stacked || undefined} data-testid="search-destination-once" title={`Just this once: ${pick.name}`}>
+          <Icon size={18} stroke={1.6} aria-hidden />
+          <span className="media-destination-control-text">
+            <span className="media-destination-control-lead">Just this once</span>
+            <span className="media-destination-control-name">{pick.name}</span>
+          </span>
+        </span>
+      </span>
+    );
+  }
   const asks = current.source === 'ask';
   const shown = asks && stacked ? ASK_SHORT_LABEL : current.label;
   const spoken = asks ? `${ASK_LABEL}. Choose where things play` : `Plays on ${current.label}. Change where things play`;
@@ -189,7 +206,7 @@ export function DestinationControl({
         onOpenChange={setOpen}
         target={control}
         checkedId={current.checkedId}
-        onPick={(ids) => pick(ids)}
+        onPick={(ids) => choose(ids)}
         heading="Plays on"
         via="header"
         returnFocusRef={returnFocusRef ?? ownRef}

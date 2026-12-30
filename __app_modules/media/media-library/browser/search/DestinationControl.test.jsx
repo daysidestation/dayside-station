@@ -12,6 +12,7 @@ import { FleetContext } from "../fleet/FleetProvider.jsx";
 import { habitsStore, resetHabitsStoreForTests } from "../habits/mediaHabits.js";
 import mediaLog from "../logging/mediaLog.js";
 import { usePlayDestination } from "../habits/usePlayDestination.js";
+import { PickForContext, makePick } from "./pickFor.js";
 import { DestinationControl, describeDestination } from "./DestinationControl.jsx";
 
 vi.mock("../logging/mediaLog.js", () => {
@@ -80,6 +81,15 @@ beforeEach(() => {
 });
 
 describe('DestinationControl', () => {
+  it('while searching for one device: says it is just this once, and is no button', () => {
+    aimAt(['office-tv']);
+    const pick = makePick({ deviceId: 'livingroom-tv' }, { devices: DEVICES });
+    render(<PickForContext.Provider value={pick}>{tree()}</PickForContext.Provider>);
+    expect(screen.getByTestId('search-destination-once')).toHaveTextContent('Just this onceLiving Room TV');
+    expect(screen.queryByTestId('search-destination-chip')).toBeNull();
+    expect(screen.getByTestId('aim-probe')).toHaveTextContent('office-tv');
+  });
+
   it('a browser with nothing stored starts on This browser', () => {
     render(tree());
     expect(control()).toHaveTextContent('Plays on This browser');

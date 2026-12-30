@@ -316,7 +316,7 @@
     min-height: 44px !important;
   }
 
-  .search-mode .result-play-label:not(.result-play-icon),
+  .search-mode:not([data-for-one]) .result-play-label:not(.result-play-icon),
   .browse-row .result-play-label:not(.result-play-icon) {
     width: 44px;
     min-width: 44px;
@@ -428,6 +428,96 @@
     &:hover { background: chalk(0.06); }
     &[aria-expanded="true"] { background: chalk(0.08); }
   }
+}
+
+// ---- A search for one device (a magnifier on Devices) ------------------------
+// The header says where the next pick goes; it is not a control until that is over.
+.media-destination-control[data-once] {
+  border: 1px dashed var(--media-accent);
+  background: transparent;
+  cursor: default;
+  padding: 0 10px;
+
+  .media-destination-control-text { display: flex; flex-direction: column; line-height: 1.2; }
+  .media-destination-control-lead { font-size: 0.75rem; }
+  .media-destination-control-name { overflow: hidden; text-overflow: ellipsis; }
+}
+
+.search-mode-box {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+
+  // One box: the chip on its own line, the words under it.
+  &[data-for-one] {
+    border: 1px solid var(--media-accent);
+    border-radius: var(--mantine-radius-sm);
+    background: var(--mantine-color-dark-6);
+
+    .pick-for-chip { align-self: flex-start; margin: 4px 4px 0; }
+    .search-mode-input { flex: none; border: 0; background: none; }
+    .search-mode-input:focus-visible { outline: none; }
+    &:focus-within { outline: 1px solid var(--media-accent); }
+  }
+}
+
+// A long device name is cut; its ✕ never is.
+.pick-for-chip {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  max-width: calc(100% - 8px);
+  border: 1px solid var(--media-accent, var(--mantine-primary-color-filled));
+  border-radius: var(--mantine-radius-sm);
+  color: var(--mantine-color-dark-0);
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+.pick-for-chip-words {
+  min-width: 0;
+  padding-left: 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pick-for-chip-remove {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 36px;
+  &:focus-visible { outline: 2px solid var(--media-accent, var(--mantine-primary-color-filled)); outline-offset: -2px; }
+}
+.media-search-input-wrap .pick-for-chip { margin-inline: 4px 0; }
+.media-search-input-wrap .pick-for-chip-remove { width: 36px; height: 34px; }
+
+// Each row's play names the device in words: up to three short lines, the icon beside them.
+:is(.search-mode[data-for-one], .media-search-dropdown--for-one) .result-play-label:not(.result-play-icon) {
+  width: auto;
+  max-width: 9rem;
+  height: auto;
+  min-height: 44px;
+  padding: 4px 8px;
+
+  .mantine-Button-label {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow: hidden;
+    height: auto;
+    white-space: normal;
+    text-align: left;
+    line-height: 1.2;
+  }
+}
+
+.pick-for-note {
+  margin: 0;
+  list-style: none;
+  padding: var(--mantine-spacing-sm) var(--mantine-spacing-md);
+  color: var(--mantine-color-dark-1);
+  font-size: 14px;
 }
 
 // ---- Destination list (header control, a Play control's ▾, a ▶'s right-click) ----

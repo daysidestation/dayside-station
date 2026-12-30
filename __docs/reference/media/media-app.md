@@ -1169,6 +1169,19 @@ has answered without it the aim is let go (`search.destination-stale`) and the
 control falls back to this page itself; while the fleet is loading or unreachable
 the aim is named as it stands (its name if known, else "Screen").
 
+**One pick for one device.** The search can be opened for a single device
+(`openSearchFor` on the shell's launcher; `search/pickFor.js`). Its box then
+starts with **Pick for Den TV** and a ✕; every row's play reads **Play on Den
+TV**; the header says **Just this once** over the name and is not a control.
+What the device can't take is left out of what is shown, Continue included,
+and the last line says so ("Only things to listen to: Kitchen speaker has no
+picture."); the query sent is the same. The first thing sent there, from a row
+or from a film's or show's page opened from the results, ends it: the search
+closes and focus returns to the button that opened it. So does closing the
+search, or going to any other page. ✕ ends it and keeps the words. "Plays on"
+is not changed, and the pick teaches no habit. The shell holds the device, in
+memory only. Logged as `pick-for.opened` and `pick-for.closed`.
+
 **A press always opens the list and never changes anything by itself.** The
 whole control is one target; a click, a tap or ↓ on it opens the destination
 list, and a second press closes it. **Tab is not captured**: the search box
