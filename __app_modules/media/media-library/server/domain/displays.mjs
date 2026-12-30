@@ -22,12 +22,13 @@
  */
 import { createHash } from 'node:crypto';
 import { activeSeason, anchorDay } from '#shared/calendar/seasonCalendar.mjs';
-import { seededRandom } from './mediaPicks.mjs';
+import { dateOfDay, periodOf } from '#shared/calendar/periods.mjs';
+import { inTurn } from '#shared/random/seededRandom.mjs';
 
 /** The most titles one shelf sends to a page. */
 export const FACING_OUT_MAX = 12;
 
-const DAY_MS = 86400000;
+const TURNS = { daily: 'day', weekly: 'week' };
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
 /** A date as its calendar day: {year, num}, num a day number as seasonCalendar counts. */
@@ -38,7 +39,7 @@ export function dayOf(date) {
 }
 
 /** A day number as its date. */
-export const dateOf = (num) => new Date(num * DAY_MS).toISOString().slice(0, 10);
+export const dateOf = dateOfDay;
 
 /** The first of each id, in order. */
 function uniqueById(list) {
@@ -174,11 +175,8 @@ export function tabsUp({ tabs = null, displays, date }) {
  * Monday (weekly), or null for a display that does not turn.
  */
 export function turnPeriod(turn, date) {
-  const { num } = dayOf(date);
-  if (turn === 'daily') return dateOf(num);
-  // Day 0 (1970-01-01) was a Thursday.
-  if (turn === 'weekly') return dateOf(num - ((num + 3) % 7));
-  return null;
+  const period = periodOf(TURNS[turn], dayOf(date).num);
+  return period && dateOf(period.first);
 }
 
 /** The short note beside a shelf's name, or null. */
@@ -214,9 +212,7 @@ export function shelfOrder({ display, titles, pinned = [], date }) {
   const rest = uniqueById(titles).filter(({ id }) => !not.has(id));
   const period = turnPeriod(display?.turn, date);
   if (!period) return [...pins, ...rest];
-  const placed = rest.map((title) => ({ title, place: seededRandom(`${display.id}|${period}|${title.id}`)() }));
-  placed.sort((a, b) => a.place - b.place || (a.title.id < b.title.id ? -1 : 1));
-  return [...pins, ...placed.map(({ title }) => title)];
+  return [...pins, ...inTurn(rest, `${display.id}|${period}`)];
 }
 
 /** Marks an order by the titles a caller sees in it, so nothing they may not see changes the mark. */
