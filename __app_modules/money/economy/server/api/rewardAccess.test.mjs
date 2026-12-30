@@ -171,7 +171,7 @@ function withoutEnforcement(flag, reader = null) {
   app.use('/earnings', createEarningsRouter({ earnRules: { describe() {} }, rewardsBoard: read,
     earningsPreview: { displayLearners, preview() {}, roster() {} } }));
   app.use('/economy', createEconomyRouter({ economyService: {}, displayLearners,
-    bankService: { bank: async () => ({ mode: 'live' }) },
+    bankService: { bank: async () => ({ mode: 'live' }), pianoPass: async () => ({ pass: {}, offers: {} }) },
     bankSettlement: async ({ scope, learnerId }) => ({ learnerId, fields: scope.fields }),
     rewardEvents: { read: ({ scope }) => { seen.push(scope); return { events: [] }; } } }));
   return { api: request(app), seen };
@@ -209,4 +209,14 @@ it('shows the Sunday deposit in the bank when the rules are not enforced', async
   expect(body.settlement).toMatchObject({ learnerId: 'kid', fields: expect.arrayContaining(['gold', 'history']) });
   const closed = await withoutEnforcement(true).api.get('/economy/users/kid/bank').expect(200);
   expect(closed.body).toEqual({ mode: 'live' });
+});
+
+it('gives Piano only its game pass and offers for a roster learner', async () => {
+  const piano = withoutEnforcement(false, { screen: 'desk', areas: ['piano'] }).api;
+  const path = '/economy/users/kid/bank';
+  await piano.get(path).expect(403);
+  await piano.get(path + '?pass=piano.games').expect(200, { pass: {}, offers: {} });
+  await piano.get('/economy/users/stranger/bank?pass=piano.games').expect(403);
+  const gym = withoutEnforcement(false, { screen: 'gym', areas: ['fitness'] }).api;
+  await gym.get(path + '?pass=piano.games').expect(403);
 });

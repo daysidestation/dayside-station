@@ -6,7 +6,7 @@ export async function readRewardScope(req, options) {
   return resolveRewardScope(req, options, reader);
 }
 
-export function resolveRewardScope(req, { action = 'earnings.roster.rewards.read', operation = '/earnings/rewards', displayLearners = [] } = {}, reader = null) {
+export function resolveRewardScope(req, { action = 'earnings.roster.rewards.read', operation = '/earnings/rewards', context, displayLearners = [] } = {}, reader = null) {
   const rewards = operation === '/earnings/rewards' || operation === '/economy/events';
   const household = req.householdId;
   const deny = (status = 403) => { throw Object.assign(new Error('Reward access denied'), { status }); };
@@ -68,6 +68,7 @@ export function resolveRewardScope(req, { action = 'earnings.roster.rewards.read
     if (action === 'earnings.roster.rewards.read' || action === 'economy.history') fields.push('gold');
     if (action === 'economy.history') fields.push('history');
   }
+  if (context && !contexts.includes(context)) deny();
   const peers = subjects;
   for (const input of [req.params, req.query, req.body]) {
     if (!input) continue;
