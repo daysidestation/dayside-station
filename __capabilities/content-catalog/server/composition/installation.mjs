@@ -23,6 +23,12 @@ import { QueryAdapter } from "../adapters/providers/query/QueryAdapter.mjs";
 import { mediaLibraryKinds } from "../domain/library/library.mjs";
 import { SavedQueryService } from "../application/SavedQueryService.mjs";
 import { QueryTitlesService } from "../application/QueryTitlesService.mjs";
+import { QueryAnswers } from "../application/queries/QueryAnswers.mjs";
+import { QueryGatherer } from "../application/queries/QueryGatherer.mjs";
+import { createTitleSources } from "../application/queries/titleSources.mjs";
+import { PlayerKinds } from "../adapters/providers/query/PlayerKinds.mjs";
+import { PlayedFacts } from "../adapters/providers/query/PlayedFacts.mjs";
+import { createPlayerSources } from "../adapters/providers/query/playerSources.mjs";
 import { limitFactsOf } from "../adapters/CallerContent.mjs";
 import { NodePromiseDeadline } from "#adapters/scheduling/NodePromiseDeadline.mjs";
 import { YamlSavedQueryDatastore } from "../adapters/persistence/YamlSavedQueryDatastore.mjs";
@@ -130,6 +136,7 @@ export function createCatalogSources(config, deps = {}, { curriculumEnrichment }
   // Register QueryAdapter for saved queries (query:dailynews, etc.)
   // Reads query YAML files from content/lists/queries/ and user config/queries/
   let savedQueryService = null;
+  let queryReading = null;
   if (listDataPath) {
     // content/ is a top-level tree, sibling to household/ — NOT household-scoped,
     // so no default-household folder name resolution is needed here.
@@ -151,13 +158,17 @@ export function createCatalogSources(config, deps = {}, { curriculumEnrichment }
       libraryDir: path.join(listDataPath, 'content', 'library'),
       logger: deps.logger?.child?.({ app: 'surround', module: 'surround-segments' }) || deps.logger || null,
     });
+    queryReading = {
+      savedQueryService, fileAdapter, mediaProgressMemory, registry, surroundSegments,
+      rotationStore: new YamlRotationStore({ rootDir: path.join(listDataPath, 'content', 'lists', 'rotations'), logger: deps.logger?.child?.({ module: 'reviewed-rotations' }) || deps.logger || null }),
+    };
     registry.register(
-      new QueryAdapter({ savedQueryService, fileAdapter, mediaProgressMemory, registry, surroundSegments, rotationStore: new YamlRotationStore({ rootDir: path.join(listDataPath, 'content', 'lists', 'rotations'), logger: deps.logger?.child?.({ module: 'reviewed-rotations' }) || deps.logger || null }) }),
+      new QueryAdapter(queryReading),
       { category: queryManifest.capability, provider: queryManifest.provider }
     );
   }
 
-  return { registry, savedQueryService, sequenceStore, httpClient, mediaProgressMemory, app };
+  return { registry, savedQueryService, queryReading, sequenceStore, httpClient, mediaProgressMemory, app };
 }
 
 /**
@@ -170,14 +181,50 @@ export function createCatalogSources(config, deps = {}, { curriculumEnrichment }
  */
 export function createQueryTitles({ registry, savedQueryService, contentCatalog, logger = console }) {
   if (!savedQueryService) return null;
-  const plex = registry.get('plex');
   return new QueryTitlesService({
     savedQueries: savedQueryService,
     contentCatalog,
     factsOf: limitFactsOf,
-    films: plex ? { source: 'plex', read: (rule) => plex.getFilms(rule), libraries: () => plex.getFilmLibraries() } : null,
+    films: filmsOf(registry),
     deadline: new NodePromiseDeadline(),
     logger: logger.child?.({ module: 'query-titles' }) ?? logger,
+  });
+}
+
+function filmsOf(registry) {
+  const plex = registry.get('plex');
+  return plex ? { source: 'plex', read: (rule) => plex.getFilms(rule), libraries: () => plex.getFilmLibraries() } : null;
+}
+
+/**
+ * A saved query's answer whoever asks, for a player or a shelf (domain/queries). Nothing in the
+ * app asks it yet: tools/cli/compare-queries.cli.mjs does. Null where there are no saved queries.
+ * @param {Object} deps
+ * @param {Object|null} deps.queryReading - createCatalogSources': what QueryAdapter reads with
+ * @param {Object} deps.contentCatalog
+ * @param {() => number} [deps.random]
+ * @param {{buildMs?: number, readMs?: number, readsPerSource?: number}} [deps.limits]
+ * @param {Object} [deps.logger]
+ */
+export function createQueryAnswers({ queryReading, contentCatalog, random, limits, logger = console }) {
+  if (!queryReading) return null;
+  const { registry, savedQueryService, mediaProgressMemory } = queryReading;
+  const log = logger.child?.({ module: 'query-answers' }) ?? logger;
+  const deadline = new NodePromiseDeadline();
+  return new QueryAnswers({
+    gatherer: new QueryGatherer({
+      sources: {
+        ...createTitleSources({ contentCatalog, films: filmsOf(registry), factsOf: limitFactsOf }),
+        ...createPlayerSources({ kinds: new PlayerKinds({ ...queryReading, random }), factsOf: limitFactsOf }),
+      },
+      savedQueries: savedQueryService,
+      deadline,
+      logger: log,
+      limits,
+    }),
+    readers: mediaProgressMemory ? { played: new PlayedFacts({ contentCatalog, mediaProgressMemory }) } : {},
+    deadline,
+    logger: log,
   });
 }
 

@@ -1,0 +1,121 @@
+import { describe, it, expect, vi } from 'vitest';
+import { QueryGatherer } from './QueryGatherer.mjs';
+import { QueryAnswers } from './QueryAnswers.mjs';
+import { flat, titleNode } from '../../domain/queries/nodes.mjs';
+
+const deadline = {
+  run(work, { timeoutMs, message }) {
+    let timer;
+    const late = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(message)), timeoutMs); });
+    return Promise.race([work, late]).finally(() => clearTimeout(timer));
+  },
+};
+const moment = { now: new Date('2026-12-30T20:00:00Z'), timeZone: 'America/Los_Angeles', household: 'home' };
+const t = (id) => titleNode({ id, art: { url: null, shape: 'tall' } });
+
+/** `kinds`: kind → what its `find` does with (entry, moment, options). */
+function setup({ files, kinds = {}, readers = {}, limits } = {}) {
+  const sources = {
+    ids: { find: vi.fn(async ({ line }) => ({ nodes: line.ids.map(t), failed: [], missing: [] })) },
+    ...Object.fromEntries(Object.entries(kinds).map(([kind, find]) => [kind, typeof find === 'function' ? { find: vi.fn(find) } : find])),
+  };
+  const logger = { warn: vi.fn(), debug: vi.fn() };
+  const savedQueries = { getQuery: (name) => files[name] ?? null };
+  const gatherer = new QueryGatherer({ sources, savedQueries, deadline, logger, limits });
+  return { sources, logger, gatherer, answers: new QueryAnswers({ gatherer, readers, logger, deadline }) };
+}
+const ids = (result) => flat(result.nodes).map(({ id }) => id);
+
+describe('gather', () => {
+  it('reads each entry through the source of its kind, all of a query in a query and of a group too', async () => {
+    const { gatherer, answers, sources } = setup({ files: {
+      top: { title: 'Top', items: [{ type: 'ids', ids: ['a'] }, { query: 'inner' }, { type: 'group', items: [{ type: 'ids', ids: ['c'] }] }] },
+      inner: { title: 'Inner', items: [{ type: 'ids', ids: ['b'] }] },
+    } });
+    const gathered = await gatherer.gather('top', moment);
+    expect(gathered.parts.map(({ entry, nodes }) => [entry.id, nodes.length])).toEqual([['top:0', 1], ['top:1', 0], ['top:2', 0]]);
+    expect(gathered.parts[1].gathered.query.title).toBe('Inner');
+    expect(ids(await answers.answer('top', moment))).toEqual(['a', 'b', 'c']);
+    expect(sources.ids.find.mock.calls[0][1]).toBe(moment);
+  });
+
+  it('null for a query that does not exist; one inside another gives nothing and is named', async () => {
+    const { gatherer, answers } = setup({ files: { top: { items: [{ query: 'gone' }] } } });
+    expect(await gatherer.gather('gone', moment)).toBeNull();
+    expect(await answers.answer('gone', moment)).toBeNull();
+    expect(await answers.answer('top', moment)).toMatchObject({ nodes: [], missing: ['query:gone'], failed: [] });
+  });
+
+  it('a query that holds itself gives nothing there', async () => {
+    const { answers } = setup({ files: { a: { items: [{ type: 'ids', ids: ['x'] }, { query: 'b' }] }, b: { items: [{ query: 'a' }] } } });
+    const result = await answers.answer('a', moment);
+    expect(ids(result)).toEqual(['x']);
+    expect(result.failed).toEqual([{ type: 'query', id: 'query:a', source: 'query', reason: 'unsupported' }]);
+  });
+
+  it('does not read what does not stand today, and says when that ends', async () => {
+    const { gatherer, answers, sources } = setup({ files: { q: { items: [{ type: 'ids', ids: ['a'], days: 'Sunday' }, { type: 'ids', ids: ['b'] }] } } });
+    const gathered = await gatherer.gather('q', moment);
+    expect(sources.ids.find).toHaveBeenCalledTimes(1);
+    expect(gathered.until.toISOString()).toBe('2027-01-03T08:00:00.000Z');
+    expect(ids(await answers.answer('q', moment))).toEqual(['b']);
+  });
+
+  it('a source that fails, or is late, empties only its own entry', async () => {
+    const { answers } = setup({
+      limits: { buildMs: 60 },
+      files: { q: { items: [{ type: 'broken' }, { type: 'slow' }, { type: 'odd' }, { type: 'ids', ids: ['a'] }] } },
+      kinds: {
+        broken: async () => { throw new Error('no'); },
+        slow: async (entry, _moment, { read }) => {
+          const { reason } = await read('slow', () => new Promise(() => {}));
+          return { nodes: [], missing: [], failed: [{ type: 'slow', id: null, source: 'slow', reason }] };
+        },
+      },
+    });
+    const result = await answers.answer('q', moment);
+    expect(ids(result)).toEqual(['a']);
+    expect(result.failed.map(({ type, reason }) => [type, reason])).toEqual([['broken', 'unreachable'], ['slow', 'timeout'], ['odd', 'unsupported']]);
+  });
+
+  it('until is the soonest a source says; a source that keeps its own order says so', async () => {
+    const until = new Date('2026-12-30T21:00:00Z');
+    const { gatherer, answers } = setup({
+      files: { q: { items: [{ type: 'own' }, { type: 'ids', ids: [] }] }, sunday: { items: [{ type: 'own', days: 'Sunday' }] } },
+      kinds: { own: { ordered: true, find: async () => ({ nodes: [t('a')], failed: [], missing: [], until }) } },
+    });
+    expect((await gatherer.gather('q', moment)).until).toEqual(until);
+    expect((await answers.answer('q', moment)).ordered).toBe(true);
+    expect((await answers.answer('sunday', moment)).ordered).toBe(true);
+  });
+
+  it('a word nobody knows is logged once', async () => {
+    const { gatherer, logger } = setup({ files: { q: { items: [{ type: 'ids', ids: [], when: [{ type: 'moon' }] }] } } });
+    await gatherer.gather('q', moment);
+    await gatherer.gather('q', moment);
+    expect(logger.warn.mock.calls.filter(([event]) => event === 'content.query.problem')).toEqual([
+      ['content.query.problem', { query: 'q', entry: 'q:0', what: 'condition', message: 'no condition is called "moon"' }],
+    ]);
+  });
+});
+
+describe('what an answer has to know', () => {
+  const files = { q: { items: [{ type: 'ids', ids: ['a', 'b'], rule: { keep: [{ type: 'watched' }], order: 'least_recent' } }] } };
+
+  it('is read at once, by the reader of its kind', async () => {
+    const read = vi.fn(async (asks) => asks.map((ask) => [ask, { known: true, done: ask.subject === 'a' }]));
+    const { answers } = setup({ files, readers: { played: { read } } });
+    expect(ids(await answers.answer('q', moment, { id: 'anna' }))).toEqual(['b']);
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(read.mock.calls[0]).toEqual([
+      [{ fact: 'played', subject: 'a', by: 'household' }, { fact: 'played', subject: 'b', by: 'household' }], moment, { id: 'anna' },
+    ]);
+  });
+
+  it('without a reader, or when it fails, nothing is known of it, and that is no "never"', async () => {
+    const { answers, logger } = setup({ files, readers: { played: { read: async () => { throw new Error('no'); } } } });
+    expect(ids(await answers.answer('q', moment)).sort()).toEqual(['a', 'b']);
+    expect(logger.warn).toHaveBeenCalledWith('content.query.facts_failed', { fact: 'played', error: 'no' });
+    expect(ids(await setup({ files }).answers.answer('q', moment)).sort()).toEqual(['a', 'b']);
+  });
+});
