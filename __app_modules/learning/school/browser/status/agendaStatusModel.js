@@ -142,24 +142,25 @@ function restDayOf(planned) {
  * week is shown where it is asked for, in the term popup (`makeupLines`).
  */
 
-const DAY_OFF_SUFFIX = Object.freeze({
-  'stay-home': 'stay-home day',
-  enrichment: 'stay-home day',
-  'major-holiday': 'holiday',
-  away: 'no school',
-});
-
 /**
- * The line that NAMES a household day off ("Veterans Day — stay-home day"),
- * from the agenda's `dayOff: {tier, label}`. Null for an ordinary day, for
- * a `normal`-tier break (a school day) and for an unnamed away day.
+ * The NAME of a household day off ("Christmas break"), from the agenda's
+ * `dayOff: {tier, label}`: the label alone, never the tier. Null for an
+ * ordinary day, a `normal`-tier break (a school day) and an unnamed day off.
  */
 export function dayOffTitle(dayOff) {
-  const suffix = DAY_OFF_SUFFIX[dayOff?.tier];
-  if (!suffix) return null;
-  if (dayOff.label) return `${dayOff.label} — ${suffix}`;
-  // An unnamed away day is just a day off: no "No school today" (2026-11-21).
-  return dayOff.tier === 'away' ? null : `${suffix.charAt(0).toUpperCase()}${suffix.slice(1)}`;
+  return dayOff && dayOff.tier !== 'normal' ? dayOff.label || null : null;
+}
+
+/**
+ * The one name every settled card shares: said once, beside the date. Null when
+ * a child's day differs; then the cards that have a name say it themselves.
+ * Undefined while no card has settled, so nothing already shown is taken away.
+ */
+export function sharedDayOff(rows) {
+  const settled = rows.filter((row) => !row.loading && row.summary);
+  if (!settled.length) return undefined;
+  const names = new Set(settled.map((row) => dayOffTitle(row.summary.dayOff)));
+  return names.size === 1 ? [...names][0] : null;
 }
 
 export function summarize(sections, sessions, entries = [], readingActivity = null, fitnessActivity = null, dayOff = null) {

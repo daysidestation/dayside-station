@@ -27,7 +27,7 @@ const race = { contestId: 'race', label: 'Cycle race', activity: 'race', stone: 
 const goal = { ruleId: 'practice', activity: 'piano-practice', label: 'Piano practice', unit: 'days',
   target: 4, progress: 2, state: 'pending', offeredAmount: 0.5, awardedAmount: 0, value: 1 };
 const view = { week: '2026-12-28', learnerId: 'a', learners: [{ learnerId: 'a', name: 'Ada' }, { learnerId: 'b' }],
-  wallet: { available: 0, gold: 5.123456 }, period: { earned: 10, pending: 2, spent: 10 },
+  wallet: { available: 12, gold: 5.123456 }, period: { earned: 10, pending: 2, spent: 10 },
   settlement: { projected: 1.5, provisional: true, posted: 0 }, goals: [goal], achievements: { trophies: [] },
   contests: [{ ...race, status: 'won', holderIds: ['a','b'] }] };
 const ledger = { userId: 'a', history: [{ label: 'Practice bonus', ids: ['first'], at: '2026-12-28T12:00:00Z', detail: 'First song',
@@ -38,7 +38,7 @@ it('Show one badge per contest and emphasize available Silver', () => {
   render(<Host view={view} />);
   const wallet = screen.getByLabelText('Available balance');
   const weekly = screen.getByLabelText('Weekly earnings');
-  expect(wallet.textContent).toContain('0 Silver');
+  expect(wallet.textContent).toContain('12 Silver');
   expect(weekly.textContent).toContain('10 Silver');
   expect(weekly.textContent).toContain('1 Gem');
   const shared = button(/Cycle race.*Shared win/);
@@ -146,13 +146,13 @@ it('shows stale feedback only if a refresh fails while retaining a successful in
   const wake = wsService.subscribeTopic.mock.calls.find(([topic]) => topic === 'economy-rewards')[1];
   await act(async () => wake({ type: 'changed' }));
   expect(screen.getByRole('status').textContent).toMatch(/out of date/i);
-  expect(screen.getByLabelText('Available balance').textContent).toContain('0 Silver');
+  expect(screen.getByLabelText('Available balance').textContent).toContain('12 Silver');
 });
 
 it('opens the animated chest only once', () => {
   const onOpen = vi.fn();
-  render(<RewardChest name="Ada" available={0} onOpen={onOpen} />);
-  const chest = button(/Ada.*0 Silver/);
+  render(<RewardChest name="Ada" available={3} onOpen={onOpen} />);
+  const chest = button(/Ada.*3 Silver/);
   expect(chest.querySelectorAll('svg image')).toHaveLength(3);
   fireEvent.click(chest);
   fireEvent.click(chest);
@@ -185,7 +185,7 @@ it('never infers no earnings when work or results are unavailable', () => {
 
 it('does not count an eligible tie as a settled Gem', () => {
   render(<Host view={{ ...view, contests: [race] }} />);
-  expect(screen.getByLabelText('Weekly earnings').textContent).toContain('0 Gems');
+  expect(screen.getByLabelText('Weekly earnings').textContent).not.toContain('Gem');
   expect(button(/Tied lead/).querySelectorAll('img')).toHaveLength(2);
 });
 
@@ -296,4 +296,39 @@ it('turns pages when a list is longer than the screen', () => {
   fireEvent.click(button('More goals'));
   expect(container.querySelectorAll('[data-goal]')).toHaveLength(2);
   expect(button('More goals').disabled).toBe(true);
+});
+
+it('shows only what a learner has: no zeros anywhere, while an unknown amount still says so', () => {
+  const nothing = { ...view, wallet: { available: 0, gold: 0 }, period: { earned: 0, spent: 0, pending: 0 }, contests: [race],
+    settlement: { projected: 0, posted: 0, provisional: true }, goals: [{ ...goal, progress: 0 }],
+    achievements: { medallions: { bronze: 0, silver: 0, gold: 0 } } };
+  for (const layout of ['overview', 'paged']) {
+    const { container, unmount } = render(<Host view={nothing} layout={layout} identifiedLearnerId="a" />);
+    for (const label of ['Available balance', 'Weekly earnings']) expect(screen.queryByLabelText(label)).toBeNull();
+    expect(container.textContent).not.toMatch(/Sheet music|\b0\b/);
+    expect(screen.getByRole('progressbar').getAttribute('aria-valuetext')).toBe('0/4 days');
+    fireEvent.click(button(/Wallet details/));
+    expect(container.textContent).not.toMatch(/\b0\b/);
+    unmount();
+  }
+  render(<Host layout="paged" view={{ ...nothing, wallet: { available: null }, achievements: { medallions: { bronze: 0, silver: 2, gold: null } } }} />);
+  expect(screen.getByLabelText('Available balance').textContent).toContain('Unavailable');
+  expect(screen.getByText('2 silver')).toBeTruthy();
+  expect(screen.getByText('Unavailable gold')).toBeTruthy();
+  expect(screen.queryByText(/bronze/)).toBeNull();
+});
+
+it('says the week’s Silver only when it differs from the balance', () => {
+  const { rerender } = render(<Host view={{ ...view, contests: [], wallet: { available: 10 } }} />);
+  expect(screen.queryByText(/earned/)).toBeNull();
+  rerender(<Host view={{ ...view, contests: [], wallet: { available: 4 } }} />);
+  expect(screen.getByLabelText('Weekly earnings').textContent).toBe('10 Silver earned');
+});
+
+it('leaves a zero out of the shared Silver list and off the chest', () => {
+  render(<Host view={{ ...view, learnerId: null, goals: [], learners: [{ learnerId: 'a', name: 'Ada', available: 0 }, { learnerId: 'b', name: 'Bo', available: 5 }] }} />);
+  expect(screen.queryByLabelText('0 Silver')).toBeNull();
+  expect(screen.getByLabelText('5 Silver')).toBeTruthy();
+  render(<RewardChest name="Ada" available={0} onOpen={vi.fn()} />);
+  expect(button("Open Ada's rewards")).toBeTruthy();
 });

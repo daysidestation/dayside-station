@@ -846,7 +846,7 @@ describe('SchoolApp — the bank door opens one kid\'s bank on the locked panel'
     expect(bankOpenMock).toHaveBeenCalledWith(expect.objectContaining({ learnerId: 'kid1' }));
     expect(economyBankMock).toHaveBeenCalledWith('kid1');
     expect(bank).toHaveTextContent('Alpha');
-    expect(await within(bank).findByLabelText('Sunday deposit')).toHaveTextContent(/Estimated deposit.*1.6.*Gold.*Posted.*0/);
+    expect(await within(bank).findByLabelText('Sunday deposit')).toHaveTextContent(/^Sunday deposit\s*Estimated deposit · 1.6 Gold$/);
     expect(await screen.findByTestId('bank-balances')).toHaveTextContent('6');
     expect(screen.queryByTestId('selfservice-keypad')).toBeNull();
     expect(screen.queryByRole('dialog', { name: "Alpha's rewards" })).toBeNull();

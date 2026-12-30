@@ -1,7 +1,7 @@
 // useOwnExit.js — lets a School screen tell the shell "I am showing my own way
 // out right now", so the locked shell's corner Done is drawn only when nothing
 // on screen already offers one.
-import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { createContext, useCallback, useContext, useLayoutEffect, useState } from 'react';
 
 /** Holds the shell's `claim()`; null outside a School shell (the hook no-ops). */
 export const OwnExitContext = createContext(null);
@@ -33,7 +33,8 @@ export function useOwnExitRegistry() {
  */
 export function useOwnExit(active) {
   const claim = useContext(OwnExitContext);
-  useEffect(() => {
+  // Before the paint: a later claim shows two exits for a moment.
+  useLayoutEffect(() => {
     if (!active || !claim) return undefined;
     return claim();
   }, [active, claim]);

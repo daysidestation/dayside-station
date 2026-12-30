@@ -440,12 +440,10 @@ the board; a child who wants it scans their card, and the agenda that prints
 carries every optional lesson with its code.
 
 A household day off **names itself**. `summarize` also carries the preview's
-`dayOff: {tier, label}`, and `dayOffTitle` turns it into the card's line:
-`<label> — stay-home day` (stay-home, enrichment), `<label> — holiday`
-(major-holiday), `<label> — no school` (away); a `normal`-tier day and an
-unnamed away day add nothing. On a day with nothing owed that line is the only
-copy; on a stay-home day with kept work the discs show as usual and the name
-line sits under them, solid, so a child sees why the day is short. See
+`dayOff: {tier, label}`, and `dayOffTitle` gives the label alone; a
+`normal`-tier day and an unnamed day off add nothing. When every child's card
+has the same name, the board hands it to `BoardHeader`, which says it once beside
+the date. When they differ, each card that has a name shows it under its discs. See
 [Day-off tiers](./day-off-tiers.md).
 
 - Excused work is still never a disc and never counts toward the number left.

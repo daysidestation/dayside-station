@@ -6,8 +6,8 @@ import RewardIcon from './RewardIcon.jsx';
 import { useRewards } from './useRewards.js';
 import { Avatar, ContestDetail, GemGrid } from './GemGrid.jsx';
 import { RewardPage, RewardTabs } from './RewardPages.jsx';
-import { GoalDetail, PearlGoals, AchievementCollection } from './PearlGoals.jsx';
-import { WalletSummary, WeeklySummary, RewardAmount, OnTheWay, SettlementPreview, TransactionHistory, TransactionDetail } from './WalletSummary.jsx';
+import { GoalDetail, PearlGoals, AchievementCollection, metalsOf } from './PearlGoals.jsx';
+import { WalletSummary, WeeklySummary, RewardAmount, OnTheWay, SettlementPreview, TransactionHistory, TransactionDetail, some } from './WalletSummary.jsx';
 
 function ConnectedCollection({ options, ...props }) {
   const period = props.period ?? options.period ?? 'current';
@@ -55,7 +55,7 @@ function Collection({ view, context, period = 'current', sections, layout = 'ove
   const wallets = !person && show('wallet') ? learners.filter(row => 'available' in row) : [];
   const personal = person && !room && show('goals');
   const competition = show('contests');
-  const awards = person && !room && show('achievements') && achievements?.medallions && <AchievementCollection achievements={achievements} />;
+  const awards = person && !room && show('achievements') && metalsOf(achievements).length > 0 && <AchievementCollection achievements={achievements} />;
   const privateAccess = !room && person && identifiedLearnerId === learnerId;
   const history = privateAccess && ledger?.userId === learnerId && Array.isArray(ledger.history);
   const financial = { learnerId, identifiedLearnerId, ledger };
@@ -67,6 +67,8 @@ function Collection({ view, context, period = 'current', sections, layout = 'ove
   const area = context && context !== 'all' ? context[0].toUpperCase() + context.slice(1) : '';
   const title = area && area !== 'School' ? area + ' contests' : 'Weekly contests';
   const weekLabel = week && new Date(week).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+  const gold = view.wallet?.gold ?? (history ? ledger.balances?.gold : null);
+  const totals = [['spent', view.period?.spent], ['pending', view.period?.pending]].filter(([, amount]) => some(amount));
   const canOpen = wallet && !display && !loading && (privateAccess ? open : onIdentify);
   return <div className="economy-collection" data-layout={layout} data-interaction={interaction} data-loading={loading || undefined}>
     {loading && <p role="status" className="ec-loading">Loading rewards…</p>}
@@ -75,8 +77,8 @@ function Collection({ view, context, period = 'current', sections, layout = 'ove
       {contest ? <ContestDetail {...{ contest, learners }} />
         : goal ? <GoalDetail goal={goal} week={week} />
         : wallet && privateAccess && page.wallet ? <section className="ec-panel">
-          <h3><RewardIcon type="gold" /> <RewardAmount amount={view.wallet.gold ?? (history ? ledger.balances?.gold : null)} unit="Gold" /></h3>
-          <p><RewardAmount amount={view.period.spent} unit="Silver" /> spent · <RewardAmount amount={view.period.pending} unit="Silver" /> pending</p>
+          <h3><RewardIcon type="gold" /> {some(gold) ? <RewardAmount amount={gold} unit="Gold" /> : 'Gold'}</h3>
+          {totals.length > 0 && <p>{totals.map(([label, amount], i) => <span key={label}>{i > 0 && ' · '}<RewardAmount amount={amount} unit="Silver" /> {label}</span>)}</p>}
           <SettlementPreview settlement={view.settlement} />
           {history && <TransactionHistory {...financial} onSelect={open && (transaction => open({ transaction }))} />}
         </section>
@@ -108,7 +110,7 @@ function Collection({ view, context, period = 'current', sections, layout = 'ove
           {wallets.length > 0 && <div className="ec-panel ec-wallets">
             {wallets.map(row => <div key={row.learnerId} className="ec-standing">
               <Avatar id={row.learnerId} learners={learners} /><b>{row.name || row.learnerId}<OnTheWay silver={row.onTheWay} unit="" /></b>
-              <span className="ec-score" aria-label={`${row.available ?? 'Unavailable'} Silver`}><RewardIcon type="silver" size="1.5em" />{row.available?.toLocaleString('en-US') ?? '–'}</span>
+              {some(row.available) && <span className="ec-score" aria-label={`${row.available ?? 'Unavailable'} Silver`}><RewardIcon type="silver" size="1.5em" />{row.available?.toLocaleString('en-US') ?? '–'}</span>}
             </div>)}
           </div>}
           {personal ? <PearlGoals goals={goals} week={week} onSelect={open && (g => open({ goal: g.ruleId }))}>{awards}</PearlGoals> : awards}

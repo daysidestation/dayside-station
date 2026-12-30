@@ -21,6 +21,9 @@ export function TreasureChest({ open = false }) {
 
 const number = n => Number.isFinite(n) ? n.toLocaleString('en-US', { maximumFractionDigits: 6 }) : 'Unavailable';
 
+/** Rewards show what is there: a zero is left out, while an unknown amount (null) still says so. */
+export const some = amount => amount !== 0;
+
 export function RewardAmount({ amount, unit }) {
   return <span>{number(amount)} {unit}</span>;
 }
@@ -47,7 +50,7 @@ export function RewardChest({ name, available, loading = false, onOpen, disabled
     {available === undefined && loading && <span className="ec-balance is-loading" aria-hidden="true">
       <RewardIcon type="silver" size="2.8em" /><span><b>10</b> Silver</span>
     </span>}
-    {available !== undefined && <span className="ec-balance" aria-label="Available balance">
+    {available !== undefined && some(available) && <span className="ec-balance" aria-label="Available balance">
       <RewardIcon type="silver" size="2.8em" />
       <span><b>{number(available)}</b> Silver</span>
     </span>}
@@ -55,7 +58,7 @@ export function RewardChest({ name, available, loading = false, onOpen, disabled
   if (!onOpen) return <span className="ec-chest">{content}</span>;
   return <button type="button" className={'ec-chest school-rewards-door' + (opening ? ' is-opening' : '')}
     disabled={disabled} aria-disabled={opening || undefined}
-    aria-label={`Open ${name ? name + "'s " : ''}rewards` + (available !== undefined ? ` · ${number(available)} Silver available` : '')}
+    aria-label={`Open ${name ? name + "'s " : ''}rewards` + (available !== undefined && some(available) ? ` · ${number(available)} Silver available` : '')}
     onClick={() => {
       if (timer.current != null) return;
       if (window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) return onOpen();
@@ -86,20 +89,22 @@ export function WeeklySummary({ view }) {
   // A jointly held Gem is still one winning contest. Only settlement prices the split.
   const gems = view.contests?.some(c => c.status === 'unknown' && !c.redacted)
     ? null : view.contests?.filter(c => c.holderIds.includes(view.learnerId)).length;
+  const own = !view.actions?.includes('room.view');
+  // Nothing spent yet: the balance beside it already says the same number.
+  const silver = some(view.period?.earned) && view.period?.earned !== view.wallet?.available, showPearls = own && some(pearls), showGems = own && some(gems);
+  if (!silver && !showPearls && !showGems) return null;
   return <div className="ec-weekly" aria-label="Weekly earnings">
-    <small><RewardAmount amount={view.period?.earned} unit="Silver" /> earned</small>
-    {!view.actions?.includes('room.view') && <>
-      <strong><RewardIcon type="pearls" /><RewardAmount amount={pearls} unit={pearls === 1 ? 'Pearl' : 'Pearls'} /></strong>
-      <strong><RewardIcon type="gems" /><RewardAmount amount={gems} unit={gems === 1 ? 'Gem' : 'Gems'} /></strong>
-    </>}
+    {silver && <small><RewardAmount amount={view.period?.earned} unit="Silver" /> earned</small>}
+    {showPearls && <strong><RewardIcon type="pearls" /><RewardAmount amount={pearls} unit={pearls === 1 ? 'Pearl' : 'Pearls'} /></strong>}
+    {showGems && <strong><RewardIcon type="gems" /><RewardAmount amount={gems} unit={gems === 1 ? 'Gem' : 'Gems'} /></strong>}
   </div>;
 }
 
 export function SettlementPreview({ settlement }) {
-  if (!settlement) return null;
+  if (!settlement || !(some(settlement.projected) || some(settlement.posted))) return null;
   return <div className="ec-deposit">
-    <span>{settlement.provisional ? 'Estimated deposit' : 'Weekly deposit'} · <RewardAmount amount={settlement.projected} unit="Gold" /></span>
-    <span>Posted · <RewardAmount amount={settlement.posted} unit="Gold" /></span>
+    {some(settlement.projected) && <span>{settlement.provisional ? 'Estimated deposit' : 'Weekly deposit'} · <RewardAmount amount={settlement.projected} unit="Gold" /></span>}
+    {some(settlement.posted) && <span>Posted · <RewardAmount amount={settlement.posted} unit="Gold" /></span>}
   </div>;
 }
 

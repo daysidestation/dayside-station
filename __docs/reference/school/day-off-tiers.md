@@ -265,17 +265,10 @@ See [economy](../economy/economy.md).
 ## On the status board
 
 `GET .../agenda/preview?format=json` carries `dayOff: {tier, label}`. The Portal
-status board names the day:
-
-| Tier | Line |
-|---|---|
-| `stay-home`, `enrichment` | `<label> — stay-home day` |
-| `major-holiday` | `<label> — holiday` |
-| `away` | `<label> — no school` |
-| `normal` | nothing extra |
-
-A day with kept work shows its discs and the name line under them; a day with
-nothing owed shows only the name line, and an unnamed day off shows nothing.
+status board says the label once, beside the date ("Wednesday, December 30 ·
+Christmas break"), whatever the tier. When the children's days differ, the label
+stands on the cards it applies to instead. A `normal` day and an unnamed day off
+show nothing.
 See
 [A day off on the status board](./agenda-and-completion.md#a-day-off-on-the-status-board).
 

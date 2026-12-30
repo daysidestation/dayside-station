@@ -163,6 +163,7 @@ button.ec-chest {
     small { display: block; }
   }
   .ec-progress, [role="progressbar"] { display: flex; align-items: center; gap: .55em; }
+  .ec-progress { min-height: 1.35em; } // the same with and without its count
   [role="progressbar"] { flex: 1; gap: .18em; }
   .ec-track {
     flex: 1;

@@ -888,6 +888,7 @@ function SchoolShell({ clear, mode = null, idleTimeoutSeconds = null, screenOffT
   const bankDoorView = lock.locked && !active && !section && !queryPreviewLink && selfService.view === 'keypad';
   useEffect(() => { if (!bankDoorView) closeBankDoor(); }, [bankDoorView, closeBankDoor]);
   const [rewardsFor, setRewardsFor] = useState(null);
+  const [boardDayOff, setBoardDayOff] = useState(null); // the day off every child shares, said beside the date
   const openRewardsFor = useCallback(learnerId => setRewardsFor(learnerId), []);
   const closeRewards = useCallback(() => setRewardsFor(null), []);
   const rewardsLearner = rewardsFor ? roster.find(kid => kid.id === rewardsFor) : null;
@@ -1407,14 +1408,14 @@ function SchoolShell({ clear, mode = null, idleTimeoutSeconds = null, screenOffT
                 rejectToken={selfService.rejectToken}
               />
               <SchoolActivityFrame layout="board" className="school-lock-split__board" header={
-                <BoardHeader>
+                <BoardHeader dayOff={boardDayOff}>
                   <div className="school-board-header__doors">
                     <BookShelfDoor screenId={screenId} roster={roster}
                       onLaunch={(target, learnerId) => { claim(learnerId); return onPortalLaunch(target, learnerId); }} />
                   </div>
                 </BoardHeader>
               }>
-                <AgendaStatusBoard kids={roster} onOpenSegment={openSegmentFromBoard} onOpenRewards={openRewardsFor} coinCeremony={lock.coinCeremony} paused={!!rewardsFor || !!ceremony.current} />
+                <AgendaStatusBoard kids={roster} onDayOff={setBoardDayOff} onOpenSegment={openSegmentFromBoard} onOpenRewards={openRewardsFor} coinCeremony={lock.coinCeremony} paused={!!rewardsFor || !!ceremony.current} />
               </SchoolActivityFrame>
               {/* Over the whole panel, keypad included, only while a child holds
                   it open: a tap anywhere outside, Close or 45 s idle closes it. */}

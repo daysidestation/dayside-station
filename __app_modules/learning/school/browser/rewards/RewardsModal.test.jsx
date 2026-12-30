@@ -125,11 +125,11 @@ it('keeps the paired display on approved Silver without asking for credentials o
   localStorage.setItem('dayside.station', '1');
   vi.stubGlobal('__DAYSIDE_DEVICE_ID', 'school');
   DaysideAPI.mockImplementation(async path => path.includes('events') ? page : {
-    ...view, actions: ['room.view'], wallet: { available: 0 }, goals: [],
+    ...view, actions: ['room.view'], wallet: { available: 7 }, goals: [],
   });
   render(<Host account={null} />);
   const chest = await openChest();
-  expect(chest).toHaveTextContent('0 Silver');
+  expect(chest).toHaveTextContent('7 Silver');
   expect(screen.queryByRole('button', { name: /Bank log|Sign in|Coin history/ })).toBeNull();
   expect(screen.getByText(/personal device/)).toBeVisible();
   expect(DaysideAPI.mock.calls.every(([path]) => /earnings\/rewards|economy\/events/.test(path))).toBe(true);

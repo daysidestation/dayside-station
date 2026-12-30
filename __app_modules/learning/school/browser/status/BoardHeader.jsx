@@ -26,7 +26,7 @@ import { LanguageDisc } from "../ime/HangulTypingProvider.jsx";
 const TIME = { hour: 'numeric', minute: '2-digit' };
 const DATE = { weekday: 'long', month: 'long', day: 'numeric' };
 
-export default function BoardHeader({ children, now = null }) {
+export default function BoardHeader({ children, now = null, dayOff = null }) {
   const [tick, setTick] = useState(() => now ?? new Date());
 
   useEffect(() => {
@@ -51,7 +51,8 @@ export default function BoardHeader({ children, now = null }) {
               only while a field is being typed into. */}
           <LanguageDisc className="school-board-header__lang" />
         </h2>
-        <p className="school-board-header__date">{when.toLocaleDateString(undefined, DATE)}</p>
+        <p className="school-board-header__date">{when.toLocaleDateString(undefined, DATE)}
+          {dayOff && <> · <span className="school-board-header__day-off">{dayOff}</span></>}</p>
       </div>
       {children}
     </header>

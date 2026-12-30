@@ -28,6 +28,11 @@ the whole lists in a band for each area (School, Piano, Fitness), from the first
 a rule's `contexts`. A list longer than one screen turns pages. The type scales with
 the window, so each page always fits.
 
+Every rewards view leaves zeros out: a balance, total, Medallion tier or progress
+count of zero is not drawn. The week's Silver is left out while it equals the
+balance beside it. An amount the server could not read still says
+"Unavailable".
+
 ## Where to edit prices
 
 | Admin → Economy | Mounted household file | Setting |

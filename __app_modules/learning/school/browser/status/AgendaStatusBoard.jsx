@@ -63,7 +63,7 @@ import { schoolLog } from "../schoolLog.js";
 import DayGrid from "../shared/dayGrid/DayGrid.jsx";
 import { weekStart, addDays } from "../shared/dayGrid/dayGridModel.js";
 import {
-  dayOffTitle, dayStatus, makeupLines, summarize, ringProgressByLearner, triangleRows,
+  dayOffTitle, dayStatus, sharedDayOff, makeupLines, summarize, ringProgressByLearner, triangleRows,
   applyBoardChange, boardChangeFromSchoolEvent, boardChangeFromGateEvent, serverViewOf,
   gateEventPosition, isNewerGatePosition,
 } from "./agendaStatusModel.js";
@@ -323,7 +323,8 @@ function DayCount({ summary }) {
 }
 
 /**
- * A NAMED household day off ("Christmas break — no school"). An unnamed rest
+ * A NAMED household day off ("Christmas break") on one child's card, only when
+ * the others' day differs; a name they all share stands beside the date. An unnamed rest
  * day (a weekend) shows nothing (2026-11-21): the owner dropped "No school
  * today" and its "Scan your card for extra work" hint. Optional work needs no
  * signal; a child who wants it scans their card.
@@ -348,7 +349,7 @@ function RestDayStatus({ title }) {
  *   flag this component could be handed by mistake.
  */
 const NO_KIDS = Object.freeze([]);
-export default function AgendaStatusBoard({ kids = NO_KIDS, day, onOpenSegment = null, onOpenRewards = null, paused = false, coinCeremony = null }) {
+export default function AgendaStatusBoard({ kids = NO_KIDS, day, onOpenSegment = null, onOpenRewards = null, paused = false, coinCeremony = null, onDayOff = null }) {
   const schoolApi = useSchoolApi(); const readGates = useSchoolRingGates();
   const [openingRewardsFor, setOpeningRewardsFor] = useState(null);
   useEffect(() => {
@@ -892,6 +893,9 @@ export default function AgendaStatusBoard({ kids = NO_KIDS, day, onOpenSegment =
 
 
   const visible = useMemo(() => rows ?? [], [rows]);
+  const shared = onDayOff ? sharedDayOff(visible) : null;
+  useEffect(() => { if (shared !== undefined) onDayOff?.(shared); }, [shared, onDayOff]);
+  const cardDayOff = (summary) => (shared ? null : dayOffTitle(summary?.dayOff));
   // Once EVERY card has settled with nothing to show, the board is not a
   // board — it steps off the panel entirely rather than standing there as
   // four empty rows. While anything is still loading it stays put.
@@ -943,18 +947,13 @@ export default function AgendaStatusBoard({ kids = NO_KIDS, day, onOpenSegment =
                 </div>
               )}
               {loading ? null : summary && summary.total > 0 ? (
-                // A stay-home day with kept work: the discs above, and the
-                // day's name under them, so the child knows why it is short.
-                dayOffTitle(summary.dayOff) ? (
-                  <span className="school-status-board__status school-status-board__status--dayoff">
-                    {dayOffTitle(summary.dayOff)}
-                  </span>
-                ) : null
+                // A day off with kept work: the discs above, the name under them.
+                cardDayOff(summary) ? <RestDayStatus title={cardDayOff(summary)} /> : null
               ) : summary?.restDay ? (
                 // A DAY OFF IS NOT AN EMPTY PLAN (2026-09-26): never "No plan
                 // to show". Named, it says its name; a plain weekend says
                 // nothing at all (2026-11-21).
-                dayOffTitle(summary.dayOff) ? <RestDayStatus title={dayOffTitle(summary.dayOff)} /> : null
+                cardDayOff(summary) ? <RestDayStatus title={cardDayOff(summary)} /> : null
               ) : summary?.segments.length > 0 ? (
                 // Only optional work on the board (an elective sheet on a day
                 // nothing is owed): the discs are real, the plan is not empty.
@@ -975,8 +974,8 @@ export default function AgendaStatusBoard({ kids = NO_KIDS, day, onOpenSegment =
               )}
             </div>
             {/* LAST WEEK AND THIS WEEK, and the fitness rings under them.
-                Rings render only once the number has arrived — a placeholder
-                zero would be a claim we cannot support yet. The count stands
+                Rings render only once there are some: no placeholder and no zero
+                (owner, 2026-12-30). The count stands
                 alone until a weekly goal is authored (`ringProgressByLearner`). */}
             <div className="school-status-board__days" data-testid="board-days">
               {terms[kid.id]?.today ? (
@@ -993,7 +992,7 @@ export default function AgendaStatusBoard({ kids = NO_KIDS, day, onOpenSegment =
               ) : (
                 <TwoWeeks term={terms[kid.id]} anchor={day ?? terms[kid.id]?.today} />
               )}
-              {Number.isFinite(rings[kid.id]?.current) && (
+              {Number.isFinite(rings[kid.id]?.current) && rings[kid.id].current !== 0 && (
                 <span className="school-status-board__rings" title="Rings this week">
                   <RingIcon size="1.4em" label={`${rings[kid.id].current} rings this week`} />
                   <span className="school-status-board__rings-count">
