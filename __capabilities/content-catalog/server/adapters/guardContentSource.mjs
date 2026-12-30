@@ -56,12 +56,13 @@ export function guardContentSource(adapter, { current, category, sourceFor = () 
     }));
     return items.filter(item => kept.has(item));
   }
-  async function ownPermitted(items, access) {
+  // `unanswered` hears of a check the source could not make: its items are hidden, for now.
+  async function ownPermitted(items, access, { unanswered = () => {} } = {}) {
     if (!items.length) return items;
     const applies = appliesTo(adapter.source, category);
     let described = null;
     if (typeof adapter.contentFactsFor === 'function') {
-      try { described = await adapter.contentFactsFor(items, access.labels); } catch { return []; }
+      try { described = await adapter.contentFactsFor(items, access.labels); } catch { unanswered(); return []; }
     }
     // A source that cannot carry labels has none for a limit to match.
     let labels = access.labels.length && typeof adapter.labelsForItems !== 'function' && !described
@@ -69,7 +70,7 @@ export function guardContentSource(adapter, { current, category, sourceFor = () 
     if (access.labels.length && typeof adapter.labelsForItems === 'function') {
       // An unreadable label leaves the item's labels unknown, which a blocked
       // label treats as a match.
-      try { labels = await adapter.labelsForItems(items, access.labels); } catch { labels = new Map(items.map(item => [item, undefined])); }
+      try { labels = await adapter.labelsForItems(items, access.labels); } catch { unanswered(); labels = new Map(items.map(item => [item, undefined])); }
     }
     return items.filter(item => {
       const facts = { ...contentFacts(item, adapter.source), applies };

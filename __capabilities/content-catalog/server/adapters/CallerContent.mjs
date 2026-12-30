@@ -39,13 +39,16 @@ export function createCallerContent({ registry, current, run, deadline = (work) 
    * an error or a source that does not answer in time all mean hidden.
    * @template {{id: string, facts?: Object|null}} Row - `facts` as `factsOf` gave them when the item was read
    * @param {Row[]} rows
-   * @param {{factsFor?: (id: string) => Promise<Object|null>}} [how] - reads the facts of a row that carries none
+   * @param {{factsFor?: (id: string) => Promise<Object|null>, unanswered?: () => void}} [how] - `factsFor` reads the
+   *   facts of a row that carries none; `unanswered` is called when a check failed or ran out of time, so the
+   *   answer may be missing rows the caller may see
    * @returns {Promise<Row[]>}
    */
-  async function permitted(rows, { factsFor = null } = {}) {
+  async function permitted(rows, { factsFor = null, unanswered = () => {} } = {}) {
     const access = current();
     if (!access) return rows;
     const hidden = (error) => {
+      unanswered();
       logger.warn?.('content.caller_check_failed', { error: error.message });
       return null;
     };
@@ -54,7 +57,7 @@ export function createCallerContent({ registry, current, run, deadline = (work) 
     await Promise.all([...new Set(checks.map(({ source }) => source))].map(async (source) => {
       const own = checks.filter((check) => check.source === source);
       const allowed = await Promise.resolve()
-        .then(() => deadline(source.permittedContent(own.map(({ item }) => item), access))).catch(hidden);
+        .then(() => deadline(source.permittedContent(own.map(({ item }) => item), access, { unanswered }))).catch(hidden);
       const items = new Set(allowed ?? []);
       for (const { row, item } of own) if (items.has(item)) kept.add(row);
     }));

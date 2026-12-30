@@ -393,16 +393,19 @@ export class HouseholdMediaMemoryService {
    * Which of these the current caller may see. Every answer of this service goes through it;
    * for others that show ids or titles of their own (the ledger's, the day's picks).
    * @param {string[]} contentIds
+   * @param {{degraded: boolean}} [answer] - marked `degraded` when some could not be checked in time (hidden for now)
    * @returns {Promise<Set<string>>}
    */
-  async permittedIds(contentIds) {
+  async permittedIds(contentIds, answer = {}) {
     const unique = [...new Set((contentIds || []).filter((id) => typeof id === 'string' && id))];
     if (!this.#callerContent.limited()) return new Set(unique);
     const budget = this.#budget();
     const factsOf = (id) => this.#describeCache.get(id)?.facts ?? null;
     const kept = await this.#callerContent.permitted(unique.map((id) => ({ id, facts: factsOf(id) })), {
       factsFor: async (id) => { await this.#describe(id, budget); return factsOf(id); },
+      unanswered: () => { budget.degraded = true; },
     });
+    if (budget.degraded) answer.degraded = true;
     return new Set(kept.map(({ id }) => id));
   }
 
@@ -412,9 +415,9 @@ export class HouseholdMediaMemoryService {
   }
 
   /** The rows whose every id (`idsOf`) the current caller may see. */
-  async #onlyPermitted(rows, idsOf) {
+  async #onlyPermitted(rows, idsOf, answer) {
     if (!this.#callerContent.limited()) return rows;
-    const allowed = await this.permittedIds(rows.flatMap(idsOf));
+    const allowed = await this.permittedIds(rows.flatMap(idsOf), answer);
     return rows.filter((row) => idsOf(row).every((id) => !id || allowed.has(id)));
   }
 
@@ -441,7 +444,7 @@ export class HouseholdMediaMemoryService {
       lastPlayedAt: zone ? (stamp) => stampIso(stamp, zone) : null,
     });
     const budget = this.#budget();
-    const described = await this.#onlyPermitted(await this.#withDisplay(entries, budget), (item) => [item.contentId]);
+    const described = await this.#onlyPermitted(await this.#withDisplay(entries, budget), (item) => [item.contentId], budget);
     const items = described.slice(0, max).map((item) => withArt(item));
     return { items, degraded: budget.degraded };
   }
@@ -534,8 +537,8 @@ export class HouseholdMediaMemoryService {
       .filter((entry) => entry.title)
       .map(({ fromName, ...entry }) => ({ item: entry, at: entry.lastPlayed }));
     const [allowed, shownNow] = await Promise.all([
-      this.#onlyPermitted([...judged, ...parents], ({ item }) => [item.contentId, item.playContentId]),
-      this.#onlyPermitted(nowOnDescribed, (item) => [item.contentId]),
+      this.#onlyPermitted([...judged, ...parents], ({ item }) => [item.contentId, item.playContentId], budget),
+      this.#onlyPermitted(nowOnDescribed, (item) => [item.contentId], budget),
     ]);
     const candidates = newestFirst(allowed, ({ at }) => at)
       .slice(0, Math.max(max, CARRY_ON_CANDIDATES))
@@ -611,7 +614,7 @@ export class HouseholdMediaMemoryService {
     else if (typeof this.#logger.sampled === 'function') this.#logger.sampled('media.carry-on.ranked', data, { maxPerMinute: 6, aggregate: true });
     else this.#logger.debug?.('media.carry-on.ranked', data);
     return {
-      items,
+      items: await this.#withoutHiddenSources(items),
       // What was left out and why (`kind:app`, `stale`, `same-series`, ...):
       // Something for now must not offer what carry on left out for its kind.
       dropped,
@@ -619,6 +622,17 @@ export class HouseholdMediaMemoryService {
       nowPlayingKnown: build?.nowPlayingKnown === true,
       degraded: build?.degraded === true,
     };
+  }
+
+  /** An offer the caller may see can come from an item they may not (the episode before it, the item of a list): not named. */
+  async #withoutHiddenSources(items) {
+    if (!this.#callerContent.limited()) return items;
+    const allowed = await this.permittedIds(items.flatMap((item) => [item.after, item.from?.contentId]));
+    return items.map((item) => ({
+      ...item,
+      ...(item.after && !allowed.has(item.after) ? { after: null } : {}),
+      ...(item.from?.contentId && !allowed.has(item.from.contentId) ? { from: { ...item.from, contentId: null } } : {}),
+    }));
   }
 
   /**
@@ -639,7 +653,7 @@ export class HouseholdMediaMemoryService {
       this.#readNowPlaying(),
     ]);
     const { rows: all, minListenedMin } = await this.#continueRows(records, removed, decisions, budget, reading.latestKind);
-    const rows = await this.#onlyPermitted(all, (row) => [row.contentId, row.playContentId]);
+    const rows = await this.#onlyPermitted(all, (row) => [row.contentId, row.playContentId], budget);
     // Each row names the device its newest part was last heard on, when that is not the asking device.
     const place = await this.#placer({ householdId, deviceId, live });
     return {
@@ -661,7 +675,8 @@ export class HouseholdMediaMemoryService {
     ]);
     const { rows } = await this.#continueRows(records, removed, decisions, budget, reading.latestKind);
     const legacy = rows.filter((row) => row.legacy);
-    return { items: await this.#onlyPermitted(legacy, (row) => [row.contentId, row.playContentId]), degraded: budget.degraded };
+    const items = await this.#onlyPermitted(legacy, (row) => [row.contentId, row.playContentId], budget);
+    return { items, degraded: budget.degraded };
   }
 
   /**
@@ -700,7 +715,8 @@ export class HouseholdMediaMemoryService {
    * first. Plays that are not household use are left out. Removal is applied
    * after grouping: an item removed from the household list at or after its
    * play leaves its sitting (a sitting left empty goes), so a removal never
-   * splits a sitting in two; what the caller may not see is left out the same way. Each sitting is named server-side (sittingLabel);
+   * splits a sitting in two. What the caller may not see is left out before grouping, so no
+   * count, time or name of a sitting tells of it. Each sitting is named server-side (sittingLabel);
    * the first few items of each are described from the catalog, newest
    * sittings first, each content id once. `audience` keeps only members of
    * this household. `tz` is the timezone the `localTime` stamps are in.
@@ -718,16 +734,16 @@ export class HouseholdMediaMemoryService {
     ]);
     const appScreens = this.appScreens();
     const sittings = [];
-    const allowed = await this.permittedIds(plays.map((row) => row.contentId));
-    for (const sitting of groupSittings(plays, { appScreens })) {
+    const budget = this.#budget();
+    const shown = await this.#onlyPermitted(plays, (row) => [row.contentId], budget);
+    for (const sitting of groupSittings(shown, { appScreens })) {
       if (sittings.length >= max) break;
-      const items = sitting.items.filter((item) => allowed.has(item.contentId) && !isHiddenByRemoval(removed, item.contentId, item.localTime ?? item.startedAt));
+      const items = sitting.items.filter((item) => !isHiddenByRemoval(removed, item.contentId, item.localTime ?? item.startedAt));
       if (!items.length) continue;
       sittings.push({ ...sitting, items, count: Math.max(items.length, sitting.count - (sitting.items.length - items.length)) });
     }
     // Newest sittings first, each id once: when the budget runs out, the
     // older rows are the ones left without pictures.
-    const budget = this.#budget();
     const wanted = [...new Set(sittings.flatMap((s) => s.items.slice(0, HISTORY_DESCRIBED_ITEMS).map((i) => i.contentId)))];
     const displays = new Map();
     await Promise.all(wanted.map(async (id) => { displays.set(id, await this.#describe(id, budget)); }));
@@ -846,7 +862,8 @@ export class HouseholdMediaMemoryService {
 
   async listRemoved(householdId) {
     const removed = await this.#listsStore.loadRemoved(householdId);
-    return { items: Object.entries(removed).map(([id, entry]) => ({ id, removedAt: entry?.removedAt ?? null })) };
+    const items = Object.entries(removed).map(([id, entry]) => ({ id, removedAt: entry?.removedAt ?? null }));
+    return { items: await this.#onlyPermitted(items, (item) => [item.id]) };
   }
 
   // ── Writes ───────────────────────────────────────────────────────────────

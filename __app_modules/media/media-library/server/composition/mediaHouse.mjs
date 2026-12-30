@@ -116,7 +116,9 @@ export function createMediaHouseModule({
   const routinesConfig = configService.getAppConfig?.('media-routines') || {};
   const routineLog = log('media-routines');
   const historyStore = new YamlRoutineHistoryDatastore({ configService });
+  const permittedIds = householdMediaMemory?.permittedIds ? (ids) => householdMediaMemory.permittedIds(ids) : undefined;
   const routineCatalog = new RoutineCatalogService({
+    permittedIds,
     liveSources: [new HomeAssistantRoutineFileSource({ ...(routinesConfig.homeAssistant || {}), logger: routineLog })],
     snapshots: new YamlRoutineSnapshotDatastore({ configService }),
     history: historyStore,
@@ -127,7 +129,7 @@ export function createMediaHouseModule({
   // Warm it: the load path only ever takes a cache hit (peekMatch).
   routineCatalog.peek();
   const routineHistory = new RoutineHistoryService({
-    store: historyStore, catalog: routineCatalog, screens: screenRegistry, playLedger, logger: routineLog,
+    store: historyStore, catalog: routineCatalog, screens: screenRegistry, playLedger, logger: routineLog, permittedIds,
   });
   const routineDedupe = new RoutineTriggerDedupeService();
 

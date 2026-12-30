@@ -24,6 +24,7 @@ export class RoutineHistoryService {
   #catalog;
   #screens;
   #ledger;
+  #permittedIds;
   #clock;
   #logger;
   #queue = Promise.resolve();
@@ -34,13 +35,16 @@ export class RoutineHistoryService {
    * @param {Object} [deps.catalog] - RoutineCatalogService
    * @param {Object} [deps.screens] - ScreenRegistryService
    * @param {Object} [deps.playLedger] - PlayLedgerRecorder
+   * @param {(ids: string[]) => Promise<Set<string>>} [deps.permittedIds] - which of these the current caller may see
    */
-  constructor({ store, catalog = null, screens = null, playLedger = null, clock = Date, logger = console }) {
+  constructor({ store, catalog = null, screens = null, playLedger = null, clock = Date, logger = console,
+    permittedIds = async (ids) => new Set(ids) }) {
     if (!store) throw new TypeError('RoutineHistoryService requires store');
     this.#store = store;
     this.#catalog = catalog;
     this.#screens = screens;
     this.#ledger = playLedger;
+    this.#permittedIds = permittedIds;
     this.#clock = clock;
     this.#logger = logger;
   }
@@ -97,13 +101,28 @@ export class RoutineHistoryService {
     runs = runs.slice(0, clampLimit(limit, 50, 500));
     const names = await this.#names(householdId);
     const plays = await this.#plays(runs);
-    return {
-      items: runs.map((run) => ({
+    const shown = await this.#shownTo(runs.map((run) => ({ ...run, played: this.#playedAfter(run, plays) })));
+    return { items: shown.map((run) => ({ ...run, screenName: names[run.deviceId] ?? null })) };
+  }
+
+  /**
+   * Runs as the caller may see them: that a routine ran, on which screen and how it went is kept;
+   * an item they may not see is not named, neither as what was asked for nor as what played.
+   */
+  async #shownTo(runs) {
+    const askedOf = (run) => run.what?.contentId ?? run.what?.value ?? null;
+    const allowed = await this.#permittedIds(runs.flatMap((run) => [askedOf(run), run.played?.contentId]).filter(Boolean));
+    return runs.map((run) => {
+      const asked = askedOf(run);
+      const hideAsked = asked && !allowed.has(asked);
+      const played = run.played && !allowed.has(run.played.contentId) ? { ...run.played, contentId: null, title: null } : run.played;
+      return {
         ...run,
-        screenName: names[run.deviceId] ?? null,
-        played: this.#playedAfter(run, plays),
-      })),
-    };
+        ...('played' in run ? { played } : {}),
+        // The reason can name what was asked for.
+        ...(hideAsked ? { what: { ...run.what, value: null, contentId: null }, reason: run.reason ? "Didn't start" : run.reason } : {}),
+      };
+    });
   }
 
   /** Routines that will not (or did not) work as things stand. */
@@ -119,7 +138,7 @@ export class RoutineHistoryService {
         routines,
         screens: [...view.screens, ...view.notSeenLately],
         retired: view.retired,
-        runs,
+        runs: await this.#shownTo(runs),
         now: this.#clock.now(),
       }),
     };
