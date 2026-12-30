@@ -44,10 +44,14 @@ const ERROR_EVENT = 'command-handler-error';
  * @param {object} opts
  * @param {string} opts.deviceId   - Required; hook is a no-op when falsy.
  * @param {object} opts.actionBus  - ActionBus with `.subscribe(action, handler)`.
+ * @param {object} [opts.capabilities] - what the screen says it takes; a new object is said at once.
  */
 export function useCommandAckPublisher({ deviceId, actionBus, handoffExecutor = null, capabilities = SCREEN_COMMAND_CAPABILITIES } = {}) {
   const deviceIdRef = useRef(deviceId);
   deviceIdRef.current = deviceId;
+  const capabilitiesRef = useRef(capabilities);
+  capabilitiesRef.current = capabilities;
+  const presenceRef = useRef(null);
   const busRef = useRef(actionBus);
   busRef.current = actionBus;
 
@@ -172,12 +176,15 @@ export function useCommandAckPublisher({ deviceId, actionBus, handoffExecutor = 
 
     // Says a handler is here, with what it takes (the server refuses the rest at once, a phone draws only these);
     // the offline frame names nothing.
-    const stopPresence = announcePresence({ deviceId, getCapabilities: () => capabilities ?? null });
+    const said = capabilitiesRef.current;
+    const presence = announcePresence({ deviceId, getCapabilities: () => capabilitiesRef.current ?? null });
+    presenceRef.current = { ...presence, said };
 
     logger().info('mounted', { deviceId });
 
     return () => {
-      stopPresence();
+      presence.stop();
+      presenceRef.current = null;
       for (const u of unsubs) {
         try { u?.(); } catch (err) {
           logger().warn('unsubscribe-failed', { error: String(err?.message ?? err) });
@@ -186,7 +193,15 @@ export function useCommandAckPublisher({ deviceId, actionBus, handoffExecutor = 
       sender.clear();
       logger().info('unmounted', { deviceId });
     };
-  }, [deviceId, handoffExecutor, capabilities]);
+  }, [deviceId, handoffExecutor]);
+
+  // The commands under way and their answers stay: only the frame goes out again.
+  useEffect(() => {
+    const presence = presenceRef.current;
+    if (!presence || presence.said === capabilities) return;
+    presence.said = capabilities;
+    presence.again();
+  }, [capabilities]);
 }
 
 export default useCommandAckPublisher;

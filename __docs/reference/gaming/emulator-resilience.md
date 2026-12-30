@@ -169,10 +169,12 @@ never shows the arcade grid.
   new session under its own `sendId`.
 - **A page killed in play** loses at most the time since the last autosave (15 s).
 
-`gameRuntimes()` (`screen/gameRuntimes.js`, exported beside `ScreenGame`) answers what
+`gameRuntimes()` (`browser/runtimes.mjs`, its own entry so that asking does not load the player) answers what
 this screen can run, such as `['gb:web', 'gbc:web']`: every system of the library when
 the browser has WebGL and WebAssembly, else `[]`. A failed library read answers `[]`
-and is tried again at the next call.
+and is tried again at the next call. `ScreenSessionPublishers` asks once, on a screen that
+takes commands, and the screen then says it in the `games` words of its
+[capabilities](../media/media-app-technical.md#receiver-capabilities-remote-control-protocol-step-3).
 
 Test: `tests/isolated/e2e/browser-platform/screen-game.runtime.test.mjs`, with a
 stand-in core against the real save server code.

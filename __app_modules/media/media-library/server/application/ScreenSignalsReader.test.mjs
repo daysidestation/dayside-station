@@ -53,6 +53,14 @@ describe('ScreenSignalsReader', () => {
     out = await reader.read();
     expect(out['fleet:study-mac'].online).toBe(true);
   });
+  it('carries the games a screen runs, also when it is off, only where it said so', async () => {
+    const reader = new ScreenSignalsReader({ lastGameWordsOf: (id) => ({ den: ['gbc:web'], hall: [] })[id] ?? null, livenessService: {
+      knownDeviceIds: () => ['den', 'hall', 'porch'], getLastSnapshot: () => ({ lastSeenAt: '2026-10-03T11:59:00.000Z', online: false }),
+    } });
+    const out = await reader.read();
+    expect([out['fleet:den'].games, out['fleet:hall'].games]).toEqual([['gbc:web'], []]);
+    expect(out['fleet:porch']).not.toHaveProperty('games');
+  });
   it('files a browser screen under its own id', async () => {
     const reader = new ScreenSignalsReader({ capabilitiesOf: () => ({ reading: ['turn'] }), livenessService: {
       knownDeviceIds: () => ['browser:0123'], getLastSnapshot: () => ({ lastSeenAt: '2026-10-03T11:59:00.000Z', online: true }),

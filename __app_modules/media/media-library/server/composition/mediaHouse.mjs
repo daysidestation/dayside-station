@@ -62,6 +62,7 @@ export function plexLibraryIdsFromScopes(scopes) {
  * @param {Object} deps.configService
  * @param {Object} [deps.eventBus] - browsers' playback_state frames refresh the registry
  * @param {Object} [deps.livenessService] - DeviceLivenessService
+ * @param {Function} [deps.lastGameWordsOf] - (deviceId) => the games it last said it runs, also while it is off, or null
  * @param {Function} [deps.capabilitiesOf] - (deviceId) => the capabilities its command handler advertised, or null
  * @param {Function} [deps.leftAt] - (deviceId) => when it said it was going (epoch ms), or null
  * @param {Object} [deps.playLedger] - PlayLedgerRecorder
@@ -80,6 +81,7 @@ export function createMediaHouseModule({
   livenessService = null,
   capabilitiesOf = null,
   leftAt = null,
+  lastGameWordsOf = null,
   playLedger = null,
   progressMemory = null,
   originHints = new LoadOriginHints(),
@@ -93,7 +95,7 @@ export function createMediaHouseModule({
   const screenRegistry = new ScreenRegistryService({
     store: new YamlScreenRegistryDatastore({ configService }),
     configuredScreens: new ConfigMediaScreenCatalog({ configService }),
-    signals: new ScreenSignalsReader({ livenessService, playLedger, capabilitiesOf, leftAt, logger: log('media-screens') }),
+    signals: new ScreenSignalsReader({ livenessService, playLedger, capabilitiesOf, leftAt, lastGameWordsOf, logger: log('media-screens') }),
     progress: progressMemory,
     logger: log('media-screens'),
   });

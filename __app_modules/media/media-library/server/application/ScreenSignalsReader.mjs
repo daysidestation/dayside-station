@@ -19,10 +19,12 @@ export class ScreenSignalsReader {
   #logger;
   #capabilitiesOf;
   #leftAt;
+  #lastGameWordsOf;
 
-  constructor({ livenessService = null, playLedger = null, capabilitiesOf = null, leftAt = null, clock = Date, logger = console } = {}) {
+  constructor({ livenessService = null, playLedger = null, capabilitiesOf = null, leftAt = null, lastGameWordsOf = null, clock = Date, logger = console } = {}) {
     this.#capabilitiesOf = capabilitiesOf;
     this.#leftAt = leftAt;
+    this.#lastGameWordsOf = lastGameWordsOf;
     this.#liveness = livenessService;
     this.#ledger = playLedger;
     this.#clock = clock;
@@ -55,6 +57,9 @@ export class ScreenSignalsReader {
           // What its command handler said it takes (null when it said none): only said, never an empty set.
           const capabilities = this.#capabilitiesOf?.(screenId) ?? null;
           if (capabilities) out[id].capabilities = capabilities;
+          // Also of a screen that is off: it can be switched on for a game.
+          const games = this.#lastGameWordsOf?.(screenId) ?? null;
+          if (games) out[id].games = games;
         }
       } catch (error) {
         this.#logger.warn?.('media.screens.liveness_read_failed', { error: error.message });

@@ -11,10 +11,12 @@ import { createHandoffExecutor } from "../../../playback/browser/media/handoffEx
  * Mount this one whenever the screen has `wsConfig.commands === true` so
  * backend WS-first dispatch can confirm delivery.
  *
+ * `capabilities` is what the screen says it takes; left out, the framework's own list.
+ *
  * Renders nothing. The underlying hook no-ops internally when deviceId or
  * actionBus is missing, so we always call the hook (rules-of-hooks safe).
  */
-export function CommandAckPublisher({ deviceId, actionBus }) {
+export function CommandAckPublisher({ deviceId, actionBus, capabilities }) {
   const { source } = useContext(SessionSourceContext);
   const handoffExecutor = useMemo(() => {
     if (!deviceId || !source) return null;
@@ -25,7 +27,7 @@ export function CommandAckPublisher({ deviceId, actionBus }) {
     }
   }, [deviceId, source]);
   useEffect(() => () => handoffExecutor?.dispose?.(), [handoffExecutor]);
-  useCommandAckPublisher({ deviceId, actionBus, handoffExecutor });
+  useCommandAckPublisher({ deviceId, actionBus, handoffExecutor, capabilities });
   return null;
 }
 

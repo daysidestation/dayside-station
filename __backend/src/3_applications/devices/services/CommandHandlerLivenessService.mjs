@@ -31,6 +31,7 @@ export class CommandHandlerLivenessService {
   #freshnessMs;
   #lastSeenAt = new Map();
   #capabilities = new Map();
+  #gameWords = new Map();
   #leftAt = new Map();
   #dispatch;
   #placeOf;
@@ -72,6 +73,8 @@ export class CommandHandlerLivenessService {
         // The latest frame wins: one without capabilities (an older receiver) means unknown, not "as before".
         if (activity.capabilities) this.#capabilities.set(deviceId, activity.capabilities);
         else this.#capabilities.delete(deviceId);
+        if (activity.capabilities?.games) this.#gameWords.set(deviceId, activity.capabilities.games);
+        else this.#gameWords.delete(deviceId);
         this.#logger.debug?.('command-handler-liveness.presence', { deviceId });
       }
       return;
@@ -100,6 +103,7 @@ export class CommandHandlerLivenessService {
     this.#started = false;
     this.#lastSeenAt.clear();
     this.#capabilities.clear();
+    this.#gameWords.clear();
     this.#leftAt.clear();
     this.#logger.info?.('command-handler-liveness.stop');
   }
@@ -118,6 +122,15 @@ export class CommandHandlerLivenessService {
    */
   capabilitiesOf(deviceId) {
     return this.isFresh(deviceId) ? (this.#capabilities.get(this.#placeOf(deviceId)) ?? null) : null;
+  }
+
+  /**
+   * The games the device said it runs in its last frame (`<system>:<runtime>`), also when it is off now: a game can
+   * be sent to a screen that has to be switched on first. Null when it said none since this server started.
+   * @returns {string[]|null}
+   */
+  lastGameWordsOf(deviceId) {
+    return this.#gameWords.get(this.#placeOf(deviceId)) ?? null;
   }
 
   /** When the device said it was going (epoch ms), or null when it did not or has come back since. */

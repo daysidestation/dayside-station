@@ -4488,7 +4488,11 @@ A command handler's `command-handler-presence:<id>` frame may carry
 
 `games` matches no command, so nothing is refused on it. A sender asks `gameRuntime(capabilities, system)`, which
 answers `null` for a device that did not list the system, or that sent no capabilities: such a device is not offered
-the game. The first word for a system wins.
+the game. The first word for a system wins. A screen's first frame lists no games; a second frame follows at once
+when its browser has found out which it runs. The words outlive the screen's sleep:
+`CommandHandlerLivenessService.lastGameWordsOf(id)` keeps the last frame's list while the device is off, in memory,
+so after a server restart a screen that is off has none until it wakes. The screen list gives it as `games`
+(`null`: not said).
 
 `system`, `session`, `handoff` and `adopt-snapshot` are not listed and never refused. The latest frame wins:
 a frame without capabilities (an older receiver) means *unknown*, not "as before", and a frame whose lists are

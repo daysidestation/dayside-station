@@ -12,7 +12,7 @@ import path from "path";
 // Carry on is built once this long after the media runtime is composed.
 const CARRY_ON_WARM_DELAY_MS = 45_000;
 
-export async function createMediaApiRuntime({ configService, mediaProgressMemory, contentServices, deviceLivenessService, capabilitiesOf = null, leftAt = null, playLedger, rootLogger, v1Routers, mediaServices, eventBus, loadOriginHints, contentRegistry, notificationStack, contentProxyService, decisionGateway = null, agendaListId = null }) {
+export async function createMediaApiRuntime({ configService, mediaProgressMemory, contentServices, deviceLivenessService, capabilitiesOf = null, leftAt = null, lastGameWordsOf = null, playLedger, rootLogger, v1Routers, mediaServices, eventBus, loadOriginHints, contentRegistry, notificationStack, contentProxyService, decisionGateway = null, agendaListId = null }) {
   // Household media memory — recent across screens, carry on with per-screen
   // spots, favourites, removal, watched marks (Media app P1). Reads progress
   // from the same media memory play/log writes; lists live beside the
@@ -155,6 +155,7 @@ export async function createMediaApiRuntime({ configService, mediaProgressMemory
       livenessService: deviceLivenessService,
       capabilitiesOf,
       leftAt,
+      lastGameWordsOf,
       playLedger,
       progressMemory: mediaProgressMemory,
       originHints: loadOriginHints,

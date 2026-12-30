@@ -221,6 +221,8 @@ function viewOne(id, entry, device, now, signal) {
     // What the screen's command handler said it takes ({transport, queue, config, input, load, reading, games}); null
     // when it said none (not mounted, or an older build). A phone draws only these; null keeps its own guess.
     capabilities: signal?.capabilities ?? null,
+    // The games it said it runs (`gbc:web`), also while it is off; null when it has not said since the server started.
+    games: signal?.games ?? null,
     source: device ? 'configured' : (entry?.source || 'seen'),
     firstSeen: entry?.firstSeen ?? null,
     lastSeen,

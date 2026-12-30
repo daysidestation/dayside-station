@@ -175,6 +175,22 @@ describe('CommandHandlerLivenessService', () => {
       bus._ingest({ topic: 'command-handler-presence:tv', deviceId: 'tv', online: true, capabilities: { transport: [] } });
       expect(svc.capabilitiesOf('tv')).toBeNull();
     });
+    it('remembers which games a device runs while it is off, until a newer frame says otherwise', () => {
+      const beat = frame => bus._ingest({ topic: 'command-handler-presence:tv', deviceId: 'tv', online: true, ...frame });
+      expect(svc.lastGameWordsOf('tv')).toBeNull();
+      beat({ capabilities: caps });
+      beat({ online: false });
+      now += 86_400_000;
+      expect(svc.lastGameWordsOf('tv')).toEqual(['gbc:web']);
+      beat({ capabilities: { ...caps, games: [] } });
+      expect(svc.lastGameWordsOf('tv')).toEqual([]);
+      beat({ capabilities: caps });
+      beat({});
+      expect(svc.lastGameWordsOf('tv')).toBeNull();
+      beat({ capabilities: caps });
+      svc.stop();
+      expect(svc.lastGameWordsOf('tv')).toBeNull();
+    });
     it('an ack keeps the capabilities; going offline drops them', () => {
       bus._ingest({ topic: 'command-handler-presence:tv', deviceId: 'tv', online: true, capabilities: caps });
       bus._ingest({ topic: 'device-ack', deviceId: 'tv', commandId: 'c1', ok: true });
