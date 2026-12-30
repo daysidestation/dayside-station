@@ -488,7 +488,7 @@ import { createHarvestRouter } from "./4_api/v1/routers/harvest.mjs";
 import { createApiRouter } from "./4_api/v1/routers/api.mjs";
 import { createFleetRouter } from "./4_api/v1/routers/fleet.mjs";
 import { createHouseholdRouter } from "./4_api/v1/routers/household.mjs";
-import { controlsOn, createDeviceRegistry, heldOn, nowOn } from '#composition/modules/deviceRegistry.mjs';
+import { controlsOn, createDeviceRegistry, heldOn, nowOn, peopleOn } from '#composition/modules/deviceRegistry.mjs';
 import { createDeviceCommands, createHardwareManifests, createHardwareNames, createOperatorCheck, createStationOptions } from '#composition/modules/deviceCommands.mjs';
 import { ScreenGrantService } from '#apps/devices/services/ScreenGrantService.mjs';
 import { DeviceScreens } from '#apps/devices/services/DeviceScreens.mjs';
@@ -4050,7 +4050,8 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   const instructRouter = wireInstructRouter(() => ({
     displayName: learnerDisplayName, fitness: fitnessInstruction,
     ancestorLabels: new RegistryMediaPolicyCatalog({ contentRegistry }).ancestorLabels,
-    lessonCalls: { places: () => [...pianoLessonCalls.pianos(), ...visitPlaces(deviceServices.deviceService.listDevices())], line: () => callLeaseService },
+    lessonCalls: { places: () => [...pianoLessonCalls.pianos(), ...visitPlaces(deviceServices.deviceService.listDevices())], line: () => callLeaseService,
+      peopleAt: deviceId => peopleOn(deviceLivenessService.activityService, deviceId) },
     presentation, screens: () => deviceServices.deviceService.listDevices(),
     authorizePlayback: householdInstruct?.authorizePlayback ?? (input => playbackPolicy().authorizePlayback(input)),
     contentQueryService: contentServices.contentQueryService, contentCatalog: contentServices.contentCatalog,

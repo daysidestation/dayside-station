@@ -15,6 +15,7 @@ import { createPianoLessonCalls } from '../../../__app_modules/learning/piano/se
 
 let server, origin, browser, lease, settings, woken
 const sockets = new Map()
+const asked = []
 
 test.beforeAll(async () => {
   const { outputFiles } = await bundle({
@@ -30,7 +31,7 @@ test.beforeAll(async () => {
       import InstructApp from '../__app_modules/learning/instruct/browser/InstructApp.jsx'
       const post = path => input => fetch('/lesson/' + path, { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) }).then(r => r.json())
       const calls = { start: post('start'), ring: post('ring'), end: post('end') }
-      import { useStudentView } from '../__app_modules/learning/piano/browser/studentView.js'
+      import { useStudentVideo, useStudentView } from '../__app_modules/learning/piano/browser/studentView.js'
       const bar = (n, notes) => '<measure number="' + n + '">' + (n === 1 ? '<attributes><divisions>1</divisions><key><fifths>0</fifths></key><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes>' : '')
         + notes.map(step => '<note><pitch><step>' + step + '</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type></note>').join('') + '</measure>'
       const tune = '<?xml version="1.0"?><score-partwise version="3.1"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list><part id="P1">'
@@ -43,14 +44,20 @@ test.beforeAll(async () => {
         useStudentView('drill', view?.drill ?? null, tune)
         return null
       }
+      function Film() {
+        const [on, setOn] = useState(false), [el, setEl] = useState(null)
+        useEffect(() => { window.film_ = setOn }, [])
+        useStudentVideo(el, { contentId: 'files:lesson.webm', title: 'Lesson 3' }, { play: () => el.play(), pause: () => el.pause(), seek: to => { el.currentTime = to } })
+        return on ? <video id="film" ref={setEl} src="/lesson.webm" muted loop autoPlay style={{ width: 300 }} /> : null
+      }
       function Heard() { const { subscribe } = usePianoMidi(); useEffect(() => subscribe(e => (window.heard ??= []).push([e.type, e.note])), [subscribe]); return <p>Piano menu</p> }
       const tablet = location.pathname === '/den-tablet'
       if (tablet) window.__DAYSIDE_DEVICE_ID = 'den-tablet'
       createRoot(document.getElementById('app')).render(tablet
         ? <PianoMidiProvider><div className="piano-app" style={{ position: 'relative', height: '100vh', background: '#111', color: '#fff' }}>
-            <PianoLessonCall deviceId="den-tablet"><Heard /><Open /></PianoLessonCall></div></PianoMidiProvider>
+            <PianoLessonCall deviceId="den-tablet"><Heard /><Open /><Film /></PianoLessonCall></div></PianoMidiProvider>
         : <MantineProvider><MemoryRouter initialEntries={['/instruct?view=live']}><InstructApp api={{ sessions: async () => ({ sessions: [] }), calls: { ...calls, Tutor: PianoTutor,
-            places: async () => ({ places: [{ id: 'den-tablet', name: 'Den Piano', location: 'Den', answer: 'ask', kind: 'piano', busy: false }] }) } }} /></MemoryRouter></MantineProvider>)
+            places: async () => ({ places: [{ id: 'den-tablet', name: 'Den Piano', location: 'Den', answer: 'ask', kind: 'piano', busy: false, people: [{ id: 'learner-1', name: 'Alex' }] }] }) } }} /></MemoryRouter></MantineProvider>)
     ` },
     alias: { '@shared-contracts': absolute('shared/contracts'), '@shared-interaction': absolute('shared/interaction'), '@': absolute('frontend/src'), react: absolute('frontend/node_modules/react'),
       'react-dom': absolute('frontend/node_modules/react-dom'), '@mantine': absolute('frontend/node_modules/@mantine') },
@@ -75,7 +82,15 @@ test.beforeAll(async () => {
   })
   app.post('/lesson/end', async (req, res) => { await lease.end(req.body.callId, 'teacher', 'instructor_left'); res.json({ ended: true }) })
   app.use('/api/v1/homeline', (req, res, next) => createHomelineRouter({ leaseService: lease })(req, res, next))
-  app.use('/api', (_req, res) => res.json({}))
+  // What the piano says is open, as the station answers it. Asked again with `since`, it waits like the station does.
+  app.get('/api/v1/device/den-tablet/activities', (req, res) => setTimeout(() => res.json({ version: 1, deviceId: 'den-tablet', revision: 1, observedAt: Date.now(), lastContactAt: Date.now(), status: { reachable: true },
+    activities: [{ id: 'v', schema: 'media.playback', version: 1, label: 'Video', primary: true, activatedAt: Date.now(),
+      payload: { sessionId: 's', state: 'playing', position: 90, currentItem: { contentId: 'files:lesson.webm', format: 'video', title: 'Lesson 3', album: 'Unit 2', duration: 300 },
+        queue: { items: [], currentIndex: -1, upNextCount: 0 }, config: { shuffle: false, repeat: 'off', shader: null, volume: 50 }, meta: { ownerId: 'den-tablet', updatedAt: new Date().toISOString() } },
+      progress: [{ key: 'playback', kind: 'elapsed', unit: 'seconds', direction: 'up', current: 90, total: 300, rate: 1, advancing: true }] }] }), req.query.since ? 5000 : 0))
+  app.get('/lesson.webm', (_req, res) => res.sendFile(absolute('tests/_fixtures/media/video/school-checkpoint.webm'), { dotfiles: 'allow' }))
+  app.get('/api/v1/info/files/lesson.webm', (_req, res) => res.json({ mediaUrl: '/lesson.webm', mediaType: 'video' }))
+  app.use('/api', (req, res) => { asked.push(req.originalUrl); res.json({}) })
   app.get(/.*/, (_req, res) => res.type('html').send('<!doctype html><link rel=stylesheet href=/app.css><body style="margin:0"><div id=app></div><script src=/app.js></script>'))
   server = createServer(app)
   // The part of the station's live connection a call uses: authorize, check, pass on.
@@ -253,4 +268,50 @@ test('a reload at the piano comes back into the lesson, and a closed teacher tab
   await expect(teacher.getByText('On the line', { exact: true })).toBeVisible()
   await teacher.close({ runBeforeUnload: true })
   await expect(tablet.getByRole('region', { name: 'Lesson with Jordan' })).toHaveCount(0, { timeout: 15000 })
+})
+
+test('a video waits when the teacher calls, and the teacher sees it and moves it', async ({}, info) => {
+  const { tablet, teacher } = await open()
+  const film = () => tablet.evaluate(() => { const v = document.getElementById('film'); return { paused: v.paused, at: v.currentTime, length: v.duration } })
+  const copy = () => teacher.evaluate(() => { const v = document.querySelector('.student-video video'); return v && { paused: v.paused, at: v.currentTime, muted: v.muted, ready: v.readyState } })
+  await tablet.evaluate(() => window.film_(true))
+  await expect(tablet.locator('#film')).toBeVisible()
+  await expect.poll(async () => (await film()).paused).toBe(false)
+  asked.length = 0
+  await call(teacher)
+  await expect(teacher.getByText('On the line', { exact: true })).toBeVisible({ timeout: 20000 })
+  await expect.poll(async () => (await film()).paused).toBe(true)
+  await expect(teacher.getByRole('region', { name: 'What they see' })).toContainText('Lesson 3')
+  await expect.poll(async () => (await copy())?.ready ?? 0, { timeout: 15000 }).toBeGreaterThan(0)
+  const { length } = await film()
+  await teacher.getByLabel('Place in the video').fill(String(Math.floor(length / 2)))
+  await expect.poll(async () => Math.abs((await film()).at - Math.floor(length / 2))).toBeLessThan(0.5)
+  await expect.poll(async () => Math.abs((await copy()).at - Math.floor(length / 2))).toBeLessThan(0.5)
+  await teacher.screenshot({ path: info.outputPath('sees-video.png') })
+  await tablet.screenshot({ path: info.outputPath('tablet-video.png') })
+  await teacher.getByRole('group', { name: 'Their video' }).getByRole('button', { name: 'Play', exact: true }).click()
+  await expect.poll(async () => (await film()).paused).toBe(false)
+  await expect.poll(async () => (await copy()).paused).toBe(false)
+  expect((await copy()).muted).toBe(true)
+  await teacher.getByRole('group', { name: 'Their video' }).getByRole('button', { name: 'Pause' }).click()
+  await expect.poll(async () => (await film()).paused).toBe(true)
+  // Looking is not watching: nothing asks the station to play it or to keep the place.
+  expect(asked.filter(path => path.includes('/play'))).toEqual([])
+  // Hanging up leaves it waiting.
+  await teacher.getByRole('button', { name: 'End call' }).click()
+  await expect(tablet.getByRole('region', { name: 'Lesson with Jordan' })).toHaveCount(0)
+  await tablet.waitForTimeout(500)
+  expect((await film()).paused).toBe(true)
+})
+
+test('before calling, the page says what is open at the piano and who is there', async ({}, info) => {
+  const { teacher } = await open()
+  const row = teacher.getByRole('listitem').filter({ hasText: 'Den Piano' })
+  await expect(row).toContainText('Lesson 3')
+  await expect(row).toContainText('Unit 2')
+  await expect(row).toContainText('Alex')
+  await expect(row).toContainText('of 5:00')
+  await teacher.screenshot({ path: info.outputPath('places.png') })
+  await teacher.setViewportSize({ width: 390, height: 800 })
+  await teacher.screenshot({ path: info.outputPath('places-phone.png') })
 })
