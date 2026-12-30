@@ -25,6 +25,10 @@ A page whose session ends while it is open stays as it is (`frontend/src/lib/pho
 - **Sign in** is in the notice only where somebody had typed a sign-in on that phone, or where the phone has no owner. The
   page asks that once (`GET /api/v1/auth/context?device=<id>` answers `deviceOwned`, never whose). Without an owner it does
   not wait: the notice says "Nobody is signed in on this phone."
+- Pages that show a sign-in form in a browser (Notes, Life's Review and Triage, Showtime, Share, a game on its own page)
+  show none here. A refused read keeps the page and starts again once the phone is signed in. A refused save says "This phone
+  isn’t signed in yet. Try again.", keeps what was typed or chosen, and goes out once more when somebody presses the button
+  again. Sign-ins somebody chooses stay: another admin in Showtime, **Switch account** in Health.
 - A sign-in somebody typed is kept while it works. When it ran out or was ended, the phone's own takes its place: for the
   same person the page goes on; for another person it starts over, and nothing typed in it is sent.
 - A refusal under a session that is good is not about signing in. `DaysideAPI` reports it as a 403, so the page says

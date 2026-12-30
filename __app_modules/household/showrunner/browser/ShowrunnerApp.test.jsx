@@ -285,6 +285,23 @@ describe('connection and access', () => {
     expect(await screen.findByRole('navigation', { name: 'Scenes' })).toBeInTheDocument();
   });
 
+  it('in the phone app a refused read or tap shows no form and does not say that home is away', async () => {
+    window.dayside = { deviceId: 'phone' };
+    try {
+      await open();
+      server.down = http(401);
+      await refetch();
+      await act(async () => { fireEvent.click(bar().getByRole('button', { name: /^Next/ })); });
+      expect(await screen.findAllByText('This phone isn’t signed in yet. Try again.')).not.toHaveLength(0);
+      expect(screen.queryByText(/reach home/)).toBeNull();
+      expect(screen.queryByText('Sign-in form')).toBeNull();
+      expect(screen.getByRole('navigation', { name: 'Scenes' })).toBeInTheDocument();
+      server.down = null;
+      await act(async () => { fireEvent.click(bar().getByRole('button', { name: /^Next/ })); });
+      expect(server.post).toHaveBeenCalledTimes(1);
+    } finally { delete window.dayside; }
+  });
+
   it('turns away anyone who may not run a show', async () => {
     server.down = http(403);
     mount();

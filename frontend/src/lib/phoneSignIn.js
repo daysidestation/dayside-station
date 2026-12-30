@@ -3,6 +3,7 @@
 // the page shares the app's cookies. So a 401 asks home a few times whether that has happened. One effort
 // serves every refused read of the page. Nothing here draws; PhoneServiceAuth does.
 import { clearToken, getToken, getUser, notifySessionChange, setSessionUser } from './auth.js';
+import { inPhoneApp } from './daysideKiosk.js';
 import { getDeviceId } from './deviceIdentity.js';
 import getLogger from './logging/Logger.js';
 import { stationOrigin } from './stationAddress.js';
@@ -190,6 +191,14 @@ export function signPhoneIn({ asked = false } = {}) {
 
 /** The session is good, so what is refused is refused for another reason. */
 export const phoneSessionIsGood = () => pages > 0 && Date.now() - goodAt < NOT_THE_SESSION_MS;
+
+/** What a page of the phone app says where a browser would ask for a sign-in. The notice beside the page has the rest. */
+export const phoneRefusedWords = () => (phoneSessionIsGood() ? 'This phone’s owner isn’t allowed to do that.'
+  : 'This phone isn’t signed in yet. Try again.');
+
+/** Whether a call failed because the phone is not signed in, also when the caller stopped waiting for it. */
+export const phoneNotSignedIn = (error) => inPhoneApp()
+  && (error?.status === 401 || (error?.name === 'AbortError' && (state.asking || state.failed)));
 
 /** Whether a request made at `askedAt` was sent before the phone was signed in again. */
 export const askedBeforeSignIn = (askedAt) => phoneSessionIsGood() && askedAt < goodAt;

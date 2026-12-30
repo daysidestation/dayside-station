@@ -1,7 +1,10 @@
-import React, { useCallback, useEffect, useMemo } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import getLogger from "../../../../../frontend/src/lib/logging/Logger.js";
 import { DaysideMediaPath } from "../../../../../frontend/src/lib/api.mjs";
+import { subscribeToken } from "../../../../../frontend/src/lib/auth.js";
+import { inPhoneApp } from "../../../../../frontend/src/lib/daysideKiosk.js";
+import { phoneRefusedWords, signPhoneIn } from "../../../../../frontend/src/lib/phoneSignIn.js";
 import LoginScreen from "../../../../../frontend/src/modules/Auth/LoginScreen.jsx";
 import GamePlayer from "./GamePlayer.jsx";
 import { standaloneGameHost, deviceIdFromLocation, fleetRequestDevice } from "./gameHost.js";
@@ -47,7 +50,22 @@ export function enterLandscape(doc = globalThis.document) {
   } catch { /* not allowed here */ }
 }
 
-function StandaloneShell({ library, viewer, onSelectGame, inputEnabled, onExit, params }) {
+/** The phone signs its pages in by itself (lib/phoneSignIn.js); the library is read again when it has. */
+function PhoneNotAdmitted({ onRetry }) {
+  useEffect(() => {
+    const stop = subscribeToken(onRetry);
+    void signPhoneIn();
+    return stop;
+  }, [onRetry]);
+  return (
+    <div className="game-standalone game-standalone--missing" role="alert">
+      <p>{phoneRefusedWords()}</p>
+      <button type="button" onClick={() => { void (signPhoneIn({ asked: true }) ?? onRetry()); }}>Retry</button>
+    </div>
+  );
+}
+
+function StandaloneShell({ library, viewer, onSelectGame, inputEnabled, onExit, params, onRetry }) {
   const game = library.games.find((g) => g.system === params.system && (g.id === params.game || g.slug === params.game)) || null;
   const start = useCallback(() => {
     if (!game) return;
@@ -68,6 +86,7 @@ function StandaloneShell({ library, viewer, onSelectGame, inputEnabled, onExit, 
     return () => clearInterval(id);
   }, [inputEnabled, game, viewer, start]);
 
+  if (viewer?.admitted === false && inPhoneApp()) return <PhoneNotAdmitted onRetry={onRetry} />;
   if (viewer?.admitted === false) {
     return <LoginScreen page onLogin={() => globalThis.location.reload()} />;
   }
@@ -111,11 +130,14 @@ export default function StandaloneGamePage() {
     return () => logger().info('game-player.standalone.unmount', { system: params.system, game: params.game });
   }, [params.system, params.game, host.deviceId]);
 
-  const renderShell = useCallback((shellProps) => <StandaloneShell {...shellProps} params={params} />, [params]);
+  // The player reads the library as it opens.
+  const [visit, setVisit] = useState(0);
+  const again = useCallback(() => setVisit(n => n + 1), []);
+  const renderShell = useCallback((shellProps) => <StandaloneShell {...shellProps} params={params} onRetry={again} />, [params, again]);
 
   return (
     <div className="game-standalone-page">
-      <GamePlayer host={host} renderShell={renderShell} />
+      <GamePlayer key={visit} host={host} renderShell={renderShell} />
     </div>
   );
 }

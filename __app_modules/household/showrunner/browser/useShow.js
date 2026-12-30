@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { DaysideAPI } from '@/lib/api.mjs';
+import { subscribeToken } from '@/lib/auth.js';
+import { phoneNotSignedIn, phoneRefusedWords } from '@/lib/phoneSignIn.js';
 import { useWebSocketSubscription } from '@/hooks/useWebSocket.js';
 import { whileDocumentVisible } from '@/lib/hooks/useVisibleRefresh.js';
 import logger from './showrunnerLogger.js';
@@ -44,6 +46,8 @@ export function useShow({ browsing = false, tab = 'shows' } = {}) {
   const [opening, setOpening] = useState(null);
   const [openError, setOpenError] = useState(null);
   const [taps, setTaps] = useState({});
+  /** In the phone app: refused until the phone is signed in again, so nothing is asked meanwhile. */
+  const [waiting, setWaiting] = useState(false);
 
   const tapsRef = useRef({});
   const liveRef = useRef(null);
@@ -91,6 +95,8 @@ export function useShow({ browsing = false, tab = 'shows' } = {}) {
   }, [writeTaps]);
 
   const refuse = useCallback(error => {
+    // The phone app signs its pages in by itself: the show stays, and what was tapped says so.
+    if (phoneNotSignedIn(error)) { setWaiting(true); return true; }
     if (error?.status === 401) setAccess('sign-in');
     // The form stays open for the person who is typing in it.
     else if (error?.status === 403) setAccess(shown => (shown === 'sign-in' ? shown : 'not-allowed'));
@@ -113,7 +119,7 @@ export function useShow({ browsing = false, tab = 'shows' } = {}) {
       choosingRef.current = false;
       setChoosing(false);
     } catch (error) {
-      if (refuse(error)) return;
+      if (refuse(error)) { if (phoneNotSignedIn(error)) setOpenError({ showId, message: phoneRefusedWords() }); return; }
       logger.warn('showrunner.open.failed', { showId, status: error?.status ?? null });
       if (isUnreachable(error)) markOffline(true);
       setOpenError({ showId, message: isUnreachable(error) ? "Can't reach home. Try again." : "Couldn't open this show. Try again." });
@@ -148,6 +154,7 @@ export function useShow({ browsing = false, tab = 'shows' } = {}) {
         setList(shows);
       }
       setAccess(null);
+      setWaiting(false);
       markOffline(false);
     } catch (error) {
       if (read.current !== controller) return;
@@ -165,7 +172,7 @@ export function useShow({ browsing = false, tab = 'shows' } = {}) {
     if (tab === 'games') return;
     const stop = whileDocumentVisible(() => {
       void refresh({ force: true });
-      const timer = setInterval(() => { if (!access) void refresh(); }, POLL_MS);
+      const timer = setInterval(() => { if (!access && !waiting) void refresh(); }, POLL_MS);
       return () => clearInterval(timer);
     });
     return () => {
@@ -174,7 +181,9 @@ export function useShow({ browsing = false, tab = 'shows' } = {}) {
       read.current = null;
       pending?.abort();
     };
-  }, [refresh, tab, access]);
+  }, [refresh, tab, access, waiting]);
+
+  useEffect(() => (waiting ? subscribeToken(() => { setWaiting(false); void refresh({ force: true }); }) : undefined), [waiting, refresh]);
 
   useEffect(() => {
     const resume = () => void refresh({ force: true });
@@ -229,7 +238,10 @@ export function useShow({ browsing = false, tab = 'shows' } = {}) {
       }, SUCCESS_SHOWN_MS);
       return true;
     } catch (error) {
-      if (refuse(error)) { finish(null); return false; }
+      if (refuse(error)) {
+        finish(phoneNotSignedIn(error) ? { status: 'failed', reason: phoneRefusedWords() } : null);
+        return false;
+      }
       const unreachable = isUnreachable(error);
       logger.warn('showrunner.tap.error', { key, tapId, status: error?.status ?? null });
       const said = typeof error.body?.error === 'string' ? error.body.error : REFUSED;

@@ -278,6 +278,24 @@ it('asks for sign-in at the save, and again when it has ended, keeping the text 
   expect((await screen.findByLabelText('Food text')).value).toBe('Keep me');
 });
 
+it('in the phone app a save goes to the server without a form, and a refused one stays to be sent again as the same entry', async () => {
+  window.dayside = { deviceId: 'phone' };
+  try {
+    clearToken();
+    destinations.note.save.mockReset().mockRejectedValueOnce(Object.assign(new Error('ended'), { status: 401 })).mockResolvedValue(null);
+    mount({ text: 'Keep me' });
+    await waitFor(() => expect(screen.getByText('Save').closest('button').disabled).toBe(false));
+    enter(screen.getByLabelText('Note text'));
+    expect((await screen.findByRole('alert')).textContent).toBe('This phone isn’t signed in yet. Try again.');
+    expect(screen.queryByText('Sign in')).toBeNull();
+    expect(screen.getByLabelText('Note text').value).toBe('Keep me');
+    enter(screen.getByLabelText('Note text'));
+    await waitFor(() => expect(screen.queryByLabelText('Note text')).toBeNull());
+    const [[, first], [, second]] = destinations.note.save.mock.calls;
+    expect(second).toBe(first);
+  } finally { delete window.dayside; }
+});
+
 it('leaves a cookie-only session to the server, and shows a refusal', async () => {
   clearToken();
   destinations.note.save.mockResolvedValue('These notes belong to another user');

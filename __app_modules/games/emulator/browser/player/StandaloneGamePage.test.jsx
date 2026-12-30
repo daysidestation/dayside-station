@@ -51,6 +51,17 @@ describe('StandaloneGamePage', () => {
     expect(screen.queryByTestId('console')).toBeNull();
   });
 
+  it('in the phone app offers Retry and no sign-in form when the server will not admit the page', async () => {
+    window.dayside = { deviceId: 'phone' };
+    try {
+      api.mockImplementation(() => Promise.resolve(lib({ userId: null, screen: null, admitted: false })));
+      renderAt('/games/play/gb/example-quest');
+      expect(await screen.findByText('This phone isn’t signed in yet. Try again.')).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy();
+      expect(screen.queryByTestId('login')).toBeNull();
+    } finally { delete window.dayside; }
+  });
+
   it('says so for a game that is not in the library', async () => {
     api.mockImplementation(() => Promise.resolve(lib({ userId: 'u', screen: null, admitted: true })));
     renderAt('/games/play/gb/nope');
