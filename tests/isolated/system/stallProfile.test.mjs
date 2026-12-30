@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createEventLoopLagMonitor, EVENT_STALL } from '#system/runtime/eventLoopLag.mjs';
-import { createStallProfile, longestStall } from '#system/runtime/stallProfile.mjs';
+import { createStallProfile, spentBetween } from '#system/runtime/stallProfile.mjs';
 
 const frame = (functionName, url = '') => ({ functionName, url, lineNumber: 9 });
 const nodes = [
@@ -12,15 +12,13 @@ const nodes = [
   { id: 5, callFrame: frame('tick', 'file:///srv/app/__backend/t.mjs') },
 ];
 
-describe('longestStall', () => {
-  it('sums the longest stretch without idle time per function', () => {
-    const stall = longestStall({ nodes, startTime: 0,
-      samples: [2, 5, 2, 3, 4, 4, 2], timeDeltas: [0, 50e3, 50e3, 50e3, 60e3, 70e3, 50e3] });
-    expect(stall).toEqual({ ms: 130, endedAtUs: 280e3,
-      within: ['130 ms rebuild __app_modules/a/x.mjs:10'], itself: ['130 ms parse node_modules/yaml/y.js:10'] });
-  });
-  it('has nothing to say of an idle process', () => {
-    expect(longestStall({ nodes, startTime: 0, samples: [2, 2], timeDeltas: [0, 50e3] })).toBeNull();
+describe('spentBetween', () => {
+  it('sums only the time inside the pause, per function, without what every request passes through', () => {
+    const profile = { nodes, startTime: 0, samples: [5, 3, 4, 4, 5], timeDeltas: [100e3, 50e3, 60e3, 70e3, 90e3] };
+    expect(spentBetween(profile, 110e3, 280e3)).toEqual({
+      within: ['170 ms rebuild __app_modules/a/x.mjs:10'],
+      itself: ['130 ms parse node_modules/yaml/y.js:10', '40 ms rebuild __app_modules/a/x.mjs:10'],
+    });
   });
 });
 
@@ -40,7 +38,9 @@ describe('createStallProfile', () => {
     clock = 5 * 60_000;
     const stall = profile.take({ stalled: false });
     expect(stall.ms).toBeGreaterThan(400);
+    expect(stall.ms).toBeLessThan(1100);
     expect(stall.itself.join()).toMatch(/holdsTheLoop/);
+    expect(stall.itself.join()).not.toMatch(/idle/);
   });
 });
 
