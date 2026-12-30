@@ -67,7 +67,7 @@ function makeFactories() {
     engine,
     mixer,
     session,
-    factories: { createEngine, createMixer, createSession, createClip },
+    factories: { createEngine, createMixer, createSession, createClip, checkGameFile: async () => {} },
   };
 }
 

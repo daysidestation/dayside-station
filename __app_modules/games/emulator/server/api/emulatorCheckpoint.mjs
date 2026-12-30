@@ -58,7 +58,9 @@ export function createEmulatorCheckpointRouter({ service, logger, resolveUser = 
     catch (err) {
       const status = STATUS[err.code] ?? 500;
       logger[status >= 500 ? 'error' : 'warn']('emulator.checkpoint.failed', { ...req.checkpointKey, code: err.code, error: err.message });
-      res.status(status).json({ error: status >= 500 ? 'Could not read or save progress' : err.message,
+      // The file system's own words hold paths of this server.
+      const isFileSystem = err.syscall !== undefined || err.path !== undefined;
+      res.status(status).json({ error: status >= 500 ? 'Could not read or save progress' : isFileSystem ? 'A file of this game is missing on the server' : err.message,
         code: status >= 500 ? 'ECHECKPOINTUNAVAILABLE' : err.code });
     }
   };
@@ -85,7 +87,7 @@ export function createEmulatorCheckpointRouter({ service, logger, resolveUser = 
       return res.status(400).json({ error: 'Checkpoint metadata is required', code: 'ECHECKPOINTINVALID' });
     }
     const payload = { expectedRevision: body.expectedRevision, captureId: body.captureId,
-      sessionId: body.sessionId, sequence: body.sequence, provenance: body.provenance,
+      sessionId: body.sessionId, sequence: body.sequence, provenance: body.provenance, capturedAt: body.capturedAt,
       playedBy: req.checkpointWho.playedBy,
       ...(['recover', 'repair'].includes(operation) ? { sourceRevision: body.sourceRevision } : {}),
       ...(operation === 'repair' ? { expectedHeadToken: body.expectedHeadToken, intent: body.intent } : {}),

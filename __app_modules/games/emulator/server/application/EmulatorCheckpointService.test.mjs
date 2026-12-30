@@ -60,7 +60,24 @@ describe('checkpoint application policy', () => {
     await saves.storeSaveArtifact(key, artifact('legacy-battery'));
     const written = new Date('2020-01-02T03:04:05.000Z');
     fs.utimesSync(path.join(root, 'gb/saves/user_5/example-quest.srm'), written, written);
-    expect(await service.read(key)).toMatchObject({ lastPlayedAt: written.toISOString(), lastDevice: null });
+    expect(await service.read(key)).toMatchObject({ lastPlayedAt: written.toISOString(), lastDevice: null,
+      head: { capturedAt: written.toISOString(), batteryAt: written.toISOString() } });
+  });
+  it('knows no time for a migrated save whose files say nothing about it any more', async () => {
+    await repository.protect(key);
+    await repository.commit(key, { ...input({ head: null, provenance: (await service.read({ ...key })).provenance }), kind: 'baseline' });
+    const read = await service.read(key);
+    expect(read.lastPlayedAt).toBeNull();
+    expect(read.head).not.toHaveProperty('capturedAt');
+    expect((await service.savedGame(key, 'battery')).at).toBeNull();
+  });
+  it('dates the way back to an old save that a parent was the first to open by the save itself, or not at all', async () => {
+    await saves.storeSaveArtifact(key, { async *chunks() { yield Buffer.from('legacy-battery'); } });
+    const file = path.join(root, 'gb/saves/user_5/example-quest.srm'), written = new Date('2020-01-02T03:04:05.000Z');
+    fs.utimesSync(file, written, written);
+    const old = await service.read(key);
+    await service.commit(key, input(old, { captureId: 'visit', playedBy: { actor: 'adult-a', deviceId: 'office-tv' } }));
+    expect((await service.read(key)).restorePoint).toEqual({ revision: old.head.revision, actor: 'adult-a', actorName: 'Adult A', resumes: 'save', at: written.toISOString() });
   });
   it('refuses another player and a mismatched system even if the game ID exists', async () => {
     await expect(service.read({ ...key, user: 'user_4' })).rejects.toMatchObject({ code: 'ESAVEOWNER' });
@@ -127,7 +144,7 @@ describe('checkpoint application policy', () => {
     const own = await service.commit(key, input(empty, as('user_5', 'own')));
     const visit = await service.commit(key, input({ ...empty, head: own }, { captureId: 'visit', snapshot: Buffer.from('visit-state'), ...as('adult-a', 'visit') }));
     const { restorePoint } = await service.read(key);
-    expect(restorePoint).toEqual({ revision: own.revision, actor: 'adult-a', actorName: 'Adult A', at: own.createdAt });
+    expect(restorePoint).toEqual({ revision: own.revision, actor: 'adult-a', actorName: 'Adult A', resumes: 'moment', at: own.capturedAt });
     const ownRecord = path.join(root, '_checkpoints/gb/user_5/example-quest/revisions', `${own.revision}.json`);
     const kept = fs.readFileSync(ownRecord);
     fs.writeFileSync(ownRecord, 'damaged');
@@ -137,7 +154,24 @@ describe('checkpoint application policy', () => {
     expect(back.snapshot).toEqual(own.snapshot);
     expect(back.origin.actor).toBe('user_5');
     expect((await service.read(key)).restorePoint).toBeNull();
+    // It is the same capture, so its moment still belongs to its save, with the times both had.
+    expect(back).toMatchObject({ kind: 'recover', oneCapture: true, capturedAt: own.capturedAt });
+    expect(await service.savedGame(key, 'battery')).toMatchObject({ has: { save: true, moment: true } });
     expect(await service.history(key)).toHaveLength(3);
+  });
+  it('leads back to the save in the game, at its own time, when the moment was made by another core', async () => {
+    const as = (actor, id, extra) => ({ sessionId: id, captureId: id, playedBy: { actor, deviceId: 'office-tv' }, ...extra });
+    let latest = await service.read(key);
+    const save = async (...args) => { latest = { ...latest, head: await service.commit(key, input(latest, as(...args))) }; return latest.head; };
+    await save('user_5', 'one', { battery: Buffer.from('older') }); await save('user_5', 'two', { battery: Buffer.from('older') });
+    const saved = await save('user_5', 'three', { battery: Buffer.from('newer') });
+    const own = await save('user_5', 'four', { battery: Buffer.from('newer') });
+    assets.getEngineResource = () => resource(Buffer.from('core-two'));
+    latest = await service.read(key);
+    latest.head = await service.recover(key, input(latest, as('adult-a', 'visit', { sourceRevision: own.revision })));
+    expect(latest.head).not.toHaveProperty('oneCapture');
+    await save('adult-a', 'played');
+    expect((await service.read(key)).restorePoint).toMatchObject({ revision: own.revision, resumes: 'save', at: saved.capturedAt });
   });
 
 });

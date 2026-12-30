@@ -80,6 +80,9 @@ describe('the start card of a game somebody else started', () => {
 });
 
 describe('the way back to before somebody else started the game', () => {
+  it('names no time when nobody knows when that save was made', () => {
+    expect(launchCardCopy({ ...mine, restorePoint: { ...wayBack, at: null } }).choices[2].label).toBe('Back to the save before Adult A started this game');
+  });
   it('is the last choice, and names the time and the person', () => {
     const { choices } = launchCardCopy({ ...mine, restorePoint: wayBack });
     expect(choices.map(({ id }) => id)).toEqual(['where-stopped', 'continue', 'before']);

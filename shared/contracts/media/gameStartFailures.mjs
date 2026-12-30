@@ -11,4 +11,4 @@ const FAILURES = Object.freeze({
 });
 
 /** @returns {{ title: string, detail: string }|null} null for a code that is not on the list */
-export const gameStartFailure = (code) => (Object.hasOwn(FAILURES, code) ? FAILURES[code] : null);
+export const gameStartFailure = (code) => (typeof code === 'string' && Object.hasOwn(FAILURES, code) ? FAILURES[code] : null);

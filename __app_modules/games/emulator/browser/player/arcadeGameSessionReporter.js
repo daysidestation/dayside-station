@@ -121,6 +121,8 @@ export function createArcadeGameSessionReporter({
       if (!current || current.opened) return;
       current.opened = true;
       send(current.state);
+      // Opened again after a start that failed: the screen is in use while the card waits.
+      if (timer === null) startHeartbeat();
     },
 
     /** Still on screen, not running — a menu, a pause, a lost focus. */

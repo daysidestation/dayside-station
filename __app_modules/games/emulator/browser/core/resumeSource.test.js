@@ -45,6 +45,14 @@ describe('resumeChoices', () => {
       expect(resumeChoices('battery', { kind, createdAt: at, snapshot: bytes('s'), battery: bytes('b') }).map(choice => choice.id)).toEqual(['continue']);
     }
   });
+  it('offers the moment of a capture that was put back as one, and says when it was made', () => {
+    expect(resumeChoices('battery', { kind: 'recover', oneCapture: true, createdAt: '2026-11-01T00:00:00.000Z', capturedAt: at, snapshot: bytes('s'), battery: bytes('b') }))
+      .toMatchObject([{ id: 'where-stopped', at }, { id: 'continue' }]);
+  });
+  it('gives no time to a moment nobody can date', () => {
+    expect(resumeChoices('state', { kind: 'baseline', createdAt: at, snapshot: bytes('s'), battery: null })[0].at).toBeNull();
+    expect(resumeChoices('state', { kind: 'save', createdAt: '2026-11-01T00:00:00.000Z', capturedAt: at, snapshot: bytes('s'), battery: null })[0].at).toBe(at);
+  });
   it('has a single choice when only one kind of progress exists, and none after a reset', () => {
     expect(resumeChoices('battery', { kind: 'import', createdAt: at, snapshot: null, battery: bytes('b') }).map(choice => choice.id)).toEqual(['continue']);
     expect(resumeChoices('battery', { kind: 'baseline', createdAt: at, snapshot: bytes('s'), battery: null }).map(choice => choice.id)).toEqual(['where-stopped']);
@@ -56,11 +64,12 @@ describe('resumeChoices', () => {
 
 describe('the list of saved games and the launch card', () => {
   const records = ['save', 'baseline', 'import', 'recover', 'reset'].flatMap(kind => (kind === 'reset' ? [[null, null]]
-    : [['s', 'b'], ['s', null], [null, 'b'], [null, null]]).map(([snapshot, battery]) => ({ kind, snapshot: snapshot && bytes(snapshot), battery: battery && bytes(battery) })));
+    : [['s', 'b'], ['s', null], [null, 'b'], [null, null]]).map(([snapshot, battery]) => ({ kind, snapshot: snapshot && bytes(snapshot), battery: battery && bytes(battery) })))
+    .flatMap(record => [record, { ...record, oneCapture: true }]);
   it.each(['battery', 'state'])('offer the same for every record of a %s game', (saveMode) => {
     for (const record of records) {
       const ids = resumeChoices(saveMode, record).map(choice => choice.id);
-      expect(whatToContinue(saveMode, { kind: record.kind, artifacts: record }), JSON.stringify(record))
+      expect(whatToContinue(saveMode, { kind: record.kind, oneCapture: record.oneCapture, artifacts: record }), JSON.stringify(record))
         .toEqual({ save: ids.includes('continue'), moment: ids.includes('where-stopped') });
     }
   });

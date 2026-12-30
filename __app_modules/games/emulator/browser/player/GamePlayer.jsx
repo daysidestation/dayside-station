@@ -11,7 +11,7 @@ import { buildEjsControls } from "../input/buildEjsControls.js";
 import { describedPads, padBinder } from "../input/padDescriptions.js";
 import { describePads } from "../../../../../frontend/src/lib/input/standardPads.js";
 import { createSaveClient } from "../core/saveClient.js";
-import { supportsSave, freshLaunch, loadLaunch } from "../core/launchModel.js";
+import { supportsSave, freshLaunch, unsavedLaunch, loadLaunch } from "../core/launchModel.js";
 import { loadEmulatorShaders } from "../shaders/emulatorShaders.js";
 import { createArcadeGameSessionReporter } from "./arcadeGameSessionReporter.js";
 import { formatClock, useArcadeGameBudget } from "./useArcadeGameBudget.js";
@@ -26,8 +26,8 @@ const DEFAULT_IDLE_RELOCK_MINUTES = 10;
 // one library for longer, so it is re-read while the arcade grid is showing.
 const LIBRARY_REFRESH_MS = 6 * 60 * 60 * 1000;
 
-// A game whose saves this server cannot keep, on a host that plays such a game as nobody (GameHost `unsavable`).
-const asNobody = (game, unsavable) => (game.savesHere === false
+// A game whose saves this server cannot keep, on a host that opens such a game without saving (GameHost `unsavable`).
+const asUnsaved = (game, unsavable) => (game.savesHere === false
   ? { ...game, saveMode: 'none', saveOwner: unsavable === 'owner' && supportsSave(game.saveMode) ? game.saveOwner : null } : game);
 
 // The host's Bluetooth hook runs here, in the console's own wrapper, so a
@@ -116,7 +116,7 @@ export default function GamePlayer({ host: hostProp, directLaunch = null, onMoun
   // --- Load the library (once, then again while browsing; see LIBRARY_REFRESH_MS) ---
   const { unsavable } = host;
   const readLibrary = useCallback(() => DaysideAPI('api/v1/emulator/library', {}, 'GET', apiOptions).then((lib) => ({
-    games: unsavable ? (lib?.games || []).map((game) => asNobody(game, unsavable)) : lib?.games || [],
+    games: unsavable ? (lib?.games || []).map((game) => asUnsaved(game, unsavable)) : lib?.games || [],
     consoles: lib?.consoles || [],
     systems: lib?.systems || {},
     input: lib?.input || {},
@@ -366,7 +366,7 @@ export default function GamePlayer({ host: hostProp, directLaunch = null, onMoun
       logger.info(`${ns}.owned-launch.current`, { game: game.id, owner });
       setSelectMessage(null);
       setClaimConflict(null);
-      startGame(game, supportsSave(game.saveMode) ? loadLaunch(owner) : freshLaunch());
+      startGame(game, supportsSave(game.saveMode) ? loadLaunch(owner) : unsavedLaunch(current));
       return;
     }
     // The fingerprint prompt only exists on the garage kiosk (UnlockPrompt is
@@ -388,7 +388,7 @@ export default function GamePlayer({ host: hostProp, directLaunch = null, onMoun
         logger.info(`${ns}.owned-launch.match`, { game: game.id, owner });
         setSelectMessage(null);
         setClaimConflict(null);
-        startGame(game, supportsSave(game.saveMode) ? loadLaunch(owner) : freshLaunch());
+        startGame(game, supportsSave(game.saveMode) ? loadLaunch(owner) : unsavedLaunch(owner));
         return;
       }
       setView('arcade');
@@ -410,8 +410,9 @@ export default function GamePlayer({ host: hostProp, directLaunch = null, onMoun
     setClaimConflict(null);
     setSavers(null);
     if (game.saveOwner && (unsavable || supportsSave(game.saveMode))) { launchOwned(game); return; }
-    const current = supportsSave(game.saveMode) ? identity.current({ viewer, game }) : null;
-    startGame(game, current ? loadLaunch(current) : freshLaunch());
+    const isSaved = supportsSave(game.saveMode), isUnsavable = !!unsavable && game.savesHere === false;
+    const current = isSaved || isUnsavable ? identity.current({ viewer, game }) : null;
+    startGame(game, !current ? freshLaunch() : isSaved ? loadLaunch(current) : unsavedLaunch(current));
     loadSavers(game);
   }, [startGame, loadSavers, launchOwned, identity, viewer, unsavable]);
 

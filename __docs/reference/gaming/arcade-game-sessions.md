@@ -51,7 +51,8 @@ here), `ROM_REFUSED` (this screen may not read it) and `CORE_FAILED` (anything
 else that kept the first picture away). The page sends the code only; the route
 refuses an unknown one and drops any words. Such a report opens no session and
 bills nothing. It is logged as `arcade.game.start_failed` and handed to
-`onStartFailed({ deviceId, contentId, code })`.
+`onStartFailed({ deviceId, contentId, code })`. The heartbeat stops with it, and starts
+again when "Try again" puts the start card or the game on the screen.
 
 ## What is published
 

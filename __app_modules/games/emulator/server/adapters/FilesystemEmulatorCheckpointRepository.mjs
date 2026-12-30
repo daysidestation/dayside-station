@@ -3,8 +3,10 @@ import { Readable } from 'node:stream';
 import { createHash, randomUUID } from 'node:crypto';
 import { readBinaryFromPath, readDirectory, writeBinaryAtomic } from '#system/utils/FileIO.mjs';
 import { IEmulatorCheckpointRepository } from '../application/ports/IEmulatorCheckpointRepository.mjs';
+import { captureTime } from '../domain/captureTime.mjs';
 import { inGameSaveTime } from '../domain/inGameSave.mjs';
 import { nextRestorePoint } from '../domain/restorePoint.mjs';
+import { putBack } from '../domain/savedGame.mjs';
 import { assertSafeSegment } from './emulatorFileSupport.mjs';
 import { checkpointDirectory, withEmulatorSaveLock } from './emulatorSaveLock.mjs';
 
@@ -203,7 +205,7 @@ export class FilesystemEmulatorCheckpointRepository extends IEmulatorCheckpointR
     const source = payload.sourceRevision ? await this.readRecoveryRevision(key, payload.sourceRevision) : null;
     if (!source && !['import', 'reset'].includes(payload.intent)) throw invalid('An explicit repair selection is required');
     const kind = source ? (source.kind === 'reset' ? 'reset' : 'recover') : payload.intent;
-    return this.#commit(key, { ...payload, expectedRevision: source?.revision ?? null,
+    return this.#commit(key, { ...payload, ...(source ? putBack(source, payload.provenance) : {}), expectedRevision: source?.revision ?? null,
       snapshot: kind === 'reset' ? null : source ? source.snapshot : payload.snapshot,
       battery: kind === 'reset' ? null : source ? source.battery : payload.battery,
       kind, restoredFrom: source?.revision,
@@ -283,11 +285,17 @@ export class FilesystemEmulatorCheckpointRepository extends IEmulatorCheckpointR
       // Sealed with the save, so the current save and its way back are always published together.
       const restorePoint = origin && nextRestorePoint(this.#latestSave(key, current, repair), { key: identity(key), origin });
       const createdAt = this.#now().toISOString();
-      const batteryAt = this.#inGameSaveTime(key, current, { kind, createdAt, artifacts });
+      // What was moved here or put back keeps the times it had, as far as they are known.
+      const capturedAt = kind === 'save' ? captureTime({ claimed: checkpoint.capturedAt, latest: current, now: createdAt })
+        : kind !== 'reset' && checkpoint.capturedAt ? captureTime({ claimed: checkpoint.capturedAt, latest: null, now: createdAt }) : null;
+      const batteryAt = kind === 'save' ? this.#inGameSaveTime(key, current, { kind, createdAt, capturedAt, artifacts })
+        : battery && checkpoint.batteryAt;
       const record = { schema: 1, revision: randomUUID(), parent: head, key: identity(key),
         createdAt, kind, captureId, sessionId, sequence,
         provenance: JSON.parse(JSON.stringify(provenance)), artifacts,
+        ...(capturedAt ? { capturedAt } : {}),
         ...(batteryAt ? { batteryAt } : {}),
+        ...(kind === 'recover' && checkpoint.oneCapture ? { oneCapture: true } : {}),
         ...(origin ? { origin } : {}),
         ...(restorePoint ? { restorePoint } : {}),
         ...(checkpoint.restoredFrom ? { restoredFrom: checkpoint.restoredFrom } : {}),

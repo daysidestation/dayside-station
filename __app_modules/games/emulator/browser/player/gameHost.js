@@ -30,9 +30,9 @@
  *   escapeOpensMenu  true = Escape on a keyboard opens the game's menu
  *   followsScreenVolume  true = the screen's master volume and mute sit over the game
  *   startLevel     the game's own volume level (0..100) while the browser has none saved
- *   unsavable      how a game that cannot be saved here opens: 'anyone' = as nobody, whoever it belongs to;
- *                  'owner' = as nobody too, but one kept for a person opens for them alone; null = like any other.
- *                  Both say on the start card that nothing is kept.
+ *   unsavable      how a game that cannot be saved here opens: 'anyone' = for anyone, whoever it belongs to;
+ *                  'owner' = one kept for a person opens for them alone; null = like any other. Both say on the
+ *                  start card that nothing is kept. Whoever is known to play (`identity.current`) still plays it.
  *   admission      null | { admit(game) -> Promise<{ matched }> }
  *   createGate     (game, { userId, subscribeBudget }) -> governance gate for EmulatorConsole
  *   useBluetooth   React hook -> the Bluetooth screen object, or null

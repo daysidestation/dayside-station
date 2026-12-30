@@ -39,10 +39,11 @@ async function openErase(view) {
   await waitForEraseArm();
   return view.getByRole('button', { name: 'Erase and start new' });
 }
-function setup({ protectedClient = client, props = {}, rejectRestore = false, firstFrame = async () => true } = {}) {
+function setup({ protectedClient = client, props = {}, rejectRestore = false, firstFrame = async () => true, files = async () => {} } = {}) {
   let data = captured('startup'), volume = 0;
   const engines = [];
   const factories = {
+    checkGameFile: files,
     createEngine: () => {
       const engine = { boot: vi.fn(async () => { data = captured('startup'); }), pause: vi.fn(), resume: vi.fn(), destroy: vi.fn(),
         setProgressPlayable: vi.fn(), captureState: vi.fn(() => data.state), captureSave: vi.fn(() => data.battery),
@@ -50,7 +51,7 @@ function setup({ protectedClient = client, props = {}, rejectRestore = false, fi
         confirmFirstFrame: vi.fn(firstFrame),
         restoreCheckpoint: vi.fn(async resume => {
           if (rejectRestore) return { status: 'error', error: 'Could not restore saved progress.' };
-          if (resume.kind === 'state') data = { state: resume.data, battery: data.battery };
+          if (resume.kind === 'state') data = { state: resume.data, battery: resume.battery ?? data.battery };
           return { status: 'ok', verified: true, provenance: engine.provenance, artifactHash: resume.data ? await checkpointDigest(resume.data) : null };
         }),
       };
@@ -344,10 +345,23 @@ describe('the start card on a screen a game was sent to', () => {
     const own = await seed('own'); const theirs = await visit('visit');
     const view = setup({ props: { nowPlaying } });
     fireEvent.click(await view.findByRole('button', { name: /^Back to the save from today, .* before adult-a started this game/ })); await playable(view);
-    expect(Buffer.from(view.engines[0].restoreCheckpoint.mock.calls[0][0].data).toString()).toBe('battery-own');
+    const [resume] = view.engines[0].restoreCheckpoint.mock.calls[0];
+    expect(resume.kind).toBe('state');
+    expect(Buffer.from(resume.data).toString()).toBe('state-own'); expect(Buffer.from(resume.battery).toString()).toBe('battery-own');
     const history = await env.repository.history(env.key);
     expect(history[0]).toMatchObject({ kind: 'recover', restoredFrom: own.revision });
     expect(history.map(({ revision }) => revision)).toContain(theirs.revision);
+  });
+  it('looks for the game file before the saved game, and says when it is missing', async () => {
+    await seed('own'); const getCheckpoint = vi.fn((...args) => client.getCheckpoint(...args));
+    let missing = true; const onStartFailed = vi.fn();
+    const checkGameFile = vi.fn(async () => { if (missing) throw Object.assign(new Error('raw words'), { startFailure: 'NO_COPY' }); });
+    const view = setup({ protectedClient: { ...client, getCheckpoint }, files: checkGameFile, props: { nowPlaying, onStartFailed } });
+    expect(await view.findByText('This game is not on this server')).toBeTruthy();
+    expect(onStartFailed).toHaveBeenCalledWith('NO_COPY'); expect(checkGameFile).toHaveBeenCalledWith('/rom');
+    expect(getCheckpoint).not.toHaveBeenCalled(); expect(view.container.ownerDocument.body.textContent).not.toContain('raw words');
+    missing = false; fireEvent.click(view.getByRole('button', { name: 'Try again' }));
+    expect(await view.findByRole('button', { name: CONTINUE })).toBeTruthy();
   });
   it('says so when that save cannot be read, and asks again on Retry', async () => {
     await seed('own'); await visit('visit');

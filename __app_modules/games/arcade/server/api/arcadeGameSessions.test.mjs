@@ -93,6 +93,7 @@ describe('POST /observations — push ingress for self-reporting surfaces', () =
     const heard = recorded.length;
     expect((await send({ failure: { code: 'OTHER' } })).status).toBe(400);
     expect((await send({ loaded: true, failure: { code: 'NO_COPY' } })).status).toBe(400);
+    expect((await send({ failure: { code: ['NO_COPY'] } })).status).toBe(400);
     expect(recorded).toHaveLength(heard);
   });
 

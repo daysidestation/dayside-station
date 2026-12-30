@@ -8,6 +8,7 @@ import express from 'express';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import request from '../../../../../tests/_lib/memory-http/request.mjs';
 import { createEmulatorRouter } from './emulator.mjs';
+import { createEmulatorCheckpointRouter } from './emulatorCheckpoint.mjs';
 import { EmulatorAccessPolicy, createPlayerVerification } from '../application/EmulatorAccessPolicy.mjs';
 import { createSentGames } from '../application/sentGames.mjs';
 import { EmulatorCheckpointService } from '../application/EmulatorCheckpointService.mjs';
@@ -106,6 +107,23 @@ describe('checkpoint HTTP contract with real persistence', () => {
     expect((await request(app).get(url)).status).toBe(200);
     const damaged = fs.readdirSync(path.join(directory, 'damaged')).filter(file => file.startsWith('protected-'));
     expect(damaged).toHaveLength(1); expect(fs.readFileSync(path.join(directory, 'damaged', damaged[0]), 'utf8')).toBe('damaged-marker');
+  });
+  it('never answers with the words of the file system, which hold paths of the server', async () => {
+    const { ENOENT } = os.constants.errno;
+    const failing = express();
+    failing.use('/checkpoint', createEmulatorCheckpointRouter({ logger: { warn() {}, error() {} }, service: { read: async () => { throw Object.assign(new Error("ENOENT: no such file or directory, open '/srv/games/rom.gb'"),
+      { code: 'ENOENT', errno: -ENOENT, syscall: 'open', path: '/srv/games/rom.gb' }); } } }));
+    const answer = await request(failing).get('/checkpoint/gb/example-quest?user=user_5');
+    expect(answer.status).toBe(404);
+    expect(answer.body).toEqual({ code: 'ENOENT', error: 'A file of this game is missing on the server' });
+  });
+  it('takes when a save was captured from the device, and nothing but a time', async () => {
+    const empty = (await request(app).get(url)).body;
+    const first = (await request(app).put(url).send(payload(empty, { capturedAt: '2020-01-02T03:04:05.000Z' }))).body.head;
+    expect(first.capturedAt).toBe('2020-01-02T03:04:05.000Z');
+    const second = (await request(app).put(url).send(payload({ ...empty, head: first }, { captureId: 'second', sequence: 2, capturedAt: ['2020-01-02'], batteryAt: '2020-01-01T00:00:00.000Z', oneCapture: true }))).body.head;
+    expect(second.capturedAt).toBe(second.createdAt);
+    expect(second).not.toHaveProperty('batteryAt'); expect(second).not.toHaveProperty('oneCapture');
   });
   it('reads absent progress and round-trips an atomic checkpoint without caching', async () => {
     const empty = await request(app).get(url);
@@ -238,7 +256,7 @@ describe('checkpoint HTTP contract with real persistence', () => {
       send('send-2', 'adult-a');
       await save(tv, 'sent-2');
       const before = await read(app);
-      expect(before.restorePoint).toEqual({ revision: own.revision, actor: 'adult-a', actorName: 'adult-a', at: own.createdAt });
+      expect(before.restorePoint).toEqual({ revision: own.revision, actor: 'adult-a', actorName: 'adult-a', resumes: 'moment', at: own.capturedAt });
       const back = await request(app).post(url.replace('?', '/recover?')).send(payload(before, { captureId: 'back', sessionId: 'back', sourceRevision: before.restorePoint.revision }));
       expect(back.body.head.snapshot).toBe(bytes('own-state'));
       expect((await read(app)).restorePoint).toBeNull();

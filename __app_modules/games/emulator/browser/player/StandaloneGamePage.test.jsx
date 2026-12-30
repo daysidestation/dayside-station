@@ -52,10 +52,10 @@ describe('StandaloneGamePage', () => {
       renderAt('/games/play/gb/example-quest');
       fireEvent.click(await screen.findByText('Play'));
     };
-    it.each([['nobody\'s in particular', {}], ['their own', { saveOwner: 'User_5' }]])('opens unsaved for a signed-in person, and says so first: %s', async (_whose, game) => {
+    it.each([['nobody\'s in particular', {}], ['their own', { saveOwner: 'User_5' }]])('is played by the signed-in person, unsaved, and says so first: %s', async (_whose, game) => {
       await open(game);
       const { user, persist, cannotSave } = (await screen.findByTestId('console')).dataset;
-      expect({ user, persist, cannotSave }).toEqual({ user: '', persist: '0', cannotSave: '1' });
+      expect({ user, persist, cannotSave }).toEqual({ user: 'user_5', persist: '0', cannotSave: '1' });
     });
     it('stays closed when it is kept for somebody else', async () => {
       await open({ saveOwner: 'user_6' });

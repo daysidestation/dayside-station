@@ -46,7 +46,7 @@ A web game page has three layers:
 | `overlayData` | none | none |
 | `followsScreenVolume` | `false` | `false`; `true` in the game app |
 | `startLevel` | 70 | 0: with no level saved the garage starts mute |
-| `unsavable` | `null`: such a game opens like any other; `'owner'` on `/games/play`, where it opens as nobody, but a game kept for one person opens for them alone | `null`; `'anyone'` in the game app, where it is anyone's. Both say on the start card that nothing is kept |
+| `unsavable` | `null`: such a game opens like any other; `'owner'` on `/games/play`, where a game kept for one person opens for them alone | `null`; `'anyone'` in the game app, where it is anyone's. Both say on the start card that nothing is kept. A signed-in person still plays it as themselves, and only saving is off |
 | `sent()` | null | null; the game app gives the send it plays under (`sendId`, `start`, and `startedBy` for the start card) |
 | `leaveWhenKept` | `false`: exit waits for the server | `false`; `true` in the game app |
 | `escapeOpensMenu` | `false`: Escape goes to the page | `false`; `true` in the game app |
@@ -136,16 +136,17 @@ never shows the arcade grid.
 - **Which player.** Only `viewer.sent.player`, and only when `viewer.sent` names this
   game. The address never names a person. Otherwise, and for a game that cannot save
   here, nobody plays and nothing is saved.
-- **Opening.** Library, player, saved progress (captures kept on the device are sent
+- **Opening.** Library, player, the game file (asked for once, `core/gameFile.js`), saved progress (captures kept on the device are sent
   first), launch card if there is a choice, core, first frame.
 - **Not starting.** The screen says why, in the words of
   `shared/contracts/media/gameStartFailures.mjs`, and reports the code to the play meter
   ([failed starts](./arcade-game-sessions.md)). A game that is not in the library, or a
   screen the server does not admit, gets a page that closes after 8 seconds. A game
   file that is missing or refused, a core that fails, and a missing first frame get
-  the console's own message, with "Try again" and "Exit game", on every host. A game
-  without protected saves is asked for once before its core starts (`core/gameFile.js`),
-  because that core says nothing about a file it cannot get. A game kept for
+  the console's own message, with "Try again" and "Exit game", on every host. The
+  file is looked for first of all, because a core says nothing about a file it cannot
+  get, and the save server needs the same file. No fault's own text reaches the screen:
+  only words of ours do. A game kept for
   one person, an unreadable library and saved progress that cannot be read say so on
   the screen and report no code.
 - **Closing.** The host's guard runs the console's close check. The app leaves after

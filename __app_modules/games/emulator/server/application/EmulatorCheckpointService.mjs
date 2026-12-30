@@ -1,5 +1,6 @@
 import { isAtRestorePoint } from '../domain/restorePoint.mjs';
-import { whatToContinue } from '../domain/savedGame.mjs';
+import { progressTime } from '../domain/captureTime.mjs';
+import { putBack, sameProvenance, whatToContinue } from '../domain/savedGame.mjs';
 import { createDisplayNames } from './displayNames.mjs';
 
 const CORE_NAMES = Object.freeze({ gb: 'gambatte', gba: 'mgba', segaMD: 'genesis_plus_gx', segaGG: 'genesis_plus_gx' });
@@ -17,9 +18,6 @@ export function savesHere(game, system) {
   return keepsProgress(game) && protectedCoreName(game, system) !== null;
 }
 const error = (code, message) => Object.assign(new Error(message), { code });
-const sameProvenance = (a, b) => a?.romHash === b?.romHash && a?.core?.name === b?.core?.name
-  && a?.core?.bundleHash === b?.core?.bundleHash && a?.core?.format === b?.core?.format
-  && a?.core?.variant === b?.core?.variant;
 async function resourceBytes(resource) {
   const chunks = [];
   let size = 0;
@@ -31,6 +29,13 @@ async function resourceBytes(resource) {
   if (!size) throw error('ECHECKPOINTCORRUPT', 'An existing save file is empty');
   return Buffer.concat(chunks);
 }
+
+const artifactsOf = ({ snapshot, battery }) => {
+  const artifact = bytes => (bytes ? { bytes: bytes.length } : null);
+  return { snapshot: artifact(snapshot), battery: artifact(battery) };
+};
+/** When a person last played: a save that was put back or brought in was played from then on. Null when nobody knows. */
+const playedAt = record => (['save', 'baseline'].includes(record.kind) ? progressTime(record) : record.createdAt);
 
 /** Where a save was played and who started that sitting. Without `playedBy` (a migration) nobody can say. */
 function originOf(playedBy, { core }) {
@@ -96,7 +101,7 @@ export class EmulatorCheckpointService {
       const legacy = await this.#legacy(key, context.saveMode);
       if (legacy) {
         try {
-          head = await this.#checkpoints.commit(key, { ...legacy, expectedRevision: null,
+          head = await this.#checkpoints.commit(key, { ...legacy, ...this.#timesOf(key, artifactsOf(legacy)), expectedRevision: null,
             provenance: context.provenance, captureId: this.#makeId(), sessionId: this.#makeId(), sequence: 0, kind: 'baseline',
           });
         } catch (err) {
@@ -105,6 +110,7 @@ export class EmulatorCheckpointService {
         }
       }
     }
+    head = this.#dated(key, head);
     return { ...context, head, compatible: !head || sameProvenance(head.provenance, context.provenance) };
   }
   /** The latest progress, with what the start card says about it: when and where it was last played, and the way back. */
@@ -112,9 +118,9 @@ export class EmulatorCheckpointService {
     const description = await this.#description(key, options);
     const { head } = description;
     const played = head && head.kind !== 'reset';
-    const point = await this.#restorePoint(key, head);
+    const point = await this.#restorePoint(key, description);
     return { ...description,
-      lastPlayedAt: played ? this.#playedAt({ ...key, user: String(key.user).toLowerCase() }, head) : null,
+      lastPlayedAt: played ? playedAt(head) : null,
       lastDevice: played ? await this.#names.device(head.origin?.deviceId) : null,
       restorePoint: point && { ...point, actorName: this.#names.person(point.actor) } };
   }
@@ -123,39 +129,49 @@ export class EmulatorCheckpointService {
    * reads and checks the same bytes as `read`, so a save that cannot be opened is an error here too, but it only
    * looks: it neither protects nor migrates. Files from before versioned saves count when `read` would take them over.
    * @param {string} saveMode  the game's
-   * @returns {Promise<{ at: string, deviceId: string|null, has: { save: boolean, moment: boolean } }|null>}
+   * @returns {Promise<{ at: string|null, deviceId: string|null, has: { save: boolean, moment: boolean } }|null>}
    */
   async savedGame(key, saveMode) {
     key = { ...key, user: String(key.user).toLowerCase() };
-    const record = await this.#checkpoints.read(key) ?? await this.#unversioned(key, saveMode);
+    const record = this.#dated(key, await this.#checkpoints.read(key) ?? await this.#unversioned(key, saveMode));
     if (!record) return null;
     const has = whatToContinue(saveMode, record);
     if (!has.save && !has.moment) return null;
-    return { at: this.#playedAt(key, record), deviceId: record.origin?.deviceId ?? null, has };
+    return { at: playedAt(record), deviceId: record.origin?.deviceId ?? null, has };
   }
-  /** A migrated save was made when somebody first looked at it; its files still say when it was played. */
-  #playedAt(key, record) {
-    return (record.kind === 'baseline' && this.#writtenAt(key, record.artifacts)) || record.createdAt;
+  /** A save migrated before its times were kept with it gets them from its files, as long as those are still there. */
+  #dated(key, record) {
+    return record?.kind === 'baseline' && !record.capturedAt ? { ...record, ...this.#timesOf(key, record.artifacts) } : record;
   }
   /** The old files in the form of the save that `read` would make of them, or null. */
   async #unversioned(key, saveMode) {
     const legacy = await this.#legacy(key, saveMode);
-    const artifact = (bytes) => (bytes ? { bytes: bytes.length } : null);
-    return legacy && { kind: 'baseline', createdAt: null, artifacts: { snapshot: artifact(legacy.snapshot), battery: artifact(legacy.battery) } };
+    return legacy && { kind: 'baseline', createdAt: null, artifacts: artifactsOf(legacy) };
   }
-  /** When the old files behind a save were last written, or null. A file of another size is no longer that save. */
-  #writtenAt(key, artifacts) {
+  /** When the old files behind a save were last written, where known. A file of another size is no longer that save. */
+  #timesOf(key, artifacts) {
     const files = this.#saves.describeUnversioned(key);
-    return ['snapshot', 'battery'].filter(name => artifacts[name] && files[name]?.bytes === artifacts[name].bytes)
-      .map(name => files[name].writtenAt).sort().at(-1) ?? null;
+    const written = name => (artifacts[name] && files[name]?.bytes === artifacts[name].bytes ? files[name].writtenAt : null);
+    const batteryAt = written('battery'), capturedAt = [written('snapshot'), batteryAt].filter(Boolean).sort().at(-1);
+    return { ...(capturedAt ? { capturedAt } : {}), ...(batteryAt ? { batteryAt } : {}) };
   }
-  /** The way back to offer: none when the game is already there, or when that save is damaged. */
-  async #restorePoint(key, head) {
+  /**
+   * The way back to offer: none when the game is already there, when that save is damaged, or when this game or core
+   * can open nothing of it. `resumes` says what it opens: the exact moment, when the save was made by this very core,
+   * or else the save in the game. `at` is when that was made, or null.
+   */
+  async #restorePoint(key, { head, saveMode, provenance }) {
     const point = head?.restorePoint;
     if (!point || isAtRestorePoint(head, point)) return null;
-    try { await this.#checkpoints.readRecoveryRevision({ ...key, user: String(key.user).toLowerCase() }, point.revision); }
+    key = { ...key, user: String(key.user).toLowerCase() };
+    let source;
+    try { source = this.#dated(key, await this.#checkpoints.readRecoveryRevision(key, point.revision)); }
     catch (err) { if (err.code === 'ECHECKPOINTCORRUPT') return null; throw err; }
-    return point;
+    const has = whatToContinue(saveMode, source);
+    const way = { revision: point.revision, actor: point.actor };
+    if (has.moment && sameProvenance(source.provenance, provenance)) return { ...way, resumes: 'moment', at: progressTime(source) };
+    if (has.save && source.provenance.romHash === provenance.romHash) return { ...way, resumes: 'save', at: source.batteryAt ?? null };
+    return null;
   }
   #requiredBytes(mode, captured, { importOnly = false } = {}) {
     const valid = value => value instanceof Uint8Array && value.length > 0 && value.length <= 8 * 1024 * 1024;
@@ -212,12 +228,13 @@ export class EmulatorCheckpointService {
   }
   async recover(key, { playedBy, ...payload }) {
     const description = await this.#description(key, { variant: payload.provenance?.core?.variant }, false);
-    const source = await this.#checkpoints.readRecoveryRevision({ ...key, user: String(key.user).toLowerCase() }, payload.sourceRevision);
+    const normalized = { ...key, user: String(key.user).toLowerCase() };
+    const source = this.#dated(normalized, await this.#checkpoints.readRecoveryRevision(normalized, payload.sourceRevision));
     if (!sameProvenance(payload.provenance, description.provenance) || source.provenance.romHash !== description.provenance.romHash) {
       throw error('ECHECKPOINTCOMPAT', 'This checkpoint belongs to a different game');
     }
     // Recovery is explicit, preserves the original record and still uses CAS.
-    return this.#checkpoints.commit({ ...key, user: String(key.user).toLowerCase() }, { ...payload,
+    return this.#checkpoints.commit(normalized, { ...payload, ...putBack(source, description.provenance),
       snapshot: source.snapshot, battery: source.battery, provenance: description.provenance,
       ...originOf(playedBy, description.provenance),
       kind: source.kind === 'reset' ? 'reset' : 'recover', restoredFrom: source.revision,

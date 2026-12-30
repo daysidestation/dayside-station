@@ -100,6 +100,29 @@ test('the card says whose game it is and who started it, and leads back to befor
   expect(history.map(({ revision }) => revision)).toContain(visit.revision);
 });
 
+test('the way back opens the exact moment the card names, not the older save made in the game', async ({ page }) => {
+  // Saved in the game at 3:00, played on to 4:40; then a parent played.
+  const on = (hours, minutes) => { const day = new Date(); day.setDate(day.getDate() - 1); day.setHours(hours, minutes, 0, 0); return day; };
+  fixture = await screenGame(page, { sent: { startedBy: 'child-a' } });
+  await fixture.saved({ battery: 1, moment: 1, at: on(14, 0) });
+  await fixture.saved({ battery: 1, moment: 2, at: on(14, 30) });
+  await fixture.saved({ battery: 3, moment: 3, at: on(15, 0) });
+  const own = await fixture.saved({ battery: 3, moment: 7, at: on(16, 40) });
+  await fixture.saved({ battery: 9, moment: 9, at: on(17, 0), by: 'adult-a' });
+  await page.goto(ADDRESS);
+  await page.getByRole('button', { name: /^Back to the save from yesterday, 4:40 PM, before Adult A started this game/ }).click();
+  await running(page);
+  expect(await steps(page)).toBe(7);
+  expect(await page.evaluate(() => window.__restored)).toEqual(['moment', 'save']);
+  const [back] = await fixture.repository.history(fixture.key);
+  expect(back).toMatchObject({ kind: 'recover', restoredFrom: own.revision, oneCapture: true, capturedAt: own.capturedAt, batteryAt: on(15, 0).toISOString() });
+  // Should the page end before the next save, that moment is still there, at its own time.
+  await page.goto('/');
+  await page.goto(ADDRESS);
+  await expect(page.getByRole('button', { name: /^Back to the exact moment/ })).toContainText('Yesterday, 4:40 PM');
+  await expect(page.getByRole('button', { name: /^Continue the saved game/ })).toContainText('Saved in the game yesterday, 3:00 PM.');
+});
+
 test('a game that cannot save here says so before it starts, and keeps nothing', async ({ page }) => {
   fixture = await screenGame(page, { game: { savesHere: false }, sent: { player: null } });
   await page.goto(ADDRESS);
@@ -375,25 +398,29 @@ for (const [name, { seed, ...options }] of Object.entries(CARDS)) {
 
 const FAILURES = {
   NO_COPY: { address: '/app/game/gb/no-such-game', title: 'This game is not on this server', close: 'Close' },
+  'NO_COPY of a game with saves': { gate: ['/emulator/rom/', 404], noFile: true, title: 'This game is not on this server', close: 'Exit game' },
   ROM_REFUSED: { gate: ['/emulator/rom/', 403], title: 'This screen is not allowed to open this game', close: 'Exit game' },
   'NO_COPY of a game that cannot save': { gate: ['/emulator/rom/', 404], unsavable: true, title: 'This game is not on this server', close: 'Exit game' },
   'ROM_REFUSED of a game that cannot save': { gate: ['/emulator/rom/', 403], unsavable: true, title: 'This screen is not allowed to open this game', close: 'Exit game' },
   CORE_FAILED: { gate: ['/emulator/engine/cores/', 500], title: 'The game did not start', close: 'Exit game' },
 };
-for (const [name, { address = ADDRESS, gate, unsavable = false, title, close }] of Object.entries(FAILURES)) {
+for (const [name, { address = ADDRESS, gate, unsavable = false, noFile = false, title, close }] of Object.entries(FAILURES)) {
   const [code] = name.split(' ');
   test(`a game that does not start says why, reports ${name} without words, and can be closed`, async ({ page }, info) => {
     fixture = await screenGame(page, unsavable ? { game: { savesHere: false }, sent: { player: null } } : { sent: { startedBy: 'child-a' } });
     if (gate) fixture.gates.set(gate[0], () => gate[1]);
+    // The save server reads the same file, and would fail on it too.
+    const saveReads = [];
+    if (noFile) fixture.gates.set('/emulator/checkpoint/', () => { saveReads.push(1); return 404; });
     for (const [width, height] of [[1920, 1080], [1280, 720]]) {
       await page.setViewportSize({ width, height });
       await page.goto('/');
       fixture.reports.length = 0;
       await page.goto(address);
-      if (unsavable) await page.getByRole('button', { name: 'Play' }).click();
       await expect(page.getByRole('heading', { name: title })).toBeVisible();
       await expect.poll(() => fixture.reports.filter(({ observation }) => observation.failure).map(({ observation }) => [observation.loaded, observation.failure, observation.content.contentId]))
         .toEqual([[false, { code }, `arcade:${address.replace('/app/game/', '')}`]]);
+      expect(saveReads).toEqual([]);
       await page.screenshot({ path: info.outputPath(`failed-${name.replaceAll(' ', '-')}-${width}x${height}.png`) });
     }
     const button = page.getByRole('button', { name: close, exact: true });

@@ -1,16 +1,15 @@
-import { ownCheckpointBytes, sameProvenance } from './checkpointClient.js';
+import { faultOf as failure, ownCheckpointBytes, sameProvenance } from './checkpointClient.js';
 import { checkpointGameKey } from './checkpointJournal.js';
-import { resumeChoices, resumeSource } from './resumeSource.js';
+import { isOneCapture, resumeChoices, resumeSource } from './resumeSource.js';
 
 // Reopening in the same page must wait for an old console's asynchronous exit.
 const inPageWrites = new Map();
 // If IndexedDB fails before teardown, retain the owned bytes in-page for retry.
 const volatileCopies = new Map();
 const issue = (message, code) => Object.assign(new Error(message), { code });
-function failure(reason) {
-  return { status: 'error', code: reason?.code || 'ECHECKPOINTUNAVAILABLE',
-    error: reason?.error || reason?.message || 'Could not read or save progress', httpStatus: reason?.httpStatus ?? null };
-}
+/** What the emulator loads. A moment brings the in-game save of its capture along: the state of some cores leaves it out. */
+const resumeOf = ({ kind, artifact }, record) => ({ kind, data: ownCheckpointBytes(record[artifact]),
+  ...(kind === 'state' && isOneCapture(record) && record.battery ? { battery: ownCheckpointBytes(record.battery) } : {}) });
 // The save server was briefly unreachable (a restart's 502 page, a timeout, a
 // 5xx). The capture stays in the journal and uploads on the next save; it is
 // not a fault, so play goes on. A 4xx (conflict, invalid) is a real fault.
@@ -80,7 +79,7 @@ export function createCheckpointSession({ key, saveMode, client, journal, sendId
   function resumePoint() {
     const source = chosenSource(head);
     if (source.kind === 'fresh') return { kind: 'fresh', data: null, intentionalReset: head?.kind === 'reset' };
-    return { kind: source.kind, data: head[source.artifact] };
+    return resumeOf(source, head);
   }
   const restoredHash = record => {
     const { artifact } = chosenSource(record);
@@ -132,16 +131,15 @@ export function createCheckpointSession({ key, saveMode, client, journal, sendId
       if (chain.length) {
         // Where it was played and the way back moved with these saves. The card can do without; the game must open.
         const again = await client.getCheckpoint(key, { variant });
-        const { lastDevice = null, restorePoint = null } = again.status === 'ok' ? again.data : {};
-        description = { ...description, lastDevice, restorePoint, lastPlayedAt: new Date(chain.at(-1).createdAt).toISOString() };
+        const { lastDevice = null, restorePoint = null, lastPlayedAt = head.capturedAt ?? null } = again.status === 'ok' ? again.data : {};
+        description = { ...description, lastDevice, restorePoint, lastPlayedAt };
       }
       pendingRecovery = []; description = { ...description, head };
       lastCaptureId = head?.captureId ?? null; phase = 'restoring'; publish();
       const resume = resumePoint();
       const artifactHash = restoredHash(head);
       const { lastPlayedAt = null, lastDevice = null, restorePoint = null } = description;
-      const choices = resumeChoices(saveMode, head).map(choice => (choice.id === 'where-stopped' ? { ...choice, at: lastPlayedAt ?? choice.at } : choice));
-      return { status: 'ready', head, provenance: description.provenance, saveMode, resume, artifactHash, choices,
+      return { status: 'ready', head, provenance: description.provenance, saveMode, resume, artifactHash, choices: resumeChoices(saveMode, head),
         lastPlayedAt, lastDevice, restorePoint };
     } catch (reason) { return markFailure(reason); }
   }
@@ -312,6 +310,7 @@ export function createCheckpointSession({ key, saveMode, client, journal, sendId
       return { status: 'ok', inspection: recoveryInspection, pending, archived };
     } catch (reason) { restored = wasRestored; return markFailure(reason); }
   }
+  /** `choice.resume: 'moment'` opens the exact moment of a server copy, which only the core that made it can load. */
   async function selectRecovery(choice) {
     if (disposed) return { status: 'skipped' };
     if (!recoveryInspection) return markFailure(issue('Inspect recovery copies first', 'ECHECKPOINTINVALID'));
@@ -330,15 +329,20 @@ export function createCheckpointSession({ key, saveMode, client, journal, sendId
       if (source.provenance.romHash !== recoveryInspection.provenance.romHash) throw issue('This recovery copy belongs to a different game', 'ECHECKPOINTCOMPAT');
       source = { ...source, snapshot: ownCheckpointBytes(source.snapshot), battery: ownCheckpointBytes(source.battery) };
       let picked;
-      try { picked = resumeSource(saveMode, source); }
-      catch { throw issue('That recovery copy has no saved progress', 'ECHECKPOINTCORRUPT'); }
+      if (choice.resume === 'moment') {
+        if (!source.snapshot || !sameProvenance(source.provenance, recoveryInspection.provenance)) throw issue('This exact moment was saved by another version of the game', 'ECHECKPOINTCOMPAT');
+        picked = { kind: 'state', artifact: 'snapshot' };
+      } else {
+        try { picked = resumeSource(saveMode, source); }
+        catch { throw issue('That recovery copy has no saved progress', 'ECHECKPOINTCORRUPT'); }
+      }
       const { kind, artifact } = picked;
       const artifactHash = artifact ? source.artifacts[artifact].hash : null;
       restored = false;
       selection = { choice: { ...choice }, source, artifactHash, inspection: recoveryInspection, pending: [...pendingRecovery] };
       phase = 'restoring'; publish();
       return { status: 'ready', recovery: true, provenance: recoveryInspection.provenance, saveMode, artifactHash,
-        resume: { kind, data: artifact ? ownCheckpointBytes(source[artifact]) : null, intentionalReset: kind === 'fresh' } };
+        resume: artifact ? resumeOf(picked, source) : { kind, data: null, intentionalReset: true } };
     } catch (reason) { return markFailure(reason); }
   }
   function confirmRecoveryRestored(proof) {
@@ -358,7 +362,7 @@ export function createCheckpointSession({ key, saveMode, client, journal, sendId
           sourceRevision: selected.choice.type === 'server' ? selected.source.revision : null,
           intent: selected.choice.type === 'local' ? 'import' : 'recover',
           captureId: makeId(), ...writer(), provenance: selected.inspection.provenance,
-          snapshot: selected.source.snapshot, battery: selected.source.battery,
+          snapshot: selected.source.snapshot, battery: selected.source.battery, capturedAt: selected.source.capturedAt ?? selected.source.createdAt,
         };
         if (!selected.acknowledgedHead) {
           const operation = selected.inspection.requiresRepair ? 'repairCheckpoint'

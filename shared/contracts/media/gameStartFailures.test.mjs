@@ -6,6 +6,6 @@ describe('why a game did not start', () => {
     expect(gameStartFailure(code)).toEqual({ title: expect.stringMatching(/\w/), detail: expect.stringMatching(/\w/) });
   });
   it('knows no other code', () => {
-    for (const code of ['OTHER', 'toString', '', null, undefined]) expect(gameStartFailure(code)).toBeNull();
+    for (const code of ['OTHER', 'toString', '', null, undefined, ['NO_COPY'], { toString: () => 'NO_COPY' }]) expect(gameStartFailure(code)).toBeNull();
   });
 });

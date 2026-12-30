@@ -388,6 +388,6 @@ it('tells a paired screen, wherever it is, which game was sent to it, whatever d
   const own = await save('member', 'own');
   expect((await save('other', 'visit')).origin).toMatchObject({ runtime: 'web', actor: 'other', deviceId: 'den' });
   expect(valid('get', route, await ask(saves).expect(200))).toMatchObject({ lastDevice: { id: 'den', name: 'Den TV' },
-    restorePoint: { revision: own.revision, actor: 'other', actorName: 'Player other', at: own.createdAt } });
+    restorePoint: { revision: own.revision, actor: 'other', actorName: 'Player other', resumes: 'moment', at: own.capturedAt } });
   await ask('/save/gb/other-quest?user=member').expect(403);
 });

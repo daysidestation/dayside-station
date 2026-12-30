@@ -56,6 +56,17 @@ describe('arcadeGameSessionReporter', () => {
     expect(posted.at(-1).observation.failure).toBeUndefined();
   });
 
+  it('beats again for the card that waits after "Try again"', () => {
+    const reporter = build();
+    reporter.started({ content: CONTENT, loadId: 'l1', state: 'paused' });
+    reporter.startFailed('CORE_FAILED');
+    reporter.opened();
+    const said = posted.length;
+    timers.tick();
+    expect(posted).toHaveLength(said + 1);
+    expect(posted.at(-1).observation).toMatchObject({ state: 'paused', loaded: true, opened: true });
+  });
+
   it('can say it of a game that was never opened here', () => {
     const reporter = build();
     reporter.startFailed('NO_COPY', { content: { contentId: 'arcade:gb/gone' } });

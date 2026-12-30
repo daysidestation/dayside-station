@@ -22,7 +22,7 @@ const PEOPLE = { 'child-a': 'Child A', 'adult-a': 'Adult A' }, SCREENS = { 'offi
  */
 const standInCore = () => {
   const w = window, core = 'gambatte';
-  let steps = 0, frame = 0, lastRequest = 0;
+  let steps = 0, frame = 0, lastRequest = 0, isAtMoment = false;
   const files = new Map(), MEMFS = {}, IDBFS = {};
   const canvas = Object.assign(document.createElement('canvas'), { width: 640, height: 576 });
   canvas.style.cssText = 'width:100%;height:100%;display:block';
@@ -34,7 +34,12 @@ const standInCore = () => {
     FS: { filesystems: { MEMFS, IDBFS }, lookupPath: () => ({ node: { mount: { mountpoint: '/', type: MEMFS } } }),
       unmount() {}, mkdirTree() {}, writeFile: (path, data) => files.set(path, new Uint8Array(data)), unlink: (path) => files.delete(path) },
     Module: { HEAPU8: new Uint8Array(64), _dayside_checkpoint_contract_version: () => 1, _dayside_enable_checkpoint_protection_v1: () => 1,
-      _dayside_restore_last_request_v1: () => lastRequest, cwrap: () => (path, request) => { load(path); lastRequest = request; return 1; } },
+      _dayside_restore_last_request_v1: () => lastRequest, // Loading a moment puts the player back in it. The in-game save loaded after it goes into the cartridge only.
+      cwrap: (name) => (path, request) => {
+        const isMoment = name.includes('state');
+        if (isMoment || !isAtMoment) load(path);
+        isAtMoment = isMoment; w.__restored = [...(w.__restored ?? []), isMoment ? 'moment' : 'save']; lastRequest = request; return 1;
+      } },
     getSaveFilePath: () => `/data/saves/stand-in/${w.EJS_gameUrl.name.replace(/\.rom$/, '')}.srm`,
     clearEJSResetTimer() {}, getState: () => bytes({ moment: true }), getSaveFile: () => bytes(), restart() { steps = 0; }, simulateInput() {},
     functions: { getFrameNum: () => frame, simulateInput() {}, setCheat() {}, resetCheat() {} },

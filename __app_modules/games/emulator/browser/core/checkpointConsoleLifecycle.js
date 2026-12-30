@@ -1,5 +1,5 @@
 import { createCheckpointSession } from './checkpointSession.js';
-import { ownCheckpointBytes } from './checkpointClient.js';
+import { faultOf, ownCheckpointBytes } from './checkpointClient.js';
 
 /** Own each native result before the next native call can reuse/grow its heap. */
 export function captureCheckpoint(engine, saveMode) {
@@ -60,10 +60,9 @@ export function createCheckpointConsoleLifecycle({ engine: initialEngine, key, s
     return promise;
   }
   function fail(reason) {
-    localFault = { status: 'error', code: reason?.code || 'ECHECKPOINTUNAVAILABLE',
-      error: reason?.error || reason?.message || 'Could not save progress. Retry before leaving.' };
+    localFault = faultOf(reason, 'Could not save progress. Retry before leaving.');
     held = true; publish();
-    logger?.warn?.('emulator.progress.blocked', { ...key, ...localFault });
+    logger?.warn?.('emulator.progress.blocked', { ...key, ...localFault, detail: reason?.detail ?? reason?.message });
     return localFault;
   }
   function resume() {

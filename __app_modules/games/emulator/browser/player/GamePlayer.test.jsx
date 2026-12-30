@@ -343,9 +343,9 @@ describe('GamePlayer for a game that was sent', () => {
     expect(consoleProps.last.escapeOpensMenu).toBe(false);
   });
 
-  it('plays a game that cannot be saved here as nobody, whoever it belongs to', async () => {
-    const c = await open({ unsavable: 'anyone' }, { savesHere: false, saveOwner: 'child-b' });
-    expect(c.dataset.user).toBe('');
+  it.each([['child-a', 'child-a'], [null, '']])('plays a game that cannot be saved here without saving, whoever it belongs to, as whom the host knows: %s', async (known, user) => {
+    const c = await open({ unsavable: 'anyone', identity: { current: () => known } }, { savesHere: false, saveOwner: 'child-b' });
+    expect(c.dataset.user).toBe(user);
     expect(c.dataset.persist).toBe('0');
     expect(consoleProps.last.cannotSaveHere).toBe(true);
     expect(screen.queryByTestId('menu')).toBeNull();

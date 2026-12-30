@@ -19,8 +19,11 @@ A game has two kinds of progress:
 | Means | "I meant to keep this" | "where the machine happened to be" |
 | Loaded by | the game's own Continue | the console, restoring the exact moment |
 
-A snapshot carries **its own copy of the in-game save from when it was
-taken**. Loading an old snapshot puts that older in-game save back, and the
+A Game Boy snapshot carries **its own copy of the in-game save from when it was
+taken**. The Game Boy Advance and Genesis cores leave it out, so a snapshot is
+loaded together with the in-game save of the same capture (`resume.battery`);
+without it the cartridge would be blank, and the next capture would keep it so.
+Either way, loading an old snapshot puts an older in-game save back, and the
 next capture would then store it over the real one. So a battery game never
 loads a snapshot over an existing in-game save unless the player picks it.
 
@@ -46,10 +49,10 @@ last played.
 
 | Choice | Offered when | What it does |
 |---|---|---|
-| **Back to the exact moment** (first, focused) | the snapshot is from the same console capture (`kind: 'save'`) and is not the same bytes | restores the snapshot. Nothing is lost |
+| **Back to the exact moment** (first, focused) | the snapshot is from the same console capture (`kind: 'save'`, or `oneCapture` on one that was put back) and is not the same bytes | restores the snapshot with that capture's in-game save. Nothing is lost |
 | **Continue the saved game** | the save has an in-game save | boots the ROM with it; the game's title screen Continue loads it. Anything after that save is left behind |
 | **Continue where you stopped** | the snapshot is all there is | the same |
-| **Back to the save from <time>, before <Name> started this game** | the server answers a `restorePoint` (see [The way back](#who-played-and-the-way-back)) | an ordinary recover of that save; the later ones stay in the history |
+| **Back to the save from <time>, before <Name> started this game** | the server answers a `restorePoint` (see [The way back](#who-played-and-the-way-back)) | an ordinary recover of that whole capture, opened at its exact moment, or at its in-game save when this core cannot load that moment; the later saves stay in the history |
 
 A game somebody else sent here adds "Started by <Name>. What you play is saved in
 <Player>'s game." A game that cannot be saved, on a screen or on `/games/play`, says that before it
@@ -63,6 +66,12 @@ offered. Both load on this core and version, or the game asks for a recovery
 instead of showing the card. Saved in the same minute, the save's line gives its
 time and does not say that anything is left behind.
 
+Every time on the card is when that progress was made. A device without a
+connection keeps its saves and sends them later, so each names when it was
+captured (`capturedAt`). The server keeps that time between the save before it and
+now (`captureTime`); `createdAt` is the arrival, and only orders the saves. A
+migrated save has the time of its old file. A time nobody knows is left out.
+
 The time beside the in-game save is when the person saved in the game, not when
 the console captured it. The server works it out (`inGameSaveTime`, kept on the
 record as `batteryAt`): the capture that first holds other save bytes, once those
@@ -73,9 +82,8 @@ While the card is up, Back does nothing and the power switch and game menu
 stay closed: nothing has booted yet.
 
 No card after a reset, for a new game, on a recovery hand-off, or on a
-Restart. A migrated (`baseline`), `import`ed or `recover`ed pair is never
-offered as "the exact moment": its snapshot may be older than its in-game
-save. `resumeChoices()` decides this.
+Restart. A migrated (`baseline`) or `import`ed pair is never offered
+as "the exact moment": its snapshot may be older than its in-game save. `resumeChoices()` decides this.
 
 ## Who may save
 
@@ -269,8 +277,8 @@ newer send names someone else. The first save of a sitting has nothing to follow
 its `sendId` says whose it is.
 
 When someone other than the player saves on top of the player's own save, that own
-save becomes the restore point: `{ revision, actor, at }`, where `actor` is who
-played after it and `at` is when it was made. Each save carries it in its own sealed
+save becomes the restore point: `{ revision, actor }`, where `actor` is who
+played after it. Each save carries it in its own sealed
 record, so the current save and its way back are published together and cannot
 disagree. A send is not needed: a parent who opens the child's game on their own
 computer sets the restore point the same way.
@@ -283,7 +291,10 @@ computer sets the restore point the same way.
 - It ends when the player goes back to it and plays on.
 
 `GET /checkpoint/…` answers it as `restorePoint`, or null when there is none, the
-game is already back there, or that save is damaged. Going back is an ordinary
+game is already back there, or that save is damaged or cannot be opened here. The answer
+adds what it opens (`resumes`) and when that was made (`at`, null when nobody knows):
+`moment` when this very core and game file made it, else `save`, the last save made in
+the game. Going back is an ordinary
 `recover` with its `revision`, and every save stays in the history. The store never
 deletes a revision; if that changes, the one named here must be kept.
 

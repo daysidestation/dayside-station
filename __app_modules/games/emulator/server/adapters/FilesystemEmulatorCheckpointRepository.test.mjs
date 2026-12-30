@@ -245,7 +245,7 @@ describe('who played, and the way back to before someone else did', () => {
     const last = await save('User_5', 'own');
     expect(await pinned()).toBeNull();
     await save('adult-a', 'visit');
-    expect(await point()).toEqual({ revision: last.revision, actor: 'adult-a', at: last.createdAt });
+    expect(await point()).toEqual({ revision: last.revision, actor: 'adult-a' });
     await save('adult-a', 'visit');
     expect(await pinned()).toBe(last.revision);
   });
@@ -371,10 +371,21 @@ describe('who played, and the way back to before someone else did', () => {
     expect(await pinned()).toBe(recent.revision);
   });
 
+  it('keeps when a late save was captured, and dates the save in the game by it', async () => {
+    vi.useFakeTimers({ now: Date.parse('2030-01-05T18:00:00.000Z'), toFake: ['Date'] });
+    try {
+      const played = (minute, battery) => save('user_5', 'own', { capturedAt: `2030-01-05T16:${minute}:00.000Z`, battery: Buffer.from(battery) });
+      await played('00', 'older'); await played('10', 'older'); await played('20', 'newer');
+      expect(await played('30', 'newer')).toMatchObject({ createdAt: '2030-01-05T18:00:00.000Z', capturedAt: '2030-01-05T16:30:00.000Z', batteryAt: '2030-01-05T16:20:00.000Z' });
+      expect((await save('user_5', 'own', { capturedAt: '2031-01-01T00:00:00.000Z' })).capturedAt).toBe('2030-01-05T18:00:00.000Z');
+      expect((await save('user_5', 'own', { capturedAt: '2020-01-01T00:00:00.000Z' })).capturedAt).toBe('2030-01-05T18:00:00.000Z');
+    } finally { vi.useRealTimers(); }
+  });
+
   it('a save by nobody known is not the player\'s own', async () => {
     const before = await save('user_5', 'own');
     await save(null, 'unknown', { origin: by(null) });
-    expect(await point()).toEqual({ revision: before.revision, actor: null, at: before.createdAt });
+    expect(await point()).toEqual({ revision: before.revision, actor: null });
     await save('user_5', 'unknown');
     await save('adult-a', 'visit');
     expect(await pinned()).toBe(before.revision);

@@ -15,23 +15,26 @@ export function resumeSource(saveMode, record) {
   throw issue('The saved checkpoint has no usable resume data', 'ECHECKPOINTCORRUPT');
 }
 
+/** Whether the moment and the in-game save in a record came from one capture. */
+export const isOneCapture = ({ kind, oneCapture }) => kind === 'save' || oneCapture === true;
+
 /**
  * The resume points a launch may offer, the newest progress first. "Where they
- * stopped" (the snapshot) leads: it is offered beside the in-game save only for a capture the
- * console made itself, where both came from one moment; a migrated or
+ * stopped" (the snapshot) leads: it is offered beside the in-game save only when both came from one
+ * capture, as played (`save`) or put back from one that was (`oneCapture`); a migrated or
  * imported pair may hold a snapshot older than the in-game save, and offers the save alone.
  * So the order needs no clock. One choice when both are the same bytes.
  *
- * `at` is when the progress of that choice was made. The record's own time is
- * that of the capture, so it says nothing about the in-game save (`batteryAt`).
+ * `at` is when the progress of that choice was made, or null when nobody knows. For a moment that is when it was
+ * captured, not when it arrived; the in-game save has its own time (`batteryAt`).
  *
  * @returns {Array<{ id: 'continue'|'where-stopped', kind: 'battery'|'state', artifact: 'battery'|'snapshot', at: string|null }>}
  */
 export function resumeChoices(saveMode, record) {
   if (!record || record.kind === 'reset') return [];
   const continueSave = { id: 'continue', kind: 'battery', artifact: 'battery', at: record.batteryAt ?? null };
-  const whereStopped = { id: 'where-stopped', kind: 'state', artifact: 'snapshot', at: record.createdAt ?? null };
+  const whereStopped = { id: 'where-stopped', kind: 'state', artifact: 'snapshot', at: record.capturedAt ?? (record.kind === 'save' ? record.createdAt : null) ?? null };
   const isOneProgress = Boolean(record.artifacts?.battery) && record.artifacts.battery.hash === record.artifacts.snapshot?.hash;
-  if (saveMode === 'battery' && record.battery) return record.snapshot && record.kind === 'save' && !isOneProgress ? [whereStopped, continueSave] : [continueSave];
+  if (saveMode === 'battery' && record.battery) return record.snapshot && isOneCapture(record) && !isOneProgress ? [whereStopped, continueSave] : [continueSave];
   return record.snapshot ? [whereStopped] : [];
 }

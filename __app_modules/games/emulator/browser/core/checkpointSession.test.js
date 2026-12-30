@@ -173,6 +173,7 @@ describe('checkpoint lifecycle against real server persistence', () => {
     expect(prepared.choices.map(choice => choice.id)).toEqual(['where-stopped', 'continue']);
     const point = session.chooseResume('where-stopped');
     expect(point.status).toBe('ready'); expect(point.resume.kind).toBe('state');
+    expect(Buffer.from(point.resume.battery).toString()).toBe('battery-seed');
     expect(Buffer.from(point.resume.data).toString()).toBe('state-seed');
     expect(point.artifactHash).toBe(head.artifacts.snapshot.hash);
     expect(session.confirmRestored({ status: 'ok', verified: true, provenance: point.provenance, artifactHash: head.artifacts.snapshot.hash }).status).toBe('ok');
@@ -180,7 +181,7 @@ describe('checkpoint lifecycle against real server persistence', () => {
   it('says when and where the game was last played, and the way back', async () => {
     await seed();
     const point = await makeSession().prepare();
-    expect(point).toMatchObject({ lastPlayedAt: (await env.repository.read(env.key)).createdAt, lastDevice: null, restorePoint: null });
+    expect(point).toMatchObject({ lastPlayedAt: (await env.repository.read(env.key)).capturedAt, lastDevice: null, restorePoint: null });
   });
   it('gives the time of play, not of the late upload, to a save this device kept', async () => {
     const first = makeSession({ now: () => Date.parse('2020-01-02T03:04:05.000Z'),
@@ -189,6 +190,24 @@ describe('checkpoint lifecycle against real server persistence', () => {
     const point = await makeSession().prepare();
     expect(point.lastPlayedAt).toBe('2020-01-02T03:04:05.000Z');
     expect(point.choices.find(choice => choice.id === 'where-stopped').at).toBe('2020-01-02T03:04:05.000Z');
+    expect(await env.repository.read(env.key)).toMatchObject({ capturedAt: '2020-01-02T03:04:05.000Z' });
+  });
+  it('shows none of the browser\'s own words for a fault', async () => {
+    const session = makeSession({ client: { ...client, getCheckpoint: async () => { throw new TypeError("Cannot read properties of undefined (reading 'x')"); } } });
+    expect(await session.prepare()).toMatchObject({ status: 'error', code: 'ECHECKPOINTUNAVAILABLE', error: 'Could not read or save progress' });
+  });
+  it('goes back to a whole capture, its exact moment and its in-game save, only when that moment is asked for and loads here', async () => {
+    const own = await seed(); const session = makeSession(); await ready(session); await session.inspectRecovery({ captured: captured('now') });
+    const plain = await session.selectRecovery({ type: 'server', revision: own.revision });
+    expect(Buffer.from(plain.resume.data).toString()).toBe('battery-seed');
+    const point = await session.selectRecovery({ type: 'server', revision: own.revision, resume: 'moment' });
+    expect(point).toMatchObject({ status: 'ready', artifactHash: own.artifacts.snapshot.hash, resume: { kind: 'state' } });
+    expect(Buffer.from(point.resume.data).toString()).toBe('state-seed');
+    expect(Buffer.from(point.resume.battery).toString()).toBe('battery-seed');
+    const other = makeSession({ client: { ...client, getRecoveryRevision: async (...args) => { const answer = await client.getRecoveryRevision(...args);
+      answer.data.head.provenance.core.bundleHash = 'b'.repeat(64); return answer; } } });
+    await other.prepare(); await other.inspectRecovery();
+    expect(await other.selectRecovery({ type: 'server', revision: own.revision, resume: 'moment' })).toMatchObject({ status: 'error', code: 'ECHECKPOINTCOMPAT' });
   });
   it('still opens when the look after such an upload fails', async () => {
     const first = makeSession({ client: { ...client, putCheckpoint: async () => ({ status: 'error', code: 'ECHECKPOINTUNAVAILABLE' }) } });

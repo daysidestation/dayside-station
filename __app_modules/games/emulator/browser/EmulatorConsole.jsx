@@ -14,6 +14,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import getLogger from '@/lib/logging/Logger.js';
 import { gameStartFailure } from '@shared-contracts/media/gameStartFailures.mjs';
 import { selectCheckpointVariant } from "./core/nativeCheckpoint.js";
+import { checkGameFile } from "./core/gameFile.js";
 import { createCheckpointConsoleLifecycle, captureCheckpoint } from "./core/checkpointConsoleLifecycle.js";
 import { recoveryChoices } from "./core/recoveryChoices.js";
 import { createEmulatorEngine } from "./core/EmulatorEngine.js";
@@ -77,6 +78,7 @@ const SESSION_FORMATS = { player: 'player_card', timer: 'countdown' };
 const SESSION_SOURCES = { player: 'current_player' };
 
 const DEFAULT_FACTORIES = {
+  checkGameFile: (url) => checkGameFile(url, { fetchImpl: window.fetch?.bind(window) }),
   createEngine: createEmulatorEngine,
   createCheckpointLifecycle: createCheckpointConsoleLifecycle,
   createMixer: createAudioMixer,
@@ -1103,12 +1105,15 @@ export function EmulatorConsole({
       if (picked === 'continue') return point;
       if (picked !== 'before') return checkpoint.chooseResume(picked);
       const copies = await checkpoint.inspectRecovery();
-      return copies.status === 'ok' ? checkpoint.selectRecovery({ type: 'server', revision: point.restorePoint.revision }) : copies;
+      return copies.status === 'ok' ? checkpoint.selectRecovery({ type: 'server', revision: point.restorePoint.revision, resume: point.restorePoint.resumes }) : copies;
     };
 
     // Kick off boot/start asynchronously; never block render.
     Promise.resolve()
       .then(async () => {
+        // First of all: without its file there is no game to ask about, and nothing to read a saved game for.
+        await fns.checkGameFile(game?.romUrl);
+        if (cancelled) return false;
         if (cannotSaveHere && !toldCannotSaveRef.current) {
           if (!await askOnCard(launchCardCopy({ ...cardFactsRef.current, savesHere: false }))) return false;
           toldCannotSaveRef.current = true;

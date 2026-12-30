@@ -247,9 +247,10 @@ describe('the list agrees with opening the game', () => {
   it('a save that was taken over does not need its old file any more', async () => {
     oldFile('saves/child-a/sample-game.srm');
     const { head } = await checkpoints.read({ ...GAME, user: 'child-a' });
-    // Emptied later: the time of the file no longer says when the game was played.
+    expect(head.capturedAt).toMatch(/Z$/);
+    // Emptied later: its time went with the save when that was taken over.
     oldFile('saves/child-a/sample-game.srm', { text: '', at: '2021-01-01T00:00:00.000Z' });
-    expect(await listThenOpen()).toEqual({ has: { save: true, moment: false }, at: head.createdAt, opened: 'baseline' });
+    expect(await listThenOpen()).toEqual({ has: { save: true, moment: false }, at: head.capturedAt, opened: 'baseline' });
   });
 });
 

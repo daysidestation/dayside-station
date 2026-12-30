@@ -7,7 +7,6 @@
  * @typedef {object} RestorePoint
  * @property {string} revision    the player's own save to go back to
  * @property {string|null} actor  member id of whoever played after it, or null when nobody knows
- * @property {string} at          when that save was made (ISO time)
  */
 
 const isPlayersOwn = ({ origin, key }) => !origin || String(origin.actor ?? '').toLowerCase() === key.user;
@@ -29,5 +28,5 @@ export function nextRestorePoint(latest, next) {
   const held = latest.restorePoint ?? null;
   if (isPlayersOwn(next)) return held && isAtRestorePoint(latest, held) ? null : held;
   if (!isPlayersOwn(latest)) return held;
-  return { revision: latest.revision, actor: next.origin.actor ?? null, at: latest.createdAt };
+  return { revision: latest.revision, actor: next.origin.actor ?? null };
 }

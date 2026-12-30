@@ -32,6 +32,9 @@ describe('when a person last saved inside the game', () => {
       expect(times(capture('a', 0), capture('a', 1), capture('b', 2, { kind }), capture('b', 3))).toEqual([null, null, null, null]);
     }
   });
+  it('is when the device captured it, not when it arrived', () => {
+    expect(times(capture('a', 10), capture('a', 11), capture('b', 12, { capturedAt: at(3) }), capture('b', 13, { capturedAt: at(4) }))).toEqual([null, null, at(3), at(3)]);
+  });
   it('is nothing for a game without one', () => {
     expect(times(capture(null, 0), capture(null, 1))).toEqual([null, null]);
   });

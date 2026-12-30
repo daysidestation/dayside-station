@@ -7,7 +7,6 @@
  * against a fake instance.
  */
 
-import { checkGameFile } from './gameFile.js';
 import { loadEmulatorJS, resetEmulatorJSLoader } from "./loadEmulatorJS.js";
 import { assertProtectedBoot, createNativeCheckpointBridge, prepareProtectedAssets } from "./nativeCheckpoint.js";
 import { nativeExport } from "./nativeExport.js";
@@ -116,7 +115,6 @@ export function createEmulatorEngine({ load = loadEmulatorJS, win = window, logg
     if (checkpointProvenance) progressPlayable = false;
     bootPromise = Promise.resolve().then(async () => {
       if (checkpointProvenance) ownedAssets = await prepareAssets({ provenance: checkpointProvenance, romUrl, pathtodata, win, cryptoImpl });
-      else await checkGameFile(romUrl, { fetchImpl: win.fetch?.bind(win) });
       if (generation !== bootGeneration) { ownedAssets?.dispose(); throw new Error('Emulator boot cancelled'); }
       protectedAssets = ownedAssets;
       return load({ player: mount, core, romUrl, pathtodata, controls, volume, shaders, win, protectedAssets, memoryCore });

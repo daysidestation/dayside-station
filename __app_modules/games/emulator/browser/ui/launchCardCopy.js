@@ -62,7 +62,8 @@ function choiceCopy({ id, at }, { only, momentAt, now }) {
  * @param {string|null} input.lastPlayedAt
  * @param {string|null} input.lastDeviceName
  * @param {Array<{ id: 'continue'|'where-stopped', at: string|null }>} input.choices  `resumeChoices`
- * @param {{ actorName: string|null, at: string }|null} input.restorePoint  the way back to before somebody else played
+ * @param {{ actorName: string|null, at: string|null }|null} input.restorePoint  the way back to before somebody else played,
+ *   with the time of what it opens
  * @param {boolean} input.savesHere        false = nothing played here is kept
  * @param {Date} [input.now]
  * @returns {{ heading: string, lines: string[], choices: Array<{ id: string, label: string, detail: string|null }> }|null}
@@ -80,8 +81,9 @@ export function launchCardCopy({ title, playerName = null, startedByName = null,
   const momentAt = choices.find(({ id }) => id === 'where-stopped')?.at ?? null;
   const ways = choices.map((choice) => choiceCopy(choice, { only: choices.length === 1, momentAt, now }));
   if (restorePoint) {
+    const when = spokenTime(restorePoint.at, { now });
     ways.push({ id: 'before',
-      label: `Back to the save from ${spokenTime(restorePoint.at, { now })}, before ${restorePoint.actorName ?? 'someone else'} started this game`,
+      label: `Back to the save ${when ? `from ${when}, ` : ''}before ${restorePoint.actorName ?? 'someone else'} started this game`,
       detail: 'What was played after that is left out.' });
   }
   return { heading: owner ?? title, lines: [startedBy, lastPlayed({ lastPlayedAt, lastDeviceName, now })].filter(Boolean), choices: ways };
