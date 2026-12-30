@@ -163,3 +163,11 @@ it('something with no pages to show has the ordinary remote and no Retry', async
   await screen.findByText('Play and stop');
   expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
 });
+
+it.each([[401, 'Sign in to see the pages', 'Sign in'], [403, 'This account can’t see the pages', null]])('pages refused with %i leave the ordinary remote and say why, without Retry', async (status, words, action) => {
+  DaysideAPI.mockRejectedValue(Object.assign(new Error('refused'), { status }));
+  mount(book);
+  expect(await screen.findByRole('alert')).toHaveTextContent(words + (action ?? ''));
+  expect(screen.getByText('Play and stop')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+});

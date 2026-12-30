@@ -27,7 +27,7 @@
 import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Menu } from '@mantine/core';
 import { IconCheck, IconChevronDown, IconDevicesPlus, IconSquare, IconSquareCheck, IconX } from '@tabler/icons-react';
-import { DataSlot, Skeleton, SkeletonText, dataOutcome } from '@/lib/ui';
+import { Skeleton, SkeletonText, dataOutcome } from '@/lib/ui';
 import { useDismissLayer } from '@/lib/ui/dismiss/useDismissLayer.js';
 import { splitTopMore } from '@/lib/ui/splitTopMore.js';
 import { CastTargetContext } from "../cast/CastTargetProvider.jsx";
@@ -46,6 +46,7 @@ import { canPlayOn, deviceWords, unableWords } from "../habits/playDestination.j
 import { itemKind } from "../habits/mediaHabits.js";
 import { usePlayDestination } from "../habits/usePlayDestination.js";
 import mediaLog from "../logging/mediaLog.js";
+import { ReadSlot } from '../shared/ReadSlot.jsx';
 
 const NO_IDS = Object.freeze([]);
 const FILM = Object.freeze({ type: 'movie' });
@@ -343,7 +344,7 @@ export function DestinationMenu({
           </Menu.Item>
         )}
         {devices.length === 0 && (fleet?.loading || fleet?.error) && (
-          <DataSlot name="the devices" outcome={dataOutcome({ loading: fleet.loading && !fleet.unread?.list, error: fleet.error || fleet.unread?.list })}
+          <ReadSlot name="the devices" error={fleet.error} onSignIn={() => close(false)} outcome={dataOutcome({ loading: fleet.loading && !fleet.unread?.list, error: fleet.error || fleet.unread?.list })}
             placeholder={DestinationRowsShape} onRetry={fleet.retryList ?? fleet.refresh} />
         )}
         {split.top.map((device) => (

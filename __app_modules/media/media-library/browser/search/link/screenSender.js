@@ -25,6 +25,7 @@ import { canPlayOn, deviceWords, ownComputer, readsDocuments } from '../../habit
 import { PeekContext } from '../../peek/PeekContext.js';
 import mediaLink from './mediaLink.js';
 import zoomLink from './zoomLink.js';
+import { refusalOf } from '../../shared/refusal.js';
 
 // The household's screens arrive one at a time; looking again for each would repeat a slow lookup.
 const SETTLE_MS = 150;
@@ -47,7 +48,7 @@ export const mayPlay = (url, sent = null, tabTitle = null) => findLink({ url, te
 
 const NOT_KNOWN = Object.freeze({ state: 'none', asked: false });
 
-/** `{ state: 'idle'|'checking'|'ready'|'none'|'failed', offer, retry? }` for one link; `retry` comes with `failed`, and
+/** `{ state: 'idle'|'checking'|'ready'|'none'|'failed', offer, retry? }` for one link; `retry` and `error` come with `failed`, and
  * `asked: false` with a `none` that the address alone told. Looking sends nothing to a screen. */
 export function useScreenSender(url, sent = null, tabTitle = null) {
   const fleet = useContext(FleetContext);
@@ -80,11 +81,11 @@ export function useScreenSender(url, sent = null, tabTitle = null) {
     }).then(offer => {
       settle({ state: offer ? 'ready' : 'none', offer });
       offer?.later?.then(more => more && settle({ state: 'ready', offer: { ...offer, ...more } }), () => {});
-    })).catch(() => {
+    })).catch((error) => {
       if (signal.aborted) return;
-      if (!tries++) { timer = setTimeout(look, AGAIN_MS); return; }
+      if (!refusalOf(error) && !tries++) { timer = setTimeout(look, AGAIN_MS); return; }
       const retry = () => { setFound({}); setAsked(count => count + 1); };
-      setFound(was => was.url === url && was.offer ? was : { url, state: 'failed', retry });
+      setFound(was => was.url === url && was.offer ? was : { url, state: 'failed', retry, error });
     });
     timer = setTimeout(look, SETTLE_MS);
     return () => { clearTimeout(timer); ctrl.abort(); };
@@ -94,5 +95,5 @@ export function useScreenSender(url, sent = null, tabTitle = null) {
   if (!plays) return NOT_KNOWN;
   if (found.url === url) return found;
   // Without the devices there is nothing to look with.
-  return loading && fleet.unread?.list ? { state: 'failed', retry: fleet.retryList } : { state: 'checking' };
+  return loading && fleet.unread?.list ? { state: 'failed', retry: fleet.retryList, error: fleet.error } : { state: 'checking' };
 }

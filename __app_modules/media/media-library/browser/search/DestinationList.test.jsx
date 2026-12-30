@@ -272,6 +272,13 @@ describe('app screens never become the destination without a pick', () => {
     expect(failed.refresh).toHaveBeenCalledTimes(1);
   });
 
+  it.each([[401, 'Sign in to see the devices', 'Sign in'], [403, 'This account can’t see the devices', null]])('devices refused with %i say so and have no Retry', (status, words, action) => {
+    render(tree({}, { ...fleetValue({ devices: [] }), error: Object.assign(new Error('refused'), { status }) }));
+    open();
+    expect(screen.getByRole('alert')).toHaveTextContent(words + (action ?? ''));
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+  });
+
   it('a list of devices that never answers says so, and Retry starts the wait again', () => {
     const hung = { ...fleetValue({ devices: [] }), loading: true, unread: { list: true, names: false }, retryList: vi.fn() };
     render(tree({}, hung));

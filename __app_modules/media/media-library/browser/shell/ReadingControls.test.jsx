@@ -83,7 +83,7 @@ describe('ReadingControls', () => {
     it('says a refused account cannot see the page, still turns it, and can ask again', () => {
       const access = { denied: new Set(['office']), retry: vi.fn() };
       render(<Mounted hotkeys access={access} />);
-      expect(screen.getByRole('status')).toHaveTextContent("This account can't see which page Office is on");
+      expect(screen.getByRole('status')).toHaveTextContent("This account can’t see which page Office is on");
       key('ArrowRight');
       fireEvent.click(button('Previous page'));
       expect(bodies()).toEqual([{ action: 'turn', to: 'next' }, { action: 'turn', to: 'prev' }]);

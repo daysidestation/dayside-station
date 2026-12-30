@@ -46,9 +46,12 @@ export function FallbackPlaceholder({ name = 'unknown' }) {
  * `header` stays the same element throughout. `empty` is what a confirmed empty answer
  * shows: a node, 'reserve' to keep the space blank, or nothing to give the space up.
  * Give it up only where that cannot move something already seen.
+ *
+ * `refused`: what stands in place of the failure's message and Retry when the read was
+ * refused and asking again would change nothing.
  */
 export function DataSlot({
-  name, outcome, placeholder: Placeholder, count, onRetry, refreshFailed = false,
+  name, outcome, placeholder: Placeholder, count, onRetry, refreshFailed = false, refused = null,
   header = null, empty = null, className = '', children, ...props
 }) {
   const { regionProps, retry } = useRetryRegion(onRetry ?? noRetry, outcome === 'loading');
@@ -63,7 +66,7 @@ export function DataSlot({
       {outcome === 'failed' && (
         <div className="ds-slot__body">
           <div className="ds-slot__held" aria-hidden="true">{shape}</div>
-          <div className="ds-slot__failed" role="alert"><span>Couldn’t load {name}</span>{retryButton}</div>
+          <div className="ds-slot__failed" role="alert">{refused ?? <><span>Couldn’t load {name}</span>{retryButton}</>}</div>
         </div>
       )}
       {outcome === 'empty' && (empty === 'reserve'
@@ -71,7 +74,7 @@ export function DataSlot({
         : empty)}
       {outcome === 'loaded' && children}
       {refreshFailed && (outcome === 'loaded' || outcome === 'empty') && (
-        <div className="ds-slot__stale" role="status"><span>Couldn’t refresh {name}</span>{retryButton}</div>
+        <div className="ds-slot__stale" role="status">{refused ?? <><span>Couldn’t refresh {name}</span>{retryButton}</>}</div>
       )}
     </div>
   );

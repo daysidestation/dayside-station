@@ -34,6 +34,8 @@ import { KeepsDeviceList, useKeepsDevices } from "./KeepsDeviceList.jsx";
 import mediaLog from "../logging/mediaLog.js";
 import "./House.scss";
 import { readableTitle } from '../household/householdModel.js';
+import { ReadSlot } from '../shared/ReadSlot.jsx';
+import { cannotSee, refusalOf } from '../shared/refusal.js';
 
 /** The display route for an item's picture; null for an id with no source. */
 function coverSrc(contentId) {
@@ -141,7 +143,7 @@ function LibraryAreas() {
 const dayOf = (iso) => (iso ? clockTime(iso).replace(/,? \d{1,2}:\d{2}.*$/, '') : null);
 
 export function PhoneKeepsView({ deviceId }) {
-  const { phones, devicesKnown, listFailed, views, failures, run, refresh } = usePhoneKeeps();
+  const { phones, devicesKnown, listFailed, listError, views, failures, run, refresh } = usePhoneKeeps();
   useWatchPhoneKeeps(null, { always: true });
   const { pop, push, backDestination, nameEntry } = useNav();
   const phone = phones.find((p) => p.id === deviceId) ?? { id: deviceId, name: deviceId };
@@ -157,6 +159,7 @@ export function PhoneKeepsView({ deviceId }) {
   const failed = failures[deviceId];
   const missing = devicesKnown && !phones.some((p) => p.id === deviceId);
   const ended = useEnded(dataOutcome({ data: view, loading: !!asking, error: listFailed || missing || failed }), ask, { of: deviceId, limit: LIST_WAIT_MS });
+  const refusal = refusalOf(failed ?? listError);
   const knownName = phones.find((p) => p.id === deviceId)?.name;
   useEffect(() => { nameEntry?.(knownName); }, [nameEntry, knownName]);
   useEffect(() => { mediaLog.phoneKeepsPageShown?.({ deviceId }); }, [deviceId]);
@@ -206,10 +209,10 @@ export function PhoneKeepsView({ deviceId }) {
       <p className="keeps-status">
         <span className="keeps-dot" aria-hidden />
         <span className="keeps-status-state" data-testid="phone-keeps-loading">
-          {ended.outcome === 'loading' ? `Asking home what ${page.name} keeps…` : missing ? `${page.name} is not among the devices of this home.` : 'Home did not answer.'}
+          {ended.outcome === 'loading' ? `Asking home what ${page.name} keeps…` : refusal ? cannotSee(refusal, `what ${page.name} keeps`) : missing ? `${page.name} is not among the devices of this home.` : 'Home did not answer.'}
         </span>
       </p>,
-      <DataSlot name={`what ${page.name} keeps`} outcome={ended.outcome} placeholder={KeptShape} onRetry={ended.retry} />,
+      <ReadSlot name={`what ${page.name} keeps`} refusal={refusal} outcome={ended.outcome} placeholder={KeptShape} onRetry={ended.retry} />,
     );
   }
 

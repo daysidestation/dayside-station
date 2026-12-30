@@ -24,7 +24,6 @@ import { IconPlayerPlayFilled, IconPlayerPauseFilled, IconDeviceRemote } from '@
 import { UiIcon } from '@/lib/ui/UiIcon.jsx';
 import { EmptyState } from '@/lib/ui/states.jsx';
 import { useRetryRegion } from '@/lib/ui/useRetryRegion.js';
-import { DataSlot } from '@/lib/ui/DataSlot.jsx';
 import { useEnded } from "../shared/waits.jsx";
 import { dataOutcome } from '@/lib/ui/dataOutcome.js';
 import { focusOnArrival, trackKeyboardModality } from '@/lib/ui/keyboardModality.js';
@@ -52,6 +51,7 @@ import { goToOf, pathFor, placeLine } from "./browseHeaderModel.js";
 import { DetailContents, DetailFacts } from "./DetailAside.jsx";
 import { detailFacts } from "./detailFacts.js";
 import "./Browse.scss";
+import { ReadSlot } from '../shared/ReadSlot.jsx';
 
 trackKeyboardModality();
 
@@ -211,10 +211,10 @@ export function DetailView({ contentId, focusPlay = false }) {
   return (
     <Stack component="section" gap="md" aria-label="Item details" data-testid={SURFACE[outcome]} className="detail-view" {...regionProps}>
       {back}
-      <DataSlot name="this item" outcome={outcome} placeholder={DetailShape} onRetry={retry} refreshFailed={!!error && !loading}
+      <ReadSlot name="this item" outcome={outcome} error={error} placeholder={DetailShape} onRetry={retry} refreshFailed={!!error && !loading}
         empty={<EmptyState title="No details available for this item" />}>
         {body}
-      </DataSlot>
+      </ReadSlot>
     </Stack>
   );
 }

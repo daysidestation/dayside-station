@@ -27,6 +27,7 @@ import { FleetContext } from "../fleet/FleetProvider.jsx";
 import { LocalSessionContext } from "../session/LocalSessionContext.js";
 import { executeItemAction, createOperationId } from "../actions/itemAction.js";
 import { isHubSpeaker, speakerStartResolution, speakerStartDueAt, SPEAKER_DID_NOT_CONNECT, SPEAKER_NOTHING_TO_PLAY, SPEAKER_REPORTED_PLAYING } from "./speakerStart.js";
+import { cannotUse, refusalOf } from '../shared/refusal.js';
 
 export const DispatchContext = createContext(null);
 
@@ -324,7 +325,7 @@ export function DispatchProvider({ children }) {
         .catch((err) => {
           settle(dispatchId);
           dedupCacheRef.current.delete(key);
-          dispatch({ type: 'FAILED', dispatchId, error: err?.message ?? 'network-error', failedStep: null });
+          dispatch({ type: 'FAILED', dispatchId, error: cannotUse(refusalOf(err), 'this device') ?? err?.message ?? 'network-error', failedStep: null });
           mediaLog.dispatchFailed({ dispatchId, error: err?.message });
         });
     }

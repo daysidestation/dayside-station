@@ -133,6 +133,13 @@ describe('PlayedEarlier space', () => {
     expect(screen.queryByTestId('played-earlier-empty')).toBeNull();
   });
 
+  it.each([[401, 'Sign in to see what played here', 'Sign in'], [403, 'This account can’t see what played here', null]])('a read refused with %i says so and has no Retry', async (status, words, action) => {
+    apiMock.mockImplementation((path) => (path.includes('/played-earlier') ? Promise.reject(Object.assign(new Error('refused'), { status })) : Promise.resolve({ items: [] })));
+    render(<MantineProvider><PlayedEarlier screenId="livingroom-tv" /></MantineProvider>);
+    expect(await screen.findByRole('alert')).toHaveTextContent(words + (action ?? ''));
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+  });
+
   it('keeps the rows on the page while Show more reads a longer list', async () => {
     const ten = Array.from({ length: 10 }, (_, i) => ({ ...rows[0], contentId: `plex:${i}`, startedAt: new Date(Date.now() - i * 1000).toISOString() }));
     apiMock.mockImplementation((path) => {

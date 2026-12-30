@@ -7,7 +7,6 @@ import React, { useId, useState } from 'react';
 import { Text } from '@mantine/core';
 import { IconChevronDown, IconChevronRight, IconChevronUp } from '@tabler/icons-react';
 import { ArtCollection } from "../shared/ArtCollection.jsx";
-import { DataSlot } from '@/lib/ui/DataSlot.jsx';
 import { dataOutcome } from '@/lib/ui/dataOutcome.js';
 import { SkeletonText } from '@/lib/ui/Skeleton.jsx';
 import { ArtFrame, ArtShape } from "../shared/ArtFrame.jsx";
@@ -18,6 +17,7 @@ import { browseListUrl } from "./browsePath.js";
 import { episodeSubtitle, pathFor } from "./browseHeaderModel.js";
 import { useShelfRows } from "./shelfSummaries.js";
 import { briefFacts, contentsHeading, detailFacts } from "./detailFacts.js";
+import { ReadSlot } from '../shared/ReadSlot.jsx';
 
 const SHOWN = 5;
 
@@ -81,12 +81,12 @@ export function DetailContentsShape() {
 
 /** A collection's first rows, in all four outcomes. `onOpen(row)` opens one; `onOpenAll()` opens the collection's page. */
 export function DetailContents({ item, contentId, onOpen, onOpenAll }) {
-  const { data, items, total, settled, error, reload } = useShelfRows(contentId ? browseListUrl(pathFor(contentId), { modifiers: { expand: true }, take: 50 }) : null);
+  const { data, items, total, settled, error, refusal, reload } = useShelfRows(contentId ? browseListUrl(pathFor(contentId), { modifiers: { expand: true }, take: 50 }) : null);
   return (
-    <DataSlot name="what is in it" data-testid="detail-contents-slot" placeholder={DetailContentsShape} onRetry={reload}
+    <ReadSlot name="what is in it" refusal={refusal} data-testid="detail-contents-slot" placeholder={DetailContentsShape} onRetry={reload}
       outcome={dataOutcome({ data, loading: !settled, error, isEmpty: (found) => !found.items?.length })}>
       {items?.length > 0 && <ContentsRows item={item} items={items} total={total} onOpen={onOpen} onOpenAll={onOpenAll} />}
-    </DataSlot>
+    </ReadSlot>
   );
 }
 

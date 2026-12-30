@@ -7,7 +7,6 @@ import { useMediaQuery } from '@mantine/hooks';
 import { IconPlugConnectedX } from '@tabler/icons-react';
 import { Button as UiButton } from '@/lib/ui/Button.jsx';
 import { Callout } from '@/lib/ui/Callout.jsx';
-import { DataSlot } from '@/lib/ui/DataSlot.jsx';
 import { dataOutcome } from '@/lib/ui/dataOutcome.js';
 import { useFocusAfterRemoval } from '@/lib/ui/useRetryRegion.js';
 import { StateMessage } from '@/lib/ui/states.jsx';
@@ -22,7 +21,8 @@ import { useFleetSummary } from '../fleet/useFleetSummary.js';
 import { HouseQuietBar } from '../house/HouseQuietControls.jsx';
 import { useStartStatuses, useStartedByAll } from '../house/useHouseSignals.js';
 import { ArtCollection } from '../shared/ArtCollection.jsx';
-import { SignInModal } from '../shared/SignInModal.jsx';
+import { ReadSlot, SignInButton } from '../shared/ReadSlot.jsx';
+import { refusalOf } from '../shared/refusal.js';
 import '../house/House.scss';
 import '../fleet/Fleet.scss';
 
@@ -157,14 +157,10 @@ function FleetPage({ house, wide }) {
 
 /** Nobody is signed in: what the devices do is not told here, their names and what they last reported are. */
 function SignedOut() {
-  const [open, setOpen] = useState(false);
   return (
-    <>
-      <Callout data-testid="fleet-signed-out" action={<UiButton density="compact" variant="secondary" onClick={() => setOpen(true)}>Sign in</UiButton>}>
-        Sign in to see everything your devices are doing.
-      </Callout>
-      {open && <SignInModal opened onClose={() => setOpen(false)} />}
-    </>
+    <Callout data-testid="fleet-signed-out" action={<SignInButton />}>
+      Sign in to see everything your devices are doing.
+    </Callout>
   );
 }
 
@@ -185,17 +181,18 @@ export function FleetView() {
         </Callout>
       )}
       <Title order={1} className="fleet-title">Devices</Title>
-      {activityAccess?.state === 'signed-out' && <SignedOut />}
+      {/* A list that was itself refused has its own Sign in. */}
+      {activityAccess?.state === 'signed-out' && !(outcome === 'failed' && refusalOf(error)) && <SignedOut />}
       {outcome === 'loaded' && unread?.names && (
         <Callout data-testid="fleet-names-unread" action={<UiButton density="compact" variant="secondary" onClick={registry.refresh}>Try again</UiButton>}>
           Couldn’t read the names and rooms your household gave its devices. They are listed under their set-up names.
         </Callout>
       )}
-      <DataSlot name="your devices" data-testid="fleet-slot" outcome={outcome} placeholder={FleetShape} count={devices.length}
+      <ReadSlot name="your devices" error={error} data-testid="fleet-slot" outcome={outcome} placeholder={FleetShape} count={devices.length}
         onRetry={loading ? retryList : refresh} refreshFailed={refreshFailed}
         empty={<StateMessage state="empty" data-testid="fleet-empty" title="No devices set up yet" />}>
         <FleetPage house={house} wide={wide} />
-      </DataSlot>
+      </ReadSlot>
     </div>
   );
 }

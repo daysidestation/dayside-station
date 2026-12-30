@@ -63,7 +63,7 @@ const peekFleetStore = { subscribeAll: () => () => {}, getAll: () => emptyFleetE
 const retryList = vi.fn();
 function PeekTestProviders({ deviceId = 'tv-1', extraDevices = [] }) {
   return (
-    <FleetContext.Provider value={{ devices: [{ id: 'tv-1', name: 'Office TV', location: 'Office' }, ...extraDevices], store: peekFleetStore, statesSettled: state.settled, retryList }}>
+    <FleetContext.Provider value={{ devices: [{ id: 'tv-1', name: 'Office TV', location: 'Office' }, ...extraDevices], store: peekFleetStore, statesSettled: state.settled, activityAccess: state.access, retryList }}>
       <CastTargetProvider><MantineProvider><PeekPanel deviceId={deviceId} /></MantineProvider></CastTargetProvider>
     </FleetContext.Provider>
   );
@@ -630,5 +630,30 @@ describe('PeekPanel: Played earlier on a phone', () => {
     renderPeekPanel();
     expect(screen.queryByTestId('peek-history-toggle')).toBeNull();
     expect(screen.getByTestId('mock-played-earlier')).toBeInTheDocument();
+  });
+});
+
+describe('a device whose reads are refused', () => {
+  afterEach(() => { delete state.access; delete state.settled; });
+  it.each([
+    [{ state: 'signed-out', denied: new Set() }, 'Sign in to see what is on Living Room TV', true],
+    [{ state: 'signed-in', denied: new Set(['tv-1']) }, 'This account can’t see what is on Living Room TV', false],
+  ])('says so in place of "has not said", and stops nobody from using it', (access, words, signIn) => {
+    Object.assign(state, { snapshot: null, entry: {}, access });
+    renderPeekPanel();
+    expect(screen.getAllByText(words).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/has not said/)).toBeNull();
+    expect(screen.queryAllByRole('button', { name: 'Sign in' })).toHaveLength(signIn ? 1 : 0);
+    expect(screen.getByTestId('peek-panel')).toBeInTheDocument();
+  });
+
+  it('a wait that ends in a refusal has no Retry', async () => {
+    vi.useFakeTimers();
+    try {
+      Object.assign(state, { snapshot: null, entry: {}, settled: false, access: { state: 'signed-in', denied: new Set(['tv-1']) } });
+      renderPeekPanel();
+      await act(async () => { vi.advanceTimersByTime(60_000); });
+      expect(screen.getByRole('alert')).toHaveTextContent(/^This account can’t see what is on Living Room TV$/);
+    } finally { vi.useRealTimers(); }
   });
 });

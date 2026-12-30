@@ -28,17 +28,18 @@ async function pagesOf({ contentId, format }, signal) {
 }
 
 /**
- * The pages of what is on a screen: undefined while they are fetched, null when they could not be read,
+ * `{ pages, error }` of what is on a screen. `pages`: undefined while they are fetched, null when they could not be read,
  * false when it has none to show here. A new `attempt` reads them again.
  */
 export function useScreenPages(contentId, format, attempt = 0) {
   const [found, setFound] = useState({});
   useEffect(() => {
     const request = new AbortController();
-    const settle = (pages) => { if (!request.signal.aborted) setFound({ contentId, attempt, pages }); };
+    const settle = (pages, error = null) => { if (!request.signal.aborted) setFound({ contentId, attempt, pages, error }); };
     // Pages that come after their time still take their place.
-    inTime(pagesOf({ contentId, format }, request.signal).then(settle)).catch(() => settle(null));
+    inTime(pagesOf({ contentId, format }, request.signal).then(settle)).catch((error) => settle(null, error));
     return () => request.abort();
   }, [contentId, format, attempt]);
-  return found.contentId === contentId && found.attempt === attempt ? found.pages : undefined;
+  const mine = found.contentId === contentId && found.attempt === attempt ? found : {};
+  return { pages: mine.pages, error: mine.error ?? null };
 }

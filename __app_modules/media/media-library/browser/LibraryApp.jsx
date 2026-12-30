@@ -16,6 +16,7 @@ import { RouteActivity } from "../../../../__capabilities/screen-host/browser/pu
 import { useClientIdentity } from "./identity/useClientIdentity.js";
 import { LocalSessionContext } from "./session/LocalSessionContext.js";
 import "./LibraryApp.scss";
+import { SignInProvider } from './shared/ReadSlot.jsx';
 
 function MediaActivity() {
   const { clientId } = useClientIdentity();
@@ -60,11 +61,13 @@ export default function LibraryApp() {
   return (
     <AppThemeProvider pack={MEDIA_PACK} forceColorScheme="dark">
       <MediaPlaybackProvider activity={<MediaActivity />}>
+        <SignInProvider>
         <SearchProvider>
           <div className="media-app">
             <MediaAppShell />
           </div>
         </SearchProvider>
+        </SignInProvider>
       </MediaPlaybackProvider>
     </AppThemeProvider>
   );

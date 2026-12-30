@@ -1,5 +1,6 @@
 import { sourceSession } from '../../../../../shared/contracts/media/effectiveSession.mjs';
 import { movedSession, moveIdentity } from '../../../../../shared/contracts/media/soundMove.mjs';
+import { cannotUse, refusalOf } from '../shared/refusal.js';
 
 // A move is a two-owner transaction. The destination must publish positive
 // adoption evidence before the source is even considered for stopping, and
@@ -28,7 +29,7 @@ export async function executeMove(request, { source, destination }) {
   try {
     adoption = await destination.adopt(request);
   } catch (error) {
-    return { status: 'uncertain', reason: error?.message ?? 'destination-not-confirmed' };
+    return { status: 'uncertain', reason: cannotUse(refusalOf(error), 'this device') ?? error?.message ?? 'destination-not-confirmed' };
   }
   if (!validResult(adoption)) return { status: 'uncertain', reason: 'invalid-destination-result' };
   const { confirm, ...result } = adoption;

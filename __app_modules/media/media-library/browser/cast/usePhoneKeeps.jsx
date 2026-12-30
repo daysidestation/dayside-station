@@ -14,13 +14,15 @@ import { deviceKind } from "./castCopy.js";
 import { DispatchContext } from "./DispatchProvider.jsx";
 import mediaLog from "../logging/mediaLog.js";
 import { keepTargets, keepStatus, keepEntries, parseKeepKind, isKeepable } from "./phoneKeeps.js";
+import { useReadAfterSignIn } from '../shared/ReadSlot.jsx';
+import { cannotUse, refusalOf } from '../shared/refusal.js';
 
 export const KEEPS_REFRESH_MS = 20_000;
 
 export const PhoneKeepsContext = createContext(null);
 
 const NONE = Object.freeze({
-  phones: [], devicesKnown: false, listFailed: false, views: {}, failures: {}, targets: [],
+  phones: [], devicesKnown: false, listFailed: false, listError: null, views: {}, failures: {}, targets: [],
   forItem: () => ({ entries: [], lines: [] }),
   run: () => false,
   watch: () => () => {},
@@ -28,6 +30,8 @@ const NONE = Object.freeze({
 });
 
 function failureReason(err) {
+  const refused = cannotUse(refusalOf(err), 'this phone');
+  if (refused) return refused;
   if (err?.status === 409) return 'Two phones are connected: choose one';
   if (err?.status === 503) return 'Home could not save it just now';
   if (err?.transient) return 'Home not reachable';
@@ -46,6 +50,7 @@ export function PhoneKeepsProvider({ children }) {
   const [failures, setFailures] = useState({});
   const [watchers, setWatchers] = useState(0);
   const reading = useRef(false);
+  const refused = useRef(new Set());
   const latest = useRef({}); // phone id -> its newest read: an older one that answers late is not taken in
   const alive = useRef(true);
   useEffect(() => () => { alive.current = false; }, []);
@@ -57,6 +62,7 @@ export function PhoneKeepsProvider({ children }) {
     const current = () => alive.current && latest.current[phone.id] === mine;
     const answer = DaysideAPI(`api/v1/device/${encodeURIComponent(phone.id)}/keeps`).then((view) => {
       if (!current()) return;
+      refused.current.delete(phone.id);
       setViews((prev) => ({ ...prev, [phone.id]: view }));
       setFailures((prev) => ({ ...prev, [phone.id]: null }));
       mediaLog.phoneKeepsRead({ deviceId: phone.id, installs: view?.installs?.length ?? 0, waiting: view?.waiting?.length ?? 0 });
@@ -65,6 +71,7 @@ export function PhoneKeepsProvider({ children }) {
       await inTime(answer, LIST_WAIT_MS);
     } catch (err) {
       if (!current()) return;
+      if (refusalOf(err)) refused.current.add(phone.id);
       setFailures((prev) => ({ ...prev, [phone.id]: err }));
       mediaLog.phoneKeepsReadFailed({ deviceId: phone.id, error: err?.message });
     }
@@ -72,9 +79,12 @@ export function PhoneKeepsProvider({ children }) {
   const read = useCallback(async () => {
     if (reading.current) return;
     reading.current = true;
-    for (const phone of phones) if (alive.current) await readPhone(phone);
+    // A phone this viewer may not see stays unasked until somebody signs in or asks for it.
+    for (const phone of phones) if (alive.current && !refused.current.has(phone.id)) await readPhone(phone);
     reading.current = false;
   }, [phones, readPhone]);
+  const anyRefusal = Object.values(failures).map(refusalOf).find(Boolean) ?? null;
+  useReadAfterSignIn(anyRefusal, () => { refused.current.clear(); void read(); });
   // Asked for by a person: this phone now, whatever read is under way. Without it among the
   // devices, the list of devices is what to read again.
   const refresh = useCallback(async (deviceId) => {
@@ -155,8 +165,8 @@ export function PhoneKeepsProvider({ children }) {
 
   const listFailed = !!listError && !listing;
   const devicesKnown = !listing && !listError;
-  const value = useMemo(() => ({ phones, devicesKnown, listFailed, views, failures, targets, forItem, run, watch, refresh }),
-    [phones, devicesKnown, listFailed, views, failures, targets, forItem, run, watch, refresh]);
+  const value = useMemo(() => ({ phones, devicesKnown, listFailed, listError, views, failures, targets, forItem, run, watch, refresh }),
+    [phones, devicesKnown, listFailed, listError, views, failures, targets, forItem, run, watch, refresh]);
   return <PhoneKeepsContext.Provider value={value}>{children}</PhoneKeepsContext.Provider>;
 }
 

@@ -56,7 +56,10 @@ import { useSearchRecents } from "./useSearchRecents.js";
 import { useLinkResult, isLinkItem } from "./link/useLinkResult.js";
 import { orderByIntent, withSections } from "./intentOrder.js";
 import { crossScopeGroups, crossScopeHeading } from "./crossScope.js";
+import { LoadErrorLine } from "../shared/LoadErrorLine.jsx";
 import "./Search.scss";
+
+const renderSearchFailure = (failure) => <LoadErrorLine kind="search" {...failure} />;
 
 // Where ▶ plays is not part of the box: the dock shows it beside the box
 // (search/DestinationControl.jsx). Tab moves focus as anywhere else; Alt+↓ in
@@ -341,7 +344,7 @@ export function MediaContentSearch({ inputRef: suppliedInputRef }) {
           listFooter={pick && <LeftOutNote pick={pick} />}
           onClose={handleClose}
           selectContainers
-          quietErrors
+          renderFailure={renderSearchFailure}
           searchParams={currentScope?.params ?? ''}
           // D5: scopes[0] is the catalog-wide ("All") scope by convention
           // (SearchProvider seeds currentScopeKey from it and resetScope()

@@ -3,6 +3,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, renderHook, screen, waitFor, act } from '@testing-library/react';
 import { useScreenRegistry, mergeRegistryNames, registryLagsLiveNames } from "./useScreenRegistry.js";
 import { HouseApiError } from "./houseApi.js";
+import { notifySessionChange } from "@/lib/auth.js";
 
 let captured;
 function Probe({ api, pollMs = 0 }) {
@@ -215,4 +216,20 @@ it('says when it is reading a list it does not have, and only then', async () =>
   expect(result.current).toMatchObject({ reading: false, known: true });
   act(() => { result.current.refresh(); });
   expect(result.current.reading).toBe(false);
+});
+
+it('a refused list is not asked for again by the clock; a sign-in asks again', async () => {
+  vi.useFakeTimers();
+  try {
+    const api = { listScreens: vi.fn(async () => { throw new HouseApiError('refused', { status: 401 }); }) };
+    render(<Probe api={api} pollMs={1000} />);
+    await act(async () => {});
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+    expect(api.listScreens).toHaveBeenCalledTimes(1);
+    api.listScreens.mockResolvedValue({ screens: [{ id: 'fleet:den', name: 'Den' }] });
+    await act(async () => { notifySessionChange(); });
+    expect(captured.screens).toHaveLength(1);
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+    expect(api.listScreens).toHaveBeenCalledTimes(3);
+  } finally { vi.useRealTimers(); }
 });
