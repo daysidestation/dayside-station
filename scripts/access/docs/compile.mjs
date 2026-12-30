@@ -42,7 +42,8 @@ function compileHttp({ openapi, examples, iam }, rows) {
     check(address && /^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|TRACE)$/.test(address.method), 'Unsupported OpenAPI operation');
     const { path, optionalParameter } = address;
     const method = address.method.toLowerCase();
-    const { security = [], optionalPath, deprecated } = first.http;
+    const { security = [], optionalPath } = first.http;
+    const deprecated = group.every(row => row.http.deprecated === true);
     const parameters = [...first.http.parameters ?? []];
     for (const [_, name] of path.matchAll(/\{([^}]+)\}/g)) {
       if (!parameters.some(p => p.in === 'path' && p.name === name)) {
@@ -71,8 +72,14 @@ function compileHttp({ openapi, examples, iam }, rows) {
           collect(examples, id, alias ? operationId + ':' + status : status, response.content);
         }
         const requestBody = method === 'head' ? undefined : http.requestBody;
-        if (!alias) collect(examples, id, 'request', requestBody?.content);
-        return { id, selector, access, installed, title: documentation.title, summary: documentation.summary,
+        if (!alias) {
+          collect(examples, id, 'request', requestBody?.content);
+          for (const parameter of fields) {
+            collect(examples, id, 'parameter:' + parameter.in + ':' + parameter.name, parameter.content);
+          }
+        }
+        return { id, selector, access, installed, deprecated: http.deprecated ?? false,
+          title: documentation.title, summary: documentation.summary,
           requirements: iam.byOperation[id], requestBody, responses };
       });
       const statuses = new Set(variants.flatMap(v => Object.keys(v.responses)));

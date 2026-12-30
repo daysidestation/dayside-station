@@ -211,3 +211,32 @@ test('keeps excluded variants out of every surface', () => {
   expect(JSON.stringify(compileDocs(projected, graphFor(projected), guideFor(projected))))
     .not.toMatch(/PRIVATE_CANARY|contentId|nfc\.household~map/);
 });
+
+test('distinguishes same-named parameter examples per variant after serialization', () => {
+  const fixture = structuredClone(nfc);
+  for (const { http } of fixture) {
+    http.parameters = [['query', 'limit', 5], ['header', 'X-Count', 8]].map(([location, name, value]) => ({
+      in: location, name, content: { 'application/json': {
+        schema: { type: 'integer' }, examples: { sample: { value } },
+      } },
+    }));
+  }
+  const payload = json(compileDocs(project(fixture, [read, map]), graph, guides));
+  const samples = payload.examples.filter(item => item.location.startsWith('parameter:'));
+  expect(samples).toEqual([map, read].flatMap(id => [
+    { id, location: 'parameter:query:limit', mediaType: 'application/json', name: 'sample', value: 5 },
+    { id, location: 'parameter:header:X-Count', mediaType: 'application/json', name: 'sample', value: 8 },
+  ]));
+});
+
+test('deprecates the shared route only when every variant is deprecated', () => {
+  const fixture = structuredClone(nfc);
+  const route = () => json(compileDocs(project(fixture, [read, map]), graph, guides))
+    .openapi.paths['/api/v1/admin/household/nfc'].post;
+  fixture.find(row => row.id === map).http.deprecated = true;
+  const mixed = route();
+  expect(mixed.deprecated).toBe(false);
+  expect(mixed['x-variants'].map(v => [v.id, v.deprecated])).toEqual([[map, true], [read, false]]);
+  fixture.find(row => row.id === read).http.deprecated = true;
+  expect(route().deprecated).toBe(true);
+});
