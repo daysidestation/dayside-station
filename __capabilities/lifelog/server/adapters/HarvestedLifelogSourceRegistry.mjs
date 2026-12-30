@@ -47,7 +47,10 @@ export class HarvestedLifelogSourceRegistry extends ILifelogSourceRegistry {
   }
   async readRange(username, dates) {
     const loaded = [];
+    // Files of megabytes, and every day of each: let other requests run in between.
+    const letOthersRun = () => new Promise(resolve => { setImmediate(resolve); });
     for (const extractor of extractors) {
+      await letOthersRun();
       try {
         const raw = this.#load(username, extractor.filename);
         if (raw) loaded.push({
@@ -95,6 +98,7 @@ export class HarvestedLifelogSourceRegistry extends ILifelogSourceRegistry {
     const days = {};
     for (const date of dates) {
       days[date] = [];
+      await letOthersRun();
       for (const {
         extractor,
         raw
