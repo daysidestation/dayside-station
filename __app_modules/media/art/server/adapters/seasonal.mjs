@@ -25,8 +25,9 @@ import { anchorDay, localDay, activeSeason, WEEKDAYS } from '#shared/calendar/se
 function ruleMatches(when = {}, today, startYear) {
   if (Array.isArray(when.weekdays)
     && !onWeekday(when.weekdays.map((w) => String(w).toLowerCase().slice(0, 3)), today).holds) return false;
-  // Dates are year-less: test against the season's start year and the next one.
-  if (Array.isArray(when.dates) && !onDate(when.dates, today, [startYear, startYear + 1]).holds) return false;
+  // Dates are year-less: test against the season's start year and the next one. One at a time,
+  // so a date nobody can read does not undo one before it that matches.
+  if (Array.isArray(when.dates) && !when.dates.some((date) => onDate([date], today, [startYear, startYear + 1]).holds)) return false;
   return true;
 }
 

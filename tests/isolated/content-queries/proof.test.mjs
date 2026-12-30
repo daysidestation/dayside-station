@@ -1,7 +1,8 @@
 /**
  * The proof of the query model: every shape a saved query can have, played through it, is
- * today's queue, and each display today's shelf. Clock and chance are fixed; all of the
- * household is invented.
+ * today's queue, and each display today's shelf: as recorded before the two readers shared any
+ * code with the model (todaysAnswers.json), and as they answer now. Clock and chance are fixed;
+ * all of the household is invented.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createQueryReaders } from '../../../__capabilities/content-catalog/server/composition/installation.mjs';
@@ -9,10 +10,10 @@ import { arrangePage } from '../../../__app_modules/media/media-library/server/d
 import { seededRandom } from '#shared/random/seededRandom.mjs';
 import { compareDisplay, compareQueue, displayByModel, displayToday, isShelfQuery, queueOf } from '../../../__app_modules/media/media-library/cli/queryComparison.mjs';
 import { DISPLAYS, QUERY_NAMES, readFile, sampleHousehold } from './sampleHousehold.mjs';
+import { BY_CHANCE, DAYS, SEEDS, momentOf, recordQueue, recordShelf } from './record.mjs';
+import todays from './todaysAnswers.json' with { type: 'json' };
 
-const DAYS = { Wednesday: '2026-12-30', Sunday: '2027-01-03', 'in spring': '2027-04-10' };
 const logger = { debug() {}, info() {}, warn() {}, error() {} };
-const momentOf = (date) => ({ now: new Date(`${date}T20:00:00Z`), timeZone: 'America/Los_Angeles', household: 'home' });
 
 /** Today's readers and the model, each drawing the same chance from its beginning. */
 function both(date, chance) {
@@ -25,17 +26,27 @@ const fixed = () => () => 0.37;
 beforeEach(() => { vi.spyOn(console, 'warn').mockImplementation(() => {}); });
 afterEach(() => { vi.restoreAllMocks(); });
 
+/** What the model answers, as it is recorded. */
+async function queueByModel(name, { answers }, moment) {
+  const { items, audio, ordered } = queueOf(await answers.answer(name, moment));
+  return recordQueue({ items: items.map(({ item }) => item), audio, ordered });
+}
+
 describe.each(Object.entries(DAYS))('on a day %s', (_day, date) => {
   const moment = momentOf(date);
 
   it.each(QUERY_NAMES)('the queue of "%s"', async (name) => {
+    const readers = both(date, fixed);
+    expect(await queueByModel(name, readers, moment)).toEqual(todays.queues[date][name]);
     const { differences } = await compareQueue({ name, ...both(date, fixed), moment });
     // A kind nobody knows gives nothing, as today, and the model says so.
     expect(differences).toEqual(name === 'odd' ? [{ what: 'failed', failed: [{ type: 'no-such-kind', id: null, source: null, reason: 'unsupported' }] }] : []);
   });
 
   it.each(DISPLAYS)('the shelf "$id"', async (display) => {
-    expect((await compareDisplay({ display, ...both(date, fixed), moment, date })).differences).toEqual([]);
+    const readers = both(date, fixed);
+    expect(recordShelf((await displayByModel({ display, answers: readers.answers, moment })).titles)).toEqual(todays.shelves[date][display.id] ?? []);
+    expect((await compareDisplay({ display, ...readers, moment, date })).differences).toEqual([]);
   });
 
   it('a page of them all, each title once', async () => {
@@ -50,23 +61,13 @@ describe.each(Object.entries(DAYS))('on a day %s', (_day, date) => {
   });
 });
 
-it.each(['mixed', 'mixed-in-years', 'songs', 'hello', 'show'])('"%s" with any chance, not only a fixed one', async (name) => {
-  for (const seed of ['a', 'b', 'c']) {
+it.each(BY_CHANCE)('"%s" with any chance, not only a fixed one', async (name) => {
+  for (const seed of SEEDS) {
     // `show` draws for a picture and for its photos: one number for both, another for each seed.
     const chance = name === 'show' ? () => () => seededRandom(seed)() : () => seededRandom(seed);
+    expect(await queueByModel(name, both(DAYS.Wednesday, chance), momentOf(DAYS.Wednesday))).toEqual(todays.byChance[name][seed]);
     expect((await compareQueue({ name, ...both(DAYS.Wednesday, chance), moment: momentOf(DAYS.Wednesday) })).differences).toEqual([]);
   }
-});
-
-it.each([
-  ['named by the list in its own way', { pins: ['films:1'] }],
-  ['that only the list knows', { pins: ['app:clock', 'films:1'] }],
-  ['that only the list knows, and that is left out of the rest', { pins: ['app:clock'], leaveOut: ['app:clock'] }],
-  ['that nobody has', { pins: ['films:9', 'app:clock'] }],
-])('a pin %s', async (_what, more) => {
-  const date = DAYS.Wednesday;
-  const display = { id: 'pinned', query: 'a-list', ...more };
-  expect((await compareDisplay({ display, ...both(date, fixed), moment: momentOf(date), date })).differences).toEqual([]);
 });
 
 describe('the invented files are no empty proof', () => {

@@ -83,9 +83,10 @@ function partsChosen({ query, parts }, given) {
 const rowsOf = (parts, given) => parts.flatMap((part) => (part.gathered ? rowsOf(partsChosen(part.gathered, given), given) : titlesIn(part.nodes)));
 
 /**
- * One title out of its rows, before limits and rules: each row of it gets the words (title,
+ * One title out of its rows, before rules: each row of it gets the words (title,
  * parent title, picture) of the first that has a list's own, and an id that only another row
- * knows is filled in from that row. Facts stay each row's own, so a limit asks what it asked.
+ * knows is filled in from that row. `rows` are only those the person may see: a refused one lends
+ * nothing. Facts stay each row's own, so a limit asks what it asked.
  */
 function joinRows(parts, rows) {
   const known = new Map();
@@ -112,7 +113,8 @@ function joinRows(parts, rows) {
 /** The parts with their rows joined. A query that shows one entry alone joins within each. */
 function joined({ query, parts }, given) {
   const alone = query.choose === 'first' ? parts.map((part) => [part]) : [parts];
-  return alone.flatMap((some) => joinRows(some, rowsOf(partsChosen({ query: { ...query, choose: 'all' }, parts: some }, given), given)));
+  const maySee = (row) => given.person.may(row) === true;
+  return alone.flatMap((some) => joinRows(some, rowsOf(partsChosen({ query: { ...query, choose: 'all' }, parts: some }, given), given).filter(maySee)));
 }
 
 /** The first of each title, over groups and all. A group that loses its last title goes with its cards. */

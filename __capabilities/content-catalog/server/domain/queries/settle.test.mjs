@@ -64,7 +64,7 @@ describe('settle: which entries', () => {
     const byFailure = run([part({ id: 'q:0' }, [], { failed }), part({ id: 'q:1' }, [t('b')])], { choose: 'first' });
     expect(byFailure.nodes).toEqual([]);
     expect(byFailure.failed).toEqual(failed);
-    const unsure = run([part({ id: 'q:0' }, [t('a')]), part({ id: 'q:1' }, [t('b')])], { choose: 'first' }, { may: () => null });
+    const unsure = run([part({ id: 'q:0' }, [t('a')]), part({ id: 'q:1' }, [t('b')])], { choose: 'first' }, { may: ({ id }) => (id === 'a' ? null : true) });
     expect(unsure).toMatchObject({ nodes: [], pending: true });
   });
 
@@ -185,6 +185,19 @@ describe('settle: a title found twice, with once', () => {
   it('is no way round a limit', () => {
     const parts = [pins([], { asked: ['x'], missing: ['x'] }), part({ id: 'q:1' }, [named('x'), t('b')])];
     expect(ids(run(parts, { once: true }, { may: ({ id }) => id !== 'x' }))).toEqual(['b']);
+  });
+
+  it('takes no words from a row the person may not see, or that nobody could check', () => {
+    const parts = [pins([t('a', { facts: { known: true } })]), part({ id: 'q:1' }, [named('a'), t('b')])];
+    const lost = [pins([], { asked: ['a'], missing: ['a'] }), part({ id: 'q:1' }, [named('a'), t('b')])];
+    for (const said of [false, null]) {
+      const may = (title) => (title.own ? said : true);
+      const kept = run(parts, { once: true }, { may });
+      expect(only(kept)).toEqual([['a', 'Title a'], ['b', 'Title b']]);
+      expect(JSON.stringify(kept.nodes)).not.toContain('ours');
+      expect(kept.pending).toBe(said === null);
+      expect(run(lost, { once: true }, { may })).toMatchObject({ nodes: [t('b')], pending: said === null });
+    }
   });
 
   it('takes nothing from an entry that does not stand, or that a query in it did not choose', () => {

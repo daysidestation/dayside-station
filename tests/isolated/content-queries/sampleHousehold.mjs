@@ -144,6 +144,10 @@ export const DISPLAYS = [
   { id: 'daily', name: 'Daily', query: 'long-ago', turn: 'daily', rows: 2 },
   { id: 'holiday', name: 'Holiday', query: 'chosen', up: { from: '11-15', to: 'epiphany' }, turn: 'never' },
   { id: 'spring', name: 'Spring', query: 'chosen', up: { from: '03-01', to: '05-31' } },
+  { id: 'pin-with-our-name', query: 'a-list', pins: ['films:1'] },
+  { id: 'pin-only-the-list-knows', query: 'a-list', pins: ['app:clock', 'films:1'] },
+  { id: 'pin-also-left-out', query: 'a-list', pins: ['app:clock'], leaveOut: ['app:clock'] },
+  { id: 'pin-nobody-has', query: 'a-list', pins: ['films:9', 'app:clock'] },
   { id: 'pins-only', name: 'Pins', query: 'nothing-in-it', pins: ['films:8', 'films:9'] },
 ];
 
