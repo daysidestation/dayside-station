@@ -116,11 +116,11 @@ for (const width of [360, 1280]) {
     await expect(said).toHaveCount(2);
     for (const words of await said.all()) await expect(words).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
-    // Remembered: another look at the same page asks nothing again.
+    // Remembered: another look at the same page asks again only about the shelf that was opened.
     const before = asked.length;
     await page.getByTestId('browse-open-app:').click();
     await page.goBack();
     await expect(said).toHaveCount(2);
-    expect(asked.length).toBe(before);
+    await expect.poll(() => asked.slice(before)).toEqual(['/api/v1/list/app']);
   });
 }
