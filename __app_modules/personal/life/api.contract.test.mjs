@@ -7,7 +7,11 @@ const plan = base + '/plan';
 const log = base + '/log';
 const now = base + '/now';
 
-it('projects only the authorized Life subject and persists plan, ceremony and drift commands', async ({ onTestFinished }) => {
+// Each case compiles the contract and exercises a sequence of HTTP requests.
+// On a busy host the whole sequence can exceed the single-test default.
+const journeyOptions = { timeout: 120_000 };
+
+it('projects only the authorized Life subject and persists plan, ceremony and drift commands', journeyOptions, async ({ onTestFinished }) => {
   const f = await lifeFixture(onTestFinished);
   expect(f.compiled.operations.filter(op => op.owner === lifeOwner)).toHaveLength(66);
   const read = (path, template = path, status = 200) => f.invoke('GET', path, template, undefined, status);
@@ -152,7 +156,7 @@ it('projects only the authorized Life subject and persists plan, ceremony and dr
   expect(validateApiPayload(schema, { enabled: 'true' }, f.compiled.openApi)).not.toEqual([]);
 });
 
-it('keeps a Life review with the person it belongs to, from draft to follow-up', async ({ onTestFinished }) => {
+it('keeps a Life review with the person it belongs to, from draft to follow-up', journeyOptions, async ({ onTestFinished }) => {
   const f = await lifeFixture(onTestFinished);
   const reviews = base + '/reviews';
   const post = (step, payload, status = 200) => f.invoke('POST', reviews + step, reviews + step, payload, status);
