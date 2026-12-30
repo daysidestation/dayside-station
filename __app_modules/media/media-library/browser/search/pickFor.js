@@ -27,7 +27,7 @@ export function makePick(request, { devices = [], screens, localId = null }) {
     const { name } = thisPage();
     return { deviceId, name, said: name.toLowerCase(), device: null, targetIds: [], here: true, takes: EVERYTHING, returnFocusRef };
   }
-  const device = devices.find(({ id }) => id === deviceId) ?? { id: deviceId };
+  const device = devices.find(({ id, sourceId }) => id === deviceId || sourceId === deviceId) ?? { id: deviceId };
   const words = deviceWords(device, screens);
   const name = request.name ?? deviceName(device);
   const takes = (kind) => canPlayOn(device, kind, words) && (kind !== 'document' || readsDocuments(device, screens));

@@ -28,7 +28,6 @@ vi.mock("../house/useHouseSignals.js", () => ({
   useStartStatuses: () => new Map(), useStartedByAll: () => new Map(), useStartedBy: () => null,
 }));
 vi.mock("../house/HouseQuietControls.jsx", () => ({ HouseQuietBar: () => null }));
-vi.mock("../fleet/FleetPlayPicker.jsx", () => ({ FleetPlayPicker: () => null }));
 vi.mock("../cast/useStartingOn.js", () => ({ useStartingOn: () => ({ startingList: () => [] }) }));
 vi.mock("../household/ItemMenu.jsx", () => ({ ItemMenu: () => null }));
 

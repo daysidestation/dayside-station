@@ -8,9 +8,8 @@ import { offeredActions } from '../../../../../frontend/src/lib/deviceActivity/a
 // name, state (one stateColor source: status can't lie), item, progress and
 // its actions; the first of them holds the page's one filled button, Pause or
 // Resume. Every other screen is a line: its name (which opens its Remote) and
-// its room. Starting something is one control for the page, "Play
-// something…", which asks which screen; a line also shows its own Play… under
-// a pointer or keyboard focus. Screens that are off or not heard from wait
+// its room. A magnifier at the end of each (fleet/FindButton.jsx) opens the one
+// search for that device. Screens that are off or not heard from wait
 // under one control on a phone. Move here appears only when a session is
 // actually active.
 // House additions (P1/P2): every row shows its start progress or last
@@ -23,15 +22,15 @@ import { offeredActions } from '../../../../../frontend/src/lib/deviceActivity/a
 // A card's Pause / Resume and Stop are the screen's intents (peek/intent.js),
 // the same ones its handle and Peek show: the asked state at once, then the
 // screen's answer, with plain words when it did not happen.
-import React, { useCallback, useMemo, useRef, useState } from 'react';
-import { Title, Text, Progress, Group, Menu } from '@mantine/core';
+import React, { useMemo, useState } from 'react';
+import { Title, Text, Progress, Group } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
 import { IconChevronRight, IconPlayerPlay, IconPlayerPauseFilled, IconPlugConnectedX } from '@tabler/icons-react';
 import { ArtCollection } from "../shared/ArtCollection.jsx";
 import { ArtFrame } from "../shared/ArtFrame.jsx";
 import { useFleetContext } from "../fleet/useFleetContext.js";
 import { useDevice } from "../fleet/useDevice.js";
-import { FleetPlayPicker } from "../fleet/FleetPlayPicker.jsx";
+import { FindButton } from "../fleet/FindButton.jsx";
 import { deviceName, deviceLocation, deviceGlyph } from "../fleet/deviceDisplay.js";
 import { DeviceIcon } from "../fleet/DeviceIcon.jsx";
 import AudienceRow from "../fleet/AudienceRow.jsx";
@@ -56,7 +55,6 @@ import { formatTime } from "./formatTime.js";
 import { StartStatusLine, StartedByLine, AddOnlyNotice, RowNotes, ScreenStopControl } from "../house/RowExtras.jsx";
 import { HouseQuietBar } from "../house/HouseQuietControls.jsx";
 import { TopMoreList } from '@/lib/ui/TopMore.jsx';
-import { ActionMenu } from '@/lib/ui/ActionMenu.jsx';
 import mediaLog from "../logging/mediaLog.js";
 import { useLastPlayed } from "./PeekLastOn.jsx";
 import { playedAtLabel, readableTitle } from "../household/householdModel.js";
@@ -120,10 +118,6 @@ function FleetCard({ device, activity, match, startStatus, startedBy, featured =
   const { push } = useNav();
   const { getController } = usePeek();
   const moveHere = useMoveHere();
-  // Inline "play something on this device" panel (FleetPlayPicker).
-  const [playOpen, setPlayOpen] = useState(false);
-  const playOpenerRef = useRef(null);
-  const closePlay = useCallback(() => setPlayOpen(false), []);
   const offline = !!entry?.offline;
   const snap = entry?.snapshot;
   // The merged fleet row's state (browser liveness, or the two-minute
@@ -202,18 +196,6 @@ function FleetCard({ device, activity, match, startStatus, startedBy, featured =
     dim && off && !featured ? 'fleet-card--off' : '', inRoom ? 'fleet-card--in-room' : '',
   ].filter(Boolean).join(' ');
 
-  const play = (
-    <PlainButton
-      ref={playOpenerRef}
-      data-testid={`fleet-play-${deviceId}`}
-      className="fleet-act fleet-act--go"
-      title={`Play something on ${name}`}
-      aria-expanded={playOpen}
-      onClick={() => setPlayOpen((v) => !v)}
-    >
-      Play…
-    </PlainButton>
-  );
   const keeps = deviceKind(device) === 'phone' && (
     <PlainButton data-testid={`fleet-keeps-${deviceId}`} className="fleet-act" onClick={() => push('phone-keeps', { deviceId })}>
       On this phone
@@ -253,8 +235,7 @@ function FleetCard({ device, activity, match, startStatus, startedBy, featured =
           </span>
         </span>
       </PlainButton>
-      {/* A line keeps its Play… at its right end; a screen shown large keeps it with its actions. */}
-      <div className="fleet-card-play">{keeps}{!featured && play}</div>
+      <div className="fleet-card-play">{keeps}<FindButton device={device} name={name} /></div>
       <div className="fleet-card-body">
         {lineWords && (
           <Text size="xs" className="fleet-card-intent" data-testid={`fleet-intent-${deviceId}`} role="status" aria-live="polite">{lineWords}</Text>
@@ -305,7 +286,6 @@ function FleetCard({ device, activity, match, startStatus, startedBy, featured =
         {!canShowNotes(device) && <RowNotes deviceId={deviceId} name={name} controls={controls} />}
       </div>
       <div className="fleet-card-actions">
-        {featured && play}
         {!offline && <ActivityControls deviceId={sourceId} activity={activity} />}
         {isActive && (
           <>
@@ -343,60 +323,7 @@ function FleetCard({ device, activity, match, startStatus, startedBy, featured =
           </Text>
         )}
       </div>
-      {playOpen && <FleetPlayPicker deviceId={deviceId} sourceId={sourceId} displayName={name} onClose={closePlay} openerRef={playOpenerRef} />}
     </li>
-  );
-}
-
-/**
- * The page's one way to start something: which screen, then what. The screens
- * that are on come first; the picker opens under the header for the one chosen.
- */
-function PlaySomething({ rows, filled }) {
-  const [target, setTarget] = useState(null);
-  const openerRef = useRef(null);
-  const close = useCallback(() => setTarget(null), []);
-  // The page's own order: the screens people watch first, by room.
-  const inOrder = (list) => fleetRooms(list).flatMap(room => room.devices);
-  const on = inOrder(rows.filter(isOnNow));
-  const off = inOrder(rows.filter(d => !isOnNow(d)));
-  const item = (d) => (
-    <Menu.Item
-      key={d.id}
-      data-testid={`fleet-play-on-${d.id}`}
-      className="session-controls-menu-item"
-      leftSection={<DeviceIcon device={d} size={16} />}
-      onClick={() => setTarget(d)}
-    >
-      {deviceName(d, d.id)}
-      {deviceLocation(d) && <span className="fleet-menu-room"> · {deviceLocation(d)}</span>}
-    </Menu.Item>
-  );
-  return (
-    <>
-      <ActionMenu
-        position="bottom-end"
-        withinPortal
-        shadow="md"
-        dropdownProps={{ 'data-testid': 'fleet-play-menu' }}
-        trigger={
-          <PlainButton ref={openerRef} data-testid="fleet-play-something" className={`fleet-act fleet-play-something${filled ? ' fleet-act--main' : ''}`}>
-            <IconPlayerPlay size={filled ? 18 : 16} aria-hidden />
-            Play something…
-          </PlainButton>
-        }
-      >
-        <Menu.Label>Play on</Menu.Label>
-        {on.map(item)}
-        {on.length > 0 && off.length > 0 && <Menu.Label>Off or not heard from</Menu.Label>}
-        {off.map(item)}
-      </ActionMenu>
-      {target && (
-        <div className="fleet-top-picker" data-testid="fleet-top-picker">
-          <FleetPlayPicker deviceId={target.id} sourceId={target.sourceId ?? target.id} displayName={deviceName(target, target.id)} onClose={close} openerRef={openerRef} />
-        </div>
-      )}
-    </>
   );
 }
 
@@ -526,7 +453,6 @@ export function FleetView() {
         {/* With something on, the screens below say it themselves (and the house indicator counts them). */}
         {now.length === 0 && <p className="fleet-summary" data-testid="fleet-summary">{houseSummary(rows, { known: statesKnown !== false })}</p>}
         <HouseQuietBar />
-        <PlaySomething rows={rows} filled={now.length === 0} />
       </header>
       {unread?.names && (
         <Callout data-testid="fleet-names-unread" action={<UiButton density="compact" variant="secondary" onClick={registry.refresh}>Try again</UiButton>}>

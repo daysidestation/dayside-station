@@ -22,7 +22,6 @@ vi.mock("../fleet/useDevice.js", () => ({
   useDevice: (deviceId) => ({ device: fleet.devices.find((d) => d.id === deviceId) ?? null, entry: fleet.entries[deviceId] ?? null }),
 }));
 vi.mock("./NavProvider.jsx", () => ({ useNav: () => ({ push }) }));
-vi.mock("../fleet/FleetPlayPicker.jsx", () => ({ FleetPlayPicker: () => null }));
 vi.mock("../house/useHouseSignals.js", () => ({
   useStartStatuses: () => fleet.statuses,
   useStartedByAll: () => fleet.startedBy,

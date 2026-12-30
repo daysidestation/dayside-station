@@ -787,15 +787,12 @@ boxes:
   phone, its state and room at the right end before the way-in mark. The name is the
   way in: it opens that screen's **Remote** (there is no separate Remote
   button).
-- **Play something…** is the page's one control for starting something. It
-  is the filled button while nothing plays and a word once something does. It
-  asks which screen (those that are on first, then "Off or not heard from")
-  and opens the picker for that screen under the header. Each screen also
-  keeps its own **Play…**, shown under a pointer or keyboard focus and while
-  its picker is open; a touch screen, which has no pointer to show it under,
-  uses Play something…. Every line writes its state beside its name ("Idle",
-  "Off", "Not reporting"), whatever the other screens say, so a screen nobody
-  has heard from never looks like one that is off.
+- **A magnifier ends every device** that can take something
+  (`fleet/FindButton.jsx`): it opens the one search for that device and one
+  pick (see "One pick for one device"), and gets the focus back. There is no
+  second search box on the page. Every line writes its state beside its name
+  ("Idle", "Off", "Not reporting"), whatever the other screens say, so a
+  screen nobody has heard from never looks like one that is off.
 - **Lines are grouped by room**, the rooms with the screens people watch
   first (TV, computer screen, tablet, phone, speaker, browser), a screen with
   no room under "Not in a room". On a wide window the room name sits in a
@@ -842,8 +839,7 @@ boxes:
   turns to a hollow ring, and its words say "out of date".
 - **Beside the title**: "Nothing is playing" while nothing is on (with
   something on, the screens say it themselves and the house indicator counts
-  them); **Pause all** / **Stop all** / **Resume all** when they apply;
-  **Play something…**. The two house pages are not here: each has one entry, under
+  them); **Pause all** / **Stop all** / **Resume all** when they apply. The two house pages are not here: each has one entry, under
   the gear.
 
 Each screen adds, beyond state, item and progress:
@@ -969,7 +965,7 @@ On a window 1280px wide or more the page is a pane beside the house's devices
 device by room, in the order of the Devices page (`fleetRooms`), read from the
 fleet the app already holds. The phone being shown is marked; another phone
 opens its keeps in the pane; any other device opens its Remote, as its name
-does on Devices. The list is read-only (no Play…, no transport). In the pane a
+does on Devices. The list is read-only (no magnifier, no transport). In the pane a
 phone with something to list keeps its two columns (what it holds, then the
 how-to and the library areas); with nothing to list the pane is one column:
 the status line, the three steps, then the library areas.
@@ -1541,7 +1537,7 @@ on More opens it and moves focus to the first new row. One shared component
 | Play on… / Add on… picker, Fling, Move to…, Send elsewhere | 3 screens (Move to… also This device) | the rest; asleep screens and browser tabs fall here first |
 | Destination list (header control, a Play control's ▾, a ▶'s right-click) | 3 screens and the current one, then This device (and Choose several screens… for a one-off play) | the rest, and always another app's screen |
 | Remote's Switch screen | every screen with something on, plus 3 | the rest |
-| Search results (search box, full-screen search, Devices-page play search) | 8 (habit-ranked), then **Show all N** | the rest of the results |
+| Search results (search box, full-screen search) | 8 (habit-ranked), then **Show all N** | the rest of the results |
 | Queue panel | the current item and the next 5 | earlier and later items; opened, the whole queue in play order |
 | Subtitles / Audio | Off, the current track and 3 in the languages chosen last | the other tracks |
 | Item ⋯ menu (search and Catalog rows, tiles, Played earlier, Now-on cards) | Play Now (or Continue <part>), Play on… / Show on…, Play Next, Add to Queue — always these | every other verb, with its dividers (`splitItemMenu`) |
@@ -2174,7 +2170,7 @@ Paths are under `B/` unless they start elsewhere.
 - Art shape: all results shown are one `ArtCollection`, 44 px frames (36 px in the desktop list).
 - Presence, C2: a result with no title prints its id (`ResultRow.jsx:336`). No artwork shows the sign of its kind.
 - Length: one line with an ellipsis (`shell/MediaShell.scss:772-796`).
-- Count: nothing found has its words, naming the scope when one is chosen (`SearchMode.jsx:475-479`, `search/SearchEmptyState.jsx:30`); the first results, then "Show all N" (`lib/ui/TopMore.jsx`).
+- Count: nothing found has its words, naming the scope when one is chosen (`SearchMode.jsx:475-479`); the first results, then "Show all N" (`lib/ui/TopMore.jsx`).
 - Outcome, A4: results that have arrived are hidden while the top answer is awaited (`MediaContentSearch.jsx:134`, `SearchMode.jsx:387`). Skeleton rows and a failed line exist (`SearchMode.jsx:582,663-665`).
 - Kind: something to read has no ▶ (`search/useRowLabels.js:88-89`).
 - Input: Up and Down move through results (`ContentCombobox.jsx:571-573`, `SearchMode.jsx:595`); row actions are buttons.
@@ -2198,8 +2194,8 @@ Paths are under `B/` unless they start elsewhere.
 - Count: none has "No devices set up yet" (`:424-425`); rooms group the rest, and screens that are off fold under one line (`:440-452`).
 - Outcome: a skeleton until the screens have answered (`FleetSkeleton`, `fleet/useConnection.js`), then failed, empty, "Not reporting", "Out of date" and the lost-touch warning are each drawn for what they are.
 - Kind: the step buttons follow what is on, a player or a document (`:71-76`).
-- Input, D3: a row's "Play…" is removed on touch (`Fleet.scss:189-195`).
-- Target ability, D2: a row's play search lists every result, whatever that screen can take (`fleet/FleetPlayPicker.jsx:63`).
+- Input: a device's magnifier is always shown, a full touch target (`fleet/FindButton.jsx`).
+- Target ability: the search it opens leaves out what that device can't take (`search/pickFor.js`).
 - Viewer, E1: the signed-out set exists in the context and this page never reads it (`fleet/FleetProvider.jsx:254`).
 
 **Plays-on list** (`search/DestinationList.jsx`)
@@ -3605,7 +3601,7 @@ informational and need no input. Journeys: `screen-tv-input.runtime.test.mjs`.
 | **Catalog** | The root and a source of libraries are index pages: shelves by kind, each with its first titles and a count. Below them a hierarchical catalog listing with artwork or a recognisable placeholder, kind labels, natural part ordering, and a breadcrumb containing every parent. Long collections page automatically as the end approaches; there is no separate load-more hunt. Pages are 50 titles: `GET /api/v1/list/...?take=50&skip=N` returns `{ items, total }`, and for Plex path containers (e.g. `library/sections/6/all`) the page is fetched from Plex itself (`X-Plex-Container-Start/Size`), so a 2,800-title library opens in ~0.3 s instead of sending every title. Each history entry owns `{ path, scrollTop, focusedId, loadedCount }`, captured before drilling into a container or opening Detail through either Details or More → Open detail. Back re-fetches `loadedCount` rows in one request (capped at 1,000) so a row the person had scrolled to exists again, then restores the exact prior collection viewport and triggering row focus. `loadedCount` is a viewport snapshot like `scrollTop`: re-selecting the Catalog area ignores it when matching the original root entry. A specific container adds Play / Shuffle / Add at the top and names the current destination. | Nav; container rows; container taps in search. |
 | **Detail** | One item: artwork, what it is and how long ("Movie · 1 hr 56 min", "TV Show · 12 episodes"), how far each screen has got, one primary Play that names where it plays ("Play on Office Screen" / "Play here"), Play here (when it goes elsewhere) and Play on…, then **More ⋯**, then its tagline and description (the source's summary when it has no description), a table of its facts and, for a collection, its first rows. More ⋯ comes with the queue verbs named for their screen, Add on…, Show briefly on…, Quality…, favourite and watched marks. Opening it never plays. | A tap on any row or tile; ⋯ Open detail. |
 | **Now Playing** | Full local transport: seek bar, prev/play-pause/next/stop, volume, the queue panel, the tappable aim line, and the same session controls as a screen's Remote. Hosts the visual output of the player. | The handle; Escape/Back returns (the Back button names where it goes, e.g. "Today" with a back chevron). |
-| **Fleet** | Configured devices and named browser screens, live: what is on now large and first, the rest as lines by room. Each device's name opens its **Remote**; **Play something…** asks which screen and opens its picker (a line's own **Play…** shows under a pointer or focus); with nothing playing the first screen leads with what it last played. While active a screen shows **Pause**/**Resume** (filled on the first such screen, the page's one filled button), **Stop**, and a truthful unavailable **Move here** until safe native adoption exists. Silent browser rows become uncertain after two minutes. Rows also carry start status, Started by, Add only, notes and "(was …)"; the view offers Pause all / Stop all / Resume all (see "The house view"). | Nav; fleet indicator. |
+| **Fleet** | Configured devices and named browser screens, live: what is on now large and first, the rest as lines by room. Each device's name opens its **Remote**; the magnifier at its end opens the search for one pick there; with nothing playing the first screen leads with what it last played. While active a screen shows **Pause**/**Resume** (filled on the first such screen, the page's one filled button), **Stop**, and a truthful unavailable **Move here** until safe native adoption exists. Silent browser rows become uncertain after two minutes. Rows also carry start status, Started by, Add only, notes and "(was …)"; the view offers Pause all / Stop all / Resume all (see "The house view"). | Nav; fleet indicator. |
 | **Rename or remove devices** | Screen admin: one row per named screen, opened in place for name and room, merge/unmerge and retire after the routines are shown; add a screen; room neighbours; folds for unnamed browsers, "Not seen lately" and retired screens (restore), a line per screen by day with a day's unnamed browsers gathered into one. | The gear. |
 | **What started by itself** | Routine history (a routine named once per run of starts), a per-routine summary, and the routines flagged before they run. | The gear. |
 | **Peek** | Remote control for one device: transport, seek, volume, and the same queue panel bound to the remote session. Controls show the asked value at once and stay live until the device confirms it (see **Intent versus actual**); a newer press supersedes, and a second Next steps on from the item the first asked for. | Fleet cards. |

@@ -1,118 +1,11 @@
 // frontend/src/modules/Media/fleet/Fleet.scss
 // Fleet-owned styles, co-located like cast/Cast.scss and search/Search.scss.
 // Covers the Devices view (shell/FleetView.jsx): the header, what is on now
-// shown large, the rooms and their lines, and the inline "Play on this device"
-// picker that opens under a device. The busy line
-// and spinner echo the cast picker's warning / search's still-searching
-// visuals so the flows read as one family. Palette: the app's
+// shown large, and the rooms and their lines. Palette: the app's
 // Mantine theme (theme/mediaTheme.js).
 
 @use "../../../../../frontend/src/styles/breakpoints" as *;
 @use "../theme/ink" as *;
-
-.fleet-play-panel {
-  margin-top: var(--mantine-spacing-xs);
-  padding: var(--mantine-spacing-xs);
-  background: var(--mantine-color-dark-6);
-  border: 1px solid chalk(0.08);
-  border-radius: var(--mantine-radius-md);
-}
-
-.fleet-play-input {
-  width: 100%;
-  min-height: 44px;
-  padding: 0 12px;
-  font: inherit;
-  font-size: 14px;
-  color: var(--mantine-color-dark-0);
-  background: var(--mantine-color-dark-5);
-  border: 1px solid chalk(0.1);
-  border-radius: var(--mantine-radius-sm);
-
-  &::placeholder { color: var(--mantine-color-dark-2); }
-  &:focus-visible {
-    outline: 2px solid var(--media-accent);
-    outline-offset: 1px;
-  }
-}
-
-// Quiet inline heads-up when the device is mid-something — informative,
-// not modal (mirrors .cast-picker-warning).
-.fleet-play-busy {
-  margin-top: 6px;
-  padding: 6px 10px;
-  border-radius: var(--mantine-radius-sm);
-  background: color-mix(in srgb, var(--media-accent) 12%, transparent);
-  border: 1px solid color-mix(in srgb, var(--media-accent) 35%, transparent);
-  color: var(--mantine-color-blue-3);
-  font-size: 12px;
-  line-height: 1.35;
-}
-
-.fleet-play-hint {
-  margin-top: 6px;
-  padding: 6px 4px;
-  color: var(--mantine-color-dark-2);
-  font-size: 13px;
-}
-
-.fleet-play-results {
-  --art-size: 40px;
-  list-style: none;
-  margin: 6px 0 0;
-  padding: 0;
-  max-height: 280px;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-// Rows are real buttons: full-width, 44px+ target, visible focus ring.
-.fleet-play-result {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  min-height: 44px;
-  padding: 6px 8px;
-  text-align: left;
-  background: none;
-  border: 1px solid transparent;
-  border-radius: var(--mantine-radius-sm);
-  color: var(--mantine-color-dark-0);
-  font: inherit;
-  cursor: pointer;
-  transition: background var(--ds-motion-fast) ease;
-
-  &:hover { background: var(--mantine-color-dark-5); }
-  &:focus-visible {
-    outline: 2px solid var(--media-accent);
-    outline-offset: -2px;
-  }
-}
-
-.fleet-play-result-text {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.fleet-play-result-title {
-  font-size: 14px;
-  font-weight: 600;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.fleet-play-result-subtitle {
-  font-size: 12px;
-  color: var(--mantine-color-dark-2);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
 
 // ---- Devices view -------------------------------------------------------------
 // Three text tones: names and what plays are bright, states and support are
@@ -134,7 +27,6 @@
 .fleet-title.mantine-Title-root {
   color: var(--fleet-hi);
   font-size: 1.5rem;
-  // Its own line on a phone, so the summary and Play something… share the next one.
   flex: 1 0 100%;
   @include tablet-up { flex: none; }
 }
@@ -143,7 +35,6 @@
   font-size: var(--mantine-font-size-sm);
   line-height: 1.4;
   color: var(--fleet-mid);
-  // On a phone the summary sits under the title, beside Play something….
   order: 3;
   flex: 1 1 40%;
   @include tablet-up { order: 0; flex: 1 1 auto; flex-basis: auto; }
@@ -187,23 +78,17 @@
   &:hover:not(:disabled) { color: var(--fleet-hi); background: chalk(0.05); }
   &:disabled { color: var(--fleet-dim); }
 }
-// Start something on that screen. The page's "Play something…" is the way in
-// everyone sees; a line shows its own under a pointer or keyboard focus, and
-// while its picker is open. A touch screen has no pointer to show it under.
-.fleet-act--go {
+// The magnifier that ends a device: a full touch target, its glass on the page's right edge.
+.fleet-find {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--ds-control-touch-target);
+  height: var(--ds-control-touch-target);
+  border-radius: var(--mantine-radius-sm);
   color: var(--fleet-mid);
-  opacity: 0;
-  &[aria-expanded='true'], &:focus-visible { opacity: 1; }
-  @media (hover: none) { &:not([aria-expanded='true']) { display: none; } }
+  &:hover { color: var(--fleet-hi); background: chalk(0.05); }
 }
-.fleet-card:hover .fleet-act--go { opacity: 1; }
-// On a line it lies over the right end, so the line keeps its full width for the name and room.
-.fleet-card--row .fleet-card-play { position: relative; }
-.fleet-card--row .fleet-act--go { position: absolute; right: 100%; top: 50%; transform: translateY(-50%); background: var(--media-ink); &:hover:not(:disabled) { background: var(--media-surface); } }
-.fleet-card--row .fleet-card-play:has(> :only-child) .fleet-act--go { right: 0; }
-// On a screen shown large it lies at the top right on a phone and precedes the other actions on a wide window.
-.fleet-card--now { position: relative; }
-.fleet-card--now .fleet-act--go { order: -1; @include mobile-only { position: absolute; top: var(--ds-space-md); right: calc(-1 * var(--ds-space-sm)); background: var(--media-ink); } }
 // Move here that cannot happen: the sentence beside it says so, the disabled word is for a screen reader.
 .fleet-act--unavailable { position: absolute; width: 1px; height: 1px; min-height: 0; padding: 0; overflow: hidden; clip-path: inset(50%); }
 @include mobile-only {
@@ -221,13 +106,6 @@
   font-weight: 600;
   svg { color: inherit; }
 }
-// The page's own way to start something, and the picker it opens.
-.fleet-play-something { order: 5; margin-left: auto; @include tablet-up { order: 0; margin-left: var(--ds-space-sm); } }
-@media (max-width: 359px) { .fleet-play-something:not(.fleet-act--main) svg { display: none; } }
-.fleet-view .house-toolbar { flex-wrap: nowrap; }
-.fleet-play-something:not(.fleet-act--main) { margin-right: calc(-1 * var(--ds-space-sm)); @include tablet-up { margin: 0; } }
-.fleet-top-picker { order: 9; flex-basis: 100%; min-width: 0; margin-bottom: var(--ds-space-sm); }
-.fleet-menu-room { color: var(--mantine-color-dark-2); }
 // The one filled button of a device that is on.
 .fleet-act--main {
   padding: 0 var(--ds-space-md);
@@ -277,7 +155,6 @@
 .fleet-card-play { grid-area: play; display: flex; align-items: center; justify-content: flex-end; margin-right: calc(-1 * var(--ds-space-sm)); }
 // Takes the actions' width without widening them (so a long name keeps its line).
 .fleet-card-why { width: 0; min-width: 100%; padding-left: var(--ds-space-sm); color: var(--fleet-dim); }
-.fleet-card > .fleet-play-panel { grid-area: picker; margin-bottom: var(--ds-space-sm); }
 .fleet-card-name { color: var(--fleet-hi); font-weight: 600; overflow-wrap: anywhere; }
 .fleet-card-sub {
   display: inline-flex;
@@ -302,7 +179,7 @@
 
 .fleet-card--now {
   grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas: "open play" "body body" "actions actions" "picker picker";
+  grid-template-areas: "open play" "body body" "actions actions";
   padding: var(--ds-space-md) 0;
   border-top: 1px solid var(--media-line);
 
@@ -323,7 +200,7 @@
 
   @include tablet-up {
     grid-template-columns: minmax(0, 1fr) auto auto;
-    grid-template-areas: "open actions play" "body body body" "picker picker picker";
+    grid-template-areas: "open actions play" "body body body";
     align-items: center;
     padding: var(--ds-space-md) 0;
     .fleet-card-name { font-size: 28px; }
@@ -340,7 +217,7 @@
 @include tablet-up {
   .fleet-now--first .fleet-card--now {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto auto;
-    grid-template-areas: "open body actions play" "picker picker picker picker";
+    grid-template-areas: "open body actions play";
     .fleet-card-body { margin-top: 0; }
     .fleet-card-actions { align-self: center; }
   }
@@ -392,9 +269,8 @@
 
 .fleet-card--row {
   grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas: "open play" "body body" "actions actions" "picker picker";
+  grid-template-areas: "open play" "body body" "actions actions";
   align-items: center;
-  .fleet-card-play > :first-child:not(.fleet-act--go) { margin-left: var(--ds-space-sm); }
 
   .fleet-card-icon { display: flex; flex: none; color: var(--fleet-dim); }
   .fleet-card-body { padding-left: calc(20px + var(--ds-space-sm)); }
@@ -422,8 +298,6 @@
   // The way-in mark ends the line, after the room, so the marks share one edge.
   .fleet-card--row .fleet-card-open { position: relative; padding-right: 20px; }
   .fleet-card--row .fleet-card-chev { position: absolute; right: 0; top: 50%; transform: translateY(-50%); margin: 0; }
-  // A line that ends with its own words (On this phone) carries no mark before them.
-  .fleet-card--row:has(.fleet-card-play > :not(.fleet-act--go)) .fleet-card-open { padding-right: 0; .fleet-card-chev { display: none; } }
 }
 // On a wide window the screens that are off share lines, two to a line.
 @include tablet-up {

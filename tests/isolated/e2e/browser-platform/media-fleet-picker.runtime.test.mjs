@@ -4,10 +4,11 @@ import { isShellRead, shellAnswer } from './appShell.fixture.mjs';
 
 test.use({ viewport: { width: 390, height: 850 }, serviceWorkers: 'block' });
 
-test('Media Fleet Play picker owns Escape before Back while local audio persists', async ({ page, baseURL }) => {
+test('A device\'s magnifier opens the search for one pick there, while local audio persists', async ({ page, baseURL }) => {
   const origin = new URL(baseURL).origin;
   const audio = silentWave(30);
   const playbackCommands = [];
+  const loads = [];
   await page.context().route('**/*', route => (
     new URL(route.request().url()).origin === origin ? route.fallback() : route.abort()
   ));
@@ -23,11 +24,18 @@ test('Media Fleet Play picker owns Escape before Back while local audio persists
     const path = decodeURIComponent(new URL(route.request().url()).pathname);
     if (isShellRead(path)) return route.fulfill({ json: shellAnswer(path) });
     if (path.endsWith('/device/config')) {
-      return route.fulfill({ json: { devices: { fixture: { name: 'Fixture screen', fleet: true } } } });
+      return route.fulfill({ json: { devices: { fixture: { name: 'Fixture screen', type: 'shield-tv', content_control: { provider: 'fixture' } } } } });
     }
     if (path === '/api/v1/content/query/search/stream') return route.fulfill({
-      contentType: 'text/event-stream', body: 'data: {"event":"complete"}\n\n',
+      contentType: 'text/event-stream', body: [
+        { event: 'results', source: 'plex', items: [{ id: 'plex:7', title: 'The Paper Kite', source: 'plex', mediaType: 'video', itemType: 'leaf', metadata: { type: 'movie' } }] },
+        { event: 'complete' },
+      ].map(event => `data: ${JSON.stringify(event)}\n\n`).join(''),
     });
+    if (/\/device\/fixture\/load/.test(path)) {
+      loads.push(path);
+      return route.fulfill({ json: { ok: true, dispatchId: 'fixture-dispatch' } });
+    }
     if (path.endsWith('/play/plex:42')) return route.fulfill({ json: {
       id: 'plex:42', contentId: 'plex:42', title: 'Persistent local fixture',
       format: 'audio', mediaType: 'audio', mediaUrl: '/fixture-audio.wav', duration: 30,
@@ -42,31 +50,28 @@ test('Media Fleet Play picker owns Escape before Back while local audio persists
   const beforeFleet = await playbackTime();
   await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Devices' }).click();
   await expect(page.getByTestId('fleet-peek-fixture')).toBeVisible();
-  const opener = page.getByTestId('fleet-play-fixture');
-  const input = page.getByTestId('fleet-play-input-fixture');
-  await opener.press('Enter');
+  // The magnifier opens the one search for that device; Escape closes it and gives the magnifier back.
+  const magnifier = page.getByRole('button', { name: 'Find something to play on Fixture screen' });
+  const input = page.getByTestId('search-mode-input');
+  await magnifier.press('Enter');
   await expect(input).toBeFocused();
+  await expect(page.getByTestId('search-pick-for')).toContainText('Fixture screen');
   await input.fill('fixture');
   await page.keyboard.press('Escape');
   await expect(input).toBeHidden();
-  await expect(opener).toBeFocused();
+  await expect(magnifier).toBeFocused();
   await expect(page).toHaveURL(/view=fleet/);
   await expect.poll(playbackTime).toBeGreaterThan(beforeFleet);
 
-  await opener.click();
-  await expect(input).toBeFocused();
-  await input.fill('no matching fixture');
-  await expect(page.getByTestId('search-empty'))
-    .toHaveText('No results for “no matching fixture”. Try a different word.');
-  await expect(input).toBeFocused();
-  await opener.click();
+  // One pick goes to that device, and the page is back as it was.
+  await magnifier.click();
+  await input.fill('kite');
+  await page.getByRole('button', { name: /^Play .*on Fixture screen/ }).first().click();
   await expect(input).toBeHidden();
-  await opener.click();
-  await expect(input).toBeFocused();
-  const devicesHeading = page.getByRole('heading', { name: 'Devices', exact: true });
-  await devicesHeading.click();
-  await expect(input).toBeHidden();
-  await expect(page).toHaveURL(/view=fleet/);
+  await expect(magnifier).toBeFocused();
+  await expect(page.getByTestId('search-pick-for')).toHaveCount(0);
+  await expect.poll(() => loads.length).toBe(1);
+  expect(loads[0]).toContain('/device/fixture/load');
 
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('home-view')).toBeVisible();

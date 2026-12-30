@@ -16,14 +16,11 @@ import { createFleetStore } from '../../../__app_modules/media/media-library/bro
 import { createRemoteSessionController } from '../../../__app_modules/media/media-library/browser/peek/RemoteSessionController.js';
 import { createAckRouter } from '../../../__app_modules/media/media-library/browser/peek/ackRouter.js';
 import { FleetView } from '../../../__app_modules/media/media-library/browser/shell/FleetView.jsx';
+import { SearchLauncherContext } from '../../../__app_modules/media/media-library/browser/shell/SearchLauncherContext.js';
 import { FleetIndicator } from '../../../__app_modules/media/media-library/browser/shell/FleetIndicator.jsx';
 
 const getController = vi.fn();
-const dispatchToTarget = vi.fn();
-vi.mock('../../../__app_modules/media/media-library/browser/cast/useDispatch.js',()=>({useDispatch:()=>({dispatchToTarget})}));
-vi.mock('../../../__app_modules/media/media-library/browser/search/useLiveSearch.js',()=>({
-  useLiveSearch:()=>({results:[{id:'next',title:'Next song'}],setQuery:vi.fn()}),
-}));
+const openSearchFor = vi.fn();
 vi.mock('../../../__app_modules/media/media-library/browser/peek/usePeek.js',()=>({usePeek:()=>({getController})}));
 vi.mock('../../../__app_modules/media/media-library/browser/household/useMoveHere.js',()=>({useMoveHere:()=>vi.fn()}));
 vi.mock('../../../__app_modules/media/media-library/browser/shell/NavProvider.jsx',()=>({useNav:()=>({push:vi.fn()})}));
@@ -41,7 +38,7 @@ const video = {...music,id:'video',parentId:'w',payload:{...music.payload,sessio
 const studio = {...fixtures.activities['piano.studio'].valid,contexts:[{schema:'future',version:1,payload:{}}]};
 function house(store,activities,devices=[{id:'tv',state:'playing'}]) {
   return <MantineProvider><FleetContext.Provider value={{store,devices,activities,connection:'connected',registry:{loaded:true},statesSettled:true}}>
-    <FleetIndicator/><FleetView/>
+    <FleetIndicator/><SearchLauncherContext.Provider value={{openSearchFor}}><FleetView/></SearchLauncherContext.Provider>
   </FleetContext.Provider></MantineProvider>;
 }
 
@@ -271,7 +268,7 @@ it('clears activity on denial while independent playback remains controllable',a
   }
 });
 
-it('routes Pause and Play to the selected alias from the canonical card', async () => {
+it('routes Pause and a search for something to the selected alias from the canonical card', async () => {
   const alias = selectedAlias();
   const {store,selectedSessionId} = alias;
   try {
@@ -279,11 +276,8 @@ it('routes Pause and Play to the selected alias from the canonical card', async 
     expect(view.getByTestId('fleet-card-browser:old1').textContent).toContain('song');
     await act(async()=>{fireEvent.click(view.getByTestId('fleet-pause-browser:old1'));});
     expect(alias.command.sessionId).toBe(selectedSessionId);
-    fireEvent.click(view.getByTestId('fleet-play-browser:old1'));
-    expect(view.getByTestId('fleet-play-input-browser:old1').placeholder).toBe('Play on Den…');
-    expect(view.getByTestId('fleet-play-busy-browser:old1').textContent).toContain('Playing Current song — this will replace it');
-    fireEvent.click(view.getByTestId('fleet-play-result-next'));
-    expect(dispatchToTarget).toHaveBeenCalledWith(expect.objectContaining({targetIds:['browser:new1'],play:'next'}));
+    fireEvent.click(view.getByTestId('fleet-find-browser:old1'));
+    expect(openSearchFor).toHaveBeenCalledWith(expect.objectContaining({deviceId:'browser:new1',name:'Den'}));
   } finally {
     alias.destroy();
   }

@@ -671,41 +671,6 @@
   &__retry { min-height: 44px; flex: 0 0 auto; width: auto; }
 }
 
-.search-state {
-  padding: var(--mantine-spacing-md);
-  color: var(--mantine-color-dark-1);
-  font-size: 14px;
-
-  &--error { display: flex; align-items: center; gap: var(--mantine-spacing-sm); }
-}
-
-.search-deeplink-suggestion {
-  padding: var(--mantine-spacing-xs) 0;
-  code { color: var(--media-muted); }
-}
-
-.search-deeplink-btn {
-  background: var(--mantine-primary-color-filled);
-  color: $on-accent;
-  border: none;
-  border-radius: var(--mantine-radius-sm);
-  padding: 8px 14px;
-  font-weight: 600;
-  cursor: pointer;
-  min-height: 36px;
-
-  &:hover { background: var(--mantine-primary-color-filled-hover); }
-}
-
-.search-source-errors {
-  display: flex;
-  gap: var(--mantine-spacing-sm);
-  padding: var(--mantine-spacing-xs) var(--mantine-spacing-md);
-  border-top: 1px solid chalk(0.06);
-  color: var(--mantine-color-blue-3);
-  font-size: 12px;
-}
-
 // ---- Result rows --------------------------------------------------------------
 .media-search-results {
   --art-size: 44px;

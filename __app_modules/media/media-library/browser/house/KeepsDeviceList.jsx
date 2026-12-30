@@ -4,7 +4,7 @@
 // fleetRooms), read from the fleet the app already holds. The phone being
 // shown is marked; another phone opens its own keeps in this pane; any other
 // device opens its Remote, as its name does on Devices. Read-only: no
-// transport, no Play…, no state it would have to keep true.
+// transport, no magnifier, no state it would have to keep true.
 import React, { useContext } from 'react';
 import { FleetContext } from "../fleet/FleetProvider.jsx";
 import { deviceName } from "../fleet/deviceDisplay.js";

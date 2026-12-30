@@ -1,7 +1,5 @@
 // frontend/src/modules/Media/shell/FleetView.test.jsx
-// Fleet card "Play…" affordance: the button ends a device's line, toggles the
-// inline FleetPlayPicker open/closed, and the picker's onClose collapses it.
-// Existing card testids (fleet-card-*, fleet-peek-*, fleet-state-*) stay put.
+// The Devices page: what is on and its controls, and a way to find something for each device.
 import React from 'react';
 import readerCases from '../../../../../shared/contracts/device-activity/reader-cases.json';
 import { readSnapshot } from '../../../../../shared/contracts/device-activity/registry.mjs';
@@ -10,6 +8,7 @@ import { render, screen, fireEvent, within } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 
 const fleet = { devices: [], entries: {} };
+const openSearchFor = vi.fn();
 const refresh = vi.fn();
 const retryList = vi.fn();
 const refreshNames = vi.fn();
@@ -38,26 +37,17 @@ vi.mock("../house/useHouseSignals.js", () => ({
   useStartStatuses: () => new Map(), useStartedByAll: () => new Map(), useStartedBy: () => null,
 }));
 vi.mock("../house/HouseQuietControls.jsx", () => ({ HouseQuietBar: () => null }));
-// The picker's own behavior is covered in fleet/FleetPlayPicker.test.jsx —
-// here it's a marker with a close hook.
-vi.mock("../fleet/FleetPlayPicker.jsx", () => ({
-  FleetPlayPicker: ({ deviceId, onClose }) => (
-    <div data-testid={`mock-play-picker-${deviceId}`}>
-      <button data-testid={`mock-play-picker-close-${deviceId}`} onClick={onClose}>close</button>
-    </div>
-  ),
-}));
-
 // What a screen last played is the Remote's read (shell/PeekLastOn.jsx); here it is a value.
 const lastPlayed = { byId: {} };
 vi.mock("./PeekLastOn.jsx", () => ({ useLastPlayed: (deviceId) => (deviceId ? lastPlayed.byId[deviceId] ?? null : null) }));
 
 import { FleetView } from "./FleetView.jsx";
+import { SearchLauncherContext } from "./SearchLauncherContext.js";
 
 function renderFleet() {
   return render(
     <MantineProvider>
-      <FleetView />
+      <SearchLauncherContext.Provider value={{ openSearchFor }}><FleetView /></SearchLauncherContext.Provider>
     </MantineProvider>,
   );
 }
@@ -78,6 +68,7 @@ beforeEach(() => {
   fleet.statesKnown = true;
   fleet.loading = false;
   fleet.unread = { list: false, names: false };
+  openSearchFor.mockClear();
   refresh.mockClear();
   retryList.mockClear();
   refreshNames.mockClear();
@@ -85,7 +76,7 @@ beforeEach(() => {
   moveHere.mockClear();
 });
 
-describe('FleetView Play… affordance', () => {
+describe('FleetView: what a device offers', () => {
   it('offers what the thing that is on says may be done to it, and no other', () => {
     const turn = vi.fn();
     getController.mockReturnValue({ reading: { turn }, transport: {} });
@@ -227,39 +218,20 @@ describe('FleetView Play… affordance', () => {
     expect(screen.queryByTestId('fleet-takeover-browser:browser-a')).toBeNull();
   });
 
-  it('renders a Play… button on every card alongside the existing actions', () => {
+  it('gives every device that can take something its own way to find it, by the id that is playing there', () => {
+    fleet.devices = [
+      { id: 'livingroom-tv', name: 'Living Room TV', type: 'shield-tv' },
+      { id: 'speaker-a', name: 'Hall panel', type: 'linux-pc', fleet: true },
+      { id: 'browser:old1', sourceId: 'browser:new1', name: 'Kitchen tablet', type: 'browser' },
+    ];
     renderFleet();
-    for (const id of ['livingroom-tv', 'office-tv']) {
-      expect(screen.getByTestId(`fleet-card-${id}`)).toBeInTheDocument();
-      expect(screen.getByTestId(`fleet-peek-${id}`)).toBeInTheDocument();
-      expect(screen.getByTestId(`fleet-state-${id}`)).toBeInTheDocument();
-      expect(screen.getByTestId(`fleet-play-${id}`)).toHaveTextContent('Play…');
-    }
-  });
-
-  it('opens the inline picker for THAT card on tap, and toggles it closed on a second tap', () => {
-    renderFleet();
-    expect(screen.queryByTestId('mock-play-picker-livingroom-tv')).toBeNull();
-
-    const opener = screen.getByTestId('fleet-play-livingroom-tv');
-    expect(opener).toHaveAttribute('aria-expanded', 'false');
-    fireEvent.click(opener);
-    expect(opener).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByTestId('mock-play-picker-livingroom-tv')).toBeInTheDocument();
-    expect(screen.queryByTestId('mock-play-picker-office-tv')).toBeNull();
-
-    fireEvent.click(opener);
-    expect(opener).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.queryByTestId('mock-play-picker-livingroom-tv')).toBeNull();
-  });
-
-  it('collapses the panel when the picker asks to close', () => {
-    renderFleet();
-    fireEvent.click(screen.getByTestId('fleet-play-office-tv'));
-    expect(screen.getByTestId('mock-play-picker-office-tv')).toBeInTheDocument();
-
-    fireEvent.click(screen.getByTestId('mock-play-picker-close-office-tv'));
-    expect(screen.queryByTestId('mock-play-picker-office-tv')).toBeNull();
+    expect(screen.queryByTestId('fleet-play-something')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Find something to play on Hall panel' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Find something to play on Living Room TV' })).toBeInTheDocument();
+    const magnifier = screen.getByRole('button', { name: 'Find something to play on Kitchen tablet' });
+    fireEvent.click(magnifier);
+    expect(openSearchFor).toHaveBeenCalledWith(expect.objectContaining({ deviceId: 'browser:new1', name: 'Kitchen tablet' }));
+    expect(openSearchFor.mock.calls[0][0].returnFocusRef.current).toBe(magnifier);
   });
 
   it('offers inline Pause and Stop which route to that browser controller', () => {
@@ -543,41 +515,19 @@ describe('FleetView: what is on leads, the rest are lines by room', () => {
     expect(screen.queryByTestId('fleet-last-on-speaker-a')).toBeNull();
   });
 
-  it('keeps one filled button: Play something… while nothing plays, then the first playing screen\'s Pause', () => {
+  it('fills only the first playing screen\'s Pause', () => {
     fleet.devices = [
-      { id: 'livingroom-tv', name: 'Living Room TV', type: 'shield-tv', location: 'Living Room', state: 'idle', displayState: 'idle' },
-      { id: 'office-tv', name: 'Office TV', type: 'linux-pc', location: 'Office', state: 'idle', displayState: 'idle' },
+      { id: 'livingroom-tv', name: 'Living Room TV', type: 'shield-tv', location: 'Living Room', state: 'playing', displayState: 'playing' },
+      { id: 'office-tv', name: 'Office TV', type: 'linux-pc', location: 'Office', state: 'playing', displayState: 'playing' },
     ];
-    const view = renderFleet();
-    expect(screen.getByTestId('fleet-play-something')).toHaveClass('fleet-act--main');
-    view.unmount();
-
-    fleet.devices = fleet.devices.map(d => ({ ...d, state: 'playing', displayState: 'playing' }));
     fleet.entries = {
       'livingroom-tv': { snapshot: { state: 'playing', currentItem: { title: 'Arrival', contentId: 'plex:1' } } },
       'office-tv': { snapshot: { state: 'playing', currentItem: { title: 'Dune', contentId: 'plex:2' } } },
     };
     renderFleet();
-    expect(screen.getByTestId('fleet-play-something')).not.toHaveClass('fleet-act--main');
     expect(screen.getByTestId('fleet-pause-livingroom-tv')).toHaveClass('fleet-act--main');
     expect(screen.getByTestId('fleet-pause-office-tv')).toHaveClass('fleet-act--second');
     expect(screen.getByTestId('fleet-pause-office-tv')).not.toHaveClass('fleet-act--main');
-  });
-
-  it('Play something… asks which screen, the ones that are on first, and opens the picker for the one chosen', async () => {
-    fleet.devices = [
-      { id: 'den-tv', name: 'Den TV', type: 'shield-tv', location: 'Den', state: 'off', displayState: 'off' },
-      { id: 'livingroom-tv', name: 'Living Room TV', type: 'shield-tv', location: 'Living Room', state: 'idle', displayState: 'idle' },
-      { id: 'office-tv', name: 'Office TV', type: 'linux-pc', location: 'Office', state: 'idle', displayState: 'idle' },
-    ];
-    renderFleet();
-    fireEvent.click(screen.getByTestId('fleet-play-something'));
-    const menu = await screen.findByTestId('fleet-play-menu');
-    expect(within(menu).getAllByRole('menuitem').map(i => i.textContent)).toEqual(['Living Room TV · Living Room', 'Office TV · Office', 'Den TV · Den']);
-    fireEvent.click(within(menu).getByTestId('fleet-play-on-office-tv'));
-    expect(within(screen.getByTestId('fleet-top-picker')).getByTestId('mock-play-picker-office-tv')).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('mock-play-picker-close-office-tv'));
-    expect(screen.queryByTestId('fleet-top-picker')).toBeNull();
   });
 
   it('the name of a device opens its Remote', () => {
