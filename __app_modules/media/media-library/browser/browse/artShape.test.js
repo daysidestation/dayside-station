@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { ART_SHAPES, artShapeOf, ratioFor } from './artShape.js';
+import { ART_SHAPES, artShapeOf, artUrlOf } from './artShape.js';
 
 describe('artShapeOf', () => {
   it.each(ART_SHAPES)('reads the server\'s %s', (shape) => {
@@ -16,12 +16,11 @@ describe('artShapeOf', () => {
   });
 });
 
-describe('ratioFor', () => {
-  it.each([['landscape', '16 / 9'], ['square', '1 / 1'], ['tall', '2 / 3']])('%s is %s', (shape, ratio) => {
-    expect(ratioFor(shape)).toBe(ratio);
-  });
-  it('gives the neutral frame when no shape is known', () => {
-    expect(ratioFor(null)).toBe('1 / 1');
-    expect(ratioFor('poster')).toBe('1 / 1');
+describe('artUrlOf', () => {
+  it('is the item\'s thumbnail, else its art\'s address, else null', () => {
+    expect(artUrlOf({ thumbnail: '/a', art: { url: '/b' } })).toBe('/a');
+    expect(artUrlOf({ art: { url: '/b' } })).toBe('/b');
+    expect(artUrlOf({ art: { url: null } })).toBeNull();
+    expect(artUrlOf(null)).toBeNull();
   });
 });

@@ -8,6 +8,7 @@ import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, us
 import { Button, Title, Text, Menu } from '@mantine/core';
 import { PlainButton } from "../shared/PlainButton.jsx";
 import { PlayedEarlier } from "../household/PlayedEarlier.jsx";
+import { ArtFrame } from "../shared/ArtFrame.jsx";
 import { useLastPlayed, PeekLastOnArt, PeekLastOnLine } from "./PeekLastOn.jsx";
 import { ActionMenu } from '@/lib/ui/ActionMenu.jsx';
 import { IconPlaylistAdd, IconSwitchHorizontal, IconChevronDown } from '@tabler/icons-react';
@@ -152,7 +153,6 @@ export function PeekPanel({ deviceId }) {
   const itemCue = intentCue(itemIntent);
   const itemWords = intentWords(itemIntent);
   const itemAnnounced = bannerOwnsItem ? null : (itemCue ?? itemWords);
-  const [artFailed, setArtFailed] = useState(null);
   const statusLine = remoteStatusLine(snap?.state, itemTitle);
   const location = deviceLocation(device);
   // An open document has pages in place of a clock: its controls take the
@@ -255,8 +255,8 @@ export function PeekPanel({ deviceId }) {
         {/* One hero for the far session (Now Playing ruling 2026-11-27): its
             picture, the title once, a subtitle, and the state in one word. */}
         <div className={`np-head np-head--remote${heroArt ? '' : ' np-head--bare'}`}>
-          {heroArt && artFailed !== heroArt && (
-            <img className="np-art np-art--remote" data-testid="peek-art" src={heroArt} alt="" onError={() => setArtFailed(heroArt)} />
+          {heroArt && (
+            <ArtFrame alone item={shownItem?.thumbnail ? shownItem : heroEntry} iconSize={32} className="np-art np-art--remote" imgTestId="peek-art" />
           )}
           {!heroArt && <PeekLastOnArt row={lastOn} />}
           <div className="np-titles">

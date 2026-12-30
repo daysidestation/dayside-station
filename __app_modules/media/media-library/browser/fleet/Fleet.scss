@@ -57,6 +57,7 @@
 }
 
 .fleet-play-results {
+  --art-size: 40px;
   list-style: none;
   margin: 6px 0 0;
   padding: 0;
@@ -89,15 +90,6 @@
     outline: 2px solid var(--media-accent);
     outline-offset: -2px;
   }
-}
-
-.fleet-play-thumb {
-  width: 40px;
-  height: 40px;
-  object-fit: cover;
-  border-radius: var(--mantine-radius-sm);
-  background: var(--mantine-color-dark-5);
-  flex-shrink: 0;
 }
 
 .fleet-play-result-text {
@@ -360,15 +352,7 @@
   gap: var(--ds-space-md);
   max-width: 560px;
 }
-.fleet-card-thumb {
-  width: 72px;
-  height: 72px;
-  object-fit: cover;
-  border-radius: var(--mantine-radius-sm);
-  background: var(--media-surface);
-  flex: none;
-  @include tablet-up { width: 96px; height: 96px; }
-}
+.fleet-card { --art-size: 80px; @include tablet-up { --art-size: 104px; } }
 .fleet-card-item-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .fleet-card-item-title { color: var(--fleet-hi); font-size: var(--mantine-font-size-md); font-weight: 600; line-height: 1.3; text-wrap: balance; }
 .fleet-card-item .house-line { color: var(--fleet-dim); }
@@ -418,7 +402,7 @@
   .fleet-card-titles { display: flex; flex-direction: column; padding: 4px 0; @include tablet-up { flex-direction: row; align-items: baseline; gap: 0 var(--ds-space-sm); } }
   .fleet-card-name { font-size: var(--mantine-font-size-md); line-height: 1.35; }
   .fleet-card-body { padding-bottom: var(--ds-space-sm); }
-  .fleet-card-thumb { width: 44px; height: 44px; }
+  --art-size: 44px;
   .fleet-card-actions { padding-left: calc(20px + var(--ds-space-sm)); }
 }
 // On a wide window the room is the gutter beside the line, so the line says it

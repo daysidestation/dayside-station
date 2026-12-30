@@ -9,6 +9,7 @@
 import React, { useEffect } from 'react';
 import { Image, Text, Title } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
+import { ArtFrame } from "../shared/ArtFrame.jsx";
 import { ItemActionRow } from "./ItemActionRow.jsx";
 import { GoToLinks, ClampedSummary } from "./HeaderParts.jsx";
 import { goToOf, headerArt, headerFacts, headerKind, headerShape } from "./browseHeaderModel.js";
@@ -39,7 +40,6 @@ export function BrowseHeader({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [contentId, kind]);
   const pictureShape = headerShape(item);
-  const shape = pictureShape ? ` browse-header__art--${pictureShape}` : '';
   const summaryBlock = summary
     ? <ClampedSummary key={phone ? 'phone' : 'mac'} text={summary} lines={phone ? 2 : 3} testId="browse-header-summary" contentId={contentId} />
     : null;
@@ -54,7 +54,10 @@ export function BrowseHeader({
   }
   return (
     <header className="browse-header" data-testid="browse-dispatch-header" data-kind={kind ?? undefined}>
-      {art && <Image src={art} alt="" className={`browse-header__art${shape}`} data-testid="browse-header-art" fit={pictureShape === 'round' ? 'cover' : 'contain'} />}
+      {/* A person's face fills a circle; anything else is a cover, whole. */}
+      {art && (pictureShape === 'round'
+        ? <Image src={art} alt="" className="browse-header__art browse-header__art--round" data-testid="browse-header-art" fit="cover" />
+        : <ArtFrame alone item={{ ...item, thumbnail: art }} iconSize={48} className="browse-header__art" testId="browse-header-art" />)}
       <div className="browse-header__top">
         <Title order={1} className="browse-header__title" data-testid="browse-header-title">{item?.title}</Title>
         <GoToLinks links={links} person={person} testId="browse-header" onOpen={(to) => onOpenParent?.(to)} onPrefetch={onPrefetchParent} />

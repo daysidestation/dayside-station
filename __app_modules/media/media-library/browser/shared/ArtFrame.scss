@@ -1,0 +1,55 @@
+// shared/ArtFrame.scss
+// The frames a cover stands in. `--art-size` is the side of a square one; the
+// other two hold about as much picture, so a list keeps its weight whatever it
+// holds. In a strip or alone, `--art-size` is the height and the shape the width.
+.art-frame {
+  --art-w: 1;
+  --art-h: 1;
+  position: relative;
+  display: block;
+  flex: none;
+  box-sizing: border-box;
+  width: calc(var(--art-size, 48px) * var(--art-w));
+  height: calc(var(--art-size, 48px) * var(--art-h));
+  max-width: 100%;
+  overflow: hidden;
+  contain: layout paint;
+  border-radius: var(--mantine-radius-sm);
+  background: var(--media-surface);
+
+  &[data-art-frame='tall'] { --art-w: 0.8333; --art-h: 1.25; }
+  &[data-art-frame='landscape'] { --art-w: 1.5; --art-h: 0.84375; }
+
+  &:is([data-art-treatment='strip'], [data-art-treatment='alone']) {
+    --art-h: 1;
+    &[data-art-frame='tall'] { --art-w: 0.66667; }
+    &[data-art-frame='landscape'] { --art-w: 1.77778; }
+  }
+  // One cover alone gives way to a narrow column without changing shape.
+  &[data-art-treatment='alone'] {
+    height: auto;
+    aspect-ratio: 1 / 1;
+    &[data-art-frame='tall'] { aspect-ratio: 2 / 3; }
+    &[data-art-frame='landscape'] { aspect-ratio: 16 / 9; }
+  }
+}
+
+.art-frame__picture,
+.art-frame__backdrop,
+.art-frame__sign {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.art-frame__picture { display: block; object-fit: contain; }
+
+// Dim enough that the picture and the words beside it stay in front.
+.art-frame__backdrop { opacity: 0.38; }
+
+.art-frame__sign {
+  display: grid;
+  place-items: center;
+  color: var(--ds-text-low, var(--media-muted));
+}

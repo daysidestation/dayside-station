@@ -1,6 +1,6 @@
 import { moveIdentity } from '../../../../../shared/contracts/media/soundMove.mjs';
 import { ActivityControls } from '../fleet/ActivityControls.jsx';
-import { ActivityView } from '../fleet/ActivityView.jsx';
+import { ActivityView, activityPicture } from '../fleet/ActivityView.jsx';
 import { isPlayerOfAnother, isScreenItself } from '../../../../../shared/contracts/device-activity/registry.mjs';
 import { offeredActions } from '../../../../../frontend/src/lib/deviceActivity/activityActions.js';
 // frontend/src/modules/Media/shell/FleetView.jsx
@@ -24,10 +24,11 @@ import { offeredActions } from '../../../../../frontend/src/lib/deviceActivity/a
 // the same ones its handle and Peek show: the asked state at once, then the
 // screen's answer, with plain words when it did not happen.
 import React, { useCallback, useMemo, useRef, useState } from 'react';
-import { normalizeImageUrl } from '../../../../../frontend/src/lib/api.mjs';
 import { Title, Text, Progress, Group, Menu } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
 import { IconChevronRight, IconPlayerPlay, IconPlayerPauseFilled, IconDevices, IconHistory, IconPlugConnectedX } from '@tabler/icons-react';
+import { ArtCollection } from "../shared/ArtCollection.jsx";
+import { ArtFrame } from "../shared/ArtFrame.jsx";
 import { useFleetContext } from "../fleet/useFleetContext.js";
 import { useDevice } from "../fleet/useDevice.js";
 import { FleetPlayPicker } from "../fleet/FleetPlayPicker.jsx";
@@ -269,7 +270,7 @@ function FleetCard({ device, activity, match, startStatus, startedBy, featured =
           <div className="fleet-activity"><ActivityView snapshot={activity} /></div>
         ) : item ? (
           <div className="fleet-card-item">
-            {item.thumbnail && <img className="fleet-card-thumb" src={normalizeImageUrl(item.thumbnail)} alt="" loading="lazy" />}
+            <ArtFrame item={item} iconSize={28} className="fleet-card-thumb" />
             <div className="fleet-card-item-meta">
               <Text className="fleet-card-item-title" lineClamp={2}>{item.title ?? item.contentId}</Text>
               {isActive && <StartedByLine deviceId={deviceId} info={startedBy ?? null} />}
@@ -284,7 +285,7 @@ function FleetCard({ device, activity, match, startStatus, startedBy, featured =
           </div>
         ) : lastPlayed ? (
           <div className="fleet-card-item fleet-card-last" data-testid={`fleet-last-on-${deviceId}`}>
-            {lastPlayed.thumbnail && <img className="fleet-card-thumb" src={normalizeImageUrl(lastPlayed.thumbnail)} alt="" loading="lazy" />}
+            <ArtFrame item={lastPlayed} iconSize={28} className="fleet-card-thumb" />
             <div className="fleet-card-item-meta">
               <Text size="xs" span className="fleet-card-last-label">Last on</Text>
               <Text className="fleet-card-item-title" lineClamp={2}>{readableTitle(lastPlayed)}</Text>
@@ -491,6 +492,8 @@ export function FleetView() {
   const first = now.length === 0 && listed.length > 1 ? fleetRooms(listed)[0]?.devices[0] ?? null : null;
   if (first) listed = listed.filter(d => d.id !== first.id);
   const rooms = fleetRooms(listed);
+  // What a device's card shows, so the cards of a list can share a frame.
+  const shownOn = (d) => activityPicture(activities?.get(d.id)) ?? store?.getEntry?.(d.sourceId ?? d.id)?.snapshot?.currentItem ?? null;
   const card = (d, extra = {}) => (
     <FleetCard key={d.id} device={d} activity={activities?.get(d.id)} match={d.match} startStatus={startStatuses.get(d.id) ?? null} startedBy={startedBy.get(d.id) ?? null} {...extra} />
   );
@@ -542,9 +545,9 @@ export function FleetView() {
         </Callout>
       )}
       {now.length > 0 && (
-        <ul className="fleet-now" aria-label="On now">
+        <ArtCollection as="ul" className="fleet-now" aria-label="On now" items={now.map(shownOn)}>
           {now.map((d, i) => card(d, { featured: true, lead: i === 0 }))}
-        </ul>
+        </ArtCollection>
       )}
       {first && (
         <ul className="fleet-now fleet-now--first" data-testid="fleet-first">
@@ -555,9 +558,9 @@ export function FleetView() {
         {rooms.map(({ room, devices: list }) => (
           <section className="fleet-room" key={room}>
             <h2 className="fleet-room-name">{room}</h2>
-            <ul className="fleet-list">
+            <ArtCollection as="ul" className="fleet-list" items={list.map(shownOn)}>
               {list.map(d => card(d, { inRoom: room !== NO_ROOM, dim: !isOnNow(d) }))}
-            </ul>
+            </ArtCollection>
           </section>
         ))}
         {offSection}

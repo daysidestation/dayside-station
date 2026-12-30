@@ -26,6 +26,8 @@
 // leaf ⋯ respectively, wired to the exact same playContainerAsQueue /
 // dispatch plumbing SearchMode uses (Details opens the info view from search).
 import { classifyZoom } from '../../../../../__capabilities/device-dispatch/shared/zoomInvite.mjs';
+import { ArtCollection } from "../shared/ArtCollection.jsx";
+import { ArtFrame } from "../shared/ArtFrame.jsx";
 import { usePastedInvite } from './link/usePastedInvite.jsx';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { ContentCombobox } from "../../../../../__capabilities/content-catalog/browser/picker.mjs";
@@ -306,6 +308,8 @@ export function MediaContentSearch({ inputRef: suppliedInputRef }) {
           onShowAll={(counts) => mediaLog.listMoreExpanded({ surface: 'search', ...counts })}
           resultExtraActions={extraActions}
           resultRowLabels={rowLabels}
+          renderArt={(item, Icon) => <ArtFrame item={item.thumbnail || !item.imageUrl ? item : { ...item, thumbnail: item.imageUrl }} icon={Icon} iconSize={16} />}
+          renderArtSet={(items, rows) => <ArtCollection items={items} className="media-search-art">{rows}</ArtCollection>}
           // The box names the scope it searches while one other than All is on.
           placeholder={wholeCatalog || !currentScope?.label ? 'Search the library…' : `Search ${currentScope.label}…`}
           selectContainers

@@ -6,9 +6,12 @@
 // k being the items left out, which opens the section whole (the
 // `home-section` view, TileGrid below). Nothing scrolls sideways and no item
 // is ever cut at an edge: the items past the limit are hidden, never clipped.
+// The rows are one set of covers (shared/ArtCollection.jsx) with one frame; the
+// lead's cover stands apart from it in its own shape.
 import React, { useEffect, useRef } from 'react';
 import { Title } from '@mantine/core';
 import { IconChevronLeft } from '@tabler/icons-react';
+import { ArtCollection } from "../shared/ArtCollection.jsx";
 import { PlainButton } from "../shared/PlainButton.jsx";
 import mediaLog from "../logging/mediaLog.js";
 
@@ -23,6 +26,9 @@ export function shownCount(total, limit = null) {
   if (!Number.isFinite(limit) || limit === null) return total;
   return Math.min(total, Math.max(1, Math.floor(limit)));
 }
+
+const isLead = (tile) => tile?.props?.layout === 'lead';
+const itemsOf = (tiles) => tiles.map((tile) => tile?.props?.item ?? null);
 
 /**
  * @param {Object} props
@@ -46,6 +52,10 @@ export function TileLine({ id, title, tiles, limit = null, onSeeAll = null, acti
     mediaLog.homeLineFit({ section: id, shown, total });
   }, [id, shown, total]);
   const titleId = `home-line-${id}-title`;
+  const from = isLead(tiles[0]) ? 1 : 0;
+  const cell = (tile, index) => (
+    <div key={tile?.key ?? index} className="home-line-cell" hidden={index >= shown || undefined}>{tile}</div>
+  );
   return (
     <section className={`home-row home-row--${id}`} data-testid={`home-row-${id}`} aria-labelledby={titleId}>
       <div className="home-row-head">
@@ -61,9 +71,12 @@ export function TileLine({ id, title, tiles, limit = null, onSeeAll = null, acti
         </div>
       </div>
       <div className="home-line" data-testid={`home-line-${id}`} data-shown={shown}>
-        {tiles.map((tile, index) => (
-          <div key={tile?.key ?? index} className="home-line-cell" hidden={index >= shown || undefined}>{tile}</div>
-        ))}
+        {from === 1 && cell(tiles[0], 0)}
+        {total > from && (
+          <ArtCollection className="home-line-rows" items={itemsOf(tiles.slice(from, shown))}>
+            {tiles.slice(from).map((tile, i) => cell(tile, i + from))}
+          </ArtCollection>
+        )}
       </div>
     </section>
   );
@@ -110,7 +123,7 @@ export function TileGrid({ id, title, tiles, onBack = null, action = null, empty
       {tiles.length === 0 ? empty : (
         <div className={`home-grid${rest.length ? '' : ' home-grid--single'}`}>
           <div className="home-grid-lead">{lead}</div>
-          {rest.length > 0 && <div className="home-grid-rows">{rows}</div>}
+          {rest.length > 0 && <ArtCollection className="home-grid-rows" items={itemsOf(rest)}>{rows}</ArtCollection>}
         </div>
       )}
     </section>

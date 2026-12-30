@@ -260,6 +260,7 @@ export function describedRow(row, info) {
     ...row,
     title: text(info.title) ?? row.title ?? null,
     thumbnail: row.thumbnail ?? text(info.thumbnail) ?? text(info.image),
+    art: row.thumbnail ? row.art : info.art ?? row.art,
     type: row.type ?? text(info.type),
     grandparentTitle: row.grandparentTitle ?? text(meta.grandparentTitle) ?? undefined,
     parentTitle: row.parentTitle ?? text(meta.parentTitle) ?? undefined,

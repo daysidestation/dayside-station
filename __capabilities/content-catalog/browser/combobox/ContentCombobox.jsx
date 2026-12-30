@@ -217,6 +217,10 @@ export function ContentCombobox({
   transformResults = null, // Media: collapse editions of one film/book/album in the list
   resultExtraActions = null,
   resultRowLabels = null,
+  // The host's own pictures (Media): `renderArt(item, Icon)` draws a row's, and
+  // `renderArtSet(items, rows)` wraps the rows shown, so they can share a frame.
+  renderArt = null,
+  renderArtSet = null,
   destinationInteractionActive = false,
   retainQueryOnEscape = false,
   retainPlayableSelection = false,
@@ -814,9 +818,11 @@ export function ContentCombobox({
       >
         <Group gap="sm" wrap="nowrap" justify="space-between">
           <Group gap="sm" wrap="nowrap" style={{ flex: 1, minWidth: 0 }}>
-            <Avatar size="sm" src={item.thumbnail || item.imageUrl} radius="sm">
-              {getIcon(item)}
-            </Avatar>
+            {renderArt ? renderArt(item, TypeIcon) : (
+              <Avatar size="sm" src={item.thumbnail || item.imageUrl} radius="sm">
+                {getIcon(item)}
+              </Avatar>
+            )}
             <Stack gap={0} style={{ flex: 1, minWidth: 0 }}>
               <Group gap={4} wrap="nowrap">
                 <Text size="sm" truncate fw={isCurrent ? 600 : 500}>{item.title}</Text>
@@ -1186,6 +1192,7 @@ export function ContentCombobox({
               viewportProps={{ style: { overflowAnchor: 'none' } }}
               onScrollPositionChange={handleScrollPosition}
             >
+              {(renderArtSet ?? ((_, rows) => rows))(idleActive ? idleItems : [...items, ...crossShown], <>
               {idleActive ? (
                 <div data-testid="combobox-idle">
                   {idleItems.length > 0 && (
@@ -1335,6 +1342,7 @@ export function ContentCombobox({
                   <Text size="xs" c="dimmed">Showing first {truncatedAt} — refine your search</Text>
                 </Group>
               )}
+              </>)}
             </ScrollArea.Autosize>
           </PickerScrollAnchor>
           {/* Everything-search failures: one quiet line under the results,

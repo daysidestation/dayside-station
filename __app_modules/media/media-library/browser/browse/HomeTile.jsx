@@ -11,19 +11,15 @@
 // and its accessible name says where it plays ("Play Sonic on Office Screen").
 // A right-click or a long press on ▶ opens the destination list for that one
 // play (search/PlayChoice.jsx).
-// The picture's frame has the shape the server says (`art.shape`, artShape.js),
-// or the one the caller states (`kind`), and keeps it from the first paint. A
-// picture that does not fill its frame stands whole in it. An item with no
-// picture shows the sign for its kind, never a letter.
-import React, { useState } from 'react';
-import { normalizeImageUrl } from '../../../../../frontend/src/lib/api.mjs';
+// The picture is an ArtFrame (shared/ArtFrame.jsx): a lead's has the item's own
+// shape, a row's the one frame of the list it stands in.
+import React from 'react';
 import { Loader } from '@mantine/core';
 import { PlainButton } from "../shared/PlainButton.jsx";
 import { IconPlayerPlayFilled, IconPlayerPauseFilled, IconCast, IconCheck } from '@tabler/icons-react';
 import { useUnwatchedCount } from "./unwatchedCounts.js";
 import { ItemMenu } from "../household/ItemMenu.jsx";
-import { artShapeOf, ratioFor } from "./artShape.js";
-import { sourceIconComponent } from "./sourceIcons.jsx";
+import { ArtFrame, useHeldShape } from "../shared/ArtFrame.jsx";
 import { usePlayingOn } from "../fleet/usePlayingOn.js";
 import { useStartingOn } from "../cast/useStartingOn.js";
 import { PlayChoice, DISC_HOLD_MS } from "../search/PlayChoice.jsx";
@@ -44,7 +40,7 @@ function facts(line) {
 export function HomeTile({
   item, title: titleOverride = null, meta = null, chapter = null, size = 'normal', onPicture, pictureLabel,
   onVerb, favourite, watched = null, removable = false, testId, progress = null,
-  editions = null, onEdition = null, continueLabel = null, kind: kindOverride = null,
+  editions = null, onEdition = null, continueLabel = null,
   onPlay = null, playLabel = null, playWords = 'Play', playElsewhere = false, onPlayOn = null, playAsks = false,
   layout = 'row', quick = null, context = null, when = null,
 }) {
@@ -53,14 +49,7 @@ export function HomeTile({
   const spokenPictureName = Number.isFinite(progress) && progress > 0
     ? `${pictureName}, ${Math.round(progress)}% played`
     : pictureName;
-  const [failedThumbnail, setFailedThumbnail] = useState(null);
-  const thumbnailFailed = Boolean(item?.thumbnail) && failedThumbnail === item.thumbnail;
-  // Held for as long as this item is in the tile: a later answer never moves
-  // the page under someone's finger.
-  const said = kindOverride ?? artShapeOf(item);
-  const [held, setHeld] = useState({ id: item?.id, shape: said });
-  const shape = held.id === item?.id ? held.shape : said;
-  if (held.id !== item?.id) setHeld({ id: item?.id, shape: said });
+  const shape = useHeldShape(item);
   // Addendum item 5: on a screen now → "On <screen>", the disc pauses (or
   // resumes) it there and the menu opens its controls — never a fresh ▶.
   // Addendum item 6: the disc alone spins while this item's start is in flight.
@@ -94,7 +83,6 @@ export function HomeTile({
     if (on) toggle(on, item.id); else onPlay();
   };
   const lead = layout === 'lead';
-  const KindIcon = sourceIconComponent(item);
   const glyph = lead ? 18 : 16;
   const play = onPlay && (
     <PlayChoice
@@ -126,29 +114,18 @@ export function HomeTile({
   );
   return (
     <div
-      className={`home-tile home-tile--${size} home-tile--${shape ?? 'square'} home-tile--as-${layout}`}
-      style={{ '--home-tile-ratio': ratioFor(shape) }}
+      className={`home-tile home-tile--${size} home-tile--${shape} home-tile--as-${layout}`}
       data-testid={testId}
-      data-shape={shape ?? 'unknown'}
+      data-shape={shape}
       data-layout={layout}
     >
-      <div className="home-tile-art">
-        <PlainButton
-          className="home-tile-picture"
-          data-testid={`${testId}-picture`}
-          aria-label={spokenPictureName}
-          onClick={onPicture}
-        >
-          {item?.thumbnail && !thumbnailFailed
-            ? (
-              <img
-                src={normalizeImageUrl(item.thumbnail)}
-                alt=""
-                loading="lazy"
-                onError={() => setFailedThumbnail(item.thumbnail)}
-              />
-            )
-            : <span className="home-tile-placeholder" aria-hidden><KindIcon size={lead ? 48 : 24} stroke={1.5} /></span>}
+      <PlainButton
+        className="home-tile-picture"
+        data-testid={`${testId}-picture`}
+        aria-label={spokenPictureName}
+        onClick={onPicture}
+      >
+        <ArtFrame item={item} alone={lead} iconSize={lead ? 48 : 24}>
           {Number.isFinite(progress) && progress > 0 && (
             <span className="home-tile-progress" aria-hidden>
               <span className="home-tile-progress-fill" style={{ width: `${Math.min(100, Math.max(2, progress))}%` }} />
@@ -159,8 +136,8 @@ export function HomeTile({
               {badge.text ?? <IconCheck size={14} aria-hidden />}
             </span>
           )}
-        </PlainButton>
-      </div>
+        </ArtFrame>
+      </PlainButton>
       <div className="home-tile-head">
         <div className="home-tile-body">
           {/* The title is a second way to the same action; the picture button is

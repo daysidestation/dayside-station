@@ -1,5 +1,5 @@
+import { ArtFrame } from "../shared/ArtFrame.jsx";
 import React, { useEffect, useMemo, useReducer, useState } from 'react';
-import { normalizeImageUrl } from '../../../../../frontend/src/lib/api.mjs';
 import { progressOf } from '../../../../../shared/contracts/device-activity/contexts.mjs';
 import { isPlayerOfAnother, isScreenItself, pictureOf } from '../../../../../shared/contracts/device-activity/registry.mjs';
 import { currentAt } from '../../../../../frontend/src/lib/deviceActivity/progress.js';
@@ -7,6 +7,20 @@ import { activityTitle as title, joinParts as join } from '../../../../../shared
 import { activityLine, activityNext } from '../../../../../frontend/src/lib/deviceActivity/activityLine.js';
 
 const measure = (value, unit) => Number.isFinite(value) ? value + ' ' + unit : null;
+
+/** The item whose picture an activity shows, or null when it has none. */
+function pictureItemOf(entry) {
+  const thumbnail = pictureOf(entry);
+  if (!thumbnail) return null;
+  const { currentItem } = entry.payload;
+  return { ...currentItem, id: currentItem?.contentId ?? entry.payload.contentId ?? entry.id, thumbnail };
+}
+
+/** The item whose picture a device's activities show: its primary one's (a list of devices reads its covers from here). */
+export function activityPicture(snapshot) {
+  const primary = snapshot?.activities?.find(entry => entry.primary && !isScreenItself(entry));
+  return primary ? pictureItemOf(primary) : null;
+}
 
 // One deadline per view, independent of the device's next long poll.
 function useFreshActivities({ activities, observedAt, lastContactAt, status }) {
@@ -58,9 +72,9 @@ function Details({ entry, readAt }) {
   const riders = entry.schema === 'fitness.workout' && entry.version === 1 ? p.participants : null;
   const progress = progressOf(entry);
   const next = activityNext(entry);
-  const picture = entry.primary ? pictureOf(entry) : null;
+  const picture = entry.primary ? pictureItemOf(entry) : null;
   return <>
-    {picture && <img className="fleet-card-thumb" src={normalizeImageUrl(picture)} alt="" loading="lazy" />}
+    {picture && <ArtFrame item={picture} iconSize={28} className="fleet-card-thumb" />}
     <Moving progress={progress} readAt={readAt}>{at => <>
       <div>{join([title(entry), activityLine(entry, at),
         entry.schema === 'fitness.workout' ? measure(p.ringsTotal, 'rings') : null])}</div>

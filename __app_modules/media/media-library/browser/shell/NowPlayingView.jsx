@@ -14,6 +14,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { normalizeImageUrl } from '../../../../../frontend/src/lib/api.mjs';
 import { ActionIcon, Tooltip } from '@mantine/core';
+import { ArtFrame } from "../shared/ArtFrame.jsx";
 import { PlainButton } from "../shared/PlainButton.jsx";
 import { Button } from '@/lib/ui/Button.jsx';
 import { PlayedEarlier } from "../household/PlayedEarlier.jsx";
@@ -297,7 +298,7 @@ export function NowPlayingView({ destinationControlRef = null }) {
             {((shown?.thumbnail && !isVideo) || !expanded) && (
               <div className="np-head">
                 {shown?.thumbnail && !isVideo && (
-                  <img className="np-art" data-testid="np-meta-art" src={normalizeImageUrl(shown.thumbnail)} alt="" loading="lazy" />
+                  <ArtFrame alone item={shown} iconSize={40} className="np-art" testId="np-art" imgTestId="np-meta-art" />
                 )}
                 {lastHere?.thumbnail && (
                   <PlainButton
@@ -306,7 +307,7 @@ export function NowPlayingView({ destinationControlRef = null }) {
                     aria-label={`Open ${lastHere.title ?? 'what played last'}`}
                     onClick={() => push?.('detail', { contentId: lastHere.contentId })}
                   >
-                    <img className="np-art np-art--last" src={normalizeImageUrl(lastHere.thumbnail)} alt="" />
+                    <ArtFrame alone item={lastHere} iconSize={48} className="np-art np-art--last" />
                   </PlainButton>
                 )}
                 {!expanded && titleBlock}

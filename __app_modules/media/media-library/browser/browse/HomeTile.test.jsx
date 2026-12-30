@@ -7,6 +7,7 @@ vi.mock("../logging/mediaLog.js", () => {
   const stub = new Proxy({}, { get: (t, k) => (t[k] ??= vi.fn()) });
   return { default: stub, mediaLog: stub };
 });
+import { ArtCollection } from "../shared/ArtCollection.jsx";
 import { HomeTile, DISC_HOLD_MS } from "./HomeTile.jsx";
 import mediaLog from "../logging/mediaLog.js";
 import { FleetContext } from "../fleet/FleetProvider.jsx";
@@ -137,56 +138,38 @@ describe('HomeTile', () => {
   it('no picture: the sign for its kind, never a letter', () => {
     mount();
     const picture = screen.getByTestId('tile-picture');
-    expect(picture.querySelector('.home-tile-placeholder svg')).not.toBeNull();
+    expect(picture.querySelector('.art-frame__sign svg')).not.toBeNull();
     expect(picture).toHaveTextContent('');
   });
 });
 
-describe('HomeTile: the shape of its picture', () => {
+describe('HomeTile: its cover', () => {
+  const film = { id: 'plex:9', title: 'Sample', type: 'movie', itemType: 'leaf', thumbnail: '/a.svg', art: { url: '/a.svg', shape: 'tall' } };
   const tile = (item, props = {}) => (
     <MantineProvider>
-      <HomeTile item={{ id: 'plex:9', title: 'Sample', itemType: 'leaf', thumbnail: '/a.svg', ...item }} testId="tile" onPlay={onPlay} onVerb={onVerb} {...props} />
+      <HomeTile item={item} testId="tile" onPlay={onPlay} onVerb={onVerb} {...props} />
     </MantineProvider>
   );
-  const frame = () => ({ shape: screen.getByTestId('tile').getAttribute('data-shape'), ratio: screen.getByTestId('tile').style.getPropertyValue('--home-tile-ratio') });
+  const frame = () => screen.getByTestId('tile-picture').querySelector('.art-frame');
 
-  it('takes its shape from art.shape, not from the type', () => {
-    const { rerender } = render(tile({ id: 'a', type: 'episode', art: { url: '/a.svg', shape: 'square' } }));
-    expect(frame()).toEqual({ shape: 'square', ratio: '1 / 1' });
-    rerender(tile({ id: 'b', type: 'program', art: { url: '/a.svg', shape: 'tall' } }));
-    expect(frame()).toEqual({ shape: 'tall', ratio: '2 / 3' });
-    rerender(tile({ id: 'c', type: 'album', art: { url: '/a.svg', shape: 'landscape' } }));
-    expect(frame()).toEqual({ shape: 'landscape', ratio: '16 / 9' });
+  it('a lead\'s has the item\'s own shape and tells the page, and keeps both when a later answer says another', () => {
+    const { rerender } = render(tile(film, { layout: 'lead' }));
+    expect(frame()).toHaveAttribute('data-art-frame', 'tall');
+    expect(frame()).toHaveAttribute('data-art-treatment', 'alone');
+    expect(screen.getByTestId('tile')).toHaveClass('home-tile--tall');
+    rerender(tile({ ...film, art: { ...film.art, shape: 'square' } }, { layout: 'lead' }));
+    expect(frame()).toHaveAttribute('data-art-frame', 'tall');
+    expect(screen.getByTestId('tile')).toHaveClass('home-tile--tall');
   });
 
-  it('does not change shape after the image loads', () => {
-    const { container } = render(tile({ type: 'album', art: { url: '/a.svg', shape: 'square' } }));
-    const img = container.querySelector('img');
-    Object.defineProperties(img, { naturalWidth: { value: 400 }, naturalHeight: { value: 600 } });
-    const before = screen.getByTestId('tile').className;
-    fireEvent.load(img);
-    expect(frame()).toEqual({ shape: 'square', ratio: '1 / 1' });
-    expect(screen.getByTestId('tile').className).toBe(before);
+  it('a row\'s has the frame of its list', () => {
+    render(<ArtCollection items={[film, { ...film, id: 'x', art: { shape: 'square' } }]}>{tile(film)}</ArtCollection>);
+    expect(frame()).toHaveAttribute('data-art-frame', 'square');
   });
 
-  it('does not change shape when a later answer says another', () => {
-    const { rerender } = render(tile({ type: 'program', art: { url: '/a.svg', shape: 'square' } }));
-    rerender(tile({ type: 'program', art: { url: '/a.svg', shape: 'tall' } }));
-    expect(frame()).toEqual({ shape: 'square', ratio: '1 / 1' });
-  });
-
-  it('a picture whose shape was not said is shown in the square frame, and no picture is the sign for its kind', () => {
-    const { container, rerender } = render(tile({ type: 'movie', art: { url: '/a.svg', shape: null } }));
-    expect(frame()).toEqual({ shape: 'unknown', ratio: '1 / 1' });
-    expect(container.querySelector('img')).not.toBeNull();
-    rerender(tile({ id: 'bare', type: 'movie', thumbnail: null, art: { url: null, shape: null } }));
-    expect(frame()).toEqual({ shape: 'unknown', ratio: '1 / 1' });
-    expect(container.querySelector('img')).toBeNull();
-    expect(container.querySelector('.home-tile-placeholder svg')).not.toBeNull();
-  });
-
-  it('a caller that states the shape is obeyed', () => {
-    render(tile({ art: { url: '/a.svg', shape: 'tall' } }, { kind: 'landscape' }));
-    expect(frame().shape).toBe('landscape');
+  it('carries the progress and the watch mark over the picture', () => {
+    render(tile(film, { progress: 40, watched: true }));
+    expect(frame().querySelector('.home-tile-progress')).not.toBeNull();
+    expect(screen.getByTestId('tile-badge')).toBeInTheDocument();
   });
 });

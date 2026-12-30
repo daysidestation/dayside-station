@@ -104,6 +104,7 @@ let scopeConfig = [
   { key: 'ambient', label: 'Ambient', params: 'source=plex&plex.libraryId=9' },
 ];
 vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({
+  normalizeImageUrl: (url) => url,
   DaysideAPI: vi.fn(async (path) => (path === 'api/v1/media/config' ? { searchScopes: scopeConfig } : {})),
 }));
 

@@ -37,6 +37,8 @@ import { UiIcon } from '@/lib/ui/UiIcon.jsx';
 import { ActionMenu } from '@/lib/ui/ActionMenu.jsx';
 import { useContentCombobox } from "../../../../../__capabilities/content-catalog/browser/picker-controller.mjs";
 import { StreamStatusLine, SourceFailureNote, SearchSkeletonRows } from "../../../../../__capabilities/content-catalog/browser/search-status.mjs";
+import { ArtCollection } from "../shared/ArtCollection.jsx";
+import { ArtFrame } from "../shared/ArtFrame.jsx";
 import { ResultRow } from "../../../../../__capabilities/content-catalog/browser/result-row.mjs";
 import { useSearchContext } from "./useSearchContext.js";
 import { ScopeChips } from "./ScopeChips.jsx";
@@ -79,7 +81,7 @@ function LinkResultRow({ link }) {
       item={link.item}
       title={link.item.title}
       subtitle={link.rowLabels.subtitle}
-      thumbnail={link.item.thumbnail}
+      art={<ArtFrame item={link.item} />}
       onTap={() => moreTriggerRef.current?.click()}
       onPlayAll={link.playPrimary}
       rowLabels={link.rowLabels}
@@ -582,7 +584,9 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
         <LoadErrorLine kind="search" error={streamError} testId="search-mode-stream-error" retryTestId="search-mode-stream-retry" onRetry={() => retrySource()} />
       )}
 
-      <ul className="search-mode-results media-search-results" data-testid="search-mode-results">
+      {/* Everything listed is one set of covers: one frame, one text edge. */}
+      <ArtCollection as="ul" className="search-mode-results media-search-results" data-testid="search-mode-results"
+        items={[...(idleActive ? recents.continueItems : []), ...(link.item ? [link.item] : []), ...results, ...crossItems]}>
         {showHint && (
           <li className="search-mode-hint" data-testid="search-mode-hint">Type to search…</li>
         )}
@@ -610,7 +614,7 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
                         item={item}
                         title={displayTitle(item)}
                         subtitle={rowSubtitle(item, rowLabelsFor(item)?.subtitle)}
-                        thumbnail={item.thumbnail}
+                        art={<ArtFrame item={item} />}
                         onTap={() => { log.info('search.recent-picked', { kind: 'continue', contentId: item.id, via: 'tap' }); handleChange(item.id, item); }}
                         onPlayAll={() => handlePlayAll(item)}
                         rowLabels={rowLabelsWithChoice(item)}
@@ -711,7 +715,7 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
               item={item}
               title={displayTitle(item)}
               subtitle={rowSubtitle(item, rowLabelsFor(item)?.subtitle, item.line ?? resultSubtitle(item))}
-              thumbnail={item.thumbnail}
+              art={<ArtFrame item={item} />}
               // The shared combobox select() helper commits and closes its
               // editing machine after onChange. SearchMode is a retained work
               // surface, so Play invokes its dispatch boundary directly and
@@ -739,7 +743,7 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
                     item={item}
                     title={displayTitle(item)}
                     subtitle={rowSubtitle(item, rowLabelsFor(item)?.subtitle)}
-                    thumbnail={item.thumbnail}
+                    art={<ArtFrame item={item} />}
                     onTap={() => handleChange(item.id, item)}
                     onPlayAll={() => handlePlayAll(item)}
                     rowLabels={rowLabelsWithChoice(item)}
@@ -768,7 +772,7 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
             />
           </li>
         )}
-      </ul>
+      </ArtCollection>
       </>}
       <ItemDestinationPicker
         action={oneShotAction}

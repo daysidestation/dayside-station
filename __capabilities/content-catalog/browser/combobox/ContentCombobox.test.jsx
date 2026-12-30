@@ -1123,3 +1123,14 @@ describe('ContentCombobox collapseAt (smart long lists)', () => {
     expect(currentHook.commit).toHaveBeenCalledWith('enter', results.slice(0, 8));
   });
 });
+
+describe('ContentCombobox — the host draws its own pictures', () => {
+  it('each shown row through renderArt, all of them inside renderArtSet', () => {
+    const results = [{ id: 'plex:1', title: 'One', source: 'plex' }, { id: 'plex:2', title: 'Two', source: 'plex' }];
+    currentHook = makeHook({ state: { ...initialState(''), mode: Modes.SEARCH, search: 'o', results } });
+    const renderArtSet = vi.fn((items, rows) => <div data-testid="set">{rows}</div>);
+    renderCombobox({ renderArt: (item) => <i data-testid={`art-${item.id}`} />, renderArtSet });
+    expect(renderArtSet.mock.calls.at(-1)[0].map((item) => item.id)).toEqual(['plex:1', 'plex:2']);
+    for (const { id } of results) expect(screen.getByTestId('set')).toContainElement(screen.getByTestId(`art-${id}`));
+  });
+});
