@@ -99,7 +99,7 @@ export function Visit({ place, calls, activities, lineup, onDone, onDenied }) {
       </div>}
       <div className="visit__faces">
         <figure><Face stream={there.camera ? caller.remoteStream : null} label={'Camera in ' + place.name} />
-          <figcaption>{place.name}{talking && !there.camera && ' · camera off'}{talking && !there.mic && ' · microphone off'}</figcaption></figure>
+          <figcaption>{place.name}{talking && !there.camera && (there.cameraFailed ? ' · the camera did not open' : ' · camera off')}{talking && !there.mic && ' · microphone off'}</figcaption></figure>
         {camera && <figure><Face stream={camera} label="Your camera" mirrored /><figcaption>You</figcaption></figure>}
       </div>
       <Lineup activities={activities} lineup={lineup} openId={openId} onOpen={open} />

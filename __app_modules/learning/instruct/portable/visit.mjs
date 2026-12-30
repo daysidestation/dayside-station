@@ -67,6 +67,7 @@ export function visitRules(activities) {
       switch (raw?.type) {
         // The learner's end: whether someone answered, and what it can be seen and heard with.
         case 'here': return { type: 'here', answered: flag(raw.answered), camera: flag(raw.camera), mic: flag(raw.mic),
+          cameraFailed: flag(raw.cameraFailed),
           voice: whole(raw.voice, 0, 100) ? raw.voice : null };
         // The teacher's end.
         case 'shared': { const shared = readShared(raw.shared); return shared && { type: 'shared', shared, camera: flag(raw.camera) }; }

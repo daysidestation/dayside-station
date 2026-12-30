@@ -28,13 +28,8 @@ function buildVideoConstraint(deviceId, tier) {
   return c;
 }
 
-function buildAudioConstraint(selectedAudioDevice) {
-  if (selectedAudioDevice != null) return { deviceId: { exact: selectedAudioDevice } };
-  if (selectedAudioDevice === null) return false;
-  return true;
-}
-
-export const useWebcamStream = (selectedVideoDevice, selectedAudioDevice, options = {}) => {
+/** The camera only. A microphone is opened on its own, so that neither waits for the other. */
+export const useWebcamStream = (selectedVideoDevice, options = {}) => {
   const videoRef = useRef(null);
   const [stream, setStream] = useState(null);
   const [error, setError] = useState(null);
@@ -51,7 +46,6 @@ export const useWebcamStream = (selectedVideoDevice, selectedAudioDevice, option
     let localStream = null;
     let fpsTimer = null;
     let cancelled = false;
-    let pendingIndependent = [];
 
     // Find the starting tier that matches the configured resolution (or default 720p)
     const startTierIdx = videoResolution?.width
@@ -68,14 +62,12 @@ export const useWebcamStream = (selectedVideoDevice, selectedAudioDevice, option
         streamRef.current = null;
       }
 
-      const audio = buildAudioConstraint(selectedAudioDevice);
-
       // Try each tier from tierIdx downward
       for (let i = tierIdx; i < RESOLUTION_TIERS.length; i++) {
         if (cancelled) return null;
         const tier = RESOLUTION_TIERS[i];
         try {
-          const constraints = { video: buildVideoConstraint(selectedVideoDevice, tier), audio };
+          const constraints = { video: buildVideoConstraint(selectedVideoDevice, tier), audio: false };
           logger().info('stream-attempt', { tier: tier.label, w: tier.w, h: tier.h });
 
           const s = await navigator.mediaDevices.getUserMedia(constraints);
@@ -96,7 +88,6 @@ export const useWebcamStream = (selectedVideoDevice, selectedAudioDevice, option
               aspectRatio: vSettings.aspectRatio, frameRate: vSettings.frameRate,
             },
             videoDevice: selectedVideoDevice?.slice(0, 8),
-            audioDevice: selectedAudioDevice?.slice(0, 8),
           });
 
           // If actual resolution is far below requested, skip to next tier.
@@ -121,7 +112,7 @@ export const useWebcamStream = (selectedVideoDevice, selectedAudioDevice, option
       try {
         const s = await navigator.mediaDevices.getUserMedia({
           video: selectedVideoDevice ? { deviceId: { exact: selectedVideoDevice } } : true,
-          audio,
+          audio: false,
         });
         const fbTracks = s.getTracks();
         if (cancelled) { fbTracks.forEach(track => track.stop()); return null; }
@@ -132,41 +123,9 @@ export const useWebcamStream = (selectedVideoDevice, selectedAudioDevice, option
         tierIdxRef.current = RESOLUTION_TIERS.length; // past all tiers
         return s;
       } catch (fallbackErr) {
-        logger().warn('stream-combined-failed', { error: fallbackErr.message });
+        logger().warn('stream-fallback-failed', { error: fallbackErr.message });
       }
 
-      // A failed microphone must not discard a usable camera (and vice versa).
-      // This is intentionally the final fallback so the preferred combined
-      // capture path and its resolution tiers remain unchanged.
-      if (cancelled) return null;
-      const independentTracks = pendingIndependent;
-      if (audio !== false) {
-        try {
-          const audioOnly = await navigator.mediaDevices.getUserMedia({ audio, video: false });
-          independentTracks.push(...audioOnly.getAudioTracks());
-        } catch (audioErr) {
-          logger().warn('stream-audio-independent-failed', { error: audioErr.name || audioErr.message });
-        }
-      }
-      if (cancelled) { independentTracks.forEach(track => track.stop()); return null; }
-      try {
-        const videoOnly = await navigator.mediaDevices.getUserMedia({
-          audio: false,
-          video: selectedVideoDevice ? { deviceId: { exact: selectedVideoDevice } } : true,
-        });
-        independentTracks.push(...videoOnly.getVideoTracks());
-      } catch (videoErr) {
-        logger().warn('stream-video-independent-failed', { error: videoErr.name || videoErr.message });
-      }
-      if (cancelled) { independentTracks.forEach(track => track.stop()); return null; }
-      pendingIndependent = [];
-      if (independentTracks.length) {
-        logger().info('stream-acquired-independent', {
-          audio: independentTracks.filter(track => track.kind === 'audio').length,
-          video: independentTracks.filter(track => track.kind === 'video').length,
-        });
-        return new MediaStream(independentTracks);
-      }
       logger().error('webcam.access-error-final', { outcome: 'no_media' });
       return null;
     };
@@ -270,12 +229,11 @@ export const useWebcamStream = (selectedVideoDevice, selectedAudioDevice, option
     return () => {
       cancelled = true;
       if (fpsTimer) clearInterval(fpsTimer);
-      pendingIndependent.splice(0).forEach(track => track.stop());
       if (localStream) {
         localStream.getTracks().forEach(track => track.stop());
       }
     };
-  }, [ready, retryGeneration, selectedVideoDevice, selectedAudioDevice, videoResolution?.width, videoResolution?.height]);
+  }, [ready, retryGeneration, selectedVideoDevice, videoResolution?.width, videoResolution?.height]);
 
   return { videoRef, stream, error, retry: () => setRetryGeneration(value => value + 1) };
 };
