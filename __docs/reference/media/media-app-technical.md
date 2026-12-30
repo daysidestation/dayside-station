@@ -1093,14 +1093,18 @@ sittings of those only. The answer names every device of the window
 
 `items` keeps up to 50 per sitting, in play order; `count` counts them all.
 An item's newest play, by its last start on any device, carries `place`
-(`{ playhead, duration, finished }`) and, while it is on a device, `now`
-(`playing` or `paused`).
+(`{ playhead, duration, finished, deviceId? }`) and, while it is on a device, `now`
+(`playing` or `paused`). The place is the one a play goes on from
+([Which saved spots resume](../content/content-playback.md#which-saved-spots-resume)): `placesOf` for the
+item's records in every namespace, merged as Carry on merges them (`savedPlaces` in `householdMediaList.mjs`).
+`deviceId` is there when the place is on another device than the sitting's; `playhead` is 0 when only a
+short look is known.
 Without a ledger wired the answer is `{ sittings: [], devices: [], more: false, tz, degraded: false }`.
 The read logs `media.history.read {days, rows, sittings, described, degraded}`
 at debug.
 
 The page's ▶ on a sitting never sends a list id: a show or season carries on
-from its newest item through the usual play (its saved spot), and anything
+from its newest item at the place its row tells (`startAt`; it never asks), and anything
 else plays the sitting's own item ids as one queue (one item action with
 `collectionItems`, at most 50). See media-app.md, "History (job 6)".
 

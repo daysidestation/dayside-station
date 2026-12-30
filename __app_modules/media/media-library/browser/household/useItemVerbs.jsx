@@ -51,8 +51,8 @@ export function useItemVerbs() {
     // names the show (its grandparentId); a bare tile item does not.
     const showId = episodeContextOf({ id: item.id, metadata: record ?? item }).showId ?? null;
     if (showId) from = { ...from, showId };
-    // From its start, whatever was saved.
-    if (from.startAt === 0) return dispatchLeafVerb('playNow', item.id, item, from);
+    // The caller knows where it starts (History names the place): no question, whatever is saved.
+    if (Number.isFinite(from.startAt)) return dispatchLeafVerb('playNow', item.id, item, from);
     if (plan.kind === 'choose') {
       mediaLog.spotChoiceShown({ contentId: item.id, spots: plan.spots.length });
       setChoice({ item, spots: plan.spots, from });
@@ -69,7 +69,7 @@ export function useItemVerbs() {
   // `ctx.entryPoint` is where the tap was, `{point, section, position}`, and
   // `ctx.launchedFrom` the container page it was on: both ride the play's
   // context to the ledger (media tech doc, "The item channel").
-  // `ctx.start` is where a play begins when the caller knows: `{startAt: 0}`, or `{resumedFrom}` (History).
+  // `ctx.start` is where a play begins when the caller knows: `{startAt: seconds}` (History).
   const run = useCallback((kind, item, ctx = {}) => {
     if (!item?.id) return undefined;
     // Keep on Phone / Remove / Cancel (lifecycle spec §3.2).

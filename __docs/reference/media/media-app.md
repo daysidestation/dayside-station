@@ -3040,7 +3040,8 @@ contexts plays come from are the things the start page offers to start.
     - its name, then "<device> · 7 songs". A sitting of one item says after its device its place in the
       series ("S2 E4"), then its title, or, when the name is already that title,
       who or what it is from ("<device> · <artist or show>"), else its kind ("Film"); and last how far it got,
-      where that is known: "Stopped 10 min before the end" or "Finished" (`placeWords`). A browser
+      where that is known: "Stopped 10 min before the end" or "Finished" (`placeWords`), with the device when the place is on another
+      one ("Stopped 10 min before the end on Den TV"). A browser
       nobody named is "A browser", the one in use "This browser". Counts use the item kind (songs,
       episodes, films, videos); an item with no kind takes the kind its file
       name shows, and does not hide what the rest are; "plays" when the
@@ -3110,7 +3111,8 @@ contexts plays come from are the things the start page offers to start.
       one series) carries on from its newest episode, rather than starting again at the first;
       a sitting of one item plays that item the same way. Left unfinished, it resumes where it was left;
       finished, or with no saved place, it starts over (`playStart`). The server sends the saved place with an item's
-      newest play only (`place: { playhead, duration, finished }`, "finished" by the rule Up next uses): how far an
+      newest play only: where a play of it goes on from, by the one rule every play goes by, so 40 minutes on
+      Den TV still count after a short look here. The play starts at exactly that place and never asks. How far an
       earlier play got is not kept. A song has none and starts at its start. What is on a device now says "Playing now"
       or "Paused now" in place of how far it got (`now`);
     - anything else (an occasion such as a household list, ambient listening,

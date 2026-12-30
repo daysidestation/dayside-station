@@ -331,7 +331,7 @@ describe('HistoryView', () => {
     expect(screen.getByTestId('history-sitting-0-play')).toHaveTextContent('Resume');
     expect(screen.getByTestId('history-sitting-0-play')).toHaveAccessibleName('Resume Film A');
     fireEvent.click(screen.getByTestId('history-sitting-0-play'));
-    expect(dispatchLeafVerb).toHaveBeenLastCalledWith('playNow', 'plex:film', expect.anything(), { entry: { point: 'history', position: 0 }, resumedFrom: 2400 });
+    expect(dispatchLeafVerb).toHaveBeenLastCalledWith('playNow', 'plex:film', expect.anything(), { entry: { point: 'history', position: 0 }, startAt: 2400 });
     unmount();
     resetApiResourceCache();
     historyAnswer = () => Promise.resolve({ sittings: [at({ playhead: 2990, duration: 3000, finished: true })], degraded: false });
@@ -751,14 +751,22 @@ describe('historyModel', () => {
     const place = { playhead: 2400, duration: 3000, finished: false };
     expect(one({ title: 'Film A', type: 'movie', place })).toBe('Test TV · Film · Stopped 10 min before the end');
     expect(one({ title: 'Film A', type: 'movie', place: { playhead: 2990, duration: 3000, finished: true } })).toBe('Test TV · Film · Finished');
+    expect(sittingWhereLine({ deviceId: 'fleet:tv', kind: 'media', label: 'Film A', count: 1, items: [{ contentId: 'plex:1', title: 'Film A', type: 'movie', place: { ...place, deviceId: 'fleet:den' } }] },
+      (id) => (id === 'fleet:den' ? 'Den TV' : 'Test TV'))).toBe('Test TV · Film · Stopped 10 min before the end on Den TV');
     expect(one({ title: 'Film A', type: 'movie' })).toBe('Test TV · Film');
     expect(one({ title: 'The Pilot', type: 'episode', parentIndex: 2, itemIndex: 4, grandparentTitle: 'Show A' }, 'Show A')).toBe('Test TV · S2 E4 · The Pilot');
   });
   it('a play starts where it was left when it was left, and at the start when it was finished or nothing is known', () => {
-    expect(playStart({ place: { playhead: 1200, duration: 3000, finished: false } })).toEqual({ resumedFrom: 1200 });
+    expect(playStart({ place: { playhead: 1200, duration: 3000, finished: false } })).toEqual({ startAt: 1200 });
     expect(playStart({ place: { playhead: 2990, duration: 3000, finished: true } })).toEqual({ startAt: 0 });
     expect(playStart({ place: { playhead: 0, duration: 3000, finished: false } })).toEqual({ startAt: 0 });
     expect(playStart({})).toEqual({ startAt: 0 });
+  });
+  it('a place on this browser or on one nobody named reads as part of the sentence', () => {
+    const on = (name) => placeWords({ place: { playhead: 2400, duration: 3000, finished: false, deviceId: 'browser:x' } }, () => name);
+    expect(on('This browser')).toBe('Stopped 10 min before the end on this browser');
+    expect(on('A browser')).toBe('Stopped 10 min before the end on a browser');
+    expect(on(null)).toBe('Stopped 10 min before the end');
   });
   it('how far it got, in words', () => {
     const at = (playhead, duration = 9000) => placeWords({ place: { playhead, duration, finished: false } });

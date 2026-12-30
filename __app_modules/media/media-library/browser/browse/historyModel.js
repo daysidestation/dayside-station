@@ -351,21 +351,24 @@ export function sittingDevices(deviceIds, nameFor) {
 
 const NOW_WORDS = { playing: 'Playing now', paused: 'Paused now' };
 
-/** How far an item got: "Playing now", "Finished", "Stopped 10 min before the end"; null when nobody knows, or it had not begun. */
-export function placeWords(row) {
+/** How far an item got: "Playing now", "Finished", "Stopped 10 min before the end"; null when nobody knows, or it had not begun. A place on another device says which. */
+export function placeWords(row, nameFor) {
   if (NOW_WORDS[row?.now]) return NOW_WORDS[row.now];
   const place = row?.place;
   if (!place) return null;
-  if (place.finished) return 'Finished';
+  const there = place.deviceId ? nameFor?.(place.deviceId) ?? null : null;
+  // Mid-sentence, a name that is only a kind is lower case: "on this browser".
+  const on = there ? ` on ${there.replace(/^(This|A)(?= (browser|phone|tablet|device|app|computer)\b)/, (word) => word.toLowerCase())}` : '';
+  if (place.finished) return `Finished${on}`;
   if (!(place.playhead > 0) || !(place.duration > 0)) return null;
   const left = Math.max(0, place.duration - place.playhead);
-  return `Stopped ${left < 30 ? 'under a minute' : formatLeft(place.playhead, place.duration).replace(/ left$/, '')} before the end`;
+  return `Stopped ${left < 30 ? 'under a minute' : formatLeft(place.playhead, place.duration).replace(/ left$/, '')} before the end${on}`;
 }
 
-/** Where a play from History starts: where it was left, or at the start when it was finished or nothing is known. */
+/** Where a play from History starts: the place the server's rule gives, the one the row tells; else the beginning. */
 export function playStart(row) {
   const place = row?.place;
-  return place && !place.finished && place.playhead > 0 ? { resumedFrom: place.playhead } : { startAt: 0 };
+  return { startAt: place && !place.finished ? place.playhead : 0 };
 }
 
 /**
@@ -386,7 +389,7 @@ export function sittingWhereLine(sitting, nameFor) {
     .find((t) => typeof t === 'string' && t.trim() && !name0.startsWith(t.trim()));
   const about = named ?? (from ? from.trim() : null);
   const word = only ? kindWord({ ...only, type: itemType(only) }) : null;
-  return [screen, about && !/^S\d/.test(word ?? '') ? null : word, about, placeWords(only)].filter(Boolean).join(' · ');
+  return [screen, about && !/^S\d/.test(word ?? '') ? null : word, about, placeWords(only, nameFor)].filter(Boolean).join(' · ');
 }
 
 /** An item's artist, show or album: the first of them it has that is not its own name. */

@@ -187,12 +187,10 @@ export function useContentDispatch() {
     let input = resultToQueueInput({ ...item, id }) ?? { contentId: id, title: item?.title };
     input = { ...input, ...quality?.getOverrides(id) };
     // PLAY.4a: `startAt` is an explicit start the person chose (a screen's
-    // spot, or 0 for the beginning) and rides the item; `resumedFrom` says the
-    // play continues from a saved spot, so its confirmation offers Start over.
+    // spot, or 0 for the beginning) and rides the item. A play that continues
+    // from a saved spot offers Start over with its confirmation.
     if (kind === 'playNow' && Number.isFinite(opts.startAt)) input = { ...input, seconds: opts.startAt, resume: false };
-    const resumedFrom = kind !== 'playNow' ? null
-      : Number.isFinite(opts.startAt) ? (opts.startAt > 0 ? opts.startAt : null)
-        : (Number.isFinite(opts.resumedFrom) && opts.resumedFrom > 0 ? opts.resumedFrom : null);
+    const resumedFrom = kind === 'playNow' && Number.isFinite(opts.startAt) && opts.startAt > 0 ? opts.startAt : null;
     const operationId = createOperationId();
     // `opts.targetIds`: a one-off destination for this action only (Add to
     // this queue, STEER.1b/AC7; Play here) — the aim itself is never read or

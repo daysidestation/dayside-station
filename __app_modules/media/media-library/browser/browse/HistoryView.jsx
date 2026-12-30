@@ -145,7 +145,7 @@ function useDescribedSitting(sitting, seen) {
  * this is a line of a track list: its number, its name, who it is by when that
  * is not who the rest are by, and its time. No picture.
  */
-function SittingItem({ row: stored, position, sitting, testId, favourites, run, tz, inline, track = null, allFrom = null }) {
+function SittingItem({ row: stored, position, sitting, testId, favourites, run, tz, nameFor, inline, track = null, allFrom = null }) {
   const [ref, seen] = useSeen();
   const lookup = seen && !stored.thumbnail ? infoUrl(stored.contentId) : null;
   const { data: info } = useApiResource(lookup, { swr: true });
@@ -155,7 +155,7 @@ function SittingItem({ row: stored, position, sitting, testId, favourites, run, 
   const { item, title } = named;
   const itemTestId = `${testId}-item-${position}`;
   const from = itemFrom(row, title);
-  const got = placeWords(row);
+  const got = placeWords(row, nameFor);
   const line = (...parts) => {
     const said = parts.filter(Boolean).join(' · ');
     return said ? <span className="history-meta">{said}</span> : null;
@@ -205,7 +205,7 @@ function SittingItem({ row: stored, position, sitting, testId, favourites, run, 
  * the last began: the page keeps its length and the list is never a wall.
  * `inline`: no time column (a phone); each item's time starts its support line instead.
  */
-function SittingItems({ sitting, testId, favourites, run, tz, inline }) {
+function SittingItems({ sitting, testId, favourites, run, tz, nameFor, inline }) {
   const [start, setStart] = useState(0);
   const all = sitting.items.map((row, position) => ({ row, position })).filter(({ row }) => row?.contentId);
   const shown = itemWindow(sitting, all, start);
@@ -222,7 +222,7 @@ function SittingItems({ sitting, testId, favourites, run, tz, inline }) {
       <ul className="history-items" data-testid={`${testId}-items`} data-tracks={tracks ? 'true' : undefined}>
         {shown.rows.map(({ row, position }, index) => (
           <SittingItem key={`${row.contentId}-${row.startedAt}`} row={row} position={position} sitting={sitting}
-            testId={testId} favourites={favourites} run={run} tz={tz} inline={inline}
+            testId={testId} favourites={favourites} run={run} tz={tz} nameFor={nameFor} inline={inline}
             track={tracks ? shown.start + index + 1 : null} allFrom={allFrom} />
         ))}
       </ul>
@@ -252,10 +252,10 @@ function SittingItems({ sitting, testId, favourites, run, tz, inline }) {
  * items. A sitting of one item has no list to show: its row is already that
  * item, so Details and the ⋯ verbs sit beside Play again.
  */
-function SittingBody({ sitting, position, favourites, run, tz, inline = false, inPlace = false, about = '' }) {
+function SittingBody({ sitting, position, favourites, run, tz, nameFor, inline = false, inPlace = false, about = '' }) {
   const testId = `history-sitting-${position}`;
   const target = isPlayableSitting(sitting) ? sittingPlayTarget(sitting) : null;
-  const resumes = target?.start.resumedFrom > 0;
+  const resumes = target?.start.startAt > 0;
   const targetTitle = target?.mode === 'continue' ? target.item.title : sittingTitle(sitting);
   const rows = sitting.items.filter((row) => row?.contentId);
   const only = rows.length === 1 ? itemOf(rows[0]) : null;
@@ -290,7 +290,7 @@ function SittingBody({ sitting, position, favourites, run, tz, inline = false, i
           )}
         </div>
       )}
-      {!only && <SittingItems key={keyOf(sitting)} sitting={sitting} testId={testId} favourites={favourites} run={run} tz={tz} inline={inline} />}
+      {!only && <SittingItems key={keyOf(sitting)} sitting={sitting} testId={testId} favourites={favourites} run={run} tz={tz} nameFor={nameFor} inline={inline} />}
     </>
   );
 }
@@ -341,7 +341,7 @@ function SittingRow({ sitting: stored, position, open, wide, narrow, onToggle, n
       </PlainButton>
       {open && !wide && !direct && (
         <div id={bodyId} className="history-open">
-          <SittingBody sitting={sitting} position={position} favourites={favourites} run={run} tz={tz} inline={narrow} inPlace about={about} />
+          <SittingBody sitting={sitting} position={position} favourites={favourites} run={run} tz={tz} nameFor={nameFor} inline={narrow} inPlace about={about} />
         </div>
       )}
     </li>
@@ -372,7 +372,7 @@ function SittingPane({ sitting: stored, position, nameFor, favourites, run, tz }
           <Faces audience={sitting.audience} />
         </div>
       </div>
-      <SittingBody sitting={sitting} position={position} favourites={favourites} run={run} tz={tz} />
+      <SittingBody sitting={sitting} position={position} favourites={favourites} run={run} tz={tz} nameFor={nameFor} />
     </aside>
   );
 }

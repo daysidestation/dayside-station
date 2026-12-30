@@ -290,6 +290,29 @@ function carriedEntry(record, newestOpen) {
 }
 
 /**
+ * Where each item stands, for History: the place a play of it goes on from (`placesOf`), its end when it was
+ * finished last, else its beginning.
+ * @param {Object[]} records
+ * @returns {{ get(contentId: string, mediaType?: string|null): {deviceId: string|null, playhead: number, duration: number, finished: boolean}|null }}
+ */
+export function savedPlaces(records) {
+  const known = new Map(latestPerContent(records).map((record) => [record.contentId, record]));
+  return {
+    get(contentId, mediaType = null) {
+      const record = known.get(contentId);
+      if (!record) return null;
+      const finished = isSpotFinished(record);
+      const [first] = placesOf(record, mediaType);
+      const at = first ?? record;
+      return {
+        deviceId: first ? first.deviceId : record.lastDevice ?? null,
+        playhead: first || finished ? Number(at.playhead) || 0 : 0, duration: Number(at.duration) || 0, finished,
+      };
+    },
+  };
+}
+
+/**
  * Recently finished items with no open spot anywhere — the starting points
  * for "next episode" (the application layer decides which are episodes).
  */

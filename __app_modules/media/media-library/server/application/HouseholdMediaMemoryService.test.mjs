@@ -1002,6 +1002,29 @@ describe('history in sittings (Phase 5)', () => {
       expect(places[0][1]).toEqual([{ playhead: 2990, duration: 3000, finished: true }]);
     });
 
+    it('40:00 on one device, then 20 seconds here: the place is the 40:00, and says whose it is', async () => {
+      const spots = {
+        'fleet:den-tv': { playhead: 2400, duration: 6000, lastPlayed: '2026-12-01 08:00:00' },
+        'fleet:test-17': { playhead: 20, duration: 6000, lastPlayed: '2026-12-01 09:00:00' },
+      };
+      const { places } = await placesOf([film('17')], [record('film', { playhead: 20, duration: 6000, spots, lastDevice: 'fleet:test-17' })]);
+      expect(places[0][1]).toEqual([{ playhead: 2400, duration: 6000, finished: false, deviceId: 'fleet:den-tv' }]);
+    });
+
+    it('a short look is no place: the item starts at its beginning', async () => {
+      const { places } = await placesOf([film('17')], [record('film', { playhead: 20, duration: 6000 })]);
+      expect(places[0][1]).toEqual([{ playhead: 0, duration: 6000, finished: false }]);
+    });
+
+    it('an item kept in two namespaces, finished in the newer one, is finished whichever is listed last', async () => {
+      const done = record('film', { playhead: 2990, duration: 3000, lastPlayed: '2026-11-30 20:00:00', completedAt: '2026-11-30 20:00:00' });
+      const old = { ...record('film', { playhead: 600, duration: 3000, lastPlayed: '2026-11-20 20:00:00' }), namespaceId: 'watchlist' };
+      for (const records of [[done, old], [old, done]]) {
+        const { places } = await placesOf([film('17')], records);
+        expect(places[0][1]).toEqual([{ playhead: 2990, duration: 3000, finished: true }]);
+      }
+    });
+
     it('a song has none: a song starts at its start, as in carry on', async () => {
       const { places } = await placesOf([song(0)], [record('song0', { playhead: 60, duration: 200 })]);
       expect(places[0][1]).toEqual([null]);

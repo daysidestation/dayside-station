@@ -28,6 +28,18 @@ describe('useItemVerbs: an episode plays in its show', () => {
     expect(dispatchLeafVerb).toHaveBeenCalledWith('playNow', 'plex:266151', expect.anything(), expect.objectContaining({ showId: 'plex:59493' }));
   });
 
+  it('a caller that knows the place starts there and asks nothing, whatever places are saved', () => {
+    const { result } = renderHook(() => useItemVerbs());
+    const place = (deviceId, playhead) => ({ deviceId, playhead, duration: 6000, open: true, lastPlayed: '2026-12-01 09:00:00' });
+    const entry = { contentId: 'plex:5', type: 'movie', playhead: 600, duration: 6000, playedOn: { deviceId: 'fleet:a' }, lastPlayed: '2026-12-01 09:00:00', spots: [place('fleet:a', 600), place('fleet:b', 2400)] };
+    const film = { id: 'plex:5', title: 'A film', type: 'movie' };
+    act(() => { result.current.run('playNow', film, { entry, start: { startAt: 2400 } }); });
+    expect(dispatchLeafVerb.mock.calls.at(-1)[3]).toMatchObject({ startAt: 2400 });
+    dispatchLeafVerb.mockClear();
+    act(() => { result.current.run('playNow', film, { entry }); });
+    expect(dispatchLeafVerb).not.toHaveBeenCalled();
+  });
+
   it('a film names no show', () => {
     const { result } = renderHook(() => useItemVerbs());
     act(() => { result.current.run('playNow', { id: 'plex:5', title: 'A film', type: 'movie' }, { entry: { contentId: 'plex:5', type: 'movie', spots: [] } }); });

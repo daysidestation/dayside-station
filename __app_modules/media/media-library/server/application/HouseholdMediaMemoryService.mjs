@@ -44,6 +44,7 @@ import {
   buildCarryOn,
   finishedEpisodeCandidates,
   playedOnOf,
+  savedPlaces,
 } from "../domain/householdMediaList.mjs";
 import { readPlayReadingConfig } from "./playReadingConfig.mjs";
 import { kindOfPlay, groupSittings, sittingLabel } from "../domain/playReading.mjs";
@@ -210,6 +211,13 @@ function nameFromId(contentId) {
   if (!words.every((word) => /^([a-z]+|\d+)$/.test(word)) || !/^[a-z]/.test(words[0])) return null;
   const name = words.join(' ');
   return name[0].toUpperCase() + name.slice(1);
+}
+
+/** A saved place as a sitting tells it: with the device it is on when that is another one. */
+function placeSeenFrom(sittingDevice, place) {
+  if (!place) return null;
+  const { deviceId, playhead, duration, finished } = place;
+  return { playhead, duration, finished, ...(deviceId && deviceId !== sittingDevice && playhead > 0 ? { deviceId } : {}) };
 }
 
 export class HouseholdMediaMemoryService {
@@ -785,7 +793,7 @@ export class HouseholdMediaMemoryService {
         const display = index < HISTORY_DESCRIBED_ITEMS ? displays.get(item.contentId) ?? null : null;
         const type = display?.type ?? item.kind ?? null;
         const isNewest = newest.get(item.contentId) === item;
-        const place = isNewest && !NOT_RESUMABLE_TYPES.has(type) ? places.get(item.contentId) : null;
+        const place = isNewest && !NOT_RESUMABLE_TYPES.has(type) ? placeSeenFrom(sitting.deviceId, places.get(item.contentId, type)) : null;
         const now = isNewest ? nowOn.get(item.contentId) : null;
         return {
           contentId: item.contentId,
@@ -990,7 +998,7 @@ export class HouseholdMediaMemoryService {
     });
   }
 
-  /** Every item's saved place (contentId → { playhead, duration, finished }), by carry on's rule; none, and `degraded`, when they cannot be read. */
+  /** Every item's saved place, by the rule a play goes by (householdMediaList.mjs `savedPlaces`); none, and `degraded`, when they cannot be read. */
   async #savedPlaces(budget) {
     let records = [];
     try {
@@ -999,9 +1007,7 @@ export class HouseholdMediaMemoryService {
       budget.degraded = true;
       this.#logger.warn?.('media.history.places_failed', { error: error.message });
     }
-    return new Map(records.map((record) => [record.contentId, {
-      playhead: Number(record.playhead) || 0, duration: Number(record.duration) || 0, finished: isSpotFinished(record),
-    }]));
+    return savedPlaces(records);
   }
 
   /** Every ledger row in the window, newest first; none when they cannot be read. */

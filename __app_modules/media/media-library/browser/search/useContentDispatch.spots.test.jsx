@@ -40,14 +40,6 @@ beforeEach(() => {
 });
 
 describe('Play from a saved spot', () => {
-  it('continuing (server resume) records Start over without forcing a start', async () => {
-    const { result } = renderHook(() => useContentDispatch());
-    await act(async () => { result.current.dispatchLeafVerb('playNow', 'plex:1', { title: 'Arrival' }, { resumedFrom: 2040 }); await Promise.resolve(); });
-    expect(recordLocal).toHaveBeenCalledWith(expect.objectContaining({ kind: 'play', startOver: true, resumedFrom: 2040 }));
-    const item = controller.getSnapshot().queue.items[0];
-    expect(item).not.toHaveProperty('seconds');
-  });
-
   it('a chosen spot plays from exactly there', async () => {
     const { result } = renderHook(() => useContentDispatch());
     await act(async () => { result.current.dispatchLeafVerb('playNow', 'plex:1', { title: 'Arrival' }, { startAt: 4800 }); await Promise.resolve(); });
