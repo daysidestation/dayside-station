@@ -171,6 +171,38 @@ export class DisplaysService {
     }
   }
 
+  // ── For arranging (DisplayArrangementService) ─────────────────────────────
+
+  /**
+   * What fills each of these: id → `{shelf, partial}`, with every title of the household, so nothing of
+   * it goes out unchecked. Null for one not read yet: it is read now (`wait`), or behind the answer.
+   * `partial`: a source did not answer.
+   */
+  async filled({ householdId, displays, wait = false }) {
+    await Promise.all(displays.map((display) => this.#recall(householdId, display)));
+    if (wait) await Promise.all(displays.filter((display) => this.#due(householdId, display)).map((display) => this.#build(householdId, display)));
+    const missing = displays.filter((display) => !this.#shelf(householdId, display));
+    if (missing.length && !wait) this.#refresh(householdId, [{ displays: missing }]);
+    return new Map(displays.map((display) => {
+      const shelf = this.#shelf(householdId, display);
+      return [display.id, shelf && { shelf, partial: Boolean(this.#held.get(this.#key(householdId, display))?.partial) }];
+    }));
+  }
+
+  /** Of these titles, the caller's own: `{titles, sure}`. */
+  allowed(titles) {
+    return this.#allowed(titles);
+  }
+
+  /** A query was changed here: do not wait a minute to see it. */
+  forgetQuery(name) {
+    this.#fills.delete(name);
+  }
+
+  today() {
+    return this.#today();
+  }
+
   #today() {
     return String(this.#nowLocal()).slice(0, 10);
   }

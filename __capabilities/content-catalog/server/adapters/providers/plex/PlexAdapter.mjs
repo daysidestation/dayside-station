@@ -4340,6 +4340,25 @@ export class PlexAdapter {
     };
   }
 
+  /**
+   * The libraries `getFilms` reads, each with the content ratings its films have (none when those cannot be read).
+   * Throws when Plex cannot be read.
+   * @returns {Promise<Array<{library: number, name: string, ratings: string[]}>>}
+   */
+  async getFilmLibraries() {
+    const sections = (await this.client.getContainer('/library/sections'))?.MediaContainer?.Directory ?? [];
+    const ratingsOf = async (id) => {
+      const found = await this.client.getContainer(`/library/sections/${id}/contentRating?type=1`).catch((error) => {
+        this.logger.warn?.('plex.films.ratings_failed', { libraryId: id, error: error?.message });
+        return null;
+      });
+      // `key` is written for an address. "None" stands for the films without a rating.
+      return (found?.MediaContainer?.Directory ?? []).map(({ title }) => title).filter((title) => title && title !== 'None');
+    };
+    return Promise.all(sections.filter(({ type }) => type === 'movie')
+      .map(async ({ key, title }) => ({ library: Number(key), name: title, ratings: await ratingsOf(key) })));
+  }
+
   async getItemsByLabel(labels, opts = {}) {
     const {
       types = ['show', 'movie'],

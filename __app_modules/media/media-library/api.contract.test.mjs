@@ -96,7 +96,7 @@ it('reconciles Media routes and checks mounted queue, filter worker, media sourc
   if (detailOperation.responses['404']) validate('get', 'media/screens/{id}', null, unknown);
   const invalidName = await auth(call.patch('/api/v1/media/screens/browser:den')).send({ name: '' }).expect(400);
   validate('patch', 'media/screens/{id}', { name: '' }, invalidName);
-  for (const path of ['media/screens/browser:den/played-earlier', 'media/suggestions', 'media/picks', 'media/displays', 'media/displays/winter', 'media/routines', 'media/routines/history', 'media/routines/flags', 'media/household/history', 'media/occasions']) {
+  for (const path of ['media/screens/browser:den/played-earlier', 'media/suggestions', 'media/picks', 'media/displays', 'media/displays/winter', 'media/display-tabs', 'media/displays/winter/settings', 'media/routines', 'media/routines/history', 'media/routines/flags', 'media/household/history', 'media/occasions']) {
     const unavailable = await auth(call.get('/api/v1/' + path)).expect(501);
     const template = path.replace('browser:den', '{id}').replace('displays/winter', 'displays/{id}');
     const op = compiled.openApi.paths['/api/v1/' + template].get;
@@ -275,13 +275,13 @@ scheduled:
 
 it('shows what is on display only to a caller who may read media, as declared', async () => {
   const title = { id: 'plex:42', title: 'Morning', type: 'movie', parentTitle: null, art: { url: null, shape: 'tall' } };
-  const shelf = { id: 'winter', name: 'Winter', note: null, total: 1, titles: [title] };
+  const shelf = { id: 'winter', name: 'Winter', note: null, rows: 1, total: 1, titles: [title] };
   const displays = {
     page: vi.fn(async () => ({ date: '2026-01-01', pending: false, tab: 'main', tabs: [{ id: 'main', name: 'Main' }], displays: [shelf] })),
-    display: vi.fn(async () => ({ ...shelf, date: '2026-01-01', pending: false, order: 'm1x9.4', filledWith: ['Chosen titles'], skip: 0, take: 60 })),
+    display: vi.fn(async () => ({ ...shelf, rows: undefined, date: '2026-01-01', pending: false, order: 'm1x9.4', filledWith: ['Chosen titles'], skip: 0, take: 60 })),
   };
   const base = '/api/v1/media/displays';
-  const f = await routerFixture({ owner, partial: true, count: 4, owned: row => row.operation.includes(' ' + base),
+  const f = await routerFixture({ owner, partial: true, count: 4, owned: row => row.operation.includes(' ' + base) && row.action === 'media.read' && !row.operation.endsWith('/settings'),
     mount: app => { const all = createMediaHouseRouter({ displays, householdExists: id => id === 'home', logger: quiet });
       const only = express.Router();
       only.stack = all.stack.filter(layer => !layer.route || layer.route.path.startsWith('/displays'));
@@ -299,6 +299,52 @@ it('shows what is on display only to a caller who may read media, as declared', 
   f.valid('get', base + '/{id}', await f.as('member').get(base + '/winter?skip=60&order=m1x9.3').expect(409));
   displays.display.mockResolvedValueOnce(null);
   f.valid('get', base + '/{id}', await f.as('member').get(base + '/gone').expect(404));
+});
+
+it('lets a person arrange what is on display only with media.write, as declared', async () => {
+  const when = { up: null, now: true, until: null, from: null };
+  const title = { id: 'plex:42', title: 'Morning', type: 'movie', parentTitle: null, art: { url: null, shape: 'tall' } };
+  const all = { date: '2026-01-01', pending: false, revision: 'h7', tabs: [{ id: 'main', name: 'Main', hidden: false, ...when, displays: ['winter'] }], displays: [{ id: 'winter', name: 'Winter', ...when, total: 1, titles: [title] }] };
+  const one = { date: '2026-01-01', id: 'winter', pending: false, revision: 'h7', name: 'Winter', note: null, ...when, turn: 'weekly', rows: 1, tabs: ['main'],
+    lines: [{ line: { type: 'list', id: 'plex:7' }, lists: [{ title: 'Winter films', type: 'collection' }], count: 1 }], pins: ['plex:42'], leaveOut: [title], total: 1, titles: [title] };
+  const arrangement = { arrangement: vi.fn(async () => all), display: vi.fn(async () => one), saveTabs: vi.fn(async () => all), undo: vi.fn(async () => all),
+    makeDisplay: vi.fn(async () => ({ ...one, empty: [0] })), saveDisplay: vi.fn(async () => ({ ...one, empty: [] })), removeDisplay: vi.fn(async () => all),
+    tryLines: vi.fn(async () => ({ lines: [{ ...one.lines[0], titles: [title] }] })), filmLibraries: vi.fn(async () => ({ libraries: [{ library: 6, name: 'Films', ratings: ['G'] }] })) };
+  const base = '/api/v1/media/', tabs = base + 'display-tabs', winter = base + 'displays/winter';
+  const lines = base + 'display-lines', libraries = base + 'film-libraries';
+  const f = await routerFixture({ owner, partial: true, count: 13,
+    owned: row => [tabs, lines, libraries].some(path => row.operation.includes(' ' + path)) || (row.operation.includes(' ' + base + 'displays') && (row.action === 'media.write' || row.operation.endsWith('/settings'))),
+    mount: app => { const router = createMediaHouseRouter({ displays: {}, arrangement, householdExists: id => id === 'home', logger: quiet });
+      const only = express.Router();
+      only.stack = router.stack.filter(layer => !layer.route || /^\/(display-tabs|display-lines|film-libraries)/.test(layer.route.path) || layer.route.path.endsWith('/settings')
+        || (layer.route.path.startsWith('/displays') && !layer.route.methods.get));
+      app.use(base.slice(0, -1), only); } });
+  const requests = [['media.read', 'get', tabs], ['media.read', 'get', winter + '/settings'], ['media.write', 'put', tabs, { revision: 'h7', tabs: [{ id: 'main' }, { name: 'New' }] }],
+    ['media.write', 'post', tabs + '/undo', { revision: 'h7' }], ['media.write', 'post', base + 'displays', { revision: 'h7', name: 'New', lines: [{ type: 'list', id: 'plex:7' }] }],
+    ['media.write', 'put', winter, { revision: 'h7', up: { from: '11-15', to: 'epiphany' } }], ['media.write', 'delete', winter + '?revision=h7'],
+    ['media.read', 'get', lines + '?lines=%5B%5D'], ['media.read', 'get', libraries]];
+  await refuses(f, requests, Object.values(arrangement).map(execute => ({ execute })));
+  const route = path => path.replace('winter', '{id}').replace(/\?.*/, '');
+  for (const [action, method, path, body] of requests) {
+    f.grant(action);
+    f.valid(method, route(path), await f.as('member')[method](path).send(body).expect(path.endsWith('displays') ? 201 : 200), body);
+  }
+  arrangement.display.mockResolvedValueOnce({ date: '2026-01-01', id: 'winter', pending: true });
+  f.grant('media.read');
+  f.valid('get', route(winter) + '/settings', await f.as('member').get(winter + '/settings').expect(200));
+  arrangement.display.mockResolvedValueOnce({ ...one, has: { 'plex:42': true, 'plex:43': false } });
+  f.valid('get', route(winter) + '/settings', await f.as('member').get(winter + '/settings?has=%5B%22plex:42%22,%22plex:43%22%5D').expect(200));
+  arrangement.arrangement.mockResolvedValueOnce({ ...all, displays: [{ ...all.displays[0], holds: true }] });
+  f.valid('get', tabs, await f.as('member').get(tabs + '?title=plex:42').expect(200));
+  arrangement.tryLines.mockRejectedValueOnce(Object.assign(new Error('refused'), { code: 'INVALID_LINE', details: { line: 0 } }));
+  f.valid('get', lines, await f.as('member').get(lines).expect(400));
+  arrangement.filmLibraries.mockRejectedValueOnce(Object.assign(new Error('refused'), { code: 'CANNOT_CHECK' }));
+  f.valid('get', libraries, await f.as('member').get(libraries).expect(503));
+  f.grant('media.write');
+  for (const [status, code, details] of [[400, 'INVALID_LINE', { line: 0 }], [404, 'TAB_NOT_FOUND'], [409, 'ARRANGEMENT_CHANGED', { revision: 'h8', changed: [{ tab: 'main', name: 'Main', how: 'moved' }] }], [409, 'DISPLAYS_UNREADABLE'], [503, 'CANNOT_CHECK']]) {
+    arrangement.saveDisplay.mockRejectedValueOnce(Object.assign(new Error('refused'), { code, details }));
+    f.valid('put', route(winter), await f.as('member').put(winter).send({ revision: 'h7', name: 'New' }).expect(status));
+  }
 });
 
 it('lets a person follow a phone’s sound without letting them move or stop it', async () => {

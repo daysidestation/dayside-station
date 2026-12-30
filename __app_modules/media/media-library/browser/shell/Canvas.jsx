@@ -10,6 +10,8 @@ import { FavouritesView } from "../catalog/FavouritesView.jsx";
 import { DetailView } from "../browse/DetailView.jsx";
 import { DisplaysView } from "../browse/DisplaysView.jsx";
 import { DisplayView } from "../browse/DisplayView.jsx";
+import { ArrangeView } from "../browse/ArrangeView.jsx";
+import { ARRANGE, arrangePlace } from "../browse/arrangeAddress.js";
 import { ReadView } from "../browse/ReadView.jsx";
 import { NowPlayingView } from "./NowPlayingView.jsx";
 import { FleetView } from "./FleetView.jsx";
@@ -32,7 +34,8 @@ function renderView(view, params, destinationControlRef) {
     case 'today-section': return <HomeView key={params.section} section={SECTION_AT[params.section] ?? null} />;
     case 'favourites': return <FavouritesView />;
     case 'displays': return <DisplaysView tab={params.tab ?? null} />;
-    case 'display': return <DisplayView key={params.display} display={params.display} label={params.label ?? null} />;
+    case 'display': return <DisplayView key={params.display} display={params.display} />;
+    case ARRANGE: return <ArrangeView {...arrangePlace(params)} />;
     case 'catalog': return isCatalogTop(params) ? <CatalogView focusedId={params.focusedId ?? null} /> : <BrowseView path={params.path ?? ''} shelf={params.shelf ?? null} panel={params.panel ?? null} label={params.label} containerItem={params.containerItem ?? null}
       breadcrumbs={params.breadcrumbs ?? []} scrollTop={params.scrollTop ?? 0} focusedId={params.focusedId ?? null}
       loadedCount={params.loadedCount ?? 0} />;

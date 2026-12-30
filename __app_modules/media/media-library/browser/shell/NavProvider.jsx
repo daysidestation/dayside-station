@@ -60,7 +60,7 @@ function areaOf(stack) {
 
 const VIEW_TITLES = Object.freeze({
   today: AREA_LABEL.today, displays: AREA_LABEL.display, history: AREA_LABEL.history, devices: AREA_LABEL.devices, 'now-playing': 'Now playing',
-  'house-devices': 'Rename or remove devices', 'started-by-itself': 'What started by itself',
+  arrange: 'Arrange', 'house-devices': 'Rename or remove devices', 'started-by-itself': 'What started by itself',
 });
 
 /** A page's title, for the Back button of the page opened from it. "Back" while nobody has said it. */
@@ -320,12 +320,13 @@ export function NavProvider({ children }) {
     });
   }, []);
 
-  const replace = useCallback((view, params = {}) => {
+  // `opts.keepPlace`: what changes is on the page itself, which stays where it is scrolled to.
+  const replace = useCallback((view, params = {}, opts = {}) => {
     if (traversalPendingRef.current) {
       latestIntentRef.current = { kind: 'replace', view, params };
       return;
     }
-    setArrival({ how: 'fresh' });
+    if (!opts.keepPlace) setArrival({ how: 'fresh' });
     setStack((prev) => {
       const next = [...prev.slice(0, -1), normalizeEntry({ view, params })];
       syncHistory(next, 'replace');

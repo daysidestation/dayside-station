@@ -1810,7 +1810,7 @@ export async function createSchoolLifecycle({
     // Any completion input makes today's cached row out of date at once, so a
     // payout settled seconds later reads the day as it now is.
     if (realtimeSubscriptionsAvailable && schoolRealtime?.onCompletionInputChanged) {
-      schoolRealtime.onCompletionInputChanged((fact) => termVerdicts.invalidate(fact?.learnerId));
+      schoolRealtime.onCompletionInputChanged((fact) => termVerdicts.invalidate(fact?.learnerId, 'completion-input'));
     }
     getLearnerTerm = new GetLearnerTerm({ termVerdicts });
     rebuildLearnerTerm = new RebuildLearnerTerm({ termVerdicts, teacherGate, clock, logger });
@@ -1843,11 +1843,14 @@ export async function createSchoolLifecycle({
     schoolRealtime.onDayReadInputChanged(({ learnerId = null, scope = null } = {}) => (
       learnerId ? dayReadIndex.invalidate(learnerId, { scope }) : dayReadIndex.invalidateAll()
     ));
-    // The same facts make the term grid's live cells out of date.
+    // The same facts make the term grid's live cells out of date; coins do not
+    // change what a day asked for or what was done.
     if (termVerdicts) {
-      schoolRealtime.onDayReadInputChanged(({ learnerId = null } = {}) => (
-        learnerId ? termVerdicts.invalidate(learnerId) : termVerdicts.invalidateAll()
-      ));
+      schoolRealtime.onDayReadInputChanged(({ learnerId = null, scope = null } = {}) => {
+        if (scope === 'economy') return;
+        if (learnerId) termVerdicts.invalidate(learnerId, 'day-read-input');
+        else termVerdicts.invalidateAll('day-read-input');
+      });
     }
   }
   // Lessons came or went (a quiz file added or removed): every answer worked

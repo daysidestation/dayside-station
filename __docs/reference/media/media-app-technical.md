@@ -1817,7 +1817,7 @@ handed one page's displays, their titles and the local date.
 | Page order | the order given |
 | Order on a shelf | `pins`, held by the query or not; then the rest without `leaveOut`. A pin wins over `leaveOut` |
 | `turn` | `never` keeps the query's order; `daily` and `weekly` (from Monday) reorder it. Each title's place comes from the display, the period and its own id, so every screen agrees, and a title that comes or goes during the week moves no other |
-| Facing out | at most **12** a shelf; a title faces out once per page, on the upper shelf. On another tab it can face out again |
+| Facing out | at most **12** a shelf, **24** with `rows: 2`; a title faces out once per page, on the upper shelf. On another tab it can face out again |
 | Empty | a shelf with nothing to face out is left out |
 | Note | the display's `note`, else "Until 6 January", else "Changes every Monday" or "Changes every day" |
 
@@ -1856,7 +1856,7 @@ for ids alone, such as pins.
 Log events: `content.query_titles.incomplete`, `plex.films.cut` (warn),
 `content.query_titles.built`, `.read_failed` (debug).
 
-**The household's file**, `household/media/displays.yml`, only read by the server:
+**The household's file**, `household/media/displays.yml`, edited by hand and by arranging:
 
 ```yaml
 tabs:                       # their order on the page; without it, one page with every display
@@ -1869,6 +1869,7 @@ displays:
     query: display-winter   # content/lists/queries/display-winter.yml
     up: { from: "12-01", to: "02-28" }
     turn: weekly            # never | daily | weekly
+    rows: 2                 # 1 (as without it) or 2
     pins: ["plex:10011"]
     leaveOut: ["plex:10012"]
 ```
@@ -1876,7 +1877,8 @@ displays:
 No file is an empty page. A file that cannot be read, or is no displays file, keeps
 the last one read. What cannot be used in an entry is left out of that display or
 tab only, and logged with its id (`readableDisplays`); one id without a list is a
-list of one; a tab whose `hidden` is neither true nor false is hidden.
+list of one; a tab whose `hidden` is neither true nor false is hidden. The tab ids `shelf` and `arrange` are kept for
+addresses: a tab made by arranging never gets one, and one written by hand is shown and logged.
 
 **Reading it** (`media.read`, optional `?household=`):
 
@@ -1886,9 +1888,14 @@ display: `tab: null` and empty lists, `pending: false`.
 
 ```json
 { "date": "2026-01-05", "pending": false, "tab": "main", "tabs": [ { "id": "main", "name": "Main" } ],
-  "displays": [ { "id": "winter", "name": "Winter films", "note": "Until 28 February", "total": 30,
-    "titles": [ { "id": "plex:10011", "title": "…", "type": "movie", "parentTitle": null, "art": { "url": "…", "shape": "tall" } } ] } ] }
+  "displays": [ { "id": "winter", "name": "Winter films", "note": "Until 28 February", "rows": 1, "total": 30,
+    "titles": [ { "id": "plex:10011", "title": "…", "type": "movie", "parentTitle": null, "art": { "url": "…", "shape": "tall" } } ] } ],
+  "mayArrange": true }
 ```
+
+`mayArrange`: this caller has `media.write`, asked of the access rules themselves
+(`5_composition/access/mayUse.mjs`), so the page offers Arrange only where a change is
+accepted. True for everyone while access rules are not enforced.
 
 `pending: true`: a source did not say in time what this caller may see. The shelves
 that are known are there; with none, `tab` is null and the lists are empty. Draw it
@@ -1911,6 +1918,100 @@ says the mark is no longer known: start again from the first page, without it.
   "filledWith": [ "Everything in the chosen lists" ], "order": "m1x9.4", "total": 30, "skip": 0, "take": 60, "titles": [ … ] }
 ```
 
+**Arranging it.** `DisplayArrangementService` (rules: `domain/arranging.mjs`). Reading takes
+`media.read`, changing `media.write`. Every answer has a `revision`, and every change sends
+the one it was made from.
+
+| Operation | What |
+|---|---|
+| `GET /display-tabs?title=<id>` | everything, hidden and out of date too. With `title`, each display also says `holds`: whether that title is on it, null while not read |
+| `GET /displays/:id/settings?take=60&has=<JSON>` | one display: settings, lines, the first `take` (1 to 1000) titles. With `has`, 1 to 60 ids, the answer's `has` says of each whether it is on the display, wherever it stands: `{"plex:42": true}`. One this caller may not see is false. Without `has` in the answer it could not be read |
+| `PUT /display-tabs` `{revision, tabs: [{id?, name?, up?, hidden?, displays?}]}` | the whole list, in order. Without `id`: a new tab. One left out is removed; its displays stay |
+| `GET /display-lines?lines=<JSON>` | 1 to 12 lines before they are added |
+| `GET /film-libraries` | the libraries a `films` line can read: `{libraries: [{library, name, ratings}]}`. 503 `CANNOT_CHECK` when they cannot be read, or not be checked for a caller with limits |
+| `POST /displays` `{revision, name, …}` | a new display, 201. The server gives the id |
+| `PUT /displays/:id` `{revision, name?, note?, up?, turn?, rows?, pins?, leaveOut?, tabs?, lines?}` | `tabs`: the ids of the tabs it stands on. `lines`: the whole list |
+| `DELETE /displays/:id?revision=` | off every tab and out of the file; its query file stays |
+| `POST /display-tabs/undo` `{revision}` | undoes the change that answered with this revision, while nothing has changed since and the server has not started again |
+
+`POST` makes a display and `PUT` only changes one, so two people who make one at the same time never
+write into the same. Settings have their own path: `GET /displays/:id` is what a visitor sees, and is
+refused for a display that is not up.
+
+What a change does not send stays; `null` takes `up` or `note` away. Tabs, delete and undo
+answer like `GET /display-tabs`:
+
+```json
+{ "date": "2026-01-05", "pending": false, "revision": "h7Kd2",
+  "tabs": [ { "id": "summer", "name": "Summer", "up": { "from": "06-01", "to": "08-31" }, "hidden": false,
+    "now": false, "until": null, "from": "2026-06-01", "displays": [ "beach" ] } ],
+  "displays": [ { "id": "beach", "name": "Beach", "up": null, "now": true, "until": null, "from": null, "total": 12, "titles": [ … ] } ] }
+```
+
+`now`: up today, `until`: the last day, `from`: when it comes back. `titles` are the first three.
+`pending: true`: some displays are not read yet (`total: null`), so ask again.
+
+The other two answer like `GET /displays/:id/settings`, with `empty`: the places in the sent `lines`
+that answer with nothing. Such a line is saved.
+
+```json
+{ "date": "2026-01-05", "id": "beach", "pending": false, "revision": "h7Kd2", "name": "Beach", "note": null,
+  "up": null, "now": true, "until": null, "from": null, "turn": "weekly", "rows": 1, "tabs": [ "summer" ],
+  "lines": [ { "line": { "type": "list", "id": "plex:7" }, "lists": [ { "title": "Beach films", "type": "collection" } ], "count": 12 } ],
+  "pins": [ "plex:10011" ], "leaveOut": [ { "id": "plex:10012", "title": "…" } ], "total": 12, "titles": [ … ] }
+```
+
+Send `line` back as it is for one that stays. `lists`: what a `list` or `newest` line reads, from
+which the page makes its words (`displayLines.js`: "The TV’s Movie menu", "Films by rule: newest 24, G and PG"). `count` is null when a source did not answer.
+
+`GET /display-lines` answers `{lines: [{line, lists, count, titles}]}` in the order asked: `count` as above, 0 for
+a line that brings nothing, and the first three `titles`. A caller with limits gets the count of what they may see;
+`lists` leaves out a list that is hidden from them, and `film-libraries` a library with nothing for them.
+
+**Put on display** (`PutOnDisplay.jsx`) is in the menu of every title, for who has `mayArrange`: search and Catalog rows, tiles, History
+and the item page. It is not offered for what has no cover of its own to stand on a shelf (a collection, playlist, menu or
+library) or for a camera. The sheet lists the displays, a tick on those that hold the title. A tap pins it
+at the front, or leaves it out from now on (`leaveOut`), and the notice says so; a new display can be made with it. The sheet and the
+notices about changes, with Undo, are the shell's, so they are on every page. A save's own answer sets the tick
+and the revision at once; a list read before the save, or kept from before the sheet opened, never replaces them.
+
+**Changes not saved yet** are kept in memory for each person (`arranging.js`). When the sign-in changes nothing more is
+sent: the change waits, nobody else sees it, and the same person is told "Not saved" with "Try again" when they are back.
+Changes made while nobody was signed in are dropped then, because the next one may be somebody else.
+
+**Adding titles** (`AddTitles.jsx`). "Add titles from" finds collections, series, menus and titles with the Library's
+own search. What holds others can be added whole (`list`), a series also by its newest (`newest`), and a work with a
+cover of its own as one title. Films by rule are chosen by library, newest or not seen for years, and rating. Each
+says how many titles it brings before it is added, and cannot be added when that is none. A title that is on
+the display already, however far on, cannot be added again (`has`). Titles added one by one share one
+`titles` line. A display with nothing in it is not shown on the page, and Arrange says so.
+
+| Refused | When |
+|---|---|
+| 400 `INVALID_ARRANGEMENT` (`field`), `INVALID_LINE` (`line`: its place) | it cannot be used. Nothing is written |
+| 404 `TAB_NOT_FOUND`, `DISPLAY_NOT_FOUND`, `NOTHING_TO_UNDO` | |
+| 409 `ARRANGEMENT_CHANGED` | the arrangement is not what the change was made from. `revision`: the one now. `changed`: `[{tab or display: id, name, how: added, changed, moved or gone}]`, or null when the server no longer knows the old one |
+| 409 `DISPLAYS_UNREADABLE` | the file, or the query of the display whose `lines` are sent, cannot be read, so it is not written over. What stood on the shelf stays up |
+| 500 `HALF_SAVED` | what fills the display was changed, `displays.yml` could not be, and the query could not be put back. `media.displays.half_saved` in the log says how the files stand |
+| 503 `CANNOT_CHECK` | a source did not say what this caller may see |
+
+- **The file.** `amendYamlText` (`0_system/utils/yamlAmend.mjs`) writes the change into the text that
+  is there: comments, spacing, unknown fields and entries nobody can read stay, and an entry
+  that moves takes its comment along. A new pin gets its title beside it. The text before
+  goes to `household/media/displays-versions/`, the last 50.
+- **Lines** are written into the display's query, whose text before goes to
+  `content/lists/queries/versions/`. That is done only when the query is called `display-…`, no other
+  display uses it, in this household or another, and no file under `content/lists/` or of a person's queries
+  names it. Otherwise the display gets a query of its own, `display-<id>`.
+- **Two files.** The query is written first. When `displays.yml` then cannot be, the query is put back
+  and the change is refused whole. An undo does the same.
+- **Content limits.** A caller with limits is not told of a tab or display with nothing for
+  them, nor of such pins, titles left out, lines or numbers. By their change, what they were not
+  shown stays where it stood. A hidden display is refused in the same words as one that does not exist, and
+  a line that holds only hidden titles counts as `empty`. Their `revision` changes only with
+  what they are shown. When somebody with limits takes the last display they see off a
+  tab that holds others, that tab is no longer listed for them.
+
 **What is kept.** `DisplaysService` reads what fills a display once, on however many
 tabs it stands, and keeps it in memory and in `household/media/displays-front/<id>.yml`:
 the query's titles and the pins, for the household and with `facts`. The order is
@@ -1932,7 +2033,7 @@ arranged, counted or paged, and is not kept. A shelf or tab with nothing left fo
 the caller is not listed. For the tabs not open, 24 titles of each display are
 checked first, and the rest only when none of those is allowed.
 
-Log events: `media.displays.built` (info); `media.displays.incomplete`,
+Log events: `media.displays.built`, `.arranged` (info); `media.displays.incomplete`,
 `.line_emptied`, `.build_failed`, `.file_problems`, `.tab_problems`, `.file_unreadable`,
 `.query_unreadable`, `.shelf_unreadable`, `.save_failed`, `.refresh_failed`,
 `.warm_failed` (warn).
@@ -1942,22 +2043,40 @@ come from the server. A cover opens the title's page and never plays.
 
 | Part | How |
 |---|---|
-| Covers (`CoverShelf.jsx`, `shelfFit.js`) | Whole, in one of three frames (2:3, 1:1, 16:9) by `art.shape`; without one, the frame most of its shelf has. No picture is measured. One height a shelf: as many covers as come nearest the usual height, then the height that fills the row. With too few for that, up to 1.3 times the usual height |
+| Covers (`CoverShelf.jsx`, `shelfFit.js`) | Whole, in one of three frames (2:3, 1:1, 16:9) by `art.shape`; without one, the frame most of its shelf has. No picture is measured. One height a shelf: as many covers as come nearest the usual height, then the height that fills the row. With too few for that, up to 1.3 times the usual height. A second row is no higher than the first, and may stay short |
 | Shelves on a page | The first is large, the second full. From 1080 px of page: then two side by side and one full, in turn; one too short for a full row stands beside the next |
 | Tabs (`DisplayTabs.jsx`) | A tab list for keyboard and screen reader; arrow keys open a tab. A switch replaces the address, so Back leaves the page. The row stays at the top; on a phone it takes the place of the name. With one tab there is no row |
 | Remembered on the device (`displaysMemory.js`, `media.displays`) | For one person: whether anything was on display, the tabs' ids, the tab last open today, and the frames on each tab. No title |
 | Answers | In memory only, each under the key of the person it was given to (a fragment on the address, which a browser does not send), so another person's is never shown |
 | Waiting | The shape is drawn from the frames this tab had last time with the same measures, so nothing moves. Known shelves stay during a refresh (every 30 minutes) |
 | `pending` | Loading. Asked again after 1, 2, 4, 8, 15 and 30 s while the page is in sight; then failed, with Retry (`useAskAgain.js`) |
-| 404 or 501 (an older server) | Nothing on display: no menu entry, and the page says so |
+| 404 or 501 (an older server) | Nothing on display: no menu entry, no Arrange from memory, and the page says so |
+| Menu entry | There while something is on display, and always for who may arrange, so removing the last tab locks nobody out |
 | Order of reading (`useDisplays.js`) | The open tab and the covers within 200 px of the screen; then the other tabs' answers one by one; then, when the browser is idle and not told to save data, the covers of their first shelves. A tab someone points at goes first |
 | An opened shelf | 60 titles at a time, 800 px before the end. A last row that is not full waits for the next page. After `ORDER_CHANGED` it starts again from the first page. Back finds every page it had |
+
+**Arrange** (`browser/browse/ArrangeView.jsx`, address `?view=arrange&tab=&display=`). Opened by the pencil at the end
+of the row of tabs or beside an opened shelf's name, for who may (`mayArrange`).
+
+| Part | How |
+|---|---|
+| Tabs (`ArrangeTabs.jsx`) | All of them, hidden and out of date too, one open in its place. Which one is in the address (`arrangeAddress.js`) |
+| Who may not arrange | Sees On display at this address, without a control. While that is not known nothing can be pressed but Back |
+| One display (`DisplaySettings.jsx`) | Beside the list from 768 px, the first of the open tab when none is chosen; on a phone a page of its own, whose Back is the list with its tab open, also when it was opened by its address. The shelf as it looks now, then name, what fills it, how often it changes, rows, dates, tabs and titles. Only what differs is sent |
+| Titles | The first 6, then all, up to 1000. Pinned ones first. The order by hand is the order of the pins and nothing else: a pinned title moves among them; one that is not has "Pin to the front", and dragging it pins it alone. One taken out goes to `leaveOut`; put back, it is pinned when nothing else holds it |
+| Order | Move up and Move down everywhere; from 768 px also grips to drag, by pointer or with space and the arrow keys (`ArrangeOrder.jsx`) |
+| Saving (`arranging.js`) | Each change at once, one after another, each from the newest `revision`. It is on the page from the start; the header says "Saving…" until it is saved. Then a notice with Undo, which goes on step by step through what this visit changed, naming each, until where somebody else changed something. The answer to a save counts, never a read begun before it |
+| Not saved | The change stays on the page and the notice says why, with Try again and Drop this change. Later changes wait for it. It outlasts the page, and is told on On display too; the browser asks before the window closes on it |
+| 409 `ARRANGEMENT_CHANGED` | The list is read again under the change, the notice says what the other person changed, and Try again makes the change on top of theirs. When its tab or display is gone there is only Drop |
+| An answer that was lost | Read again first: a change that did arrive is not made twice |
+| Names (`ArrangeFields.jsx`) | Saved on Enter, on leaving the field, with the page, or when the app goes to the background or the window closes. The Enter of an input method saves nothing. What is being typed stays through a refresh; without a name nothing is saved |
+| Dates (`arrangeDates.js`) | A day and month, or a feast. An offset set by hand in the file (`thanksgiving+1`) is kept and offered |
 
 Client log events: `displays.shown`, `displays.tab-picked`, `displays.shelf-opened`,
 `displays.title-opened`, `displays.order-changed` (info), `displays.load-failed` (warn).
 
-**Verified by:** `browser/browse/{shelfFit,CoverShelf,DisplaysView,DisplaysProvider}.test.*`,
-`tests/isolated/e2e/browser-platform/media-displays.runtime.test.mjs`,
+**Verified by:** `browser/browse/{shelfFit,CoverShelf,DisplaysView,DisplaysProvider,ArrangeView}.test.*`,
+`tests/isolated/e2e/browser-platform/{media-displays,media-arrange}.runtime.test.mjs`,
 `__app_modules/media/media-library/server/domain/displays.test.mjs`,
 `__app_modules/media/media-library/server/application/DisplaysService.test.mjs`,
 `__app_modules/media/media-library/server/adapters/persistence/YamlDisplaysDatastore.test.mjs`,

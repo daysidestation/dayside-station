@@ -33,11 +33,12 @@ const date = '2026-01-05';
 export function displaysAnswer(id, search, { onDisplay = false } = {}) {
   const query = new URLSearchParams(search);
   if (!id) {
-    if (!onDisplay) return [{ date, pending: false, tab: null, tabs: [], displays: [] }, 200];
+    if (!onDisplay) return [{ date, pending: false, tab: null, tabs: [], displays: [], mayArrange: false }, 200];
     const [tab, , held] = TABS.find(([each]) => each === query.get('tab')) ?? TABS[0];
     return [{
       date, pending: false, tab, tabs: TABS.map(([each, name]) => ({ id: each, name })),
-      displays: held.map((each) => SHELVES.find((one) => one.id === each)).map(({ held: all, ...rest }) => ({ ...rest, total: all.length, titles: all.slice(0, 12) })),
+      displays: held.map((each) => SHELVES.find((one) => one.id === each)).map(({ held: all, ...rest }) => ({ ...rest, rows: 1, total: all.length, titles: all.slice(0, 12) })),
+      mayArrange: true,
     }, 200];
   }
   const found = onDisplay && SHELVES.find((one) => one.id === id);

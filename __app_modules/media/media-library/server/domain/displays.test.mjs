@@ -93,6 +93,12 @@ describe('readableDisplays: a file edited by hand', () => {
     expect(problems.map(({ id }) => id)).toEqual(['a', 'b', 'tab 3']);
     expect(read([], undefined).tabs).toBeNull();
   });
+
+  it('a tab with a word of the page’s own addresses as its id is still shown, and named', () => {
+    const { tabs, problems } = read([{ id: 'shelf', query: 'q' }], [{ id: 'shelf', displays: ['shelf'] }, { id: 'arrange' }, { id: 'a' }]);
+    expect(tabs.map(({ id }) => id)).toEqual(['shelf', 'arrange', 'a']);
+    expect(problems).toEqual(['shelf', 'arrange'].map((id) => ({ id, message: `id: "${id}" is a word of the page's own addresses, so choose another` })));
+  });
 });
 
 describe('tabsUp', () => {
@@ -215,6 +221,11 @@ describe('arrangePage: one tab', () => {
       { id: 'b', name: 'Second', note: 'Changes every Monday', total: 2 },
     ]);
     expect(page.shelves[0].titles).toHaveLength(FACING_OUT_MAX);
+  });
+
+  it('a display of two rows faces out twice as many; anything but 2 is one row', () => {
+    const at = (rows) => { const [shelf] = arrangePage({ displays: [{ ...a, rows }], titles: new Map([['a', many('x', 30)]]), date: '2026-12-29' }).shelves; return [shelf.rows, shelf.titles.length]; };
+    expect([2, 1, undefined, 3, 'two'].map(at)).toEqual([[2, 24], ...Array(4).fill([1, 12])]);
   });
 
   it('a title faces out once: the upper shelf keeps it, the lower takes its next one', () => {

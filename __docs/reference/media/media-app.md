@@ -3696,6 +3696,7 @@ one table of them, both ways, and the only place an address is written:
 | `/library/on-display/<tab>` | On display at a tab. A switch replaces the address, so it adds no step for Back |
 | `/library/on-display/shelf/<display>` | One shelf of On display opened whole |
 | `/library/on-display/arrange`, `…/arrange/<tab>`, `…/arrange/<tab>/<display>` | Arranging what is on display |
+| `/library/on-display/shelf/<display>/arrange` | Arranging one shelf, reached from its own page |
 | `/library/catalog` | Catalog |
 | `/library/catalog/<shelf>` | One shelf of the Catalog, by its key in [library.md](library.md) |
 | `/library/catalog/source/<name>` | One source's page |

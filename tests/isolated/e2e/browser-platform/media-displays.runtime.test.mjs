@@ -60,6 +60,8 @@ for (const size of SIZES) {
     await page.reload();
     await expect(page.locator('.display-shelves[aria-hidden]')).toBeVisible();
     const waiting = await page.locator('.display-shelves').evaluate((el) => el.getBoundingClientRect().height);
+    // The letters move by a hair when their font comes late. Here only the answer and the pictures count.
+    await page.evaluate(async () => { await document.fonts.ready; await new Promise((done) => { requestAnimationFrame(() => requestAnimationFrame(done)); }); window.moved = []; });
     answer.resolve();
     await expect(shelves(page)).toHaveCount(5);
     await expect(page.locator('.cover__frame[data-picture="loaded"]').first()).toBeVisible();

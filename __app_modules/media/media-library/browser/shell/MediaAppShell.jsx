@@ -19,6 +19,7 @@ import { LocalPlaybackOutcomes } from "./LocalPlaybackOutcomes.jsx";
 import { RemoteScreenProblems } from "./RemoteScreenProblems.jsx";
 import { LocalStopFeedbackProvider, useLocalStopFeedbackCount } from "./LocalStopFeedbackContext.jsx";
 import { DisplaysProvider } from "../browse/DisplaysProvider.jsx";
+import { PutOnDisplayHost, PutOnDisplayProvider } from '../browse/PutOnDisplay.jsx';
 import { SearchLauncherContext } from "./SearchLauncherContext.js";
 import { PickForContext, makePick } from "../search/pickFor.js";
 import { FleetContext } from "../fleet/FleetProvider.jsx";
@@ -156,6 +157,7 @@ function ShellInner({ baseDismissRef }) {
         navigation={<TabBar searchButtonRef={searchButtonRef} />}
         overlays={<>
           <PlaybackQualityHost />
+          <PutOnDisplayHost />
           {searchOpen && <SearchMode restoreSearchFocus={restoreSearchFocus} addTo={searchAddTo} keepScope={searchReturned} onClose={({ navigated = false } = {}) => { setSearchOpen(false); setSearchAddTo(null); setSearchReturned(false); if (!navigated) setPickFor(null); }} />}
         </>}
       >
@@ -176,7 +178,7 @@ export function MediaAppShell() {
     <DismissStackProvider onBaseDismiss={() => baseDismissRef.current?.()}>
       <NavProvider>
         <LocalStopFeedbackProvider>
-          <DisplaysProvider><ShellInner baseDismissRef={baseDismissRef} /></DisplaysProvider>
+          <DisplaysProvider><PutOnDisplayProvider><ShellInner baseDismissRef={baseDismissRef} /></PutOnDisplayProvider></DisplaysProvider>
         </LocalStopFeedbackProvider>
       </NavProvider>
     </DismissStackProvider>

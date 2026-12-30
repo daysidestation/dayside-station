@@ -15,6 +15,7 @@ const PLACES = [
   ['/library/on-display/arrange', 'arrange', {}],
   ['/library/on-display/arrange/winter', 'arrange', { tab: 'winter' }],
   ['/library/on-display/arrange/winter/advent', 'arrange', { tab: 'winter', display: 'advent' }],
+  ['/library/on-display/shelf/advent/arrange', 'arrange', { display: 'advent' }],
   ['/library/catalog', 'catalog', {}],
   ['/library/catalog/movies', 'catalog', { shelf: 'movies' }],
   ['/library/catalog/source/plex', 'catalog', { path: 'plex' }],
@@ -48,6 +49,7 @@ const SAVED = [
   ['view=arrange', '/library/on-display/arrange'],
   ['view=arrange&tab=winter', '/library/on-display/arrange/winter'],
   ['view=arrange&tab=winter&display=advent', '/library/on-display/arrange/winter/advent'],
+  ['view=arrange&display=advent', '/library/on-display/shelf/advent/arrange'],
   ['view=browse', '/library/catalog'],
   ['view=browse&path=', '/library/catalog'],
   ['view=browse&path=plex', '/library/catalog/source/plex'],
@@ -84,7 +86,7 @@ describe('the addresses of the Library', () => {
   it.each([
     '/library/nowhere', '/library/catalog/source', '/library/catalog/source/plex/12', '/library/item', '/library/today/gone', '/library/history/1',
     '/library/devices/den-tv/other', '/library/devices/here/kept', '/library/settings', '/library/on-display/winter/advent',
-    '/library/on-display/arrange/a/b/c', '/library/item/plex:%E0%A4%A', '/library/catalog/plex//12',
+    '/library/on-display/arrange/a/b/c', '/library/on-display/shelf/a/arrange/b', '/library/on-display/shelf/a/b', '/library/item/plex:%E0%A4%A', '/library/catalog/plex//12',
     '/library?view=gone', '/library?view=detail', '/library?view=peek', '/library?view=read', '/library?view=phone-keeps', '/library?view=toString',
   ])('%s leads nowhere, and stays as it was asked for', (address) => {
     const read = fromUrl(at(address));
@@ -143,7 +145,7 @@ describe('the addresses of the Library', () => {
   it.each([
     ['item', { contentId: 'url:https://a.test/b' }], ['item', { contentId: 'files:a/../b' }], ['item', { contentId: 'files:a/' }], ['device', { deviceId: 'Here' }], ['item', {}],
     ['device', { deviceId: 'here' }], ['device', { deviceId: 'a/b' }], ['catalog', { path: 'source/one' }],
-    ['arrange', { display: 'advent' }], ['item', { contentId: 'files:\ud800' }], ['nothing', {}],
+    ['item', { contentId: 'files:\ud800' }], ['nothing', {}],
   ])('%s %j has no address', (view, params) => {
     expect(toUrl({ view, params })).toBeNull();
   });

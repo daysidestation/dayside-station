@@ -52,7 +52,7 @@ function catalogUrl({ path, shelf }) {
 }
 
 function arrangeUrl({ tab, display }) {
-  if (display && !tab) return null;
+  if (display && !tab) return join('on-display', 'shelf', display, 'arrange');
   return join('on-display', 'arrange', ...[tab, display].filter(Boolean));
 }
 
@@ -106,7 +106,11 @@ const READ = Object.freeze({
   favourites: (rest) => only(rest, page('favourites')),
   'on-display': ([first, ...rest]) => {
     if (!first) return page('displays');
-    if (is(first, 'shelf') && rest.length) return only(rest.slice(1), page('display', { display: rest[0] }));
+    if (is(first, 'shelf') && rest.length) {
+      const [display, what, ...more] = rest;
+      if (!what) return page('display', { display });
+      return is(what, 'arrange') ? only(more, page('arrange', { display })) : null;
+    }
     if (is(first, 'arrange')) {
       const [tab, display, ...more] = rest;
       return only(more, page('arrange', { ...(tab && { tab }), ...(display && { display }) }));

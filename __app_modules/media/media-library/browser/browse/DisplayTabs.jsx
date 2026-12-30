@@ -4,7 +4,9 @@
 // no row. Words on a line, no icons and no accent, so it never reads as the menu.
 import React, { useLayoutEffect, useRef } from 'react';
 import { Tabs } from '@mantine/core';
+import { IconPencil } from '@tabler/icons-react';
 import { SkeletonText } from '@/lib/ui/Skeleton.jsx';
+import { PlainButton } from '../shared/PlainButton.jsx';
 import { AREA_LABEL } from '../shell/navContext.js';
 
 const EDGE_PX = 4;
@@ -13,6 +15,15 @@ const EDGE_PX = 4;
 function markEdges(row) {
   row.toggleAttribute('data-more-before', row.scrollLeft > EDGE_PX);
   row.toggleAttribute('data-more-after', row.scrollLeft < row.scrollWidth - row.clientWidth - EDGE_PX);
+}
+
+/** The way to Arrange, for who may. */
+export function ArrangeButton({ onClick }) {
+  return (
+    <PlainButton className="display-arrange" data-testid="display-arrange" aria-label="Arrange" onClick={onClick}>
+      <IconPencil size={20} stroke={1.6} aria-hidden /><span aria-hidden="true">Arrange</span>
+    </PlainButton>
+  );
 }
 
 /**
@@ -63,10 +74,10 @@ export function TabRowShape({ count }) {
 }
 
 /**
- * @param {{tabs: Array<{id: string, name: string}>, open: string|null, expected?: number, onReach?: (id: string) => void}} props
+ * @param {{tabs: Array<{id: string, name: string}>, open: string|null, expected?: number, onReach?: (id: string) => void, onArrange?: (() => void)|null}} props
  *   `expected`: how many tabs there were last time, while they are not known.
  */
-export function DisplayTabs({ tabs, open, expected = 0, onReach }) {
+export function DisplayTabs({ tabs, open, expected = 0, onReach, onArrange = null }) {
   const waiting = !tabs.length && expected > 1;
   const many = tabs.length > 1;
   return (
@@ -74,6 +85,7 @@ export function DisplayTabs({ tabs, open, expected = 0, onReach }) {
       <h1 className="display-head__title">{AREA_LABEL.display}</h1>
       {many && <TabRow tabs={tabs} open={open} label={AREA_LABEL.display} onReach={onReach} />}
       {waiting && <TabRowShape count={expected} />}
+      {onArrange && <ArrangeButton onClick={onArrange} />}
     </div>
   );
 }
