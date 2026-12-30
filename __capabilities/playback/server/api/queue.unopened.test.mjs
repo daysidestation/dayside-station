@@ -65,6 +65,12 @@ describe('a caller that opens titles on their turn', () => {
     expect(next.mock.calls.map(([id]) => id)).toEqual(['shows:2']);
   });
 
+  it('keeps a first title that there was no time to open, for /play to open; nothing was left out', async () => {
+    const body = await station(shelf([title(1), title(2)]), { opens: { 'shows:1': never() }, withinMs: 40 }).get('?opens=titles');
+    expect(ids(body)).toEqual(['shows:1', 'shows:2']);
+    expect(body).not.toHaveProperty('left');
+  });
+
   it('is told nothing is there when the first plays nothing and the rest neither', async () => {
     expect(ids(await station(shelf([title(1), title(2)]), { opens: { 'shows:1': null, 'shows:2': null } }).get('?opens=titles'))).toEqual([]);
   });

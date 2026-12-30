@@ -285,7 +285,7 @@ export class ContentAccessService {
     const placed = await this.queueService.resolveQueue(Object.assign([...opened], { preserveOrder: true }), finalId.split(':')[0]);
     const atPlace = new Map(opened.map((item, i) => [item, placed[i]]));
     const items = [...before.items, ...after.items, ...after.rest].map((item) => atPlace.get(item) ?? item);
-    return { items: audio ? await this.#projectAudio(items) : items, startId: startIdOf(after.items[0]), left: before.left + after.left };
+    return { items: audio ? await this.#projectAudio(items) : items, startId: startIdOf(after.items[0]), left: keep ? 0 : before.left + after.left };
   }
 
   /**
