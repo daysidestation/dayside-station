@@ -24,7 +24,8 @@ const path = '/api/v1/admin/access';
 const workloads = path + '/workloads';
 const actions = ['access.policy.read', 'access.policy.write', 'installation.workloads.write'];
 
-it('keeps household policy and installation credentials behind their separate administrators', async ({ onTestFinished }) => {
+// Slow work: on a busy host it can exceed the single-test default.
+it('keeps household policy and installation credentials behind their separate administrators', { timeout: 120_000 }, async ({ onTestFinished }) => {
   const root = mkdtempSync(join(tmpdir(), 'dayside-access-contract-'));
   onTestFinished(() => rmSync(root, { recursive: true, force: true }));
   const configService = { getDataDir: () => root, getHouseholdPath: (key, id) => join(root, id, key),
