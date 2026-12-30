@@ -12,6 +12,7 @@
 // that start for the library's saved spot (SinglePlayer passes `resume` to
 // /play). `play: true` (the fling) sends the snapshot as playing, so a paused
 // item here starts playing there; a plain move keeps a paused item paused.
+import { usePickFor } from "../search/pickFor.js";
 import { useCallback, useContext } from 'react';
 import { LocalSessionContext } from "../session/LocalSessionContext.js";
 import { useDispatch } from "./useDispatch.js";
@@ -24,6 +25,7 @@ export function useHandOff() {
   const local = useContext(LocalSessionContext)?.controller ?? null;
   const fleetStore = useContext(FleetContext)?.store ?? null;
   const { dispatchToTarget } = useDispatch();
+  const pick = usePickFor();
   return useCallback(async (deviceId, { mode = 'transfer', startAt = null, play = false } = {}) => {
     if (mode === 'transfer') {
       const captured = local?.portability?.capture?.();
@@ -68,14 +70,16 @@ export function useHandOff() {
         mediaLog.handoffFailed?.({ deviceId, mode, operationId, error: outcome.reason });
         return { ok: false, ...outcome, error: outcome.reason ?? outcome.status };
       }
+      pick?.clear();
       return { ok: true, ...outcome };
     }
     const snapshot = local?.portability?.snapshotForHandoff?.();
     if (!snapshot) return { ok: false, error: 'no-snapshot' };
     mediaLog.handoffInitiated({ deviceId, mode });
     const dispatchIds = await dispatchToTarget({ targetIds: [deviceId], snapshot, mode });
+    pick?.clear();
     return { ok: true, dispatchIds };
-  }, [local, dispatchToTarget, fleetStore]);
+  }, [local, dispatchToTarget, fleetStore, pick]);
 }
 
 export default useHandOff;

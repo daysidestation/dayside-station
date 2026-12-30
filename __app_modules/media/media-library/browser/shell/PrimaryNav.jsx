@@ -10,18 +10,19 @@ import { useNav } from "./NavProvider.jsx";
 import { AREA_LABEL } from "./navContext.js";
 import { useSearchLauncher } from "./SearchLauncherContext.js";
 import { useFleetSummary } from "../fleet/useFleetSummary.js";
-import { houseWords } from "../fleet/houseNow.js";
+import { houseWords, UNKNOWN_WORDS } from "../fleet/houseNow.js";
 import "../shared/SrOnly.scss";
 
 const ICONS = Object.freeze({ today: IconSun, catalog: IconBooks, devices: IconDevices, history: IconHistory });
 
 /**
  * The mark on the phone's Devices button: a phone's header has no house indicator, so this says what is on, from the same
- * summary. None while nothing is.
- * @returns {{ state: 'playing'|'on', words: string }|null}
+ * summary. None while nothing is; out of touch with the house, a hollow one.
+ * @returns {{ state: 'playing'|'on'|'unknown', words: string }|null}
  */
 export function houseMark(house) {
-  return house.total ? { state: house.playing > 0 ? 'playing' : 'on', words: houseWords(house) } : null;
+  if (house.total) return { state: house.playing > 0 ? 'playing' : 'on', words: houseWords(house) };
+  return house.unknown === 'lost' ? { state: 'unknown', words: UNKNOWN_WORDS.toLowerCase() } : null;
 }
 
 function navItems(area, goToArea, idPrefix, mark = null) {

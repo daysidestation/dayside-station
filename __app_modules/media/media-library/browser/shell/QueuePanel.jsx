@@ -2,6 +2,7 @@
 // THE queue component — written once against the controller interface and
 // bound to the local session (Now Playing) or a remote session (Peek). Queue
 // semantics are identical either way by design (J2 ≡ J5).
+import { findDevice } from '../fleet/findDevice.js';
 import { multipleItems, singleRepeatableItem } from "../../../../../__capabilities/playback/browser/contracts.mjs";
 import React, { useContext, useEffect, useState } from 'react';
 import { ActionIcon, Button, Group, Menu, Text, Badge } from '@mantine/core';
@@ -115,7 +116,7 @@ export function QueuePanel({ target = 'local', availability = null, showPlayedEa
   const outcomes = useContext(DispatchContext);
   const remoteId = target === 'local' ? null : target?.deviceId ?? null;
   const fleet = useContext(FleetContext);
-  const remoteDevice = remoteId ? fleet?.devices?.find((device) => device.id === remoteId) ?? null : null;
+  const remoteDevice = findDevice(fleet?.devices, remoteId);
   // A screen's shuffle and repeat are intents (peek/intentControls.js): the
   // asked value shows until the screen reports it, and the next press counts
   // from it (`valueOr`), so two quick taps toggle back and cycle on.

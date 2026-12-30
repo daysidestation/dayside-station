@@ -18,7 +18,7 @@ import { FleetContext } from "../fleet/FleetProvider.jsx";
 import { showsDocument } from "../fleet/openDocument.js";
 import { useDevice } from "../fleet/useDevice.js";
 import { useOpenDocument } from "../fleet/useOpenDocument.js";
-import { deviceName } from "../fleet/deviceDisplay.js";
+import { awayReason, deviceName } from "../fleet/deviceDisplay.js";
 import { screenIdFor } from "../house/houseApi.js";
 import { useSessionController } from "../controller/useSessionController.js";
 import { useIntent } from "../peek/useIntent.js";
@@ -68,8 +68,7 @@ function OpenDocument({ deviceId, reading, commands, hotkeys }) {
   const article = reading.label;
   const place = reading.pageCount ? `${span(pages.first, pages.last)} / ${reading.pageCount}` : span(pages.first, pages.last);
 
-  const reason = entry?.offline ? 'This device is offline'
-    : entry?.isStale ? 'This device state is out of date' : null;
+  const reason = awayReason(entry, deviceName(device, deviceId));
   const [failure, setFailure] = useState(null);
   const presses = useRef(0);
   const run = (send, unsaid = null) => {
@@ -199,10 +198,9 @@ function PagesUnknown({ deviceId, commands, hotkeys }) {
   const signedOut = access?.signedOut?.has(deviceId) === true;
   const refused = access?.denied.has(deviceId) === true;
   const away = !!(entry?.offline || entry?.isStale);
-  const reason = entry?.offline ? 'This device is offline'
-    : entry?.isStale ? 'This device state is out of date'
-      : signedOut ? `Sign in to see which page ${name} is on`
-        : refused ? `This account can't see which page ${name} is on` : `Waiting for ${name} to say which page it is on`;
+  const reason = awayReason(entry, name)
+    ?? (signedOut ? `Sign in to see which page ${name} is on`
+        : refused ? `This account can't see which page ${name} is on` : `Waiting for ${name} to say which page it is on`);
   // The station decides who may turn or close it: that needs no right to read the pages.
   const presses = useRef(0);
   const run = (send, unsaid) => {

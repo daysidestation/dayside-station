@@ -14,6 +14,7 @@
 // from the fleet as it is now: an aim at a screen that left a settled fleet is
 // let go (logged `search.destination-stale`), never shown by id. Until the
 // fleet answers the aim is named as it stands, since row ▶ still sends there.
+import { findDevice } from '../fleet/findDevice.js';
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { PlainButton } from "../shared/PlainButton.jsx";
 import { useMergedRef } from '@mantine/hooks';
@@ -63,7 +64,7 @@ export function describeDestination({ targetIds = NO_IDS, here = false, devices 
   if (targetIds.length === 0) {
     return here ? { source: 'here', targetIds: NO_IDS, devices: NO_IDS, label: thisPage().name, checkedId: HERE_ROW_ID, stale: false } : unaimed();
   }
-  const found = targetIds.map((id) => devices.find((d) => d.id === id));
+  const found = targetIds.map((id) => findDevice(devices, id));
   if (found.every(Boolean)) {
     return { source: 'aim', targetIds, devices: found, label: found.map((d) => deviceName(d)).join(' + '), checkedId: aimKey(targetIds), stale: false };
   }
@@ -141,7 +142,7 @@ export function DestinationControl({
   const setTargets = aim?.setTargets;
   useEffect(() => {
     if (!current.stale || !settled || !setTargets) return;
-    const present = targetIds.filter((id) => fleet.devices.some((d) => d.id === id));
+    const present = targetIds.filter((id) => findDevice(fleet.devices, id));
     mediaLog.searchDestinationStale({ targetIds: targetIds.filter((id) => !present.includes(id)) });
     setTargets(present, { here: present.length === 0 });
   }, [current.stale, settled, setTargets, targetIds, fleet]);

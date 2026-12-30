@@ -14,11 +14,12 @@ vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({
     return path === 'api/v1/device/config' ? { devices: {} } : {};
   }),
 }));
-let launcher; let nav;
+let launcher; let nav; let pick;
 vi.mock('./Canvas.jsx', async () => {
   const { useSearchLauncher } = await import('./SearchLauncherContext.js');
   const { useNav } = await import('./NavProvider.jsx');
-  return { Canvas: () => { launcher = useSearchLauncher(); nav = useNav(); return <button type="button" data-testid="magnifier">find</button>; } };
+  const { usePickFor } = await import('../search/pickFor.js');
+  return { Canvas: () => { launcher = useSearchLauncher(); nav = useNav(); pick = usePickFor(); return <button type="button" data-testid="magnifier">find</button>; } };
 });
 import { wsService } from "../../../../../frontend/src/services/WebSocketService.js";
 import LibraryApp from "../LibraryApp.jsx";
@@ -66,6 +67,16 @@ describe('a search opened for one device', () => {
     await act(async () => { nav.pop(); });
     await waitFor(() => expect(nav.view).toBe('fleet'));
     expect(within(await screen.findByTestId('search-mode')).getByTestId('search-pick-for')).toBeInTheDocument();
+  });
+
+  it('an answer that comes late ends its own pick, never a newer one', async () => {
+    await openForDen();
+    const first = pick;
+    await act(async () => { launcher.openSearchFor({ deviceId: 'hall-tv', name: 'Hall TV' }); });
+    await act(async () => { first.clear(); });
+    expect(once()).toHaveTextContent('Hall TV');
+    await act(async () => { pick.clear(); });
+    expect(once()).toBeNull();
   });
 
   it('going to another page ends it', async () => {

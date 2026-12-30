@@ -1,5 +1,6 @@
 // Devices, from 900 px: what was stopped before its end, each with the device it was on and one button that carries on there.
 // It waits, fails and is empty by itself (loading-shapes.md): the list of devices never waits for it.
+import { findDevice } from './findDevice.js';
 import React, { useEffect, useMemo, useState } from 'react';
 import { IconPlayerPlayFilled } from '@tabler/icons-react';
 import { DataSlot } from '@/lib/ui/DataSlot.jsx';
@@ -36,8 +37,7 @@ export function useHousePast(devices, registry, enabled) {
   useRetryDegradedResource(carryOn, null);
   const byId = registry?.byId;
   const deviceFor = useMemo(() => (id) => {
-    const canonical = canonicalFleetId(id, byId);
-    return devices.find((device) => device.id === canonical || device.sourceId === id) ?? null;
+    return findDevice(devices, canonicalFleetId(id, byId)) ?? findDevice(devices, id);
   }, [devices, byId]);
   const last = useMemo(() => lastPlayedBy(recent.data?.items, { deviceFor }), [recent.data, deviceFor]);
   return { carryOn, deviceFor, last };

@@ -43,21 +43,23 @@ export function statusLine({ name = '', room = '', on = false, said = null, know
  */
 export function deviceStatus(device, { name, state, now = null, entry = null, activity = null, statesKnown = true, tellApart = false }) {
   const offline = entry?.offline === true || state === 'off';
+  // It said so itself, which outweighs what was read of it before.
+  const off = offline && !now?.sure && !device.isLocal;
   const heardAt = entry?.receivedAt ?? entry?.lastSeenAt ?? activity?.lastContactAt;
   // It has given no state of its own, and it answers: a device that is there.
   const answers = state === 'unknown' && activity?.lastContactAt != null && !activity.stale && activity.status?.reachable !== false
     && silenceMs({ receivedAt: activity.lastContactAt }) < BROWSER_UNCERTAIN_AFTER_MS;
   // Never heard is "Not reporting"; heard once, and no longer, says how long ago.
-  const known = state !== 'uncertain' && now?.sure !== false && !(state === 'unknown' && !answers && !now && statesKnown && heardAt != null && !device.isLocal);
+  const known = off || (state !== 'uncertain' && now?.sure !== false && !(state === 'unknown' && !answers && !now && statesKnown && heardAt != null && !device.isLocal));
   const open = !offline && !activity?.stale && activity?.status?.reachable !== false
     ? shownActivities(activity).find((row) => ['app.running', 'navigation.browse'].includes(row.schema)) : null;
-  const said = now?.kind === 'inUse' ? 'In use'
+  const said = off ? 'Off'
+    : now?.kind === 'inUse' ? 'In use'
     : now && !PLAYING.has(state) ? deviceStateLabel(now.kind)
     : device.isLocal && !now ? 'You are using it now'
-    : offline ? 'Off'
-      : answers ? 'On'
-      : state === 'unknown' && statesKnown === false ? 'Not known'
-        : deviceStateLabel(state);
+    : answers ? 'On'
+    : state === 'unknown' && statesKnown === false ? 'Not known'
+    : deviceStateLabel(state);
   return {
     text: statusLine({
       name, room: deviceLocation(device), said, known, tellApart,

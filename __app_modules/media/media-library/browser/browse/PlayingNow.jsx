@@ -15,6 +15,7 @@
 // with every other surface: the label is the asked state, a Stop hides the
 // row at once, and a stop or pause the screen did not carry out brings the
 // row back with words ("Office didn't stop").
+import { findDevice } from '../fleet/findDevice.js';
 import { moveIdentity } from '../../../../../shared/contracts/media/soundMove.mjs';
 import React, { useContext, useMemo, useSyncExternalStore } from 'react';
 import { Button, Progress, Title } from '@mantine/core';
@@ -228,7 +229,7 @@ export function PlayingNow({ entries, nameFor, run, favourites, localId = null }
               key={`${entry.deviceId}-${entry.contentId}`}
               entry={entry}
               position={position}
-              device={devices.find((d) => d.id === deviceId) ?? null}
+              device={findDevice(devices, deviceId)}
               fleetEntry={store?.getEntry?.(deviceId) ?? null}
               startedBy={startedBy.get(deviceId) ?? null}
               startingLine={startingLine}

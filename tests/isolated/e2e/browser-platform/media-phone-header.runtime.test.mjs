@@ -110,10 +110,14 @@ test('sixty seconds without the house, nothing in the header or the bottom bar l
   await expect.poll(() => devices.innerText(), { intervals: [50] }).toContain('1 playing, 1 in use');
   await expect(page.getByTestId('media-reconnecting')).toBeVisible();
   await page.clock.fastForward(60_000);
-  await expect(devices).toHaveAccessibleName('Devices');
-  await expect(page.getByTestId('app-tab-devices-mark')).toHaveCount(0);
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await expect(page.getByTestId('house-indicator')).toHaveCount(0);
+  await expect(devices).toHaveAccessibleName('Devices (what is on is not known)');
+  await expect(page.getByTestId('app-tab-devices-mark')).toHaveAttribute('data-state', 'unknown');
+  for (const width of [820, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(page.getByTestId('house-indicator')).toHaveAccessibleName('What is on is not known');
+    await expect(page.getByTestId('house-indicator').locator('.media-house-dot--unknown')).toBeVisible();
+    expect(await overflowing(page)).toEqual([]);
+  }
 });
 
 for (const width of [770, 780, 820, 900]) {

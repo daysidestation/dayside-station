@@ -43,7 +43,7 @@ export function useReadDestination() {
     const chosen = aimIds.length > 0 ? aimed.destinationFor(DOCUMENT) : HERE;
     if (shows(chosen)) return chosen;
     const learned = usual.destinationFor(DOCUMENT);
-    return shows(learned) && !learned.targetIds.some((id) => fleet?.entries?.get?.(id)?.offline === true) ? learned : HERE;
+    return shows(learned) && !learned.devices.some(({ id }) => fleet?.entries?.get?.(id)?.offline === true) ? learned : HERE;
   // `snapshot`: decide again when something new is learned.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pick, aimIds, aimed, usual, snapshot, fleet?.devices, fleet?.registry?.byId, fleet?.entries]);

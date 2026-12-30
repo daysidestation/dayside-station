@@ -11,6 +11,7 @@ import { PeekContext } from "../peek/PeekContext.js";
 import { DispatchContext } from "../cast/DispatchProvider.jsx";
 import { createLocalSessionController } from "../session/LocalSessionController.js";
 import { createRemoteSessionController } from "../peek/RemoteSessionController.js";
+import { FleetContext } from "../fleet/FleetProvider.jsx";
 import { createFleetStore } from "../fleet/fleetStore.js";
 import { createAckRouter } from "../peek/ackRouter.js";
 import { SessionControlsPanel, SessionControlMenuItems } from "./SessionControlsPanel.jsx";
@@ -43,6 +44,8 @@ function memoryStorage() {
   const data = new Map();
   return { getItem: (k) => data.get(k) ?? null, setItem: (k, v) => data.set(k, String(v)) };
 }
+
+const noHouse = { devices: [], store: createFleetStore() };
 
 function localSetup() {
   const controller = createLocalSessionController({
@@ -78,11 +81,11 @@ function Providers({ local, remote, outcomes, children }) {
   return (
     <MantineProvider>
       <DispatchContext.Provider value={outcomes}>
-        <LocalSessionContext.Provider value={{ controller: local }}>
+        <FleetContext.Provider value={noHouse}><LocalSessionContext.Provider value={{ controller: local }}>
           <PeekContext.Provider value={{ getController: () => remote ?? null }}>
             {children}
           </PeekContext.Provider>
-        </LocalSessionContext.Provider>
+        </LocalSessionContext.Provider></FleetContext.Provider>
       </DispatchContext.Provider>
     </MantineProvider>
   );

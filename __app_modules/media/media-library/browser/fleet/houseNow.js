@@ -30,7 +30,8 @@ export function holdsDocument(activity, state) {
     && !rows.some((row) => ['media.slideshow', 'media.playback'].includes(row.schema));
 }
 
-const kindOf = (state) => (state === 'paused' ? 'paused' : 'playing');
+const stateOf = (device, entry) => device.displayState ?? entry?.displayState ?? device.state ?? entry?.snapshot?.state ?? 'unknown';
+export const kindOf = (state) => (state === 'paused' ? 'paused' : 'playing');
 
 /**
  * What one device has on, or null.
@@ -40,7 +41,7 @@ const kindOf = (state) => (state === 'paused' ? 'paused' : 'playing');
  */
 export function deviceNow(device, { entry = null, activity = null, lost = false } = {}) {
   const snap = entry?.snapshot;
-  const state = device.displayState ?? entry?.displayState ?? device.state ?? snap?.state ?? 'unknown';
+  const state = stateOf(device, entry);
   const rows = shownActivities(activity);
   const linked = !lost || device.isLocal === true;
   const reachable = !!activity && activity.status?.reachable !== false;
@@ -60,6 +61,8 @@ export function deviceNow(device, { entry = null, activity = null, lost = false 
   if (!now && player) now = { kind: kindOf(player.payload.state), ...reading };
   if (!now && (using || document)) now = { kind: 'inUse', ...reading };
   if (!now) return null;
+  // It said it is off: what was read before that is over.
+  if (!now.sure && (entry?.offline || state === 'off')) return null;
 
   const main = rows.find((row) => row.primary && !ONLY_OPEN.has(row.schema)) ?? null;
   const item = playingItem(snap, activity);
@@ -69,25 +72,42 @@ export function deviceNow(device, { entry = null, activity = null, lost = false 
 
 /**
  * The house: each device with something on, by id, and how many there are of each kind. Only what is sure is counted.
+ * `unknown`: 'lost' without a link to the house, 'all' when no device was ever heard of, 'some' when that is so of a part of
+ * them, else null. With no word on what is on, only null means that nothing is.
  * @param {object[]} devices
- * @param {{ entryOf: (device: object) => object|null, activities?: Map<string, object>, connection?: string }} house
+ * @param {{ entryOf: (device: object) => object|null, activities?: Map<string, object>, connection?: string, asked?: boolean }} house
+ *   `asked`: false until the devices had time to answer
  */
-export function houseNow(devices, { entryOf, activities, connection }) {
+export function houseNow(devices, { entryOf, activities, connection, asked = true }) {
+  const lost = connection === 'lost';
   const on = new Map();
   const count = { playing: 0, paused: 0, inUse: 0 };
   const titles = [];
+  let [others, heard, current] = [0, 0, 0];
   for (const device of devices) {
-    const now = deviceNow(device, { entry: entryOf(device), activity: activities?.get(device.id), lost: connection === 'lost' });
+    const entry = entryOf(device);
+    const activity = activities?.get(device.id);
+    if (!device.isLocal) {
+      const state = stateOf(device, entry);
+      const said = state !== 'unknown' || (activity?.lastContactAt != null && !activity.stale);
+      others += 1;
+      if (said) heard += 1;
+      if (said && state !== 'uncertain') current += 1;
+    }
+    const now = deviceNow(device, { entry, activity, lost });
     if (!now) continue;
     on.set(device.id, now);
     if (!now.sure) continue;
     count[now.kind] += 1;
     titles.push(now.title);
   }
-  return { on, ...count, total: titles.length, title: titles.length === 1 ? titles[0] : null };
+  const unheard = others > 0 && heard === 0 ? 'all' : current < others ? 'some' : null;
+  return { on, ...count, total: titles.length, title: titles.length === 1 ? titles[0] : null, unknown: lost ? 'lost' : asked ? unheard : null };
 }
 
 /** The counts in words ("2 playing, 1 paused"), or '' when nothing is on. */
 export function houseWords({ playing = 0, paused = 0, inUse = 0 }) {
   return [playing > 0 && `${playing} playing`, paused > 0 && `${paused} paused`, inUse > 0 && `${inUse} in use`].filter(Boolean).join(', ');
 }
+
+export const UNKNOWN_WORDS = 'What is on is not known';

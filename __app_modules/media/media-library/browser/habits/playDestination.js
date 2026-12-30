@@ -14,6 +14,7 @@
 // The ▶ always says which, by name, so a play is never a surprise: learning
 // only changes what the one-tap button offers, never what a tap on a row does
 // (a tap only ever opens the item).
+import { findDevice } from '../fleet/findDevice.js';
 import { deviceKind } from "../cast/castCopy.js";
 import { deviceName } from "../fleet/deviceDisplay.js";
 import { isAppScreen } from "../fleet/appScreens.js";
@@ -90,7 +91,7 @@ export function ownComputer(devices, person) {
  */
 export function resolvePlayDestination({ aimIds = [], here = false, learnedIds = null, devices = [], localId = null, kind = null, screens }) {
   if (aimIds.length > 0) {
-    return { targetIds: aimIds, source: 'aim', devices: aimIds.map(id => devices.find(d => d.id === id)).filter(Boolean) };
+    return { targetIds: aimIds, source: 'aim', devices: aimIds.map(id => findDevice(devices, id)).filter(Boolean) };
   }
   // This device chosen on purpose (the search box's destination chip): here,
   // over anything learned, without asking.
@@ -101,7 +102,7 @@ export function resolvePlayDestination({ aimIds = [], here = false, learnedIds =
   }
   const learned = (learnedIds ?? []).filter(id => id !== localId);
   if (learned.length > 0) {
-    const found = learned.map(id => devices.find(d => d.id === id));
+    const found = learned.map(id => findDevice(devices, id));
     // Every learned screen must still exist and be able to take this kind of
     // thing; a half-valid set is not what the person chose, so fall back whole.
     // Another app's screen (a piano or Fitness kiosk) is never where a play

@@ -28,9 +28,11 @@ vi.mock("../house/useHouseSignals.js", () => ({
   useStartedBy: () => null,
 }));
 vi.mock("../house/HouseQuietControls.jsx", () => ({ HouseQuietBar: () => <div data-testid="house-quiet-bar" /> }));
+vi.mock("../house/houseLog.js", () => { const log = { startFailureShown: vi.fn() }; const stub = new Proxy(log, { get: (t, k) => (t[k] ??= vi.fn()) }); return { default: stub, houseLog: stub }; });
 vi.mock("../house/houseApi.js", async (orig) => ({ ...(await orig()), houseApi: houseApi }));
 
 import { FleetView } from "./FleetView.jsx";
+import { houseLog } from "../house/houseLog.js";
 import { ADD_ONLY_COPY } from "../controller/addOnlyCopy.js";
 
 const controllers = {};
@@ -71,8 +73,9 @@ beforeEach(() => {
 describe('FleetView house rows', () => {
   it('shows the last failed start, the starter and the old name on the row', () => {
     renderFleet();
-    expect(screen.getByTestId('house-start-status-livingroom-tv')).toHaveTextContent("Couldn't start at");
-    expect(screen.getByTestId('house-start-status-livingroom-tv')).toHaveTextContent('Turning on TV failed (timeout)');
+    expect(screen.getByTestId('house-start-status-livingroom-tv')).toHaveTextContent(/^Den TV didn't turn on, \d/);
+    expect(screen.queryByText(/timeout/)).toBeNull();
+    expect(houseLog.startFailureShown).toHaveBeenCalledExactlyOnceWith({ deviceId: 'livingroom-tv', step: 'power', error: 'timeout', at: fleet.statuses.get('livingroom-tv').updatedAt });
     expect(screen.getByTestId('house-started-by-livingroom-tv')).toHaveTextContent('Started by Kitchen Button 1,');
     expect(screen.getByTestId('fleet-was-name-livingroom-tv')).toHaveTextContent('(was Living Room TV)');
     expect(screen.getByTestId('house-quiet-bar')).toBeInTheDocument();
@@ -86,7 +89,9 @@ describe('FleetView house rows', () => {
     fleet.entries = {};
     fleet.statuses.set('livingroom-tv', { ...fleet.statuses.get('livingroom-tv'), contentId: 'plex:9' });
     renderFleet();
-    fireEvent.click(screen.getByRole('button', { name: 'Try again on Den TV' }));
+    const again = screen.getByRole('button', { name: 'Try again on Den TV' });
+    expect(again).toHaveTextContent(/^Try again$/);
+    fireEvent.click(again);
     expect(dispatchToTarget).toHaveBeenCalledWith({ targetIds: ['livingroom-tv'], play: 'plex:9', mode: 'fork' });
   });
 

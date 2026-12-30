@@ -8,6 +8,7 @@
 //                    Put it back (RQ-STEER-21)
 //  ScreenStopControl — Stop, plus "and turn the screen off" where supported
 //                    (RQ-STEER-11)
+import { houseLog } from "./houseLog.js";
 import React, { useEffect, useReducer } from 'react';
 import { Button, Group, Menu, Text } from '@mantine/core';
 import { ActionMenu } from '@/lib/ui/ActionMenu.jsx';
@@ -36,14 +37,20 @@ function useExpiry(atMs) {
   }, [atMs]);
 }
 
-export function StartStatusLine({ deviceId, status, kind }) {
+export function StartStatusLine({ deviceId, name, status, kind }) {
   const updated = Date.parse(status?.updatedAt ?? '');
   useExpiry(Number.isFinite(updated) ? updated + 60_000 : NaN);
-  const line = startStatusLine(status, { kind });
+  const line = startStatusLine(status, { name, kind });
+  // The words are for a person; what went wrong in the machine is for the log.
+  const { step = null, error = null, at = null } = line?.failure ?? {};
+  const failed = !!line?.failure;
+  useEffect(() => {
+    if (failed) houseLog.startFailureShown({ deviceId, step, error, at });
+  }, [failed, deviceId, step, error, at]);
   if (!line) return null;
   return (
     <Text
-      size="xs"
+      size="sm"
       data-testid={`house-start-status-${deviceId}`}
       data-tone={line.tone}
       className={`house-line ${TONE_CLASS[line.tone] ?? ''}`}

@@ -279,7 +279,39 @@ describe('FleetView: what a device offers', () => {
     renderFleet();
     expect(screen.getByTestId('fleet-connection-warning')).toHaveTextContent('lost touch');
     expect(screen.getByTestId('fleet-state-browser:wall')).toHaveTextContent('Not sure, last heard 6 min ago');
-    expect(screen.getByTestId('fleet-summary')).toHaveTextContent('Nothing is known to be playing');
+    expect(screen.getByTestId('fleet-summary')).toHaveTextContent('What is on is not known.');
+  });
+
+  it('says that nothing is playing only when every device has said so', () => {
+    const summary = (states, connection = 'connected') => {
+      fleet.connection = connection;
+      fleet.devices = states.map((state, i) => ({ id: `d${i}`, name: `D ${i}`, type: 'shield-tv', state }));
+      const view = renderFleet();
+      const words = screen.getByTestId('fleet-summary').textContent;
+      view.unmount();
+      return words;
+    };
+    expect(summary(['idle', 'off'])).toBe('Nothing is playing.');
+    expect(summary(['idle', 'off'], 'lost')).toBe('What is on is not known.');
+    expect(summary(['unknown', 'unknown'])).toBe('What is on is not known.');
+    expect(summary(['idle', 'unknown'])).toBe('Nothing is known to be playing.');
+  });
+
+  it('keeps the keyboard on a device whose card becomes a line, and back', () => {
+    fleet.devices = [{ id: 'office-tv', name: 'Office TV', type: 'linux-pc', state: 'playing' }, { id: 'den-tv', name: 'Den TV', type: 'shield-tv', state: 'idle' }];
+    fleet.entries = { 'office-tv': playing('Dune', 'plex:2') };
+    const page = () => <MantineProvider><SearchLauncherContext.Provider value={{ openSearchFor }}><FleetView /></SearchLauncherContext.Provider></MantineProvider>;
+    const view = render(page());
+    screen.getByTestId('fleet-pause-office-tv').focus();
+    fleet.devices = fleet.devices.map((device) => ({ ...device, state: 'idle' }));
+    fleet.entries = {};
+    view.rerender(page());
+    expect(screen.getByTestId('fleet-peek-office-tv')).toHaveFocus();
+    fleet.devices = fleet.devices.map((device) => (device.id === 'office-tv' ? { ...device, state: 'playing' } : device));
+    fleet.entries = { 'office-tv': playing('Dune', 'plex:2') };
+    view.rerender(page());
+    expect(screen.getByTestId('fleet-pause-office-tv')).toBeInTheDocument();
+    expect(screen.getByTestId('fleet-peek-office-tv')).toHaveFocus();
   });
 
   it('a device not heard from differs from one that is on and one that is off, in words and in mark', () => {

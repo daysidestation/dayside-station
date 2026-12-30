@@ -5,6 +5,7 @@
 // one this device sent to or steers (not one merely aimed at), the failure becomes an outcome record in
 // the one tray — naming the item, the screen and what plays instead — with its
 // own Retry, wherever the person is in the app. Renders nothing.
+import { findDevice } from '../fleet/findDevice.js';
 import { useContext, useEffect, useRef } from 'react';
 import { FleetContext } from "../fleet/FleetProvider.jsx";
 import { DispatchContext } from "../cast/DispatchProvider.jsx";
@@ -69,7 +70,7 @@ export function RemoteScreenProblems() {
         }
       }
       for (const { deviceId, problem } of freshRemoteProblems({ watchedIds: ids, entryFor: (id) => store.getEntry(id), seen: seenRef.current })) {
-        const targetName = deviceName(devices.find((d) => d.id === deviceId) ?? null, deviceId);
+        const targetName = deviceName(findDevice(devices, deviceId), deviceId);
         mediaLog.remoteProblemReported({ deviceId, kind: problem.kind, contentId: problem.item?.contentId ?? null, reason: problem.reason ?? null });
         const attemptId = record({
           kind: 'playback',

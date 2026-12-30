@@ -782,14 +782,17 @@ Devices answers two questions: what is playing, and where something could play
   stands with the actions. On the first card the volume is a slider on a wide window
   with a mouse, where the device says its level; elsewhere it is a button to the
   device's page.
-  With nothing on, the page says "Nothing is playing."
+  With nothing on, the page says "Nothing is playing." only when every device has said so
+  lately. Else it says what it does not know: "Nothing is known to be playing." when some
+  have not, "What is on is not known." when none ever has or the house is out of reach.
 - **On is said in one place** (`fleet/houseNow.js`, read by
   `fleet/useFleetSummary.js`): this page, the header's house indicator and the
   mark on the phone's Devices button take the same counts from it. Only what was
   heard of lately, over a link that is open, is on. A device whose last report is
   old is a line below that says when it was last heard, and is counted nowhere. An
   app that is merely open ("In use: Recipes") is said on the device's line and is
-  not counted either.
+  not counted either. A device that said it is off is off, whatever was read of it before.
+  When a card becomes a line, or a line a card, the keyboard stays on that device.
 - **Stopped partway**, from 900 px (`fleet/StoppedPartway.jsx`,
   `household/stoppedPartway.js`): things not finished, each with the device it
   stopped on, "10 min left · Stopped last night" and **Continue on Den TV**, which
@@ -827,9 +830,12 @@ Devices answers two questions: what is playing, and where something could play
   moment the devices are known and the link is open or lost. After that the shape never returns: a drop, a
   reconnect or a re-read of the list changes lines in place
   (`fleet/useConnection.js`, `fleet/useDevices.js`).
-- **"This device has lost touch with the house"** shows when a link that was
-  open drops, or when the first one has not opened within 3 s (the same time
-  as the "Reconnecting…" note). While the first link is being made there is no
+- **"This browser has lost touch with the house"** (or phone) shows when there has
+  been no link for 3 s, after a drop as at the start (the same time as the
+  "Reconnecting…" note). A shorter gap changes nothing: cards, counts and marks stay
+  (`fleet/useConnection.js`; a lost activity read is asked again after 1 s). After it
+  nothing is counted as on, and the header and the phone's Devices button say that what
+  is on is not known, with a hollow, dashed mark. While the first link is being made there is no
   warning: `connection` is `connecting`, `connected` or `lost`. The warning
   stands first on the page, above everything else.
 - **With no answer at all** (the link never opened) the page says "Not known yet
@@ -845,8 +851,9 @@ Devices answers two questions: what is playing, and where something could play
   read again, for two minutes at most, as something remembered. A read that
   hangs for 15 seconds has failed. A refused read takes it away at once.
 - **Pause all** / **Stop all** stand beside the heading when more than one device
-  plays or is on (or for music that goes on behind a device at rest), and
-  **Resume all** after a Pause all.
+  plays or is paused (or for music that goes on behind a device at rest), and
+  **Resume all** after a Pause all. They go to the devices the page counts as playing
+  or paused, and to no other: not to an open book, not to one that is only remembered.
 
 Each screen adds, beyond state, item and progress:
 
@@ -857,7 +864,8 @@ Each screen adds, beyond state, item and progress:
 
 - **Start progress or last failure, to everyone** (RQ-HOUSE-04): "Starting:
   Turning on TV…", "Started", "Added to its queue", or
-  "Couldn't start at 7:02: <reason>" — whichever device sent it. The row reads
+  "Den TV didn't turn on, 7:02" with **Try again** beside it — whichever device sent it.
+  The technical reason is only logged (`house.start-failure-shown`). The row reads
   `GET /device/:id/start-status` when the view opens (a failure from before
   still shows) and follows `device-start:*` live. A failure stays until a later
   start on that screen succeeds.
@@ -882,8 +890,8 @@ Each screen adds, beyond state, item and progress:
   off** (queue kept, then `/device/:id/off`).
 - **(was <old name>)** after a rename.
 
-Beside the heading, **Pause all** / **Stop all** (RQ-STEER-13) act on every screen
-playing (or active) — this device included — through each screen's own
+Beside the heading, **Pause all** / **Stop all** (RQ-STEER-13) act on every device
+playing (or, for Stop, paused) — this browser or phone included — through each one's own
 session transport. After Pause all, **Resume all (N)** plays exactly the
 screens it paused. The same three sit in the handle's house menu (the house
 icon on the mini player). The outcome names how many screens were reached and
@@ -1179,7 +1187,8 @@ What the device can't take is left out of what is shown, Continue included,
 and the last line says so ("Only things to listen to: Kitchen speaker has no
 picture."); the query sent is the same. The first thing sent there, from a row
 or from a film's or show's page opened from the results, ends it: the search
-closes and focus returns to the button that opened it. So does closing the
+closes and focus returns to the button that opened it. Something sent elsewhere
+from it (⋯ > Play on > Office, Play here, a move) ends it too. So does closing the
 search, or going to any other page. ✕ ends it and keeps the words. "Plays on"
 is not changed, and the pick teaches no habit. The shell holds the device, in
 memory only. Logged as `pick-for.opened` and `pick-for.closed`.
@@ -3365,7 +3374,7 @@ and a **canvas** that shows exactly one view at a time:
   on, and its words, not the small dot, carry the state. A
   phone's header has no room for it: the bottom bar's **Devices** carries a
   small mark (green while something plays, grey while something is paused or in
-  use), with the words in the
+  use, hollow and dashed while that is not known), with the words in the
   button's name ("Devices (2 playing, 1 paused)"). The mark never changes the
   bar's size (`houseMark` in `shell/PrimaryNav.jsx`),
 - the **destination control** — "Plays on <name>", beside the search box (on

@@ -69,6 +69,11 @@ describe('PrimaryNav', () => {
   };
   const mark = () => screen.queryByTestId('app-tab-devices-mark');
 
+  it('marks Devices as not known while the house is out of touch', () => {
+    expect(devicesTab({ unknown: 'lost' })).toHaveAccessibleName('Devices (what is on is not known)');
+    expect(mark()).toHaveAttribute('data-state', 'unknown');
+  });
+
   it('the phone bar marks nothing on Devices while nothing is on', () => {
     expect(devicesTab({})).toHaveAccessibleName('Devices');
     expect(mark()).toBeNull();

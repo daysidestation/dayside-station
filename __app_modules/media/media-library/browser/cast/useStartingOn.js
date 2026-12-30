@@ -3,6 +3,7 @@
 // screen, the item itself reads "Starting on <screen>…" — wherever it
 // appears — so a second tap is plainly unnecessary (and the dispatch layer
 // would not send it twice anyway).
+import { findDevice } from '../fleet/findDevice.js';
 import { useCallback, useContext } from 'react';
 import { DispatchContext } from "./DispatchProvider.jsx";
 import { FleetContext } from "../fleet/FleetProvider.jsx";
@@ -55,7 +56,7 @@ export function useStartingOn() {
   const startingOnFor = useCallback((contentId) => {
     const targets = startingTargets(outcomes, contentId);
     if (!targets.length) return null;
-    const names = targets.map((id) => deviceName(devices.find((d) => d.id === id) ?? null, id));
+    const names = targets.map((id) => deviceName(findDevice(devices, id), id));
     return `Starting on ${names.length > 1 ? `${names.length} screens` : names[0]}…`;
   }, [outcomes, devices]);
   // Addendum item 6: only the pressed control spins — the item's own ▶ / PLAY
@@ -64,7 +65,7 @@ export function useStartingOn() {
   /** Every start in flight, each with the words its item reads ("Starting on Kitchen speaker…"). */
   const startingList = useCallback(() => startingEntries(outcomes).map((entry) => ({
     ...entry,
-    line: `Starting on ${deviceName(devices.find((d) => d.id === entry.targetId) ?? null, entry.targetId)}…`,
+    line: `Starting on ${deviceName(findDevice(devices, entry.targetId), entry.targetId)}…`,
   })), [outcomes, devices]);
   return { startingOnFor, isStarting, startingList };
 }

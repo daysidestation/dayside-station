@@ -125,6 +125,8 @@
   &:hover:not(:disabled) { color: var(--fleet-hi); background: var(--media-surface); }
   &:disabled { color: var(--fleet-dim); }
 }
+// What the last start came to, and another try beside it: long words wrap, the button stays.
+.fleet-start { display: flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; &:empty { display: none; } .fleet-act { flex: none; } .house-line { min-width: 0; text-wrap: balance; } }
 .fleet-act--icon { width: var(--fleet-touch); padding: 0; }
 .fleet-act--flush { margin-left: calc(-1 * var(--ds-space-sm)); color: var(--fleet-hi); }
 // Pause and Resume are one width, so the buttons after them stay put.

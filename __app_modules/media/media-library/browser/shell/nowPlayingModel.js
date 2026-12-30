@@ -1,4 +1,5 @@
 import { playbackStateLabel } from './stateCopy.js';
+import { thisPage } from "../fleet/thisPage.js";
 import { containerTitleOf, parentKindOf, personLine, personOf, placeLine, showTitleOf } from '../browse/browseHeaderModel.js';
 // shell/nowPlayingModel.js
 // Pure rules for the Now Playing view (spec addendum "Now Playing",
@@ -92,7 +93,7 @@ export function heroSubtitle(item, entry) {
 
 /** Where the hero's item plays. */
 export function wherePlayingLabel({ local, name = null }) {
-  if (local) return 'on This device';
+  if (local) return thisPage().here;
   return typeof name === 'string' && name.trim() ? `on ${name.trim()}` : null;
 }
 

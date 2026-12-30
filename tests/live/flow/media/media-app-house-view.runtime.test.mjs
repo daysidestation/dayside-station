@@ -146,7 +146,7 @@ test('HOUSE.2a/5a, PLAY.10a, STEER.11a: every row shows start status and who sta
     await call(request, 'GET', `${base}/load?play=${HOUSE_FIXTURE_TITLE.id}&dispatchId=${randomUUID()}`);
     await expect.poll(async () => (await call(request, 'GET', `${base}/start-status`)).body?.status?.phase, { timeout: 300000 })
       .toBe('failed');
-    await expect(observer.page.getByTestId(`house-start-status-${DEVICE}`)).toHaveText(/^Couldn't start at /, { timeout: 15000 });
+    await expect(observer.page.getByTestId(`house-start-status-${DEVICE}`)).toHaveText(/ didn't .+, \d/, { timeout: 15000 });
     await shot(observer.page, 'house-row-failed-tablet');
   } finally {
     await Promise.all([sender.context.close(), observer.context.close()]);

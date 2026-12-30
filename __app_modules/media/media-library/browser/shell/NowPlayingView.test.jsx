@@ -176,7 +176,7 @@ describe('NowPlayingView', () => {
     renderNowPlaying();
     expect(screen.getAllByText('Primary Song 5')).toHaveLength(1);
     expect(screen.getByTestId('np-meta-context')).toHaveTextContent('Primary Songs');
-    expect(screen.getByTestId('np-where')).toHaveTextContent('Playing on This device');
+    expect(screen.getByTestId('np-where')).toHaveTextContent('Playing in this browser');
     expect(screen.queryByTestId('handoff-section')).toBeNull();
     expect(screen.queryByTestId('picker-stub')).toBeNull();
     expect(screen.getByTestId('np-play-on')).toBeInTheDocument();

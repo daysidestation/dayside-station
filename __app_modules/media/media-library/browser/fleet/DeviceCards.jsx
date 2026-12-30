@@ -84,18 +84,19 @@ function StartLine({ device, name, status }) {
   const dispatch = useContext(DispatchContext);
   const { id, sourceId = id } = device;
   const kind = deviceKind(device);
-  if (!status) return null;
-  const failed = startStatusLine(status, { kind })?.tone === 'failed' && typeof status.contentId === 'string';
+  const line = startStatusLine(status, { name, kind });
+  if (!line) return null;
+  const failed = line.tone === 'failed' && typeof status.contentId === 'string';
   const again = () => (dispatch.dispatches?.get?.(status.dispatchId)
     ? dispatch.retry(status.dispatchId)
     : dispatch.dispatchToTarget({ targetIds: [sourceId], play: status.contentId, mode: 'fork' }));
   return (
-    <>
-      <StartStatusLine deviceId={id} status={status} kind={kind} />
+    <div className="fleet-start">
+      <StartStatusLine deviceId={id} name={name} status={status} kind={kind} />
       {failed && dispatch?.dispatchToTarget && (
-        <PlainButton className="fleet-act fleet-act--flush" data-testid={`fleet-again-${id}`} onClick={again}>Try again on {name}</PlainButton>
+        <PlainButton className="fleet-act" data-testid={`fleet-again-${id}`} aria-label={`Try again on ${name}`} onClick={again}>Try again</PlainButton>
       )}
-    </>
+    </div>
   );
 }
 
@@ -190,7 +191,7 @@ export function PlayingCard({ device, state: reportedState, now, activity, match
   const controls = snap?.controls ?? null;
   const here = thisPage();
   return (
-    <li data-testid={`fleet-card-${deviceId}`} className="fleet-card" data-lead={lead || undefined}>
+    <li data-testid={`fleet-card-${deviceId}`} data-device={deviceId} className="fleet-card" data-lead={lead || undefined}>
       {picture ? <ArtFrame item={picture} iconSize={28} className="fleet-cover" />
         : <span className="fleet-cover fleet-cover--none"><DeviceIcon device={device} size={32} /></span>}
       <div className="fleet-card-head">
@@ -253,7 +254,7 @@ export function DeviceRow({ device, state, now, activity, statesKnown, startStat
   const controls = entry?.offline ? null : entry?.snapshot?.controls ?? null;
   const stopWords = intentWords(useIntent(sourceId, 'stop'));
   return (
-    <li data-testid={`fleet-card-${deviceId}`} className="fleet-row" data-is={status.is} data-picking={pick?.deviceId === sourceId || undefined}>
+    <li data-testid={`fleet-card-${deviceId}`} data-device={deviceId} className="fleet-row" data-is={status.is} data-picking={pick?.deviceId === sourceId || undefined}>
       <NameButton device={device} name={name} className="fleet-row-open" status={status.text} last={last}>
         <span className="fleet-row-icon" aria-hidden>
           <DeviceIcon device={device} />

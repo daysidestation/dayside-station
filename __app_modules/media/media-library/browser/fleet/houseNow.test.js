@@ -54,4 +54,21 @@ describe('what is on in the house', () => {
     const now = houseNow([{ id: 'den', state: 'playing' }, { id: 'browser:me', state: 'playing', isLocal: true }], { entryOf: () => entry, connection: 'lost' });
     expect(now).toMatchObject({ playing: 1, total: 1 });
   });
+
+  it('a device that reported off has nothing on, whatever was read before', () => {
+    expect(house([['den', 'off', { offline: true }, read([lesson], { stale: true })]]).on.size).toBe(0);
+  });
+
+  it('says what it does not know: no link, nobody heard of, or some not heard of', () => {
+    const known = (rows, connection) => house(rows, connection).unknown;
+    expect(known([['den', 'idle'], ['hall', 'off']])).toBeNull();
+    expect(known([['den', 'idle'], ['hall', 'off']], 'lost')).toBe('lost');
+    expect(known([['den', 'unknown'], ['hall', 'unknown']])).toBe('all');
+    expect(known([['den', 'idle'], ['hall', 'unknown']])).toBe('some');
+    expect(known([['den', 'idle'], ['hall', 'uncertain']])).toBe('some');
+    expect(known([['den', 'unknown', null, read([], { lastContactAt: 1 })]])).toBeNull();
+    expect(known([])).toBeNull();
+    // Nobody has been asked yet: that is waiting, not a fault to show in the header.
+    expect(houseNow([{ id: 'den', state: 'unknown' }], { entryOf: () => null, asked: false }).unknown).toBeNull();
+  });
 });

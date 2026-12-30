@@ -39,6 +39,12 @@ describe('deviceStatus', () => {
     expect(line('playing', { entry, now: { kind: 'playing', sure: false } }).text).toBe('Not sure, last heard 1 min ago');
     expect(line('playing', { entry, now: { kind: 'playing', sure: true } }).text).toBe('Playing');
   });
+  it('a device that reported off is off, whatever it was doing when last read', () => {
+    const activity = { stale: true, lastContactAt: Date.now() - 60_000, activities: [{ id: 'l', schema: 'learning.session', version: 1, primary: true, label: 'Fractions', payload: {} }] };
+    for (const state of ['off', 'idle']) {
+      expect(line(state, { entry: { offline: true }, activity, now: { kind: 'inUse', sure: false } })).toEqual({ text: 'Off', is: 'off' });
+    }
+  });
   it('an app that is only open is named on the line', () => {
     const activity = { activities: [{ schema: 'app.running', version: 1, label: 'Recipes', primary: true, payload: { appId: 'recipes' } }] };
     expect(line('idle', { activity })).toEqual({ text: 'In use: Recipes', is: 'on' });

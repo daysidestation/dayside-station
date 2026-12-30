@@ -47,9 +47,10 @@ function ShellInner({ baseDismissRef }) {
   const [pickFor, setPickFor] = useState(null);
   const fleet = useContext(FleetContext);
   const { devices, registry, identity } = fleet ?? {};
+  // `clear` ends its own pick only: an answer to an old send can come after a newer search was opened.
   const pick = useMemo(() => {
     const made = makePick(pickFor, { devices, screens: registry?.byId, localId: identity?.deviceId });
-    return made && { ...made, clear: () => setPickFor(null) };
+    return made && { ...made, clear: () => setPickFor((now) => (now === pickFor ? null : now)) };
   }, [pickFor, devices, registry?.byId, identity?.deviceId]);
   // True while the sheet is open because the person came back from an info
   // view it opened: the same search session, so its narrowing stays.

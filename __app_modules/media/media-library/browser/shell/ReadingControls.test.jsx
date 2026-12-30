@@ -251,7 +251,7 @@ describe('ReadingControls', () => {
     render(<Mounted hotkeys />);
     report({}, { reason: 'offline' });
     expect(button('Next page')).toBeDisabled();
-    expect(screen.getByText('This device is offline')).toBeInTheDocument();
+    expect(screen.getByText(/ is off$/)).toBeInTheDocument();
     key('ArrowRight');
     expect(http).not.toHaveBeenCalled();
   });

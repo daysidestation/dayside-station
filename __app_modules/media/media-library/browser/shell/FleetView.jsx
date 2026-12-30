@@ -9,10 +9,13 @@ import { Button as UiButton } from '@/lib/ui/Button.jsx';
 import { Callout } from '@/lib/ui/Callout.jsx';
 import { DataSlot } from '@/lib/ui/DataSlot.jsx';
 import { dataOutcome } from '@/lib/ui/dataOutcome.js';
+import { useFocusAfterRemoval } from '@/lib/ui/useRetryRegion.js';
 import { StateMessage } from '@/lib/ui/states.jsx';
 import { CardShape, coverOf, DeviceRow, PlayingCard, RowShape, shownName } from '../fleet/DeviceCards.jsx';
 import { groupDevices } from '../fleet/deviceGroups.js';
 import { PARTWAY_LIMIT, StoppedPartway, useHousePast } from '../fleet/StoppedPartway.jsx';
+import { UNKNOWN_WORDS } from '../fleet/houseNow.js';
+import { thisPage } from '../fleet/thisPage.js';
 import { useFleetContext } from '../fleet/useFleetContext.js';
 import { useFleetSummary } from '../fleet/useFleetSummary.js';
 import { HouseQuietBar } from '../house/HouseQuietControls.jsx';
@@ -55,8 +58,15 @@ function FleetShape({ count }) {
 /** The heading over what is on, or the one line when nothing is. */
 function NowHeading({ house, known }) {
   if (house.total) return <h2 className="fleet-heading">{house.playing ? 'Playing now' : house.inUse ? 'In use now' : 'Paused'}</h2>;
-  const words = !known ? 'Not known yet what is on.' : house.on.size ? 'Nothing is known to be playing.' : 'Nothing is playing.';
+  const words = !known ? 'Not known yet what is on.' : ['lost', 'all'].includes(house.unknown) ? `${UNKNOWN_WORDS}.`
+    : house.unknown || house.on.size ? 'Nothing is known to be playing.' : 'Nothing is playing.';
   return <p className="fleet-summary" data-testid="fleet-summary">{words}</p>;
+}
+
+/** A card that becomes a line, or a line a card, takes its buttons with it: the keyboard goes on at that device's name. */
+function focusSameDevice(removed) {
+  const id = removed.closest('[data-device]')?.dataset.device;
+  if (id) document.querySelector(`[data-device="${CSS.escape(id)}"] .fleet-open`)?.focus({ preventScroll: true });
 }
 
 /** The first of the devices that show one shared match, by id. */
@@ -94,6 +104,7 @@ function FleetPage({ house, wide }) {
   const groups = groupDevices(devices.filter((device) => !isOn(device)));
   const sharedFirst = firstOfMatches(cards, activities);
   const names = devices.map(shownName);
+  const keepFocus = useFocusAfterRemoval(focusSameDevice);
 
   const row = (device) => (
     <DeviceRow key={device.id} device={device} state={stateOf(device)} now={now.get(device.id) ?? null} activity={activities?.get(device.id)}
@@ -111,7 +122,7 @@ function FleetPage({ house, wide }) {
     </div>
   );
   return (
-    <div className="fleet-page">
+    <div className="fleet-page" {...keepFocus}>
       <section className="fleet-now">
         <div className="fleet-now-head">
           <NowHeading house={house} known={statesKnown !== false} />
@@ -156,7 +167,7 @@ export function FleetView() {
     <div data-testid="fleet-view" className="fleet-view">
       {connection === 'lost' && (
         <Callout tone="warning" icon={IconPlugConnectedX} data-testid="fleet-connection-warning">
-          This device has lost touch with the house. Information may be out of date; it will reconnect automatically.
+          {thisPage().name} has lost touch with the house. Information may be out of date; it will reconnect automatically.
         </Callout>
       )}
       <Title order={1} className="fleet-title">Devices</Title>

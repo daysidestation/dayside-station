@@ -8,6 +8,7 @@
 // row among the screens: it is `here` (offered last), and choosing it runs the
 // item on the local session itself. A `snapshot` source dispatches in adopt
 // mode (hand-off).
+import { usePickFor } from "../search/pickFor.js";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useFleetContext } from "../fleet/useFleetContext.js";
 import { useDispatch } from "./useDispatch.js";
@@ -51,6 +52,8 @@ export function useDispatchTargetPicker({ source, onComplete, intent = 'dispatch
   const fleet = useFleetContext();
   const { dispatchToTarget } = useDispatch();
   const handOff = useHandOff();
+  // A search opened for one device ends with whatever is sent, wherever it goes.
+  const pick = usePickFor();
   const { targetIds: defaultTargets, mode: defaultMode, setMode: rememberMode } = useCastTarget();
   const local = useContext(LocalSessionContext)?.controller ?? null;
   // What is being sent decides which devices can take it. Kind is read first so
@@ -312,9 +315,10 @@ export function useDispatchTargetPicker({ source, onComplete, intent = 'dispatch
       return { ok: false, error: 'dispatch-failed' };
     }
     setDispatchError(null);
+    if (hasDispatchContent) pick?.clear();
     onComplete?.({ targetIds, mode });
     return { ok: true, dispatchIds };
-  }, [moveBlockedFor, hasMoveSnapshot, selected, mode, source, dispatchToTarget, handOff, onComplete, hasPotentialContent, asksKeepOrStop, local, recordPlay, sourceItem]);
+  }, [moveBlockedFor, hasMoveSnapshot, selected, mode, source, dispatchToTarget, handOff, onComplete, hasPotentialContent, asksKeepOrStop, local, recordPlay, sourceItem, pick]);
 
   submitRef.current = submit;
 
@@ -349,13 +353,14 @@ export function useDispatchTargetPicker({ source, onComplete, intent = 'dispatch
         return result;
       }
       setDispatchError(null);
+      pick?.clear();
       if (itemAction.kind === 'playNow') recordPlay(sourceItem, []);
       onComplete?.({ targetIds: [], mode: 'fork' });
       return result ?? { ok: true };
     }
     if (fleetLocal) return submit([fleetLocal.id]);
     return { ok: false, error: 'no-local' };
-  }, [intent, onComplete, mode, fleetLocal, replaces, localNow, canRunHere, itemAction, local, recordPlay, sourceItem, submit]);
+  }, [intent, onComplete, mode, fleetLocal, replaces, localNow, canRunHere, itemAction, local, recordPlay, sourceItem, submit, pick]);
   hereRef.current = playHere;
 
   return {

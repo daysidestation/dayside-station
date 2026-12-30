@@ -45,8 +45,8 @@ vi.mock("./PageRemote.jsx", () => ({ default: ({ title, stale, otherwise, childr
 vi.mock("../household/PlayedEarlier.jsx", () => ({ PlayedEarlier: () => <div data-testid="mock-played-earlier" /> }));
 vi.mock("../peek/usePeek.js", () => ({ usePeek: () => ({ enterPeek, exitPeek }) }));
 vi.mock("../fleet/useDevice.js", () => ({ useDevice: () => ({ device: { id: 'tv-1', name: 'Living Room TV' }, entry: state.entry }) }));
-vi.mock("../fleet/deviceDisplay.js", () => ({
-  deviceName: () => 'Living Room TV', deviceIcon: () => 'TV', deviceLocation: () => 'Living room',
+vi.mock("../fleet/deviceDisplay.js", async (original) => ({
+  ...(await original()), deviceName: () => 'Living Room TV', deviceIcon: () => 'TV', deviceLocation: () => 'Living room',
 }));
 const startedBy = { info: { startedBy: { kind: 'routine', name: 'Kitchen button' }, at: null } };
 vi.mock("../house/useHouseSignals.js", () => ({ useStartedBy: () => startedBy.info }));
@@ -289,9 +289,9 @@ describe('PeekPanel shared target controls', () => {
   });
 
   it.each([
-    ['offline retained playback', { offline: true }, 'This device is offline'],
-    ['stale retained playback', { isStale: true }, 'This device state is out of date'],
-    ['missing playback state', {}, 'Playback state is unavailable for this device'],
+    ['offline retained playback', { offline: true }, 'Living Room TV is off'],
+    ['stale retained playback', { isStale: true }, 'Living Room TV has not reported for a while'],
+    ['missing playback state', {}, 'Living Room TV has not said what it is playing'],
   ])('disables actual remote methods for %s', (_case, entry, reason) => {
     state.entry = entry;
     state.snapshot = _case === 'missing playback state' ? null : {

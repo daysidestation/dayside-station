@@ -6,7 +6,7 @@ import { houseNow } from './houseNow.js';
 import { useFleetContext } from './useFleetContext.js';
 
 export function useFleetSummary() {
-  const { store, devices, activities, registry, entries, connection } = useFleetContext();
+  const { store, devices, activities, registry, entries, connection, statesKnown } = useFleetContext();
   const subscribe = useCallback((cb) => store.subscribeAll(cb), [store]);
   const get = useCallback(() => store.getAll(), [store]);
   const bySource = useSyncExternalStore(subscribe, get, get);
@@ -16,7 +16,7 @@ export function useFleetSummary() {
     const entry = byDevice.get(id) ?? null;
     return sourceId && entry?.sourceId !== sourceId ? bySource.get(sourceId) ?? entry : entry;
   };
-  return { ...houseNow(devices, { entryOf, activities, connection }), entryOf };
+  return { ...houseNow(devices, { entryOf, activities, connection, asked: statesKnown !== false }), entryOf };
 }
 
 export default useFleetSummary;

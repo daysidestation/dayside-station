@@ -39,6 +39,14 @@ describe('FleetIndicator', () => {
     expect(button.querySelector('.media-house-short')).toHaveTextContent(`${state.total} on`);
   });
 
+  it('says so when what is on is not known, and is marked neither as playing nor as resting', () => {
+    const button = show({ unknown: 'lost' });
+    expect(button).toHaveAccessibleName('What is on is not known');
+    expect(button.querySelector('.media-house-short')).toHaveTextContent('Not known');
+    expect(button.querySelector('.media-house-dot--unknown')).not.toBeNull();
+  });
+  it.each(['some', 'all'])('with a link, devices not heard of (%s) are the page\'s to tell: the header does not move for them', (unknown) => expect(show({ unknown })).toBeNull());
+
   it('keeps one width only while something plays or is paused', () => {
     expect(show({ paused: 1, total: 1 })).toHaveClass('media-house-indicator--playback');
   });

@@ -4,6 +4,7 @@
 // the same moment and the original stops (cast/screenMove.js). The result is
 // one outcome, named with the destination. Remote controls can open Now
 // Playing after moving to this device.
+import { findDevice } from '../fleet/findDevice.js';
 import React, { useContext, useState } from 'react';
 import { Button, Menu } from '@mantine/core';
 import { ActionMenu } from '@/lib/ui/ActionMenu.jsx';
@@ -68,9 +69,9 @@ export function MoveToMenu({ sourceId, available = true, title = null, captureLo
     if (moving) return;
     const navigateAfterMove = destinationId === 'local' ? captureLocalMoveNavigation?.() : null;
     setMoving(true);
-    const destinationName = destinationId === 'local' ? null : deviceName(devices.find((d) => d.id === destinationId), destinationId);
+    const destinationName = destinationId === 'local' ? null : deviceName(findDevice(devices, destinationId), destinationId);
     // PLACE.7a/AC3: the confirmation says which screen it came from.
-    const sourceName = deviceName(devices.find((d) => d.id === sourceId) ?? { id: sourceId }, sourceId);
+    const sourceName = deviceName(findDevice(devices, sourceId) ?? { id: sourceId }, sourceId);
     const originId = fleetIdentity?.deviceId ?? (identity?.clientId ? `browser:${identity.clientId}` : null);
     const attemptId = outcomes?.recordLocal?.({
       kind: 'move', phase: 'running', item: { title: title ?? 'what was playing' },

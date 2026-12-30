@@ -201,6 +201,8 @@
   background: var(--media-muted);
 
   &--playing { background: var(--mantine-color-green-5); }
+  // Not known: hollow, as beside a device not heard from.
+  &--unknown { width: 10px; height: 10px; border: 1.5px dashed var(--media-muted); background: none; }
 }
 
 // ---- Body: nav rail + canvas ---------------------------------------------
@@ -305,6 +307,7 @@
   box-shadow: 0 0 0 2px var(--media-ink);
 
   &[data-state='playing'] { background: var(--mantine-color-green-5); }
+  &[data-state='unknown'] { width: 10px; height: 10px; border: 1.5px dashed var(--media-muted); background: var(--media-ink); }
 }
 
 .media-nav-rail {
