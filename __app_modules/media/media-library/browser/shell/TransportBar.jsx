@@ -286,12 +286,13 @@ export function VolumeControl({ label: name = 'Volume', volume, disabled, onSet,
  * optional slots, so this device and a screen share one layout. With no
  * `moreItems`, Stop is a button, not a menu of one. `compact` is one row for
  * a small window: volume, transport, the rest; no Previous or Next while
- * there is nowhere to go.
+ * there is nowhere to go. `volumeOnly`: what is on has no player to work (an app
+ * with controls of its own), and the screen still has its volume.
  */
 export function TransportBar({
   target, snapshot: snapshotOverride = null, onCommand = null, pendingActions = {}, targetLabel = null,
   availability = null, lead = null, playOn = null, moreItems = null, settingsItems = null, trailing = null,
-  seekReason = true, compact = false,
+  seekReason = true, compact = false, volumeOnly = false,
 }) {
   const coarse = useCoarsePointer();
   const session = useSessionController(target);
@@ -487,180 +488,183 @@ export function TransportBar({
   const stepRate = () => runCommand('setPlaybackRate', () => config.setPlaybackRate?.(nextRate(rate)));
   const speedReasonId = `np-rate-reason-${targetKey}`;
 
-  return (
-    <div className="np-transport" data-testid="np-transport">
-      {targetLabel && <span className="media-sr-only" data-testid="np-target-label">{targetLabel}</span>}
-      <div className={`np-bar${lead ? ' np-bar--lead' : ''}${hasPlayableItem ? '' : ' np-bar--idle'}${compact ? ' np-bar--compact' : ''}`}>
-        {compact && <div className="np-bar-start">{volumeControl}</div>}
-        {lead && <div className="np-bar-lead">{lead}</div>}
-        <div className="np-bar-centre" role="group" aria-label="Playback">
-          {(!compact || hasPrev) && (
-            <PlainButton
-              data-testid="np-prev"
-              className="np-icon-btn"
-              aria-label="Previous"
-              data-intent={itemIntentAttr}
-              disabled={!controlsAvailable || !hasPrev || isPending('skipPrev')}
-              onClick={() => previousChapter != null ? runCommand('seekAbs', () => transport.seekAbs(previousChapter), previousChapter) : runCommand('skipPrev', () => transport.skipPrev?.())}
-            >
-              <IconPlayerSkipBackFilled size={20} />
-            </PlainButton>
-          )}
-          {showSeek && (
-            <PlainButton
-              data-testid="np-rew"
-              className="np-icon-btn"
-              aria-label="Back 10 seconds"
-              disabled={!controlsAvailable || !canSeek || isPending('seekRel')}
-              onClick={() => runCommand('seekRel', () => transport.seekRel?.(-SKIP_STEP_S))}
-            >
-              <IconRewindBackward10 size={20} />
-            </PlainButton>
-          )}
+  const bar = volumeOnly ? <div className="np-bar"><div className="np-bar-end">{volumeControl}</div></div> : (
+    <div className={`np-bar${lead ? ' np-bar--lead' : ''}${hasPlayableItem ? '' : ' np-bar--idle'}${compact ? ' np-bar--compact' : ''}`}>
+      {compact && <div className="np-bar-start">{volumeControl}</div>}
+      {lead && <div className="np-bar-lead">{lead}</div>}
+      <div className="np-bar-centre" role="group" aria-label="Playback">
+        {(!compact || hasPrev) && (
           <PlainButton
-            data-testid="np-toggle"
-            className="np-icon-btn np-icon-btn--primary"
-            aria-label={isPlaying ? 'Pause' : 'Play'}
-            data-intent={playIntentAttr}
-            disabled={!controlsAvailable || !hasPlayableItem || typeof (isPlaying ? transport.pause : transport.play) !== 'function' || isPending(isPlaying ? 'pause' : 'play')}
-            onClick={() => runCommand(isPlaying ? 'pause' : 'play', () => (isPlaying ? transport.pause?.() : transport.play?.()))}
+            data-testid="np-prev"
+            className="np-icon-btn"
+            aria-label="Previous"
+            data-intent={itemIntentAttr}
+            disabled={!controlsAvailable || !hasPrev || isPending('skipPrev')}
+            onClick={() => previousChapter != null ? runCommand('seekAbs', () => transport.seekAbs(previousChapter), previousChapter) : runCommand('skipPrev', () => transport.skipPrev?.())}
           >
-            <UiIcon name={isPlaying ? 'pause' : 'play'} size={26} />
+            <IconPlayerSkipBackFilled size={20} />
           </PlainButton>
-          {showSeek && (
-            <PlainButton
-              data-testid="np-ffw"
-              className="np-icon-btn"
-              aria-label="Forward 10 seconds"
-              disabled={!controlsAvailable || !canSeek || isPending('seekRel')}
-              onClick={() => runCommand('seekRel', () => transport.seekRel?.(SKIP_STEP_S))}
-            >
-              <IconRewindForward10 size={20} />
-            </PlainButton>
-          )}
-          {(!compact || hasNext) && (
-            <PlainButton
-              data-testid="np-next"
-              className="np-icon-btn"
-              aria-label="Next"
-              data-intent={itemIntentAttr}
-              disabled={!controlsAvailable || !hasNext || isPending('skipNext')}
-              onClick={() => nextChapter != null ? runCommand('seekAbs', () => transport.seekAbs(nextChapter), nextChapter) : runCommand('skipNext', () => transport.skipNext?.())}
-            >
-              <IconPlayerSkipForwardFilled size={20} />
-            </PlainButton>
-          )}
-        </div>
+        )}
+        {showSeek && (
+          <PlainButton
+            data-testid="np-rew"
+            className="np-icon-btn"
+            aria-label="Back 10 seconds"
+            disabled={!controlsAvailable || !canSeek || isPending('seekRel')}
+            onClick={() => runCommand('seekRel', () => transport.seekRel?.(-SKIP_STEP_S))}
+          >
+            <IconRewindBackward10 size={20} />
+          </PlainButton>
+        )}
+        <PlainButton
+          data-testid="np-toggle"
+          className="np-icon-btn np-icon-btn--primary"
+          aria-label={isPlaying ? 'Pause' : 'Play'}
+          data-intent={playIntentAttr}
+          disabled={!controlsAvailable || !hasPlayableItem || typeof (isPlaying ? transport.pause : transport.play) !== 'function' || isPending(isPlaying ? 'pause' : 'play')}
+          onClick={() => runCommand(isPlaying ? 'pause' : 'play', () => (isPlaying ? transport.pause?.() : transport.play?.()))}
+        >
+          <UiIcon name={isPlaying ? 'pause' : 'play'} size={26} />
+        </PlainButton>
+        {showSeek && (
+          <PlainButton
+            data-testid="np-ffw"
+            className="np-icon-btn"
+            aria-label="Forward 10 seconds"
+            disabled={!controlsAvailable || !canSeek || isPending('seekRel')}
+            onClick={() => runCommand('seekRel', () => transport.seekRel?.(SKIP_STEP_S))}
+          >
+            <IconRewindForward10 size={20} />
+          </PlainButton>
+        )}
+        {(!compact || hasNext) && (
+          <PlainButton
+            data-testid="np-next"
+            className="np-icon-btn"
+            aria-label="Next"
+            data-intent={itemIntentAttr}
+            disabled={!controlsAvailable || !hasNext || isPending('skipNext')}
+            onClick={() => nextChapter != null ? runCommand('seekAbs', () => transport.seekAbs(nextChapter), nextChapter) : runCommand('skipNext', () => transport.skipNext?.())}
+          >
+            <IconPlayerSkipForwardFilled size={20} />
+          </PlainButton>
+        )}
+      </div>
 
-        <div className="np-bar-end">
-          {/* Inside the ⚙ menu speed is out of sight, so the bar shows it when it is not 1×. */}
-          {showSpeed && hasMoreSettings && rate !== 1 && <span className="np-rate-chip" data-testid="np-rate-chip" data-intent={rateIntentAttr}>{playbackRateLabel(rate)}</span>}
-          {!compact && volumeControl}
-          <TrackButtons target={target} snapshot={snapshotOverride} />
-          {showSpeed && !hasMoreSettings && <ActionIcon
+      <div className="np-bar-end">
+        {/* Inside the ⚙ menu speed is out of sight, so the bar shows it when it is not 1×. */}
+        {showSpeed && hasMoreSettings && rate !== 1 && <span className="np-rate-chip" data-testid="np-rate-chip" data-intent={rateIntentAttr}>{playbackRateLabel(rate)}</span>}
+        {!compact && volumeControl}
+        <TrackButtons target={target} snapshot={snapshotOverride} />
+        {showSpeed && !hasMoreSettings && <ActionIcon
+          data-testid="np-rate"
+          className="np-icon-btn np-rate-alone"
+          variant="subtle"
+          color="gray"
+          size={44}
+          radius="xl"
+          data-intent={rateIntentAttr}
+          aria-label={`Playback speed: ${playbackRateLabel(rate)}`}
+          aria-describedby={controlsAvailable && !canSetRate ? speedReasonId : undefined}
+          title={controlsAvailable && !canSetRate ? speedUnavailableReason : 'Playback speed'}
+          disabled={!controlsAvailable || !canSetRate || isPending('setPlaybackRate')}
+          onClick={stepRate}
+        >
+          {playbackRateLabel(rate)}
+        </ActionIcon>}
+        {showSpeed && !hasMoreSettings && controlsAvailable && !canSetRate && (
+          <span id={speedReasonId} className="media-sr-only np-control-unavailable">{speedUnavailableReason}</span>
+        )}
+        {hasMoreSettings && <ActionMenu
+          position="top-end"
+          withinPortal={false}
+          shadow="md"
+          dropdownProps={{ 'data-testid': 'np-settings-menu', className: 'np-more-menu' }}
+          trigger={
+            <ActionIcon
+              data-testid="np-settings"
+              className="np-icon-btn"
+              variant="subtle"
+              color="gray"
+              size={44}
+              radius="xl"
+              aria-label="Playback settings"
+              title="Playback settings"
+            >
+              <IconSettings size={20} />
+            </ActionIcon>
+          }
+        >
+          {showSpeed && <Menu.Item
             data-testid="np-rate"
-            className="np-icon-btn np-rate-alone"
-            variant="subtle"
-            color="gray"
-            size={44}
-            radius="xl"
-            data-intent={rateIntentAttr}
+            className="np-more-explained"
             aria-label={`Playback speed: ${playbackRateLabel(rate)}`}
             aria-describedby={controlsAvailable && !canSetRate ? speedReasonId : undefined}
-            title={controlsAvailable && !canSetRate ? speedUnavailableReason : 'Playback speed'}
+            closeMenuOnClick={false}
             disabled={!controlsAvailable || !canSetRate || isPending('setPlaybackRate')}
+            rightSection={<span className="np-menu-aside" data-intent={rateIntentAttr}>{playbackRateLabel(rate)}</span>}
             onClick={stepRate}
           >
-            {playbackRateLabel(rate)}
-          </ActionIcon>}
-          {showSpeed && !hasMoreSettings && controlsAvailable && !canSetRate && (
-            <span id={speedReasonId} className="media-sr-only np-control-unavailable">{speedUnavailableReason}</span>
-          )}
-          {hasMoreSettings && <ActionMenu
+            <span className="np-more-label">Speed</span>
+            {controlsAvailable && !canSetRate && (
+              <span id={speedReasonId} className="np-more-explain np-control-unavailable">{speedUnavailableReason}</span>
+            )}
+          </Menu.Item>}
+          {settingsItems}
+        </ActionMenu>}
+        {playOn}
+        {moreItems ? (
+          <ActionMenu
             position="top-end"
             withinPortal={false}
             shadow="md"
-            dropdownProps={{ 'data-testid': 'np-settings-menu', className: 'np-more-menu' }}
+            dropdownProps={{ 'data-testid': 'np-more-menu', className: 'np-more-menu' }}
             trigger={
               <ActionIcon
-                data-testid="np-settings"
+                ref={moreRef}
+                data-testid="np-more"
                 className="np-icon-btn"
                 variant="subtle"
                 color="gray"
                 size={44}
                 radius="xl"
-                aria-label="Playback settings"
-                title="Playback settings"
+                aria-label="More"
+                title="More"
+                onClick={() => mediaLog.nowPlayingMoreOpened?.({ target: targetKey })}
               >
-                <IconSettings size={20} />
+                <IconDots size={20} />
               </ActionIcon>
             }
           >
-            {showSpeed && <Menu.Item
-              data-testid="np-rate"
-              className="np-more-explained"
-              aria-label={`Playback speed: ${playbackRateLabel(rate)}`}
-              aria-describedby={controlsAvailable && !canSetRate ? speedReasonId : undefined}
-              closeMenuOnClick={false}
-              disabled={!controlsAvailable || !canSetRate || isPending('setPlaybackRate')}
-              rightSection={<span className="np-menu-aside" data-intent={rateIntentAttr}>{playbackRateLabel(rate)}</span>}
-              onClick={stepRate}
+            <Menu.Item
+              data-testid="np-stop"
+              aria-label="Stop"
+              leftSection={<IconPlayerStopFilled size={16} />}
+              disabled={stopDisabled}
+              onClick={askStop}
             >
-              <span className="np-more-label">Speed</span>
-              {controlsAvailable && !canSetRate && (
-                <span id={speedReasonId} className="np-more-explain np-control-unavailable">{speedUnavailableReason}</span>
-              )}
-            </Menu.Item>}
-            {settingsItems}
-          </ActionMenu>}
-          {playOn}
-          {moreItems ? (
-            <ActionMenu
-              position="top-end"
-              withinPortal={false}
-              shadow="md"
-              dropdownProps={{ 'data-testid': 'np-more-menu', className: 'np-more-menu' }}
-              trigger={
-                <ActionIcon
-                  ref={moreRef}
-                  data-testid="np-more"
-                  className="np-icon-btn"
-                  variant="subtle"
-                  color="gray"
-                  size={44}
-                  radius="xl"
-                  aria-label="More"
-                  title="More"
-                  onClick={() => mediaLog.nowPlayingMoreOpened?.({ target: targetKey })}
-                >
-                  <IconDots size={20} />
-                </ActionIcon>
-              }
-            >
-              <Menu.Item
-                data-testid="np-stop"
-                aria-label="Stop"
-                leftSection={<IconPlayerStopFilled size={16} />}
-                disabled={stopDisabled}
-                onClick={askStop}
-              >
-                Stop
-              </Menu.Item>
-              <Menu.Divider />
-              {moreItems}
-            </ActionMenu>
-          ) : (
-            <ActionIcon data-testid="np-stop" className="np-icon-btn" variant="subtle" color="gray" size={44} radius="xl"
-              aria-label="Stop" title="Stop" disabled={stopDisabled} onClick={askStop}>
-              <IconPlayerStopFilled size={20} />
-            </ActionIcon>
-          )}
-          {trailing}
-        </div>
+              Stop
+            </Menu.Item>
+            <Menu.Divider />
+            {moreItems}
+          </ActionMenu>
+        ) : (
+          <ActionIcon data-testid="np-stop" className="np-icon-btn" variant="subtle" color="gray" size={44} radius="xl"
+            aria-label="Stop" title="Stop" disabled={stopDisabled} onClick={askStop}>
+            <IconPlayerStopFilled size={20} />
+          </ActionIcon>
+        )}
+        {trailing}
       </div>
+    </div>
+  );
+  return (
+    <div className="np-transport" data-testid="np-transport">
+      {targetLabel && <span className="media-sr-only" data-testid="np-target-label">{targetLabel}</span>}
+      {bar}
 
       {/* The seek bar says it itself where one is shown (seekReason=false): never twice. */}
-      {(seekReason || isLive) && !!currentItem && !canSeek && (
+      {!volumeOnly && (seekReason || isLive) && !!currentItem && !canSeek && (
         <div className="np-control-unavailable" role="status">{seekUnavailableReason}</div>
       )}
       {/* A reachable screen with nothing on needs no reason: its status says
@@ -690,7 +694,7 @@ export function TransportBar({
       {/* A screen's speed gap: the pending cue is announced (the label already
           shows the asked rate); the words after a gap closes unmet show, unless
           a command failure already says why. */}
-      {showSpeed && rateCue && (
+      {showSpeed && !volumeOnly && rateCue && (
         <span className="media-sr-only" role="status" data-testid="np-rate-cue">{rateCue}</span>
       )}
       {showSpeed && !commandFeedback && rateWords && (

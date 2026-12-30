@@ -244,3 +244,24 @@ test('11. a film for two TVs of which one goes and comes back: the press starts 
   expect(house.loads.map((load) => load.screen)).toEqual(['office-tv']);
   await expect(den.locator('video, .video-player')).toHaveCount(0);
 });
+
+test('12. "Save and stop" on the device\'s own page saves before the game leaves', async ({ browser, baseURL }, info) => {
+  await house.saved({ battery: 3, moment: 7 });
+  const tv = await screen(browser), phone = await library(browser, baseURL);
+  await send(phone);
+  await playOn(tv);
+  await phone.goto('/library?view=peek&deviceId=office-tv');
+  await phone.getByRole('button', { name: 'Save and stop', exact: true }).click();
+  await expect(phone.getByRole('button', { name: 'Pause', exact: true })).toHaveCount(0);
+  await expect(phone.getByRole('button', { name: 'More', exact: true })).toHaveCount(0);
+  await phone.screenshot({ path: info.outputPath('asked.png') });
+  const release = hold(SAVE);
+  await phone.getByRole('button', { name: 'Yes, save and stop' }).click();
+  await expect(tv.getByText('Saving progress…')).toBeVisible();
+  await tv.waitForTimeout(500);
+  await expect(playing(tv)).toBeVisible();
+  expect(await savedSteps()).toBe(7);
+  release();
+  await expect(playing(tv)).toHaveCount(0);
+  expect(await savedSteps()).toBe(8);
+});

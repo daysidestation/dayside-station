@@ -248,7 +248,7 @@ The web and the phone say and offer the same for one activity. The `says` and `a
 - **Picture:** the cover, or the item's thumbnail.
 - **A player's buttons:** the actions of the `media.playback` whose session is on, also under a slideshow or behind a score. With no such row, those of the primary activity, which may be of an unknown kind.
 - **A document's buttons:** its own actions, beside the player's.
-- **An app's own buttons:** the `controls` of the primary activity, with the labels as they come. A viewer knows none of them by name. It draws one with `available: false` as disabled, and asks before it sends one with `confirm`.
+- **An app's own buttons:** the `controls` of the primary activity, with the labels as they come. A viewer knows none of them by name. It draws one with `available: false` as disabled, and asks before it sends one with `confirm`. When that activity lists no player's command (an empty `controlTarget`) and no player's session is on, the web draws its controls in place of the player's, Stop and "Stop and turn the screen off" included (`endsItself` in `frontend/src/lib/deviceActivity/activityActions.js`): the screen would refuse them. Devices and the device's own page go by the same function and draw the same `ActivityControls`. The volume stays.
 
 ### When an offer is checked again
 

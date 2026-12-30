@@ -35,6 +35,8 @@ import { SeekBar, SeekBarShape } from "./SeekBar.jsx";
 import { TransportBar, TransportShape } from "./TransportBar.jsx";
 import { useOpenDocument } from '../fleet/useOpenDocument.js';
 import { showsDocument } from '../fleet/openDocument.js';
+import { ActivityControls } from "../fleet/ActivityControls.jsx";
+import { endsItself } from '../../../../../frontend/src/lib/deviceActivity/activityActions.js';
 import { ReadingControls } from "./ReadingControls.jsx";
 import PageRemote from "./PageRemote.jsx";
 import { hasPages } from "./useScreenPages.js";
@@ -273,6 +275,10 @@ export function PeekPanel({ deviceId }) {
   const historyPlaced = useRef(null);
   if (!waiting || (wasIdle && !phone) || answer.outcome === 'failed') historyPlaced.current = deviceId;
 
+  // The app on the screen says itself what may be done to it, in the words and by the rule of Devices.
+  const activity = fleet?.activities?.get(deviceId) ?? null;
+  const ownEnd = !reading && endsItself(activity?.activities, realSnap?.sessionId);
+  const appControls = <div className="fleet-app-controls"><ActivityControls deviceId={deviceId} activity={activity} /></div>;
   const pages = hasPages(snap?.currentItem);
   const startedByLine = snap?.currentItem ? <StartedByLine deviceId={deviceId} contentId={snap.currentItem.contentId ?? null} /> : null;
   const moveTo = snap?.currentItem ? (
@@ -306,8 +312,9 @@ export function PeekPanel({ deviceId }) {
       </div>
     </div>
 
+    {appControls}
     {reading ? <ReadingControls deviceId={deviceId} hotkeys /> : <>
-    {snap?.currentItem && <SeekBar
+    {snap?.currentItem && !ownEnd && <SeekBar
       target={{ deviceId }}
       availability={availability}
       onCommand={handleCommand}
@@ -320,6 +327,7 @@ export function PeekPanel({ deviceId }) {
       targetLabel={name}
       onCommand={handleCommand}
       availability={availability}
+      volumeOnly={ownEnd}
       playOn={moveTo}
       settingsItems={availability.available
         ? <QualityMenuItem target={{ deviceId }} targetLabel={name} />
@@ -388,7 +396,7 @@ export function PeekPanel({ deviceId }) {
 
         {/* A screen that has reported nothing has no session status to show:
             the bar already says its controls are unavailable. */}
-        {realSnap && <SessionControlsPanel target={{ deviceId }} targetName={name} />}
+        {realSnap && !ownEnd && <SessionControlsPanel target={{ deviceId }} targetName={name} />}
         {/* The filter rehearsal: only while this screen filters the film it plays. */}
         <RehearsalPanel deviceId={deviceId} snapshot={snap} onCommand={handleCommand} />
         {availability.available && <LineUpOffer target={{ deviceId }} targetName={name} />}

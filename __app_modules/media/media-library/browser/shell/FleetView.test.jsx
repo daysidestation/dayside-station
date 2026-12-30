@@ -116,6 +116,22 @@ describe('FleetView: what a device offers', () => {
 
   const on = (activities, over = {}) => new Map([['office-tv', { version: 1, deviceId: 'office-tv', revision: 2, status: {}, lastContactAt: Date.now(), activities, ...over }]]);
 
+  it('an app that says itself how it is ended takes the place of Stop, and of "Stop and turn the screen off"', () => {
+    fleet.devices = [{ id: 'office-tv', name: 'Office TV', type: 'linux-pc', state: 'playing', device_control: true }];
+    fleet.entries = { 'office-tv': { snapshot: { sessionId: 'ps_1', state: 'playing', currentItem: { contentId: 'arcade:sample-game', format: 'game', title: 'Sample Game' } } } };
+    const game = controls => on([{ id: 'g', schema: 'game.session', version: 1, label: 'Sample Game', primary: true, payload: { gameId: 'sample-game', title: 'Sample Game', phase: 'playing' },
+      contexts: [{ schema: 'controlTarget', version: 1, payload: { activityId: 'g', actions: [] } }, { schema: 'controls', version: 1, payload: { activityId: 'g', items: controls } }] }]);
+    fleet.activities = game([{ id: 'save-and-stop', label: 'Save and stop', confirm: true, saves: true }]);
+    const view = renderFleet();
+    expect(screen.getByRole('button', { name: 'Save and stop' })).toBeInTheDocument();
+    expect(screen.queryByTestId('fleet-stop-office-tv')).toBeNull();
+    expect(screen.queryByTestId('fleet-stop-more-office-tv')).toBeNull();
+    view.unmount();
+    fleet.activities = game([]);
+    renderFleet();
+    expect(screen.getByTestId('fleet-stop-office-tv')).toBeInTheDocument();
+  });
+
   it('a device with a book open is in use, and one whose read-along is paused is paused', () => {
     fleet.devices = [{ id: 'office-tv', name: 'Office TV', type: 'linux-pc', state: 'paused' }];
     fleet.entries = { 'office-tv': { snapshot: { state: 'paused' } } };

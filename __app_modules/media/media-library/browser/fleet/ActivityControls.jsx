@@ -4,6 +4,7 @@ import { controlsOf } from '../../../../../shared/contracts/device-activity/cont
 import { uuid } from '../peek/RemoteSessionController.js';
 import mediaLog from '../logging/mediaLog.js';
 import { PlainButton } from '../shared/PlainButton.jsx';
+import './Fleet.scss';
 
 /** How long the words that a screen answered with stay. */
 const SAID_MS = 30_000;

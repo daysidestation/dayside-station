@@ -7,7 +7,7 @@ import { useMediaQuery } from '@mantine/hooks';
 import { IconCircleDashed, IconPlayerPauseFilled, IconPlayerPlayFilled, IconVolume } from '@tabler/icons-react';
 import { SkeletonText } from '@/lib/ui/Skeleton.jsx';
 import { moveIdentity } from '../../../../../shared/contracts/media/soundMove.mjs';
-import { offeredActions } from '../../../../../frontend/src/lib/deviceActivity/activityActions.js';
+import { endsItself, offeredActions } from '../../../../../frontend/src/lib/deviceActivity/activityActions.js';
 import { deviceKind } from '../cast/castCopy.js';
 import { DispatchContext } from '../cast/DispatchProvider.jsx';
 import { canShowNotes, startStatusLine, wasNameLabel } from '../house/houseCopy.js';
@@ -186,6 +186,7 @@ export function PlayingCard({ device, state: reportedState, now, activity, match
 
   // What is on says itself what may be done to it. One that says nothing keeps the buttons every player has.
   const offered = offeredActions(activity?.activities, snap?.sessionId);
+  const ownEnd = !document && endsItself(activity?.activities, snap?.sessionId);
   const pauses = !document && (!offered.player || offered.player.includes('play') || offered.player.includes('pause'));
   const moves = !device.isLocal && ((offered.document ?? offered.player)?.includes('move') ?? true);
   const canMove = !!moveIdentity(snap);
@@ -237,8 +238,8 @@ export function PlayingCard({ device, state: reportedState, now, activity, match
             {STEP_BUTTONS.filter(([of, word]) => offered[of]?.includes(word)).map(([, , label, command]) => (
               <PlainButton key={label} className="fleet-act" onClick={() => send(label, command)}>{label}</PlainButton>
             ))}
-            <ScreenStopControl device={device} name={name} label={document ? 'Close' : 'Stop'}
-              onStop={(event) => guardStop((opts) => send('stop', (controller) => controller.transport?.stop?.(opts)), event.currentTarget)} />
+            {!ownEnd && <ScreenStopControl device={device} name={name} label={document ? 'Close' : 'Stop'}
+              onStop={(event) => guardStop((opts) => send('stop', (controller) => controller.transport?.stop?.(opts)), event.currentTarget)} />}
             {stopGuardDialog}
             {moves && (
               <PlainButton data-testid={`fleet-takeover-${deviceId}`} className="fleet-act"
