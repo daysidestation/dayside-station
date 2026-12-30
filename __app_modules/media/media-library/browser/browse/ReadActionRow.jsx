@@ -17,19 +17,20 @@ export function ReadActionRow({ item, contentId, playRef = null, children = null
   const { run, overlays } = useItemVerbs();
   const favourite = useFavourites().has(contentId);
   const reading = readingOf(item);
-  const { elsewhere, label, send, choseHere } = useReadDestination();
+  const { elsewhere, asks, label, send, choseHere } = useReadDestination();
   const here = () => push('read', { contentId });
+  const choose = () => run('playOn', { ...item, id: contentId });
   return (
     <>
       {reading === 'closed' && <Text size="sm" data-testid="detail-closed-book">{closedReason(item)}</Text>}
       <ActionRow className="detail-actions" data-testid="detail-read-row"
         main={reading === 'pages' && (
-          <MainAction ref={playRef} data-testid="detail-read" label={label} icon={elsewhere ? 'cast' : 'notebook'}
+          <MainAction ref={playRef} data-testid="detail-read" label={label} icon={elsewhere || asks ? 'cast' : 'notebook'}
             onKeyDown={(event) => { if (event.key === 'Enter' && event.repeat) event.preventDefault(); }}
-            onClick={() => (elsewhere ? send({ contentId }, item.title) : here())}
+            onClick={() => (asks ? choose() : elsewhere ? send({ contentId }, item.title) : here())}
             othersLabel="Other ways to read" others={[
-              elsewhere && { label: 'Read here', icon: 'notebook', onSelect: () => { choseHere(); here(); } },
-              { label: 'Another screen…', icon: 'cast', onSelect: () => run('playOn', { ...item, id: contentId }) },
+              (elsewhere || asks) && { label: 'Read here', icon: 'notebook', onSelect: () => { choseHere(); here(); } },
+              { label: 'Another screen…', icon: 'cast', onSelect: choose },
             ]} />
         )}>
         <Button variant="plain" density="compact" tone="muted" wrapLabel={false} data-testid="detail-favourite" aria-pressed={favourite}

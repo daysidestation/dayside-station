@@ -113,6 +113,7 @@ vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({
 }));
 
 import { SearchProvider } from "./SearchProvider.jsx";
+import { FleetContext } from "../fleet/FleetProvider.jsx";
 import { CastTargetProvider } from "../cast/CastTargetProvider.jsx";
 import { NavProvider, useNav } from "../shell/NavProvider.jsx";
 import { SearchMode } from "./SearchMode.jsx";
@@ -133,18 +134,21 @@ function NavProbe() {
 
 // Mirrors MediaAppShell: NavProvider/SearchProvider/CastTargetProvider persist,
 // only SearchMode's presence toggles.
+const FLEET = { devices: [{ id: 'livingroom-tv', name: 'Living Room TV', type: 'tv' }], loading: false, error: null };
 function Harness() {
   const [open, setOpen] = useState(true);
   return (
     <MantineProvider>
       <DismissStackProvider>
         <NavProvider>
-          <CastTargetProvider>
-            <SearchProvider>
-              <NavProbe />
-              {open && <SearchMode onClose={() => setOpen(false)} />}
-            </SearchProvider>
-          </CastTargetProvider>
+          <FleetContext.Provider value={FLEET}>
+            <CastTargetProvider>
+              <SearchProvider>
+                <NavProbe />
+                {open && <SearchMode onClose={() => setOpen(false)} />}
+              </SearchProvider>
+            </CastTargetProvider>
+          </FleetContext.Provider>
         </NavProvider>
       </DismissStackProvider>
     </MantineProvider>

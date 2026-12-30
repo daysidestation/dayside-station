@@ -61,7 +61,6 @@ describe('useStreamingSearch', () => {
       phase: 'idle',
       failedSources: [],
       top: null,
-      topExpected: false,
     });
   });
 

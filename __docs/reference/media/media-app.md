@@ -642,7 +642,10 @@ send, words })`; adopting another control is that call plus its tolerance.
   no name), with what it is playing; choosing it runs the item on this
   device's own session. **Choose several screens** is a quiet text button at
   the foot; only then do the rows take checkmarks and a confirm button
-  ("Play on Office Screen + Living Room TV") appear.
+  ("Play on Office Screen + Living Room TV") appear. Only a device in the list
+  is a target: an aimed one that is not there (the list could not be read, or
+  the device is gone) is not ticked, and the confirm button stays off until a
+  listed one is chosen.
 - **Play on… while something plays here** (PLACE.6a/AC2). The picker shows
   one switch under Here, **Stop it here** (on = Move, off = keep playing here
   too), pre-set to the choice made last time; changing it is remembered. A
@@ -799,8 +802,8 @@ Devices answers two questions: what is playing, and where something could play
   goes on from that device's own place. What plays and these are three cards at
   most. It leaves out devices that have something on, devices that can't take the
   item, and anything with no saved place, no name or no known device. It reads the
-  household's carry-on list, waits and fails by itself, and says nothing when there
-  is nothing. On a phone Today has it.
+  household's carry-on list, waits and fails by itself (a read with no answer fails
+  after 15 seconds, with Retry), and says nothing when there is nothing. On a phone Today has it.
 - **Play something on** lists every other device, one line each (`DeviceRow`): its
   icon, its name and under the name, muted, what it is doing (`fleet/deviceStatus.js`):
   "On", "Off", "In use: Recipes", "Not reporting", "You are using it now", with its
@@ -972,8 +975,12 @@ nothing kept by any install) the steps move to the head of the main column. A
 phone never seen says so in the line under the title, where a seen one says
 whether it is connected ("<phone> has not been seen yet. Open the app on the
 phone. What it keeps shows here once it checks in."), with **Check again**; the
-first read says "Asking home what <phone> keeps…" there with **Retry**, with no
-placeholder rows.
+first read says "Asking home what <phone> keeps…" there, over the shape of what
+is kept (`KeptShape`). A first read that fails keeps that space with "Couldn’t
+load what <phone> keeps" and **Retry**, and so does one with no answer after five
+seconds, a list of devices that could not be read, and a phone that is not in it
+(Retry reads that list again). A later one that fails keeps what was known and
+says so.
 
 On a window 1280px wide or more the page is a pane beside the house's devices
 (`house/KeepsDeviceList.jsx`): the way back to Devices heads a list of every
@@ -1064,7 +1071,7 @@ with no picture shows the sign for its kind, never a letter. From the top:
    last played 64 days ago", "Added this week", "Next in Bluey"). **Surprise
    me** (a link in words at the heading's right) plays one of them where ▶
    plays, and pressed again plays another. A
-   failed read shows one line with **Try again** in the section's place.
+   failed read keeps the section's place under its heading, with **Retry**.
 5. **Find** (job 4): the library's main areas as words, one line per kind
    (video, music, books) led by the kind's sign, one area per search scope in
    the media config (Movies, TV Shows, Music, Audiobooks, …), then **Everything
@@ -1181,7 +1188,10 @@ the learned film screen, or **Choose where to play** (phone: **Choose**) when
 ▶ would ask. A screen that has left the fleet is never shown: once the fleet
 has answered without it the aim is let go (`search.destination-stale`) and the
 control falls back to this page itself; while the fleet is loading or unreachable
-the aim is named as it stands (its name if known, else "Screen").
+the aim keeps its name if it is known, else a line's shape while the devices
+are read and "Unknown device" after that. ▶, Play, Read and the queue verbs then
+ask where (`habits/playDestination.js`, `AIM_UNKNOWN`): no name is made from an
+id, and nothing is sent to a device that cannot be named.
 
 **One pick for one device.** The search can be opened for a single device
 (`openSearchFor` on the shell's launcher; `search/pickFor.js`). Its box then
@@ -1295,7 +1305,8 @@ stays. Not offered while the item is already on a screen (the ▶ is then that
 screen's pause) or while its start is in flight. When ▶ would ask, a plain
 click opens the list too. Where it goes (`habits/playDestination.js`):
 
-1. the aim, when a screen is aimed;
+1. the aim, when a screen is aimed; while it is not among the devices read, it
+   asks;
 2. otherwise **This device**, when that is the choice (`here`, and where a new
    browser starts);
 3. otherwise the screen this browser last played that kind of thing on (films
@@ -1410,9 +1421,23 @@ a look reach outside this device):
    results" for words nobody has searched (`useContentCombobox.searchSettled`,
    `SearchSkeletonRows`).
    A list opened from a row in the dropdown waits the same way. The phone sheet
-   waits in its own result rows, and keeps their room when the search fails.
+   waits in its own result rows. When a search, or a source of it, fails with
+   nothing found, a line says so and offers it again, and the rows keep their
+   room, in both. Results are shown as soon as they are found; the leading rows
+   go above them when they come, at most three seconds later, but only while
+   nobody has taken hold of the list. From the first press, wheel, touch scroll or
+   arrow key on it (a mouse that only crosses it takes no hold) the rows in sight
+   stay where they are until the next search, and what comes later stands right
+   under them, under **More results**, never behind **Show all**
+   (`combobox/useHeldRows.js`). A press opens the row that was there when it began.
+   It does nothing on a row that took that place less than 400 ms before; a row
+   that did not move, the first list of a new search, and Enter work at once.
+   The line that says sources are still answering keeps its
+   place when it is done, and a failure line stands after the rows, not above them.
    While the devices are read, the header's "Plays on" holds the name of a
-   remembered device in a line's shape.
+   remembered or usual device in a line's shape, and says "Reading which device
+   this plays on" to a screen reader. When they can't be read, or take more than
+   five seconds, a remembered device reads "Unknown device".
 5. **Already playing is shown.** An item that is playing or paused on a screen
    right now reads **On <screen>** — in its search or Catalog row's line, on its
    tile, on its info view — and offers **Pause** (or **Resume**) there and
@@ -1898,6 +1923,13 @@ browse-section-<kind>`, `browse-other-sources` when the Other sources line is fo
   column holds, for a collection, its first rows, with its facts under the
   words below a hairline; for a single item (a film, a track) its facts,
   under **Details**.
+- **While it is read** the page holds its own shape (`DetailShape`, a film's:
+  art, title, facts, row 1, summary, Details) under the way back, and an
+  album's or a season's first rows hold theirs (`DetailContentsShape`). The
+  saved place is a second read: until it answers, the progress line keeps its
+  room and Play is already as wide and as high as "Resume here · 1:40:00", so
+  nothing under them moves. A failed read keeps the space with "Couldn’t load
+  this item" and **Retry**.
 - **The summary** is clamped to six lines with **Show more**. A summary that
   runs over by three lines or fewer is shown whole instead
   (`HeaderParts.ClampedSummary`, also in the Catalog header).
@@ -2041,8 +2073,8 @@ the work in the legend.
 | Catalog · Recently added | ok | ok | ok | ok | A2 | ok | D3 | D2 | E4 |
 | Catalog · look column | ok | ok | ok | n/a | ok | n/a | ok | n/a | n/a |
 | Item page (Play row and contents list) | ok | C2 | ok | ok | A4 | ok | ok | D2 | E4 |
-| Search results (desktop) | ok | C2 | ok | ok | A4 | ok | ok | D2 | E4 |
-| Search sheet (phone) | ok | C2 | ok | ok | A4 | ok | ok | D2 | E4 |
+| Search results (desktop) | ok | C2 | ok | ok | ok | ok | ok | D2 | E4 |
+| Search sheet (phone) | ok | C2 | ok | ok | ok | ok | ok | D2 | E4 |
 | History | ok | ok | ok | C2 | ok | C3 | ok | D2 | E4 |
 | Devices list | ok | C2 | ok | ok | ok | ok | D3 | D2 | E1 |
 | Plays-on list | n/a | B1 | ok | ok | B1 | ok | ok | ok | E4 |
@@ -2067,7 +2099,7 @@ what that finds.
 |---|---|
 | A2 | Every section has four drawn outcomes (loading, empty, failed, loaded) and a reserved slot. |
 | A3 | Carry on draws no provisional rows as final: no "Untitled", no nearly finished items, no rows that change between loads. |
-| A4 | A waiting control says what it waits for: the item page's Play and search results. |
+| A4 | A waiting control says what it waits for: the item page's Play. |
 | B1 | One screen-state rule (unknown, on, in use, unsure, off, each with an age) for the Plays-on list, Devices and Screens. |
 | B3 | A "not found" from a content source answers 404; a shelf that cannot be summarised still has one row that says so. |
 | C1 | Every collection knows its art mix (none, uniform, mixed) and gives a mixed one a square frame; one component draws every cover. Done for Art shape ("Covers shown together"); still open where another column names it. |
@@ -2099,7 +2131,7 @@ Paths are under `B/` unless they start elsewhere.
 - Presence, A3: a missing title prints "Untitled" (`HomeView.jsx:237`, `HomeTile.jsx:53`). Missing art shows the kind's icon (`HomeTile.jsx:152`); no progress, no bar (`tilePresentation.js:143-148`).
 - Length: two-line clamp with `title` (`Home.scss:638-647`, `HomeTile.jsx:170`).
 - Count: none, no section (`HomeView.jsx:377`); at most five, then "See all (k)" (`HomeView.jsx:75`, `TileLine.jsx:39-59`).
-- Outcome, A2: loading has a skeleton and a failed read has a line with Try again (`HomeView.jsx:374-376`), but empty draws nothing and a degraded answer swaps rows in place ten seconds later (`HomeView.jsx:181`).
+- Outcome, A2: loading and failed hold the section's shape, the second with Retry (`shared/SectionSlot.jsx`), but empty draws nothing and a degraded answer swaps rows in place ten seconds later (`HomeView.jsx:181`).
 - Kind, C3: the lead's words are "Play" for every kind (`HomeView.jsx:231`) and the meta line counts time (`HomeView.jsx:98-111`).
 - Input: ▶ and ⋯ are always drawn; choosing a screen is a right-click or long press and also an entry in ⋯ (`HomeTile.jsx:100-106,184`).
 - Target ability, D2: ▶ goes where `destinationFor` says, and a remembered aim is returned unchecked (`habits/playDestination.js:57-59`).
@@ -2110,7 +2142,7 @@ Paths are under `B/` unless they start elsewhere.
 - Presence: the name falls back to the list's title, then "Occasion" (`:113`); the screen is left out when none is usual (`:114,135`); a tile exists only when its list resolves to at least one item (`:160`).
 - Length: the line wraps between facts (`Home.scss:798-802`).
 - Count, C2: none, no section (`:171`); every occasion the server sends is drawn, with no cap or See all.
-- Outcome, A2: nothing while loading, when empty or when failed (`HomeView.jsx:388-392`, `:171`).
+- Outcome: its own shape while loading, only after a visit that had it; empty gives the room up; a failure says so with Retry.
 - Kind: `occasion.mode` chooses Start or Pick and its line (`:50-61`, `:128-148`).
 - Input: one visible button per line (`:139`).
 - Target ability, D2: Start sends to the usual screen without checking that it exists or can take the list (`:118-122`).
@@ -2119,7 +2151,7 @@ Paths are under `B/` unless they start elsewhere.
 **Today · Something for now** (`browse/PicksLine.jsx`)
 - Art shape; Presence, A3; Length; Input: the same tile as Carry on.
 - Count: no picks, an empty slot hidden by CSS (`:39`, `Home.scss:28`); at most five.
-- Outcome, A2: a failed read has its line (`HomeView.jsx:397-398`); loading and empty draw nothing.
+- Outcome: its own shape while loading and after a failure with Retry; empty gives the room up.
 - Kind, C3: "Play" and Surprise me for any kind (`HomeView.jsx:285-288`).
 - Target ability, D2: as Carry on; Surprise me also plays to the aim.
 - Viewer, E4: none.
@@ -2129,7 +2161,7 @@ Paths are under `B/` unless they start elsewhere.
 - Presence: an unknown kind gets a folder sign and the name "Other" (`:52-55`).
 - Length: the areas wrap (`Home.scss:451-453`).
 - Count: with no areas the heading and "Everything in the catalog" remain (`:66-74`).
-- Outcome, A2: the areas come from a read with no placeholder and no failed state (`HomeView.jsx:178,202`).
+- Outcome: the areas hold their shape until they are read, and after a failure with Retry; Everything in the catalog waits for nothing.
 - Kind, Target ability: an area is a place to open; nothing plays and nothing is sent (`:39-44`).
 - Input: each area is a button (`:58`).
 - Viewer, E4: the areas are the config's, whatever the viewer may open.
@@ -2137,14 +2169,14 @@ Paths are under `B/` unless they start elsewhere.
 **Today · Favourites** (inside Find, `HomeView.jsx:408-410`)
 - As Carry on for Art shape, Presence (A3), Length, Input, Target ability (D2), Viewer (E4).
 - Count: none, not drawn (`:408`); three rows, then See all (`:75`).
-- Outcome, A2: it rides the suggestions read and has no loading or failed state of its own.
+- Outcome: it rides the suggestions read, with a shape and a Retry of its own; empty gives the room up.
 - Kind, C3: "Play" for every kind; a show adds "Next: <part>" (`:114`).
 
 **Today · a section opened whole** (`TileGrid` in `browse/TileLine.jsx:85-117`)
 - Art shape: as Carry on; the page's column widths follow the lead's shape (`browse/Home.scss`).
 - Presence, A3; Length (three lines on a phone, `Home.scss:770`); Input; Target ability (D2); Kind (C3); Viewer (E4): the same tile.
 - Count, C2: empty has its own words (`HomeView.jsx:297-331,355-361`), one item has a single-column grid (`TileLine.jsx:111`), the count sits by the title (`TileLine.jsx:106`); every item is drawn, with no paging.
-- Outcome, A2: a skeleton while loading (`HomeView.jsx:366`); a failed read shows the empty words ("Nothing to carry on").
+- Outcome: its own shape while loading and after a failure with Retry (`TileGridShape`); only a confirmed empty answer has the empty words.
 
 **Catalog · root** (`browse/BrowseView.jsx`)
 - Art shape: a shelf row has an icon or nothing, never a cover (`:617`, `Browse.scss:428`).
@@ -2163,7 +2195,7 @@ Paths are under `B/` unless they start elsewhere.
 - Presence: a missing or failed picture shows the kind's icon (`:619,658-659`); a numbered list shows the number.
 - Length: ellipsis and a two-line clamp (`Browse.scss:98-105,162`).
 - Count: empty (`:759-760`); more rows load as the end nears (`:415-425,890`); a letter index for long lists (`:570-577`); a short list is laid out as few rows (`:162`).
-- Outcome: skeleton, failed with Try again, empty, and "More titles couldn't be loaded" with Retry (`:753-760,882-888`).
+- Outcome: its own shape while loading and after a failure with Retry (`ListingShape`), empty, and "More titles couldn't be loaded" with Retry (`:753-760,882-888`).
 - Kind: something to read has no ▶ and offers "Read on…" (`:268-270`).
 - Input, D3: ▶ and ⋮ appear under a pointer or focus; on touch they are not drawn and a long press opens the menu (`Browse.scss:179-215`).
 - Target ability, D2; Viewer, E4: as the root.
@@ -2188,7 +2220,7 @@ Paths are under `B/` unless they start elsewhere.
 - Presence, C2: a page with no title prints the item's id (`DetailView.jsx:146`). A contents row with no picture shows its kind's icon (`DetailAside.jsx:82-84`); facts, progress and summary are each conditional.
 - Length: contents rows are cut with an ellipsis (`Browse.scss:830-831`); the title wraps.
 - Count: no contents, no section (`DetailAside.jsx:62`); the first rows, then "See all N" (`DetailAside.jsx:68-73`).
-- Outcome, A4: Play is a spinner over its label until the resume read answers (`ItemActionRow.jsx:228`). The page itself has a skeleton, a failed line and an empty state (`DetailView.jsx:103-114,213`).
+- Outcome, A4: Play is a spinner over its label until the resume read answers (`ItemActionRow.jsx:228`). The page and its contents list hold their own shapes while they are read and after a failure, with Retry (`DetailShape`, `DetailContentsShape`).
 - Kind: something to read gets Read and "Read on…", and its place is "Page n of m" (`ItemActionRow.jsx:120-122`, `ReadActionRow.jsx`, `DetailView.jsx:122-124`).
 - Input: all buttons; ▾ also opens with the Down key (`ItemActionRow.jsx:268-272`).
 - Target ability, D2: the ▾ list leaves out screens that cannot take the item (`search/DestinationList.jsx:67`), but Play's main part follows the aim unchecked.
@@ -2199,7 +2231,7 @@ Paths are under `B/` unless they start elsewhere.
 - Presence, C2: a result with no title prints its id (`ResultRow.jsx:336`). No artwork shows the sign of its kind.
 - Length: one line with an ellipsis (`shell/MediaShell.scss:772-796`).
 - Count: nothing found has its words, naming the scope when one is chosen (`SearchMode.jsx:475-479`); the first results, then "Show all N" (`lib/ui/TopMore.jsx`).
-- Outcome, A4: results that have arrived are hidden while the top answer is awaited (`MediaContentSearch.jsx:134`, `SearchMode.jsx:387`). Skeleton rows and a failed line exist (`SearchMode.jsx:582,663-665`).
+- Outcome: results are shown as they arrive, and the leading rows go above them when they come. Skeleton rows while nothing is found yet; after a failure with nothing found, a line with Retry over the rows' room.
 - Kind: something to read has no ▶ (`search/useRowLabels.js:88-89`).
 - Input: Up and Down move through results (`ContentCombobox.jsx:571-573`, `SearchMode.jsx:595`); row actions are buttons.
 - Target ability, D2; Viewer, E4: none.
@@ -2209,7 +2241,7 @@ Paths are under `B/` unless they start elsewhere.
 - Presence: a missing or failed picture shows the kind's icon, and the image waits unseen until it has decoded (`:77-90,125`).
 - Length: two-line clamp; one line on a phone (`History.scss:202,318,510`).
 - Count, C2: none has its words (`:489-490`); every sitting the server sends is drawn, with no cap or paging.
-- Outcome: skeleton (`:486`), failed with Try again (`:487-488`), empty (`:489`), and a failed refresh over rows it still holds (`:495`).
+- Outcome: its own shape while it is read and after a failure, with Retry; empty; and a failed refresh said under the rows it still holds.
 - Kind, C3: "Play again" for every sitting (`:130-131,300`).
 - Input: rows and ⋯ are buttons; the layout follows two width queries (`:438-439`).
 - Target ability, D2: Play again follows the aim.
@@ -2251,7 +2283,7 @@ Paths are under `B/` unless they start elsewhere.
 - Presence, C2: a row with no title prints its content id (`:281`). A length is shown only when known (`:316-318`).
 - Length: one line with an ellipsis (`shell/MediaShell.scss:586-600`).
 - Count: empty has its words, different when one item plays alone (`:205-218`); a queue of only the current item lists nothing (`:233-244`); otherwise the current item and the next few, with earlier and later folded (`shell/nowPlayingModel.js:15`, `:423-448`) and "n items" (`:372`).
-- Outcome: the Remote says offline, out of date or unavailable and disables its controls (`shell/PeekPanel.jsx:165-168,248-249`, `:384-411`); the local queue has no read to wait for.
+- Outcome: until the device has answered, the Remote's picture, controls and queue hold their shapes (`PeekPlayerShape`, `QueueShape`); then it says offline, out of date or unavailable and disables its controls. A queue nobody has reported reads "What is queued here is not known.", not empty. The local queue has no read to wait for.
 - Kind: something to read is never queued (`browse/ReadActionRow.jsx:1-2`), so every row is a play with a clock length.
 - Input: each row's ⋯ holds Play now, Move up, Move down and Remove; nothing needs a drag (`:268-279,327`).
 - Target ability: the Remote's edits are off when the screen cannot be reached or its controls are locked (`:296,352`). The local queue plays here.
@@ -2262,7 +2294,7 @@ Paths are under `B/` unless they start elsewhere.
 - Presence: a readable title is worked out per row (`:75`); no picture, the kind's sign (`:89-91`).
 - Length: ellipsis (`PlayedEarlier.scss:62,70`).
 - Count: the ten most recent, then pages of twenty (`:8,22,105`); none has its words (`:69`).
-- Outcome: loading, failed with Retry, empty (`:67-69`).
+- Outcome: its own shape while loading and after a failure with Retry; empty; Show more and a refresh keep the rows on the page.
 - Kind: the row's menu is built from the item's kind (`household/ItemMenu.jsx:167`).
 - Input: the row and its ⋯ are buttons.
 - Target ability, D2: Play Now from the menu follows the aim.
@@ -2273,7 +2305,7 @@ Paths are under `B/` unless they start elsewhere.
 - Presence, B1: "Online now", "Last seen …" or "Not seen yet" (`:36-40`) by a rule of its own, polled every 120 s (`house/useScreenRegistry.js:15`).
 - Length: names wrap (`house/House.scss:242`).
 - Count: grouped by kind with a count each (`:386-392`), a count line (`:400-404`), and folds for unnamed browsers, screens not seen lately and retired ones (`:180-236`).
-- Outcome, A2: before the first answer the page is its title and nothing else; a failed read shows "may be out of date" over whatever it holds, which can be nothing (`:369-376,407-411`).
+- Outcome: the list's shape before the first answer; a first read that fails says so with Retry and gives no count; a failed refresh keeps the list and says so.
 - Input: the whole row is the control; only its chevron waits for hover (`House.scss:229,236-239`).
 - Viewer, E4: no state for who may open the page; a refused action shows the server's error text.
 
@@ -2282,7 +2314,7 @@ Paths are under `B/` unless they start elsewhere.
 - Presence: no cover, a music sign (`:43`); size shown only when known (`:330`); a phone never seen says so (`:227-230`).
 - Length: titles wrap (`House.scss:623`).
 - Count: "Nothing kept." (`:275-278`).
-- Outcome, A2: asking (`:176-178`), connected or not (`:221-224`), not seen for 30 days (`:303`) and each item's own state (`:329`) are drawn; a failed read is only logged, and the page keeps asking (`cast/usePhoneKeeps.jsx:58-60`).
+- Outcome: `KeptShape` until the phone's report is known and after a failure with Retry; connected or not, not seen for 30 days and each item's own state are drawn; a failed refresh keeps what was known and says so.
 - Kind, Target ability: only sound is kept, and only on a phone (`cast/phoneKeeps.js:8-11`).
 - Input: buttons, 44 px high for a finger (`House.scss:293,327,355`).
 - Viewer, E4: none.
@@ -2356,13 +2388,40 @@ label goes through `displayDeviceName()` (`fleet/deviceDisplay.js`) — a made-u
 "Browser 4778f429" or raw browser id reads "a browser" (or "this device" for
 the viewer's own browser).
 
-**When something fails to load** (Today rows, Catalog, an item's detail, search):
-one quiet muted line in the place the content would have been ("Couldn't load
-suggestions.", "Couldn't load search results.") and a normal-size secondary
-**Try again** button (44 px, not full width, never filled). The user never sees an
-HTTP code, a server message or "failed to load"; the detail goes to the log
-(`load.failed`, `household.load-failed`). One component and one copy table:
-`shared/LoadErrorLine.jsx` and `shared/loadErrorCopy.js`. A source that merely
+**While something loads, and when it fails.** Every part of a page that waits
+for an answer holds its own shape, by the common rule
+(`__docs/reference/core/loading-shapes.md`): titles, tabs and filters stand at
+once, the shape is drawn with the classes the content has, and it sits where the
+content will. A read that fails keeps that space with "Couldn’t load …" and
+**Retry**. What is already known stays during a refresh, and a refresh that
+fails adds one line, "Couldn’t refresh …", with **Retry**. A read that never
+answers is a failure too: after five seconds for the house's devices and what they
+say, after fifteen for the catalog (`useOverdue` in `fleet/useConnection.js`,
+`useEnded` and `WaitSlot` in `shared/waits.jsx`). An answer that comes later still
+takes its place. Extra words, such as a header's facts, an occasion's line or what
+last played, are left out instead; pages that could not be read say so with
+**Retry** over the ordinary remote; Play stops waiting for the saved place. When another person
+signs in, the shelves on the page go and are read again. An empty answer has
+its own words or gives its room up; a failure never reads as empty. The shapes
+are named, and stand beside what they stand for: `CatalogShape`,
+`ListingShape` (rows, a library's latest arrivals, its letters and the look),
+`BrowseHeaderShape`, `DetailShape`, `DetailContentsShape`, `HistoryShape`,
+`TileLineShape`, `TileGridShape`, `OccasionsShape`, `FindShape`,
+`PlayingNowShape`, `PeekPlayerShape`, `QueueShape`, `PlayedEarlierShape`,
+`RoutineRunsShape`, `DevicesShape`, `KeptShape`. Some parts depend on the last
+visit in this browser: a start-page section is as long, and its pictures as
+tall, as when it was last drawn (`browse/sectionShapes.js`: counts and frames,
+no titles). A library's rows say their own letters, so the letter headings among
+them do not wait for the jump index. Playing now and the flagged routines, which are usually absent,
+hold room only if they were there. A device that had nothing on
+waits in the layout it had then (`PeekIdleShape`). Find holds as many
+lines as it had; with no areas set up it holds nothing, and Everything in the
+catalog stands right under the heading.
+
+The person never sees an HTTP code, a server message or "failed to load"; the
+detail goes to the log (`load.failed`, `household.load-failed`). The search
+results' own line ("Couldn't load search results.", **Try again**) is
+`shared/LoadErrorLine.jsx`. A source that merely
 did not answer inside a search is said by scope (`failurePlacement`,
 `combobox/StreamStatusLine.jsx`): a scoped search names its own library at the
 top ("Plex did not answer", Retry); a source the scope does not ask for is
@@ -2394,7 +2453,7 @@ field or a control owns the arrows; Space per the Space rule. Expanded and
 playing, the controls fade after 3 s without a pointer move (held while a bar
 menu is open) and come back on any move, touch or key. Add only appears as
 **Queue what others send** in More ⋯, with its one-line explanation; on this
-device it is unavailable ("This device only plays what you start on it").
+device it is unavailable ("This browser only plays what you start on it").
 Played earlier is not on this device's Now Playing while something plays or
 waits in the queue (the History page lists plays per screen); a screen's Remote
 keeps its own. **Nothing playing and nothing queued** (2026-12-25): the page
@@ -3079,8 +3138,11 @@ contexts plays come from are the things the start page offers to start.
   - A read the server marks `degraded` (catalog lookups ran out of time, so
     some pictures are missing) is read once more ten seconds later, like the
     start page's (`household/useRetryDegradedResource.js`).
-  - The first read shows five skeleton rows; a failed read is one line,
-    "Couldn't load history.", with Try again; nothing played says "Things
+  - The first read holds the shape of a day (its heading, eight sittings,
+    and on a wide screen the opened one: `HistoryShape`,
+    `HistoryPaneShape`) under the page's title. A failed read keeps that
+    space with "Couldn’t load history" and Retry; an answer without a
+    list of sittings counts as failed. Nothing played says "Things
     played on any screen will show up here."
   - Rows from before play contexts (2026-12-01) have many null kinds and
     some missing titles. They still read as words: "Something played", "2

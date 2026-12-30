@@ -11,7 +11,7 @@ import React, { useRef, useState } from 'react';
 import { Text, Button, Group, Menu, Switch } from '@mantine/core';
 import { IconChevronDown, IconPlayerSkipBack, IconPlayerPlayFilled, IconPlayerTrackNext, IconRowInsertTop, IconPlaylistAdd, IconCast, IconRotate, IconDots, IconArrowsShuffle, IconPlaylist, IconPhoto, IconAdjustments, IconHeart, IconHeartFilled, IconEye, IconEyeOff } from '@tabler/icons-react';
 import { ActionMenu } from '@/lib/ui/ActionMenu.jsx';
-import { useContentDispatch } from "../search/useContentDispatch.js";
+import { askKind, useContentDispatch } from "../search/useContentDispatch.js";
 import { ItemDestinationPicker } from "../actions/ItemDestinationPicker.jsx";
 import { useItemVerbs } from "../household/useItemVerbs.jsx";
 import { useFavourites } from "../household/useHousehold.js";
@@ -121,6 +121,16 @@ export function ItemActionRow(props) {
   return readingOf(props.item) ? <ReadActionRow {...props} /> : <PlayActionRow {...props} />;
 }
 
+/** "Resume here · 26:00": the time goes under the words where there is no room beside them. */
+function TimedLabel({ words, time }) {
+  return (
+    <span className="detail-play-timed">
+      <span className="detail-play-words">{words}</span>
+      <span className="detail-play-time"><span className="detail-play-dot"> · </span>{time}</span>
+    </span>
+  );
+}
+
 /**
  * Row 1 of the info view, shared with the Browse header: the filled Play
  * control ("▶ Play on <dest>", Start over on <screen> when the item is
@@ -194,7 +204,13 @@ function PlayActionRow({
   // The Shuffle switch flips the label; the other one is laid in the same
   // cell, unseen, so the control keeps the wider width and nothing beside it
   // moves (owner, 2026-12-01).
-  const spareLabel = collection && !on ? (shuffled ? plainLabel : shuffleLabel) : null;
+  // A saved place read after the row is drawn turns Play into Resume with its time: the same
+  // cell holds that width from the start, and keeps it whichever way the answer goes.
+  const [waitedFor, setWaitedFor] = useState(null);
+  if (!collection && pendingResume && waitedFor !== contentId) setWaitedFor(contentId);
+  const longest = !collection && !on && waitedFor === contentId ? resumeLabel(sentence, Number(item?.duration) || 3600) : null;
+  const spareLabel = longest ? <TimedLabel words={longest.words} time={longest.time} />
+    : collection && !on ? (shuffled ? plainLabel : shuffleLabel) : null;
   // Play the next part; `targetIds` when one was picked from the list.
   const playContinue = (targetIds = null) => {
     const episode = { id: cont.contentId, title: cont.title, type: 'episode', itemType: 'leaf' };
@@ -242,10 +258,7 @@ function PlayActionRow({
           >
             <span className="detail-play-label">
               {playTime ? (
-                <span className="detail-play-timed">
-                  <span className="detail-play-words">{playLabel}</span>
-                  <span className="detail-play-time"><span className="detail-play-dot"> · </span>{playTime}</span>
-                </span>
+                <TimedLabel words={playLabel} time={playTime} />
               ) : <span className="detail-play-words">{playLabel}</span>}
               {spareLabel && spareLabel !== playLabel && (
                 <span className="detail-play-label-spare" aria-hidden="true" data-testid={`${ids.play}-spare`}>{spareLabel}</span>
@@ -322,10 +335,10 @@ function PlayActionRow({
               if (route === 'ask') setOneShot({ kind: 'playOn', item, ...from });
               return;
             }
-            if (kind === 'playNextFront') { mediaLog.playNextFrontChosen({ surface }); dispatchLeafVerb('playFirst', contentId, item, from); return; }
+            if (kind === 'playNextFront') { mediaLog.playNextFrontChosen({ surface }); if (dispatchLeafVerb('playFirst', contentId, item, from) === 'ask') setOneShot({ kind: 'addOn', item, ...from }); return; }
             if (collection && kind === 'shuffle') { if (playWhole(true) === 'ask') setOneShot({ kind: 'playOn', item, ...from }); return; }
-            if (collection && kind === 'add' && addContainerToQueue) { addContainerToQueue(contentId, item, from); return; }
-            if (dispatchLeafVerb(kind, contentId, item, from) === 'ask') setOneShot({ kind: 'playOn', item, ...from });
+            if (collection && kind === 'add' && addContainerToQueue) { if (addContainerToQueue(contentId, item, from) === 'ask') setOneShot({ kind: 'addOn', item, ...from }); return; }
+            if (dispatchLeafVerb(kind, contentId, item, from) === 'ask') setOneShot({ kind: askKind(kind), item, ...from });
           }}
         />
       </Group>

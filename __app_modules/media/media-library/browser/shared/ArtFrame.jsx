@@ -14,6 +14,7 @@ import React, { useContext, useEffect, useRef, useState } from 'react';
 import { normalizeImageUrl } from '../../../../../frontend/src/lib/api.mjs';
 import { artShapeOf, artUrlOf } from "../browse/artShape.js";
 import { sourceIconComponent } from "../browse/sourceIcons.jsx";
+import Skeleton from '@/lib/ui/Skeleton.jsx';
 import { ArtContext } from "./ArtCollection.jsx";
 import './ArtFrame.scss';
 
@@ -51,6 +52,19 @@ export function useHeldShape(item, boxed = false) {
   const fresh = held.key !== key || (held.shape === null && said !== null && (boxed || said === 'square'));
   if (fresh) setHeld({ key, shape: said });
   return (fresh ? said : held.shape) ?? 'square';
+}
+
+/**
+ * The space of a cover that is not known yet, for a loading shape: the same frame,
+ * empty. In a set it takes the set's frame; `alone` it is `frame`.
+ */
+export function ArtShape({ frame = null, alone = false, className = '' }) {
+  const set = useContext(ArtContext);
+  return (
+    <span className={`art-frame ${className}`.trim()} data-art-frame={frame ?? set?.frame ?? 'square'} data-art-alone={alone ? '' : undefined}>
+      <Skeleton height="100%" radius={0} />
+    </span>
+  );
 }
 
 function drawBackdrop(img, canvas) {

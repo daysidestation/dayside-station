@@ -33,7 +33,9 @@ vi.mock("./QueuePanel.jsx", () => ({ QueuePanel: () => <div data-testid="queue-s
 vi.mock("../household/PlayedEarlier.jsx", () => ({ PlayedEarlier: () => <div data-testid="played-earlier-stub" /> }));
 const lastPlayed = { row: null };
 vi.mock("./PeekLastOn.jsx", () => ({
-  useLastPlayed: () => lastPlayed.row,
+  useLastPlay: () => ({ row: lastPlayed.row, loading: lastPlayed.loading === true }),
+  PeekLastArtShape: () => <span data-testid="last-art-shape" />,
+  PeekLastLineShape: () => <span data-testid="last-line-shape" />,
   PeekLastOnLine: ({ row, label }) => (row ? <div data-testid="peek-last-on">{label} {row.title}</div> : null),
 }));
 vi.mock("./SessionControlsPanel.jsx", () => ({
@@ -324,6 +326,17 @@ describe('NowPlayingView', () => {
     expect(screen.getByTestId('np-empty-browse')).toBeInTheDocument();
     expect(screen.getByTestId('played-earlier-stub')).toBeInTheDocument();
     expect(screen.queryByTestId('peek-last-on')).toBeNull();
+  });
+
+  it('holds the space of what played last while that is read', () => {
+    lastPlayed.loading = true;
+    state.snapshot = { ...makeSnapshot({ item: null, index: -1 }), queue: { items: [], currentIndex: -1, upNextCount: 0 } };
+    try {
+      renderNowPlaying();
+      expect(screen.getByTestId('now-playing-title')).toHaveTextContent('Nothing playing');
+      expect(screen.getByTestId('last-art-shape')).toBeInTheDocument();
+      expect(screen.getByTestId('last-line-shape')).toBeInTheDocument();
+    } finally { lastPlayed.loading = false; }
   });
 
   it('names what this device played last when nothing is playing, and opens it', () => {

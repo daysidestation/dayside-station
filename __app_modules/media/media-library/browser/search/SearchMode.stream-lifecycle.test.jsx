@@ -127,7 +127,7 @@ describe('SearchMode streaming lifecycle', () => {
     expect(frames()).toEqual(['square', 'square', 'square']);
   });
 
-  it('waits for the leading rows, then draws them first with the rest under headings, and does not move them', async () => {
+  it('shows what is found while the leading rows are awaited, then draws those first with the rest under headings', async () => {
     const film = { id: 'plex:f', title: 'Arrival', source: 'plex', type: 'movie', group: 'Movies', score: 2000 };
     const song = { id: 'plex:s', title: 'Arrival Song', source: 'plex', type: 'track', group: 'Songs', score: 1600 };
     const set = { id: 'plex:c', title: 'Arrivals', source: 'plex', type: 'collection', group: 'Collections and genres', score: 900, line: 'Movie collection · 9 films' };
@@ -138,8 +138,10 @@ describe('SearchMode streaming lifecycle', () => {
       stream.simulateMessage({ event: 'pending', sources: ['plex', 'abs'], top: true });
       stream.simulateMessage({ event: 'results', source: 'plex', items: [film, song, set], pending: ['abs'] });
     });
-    expect(screen.getByTestId('search-mode-loading')).toBeInTheDocument();
-    expect(screen.queryByText('Arrival')).toBeNull();
+    expect(await screen.findByText('Arrival')).toBeInTheDocument();
+    expect(screen.getByText('Arrival Song')).toBeInTheDocument();
+    expect(screen.queryByTestId('search-mode-loading')).toBeNull();
+    expect(screen.queryByTestId('search-mode-section-heading')).toBeNull();
 
     act(() => stream.simulateMessage({ event: 'top', items: [set], groups: ['Songs', 'Movies'] }));
     const order = () => [...screen.getByTestId('search-mode-results').children].map((row) => row.textContent);
@@ -149,6 +151,41 @@ describe('SearchMode streaming lifecycle', () => {
     act(() => stream.simulateMessage({ event: 'results', source: 'abs', items: [{ ...film, id: 'abs:b', title: 'Arrival the Novel', source: 'abs', type: 'book', group: 'Books', score: 9000 }], pending: [] }));
     await waitFor(() => expect(screen.getAllByTestId('search-mode-section-heading').at(-1)).toHaveTextContent('Books'));
     expect(order()[1]).toContain('Arrivals');
+  });
+
+  it('what comes after a finger is on the list stands under the rows in sight, before Show all, with its heading', async () => {
+    const row = (id, title) => ({ id: `plex:${id}`, title, source: 'plex', type: 'movie', group: 'Movies', score: 100 - id });
+    render(<Harness />);
+    await issueSearch();
+    const stream = MockEventSource.instances[0];
+    act(() => {
+      stream.simulateMessage({ event: 'pending', sources: ['plex', 'abs'], top: true });
+      stream.simulateMessage({ event: 'results', source: 'plex', items: Array.from({ length: 12 }, (_, i) => row(i + 1, `Arrival ${i + 1}`)), pending: ['abs'] });
+    });
+    const first = await screen.findByTestId('search-mode-result-plex:1');
+    fireEvent.pointerDown(first, { pointerType: 'touch' });
+    act(() => stream.simulateMessage({ event: 'top', items: [row(99, 'Arrival')], groups: ['Movies'] }));
+    await screen.findByTestId('search-mode-result-plex:99');
+    const drawn = [...screen.getByTestId('search-mode-results').children].map((el) => el.dataset.heldRow ?? el.textContent);
+    expect(drawn.slice(7, 11)).toEqual(['plex:8', 'More results', 'plex:99', 'Show all 13']);
+  });
+
+  it('a source that failed with nothing found keeps the room of the results', async () => {
+    render(<Harness />);
+    await issueSearch();
+    // The search asks a failed source once more by itself.
+    for (const attempt of [0, 1]) {
+      await waitFor(() => expect(MockEventSource.instances).toHaveLength(attempt + 1));
+      const stream = MockEventSource.instances[attempt];
+      act(() => {
+        stream.simulateMessage({ event: 'pending', sources: ['plex'] });
+        stream.simulateMessage({ event: 'source_error', source: 'plex', error: 'offline', pending: [] });
+        stream.simulateMessage({ event: 'complete' });
+      });
+    }
+    await waitFor(() => expect(screen.queryByTestId('search-mode-loading')).toBeNull());
+    expect(screen.getByTestId('search-mode-held')).toBeInTheDocument();
+    expect(screen.queryByTestId('search-mode-empty')).toBeNull();
   });
 
   it('keeps phone search visibly pending throughout text and scope debounce after revoking the old stream', async () => {

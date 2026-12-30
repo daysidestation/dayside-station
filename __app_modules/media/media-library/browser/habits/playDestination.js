@@ -1,7 +1,8 @@
 // Where a deliberate ▶ goes, and what it is called. ONE rule, used by every
 // surface that offers a play (search rows, home tiles, browse rows, detail):
 //
-//   1. something is aimed (the header destination)   → there
+//   1. something is aimed (the header destination)   → there; ASK while that
+//      device is not among the devices read (still read, failed, or gone)
 //   2. this browser last played this kind of thing on a screen that can still
 //      take it and that is not another app's screen (fleet/appScreens.js)
 //                                                    → that screen ("learned")
@@ -85,13 +86,22 @@ export function ownComputer(devices, person) {
 }
 
 /**
+ * Something is aimed at that cannot be named now: every verb asks, an addition to a queue too, which
+ * otherwise stays here when nothing was chosen.
+ */
+export const AIM_UNKNOWN = Object.freeze({ targetIds: Object.freeze([]), source: 'ask', aimUnknown: true, devices: Object.freeze([]) });
+
+/**
  * Resolve the destination for a play of `kind`.
  * @param {{ aimIds: string[], here?: boolean, learnedIds: string[]|null, devices: object[], localId: string|null, kind: string|null, screens?: Map<string, object> }} input
- * @returns {{ targetIds: string[], source: 'aim'|'learned'|'here', devices: object[] }}
+ * @returns {{ targetIds: string[], source: 'aim'|'learned'|'here'|'ask', aimUnknown?: boolean, devices: object[] }}
  */
 export function resolvePlayDestination({ aimIds = [], here = false, learnedIds = null, devices = [], localId = null, kind = null, screens }) {
   if (aimIds.length > 0) {
-    return { targetIds: aimIds, source: 'aim', devices: aimIds.map(id => findDevice(devices, id)).filter(Boolean) };
+    const aimed = aimIds.map(id => findDevice(devices, id));
+    // The devices are still read, could not be, or came without this one: nothing is sent to a device nobody can name.
+    if (!aimed.every(Boolean)) return AIM_UNKNOWN;
+    return { targetIds: aimIds, source: 'aim', devices: aimed };
   }
   // This device chosen on purpose (the search box's destination chip): here,
   // over anything learned, without asking.
@@ -125,9 +135,7 @@ export function destinationLabels(destination, { verb = 'Play' } = {}) {
   if (!destination || destination.targetIds.length === 0) {
     return { short: verb, sentence: `${verb} here` };
   }
-  const names = destination.devices.length > 0
-    ? destination.devices.map(device => deviceName(device))
-    : destination.targetIds.map(id => deviceName(null, id));
+  const names = destination.devices.map(device => deviceName(device));
   const joined = names.length <= 2 ? names.join(' and ') : `${names[0]} and ${names.length - 1} more`;
   return { short: joined, sentence: `${verb} on ${joined}` };
 }

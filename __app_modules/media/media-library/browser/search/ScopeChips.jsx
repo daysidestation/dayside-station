@@ -1,4 +1,5 @@
-import Skeleton from '@/lib/ui/Skeleton.jsx';
+import { SkeletonText } from '@/lib/ui';
+import { WaitSlot } from '../shared/waits.jsx';
 // frontend/src/modules/Media/search/ScopeChips.jsx
 // Filters of the search: which kind of thing it looks for (All, Films, Music…).
 // They belong to an open search and are shown only with it: as the first row of
@@ -12,6 +13,15 @@ import { IconChevronDown, IconRefresh } from '@tabler/icons-react';
 import { useSearchContext } from "./useSearchContext.js";
 import getLogger from "../../../../../frontend/src/lib/logging/Logger.js";
 import { Button } from '@/lib/ui/Button.jsx';
+
+/** The filters before they are known. */
+export function ScopeChipsShape() {
+  return (
+    <div className="media-scope-chip-row" aria-hidden="true">
+      {['1.5em', '3em', '3em', '3.5em', '3em', '4em'].map((width, i) => <span key={i} className="media-scope-chip"><SkeletonText width={width} /></span>)}
+    </div>
+  );
+}
 
 export function ScopeChips() {
   const { scopes, currentScopeKey, scopesLoading, scopeError, retryScopes, setScopeKey } = useSearchContext();
@@ -62,8 +72,7 @@ export function ScopeChips() {
 
   return (
     <div className="media-scope-chips" data-testid="scope-chips" ref={rootRef}>
-      <div className="media-scope-chip-row" role="group" aria-label="Search scope">
-        {scopesLoading && !scopes.length && <Skeleton height={44} width="100%" />}
+      {scopesLoading && !scopes.length ? <WaitSlot name="the filters" outcome="loading" placeholder={ScopeChipsShape} onRetry={retryScopeConfig} /> : <div className="media-scope-chip-row" role="group" aria-label="Search scope">
         {scopes.map((scope) => (
           <Button bare
             key={scope.key}
@@ -82,7 +91,7 @@ export function ScopeChips() {
             {scope.children?.length > 0 && <IconChevronDown className="media-scope-chip-caret" size={14} stroke={2} aria-hidden />}
           </Button>
         ))}
-      </div>
+      </div>}
       {scopes.filter(isOpen).map((group) => (
         <div
           key={group.key}

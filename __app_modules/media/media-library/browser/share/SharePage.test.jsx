@@ -11,6 +11,7 @@ import { PeekContext } from '../peek/PeekContext.js';
 import { joinZoom, zoomAvailability } from '../meetings/zoomApi.js';
 import { describeShare, fetchShareTargets, playLinkOn } from '../search/link/shareLinkApi.js';
 import { shareProposal } from './shareInput.js';
+import { RemoteShape } from '../search/link/SendToScreen.jsx';
 import { hostPage } from '../search/link/sharedPage.js';
 import { ShareTabs } from './ShareTabs.jsx';
 import { sortShare } from './shareSortApi.js';
@@ -100,6 +101,23 @@ it('says so when the screen it was sent to gives up on it, and takes it back whe
   await screen.findByText('Sent to Living Room TV', { selector: '[role=status]' });
   page.unmount();
   expect(listeners.size).toBe(0);
+});
+
+it('holds the place of the choice of device while the link is looked up', async () => {
+  describeShare.mockReturnValue(new Promise(() => {}));
+  mount({ url });
+  await waitFor(() => expect(document.querySelector('.ds-slot--loading .share-page__said')).toBeTruthy());
+  expect(document.querySelector('.share-page__said').closest('[aria-hidden="true"]')).toBeTruthy();
+  expect(screen.getByRole('status').textContent).toBe('Checking link and screens…');
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+it('the remote has its shape before its code is here: controls for a film, a page for pages', () => {
+  const view = render(<MantineProvider><RemoteShape /></MantineProvider>);
+  expect(view.container.querySelectorAll('.share-page__remote-seek .ds-skeleton, .share-page__remote-bar .ds-skeleton')).toHaveLength(6);
+  view.rerender(<MantineProvider><RemoteShape paged /></MantineProvider>);
+  expect(view.container.querySelector('.share-page__remote')).toBeNull();
+  expect(view.container.querySelector('.share-page__remote-pages')).toBeTruthy();
 });
 
 it('gives a remote to the screen that plays this, now or when opened again, and none for anything else', async () => {

@@ -37,7 +37,7 @@ import { ADD_ONLY_COPY } from "../controller/addOnlyCopy.js";
 export const LOCAL_CONTROLS_STORAGE_PREFIX = 'media-app.session-controls.v1:';
 
 const UNSUPPORTED = Object.freeze({
-  addOnly: ADD_ONLY_COPY.unavailable,
+  get addOnly() { return ADD_ONLY_COPY.unavailable; },
   putBack: 'Put it back is offered on the screen that was changed',
 });
 

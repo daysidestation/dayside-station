@@ -84,7 +84,7 @@ for (const [width, largeText] of [[360, false], [390, false], [360, true], [390,
     await open(page, baseURL, at, DETAIL, 'detail-view');
     const play = page.getByTestId('detail-play-now');
     await expect(play).toContainText(LONG_DEVICE_NAME);
-    const { drawn, needed } = await shownWidth(play.locator('.detail-play-words'));
+    const { drawn, needed } = await shownWidth(play.locator('.detail-play-words:not([aria-hidden] *)'));
     expect(drawn).toBeGreaterThan(needed);
     expect(await pastTheirEdge(page)).toEqual([]);
     await page.getByRole('button', { name: /^More/ }).first().click();
@@ -116,7 +116,7 @@ for (const [width, largeText] of [[360, false], [390, false], [360, true], [390,
           return past;
         })).toEqual([]);
         // Only a long device name is ever cut.
-        const words = play.locator('.detail-play-words');
+        const words = play.locator('.detail-play-words:not([aria-hidden] *)');
         if (!longNames) expect(await words.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(0);
         expect(await pastTheirEdge(page)).toEqual([]);
       });

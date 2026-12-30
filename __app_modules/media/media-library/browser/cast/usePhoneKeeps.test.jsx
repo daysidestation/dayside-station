@@ -17,6 +17,7 @@ vi.mock("../logging/mediaLog.js", () => {
 
 import { PhoneKeepsProvider, usePhoneKeeps, useWatchPhoneKeeps, KEEPS_REFRESH_MS } from './usePhoneKeeps.jsx';
 import { DispatchContext } from './DispatchProvider.jsx';
+import { LIST_WAIT_MS } from '../fleet/useConnection.js';
 import { PhoneKeepsView } from '../house/PhoneKeepsView.jsx';
 
 const A = 'install-aaaa-1111';
@@ -53,7 +54,7 @@ describe('PhoneKeepsProvider', () => {
     apiMock.mockImplementation(() => new Promise((r) => { release = () => r(keepsView()); }));
     const { rerender } = renderWith(<Watcher item={{ id: 'plex:1', type: 'album' }} />);
     expect(apiMock).toHaveBeenCalledTimes(1);
-    await act(async () => { vi.advanceTimersByTime(KEEPS_REFRESH_MS); });
+    await act(async () => { vi.advanceTimersByTime(LIST_WAIT_MS - 1_000); document.dispatchEvent(new Event('visibilitychange')); });
     expect(apiMock).toHaveBeenCalledTimes(1); // the first read is still in flight
     await act(async () => { release(); });
     await act(async () => { vi.advanceTimersByTime(KEEPS_REFRESH_MS); });
@@ -63,6 +64,25 @@ describe('PhoneKeepsProvider', () => {
     const before = apiMock.mock.calls.length;
     await act(async () => { vi.advanceTimersByTime(KEEPS_REFRESH_MS * 3); });
     expect(apiMock.mock.calls.length).toBe(before);
+  });
+
+  it('a phone that never answers stops neither the next phone nor the next reads; a late answer counts', async () => {
+    devices = [phone, { ...phone, id: 'phone-2', name: 'Other' }];
+    const asked = []; const answers = [];
+    apiMock.mockImplementation((url) => {
+      asked.push(url.includes('phone-2') ? 'other' : 'phone');
+      return url.includes('phone-2') ? Promise.resolve(keepsView()) : new Promise((resolve) => { answers.push(resolve); });
+    });
+    renderWith(<Watcher item={{ id: 'plex:1', type: 'album' }} />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(LIST_WAIT_MS); });
+    expect(asked).toEqual(['phone', 'other']);
+    expect(captured.views['phone-2']).toBeTruthy();
+    expect(captured.failures.phone).toBeTruthy();
+    await act(async () => { answers[0](keepsView()); });
+    expect(captured.views.phone).toBeTruthy();
+    expect(captured.failures.phone).toBeNull();
+    await act(async () => { await vi.advanceTimersByTimeAsync(KEEPS_REFRESH_MS); });
+    expect(asked.slice(0, 3)).toEqual(['phone', 'other', 'phone']);
   });
 
   it('a failed request is on the outcome tray with Retry, and Retry asks again', async () => {

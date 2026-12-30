@@ -34,7 +34,7 @@ import { ContentCombobox } from "../../../../../__capabilities/content-catalog/b
 import { useSearchContext } from "./useSearchContext.js";
 import { ScopeChips } from "./ScopeChips.jsx";
 import { useRailEdge } from "./useRailEdge.js";
-import { useContentDispatch } from "./useContentDispatch.js";
+import { askKind, useContentDispatch } from "./useContentDispatch.js";
 import { containerLaunch } from "../lib/mediaPlayContext.js";
 import { useDestinationInteraction } from "../cast/destinationInteraction.js";
 import { useNav } from "../shell/NavProvider.jsx";
@@ -139,14 +139,14 @@ export function MediaContentSearch({ inputRef: suppliedInputRef }) {
   const invite = usePastedInvite(() => setBoxText(''));
   const link = useLinkResult(boxText);
   const linkItem = link.item;
-  const transformResults = useCallback((results, { query = '', searching = false, crossScope = false, top = null, awaitingTop = false } = {}) => {
+  const transformResults = useCallback((results, { query = '', searching = false, crossScope = false, top = null } = {}) => {
     // The matches found outside the scope: editions once, picks for these
     // words first; the list on screen (its words, positions, link card) is
     // not theirs to change.
     if (crossScope) return rankByHabits(itemsForPick(collapseResultEditions(results), pick), scoresFor(query), null);
     queryRef.current = query;
-    // The leading rows are on their way: nothing is drawn that they would move.
-    const collapsed = awaitingTop ? [] : itemsForPick(collapseResultEditions(orderByIntent(results, top)), pick);
+    // Shown as soon as they are found; the leading rows go above them when they come.
+    const collapsed = itemsForPick(collapseResultEditions(orderByIntent(results, top)), pick);
     const scores = scoresFor(query);
     const ranked = // A placeholder only while sources are still answering: a search that
     // settles without the item (gone from the library) shows what it found.
@@ -157,9 +157,7 @@ export function MediaContentSearch({ inputRef: suppliedInputRef }) {
     }
     const sectioned = withSections(ranked, top, (id) => scores.has(id));
     // The link's card only for the words it was found for (never a stale one).
-    const shown = linkItem && query.trim() === boxText.trim() ? [linkItem, ...sectioned] : sectioned;
-    shownRef.current = shown;
-    return shown;
+    return linkItem && query.trim() === boxText.trim() ? [linkItem, ...sectioned] : sectioned;
   }, [scoresFor, rememberedFor, wholeCatalog, linkItem, boxText, pick]);
   // The header's destination control is in use: keep this search open (FIND.1b).
   const { active: destinationInteractionActive, openList: openDestinationList } = useDestinationInteraction();
@@ -272,7 +270,7 @@ export function MediaContentSearch({ inputRef: suppliedInputRef }) {
     if (action === 'playOn' || action === 'addOn') { setOneShotAction({ kind: action, item, ...from }); return; }
     if (action !== 'detail' && action !== 'details') {
       const route = dispatchLeafVerb(action === 'upNext' ? 'playFirst' : action, id, item, from);
-      if (route === 'ask') setOneShotAction({ kind: 'playOn', item, ...from });
+      if (route === 'ask') setOneShotAction({ kind: askKind(action), item, ...from });
       return picked(route);
     }
     // Details is a look, like selecting the row: the list closes (the words
@@ -327,6 +325,7 @@ export function MediaContentSearch({ inputRef: suppliedInputRef }) {
           onMore={handleMore}
           onAction={({ kind, item }) => handleMore(kind, item)}
           transformResults={transformResults}
+          shownRowsRef={shownRef}
           // Smart long lists: the first eight (habit-ranked), then Show all N.
           collapseAt={SEARCH_RESULTS_SHOWN}
           onShowAll={(counts) => mediaLog.listMoreExpanded({ surface: 'search', ...counts })}

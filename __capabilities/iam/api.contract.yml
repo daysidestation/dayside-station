@@ -599,6 +599,8 @@ operations:
     action: admin.enter
     operationId: iam.access.section
     access: protected
+    reason: The Admin gate protects the former household section. Without scoped sign-in it redirects to Access.
+    browserEntry: {render: "LegacyAccessRoute>AccessSettings", resourceType: app, scope: household, proof: [session]}
   - surfaceId: admin
     channel: spa
     operation: /admin/household/nfc
@@ -606,6 +608,8 @@ operations:
     action: admin.enter
     operationId: iam.household.nfc.page
     access: protected
+    reason: The household NFC page inherits the Admin gate.
+    browserEntry: {render: "NfcTags", resourceType: app, scope: household, proof: [session]}
   - surfaceId: admin
     channel: spa
     operation: /admin/developer/api-explorer
@@ -613,6 +617,8 @@ operations:
     action: explorer.view
     operationId: explorer.page
     access: protected
+    reason: The Explorer requires its own view permission within Admin. Without scoped sign-in it redirects to Access.
+    browserEntry: {render: "LegacyAccessRoute>ApiExplorer", resourceType: app, scope: household, proof: [session]}
   - surfaceId: http.access
     channel: http
     operation: GET /api/v1/admin/access/model

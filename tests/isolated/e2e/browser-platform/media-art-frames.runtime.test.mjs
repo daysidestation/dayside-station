@@ -34,6 +34,8 @@ for (const width of [360, 1440]) {
   test(`one square cover among four posters: one frame, one text edge at ${width}px`, async ({ page, baseURL }) => {
     await open(page, baseURL, width, '/library/devices/den-tv');
     const list = page.locator('.played-earlier-list');
+    // Until the device has answered, the page does not know which layout it has.
+    await expect(page.getByTestId('peek-status')).toBeVisible();
     await expect(list.locator('.art-frame')).toHaveCount(SQUARE_AMONG_POSTERS.length);
     const before = await measure(list, '.played-earlier-text');
     await list.locator('img').last().scrollIntoViewIfNeeded();

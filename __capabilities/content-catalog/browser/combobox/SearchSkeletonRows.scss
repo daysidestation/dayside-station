@@ -17,10 +17,13 @@
 .search-skeleton__lines {
   display: flex;
   flex-direction: column;
-  gap: 6px;
   flex: 1;
   min-width: 0;
 }
+
+// The text sizes of a result's two lines.
+.search-skeleton__title { font-size: 0.9375rem; }
+.search-skeleton__line { font-size: 0.8125rem; }
 
 .search-skeleton__sr {
   position: absolute;

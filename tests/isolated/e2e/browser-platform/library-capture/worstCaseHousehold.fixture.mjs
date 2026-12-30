@@ -231,7 +231,7 @@ function activityAnswer(deviceId, query, { signedIn, playing, inUse, longNames, 
  * status when it is not 200], or null when it has no case for the read. Never an empty answer by default: a
  * read the page renamed must be noticed, not fed nothing.
  */
-export function answerFor(pathname, search, { signedIn, playing, inUse = false, longNames = false, everyDevice = false, failedStart = null, states = {}, onDisplay = false }) {
+export function answerFor(pathname, search, { signedIn, playing, inUse = false, longNames = false, onDisplay = false, everyDevice = false, failedStart = null, states = {} }) {
   const path = decodeURIComponent(pathname).replace(/^\/api\/v1\//, '');
   if (path === 'auth/context') {
     return ['shell', { needsSetup: false, browserAccess: signedIn ? { signedIn: true, apps: ['admin', 'finance'] } : { signedIn: false, apps: [] } }];
@@ -332,7 +332,7 @@ const EXPECTED_WRITES = [/^POST device\/[^/]+\/(activities|prepare)$/, /^POST me
  * land one at a time. So the page always draws the state before an answer and
  * then the state after it, on a fast machine and on a starved one alike.
  * @param {import('@playwright/test').Page} page
- * @param {{signedIn: boolean, firstUseCard: boolean, playing: boolean, inUse?: boolean, longNames?: boolean, everyDevice?: boolean, onDisplay?: boolean, states?: object, failedStart?: string, dropSocket?: boolean, answerOrder?: 'planned'|'reversed'}} conditions
+ * @param {{signedIn: boolean, firstUseCard: boolean, playing: boolean, inUse?: boolean, longNames?: boolean, onDisplay?: boolean, everyDevice?: boolean, states?: object, failedStart?: string, dropSocket?: boolean, answerOrder?: 'planned'|'reversed'}} conditions
  */
 export async function serveHousehold(page, origin, conditions) {
   const unanswered = new Set();

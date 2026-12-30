@@ -4,11 +4,13 @@
 // ahead of time, the routines pointed at a screen that is off, unreachable,
 // retired or unknown (GET /routines/history, /routines/flags; tech doc §2.6).
 import React, { useCallback, useEffect, useState } from 'react';
-import { Button, Stack, Title } from '@mantine/core';
+import { Button, Title } from '@mantine/core';
 import { IconRefresh } from '@tabler/icons-react';
-import Skeleton from '@/lib/ui/Skeleton.jsx';
-import { LoadingState, StateMessage } from '@/lib/ui/states.jsx';
+import { DataSlot, SkeletonText, dataOutcome } from '@/lib/ui';
+import { StateMessage } from '@/lib/ui/states.jsx';
+import { browserPreference } from '../../../../../frontend/src/lib/browserPreference.js';
 import { useRetryRegion } from '@/lib/ui/useRetryRegion.js';
+import { useEnded } from "../shared/waits.jsx";
 import { useRefreshableRead } from '@/lib/hooks/useRefreshableRead.js';
 import { houseApi as defaultApi } from "./houseApi.js";
 import { dayLabel, ownPlays, routineRunLine, routineSummary } from "./houseCopy.js";
@@ -20,9 +22,11 @@ import "./House.scss";
 const ROUTINE_RUNS_SHOWN = 10;
 
 const flagsTitle = 'Before they run';
+// Usually no routine is flagged, so room for them is held only after a visit that had some.
+const hadFlags = browserPreference('media.routines.flags', false, saved => saved === '1');
 
 function useRoutineSection(read, section) {
-  const [state, setState] = useState({ loading: true, items: [], error: null });
+  const [state, setState] = useState({ loading: true, data: null, error: null });
   const readSection = useCallback(async (isCurrent, signal) => {
     setState(current => ({ ...current, loading: true }));
     try {
@@ -30,7 +34,7 @@ function useRoutineSection(read, section) {
       if (!isCurrent()) return;
       if (!Array.isArray(result?.items)) throw new Error(`Invalid ${section} response: expected items array`);
       const items = result.items;
-      setState({ loading: false, items, error: null });
+      setState({ loading: false, data: items, error: null });
       houseLog.routinesLoaded({ section, [section === 'history' ? 'runs' : 'flags']: items.length });
     } catch (error) {
       if (!isCurrent()) return;
@@ -40,16 +44,64 @@ function useRoutineSection(read, section) {
   }, [read, section]);
   const { reload } = useRefreshableRead(readSection);
   useEffect(() => { reload(); }, [reload]);
-  return { ...state, reload };
+  const { outcome, retry } = useEnded(dataOutcome({ ...state, isEmpty: rows => rows.length === 0 }), reload);
+  return { ...state, items: state.data ?? [], outcome, reload: retry };
 }
 
-function RoutineReadError({ section, message, label, loading, onRetry }) {
+/** One flagged reason before it is known. */
+export function RoutineFlagsShape() {
   return (
-    <StateMessage state="error" role="alert" title={message} data-testid={`routine-${section}-error`}>
-      <Button variant="subtle" size="compact-sm" loading={loading} onClick={onRetry} aria-label={label}>
-        Retry
-      </Button>
-    </StateMessage>
+    <div className="routines-flags" aria-hidden="true">
+      <Title order={2}>{flagsTitle}</Title>
+      <ul className="house-list">
+        <li className="house-item routines-flag">
+          <span className="routines-flag-reason"><SkeletonText width="16em" /></span>
+          <span className="routines-flag-names"><SkeletonText width="24em" /></span>
+        </li>
+      </ul>
+    </div>
+  );
+}
+
+/** The latest starts before they are known. */
+export function RoutineRunsShape() {
+  return (
+    <ul className="house-list" aria-hidden="true">
+      {Array.from({ length: ROUTINE_RUNS_SHOWN }, (_, i) => (
+        <li key={i} className="house-item routines-run">
+          <span className="routines-run-when">
+            <span className="routines-run-day">{i === 0 && <SkeletonText width="4em" />}</span>
+            <span className="routines-run-time"><SkeletonText width="100%" /></span>
+          </span>
+          <span className="routines-run-what">
+            <span className="routines-run-name"><SkeletonText width={i % 2 ? '9em' : '12em'} /></span>
+            <span className="routines-run-where"><SkeletonText width={i % 3 ? '16em' : '20em'} /></span>
+          </span>
+          <span className="routines-run-outcome"><SkeletonText width="5em" /></span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+const SUMMARY_SHAPE_ROWS = 5;
+/** The same starts by routine, before they are known. */
+export function RoutineSummaryShape() {
+  return (
+    <div className="routines-summary" aria-hidden="true">
+      <Title order={2}>By routine</Title>
+      <p className="routines-summary-help"><SkeletonText width="90%" /></p>
+      <ul className="house-list">
+        {Array.from({ length: SUMMARY_SHAPE_ROWS }, (_, i) => (
+          <li key={i} className="house-item routines-summary-row">
+            <span className="routines-summary-name"><SkeletonText width="8em" /></span>
+            <span className="routines-summary-count"><SkeletonText width="4em" /></span>
+            <span className="routines-marks"><SkeletonText width="7em" /></span>
+            <span className="routines-summary-detail"><SkeletonText width="12em" /></span>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -61,6 +113,10 @@ export function RoutineHistoryView({ api = defaultApi }) {
   const { regionProps: historyRegion, retry: retryHistory } = useRetryRegion(history.reload, history.loading);
   const { regionProps: flagsRegion, retry: retryFlags } = useRetryRegion(flags.reload, flags.loading);
   useEffect(() => { houseLog.viewOpened({ view: 'started-by-itself' }); }, []);
+  const [expectFlags] = useState(() => hadFlags.read());
+  useEffect(() => { if (flags.data) hadFlags.write(flags.data.length ? '1' : '0'); }, [flags.data]);
+  const flagsStale = !!flags.error && !flags.loading;
+  const historyStale = !!history.error && !history.loading;
 
   // Routines flagged for the same reason share one line: the reason once, then their names.
   const flagGroups = [];
@@ -104,7 +160,8 @@ export function RoutineHistoryView({ api = defaultApi }) {
       </header>
 
       <section {...flagsRegion} className="routines-flags-region" aria-label={flagsTitle}>
-        {flags.items.length > 0 && (
+        {(flags.outcome !== 'loading' || expectFlags) && <DataSlot name="routines that need attention" outcome={flags.outcome} placeholder={RoutineFlagsShape}
+          onRetry={retryFlags} refreshFailed={flagsStale} data-testid={flagsStale ? 'routine-flags-error' : undefined}>
           <div className="routines-flags" data-testid="routine-flags">
             <Title order={2}>{flagsTitle}</Title>
             <ul className="house-list">
@@ -127,11 +184,7 @@ export function RoutineHistoryView({ api = defaultApi }) {
               ))}
             </ul>
           </div>
-        )}
-        {flags.error
-          ? <RoutineReadError section="flags" message="Couldn't check routines against the screens right now."
-              label="Retry routine flags" loading={flags.loading} onRetry={retryFlags} />
-          : flags.loading && !flags.items.length && <LoadingState label="routine flags" rows={1} />}
+        </DataSlot>}
       </section>
 
       <div className="routines-cols">
@@ -140,11 +193,9 @@ export function RoutineHistoryView({ api = defaultApi }) {
             <Title order={2} id="routine-history-title">Recent starts</Title>
             {rows.length > 0 && <p className="routines-tally" data-testid="routine-history-tally">{tally}</p>}
           </div>
-          {history.error && (
-            <RoutineReadError section="history" message="Couldn't load the routine history. Check the connection and try again."
-              label="Retry routine history" loading={history.loading} onRetry={retryHistory} />
-          )}
-          {rows.length ? (
+          <DataSlot name="the latest starts" outcome={rows.length || history.outcome !== 'loaded' ? history.outcome : 'empty'} placeholder={RoutineRunsShape}
+            onRetry={retryHistory} refreshFailed={historyStale} data-testid={historyStale ? 'routine-history-error' : undefined}
+            empty={<StateMessage state="empty" data-testid="routine-history-empty" title="No routine has started anything in the last 30 days" />}>
             <ul className="house-list" data-testid="routine-history-list">
               {/* The ten most recent; older starts under More. */}
               <TopMoreList
@@ -176,15 +227,12 @@ export function RoutineHistoryView({ api = defaultApi }) {
                 )}
               />
             </ul>
-          ) : !history.error && (history.loading ? (
-            <LoadingState label="routine history">
-              <Stack gap="xs">{[0, 1, 2].map((i) => <Skeleton key={i} height={44} radius="sm" />)}</Stack>
-            </LoadingState>
-          ) : (
-            <StateMessage state="empty" data-testid="routine-history-empty" title="No routine has started anything in the last 30 days" />
-          ))}
+          </DataSlot>
         </section>
 
+        {history.outcome === 'loading' && <DataSlot name="the routines" outcome="loading" placeholder={RoutineSummaryShape} />}
+        {/* The starts have the message and Retry; the space under them stays. */}
+        {history.outcome === 'failed' && <div className="ds-slot__held" aria-hidden="true"><RoutineSummaryShape /></div>}
         {summary.length > 0 && (
           <section className="routines-summary" aria-labelledby="routine-summary-title" data-testid="routine-summary">
             <Title order={2} id="routine-summary-title">By routine</Title>

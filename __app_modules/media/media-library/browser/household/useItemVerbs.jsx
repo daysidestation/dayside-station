@@ -10,7 +10,7 @@
 // person chooses; no spot → from the beginning.
 import React, { useCallback, useState } from 'react';
 import { peekApiResource } from "../../../../../frontend/src/lib/hooks/useApiResource.js";
-import { useContentDispatch } from "../search/useContentDispatch.js";
+import { askKind, useContentDispatch } from "../search/useContentDispatch.js";
 import { useNav } from "../shell/NavProvider.jsx";
 import { isContainer } from "../../../../../__capabilities/content-catalog/browser/combobox-state.mjs";
 import { ItemDestinationPicker } from "../actions/ItemDestinationPicker.jsx";
@@ -109,10 +109,13 @@ export function useItemVerbs() {
         return route;
       }
       case 'add':
-        return collection ? addContainerToQueue(item.id, item, from) : dispatchLeafVerb('add', item.id, item, from);
       case 'playNext':
-      case 'playFirst':
-        return dispatchLeafVerb(kind, item.id, collection ? { ...item, itemType: 'container' } : item, from);
+      case 'playFirst': {
+        const route = collection && kind === 'add' ? addContainerToQueue(item.id, item, from)
+          : dispatchLeafVerb(kind, item.id, collection ? { ...item, itemType: 'container' } : item, from);
+        if (route === 'ask') { setOneShot({ kind: askKind(kind), item, ...from }); return 'picker'; }
+        return route;
+      }
       case 'playOn':
       case 'addOn':
         setOneShot({ kind, item, ...from });

@@ -15,7 +15,7 @@ const EMPTY = { screens: [], notSeenLately: [], retired: [], unnamed: [], roomAd
 export const REGISTRY_POLL_MS = 120_000;
 
 export function useScreenRegistry({ api = defaultApi, pollMs = REGISTRY_POLL_MS } = {}) {
-  const [state, setState] = useState({ ...EMPTY, loaded: false, available: true, error: null });
+  const [state, setState] = useState({ ...EMPTY, loaded: false, known: false, reading: true, available: true, error: null });
   const roomWriteScope = useRef(null);
   const [roomSavePending, setRoomSavePending] = useState(false);
   useLayoutEffect(() => {
@@ -23,7 +23,9 @@ export function useScreenRegistry({ api = defaultApi, pollMs = REGISTRY_POLL_MS 
     setRoomSavePending(false);
     return () => { roomWriteScope.current = null; };
   }, [api]);
+  // `reading`: a list that is not known yet is on its way. A known one is read again without a word.
   const readRegistry = useCallback(async (isCurrent, signal) => {
+    setState(prev => (prev.known || prev.reading ? prev : { ...prev, reading: true }));
     try {
       const res = await api.listScreens({ signal });
       if (!isCurrent()) return;
@@ -35,14 +37,14 @@ export function useScreenRegistry({ api = defaultApi, pollMs = REGISTRY_POLL_MS 
         roomAdjacency: res?.roomAdjacency && typeof res.roomAdjacency === 'object' ? res.roomAdjacency : {},
       };
       houseLog.registryLoaded({ screens: next.screens.length, notSeenLately: next.notSeenLately.length, retired: next.retired.length });
-      setState({ ...next, loaded: true, available: true, error: null });
+      setState({ ...next, loaded: true, known: true, reading: false, available: true, error: null });
     } catch (error) {
       if (!isCurrent()) return;
       const unavailable = error?.status === 501 || error?.status === 404;
       houseLog.registryFailed({ status: error?.status ?? null, error: error?.message, unavailable });
       setState(prev => unavailable
-        ? { ...EMPTY, loaded: true, available: false, error: null }
-        : { ...prev, loaded: true, error });
+        ? { ...EMPTY, loaded: true, known: true, reading: false, available: false, error: null }
+        : { ...prev, loaded: true, reading: false, error });
     }
   }, [api]);
 

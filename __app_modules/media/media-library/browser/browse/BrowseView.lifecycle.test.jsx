@@ -83,7 +83,7 @@ describe('BrowseView lifecycle', () => {
 
     expect(screen.getByRole('button', { name: 'TV' })).toBeVisible();
     expect(screen.getByRole('button', { name: 'Bluey' })).toBeVisible();
-    expect(screen.getByText('Season 2')).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByTestId('browse-crumb-current')).toHaveAttribute('aria-current', 'page');
     fireEvent.click(screen.getByRole('button', { name: 'TV' }));
     expect(replace).toHaveBeenCalledWith('catalog', expect.objectContaining({ path: 'plex/tv', label: 'TV' }));
   });

@@ -1,0 +1,110 @@
+// browse/ListingShape.jsx
+// A page of rows before its rows are known, drawn with the classes the rows,
+// the letters and the look themselves have (BrowseView, LetterIndex, BrowseLook).
+import React from 'react';
+import { Stack, Text } from '@mantine/core';
+import { Skeleton, SkeletonText } from '@/lib/ui/Skeleton.jsx';
+import { ArtCollection } from "../shared/ArtCollection.jsx";
+import { ArtShape } from "../shared/ArtFrame.jsx";
+
+// A library's page opens with this many of its most recent arrivals.
+export const RECENT_SHOWN = 4;
+const ROWS = 12;
+const LETTERS = 27;
+const NAME_WIDTHS = ['12em', '9em', '14em', '10em', '7em', '13em'];
+
+/** One item's row. `about`: what it is about, which a large row says on lines of its own. */
+function ItemRowShape({ at, numbered = false, about = false }) {
+  return (
+    <li className={`browse-row result-row browse-row--item${numbered ? ' browse-row--numbered' : ''}`}>
+      <span className="result-row-main">
+        {numbered
+          ? <span className="media-result-thumb media-result-thumb--icon"><span className="browse-row-number"><SkeletonText width="2ch" /></span></span>
+          : <ArtShape />}
+        <span className="media-result-text">
+          <span className="media-result-title"><SkeletonText width={NAME_WIDTHS[at % NAME_WIDTHS.length]} /></span>
+          <span className="media-result-subtitle">
+            <span className="browse-row-facts"><SkeletonText width={numbered ? '4ch' : '9em'} /></span>
+            {about && <span className="browse-row-about"><SkeletonText width="95%" /><SkeletonText width="60%" /></span>}
+          </span>
+        </span>
+      </span>
+    </li>
+  );
+}
+
+/** Rows in the list's one frame. `few`: a handful, each larger. `lettered`: a letter's heading leads. */
+export function RowsShape({ count = ROWS, frame = null, few = false, numbered = false, down = false, lettered = false }) {
+  return (
+    <ArtCollection as="ul" items={[]} frame={frame} aria-hidden="true"
+      className={`browse-list browse-list--items${few ? ' browse-list--few' : ' browse-list--plain'}${numbered ? ' browse-list--numbered' : ''}${down ? ' browse-list--down' : ''}`}
+      style={down ? { '--browse-list-rows': Math.ceil(count / 2) } : undefined}>
+      {lettered && <li className="browse-letter"><div className="browse-letter__name"><SkeletonText width="1ch" /></div></li>}
+      {Array.from({ length: count }, (_, at) => <ItemRowShape key={at} at={at} numbered={numbered} about={few} />)}
+    </ArtCollection>
+  );
+}
+
+export const RecentShape = ({ frame }) => <RowsShape few count={RECENT_SHOWN} frame={frame} />;
+
+/** The jump index before the library's letters are known. */
+export function LettersShape({ form }) {
+  return (
+    <div className={`browse-letters browse-letters--${form}`} aria-hidden="true">
+      {Array.from({ length: LETTERS }, (_, at) => <span key={at} className="browse-letters__letter"><Skeleton height=".75rem" width=".75rem" radius="sm" /></span>)}
+    </div>
+  );
+}
+
+function LookShape({ frame }) {
+  return (
+    <div className="browse-look">
+      <ArtShape alone frame={frame} className="browse-look__art" />
+      <div className="browse-look__head">
+        <span className="browse-look__title"><SkeletonText width="9em" /></span>
+        <span className="browse-look__facts"><SkeletonText width="12em" /></span>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * @param {object} props
+ * @param {'tall'|'square'|null} [props.frame]  the frame of its covers, where its kind says it
+ * @param {boolean} [props.library]   a whole library: its latest arrivals, then all of it
+ * @param {string|null} [props.all]   the heading over the rows, where the page has one
+ * @param {boolean} [props.indexed]   it has a jump index
+ * @param {boolean} [props.wide]      a second column looks at one row
+ * @param {'few'|'numbered'|null} [props.rows]  a show's seasons; an album's tracks
+ */
+export function ListingShape({ frame = null, library = false, all = null, indexed = false, wide = false, rows = null }) {
+  const list = <RowsShape frame={frame} few={rows === 'few'} numbered={rows === 'numbered'} down={rows === 'numbered'} lettered={library && indexed} count={rows === 'few' ? 3 : ROWS} />;
+  const whole = all === null ? list : (
+    <div className="browse-all">
+      <Text component="div" className="browse-section-title">{all}</Text>
+      {indexed && !wide && <LettersShape form="lines" />}
+      {list}
+    </div>
+  );
+  const listing = library ? (
+    <>
+      <div className="browse-recent">
+        <div>
+          <Text component="div" className="browse-section-title">Recently added</Text>
+          <RecentShape frame={frame} />
+        </div>
+      </div>
+      {whole}
+    </>
+  ) : whole;
+  if (!wide || rows) return <Stack gap="md" aria-hidden="true">{listing}</Stack>;
+  return (
+    <div className={`browse-listing${indexed ? ' browse-listing--indexed' : ''}`} aria-hidden="true">
+      <div className="browse-listing__rows">{listing}</div>
+      {indexed && <LettersShape form="column" />}
+      <LookShape frame={frame ?? 'square'} />
+    </div>
+  );
+}
+
+export default ListingShape;

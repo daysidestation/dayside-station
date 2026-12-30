@@ -220,7 +220,7 @@
 .screens-group-count { margin-left: 6px; font-weight: 400; color: var(--ds-text-low); }
 .screens-col-label { font-size: var(--mantine-font-size-xs); color: var(--ds-text-low); }
 
-.screens-view button.screens-row-toggle {
+.screens-view :is(button, div).screens-row-toggle {
   width: 100%;
   min-height: 38px;
   padding: 2px 0;
@@ -243,6 +243,8 @@
 // Near-white is for what is on now; a silent screen's name is grey.
 .screens-row:not([data-online]) .screens-name { font-size: var(--mantine-font-size-sm); color: var(--ds-text-mid); }
 [data-online] .screens-name { font-weight: 600; }
+// Two sizes of name, one height of row.
+.screens-main .screens-name { line-height: 1.5rem; }
 .screens-side .screens-name { font-size: var(--mantine-font-size-sm); }
 .screens-merged { font-size: var(--mantine-font-size-xs); color: var(--ds-text-low); }
 .screens-room { color: var(--ds-text-low); }
@@ -649,7 +651,7 @@ p.keeps-how-brief { padding-top: var(--mantine-spacing-xs); }
 .keeps-step-n { font-size: var(--mantine-font-size-sm); color: var(--ds-text-low); font-variant-numeric: tabular-nums; }
 .keeps-step-title { color: var(--ds-text-high); font-weight: 600; }
 // The library's areas: a row each, a word that opens it.
-.keeps-view button.keeps-area {
+.keeps-view :is(button, div).keeps-area {
   display: grid;
   grid-template-columns: 24px minmax(0, 1fr) 16px;
   align-items: center;
@@ -667,7 +669,7 @@ p.keeps-how-brief { padding-top: var(--mantine-spacing-xs); }
 // On a phone the library's areas are words on a line or two, not a column of rows.
 @media (max-width: 640px) {
   .keeps-areas .keeps-items { display: flex; flex-wrap: wrap; gap: 0 var(--mantine-spacing-lg); padding-top: 4px; }
-  .keeps-view button.keeps-area {
+  .keeps-view :is(button, div).keeps-area {
     display: inline-flex;
     width: auto;
     border-bottom: 0;

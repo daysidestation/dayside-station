@@ -9,7 +9,8 @@ import { loadContractManifests } from '#system/config/apiContractLoader.mjs';
 import { discover } from '../../tools/scripts/registration/read.mjs';
 import { compileRegistrations } from '../../tools/scripts/registration/cli.mjs';
 import { BASELINE_DIR, readBaseline } from './contract-baseline.mjs';
-import { browserInputs } from './check-browser-routes.mjs';
+import { createFoundationActionCatalog } from '#apps/auth/ActionCatalog.mjs';
+import { browserInputs, checkBrowserRoutes } from './check-browser-routes.mjs';
 
 const hook = fileURLToPath(new URL('../../tools/scripts/git-hooks/pre-push', import.meta.url));
 const studyManifest = '__app_modules/learning/study/manifest.yaml';
@@ -40,6 +41,78 @@ const generatedRoutes = study => study ? sourceFile(generated) : sourceFile(gene
 const zero = '0'.repeat(40);
 const ref = (after, before = zero) => `refs/heads/local ${after} refs/heads/main ${before}\n`;
 
+describe('source inventory for the three IAM pages', () => {
+  const owner = '__capabilities/iam';
+  const declarations = loadContractManifests([owner, 'frontend', '__backend']);
+  const pages = declarations[0].operations.filter(row => row.channel === 'spa');
+  const sources = new Map();
+  function source(path) {
+    if (!sources.has(path)) sources.set(path, sourceFile(path));
+    return sources.get(path);
+  }
+
+  let paths;
+  function check(edit = () => {}, overrides = new Map()) {
+    const root = fileURLToPath(new URL('../../', import.meta.url));
+    paths ??= [main, admin, registry, generated, launches, catalogModule, ...discover(root).map(row => row.path)];
+    const read = path => overrides.get(path) ?? source(path);
+    const [iam, ...others] = declarations;
+    const operations = structuredClone(iam.operations);
+    edit(operations);
+    const candidate = [{ ...iam, operations }, ...others];
+    const permissions = new Map(candidate.flatMap(({ owner, permissions }) =>
+      permissions.map(row => [row.id, { ...row, owner }])));
+    checkBrowserRoutes(paths, read, candidate, createFoundationActionCatalog(), permissions);
+  }
+
+  it('accepts the actual shell and its reviewed IAM entries', () => {
+    expect(pages).toHaveLength(3);
+    check();
+  });
+
+  it.each(pages)('rejects a different renderer at $operation', ({ operation, browserEntry }) => {
+    const original = source(admin);
+    const page = operation.slice('/admin/'.length);
+    const line = original.split('\n').find(text => text.includes('path="' + page + '"'));
+    const component = browserEntry.render.split('>').at(-1);
+    const replacement = component === 'ApiExplorer' ? 'AccessSettings' : 'ApiExplorer';
+    const changed = original.replace(line, line.replace('<' + component + ' />', '<' + replacement + ' />'));
+    expect(changed).not.toBe(original);
+    expect(() => check(undefined, new Map([[admin, changed]]))).toThrow(/browser|route/i);
+  });
+
+  it.each([
+    ['Access/LegacyAccessRoute.jsx', 'Access/Unreviewed.jsx'],
+    ['Explorer/ApiExplorer.jsx', 'Explorer/Unreviewed.jsx'],
+    ['<LegacyAccessRoute><ApiExplorer />', '<LegacyAccessRoute text="private-value"><ApiExplorer />'],
+    ['<LegacyAccessRoute><ApiExplorer />', '<LegacyAccessRoute><ApiExplorer /><NfcTags />'],
+  ])('rejects an unsupported wrapper or import without printing its contents (%#)', (before, after) => {
+    const changed = source(admin).replace(before, after);
+    expect(changed).not.toBe(source(admin));
+    expect(() => check(undefined, new Map([[admin, changed]]))).toThrow(/^(?!.*(?:private-value|Unreviewed)).*browser/i);
+  });
+
+  it('rejects a substituted Admin parent even with all three children intact', () => {
+    const original = source(generated);
+    const changed = original.replace('../../Apps/AdminApp.jsx', '../../modules/Auth/SetupPage.jsx');
+    expect(changed).not.toBe(original);
+    expect(() => check(undefined, new Map([[generated, changed]]))).toThrow(/browser|route/i);
+  });
+
+  it.each(pages)('requires the reviewed action, operation ID and declaration at $operation', ({ operation, action }) => {
+    const other = pages.find(page => page.operation !== operation);
+    for (const change of [
+      row => { row.action = action === 'admin.enter' ? 'explorer.view' : 'admin.enter'; },
+      row => { row.operationId = other.operationId; },
+      row => { delete row.operationId; },
+      row => { delete row.browserEntry; },
+    ]) {
+      expect(() => check(rows => change(rows.find(row => row.operation === operation)))).toThrow(operation);
+    }
+    expect(() => check(rows => rows.splice(rows.findIndex(row => row.operation === operation), 1)))
+      .toThrow('Missing browser declaration for ' + operation);
+  });
+});
 function checkout(onTestFinished) {
   const cwd = mkdtempSync(join(tmpdir(), 'contract-push-'));
   onTestFinished(() => rmSync(cwd, { recursive: true, force: true }));
@@ -308,25 +381,33 @@ it('blocks a stale Admin declaration even when the remaining child still matches
 }, 120_000);
 
 it('checks a nested IAM page and rejects a duplicate declaration in another owner', ({ onTestFinished }) => {
-  const { push, commit, frontend, base, cwd, write } = checkout(onTestFinished);
-  const owner = '__capabilities/iam/api.contract.yml';
-  const iam = JSON.parse(readFileSync(join(cwd, owner), 'utf8'));
-  iam.operations.push({ surfaceId: 'admin', channel: 'spa', operation: '/admin/history', variant: '',
-    action: 'admin.enter', access: 'protected', operationId: 'iam.history' });
-  write(owner, iam);
-  const duplicate = commit();
+  const { push, commit, frontend, base, cwd, write, raw } = checkout(onTestFinished);
+  const owner = '__capabilities/iam';
+  const [declaration] = loadContractManifests([owner]);
+  const page = declaration.operations.find(row => row.operationId === 'iam.household.nfc.page');
+  const read = path => JSON.parse(readFileSync(join(cwd, path), 'utf8'));
+  const iam = read(owner + '/api.contract.yml');
+  iam.operations.push(page);
+  write(owner + '/api.contract.yml', iam);
+  raw(admin, `
+    import NfcTags from '../modules/Admin/Household/NfcTags.jsx';
+    <Route path="household/nfc" element={<NfcTags />} />
+  `);
   frontend([]);
   const baseline = BASELINE_DIR + '/iam.json';
-  const reviewed = JSON.parse(readFileSync(join(cwd, baseline), 'utf8'));
-  reviewed[0].operations[1] = { ...iam.operations[0] };
-  delete reviewed[0].operations[1].action;
-  delete reviewed[0].operations[1].access;
+  const reviewed = read(baseline);
+  const { surfaceId, channel, operation, variant, operationId } = page;
+  reviewed[0].operations[1] = { surfaceId, channel, operation, variant, operationId };
   write(baseline, reviewed);
   const accepted = push(ref(commit(), base));
   expect(accepted.status, accepted.stderr).toBe(0);
-  const rejected = push(ref(duplicate, base));
+
+  const browser = read('frontend/api.contract.yml');
+  browser.operations.push({ ...page, operationId: 'browser.admin.nfc', permissionRef: { owner, action: page.action } });
+  write('frontend/api.contract.yml', browser);
+  const rejected = push(ref(commit(), base));
   expect(rejected.status).toBe(1);
-  expect(rejected.stderr).toContain('Duplicate browser declaration for /admin/history');
+  expect(rejected.stderr).toContain('Duplicate browser declaration for ' + page.operation);
 }, 120_000);
 
 it.for([

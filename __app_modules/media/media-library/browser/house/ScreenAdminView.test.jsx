@@ -13,6 +13,7 @@ vi.mock("../fleet/useFleetContext.js", () => ({ useFleetContext: () => ({ regist
 vi.mock("./houseApi.js", async (orig) => ({ ...(await orig()), houseApi: api }));
 
 import { ScreenAdminView } from "./ScreenAdminView.jsx";
+import { READ_WAIT_MS } from "../fleet/useConnection.js";
 
 const recordLocal = vi.fn();
 // A screen's actions sit under its row: open the row first.
@@ -32,7 +33,7 @@ beforeEach(() => {
   ];
   const byId = new Map(screens.map((s) => [s.id, s]));
   ctx.registry = {
-    loaded: true, available: true, error: null, screens,
+    loaded: true, known: true, available: true, error: null, screens,
     notSeenLately: [{ id: 'browser:gone', kind: 'browser', name: 'Old phone', lastSeen: '2026-08-01T00:00:00.000Z', aliases: [] }],
     retired: [{ id: 'screen:attic', kind: 'added', name: 'Attic TV' }],
     byId, refresh: vi.fn(async () => {}),
@@ -134,6 +135,27 @@ describe('ScreenAdminView', () => {
     expect(ctx.registry.refresh).toHaveBeenCalledTimes(1);
   });
 
+  it('holds the shape of the list until it is known, and a list that could not be read is not an empty one', () => {
+    ctx.registry = { ...ctx.registry, screens: [], loaded: false, known: false };
+    const { container, unmount } = wrap();
+    expect(container.querySelectorAll('.screens-main .screens-row')).toHaveLength(8);
+    expect(screen.queryByTestId('screen-admin-count')).toBeNull();
+    unmount();
+    ctx.registry = { ...ctx.registry, loaded: true, error: new Error('down') };
+    wrap();
+    expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t load the list of devices');
+    expect(screen.queryByTestId('screen-admin-count')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(ctx.registry.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the list when a refresh fails, and says so', () => {
+    ctx.registry = { ...ctx.registry, error: new Error('down') };
+    wrap();
+    expect(screen.getByTestId('screen-admin-error')).toHaveTextContent('Couldn’t refresh the list of devices');
+    expect(screen.getByTestId('screen-admin-count')).toBeInTheDocument();
+  });
+
   it('retires only after showing the routines that point at the screen', async () => {
     wrap();
     open('fleet:livingroom-tv');
@@ -170,6 +192,81 @@ describe('ScreenAdminView', () => {
     await waitFor(() => expect(api.retireScreen).toHaveBeenCalledTimes(1));
   });
 
+  it('the remove dialog holds a line while the routines are read, and cannot be confirmed yet', async () => {
+    let answer;
+    api.screenRoutines.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
+    wrap();
+    open('fleet:livingroom-tv');
+    fireEvent.click(screen.getByTestId('screen-admin-retire-fleet:livingroom-tv'));
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog.querySelectorAll('.ds-skeleton-line')).toHaveLength(1);
+    expect(within(dialog).getByRole('button', { name: 'Checking routines…' })).toBeDisabled();
+    answer({ items: [] });
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Remove' })).toBeEnabled());
+    expect(dialog.querySelector('.ds-skeleton-line')).toBeNull();
+  });
+
+  it('the merge dialog holds a line while the routines of both devices are read', async () => {
+    let answer;
+    api.screenRoutines.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
+    wrap();
+    open('browser:new');
+    fireEvent.click(screen.getByTestId('screen-admin-merge-browser:new'));
+    const dialog = await screen.findByTestId('screen-admin-merge-dialog');
+    expect(dialog.querySelector('.ds-skeleton-line')).toBeNull();
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'Kitchen tablet · Kitchen' }));
+    expect(dialog.querySelectorAll('.ds-skeleton-line')).toHaveLength(1);
+    const merge = screen.getByRole('button', { name: 'Checking routines…' });
+    expect(merge).toBeDisabled();
+    fireEvent.click(merge);
+    expect(api.mergeScreen).not.toHaveBeenCalled();
+    answer({ items: [] });
+    await waitFor(() => expect(dialog.querySelector('.ds-skeleton-line')).toBeNull());
+    expect(screen.getByRole('button', { name: 'Merge', exact: true })).toBeEnabled();
+  });
+
+  it('routines that could not be read for a merge are named, and Retry reads them again', async () => {
+    api.screenRoutines.mockRejectedValueOnce(new Error('down'));
+    wrap();
+    open('browser:new');
+    fireEvent.click(screen.getByTestId('screen-admin-merge-browser:new'));
+    const dialog = await screen.findByTestId('screen-admin-merge-dialog');
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'Kitchen tablet · Kitchen' }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Could not load routines for Kitchen tablet (aaaa1111).');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Retry routines' }));
+    expect(dialog.querySelectorAll('.ds-skeleton-line')).toHaveLength(1);
+    await waitFor(() => expect(dialog.querySelector('.ds-skeleton-line')).toBeNull());
+    expect(within(dialog).queryByRole('alert')).toBeNull();
+  });
+
+  it('routines that never answer end the wait of either dialog', async () => {
+    vi.useFakeTimers();
+    try {
+      api.screenRoutines.mockImplementation(() => new Promise(() => {}));
+      wrap();
+      open('fleet:livingroom-tv');
+      fireEvent.click(screen.getByTestId('screen-admin-retire-fleet:livingroom-tv'));
+      await act(async () => { vi.advanceTimersByTime(READ_WAIT_MS); });
+      expect(screen.getByRole('alert')).toHaveTextContent('Home did not answer.');
+      expect(screen.getByRole('button', { name: 'Remove', exact: true })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Retry routines' })).toBeEnabled();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('a list of devices that failed shows its loading shape again on Retry', () => {
+    ctx.registry = { ...ctx.registry, known: false, screens: [], notSeenLately: [], retired: [], error: new Error('down'), reading: false, refresh: vi.fn() };
+    const view = wrap();
+    expect(within(screen.getByTestId('screen-admin-list')).getByRole('alert')).toHaveTextContent('Couldn’t load the list of devices');
+    expect(document.querySelector('.screens-count .ds-skeleton-line')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(ctx.registry.refresh).toHaveBeenCalledTimes(1);
+    ctx.registry = { ...ctx.registry, reading: true };
+    view.unmount();
+    wrap();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByTestId('screen-admin-list').querySelector('.ds-slot--loading')).not.toBeNull();
+  });
+
   it('merges a duplicate into its earlier self after confirmation, with Undo on the outcome', async () => {
     wrap();
     open('browser:new');
@@ -177,7 +274,7 @@ describe('ScreenAdminView', () => {
     const dialog = await screen.findByTestId('screen-admin-merge-dialog');
     expect(screen.getByRole('button', { name: 'Merge', exact: true })).toBeDisabled();
     fireEvent.click(within(dialog).getByRole('radio', { name: 'Kitchen tablet · Kitchen' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Merge', exact: true }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Merge', exact: true }));
     await waitFor(() => expect(api.mergeScreen).toHaveBeenCalledWith('browser:new', { into: 'browser:old', confirm: true }));
     const outcome = recordLocal.mock.calls.find(([r]) => r.kind === 'screenMerged')[0];
     expect(outcome.command.copy.primary).toBe('Merged Kitchen tablet (aaaa1111) into Kitchen tablet');

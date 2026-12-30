@@ -14,7 +14,7 @@ import { useDeviceTopics } from "../net/useDeviceTopics.js";
 import { screenIdFor, deviceIdForScreen } from "../house/houseApi.js";
 import { useDevices } from "./useDevices.js";
 import { RECONNECTING_GRACE_MS } from "../shell/ReconnectingNote.jsx";
-import { useConnection, useFirstAnswers, useOverdue } from "./useConnection.js";
+import { afterSeen, useConnection, useFirstAnswers, useOverdue } from "./useConnection.js";
 import { useAppScreens } from "./useAppScreens.js";
 import { markAppScreens } from "./appScreens.js";
 import { createFleetStore } from "./fleetStore.js";
@@ -340,7 +340,7 @@ export function useFleetActivities(devices, connected, { clientId, onAccess, onR
     const ids = JSON.parse(key);
     const controller = new AbortController();
     const timers = new Map();
-    // Devices whose last answer still stands though a read of it was lost: id -> timer that ends the grace.
+    // Devices whose last answer still stands though a read of it was lost: id -> what calls the end of the grace off.
     const standing = new Map();
     const { denied, signedOut } = viewer;
     // What this viewer last read stands until it is read again; while the house is out of touch it is marked as old.
@@ -413,11 +413,11 @@ export function useFleetActivities(devices, connected, { clientId, onAccess, onR
       if (frame) viewer.readAt.set(id, Date.now());
       if (!frame && !refused && !hung && fresh.has(id)) {
         // A gap this short changes nothing on the page (useConnection.js), so ask again soon.
-        if (!standing.has(id)) standing.set(id, setTimeout(() => { fresh.delete(id); markOld(id); }, RECONNECTING_GRACE_MS));
+        if (!standing.has(id)) standing.set(id, afterSeen(() => { fresh.delete(id); markOld(id); }, RECONNECTING_GRACE_MS));
         timers.set(id, setTimeout(() => subscribe(id), 1000));
         return;
       }
-      clearTimeout(standing.get(id));
+      standing.get(id)?.();
       standing.delete(id);
       if (frame) fresh.add(id); else fresh.delete(id);
       // A read that failed says nothing about the screen: its last answer stands, marked as old. A refusal takes it
@@ -454,7 +454,8 @@ export function useFleetActivities(devices, connected, { clientId, onAccess, onR
     return () => {
       controller.abort();
       offWatch?.();
-      for (const timer of [...timers.values(), ...standing.values()]) clearTimeout(timer);
+      for (const timer of timers.values()) clearTimeout(timer);
+      for (const callOff of standing.values()) callOff();
     };
   }, [key, connected, viewer, store]);
   // What is marked as old stands for as long as a silent screen's state does, whatever the reads are doing.

@@ -6,7 +6,7 @@ import { useCallback, useContext, useMemo, useSyncExternalStore } from 'react';
 import { CastTargetContext } from "../cast/CastTargetProvider.jsx";
 import { FleetContext } from "../fleet/FleetProvider.jsx";
 import { habitsStore, itemKind, screenWeights } from "./mediaHabits.js";
-import { resolvePlayDestination, destinationLabels } from "./playDestination.js";
+import { AIM_UNKNOWN, resolvePlayDestination, destinationLabels } from "./playDestination.js";
 import { usePickFor } from "../search/pickFor.js";
 import mediaLog from "../logging/mediaLog.js";
 
@@ -44,7 +44,7 @@ export function usePlayDestination({ aimIds: aimOverride, here: hereOverride } =
   const aimUnconfirmed = aim?.unconfirmed === true && aimIds === aim?.targetIds;
   const destinationFor = useCallback((item) => {
     const kind = itemKind(item);
-    if (aimUnconfirmed) return { targetIds: [], source: 'ask', devices: [] };
+    if (aimUnconfirmed) return AIM_UNKNOWN;
     return resolvePlayDestination({
       aimIds, here, learnedIds: kind ? store.screenFor(kind) : null, devices, localId, kind, screens,
     });

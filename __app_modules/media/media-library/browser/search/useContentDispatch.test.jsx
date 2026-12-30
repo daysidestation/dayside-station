@@ -38,7 +38,7 @@ vi.mock("../cast/useCastTarget.js", () => ({
   useCastTarget: () => castTargetState,
 }));
 
-let fleetDevices = [{ id: 'livingroom-tv', name: 'Living Room TV' }, { id: 'office-tv', name: 'Office TV' }];
+let fleetDevices = [{ id: 'livingroom-tv', name: 'Living Room TV' }, { id: 'office-tv', name: 'Office TV' }, { id: 'speaker-red', name: 'Red Speaker' }];
 vi.mock("../fleet/useFleetContext.js", () => ({
   useFleetContext: () => ({ devices: fleetDevices }),
 }));
@@ -49,6 +49,7 @@ vi.mock('@mantine/notifications', () => ({
 }));
 
 import React from 'react';
+import { FleetContext } from "../fleet/FleetProvider.jsx";
 import { PickForContext, makePick } from "./pickFor.js";
 import { useContentDispatch } from "./useContentDispatch.js";
 import { createLocalSessionController } from "../session/LocalSessionController.js";
@@ -60,8 +61,9 @@ beforeEach(() => { seedHabits().recordScreen('video', []); });
 
 // Helper: render the hook and return bound dispatch/playContainerAsQueue
 // functions (call-through, so `act` around the caller's own call still works).
+const withFleet = ({ children }) => <FleetContext.Provider value={{ devices: fleetDevices }}>{children}</FleetContext.Provider>;
 function setup() {
-  const { result, rerender } = renderHook(() => useContentDispatch());
+  const { result, rerender } = renderHook(() => useContentDispatch(), { wrapper: withFleet });
   return {
     rerender,
     dispatch: (...args) => result.current.dispatch(...args),
@@ -84,7 +86,7 @@ beforeEach(() => {
   navState = { view: 'today', params: {} };
   castTargetState = { targetIds: [], mode: 'transfer' };
   dispatchesState = new Map();
-  fleetDevices = [{ id: 'livingroom-tv', name: 'Living Room TV' }, { id: 'office-tv', name: 'Office TV' }];
+  fleetDevices = [{ id: 'livingroom-tv', name: 'Living Room TV' }, { id: 'office-tv', name: 'Office TV' }, { id: 'speaker-red', name: 'Red Speaker' }];
 });
 
 describe('useContentDispatch', () => {
@@ -225,7 +227,7 @@ describe('useContentDispatch', () => {
   });
 
   it('returns the branch it took', () => {
-    const { result, rerender } = renderHook(() => useContentDispatch());
+    const { result, rerender } = renderHook(() => useContentDispatch(), { wrapper: withFleet });
     let route;
     act(() => { route = result.current.dispatch('plex:1', { title: 'A' }); });
     expect(route).toBe('detail');
@@ -548,7 +550,7 @@ describe('useContentDispatch', () => {
 describe('useContentDispatch in a search opened for one device', () => {
   const film = { id: 'plex:1', title: 'Arrival', type: 'movie' };
   const setupFor = (pick) => renderHook(() => useContentDispatch(), {
-    wrapper: ({ children }) => <PickForContext.Provider value={pick}>{children}</PickForContext.Provider>,
+    wrapper: ({ children }) => withFleet({ children: <PickForContext.Provider value={pick}>{children}</PickForContext.Provider> }),
   }).result;
 
   it('sends the pick there and not to the aim, ends the pick, and learns nothing', () => {

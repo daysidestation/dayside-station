@@ -120,6 +120,33 @@ describe('PlayedEarlier', () => {
   });
 });
 
+describe('PlayedEarlier space', () => {
+  it('holds a page of rows under its title while it is read, and after a failure', async () => {
+    let fail;
+    apiMock.mockImplementation((path) => (path.includes('/played-earlier') ? new Promise((_, no) => { fail = no; }) : Promise.resolve({ items: [] })));
+    render(<MantineProvider><PlayedEarlier screenId="livingroom-tv" /></MantineProvider>);
+    expect(screen.getByText('Played earlier')).toBeInTheDocument();
+    expect(screen.getByTestId('played-earlier-loading').querySelectorAll('.played-earlier-row .art-frame')).toHaveLength(10);
+    await act(async () => fail(new Error('boom')));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t load what played here');
+    expect(document.querySelectorAll('.played-earlier-row')).toHaveLength(10);
+    expect(screen.queryByTestId('played-earlier-empty')).toBeNull();
+  });
+
+  it('keeps the rows on the page while Show more reads a longer list', async () => {
+    const ten = Array.from({ length: 10 }, (_, i) => ({ ...rows[0], contentId: `plex:${i}`, startedAt: new Date(Date.now() - i * 1000).toISOString() }));
+    apiMock.mockImplementation((path) => {
+      if (path.includes('limit=10')) return Promise.resolve({ items: ten });
+      return path.includes('/played-earlier') ? new Promise(() => {}) : Promise.resolve({ items: [] });
+    });
+    render(<MantineProvider><PlayedEarlier screenId="livingroom-tv" /></MantineProvider>);
+    await screen.findByTestId('played-earlier-9');
+    fireEvent.click(screen.getByTestId('played-earlier-more'));
+    expect(screen.getByTestId('played-earlier-9')).toBeInTheDocument();
+    expect(screen.queryByTestId('played-earlier-loading')).toBeNull();
+  });
+});
+
 describe('PlayedEarlier refresh (review)', () => {
   it('does not refetch on every track change; at most once a minute', async () => {
     const calls = () => apiMock.mock.calls.filter(c => String(c[0]).includes('/played-earlier')).length;

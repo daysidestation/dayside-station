@@ -45,9 +45,11 @@ beforeEach(() => {
   controller.setPlayerHandle({ play: vi.fn(), pause: vi.fn(), seek: vi.fn() });
 });
 
+const withOffice = ({ children }) => <FleetContext.Provider value={{ devices: [{ id: 'office-tv', name: 'Office TV' }] }}>{children}</FleetContext.Provider>;
+
 describe('useContentDispatch outcomes', () => {
   it('a local Play records one quiet confirmation naming the item, with Undo, and no toast', async () => {
-    const { result } = renderHook(() => useContentDispatch());
+    const { result } = renderHook(() => useContentDispatch(), { wrapper: withOffice });
     await act(async () => { result.current.dispatchLeafVerb('playNow', 'plex:55854', { title: 'Arrival', format: 'video' }); await Promise.resolve(); });
     expect(recordLocal).toHaveBeenCalledTimes(1);
     expect(recordLocal).toHaveBeenCalledWith(expect.objectContaining({
@@ -59,7 +61,7 @@ describe('useContentDispatch outcomes', () => {
   });
 
   it('a local Add from a different control confirms the same way', async () => {
-    const { result } = renderHook(() => useContentDispatch());
+    const { result } = renderHook(() => useContentDispatch(), { wrapper: withOffice });
     await act(async () => { result.current.dispatchLeafVerb('add', 'plex:697368', { title: 'Disclosure Day', format: 'video' }); await Promise.resolve(); });
     expect(recordLocal).toHaveBeenCalledWith(expect.objectContaining({ kind: 'add', phase: 'running', item: expect.objectContaining({ title: 'Disclosure Day' }) }));
     expect(resolveLocal).toHaveBeenCalledWith('local-attempt', expect.objectContaining({ phase: 'confirmed', ordinal: 1 }));
@@ -68,7 +70,7 @@ describe('useContentDispatch outcomes', () => {
 
   it('an aimed Play leaves confirmation to the dispatch outcome, not a toast', async () => {
     aim = { targetIds: ['office-tv'], mode: 'fork' };
-    const { result } = renderHook(() => useContentDispatch());
+    const { result } = renderHook(() => useContentDispatch(), { wrapper: withOffice });
     await act(async () => { result.current.dispatchLeafVerb('playNow', 'plex:55854', { title: 'Arrival', format: 'video' }); await Promise.resolve(); });
     expect(dispatchToTarget).toHaveBeenCalled();
     expect(notificationsShow).not.toHaveBeenCalled();
@@ -77,7 +79,7 @@ describe('useContentDispatch outcomes', () => {
 
   it('a rejected local action is reported as a failed outcome', async () => {
     controller.execute = vi.fn(() => ({ ok: false, code: 'ITEM_ACTION_FAILED', reason: 'This screen is busy' }));
-    const { result } = renderHook(() => useContentDispatch());
+    const { result } = renderHook(() => useContentDispatch(), { wrapper: withOffice });
     await act(async () => { result.current.dispatchLeafVerb('add', 'plex:697368', { title: 'Disclosure Day', format: 'video' }); await Promise.resolve(); await Promise.resolve(); });
     expect(resolveLocal).toHaveBeenCalledWith('local-attempt', expect.objectContaining({ phase: 'failed', reason: 'This screen is busy' }));
     expect(notificationsShow).not.toHaveBeenCalled();
@@ -88,7 +90,7 @@ describe('useContentDispatch outcomes', () => {
 describe('selected quality dispatch', () => {
   it('attaches per-item overrides to local playback and preserves them in the queue', async () => {
     selectedOverrides = { 'plex:42': { maxResolution: '720', maxVideoBitrate: 4000, transcode: 'force', adaptive: false } };
-    const { result } = renderHook(() => useContentDispatch());
+    const { result } = renderHook(() => useContentDispatch(), { wrapper: withOffice });
     await act(async () => { result.current.dispatchLeafVerb('playNow', 'plex:42', { title: 'Movie', format: 'video' }); });
     expect(controller.getSnapshot().currentItem).toMatchObject(selectedOverrides['plex:42']);
     expect(controller.getSnapshot().queue.items[0]).toMatchObject(selectedOverrides['plex:42']);
@@ -98,7 +100,7 @@ describe('selected quality dispatch', () => {
   it('sends selected overrides in the remote item action', async () => {
     selectedOverrides = { 'plex:42': { maxResolution: '720', adaptive: false } };
     aim = { targetIds: ['office-tv'], mode: 'fork' };
-    const { result } = renderHook(() => useContentDispatch());
+    const { result } = renderHook(() => useContentDispatch(), { wrapper: withOffice });
     await act(async () => { result.current.dispatchLeafVerb('playNow', 'plex:42', { title: 'Movie', format: 'video' }); });
     expect(dispatchToTarget).toHaveBeenCalledWith(expect.objectContaining({ itemAction: expect.objectContaining({ item: expect.objectContaining(selectedOverrides['plex:42']) }) }));
   });
@@ -119,6 +121,31 @@ describe('useContentDispatch — the ▶ goes where it says (controller-backed)'
     await act(async () => { result.current.dispatchLeafVerb('playNow', 'plex:775444', film); await Promise.resolve(); });
     expect(dispatchToTarget).toHaveBeenCalledWith(expect.objectContaining({ targetIds: ['office-tv'], play: 'plex:775444', mode: 'fork' }));
     expect(controller.getSnapshot().currentItem).toBeNull();
+  });
+
+  // The chip says "Unknown device" then: a play that named one from its id went there all the same.
+  it.each([
+    ['could not be read', { devices: [], error: new Error('no') }],
+    ['take too long', { devices: [], loading: true, unread: { list: true, names: false } }],
+    ['came without it', { devices: [{ id: 'den-tv', name: 'Den TV', type: 'tv' }] }],
+  ])('a chosen device is asked for when the devices %s: ▶, a whole show and Add send nothing anywhere', async (_, fleet) => {
+    aim = { targetIds: ['office-tv'], mode: 'fork' };
+    habitsStore().recordScreen('video', ['den-tv']);
+    const { result } = renderHook(() => useContentDispatch(), {
+      wrapper: ({ children }) => <FleetContext.Provider value={{ identity: { deviceId: 'browser:me' }, ...fleet }}>{children}</FleetContext.Provider>,
+    });
+    const show = { id: 'plex:9', title: 'Bluey', type: 'show' };
+    const song = { title: 'Silent Night', type: 'track' };
+    await act(async () => {
+      expect(result.current.dispatchLeafVerb('playNow', 'plex:775444', film)).toBe('ask');
+      expect(result.current.dispatchLeafVerb('playNow', 'plex:5', song)).toBe('ask');
+      expect(result.current.dispatchLeafVerb('add', 'plex:5', song)).toBe('ask');
+      expect(result.current.playContainerAsQueue('plex:9', show)).toBe('ask');
+      expect(result.current.addContainerToQueue('plex:9', show)).toBe('ask');
+      await Promise.resolve();
+    });
+    expect(dispatchToTarget).not.toHaveBeenCalled();
+    expect(controller.getSnapshot().queue.items).toHaveLength(0);
   });
 
   it('Play next follows it there too', async () => {

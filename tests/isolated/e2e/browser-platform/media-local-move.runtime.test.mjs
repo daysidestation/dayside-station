@@ -145,7 +145,7 @@ for (const { entry, accepted, leaveRemote } of [
           await expect(page.getByTestId('now-playing-view')).toBeVisible();
         }
       } else {
-        await expect(announced).toContainText('Could not confirm the other screen stopped.');
+        await expect(announced).toContainText('Could not confirm the other device stopped.');
         await expect(announced).toContainText('Remote track');
       }
     } finally {

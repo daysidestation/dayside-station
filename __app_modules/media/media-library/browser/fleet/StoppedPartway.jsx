@@ -18,6 +18,7 @@ import { useRetryDegradedResource } from '../household/useRetryDegradedResource.
 import { ArtCollection } from '../shared/ArtCollection.jsx';
 import { ArtFrame } from '../shared/ArtFrame.jsx';
 import { PlainButton } from '../shared/PlainButton.jsx';
+import { useEnded } from '../shared/waits.jsx';
 import { canonicalFleetId } from './browserLiveness.js';
 import { CardShape, shownName } from './DeviceCards.jsx';
 import { thisPage } from './thisPage.js';
@@ -97,12 +98,12 @@ export function StoppedPartway({ carryOn, deviceFor, now, screens, room, playing
   });
   useEffect(() => { if (carryOn.data) lastCount.write(String(found.length)); }, [carryOn.data, found.length]);
   const shown = found.slice(0, Math.max(0, room));
-  const outcome = dataOutcome({ ...carryOn, isEmpty: () => shown.length === 0 });
+  const { outcome, retry } = useEnded(dataOutcome({ ...carryOn, isEmpty: () => shown.length === 0 }), carryOn.reload);
   // Usually nothing was: then no room is held for it.
   if (room < 1 || (outcome === 'loading' && !expected)) return null;
   return (
     <DataSlot name="what was stopped partway" className="fleet-partway" data-testid="fleet-partway" outcome={outcome}
-      placeholder={PartwayShape} count={Math.max(1, Math.min(room, expected))} onRetry={carryOn.reload}>
+      placeholder={PartwayShape} count={Math.max(1, Math.min(room, expected))} onRetry={retry}>
       <PartwayCards found={shown} playing={playing} />
     </DataSlot>
   );

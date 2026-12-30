@@ -1,6 +1,6 @@
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, createEvent, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, createEvent, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 import { resetApiResourceCache } from '../../../../../frontend/src/lib/hooks/useApiResource.js';
 
@@ -49,6 +49,7 @@ const pickDestination = (rowId) => {
 };
 
 import { DetailView } from "./DetailView.jsx";
+import { resetShelfSummaries } from "./shelfSummaries.js";
 import { PhoneKeepsProvider } from "../cast/usePhoneKeeps.jsx";
 import { FleetContext } from "../fleet/FleetProvider.jsx";
 import { habitsStore } from "../habits/mediaHabits.js";
@@ -390,12 +391,71 @@ describe('DetailView Play Now', () => {
     contentState = { info: null, loading: false, error: Object.assign(new Error('HTTP 404'), { status: 404 }) };
     const { unmount } = render(<MantineProvider><DetailView contentId="plex:404" /></MantineProvider>);
     expect(screen.getByTestId('not-found')).toHaveTextContent('/library/item/plex:404');
-    expect(screen.queryByTestId('detail-error')).toBeNull();
+    expect(screen.queryByTestId('detail-error-state')).toBeNull();
     unmount();
     contentState = { info: null, loading: false, error: Object.assign(new Error('HTTP 503'), { status: 503 }) };
     render(<MantineProvider><DetailView contentId="plex:404" /></MantineProvider>);
-    expect(screen.getByTestId('detail-error')).toBeInTheDocument();
+    expect(screen.getByTestId('detail-error-state')).toBeInTheDocument();
     expect(screen.queryByTestId('not-found')).toBeNull();
+  });
+  it('waits in the shape of the page, with nothing to focus in it', () => {
+    contentState = { info: null, loading: true, error: null, reload: vi.fn() };
+    render(<MantineProvider><DetailView contentId="plex:685088" /></MantineProvider>);
+    const shape = screen.getByTestId('detail-loading').querySelector('.detail-layout');
+    expect(shape).toHaveAttribute('aria-hidden', 'true');
+    for (const part of ['.detail-art .art-frame', '.detail-title', '.detail-meta', '.detail-aside .detail-fact']) expect(shape.querySelector(part)).not.toBeNull();
+    expect(shape.querySelectorAll('button, a, [tabindex]')).toHaveLength(0);
+  });
+  it('a failed read keeps the space, says so and reads again on Retry', () => {
+    const reload = vi.fn();
+    contentState = { info: null, loading: false, error: new Error('down'), reload };
+    render(<MantineProvider><DetailView contentId="plex:685088" /></MantineProvider>);
+    expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t load this item');
+    expect(screen.getByTestId('detail-error-state').querySelector('.detail-layout')).not.toBeNull();
+    expect(screen.queryByText('No details available for this item')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+  it.each([['during a refresh', { loading: true, error: null }, false], ['after one that failed', { loading: false, error: new Error('down') }, true]])(
+    'keeps the item on the page %s', (_when, state, says) => {
+      contentState = { ...contentState, ...state, reload: vi.fn() };
+      render(<MantineProvider><DetailView contentId="plex:685088" /></MantineProvider>);
+      expect(screen.getByTestId('detail-view')).toHaveTextContent('Episode 3');
+      expect(Boolean(screen.queryByText('Couldn’t refresh this item'))).toBe(says);
+    });
+  it('holds the line and the width a saved place needs until it is known', async () => {
+    let answer;
+    apiMock.mockImplementation((url) => (String(url).includes('carry-on') ? new Promise((resolve) => { answer = resolve; }) : Promise.resolve({ items: [] })));
+    contentState.info = { title: 'Arrival', type: 'movie', duration: 6000 };
+    render(<MantineProvider><DetailView contentId="plex:55854" /></MantineProvider>);
+    expect(screen.getByTestId('detail-progress-space')).toBeInTheDocument();
+    expect(screen.getByTestId('detail-play-now-spare')).toHaveTextContent('Resume here · 1:40:00');
+    await act(async () => answer({ items: [{ contentId: 'plex:55854', playhead: 1560, duration: 6000, finished: false }] }));
+    expect(screen.queryByTestId('detail-progress-space')).toBeNull();
+    expect(screen.getByTestId('detail-progress')).toBeInTheDocument();
+  });
+
+  describe("a collection's first rows", () => {
+    const album = () => { contentState.info = { title: 'Album', type: 'album', itemType: 'container' }; render(<MantineProvider><DetailView contentId="plex:9" /></MantineProvider>); return screen.getByTestId('detail-contents-slot'); };
+    const lists = (reply) => apiMock.mockImplementation((url) => (String(url).includes('/list/') ? reply() : Promise.resolve({ items: [] })));
+    beforeEach(() => resetShelfSummaries());
+    it('hold five rows while they are read', () => {
+      lists(() => new Promise(() => {}));
+      expect(album().querySelectorAll('.detail-contents__row')).toHaveLength(5);
+    });
+    it('say when they could not be read, and Retry reads them', async () => {
+      lists(() => Promise.reject(new Error('down')));
+      const slot = album();
+      await waitFor(() => expect(within(slot).getByRole('alert')).toHaveTextContent('Couldn’t load what is in it'));
+      lists(() => Promise.resolve({ items: [{ id: 'plex:10', title: 'First song' }], total: 1 }));
+      fireEvent.click(within(slot).getByRole('button', { name: 'Retry' }));
+      expect(await screen.findByTestId('detail-contents-row-plex:10')).toHaveTextContent('First song');
+    });
+    it('give their space up when there are none', async () => {
+      lists(() => Promise.resolve({ items: [], total: 0 }));
+      const slot = album();
+      await waitFor(() => expect(slot).toBeEmptyDOMElement());
+    });
   });
 
   it('routes the loaded detail item through the current destination dispatcher', async () => {
@@ -729,6 +789,17 @@ describe('DetailView of something to read', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: 'Read here' }));
     expect(readOn.choseHere).toHaveBeenCalled();
     expect(navPush).toHaveBeenCalledWith('read', { contentId: 'komga:b' });
+  });
+  it('Read asks where while the chosen device is not known, and Read here is under its arrow', () => {
+    readOn = { elsewhere: false, asks: true, label: 'Read on…', send: vi.fn(), choseHere: vi.fn() };
+    contentState.info = { title: 'December 1985', type: 'issue', mediaType: 'document', format: 'readable_paged' };
+    show('komga:b');
+    fireEvent.click(screen.getByRole('button', { name: 'Read on…' }));
+    expect(screen.getByTestId('picker-open')).toHaveAttribute('data-kind', 'playOn');
+    expect(readOn.send).not.toHaveBeenCalled();
+    expect(navPush).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Other ways to read' }));
+    expect(screen.getByRole('menuitem', { name: 'Read here' })).toBeInTheDocument();
   });
   const show = (contentId) => render(<MantineProvider><DetailView contentId={contentId} /></MantineProvider>);
   it('a magazine opens in the reader or on a screen, and offers nothing to play', () => {

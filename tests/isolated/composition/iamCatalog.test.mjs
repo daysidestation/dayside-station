@@ -18,6 +18,7 @@ import { captureExpressAssembly } from '#composition/access/httpSurfaceCapture.m
 import { compileContracts } from '#composition/access/contractCatalog.mjs';
 import { loadContractManifests } from '#system/config/apiContractLoader.mjs';
 import { inventory } from '../../../scripts/access/api-inventory.mjs';
+import { iamBrowserMounts } from './iamBrowserFixtures.mjs';
 import { mountAdministration, createAccessModel, createAccessModelRouter } from '../../../__capabilities/iam/server/public.mjs';
 import { accessModelAuthority } from '#composition/access/accessModelSources.mjs';
 import { checkHistoryExamples } from '../api/access/explorerProof.mjs';
@@ -161,10 +162,7 @@ it.each([false, true])('lists current eligible actions only (enforce=%s)', async
       } });
     // Install the production IAM declaration from actual assembly observations.
     expect(installedContracts.owners).toContain('__capabilities/iam');
-    const observed = inventory({ ...capture, mounted: [...capture.mounted,
-      { surfaceId: 'admin', channel: 'spa', operation: '/admin/household/access/:section' },
-      { surfaceId: 'admin', channel: 'spa', operation: '/admin/household/nfc' },
-      { surfaceId: 'admin', channel: 'spa', operation: '/admin/developer/api-explorer' }] }).rows;
+    const observed = inventory({ ...capture, mounted: [...capture.mounted, ...iamBrowserMounts()] }).rows;
     expect(observed.filter(row => row.operation?.includes('api-explorer'))).toEqual(expect.arrayContaining([expect.objectContaining({ surfaceId: 'http.access' })]));
     expect(runtime.installContracts(observed).issues).toEqual([]);
     // Add synthetic compiled NFC declarations before its real registry is delivered in Task 7.

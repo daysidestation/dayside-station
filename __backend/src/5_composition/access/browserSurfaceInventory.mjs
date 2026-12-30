@@ -63,7 +63,7 @@ export function createBrowserSurfaceCatalog() {
 /** Report actual built entries, including routes that have no policy registration. */
 export function inspectBuiltBrowserSurfaces(manifest, catalog) {
   const registrations = [...catalog.surfaces(), ...(catalog.inventory?.().contracts ?? [])];
-  return inspectBrowserSurfaces(manifest, registrations, loadContractManifests(['frontend']));
+  return inspectBrowserSurfaces(manifest, registrations, loadContractManifests(['frontend', '__capabilities/iam']));
 }
 
 /** Match a route inventory against the registrations and renderer reviews supplied by the caller. */
@@ -79,7 +79,7 @@ export function inspectBrowserSurfaces(manifest, registrations, declarations) {
     const expected = registered.get(operation);
     const review = reviewed.get(operation);
     const surfaceId = developmentOnly === (expected === 'development-only')
-      && (!review || review.render === browserRender)
+      && review?.render === browserRender
       && browserRenderPolicy(browserRender, { nestedAdmin: browserParent === '/admin/*', screenApp, developmentOnly }) === expected ? expected : null;
     classifications[operation] = surfaceId ?? 'unknown';
     mounted.push({ channel: 'spa', operation, surfaceId: surfaceId ?? 'unattributed-spa', browserRender, developmentOnly, browserParent,

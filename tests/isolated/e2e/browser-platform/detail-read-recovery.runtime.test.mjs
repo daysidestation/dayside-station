@@ -8,7 +8,7 @@ const cases = [
     name: 'Media Item Detail', region: 'Item details',
     path: '/library/item/plex:123', endpoint: '/api/v1/info/plex/123',
     payload: { contentId: 'plex:123', title: 'Fixture Film', type: 'movie' },
-    result: 'Fixture Film', retry: 'Try again', back: page => page.getByTestId('detail-back'),
+    result: 'Fixture Film', back: page => page.getByTestId('detail-back'),
     exit: page => page.getByTestId('browse-view'), destination: '/library/catalog',
   },
   {
@@ -49,7 +49,7 @@ async function openFailedRead(page, fixture) {
     pending = route;
   });
   await page.goto(fixture.path);
-  const retry = page.getByRole('button', { name: fixture.retry ?? 'Retry', exact: true });
+  const retry = page.getByRole('button', { name: 'Retry', exact: true });
   await expect(retry).toBeVisible();
   return {
     calls, retry,

@@ -4,12 +4,12 @@
 
 ## Deployment settings
 
-For a new installation or public demo, leave the backend setting unset. The repository variable is set to `1` to run CI independently of each installation's runtime setting.
+For a new installation or public demo, leave the backend setting unset. The Architecture workflow checks contracts by default. Set the GitHub Actions repository variable to `0` to pause that job. The repository variable has no effect on the running station.
 
-| Where to set `DAYSIDE_IAM_CONTRACTS` | Unset or `0` | `1` |
-| --- | --- | --- |
-| Backend process environment, read at startup | Skip new contract installation unless NFC activation has persisted | Install the IAM catalog and Zoom meeting contracts in scoped composition and evaluate NFC migration eligibility |
-| GitHub Actions repository variable | Skip the Architecture workflow's `api-contracts` job | Build, capture a disposable installation and compare against the reviewed baseline |
+| Where to set `DAYSIDE_IAM_CONTRACTS` | Unset | `0` | `1` |
+| --- | --- | --- | --- |
+| Backend process environment, read at startup | Skip new contract installation unless NFC activation has persisted | Same as unset | Install the IAM catalog and Zoom meeting contracts in scoped composition and evaluate NFC migration eligibility |
+| GitHub Actions repository variable | Build, capture a disposable installation and compare against the reviewed baseline | Skip the Architecture workflow’s `api-contracts` job | Same as unset |
 
 Restart the backend after an environment change. Existing authentication, ACLs, household policy, device eligibility and proof checks remain active. This setting does not change the [browser policy switch](browser-policy.md), deploy the frontend or disable decision telemetry.
 
@@ -157,7 +157,17 @@ on loopback and opens no listener. No library or model is contacted.
 
 ### Browser entry declarations
 
-The [browser owner manifest](../../../frontend/api.contract.yml) lists each reviewed SPA shell, nested Admin entry and registered screen app. Entry metadata records the rendered component, enclosing SetupCheck boundary, AuthGate scoped-only and legacy-boundary settings, resource type, scope and proof. Unknown gate props, unresolved spreads and unexpected component overrides leave the route unclassified. The Vite build emits the actual route and renderer inventory for installed reconciliation. Changes to the route, renderer or production availability require a matching reviewed declaration. The Admin permission explicitly permits the browser owner to reference its existing action.
+The [browser owner manifest](../../../frontend/api.contract.yml) lists the SPA shells, registered screen apps and most nested Admin pages. Entry metadata records the rendered component, enclosing SetupCheck boundary, AuthGate scoped-only and legacy-boundary settings, resource type, scope and proof. Unknown gate props, unresolved spreads and unexpected component overrides leave the route unclassified. The Vite build emits the actual route and renderer inventory for installed reconciliation. Changes to the route, renderer or production availability require a matching reviewed declaration. The Admin permission explicitly permits the browser owner to reference its existing action.
+
+The [IAM manifest](../../../__capabilities/iam/api.contract.yml) owns three pages under the Admin gate at `/admin/*`. The push check examines the source routes. The installed check reads the Vite inventory. Both check the page identity, renderer, parent and action against the same review.
+
+| Address | Operation | Renderer | Action |
+| --- | --- | --- | --- |
+| `/admin/household/access/:section` | `iam.access.section` | `LegacyAccessRoute>AccessSettings` | `admin.enter` |
+| `/admin/household/nfc` | `iam.household.nfc.page` | `NfcTags` | `admin.enter` |
+| `/admin/developer/api-explorer` | `explorer.page` | `LegacyAccessRoute>ApiExplorer` | `explorer.view` |
+
+The legacy shell registers Explorer under `admin.enter` before contract activation. Its compiled operation requires `explorer.view`. Without scoped sign-in, `LegacyAccessRoute` redirects to Access. The inventory records both the wrapper and its child so that swapping two pages fails review. A server without frontend assets can omit these pages. With IAM contracts enabled, a mounted IAM page with the wrong renderer or parent stops contract installation at startup. Rebuild the frontend after a renderer change before running installed checks.
 
 The [Actions entry](access-model.md#actions-in-admin) at `/admin/access/actions` uses `browser.admin.access.actions` and `admin.enter`. The former Roles, Permissions, APIs and Views addresses keep their own IDs and checks. Both `/admin/access/roles/new` and `/admin/access/new-role` open the same editor.
 

@@ -72,10 +72,6 @@ export function useDispatchTargetPicker({ source, onComplete, intent = 'dispatch
     [audioOutputsDisabled, audioOnlyIds],
   );
   const [selectedRaw, setSelected] = useState(() => new Set(defaultTargets));
-  const selected = useMemo(
-    () => (audioOutputsDisabled ? new Set([...selectedRaw].filter((id) => !isBlockedId(id))) : selectedRaw),
-    [selectedRaw, audioOutputsDisabled, isBlockedId],
-  );
   const [multi, setMulti] = useState(() => defaultTargets.length > 1);
   // A play, queue or document source has no session to move, so it can only ever fork.
   const noSnapshotSource = !!(source?.play || source?.queue || source?.document) && !(source?.getSnapshot || source?.snapshot);
@@ -108,12 +104,10 @@ export function useDispatchTargetPicker({ source, onComplete, intent = 'dispatch
   // never be used as proof that submit has a payload to dispatch.
   const hasPotentialContent = !!(source?.getSnapshot || source?.snapshot || source?.play || source?.queue || source?.document);
   const hasMoveSnapshot = !!(source?.getSnapshot || source?.snapshot);
-  const moveSupported = hasMoveSnapshot && selected.size === 1;
   // Move needs exactly one screen. Judged on the screens actually being sent
   // to (a tap sends before React has re-rendered the selection).
   const moveBlockedFor = useCallback((count) => hasPotentialContent && mode === 'transfer' && !asksKeepOrStop
     && !(hasMoveSnapshot && count === 1), [hasPotentialContent, mode, asksKeepOrStop, hasMoveSnapshot]);
-  const moveUnavailable = selected.size > 0 && moveBlockedFor(selected.size);
 
   // What is being sent decides which screens can take it: a film never lists
   // a speaker, and a screen that takes no content is never offered at all.
@@ -149,6 +143,13 @@ export function useDispatchTargetPicker({ source, onComplete, intent = 'dispatch
     rankScreens(soundOnly, { preferredIds, weights }),
     phoneViews, isPhone,
   );
+  // Only a device in the list is a target: an aim nobody can name (the list could not be read, or the device
+  // is gone) is not ticked, not counted and not sent to.
+  const offeredIds = [...devices, ...audioOutputs].map((device) => device.id).filter((id) => !isBlockedId(id));
+  const offeredKey = offeredIds.join('\n');
+  const selected = useMemo(() => new Set(offeredIds.filter((id) => selectedRaw.has(id))), [selectedRaw, offeredKey]); // eslint-disable-line react-hooks/exhaustive-deps -- offeredKey names offeredIds
+  const moveSupported = hasMoveSnapshot && selected.size === 1;
+  const moveUnavailable = selected.size > 0 && moveBlockedFor(selected.size);
   const canTop = screenCanTop({ preferredIds, weights });
   // "Usual" is only ever a learned habit, never the current aim.
   const usualIds = learnedFirst?.source === 'learned' ? learnedFirst.targetIds : [];
@@ -196,7 +197,7 @@ export function useDispatchTargetPicker({ source, onComplete, intent = 'dispatch
     if (multi) {
       setPendingId(null);
       setSelected((prev) => {
-        const next = new Set(prev);
+        const next = new Set(offeredIds.filter((one) => prev.has(one)));
         if (next.has(id)) next.delete(id);
         else next.add(id);
         return next;
@@ -211,7 +212,7 @@ export function useDispatchTargetPicker({ source, onComplete, intent = 'dispatch
     }
     setPendingId(null);
     submitRef.current?.([id]);
-  }, [multi, pendingId, asksBeforeReplacing, fleet.store, isBlockedId]);
+  }, [multi, pendingId, asksBeforeReplacing, fleet.store, isBlockedId, offeredKey]); // eslint-disable-line react-hooks/exhaustive-deps -- offeredKey names offeredIds
 
   /** The row's own "Play here instead": sends to the screen it asked about. */
   const confirmReplace = useCallback((id) => {
@@ -226,10 +227,10 @@ export function useDispatchTargetPicker({ source, onComplete, intent = 'dispatch
   const toggleMulti = useCallback(() => {
     setPendingId(null);
     setMulti((wasMulti) => {
-      if (wasMulti) setSelected((prev) => new Set([...prev].filter((id) => !isBlockedId(id)).slice(0, 1)));
+      if (wasMulti) setSelected((prev) => new Set(offeredIds.filter((id) => prev.has(id)).slice(0, 1)));
       return !wasMulti;
     });
-  }, [isBlockedId]);
+  }, [offeredKey]); // eslint-disable-line react-hooks/exhaustive-deps -- offeredKey names offeredIds
 
   const canSubmit = selected.size > 0;
 
@@ -364,7 +365,7 @@ export function useDispatchTargetPicker({ source, onComplete, intent = 'dispatch
   hereRef.current = playHere;
 
   return {
-    devices, audioOutputs, audioOutputsDisabled, kind, selected, multi, mode, asksKeepOrStop, canSubmit, localPlaying, hasPotentialContent, moveSupported, moveUnavailable, dispatchError,
+    devices, audioOutputs, audioOutputsDisabled, kind, selected, aimed: selectedRaw.size > 0, multi, mode, asksKeepOrStop, canSubmit, localPlaying, hasPotentialContent, moveSupported, moveUnavailable, dispatchError,
     usualIds, here, pendingId, localNow, canTop,
     select, toggleMulti, setMode, submit, playHere, confirmReplace, cancelReplace,
   };

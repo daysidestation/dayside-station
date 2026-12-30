@@ -14,7 +14,7 @@ for (const width of [360, 768, 1100, 1280, 1440]) {
       const reply = json => route.fulfill({ json });
       if (path.endsWith('/media/occasions')) {
         await release.promise;
-        return reply({ occasions: ['early', 'late'].map(id => ({ id, name: id, mode: 'pick', kind: 'agenda', target: 'agenda:' + id })) });
+        return reply({ occasions: [['early', 'agenda:early'], ['late', 'agenda:late']].map(([id, target]) => ({ id, name: id, mode: 'pick', kind: 'agenda', target })) });
       }
       if (path.endsWith('/list/agenda/late')) await last.promise;
       if (path.includes('/list/agenda/')) return reply({ items });

@@ -26,6 +26,7 @@ import { PeekContext } from "../peek/PeekContext.js";
 import { useIntent } from "../peek/useIntent.js";
 import { showsIntent, intentCue, intentWords } from "../peek/intent.js";
 import { shownQueueIndex } from "../peek/intentControls.js";
+import { SkeletonText } from '@/lib/ui/Skeleton.jsx';
 import { TopMoreList } from '@/lib/ui/TopMore.jsx';
 import mediaLog from "../logging/mediaLog.js";
 
@@ -202,6 +203,18 @@ export function QueuePanel({ target = 'local', availability = null, showPlayedEa
   const repeatCue = intentCue(repeatIntent);
   const repeatWords = intentWords(repeatIntent);
   const soloRepeat = <SoloRepeat target={target} available={controlsAvailable} />;
+
+  // A screen that has reported nothing may well have a queue: say it is not known.
+  if (remoteId && !snapshot && !q) {
+    return (
+      <>
+        <div data-testid="queue-unknown" className="queue-empty">
+          <Text c="dimmed" size="sm" className="queue-empty-text">What is queued here is not known.</Text>
+        </div>
+        {playedEarlier}
+      </>
+    );
+  }
 
   if (!q || !Array.isArray(q.items) || q.items.length === 0) {
     // A single dispatched item plays with an empty queue array (the device
@@ -453,6 +466,27 @@ export function QueuePanel({ target = 'local', availability = null, showPlayedEa
       </ul>
       <EndOfQueueChoice target={target} targetName={remoteId ? deviceName(remoteDevice, remoteId) : null} />
       {playedEarlier}
+    </div>
+  );
+}
+
+/** A screen's queue before the screen has said what is in it. */
+export function QueueShape({ count = 5 }) {
+  return (
+    <div className="queue-panel" aria-hidden="true">
+      <Group className="queue-toolbar" gap={4} wrap="nowrap">
+        <Text component="div" className="queue-title">Queue</Text>
+        {/* As high as its buttons (the theme's own height). */}
+        <span style={{ height: '2.75rem' }} />
+      </Group>
+      <ul className="queue-items">
+        {Array.from({ length: count }, (_, i) => (
+          <li key={i} className="queue-item">
+            <span className="queue-item-index" />
+            <span className="queue-item-title"><span className="queue-item-text"><SkeletonText width={i % 2 ? '14em' : '11em'} /></span></span>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

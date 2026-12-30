@@ -26,11 +26,11 @@ describe('complete ClickUp observations',()=>{
 it('retains metadata for a configured empty list without inventing task activity',async()=>{const s=setup(async u=>u.pathname.endsWith('/space')?spaces:{tasks:[],last_page:true});await s.harvester.harvest('sample');expect(s.current.get('sample:clickup').containers).toContainEqual(expect.objectContaining({id:'sample-list',nativeKind:'list',statuses:[{status:'review',type:'custom'},{status:'accepted',type:'closed'}]}));});
 
 it.each([
- ['a list whose space was archived does not stop the others',spaces.spaces,true,'success'],
- ['a list of a space nobody can see still fails the read',[],false,'error'],
-])('%s',async(_name,archived,complete,status)=>{
- const s=setup(async u=>u.pathname.endsWith('/space')?{spaces:u.searchParams.get('archived')==='true'?archived:[]}:{tasks:[],last_page:true});
- const r=await s.harvester.harvest('sample');
- expect(r).toMatchObject({status,coverage:{complete}});
- expect(s.requests.filter(u=>u.pathname.endsWith('/space'))).toHaveLength(2);
+ ['a deleted list does not stop the others',{deleted:true},'success',true],
+ ['a list of a space the account cannot see still fails the read',{deleted:false},'error',false],
+])('%s',async(_name,gone,status,complete)=>{
+ const s=stores(),lists={'sample-list':{id:'sample-list',name:'Sample list',space:{id:'sample-space'}},'gone-list':{id:'gone-list',name:'Gone',space:{id:'gone-space'},...gone}};
+ const harvester=new ClickUpHarvester({...s,httpClient:{get:async url=>{const u=new URL(url),id=u.pathname.match(/\/list\/(.+)$/)?.[1];return {data:id?lists[id]:u.pathname.endsWith('/space')?spaces:{tasks:isDone(u)?[]:[clickTask()],last_page:true}};}},getUserAuth:()=>({api_key:'fixture-key',workspace_id:'sample-team'}),adapterConfig:{statuses:['in progress'],done_statuses:['done']},workScopeForUser:()=>scope('delivery',['gone-list','sample-list']),clock:()=>AS_OF,logger:quiet});
+ expect(await harvester.harvest('sample')).toMatchObject({status,coverage:{complete}});
+ expect(s.current.get('sample:clickup')?.containers.map(c=>c.id)).toEqual(complete?['sample-list']:undefined);
 });

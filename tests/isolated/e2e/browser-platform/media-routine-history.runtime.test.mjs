@@ -94,7 +94,7 @@ test('Media Routines settles and retries history and flags independently', async
   await expect(historyRow).toHaveCount(0);
   await held.get('history-1').fulfill(unavailable);
 
-  const retryHistory = page.getByRole('button', { name: 'Retry routine history', exact: true });
+  const retryHistory = history.getByRole('button', { name: 'Retry', exact: true });
   await expect(page.getByTestId('routine-history-error')).toBeVisible();
   await retryHistory.press('Enter');
   await expect.poll(() => reads).toEqual({ history: 2, flags: 1 });
@@ -115,7 +115,7 @@ test('Media Routines settles and retries history and flags independently', async
   await expect(flags).toContainText('flags result 1');
   await held.get('flags-2').fulfill(unavailable);
 
-  const retryFlags = page.getByRole('button', { name: 'Retry routine flags', exact: true });
+  const retryFlags = flags.getByRole('button', { name: 'Retry', exact: true });
   await expect(retryFlags).toBeVisible();
   await expect(flags).toContainText('flags result 1');
   await retryFlags.press('Enter');
@@ -147,13 +147,12 @@ test('Media Routines gives keyboard focus to the flags region when retrying with
   });
 
   await openRoutines();
-  const retry = page.getByRole('button', { name: 'Retry routine flags', exact: true });
+  const flags = page.getByRole('region', { name: 'Before they run', exact: true });
+  const retry = flags.getByRole('button', { name: 'Retry', exact: true });
   await expect(retry).toBeVisible();
   await expect(page.getByTestId('routine-run')).toContainText('Morning start');
   await retry.press('Enter');
   await expect.poll(() => reads).toEqual({ history: 1, flags: 2 });
-
-  const flags = page.getByRole('region', { name: 'Before they run', exact: true });
   await expect(flags).toBeFocused();
   await expect(flags).toHaveAttribute('aria-busy', 'true');
   await retryRead.fulfill({ json: { items: [] } });

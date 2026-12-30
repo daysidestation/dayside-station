@@ -9,6 +9,8 @@ import React from 'react';
 import { useDebouncedValue } from '@mantine/hooks';
 import { IconChevronRight } from '@tabler/icons-react';
 import { PlainButton } from "../shared/PlainButton.jsx";
+import { SkeletonText, dataOutcome } from '@/lib/ui';
+import { WaitSlot } from "../shared/waits.jsx";
 import { ArtFrame } from "../shared/ArtFrame.jsx";
 import { useContentInfo } from "./useContentInfo.js";
 
@@ -21,6 +23,11 @@ export function firstVerse(info) {
   if (!Array.isArray(verse)) return null;
   const lines = verse.filter((line) => typeof line === 'string' && line.trim());
   return lines.length ? lines.slice(0, VERSE_LINES) : null;
+}
+
+/** A verse before it is known. */
+function VerseShape() {
+  return <div className="browse-look__verse" aria-hidden="true">{['15em', '13em', '15em', '12em'].map((width, at) => <SkeletonText key={at} width={width} />)}</div>;
 }
 
 /** The few labelled facts a row carries beyond its line: `[label, value]` pairs. */
@@ -47,8 +54,10 @@ export function BrowseLook({ row, title, facts, place = null, about = null, cont
   // Only a text has more to read than its row; wait for the pointer to rest before asking.
   const id = row?.metadata?.textKind ? String(row.id ?? row.itemId ?? '') : null;
   const [settledId] = useDebouncedValue(id, 150);
-  const { info } = useContentInfo(settledId && settledId === id ? settledId : null);
-  const verse = id && info && String(info.id ?? info.contentId) === id ? firstVerse(info) : null;
+  const { info, error, reload } = useContentInfo(settledId && settledId === id ? settledId : null);
+  // The answer to this row's own request, whatever id it carries: a text answers under its own.
+  const known = id && settledId === id && info;
+  const verse = known ? firstVerse(info) : null;
   const details = lookDetails(row);
   return (
     <aside className="browse-look" aria-label={`About ${title}`} data-testid="browse-look">
@@ -59,10 +68,13 @@ export function BrowseLook({ row, title, facts, place = null, about = null, cont
         {facts && <p className="browse-look__facts">{facts}</p>}
       </div>
       {about && <p className="browse-look__about">{about}</p>}
-      {verse && (
-        <p className="browse-look__verse" data-testid="browse-look-verse">
-          {verse.map((line, at) => <span key={at}>{line}</span>)}
-        </p>
+      {id && (
+        <WaitSlot name="the first verse" of={id} placeholder={VerseShape} onRetry={reload}
+          outcome={dataOutcome({ data: known ? verse ?? [] : null, error: settledId === id ? error : null, isEmpty: (lines) => lines.length === 0 })}>
+          <p className="browse-look__verse" data-testid="browse-look-verse">
+            {verse?.map((line, at) => <span key={at}>{line}</span>)}
+          </p>
+        </WaitSlot>
       )}
       {details.length > 0 && (
         <dl className="browse-look__details">

@@ -26,6 +26,7 @@
 import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Menu } from '@mantine/core';
 import { IconCheck, IconChevronDown, IconDevicesPlus } from '@tabler/icons-react';
+import { DataSlot, Skeleton, SkeletonText, dataOutcome } from '@/lib/ui';
 import { useDismissLayer } from '@/lib/ui/dismiss/useDismissLayer.js';
 import { splitTopMore } from '@/lib/ui/splitTopMore.js';
 import { FleetContext } from "../fleet/FleetProvider.jsx";
@@ -150,6 +151,18 @@ function ScreenRow({ device, checked, rank, onPick, testId, contentId, oneOff, m
       <RowBody name={deviceName(device)} state={state} testId={`${testId}-status-${device.id}`} />
     </Menu.Item>
   );
+}
+
+/** The first devices before they are known. */
+export function DestinationRowsShape() {
+  return Array.from({ length: SCREEN_TOP_N }, (_, i) => (
+    <Menu.Item key={i} component="div" disabled aria-hidden="true" className="media-dest-list-row" leftSection={<Skeleton circle height="1.125rem" />}>
+      <span className="media-dest-list-row-text">
+        <span className="media-dest-list-row-name"><SkeletonText width={i % 2 ? '7em' : '9em'} /></span>
+        <span className="media-dest-list-row-status"><SkeletonText width="5em" /></span>
+      </span>
+    </Menu.Item>
+  ));
 }
 
 /** On open: the current row, else the first. */
@@ -290,6 +303,10 @@ export function DestinationMenu({
         onTouchStart={(e) => e.stopPropagation()}
       >
         <Menu.Label>{heading}</Menu.Label>
+        {devices.length === 0 && (fleet?.loading || fleet?.error) && (
+          <DataSlot name="the devices" outcome={dataOutcome({ loading: fleet.loading && !fleet.unread?.list, error: fleet.error || fleet.unread?.list })}
+            placeholder={DestinationRowsShape} onRetry={fleet.retryList ?? fleet.refresh} />
+        )}
         {split.top.map((device) => (
           <ScreenRow key={device.id} device={device} checked={checkedId === device.id} rank={rankOf(device)}
             onPick={pick} testId={testId} contentId={item?.id ?? null} oneOff={oneOff} />

@@ -35,16 +35,18 @@ export function FeedQueue() {
  */
 export function FeedRead({ reading, title, original = null, onRead }) {
   const { setTarget } = useFeedPlayer();
-  const { elsewhere, label, send, choseHere } = useReadDestination();
+  const { elsewhere, asks, label, send, choseHere } = useReadDestination();
   const [asking, setAsking] = useState(false);
+  const ask = () => { onRead('ask'); setAsking(true); };
   const press = async () => {
+    if (asks) { ask(); return; }
     onRead(elsewhere ? 'screen' : 'here');
     if (elsewhere) setTarget((await send(reading, title))[0] ?? null);
   };
   return <>
-    <MainAction label={label} icon={elsewhere ? 'cast' : 'notebook'} onClick={press} othersLabel="Other ways to read" others={[
-      elsewhere && { label: 'Read here', icon: 'notebook', onSelect: () => { choseHere(); onRead('here'); } },
-      { label: 'Another screen…', icon: 'cast', onSelect: () => { onRead('ask'); setAsking(true); } },
+    <MainAction label={label} icon={elsewhere || asks ? 'cast' : 'notebook'} onClick={press} othersLabel="Other ways to read" others={[
+      (elsewhere || asks) && { label: 'Read here', icon: 'notebook', onSelect: () => { choseHere(); onRead('here'); } },
+      { label: 'Another screen…', icon: 'cast', onSelect: ask },
       original && { label: original.label, icon: 'external', href: original.href, onSelect: original.onOpen },
     ]} />
     <ReadOnDialog document={reading} title={title} opened={asking} onClose={() => setAsking(false)}
