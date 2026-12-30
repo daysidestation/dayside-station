@@ -1,0 +1,62 @@
+// browse/displaysMemory.js
+// On display in this browser: the addresses it reads, whose answers are kept,
+// and the little that outlasts a visit. See media-app-technical.md §2.9c.
+//
+// Answers stay in memory for the visit and belong to the person signed in: when
+// that changes they are dropped and read again. On the device stays only whether
+// there was anything on display, the tab last open today, and the shapes of the
+// covers on each tab (never a title), so that waiting has the page's own size.
+import { browserPreference } from '../../../../../frontend/src/lib/browserPreference.js';
+import { registerResourcePersistence } from '../../../../../frontend/src/lib/hooks/useApiResource.js';
+
+const BASE = 'api/v1/media/displays';
+export const PAGE_SIZE = 60;
+/** The pauses before asking again while an answer is `pending`; after the last one it counts as failed. */
+export const ASK_AGAIN_MS = Object.freeze([1000, 2000, 4000, 8000, 15000, 30000]);
+
+/** One tab; without an id the first. */
+export const displaysPath = (tab = null) => (tab ? `${BASE}?tab=${encodeURIComponent(tab)}` : BASE);
+
+/** One page of an opened shelf. */
+export function displayPath(id, { skip = 0, order = null } = {}) {
+  const query = new URLSearchParams({ skip: String(skip), take: String(PAGE_SIZE), ...(order ? { order } : {}) });
+  return `${BASE}/${encodeURIComponent(id)}?${query}`;
+}
+
+const nowhere = { load: async () => null, put() {}, remove() {}, clear() {}, claimOwner() {}, setOwner() {} };
+let answers = null;
+
+/** Whose answers are kept from now on. Another person's are dropped, and what shows them reads again. */
+export function claimDisplays(person) {
+  answers ??= registerResourcePersistence({ store: nowhere, prefixes: [BASE] });
+  answers.setOwner(person);
+}
+
+/** The local date, `YYYY-MM-DD`. */
+export function localDay(now = new Date()) {
+  const two = (n) => String(n).padStart(2, '0');
+  return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
+}
+
+const stored = browserPreference('media.displays', null, (raw) => {
+  const value = JSON.parse(raw);
+  return value && typeof value === 'object' && !Array.isArray(value) ? value : null;
+});
+
+/** What this device remembers for one person; another person's is as good as nothing. */
+export function displaysVisit(person) {
+  const read = () => { const value = stored.read(); return value?.person === person ? value : {}; };
+  const keep = (change) => {
+    const was = read();
+    const next = JSON.stringify({ ...was, ...change, person });
+    if (next !== JSON.stringify(was)) stored.write(next);
+  };
+  return {
+    on: () => read().on === true,
+    keepOn: (on) => keep({ on }),
+    tab: (now) => { const { tab, day } = read(); return typeof tab === 'string' && day === localDay(now) ? tab : null; },
+    keepTab: (tab, now) => keep({ tab, day: localDay(now) }),
+    shapesOf: (tab) => { const { shapes } = read(); return Array.isArray(shapes?.[tab]) ? shapes[tab] : null; },
+    keepShapes: (tab, shapes) => { const { shapes: was } = read(); keep({ shapes: { ...(was && typeof was === 'object' ? was : {}), [tab]: shapes } }); },
+  };
+}

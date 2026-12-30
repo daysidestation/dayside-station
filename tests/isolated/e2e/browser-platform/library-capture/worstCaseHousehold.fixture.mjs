@@ -12,6 +12,7 @@
 import { buildDeviceStateReplayComplete } from '../../../../../shared/contracts/media/envelopes.mjs';
 import { withArt } from '../../../../../__capabilities/content-catalog/server/media-terms.mjs';
 import { shellAnswer } from '../appShell.fixture.mjs';
+import { displaysAnswer } from './displays.fixture.mjs';
 
 export const LONG_TITLE = 'The Remarkably Long and Winding Chronicle of the Lighthouse Keepers of the Northern Shores';
 /** A device named with more words than any header has room for. */
@@ -154,12 +155,12 @@ export function subscribeReplies(message, { playing, inUse = false, longNames })
  */
 export const LATENCY_MS = Object.freeze({
   shell: 40, config: 120, screens: 180, devices: 220, carryOn: 300, list: 300, info: 260,
-  suggestions: 360, history: 400, picks: 450, occasions: 500, recent: 650, other: 150, 'known-empty': 150, art: 600,
+  suggestions: 360, history: 400, picks: 450, occasions: 500, displays: 350, recent: 650, other: 150, 'known-empty': 150, art: 600,
   activity: 80, lateActivity: 350, activityHold: 5000, socket: 300, replay: 50, screenReport: 400, houseGoesAway: 1500,
 });
 
 // The reads whose order can differ from one house, or one evening, to the next.
-const DATA_PACES = ['config', 'screens', 'devices', 'carryOn', 'list', 'info', 'suggestions', 'history', 'picks', 'occasions', 'recent', 'other', 'known-empty'];
+const DATA_PACES = ['config', 'screens', 'devices', 'carryOn', 'list', 'info', 'suggestions', 'history', 'picks', 'occasions', 'displays', 'recent', 'other', 'known-empty'];
 const DATA_SPAN = Math.min(...DATA_PACES.map((pace) => LATENCY_MS[pace])) + Math.max(...DATA_PACES.map((pace) => LATENCY_MS[pace]));
 
 /**
@@ -204,7 +205,7 @@ function activityAnswer(deviceId, query, { signedIn, playing, inUse, longNames }
  * status when it is not 200], or null when it has no case for the read. Never an empty answer by default: a
  * read the page renamed must be noticed, not fed nothing.
  */
-export function answerFor(pathname, search, { signedIn, playing, inUse = false, longNames = false }) {
+export function answerFor(pathname, search, { signedIn, playing, inUse = false, longNames = false, onDisplay = false }) {
   const path = decodeURIComponent(pathname).replace(/^\/api\/v1\//, '');
   if (path === 'auth/context') {
     return ['shell', { needsSetup: false, browserAccess: signedIn ? { signedIn: true, apps: ['admin', 'finance'] } : { signedIn: false, apps: [] } }];
@@ -231,6 +232,8 @@ export function answerFor(pathname, search, { signedIn, playing, inUse = false, 
   if (path === 'media/household/favourites') return ['other', { items: [{ id: ALBUM.contentId, kind: 'item', title: ALBUM.title, thumbnail: ALBUM.thumbnail, art: artSaid(ALBUM), type: ALBUM.type }] }];
   // The section with none.
   if (path === 'media/picks') return ['picks', { date: '2026-01-01', items: [] }];
+  const displays = /^media\/displays(?:\/([^/]+))?$/.exec(path);
+  if (displays) return ['displays', ...displaysAnswer(displays[1], search, { onDisplay })];
   if (path === 'media/occasions') return ['occasions', { occasions: [] }];
   if (path === 'media/started-by') return ['other', { screens: [] }];
   if (path === 'media/household/history') {
@@ -302,7 +305,7 @@ const EXPECTED_WRITES = [/^POST device\/[^/]+\/(activities|prepare)$/, /^POST me
  * land one at a time. So the page always draws the state before an answer and
  * then the state after it, on a fast machine and on a starved one alike.
  * @param {import('@playwright/test').Page} page
- * @param {{signedIn: boolean, firstUseCard: boolean, playing: boolean, inUse?: boolean, longNames?: boolean, dropSocket?: boolean, answerOrder?: 'planned'|'reversed'}} conditions
+ * @param {{signedIn: boolean, firstUseCard: boolean, playing: boolean, inUse?: boolean, longNames?: boolean, onDisplay?: boolean, dropSocket?: boolean, answerOrder?: 'planned'|'reversed'}} conditions
  */
 export async function serveHousehold(page, origin, conditions) {
   const unanswered = new Set();

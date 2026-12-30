@@ -315,3 +315,31 @@ describe('NavProvider area and browser-history contract', () => {
     expect(nav()).toMatchObject({ area: 'history', backDestination: 'History' });
   });
 });
+
+describe('On display in the menu', () => {
+  it('its page, an opened shelf and what is opened from them belong to On display', async () => {
+    render(<NavProvider><Probe /></NavProvider>);
+    act(() => nav().goToArea('display'));
+    expect(window.location.search).toBe('?view=displays');
+    act(() => nav().replace('displays', { tab: 'two' }));
+    act(() => nav().nameEntry('Second tab'));
+    act(() => nav().push('display', { display: 'comics' }));
+    expect(window.location.search).toBe('?view=display&display=comics');
+    expect(nav().backDestination).toBe('Second tab');
+    act(() => nav().push('detail', { contentId: 'plex:1' }));
+    expect(probe()).toHaveAttribute('data-area', 'display');
+    act(() => nav().goToArea('display'));
+    await waitFor(() => expect(probe()).toHaveAttribute('data-view', 'displays'));
+    // The entry left behind, on its tab: no second one is made.
+    expect(nav().params.tab).toBe('two');
+    expect(nav().depth).toBe(2);
+  });
+
+  it.each([['view=displays&tab=two', 'displays'], ['view=display&display=comics', 'display']])('opens from a link: %s', (search, view) => {
+    window.history.replaceState(null, '', `/library?${search}`);
+    render(<NavProvider><Probe /></NavProvider>);
+    expect(probe()).toHaveAttribute('data-view', view);
+    expect(probe()).toHaveAttribute('data-area', 'display');
+    expect(nav().backDestination).toBe(view === 'display' ? 'On display' : null);
+  });
+});

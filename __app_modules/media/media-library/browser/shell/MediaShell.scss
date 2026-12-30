@@ -360,9 +360,9 @@
   flex-shrink: 0;
 
   .media-nav-item { flex: 1 1 0; min-width: 0; padding-inline: 2px; border-radius: 0; }
-  // Grows with the person's text size until five words would no longer fit side
+  // Grows with the person's text size until six words would no longer fit side
   // by side; --media-tabbar-h stops growing at the same width.
-  .media-nav-label { font-size: min(0.8125rem, 4.2vw); line-height: 1.4; white-space: nowrap; }
+  .media-nav-label { font-size: min(0.8125rem, 3.9vw); line-height: 1.4; white-space: nowrap; }
   // Search is a button beside the four pages, never one of them.
   .media-nav-item--search {
     .media-nav-icon-wrap { color: var(--media-accent); }

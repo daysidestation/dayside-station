@@ -22,3 +22,14 @@ describe('nav params in the URL', () => {
     expect(sp.get('volume')).toBe('0.5');
   });
 });
+
+describe('the addresses of On display', () => {
+  it.each([
+    ['displays', { tab: 'films' }, 'view=displays&tab=films'],
+    ['displays', {}, 'view=displays'],
+    ['display', { display: 'comics' }, 'view=display&display=comics'],
+  ])('%s %o', (view, params, search) => {
+    expect(writeNavToSearch('?tab=old&display=old&volume=0.5', view, params)).toBe(`volume=0.5&${search}`);
+    expect(readNavFromSearch(`?${search}`)).toEqual({ view, params });
+  });
+});
