@@ -5,7 +5,9 @@
 // entry / suggestion to the item shape every verb already understands.
 // No React, no fetch.
 import { containerName, ownTitle } from "../../../../../shared/contracts/media/itemName.mjs";
+import { resumePlaces } from "../../../../../shared/contracts/media/resumePlaces.mjs";
 import { kindLabel, untitled } from "../../../../../__capabilities/content-catalog/browser/kind-labels.mjs";
+import { itemKind } from "../habits/mediaHabits.js";
 import { deviceName, displayDeviceName } from "../fleet/deviceDisplay.js";
 
 /** `fleet:livingroom-tv` → `livingroom-tv` (the fleet/peek device key). */
@@ -88,18 +90,24 @@ function spotTime(spot) {
   return Number.isFinite(t) ? t : 0;
 }
 
-/** Open spots that differ from each other, newest first. */
-export function differingSpots(entry) {
-  const open = (Array.isArray(entry?.spots) ? entry.spots : [])
+function openSpots(entry) {
+  return (Array.isArray(entry?.spots) ? entry.spots : [])
     .filter(spot => spot && spot.open !== false && Number.isFinite(spot.playhead) && spot.playhead > 0)
     .sort((a, b) => spotTime(b) - spotTime(a));
+}
+
+/** Those that differ from each other; the first of each. */
+function apart(spots) {
   const out = [];
-  for (const spot of open) {
+  for (const spot of spots) {
     if (out.some(kept => Math.abs(kept.playhead - spot.playhead) < SAME_SPOT_SECONDS)) continue;
     out.push(spot);
   }
   return out;
 }
+
+/** Open spots that differ from each other, newest first. */
+export const differingSpots = (entry) => apart(openSpots(entry));
 
 /** Find an item in priority order, waiting for a higher-priority cold read. */
 export function resolveHouseholdEntry(contentId, ...resources) {
@@ -114,21 +122,19 @@ export function resolveHouseholdEntry(contentId, ...resources) {
 }
 
 /**
- * How a Play should start (PLAY.4a): continue from the one saved spot, ask
- * when screens hold different spots, start from the beginning when none.
- * An entry without per-screen spots (written before spots existed) falls
- * back to its shared playhead when it is still unfinished.
+ * How a Play should start (PLAY.4a), by the rule the server plays by (shared/contracts/media/resumePlaces.mjs):
+ * continue from the one place, ask when devices hold different ones, start from the beginning when none.
+ * @param {object|null} entry a household entry; one with `chosen` goes on from that spot
+ * @param {object} [item] what it is, when the entry does not say: listening counts from 30 s in
  */
-export function resumePlan(entry) {
+export function resumePlan(entry, item = entry) {
   if (!entry) return { kind: 'start' };
-  const spots = differingSpots(entry);
-  if (spots.length > 1) return { kind: 'choose', spots };
-  if (spots.length === 1) return { kind: 'continue', spot: spots[0] };
-  if (entry.finished !== true && Number.isFinite(entry.playhead) && entry.playhead > 0
-    && Number.isFinite(entry.duration) && entry.playhead < entry.duration) {
-    return { kind: 'continue', spot: { deviceId: null, playhead: entry.playhead, duration: entry.duration } };
-  }
-  return { kind: 'start' };
+  if (entry.chosen) return { kind: 'continue', spot: entry.chosen };
+  const { playedOn, playhead, duration, finished = false, watchTime } = entry;
+  const last = { deviceId: (typeof playedOn === 'string' ? playedOn : playedOn?.deviceId) ?? null, playhead, duration };
+  const places = apart(resumePlaces({ last, others: openSpots(entry), finished, watchTime }, itemKind(item) ?? itemKind(entry)));
+  if (places.length > 1) return { kind: 'choose', spots: places };
+  return places.length ? { kind: 'continue', spot: places[0] } : { kind: 'start' };
 }
 
 /** "1 h 20 m on Living Room TV · 12 m on Kid's tablet" — only when they differ. */

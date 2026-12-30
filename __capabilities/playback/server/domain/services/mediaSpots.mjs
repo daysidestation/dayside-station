@@ -31,6 +31,7 @@
  */
 
 import { isWatchComplete, DEFAULT_RULE } from "#shared/contracts/media/watchCompletion.mjs";
+import { resumePlaces } from "#shared/contracts/media/resumePlaces.mjs";
 
 export const SPOT_DEFAULTS = Object.freeze({
   unfinishedMinSeconds: 300,
@@ -159,7 +160,7 @@ export function retireLegacySpot(spots, playhead) {
 }
 
 /**
- * Open (unfinished) spots of a progress record, newest first.
+ * Open (unfinished) spots of a progress record, newest first. One from before the item was finished is not open.
  * A legacy record without spot history contributes its single playhead as one
  * anonymous spot (`deviceId: null`) so carry-on keeps working across the
  * change.
@@ -186,23 +187,47 @@ export function openSpotsOf(record, policy = policyOf(record)) {
       percent: spotPercent(spot),
       lastPlayed: spot?.lastPlayed ?? null,
     }))
-    .filter((spot) => isSpotOpen(spot, policy))
+    .filter((spot) => isSpotOpen(spot, policy) && !isFromBeforeFinish(record, spot))
     .sort((a, b) => compareTimestamps(b.lastPlayed, a.lastPlayed));
 }
 
 /**
- * The record at the place a play goes on from. That is its last place, unless this is only a moment in (someone
- * looked at the opening on another device) while a device still holds an open spot: then the newest of those. An
- * item finished since starts again. The Media pages offer the same place (householdModel.js `resumePlan`).
+ * When an item was last finished, as epoch ms, or NaN. `completedAt` is stamped the first time only, so a place at the
+ * end tells of a later one.
+ */
+function finishedAt(record) {
+  const ends = [record, ...Object.values(record.spots || {})].filter((place) => isSpotFinished(place, policyOf(record)));
+  const known = [record.completedAt, ...ends.map(({ lastPlayed }) => lastPlayed)].map(timestampEpoch).filter(Number.isFinite);
+  return known.length ? Math.max(...known) : NaN;
+}
+
+/** Whether a spot was left before the item was finished (on any device): that viewing is over. */
+export function isFromBeforeFinish(record, spot) {
+  const end = finishedAt(record);
+  return Number.isFinite(end) && !(timestampEpoch(spot?.lastPlayed) > end);
+}
+
+/**
+ * The record at the place a play goes on from. The rule, in words, is at the top of
+ * shared/contracts/media/resumePlaces.mjs: the last place, unless it is only a short look; then the newest place left
+ * open on another device since the item was last finished. The Media pages offer the same.
  * @template {Object|null} T
  * @param {T} record
+ * @param {string|null} [mediaType] what plays: listening counts from 30 s in
  * @returns {T|Object} the record itself, or a copy at the spot
  */
-export function placeToResume(record) {
-  if (!record || isSpotFinished(record) || isSpotOpen(record)) return record;
-  const spot = openSpotsOf(record)[0];
-  if (!spot) return record;
-  const { playhead, duration, percent, lastPlayed } = spot;
+export function placeToResume(record, mediaType = null) {
+  if (!record || !hasSpotHistory(record)) return record;
+  const last = {
+    deviceId: record.lastDevice ?? null,
+    playhead: Number(record.playhead) || 0,
+    duration: Number(record.duration) || 0,
+  };
+  const [first = last] = resumePlaces({
+    last, others: openSpotsOf(record), finished: isSpotFinished(record), watchTime: record.watchTime,
+  }, mediaType);
+  if (first === last) return record;
+  const { playhead, duration, percent, lastPlayed } = first;
   return { ...record, playhead, duration, percent, lastPlayed };
 }
 

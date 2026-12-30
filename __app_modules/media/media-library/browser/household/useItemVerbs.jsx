@@ -45,7 +45,7 @@ export function useItemVerbs() {
 
   const playLeaf = useCallback((item, entry, from) => {
     const record = entry === undefined ? householdEntryFor(item.id) : entry;
-    const plan = resumePlan(record);
+    const plan = resumePlan(record, item);
     // A TV episode plays in its show: the show begun at the episode, its later
     // episodes after it (useContentDispatch `showId`). The household entry
     // names the show (its grandparentId); a bare tile item does not.

@@ -22,6 +22,7 @@ import {
   spotDeviceKind,
   fleetIdOf,
   hasSpotHistory,
+  isFromBeforeFinish,
   timestampEpoch,
   compareTimestamps,
   newestFirst,
@@ -115,7 +116,7 @@ function playedOnOf(deviceId) {
   return { deviceId, kind: spotDeviceKind(deviceId), screenId: fleetIdOf(deviceId) };
 }
 
-function spotView(deviceId, spot) {
+function spotView(record, deviceId, spot) {
   return {
     deviceId,
     kind: spotDeviceKind(deviceId),
@@ -124,14 +125,14 @@ function spotView(deviceId, spot) {
     duration: Number(spot?.duration) || 0,
     percent: spotPercent(spot),
     lastPlayed: spot?.lastPlayed ?? null,
-    open: isSpotOpen(spot),
+    open: isSpotOpen(spot) && !isFromBeforeFinish(record, spot),
   };
 }
 
 function allSpotsOf(record) {
   if (!hasSpotHistory(record)) return [];
   return Object.entries(record.spots || {})
-    .map(([deviceId, spot]) => spotView(deviceId, spot))
+    .map(([deviceId, spot]) => spotView(record, deviceId, spot))
     .sort((a, b) => compareTimestamps(b.lastPlayed, a.lastPlayed));
 }
 
@@ -160,7 +161,9 @@ function latestPerContent(records) {
         if (!spots[deviceId] || compareTimestamps(spot?.lastPlayed, spots[deviceId]?.lastPlayed) > 0) spots[deviceId] = spot;
       }
     }
-    out.push(Object.keys(spots).length ? { ...newest, spots } : newest);
+    // Finished in one of them is finished.
+    const completedAt = newestFirst(group, (record) => record.completedAt)[0].completedAt ?? null;
+    out.push(Object.keys(spots).length ? { ...newest, spots, completedAt } : newest);
   }
   return out;
 }
@@ -178,6 +181,7 @@ function baseEntry(record, lastPlayedAt = null) {
     percent: spotPercent(record),
     finished: isSpotFinished(record),
     completedAt: record.completedAt ?? null,
+    watchTime: Number(record.watchTime) || 0,
     playedOn: playedOnOf(record.lastDevice),
   };
 }

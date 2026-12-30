@@ -685,7 +685,8 @@ the library's completion rule — default **90%**, read as "the credits have
 started" (`watch_completion` in the household media config; Fitness overrides
 it, see `__docs/reference/content/content-progress.md`). Spots and
 `MediaProgress.isWatched` use the default. An
-item leaves carry on only when no screen holds an open spot. A same-item
+item leaves carry on only when no screen holds an open spot; a spot from before the item was
+finished, on any screen, is no longer open. A same-item
 report after **15 quiet minutes** on a screen is a new ledger start; a
 terminal report (`naturalEnd`, or `status` `completed`/`stopped`/`ended`)
 ends that screen's session and is never a start.
@@ -2122,9 +2123,9 @@ How the Media frontend consumes §2.4–2.9 (`__app_modules/media/media-library/
   household/removed?id=`.
 - **Screen names** come from `GET /screens` (id, bare `screenId`, and every alias); this device
   reads "this device", an unregistered browser "another browser".
-- **Spots** (`householdModel.resumePlan`): open spots with playheads ≥ 30 s apart are different;
-  two or more → the person chooses; one (or an unfinished entry with only a shared playhead) →
-  continue from that spot. Either way the play carries `seconds: <spot>` + `resume: false` (§9.4) —
+- **Spots** (`householdModel.resumePlan`, by the server's own rule:
+  [Which saved spots resume](../content/content-playback.md#which-saved-spots-resume)): places ≥ 30 s apart
+  are different; two or more → the person chooses; one → continue from that spot. Either way the play carries `seconds: <spot>` + `resume: false` (§9.4) —
   the place the page shows — and marks the outcome `startOver: true, resumedFrom`; none → plain play. The outcome
   claims "Continuing from …" and offers Start over only when every target applies a start position
   (this device, a `browser:` screen, or a `websocket` content-control screen); other screens load by

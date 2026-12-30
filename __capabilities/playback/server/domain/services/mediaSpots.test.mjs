@@ -77,20 +77,21 @@ describe('openSpotsOf', () => {
       spots: {
         'fleet:livingroom-tv': { playhead: 4800, duration: 7200, lastPlayed: '2026-10-01 21:00:00' },
         'browser:kid': { playhead: 720, duration: 7200, lastPlayed: '2026-10-02 08:00:00' },
-        'fleet:office-tv': { playhead: 7000, duration: 7200, lastPlayed: '2026-10-02 09:00:00' },
+        'fleet:office-tv': { playhead: 7000, duration: 7200, lastPlayed: '2026-09-30 09:00:00' },
       },
     };
     expect(openSpotsOf(record).map((s) => s.deviceId)).toEqual(['browser:kid', 'fleet:livingroom-tv']);
   });
-  it('an item finished on one screen is still open while another screen holds a spot', () => {
-    const record = {
+  it('an item finished on one screen is open where another went on since, not where it was left before', () => {
+    const left = (at) => ({
       playhead: 7100, duration: 7200, completedAt: '2026-10-02 09:00:00', lastDevice: 'fleet:office-tv',
       spots: {
         'fleet:office-tv': { playhead: 7100, duration: 7200, lastPlayed: '2026-10-02 09:00:00' },
-        'fleet:livingroom-tv': { playhead: 4800, duration: 7200, lastPlayed: '2026-10-01 21:00:00' },
+        'fleet:livingroom-tv': { playhead: 4800, duration: 7200, lastPlayed: at },
       },
-    };
-    expect(openSpotsOf(record).map((s) => s.deviceId)).toEqual(['fleet:livingroom-tv']);
+    });
+    expect(openSpotsOf(left('2026-10-02 21:00:00')).map((s) => s.deviceId)).toEqual(['fleet:livingroom-tv']);
+    expect(openSpotsOf(left('2026-10-01 21:00:00'))).toEqual([]);
   });
   it('a legacy record (no spots, no device) yields one anonymous spot when unfinished', () => {
     const spots = openSpotsOf({ playhead: 1200, duration: 3600, lastPlayed: '2026-09-01 10:00:00' });
@@ -140,8 +141,8 @@ describe('placeToResume', () => {
   const at = (playhead, lastPlayed) => ({ playhead, duration: 6000, lastPlayed });
   const spots = { 'fleet:den-tv': at(2400, '2026-11-20 20:00:00'), 'fleet:attic-tv': at(900, '2026-11-19 20:00:00') };
   it('is the newest open spot when the last place is only a moment in', () => {
-    const record = { contentId: 'plex:1', watchTime: 9, ...at(20, '2026-11-21 08:00:00'), spots };
-    expect(placeToResume(record)).toMatchObject({ contentId: 'plex:1', watchTime: 9, playhead: 2400, percent: 40, lastPlayed: '2026-11-20 20:00:00' });
+    const record = { contentId: 'plex:1', watchTime: 2420, ...at(20, '2026-11-21 08:00:00'), spots };
+    expect(placeToResume(record)).toMatchObject({ contentId: 'plex:1', watchTime: 2420, playhead: 2400, percent: 40, lastPlayed: '2026-11-20 20:00:00' });
   });
   it.each([
     ['a last place that is open itself', at(1200, '2026-11-21 08:00:00')],

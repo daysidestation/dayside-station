@@ -625,14 +625,24 @@ not a peek at the opening: the spot and the time actually watched must both reac
 3 minutes (or a tenth of the item's length, when that is shorter, so a song or
 short clip still resumes). Otherwise the play starts from the top. Watch time is
 checked only when the record has it. The rule is
-`__capabilities/playback/server/domain/services/isResumeWorthy.mjs`, applied by
+`isResumeWorthy` in `shared/contracts/media/resumePlaces.mjs`, applied by
 `PlayResponseService` (direct plays, and the provenance scene's `startSec`) and
 `QueueService` (queue items).
 
-The place itself is the record's last one. When that is only a moment in and another
-device still holds an open spot (40 minutes on one screen, then 20 seconds on a second),
-it is the newest open spot, as the item's page offers it. An item finished since its open
-spot starts again (`placeToResume` in `domain/services/mediaSpots.mjs`).
+Which place it is, in words (`shared/contracts/media/resumePlaces.mjs`, read by the
+server's `placeToResume` and by the Media pages' `resumePlan`):
+
+1. The last place counts, on whatever device it was, when it is a real place and not a
+   short look (the floor above; 30 seconds for listening). A play goes on from it.
+2. A place left open on another device counts as well, unless the item was finished after
+   it. When the last place is only a short look, a play goes on from the newest of these.
+3. With places on more than one device the page asks which; without an answer the first
+   of the list is taken.
+4. With none, and after a finish, the item starts at its beginning.
+
+"Finished" is `completedAt` (stamped the first time only) or a place at the end, whichever
+is later. Every case is a row of
+`__app_modules/media/media-library/browser/household/resumeRule.test.js`.
 
 ### Start position URL params (`goto` / `start`)
 

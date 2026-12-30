@@ -205,7 +205,7 @@ function PlayActionRow({
   // "Continue S3E7 on X". From the start moves to More.
   const { continueFor } = useCollectionContinue();
   const cont = collection && !on ? continueFor(item) : null;
-  const plan = !collection && !on ? resumePlan(entry) : { kind: 'start' };
+  const plan = !collection && !on ? resumePlan(entry, item) : { kind: 'start' };
   const resumeAt = plan.kind === 'continue' ? plan.spot.playhead : null;
   const resumable = !!cont || plan.kind !== 'start';
   const sentence = labelsFor(item).sentence;

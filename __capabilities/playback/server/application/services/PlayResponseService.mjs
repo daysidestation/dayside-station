@@ -4,7 +4,7 @@ import { MediaProgress } from "../../../../content-catalog/server/progress.mjs";
 import { normalizePlaybackQuality } from '#shared/contracts/media/playbackQuality.mjs';
 import { episodeContextOf } from '#shared/contracts/media/episodeContext.mjs';
 import { seriesOf } from '#shared/contracts/media/series.mjs';
-import { isResumeWorthy } from '../../domain/services/isResumeWorthy.mjs';
+import { isAudioType, isResumeWorthy, resumeMinSec } from '#shared/contracts/media/resumePlaces.mjs';
 import { placeToResume } from '../../domain/services/mediaSpots.mjs';
 import { stampIso } from '../../domain/stampEpoch.mjs';
 
@@ -25,9 +25,6 @@ import { stampIso } from '../../domain/stampEpoch.mjs';
  * - Route matching or parameter parsing
  * - Adapter selection or content ID resolution
  */
-/** Audio resumes from this far in (seconds): listening has no "peek" to protect against. */
-export const AUDIO_RESUME_MIN_SEC = 30;
-const AUDIO_TYPES = new Set(['audio', 'track', 'audiobook', 'podcast']);
 /** The neutral stream request (GET /api/v1/stream/:contentId, spec S1), not singalong/readalong files. */
 const NEUTRAL_STREAM = /\/api\/v1\/stream\/[a-z][a-z0-9-]*:/;
 
@@ -153,7 +150,7 @@ export class PlayResponseService {
         // player seeks in it, and a server-side start would make the player's clock
         // (and so every progress report) count from 0 instead of the real place.
         if (response.mediaUrl && NEUTRAL_STREAM.test(response.mediaUrl)
-            && !AUDIO_TYPES.has(String(response.mediaType || '').toLowerCase())) {
+            && !isAudioType(response.mediaType)) {
           const sep = response.mediaUrl.includes('?') ? '&' : '?';
           response.mediaUrl = `${response.mediaUrl}${sep}start=${Math.floor(progress.playhead)}`;
         }
@@ -287,15 +284,11 @@ export class PlayResponseService {
   }
 
   #resumeProgress(resumable, saved, resume, mediaType = null) {
-    const watchState = placeToResume(saved);
+    const watchState = placeToResume(saved, mediaType);
     if (resume === false || !resumable || !(watchState?.playhead > 0) || !(watchState?.duration > 0)) return null;
     const progress = new MediaProgress({ ...watchState, now: this.#now() });
     // A peek at the opening (a few seconds, then back out) starts from the top.
-    // The "peek" floor (3 min) is for films: picked one, watched a moment, backed out.
-    // Listening has no such peek: a book, a talk or a course resumes from 30 s in, the
-    // same line the phone's Continue listening uses.
-    const minSec = AUDIO_TYPES.has(String(mediaType || '').toLowerCase()) ? AUDIO_RESUME_MIN_SEC : undefined;
-    return progress.isInProgress() && isResumeWorthy(progress, minSec ? { minSec } : undefined) ? progress : null;
+    return progress.isInProgress() && isResumeWorthy(progress, { minSec: resumeMinSec(mediaType) }) ? progress : null;
   }
 
   /**

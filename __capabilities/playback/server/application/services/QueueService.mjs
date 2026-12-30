@@ -1,5 +1,5 @@
 import { DefaultMediaProgressClassifier } from "../../domain/services/DefaultMediaProgressClassifier.mjs";
-import { isResumeWorthy } from "../../domain/services/isResumeWorthy.mjs";
+import { isResumeWorthy } from "#shared/contracts/media/resumePlaces.mjs";
 import { placeToResume } from "../../domain/services/mediaSpots.mjs";
 import { stampIso } from "../../domain/stampEpoch.mjs";
 import { QueueService as QueuePolicy } from "../../../../content-catalog/server/queue-policy.mjs";
@@ -237,7 +237,7 @@ export class QueueService extends QueuePolicy {
 
   /** The item at the place a play of it goes on from; the item itself without one. */
   #atPlace(item, record) {
-    const progress = placeToResume(record);
+    const progress = placeToResume(record, item.mediaType);
     return progress && item.resumable && progress.playhead && isResumeWorthy({ ...progress, duration: progress.duration || item.duration })
       ? this._withResumePosition(item, progress)
       : item;

@@ -36,7 +36,7 @@ function placeOf(entry) {
   const spot = differingSpots(entry)[0];
   const left = spot && formatLeft(spot.playhead, spot.duration ?? entry.duration);
   if (!left || left === 'almost done') return null;
-  return { deviceId: spot.deviceId, left, at: spot.lastPlayed ?? entry.lastPlayed, resume: { ...entry, spots: [spot] } };
+  return { deviceId: spot.deviceId, left, at: spot.lastPlayed ?? entry.lastPlayed, resume: { ...entry, chosen: spot } };
 }
 
 /**

@@ -138,8 +138,12 @@ describe('buildCarryOn (RQ-FIND-12, RQ-PLAY-09)', () => {
   const removed = markRemoved({}, 'plex:removed', '2026-10-02T23:59:59');
   const nowPlaying = [{ deviceId: 'fleet:livingroom-tv', screenId: 'livingroom-tv', contentId: 'plex:playing', state: 'playing', position: 1300 }];
 
+  it('an item finished since a screen left it is no longer carried on from there', () => {
+    expect(buildCarryOn([records[0]]).items).toEqual([]);
+  });
   it('lists unfinished items; an item stays while ANY screen holds an open spot', () => {
-    const { items } = buildCarryOn(records, { removed, nowPlaying, limit: 10 });
+    const film = { ...records[0], spots: { ...records[0].spots, 'fleet:livingroom-tv': { playhead: 4800, duration: 7200, lastPlayed: '2026-10-02 21:00:00' } } };
+    const { items } = buildCarryOn([film, ...records.slice(1)], { removed, nowPlaying, limit: 10 });
     expect(items.map((e) => e.contentId)).toEqual(['plex:film', 'plex:legacy']);
     expect(items[0].spots.map((s) => s.deviceId)).toEqual(['fleet:livingroom-tv']);
     expect(items[0].reason).toBe('unfinished');
