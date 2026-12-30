@@ -33,6 +33,7 @@ import {
 import {
   GROUPS, buildMoments, groupCounts, upcoming, nextOfEach, matchesFind, sceneRows, cardOf, selectionKey, levelLines,
 } from './railItems.js';
+import { getPreferredScrollBehavior } from '@/lib/ui/browserMotion.js';
 import { Button } from '@/lib/ui/Button.jsx';
 import './contentFilterTheme.scss';
 import './FilterRail.scss';
@@ -113,7 +114,7 @@ export default function FilterRail({ position = 0 }) {
   useEffect(() => { logger.debug('filter-rail.mounted', {}); return () => logger.debug('filter-rail.unmounted', {}); }, [logger]);
   useEffect(() => { setShowAll(false); }, [group]);
   useEffect(() => {
-    if (selKey && selectedRef.current?.scrollIntoView) selectedRef.current.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    if (selKey && selectedRef.current?.scrollIntoView) selectedRef.current.scrollIntoView({ block: 'nearest', behavior: getPreferredScrollBehavior(selectedRef.current) });
   }, [selKey]);
 
   const select = (m) => {

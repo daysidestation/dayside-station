@@ -901,3 +901,11 @@ $transition-normal: 0.25s ease;
     }
   }
 }
+
+// The bars that count down to a start go on: they say how long is left.
+@media (prefers-reduced-motion: reduce) {
+  :is(.show-view, .season-view) :is(.season-card, .season-card__thumbnail, .season-card__play-overlay, .season-card__title,
+    .episode-grid-card, .episode-grid-card__thumbnail, .episode-grid-card__play-overlay, .episode-grid-card__title,
+    .episode-card, .episode-card__play-overlay, .episode-card__title) { transition: none; }
+  .skeleton-pulse { animation: none; }
+}

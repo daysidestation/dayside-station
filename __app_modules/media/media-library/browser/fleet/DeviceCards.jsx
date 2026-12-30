@@ -29,6 +29,7 @@ import { useNav } from '../shell/NavProvider.jsx';
 import { useSlideshowStopGuard } from '../shell/PlayerFeatureControls.jsx';
 import { VolumeControl } from '../shell/TransportBar.jsx';
 import { formatTime } from '../shell/formatTime.js';
+import { useLineRole } from '../shell/spokenFor.js';
 import { ActivityControls } from './ActivityControls.jsx';
 import { ActivityView, activityPicture } from './ActivityView.jsx';
 import AudienceRow from './AudienceRow.jsx';
@@ -182,7 +183,10 @@ export function PlayingCard({ device, state: reportedState, now, activity, match
   const stopIntent = useIntent(sourceId, 'stop');
   const own = ACTIVE.has(reportedState) ? reportedState : now.kind === 'inUse' ? 'idle' : now.kind;
   const state = playIntent?.showIntent && ACTIVE.has(own) ? playIntent.value : own;
-  const words = intentWords(stopIntent) ?? intentCue(stopIntent) ?? intentWords(playIntent) ?? intentCue(playIntent);
+  // That it did not happen is said; that it is on its way is only shown, and what came of it the page says (ChangesSaid).
+  const missed = intentWords(stopIntent) ?? intentWords(playIntent);
+  const words = intentWords(stopIntent) ?? intentCue(stopIntent) ?? missed ?? intentCue(playIntent);
+  const lineRole = useLineRole(sourceId);
   const paused = state === 'paused';
   const document = holdsDocument(activity, state);
   const active = stopIntent?.showIntent !== true && ACTIVE.has(state);
@@ -218,7 +222,7 @@ export function PlayingCard({ device, state: reportedState, now, activity, match
         {match && <strong className="fleet-match">Shared match</strong>}
         {plain ? item && <PlayingItem item={item} position={position} name={name} moving={active} />
           : <div className="fleet-activity"><ActivityView snapshot={told} pictured={false} /></div>}
-        {words && <p className="fleet-intent" data-testid={`fleet-intent-${deviceId}`} role="status" aria-live="polite">{words}</p>}
+        {words && <p key={missed ? 'missed' : 'sent'} className="fleet-intent" data-testid={`fleet-intent-${deviceId}`} role={missed ? lineRole : undefined}>{words}</p>}
         <StartLine device={device} name={name} status={startStatus} />
         {!activity && <AudienceRow audience={snap?.audience} deviceId={deviceId} />}
         {active && <StartedByLine deviceId={deviceId} info={startedBy} />}
@@ -268,6 +272,7 @@ export function DeviceRow({ device, state, now, activity, statesKnown, registere
   const status = deviceStatus(device, { name, state, now, entry, activity, statesKnown, tellApart, registered });
   const controls = entry?.offline ? null : entry?.snapshot?.controls ?? null;
   const stopWords = intentWords(useIntent(sourceId, 'stop'));
+  const lineRole = useLineRole(sourceId);
   return (
     <li data-testid={`fleet-card-${deviceId}`} data-device={deviceId} className="fleet-row" data-is={status.is} data-picking={pick?.deviceId === sourceId || undefined}>
       <NameButton device={device} name={name} className="fleet-row-open" status={status.text} last={last}>
@@ -278,7 +283,7 @@ export function DeviceRow({ device, state, now, activity, statesKnown, registere
       </NameButton>
       <FindButton device={device} name={name} />
       <div className="fleet-row-body">
-        {stopWords && <p className="fleet-intent" data-testid={`fleet-intent-${deviceId}`} role="status">{stopWords}</p>}
+        {stopWords && <p className="fleet-intent" data-testid={`fleet-intent-${deviceId}`} role={lineRole}>{stopWords}</p>}
         <StartLine device={device} name={name} status={startStatus} />
         <AddOnlyNotice deviceId={deviceId} name={name} controls={controls} />
         {!canShowNotes(device) && <RowNotes deviceId={deviceId} name={name} controls={controls} />}

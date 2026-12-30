@@ -3338,7 +3338,8 @@ One screen, `BrowseActivity` (not exported), in three modes:
   dropped, newest first (the latest spot's `lastPlayed`, else the row's). Each row is flat:
   a cover (an episode's 16:9 still, a film's poster), the title (a film's, or an episode's
   show), "S1 E3 · 42 min left" ("S1 E4 · Up next" for an offer, with no bar) and a thin bar
-  from `playhead/duration` (or `percent`). A tap opens its season's page armed on it (above).
+  from `playhead/duration` (or `percent`). A tap opens its season's page armed on it (above). A next episode never begun starts at 0
+  there and from the press-and-hold menu alike (`arm.next`), whatever place an older play left.
   Press and hold, or TalkBack's "More options": **Resume on this phone** (at the place home holds, as
   video: the explicit `video` flag, the Starting frame with the row's title and cover; an episode
   plays inside its season when home names it) · **Play from the start** · **Play on…** (the film's or episode's page with the screen picker

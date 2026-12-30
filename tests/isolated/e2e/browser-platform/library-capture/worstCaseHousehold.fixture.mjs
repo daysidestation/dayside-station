@@ -158,13 +158,14 @@ function stateFrame(deviceId, { state, film = 0, ageMs = 0 }) {
  * then the message that says it has finished (`subscribeClient` in
  * WebSocketEventBus.mjs).
  */
-export function subscribeReplies(message, { playing, inUse = false, longNames, states = {} }) {
+export function subscribeReplies(message, { playing, inUse = false, longNames, states = {}, house = null }) {
   if (message?.type !== 'bus_command' || message.action !== 'subscribe') return [];
   const topics = (message.topics ?? []).filter((topic) => topic.startsWith('device-state:'));
   if (!topics.length) return [];
   const reports = {
     ...(playing && { 'device-state:den-tv': playingFrame('den-tv', filmOn({ longNames })) }), ...(inUse && { 'device-state:hall-tablet': idleFrame('hall-tablet') }),
     ...Object.fromEntries(Object.entries(states).map(([id, said]) => [`device-state:${id}`, stateFrame(id, said)])),
+    ...Object.fromEntries((house?.ids() ?? []).map((id) => [`device-state:${id}`, house.frame(id)])),
   };
   return [
     ...topics.filter((topic) => reports[topic]).map((topic) => ({ ageMs: 0, ...reports[topic], reason: 'initial' })),
@@ -211,9 +212,14 @@ const LESSON = { id: 'learning.session', schema: 'learning.session', version: 1,
  * summary, then its rows, of one revision; and a read that names the revision
  * it already has is held until it changes, five seconds at most.
  */
-function activityAnswer(deviceId, query, { signedIn, playing, inUse, longNames, states = {} }) {
+function activityAnswer(deviceId, query, { signedIn, playing, inUse, longNames, states = {}, house = null }) {
   if (!signedIn) return ['activity', null, 401];
   const now = Date.now();
+  const live = house?.frame(deviceId)?.snapshot;
+  if (live) {
+    const on = live.currentItem && { id: 'media.playback', schema: 'media.playback', version: 1, label: live.currentItem.title, primary: true, payload: live };
+    return ['activity', { version: 1, deviceId, revision: house.revision, observedAt: now, lastContactAt: now, status: {}, activities: on ? [on] : [] }];
+  }
   const said = states[deviceId];
   // Heard from only where it has said something.
   const heardAt = said ? now - (said.ageMs ?? 0) : (deviceId === 'den-tv' && playing) || (deviceId === 'hall-tablet' && inUse) ? now : null;
@@ -233,7 +239,7 @@ function activityAnswer(deviceId, query, { signedIn, playing, inUse, longNames, 
  * status when it is not 200], or null when it has no case for the read. Never an empty answer by default: a
  * read the page renamed must be noticed, not fed nothing.
  */
-export function answerFor(pathname, search, { signedIn, playing, inUse = false, longNames = false, onDisplay = false, everyDevice = false, failedStart = null, states = {} }) {
+export function answerFor(pathname, search, { signedIn, playing, inUse = false, longNames = false, onDisplay = false, everyDevice = false, failedStart = null, states = {}, house = null }) {
   const path = decodeURIComponent(pathname).replace(/^\/api\/v1\//, '');
   if (path === 'auth/context') {
     return ['shell', { needsSetup: false, browserAccess: signedIn ? { signedIn: true, apps: ['admin', 'finance'] } : { signedIn: false, apps: [] } }];
@@ -251,7 +257,7 @@ export function answerFor(pathname, search, { signedIn, playing, inUse = false, 
   if (path === 'device/activities') {
     if (!signedIn) return ['activity', null, 401];
     const ids = screensIn({ longNames, everyDevice }).filter(({ type }) => type !== 'browser').map(({ id }) => id);
-    return ['activity', { withheld: 0, devices: ids.map((id) => activityAnswer(id, new URLSearchParams(), { signedIn, playing, inUse, longNames, states })[1]) }];
+    return ['activity', { withheld: 0, devices: ids.map((id) => activityAnswer(id, new URLSearchParams(), { signedIn, playing, inUse, longNames, states, house })[1]) }];
   }
   if (path === 'media/suggestions') return ['suggestions', { generatedAt: '2026-01-01T00:00:00.000Z', degraded: false, unresolved: 0, rows: [
     { id: 'carry-on', title: 'Carry on', items: NAMED.map(suggestion) },
@@ -260,7 +266,11 @@ export function answerFor(pathname, search, { signedIn, playing, inUse = false, 
   ] }];
   if (path === 'media/household/carry-on') return ['carryOn', {
     degraded: false, unresolved: 0, items: NAMED.map(carried),
-    nowOn: playing ? [{ ...withArt(filmOn({ longNames })), deviceId: 'fleet:den-tv', playhead: 620 }] : [],
+    nowOn: [
+      ...(playing ? [{ ...withArt(filmOn({ longNames })), deviceId: 'fleet:den-tv', playhead: 620 }] : []),
+      ...(house?.ids() ?? []).map((id) => [id, house.frame(id).snapshot]).filter(([, { currentItem }]) => currentItem)
+        .map(([id, { currentItem, position }]) => ({ ...currentItem, deviceId: `fleet:${id}`, playhead: Math.round(position) })),
+    ],
   }];
   if (path === 'media/household/favourites') return ['other', { items: [{ id: ALBUM.contentId, kind: 'item', title: ALBUM.title, thumbnail: ALBUM.thumbnail, art: artSaid(ALBUM), type: ALBUM.type }] }];
   // The section with none.
@@ -316,7 +326,7 @@ export function answerFor(pathname, search, { signedIn, playing, inUse = false, 
   if (failedStart && path === `device/${failedStart}/start-status`) return ['other', { status: { phase: 'failed', step: 'power', error: 'timeout', contentId: FILM.contentId, updatedAt: hoursAgo(0.1) } }];
   if (/^device\/[^/]+\/start-status$/.test(path)) return ['known-empty', {}];
   const activities = /^device\/([^/]+)\/activities$/.exec(path);
-  if (activities) return activityAnswer(activities[1], new URLSearchParams(search), { signedIn, playing, inUse, longNames, states });
+  if (activities) return activityAnswer(activities[1], new URLSearchParams(search), { signedIn, playing, inUse, longNames, states, house });
   return null;
 }
 
@@ -339,7 +349,7 @@ const EXPECTED_WRITES = [/^POST device\/[^/]+\/(activities|prepare)$/, /^POST me
  * land one at a time. So the page always draws the state before an answer and
  * then the state after it, on a fast machine and on a starved one alike.
  * @param {import('@playwright/test').Page} page
- * @param {{signedIn: boolean, firstUseCard: boolean, playing: boolean, inUse?: boolean, longNames?: boolean, onDisplay?: boolean, everyDevice?: boolean, states?: object, failedStart?: string, dropSocket?: boolean, answerOrder?: 'planned'|'reversed'}} conditions
+ * @param {{signedIn: boolean, firstUseCard: boolean, playing: boolean, inUse?: boolean, longNames?: boolean, onDisplay?: boolean, everyDevice?: boolean, states?: object, failedStart?: string, dropSocket?: boolean, house?: ReturnType<typeof import('./liveHouse.fixture.mjs').createLiveHouse>, answerOrder?: 'planned'|'reversed'}} conditions
  */
 export async function serveHousehold(page, origin, conditions) {
   const unanswered = new Set();
@@ -382,6 +392,11 @@ export async function serveHousehold(page, origin, conditions) {
     if (conditions.playing) {
       wait(LATENCY_MS.screenReport).then(() => inTurn(() => socket.send(JSON.stringify(playingFrame('den-tv', filmOn(conditions)))))).catch(() => { /* the page has gone */ });
     }
+    if (conditions.house) {
+      const leave = conditions.house.join((message) => inTurn(() => socket.send(JSON.stringify(message))).catch(() => { /* the page has gone */ }));
+      socket.onClose(leave);
+      page.once('close', leave);
+    }
     if (conditions.dropSocket) {
       wait(LATENCY_MS.houseGoesAway).then(() => inTurn(async () => {
         delivered.socketClosedAt = await page.evaluate(() => performance.now());
@@ -403,6 +418,11 @@ export async function serveHousehold(page, origin, conditions) {
       unanswered.add(`${request.method()} ${decodeURIComponent(pathname)}`);
       return route.fulfill({ status: 404, json: { error: 'The sample household has no answer for this request' } }).catch(() => {});
     };
+    const query = new URLSearchParams(search);
+    const byDevice = conditions.house?.answer(request.method(), path, query, request.method() === 'GET' ? null : request.postDataJSON());
+    if (byDevice) return byDevice.then(({ status, json }) => route.fulfill({ status, json })).catch(() => { /* the page has gone */ });
+    // A read that names the revision it has is held until something changes.
+    if (conditions.house && /\/activities$/.test(path) && query.get('since') === String(conditions.house.revision)) await conditions.house.nextChange(LATENCY_MS.activityHold);
     if (request.method() !== 'GET') {
       if (!EXPECTED_WRITES.some((write) => write.test(`${request.method()} ${path}`))) return refuse();
       return route.fulfill({ json: {} }).catch(() => {});

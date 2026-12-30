@@ -573,6 +573,18 @@ public class ItemPageTest {
         assertEquals(2, watched.index);
     }
 
+    /** An "Up next" card's episode starts at its beginning, whatever old place its row still holds. */
+    @Test public void aNextEpisodeFromACardStartsAtItsBeginning() {
+        ItemPage.SeasonButton next = ItemPage.upNext(ep(3, 240, 120, false, "x"), 2, 1f);
+        assertEquals("Play 3", next.headLong);
+        assertEquals("4 min", next.time);
+        assertEquals(0, next.startAtMs());
+        assertFalse("not said as a second time", next.fromStart);
+        assertEquals("a resume starts where home says", -1, ItemPage.armed(ep(3, 240, 120, false, "x"), 2, 1f).startAtMs());
+        assertEquals("one watched again starts at 0", 0, ItemPage.armed(ep(3, 240, 0, true, ""), 2, 1f).startAtMs());
+        assertEquals("watched since the card was drawn", "Play again 3", ItemPage.upNext(ep(3, 240, 0, true, ""), 2, 1f).headLong);
+    }
+
     @Test public void aShowsButtonNamesTheArmedSeason() {
         assertEquals("Play How to Talk to Kids", ItemPage.seasonOfShow("How to Talk to Kids").headLong);
     }

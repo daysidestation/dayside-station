@@ -116,7 +116,7 @@ public final class BrowseActivity extends Activity {
      * device the item was left on, else "local": this phone). The widgets' Play tab sets them by name.
      */
     static final String EXTRA_ARM_ID = "arm.id", EXTRA_ARM_CONTENT = "arm.content", EXTRA_ARM_HEAD = "arm.head", EXTRA_ARM_TIME = "arm.time",
-            EXTRA_ARM_TEXT_KIND = "arm.textKind", EXTRA_ARM_MEDIA = "arm.media", EXTRA_ARM_TARGET = "arm.target", EXTRA_ARM_TARGET_NAME = "arm.targetName";
+            EXTRA_ARM_TEXT_KIND = "arm.textKind", EXTRA_ARM_MEDIA = "arm.media", EXTRA_ARM_TARGET = "arm.target", EXTRA_ARM_TARGET_NAME = "arm.targetName", EXTRA_ARM_NEXT = "arm.next";
     private static final int REQ_DETAIL = 41;
     private static final String PREFS = "dayside.browse";
     /** A covered row: M3's two-line list item with a 56 dp cover. */
@@ -391,6 +391,7 @@ public final class BrowseActivity extends Activity {
         armTime = nz(in.getStringExtra(EXTRA_ARM_TIME));
         armTextKind = nz(in.getStringExtra(EXTRA_ARM_TEXT_KIND));
         armMedia = MediaFacts.decode(in.getStringExtra(EXTRA_ARM_MEDIA));
+        armNext = in.getBooleanExtra(EXTRA_ARM_NEXT, false);
         rowMedia = MediaFacts.decode(in.getStringExtra(EXTRA_ROW_MEDIA));
         rowMediaFor = nz(parent);
         armParent = armId.isEmpty() ? "" : nz(parent);
@@ -3999,7 +4000,9 @@ public final class BrowseActivity extends Activity {
         }
         // The armed row (a tap on this page) names what the button plays; on open it is the button's own.
         int at = ItemPage.armedIndex(ids, armedId, def.index);
-        ItemPage.SeasonButton b = at >= 0 && at != def.index ? ItemPage.armed(list.get(at), at, leafRate) : def;
+        boolean next = armNext && armActive() && at >= 0 && (ids.get(at).equals(armId) || contentIdOf(ids.get(at)).equals(armContent));
+        ItemPage.SeasonButton b = next ? ItemPage.upNext(list.get(at), at, leafRate)
+                : at >= 0 && at != def.index ? ItemPage.armed(list.get(at), at, leafRate) : def;
         seasonFocus = b.index >= 0 ? ids.get(b.index) : "";
         // With the episode's title ("Resume E3 · Forest Cabin Fireplace"), never the season's (phone 386).
         if (b.index >= 0) ItemPage.ladder(b, list.get(b.index), eps.get(b.index).optString("title", ""), pageWords());
@@ -4011,6 +4014,8 @@ public final class BrowseActivity extends Activity {
 
     /** The Continue card's arming (EXTRA_ARM_*): "" for none. Only on the page it was opened for (a swipe leaves it). */
     private String armId = "", armContent = "", armHead = "", armTime = "", armTextKind = "", armParent = "";
+    /** The card said "Up next": its episode starts at its beginning, until it is played or a row is tapped. */
+    private boolean armNext;
     /** Home's words for what the card arms (EXTRA_ARM_MEDIA); NONE when the card had none. */
     private MediaFacts armMedia = MediaFacts.NONE;
 
@@ -4093,7 +4098,9 @@ public final class BrowseActivity extends Activity {
      */
     private void arm(JSONObject n) {
         String id = n.optString("id");
-        if (id.equals(seasonFocus)) return;
+        // A tap on the "Up next" card's own episode takes its row at its word: an old place is offered again.
+        if (id.equals(seasonFocus) && !armNext) return;
+        armNext = false;
         armedId = id;
         action("arm");
         if (focusLayout != null) stopFocus("armed");
@@ -4180,7 +4187,8 @@ public final class BrowseActivity extends Activity {
                 // Shuffle on: the season itself, shuffled.
                 if (shuffle || target == null) { playTo(to, self(), title, subtitle, art, -1, shuffle); return; }
                 // The episode the button names, inside its season (the queue goes on from it); Start over from 0.
-                playTo(to, target.optString("id"), target.optString("title"), title, target.optString("artUrl", art), b.fromStart ? 0 : -1, false);
+                playTo(to, target.optString("id"), target.optString("title"), title, target.optString("artUrl", art), b.startAtMs(), false);
+                armNext = false;
             }));
             if (!eps.isEmpty()) askRate(contentIdOf(eps.get(0).optString("id")));
         } else {

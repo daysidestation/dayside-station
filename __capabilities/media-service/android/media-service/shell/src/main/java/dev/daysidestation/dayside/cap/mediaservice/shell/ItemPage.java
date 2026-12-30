@@ -768,12 +768,17 @@ final class ItemPage {
     static final class SeasonButton extends Words {
         final int index;
         final boolean fromStart;
+        /** A next episode: played for the first time, from its beginning ({@link #upNext}). */
+        boolean next;
 
         SeasonButton(String head, String time, String timeShort, String speed, String spoken, int index, boolean fromStart) {
             super(head, time, timeShort, speed, spoken);
             this.index = index;
             this.fromStart = fromStart;
         }
+
+        /** Where its press starts, in ms: 0, or -1 (where home says). */
+        long startAtMs() { return fromStart || next ? 0 : -1; }
     }
 
     /**
@@ -833,6 +838,13 @@ final class ItemPage {
                     PlayWords.said("Play episode " + n, spokenLength(e.durationSec), rate), index, false);
             b.headLong = "Play " + n;
         }
+        return b;
+    }
+
+    /** The button for the episode of an "Up next" card: "Play 3" from its beginning, whatever old place its row holds. */
+    static SeasonButton upNext(Episode e, int index, float rate) {
+        SeasonButton b = armed(new Episode(e.number, e.durationSec, 0, e.watched, e.lastPlayed), index, rate);
+        b.next = true;
         return b;
     }
 

@@ -52,6 +52,7 @@ import { readableTitle } from "../household/householdModel.js";
 import { pickHandleScreen, pickHandlePlay, handlePlayView } from "./screenHandleModel.js";
 import { isHubSpeaker, speakerLinkStep, SPEAKER_DID_NOT_CONNECT, SPEAKER_NOTHING_TO_PLAY, nothingToPlayWords } from "../cast/speakerStart.js";
 import { playbackStateLabel } from "./stateCopy.js";
+import { useSpeaksFor } from "./spokenFor.js";
 import { handleStops, handleSuppressed, useHandleStops } from "./handleStop.js";
 import mediaLog from "../logging/mediaLog.js";
 import { hasOtherSongs } from '../../../../../shared/contracts/media/soundMove.mjs';
@@ -82,8 +83,10 @@ function usePlayStateView(deviceId, snapshot) {
   // A stop speaks first: "Stopping <screen>…" (e.g. the source of a Move
   // to, M35) until the screen reports it, or "<screen> didn't stop".
   const cue = said(stop) ?? said(item) ?? said(play) ?? null;
+  // Heard: where it came to, once. That it is on its way is only shown.
+  const told = intentWords(stop) ?? intentWords(item) ?? intentWords(play) ?? (playbackStateLabel(state) || 'Playing');
   const itemTitle = item?.showIntent ? item.value?.title ?? null : null;
-  return { state, cue, phase: play?.state ?? 'idle', stopPhase: stop?.state ?? 'idle', item, itemTitle };
+  return { state, cue, told, phase: play?.state ?? 'idle', stopPhase: stop?.state ?? 'idle', item, itemTitle };
 }
 
 /** A stop the screen did not carry out brings the bar back, with its words. */
@@ -156,7 +159,8 @@ function SessionButtons({ deviceId, name, snapshot, controller, onStopped, view 
   );
 }
 
-function Bar({ deviceId, status, title, name, stateLine, onOpen, children, icon = null }) {
+function Bar({ deviceId, status, title, name, stateLine, told = stateLine, onOpen, children, icon = null }) {
+  useSpeaksFor(deviceId);
   return (
     <div className={`mini-player screen-handle screen-handle--${status}${status === 'failed' || status === 'preempted' ? ' mini-player--wrap' : ''}`} data-testid="screen-handle" data-device-id={deviceId} data-status={status}>
       {icon}
@@ -168,9 +172,10 @@ function Bar({ deviceId, status, title, name, stateLine, onOpen, children, icon 
       >
         <span className="mini-player-title-stack">
           <span className="mini-player-title-text" title={title} data-testid="screen-handle-title">▶ {title} · {name}</span>
-          <span className="mini-player-state" data-testid="screen-handle-state" role="status">{stateLine}</span>
+          <span className="mini-player-state" data-testid="screen-handle-state">{stateLine}</span>
         </span>
       </PlainButton>
+      <span className="media-sr-only" role="status" data-testid="screen-handle-told">{told}</span>
       <div className="mini-player-controls">{children}</div>
     </div>
   );
@@ -275,7 +280,7 @@ function PlayBar({ record }) {
 
   const stateLine = playView.cue ?? (playView.state ? (playbackStateLabel(playView.state) || 'Playing') : 'Playing');
   return (
-    <Bar deviceId={deviceId} status={view.status} title={title} name={name} onOpen={open} stateLine={stateLine}>
+    <Bar deviceId={deviceId} status={view.status} title={title} name={name} onOpen={open} stateLine={stateLine} told={playView.told}>
       {record.startOver === true && typeof outcomes?.startOver === 'function' && (
         <PlainButton className="screen-handle-action" data-testid="screen-handle-start-over" onClick={() => outcomes.startOver(attemptId)}>
           <IconRotate size={16} aria-hidden /> Start over
@@ -333,7 +338,7 @@ function HandleBar({ deviceId, why }) {
   const title = playView.itemTitle ?? readableTitle(item);
   return (
     <Bar deviceId={deviceId} status={playView.state === 'paused' ? 'paused' : 'playing'} title={title} name={name}
-      stateLine={playView.cue ?? playbackStateLabel(playView.state)} onOpen={() => push('peek', { deviceId })}>
+      stateLine={playView.cue ?? playbackStateLabel(playView.state)} told={playView.told} onOpen={() => push('peek', { deviceId })}>
       <SessionButtons deviceId={deviceId} name={name} snapshot={snapshot} controller={peek?.getController?.(deviceId) ?? null} view={playView} />
     </Bar>
   );
