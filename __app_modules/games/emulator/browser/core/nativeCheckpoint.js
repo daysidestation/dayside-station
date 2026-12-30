@@ -96,26 +96,49 @@ export function createNativeCheckpointBridge({ instance, provenance, cryptoImpl 
   const prefix = nativeExportName(module, 'checkpoint_contract_version').replace('checkpoint_contract_version', '');
   const state = module.cwrap(`${prefix}restore_state_v1`, 'number', ['string', 'number']);
   const battery = module.cwrap(`${prefix}restore_battery_v1`, 'number', ['string', 'number']);
+  /**
+   * Before their first frame these cores report the largest battery memory a cartridge can have, and take back only
+   * that much. What they save is shorter: the Genesis core leaves the blank end out, and the GBA core has found out
+   * the real size by then. Blank is 0xff in both.
+   */
+  const wholeBattery = (bytes) => {
+    const size = ['genesis_plus_gx', 'mgba'].includes(provenance.core.name) ? nativeExport(module, 'memory_size_v1')?.(0) ?? 0 : 0;
+    if (bytes.length >= size) return bytes;
+    const whole = new Uint8Array(size).fill(0xff);
+    whole.set(bytes);
+    return whole;
+  };
+  const load = (kind, bytes) => {
+    const requestId = ++nextRequest;
+    if (requestId > 0xffffffff) throw fail('Restore request limit reached');
+    const path = kind === 'state' ? '/dayside-checkpoint-restore.state' : gm.getSaveFilePath();
+    try {
+      gm.FS.writeFile(path, kind === 'battery' ? wholeBattery(bytes) : bytes);
+      const result = (kind === 'state' ? state : battery)(path, requestId);
+      if (result !== 1 || nativeExport(module, 'restore_last_request_v1')?.() !== requestId) throw fail('Saved progress was not restored; existing saves are protected');
+    } finally {
+      try { gm.FS.unlink(path); } catch { /* MEMFS scratch cleanup only */ }
+    }
+    return requestId;
+  };
   return {
+    /**
+     * `resume.battery` beside a state is the in-game save of the same capture. The GBA and Genesis cores leave it out
+     * of their states: with the state alone the cartridge would be blank, and the next save would keep it so.
+     */
     async restore(resume) {
-      let path;
       try {
         instance.pause(); gm.clearEJSResetTimer();
         if (resume?.kind === 'fresh') return { status: 'ok', verified: true, provenance, artifactHash: null, requestId: 0 };
         if (!['state', 'battery'].includes(resume?.kind)) throw fail('Unknown restore kind');
         const bytes = ownCheckpointBytes(resume.data);
         const artifactHash = await checkpointDigest(bytes, cryptoImpl);
-        const requestId = ++nextRequest;
-        if (requestId > 0xffffffff) throw fail('Restore request limit reached');
-        path = resume.kind === 'state' ? '/dayside-checkpoint-restore.state' : gm.getSaveFilePath();
-        gm.FS.writeFile(path, bytes);
-        const result = (resume.kind === 'state' ? state : battery)(path, requestId);
-        if (result !== 1 || nativeExport(module, 'restore_last_request_v1')?.() !== requestId) throw fail('Saved progress was not restored; existing saves are protected');
+        const inGame = resume.kind === 'state' ? ownCheckpointBytes(resume.battery) : null;
+        let requestId = load(resume.kind, bytes);
+        if (inGame) requestId = load('battery', inGame);
         return { status: 'ok', verified: true, provenance, artifactHash, requestId };
       } catch (error) {
         return { status: 'error', code: error.code || 'ECHECKPOINTRESTORE', error: error.message };
-      } finally {
-        if (path) { try { gm.FS.unlink(path); } catch { /* MEMFS scratch cleanup only */ } }
       }
     },
   };

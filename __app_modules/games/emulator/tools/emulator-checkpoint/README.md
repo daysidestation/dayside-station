@@ -53,6 +53,11 @@ save endpoints. All six variants must pass actual state/RAM and battery/SRAM
 postconditions, request identity, missing/corrupt/incompatible payload rejection,
 the legacy-load guard and unchanged frame count.
 
+`tests/isolated/e2e/browser-platform/emulator-core-moments.runtime.test.mjs` needs no
+server and no ROMs: name a copy of the engine folder in `EMULATOR_ENGINE_ROOT`. On each
+core it opens a moment in a new boot, and checks that both the moment and the in-game
+save of its capture are back.
+
 The builder names its files as the browser asks for them: `protected-v2` for Gambatte
 and mGBA, whose build adds the memory-map exports, and `protected-v1` for Genesis Plus GX.
 Play without saving loads those. **Saved games always load `protected-v1`, and each save

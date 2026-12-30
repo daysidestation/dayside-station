@@ -19,8 +19,11 @@ A game has two kinds of progress:
 | Means | "I meant to keep this" | "where the machine happened to be" |
 | Loaded by | the game's own Continue | the console, restoring the exact moment |
 
-A snapshot carries **its own copy of the in-game save from when it was
-taken**. Loading an old snapshot puts that older in-game save back, and the
+A Game Boy snapshot carries **its own copy of the in-game save from when it was
+taken**. The Game Boy Advance and Genesis cores leave it out, so a snapshot is
+loaded together with the in-game save of the same capture (`resume.battery`);
+without it the cartridge would be blank, and the next capture would keep it so.
+Either way, loading an old snapshot puts an older in-game save back, and the
 next capture would then store it over the real one. So a battery game never
 loads a snapshot over an existing in-game save unless the player picks it.
 

@@ -31,6 +31,24 @@ describe('verified native completion', () => {
     expect(restore).toHaveBeenCalledWith(expect.any(String), proof.requestId);
     expect(proof).toMatchObject({ status: 'ok', verified: true, provenance: p, artifactHash: p.romHash });
   });
+  it('puts the in-game save of the capture back after its moment, whose state may not hold it', async () => {
+    const { instance, restore } = native(); const p = await provenance(), battery = new Uint8Array([9, 9]);
+    const { writeFile } = instance.gameManager.FS;
+    const bridge = createNativeCheckpointBridge({ instance, provenance: p, cryptoImpl: webcrypto });
+    const proof = await bridge.restore({ kind: 'state', data: bytes, battery });
+    expect(proof).toMatchObject({ status: 'ok', artifactHash: p.romHash });
+    expect(restore.mock.calls.map(([path]) => path)).toEqual(['/dayside-checkpoint-restore.state', '/game.srm']);
+    expect(writeFile.mock.calls.at(-1)).toEqual(['/game.srm', battery]);
+  });
+  it.each(['genesis_plus_gx', 'mgba'])('gives %s its whole battery memory: what it saves is shorter', async (core) => {
+    const { instance } = native(); const p = await provenance();
+    p.core.name = core; instance.getCore = () => core;
+    instance.gameManager.Module._dayside_memory_size_v1 = () => 6;
+    const bridge = createNativeCheckpointBridge({ instance, provenance: p, cryptoImpl: webcrypto });
+    const saved = new Uint8Array([1, 2]);
+    expect(await bridge.restore({ kind: 'battery', data: saved })).toMatchObject({ status: 'ok', artifactHash: await checkpointDigest(saved, webcrypto) });
+    expect(instance.gameManager.FS.writeFile.mock.calls.at(-1)[1]).toEqual(new Uint8Array([1, 2, 255, 255, 255, 255]));
+  });
   it.each([{ result: 0 }, { echo: false }])('rejects native failure or mismatched completion identity %j', async options => {
     const { instance } = native(options);
     const bridge = createNativeCheckpointBridge({ instance, provenance: await provenance(), cryptoImpl: webcrypto });
