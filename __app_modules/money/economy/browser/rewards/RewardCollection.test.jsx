@@ -151,8 +151,8 @@ it('shows stale feedback only if a refresh fails while retaining a successful in
 
 it('opens the animated chest only once', () => {
   const onOpen = vi.fn();
-  render(<RewardChest name="Ada" available={3} onOpen={onOpen} />);
-  const chest = button(/Ada.*3 Silver/);
+  render(<RewardChest name="Ada" onOpen={onOpen} />);
+  const chest = button("Open Ada's rewards");
   expect(chest.querySelectorAll('svg image')).toHaveLength(3);
   fireEvent.click(chest);
   fireEvent.click(chest);
@@ -325,10 +325,8 @@ it('says the week’s Silver only when it differs from the balance', () => {
   expect(screen.getByLabelText('Weekly earnings').textContent).toBe('10 Silver earned');
 });
 
-it('leaves a zero out of the shared Silver list and off the chest', () => {
+it('leaves a zero out of the shared Silver list', () => {
   render(<Host view={{ ...view, learnerId: null, goals: [], learners: [{ learnerId: 'a', name: 'Ada', available: 0 }, { learnerId: 'b', name: 'Bo', available: 5 }] }} />);
   expect(screen.queryByLabelText('0 Silver')).toBeNull();
   expect(screen.getByLabelText('5 Silver')).toBeTruthy();
-  render(<RewardChest name="Ada" available={0} onOpen={vi.fn()} />);
-  expect(button("Open Ada's rewards")).toBeTruthy();
 });

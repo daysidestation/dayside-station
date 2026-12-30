@@ -2,6 +2,8 @@
 
 How YAML query configs drive the feed scroll — from data files through adapter dispatch to rendered cards.
 
+Queries that play something or fill a shelf share the folder: see [Saved queries](../content/queries.md).
+
 ---
 
 ## Overview
