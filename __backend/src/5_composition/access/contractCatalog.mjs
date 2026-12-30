@@ -192,6 +192,10 @@ function withPathParameters(http, path, document, report, row) {
   return parameters.length ? { ...http, parameters } : http;
 }
 
+export function httpSecuritySchemes() {
+  return baseDocument().components.securitySchemes;
+}
+
 function baseDocument() {
   return {
     openapi: '3.2.0',

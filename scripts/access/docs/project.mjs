@@ -1,3 +1,4 @@
+import { dispatchReference } from '../../../__capabilities/iam/server/application/dispatchReference.mjs';
 import Ajv from 'ajv/dist/2020.js';
 import { expandContractManifest } from '#composition/access/contractManifest.mjs';
 
@@ -187,6 +188,18 @@ function publicRow(row, selected, validator) {
     'additionalActions', 'additionalActionConditions', 'access', 'installed', 'stability']);
   result.publication = { visibility: 'published' };
   result.documentation = pick(row.documentation, ['group', 'resource', 'title', 'summary', 'guide', 'related']);
+  const { extension, cli, message } = row.documentation;
+  if (extension) result.documentation.extension = pick(extension, ['id', 'description']);
+  if (row.channel === 'cli' && cli) {
+    result.documentation.cli = {
+      arguments: cli.arguments.map(arg => pick(arg, ['name', 'type', 'required'])),
+      exits: cli.exits.map(exit => pick(exit, ['code', 'meaning'])),
+    };
+  }
+  if (row.channel === 'ws' && message) {
+    if (row.selector) check(row.selector.in === 'payload');
+    result.documentation.message = contentFor({ 'application/json': message }, validator, row.selector)['application/json'];
+  }
   for (const id of result.documentation.related ?? []) check(selected.has(id), 'Excluded related operation');
   result.sandbox = pick(row.sandbox, ['support', 'adapter', 'reason']);
   if (row.selector !== undefined) result.selector = pick(row.selector, ['in', 'name', 'value']);
@@ -198,6 +211,14 @@ function publicRow(row, selected, validator) {
   const { errors } = expandContractManifest({ version: 1, owner: row.owner, permissions: [], operations: [operation] });
   check(!errors.length, 'Malformed public operation');
   check(row.id === row.operationId + (row.variant ? '~' + row.variant : ''), 'Invalid operation identity');
+  if (['ws', 'cli', 'job'].includes(row.channel) && row.registeredDispatch) {
+    const dispatch = row.registeredDispatch;
+    const reference = dispatchReference(row);
+    if (reference) {
+      result.dispatch = pick(reference, ['input', 'output', 'errors']);
+      if (row.channel === 'job') result.dispatch.authority = dispatch.workloadAuthority;
+    }
+  }
   return structuredClone({ ...result, id: row.id, owner: row.owner });
 }
 
