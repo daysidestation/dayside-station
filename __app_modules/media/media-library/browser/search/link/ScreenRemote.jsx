@@ -10,9 +10,9 @@ import { hasPages } from '../../shell/useScreenPages.js';
 /**
  * The Media app's own controls for one screen, for the kind of thing it shows: pages and photos are turned, moved
  * around in and zoomed; film and sound are played, sought and turned up.
- * `heading` names what is on, and `more` follows the controls. The page remote has a place of its own for both.
+ * `heading` names what is on, with `where` in it. The page remote names it itself and has its own place for `where`.
  */
-export default function ScreenRemote({ deviceId, name, item, title, stale, named, heading, more }) {
+export default function ScreenRemote({ deviceId, name, item, title, stale, named, heading, where }) {
   const target = useMemo(() => ({ deviceId }), [deviceId]);
   const availability = useMemo(() => stale ? { available: false, reason: `${name} has not answered for a while` } : { available: true }, [stale, name]);
   const plain = <>
@@ -24,8 +24,7 @@ export default function ScreenRemote({ deviceId, name, item, title, stale, named
         <TransportBar target={target} availability={availability} seekReason={false} compact />
       </>}
     </section>
-    {more}
   </>;
   if (!hasPages(item)) return plain;
-  return <PageRemote deviceId={deviceId} name={name} title={title} stale={stale} otherwise={plain}>{more}</PageRemote>;
+  return <PageRemote deviceId={deviceId} name={name} title={title} stale={stale} otherwise={plain}>{where}</PageRemote>;
 }

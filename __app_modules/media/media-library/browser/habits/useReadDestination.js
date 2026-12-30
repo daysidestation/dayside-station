@@ -7,22 +7,12 @@ import { getUser } from '@/lib/auth.js';
 import { CastTargetContext } from '../cast/CastTargetProvider.jsx';
 import { useDispatch } from '../cast/useDispatch.js';
 import { FleetContext } from '../fleet/FleetProvider.jsx';
-import { canPlayOn, destinationLabels, readsDocuments } from './playDestination.js';
+import { canPlayOn, destinationLabels, ownComputer, readsDocuments } from './playDestination.js';
 import { useHabits, usePlayDestination } from './usePlayDestination.js';
 
 const DOCUMENT = Object.freeze({ mediaType: 'document' });
 const HERE = Object.freeze({ targetIds: [], source: 'here', devices: [] });
 const NO_AIM = Object.freeze([]);
-
-/** A phone or tablet in the hand is read on; its owner's computer is not where they are. */
-const isComputer = () => !!window.matchMedia?.('(hover: hover) and (pointer: fine)')?.matches;
-
-/** This person's own computer, when they are at one: the device, or null. */
-function ownComputer(devices, person) {
-  if (!person || !isComputer()) return null;
-  const mine = (devices ?? []).filter((device) => device.type === 'browser' && device.owner === person);
-  return mine.length === 1 ? mine[0] : null;
-}
 
 const onMac = () => /Mac/.test(window.navigator?.platform ?? '');
 

@@ -39,7 +39,7 @@ it('turns, jumps and closes, and names the article that is open', async () => {
   await screen.findByText('2–3 of 5');
   expect(reading.goTo).toHaveBeenLastCalledWith(2);
   press('Pages 4 and 5');
-  await screen.findByText('Dances on Study');
+  await screen.findByText('Dances');
   await waitFor(() => expect(reading.goTo).toHaveBeenLastCalledWith(4));
   expect(screen.getByRole('button', { name: 'Next page' }).disabled).toBe(true);
   press('Close on Study');
@@ -71,14 +71,14 @@ it('has no page to turn for one photo, and turns several on the screen', async (
   expect(reading.turn).toHaveBeenCalledWith('prev');
 });
 
-it('says what went wrong where the last control was', async () => {
+it('says what went wrong under the title, and keeps the way to another screen', async () => {
   reading.goTo.mockRejectedValue(new Error('no'));
   mount(book);
   await screen.findByText('1 of 5');
   expect(screen.getByText('Elsewhere')).toBeTruthy();
   press('Next page');
   await screen.findByText('Study did not follow. Press again.');
-  expect(screen.queryByText('Elsewhere')).toBeNull();
+  expect(screen.getByText('Elsewhere')).toBeTruthy();
   expect(screen.getByText('1 of 5')).toBeTruthy();
 });
 
@@ -112,4 +112,21 @@ it('takes its keys from the whole page where it is asked to, and leaves scrollin
   expect(reading.goTo).not.toHaveBeenCalled();
   expect(fireEvent.keyDown(document.body, { key: 'ArrowRight' })).toBe(false);
   await waitFor(() => expect(reading.goTo).toHaveBeenCalledExactlyOnceWith(2));
+});
+
+it('zooms with the wheel at the pointer, and opens the next page whole', async () => {
+  mount(book);
+  await screen.findByText('1 of 5');
+  const pages = document.querySelector('.page-remote__pages');
+  pages.getBoundingClientRect = () => ({ left: 0, top: 0, width: 100, height: 100 });
+  const wheel = (deltaY) => { const event = new window.Event('wheel', { bubbles: true, cancelable: true }); Object.assign(event, { deltaY, clientX: 50, clientY: 25 }); let kept; act(() => { kept = pages.dispatchEvent(event); }); return kept; };
+  // Nothing is further out than the whole page, so that turn of the wheel is the window's.
+  expect(wheel(100)).toBe(true);
+  for (let n = 0; n < 4; n++) expect(wheel(-100)).toBe(false);
+  await waitFor(() => expect(reading.view.mock.lastCall[0].zoom).toBeGreaterThan(3));
+  expect(reading.view.mock.lastCall[0].y).toBeLessThan(0.4);
+  press('Next page');
+  await screen.findByText('2–3 of 5');
+  expect(screen.queryByTestId('page-frame')).toBeNull();
+  await waitFor(() => expect(reading.view).toHaveBeenLastCalledWith({ page: 2, zoom: 1, x: 0.5, y: 0.5 }));
 });
