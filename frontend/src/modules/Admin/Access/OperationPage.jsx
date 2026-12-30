@@ -11,7 +11,7 @@ import RefusalsFor from './Refusals.jsx';
 import { useAccessEntity } from './useAccessModel.js';
 import { useAccessShell } from './accessShell.js';
 import { useExplorerCatalog } from '../Explorer/useExplorerCatalog.js';
-import { operationsOf } from '../Explorer/operations.mjs';
+import { explorerDestination, operationsOf } from '../Explorer/operations.mjs';
 
 
 const ACCESS_LINE = API_PAGE.access;
@@ -28,8 +28,8 @@ export function operationHead(data) {
 
 /** The way to try a request, where this station has the API catalog. Nothing is said where it has not. */
 export function TryIt({ row }) {
-  const { catalog } = useExplorerCatalog();
-  return <ExplorerLink row={row} catalog={catalog} />;
+  const { catalog, loading } = useExplorerCatalog();
+  return loading ? null : <ExplorerLink row={row} catalog={catalog} />;
 }
 
 export function ExplorerLink({ row, catalog }) {
@@ -52,17 +52,14 @@ export function ExplorerLink({ row, catalog }) {
     const scroller = control.closest('.ds-chrome__main') ?? document.scrollingElement;
     if (scroller) scroller.scrollTop = previous.top;
   }, [focus, key, mapVisits, match]);
-  if (row.channel !== 'http' || !match || row.invalid || row.access === 'refused') return null;
-  const [method, address] = row.operation.split(' ');
-  const path = address?.replace(/\{\/[:*]([A-Za-z_]\w*)\}$/, '/{$1}')
-    .replace(/\/\*([A-Za-z_]\w*)$/, '/{$1}').replace(/\/\{\*([A-Za-z_]\w*)\}$/, '/{$1}')
-    .replace(/:([A-Za-z_]\w*)/g, '{$1}');
-  if (method !== match.operation.method || path !== match.operation.path || match.metadata.action !== row.action) return null;
+  const destination = explorerDestination(row, match);
+  if (!destination) return row.channel === 'http' && !row.invalid && row.access !== 'refused'
+    ? <li>{API_PAGE.unavailable}</li> : null;
   const { documentationOnly } = match;
   return <li className="access-through__row">
     <span className="access-through__label">{documentationOnly ? API_PAGE.documentation : API_PAGE.tryIt}</span>
     <span className="access-through__value">
-      <Link ref={link} data-focus={focus} to={`/admin/developer/api-explorer?operation=${encodeURIComponent(match.id)}`}>
+      <Link ref={link} data-focus={focus} to={destination}>
         {documentationOnly ? API_PAGE.openDocumentation : API_PAGE.openExplorer}
       </Link>
     </span>

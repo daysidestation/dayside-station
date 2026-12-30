@@ -162,7 +162,7 @@ describe('the operation tree', () => {
     ] });
     // The one operation of a service comes whole, as a row would.
     expect(outline.groups[0].services[0].item).toEqual({ id: 'finance.refresh', channel: 'http', operation: 'POST /api/v1/finance/refresh', serviceId: 'finance',
-      owner: '__app_modules/money/finance', action: 'finance.refresh', access: 'protected', group: 'money', area: 'finance' });
+      owner: '__app_modules/money/finance', surfaceId: 'http.finance', installed: 'required', variant: '', action: 'finance.refresh', access: 'protected', group: 'money', area: 'finance' });
   });
 
   it('places a UI view by the app its address names, else by the permission it needs, else by its kind', () => {

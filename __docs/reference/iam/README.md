@@ -1,5 +1,7 @@
 # Identity and access management
 
+See the [API contributor reference](../api/README.md) for permission design, tested examples and the exit checklist.
+
 An installation runs in one of three [access modes](access-mode.md):
 
 | Mode | A request the access rules would refuse |

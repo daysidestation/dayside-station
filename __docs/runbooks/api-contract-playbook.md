@@ -1,5 +1,7 @@
 # API contract contributor playbook
 
+See the [API contributor reference](../reference/api/README.md) for permission design, tested examples and the exit checklist.
+
 Follow this workflow when adding, changing or retiring an HTTP operation or non-HTTP dispatch. The owner-local manifest drives permission and API discovery. See the [contributor map](../reference/core/project-layout.md), [manifest schema](../../__backend/src/5_composition/access/apiContract.schema.json) and [permission matrix](../reference/iam/permission-matrix.md).
 
 ## 1. Capture the installed surface

@@ -15,7 +15,7 @@ vi.mock('../../../lib/api.mjs', () => ({ DaysideAPI: read, daysideApiResponse: c
 const explorerCatalog = vi.hoisted(() => ({ openApi: { paths: { '/api/v1/tags/{id}': { post: {
   operationId: 'tags/one%2F', parameters: [{ name: 'id', in: 'path', required: true }],
   'x-dayside-iam': { variants: { wide: { action: 'nfc.tags.map', access: 'protected',
-    selector: { in: 'query', name: 'kind', value: 'wide' } } } },
+    selector: { in: 'body', name: 'op', value: 'wide' } } } },
 } } } }, permissions: [] }));
 vi.mock('../Explorer/useExplorerCatalog.js', () => ({ useExplorerCatalog: () => ({ catalog: explorerCatalog }) }));
 
@@ -623,7 +623,7 @@ it('retains reverse links when the additional permission matches by its display 
 });
 
 it('keeps a filtered-out operation separate from the visible API list', async () => {
-  fixture.entries.push({ ...fixture.entries[0], id: 'status.ping', operation: 'GET /api/v1/ping',
+  fixture.entries.push({ ...fixture.entries[0], id: 'status.ping', variant: '', selector: undefined, operation: 'GET /api/v1/ping',
     action: null, access: 'public', alsoNeeds: [] });
   fixture.model.counts.apis += 1;
   await open({ mode: 'apis', operation: 'tags.read', show: 'open' });
@@ -1068,7 +1068,7 @@ it.each(['permission', 'operation'])('retries a refused %s detail once per click
 });
 
 it('counts actions separately from standalone entries and preserves each distinct classification', async () => {
-  fixture.entries.push({ ...fixture.entries[0], id: 'status.ping', operation: 'GET /api/v1/ping', action: null, access: 'public', alsoNeeds: [] });
+  fixture.entries.push({ ...fixture.entries[0], id: 'status.ping', variant: '', selector: undefined, operation: 'GET /api/v1/ping', action: null, access: 'public', alsoNeeds: [] });
   fixture.model.counts.apis += 1;
   await open();
   const group = row('Shared services');
@@ -1186,7 +1186,7 @@ it.each(['POST', 'HEAD'])('shares one mandatory check across three methods with 
   const methods = ['POST', 'GET', 'HEAD'];
   const ids = ['tags.post', 'tags.get', 'tags.head'];
   for (const [index, entry] of [first, second, third].entries()) {
-    Object.assign(entry, { id: ids[index], operation: methods[index] + ' /api/v1/tags/:id',
+    Object.assign(entry, { id: ids[index], variant: '', selector: undefined, operation: methods[index] + ' /api/v1/tags/:id',
       action: 'nfc.tags.map', alsoNeeds: ['nfc.tags.read'] });
     if (methods[index] === conditional) entry.additionalActionConditions = { 'nfc.tags.read': 'tag_lookup' };
   }
@@ -1347,3 +1347,16 @@ it('keeps two unresolved selectors on one route distinct and flags the partial r
   }
   expect(within(panel).getAllByText('POST /pick')).toHaveLength(2);
 });
+
+it.each([['ws', 'live'], ['cli', 'command'], ['job', 'job']])(
+  'shows the %s dispatch reference under the permission', async (channel, type) => {
+    const entry = fixture.entries.find(row => row.channel === channel);
+    Object.assign(entry, { owner: 'fixture', surfaceId: 'sample', installed: 'when-configured',
+      dispatch: { authority: 'sample-auth', effectTarget: 'sample-target' } });
+    await open({ mode: 'apis', type, operation: entry.id });
+    const detail = within(screen.getByRole('article'));
+    expect(detail.getByText('sample-auth')).toBeVisible();
+    expect(detail.getByText('sample-target')).toBeVisible();
+    expect(detail.getByText(/Only when configured/)).toBeVisible();
+    expect(detail.queryByRole('link', { name: /Explorer/ })).toBeNull();
+  });

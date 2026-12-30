@@ -616,3 +616,27 @@ it('hides the link when the filtered method differs even with the same ID', asyn
   await waitFor(() => expect(catalogRead).toHaveBeenCalledTimes(1));
   expect(explorerLink()).toBeNull();
 });
+
+it.each(['path', 'access', 'action', 'selector', 'variant', 'stale'])(
+  'keeps the Admin reference unavailable when the filtered %s differs', async field => {
+    const model = filtered('wide');
+    const paths = model.openApi.paths;
+    const item = paths['/api/v1/tags/{id}'];
+    const metadata = item.post['x-dayside-iam'].variants.wide;
+    if (field === 'path') {
+      paths['/api/v1/other/{id}'] = item;
+      delete paths['/api/v1/tags/{id}'];
+    } else if (field === 'access') metadata.access = 'public';
+    else if (field === 'action') metadata.action = 'nfc.tags.read';
+    else if (field === 'selector') metadata.selector.name = 'other';
+    else if (field === 'variant') {
+      item.post.operationId += '~wide';
+      item.post['x-dayside-iam'].variants = { '': metadata };
+    } else item.post.operationId = 'retired';
+    catalogRead.mockResolvedValueOnce(Response.json(model));
+    render(scoped());
+    await looking();
+    await waitFor(() => expect(catalogRead).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText(/no verified match/)).toBeTruthy();
+    expect(explorerLink()).toBeNull();
+  });

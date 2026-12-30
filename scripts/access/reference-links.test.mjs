@@ -1,0 +1,62 @@
+import { readFileSync } from 'node:fs';
+import yaml from 'js-yaml';
+import { expect, it } from 'vitest';
+import { readContractManifests } from '#composition/access/accessModelSources.mjs';
+import { validateApiPayload } from '#composition/access/openApiValidation.mjs';
+import { requestExample } from '../../frontend/src/modules/Admin/Explorer/schema.mjs';
+import { referenceLinks } from './reference-links.mjs';
+
+it('checks the contributor mapping, example payloads and scheduled target against their owners', () => {
+  const guide = readFileSync('__docs/reference/api/README.md', 'utf8');
+  const mapping = yaml.load(guide.match(/```yaml\n([\s\S]*?)```/)[1]);
+  const payloads = [...guide.matchAll(/```json\n([\s\S]*?)```/g)].map(match => JSON.parse(match[1]));
+  const [tags, backend] = readContractManifests(['__capabilities/device-dispatch', '__backend']);
+  const household = tags.operations.filter(row => row.operationId === 'nfc.household');
+  expect(household.find(row => row.variant === 'map')).toMatchObject(mapping);
+  expect(payloads.map(value => value.op)).toEqual(['read', 'map']);
+  for (const value of payloads) {
+    const op = household.find(row => row.variant === value.op);
+    const media = op.http.requestBody.content['application/json'];
+    expect(requestExample({}, media, op.selector).value).toEqual(value);
+    expect(validateApiPayload(media.schema, value, {})).toEqual([]);
+    expect(guide).toContain('/admin/developer/api-explorer?operation=nfc.household~' + value.op);
+  }
+  const job = backend.operations.find(row => row.operation === 'fitness:recap-sweep');
+  expect(job).toMatchObject({ surfaceId: 'delegated-job', action: 'job.run',
+    registeredDispatch: { workloadAuthority: 'agent_scheduler', effectTarget: 'job.fitness.recap-sweep' } });
+  for (const field of [job.surfaceId, job.operation, job.action, job.registeredDispatch.workloadAuthority, job.registeredDispatch.effectTarget]) {
+    expect(guide).toContain('`' + field + '`');
+  }
+});
+
+function fixture() {
+  const operation = { operationId: 'sample', operation: 'GET /api/v1/sample', surfaceId: 'http.sample',
+    channel: 'http', access: 'public', reason: 'Public status', action: null, variant: '', owner: '__backend' };
+  const manifests = [{ owner: operation.owner, operations: [operation], permissions: [] }];
+  const entry = { operationId: 'sample', 'x-dayside-iam': { variants: { '': { action: null, access: 'public' } } } };
+  const paths = { '/api/v1/sample': { get: entry } };
+  const inventory = { rows: [operation] };
+  const compiled = { operations: [operation], openApi: { paths } };
+  return { paths, operation, entry, compiled, run: () => referenceLinks(inventory, compiled, manifests) };
+}
+
+it('reports missing and stale references in both directions', () => {
+  const { run, compiled } = fixture();
+  expect(run().issues).toEqual([]);
+  compiled.operations = [];
+  expect(run().issues.map(issue => issue.code)).toEqual(['orphan-admin', 'orphan-http', 'missing-reference']);
+});
+
+it('keeps documentation, explicit refusal and mismatched destinations separate', () => {
+  const { paths, run, operation, entry } = fixture();
+  entry.parameters = [{ required: true, name: 'proof', in: 'header' }];
+  expect(run().rows[0].explorer).toBe('documentation-only');
+  operation.access = 'refused';
+  entry['x-dayside-iam'].variants[''].access = 'refused';
+  expect(run()).toMatchObject({ complete: true, rows: [{ explorer: 'refused' }] });
+  expect(run().rows[0].explorerUrl).toBeUndefined();
+  operation.reason = '';
+  expect(run().issues[0].code).toBe('rationale');
+  paths['/api/v1/old'] = paths['/api/v1/sample'];
+  expect(run().issues.map(issue => issue.code)).toContain('duplicate-publication');
+});

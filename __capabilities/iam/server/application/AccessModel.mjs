@@ -95,7 +95,22 @@ export function createAccessModel({
       // An API that needs no permission is under the first part of its path; anything else that needs none, under its owner.
       const area = row.channel === 'spa' ? viewArea(row, action, serviceId)
         : row.channel === 'http' && !permissions.has(action) ? firstPart(row.operation.split(' ')[1]) : serviceId;
-      placed.set(id, { owner: text(manifest.owner), group: grouping.groupOf(manifest.owner, area), area });
+      // Only publish reviewed reference fields in the administrator's tree.
+      const dispatch = row.registeredDispatch;
+      const reference = manifest.invalid ? {} : {
+        surfaceId: row.surfaceId, variant: row.variant, installed: row.installed ?? 'required',
+        ...(row.reason && { reason: row.reason }),
+        ...(row.selector && { selector: row.selector }),
+        ...(['job', 'cli', 'ws'].includes(row.channel) && dispatch && {
+          dispatch: {
+            authority: dispatch.socketPolicy ?? dispatch.workloadAuthority,
+            ...(dispatch.projectionId && { projectionId: dispatch.projectionId }),
+            ...(dispatch.effectTarget && { effectTarget: dispatch.effectTarget }),
+            ...(dispatch.source && { source: dispatch.source }),
+          },
+        }),
+      };
+      placed.set(id, { owner: text(manifest.owner), group: grouping.groupOf(manifest.owner, area), area, ...reference });
       const operation = {
         id, channel: text(row.channel), operation: row.operation, serviceId,
         action, access: manifest.invalid ? 'invalid' : text(row.access),

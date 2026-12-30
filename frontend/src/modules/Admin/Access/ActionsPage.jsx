@@ -638,7 +638,7 @@ function ActionsMap({ renderRole, renderMark, roleName, location, route }) {
   // One verified catalog serves the current HTTP detail across method and
   // path changes. Leaving that detail ends the read and drops its result.
   const httpDetail = !blocked && !listing && !missing && entry?.channel === 'http';
-  map.explorerCatalog = useExplorerCatalog(null, httpDetail).catalog;
+  map.explorer = useExplorerCatalog(null, httpDetail);
   const inline = wide && !missing && entry && active?.rows.some(row => row === entry
     || (!row.channel && row.id === state.permission && filtered.matchingUses.has(entry)
       && (catalog.uses.get(row.id).includes(entry) || catalog.alsoNeededFor.get(row.id).includes(entry))));
