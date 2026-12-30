@@ -21,6 +21,7 @@ export const lifeSections = [
   ] },
   { id: 'story', label: 'My Story', entries: [
     ['story', 'My Story', 'story'],
+    ['story-zero', 'Volume Zero'],
     ...storyFormats.filter(item => item.kind !== 'memory').map(item => ['story-' + item.kind, item.label]),
     ['story-voice', 'Voice memos'],
     ['story-ai', 'Draft with AI'],
