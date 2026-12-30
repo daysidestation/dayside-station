@@ -23,6 +23,11 @@ describe('YamlPianoAttemptStore.listCreatedBetween', () => {
     const ids = store.listCreatedBetween('kidB', {
       fromMs: Date.parse('2026-11-02T04:00:00Z'), toMs: Date.parse('2026-11-09T04:00:00Z'),
     }).map((a) => a.attempt_id).sort();
+    const window = { fromMs: Date.parse('2026-11-02T04:00:00Z'), toMs: Date.parse('2026-11-09T04:00:00Z') };
+    const shared = store.listCreatedBetween('kidB', { ...window, shared: true })[0];
+    expect(Object.isFrozen(shared.verdict)).toBe(true);
+    expect(store.listCreatedBetween('kidB', { ...window, shared: true })[0]).toBe(shared);
+    expect(store.listCreatedBetween('kidB', window)[0]).not.toBe(shared);
     expect(ids).toEqual(['attempt-edge', 'attempt-in']);
     expect(store.listCreatedBetween('nobody', { fromMs: 0, toMs: 1 })).toEqual([]);
     expect(store.listCreatedBetween('../x', { fromMs: 0, toMs: 1 })).toEqual([]);

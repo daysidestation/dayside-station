@@ -286,7 +286,7 @@ export function createPianoAchievementProvider({
     const out = {};
     for (const id of learnerIds) {
       const days = new Set();
-      for (const attempt of attemptStore.listCreatedBetween(id, schoolMs)) {
+      for (const attempt of attemptStore.listCreatedBetween(id, { ...schoolMs, shared: true })) {
         if (attemptPurpose(attempt) !== 'challenge' || attempt?.verdict?.passed !== true) continue;
         const day = studyDay(Date.parse(attempt.created_at));
         if (inWeek(day, week)) days.add(day);
