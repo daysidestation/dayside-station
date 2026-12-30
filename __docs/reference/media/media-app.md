@@ -1367,8 +1367,8 @@ Catalog rows, the phone's search) is an icon, the cast mark when it plays on a
 screen and the triangle when it plays here, named for screen readers "Play
 <title> on Office Screen" / "Play <title> here"; rows never repeat the
 destination in words (a collection under way still reads **Continue S2E7**:
-what, not where). On a phone a row ▶ is a 44 px target both ways, in search
-and Catalog. A tile carries a small filled disc on its art with the same
+what, not where; rulings of 2026-12-01 and 2026-12-29). On a phone a search row's ▶
+is a 44 px target both ways; a title's row in Catalog draws none on touch. A tile carries a small filled disc on its art with the same
 name. The detail page and Catalog headers have one Play control (below). A
 right-click or a 500 ms press on any ▶ or disc (Continue rows included) opens the destination list for
 that one play (`search/PlayChoice.jsx`, `usePressChoose`, built from the
@@ -3303,8 +3303,9 @@ so it is a setting of the whole app and not a part of a search.
   the living-room TV yesterday; today I want it here." "Is that screen in use?
   I do not want to replace what someone is watching."
 - *Shows.* Always, in words: the screen ▶ plays on. In the list, each screen's
-  state and what a play would do there: ready, asleep and will wake, or busy
-  with a named item that would be replaced.
+  state, by the one rule Devices uses (`fleet/fleetStatus.js`): on, off, busy
+  with a named item that would be replaced, or when it was last heard. A device
+  not heard from is never called ready (ruling of 2026-12-29).
 - *Leads with.* One press opens the list of screens. A press never changes the
   destination by itself: a choice is made from options the person can see.
 - *Interface.* Its own control in the header, beside the search box and
@@ -3567,8 +3568,8 @@ and a **canvas** that shows exactly one view at a time:
   one keystroke away (`/` focuses it on a laptop and opens it on a phone),
   never a destination page; results drop down inline, with what this person
   picked for these words before first. A row tap opens the item (its detail
-  page, or a container in Catalog); every row carries a trailing ▶ that names
-  where it plays (a container's plays the whole thing) and a ⋯ (**Play on
+  page, or a container in Catalog); every row carries a trailing ▶, an icon
+  whose accessible name says where it plays (a container's plays the whole thing) and a ⋯ (**Play on
   Office Screen** / **Play**, **Play here**, **Play next**, **Add to queue**,
   **Play on…**, Open detail, favourite and watched marks),
 - the **house indicator** — the title of the one thing on, or "2 playing,
@@ -3589,7 +3590,8 @@ and a **canvas** that shows exactly one view at a time:
   ("Playing on …") opens the one destination picker
   in Search Mode, on Catalog and Detail, and on **Now Playing**. A machine name
   ("Browser 4778f429") is never shown: an unnamed browser reads "This browser" in this
-  control and "this device" elsewhere for its owner and "a browser" to everyone else. An
+  control, on Devices and in the lists of devices, still "this device" in the bottom bar and the outcome
+  tray, and "A browser" to everyone else (ruling of 2026-12-29: "This browser" everywhere). An
   aim is sticky: nothing expires it, so the destination chosen stays until
   changed. Opening or leaving
   a screen's **Remote** never changes the aim,
