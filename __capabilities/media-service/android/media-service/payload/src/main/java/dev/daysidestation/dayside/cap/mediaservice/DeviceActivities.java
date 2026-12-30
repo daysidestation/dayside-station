@@ -93,6 +93,17 @@ final class DeviceActivities {
         return primary == null ? "" : (stale ? "Last seen · " : "") + render(primary,false,0);
     }
 
+    /** Whether something plays on it now: a player that is on, whatever is in front of it. Paused is not playing. */
+    boolean playing() {
+        for (int i = 0; !stale && i < activities.length(); i++) {
+            JSONObject row = activities.optJSONObject(i);
+            if (!playback(row)) continue;
+            String state = row.optJSONObject("payload").optString("state");
+            if ("playing".equals(state) || "buffering".equals(state)) return true;
+        }
+        return false;
+    }
+
     /**
      * What a device's card draws of the same activity: {title, picture, state, and how far it is}. Something timed gives
      * {position, duration, rate} to move on from; anything else with a total gives {fraction, place} as they stand.

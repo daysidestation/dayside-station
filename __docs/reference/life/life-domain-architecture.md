@@ -77,7 +77,6 @@ Value drift comes straight from the Lifelog aggregator, through `DriftService`.
 | FeedbackService | Observation recording |
 | RetroService | Retrospective generation |
 | MetricsService | Monthly rollup computation. Nothing calls it |
-| BriefingService | AI-written daily briefing. Nothing calls it |
 
 #### AlignmentService (`__app_modules/personal/life/server/application/services/AlignmentService.mjs`)
 

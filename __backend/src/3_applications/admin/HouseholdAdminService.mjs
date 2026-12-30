@@ -36,8 +36,6 @@ function isValidId(str) {
   return /^[a-zA-Z0-9_-]+$/.test(str);
 }
 
-const YAML_DUMP_OPTS = { indent: 2, lineWidth: -1, noRefs: true };
-
 export class HouseholdAdminService {
   #configStore;
   #endAccess;

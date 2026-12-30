@@ -69,9 +69,6 @@ export const MAX_DENSITY_LEVEL = 9;
  */
 export const MAX_DENSITY_CODE = 2000;
 
-/** Canonical container id shape. Case-sensitive — must match `containers.items` keys. */
-const CONTAINER_ID_RE = /^[a-z0-9][a-z0-9-]*$/;
-
 /** Printed payload shape for both numeric grammars: digits, no leading zeros. */
 const DENSITY_LEVEL_RE = /^[1-9][0-9]*$/;
 

@@ -56,7 +56,8 @@ saveYaml(path, { ...(found ? value : {}), [id]: memo });
 - A read must never write. Serve a default from memory and leave the file alone.
 - The [helper table](./ddd-reference.md#filesystem-access) says which `FileIO` reader fits which need.
 
-Example: [`YamlFinanceDatastore`](../../../../__app_modules/money/finance/server/adapters/persistence/YamlFinanceDatastore.mjs).
+For guarded amendments see `#readAnnotations` and the memo writer in [`YamlFinanceDatastore`](../../../../__app_modules/money/finance/server/adapters/persistence/YamlFinanceDatastore.mjs). Its permissive `#readData` is unsuitable for amendments.
+[Storage regression tests](../../../../tests/isolated/application/guardedAmendments.test.mjs) exercise malformed records, aliases and archive replay.
 
 ### 2. The cache follows the disk
 
@@ -239,7 +240,7 @@ An interface with one implementation describes that implementation. The usual fa
 port never declares, and a fake that has a method the real object lost.
 
 - Declare every operation the callers use, including optional ones and what they answer when unsupported.
-- Run one contract against at least two different adapters, one of them in memory.
+- For interchangeable ports, run one contract against at least two different adapters, one in memory. For a single implementation, document why and test its behavior with the real adapter.
 - In application tests use that in-memory adapter, or a real object that has been saved and loaded. A hand-made fake
   agrees with whatever you believed when you wrote it.
 - Check required ports when wiring. A missing store must stop the start, not switch the feature off.
@@ -256,7 +257,7 @@ How to write one: [Filesystem Access](./ddd-reference.md#filesystem-access) list
 | Links and paths in reference pages (`audit:docs`) | Whether the page still says what the code does |
 | That a port contract covers two adapter classes | Whether the port needs a contract at all |
 
-A passing gate therefore says little about this page. Before you call a change finished, ask:
+A static importer can itself be unused. Trace it from a runtime entry before treating a port as live. The documentation check skips fenced examples. Before you call a change finished, ask:
 
 1. If this read fails, what does the next write destroy?
 2. If the process stops after each write, what finishes the job?

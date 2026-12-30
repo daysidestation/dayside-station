@@ -18,7 +18,7 @@
  * Dumb storage: no time arithmetic, no policy. The domain owns both.
  */
 import path from 'path';
-import { loadYamlSafe, saveYaml, ensureDir, listEntries } from '#system/utils/FileIO.mjs';
+import { loadYamlSafe, loadYamlForUpdate, saveYaml, ensureDir, listEntries } from '#system/utils/FileIO.mjs';
 import { InfrastructureError } from '#system/utils/errors/index.mjs';
 import { IArcadeGameSessionRepository } from "../../application/ports/IArcadeGameSessionRepository.mjs";
 import { ArcadeGameSession } from "../../domain/entities/ArcadeGameSession.mjs";
@@ -45,17 +45,26 @@ export class YamlArcadeGameSessionDatastore extends IArcadeGameSessionRepository
   async save(session, { householdId = null } = {}) {
     const snapshot = session.toSnapshot();
     const currentFile = this.#currentPath(snapshot.deviceId, householdId);
-    ensureDir(path.dirname(currentFile));
-    saveYaml(currentFile, snapshot, { noRefs: true });
-
+    // Publish the ended snapshot to history first. Replay upserts by id
+    // before closing the current session, even after an interrupted write.
+    const current = loadYamlForUpdate(currentFile, row => row?.deviceId === snapshot.deviceId && !!row.id);
     if (session.isEnded()) {
-      const day = (snapshot.endedAt || new Date().toISOString()).slice(0, 10);
+      const day = snapshot.endedAt.slice(0, 10);
       const historyFile = this.#historyPath(day, householdId);
-      ensureDir(path.dirname(historyFile));
-      const list = loadYamlSafe(historyFile) || [];
-      const existing = list.findIndex((row) => row?.id === snapshot.id);
-      if (existing >= 0) list[existing] = snapshot; else list.push(snapshot);
-      saveYaml(historyFile, list, { noRefs: true });
+      const { file, value: list = [] } = loadYamlForUpdate(historyFile,
+        rows => Array.isArray(rows) && rows.every(row => row?.id && row.deviceId));
+      const existing = list.findIndex(row => row.id === snapshot.id);
+      if (existing < 0 || JSON.stringify(list[existing]) !== JSON.stringify(snapshot)) {
+        if (existing >= 0) list[existing] = snapshot;
+        else list.push(snapshot);
+        ensureDir(path.dirname(historyFile));
+        saveYaml(file ?? historyFile, list, { noRefs: true, durable: true });
+      }
+      if (current.found && current.value.id !== snapshot.id) return session;
+    }
+    if (JSON.stringify(current.value) !== JSON.stringify(snapshot)) {
+      ensureDir(path.dirname(currentFile));
+      saveYaml(current.file ?? currentFile, snapshot, { noRefs: true });
     }
     return session;
   }
@@ -172,9 +181,14 @@ export class YamlArcadeGameSessionDatastore extends IArcadeGameSessionRepository
       .map((name) => name.replace(/\.yml$/, ''));
   }
 
+  #evidence(file) {
+    return loadYamlForUpdate(file, list => Array.isArray(list)
+      && list.every(row => typeof row?.evidenceId === 'string' && row.evidenceId));
+  }
+
   async hasReconciliationEvidence(deviceId, evidenceId, { householdId = null } = {}) {
     if (!evidenceId) return false;
-    const rows = loadYamlSafe(this.#evidencePath(deviceId, householdId)) || [];
+    const rows = this.#evidence(this.#evidencePath(deviceId, householdId)).value ?? [];
     return Array.isArray(rows) && rows.some((row) => row?.evidenceId === evidenceId);
   }
 
@@ -182,8 +196,7 @@ export class YamlArcadeGameSessionDatastore extends IArcadeGameSessionRepository
     if (!evidence?.evidenceId) return false;
     const file = this.#evidencePath(deviceId, householdId);
     ensureDir(path.dirname(file));
-    const loaded = loadYamlSafe(file) || [];
-    const rows = Array.isArray(loaded) ? loaded : [];
+    const { file: resolved, value: rows = [] } = this.#evidence(file);
     if (rows.some((row) => row?.evidenceId === evidence.evidenceId)) return false;
     rows.push({
       evidenceId: evidence.evidenceId,
@@ -191,7 +204,7 @@ export class YamlArcadeGameSessionDatastore extends IArcadeGameSessionRepository
       contentPath: evidence.contentPath ?? null,
       firstReportedAt: evidence.firstReportedAt ?? new Date().toISOString(),
     });
-    saveYaml(file, rows, { noRefs: true });
+    saveYaml(resolved ?? file, rows, { noRefs: true });
     return true;
   }
 }

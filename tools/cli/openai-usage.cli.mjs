@@ -81,8 +81,6 @@ import { fileURLToPath } from 'node:url';
 import { openSecrets } from '#composition/secrets/openSecrets.mjs';
 
 const API = 'https://api.openai.com/v1';
-const DAY_S = 86400;
-
 // ============================================================================
 // Pure helpers (exported for tests)
 // ============================================================================

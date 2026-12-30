@@ -21,3 +21,13 @@ export function contestHighlights(contests, learnerId, count) {
     return ids.includes(learnerId) ? 0 : ids.length ? 1 : status === 'pending' ? 2 : 3;
   }, count);
 }
+
+const AREAS = ['school', 'piano', 'fitness', 'arcade'];
+/** Where a goal or contest lives. The first of its `contexts` is its home; the rest are places it also shows. */
+export const rewardArea = ({ contexts }) => contexts?.[0] ?? 'school';
+
+/** The rows by home area, in the household's order inside each. An area with nothing in it is left out. */
+export function groupByArea(rows) {
+  return [...new Set([...AREAS, ...rows.map(rewardArea)])]
+    .map(area => ({ area, rows: rows.filter(row => rewardArea(row) === area) })).filter(group => group.rows.length > 0);
+}

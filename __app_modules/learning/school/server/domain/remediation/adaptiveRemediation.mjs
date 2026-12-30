@@ -1,6 +1,5 @@
 import { gradeAnswer } from "../grading.mjs";
 
-const ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const SESSION_STATES = new Set(['offered', 'active', 'mastered', 'improved', 'exhausted', 'cancelled']);
 const TERMINAL_STATES = new Set(['mastered', 'improved', 'exhausted', 'cancelled']);
 const CHOICE_IDS = Object.freeze(['A', 'B', 'C', 'D', 'E']);

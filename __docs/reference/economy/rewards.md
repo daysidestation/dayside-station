@@ -24,7 +24,8 @@ A learner can win the weekly chess contest, meet a personal piano goal and certi
 One learner's week (`layout="paged"`) never scrolls. Overview shows Silver, the
 week's totals, the four Pearl goals nearest to done and six contests, the
 learner's own leads first (`portable/rewardHighlights.mjs`). Pearls and Gems show
-the whole lists. A list longer than one screen turns pages. The type scales with
+the whole lists in a band for each area (School, Piano, Fitness), from the first of
+a rule's `contexts`. A list longer than one screen turns pages. The type scales with
 the window, so each page always fits.
 
 ## Where to edit prices

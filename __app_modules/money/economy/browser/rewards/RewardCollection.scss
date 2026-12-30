@@ -421,7 +421,21 @@ button.ec-chest {
     .ec-goals-list { grid-auto-rows: minmax(0, 1fr); align-content: stretch; }
     .ec-goal { min-height: 0; .ec-symbol { width: 2.6em; } }
     .ec-pair .ec-goals-list { grid-template-columns: minmax(0, 1fr); }
-    .ec-grid { --cols: 5; --size: 5.4em; font-size: 1em; gap: .5em; grid-auto-rows: minmax(0, 1fr); }
+    .ec-grid { --size: 5.4em; font-size: 1em; gap: .5em; grid-auto-rows: minmax(0, 1fr); }
+    .ec-areas { display: flex; flex-direction: column; gap: .5em; min-height: 0; > .ec-pager { align-self: flex-end; } }
+    .ec-bands { flex: 1; display: grid; gap: .7em; min-height: 0; }
+    .ec-band {
+      display: grid;
+      grid-template-columns: 6.5em minmax(0, 1fr);
+      gap: .8em;
+      align-items: center;
+      min-height: 0;
+      > h3 { flex-direction: column; font-size: 1.2em; .ec-symbol { font-size: 1.2em; } }
+      > div { height: 100%; min-height: 0; }
+      .ec-goals-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .ec-grid { grid-auto-rows: minmax(0, 13em); align-content: center; }
+      .ec-goal:only-child { grid-column: 1 / -1; }
+    }
     .ec-badge { padding-block: 0; }
     .ec-pair .ec-grid { --cols: 3; --size: 5em; }
     .ec-detail { flex: 1; min-height: 0; width: 100%; margin-block: 0; }

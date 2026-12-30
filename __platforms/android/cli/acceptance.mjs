@@ -18,14 +18,13 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { dirname, join } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { parse } from 'yaml';
 import { androidToken, needsRecovery } from '#shared/contracts/androidCredentials.mjs';
 import { targetFor } from './providerFleet.mjs';
 import { devicesDir } from '../tools/devices-dir.mjs';
 
-const HERE = dirname(fileURLToPath(import.meta.url));
 
 const USAGE = `usage: dayside-acceptance <device> [options]
 

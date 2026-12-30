@@ -83,10 +83,10 @@ export default function PrintPendingView({ kids, onChanged }) {
       decision === 'approve'
         ? schoolApi.printApprove(job.id, { approver: actorId })
         : schoolApi.printDeny(job.id, { approver: actorId })
-    ), { onSuccess: () => {
+    ), { onSuccess: data => {
       setDecisions(current => ({
         byId: new Set(current.byId).add(job.id),
-        latest: { decision, label: job.label ?? job.title ?? 'Untitled worksheet', learner: nameFor(job.userId) },
+        latest: { decision, delivery: data?.decision, label: job.label ?? job.title ?? 'Untitled worksheet', learner: nameFor(job.userId) },
       }));
       pending.retry();
       onChanged?.();
@@ -113,7 +113,8 @@ export default function PrintPendingView({ kids, onChanged }) {
       feedback={<>
         {refreshResult && !stale && <p className="teacher-prints__refresh-result" role="status" ref={refreshStatusRef} tabIndex={-1}>Queue refreshed.</p>}
         {latest && <div className="teacher-prints__result" role="status" ref={resultRef} tabIndex={-1}>
-          <strong>{latest.decision === 'approve' ? 'Sent to printer' : 'Request declined'}</strong>
+          <strong>{latest.decision !== 'approve' ? 'Request declined' : latest.delivery === 'failed' ? 'Printing failed'
+            : latest.delivery === 'unknown' ? 'Delivery unknown. Check the printer.' : 'Sent to printer'}</strong>
           <span>{latest.label}</span>
           <span className="teacher-prints__learner">{latest.learner}</span>
         </div>}

@@ -15,9 +15,10 @@
  * all, were renamed.
  */
 import path from 'path';
+import { shortId } from '#system/utils/id.mjs';
 import yaml from 'js-yaml';
 import {
-  deleteFileStrict, fileExists, loadYaml, loadYamlSafe, saveYamlToPathAtomic, ensureDir, listYamlFiles,
+  deleteFileStrict, fileExists, loadYaml, loadYamlForUpdate, loadYamlSafe, saveYamlToPathAtomic, ensureDir, listYamlFiles,
   readDirectory, readTextFromPathAsync, resolveYamlPath,
 } from '#system/utils/FileIO.mjs';
 import { SUBJECT_IDS } from "../../domain/curriculum/unitValidation.mjs";
@@ -174,58 +175,87 @@ export class YamlSchoolDatastore {
     return this.#configService.getHouseholdPath('school/runtime/queues/quiz-requests');
   }
 
-  readQuizRequests() {
-    return loadYamlSafe(this.#quizRequestsPath()) || [];
-  }
-
-  saveQuizRequests(list) {
-    saveYamlToPathAtomic(withYamlExt(this.#quizRequestsPath()), list, { noRefs: true });
-    return list;
-  }
-
-  // Printing: an append-only log of completed jobs (feeds the rolling quota)
-  // and a pending queue of jobs awaiting a grown-up's approval. Both are one
-  // household-wide list split between runtime state and retained history (attribution is the per-entry
-  // userId), same shape as quiz-requests.
   #printLogPath() { return this.#configService.getHouseholdPath('school/records/print/jobs'); }
   #printPendingPath() { return this.#configService.getHouseholdPath('school/runtime/queues/print'); }
 
-  readPrintLog() { return loadYamlSafe(this.#printLogPath()) || []; }
+  // Synchronous transactions on the single station writer. Never yield
+  // between reading the latest collection and replacing it.
+  #records(base) {
+    const queue = base === this.#printPendingPath();
+    const quiz = base === this.#quizRequestsPath();
+    const valid = row => row && typeof row === 'object' && !Array.isArray(row)
+      && (queue ? !!row.id && !!row.status : quiz ? !!row.userId
+        : Number.isFinite(Date.parse(row.at)) && Number.isFinite(row.pages) && row.pages >= 0);
+    const { file, value = [] } = loadYamlForUpdate(base, rows => Array.isArray(rows) && rows.every(valid));
+    return { file: file ?? withYamlExt(base), rows: value, valid };
+  }
+
+  #replace(base, rows) {
+    const current = this.#records(base);
+    if (!Array.isArray(rows) || !rows.every(current.valid)) throw new Error('Invalid school records');
+    if (JSON.stringify(current.rows) !== JSON.stringify(rows)) {
+      saveYamlToPathAtomic(current.file, rows, { noRefs: true, durable: true, preserveMode: true });
+    }
+    return rows;
+  }
+
+  readQuizRequests() { return this.#records(this.#quizRequestsPath()).rows; }
+  saveQuizRequests(rows) { return this.#replace(this.#quizRequestsPath(), rows); }
+  readPrintPending() { return this.#records(this.#printPendingPath()).rows; }
+  savePrintPending(rows) { return this.#replace(this.#printPendingPath(), rows); }
+  readPrintLog() { return this.#records(this.#printLogPath()).rows; }
 
   appendPrintLog(entry) {
     const list = this.readPrintLog();
-    list.push(entry);
-    saveYamlToPathAtomic(withYamlExt(this.#printLogPath()), list, { noRefs: true });
+    if (entry.attemptId && list.some(row => row.attemptId === entry.attemptId)) {
+      throw new Error('Print attempt already recorded');
+    }
+    this.#replace(this.#printLogPath(), [...list, entry]);
     return entry;
   }
 
-  /**
-   * Retention support (admin advocacy A5): move print-log entries older than
-   * `cutoffIso` into an append-only archive file so the hot log — a full
-   * read-modify-write on EVERY print and a full read on every quota banner —
-   * stays household-week sized. Returns how many moved. The archive is
-   * write-only by design: it is the permanent record, not a working set.
-   */
-  archivePrintLogBefore(cutoffIso) {
+  recordPrintOutcome(attemptId, outcome) {
     const list = this.readPrintLog();
-    const keep = [];
-    const old = [];
-    for (const entry of list) {
-      if (entry?.at && entry.at < cutoffIso) old.push(entry); else keep.push(entry);
-    }
-    if (!old.length) return 0;
-    const archivePath = this.#configService.getHouseholdPath('school/records/print/archive');
-    const archived = loadYamlSafe(archivePath) || [];
-    saveYamlToPathAtomic(withYamlExt(archivePath), [...archived, ...old], { noRefs: true });
-    saveYamlToPathAtomic(withYamlExt(this.#printLogPath()), keep, { noRefs: true });
-    return old.length;
+    const entry = list.find(row => row.attemptId === attemptId);
+    if (!entry) throw new Error('Missing print attempt');
+    Object.assign(entry, outcome);
+    this.#replace(this.#printLogPath(), list);
   }
 
-  readPrintPending() { return loadYamlSafe(this.#printPendingPath()) || []; }
-
-  savePrintPending(list) {
-    saveYamlToPathAtomic(withYamlExt(this.#printPendingPath()), list, { noRefs: true });
-    return list;
+  archivePrintLogBefore(cutoffIso) {
+    const list = this.readPrintLog().map(row => ({ ...row }));
+    const cutoff = Date.parse(cutoffIso);
+    if (!Number.isFinite(cutoff)) throw new Error('Invalid print archive cutoff');
+    const old = list.filter(entry => Date.parse(entry.at) < cutoff);
+    if (!old.length) return 0;
+    const archive = this.#configService.getHouseholdPath('school/records/print/archive');
+    const { rows } = this.#records(archive);
+    // Give legacy events distinct durable identities before the first copy.
+    for (const entry of old) entry.attemptId ??= shortId(24);
+    if (new Set(old.map(row => row.attemptId)).size !== old.length) throw new Error('Duplicate print attempt');
+    this.#replace(this.#printLogPath(), list);
+    const archivedIds = new Set(rows.map(row => row.attemptId));
+    for (const entry of old) {
+      if (!archivedIds.has(entry.attemptId)) rows.push(entry);
+    }
+    this.#replace(archive, rows);
+    const saved = new Map(this.#records(archive).rows.map(row => [row.attemptId, row]));
+    if (old.some(row => JSON.stringify(saved.get(row.attemptId)) !== JSON.stringify(row))) {
+      throw new Error('Print archive verification failed');
+    }
+    // A pending write may have failed after dispatch. Settle that row
+    // before its only durable attempt leaves the active ledger.
+    if (old.some(entry => entry.requestId)) {
+      const attempts = new Map(old.filter(row => row.requestId).map(row => [row.requestId, row]));
+      this.savePrintPending(this.readPrintPending().map(row => {
+        const job = attempts.get(row.id);
+        if (!job || row.status !== 'pending') return row;
+        const delivery = job.delivery ?? 'unknown';
+        return { ...row, delivery, status: delivery === 'confirmed' ? 'sent' : delivery, sentAt: job.at };
+      }));
+    }
+    this.#replace(this.#printLogPath(), list.filter(entry => Date.parse(entry.at) >= cutoff));
+    return old.length;
   }
 
   listBankIds() {

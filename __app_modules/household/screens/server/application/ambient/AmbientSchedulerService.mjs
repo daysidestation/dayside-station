@@ -36,6 +36,7 @@ export class AmbientSchedulerService {
   }
 
   start(intervalMs = DEFAULT_INTERVAL_MS) {
+    if (this.#cancelTick) return;
     const tick = () => this.runOnce().catch(
       (e) => this.#logger.error?.('ambient.tick.error', { error: String(e?.message ?? e) }));
     tick();
