@@ -3,8 +3,8 @@
 > The mistakes that lose data or tell someone something false while every import check passes, and what to do instead.
 
 The [DDD reference](./ddd-reference.md) says which layer may import what, and the gates enforce most of that. This page
-covers what an import check cannot see: what a value means, who owns it, and what happens when a step fails. Each
-pattern comes from a fault found and fixed in this codebase, and links to code that does it correctly.
+covers what an import check cannot see: what a value means, who owns it, and what happens when a step fails.
+Examples marked as anti-patterns describe code to avoid copying.
 
 The [application model](../application-model.md) covers how interface parts nest. [Loading shapes](../loading-shapes.md) covers what they show while they wait.
 
@@ -31,6 +31,7 @@ For mistakes inside one layer, see the anti-pattern tables in the [API](./api-la
 | [Share data](#12-share-by-naming-fields) | Copy named fields, default to private | Spread the record and remove what looks private |
 | [Support a provider](#13-provider-facts-stop-at-the-adapter) | Translate to a neutral fact in the adapter | Branch on the provider's name further in |
 | [Define a port](#14-a-port-is-a-promise-with-tests) | Prove it against two adapters | Trust a fake that agrees with the caller |
+| [Install content](#15-deliver-content-through-existing-providers) | Use the same reader and access rules as household content | Add a provider, catalog or permission for the way it arrived |
 
 ## Storage
 
@@ -248,6 +249,35 @@ port never declares, and a fake that has a method the real object lost.
 How to write one: [Filesystem Access](./ddd-reference.md#filesystem-access) lists the ports with a contract, and
 [`portContract.mjs`](../../../../tests/_lib/portContract.mjs) runs them.
 
+### 15. Deliver content through existing providers
+
+**Before adding an adapter, name the operation the existing provider cannot perform.** A download, demo seed or
+import tells us how an item arrived. That fact alone must never introduce a runtime provider, ID prefix, application
+port method, parallel catalog or access exception. Section 13 covers how to isolate a provider once one is justified.
+
+**Anti-pattern in Fitness.** `StarterFitnessCatalog` builds a second show hierarchy. The application port exposes
+`STARTER_FITNESS_LIBRARY` and `listInstalledShows()`. The scope check admits that library even when it is absent
+from the allowed set. Renaming the constant or moving the branch into a wrapper keeps the same dependency.
+
+**Preferred design.** Install a workout series in the format the [file adapter](../../../../__backend/src/1_adapters/content/media/files/FileAdapter.mjs)
+already reads. Use the normal collection settings to include it in Fitness. A household can play the series without
+Plex. If the household later chooses Plex, its API is a distinct way to access the same program. A lesson or structured
+workout should use its module's existing reader and schema.
+
+- Let the installer own the manifest, verification, attribution, updates and safe removal. Keep origin and edition
+  records so an update can distinguish managed files from household edits.
+- Enforce access and withdrawal rules on every route to managed bytes, including direct file URLs. If the ordinary
+  path lacks a required check, add the capability at the shared boundary before exposing the files. Keep protected
+  assets out of unrestricted folders.
+- Preserve existing references, progress and history when changing providers. Verify the destination before retiring
+  the old path, as in [section 4](#4-remove-the-source-last).
+
+**Review test.** Give the same workout to two empty stations, once by household import and once by pack installation.
+With the same permissions, both must browse, order, play, resume and record progress through the same application
+code. Exclude the collection and verify both disappear from Fitness. Withdraw the managed copy and verify its old
+URLs fail while the household copy still works. A genuinely new access protocol can justify an adapter. Document
+the missing operation and test the [port contract](#14-a-port-is-a-promise-with-tests).
+
 ## What is checked for you
 
 | Checked by a gate | Left to you and the reviewer |
@@ -256,6 +286,7 @@ How to write one: [Filesystem Access](./ddd-reference.md#filesystem-access) list
 | Files that name a provider in inner layers, as a count that may only fall | Whether a neutral name still carries a provider's rule |
 | Links and paths in reference pages (`audit:docs`) | Whether the page still says what the code does |
 | That a port contract covers two adapter classes | Whether the port needs a contract at all |
+| Layer and owner imports | Whether a new adapter exists only because content arrived in a pack, import or demo |
 
 A static importer can itself be unused. Trace it from a runtime entry before treating a port as live. The documentation check skips fenced examples. Before you call a change finished, ask:
 
@@ -267,6 +298,7 @@ A static importer can itself be unused. Trace it from a runtime entry before tre
 6. Am I repeating a rule that another context owns?
 7. What if this event comes twice, late, or not at all?
 8. Did a test fail before the fix, using the real serializer and adapter?
+9. If the household supplied the same content itself, which runtime code or permission would change, and why?
 
 ## Related documentation
 
