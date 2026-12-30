@@ -4,6 +4,7 @@
 // read by a person on a couch, not a developer in a log.
 
 import { isHubSpeaker } from "./speakerStart.js";
+import { reportedPosition } from "../../../../../shared/contracts/media/reported.mjs";
 import { isReadFormat } from "../../../../../shared/contracts/media/reading.mjs";
 import { speakerRefusalText } from "../../../../../shared/contracts/media/hubSpeaker.mjs";
 
@@ -72,8 +73,8 @@ export function deviceKindNoun(kind) {
 }
 
 function fmtRemaining(position, duration) {
-  if (!(duration > 0)) return null;
-  const left = Math.max(0, Math.floor(duration - (position ?? 0)));
+  if (!(duration > 0) || position === null) return null;
+  const left = Math.max(0, Math.floor(duration - position));
   const m = Math.floor(left / 60);
   const s = String(left % 60).padStart(2, '0');
   return `${m}:${s}`;
@@ -99,7 +100,7 @@ export function deviceStatusLine(entry) {
     return { text: `Paused: ${title}`, tone: 'active' };
   }
   if (BUSY_STATES.has(snap.state) && title) {
-    const remaining = fmtRemaining(snap.position, item?.duration);
+    const remaining = fmtRemaining(reportedPosition(snap), item?.duration);
     return {
       text: `Playing: ${title}${remaining ? ` — ${remaining} left` : ''}`,
       tone: 'active',
