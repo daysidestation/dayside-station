@@ -18,8 +18,9 @@ import { phoneRows, mixRefusalWords } from './mixCommands.js';
 import './PhoneMixerSheet.css';
 
 function Row({ channel, label, level, muted = false, locked = false, pending = false, onStep, onToggleMute, disabled = false }) {
-  const off = disabled || locked;
   const known = Number.isFinite(level);
+  // A level that was not read is not changed: nobody knows how loud the next step is.
+  const off = disabled || locked || !known;
   const at = known ? level : 0;
   return (
     <div
@@ -35,10 +36,10 @@ function Row({ channel, label, level, muted = false, locked = false, pending = f
         {locked ? <span className="phone-mix-row__note">Locked</span> : null}
       </span>
       <span className="phone-mix-row__level" data-testid="phone-mix-level">{muted ? 'Muted' : known ? String(at) : '\u2014'}</span>
-      <button type="button" className="phone-mix-row__btn" aria-label={`${label} down`} disabled={off || (known && at <= 0)} onClick={() => onStep(-1)}>
+      <button type="button" className="phone-mix-row__btn" aria-label={`${label} down`} disabled={off || at <= 0} onClick={() => onStep(-1)}>
         <MinusIcon size={22} />
       </button>
-      <button type="button" className="phone-mix-row__btn" aria-label={`${label} up`} disabled={off || (known && at >= 100 && !muted)} onClick={() => onStep(1)}>
+      <button type="button" className="phone-mix-row__btn" aria-label={`${label} up`} disabled={off || (at >= 100 && !muted)} onClick={() => onStep(1)}>
         <PlusIcon size={22} />
       </button>
       {onToggleMute ? (

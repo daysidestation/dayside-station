@@ -512,7 +512,7 @@
 
   .np-bar,
   .np-bar.np-bar--lead {
-    .np-volume-group--steps .np-volume-icon { display: none; }
+    .np-volume-group--steps:not([data-muted]) .np-volume-icon { display: none; }
     // Play on… keeps its icon and name in the accessible label; the word goes on a phone.
     .np-play-on {
       width: 44px;
@@ -644,6 +644,23 @@
   &:hover:not(:disabled) { background: var(--mantine-color-dark-5); color: var(--mantine-color-dark-0); }
 }
 
+// A waiting queue: the button says what it starts.
+.np-icon-btn.np-icon-btn--words {
+  width: auto;
+  gap: 6px;
+  padding: 0 20px 0 14px;
+  border-radius: 999px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.np-bar .np-bar-nothing {
+  flex-wrap: wrap;
+  gap: var(--mantine-spacing-xs) var(--mantine-spacing-sm);
+  min-height: 52px;
+  color: var(--mantine-color-dark-1);
+}
+
 // Nothing to play: the transport steps back so the reason under it reads first.
 .np-bar--idle .np-icon-btn--primary:disabled {
   background: var(--mantine-color-dark-5);
@@ -719,9 +736,15 @@
     @include np-focus-ring;
 
     &:disabled { cursor: default; opacity: 0.5; }
+    // Not known: the track alone, with no thumb to read a level from.
+    &--unknown {
+      &::-webkit-slider-thumb { visibility: hidden; }
+      &::-moz-range-thumb { visibility: hidden; }
+    }
   }
 
   .np-volume-icon { flex-shrink: 0; }
+  .np-volume-step:disabled { background: transparent; border-color: transparent; color: var(--mantine-color-dark-3); }
 
   // A screen's asked level while it can't be reached (peek/intent.js Lost):
   // greyed with solid colours, like the seek bar's and the speed chip's.

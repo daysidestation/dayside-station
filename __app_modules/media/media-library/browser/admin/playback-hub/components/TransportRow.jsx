@@ -55,6 +55,7 @@ export function TransportRow({ slot, status, mutations, predict, pending }) {
     }
   }, [status?.volume]);
 
+  const volumeKnown = Number.isFinite(status?.volume);
   const pendingFields = status?._pending;
   const isPendingPaused = pendingFields?.has('paused');
   const isPendingNowPlaying = pendingFields?.has('now_playing');
@@ -203,10 +204,13 @@ export function TransportRow({ slot, status, mutations, predict, pending }) {
         data-pending={isPendingVolume ? 'true' : undefined}
       >
         <Slider
-          value={sliderValue}
+          value={volumeKnown ? sliderValue : minVol}
           min={minVol}
           max={maxVol}
-          disabled={isPendingVolume}
+          // One that has not reported its level is not changed from its usual one.
+          disabled={isPendingVolume || !volumeKnown}
+          thumbLabel={volumeKnown ? 'Volume' : 'Volume not known yet'}
+          styles={volumeKnown ? undefined : { thumb: { opacity: 0 } }}
           onChange={(v) => {
             userInteractingRef.current = true;
             setSliderValue(v);

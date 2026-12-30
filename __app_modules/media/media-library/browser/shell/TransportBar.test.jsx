@@ -453,6 +453,82 @@ describe('TransportBar', () => {
     expect(screen.getByTestId('np-volume')).toBeEnabled();
   });
 
+  describe('what the screen has not said', () => {
+    const coarsely = (test) => {
+      const original = window.matchMedia;
+      window.matchMedia = (q) => ({ matches: q.includes('coarse'), media: q, addEventListener() {}, removeEventListener() {} });
+      try { test(); } finally { window.matchMedia = original; }
+    };
+    const unsaid = () => { const { volume: _volume, ...rest } = makeSnapshot().config; return { ...makeSnapshot(), config: rest }; };
+
+    it('draws an empty track when the level is not known', () => {
+      state.snapshot = unsaid();
+      render(<TransportBar target={{ deviceId: 'tv-1' }} />);
+      const slider = screen.getByRole('slider', { name: 'Volume not known yet' });
+      expect(slider).toBeDisabled();
+      expect(slider).toHaveAttribute('aria-valuetext', 'Not known yet');
+      expect(slider).toHaveClass('np-volume--unknown');
+      expect(screen.getByTestId('np-volume-level').textContent).not.toMatch(/\d/);
+      fireEvent.change(slider, { target: { value: '30' } });
+      expect(config.setVolume).not.toHaveBeenCalled();
+    });
+
+    it('has no steps from a level that is not known', () => coarsely(() => {
+      state.snapshot = unsaid();
+      render(<TransportBar target={{ deviceId: 'tv-1' }} />);
+      expect(screen.getByRole('group', { name: 'Volume not known yet' })).toBeInTheDocument();
+      for (const name of ['Decrease volume', 'Increase volume']) {
+        expect(screen.getByRole('button', { name })).toBeDisabled();
+        fireEvent.click(screen.getByRole('button', { name }));
+      }
+      expect(config.setVolume).not.toHaveBeenCalled();
+    }));
+
+    it('says Muted at zero', () => {
+      state.snapshot = makeSnapshot({ volume: 0 });
+      const { unmount } = render(<TransportBar target="local" />);
+      expect(screen.getByRole('slider', { name: 'Volume, Muted' })).toHaveAttribute('aria-valuetext', 'Muted');
+      expect(document.querySelector('.np-volume-icon')).toHaveClass('tabler-icon-volume-off');
+      unmount();
+      coarsely(() => {
+        render(<TransportBar target="local" />);
+        expect(screen.getByRole('group', { name: 'Volume, Muted' })).toBeInTheDocument();
+        expect(screen.getByTestId('np-volume-level')).toHaveTextContent('Muted');
+        expect(screen.getByRole('button', { name: 'Increase volume' })).toBeEnabled();
+      });
+    });
+
+    const empty = (more = {}) => ({ ...makeSnapshot({ playerState: 'idle', index: -1, count: 0 }), currentItem: null, ...more });
+
+    it('says nothing is lined up when idle with an empty queue', () => {
+      state.snapshot = empty();
+      render(<TransportBar target={{ deviceId: 'tv-1' }} idleAction={<button type="button">Add to this queue</button>} />);
+      expect(screen.getByText('Nothing is lined up here')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Add to this queue' }).closest('.np-bar-centre')).not.toBeNull();
+      for (const id of ['np-toggle', 'np-prev', 'np-next']) expect(screen.queryByTestId(id)).toBeNull();
+      expect(screen.getByTestId('np-volume')).toBeEnabled();
+    });
+
+    it('does not say so of a screen that has not answered, cannot be reached, or plays what it does not name', () => {
+      for (const [snapshot, props] of [[null, {}], [empty(), { availability: { available: false, reason: 'The TV is off' } }], [empty({ state: 'playing' }), {}]]) {
+        state.snapshot = snapshot;
+        const { unmount } = render(<TransportBar target={{ deviceId: 'tv-1' }} {...props} />);
+        expect(screen.queryByText('Nothing is lined up here')).toBeNull();
+        expect(screen.getByTestId('np-toggle')).toBeInTheDocument();
+        unmount();
+      }
+    });
+
+    it('labels the button Play the queue when one is waiting', () => {
+      state.snapshot = empty({ state: 'ready', queue: makeSnapshot({ count: 2 }).queue });
+      render(<TransportBar target={{ deviceId: 'tv-1' }} />);
+      const button = screen.getByRole('button', { name: 'Play the queue' });
+      expect(button).toHaveTextContent('Play the queue');
+      fireEvent.click(button);
+      expect(transport.play).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it('does not show an old rejected target command after the target changes', async () => {
     let rejectOld;
     const onCommand = vi.fn(() => new Promise((_, reject) => { rejectOld = reject; }));

@@ -30,6 +30,7 @@ import {
   IconRewindForward10,
   IconSettings,
   IconVolume,
+  IconVolumeOff,
 } from '@tabler/icons-react';
 import { UiIcon } from '@/lib/ui/UiIcon.jsx';
 import { ActionMenu } from '@/lib/ui/ActionMenu.jsx';
@@ -218,21 +219,27 @@ function useVolumeDrag({ onSet, throttleMs }) {
  * steps on touch, never both on one device. The level is a tooltip and an
  * aria value, never a printed number in the bar. `onStep(n)` counts from the
  * asked level on a screen (the intent), not the last report.
+ * `volume`: 0 to 100, or null for one that is not known: an empty track that changes nothing. At 0 it says Muted.
  */
-export function VolumeControl({ label: name = 'Volume', volume, disabled, onSet, onStep, coarse, throttleMs, intentAttr, step = 1, stepSize = VOLUME_STEP }) {
+export function VolumeControl({ label: control = 'Volume', volume, disabled: off, onSet, onStep, coarse, throttleMs, intentAttr, step = 1, stepSize = VOLUME_STEP }) {
   const drag = useVolumeDrag({ onSet, throttleMs });
-  const shown = drag.dragValue ?? volume;
-  const label = `${shown}%`;
+  const known = Number.isFinite(volume);
+  const disabled = off || !known;
+  const shown = known ? drag.dragValue ?? volume : 0;
+  const muted = known && shown <= 0;
+  const label = !known ? 'Not known yet' : muted ? 'Muted' : `${shown}%`;
+  const name = !known ? `${control} not known yet` : muted ? `${control}, Muted` : control;
+  const Icon = muted ? IconVolumeOff : IconVolume;
   const level = <span className="media-sr-only" data-testid="np-volume-level">{label}</span>;
   if (!coarse) {
     return (
-      <Tooltip label={`Volume ${label}`} withinPortal>
+      <Tooltip label={!known || muted ? name : `Volume ${label}`} withinPortal>
         <span className="np-volume-group np-volume-group--slider" data-intent={intentAttr}>
-          <IconVolume size={18} aria-hidden="true" className="np-volume-icon" />
+          <Icon size={18} aria-hidden="true" className="np-volume-icon" />
           <input
             type="range"
             data-testid="np-volume"
-            className="np-volume"
+            className={`np-volume${known ? '' : ' np-volume--unknown'}`}
             min={0}
             max={100}
             step={step}
@@ -243,7 +250,7 @@ export function VolumeControl({ label: name = 'Volume', volume, disabled, onSet,
             data-intent={intentAttr}
             style={{ '--np-volume-fill': `${shown}%` }}
             onPointerDown={drag.onPointerDown}
-            onChange={(e) => drag.onChange(Number(e.target.value))}
+            onChange={(e) => { if (known) drag.onChange(Number(e.target.value)); }}
           />
           {level}
         </span>
@@ -251,7 +258,7 @@ export function VolumeControl({ label: name = 'Volume', volume, disabled, onSet,
     );
   }
   return (
-    <span className="np-volume-group np-volume-group--steps" role="group" aria-label={name} data-testid="np-volume" data-intent={intentAttr} title={`Volume ${label}`}>
+    <span className="np-volume-group np-volume-group--steps" role="group" aria-label={name} data-testid="np-volume" data-intent={intentAttr} data-muted={muted || undefined} title={!known || muted ? name : `Volume ${label}`}>
       <ActionIcon
         className="np-volume-step"
         variant="subtle"
@@ -263,7 +270,7 @@ export function VolumeControl({ label: name = 'Volume', volume, disabled, onSet,
       >
         <IconMinus size={18} />
       </ActionIcon>
-      <IconVolume size={18} aria-hidden="true" className="np-volume-icon" />
+      <Icon size={18} aria-hidden="true" className="np-volume-icon" />
       {level}
       <ActionIcon
         className="np-volume-step"
@@ -280,18 +287,22 @@ export function VolumeControl({ label: name = 'Volume', volume, disabled, onSet,
   );
 }
 
+/** Whether a screen has said that it plays nothing and has nothing waiting. One that has said nothing has not. */
+export const nothingLinedUp = (snapshot, itemIntent) => Boolean(snapshot) && !snapshot.currentItem && !snapshot.queue?.items?.length
+  && !PLAYING_STATES.has(snapshot.state) && !itemIntent?.showIntent;
+
 /**
  * The bar. `lead` (title block), `playOn` (the caller's Play on… / Move to…),
  * `moreItems` (Menu items after Stop) and `trailing` (e.g. Shrink) are
  * optional slots, so this device and a screen share one layout. With no
  * `moreItems`, Stop is a button, not a menu of one. `compact` is one row for
  * a small window: volume, transport, the rest; no Previous or Next while
- * there is nowhere to go.
+ * there is nowhere to go. `idleAction`: what to do while nothing is lined up.
  */
 export function TransportBar({
   target, snapshot: snapshotOverride = null, onCommand = null, pendingActions = {}, targetLabel = null,
   availability = null, lead = null, playOn = null, moreItems = null, settingsItems = null, trailing = null,
-  seekReason = true, compact = false,
+  seekReason = true, compact = false, idleAction = null,
 }) {
   const coarse = useCoarsePointer();
   const session = useSessionController(target);
@@ -326,6 +337,7 @@ export function TransportBar({
   const playIntent = useIntent(remoteId, 'playState');
   const stopIntent = useIntent(remoteId, 'stop');
   const isPlaying = PLAYING_STATES.has(playIntent?.showIntent ? playIntent.value : snapshot?.state);
+  const playsQueue = hasReadyQueue && !isPlaying;
   const playIntentAttr = showsIntent(playIntent?.state) ? playIntent.state : undefined;
   const transportWords = intentWords(stopIntent) ?? intentWords(playIntent);
   const transportCue = intentCue(stopIntent) ?? intentCue(playIntent);
@@ -333,7 +345,7 @@ export function TransportBar({
   // A screen's volume is an intent (CONTROL_SPECS.volume): the asked level
   // shows, and a step counts from it, until the screen reports it within 2.
   const intents = useContext(PeekContext)?.intents ?? null;
-  const reportedVolume = snapshot?.config?.volume ?? 100;
+  const reportedVolume = snapshot?.config?.volume ?? null;
   const volumeIntent = useIntent(remoteId, 'volume');
   const volume = volumeIntent?.showIntent ? volumeIntent.value : reportedVolume;
   const volumeIntentAttr = showsIntent(volumeIntent?.state) ? volumeIntent.state : undefined;
@@ -392,6 +404,7 @@ export function TransportBar({
   const itemIntent = useIntent(remoteId, 'item');
   const itemIntentAttr = showsIntent(itemIntent?.state) ? itemIntent.state : undefined;
   const currentIndex = shownQueueIndex(snapshot, itemIntent);
+  const idle = controlsAvailable && nothingLinedUp(snapshot, itemIntent);
   // Neighbor checks mirror advancement.js: skipPrev never wraps; skipNext
   // wraps only under repeat='all'.
   const { chapters, position } = useSessionTimeline(session.controller, snapshot, target);
@@ -441,17 +454,18 @@ export function TransportBar({
     Math.max(0, Math.min(100, Math.round(next)))
   ));
   // Steps count from the asked level (Newest), read at the press, not the render.
-  const stepVolume = (delta) => setVolume(
-    (remoteId && intents ? intents.valueOr(remoteId, 'volume', reportedVolume) : volume) + delta,
-  );
+  const stepVolume = (delta) => {
+    const from = remoteId && intents ? intents.valueOr(remoteId, 'volume', reportedVolume) : volume;
+    if (Number.isFinite(from)) setVolume(from + delta);
+  };
   const volumeDisabled = !controlsAvailable || typeof config.setVolume !== 'function';
   const stopDisabled = !controlsAvailable || typeof transport.stop !== 'function' || isPending('stop');
   const volumeControl = (
     <div className="np-volume-hold" data-testid="np-volume-hold" style={{ display: 'contents' }} {...soundHold}>
     {hardwareVolume ? (
       <VolumeControl
-        volume={speaker.level ?? 0}
-        disabled={speaker.disabled || speaker.level === null}
+        volume={speaker.level}
+        disabled={speaker.disabled}
         onSet={() => {}}
         onStep={(delta) => speaker.onStep(delta > 0 ? 1 : -1)}
         coarse
@@ -493,7 +507,9 @@ export function TransportBar({
       <div className={`np-bar${lead ? ' np-bar--lead' : ''}${hasPlayableItem ? '' : ' np-bar--idle'}${compact ? ' np-bar--compact' : ''}`}>
         {compact && <div className="np-bar-start">{volumeControl}</div>}
         {lead && <div className="np-bar-lead">{lead}</div>}
-        <div className="np-bar-centre" role="group" aria-label="Playback">
+        {idle ? (
+          <div className="np-bar-centre np-bar-nothing"><span>Nothing is lined up here</span>{idleAction}</div>
+        ) : <div className="np-bar-centre" role="group" aria-label="Playback">
           {(!compact || hasPrev) && (
             <PlainButton
               data-testid="np-prev"
@@ -519,13 +535,14 @@ export function TransportBar({
           )}
           <PlainButton
             data-testid="np-toggle"
-            className="np-icon-btn np-icon-btn--primary"
-            aria-label={isPlaying ? 'Pause' : 'Play'}
+            className={`np-icon-btn np-icon-btn--primary${playsQueue ? ' np-icon-btn--words' : ''}`}
+            aria-label={isPlaying ? 'Pause' : playsQueue ? 'Play the queue' : 'Play'}
             data-intent={playIntentAttr}
             disabled={!controlsAvailable || !hasPlayableItem || typeof (isPlaying ? transport.pause : transport.play) !== 'function' || isPending(isPlaying ? 'pause' : 'play')}
             onClick={() => runCommand(isPlaying ? 'pause' : 'play', () => (isPlaying ? transport.pause?.() : transport.play?.()))}
           >
             <UiIcon name={isPlaying ? 'pause' : 'play'} size={26} />
+            {playsQueue && <span>Play the queue</span>}
           </PlainButton>
           {showSeek && (
             <PlainButton
@@ -550,7 +567,7 @@ export function TransportBar({
               <IconPlayerSkipForwardFilled size={20} />
             </PlainButton>
           )}
-        </div>
+        </div>}
 
         <div className="np-bar-end">
           {/* Inside the ⚙ menu speed is out of sight, so the bar shows it when it is not 1×. */}

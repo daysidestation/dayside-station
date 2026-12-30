@@ -110,7 +110,7 @@ export function EmbeddedQueue({ target, available = true }) {
   );
 }
 
-export function QueuePanel({ target = 'local', availability = null, showPlayedEarlier = true, embedded = false }) {
+export function QueuePanel({ target = 'local', availability = null, showPlayedEarlier = true, embedded = false, emptySaid = false }) {
   const { controller, snapshot, queue, config } = useSessionController(target);
   const { push } = useContext(NavContext) ?? {};
   const [earlierOpen, setEarlierOpen] = useState(false);
@@ -225,11 +225,12 @@ export function QueuePanel({ target = 'local', availability = null, showPlayedEa
     return (
       <>
         <div data-testid="queue-empty" className="queue-empty">
-          <Text c="dimmed" size="sm" className="queue-empty-text">
+          {/* `emptySaid`: the control bar says it already. */}
+          {!emptySaid && <Text c="dimmed" size="sm" className="queue-empty-text">
             {playingSolo
               ? 'Nothing queued up next.'
               : remoteId ? 'The queue is empty.' : 'The queue is empty. Add something from Search or Catalog.'}
-          </Text>
+          </Text>}
           {playingSolo && soloRepeat}
           {/* A single playing item still ends, unless it repeats: its end-of-queue choice applies. */}
           {playingSolo && repeat === 'off' && <EndOfQueueChoice target={target} targetName={remoteId ? deviceName(remoteDevice, remoteId) : null} />}

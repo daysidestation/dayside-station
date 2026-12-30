@@ -74,7 +74,7 @@ export function DeviceHeader({ slot, status, onFix }) {
   const wordColor = STATUS_COLOR[status?.status_code] ?? 'dimmed';
   const detail = fix?.line ?? status?.status_detail ?? null;
   const volMax = slot?.volume?.max ?? 100;
-  const volCurrent = status?.volume ?? slot?.volume?.default ?? 0;
+  const volCurrent = Number.isFinite(status?.volume) ? status.volume : null;
   const nowTitle = status?.now_playing?.title ?? null;
   const isPlaying = !!status?.now_playing;
   const isPaused = status?.paused === true;
@@ -169,7 +169,7 @@ export function DeviceHeader({ slot, status, onFix }) {
         align="flex-end"
         data-pending={volumePending ? 'true' : undefined}
       >
-        <Text size="sm" fw={500} ff="monospace">{volCurrent}/{volMax}</Text>
+        <Text size="sm" fw={500} ff="monospace" title={volCurrent === null ? 'Volume not known yet' : undefined}>{volCurrent ?? '–'}/{volMax}</Text>
         <Text size="xs" c="dimmed">vol</Text>
       </Stack>
     </Group>

@@ -55,6 +55,7 @@ const peekPush = vi.fn();
 let backDestination = 'Devices';
 vi.mock("./NavProvider.jsx", () => ({ useNav: () => ({ pop: peekPop, push: peekPush, backDestination }) }));
 import { PeekPanel } from "./PeekPanel.jsx";
+import { SearchLauncherContext } from "./SearchLauncherContext.js";
 
 const emptyFleetEntries = new Map();
 const peekFleetStore = { subscribeAll: () => () => {}, getAll: () => emptyFleetEntries, getEntry: () => null,
@@ -94,6 +95,28 @@ beforeEach(() => {
     queue: { items: [{ queueItemId: 'q1', contentId: 'plex:arrival', title: 'Arrival' }], currentIndex: 0, upNextCount: 0 },
     config: { shuffle: false, repeat: 'off', volume: 70 },
   };
+});
+
+describe('PeekPanel with nothing lined up', () => {
+  const openAddToQueue = vi.fn();
+  const show = () => render(<SearchLauncherContext.Provider value={{ openAddToQueue }}><PeekTestProviders /></SearchLauncherContext.Provider>);
+
+  it('says so in the bar, with the one way to add to the queue beside it', () => {
+    state.snapshot = { ...state.snapshot, state: 'idle', currentItem: null, queue: { items: [], currentIndex: -1, upNextCount: 0 } };
+    show();
+    expect(screen.getByText('Nothing is lined up here')).toBeInTheDocument();
+    const add = screen.getByRole('button', { name: 'Add to this queue' });
+    expect(add.closest('.np-bar-centre')).not.toBeNull();
+    expect(screen.queryByText('The queue is empty.')).toBeNull();
+    fireEvent.click(add);
+    expect(openAddToQueue).toHaveBeenCalledWith({ deviceId: 'tv-1', name: 'Living Room TV' });
+  });
+
+  it('with something on, the way to add stands with the queue', () => {
+    show();
+    expect(screen.getByRole('button', { name: 'Add to this queue' }).closest('.peek-queue')).not.toBeNull();
+    expect(screen.queryByText('Nothing is lined up here')).toBeNull();
+  });
 });
 
 describe('PeekPanel before the screens have answered', () => {

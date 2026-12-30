@@ -112,6 +112,18 @@ describe('PhoneMixerSheet', () => {
     expect(puts).toHaveLength(0);
   });
 
+  it('a Speaker level that was not read has no steps', async () => {
+    serve(view({ advertisement: { channels: ['master', 'video'], step: 5, locks: [], phoneVolume: 'output' } }));
+    const onStep = vi.fn();
+    render(<PhoneMixerSheet deviceId="screen-a" speaker={{ level: null, onStep }} />);
+    await flush();
+    for (const name of ['Speaker down', 'Speaker up']) {
+      expect(screen.getByRole('button', { name })).toBeDisabled();
+      fireEvent.click(screen.getByRole('button', { name }));
+    }
+    expect(onStep).not.toHaveBeenCalled();
+  });
+
   it('never a slider, on a coarse pointer or any other', async () => {
     const original = window.matchMedia;
     window.matchMedia = (q) => ({ matches: q.includes('coarse'), media: q, addEventListener() {}, removeEventListener() {} });

@@ -89,13 +89,12 @@ describe('DeviceHeader', () => {
     expect(screen.getByText(/public/i)).toBeInTheDocument();
   });
 
-  it('falls back to slot.volume.default when status.volume is missing', () => {
+  it('says that the volume is not known when status.volume is missing', () => {
     renderHeader({
       slot: baseSlot,
       status: { ...baseStatus, volume: undefined },
     });
-    // default is 50, max is 75
-    expect(screen.getByText('50/75')).toBeInTheDocument();
+    expect(screen.getByTitle('Volume not known yet')).toHaveTextContent('–/75');
   });
 
   it('shows the hub\'s one-word status and its detail line', () => {
