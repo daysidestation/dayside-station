@@ -9,7 +9,8 @@ learning, games, wellness, media, household, personal, and money. Categories hel
 contributors browse related applications; ownership and dependency checks remain
 at the application level.
 
-See the [application taxonomy and registration spec](../../../docs/superpowers/specs/2026-12-28-application-registry-design.md)
+The [application model](./application-model.md) says what a WebApp, StationApp, Applet, Widget and panel are, and where
+each gets its data. See the [application taxonomy and registration spec](../../../docs/superpowers/specs/2026-12-28-application-registry-design.md)
 for WebApps, StationApps, Applets, Widgets and their ownership.
 
 | Root | Responsibility |
@@ -111,6 +112,9 @@ file in `Dockerfile.dockerignore` and in the Dockerfile's "Unexpected device inp
    Run `npm run registration:check` and
    `node_modules/.bin/vitest run --config tests/_infrastructure/config/vitest.config.mjs tests/unit/registration frontend/api.contract.test.mjs`.
    Review any deliberate compatibility changes against the observed baseline.
+
+Each `launch` and `widget` also declares `data` (`none`, `host`, `self` or `mixed`), and one that waits declares a
+`placeholder` with its own shape. See [what it shows while it waits](./application-model.md#what-it-shows-while-it-waits).
 
 ## Give a child a capability
 

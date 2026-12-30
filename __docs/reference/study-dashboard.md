@@ -15,7 +15,7 @@ The initial overview includes up to three available lists and favors a previousl
 
 ## Shared header
 
-Click or tap the Dayside name to open the [app switcher](station-app.md). You can also focus the name and press Enter or Space. Escape closes the switcher. Choose the highlighted Study item or double-click the Dayside name to return to the dashboard. If you have unsaved changes, choose Stay to keep editing or Discard to leave.
+Click or tap the Dayside name to open the [app switcher](station-launcher.md). You can also focus the name and press Enter or Space. Escape closes the switcher. Choose the highlighted Study item or double-click the Dayside name to return to the dashboard. If you have unsaved changes, choose Stay to keep editing or Discard to leave.
 
 ## Verification
 
