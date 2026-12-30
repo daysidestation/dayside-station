@@ -1,7 +1,7 @@
 import React, { useCallback, useContext, useSyncExternalStore } from 'react';
 import { findDevice } from '../fleet/findDevice.js';
 import { thisPage } from '../fleet/thisPage.js';
-import { deviceLocation, deviceName, displayDeviceName } from "../fleet/deviceDisplay.js";
+import { deviceName, displayDeviceName, nameWithPlace } from "../fleet/deviceDisplay.js";
 import { useCastTarget } from "./useCastTarget.js";
 import { useFleetContext } from "../fleet/useFleetContext.js";
 import { ClientIdentityContext } from "../identity/ClientIdentityProvider.jsx";
@@ -59,9 +59,7 @@ export function aimName(targetIds = [], devices = [], localName = null) {
     return `${targetIds.length} screens`;
   }
   const targetId = targetIds[0];
-  const device = findDevice(devices, targetId);
-  const location = deviceLocation(device) || device?.room?.trim?.() || '';
-  return `${deviceName(device, targetId)}${location ? ` · ${location}` : ''}`;
+  return nameWithPlace(findDevice(devices, targetId), targetId);
 }
 
 /**
@@ -82,7 +80,7 @@ export function destinationName(targetIds = [], devices = [], localName = null) 
 
 export function AimLabel({
   targetIds = [], devices = [], localName = null, busyOrigin = null,
-  localPlaying = false, mode = 'transfer', compact = false, prefix = 'Playing on',
+  localPlaying = false, mode = 'transfer', compact = false,
 }) {
   const label = aimName(targetIds, devices, localName);
   const behavior = localPlaying && targetIds.length > 0
@@ -90,7 +88,7 @@ export function AimLabel({
     : null;
   return (
     <span className={`cast-aim-label${compact ? ' cast-aim-label--compact' : ''}`} data-testid="aim-label">
-      <span className="cast-aim-label-prefix">{prefix}</span>{' '}
+      <span className="cast-aim-label-prefix">Playing on</span>{' '}
       <strong>{label}</strong>
       {busyOrigin && (
         <span className="cast-aim-busy" data-testid="aim-busy-origin"> · Busy — started from {busyOrigin}</span>
@@ -102,7 +100,7 @@ export function AimLabel({
   );
 }
 
-export function GlobalAimLabel({ compact = false, prefix = undefined }) {
+export function GlobalAimLabel({ compact = false }) {
   const { targetIds, mode } = useCastTarget();
   const { devices, store } = useFleetContext();
   const identity = useContext(ClientIdentityContext);
@@ -120,7 +118,6 @@ export function GlobalAimLabel({ compact = false, prefix = undefined }) {
       busyOrigin={busyOriginName(targetIds, devices, entries, currentIdentity)}
       localPlaying={localPlaying}
       mode={mode}
-      prefix={prefix}
       compact={compact}
     />
   );

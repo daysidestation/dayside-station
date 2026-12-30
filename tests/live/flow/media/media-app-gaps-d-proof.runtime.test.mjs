@@ -4,7 +4,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { createHomeAssistantCaller } from '../../../_lib/media-ha-caller.mjs';
-import { markFirstUseDone } from './lib/firstUse.mjs';
 import { installFakeClock } from './lib/fakeClock.mjs';
 import { pinBrowserIdentity, resetHouseholdAt, household, SEED } from './lib/household.mjs';
 import { scriptReceiver, SCRIPTED } from './lib/scriptedReceiver.mjs';
@@ -107,7 +106,7 @@ test('[HOUSE.6a/AC4] a screen silent for more than 30 days is folded under "Not 
   const item = page.getByTestId('screen-admin-item-browser:oldtablet');
   await expect(item).toBeVisible();
   await expect(item).toContainText('Old tablet');
-  await expect(item).toContainText('Last seen');
+  await expect(item).toContainText(/\d/);
   await shot(page, 'not-seen-lately-tablet');
   // A screen seen today is not folded away.
   await expect(page.getByTestId('screen-admin-list')).toContainText('Acceptance receiver');
@@ -246,7 +245,6 @@ test('[RELY.4a/AC3] Start over is truly irreversible: it asks first, cancelling 
     },
   };
   const context = await browser.newContext({ viewport: VIEWPORTS.laptop, serviceWorkers: 'block' });
-  await markFirstUseDone(context);
   const page = await context.newPage();
   await page.addInitScript((seed) => {
     try {

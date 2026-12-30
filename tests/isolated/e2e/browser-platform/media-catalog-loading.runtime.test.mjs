@@ -17,7 +17,6 @@ for (const width of [360, 900, 1440]) {
   test(`the Catalog keeps still while it is read at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.addInitScript(() => {
-      localStorage.setItem('media-app.first-use-done', 'done');
       window.shifts = [];
       new PerformanceObserver((list) => {
         for (const entry of list.getEntries()) {

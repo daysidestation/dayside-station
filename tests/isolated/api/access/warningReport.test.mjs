@@ -183,7 +183,7 @@ describe('the report of what enforcement would refuse', () => {
       summaries: [summary('10:00:00', { wouldRefuse: '2' }), summary('10:10:00', { wouldRefuse: '4' })],
     });
     expect(report).toMatchObject({ refusals: 6, total: 3, notJudged: { summaries: 2, checked: 20 } });
-    const explanation = 'The device contract is waiting for its review.';
+    const explanation = 'The screen contract is waiting for its review.';
     const printed = reportLines(report, { since: '1h' }).join('\n');
     for (const item of report.kinds) {
       expect(item.classification).toBe('wrong_declaration');

@@ -30,10 +30,11 @@ import {
 import { useDispatchTargetPicker, HERE_ID } from "./useDispatchTargetPicker.js";
 import { useDevice } from "../fleet/useDevice.js";
 import { useFleetContext } from "../fleet/useFleetContext.js";
-import { deviceName, deviceLocation, isMachineDeviceLabel } from "../fleet/deviceDisplay.js";
+import { statusIn } from "../fleet/fleetStatus.js";
+import { deviceName, isMachineDeviceLabel, nameAndPlace } from "../fleet/deviceDisplay.js";
 import { PickerRow, metaLine } from "./PickerRow.jsx";
 import { deviceRowIcon } from "../fleet/deviceIcon.js";
-import { pickerRowState, describeBusy } from "./castCopy.js";
+import { pickerRowState, describeBusy, stillPlays, STILL_PLAYS } from "./castCopy.js";
 import { DispatchContext } from "./DispatchProvider.jsx";
 import { PeekContext } from "../peek/PeekContext.js";
 import { useIntent } from "../peek/useIntent.js";
@@ -127,21 +128,23 @@ export function RowVolume({ deviceId, name, volume }) {
 function DeviceRow({ device, pressed, showCheck, usual, pending, verb, onSelect, onConfirm, autoFocus, sourceContentId, aimed, chooseOnly = false, soundOnly = false }) {
   // One install of a phone (`phone#<installId>`) reads its phone's own status.
   const fleetId = device.fleetId ?? device.id;
-  const { entry } = useDevice(fleetId);
+  const fleet = useFleetContext();
+  const { entry } = useDevice(device.sourceId ?? fleetId);
   const outcomes = React.useContext(DispatchContext)?.outcomes ?? null;
   const starting = startingOn(outcomes, fleetId);
-  const status = pickerRowState({ entry, device, starting, sourceContentId });
+  const status = pickerRowState({ entry, status: statusIn(fleet, { ...device, id: fleetId }, entry), starting, sourceContentId });
   const busy = describeBusy(entry);
   const snap = entry?.offline ? null : entry?.snapshot;
   const showVolume = aimed && !status.busy && !!snap?.currentItem && ACTIVE_STATES.has(snap.state) && Number.isFinite(snap.config?.volume);
   const Icon = deviceRowIcon(device);
+  const { name, place } = nameAndPlace(device);
   return (
     <PickerRow
       testId={`picker-device-${device.id}`}
       statusTestId={`picker-device-status-${device.id}`}
       Icon={Icon}
-      name={deviceName(device)}
-      meta={soundOnly ? metaLine(deviceLocation(device), SOUND_ONLY_REASON) : metaLine(deviceLocation(device), status.text)}
+      name={name}
+      meta={metaLine(place, soundOnly ? SOUND_ONLY_REASON : status.text)}
       metaTone={soundOnly ? 'off' : status.tone}
       soundOnly={soundOnly}
       usual={usual}
@@ -157,7 +160,7 @@ function DeviceRow({ device, pressed, showCheck, usual, pending, verb, onSelect,
       playingThis={status.playingThis}
       // Choosing a destination never sends, so nothing there is pointless to pick.
       disabled={status.disabled && !chooseOnly}
-      trailing={showVolume ? <RowVolume deviceId={device.id} name={deviceName(device)} volume={snap.config.volume} /> : null}
+      trailing={showVolume ? <RowVolume deviceId={device.id} name={name} volume={snap.config.volume} /> : null}
     />
   );
 }
@@ -264,6 +267,7 @@ export function DispatchTargetPicker({ source, onComplete, autoFocus = true, ver
     select, toggleMulti, setMode, submit, playHere, confirmReplace,
   } = useDispatchTargetPicker({ source, onComplete, intent, sendTo });
 
+  const fleet = useFleetContext();
   const isDestination = intent === 'destination';
   const { targetIds: aimIds = [] } = useCastTarget();
   const aimSet = new Set(aimIds);
@@ -280,6 +284,10 @@ export function DispatchTargetPicker({ source, onComplete, autoFocus = true, ver
       : null;
   const usual = new Set(usualIds);
   const showsChecks = multi || isDestination;
+  const someUnsure = fleet?.statesKnown !== false && pickable.some((d) => {
+    const id = d.fleetId ?? d.id;
+    return stillPlays(statusIn(fleet, { ...d, id }, fleet?.store?.getEntry?.(d.sourceId ?? id) ?? null));
+  });
   const showsStopSwitch = (hasMoveSnapshot || asksKeepOrStop) && pickable.length > 0 && !isDestination && !source?.brief;
   const moveNeedsOne = hasMoveSnapshot && multi && mode === 'transfer' && selectedDevices.length > 1;
   const ctaLabel = isDestination ? `Set destination: ${targetLabel}` : `${verbOn(verb)} ${targetLabel}`;
@@ -352,6 +360,7 @@ export function DispatchTargetPicker({ source, onComplete, autoFocus = true, ver
           />
         )}
       />
+      {someUnsure && <Note testId="picker-still">{STILL_PLAYS}</Note>}
       {(here || showsStopSwitch) && (
         <div className="cast-picker__here">
           {here && !multi && (

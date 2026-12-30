@@ -1,11 +1,8 @@
 import { test, expect } from '@playwright/test';
-import { markFirstUseDone } from './lib/firstUse.mjs';
 import { playArrivalHere } from './lib/mediaDriver.mjs';
 
 test.describe('LibraryApp — NowPlaying exit', () => {
   test.beforeEach(async ({ page, context }) => {
-    // A fresh browser opens the first-use naming card over the header (a real overlay).
-    await markFirstUseDone(context);
     await page.goto('/library');
     await page.evaluate(() => localStorage.clear());
   });

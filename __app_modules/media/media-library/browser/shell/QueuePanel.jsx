@@ -29,6 +29,7 @@ import { shownQueueIndex } from "../peek/intentControls.js";
 import { SkeletonText } from '@/lib/ui/Skeleton.jsx';
 import { TopMoreList } from '@/lib/ui/TopMore.jsx';
 import mediaLog from "../logging/mediaLog.js";
+import { readableTitle } from '../household/householdModel.js';
 
 // A long queue shows what plays now and the next few (nowPlayingModel.queueWindow):
 // what already played collapses to one "Played N earlier in this queue" line
@@ -293,7 +294,7 @@ export function QueuePanel({ target = 'local', availability = null, showPlayedEa
   const renderRow = (it) => {
     const idx = indexOf.get(it.queueItemId);
     const isCurrent = idx === shownIndex;
-    const title = it.title ?? it.contentId;
+    const title = readableTitle(it);
     const rowLabel = `item ${idx + 1}, ${title}`;
     const cls = [
       'queue-item',
@@ -318,13 +319,13 @@ export function QueuePanel({ target = 'local', availability = null, showPlayedEa
         data-intent={(isCurrent ? itemIntentAttr : undefined) ?? (it.queueItemId === editedId ? queueIntentAttr : undefined)}
       >
         <span className="queue-item-index" aria-hidden="true">{idx + 1}</span>
-        {embedded ? <span className="queue-item-title"><span className="queue-item-text">{title}</span></span> : <PlainButton
+        {embedded ? <span className="queue-item-title"><span className="queue-item-text" title={title}>{title}</span></span> : <PlainButton
           className="queue-item-title"
           data-testid={`queue-open-${it.queueItemId}`}
           aria-label={`Open ${title}${isCurrent ? ', playing now' : ''}`}
           onClick={() => openDetail(it)}
         >
-          <span className="queue-item-text">{title}</span>
+          <span className="queue-item-text" title={title}>{title}</span>
         </PlainButton>}
         {isCurrent && <span className="queue-item-now" data-testid="queue-now">Now</span>}
         {!isCurrent && Number.isFinite(it.duration) && it.duration > 0 && (

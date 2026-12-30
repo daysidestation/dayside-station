@@ -21,7 +21,7 @@ import { ChapterContext } from '../../../../../__capabilities/playback/browser/c
 // Every item has the whole verb set (⋯) and follows the one tap rule: a
 // picture (or title) opens the item (a collection's list, an item's detail
 // page) and ▶ plays it where its name says.
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Title } from '@mantine/core';
 import { IconHeart, IconHeartPlus } from '@tabler/icons-react';
 import { Button } from '@/lib/ui/Button.jsx';
@@ -36,9 +36,11 @@ import { useOverdue } from '../fleet/useConnection.js';
 import { useNav } from "../shell/NavProvider.jsx";
 import { AREA_LABEL } from "../shell/navContext.js";
 import mediaLog from "../logging/mediaLog.js";
+import { ClientIdentityContext } from "../identity/ClientIdentityProvider.jsx";
+import { NameDeviceLine } from "../identity/NameDevice.jsx";
 import { ArtCollection } from "../shared/ArtCollection.jsx";
 import { HomeTile } from "./HomeTile.jsx";
-import { collapseEditions, editionsLabel, presentTitle, progressPercent } from "./tilePresentation.js";
+import { collapseEditions, editionsLabel, progressPercent, tileName } from "./tilePresentation.js";
 import { TileLine, TileGrid, TileLineShape } from "./TileLine.jsx";
 import { PicksLine } from "./PicksLine.jsx";
 import { OccasionTiles, OccasionsShape, occasionsPath } from "./OccasionTiles.jsx";
@@ -52,6 +54,7 @@ import { useFavourites, householdResourceLogger } from "../household/useHousehol
 import { useItemVerbs } from "../household/useItemVerbs.jsx";
 import { useStartingOn } from "../cast/useStartingOn.js";
 import { usePlayDestination } from "../habits/usePlayDestination.js";
+import { useFilledRows } from "./useFilledRows.js";
 import { useRetryDegradedResource } from "../household/useRetryDegradedResource.js";
 import "./Home.scss";
 
@@ -117,6 +120,8 @@ export function tileMeta(rowId, item, entry, nameFor, { editionCount = 1 } = {})
 export function tileContext(item) {
   const line = [item?.grandparentTitle, item?.parentTitle]
     .filter((part) => typeof part === 'string' && part.trim())
+    // One that goes by its show does not say it twice.
+    .filter((part) => part.trim() !== tileName(item))
     .filter((part, i, all) => all.indexOf(part) === i)
     .join(' · ');
   return line || null;
@@ -174,10 +179,16 @@ export function HomeView({ section = null }) {
   const picks = useApiResource(PICKS_PATH, { swr: true, label: 'media-picks', logger: householdResourceLogger });
   // The same read SearchProvider makes for its scopes (shared request).
   const config = useApiResource(CONFIG_PATH, { swr: true, label: 'Media search scopes' });
-  useRetryDegradedResource(suggestions, deviceId);
+  const carryPending = useRetryDegradedResource(suggestions, deviceId);
   useRetryDegradedResource(carryOn, deviceId);
   const favourites = useFavourites();
-  const { run, overlays, nameFor } = useItemVerbs();
+  const { run: runVerb, overlays, nameFor } = useItemVerbs();
+  // What was started from this page, here or on a device: the reader's own plays.
+  const startedHere = useRef(new Set());
+  const run = (kind, item, from) => {
+    if (/^(play|continue)/.test(kind) && item?.id) startedHere.current.add(item.id);
+    return runVerb(kind, item, from);
+  };
   const { labelsFor, destinationFor } = usePlayDestination();
   // Occasions rank the screen this browser plays to (a film's destination) as well as its own.
   const aimId = destinationFor({ type: 'movie' })?.targetIds?.[0] ?? null;
@@ -204,10 +215,16 @@ export function HomeView({ section = null }) {
   const overdue = useOverdue(nowOnUnknown, 0, NOW_ON_WAIT_MS);
   const rows = Array.isArray(suggestions.data?.rows) ? suggestions.data.rows.filter(row => row?.items?.length) : [];
   const rowItems = (id) => rows.find(row => row.id === id)?.items ?? [];
-  const carryItems = rowItems('carry-on');
+  // Rows the server cannot name yet keep a place until the one more read has answered.
+  const carryWaiting = carryPending ? suggestions.data?.unresolved ?? 0 : 0;
+  const carryItems = useFilledRows(rowItems('carry-on'), carryWaiting, (row) => row.playedOn === deviceId || startedHere.current.has(row.id));
   const favouriteItems = rowItems('favourites');
   const pickItems = Array.isArray(picks.data?.items) ? picks.data.items : [];
   const areas = useMemo(() => findAreas(config.data?.searchScopes), [config.data]);
+
+  const markSettled = useContext(ClientIdentityContext)?.markHomeSettled;
+  const settled = !section && [suggestions, carryOn, picks, occasions, config].every(resource => dataOutcome(resource) !== 'loading');
+  useEffect(() => { if (settled) markSettled?.(); }, [settled, markSettled]);
 
   const shownKey = `${suggestions.data?.generatedAt ?? ''}|${picks.data?.date ?? ''}`;
   const loggedRef = useRef(null);
@@ -242,7 +259,8 @@ export function HomeView({ section = null }) {
     if (!item) return null;
     // Where the tap was, for the play's context (media tech doc, "The item channel").
     const entryPoint = { point: 'home', section: rowId, position };
-    const title = presentTitle(raw) ?? item.title ?? 'Untitled';
+    const title = tileName(raw);
+    const spoken = title ?? 'this';
     const entry = carryById.get(item.id) ?? null;
     const favourite = favourites.has(item.id);
     const testId = tileTestId(rowId, item.id);
@@ -267,11 +285,11 @@ export function HomeView({ section = null }) {
         // A tile's picture is a look: it opens the item (or its list). The ▶
         // disc is the one deliberate play, aimed where it says.
         onPicture={() => run('open', item, { entry, via: 'tile' })}
-        pictureLabel={`Open ${title}`}
+        pictureLabel={`Open ${spoken}`}
         onPlay={() => run('playNow', item, { entry, entryPoint })}
         onPlayOn={(targetIds) => run('playNow', item, { entry, entryPoint, targetIds })}
         playAsks={destinationFor(item).source === 'ask'}
-        playLabel={playLabelFor(item, title)}
+        playLabel={playLabelFor(item, spoken)}
         playElsewhere={destinationFor(item).targetIds.length > 0}
         onVerb={kind => (kind === 'continue' && cont ? run('playNow', cont, { entryPoint }) : run(kind, item, { entry, entryPoint }))}
         favourite={favourite}
@@ -301,7 +319,7 @@ export function HomeView({ section = null }) {
     const known = section === 'picks' ? pickItems : section === 'favourites' ? favouriteItems : carryItems;
     const slot = {
       name: SECTION_TITLES[section], onRetry: resource.reload, refreshFailed: Boolean(resource.error) && !resource.revalidating,
-      outcome: dataOutcome({ ...resource, isEmpty: () => known.length === 0 }),
+      outcome: dataOutcome({ ...resource, isEmpty: () => known.length === 0 && !(section === 'carry-on' && carryWaiting) }),
     };
     let body;
     if (slot.outcome === 'loading' || slot.outcome === 'failed') {
@@ -366,7 +384,7 @@ export function HomeView({ section = null }) {
         tiles = tilesFor(section, items, { firstLarge: true });
       }
       body = (
-        <TileGrid id={section} title={SECTION_TITLES[section]} tiles={tiles} labels={labels} onBack={back} backTo={backDestination} slot={slot}
+        <TileGrid id={section} title={SECTION_TITLES[section]} tiles={tiles} labels={labels} waiting={section === 'carry-on' ? carryWaiting : 0} onBack={back} backTo={backDestination} slot={slot}
           empty={(
             <StateMessage state="empty" className="home-empty-state" data-testid="home-section-empty"
               title={section === 'carry-on' ? 'Nothing to carry on' : 'No picks today'}
@@ -387,9 +405,10 @@ export function HomeView({ section = null }) {
   // ── The start page ───────────────────────────────────────────────────────
 
   const carryOnSection = (
-    <SectionSlot name="Carry on" resource={suggestions} items={carryItems} placeholder={CarryOnShape}
+    <SectionSlot name="Carry on" resource={suggestions} items={carryWaiting ? [...carryItems, null] : carryItems} placeholder={CarryOnShape}
       className="home-area--carry" data-testid="home-carry-on-region">
       <TileLine id="carry-on" title="Carry on" limit={SECTION_LIMIT['carry-on']}
+        waiting={carryWaiting}
         tiles={tilesFor('carry-on', carryItems, { firstLarge: true })} onSeeAll={seeAll('carry-on')} />
     </SectionSlot>
   );
@@ -418,6 +437,7 @@ export function HomeView({ section = null }) {
   const playing = <PlayingNow entries={nowOn} nameFor={nameFor} run={run} favourites={favourites} localId={deviceId} />;
   return (
     <div data-testid="home-view" className="home-page">
+      <NameDeviceLine place="page" />
       <Title order={1} className="home-title">{AREA_LABEL.today}</Title>
       <div className="home-view home-view--start" data-now-on={nowOnUnknown && !overdue ? 'unknown' : undefined}>
         <SectionSlot name="Playing now" resource={carryOn} items={nowOn} placeholder={PlayingNowShape} className="home-area--now" reserve={expectNowOn}

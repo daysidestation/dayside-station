@@ -17,14 +17,27 @@ describe('carryOnVerdict', () => {
   ])('drops a %s play', (kind, reason) => {
     expect(carryOnVerdict(film(), { kind, now: NOW })).toEqual({ keep: false, reason });
   });
-  it('drops single songs, finished items, clips, barely started, credits and stale', () => {
+  it('drops single songs, finished items, clips, barely started and stale', () => {
     const v = (extra) => carryOnVerdict(film(extra), { kind: 'media', now: NOW }).reason;
     expect(v({ type: 'track' })).toBe('song');
     expect(v({ finished: true })).toBe('finished');
     expect(v({ duration: 123, playhead: 44, percent: 36 })).toBe('too-short');
     expect(v({ playhead: 41, percent: 1 })).toBe('barely-started');
-    expect(v({ playhead: 5800, percent: 97 })).toBe('credits');
     expect(v({ lastPlayed: '2026-10-01 21:00:00' })).toBe('stale');
+  });
+  it('keeps whatever its library does not count as finished, however little is left', () => {
+    for (const left of [{ duration: 300, playhead: 185, percent: 62 }, { duration: 660, playhead: 580, percent: 88 }, { duration: 3600, playhead: 3500, percent: 97 }]) {
+      expect(carryOnVerdict(film({ type: 'episode', ...left }), { kind: 'media', now: NOW })).toEqual({ keep: true, reason: null });
+    }
+  });
+  it('keeps an episode with two minutes left, and one whose length nobody knows', () => {
+    expect(carryOnVerdict(film({ type: 'episode', duration: 900, playhead: 780, percent: 87 }), { kind: 'media', now: NOW }).keep).toBe(true);
+    expect(carryOnVerdict(film({ duration: 0, playhead: 1200, percent: 50 }), { kind: 'media', now: NOW }).keep).toBe(true);
+  });
+  it('keeps a 10-hour book with 30 minutes left', () => {
+    const book = film({ type: 'audiobook', duration: 36_000, playhead: 34_200, percent: 95, lastPlayed: '2026-11-30 21:00:00' });
+    expect(carryOnVerdict(book, { kind: 'media', now: NOW }).keep).toBe(true);
+    expect(carryOnVerdict({ ...book, continueListening: true }, { kind: 'ambient', now: NOW }).keep).toBe(true);
   });
   it('an episode goes stale sooner than a film', () => {
     const lastPlayed = '2026-11-08 20:00:00'; // 23 days

@@ -31,6 +31,10 @@ import {
   ScreenRegistryError,
   isPlaceholderBrowserName,
   givenScreenName,
+  staleUnnamed,
+  forgetLimit,
+  UNNAMED_KEPT_MS,
+  UNNAMED_OPEN_MS,
 } from "../domain/screenRegistry.mjs";
 import { foldSpot, unfoldSpot } from "../../../../../__capabilities/playback/server/spot-history.mjs";
 
@@ -48,12 +52,16 @@ export class ScreenRegistryService {
   #queues = new Map();
   /** @type {Map<string, string>} key `${hid}|${id}` → ISO lastSeen not yet persisted */
   #seen = new Map();
+  /** @type {Map<string, number>} when unnamed browsers were last dropped, or a reason not to was said, key `${hid}|${what}` → epoch ms */
+  #forgetting = new Map();
+  /** Epoch ms this service started. */
+  #startedAt;
 
   /**
    * @param {Object} deps
    * @param {import('./ports/IScreenRegistryDatastore.mjs').IScreenRegistryDatastore} deps.store
    * @param {{list: Function}} deps.configuredScreens - devices.yml media screens
-   * @param {{read: Function}|null} [deps.signals] - live lastSeen/online per id
+   * @param {{read: Function, lastPlays: Function}|null} [deps.signals] - live lastSeen/online/lastPlayed per id
    * @param {{targeting: Function}|null} [deps.routines] - RoutineCatalogService
    * @param {{listAllProgress: Function, updateSpots: Function}|null} [deps.progress] - spot folds on merge/unmerge
    */
@@ -67,6 +75,7 @@ export class ScreenRegistryService {
     this.#routines = routines;
     this.#progress = progress;
     this.#clock = clock;
+    this.#startedAt = clock.now();
     this.#logger = logger;
   }
 
@@ -264,6 +273,7 @@ export class ScreenRegistryService {
         const current = await this.#state(householdId);
         const { state: next, id: touched, created } = touchScreen(current, qualified, { name: label, room, at, playing },
           { configured: this.#configuredList(householdId) });
+        await this.#forgetUnnamed(next, touched, householdId);
         await this.#save(next, householdId);
         this.#seen.delete(key(touched));
         if (created) this.#logger.info?.('media.screens.registered', { householdId: householdId ?? null, id: touched, name: next.screens[touched]?.name ?? null });
@@ -272,6 +282,56 @@ export class ScreenRegistryService {
     }
     if (previousId) await this.#foldPrevious(householdId, previousId, resolved);
     return this.get({ householdId, id: resolved });
+  }
+
+  /**
+   * Drops from `state` the unnamed browsers that have not played for a day, as part of a write another
+   * screen causes: one pass a day, the longest unplayed first, and never a large part of the list at once. The
+   * one reporting in stays, and so does one a routine names. None goes when the last plays cannot be read, before
+   * open tabs had time to report in after a start, or without a copy (`restore` puts one back).
+   */
+  async #forgetUnnamed(state, touched, householdId) {
+    const now = this.#clock.now();
+    if (now - this.#startedAt < UNNAMED_OPEN_MS) return;
+    const base = { householdId: householdId ?? null };
+    // Within a day either way: a clock that was wrong and is right again does not stop this for good.
+    const today = (at) => Math.abs(now - at) < UNNAMED_KEPT_MS;
+    const key = (what) => `${householdId ?? ''}|${what}`;
+    const kept = (why, detail) => {
+      if (today(this.#forgetting.get(key(why)))) return;
+      this.#forgetting.set(key(why), now);
+      this.#logger.warn?.('media.screens.unnamed_kept', { ...base, why, ...detail });
+    };
+    if (!this.#signals?.lastPlays || today(this.#forgetting.get(key('pass')))) return;
+    let lastPlays;
+    try { lastPlays = await this.#signals.lastPlays(); } catch (error) { kept('plays-unread', { error: error.message }); return; }
+    const gone = [];
+    for (const id of staleUnnamed(state, { now, signals: await this.#signalMap(householdId), lastPlays })) {
+      if (id === touched || (await this.#routines?.targeting?.(id, householdId))?.length) continue;
+      gone.push(id);
+    }
+    if (!gone.length) return;
+    // The copies say when the last pass was, also after a start.
+    let last;
+    try { last = Date.parse((await this.#store.lastRemoved(null, householdId))?.removedAt); } catch (error) { kept('copy-failed', { ids: gone, error: error.message }); return; }
+    if (today(last)) { this.#forgetting.set(key('pass'), last); return; }
+    const count = gone.length;
+    const of = Object.keys(state.screens).length;
+    gone.splice(forgetLimit(state));
+    const removedAt = this.#iso();
+    const reason = 'unnamed-not-played';
+    const rows = gone.map((id) => {
+      const entry = state.screens[id];
+      return { id, name: entry.name ?? null, lastSeen: entry.lastSeen ?? null, removedAt, reason, entry };
+    });
+    try { await this.#store.keepRemoved(rows, householdId); } catch (error) { kept('copy-failed', { ids: gone, error: error.message }); return; }
+    this.#forgetting.set(key('pass'), now);
+    if (count > gone.length) kept('too-many', { count, dropped: gone.length, of });
+    for (const { id, lastSeen } of rows) {
+      delete state.screens[id];
+      this.#seen.delete(`${householdId ?? ''}|${id}`);
+      this.#logger.info?.('media.screens.unnamed_forgotten', { ...base, id, lastSeen, reason });
+    }
   }
 
   /**
@@ -427,12 +487,15 @@ export class ScreenRegistryService {
     });
   }
 
+  /** Undo a retirement, or put back an entry that was dropped by itself (from the copy kept of it). */
   async restore({ householdId, id } = {}) {
-    const qualified = await this.resolve(id, householdId);
+    const qualified = this.#qualify(id);
     return this.#write(householdId, async () => {
-      const result = restoreScreen(await this.#state(householdId), qualified, { configured: this.#configuredList(householdId), at: this.#iso() });
+      const state = await this.#state(householdId);
+      const removed = state.screens[qualified] ? null : (await this.#store.lastRemoved(qualified, householdId))?.entry ?? null;
+      const result = restoreScreen(state, qualified, { configured: this.#configuredList(householdId), at: this.#iso(), removed });
       await this.#save(result.state, householdId);
-      this.#logger.info?.('media.screens.restored', { householdId: householdId ?? null, id: qualified });
+      this.#logger.info?.('media.screens.restored', { householdId: householdId ?? null, id: qualified, wasDropped: removed !== null });
       return { screen: await this.get({ householdId, id: qualified }) };
     });
   }

@@ -207,6 +207,15 @@
       text-overflow: ellipsis;
     }
 
+    // These rows open no page, so a long name is read here: on two lines.
+    .embedded-queue & .queue-item-text {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+
     // "Now" and a row's length share the right edge: quiet facts, not badges
     // (the filled blue is for the one play control).
     .queue-item-now,

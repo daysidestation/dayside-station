@@ -9,7 +9,6 @@ const tabKey = (browserName) => (browserName === 'webkit' && process.platform ==
 const backTabKey = (browserName) => (browserName === 'webkit' && process.platform === 'darwin' ? 'Alt+Shift+Tab' : 'Shift+Tab');
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('media-app.first-use-done', 'done'));
   await page.routeWebSocket('**/*', () => {});
   await page.route('**/api/**', route => {
     const path = new URL(route.request().url()).pathname;
@@ -440,7 +439,7 @@ test('phone Media gives More native Tab order and lets the destination picker di
   await expect(home).toHaveAttribute('aria-current', 'page');
 });
 
-test('phone Media gives focus to Search when the picked row is replaced during streaming', async ({ page, browserName }) => {
+test('phone Media keeps the picked row and its picker when a better match arrives, and puts that below', async ({ page, browserName }) => {
   const backTab = backTabKey(browserName);
   const server = await startSseServer();
   try {
@@ -470,17 +469,15 @@ test('phone Media gives focus to Search when the picked row is replaced during s
     const picker = await openSearchPlayOnWithKeyboard(page);
 
     server.release('plex');
-    await expect(initialMore).toHaveCount(0);
-    await expect(preferredMore).toBeVisible();
+    await expect(preferredMore).toBeAttached();
+    await expect(initialMore).toBeAttached();
+    expect(await initialMore.evaluate((row, later) => !!(row.compareDocumentPosition(document.querySelector(later)) & Node.DOCUMENT_POSITION_FOLLOWING), '[data-testid="result-more-plex:43"]')).toBe(true);
     await expect(picker).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(picker).toBeHidden();
-    await expect(search).toBeFocused();
+    await expect(initialMore).toBeFocused();
     await expect(search).toHaveValue(title);
 
-    await page.keyboard.press(backTab);
-    await page.keyboard.press(backTab);
-    await expect(preferredMore).toBeFocused();
     await openSearchPlayOnWithKeyboard(page);
     // Back takes the open list away first, then the search under it.
     await page.goBack();

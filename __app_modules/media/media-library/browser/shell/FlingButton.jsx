@@ -23,7 +23,7 @@ import { useControllerSnapshot } from "../controller/useControllerSnapshot.js";
 import { usePlaybackPosition } from "../controller/usePlaybackPosition.js";
 import { useHandOff } from "../cast/useHandOff.js";
 import { flingStartChoice, flingStartAt } from "../cast/flingStart.js";
-import { deviceName, deviceLocation } from "../fleet/deviceDisplay.js";
+import { deviceName, nameAndPlace } from "../fleet/deviceDisplay.js";
 import { DeviceIcon } from "../fleet/DeviceIcon.jsx";
 import { moveDestinations } from "./MoveToMenu.jsx";
 import { itemKind } from "../habits/mediaHabits.js";
@@ -230,8 +230,7 @@ function FlingControl({ fleet, outcomes, onTransferred, position: placement = 't
             testId="fling"
             onExpand={(counts) => mediaLog.listMoreExpanded({ surface: 'fling', ...counts })}
             renderItem={(device) => {
-            const name = deviceName(device, device.id);
-            const location = deviceLocation(device);
+            const { name, place: location } = nameAndPlace(device, device.id);
             const pending = pendingId === device.id;
             return (
               <Button bare

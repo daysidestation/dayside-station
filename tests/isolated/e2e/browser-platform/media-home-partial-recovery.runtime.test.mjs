@@ -22,7 +22,6 @@ test('Media Home independently recovers delayed partial reads', async ({ page })
   const item = (contentId, title) => ({ id: contentId, contentId, title, kind: 'item', type: 'movie' });
   const nowOn = (title) => [{ contentId: 'plex:200', title, type: 'movie', deviceId: 'fleet:family-screen' }];
 
-  await page.addInitScript(() => localStorage.setItem('media-app.first-use-done', 'done'));
   await page.routeWebSocket('**/*', () => {});
   await page.clock.install();
   await page.route('**/api/**', async route => {
@@ -76,7 +75,6 @@ test('Media Home and Search use the same Continue episode after returning to Hom
     parentIndex: 1, itemIndex, duration: 240, playhead: 60,
   });
   let reads = 0;
-  await page.addInitScript(() => localStorage.setItem('media-app.first-use-done', 'done'));
   await page.routeWebSocket('**/*', () => {});
   await page.route('**/api/**', route => {
     const { pathname } = new URL(route.request().url());
@@ -125,7 +123,6 @@ for (const width of [390, 1440]) {
     };
     let recovery;
     await page.setViewportSize({ width, height: 850 });
-    await page.addInitScript(() => localStorage.setItem('media-app.first-use-done', 'done'));
     await page.routeWebSocket('**/*', () => {});
     await page.route('**/api/**', route => {
       const request = route.request();
@@ -164,7 +161,6 @@ for (const width of [390, 1440]) {
 // The start page has no sideways rows (2026-12-01): a section is one line of
 // whole tiles and See all opens the rest, so there are no step buttons to test.
 test('Today never scrolls sideways: whole tiles on one line, then See all', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('media-app.first-use-done', 'done'));
   await page.routeWebSocket('**/*', () => {});
   await page.route('**/api/**', route => {
     const { pathname } = new URL(route.request().url());

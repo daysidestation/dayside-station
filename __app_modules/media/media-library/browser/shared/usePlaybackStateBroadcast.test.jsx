@@ -31,6 +31,12 @@ describe('usePlaybackStateBroadcast', () => {
     expect(msg.currentItem.contentId).toBe('p:1');
   });
 
+  it('says idle for a tab with nothing on: such a frame is sent, and is no play', () => {
+    renderHook(() => usePlaybackStateBroadcast({ send, clientId: 'c1', displayName: 'D',
+      snapshot: { sessionId: 's1', state: 'idle', currentItem: null, position: 0 } }));
+    expect(send.mock.calls[0][0]).toMatchObject({ topic: 'playback_state', state: 'idle', currentItem: null });
+  });
+
   it('publishes each queue row with its words, picture shape and list, and the current item whole', () => {
     const source = { kind: 'playlist', id: 'plex:9', title: 'Sunday', ordinal: 1, count: 2 };
     const block = { terms: { unit: 'track' }, relations: { tree: [], credits: [{ role: 'maker', name: 'Ada Quill' }], source }, art: { url: '/a', shape: 'square' } };

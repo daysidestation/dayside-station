@@ -1,11 +1,9 @@
 import { test, expect } from '@playwright/test';
 import { closeMenus, pressStop, rateControl, stopHere, volumeStep } from './lib/playerBar.mjs';
-import { markFirstUseDone } from './lib/firstUse.mjs';
 import { playResultHere, playResult } from './lib/search.mjs';
 import { aimHere } from './lib/aim.mjs';
 import { showFleetCard } from './lib/receivers.mjs';
 
-test.beforeEach(async ({ context }) => { await markFirstUseDone(context); });
 
 // A real catalog → app → Player → media element → UI round trip.
 // No fabricated responses, synthetic clicks, forced clicks, or fabricated session state.

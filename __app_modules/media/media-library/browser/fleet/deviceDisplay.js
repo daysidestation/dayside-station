@@ -72,10 +72,10 @@ export function deviceName(device, fallbackId) {
     .join(' ');
 }
 
-/** Why a device's controls wait, or null: it is off, or it stopped reporting. */
+/** Why a device's controls wait, or null: it is off, or its last report is old. */
 export function awayReason(entry, name) {
   if (entry?.offline) return `${name} is off`;
-  return entry?.isStale ? `${name} has not reported for a while` : null;
+  return entry?.isStale ? `Waiting to hear from ${name}` : null;
 }
 
 /** A device's name where it stands by itself (a list, a heading) and not in a sentence: "A browser". */
@@ -133,6 +133,30 @@ export function deviceGlyph(device) {
 export function deviceLocation(device) {
   const loc = device?.location ?? device?.room;
   return typeof loc === 'string' ? loc.trim() : '';
+}
+
+// Whole words only: "Den" is not in "Garden TV".
+const words = (text) => ` ${text.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean).join(' ')} `;
+
+/** The room to say beside a name, or null when there is none or the name says it already ("Office TV" in "Office"). */
+export function placeBeside(name, room) {
+  const place = typeof room === 'string' ? room.trim() : '';
+  return place && !words(name ?? '').includes(words(place)) ? place : null;
+}
+
+/**
+ * A device as a person is told of it: its name, and its room when that adds something.
+ * @returns {{ name: string, place: string|null }}
+ */
+export function nameAndPlace(device, fallbackId) {
+  const name = deviceName(device, fallbackId);
+  return { name, place: placeBeside(name, deviceLocation(device)) };
+}
+
+/** The two as one phrase: "Projector · Den", or the name alone. */
+export function nameWithPlace(device, fallbackId) {
+  const { name, place } = nameAndPlace(device, fallbackId);
+  return place ? `${name} · ${place}` : name;
 }
 
 export default { deviceName, displayDeviceName, deviceIcon, deviceGlyph, deviceLocation };

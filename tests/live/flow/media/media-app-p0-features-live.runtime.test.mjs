@@ -2,7 +2,6 @@ import { test, expect } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { markFirstUseDone } from './lib/firstUse.mjs';
 
 // STEER.4a/AC3 — live content shows that it is live and offers "Go to live"
 // instead of a position, on this device and on a steered screen, at the three
@@ -10,7 +9,6 @@ import { markFirstUseDone } from './lib/firstUse.mjs';
 // HLS channel (`fixture:live`: ffmpeg writes it as it is requested); `isLive` rides its play descriptor exactly as a real live
 // source's would. Ordinary pointer input only; the API calls only start the
 // screen or read what it reports.
-test.beforeEach(async ({ context }) => { await markFirstUseDone(context); });
 test.use({ trace: 'retain-on-failure', serviceWorkers: 'block' });
 test.setTimeout(240000);
 test.describe.configure({ mode: 'serial' });
@@ -105,7 +103,6 @@ for (const [size, viewport] of Object.entries(VIEWPORTS)) {
 test('[STEER.4a/AC3] a steered screen showing live content offers Go to live in its Remote and returns to the edge', async ({ browser, context, request }) => {
   const receiver = await openReceiver(context, request);
   const senderContext = await browser.newContext({ viewport: VIEWPORTS.tablet, serviceWorkers: 'block' });
-  await markFirstUseDone(senderContext);
   const sender = await senderContext.newPage();
   try {
     expect((await call(request, 'GET', `${base}/load?play=${LIVE}&dispatchId=${randomUUID()}`)).body?.ok).toBe(true);

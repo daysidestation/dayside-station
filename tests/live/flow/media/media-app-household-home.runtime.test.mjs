@@ -1,6 +1,5 @@
 import { test, expect } from '@playwright/test';
 import { stopHere } from './lib/playerBar.mjs';
-import { markFirstUseDone } from './lib/firstUse.mjs';
 import { SEED, resetHouseholdAt, recordHouseholdRequests, captureProgressLogs, pinBrowserIdentity, household } from './lib/household.mjs';
 import { openDetailMore } from './lib/search.mjs';
 import { aimHere } from './lib/aim.mjs';
@@ -9,7 +8,6 @@ import { revealTile } from './lib/home.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 
-test.beforeEach(async ({ context }) => { await markFirstUseDone(context); });
 
 // Media redesign batch A — the start page and item surfaces over the
 // household media memory (FIND.7a/9a/10a/11a/12a/12b/13a, PLAY.4a).
@@ -174,7 +172,6 @@ for (const [size, viewport] of Object.entries(VIEWPORTS)) {
       await shot(page, `home-removed-${size}`);
       // On every screen: another browser (another screen) no longer sees it in any row either.
       const otherContext = await browser.newContext({ viewport });
-      await markFirstUseDone(otherContext);
       const other = await otherContext.newPage();
       await openHome(other);
       await expect(other.locator(`[data-testid*="${DISCLOSURE}"]`)).toHaveCount(0);
@@ -209,7 +206,6 @@ for (const [size, viewport] of Object.entries(VIEWPORTS)) {
       expect((await household(page, '/household/carry-on')).items.map(i => i.contentId)).not.toContain(ARRIVAL);
       // Favourites are the household's: another browser sees it too, and anyone can remove it — here, from its details.
       const otherContext = await browser.newContext({ viewport });
-      await markFirstUseDone(otherContext);
       const other = await otherContext.newPage();
       await openHome(other);
       await expect(other.getByTestId(`home-tile-favourites-${FAITH}`)).toBeVisible();

@@ -195,7 +195,7 @@ function PagesUnknown({ deviceId, commands, hotkeys }) {
   const [failure, setFailure] = useState(null);
   const [signingIn, setSigningIn] = useState(false);
   const name = deviceName(device, deviceId);
-  const signedOut = access?.signedOut?.has(deviceId) === true;
+  const signedOut = access?.state === 'signed-out';
   const refused = access?.denied.has(deviceId) === true;
   const away = !!(entry?.offline || entry?.isStale);
   const reason = awayReason(entry, name)

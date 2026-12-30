@@ -24,8 +24,8 @@
  *   - unfinished once 5 minutes OR 5% has been played;
  *   - finished "once the credits start" — read as the default completion rule,
  *     90% played (shared/contracts/media/watchCompletion.mjs, also behind
- *     MediaProgress.isWatched). Per-library overrides are not applied here: a
- *     spot carries no progress namespace to look one up by.
+ *     MediaProgress.isWatched), unless the record carries its library's own rule
+ *     (`completionRule`, from the household's `watch_completion`).
  *
  * @module domains/content/services/mediaSpots
  */
@@ -87,10 +87,13 @@ export function spotPercent(spot) {
   return Number.isFinite(stored) ? stored : 0;
 }
 
-export function isSpotFinished(spot, policy = SPOT_DEFAULTS) {
+/** The thresholds a record is judged by: its library's own rule for "finished" where it carries one. */
+const policyOf = (record) => (record?.completionRule ? { ...SPOT_DEFAULTS, rule: record.completionRule } : SPOT_DEFAULTS);
+
+export function isSpotFinished(spot, policy = policyOf(spot)) {
   return isWatchComplete(
     { percent: spotPercent(spot), playhead: Number(spot?.playhead) || 0, duration: Number(spot?.duration) || 0 },
-    { ...DEFAULT_RULE, minPercent: policy.finishedPercent },
+    policy.rule ?? { ...DEFAULT_RULE, minPercent: policy.finishedPercent },
   );
 }
 
@@ -163,7 +166,7 @@ export function retireLegacySpot(spots, playhead) {
  * @param {Object} record
  * @returns {Array<{deviceId:string|null, playhead:number, duration:number, percent:number, lastPlayed:string|null}>}
  */
-export function openSpotsOf(record, policy = SPOT_DEFAULTS) {
+export function openSpotsOf(record, policy = policyOf(record)) {
   if (!record) return [];
   if (!hasSpotHistory(record)) {
     const legacy = {

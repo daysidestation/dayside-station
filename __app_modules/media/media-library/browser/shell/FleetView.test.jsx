@@ -178,6 +178,18 @@ describe('FleetView: what a device offers', () => {
         move: (document ?? player)?.includes('move') ?? true });
   });
 
+  it('says to sign in when signed out, and keeps every device with what it last said', async () => {
+    fleet.activityAccess = { state: 'signed-out', denied: new Set(), retry: vi.fn() };
+    const view = renderFleet();
+    expect(screen.getByTestId('fleet-signed-out')).toHaveTextContent('Sign in to see everything your devices are doing.');
+    expect(within(screen.getByTestId('fleet-signed-out')).getByRole('button', { name: 'Sign in' })).toBeEnabled();
+    expect(screen.getByTestId('fleet-card-office-tv')).toBeInTheDocument();
+    view.unmount();
+    fleet.activityAccess = { state: 'unknown', denied: new Set(), retry: vi.fn() };
+    renderFleet();
+    expect(screen.queryByTestId('fleet-signed-out')).toBeNull();
+  });
+
   it('says nothing about a screen whose activities it may not read, and shows what its session has', () => {
     fleet.activityAccess = { denied: new Set(['office-tv']), retry: vi.fn() };
     renderFleet();
@@ -510,6 +522,15 @@ describe('FleetView: what is on leads, then every device', () => {
     renderFleet();
     expect(screen.queryByRole('list', { name: 'On now' })).toBeNull();
     expect(screen.getByTestId('fleet-state-office-tv')).toHaveTextContent('Not sure, last heard 20 min ago');
+  });
+
+  it('a place nobody has told is not drawn as the beginning', () => {
+    fleet.devices = [{ id: 'office-tv', name: 'Office TV', type: 'linux-pc', state: 'playing' }];
+    fleet.entries = { 'office-tv': { snapshot: { state: 'playing', currentItem: { title: 'Dune', contentId: 'plex:2', duration: 3600 } } } };
+    renderFleet();
+    expect(screen.getByRole('list', { name: 'On now' })).toHaveTextContent('Dune');
+    expect(screen.queryByRole('progressbar')).toBeNull();
+    expect(screen.queryByText('0:00')).toBeNull();
   });
 
   it('a device whose Stop was asked has nothing left to pause, seek or turn up', () => {

@@ -556,7 +556,7 @@ send, words })`; adopting another control is that call plus its tolerance.
   same notes — so a speaker that can't show a note is still covered. For
   10 s, **Put it back** restores the item, its spot and its queue, from the
   screen or from any Remote.
-- **Add to this queue** (a screen's Remote) opens the one search pointed at
+- **Add to <screen>’s queue** (a screen's Remote) opens the one search pointed at
   that screen for a single addition; the aim does not change.
 - **Switch screen** (a screen's Remote, top of the controls) lists every other
   screen: one tap moves the Remote to it. The aim is never changed by
@@ -626,8 +626,9 @@ send, words })`; adopting another control is that call plus its tolerance.
   destination sheet). One heading names the item ("Play Sonic the Hedgehog
   on…"). Each screen is one row: a monochrome icon for its kind (TV, desktop,
   tablet, speaker, browser — `deviceGlyph()`), its name, and one muted line
-  "Room · status" in the same shape on every row (`pickerStatus()`: Ready,
-  Off, Playing: <title>, Paused: <title>). The screen this browser usually
+  "Room · status" in the same shape on every row (`pickerStatus()`: what
+  Devices says of it, with the title when something is on: On, Off, Not reporting,
+  Playing: <title>, Paused: <title>). The screen this browser usually
   uses for this kind of thing comes first with a quiet **Usual** tag. Speakers,
   headphones and the phone app are not rows here: they wait in the collapsed
   **Speakers and headphones (N)** section below the screens (disabled for a
@@ -757,17 +758,17 @@ With the registry out of reach a rename stays local and unique among the names
 this device can see. A browser's live name (its heartbeat) wins over an older
 copy of the screen list, and a difference re-reads the list.
 
-**First use** (RQ-RELY-12): on a device that has never been named, a small
-popover opens once, anchored to the destination control ("Plays on …", beside
-the search box; in a phone's header, where the popover docks above the bottom
-bar so it covers neither the header nor the first rows): "What should
-we call this device?", the name field prefilled with a default for the kind of
-device ("iPhone", "Android tablet", "Mac"), **Save** or **Not now**, and one
-sentence explaining where taps go ("Things you play go to the device named at
-the top of the page. Tap its name to change it."). Either answer is remembered
-(`media-app.first-use-done`) and the popover never returns on that device;
-Escape counts as Not now. It is an overlay, never page content — Today no longer
-carries a card.
+**First use** (RQ-RELY-12): a browser nobody has named is asked once, by one line,
+"Name this device", with a × for **Not now**: in the header beside where things play
+on a page of 1350 px or more, else as the first line of Today. It covers nothing and
+opens nothing by itself. It has its room from the first paint and says its words when
+Today's sections have loaded. A press opens the form **Rename this browser** in
+Settings opens, with a name filled in for the kind of device ("iPhone", "Android
+tablet", "Mac") and one sentence on where taps go. Three states: *not asked*;
+*declined*, kept with its date (`media-app.first-use-done`) and not asked again for 30
+days; *named*, which is having a name. Closing the form is no answer. A browser a
+program drives (`navigator.webdriver`) is never asked (`identity/NameDevice.jsx`,
+`identity/ClientIdentityProvider.jsx`).
 
 ## The house view
 
@@ -776,7 +777,8 @@ Devices answers two questions: what is playing, and where something could play
 
 - **Playing now** comes first: every device with something on, as a card
   (`PlayingCard`, `fleet/DeviceCards.jsx`) with the cover, the device's name,
-  its state and room, the title, how far it is and how much is left, then
+  its state and room, the title, how far it is and how much is left (nothing when it
+  has not said how far), then
   **Pause** or **Resume**, **Stop**, **Move to this browser** (or phone) and its
   volume. The heading is "Playing now" while anything plays, "Paused" when all of
   it is paused, and "In use now" when a device is in use for something that is no
@@ -813,6 +815,7 @@ Devices answers two questions: what is playing, and where something could play
   when each was last heard. A device not heard from says its age ("Not sure, last
   heard 6 min ago", after a day "Not heard from since Tuesday") and has a small
   hollow, dashed mark on a dimmed icon, in grey, so it looks neither on nor off.
+  A phone whose app is closed says "Open the app on the phone to play here".
 - **The name opens the device's page; the magnifier at the end** finds something to
   play on it (`fleet/FindButton.jsx`): it opens the one search for that device and
   one pick (see "One pick for one device"), and gets the focus back. A device that
@@ -842,6 +845,16 @@ Devices answers two questions: what is playing, and where something could play
   is on is not known, with a hollow, dashed mark. While the first link is being made there is no
   warning: `connection` is `connecting`, `connected` or `lost`. The warning
   stands first on the page, above everything else.
+- **Signed out**, away from home or where signing in is required, the page says
+  "Sign in to see everything your devices are doing." with **Sign in**, and the
+  devices stay listed with what they say themselves. One refused read ends all of
+  them; nothing asks again on a timer. They are asked again after a sign-in, a
+  reconnect, a tap on Retry, or on coming back to the page after a minute. A device
+  whose activities this person may not read is listed without them; that says
+  nothing about controlling it, which the station decides. At home nobody has to
+  sign in for this. Zoom on a device's page says in the same way whether it needs a
+  sign-in, is not open to this person or could not be read, with **Check Zoom
+  again**; a station without Zoom shows nothing.
 - **With no answer at all** (the link never opened) the page says "Not known yet
   what is on." and a device says "Not known", not "Not reporting": nobody has asked
   it (`statesKnown`).
@@ -1047,7 +1060,9 @@ with no picture shows the sign for its kind, never a letter. From the top:
 2. **Carry on** (job 2), absent when empty (`GET
    /suggestions?deviceId=<this device>`, its `carry-on` row, already
    qualified and ranked by the server; see Carry on below). A favourite the
-   household is partway through is here, not under Favourites. The first item
+   household is partway through is here, not under Favourites. Something with no
+   name of its own goes by its show or container; with none of these it is not offered,
+   here or in any section, and the next one takes its row. The first item
    is the lead (large, with the filled button); each says how much is left and on which screen, a series' next
    episode, or, when screens hold different spots, both ("12 m on Kid's
    tablet · 1 h 20 m on Living Room TV"). Playing a TV episode from here (its
@@ -1268,8 +1283,8 @@ by the right-click or long press on any ▶. Its rows: the screens that can play
 the thing (a film never lists a speaker; this browser and other browser tabs
 are not rows), ranked by `fleet/screenRanking.js` — the screen ▶ would use,
 then habit weight, then what is on now, then by name — the top three, then
-**More (k)** in place. Each row says what a play there would do: **Ready**,
-**Asleep · will wake**, **Playing <title> · will be replaced** (or "Paused on
+**More (k)** in place. Each row says what the device does and what a play there would do: **On**,
+**Off · will wake**, **Not reporting** (one line under the screens then says "You can still play on a device that is not reporting."), **Not sure, last heard 6 min ago**, **Playing <title> · will be replaced** (or "Paused on
 …", or "Playing this · will start over" for the item itself). A long title is
 cut; what the play does stays whole, on a line of its own when the text is
 large. The list is never taller than the room beside its control: a longer one
@@ -1450,7 +1465,7 @@ a look reach outside this device):
    `shell/screenHandleModel.js` (`pickHandlePlay`, `handlePlayView`). Once a
    screen that had reported goes idle, the start is over and the bar falls
    back to the screen last steered (STEER.1a).
-2. **Picker states.** Play on… rows read **Asleep** (a tap still sends: waking
+2. **Picker states.** Play on… rows read **Off** (a tap still sends: waking
    it is the send), **Waking up…** or **Starting <title>…** with a spinner
    while a start is in flight there (disabled, its status line says why),
    **✓ Playing this** (disabled: Start over lives on the info view), else the
@@ -1751,7 +1766,8 @@ remain generic filesystem media.
   through the source). On a phone a source is words, as a library is: its
   name and its count over its first titles, with no icon; a small source's
   folders are that line of titles (they are the first thing on its own
-  page). A source with nothing in it, or whose list could not be read, is not
+  page). A source whose list could not be read keeps its row, which says
+  "Couldn’t read this shelf". A source with nothing in it is not
   a row: they end the page as one sentence, **Connected, nothing listed:**
   and their names, each still a link to its page (on a phone the words are
   the last band's name, with the names as a short paragraph under it).
@@ -1949,7 +1965,9 @@ remain generic filesystem media.
 - **Kinds are named by library** (`content-catalog/browser/lib/kindLabel.js`,
   shared by the search rows, result subtitles and the headers): an audiobook
   library's track is an **Audiobook**, its album a **Book**, its artist an
-  **Author**; a music track is a **Song**; a movie a **Film**; never "Track".
+  **Author**; a music track is a **Song**; a movie a **Film**; never "Track". A row
+  tells an episode by its place, **S2 E4**. A kind with no word of its own has none:
+  nothing is printed. History counts and "Untitled …" use the same words.
 
 Logs: `browse.header-shown`, `browse.parent-opened`, `browse.crumb-opened`,
 `browse.sole-season`, `browse.summary-expanded`, `browse.prefetched` (debug),
@@ -2106,25 +2124,25 @@ the work in the legend.
 | Surface | Art shape | Presence | Length | Count | Outcome | Kind | Input | Target ability | Viewer |
 |---|---|---|---|---|---|---|---|---|---|
 | Today · Playing now | ok | C1 | ok | ok | A2 | C3 | ok | ok | E4 |
-| Today · Carry on | ok | A3 | ok | ok | A2 | C3 | ok | D2 | E4 |
+| Today · Carry on | ok | ok | ok | ok | A2 | C3 | ok | D2 | E4 |
 | Today · Occasions | n/a | ok | ok | C2 | A2 | ok | ok | D2 | E4 |
 | Today · Something for now | ok | A3 | ok | ok | A2 | C3 | ok | D2 | E4 |
 | Today · Find | n/a | ok | ok | ok | A2 | n/a | ok | n/a | E4 |
 | Today · Favourites | ok | A3 | ok | ok | A2 | C3 | ok | D2 | E4 |
 | Today · a section opened whole (See all) | ok | A3 | ok | C2 | A2 | C3 | ok | D2 | E4 |
-| Catalog · root | n/a | B3 | ok | ok | ok | ok | D3 | D2 | E4 |
+| Catalog · root | n/a | ok | ok | ok | ok | ok | D3 | D2 | E4 |
 | Catalog · library listing | ok | ok | ok | ok | ok | ok | D3 | D2 | E4 |
 | Catalog · Recently added | ok | ok | ok | ok | A2 | ok | D3 | D2 | E4 |
 | Catalog · look column | ok | ok | ok | n/a | ok | n/a | ok | n/a | n/a |
-| Item page (Play row and contents list) | ok | C2 | ok | ok | A4 | ok | ok | D2 | E4 |
-| Search results (desktop) | ok | C2 | ok | ok | ok | ok | ok | D2 | E4 |
-| Search sheet (phone) | ok | C2 | ok | ok | ok | ok | ok | D2 | E4 |
+| Item page (Play row and contents list) | ok | ok | ok | ok | A4 | ok | ok | D2 | E4 |
+| Search results (desktop) | ok | ok | ok | ok | ok | ok | ok | D2 | E4 |
+| Search sheet (phone) | ok | ok | ok | ok | ok | ok | ok | D2 | E4 |
 | History | ok | ok | ok | C2 | ok | C3 | ok | D2 | E4 |
-| Devices list | ok | C2 | ok | ok | ok | ok | D3 | D2 | E1 |
+| Devices list | ok | ok | ok | ok | ok | ok | D3 | D2 | ok |
 | Plays-on list | n/a | B1 | ok | ok | B1 | ok | ok | ok | E4 |
 | Play-on picker | n/a | B1 | ok | ok | B1 | ok | ok | ok | E4 |
-| Remote · queue | n/a | C2 | ok | ok | ok | n/a | ok | ok | E4 |
-| Now Playing · queue | n/a | C2 | ok | ok | ok | n/a | ok | n/a | n/a |
+| Remote · queue | n/a | ok | ok | ok | ok | n/a | ok | ok | E4 |
+| Now Playing · queue | n/a | ok | ok | ok | ok | n/a | ok | n/a | n/a |
 | Played earlier (in both queues) | ok | ok | ok | ok | ok | ok | ok | D2 | E4 |
 | Screens admin | n/a | B1 | ok | ok | A2 | n/a | ok | n/a | E4 |
 | Phone keeps | ok | ok | ok | ok | A2 | n/a | ok | ok | E4 |
@@ -2136,6 +2154,11 @@ no separate model of a D-pad or a keypad: on a TV they move the same focus
 the keyboard does. Whether that focus order works at couch distance is
 checked on the devices themselves (H3), and this column is corrected from
 what that finds.
+
+**Names and long titles.** A device is named through `nameAndPlace` or
+`nameWithPlace` (`fleet/deviceDisplay.js`): its room follows only when the
+name does not already say it, by whole words ("Office TV" in Office is just
+"Office TV"). A title that may be cut carries the whole of it in `title`.
 
 ### Legend: the work each label names
 
@@ -2151,7 +2174,6 @@ what that finds.
 | C3 | The verb and the progress unit come from the kind of item (play, listen, read, view). |
 | D2 | A target that cannot take the item, or no longer exists, is never offered or used without saying so. |
 | D3 | Row actions are reachable by touch, keyboard and D-pad, never by hover alone. |
-| E1 | Devices when signed out or not permitted: one request, a visible state, no retries on a timer. |
 | E4 | Content surfaces, pickers, the Remote and Screens tell "signed out" and "not permitted" from "failed", and say what a child sees. (New: no earlier piece of work covers the viewer outside Devices.) |
 | H3 | Accessibility and physical touchpoints pass (D-pad, keypad, hardware volume, reader settings). |
 
@@ -2172,10 +2194,10 @@ Paths are under `B/` unless they start elsewhere.
 
 **Today · Carry on** (`browse/HomeView.jsx`, `browse/HomeTile.jsx`, `browse/TileLine.jsx`)
 - Art shape: the lead stands alone in its own shape; the rows are an `ArtCollection` and share one frame (`browse/TileLine.jsx`).
-- Presence, A3: a missing title prints "Untitled" (`HomeView.jsx:237`, `HomeTile.jsx:53`). Missing art shows the kind's icon (`HomeTile.jsx:152`); no progress, no bar (`tilePresentation.js:143-148`).
+- Presence: ok. The server leaves out what it cannot name, and a skeleton keeps the place of what it is still asking for. Missing art shows the kind's icon (`HomeTile.jsx:152`); no progress, no bar (`tilePresentation.js:143-148`).
 - Length: two-line clamp with `title` (`Home.scss:638-647`, `HomeTile.jsx:170`).
 - Count: none, no section (`HomeView.jsx:377`); at most five, then "See all (k)" (`HomeView.jsx:75`, `TileLine.jsx:39-59`).
-- Outcome, A2: loading and failed hold the section's shape, the second with Retry (`shared/SectionSlot.jsx`), but empty draws nothing and a degraded answer swaps rows in place ten seconds later (`HomeView.jsx:181`).
+- Outcome, A2: loading and failed hold the section's shape, the second with Retry (`shared/SectionSlot.jsx`), but empty draws nothing.
 - Kind, C3: the lead's words are "Play" for every kind (`HomeView.jsx:231`) and the meta line counts time (`HomeView.jsx:98-111`).
 - Input: ▶ and ⋯ are always drawn; choosing a screen is a right-click or long press and also an entry in ⋯ (`HomeTile.jsx:100-106,184`).
 - Target ability, D2: ▶ goes where `destinationFor` says, and a remembered aim is returned unchecked (`habits/playDestination.js:57-59`).
@@ -2224,7 +2246,7 @@ Paths are under `B/` unless they start elsewhere.
 
 **Catalog · root** (`browse/BrowseView.jsx`)
 - Art shape: a shelf row has an icon or nothing, never a cover (`:617`, `Browse.scss:428`).
-- Presence, B3: a shelf whose summary read fails has no count and no word about it; it never reads 0. One already known keeps its last count (`browse/shelfSummaries.js`).
+- Presence: a shelf whose summary read fails says "Couldn’t read this shelf"; it never reads 0. One already known keeps its last count. A server fault or no network is asked again after 10 s, 30 s, 60 s, then every 5 minutes, while the page is open; a refusal such as "not found" is remembered for an hour, or until Retry, another person or opening the shelf (`browse/shelfSummaries.js`).
 - Length: names and sample titles are cut with an ellipsis (`Browse.scss:387-402`).
 - Count: empty shelves are grouped apart (`:783-787`); "Nothing here yet" and "No other sources" (`:759-760,793`).
 - Outcome: loading holds the page itself (`CatalogShape` in `browse/ShelfIndex.jsx`): the same groups, columns and row classes, with a bar for each name, count and line of titles, and Books and magazines and Other sources where they end up. The libraries, then each row's count, take their places inside it. A failure keeps that space with Retry; when only the featured libraries fail, the books beside them stay open. Empty has its own words.
@@ -2261,7 +2283,7 @@ Paths are under `B/` unless they start elsewhere.
 
 **Item page** (`browse/DetailView.jsx`, `browse/ItemActionRow.jsx`, `browse/DetailAside.jsx`)
 - Art shape: the page's own picture stands alone; the contents list is an `ArtCollection` with one frame.
-- Presence, C2: a page with no title prints the item's id (`DetailView.jsx:146`). A contents row with no picture shows its kind's icon (`DetailAside.jsx:82-84`); facts, progress and summary are each conditional.
+- Presence: a page with no title reads as its show or album, else "Untitled" and its kind (`readableTitle`), never its id. A contents row with no picture shows its kind's icon (`DetailAside.jsx:82-84`); facts, progress and summary are each conditional.
 - Length: contents rows are cut with an ellipsis (`Browse.scss:830-831`); the title wraps.
 - Count: no contents, no section (`DetailAside.jsx:62`); the first rows, then "See all N" (`DetailAside.jsx:68-73`).
 - Outcome, A4: Play is a spinner over its label until the resume read answers (`ItemActionRow.jsx:228`). The page and its contents list hold their own shapes while they are read and after a failure, with Retry (`DetailShape`, `DetailContentsShape`).
@@ -2272,7 +2294,7 @@ Paths are under `B/` unless they start elsewhere.
 
 **Search results (desktop)** (`search/MediaContentSearch.jsx`) and **search sheet (phone)** (`search/SearchMode.jsx`); both draw `__capabilities/content-catalog/browser/combobox/ResultRow.jsx`
 - Art shape: all results shown are one `ArtCollection`, 44 px frames (36 px in the desktop list).
-- Presence, C2: a result with no title prints its id (`ResultRow.jsx:336`). No artwork shows the sign of its kind.
+- Presence: a result with no title reads "Untitled", never its id. No artwork shows the sign of its kind.
 - Length: one line with an ellipsis (`shell/MediaShell.scss:772-796`).
 - Count: nothing found has its words, naming the scope when one is chosen (`SearchMode.jsx:475-479`); the first results, then "Show all N" (`lib/ui/TopMore.jsx`).
 - Outcome: results are shown as they arrive, and the leading rows go above them when they come. Skeleton rows while nothing is found yet; after a failure with nothing found, a line with Retry over the rows' room.
@@ -2300,11 +2322,12 @@ Paths are under `B/` unless they start elsewhere.
 - Kind: the step buttons follow what is on, a player or a document (`STEP_BUTTONS`, `fleet/DeviceCards.jsx`).
 - Input: a device's magnifier is always shown, a full touch target (`fleet/FindButton.jsx`).
 - Target ability: the search it opens leaves out what that device can't take (`search/pickFor.js`).
-- Viewer, E1: the signed-out set exists in the context and this page never reads it (`fleet/FleetProvider.jsx:254`).
+- Viewer: signed out, one callout offers Sign in and the rows stay; a device whose activities this person may not read is listed without them (`activityAccess`, `fleet/FleetProvider.jsx`).
 
 **Plays-on list** (`search/DestinationList.jsx`)
 - Art shape: rows are screens, with icons.
-- Presence, B1; Outcome, B1: a screen not heard from reads "Ready" (`cast/castCopy.js:117-125`), with no freshness check and no state for a device list still loading.
+- Presence: the same words as Devices, by its one rule (`fleet/fleetStatus.js`); a screen not heard from says so.
+- Outcome: the rows' shape while the device list is read, and a failure with Try again.
 - Length: the name and a playing title are cut with an ellipsis; what the play does is not (`search/Search.scss`, `.media-dest-list`).
 - Count: three screens and the current one, then "More (k)" (`:202,293-307`); with no other screen, This device alone (`:323`).
 - Kind: the list is built for the item's kind (`:67`).
@@ -2324,7 +2347,7 @@ Paths are under `B/` unless they start elsewhere.
 
 **Remote · queue** and **Now Playing · queue** (`shell/QueuePanel.jsx`)
 - Art shape: a row is its number and title; no cover (`:304-313`).
-- Presence, C2: a row with no title prints its content id (`:281`). A length is shown only when known (`:316-318`).
+- Presence: a row with no title reads as `readableTitle` says, never its content id. A length is shown only when known (`:316-318`).
 - Length: one line with an ellipsis (`shell/MediaShell.scss:586-600`).
 - Count: empty has its words, different when one item plays alone (`:205-218`); a queue of only the current item lists nothing (`:233-244`); otherwise the current item and the next few, with earlier and later folded (`shell/nowPlayingModel.js:15`, `:423-448`) and "n items" (`:372`).
 - Outcome: until the device has answered, the Remote's picture, controls and queue hold their shapes (`PeekPlayerShape`, `QueueShape`); then it says offline, out of date or unavailable and disables its controls. A queue nobody has reported reads "What is queued here is not known.", not empty. The local queue has no read to wait for.
@@ -2346,7 +2369,7 @@ Paths are under `B/` unless they start elsewhere.
 
 **Screens admin** (`house/ScreenAdminView.jsx`)
 - Art shape, Kind, Target ability: rows are screens to name, merge or retire; nothing has a cover, plays or is sent.
-- Presence, B1: "Online now", "Last seen …" or "Not seen yet" (`:36-40`) by a rule of its own, polled every 120 s (`house/useScreenRegistry.js:15`).
+- Presence: the same words as Devices, by its one rule (`fleet/fleetStatus.js`); a screen that never answered but played says when it last played. The folds give the day and time of the last sign.
 - Length: names wrap (`house/House.scss:242`).
 - Count: grouped by kind with a count each (`:386-392`), a count line (`:400-404`), and folds for unnamed browsers, screens not seen lately and retired ones (`:180-236`).
 - Outcome: the list's shape before the first answer; a first read that fails says so with Retry and gives no count; a failed refresh keeps the list and says so.
@@ -2512,7 +2535,7 @@ read the same are one row.
 
 **Header, scope and house indicator.** The destination is its own 44 px
 control after the search box ("Plays on Office Screen", at most 18rem, 13rem
-below 1100 px, a long name ellipsised). The search box is as wide
+below 1100 px, a long name ellipsised; the list it opens has it whole). The search box is as wide
 as the longest name leaves room for (56rem at most), so it is one width for every
 destination and never runs past the bar; with something playing it is shorter, 12rem at the
 least (24rem from 1100 px), and the house indicator's words are cut first; below
@@ -2895,7 +2918,7 @@ to carry on is correct, and leads with search and Catalog.
   video after a workout is not offered either. Then, in order, an entry is
   dropped as: `kind:<kind>` (any kind but media), `song` (type `track`),
   `finished`, `too-short` (under 5 minutes long), `barely-started` (under a
-  minute or under 3% in), `credits` (past 95%), `stale` (last played more than
+  minute or under 3% in), `stale` (last played more than
   30 days ago for a film, 21 for an episode, 14 for anything else; a next
   episode by when the one before it was finished). A Continue listening row
   (a book, a talk) has already been judged by
@@ -2904,8 +2927,28 @@ to carry on is correct, and leads with search and Catalog.
   which leave out a book whose newest play was an app's or a test's, for the
   phone's Continue and here alike. Ambient (the car, a phone), scheduled (a
   routine-started bedtime story) and occasion (a talk from a household list)
-  plays keep it: carry on's own kind rule would drop every book. Forty candidates are read before the cut so
+  plays keep it: carry on's own kind rule would drop every book. A book is
+  finished when every part of it is, never by its last part alone.
+  "Finished" is the library's own completion rule (`watch_completion`, by the
+  progress namespace and the length; 90% where the household set none), and
+  nothing else ends an item: the next episode is offered by the same rule, so
+  a series always has one or the other. Forty candidates are read before the cut so
   dropped ones do not starve the list.
+- *Never provisional.* An item is a row only once it has a name: from the
+  catalog, or as the play ledger wrote it down. The name is its own title (an
+  id is none), else the show, album or container it is in
+  (`shared/contracts/media/itemName.mjs`); the server applies this one rule to
+  Carry on, the next episodes, Favourites and Something for now, and the page
+  names what it draws by the same function. One whose lookup has not
+  answered is left out and counted (`unresolved`, after the same rules and
+  limit), and the answer is `degraded`. The page keeps that many places in
+  skeleton after the rows; the one more read, ten seconds later, fills them
+  without moving a row already drawn (`browse/useFilledRows.js`), and a place
+  nothing came for goes. What the reader has just played themselves (on this
+  browser, or started from this page) does move: it leads at once. One nothing
+  names, or the library no longer holds, is dropped as `gone`.
+  A tile that still comes without a name reads "Untitled" and logs
+  `home.tile-untitled` with its id.
 - *Order.* How recently, how much time was put in, how much is left, whether a
   series has momentum (several parts this week), whether it played on this
   screen or the one this device plays to, whether this is its usual time, and
@@ -3573,15 +3616,14 @@ start rides the snapshot `position`, which both destinations already honour —
 no new wire field.
 
 A Remote names its screen once, in the header (name, then room, then
-**Offline** or **Out of date** as outlined words when that is so); the hero's
+what Devices says of it, as outlined words, when it is not there: "Off", "Not sure, last heard 6 min ago"); the hero's
 state line is the state alone ("Playing", "Paused"). A screen with nothing on
 says "Nothing playing right now" and, under it, what it last played and when
 ("Last on", `shell/PeekLastOn.jsx`, the first row of its Played earlier read)
-with that picture; its **Add to this queue** is then the page's one filled
-button. A reachable screen with nothing on shows no "controls are unavailable"
-line (the disabled transport says it), the end-of-queue and sleep controls
-appear once the screen has reported a session, and a screen that cannot be
-added to shows no "Your next Play goes to" line. Played earlier reads
+with that picture; its **Add to <screen>’s queue** is then the page's one filled
+button. The Remote names no other device: where this page's own plays go is said by the header alone. A reachable screen with nothing on shows no "controls are unavailable"
+line (the disabled transport says it), and the end-of-queue and sleep controls
+appear once the screen has reported a session. Played earlier reads
 titles, never ids (`householdModel.readableTitle`: a row whose title is its own
 id reads as its show or album, else "Untitled <kind>"). Hidden screen-reader
 text (`.media-sr-only`) is `user-select: none`, so a copy of the page carries
@@ -3795,9 +3837,9 @@ Rules of the navigation model:
   `NavProvider`, which asks it on each Back: an open list, menu or dialog
   closes and the page keeps its history entry; the next Back leaves the page.
   A dialog that is busy saving stays, and so does the page. Phone Search has an
-  entry of its own, which Back uses up. The first-use question is passed by:
-  nobody opened it. On the first entry of a tab Back leaves the Library, and no
-  page can stop that. The Back button on a page goes back whatever is open.
+  entry of its own, which Back uses up. On the first entry of a tab Back leaves
+  the Library, and no page can stop that. The Back button on a page goes back
+  whatever is open.
 - **A page reached afresh starts at its top**, whatever the page before was
   scrolled to, and so does pressing the lit menu entry. Only Back puts a page
   where it was left.

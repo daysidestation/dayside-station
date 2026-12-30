@@ -163,7 +163,7 @@ describe('NowPlayingView', () => {
     window.matchMedia = (query) => ({ matches: true, media: query, addEventListener() {}, removeEventListener() {} });
     try {
       renderNowPlaying({ devices: [{ id: 'office-tv', name: 'Office TV', location: 'Office' }] });
-      expect(screen.getByTestId('aim-label')).toHaveTextContent('Playing on Office TV · Office');
+      expect(screen.getByTestId('aim-label')).toHaveTextContent(/^Playing on Office TV$/);
       expect(screen.getByTestId('aim-label').closest('.np-hero')).toBeNull();
       expect(screen.getByTestId('aim-label').closest('.np-queue')).not.toBeNull();
     } finally { window.matchMedia = original; }

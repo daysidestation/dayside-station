@@ -16,8 +16,8 @@ describe('ScreenSignalsReader', () => {
     ]) };
     const reader = new ScreenSignalsReader({ livenessService: liveness, playLedger, clock: { now: () => NOW } });
     expect(await reader.read()).toEqual({
-      'fleet:livingroom-tv': { lastSeen: '2026-10-03T11:59:00.000Z', online: true },
-      'browser:a': { lastSeen: '2026-10-02T10:00:00.000Z' },
+      'fleet:livingroom-tv': { lastSeen: '2026-10-03T11:59:00.000Z', online: true, lastPlayed: '2026-10-01T10:00:00.000Z' },
+      'browser:a': { lastPlayed: '2026-10-02T10:00:00.000Z' },
     });
     expect(playLedger.plays.mock.calls[0][0]).toMatchObject({ from: '2026-09-02T12:00:00.000Z' });
   });
@@ -28,6 +28,7 @@ describe('ScreenSignalsReader', () => {
       logger: { warn: vi.fn() },
     });
     expect(await reader.read()).toEqual({});
+    await expect(reader.lastPlays()).rejects.toThrow('y');
   });
   it('carries the capabilities a screen\'s command handler advertised, only where it advertised some', async () => {
     const liveness = {

@@ -1,7 +1,7 @@
 // Devices: what is playing first, with its controls, then every device with a way to find something for it
 // (fleet/DeviceCards.jsx). From 900 px, what was stopped partway follows what is playing (fleet/StoppedPartway.jsx). What is
 // "on" is houseNow.js's to say, the same for this page, the header and the phone's Devices button.
-import React, { useEffect, useMemo, useReducer } from 'react';
+import React, { useEffect, useMemo, useReducer, useState } from 'react';
 import { Title } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
 import { IconPlugConnectedX } from '@tabler/icons-react';
@@ -14,13 +14,15 @@ import { StateMessage } from '@/lib/ui/states.jsx';
 import { CardShape, coverOf, DeviceRow, PlayingCard, RowShape, shownName } from '../fleet/DeviceCards.jsx';
 import { groupDevices } from '../fleet/deviceGroups.js';
 import { PARTWAY_LIMIT, StoppedPartway, useHousePast } from '../fleet/StoppedPartway.jsx';
-import { UNKNOWN_WORDS } from '../fleet/houseNow.js';
+import { registeredAs } from '../fleet/fleetStatus.js';
+import { stateOf, UNKNOWN_WORDS } from '../fleet/houseNow.js';
 import { thisPage } from '../fleet/thisPage.js';
 import { useFleetContext } from '../fleet/useFleetContext.js';
 import { useFleetSummary } from '../fleet/useFleetSummary.js';
 import { HouseQuietBar } from '../house/HouseQuietControls.jsx';
 import { useStartStatuses, useStartedByAll } from '../house/useHouseSignals.js';
 import { ArtCollection } from '../shared/ArtCollection.jsx';
+import { SignInModal } from '../shared/SignInModal.jsx';
 import '../house/House.scss';
 import '../fleet/Fleet.scss';
 
@@ -86,9 +88,8 @@ function FleetPage({ house, wide }) {
   const { on: now, entryOf } = house;
   const deviceIds = useMemo(() => devices.map((device) => device.id), [devices]);
   const startStatuses = useStartStatuses(deviceIds);
-  const stateOf = (device) => device.displayState ?? entryOf(device)?.displayState ?? device.state ?? 'unknown';
   // What plays where: a change re-reads "Started by" for every card.
-  const startedBy = useStartedByAll(devices.map((device) => `${device.id}:${stateOf(device)}:${entryOf(device)?.snapshot?.currentItem?.contentId ?? ''}`).join('|'));
+  const startedBy = useStartedByAll(devices.map((device) => `${device.id}:${stateOf(device, entryOf(device))}:${entryOf(device)?.snapshot?.currentItem?.contentId ?? ''}`).join('|'));
   const past = useHousePast(devices, registry, wide);
   // "last heard 6 min ago" goes on counting while nothing else changes.
   const [, tick] = useReducer((n) => n + 1, 0);
@@ -107,7 +108,7 @@ function FleetPage({ house, wide }) {
   const keepFocus = useFocusAfterRemoval(focusSameDevice);
 
   const row = (device) => (
-    <DeviceRow key={device.id} device={device} state={stateOf(device)} now={now.get(device.id) ?? null} activity={activities?.get(device.id)}
+    <DeviceRow key={device.id} device={device} state={stateOf(device, entryOf(device))} now={now.get(device.id) ?? null} activity={activities?.get(device.id)} registered={registeredAs(registry, device.id)}
       statesKnown={statesKnown} startStatus={startStatuses.get(device.id)} last={past.last.get(device.id)}
       tellApart={names.filter((name) => name === shownName(device)).length > 1} />
   );
@@ -131,7 +132,7 @@ function FleetPage({ house, wide }) {
         {cards.length > 0 && (
           <ArtCollection as="ul" className="fleet-cards" aria-label="On now" frame="square" items={cards.map((device) => coverOf({ entry: entryOf(device), activity: activities?.get(device.id) }))}>
             {cards.map((device, position) => (
-              <PlayingCard key={device.id} device={device} state={stateOf(device)} now={now.get(device.id)} activity={activities?.get(device.id)} match={sharedFirst.has(device.id)}
+              <PlayingCard key={device.id} device={device} state={stateOf(device, entryOf(device))} now={now.get(device.id)} activity={activities?.get(device.id)} match={sharedFirst.has(device.id)}
                 lead={position === 0 && playsNow(device)} startStatus={startStatuses.get(device.id)} startedBy={startedBy.get(device.id) ?? null} />
             ))}
           </ArtCollection>
@@ -154,8 +155,21 @@ function FleetPage({ house, wide }) {
   );
 }
 
+/** Nobody is signed in: what the devices do is not told here, their names and what they last reported are. */
+function SignedOut() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Callout data-testid="fleet-signed-out" action={<UiButton density="compact" variant="secondary" onClick={() => setOpen(true)}>Sign in</UiButton>}>
+        Sign in to see everything your devices are doing.
+      </Callout>
+      {open && <SignInModal opened onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
 export function FleetView() {
-  const { devices, loading, error, refreshFailed = false, connection, statesSettled, unread, registry, refresh, retryList } = useFleetContext();
+  const { devices, loading, error, refreshFailed = false, connection, statesSettled, unread, registry, refresh, retryList, activityAccess } = useFleetContext();
   const house = useFleetSummary();
   const wide = useMediaQuery('(min-width: 900px)', false, { getInitialValueInEffect: false }) === true;
   // Names and rooms come with the registry, states with the devices' first answers. Until all three are in, or have had
@@ -171,6 +185,7 @@ export function FleetView() {
         </Callout>
       )}
       <Title order={1} className="fleet-title">Devices</Title>
+      {activityAccess?.state === 'signed-out' && <SignedOut />}
       {outcome === 'loaded' && unread?.names && (
         <Callout data-testid="fleet-names-unread" action={<UiButton density="compact" variant="secondary" onClick={registry.refresh}>Try again</UiButton>}>
           Couldn’t read the names and rooms your household gave its devices. They are listed under their set-up names.
