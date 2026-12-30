@@ -67,6 +67,8 @@ export function createArtAdapter({ imgBasePath, householdDir = null, logger = co
     let result = { avg: null, color: null };
     try {
       const img = loadedImage || await candidate.loadImage();
+      // A timed-out local sample can succeed on the next selection.
+      if (img === null) return result;
       img.resize({ w: 32, h: 32 });
       const d = img.bitmap.data;
       let r = 0, g = 0, b = 0;
