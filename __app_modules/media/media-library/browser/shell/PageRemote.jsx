@@ -5,6 +5,9 @@
 // (useScreenPlace.js). Commands: shared/contracts/media/reading.mjs, `goTo` and `view`.
 import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { IconArrowAutofitWidth, IconArrowsMaximize, IconChevronLeft, IconChevronRight, IconPlayerPauseFilled, IconPlayerPlayFilled, IconX, IconZoomIn, IconZoomOut } from '@tabler/icons-react';
+import { Text, Title } from '@mantine/core';
+import { DataSlot } from '@/lib/ui/DataSlot.jsx';
+import { Skeleton, SkeletonText } from '@/lib/ui/Skeleton.jsx';
 import { useHotkey } from '@/lib/hooks/useHotkey.js';
 import { aspectOf, columnsFor, groupOf, groupPages } from '../../../../../__capabilities/playback/browser/page-layout.mjs';
 import { FleetContext } from '../fleet/FleetProvider.jsx';
@@ -118,6 +121,20 @@ function OpenPages({ deviceId, name, title, item, found, snapshot, commands, tra
     </>} />;
 }
 
+/** The frame before the pages are known: their place and their tools. */
+export function PagesShape() {
+  return (
+    <div className="page-remote" aria-hidden="true">
+      <div className="page-remote__head"><div className="page-remote__name">
+        <Title order={2} component="div" size="h4"><SkeletonText width="9em" /></Title>
+        <Text component="div" size="sm"><SkeletonText width="5em" /></Text>
+      </div></div>
+      <div className="page-remote__body"><Skeleton height="100%" /></div>
+      <div className="page-remote__foot"><div className="page-remote__rail"><Skeleton height="3.5rem" width="100%" /></div></div>
+    </div>
+  );
+}
+
 /**
  * @param {Object} props
  * @param {string} props.deviceId
@@ -136,6 +153,6 @@ export default function PageRemote({ deviceId, name, title, stale, hotkeys, chil
   const words = useContext(FleetContext)?.registry?.byId?.get?.(screenIdFor(deviceId))?.capabilities?.reading ?? null;
   const able = Boolean(controller?.reading?.view) && (!words || (words.includes('view') && words.includes('goTo')));
   if (!item || found === null || !able) return otherwise;
-  if (!found) return <div className="page-remote page-remote--empty" role="status" aria-label="Loading the pages" />;
+  if (!found) return <DataSlot name="the pages" outcome="loading" placeholder={PagesShape} data-testid="pages-loading" />;
   return <OpenPages key={`${deviceId} ${item.contentId}`} deviceId={deviceId} name={name} title={title || item.title} item={item} found={found} snapshot={snapshot} commands={controller.reading} transport={transport} hotkeys={hotkeys} disabled={Boolean(stale)}>{children}</OpenPages>;
 }

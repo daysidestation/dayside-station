@@ -61,7 +61,7 @@ const peekFleetStore = { subscribeAll: () => () => {}, getAll: () => emptyFleetE
   getDocument: () => state.document, subscribeDocument: () => () => {}, watch: () => () => {} };
 function PeekTestProviders({ deviceId = 'tv-1', extraDevices = [] }) {
   return (
-    <FleetContext.Provider value={{ devices: [{ id: 'tv-1', name: 'Office TV', location: 'Office' }, ...extraDevices], store: peekFleetStore }}>
+    <FleetContext.Provider value={{ devices: [{ id: 'tv-1', name: 'Office TV', location: 'Office' }, ...extraDevices], store: peekFleetStore, statesSettled: state.settled }}>
       <CastTargetProvider><MantineProvider><PeekPanel deviceId={deviceId} /></MantineProvider></CastTargetProvider>
     </FleetContext.Provider>
   );
@@ -93,6 +93,49 @@ beforeEach(() => {
     queue: { items: [{ queueItemId: 'q1', contentId: 'plex:arrival', title: 'Arrival' }], currentIndex: 0, upNextCount: 0 },
     config: { shuffle: false, repeat: 'off', volume: 70 },
   };
+});
+
+describe('PeekPanel before the screens have answered', () => {
+  afterEach(() => { state.settled = undefined; });
+
+  it('holds the space of the player and the queue, and claims nothing about either', () => {
+    state.snapshot = null;
+    state.settled = false;
+    const view = renderPeekPanel();
+    expect(screen.getByRole('heading', { name: /Living Room TV/ })).toBeInTheDocument();
+    const shape = screen.getByTestId('peek-loading');
+    expect(shape.querySelectorAll('.np-art, .np-seekbar, .np-transport')).toHaveLength(3);
+    expect(shape.querySelectorAll('button, a, input')).toHaveLength(0);
+    expect(screen.queryByText(/unavailable|queue is empty|not known/)).toBeNull();
+    expect(screen.queryByTestId('peek-add-to-queue')).toBeNull();
+
+    state.settled = true;
+    view.rerender(<PeekTestProviders />);
+    expect(screen.queryByTestId('peek-loading')).toBeNull();
+    expect(screen.getByText('Playback state is unavailable for this device')).toBeInTheDocument();
+    expect(screen.getByTestId('queue-unknown')).toBeInTheDocument();
+  });
+
+  it('waits in the layout a screen with nothing on had last time: no queue, what played earlier beside it', () => {
+    state.snapshot = { ...state.snapshot, currentItem: null, state: 'idle', queue: { items: [], currentIndex: 0, upNextCount: 0 } };
+    const seen = renderPeekPanel();
+    expect(screen.getByTestId('peek-panel')).toHaveClass('peek-panel--noqueue');
+    seen.unmount();
+    state.snapshot = null;
+    state.settled = false;
+    renderPeekPanel();
+    expect(screen.getByTestId('peek-panel')).toHaveClass('peek-panel--noqueue');
+    expect(screen.getByTestId('peek-loading').querySelector('.np-seekbar')).toBeNull();
+    expect(screen.queryByText(/queue is empty/i)).toBeNull();
+    localStorage.removeItem('media.device.idle');
+  });
+
+  it('shows what the screen said as soon as it said it, without waiting for the others', () => {
+    state.settled = false;
+    renderPeekPanel();
+    expect(screen.queryByTestId('peek-loading')).toBeNull();
+    expect(screen.getByTestId('peek-item-title')).toHaveTextContent('Arrival');
+  });
 });
 
 describe('PeekPanel with a document open on the screen', () => {

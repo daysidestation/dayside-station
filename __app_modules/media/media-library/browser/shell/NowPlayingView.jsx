@@ -19,7 +19,7 @@ import { PlainButton } from "../shared/PlainButton.jsx";
 import { Button } from '@/lib/ui/Button.jsx';
 import { PlayedEarlier } from "../household/PlayedEarlier.jsx";
 import { getDeviceId } from "../../../../../frontend/src/lib/deviceIdentity.js";
-import { useLastPlayed, PeekLastOnLine } from "./PeekLastOn.jsx";
+import { useLastPlay, PeekLastArtShape, PeekLastLineShape, PeekLastOnLine } from "./PeekLastOn.jsx";
 import { IconArrowsMaximize, IconArrowsMinimize } from '@tabler/icons-react';
 import { UiIcon } from '@/lib/ui/UiIcon.jsx';
 import { useHotkey } from '@/lib/hooks/useHotkey.js';
@@ -135,8 +135,9 @@ export function NowPlayingView({ destinationControlRef = null }) {
   const title = typeof shown?.title === 'string' && shown.title !== shown.contentId ? shown.title : null;
   const subtitle = heroSubtitle(shown, item ? currentEntry : readyItem);
   // Nothing here and nothing queued: the hero is what this device last played.
-  const lastPlayed = useLastPlayed(shown ? null : getDeviceId());
-  const lastHere = shown ? null : lastPlayed;
+  const lastPlayed = useLastPlay(shown ? null : getDeviceId());
+  const lastHere = shown ? null : lastPlayed.row;
+  const lastLoading = !shown && lastPlayed.loading;
   const homeScreenTarget = pinTarget(item, currentEntry);
   const isVideo = item?.format === 'video'
     || item?.format === 'dash_video'
@@ -222,7 +223,7 @@ export function NowPlayingView({ destinationControlRef = null }) {
         {shown ? title : 'Nothing playing'}
       </h1>
       {subtitle && <div className="np-subtitle" data-testid="np-meta-context">{subtitle}</div>}
-      <PeekLastOnLine row={lastHere} label="Last here" />
+      {lastLoading ? <PeekLastLineShape /> : <PeekLastOnLine row={lastHere} label="Last here" />}
       {/* Nothing here and nothing queued: the queue's own line says so, under the heading. */}
       {!shown && (
         <SessionControlFrame targetKind="local">
@@ -300,6 +301,7 @@ export function NowPlayingView({ destinationControlRef = null }) {
                 {shown?.thumbnail && !isVideo && (
                   <ArtFrame alone item={shown} iconSize={40} className="np-art" testId="np-art" imgTestId="np-meta-art" />
                 )}
+                {lastLoading && <span className="np-last-art" aria-hidden><PeekLastArtShape className="np-art np-art--last" /></span>}
                 {lastHere?.thumbnail && (
                   <PlainButton
                     className="np-last-art"

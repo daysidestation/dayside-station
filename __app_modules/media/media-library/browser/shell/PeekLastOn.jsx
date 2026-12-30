@@ -4,7 +4,8 @@
 // the first row of the screen's own Played earlier read (the same request,
 // shared), shown as a fact; the list keeps the row and its actions.
 import React from 'react';
-import { ArtFrame } from "../shared/ArtFrame.jsx";
+import { ArtFrame, ArtShape } from "../shared/ArtFrame.jsx";
+import { SkeletonText } from '@/lib/ui';
 import { useApiResource } from "../../../../../frontend/src/lib/hooks/useApiResource.js";
 import { playedEarlierPath } from "../household/householdApi.js";
 import { playedAtLabel, readableTitle } from "../household/householdModel.js";
@@ -14,12 +15,22 @@ import { householdResourceLogger } from "../household/useHousehold.js";
 // the two read one request. A different size only costs a second read.
 const FIRST_PAGE = 10;
 
-/** The last play of a screen, or null while unknown or when it has none. */
-export function useLastPlayed(deviceId) {
+/** The last play of a screen: `row` is null when it has none or could not be read, `loading` until that is known. */
+export function useLastPlay(deviceId) {
   const path = deviceId ? playedEarlierPath(deviceId, { limit: FIRST_PAGE }) : null;
-  const { data } = useApiResource(path, { swr: true, label: 'media-played-earlier', logger: householdResourceLogger });
+  const { data, loading } = useApiResource(path, { swr: true, label: 'media-played-earlier', logger: householdResourceLogger });
   const row = Array.isArray(data?.items) ? data.items[0] ?? null : null;
-  return row?.contentId ? row : null;
+  return { row: row?.contentId ? row : null, loading: loading && !data };
+}
+
+export const useLastPlayed = (deviceId) => useLastPlay(deviceId).row;
+
+/** Its picture and its line while they are read, in the space they will take. */
+export function PeekLastArtShape({ className = 'np-art np-art--remote' }) {
+  return <ArtShape alone className={className} />;
+}
+export function PeekLastLineShape() {
+  return <div className="peek-last" aria-hidden="true"><SkeletonText width="16em" /></div>;
 }
 
 export function PeekLastOnArt({ row }) {

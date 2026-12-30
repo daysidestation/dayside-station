@@ -8,11 +8,14 @@ import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, us
 import { Button, Title, Text, Menu } from '@mantine/core';
 import { PlainButton } from "../shared/PlainButton.jsx";
 import { PlayedEarlier } from "../household/PlayedEarlier.jsx";
-import { ArtFrame } from "../shared/ArtFrame.jsx";
-import { useLastPlayed, PeekLastOnArt, PeekLastOnLine } from "./PeekLastOn.jsx";
+import { ArtFrame, ArtShape } from "../shared/ArtFrame.jsx";
+import { useLastPlay, PeekLastArtShape, PeekLastLineShape, PeekLastOnArt, PeekLastOnLine } from "./PeekLastOn.jsx";
+import { DataSlot } from '@/lib/ui/DataSlot.jsx';
+import { SkeletonText } from '@/lib/ui/Skeleton.jsx';
 import { ActionMenu } from '@/lib/ui/ActionMenu.jsx';
 import { IconPlaylistAdd, IconSwitchHorizontal, IconChevronDown } from '@tabler/icons-react';
 import { useMediaQuery } from '@mantine/hooks';
+import { browserPreference } from '../../../../../frontend/src/lib/browserPreference.js';
 import { UiIcon } from '@/lib/ui/UiIcon.jsx';
 import { useSessionController } from "../controller/useSessionController.js";
 import { usePeek } from "../peek/usePeek.js";
@@ -25,9 +28,9 @@ import { useIntent } from "../peek/useIntent.js";
 import { intentCue, intentWords } from "../peek/intent.js";
 import { shownQueueIndex } from "../peek/intentControls.js";
 import { useNav } from "./NavProvider.jsx";
-import { QueuePanel } from "./QueuePanel.jsx";
-import { SeekBar } from "./SeekBar.jsx";
-import { TransportBar } from "./TransportBar.jsx";
+import { QueuePanel, QueueShape } from "./QueuePanel.jsx";
+import { SeekBar, SeekBarShape } from "./SeekBar.jsx";
+import { TransportBar, TransportShape } from "./TransportBar.jsx";
 import { useOpenDocument } from '../fleet/useOpenDocument.js';
 import { showsDocument } from '../fleet/openDocument.js';
 import { ReadingControls } from "./ReadingControls.jsx";
@@ -73,6 +76,49 @@ function PeekZoom({ deviceId, name }) {
   );
 }
 
+/** What a screen plays and its controls, before the screen has said. */
+export function PeekPlayerShape() {
+  return (
+    <div className="peek-main" aria-hidden="true">
+      <div className="np-head np-head--remote">
+        <ArtShape alone className="np-art np-art--remote" />
+        <div className="np-titles">
+          <div className="now-playing-title peek-item-title"><SkeletonText width="9em" /></div>
+          <div className="np-subtitle"><SkeletonText width="7em" /></div>
+          <Text component="div" size="sm" className="peek-status np-where"><SkeletonText width="4em" /></Text>
+        </div>
+      </div>
+      <SeekBarShape />
+      <TransportShape />
+      {/* The session's own controls stand here: usually none, and a row's gap. */}
+      <div />
+    </div>
+  );
+}
+
+/** A screen that had nothing on last time: its last play's picture, its state, its controls. */
+export function PeekIdleShape() {
+  return (
+    <div className="peek-main" aria-hidden="true">
+      <div className="np-head np-head--remote">
+        <PeekLastArtShape />
+        <div className="np-titles">
+          <Text component="div" size="sm" className="peek-status np-where"><SkeletonText width="9em" /></Text>
+          <PeekLastLineShape />
+        </div>
+      </div>
+      <TransportShape />
+    </div>
+  );
+}
+
+// The screens that had nothing on when this browser last showed them: their page is laid out
+// around what played earlier, so the wait is drawn that way too.
+const idleScreens = browserPreference('media.device.idle', [], (raw) => {
+  const saved = JSON.parse(raw);
+  return Array.isArray(saved) ? saved : null;
+});
+
 export function PeekPanel({ deviceId }) {
   const { enterPeek, exitPeek } = usePeek();
   useEffect(() => {
@@ -97,7 +143,10 @@ export function PeekPanel({ deviceId }) {
       if (startedIn && visit.current === startedIn) push('nowPlaying', {});
     };
   };
-  const devices = useContext(FleetContext)?.devices ?? [];
+  const fleet = useContext(FleetContext);
+  const devices = fleet?.devices ?? [];
+  // Until the screens have given their first answers, one without a report is not yet known.
+  const waiting = !realSnap && !entry?.offline && fleet?.statesSettled === false;
   // Steer another screen in one step (STEER.1b/AC3): the controls move to it; my aim is untouched.
   // Every screen with something on, then the few this browser uses most; the
   // rest under More.
@@ -192,8 +241,9 @@ export function PeekPanel({ deviceId }) {
   const knownName = device ? name : null;
   useEffect(() => { nameEntry?.(knownName); }, [nameEntry, knownName]);
   // Nothing on: the hero says what this screen last played.
-  const lastPlayed = useLastPlayed(shownItem ? null : deviceId);
-  const lastOn = shownItem ? null : lastPlayed;
+  const lastPlayed = useLastPlay(shownItem ? null : deviceId);
+  const lastOn = shownItem ? null : lastPlayed.row;
+  const lastLoading = !shownItem && lastPlayed.loading;
   const hasQueue = (snap?.queue?.items?.length ?? 0) > 0;
   // What this screen played earlier has its own column beside the queue (a
   // wide screen) or follows it (a phone); the queue panel does not repeat it.
@@ -205,6 +255,14 @@ export function PeekPanel({ deviceId }) {
   const foldHistory = phone && hasQueue && !liveOnly;
   const [historyOpen, setHistoryOpen] = useState(false);
   useEffect(() => { setHistoryOpen(false); }, [deviceId]);
+
+  const hasLayout = hasQueue && !liveOnly;
+  const wasIdle = useMemo(() => idleScreens.read().includes(deviceId), [deviceId]);
+  useEffect(() => {
+    if (!realSnap) return;
+    const others = idleScreens.read().filter((id) => id !== deviceId);
+    idleScreens.write(JSON.stringify(hasLayout ? others : [...others, deviceId]));
+  }, [deviceId, hasLayout, !realSnap]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const pages = hasPages(snap?.currentItem);
   const startedByLine = snap?.currentItem ? <StartedByLine deviceId={deviceId} contentId={snap.currentItem.contentId ?? null} /> : null;
@@ -220,7 +278,7 @@ export function PeekPanel({ deviceId }) {
       {heroArt && (
         <ArtFrame alone item={shownItem?.thumbnail ? shownItem : heroEntry} iconSize={32} className="np-art np-art--remote" imgTestId="peek-art" />
       )}
-      {!heroArt && <PeekLastOnArt row={lastOn} />}
+      {!heroArt && (lastLoading ? <PeekLastArtShape /> : <PeekLastOnArt row={lastOn} />)}
       <div className="np-titles">
         {shownItem && <h2 className="now-playing-title peek-item-title" data-testid="peek-item-title" data-intent={itemPending ? itemIntent.state : undefined}>{itemTitle}</h2>}
         {heroSub && <div className="np-subtitle">{heroSub}</div>}
@@ -233,7 +291,7 @@ export function PeekPanel({ deviceId }) {
           {/* The screen is named once, in the header; the state is a word. */}
           {itemWords ?? (askedUnknown ? itemCue : null) ?? (reading ? 'Reading' : shownItem ? (playbackStateLabel(snap?.state) || 'Waiting') : statusLine)}
         </Text>
-        <PeekLastOnLine row={lastOn} />
+        {lastLoading ? <PeekLastLineShape /> : <PeekLastOnLine row={lastOn} />}
         {itemAnnounced && <span className="media-sr-only" role="status" data-testid="peek-item-cue">{itemAnnounced}</span>}
         {!pages && startedByLine}
       </div>
@@ -263,7 +321,7 @@ export function PeekPanel({ deviceId }) {
   </>;
 
   return (
-    <div data-testid="peek-panel" className={`peek-panel${hasQueue && !liveOnly ? '' : ' peek-panel--noqueue'}`}>
+    <div data-testid="peek-panel" className={`peek-panel${(waiting ? !wasIdle : hasLayout) ? '' : ' peek-panel--noqueue'}`}>
       <div className="peek-top">
         <PlainButton data-testid="peek-back" className="np-back-btn" onClick={() => pop()}>
           <UiIcon name="back" /> {backDestination}
@@ -312,7 +370,7 @@ export function PeekPanel({ deviceId }) {
       <div className="peek-layout">
       <SessionControlFrame targetKind="remote">
       <section className="peek-main" aria-label="Playback">
-        {pages ? (
+        {waiting ? <DataSlot name={`what is on ${name}`} outcome="loading" placeholder={wasIdle ? PeekIdleShape : PeekPlayerShape} data-testid="peek-loading" /> : pages ? (
           <PageRemote deviceId={deviceId} name={name} title={itemTitle} stale={availability.available === false} hotkeys
             otherwise={player}>{reading ? null : moveTo}</PageRemote>
         ) : player}
@@ -345,12 +403,13 @@ export function PeekPanel({ deviceId }) {
       </section>
 
       <section className="peek-queue" aria-label="Queue" ref={queueRef} tabIndex={-1}>
-        <QueuePanel target={{ deviceId }} availability={availability} showPlayedEarlier={false} />
+        {waiting ? !wasIdle && <DataSlot name="the queue" outcome="loading" placeholder={QueueShape} />
+          : <QueuePanel target={{ deviceId }} availability={availability} showPlayedEarlier={false} />}
         {/* Adding to this screen's queue, and (only when it is somewhere else,
             peek UX 2026-11-27) where this device's own next Play goes: on
             another screen's page "Playing on <aim>" read as where THIS screen's
             item plays (2026-12-01), so it is named as the next Play. */}
-        {(searchLauncher || !aimIsThisScreen) && (
+        {!waiting && (searchLauncher || !aimIsThisScreen) && (
           <div className="peek-add">
             {searchLauncher && (
               <Button
@@ -373,7 +432,8 @@ export function PeekPanel({ deviceId }) {
       </section>
       </SessionControlFrame>
 
-      <section className={`peek-history${foldHistory ? ' peek-history--folded' : ''}`} aria-label="Played earlier">
+      {/* On a phone the list stands under controls not known yet: it comes with them. */}
+      {!(waiting && phone) && <section className={`peek-history${foldHistory ? ' peek-history--folded' : ''}`} aria-label="Played earlier">
         {foldHistory && (
           <PlainButton
             data-testid="peek-history-toggle"
@@ -389,9 +449,9 @@ export function PeekPanel({ deviceId }) {
           </PlainButton>
         )}
         {(!foldHistory || historyOpen) && (
-          <PlayedEarlier key={deviceId} screenId={deviceId} currentContentId={snap?.currentItem?.contentId ?? null} />
+          <PlayedEarlier key={deviceId} screenId={deviceId} waiting={waiting} currentContentId={snap?.currentItem?.contentId ?? null} />
         )}
-      </section>
+      </section>}
       </div>
     </div>
   );

@@ -56,16 +56,18 @@ test('Media Played earlier offers Retry when a refresh fails after an empty cach
   await page.goBack();
   await expect(page).toHaveURL(/view=nowPlaying/);
   await expect.poll(() => reads).toBe(2);
-  await expect(history.getByTestId('played-earlier-empty')).toHaveCount(0);
+  // What was known stays, with word that it could not be read again.
+  await expect(history.getByRole('status')).toContainText('Couldn’t refresh what played here');
+  await expect(history.getByTestId('played-earlier-empty')).toBeVisible();
 
   const retry = history.getByRole('button', { name: 'Retry', exact: true });
   await expect(retry).toBeVisible();
   await retry.focus();
   await page.keyboard.press('Enter');
   await expect.poll(() => Boolean(heldRetry)).toBe(true);
-  await expect(history.getByTestId('played-earlier-empty')).toHaveCount(0);
-  await expect(history.getByTestId('played-earlier-loading')).toBeVisible();
-  await expect(history).toBeFocused();
+  await expect(history.getByTestId('played-earlier-empty')).toBeVisible();
+  await expect(history.getByRole('button', { name: 'Retry', exact: true })).toHaveCount(0);
+  expect(await history.evaluate(node => node.contains(document.activeElement))).toBe(true);
   await heldRetry.fulfill({ json: { deviceId: 'browser:fixture', items: [item] } });
   await expect(history.getByText('Recovered history', { exact: true })).toBeVisible();
   await expect(history.getByRole('button', { name: 'Retry', exact: true })).toHaveCount(0);

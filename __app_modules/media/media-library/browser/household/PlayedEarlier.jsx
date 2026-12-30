@@ -8,10 +8,10 @@ import { ResumeChapter } from '../household/ResumeChapter.jsx';
 import React, { useEffect, useRef, useState } from 'react';
 import { Button, Text } from '@mantine/core';
 import { ArtCollection } from "../shared/ArtCollection.jsx";
-import { ArtFrame } from "../shared/ArtFrame.jsx";
+import { ArtFrame, ArtShape } from "../shared/ArtFrame.jsx";
 import { PlainButton } from "../shared/PlainButton.jsx";
 import { useApiResource } from "../../../../../frontend/src/lib/hooks/useApiResource.js";
-import { ErrorState, LoadingState, useRetryRegion } from '@/lib/ui';
+import { DataSlot, SkeletonText, dataOutcome } from '@/lib/ui';
 import mediaLog from "../logging/mediaLog.js";
 import { playedEarlierPath } from "./householdApi.js";
 import { playedAtLabel, readableTitle, toItem } from "./householdModel.js";
@@ -32,15 +32,16 @@ export const REFRESH_MIN_MS = 60_000;
  * @param {object} props
  * @param {string} props.screenId   this device's id (local) or the remote screen's id
  * @param {string|null} [props.currentContentId] refetch when the screen moves on
+ * @param {boolean} [props.waiting] the page around it is not settled yet: hold the list's space
  */
-export function PlayedEarlier({ screenId, currentContentId = null }) {
+export function PlayedEarlier({ screenId, currentContentId = null, waiting = false }) {
   const [limit, setLimit] = useState(FIRST_PAGE);
   const path = screenId ? playedEarlierPath(screenId, { limit }) : null;
   const { data, hasResult, loading, error, reload, revalidating } = useApiResource(path, {
     swr: true, label: 'media-played-earlier', logger: householdResourceLogger,
   });
   const busy = loading || revalidating;
-  const { regionProps, retry, focus } = useRetryRegion(reload, busy);
+  const region = useRef(null);
   // When the screen moves on, what it played becomes "earlier" — refresh,
   // but not on every track of a music queue.
   const lastRefreshRef = useRef(Date.now());
@@ -67,7 +68,10 @@ export function PlayedEarlier({ screenId, currentContentId = null }) {
   useEffect(() => () => { if (trailingRef.current) clearTimeout(trailingRef.current); }, []);
   const favourites = useFavourites();
   const { run, overlays } = useItemVerbs();
-  const items = Array.isArray(data?.items) ? data.items : [];
+  // A longer page is another read: the rows on the page stay until it answers.
+  const kept = useRef(null);
+  if (Array.isArray(data?.items)) kept.current = data.items;
+  const items = kept.current ?? [];
   const invalidResponse = hasResult && !Array.isArray(data?.items);
   const readError = error ?? (!busy && invalidResponse ? INVALID_HISTORY_RESPONSE : null);
 
@@ -76,15 +80,15 @@ export function PlayedEarlier({ screenId, currentContentId = null }) {
   }, [data, hasResult, invalidResponse]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!screenId) return null;
+  const outcome = dataOutcome({
+    data: kept.current, loading: waiting || busy, error: readError, isEmpty: (rows) => rows.length === 0,
+  });
   return (
-    <section className="played-earlier" data-testid="played-earlier" aria-labelledby="played-earlier-title" {...regionProps}>
+    <section className="played-earlier" data-testid="played-earlier" aria-labelledby="played-earlier-title" ref={region} tabIndex={-1}>
       <Text component="h3" className="played-earlier-title" id="played-earlier-title">Played earlier</Text>
-      {busy && items.length === 0 && <LoadingState label="played history" rows={1} data-testid="played-earlier-loading" />}
-      {readError && <ErrorState error={readError} onRetry={retry} label="Played earlier" title="Couldn’t load this history" />}
-      {hasResult && !readError && !busy && items.length === 0 && (
-        <Text size="sm" c="dimmed" data-testid="played-earlier-empty">Nothing has played here yet.</Text>
-      )}
-      {items.length > 0 && (
+      <DataSlot name="what played here" outcome={outcome} placeholder={PlayedEarlierShape} onRetry={reload}
+        refreshFailed={!!readError && !busy} data-testid={outcome === 'loading' ? 'played-earlier-loading' : undefined}
+        empty={<Text size="sm" c="dimmed" data-testid="played-earlier-empty">Nothing has played here yet.</Text>}>
         <ArtCollection as="ul" className="played-earlier-list" items={items}>
           {items.map((row, index) => {
             const title = readableTitle(row);
@@ -114,11 +118,11 @@ export function PlayedEarlier({ screenId, currentContentId = null }) {
             );
           })}
         </ArtCollection>
-      )}
-      {items.length >= limit && limit < MAX && (
+      </DataSlot>
+      {(items.length >= limit || (loading && items.length > 0)) && limit < MAX && (
         <Button variant="subtle" color="gray" size="sm" data-testid="played-earlier-more"
           onClick={() => {
-            focus();
+            region.current?.focus?.({ preventScroll: true });
             mediaLog.listMoreExpanded({ surface: 'played-earlier', shown: items.length, hidden: null });
             setLimit(value => Math.min(MAX, value + PAGE));
           }}>
@@ -127,6 +131,25 @@ export function PlayedEarlier({ screenId, currentContentId = null }) {
       )}
       {overlays}
     </section>
+  );
+}
+
+/** The first page of rows, before they are read. */
+export function PlayedEarlierShape({ count = FIRST_PAGE }) {
+  return (
+    <ArtCollection as="div" className="played-earlier-list" items={[]} aria-hidden="true">
+      {Array.from({ length: count }, (_, i) => (
+        <div key={i} className="played-earlier-row">
+          <div className="played-earlier-main">
+            <ArtShape />
+            <span className="played-earlier-text">
+              <span className="played-earlier-name"><SkeletonText width={i % 2 ? '9em' : '12em'} /></span>
+              <span className="played-earlier-meta"><SkeletonText width="8em" /></span>
+            </span>
+          </div>
+        </div>
+      ))}
+    </ArtCollection>
   );
 }
 
