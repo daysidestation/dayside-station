@@ -3459,7 +3459,8 @@ power, so **the screen persists its own session** in browser storage
   item's spot while playing;
 - on a cold start the screen waits 2.5 s and re-adopts the session **paused**
   (never autoplay) through `media:restore-snapshot` — unless the page URL
-  carried autoplay parameters, any start reached the screen since mount, or a
+  carried autoplay parameters, any start reached the screen since mount (a game,
+  picture or page that was sent counts too), or a
   playback owner is already registered;
 - the screen re-checks immediately before adopting: if any start reached it
   after the restore began, or (power restore) the owner already holds an

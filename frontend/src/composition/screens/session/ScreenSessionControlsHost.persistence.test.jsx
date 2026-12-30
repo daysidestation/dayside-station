@@ -84,6 +84,15 @@ describe('B2 — restore never races a start that is already under way', () => {
     }
   });
 
+  it('bails when something was opened on the screen after mount, such as a game', async () => {
+    savePersistedSession('tv', { ...playing, state: 'paused' }, null);
+    const restores = answerRestores();
+    mount(makeSource(idle));
+    act(() => { getActionBus().emit('display:content', { id: 'app:game/gb/sample-game', commandId: 'c' }); });
+    await pastRestore();
+    expect(restores).toHaveLength(0);
+  });
+
   it('bails when a playback owner is already registered', async () => {
     savePersistedSession('tv', playing, null);
     const restores = answerRestores();
@@ -113,6 +122,25 @@ describe('B3 — a stopped, moved or already-offered session is never resurrecte
     act(() => source.set(stopped));
     await act(async () => { vi.advanceTimersByTime(2_100); });
     expect(window.localStorage.getItem(`${SESSION_STORAGE_PREFIX}tv`)).toBeNull();
+    first.view.unmount();
+
+    const restores = answerRestores();
+    mount(makeSource(idle));
+    await pastRestore();
+    expect(restores).toHaveLength(0);
+  });
+
+  it('a game opened over a playing video: a reload does not bring the video back', async () => {
+    const source = makeSource(idle);
+    const first = mount(source);
+    await pastRestore();
+    act(() => source.set(playing));
+    await act(async () => { vi.advanceTimersByTime(2_100); });
+    expect(loadPersistedSession('tv')?.snapshot).toBeTruthy();
+    act(() => { getActionBus().emit('display:content', { id: 'app:game/gb/sample-game', commandId: 'c' }); });
+    // The Player leaves the registry, and the screen's source has nothing to show.
+    act(() => source.set(idle));
+    await act(async () => { vi.advanceTimersByTime(2_100); });
     first.view.unmount();
 
     const restores = answerRestores();

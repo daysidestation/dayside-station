@@ -165,13 +165,13 @@ export function ScreenSessionControlsHost({ controls, source, stationBinding }) 
   useEffect(() => {
     if (!controls || !source || !ownerId) return undefined;
     const saved = loadPersistedSession(ownerId);
-    // Anything that starts playback here after mount wins over yesterday's
-    // session (B2): a URL autoplay, a dispatched load, local input.
+    // Anything that starts here after mount wins over yesterday's session (B2):
+    // a URL autoplay, a dispatched load, a game or page that was sent, local input.
     const urlAutoplay = typeof window !== 'undefined'
       && !!parseAutoplayParams(window.location?.search ?? '', AUTOPLAY_ACTIONS);
     let startedSinceMount = null;
     const bus = getActionBus();
-    const startWatch = ['media:play', 'media:queue', 'media:queue-op', 'media:adopt-snapshot', 'media:handoff']
+    const startWatch = ['media:play', 'media:queue', 'media:queue-op', 'media:adopt-snapshot', 'media:handoff', 'display:content']
       .map((event) => bus.subscribe(event, () => { startedSinceMount ??= event; }));
 
     // A restored session that has not been resumed keeps its original save
