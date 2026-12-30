@@ -1443,7 +1443,7 @@ a look reach outside this device):
    fresh ▶. The info view's PLAY becomes the explicit **Start over on
    <screen>** (restart there). `fleet/usePlayingOn.js`.
 6. **Only the pressed control spins.** The row ▶, tile disc and info-view PLAY
-   of the item being started spin (and take no second press) while that
+   of the item being started spin (and take no second press; PLAY beside its words) while that
    start is in flight; nothing else on the page waits
    (`useStartingOn().isStarting`).
 7. **One menu table.** Every item menu — a search or Catalog row's ⋯, the ⋯ on a
@@ -1923,8 +1923,8 @@ browse-section-<kind>`, `browse-other-sources` when the Other sources line is fo
   art, title, facts, row 1, summary, Details) under the way back, and an
   album's or a season's first rows hold theirs (`DetailContentsShape`). The
   saved place is a second read: until it answers, the progress line keeps its
-  room and Play is already as wide and as high as "Resume here · 1:40:00", so
-  nothing under them moves. A failed read keeps the space with "Couldn’t load
+  room and Play works as Play (the playback resolver knows the place), already as
+  wide and as high as "Resume here · 1:40:00", so nothing moves when it becomes that. A failed read keeps the space with "Couldn’t load
   this item" and **Retry**.
 - **The summary** is clamped to six lines with **Show more**. A summary that
   runs over by three lines or fewer is shown whole instead
@@ -3603,7 +3603,9 @@ and a settled empty result cannot still present as loading.
 A scope the person picked is honoured (2026-11-27). When it settles empty the
 search stays in that scope: the list reads "Nothing for “words” in ‹scope›"
 with one action, **Search everything** (a row of the dock's keyboard model:
-Arrow onto it or just press Enter; a button in Search Mode). Only that action
+Arrow onto it or just press Enter; a button in Search Mode). A search of
+everything that finds nothing reads "Nothing for “words” in the library"
+(`search/nothingFound.js`). Only that action
 widens; the widened list then carries the "Not in ‹scope› — From everything"
 line. A source that errored is still retried in the scope first. Logs:
 `search.scope-empty {scopeKey}` and `search.widened-by-user {scopeKey, via}`.

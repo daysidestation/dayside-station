@@ -21,7 +21,7 @@ test.describe('LibraryApp — deep-link content-ID input', () => {
     // line, or the named source that did not answer — never a spinner forever.
     // (An id with an unknown source prefix, such as plex-main:12345, can sit on
     // "Searching…" for longer than this journey waits, so it is not used here.)
-    await expect(page.getByRole('listbox')).toContainText(/No results|did not answer|Plex/i, { timeout: 45000 });
+    await expect(page.getByRole('listbox')).toContainText(/Nothing for|did not answer|Plex/i, { timeout: 45000 });
     // Typing an id never plays by itself.
     await expect(page.getByTestId('media-mini-player')).toHaveCount(0);
   });

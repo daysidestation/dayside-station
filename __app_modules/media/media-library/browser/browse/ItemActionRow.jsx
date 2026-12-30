@@ -8,7 +8,7 @@ import { ChapterList, useChapters } from '../../../../../__capabilities/playback
 // (search/DestinationList.jsx) for this one play; the header's destination
 // stays. "Play here" and "Play on…" are rows of that list, not buttons.
 import React, { useRef, useState } from 'react';
-import { Text, Button, Group, Menu, Switch } from '@mantine/core';
+import { Text, Button, Group, Loader, Menu, Switch } from '@mantine/core';
 import { IconCarouselHorizontal, IconChevronDown, IconPlayerSkipBack, IconPlayerPlayFilled, IconPlayerTrackNext, IconRowInsertTop, IconPlaylistAdd, IconCast, IconRotate, IconDots, IconArrowsShuffle, IconPlaylist, IconPhoto, IconAdjustments, IconHeart, IconHeartFilled, IconEye, IconEyeOff } from '@tabler/icons-react';
 import { ActionMenu } from '@/lib/ui/ActionMenu.jsx';
 import { askKind, useContentDispatch } from "../search/useContentDispatch.js";
@@ -206,7 +206,8 @@ function PlayActionRow({
   // The Shuffle switch flips the label; the other one is laid in the same
   // cell, unseen, so the control keeps the wider width and nothing beside it
   // moves (owner, 2026-12-01).
-  // A saved place read after the row is drawn turns Play into Resume with its time: the same
+  // Play works at once; a press before the saved place is read is settled by the playback resolver.
+  // The place, read after the row is drawn, turns Play into Resume with its time: the same
   // cell holds that width from the start, and keeps it whichever way the answer goes.
   const [waitedFor, setWaitedFor] = useState(null);
   if (!collection && pendingResume && waitedFor !== contentId) setWaitedFor(contentId);
@@ -245,8 +246,8 @@ function PlayActionRow({
             className="detail-play-primary"
             ref={playRef}
             onKeyDown={(e) => { if (e.key === 'Enter' && e.repeat) e.preventDefault(); }}
-            leftSection={on ? <IconRotate size={18} /> : elsewhere ? <IconCast size={18} /> : <IconPlayerPlayFilled size={18} />}
-            loading={(!collection && pendingResume) || starting}
+            leftSection={starting ? <Loader size={18} /> : on ? <IconRotate size={18} /> : elsewhere ? <IconCast size={18} /> : <IconPlayerPlayFilled size={18} />}
+            disabled={starting}
             data-busy={starting || undefined}
             onClick={() => {
               stopPreview();

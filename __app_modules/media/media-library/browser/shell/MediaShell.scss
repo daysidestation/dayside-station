@@ -981,6 +981,8 @@
     height: auto;
     min-height: var(--button-height);
     .mantine-Loader-root { --loader-color: #{$on-accent}; }
+    // Starting: it takes no second press, and still looks like the button that was pressed.
+    &[data-busy]:disabled { background-color: var(--button-bg, var(--mantine-primary-color-filled)); }
   }
 
   > .detail-play-primary:first-child { flex: 1 1 auto; min-width: 0; }

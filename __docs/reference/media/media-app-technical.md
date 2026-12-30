@@ -742,8 +742,8 @@ library's) are merged: newest record's fields, every screen's newest spot.
   differently: see "What is read when" below.
 
 Item details use a carry-on match first and fall back to recent after the
-preferred read settles. Play Now waits for an unresolved cold lookup. A
-settled miss or failure lets the normal playback resolver check the item's
+preferred read settles, or after 1.5 s without it. Play Now never waits for a lookup: pressed
+before the place is known, and after a settled miss or failure, it names no place, which lets the normal playback resolver check the item's
 saved position. The spot chooser belongs to the current detail item and
 closes when the item changes.
 

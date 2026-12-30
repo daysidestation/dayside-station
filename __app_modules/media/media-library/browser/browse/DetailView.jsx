@@ -98,7 +98,7 @@ export function DetailView({ contentId, focusPlay = false }) {
     playFocusedRef.current = true;
     // The ring waits for a key unless the person came by one (lib/ui/keyboardModality.js).
     focusOnArrival(el);
-  }, [focusPlay, playReady, pendingResume]);
+  }, [focusPlay, playReady]);
   const back = (
     <Button variant="subtle" color="gray" data-testid="detail-back" className="detail-back" onClick={() => pop()}>
       <UiIcon name="back" /> {backDestination}

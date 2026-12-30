@@ -29,6 +29,7 @@ import { classifyZoom } from '../../../../../__capabilities/device-dispatch/shar
 import { usePastedInvite } from './link/usePastedInvite.jsx';
 import { useWatchPhoneKeeps } from "../cast/usePhoneKeeps.jsx";
 import { isKeepable } from "../cast/phoneKeeps.js";
+import { nothingFound } from "./nothingFound.js";
 import { LoadErrorLine } from "../shared/LoadErrorLine.jsx";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActionIcon, Button } from '@mantine/core';
@@ -516,10 +517,7 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
   const showEmpty = !showScopeEmpty && !link.item && results.length === 0 && !isSearching && !awaitingResults && !streamError && !hasUnresolvedSourceFailures && searchText.trim().length >= 2 && !fellBackToAll;
   // Nothing to show because the search, or one of its sources, failed: a line says so and offers it again.
   const showHeld = results.length === 0 && !isSearching && !awaitingResults && !showScopeEmpty && !link.item && searchText.trim().length >= 2 && (!!streamError || hasUnresolvedSourceFailures);
-  const emptyMessage = showScopeEmpty
-    ? `Nothing for “${searchText}” in ${currentScope?.label || 'this scope'}`
-    : pick ? `Nothing called “${searchText}” that ${pick.said} can take.`
-      : `No results for “${searchText}”. Try a different word or change the scope.`;
+  const emptyMessage = nothingFound(searchText, { pick, scope: showScopeEmpty ? currentScope?.label || 'this scope' : null });
   // D5 widening notice (Finding 2 of the final review). The hook widens a
   // scope that settled empty and ContentCombobox says so on desktop — but this
   // surface, the one the whole remediation exists for, rendered nothing: the

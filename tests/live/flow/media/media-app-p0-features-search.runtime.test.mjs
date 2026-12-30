@@ -24,7 +24,7 @@ async function openMedia(page) {
   await expect(page.getByTestId('media-shell')).toBeVisible({ timeout: 1000 });
 }
 
-test('[FIND.4a/AC4] desktop: an id for a source that does not exist settles to "No results" within seconds', async ({ page }) => {
+test('[FIND.4a/AC4] desktop: an id for a source that does not exist settles to an empty outcome within seconds', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await openMedia(page);
   const search = page.getByRole('textbox', { name: 'Search the library…' });
@@ -32,7 +32,7 @@ test('[FIND.4a/AC4] desktop: an id for a source that does not exist settles to "
   const started = Date.now();
   await search.fill('plex-main:12345');
   await expect(search).toHaveValue('plex-main:12345');
-  await expect(page.getByRole('listbox')).toContainText(/No results/i, { timeout: SETTLE_MS });
+  await expect(page.getByRole('listbox')).toContainText('Nothing for “plex-main:12345” in the library', { timeout: SETTLE_MS });
   const elapsed = Date.now() - started;
   expect(elapsed, `settled in ${elapsed} ms`).toBeLessThan(SETTLE_MS);
   await expect(page.getByTestId('stream-status-line')).toHaveCount(0);
@@ -47,7 +47,7 @@ test('[FIND.4a/AC4] phone: the same id settles to a stated outcome in the full-s
   const box = page.getByRole('searchbox', { name: 'Search the library', exact: true });
   const started = Date.now();
   await box.fill('plex-main:12345');
-  await expect(page.getByTestId('search-mode-empty')).toContainText(/No results for/i, { timeout: SETTLE_MS });
+  await expect(page.getByTestId('search-mode-empty')).toContainText('Nothing for “plex-main:12345” in the library', { timeout: SETTLE_MS });
   expect(Date.now() - started).toBeLessThan(SETTLE_MS);
   await expect(page.getByTestId('media-mini-player')).toHaveCount(0);
   await page.screenshot({ path: path.join(EVIDENCE, 'search-unknown-source-phone.png') });

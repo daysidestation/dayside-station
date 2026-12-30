@@ -30,7 +30,7 @@ test.describe('LibraryApp — search states', () => {
     await page.goto('/library');
     await page.getByRole('textbox', { name: 'Search the library…' }).fill('zzzqqq-nonsense-1234');
     await expect.poll(() => requests).toBe(1);
-    await expect(page.getByRole('listbox').getByText('No results', { exact: true })).toBeVisible();
+    await expect(page.getByRole('listbox').getByText('Nothing for “zzzqqq-nonsense-1234” in the library', { exact: true })).toBeVisible();
   });
 
   test('error state when the search endpoint fails', async ({ page }) => {

@@ -520,7 +520,7 @@ test('Media favourites revalidate once with Home and desktop search mounted', as
   expect(reads).toHaveLength(2);
 });
 
-test('Media detail waits for the authoritative resume spots and closes their chooser on item navigation', async ({ page }) => {
+test('Media detail offers the authoritative resume spots and closes their chooser on item navigation', async ({ page }) => {
   const first = { contentId: 'plex:123', title: 'First Fixture Film', type: 'movie' };
   const next = { contentId: 'plex:456', title: 'Next Fixture Film', type: 'movie' };
   const detailUrl = contentId => `/media?view=detail&contentId=${encodeURIComponent(contentId)}`;
@@ -553,12 +553,11 @@ test('Media detail waits for the authoritative resume spots and closes their cho
   await expect.poll(() => reads.size).toBe(2);
 
   const playNow = page.getByTestId('detail-play-now');
+  await expect(playNow, 'Play works before the saved place is known').toBeEnabled();
   const recent = reads.get(recentPath);
   const recentResponse = page.waitForResponse(response => response.request() === recent.request());
   await recent.fulfill({ json: { items: [{ contentId: first.contentId, playhead: 120, duration: 7200 }] } });
   await (await recentResponse).finished();
-  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-  await expect.soft(playNow, 'Play Now waits while carry-on can still supersede recent').toBeDisabled();
 
   await reads.get(carryOnPath).fulfill({ json: { items: [{
     contentId: first.contentId,
@@ -567,7 +566,7 @@ test('Media detail waits for the authoritative resume spots and closes their cho
       { playhead: 4800, duration: 7200, deviceId: 'fleet:lounge' },
     ],
   }] } });
-  await expect(playNow).toBeEnabled();
+  await expect(playNow).toContainText('Resume');
   await playNow.click();
   const chooser = page.getByRole('dialog', { name: 'Continue First Fixture Film from…' });
   await expect(chooser.getByRole('button', { name: '12:00 on Kitchen Tablet' })).toBeVisible();

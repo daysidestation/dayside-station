@@ -134,6 +134,8 @@ class PickerScrollAnchor extends Component {
  *   result rows (select opens, ▶ plays); `searches` are `{ key, text, tag }`
  *   rows that refill the box. Both are rows of the keyboard model. Gone as
  *   soon as anything is typed; with both empty the quiet placeholder stays.
+ * @param {(words: string) => string} [props.emptyMessage] - what a settled search with nothing in it
+ *   says instead of "No results"
  * @param {'auto'|'offer'} [props.widenOnEmpty] - passthrough (see the hook). 'offer':
  *   an empty picked scope reads "Nothing for “words” in ‹label›" with one keyboard
  *   row, "Search everything", instead of widening on its own.
@@ -238,6 +240,7 @@ export function ContentCombobox({
   // "Show all N" row; null shows every result (admin pickers).
   collapseAt = null,
   onShowAll = null,
+  emptyMessage = null,
 }) {
   const log = useMemo(() => getChildLogger({ component: 'ContentCombobox', app: logApp, sessionLog: true }), [logApp]);
   const {
@@ -1322,7 +1325,7 @@ export function ContentCombobox({
                         ? 'No results'
                         : (allowFreeform
                             ? 'No results — select “Use as raw value” or press Enter'
-                            : 'No results')}
+                            : emptyMessage?.(search) ?? 'No results')}
                 </Combobox.Empty>
               ) : items.length > 0 ? (
                 items.map((item, idx) => {

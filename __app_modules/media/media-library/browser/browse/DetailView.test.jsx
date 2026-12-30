@@ -234,35 +234,64 @@ describe('DetailView facts (FIND.8a/AC2)', () => {
 });
 
 describe('DetailView Play Now', () => {
-  it.each([
-    ['recent fallback', [], 1440, '36 min left'],
-    ['carry-on precedence', [{ contentId: 'plex:55854', playhead: 2460, duration: 3600 }], 2460, '19 min left'],
-  ])('waits for the preferred resume source on a cold item link with %s', async (_case, carryOn, startAt, progress) => {
-    contentState.info = { title: 'Arrival', type: 'movie', duration: 3600 };
-    let finishCarryOn;
-    const pending = new Promise(resolve => { finishCarryOn = resolve; });
-    apiMock.mockImplementation(path => {
-      if (path === 'api/v1/media/household/carry-on?limit=12') return pending;
-      if (path === 'api/v1/media/household/recent?limit=24') {
-        return Promise.resolve({ items: [{ contentId: 'plex:55854', playhead: 1440, duration: 3600 }] });
-      }
+  const film = 'plex:55854';
+  const householdReads = ({ carryOn = [], recent = [] }) => {
+    const finish = {};
+    const read = (name, items) => (items ? Promise.resolve({ items }) : new Promise((resolve) => { finish[name] = (late) => resolve({ items: late }); }));
+    const carry = read('carryOn', carryOn); const latest = read('recent', recent);
+    apiMock.mockImplementation((path) => {
+      if (path === 'api/v1/media/household/carry-on?limit=12') return carry;
+      if (path === 'api/v1/media/household/recent?limit=24') return latest;
       return Promise.resolve({ items: [] });
     });
-    render(<MantineProvider><DetailView contentId="plex:55854" /></MantineProvider>);
+    contentState.info = { title: 'Arrival', type: 'movie', duration: 3600 };
+    return finish;
+  };
+  const spot = (playhead) => [{ contentId: film, playhead, duration: 3600 }];
+  const words = (button) => { const seen = button.cloneNode(true); seen.querySelectorAll('[aria-hidden="true"]').forEach((n) => n.remove()); return seen.textContent; };
+
+  it('Play is enabled and labelled before the household reads answer, and a press is settled by the playback resolver', async () => {
+    householdReads({ carryOn: null, recent: null });
+    render(<MantineProvider><DetailView contentId={film} /></MantineProvider>);
+    const play = screen.getByTestId('detail-play-now');
+    expect(play).toBeEnabled();
+    expect(play).not.toHaveAttribute('data-loading');
+    expect(words(play)).toBe('Play here');
+    await act(async () => {});
+    fireEvent.click(play);
+    // No place named, and not the beginning either: that would be startAt 0.
+    expect(dispatchLeafVerb.mock.calls).toEqual([['playNow', film, expect.any(Object), { entry: { point: 'details' } }]]);
+  });
+
+  it.each([
+    ['the recent list', [], 1440, '36 min left', '24:00'],
+    ['the carry-on list first', spot(2460), 2460, '19 min left', '41:00'],
+  ])('the label becomes Resume in place when the spot arrives, from %s', async (_case, carryOn, startAt, progress, time) => {
+    const finish = householdReads({ carryOn: null, recent: spot(1440) });
+    render(<MantineProvider><DetailView contentId={film} /></MantineProvider>);
     const play = screen.getByTestId('detail-play-now');
     await act(async () => {});
-    expect(apiMock).toHaveBeenCalledWith('api/v1/media/household/carry-on?limit=12', {}, 'GET', { signal: expect.any(AbortSignal) });
-    expect(apiMock).toHaveBeenCalledWith('api/v1/media/household/recent?limit=24', {}, 'GET', { signal: expect.any(AbortSignal) });
-    expect(play).toBeDisabled();
+    expect(words(play)).toBe('Play here');
     expect(screen.queryByTestId('detail-progress')).toBeNull();
-    fireEvent.click(play);
-    expect(dispatchLeafVerb).not.toHaveBeenCalled();
-
-    await act(async () => { finishCarryOn({ items: carryOn }); });
+    await act(async () => { finish.carryOn(carryOn); });
+    expect(screen.getByTestId('detail-play-now')).toBe(play);
+    expect(words(play)).toBe(`Resume here · ${time}`);
     expect(screen.getByTestId('detail-progress')).toHaveTextContent(progress);
-    expect(play).toBeEnabled();
     fireEvent.click(play);
-    expect(dispatchLeafVerb).toHaveBeenCalledWith('playNow', 'plex:55854', expect.any(Object), { entry: { point: 'details' }, startAt });
+    expect(dispatchLeafVerb).toHaveBeenCalledWith('playNow', film, expect.any(Object), { entry: { point: 'details' }, startAt });
+  });
+
+  it('a list that takes longer than 1.5 s no longer holds back the place the other one knows', async () => {
+    vi.useFakeTimers();
+    try {
+      householdReads({ carryOn: null, recent: spot(1440) });
+      render(<MantineProvider><DetailView contentId={film} /></MantineProvider>);
+      const play = screen.getByTestId('detail-play-now');
+      await act(async () => { await vi.advanceTimersByTimeAsync(1400); });
+      expect(words(play)).toBe('Play here');
+      await act(async () => { await vi.advanceTimersByTimeAsync(200); });
+      expect(words(play)).toBe('Resume here · 24:00');
+    } finally { vi.useRealTimers(); }
   });
 
   it('lets the playback resolver start the item when both household reads fail', async () => {
@@ -585,6 +614,9 @@ describe('DetailView: already playing is shown; only PLAY spins (addendum 5, 6)'
     mount(outcomes);
     expect(screen.getByTestId('detail-play-now')).toHaveAttribute('data-busy', 'true');
     expect(screen.getByTestId('detail-play-now')).toBeDisabled();
+    // Beside the words, never over them.
+    expect(screen.getByTestId('detail-play-now')).not.toHaveAttribute('data-loading');
+    expect(screen.getByTestId('detail-play-now').querySelectorAll('.mantine-Loader-root')).toHaveLength(1);
     expect(screen.getByTestId('detail-play-choose')).not.toBeDisabled();
     expect(screen.getByTestId('detail-more')).not.toBeDisabled();
   });

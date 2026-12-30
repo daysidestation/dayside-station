@@ -215,6 +215,16 @@ describe('SearchMode streaming lifecycle', () => {
     expect(screen.queryByTestId('search-mode-empty')).toBeNull();
   });
 
+  it('says nothing was found, naming the words and that it looked in the whole library', async () => {
+    render(<Harness />);
+    await issueSearch('kites');
+    act(() => {
+      MockEventSource.instances[0].simulateMessage({ event: 'results', source: 'plex', items: [], pending: [] });
+      MockEventSource.instances[0].simulateMessage({ event: 'complete' });
+    });
+    expect(await screen.findByTestId('search-mode-empty')).toHaveTextContent('Nothing for “kites” in the library');
+  });
+
   it('an empty picked scope stays in that scope until the person taps Search everything', async () => {
     // RED (2026-11-27): Books › Scripture settled empty and the hook streamed
     // an unscoped search on its own; unrelated results appeared under the chip.

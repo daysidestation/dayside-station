@@ -1087,6 +1087,19 @@ describe('ContentCombobox search pending placeholders', () => {
   });
 });
 
+describe('ContentCombobox emptyMessage', () => {
+  it('a caller says in its own words that nothing was found', () => {
+    currentHook = makeHook({
+      state: { ...initialState(''), mode: Modes.SEARCH, search: 'hospi', results: [] },
+      isSearching: false,
+      searchSettled: true,
+    });
+    renderCombobox({ allowFreeform: false, emptyMessage: (words) => `Nothing for “${words}” in the shed` });
+    expect(screen.getByText('Nothing for “hospi” in the shed')).toBeInTheDocument();
+    expect(screen.queryByText(/No results/)).toBeNull();
+  });
+});
+
 describe('ContentCombobox collapseAt (smart long lists)', () => {
   const results = Array.from({ length: 12 }, (_, i) => ({ id: `plex:${i}`, title: `Result ${i}`, source: 'plex' }));
   const searching = (highlight = { idx: -1, userNavigated: false }) => makeHook({

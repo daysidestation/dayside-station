@@ -10,7 +10,7 @@ import { useApiResource } from "../../../../../frontend/src/lib/hooks/useApiReso
 import { getDeviceId } from "../../../../../frontend/src/lib/deviceIdentity.js";
 import { DispatchContext } from "../cast/DispatchProvider.jsx";
 import { FleetContext } from "../fleet/FleetProvider.jsx";
-import { READ_WAIT_MS, useOverdue } from "../fleet/useConnection.js";
+import { useOverdue } from "../fleet/useConnection.js";
 import mediaLog from "../logging/mediaLog.js";
 import getLogger from "../../../../../frontend/src/lib/logging/Logger.js";
 import {
@@ -48,6 +48,12 @@ export function useFavourites() {
 }
 
 /**
+ * Play does not wait for the saved place: a press before it goes to the playback resolver. A list
+ * that takes longer than this no longer holds back what the other one knows.
+ */
+const PLACE_WAIT_MS = 1_500;
+
+/**
  * The household entry (spots) for one item, loading the carry-on and recent lists itself so a page
  * opened straight to an item (a link, a reload) still knows how far anyone has got (FIND.8a/AC2).
  */
@@ -55,8 +61,7 @@ export function useHouseholdEntry(contentId) {
   const carryOn = useApiResource(HOUSEHOLD_PATHS.carryOn, { swr: true, label: 'media-carry-on', logger: householdResourceLogger });
   const recent = useApiResource(HOUSEHOLD_PATHS.recent, { swr: true, label: 'media-recent', logger: householdResourceLogger });
   const found = resolveHouseholdEntry(contentId, carryOn, recent);
-  // Play waits for this: lists that never come leave what is known without them, as a failure does.
-  const overdue = useOverdue(found.pending, contentId, READ_WAIT_MS);
+  const overdue = useOverdue(found.pending, contentId, PLACE_WAIT_MS);
   return overdue ? resolveHouseholdEntry(contentId, { data: carryOn.data }, { data: recent.data }) : found;
 }
 
