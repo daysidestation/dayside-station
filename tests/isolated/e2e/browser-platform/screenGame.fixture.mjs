@@ -8,19 +8,19 @@ import { isShellRead, shellAnswer } from './appShell.fixture.mjs';
 
 export const CATALOG_ID = 'gb/sample-game-usa';
 const GAME = { id: 'sample-game', system: 'gb', title: 'Sample Game', catalogId: CATALOG_ID, saveMode: 'battery', savesHere: true };
-const COVER = `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600"><rect width="600" height="600" fill="#264653"/><circle cx="300" cy="260" r="150" fill="#e9c46a"/><rect y="430" width="600" height="170" fill="#2a9d8f"/></svg>`;
+export const COVER = `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600"><rect width="600" height="600" fill="#264653"/><circle cx="300" cy="260" r="150" fill="#e9c46a"/><rect y="430" width="600" height="170" fill="#2a9d8f"/></svg>`;
 
 /** What the stand-in core counts: how many steps the player has taken. */
 export const stepsIn = (bytes) => JSON.parse(Buffer.from(bytes).toString()).steps;
-const inGame = (steps) => Buffer.from(JSON.stringify({ steps }));
-const exact = (steps) => Buffer.from(JSON.stringify({ steps, moment: true }));
-const PEOPLE = { 'child-a': 'Child A', 'adult-a': 'Adult A' }, SCREENS = { 'office-tv': 'Office TV', 'den-tv': 'Den TV' };
+export const inGame = (steps) => Buffer.from(JSON.stringify({ steps }));
+export const exact = (steps) => Buffer.from(JSON.stringify({ steps, moment: true }));
+export const PEOPLE = { 'child-a': 'Child A', 'adult-a': 'Adult A' }, SCREENS = { 'office-tv': 'Office TV', 'den-tv': 'Den TV' };
 
 /**
  * Stands in for EmulatorJS and a protected core, with the parts the console reaches into. It draws a field and
  * counts steps: a press of Arrow Right, or of right on a pad, is one step. A frame passes only while it plays.
  */
-const standInCore = () => {
+export const standInCore = () => {
   const w = window, core = 'gambatte';
   let steps = 0, frame = 0, lastRequest = 0, isAtMoment = false;
   const files = new Map(), MEMFS = {}, IDBFS = {};
