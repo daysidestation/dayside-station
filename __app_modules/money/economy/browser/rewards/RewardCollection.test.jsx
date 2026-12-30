@@ -160,6 +160,13 @@ it('opens the animated chest only once', () => {
   expect(onOpen).toHaveBeenCalledTimes(1);
 });
 
+it('shows area progress and review state without unlocking private details', () => {
+  render(<Host view={{ ...view, actions: ['room.view'], areaProgress: true,
+    goals: [{ ...goal, review: 'pending' }] }} ledger={ledger} identifiedLearnerId="a" />);
+  expect(screen.getByText('Waiting for sign-off')).toBeTruthy();
+  expect(screen.queryByText(/history|wallet details|5.123456/i)).toBeNull();
+});
+
 it('never opens private details under a display grant, even with a matching prior identification', () => {
   render(<Host view={{ ...view, actions: ['room.view'] }} ledger={ledger} identifiedLearnerId="a" />);
   expect(screen.queryByText(/history|wallet details|piano practice|5.123456/i)).toBeNull();

@@ -85,4 +85,11 @@ describe('PianoLearningService', () => {
     expect(learningStore.putAssignment).toHaveBeenCalledWith(expect.objectContaining({ programs: ['hanon'] }));
     expect(record.programs).toEqual(['hanon']);
   });
+
+  it('does not read a learner\'s history when nothing is asked of it', () => {
+    const { service, attemptStore } = subject();
+    expect(service.requirementStatuses('learner4', [])).toEqual([]);
+    expect(service.requirementStatuses('learner4', [null])).toEqual([{ passed: false, passes: 0, required_passes: 1 }]);
+    expect(attemptStore.list).not.toHaveBeenCalled();
+  });
 });

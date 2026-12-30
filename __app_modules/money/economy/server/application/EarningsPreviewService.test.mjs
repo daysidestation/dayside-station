@@ -352,3 +352,32 @@ it('an older week settles its ring contest at noon whatever is still running, as
   const { service } = build({ rings: { async standings() { return [{ learnerId: 'learner-a', rings: 12, settled: false }, { learnerId: 'learner-b', rings: 4 }]; } } , now: '2026-09-26T19:00:00.000Z' });
   expect((await service.preview({ learnerId: 'learner-a' })).lines.find((l) => l.ruleId === 'contest').status).toBe('earned');
 });
+
+it('reviews a Saturday ring result through Sunday and pays only approved evidence after close', async () => {
+  const week = '2026-09-21';
+  const rules = validateRuleset({ awardsFrom: week, rules: [{
+    id: 'rings', kind: 'ring-contest', requiresApproval: true, tie: { gems: 'split' },
+    reward: { gems: 1 }, award: { category: 'rings' }, effective: { from: week },
+  }] });
+  let now = Date.parse('2026-09-27T17:00:00Z');
+  const cutoff = Date.parse('2026-09-28T06:30:00Z');
+  const reviews = {};
+  const preview = new EarningsPreviewService({
+    rules: { get: async () => rules }, reviewDecisions: () => reviews,
+    weekTerms: { earningsFor: async () => ({ rules }), closeMs: () => cutoff },
+    schoolEvidence: { schoolWeek: async () => ({ sectionDays: [], days: [], week: null, units: [] }) },
+    ringEvidence: { standings: async () => [{ learnerId: 'kid-a', rings: 12 }, { learnerId: 'kid-b', rings: 16 }] },
+    learners: async () => [{ id: 'kid-a' }, { id: 'kid-b' }], clock: () => new Date(now), timezone: TZ, logger: silent,
+  });
+  const read = async () => (await preview.roster({ week, fresh: true })).learners.map(row => row.lines[0]);
+  const [held] = await read();
+  expect(held.review.state).toBe('pending');
+  expect(JSON.stringify(held)).not.toContain(held.review.key);
+  reviews[held.review.key] = { state: 'approved' };
+  expect((await read())[0]).toMatchObject({ leader: true, status: 'pending' });
+  now = cutoff;
+  const [won, expired] = await read();
+  expect(won).toMatchObject({ status: 'earned', amount: { gems: 1 } });
+  expect(expired.review.state).toBe('expired');
+  expect(expired.amount.gems).toBe(0);
+});

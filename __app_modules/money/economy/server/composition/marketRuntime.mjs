@@ -8,6 +8,7 @@ import { weekWindowFor } from '../../../../learning/school/server/study-calendar
 import path from 'node:path';
 import { YamlMarketStore } from '../adapters/persistence/YamlMarketStore.mjs';
 import { resolveMarketConfig } from '../domain/market/config.mjs';
+import { resultReviews } from '../application/ResultReviews.mjs';
 import { MarketLedger } from '../application/market/MarketLedger.mjs';
 import { MarketService } from '../application/market/MarketService.mjs';
 import { ChoreService } from '../application/market/ChoreService.mjs';
@@ -283,6 +284,8 @@ function createAdmin({ configService, terms, store, baseDir, ledger, market, mon
   const earningsWhatIf = ({ week }) => corrections.weekRows({ weeks: [week || studyDayFor(clock())] });
   const noSettings = new Proxy({}, { get: () => () => { throw Object.assign(new Error('economy settings are unavailable'), { code: 'CONFIG_UNREADABLE' }); } });
   const router = createEconomyAdminRouter({
+    reviews: resultReviews({ store, terms, preview: () => late.preview, clock,
+      isParent: id => people.isParent(id), changed: source => late.onReview?.(source) }),
     settings: settings || noSettings, weekly, corrections, read, earnRules, earningsWhatIf, money, market, intents, ledger, getMigration, logger: adminLog,
   });
   return {
@@ -291,7 +294,8 @@ function createAdmin({ configService, terms, store, baseDir, ledger, market, mon
      * ledgerStore() is the store chosen at boot; configuredLedgerStore() what
      * the config says now (they differ until a restart).
      */
-    bind({ economy, listUsers, earnRules: rules, weekOwed, earningsPreview, payout, gamesConfig, emulatorSettings, fitnessNav, ledgerStore, configuredLedgerStore } = {}) {
+    bind({ economy, onReview, listUsers, earnRules: rules, weekOwed, earningsPreview, payout, gamesConfig, emulatorSettings, fitnessNav, ledgerStore, configuredLedgerStore } = {}) {
+      if (onReview) late.onReview = onReview;
       if (listUsers) late.listUsers = listUsers;
       if (economy) late.economy = economy;
       if (earningsPreview) late.preview = earningsPreview;

@@ -618,7 +618,44 @@ function windowDates(window) {
 
 // Compute one roster-wide order before projecting the current learner. An
 // open lead costs nothing and recorded winners reserve capacity first.
-function allocationFor({ selected, ruleset, contests, standings, contestClosed, graceOver, policy, previousWins, decided }) {
+// Review the submitted result, not the learner in general. A changed score or
+// a different week's evidence must never inherit a previous decision.
+function reviewFor(rule, week, person, score, evidence, reviews, closed) {
+  const key = JSON.stringify([week, rule.id, person, rule.kind, rule.match, score, evidence]);
+  const state = reviews[key]?.state ?? (closed ? 'expired' : 'pending');
+  return { key, state, person, week, ruleId: rule.id, title: rule.label, score };
+}
+
+function reviewedScores({ ruleset, week, learnerId, standings, contests, reviews, closed, decided }) {
+  const byRule = new Map();
+  for (const rule of ruleset.rules) {
+    if (!rule.requiresApproval || !CONTEST_KINDS.has(rule.kind)) continue;
+    const rings = rule.kind === 'ring-contest';
+    const activity = rule.match.activity;
+    const event = contests?.[activity];
+    const rows = rings ? standings : event?.standings;
+    if (!Array.isArray(rows)) continue;
+    let mine;
+    const accepted = rows.filter(row => {
+      const score = rings ? row.rings : row.score;
+      if (!Number.isFinite(score) || score <= 0) return false;
+      const review = reviewFor(rule, week, row.learnerId, row.value ?? score,
+        [score, row.unit, event?.course], reviews, closed || Boolean(decided?.[rule.id]));
+      if (row.learnerId === learnerId) mine = review;
+      return review.state === 'approved';
+    });
+    // Ring scoring closes on Saturday. Keep the review window open through
+    // Sunday so a recorded winner cannot preempt a parent's decision.
+    const waiting = !closed && !decided?.[rule.id];
+    byRule.set(rule.id, { mine, rows: accepted, waiting, context: rings
+      ? { standings: accepted, ...(waiting && { contestClosed: false }) }
+      : { contests: { ...contests, [activity]: { ...event, standings: accepted, ...(waiting && { closed: false }) } } } });
+
+  }
+  return byRule;
+}
+
+function allocationFor({ selected, reviewed, ruleset, contests, standings, contestClosed, graceOver, policy, previousWins, decided }) {
   const scores = {};
   const pending = new Set();
   const originals = new Map(ruleset.rules.map(rule => [rule.id, rule]));
@@ -627,11 +664,11 @@ function allocationFor({ selected, ruleset, contests, standings, contestClosed, 
     const rings = rule.kind === 'ring-contest';
     const activity = rule.match?.activity;
     const event = contests?.[activity];
-    const rows = rings ? standings : event?.standings;
+    const rows = reviewed.get(ruleId)?.rows ?? (rings ? standings : event?.standings);
     scores[id] = Array.isArray(rows) ? (rings ? rows.map(row => ({ ...row, score: row.rings })) : rows) : [];
     const grace = rings || activity === 'ring-improved' ? graceOver.rings : graceOver.school;
     const settled = rings ? !scores[id].some(row => row.settled === false) : event?.settled;
-    if (!readyToSettle(rings ? contestClosed : event?.closed, false, grace, settled, { awardWeek: true })
+    if (reviewed.get(ruleId)?.waiting || !readyToSettle(rings ? contestClosed : event?.closed, false, grace, settled, { awardWeek: true })
         || recordedUnder(ruleId, id, decided)) pending.add(id);
   }
   const awards = awardContests(selected, scores, previousWins, {
@@ -677,7 +714,7 @@ function allocationFor({ selected, ruleset, contests, standings, contestClosed, 
  *   are OPEN: their unfinished work is "still to do", never missed. A week
  *   settles once its Friday has passed (Saturday is payday, D1).
  */
-export function evaluateEarnings({ ruleset, draw, learnerId, facts, standings = null, contestClosed = false, graceOver = {}, contests = null, decided = null, previousWins = new Map(), windows, unavailable = {}, today = null }) {
+export function evaluateEarnings({ reviews = {}, reviewsClosed = false, ruleset, draw, learnerId, facts, standings = null, contestClosed = false, graceOver = {}, contests = null, decided = null, previousWins = new Map(), windows, unavailable = {}, today = null }) {
   const f = { sectionDays: [], days: [], week: null, units: [], debriefs: [], rings: null, ringSessions: [], ringDays: null, achievements: null, ...(facts ?? {}) };
   const schoolDates = windowDates(windows?.school);
   // A daily verdict is a snapshot, not an increment. Replaying a source
@@ -707,7 +744,8 @@ export function evaluateEarnings({ ruleset, draw, learnerId, facts, standings = 
   const valued = awardWeek && ruleset.weeklyGoldFrom && schoolDates.from >= ruleset.weeklyGoldFrom;
   const selected = awardWeek ? draw ?? weeklyDraw({ week: schoolDates.from, rules: ruleset }) : [];
   const prizes = new Map(selected.map(c => [c.id, c.prize]));
-  const results = allocationFor({ selected, ruleset, contests, standings, contestClosed, graceOver, policy, previousWins, decided });
+  const reviewed = reviewedScores({ ruleset, week: schoolDates?.from, learnerId, standings, contests, reviews, closed: reviewsClosed, decided });
+  const results = allocationFor({ selected, reviewed, ruleset, contests, standings, contestClosed, graceOver, policy, previousWins, decided });
   for (const resolved of resolveRules(ruleset, learnerId)) {
     if (!overlaps(resolved.effective, schoolDates)) continue;
     const candidate = awardWeek ? gemContestOf(ruleset, resolved) : null;
@@ -758,6 +796,7 @@ export function evaluateEarnings({ ruleset, draw, learnerId, facts, standings = 
     const ctx = {
       contenders: results.get(contest)?.contenders,
       learnerId, today, standings, contestClosed, graceOver, contests, decided, weekdaysCovered, isOpen, unknownDays, schoolDates, inWeek,
+      ...reviewed.get(rule.id)?.context,
       awardWeek,
       weekOver: today != null && schoolDates != null && schoolDates.to < today,
       ref: (occurrence) => earningRef({ learnerId, ruleId: rule.id, period: occurrence }),
@@ -777,6 +816,21 @@ export function evaluateEarnings({ ruleset, draw, learnerId, facts, standings = 
       line.silverWinners = silver.winners;
       line.amount = { ...line.amount, silver: silver.amount.silver };
       if (['earned', 'none'].includes(line.status)) line.status = paid(line.amount) || line.sharedGem ? 'earned' : 'none';
+    }
+    let review = reviewed.get(rule.id)?.mine;
+    if (rule.requiresApproval && rule.reward.pearls && line.status === 'earned') {
+      review = reviewFor(rule, period, learnerId, line.progress?.have ?? line.count, line.evidence.filter(item => item.state !== 'over-cap'), reviews, reviewsClosed);
+    }
+    if (review) {
+      Object.defineProperty(line, 'review', { value: review });
+      if (review.state !== 'approved') {
+        // The contest's status governs recording the winner for everyone.
+        // A decline during play cannot close it early for the other players.
+        if (!CONTEST_KINDS.has(rule.kind)) line.status = review.state === 'pending' ? 'pending' : 'none';
+        line.note = { pending: 'Waiting for sign-off', declined: 'Declined', expired: 'Week closed without sign-off' }[review.state];
+        line.amount = ZERO;
+        if (CONTEST_KINDS.has(rule.kind)) line.count = 0;
+      }
     }
     // Internal roster result for the authorized projection. Keep the existing
     // preview wire format free of additional participants and eligibility.

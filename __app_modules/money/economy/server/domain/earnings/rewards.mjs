@@ -172,7 +172,7 @@ export function rewardDetails(board, roster, ruleset, terms) {
       const rule = rules.get(line.ruleId);
       const { ruleId, progress, target, unit, awardedAmount } = goalFromLine(line, rule);
       const activity = line.match?.activity ?? (line.kind === 'ring-days' ? 'rings' : line.kind);
-      personal.push({ ruleId, activity, contexts: rewardContexts(activity, rule?.award?.group),
+      personal.push({ ruleId, activity, ...(line.review && { review: line.review.state }), contexts: rewardContexts(activity, rule?.award?.group),
         label: rule?.award?.label || line.label || ruleId, state: line.status, progress, target, unit, awardedAmount,
         offeredAmount: line.priced.reward.pearls, stone: 'Pearl', color: '#ffffff', value: line.pearlGold ?? null,
         // Every day with rings, the ones short of the minimum too: `met` says which counted.

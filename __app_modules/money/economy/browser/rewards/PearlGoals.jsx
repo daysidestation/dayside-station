@@ -1,3 +1,4 @@
+import { reviewLabel } from './reviewLabel.js';
 import RingIcon from '@/lib/icons/RingIcon.jsx';
 import RewardIcon from './RewardIcon.jsx';
 import ActivityIcon from '@/lib/icons/ActivityIcon.jsx';
@@ -21,6 +22,7 @@ function RingDays({ days, week }) {
 }
 
 function GoalProgress({ goal }) {
+  if (reviewLabel[goal.review]) return <small>{reviewLabel[goal.review]}</small>;
   const { progress, target, state, unit, label } = goal;
   if (state === 'indeterminate' || !Number.isFinite(progress) || target == null) return <small>Unavailable</small>;
   if (target <= 0) return <small>{unit === 'days' ? 'No school days' : 'No target'}</small>;
@@ -70,7 +72,7 @@ export function GoalDetail({ goal, week }) {
       <RewardIcon type="pearls" size="100%" />
     </Prize>
     <div className="ec-feature__main">
-      <header><h2>{goal.label}</h2><p>{earned ? 'Earned' : 'Not earned yet'}</p></header>
+      <header><h2>{goal.label}</h2><p>{earned ? 'Earned' : reviewLabel[goal.review] ? 'Result submitted' : 'Not earned yet'}</p></header>
       <GoalProgress goal={goal} />
       {goal.days && <RingDays days={goal.days} week={week} />}
     </div>
