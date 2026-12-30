@@ -2865,6 +2865,10 @@ speed. Several photos in a row can be paused, because the screen turns them by i
 - A screen whose `capabilities` leave out `view` or `goTo`, an ebook, and pages that cannot be fetched get the reading
   controls below; a photo that cannot be fetched gets the player's.
 
+**A part of a film** (`shell/FilmPicture.jsx`). On `/share` and in Dayside Dispatch, a film on a screen that reports `config.picture` gets the
+same frame, on its cover: the wheel, a press, a drag and the buttons zoom and move the picture, **Fill the screen** crops the bars
+(`fit: zoom`) and **Whole picture** undoes both. The cover stands in for the screen; the remote has no picture of the film itself.
+
 **A document on a screen** (`shell/ReadingControls.jsx`). While a screen's
 activities have an open document (`fleet/openDocument.js`: a `reading.session`
 with a `view`), its Remote shows the reading controls in place of

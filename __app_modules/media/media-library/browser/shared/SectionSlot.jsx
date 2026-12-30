@@ -12,14 +12,15 @@ function Rows({ count }) {
 }
 
 // Keep focus on the same region through retries, even when the answer is empty.
-export function SectionSlot({ name, resource, items, rows = 1, children, className, empty, errorKind, heading = true, ...props }) {
+// `reserve={false}` is for a section that is usually absent: it takes no room until it has something to say.
+export function SectionSlot({ name, resource, items, rows = 1, children, className, empty, errorKind, heading = true, reserve = true, ...props }) {
   const outcome = dataOutcome({ ...resource, isEmpty: () => items?.length === 0 });
   const { regionProps, retry } = useRetryRegion(resource.reload, outcome === 'loading' || resource.revalidating);
   // Once the bottom edge has painted in view, collapsing this slot would
   // move something the reader can already see. Off-screen slots may shrink.
   const region = regionProps.ref;
   useLayoutEffect(() => {
-    if (outcome !== 'loading') return;
+    if (outcome !== 'loading' || !reserve) return;
     const element = region.current;
     const hold = () => {
       const { top, bottom, height } = element.getBoundingClientRect();
@@ -36,14 +37,14 @@ export function SectionSlot({ name, resource, items, rows = 1, children, classNa
       cancelAnimationFrame(frame);
       window.removeEventListener('scroll', hold, true);
     };
-  }, [name, outcome, region]);
+  }, [name, outcome, region, reserve]);
   const failure = errorKind && resource.error && (
     <LoadErrorLine kind={errorKind} testId={`home-${errorKind}-error`} onRetry={retry} />
   );
   return (
     <div {...props} {...regionProps} data-job={name} data-outcome={outcome} className={className}>
       {failure}
-      {outcome === 'empty' ? empty : outcome === 'loaded' ? children : !failure && (
+      {outcome === 'empty' ? empty : outcome === 'loaded' ? children : !failure && (reserve || outcome !== 'loading') && (
         <DataSlot name={name} outcome={outcome} placeholder={Rows} count={rows} onRetry={retry}
           header={heading && outcome === 'loading' ? <h2 className="home-row-title">{name}</h2> : null} />
       )}

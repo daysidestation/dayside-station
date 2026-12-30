@@ -20,13 +20,14 @@ import { ChapterContext } from '../../../../../__capabilities/playback/browser/c
 // Every item has the whole verb set (⋯) and follows the one tap rule: a
 // picture (or title) opens the item (a collection's list, an item's detail
 // page) and ▶ plays it where its name says.
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { IconHeart, IconHeartPlus, IconHistory } from '@tabler/icons-react';
 import { Button } from '@/lib/ui/Button.jsx';
 import { Callout } from '@/lib/ui/Callout.jsx';
 import { StateMessage } from '@/lib/ui/states.jsx';
 import { PlainButton } from "../shared/PlainButton.jsx";
 import { useApiResource } from "../../../../../frontend/src/lib/hooks/useApiResource.js";
+import { browserPreference } from "../../../../../frontend/src/lib/browserPreference.js";
 import { getDeviceId } from "../../../../../frontend/src/lib/deviceIdentity.js";
 import Skeleton from '@/lib/ui/Skeleton.jsx';
 import { SectionSlot } from '../shared/SectionSlot.jsx';
@@ -160,6 +161,10 @@ export function tileDay(entry, now = new Date()) {
   return /\d:\d\d/.test(label) ? 'This week' : 'Earlier';
 }
 
+// Whether something was playing elsewhere the last time this browser was told. Usually nothing is,
+// so room for Playing now is held only after a visit that had it.
+const hadNowOn = browserPreference('media.home.now-on', false, saved => saved === '1');
+
 const PICKS_PATH = 'api/v1/media/picks';
 const CONFIG_PATH = 'api/v1/media/config';
 
@@ -198,6 +203,8 @@ export function HomeView({ section = null }) {
 
   const carryById = useMemo(() => new Map((carryOn.data?.items ?? []).map(entry => [entry.contentId, entry])), [carryOn.data]);
   const nowOn = useMemo(() => (carryOn.data?.nowOn ?? []).filter(entry => entry?.deviceId && entry.deviceId !== deviceId), [carryOn.data, deviceId]);
+  const [expectNowOn] = useState(() => hadNowOn.read());
+  useEffect(() => { if (carryOn.data) hadNowOn.write(nowOn.length ? '1' : '0'); }, [carryOn.data, nowOn.length]);
   const rows = Array.isArray(suggestions.data?.rows) ? suggestions.data.rows.filter(row => row?.items?.length) : [];
   const rowItems = (id) => rows.find(row => row.id === id)?.items ?? [];
   const carryItems = rowItems('carry-on');
@@ -414,7 +421,7 @@ export function HomeView({ section = null }) {
   const playing = <PlayingNow entries={nowOn} nameFor={nameFor} run={run} favourites={favourites} localId={deviceId} />;
   return (
     <div data-testid="home-view" className="home-view home-view--start">
-      <SectionSlot name="Playing now" resource={carryOn} items={nowOn} className="home-area--now"
+      <SectionSlot name="Playing now" resource={carryOn} items={nowOn} className="home-area--now" reserve={expectNowOn}
         empty={playing}>
         {playing}
       </SectionSlot>

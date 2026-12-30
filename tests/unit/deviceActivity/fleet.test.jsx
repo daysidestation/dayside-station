@@ -85,7 +85,7 @@ it('fleet contract',async()=>{
   expect(command.action).toBe('pause');
   expect(command.sessionId).toBe('music')
   view.rerender(house(store,new Map()));
-  expect(view.getByTestId('house-indicator').textContent).toBe('1 playing');
+  expect(view.getByTestId('house-indicator').querySelector('.media-house-long').textContent).toBe('1 playing');
   expect(view.queryByText('Studio')).toBeNull();
 });
 

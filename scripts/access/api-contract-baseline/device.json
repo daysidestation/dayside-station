@@ -281,6 +281,7 @@
       {"surfaceId":"http.device","channel":"http","operation":"PUT /api/v1/device/:deviceId/session/fit","variant":"","operationId":"device.deviceId.session.fit.put"},
       {"surfaceId":"http.device","channel":"http","operation":"PUT /api/v1/device/:deviceId/session/fullscreen","variant":"","operationId":"device.deviceId.session.fullscreen.put"},
       {"surfaceId":"http.device","channel":"http","operation":"PUT /api/v1/device/:deviceId/session/mix","variant":"","operationId":"device.deviceId.session.mix.put"},
+      {"surfaceId":"http.device","channel":"http","operation":"PUT /api/v1/device/:deviceId/session/picture","variant":"","operationId":"device.deviceId.session.picture.put"},
       {"surfaceId":"http.device","channel":"http","operation":"PUT /api/v1/device/:deviceId/session/rate","variant":"","operationId":"device.deviceId.session.rate.put"},
       {"surfaceId":"http.device","channel":"http","operation":"PUT /api/v1/device/:deviceId/session/repeat","variant":"","operationId":"device.deviceId.session.repeat.put"},
       {"surfaceId":"http.device","channel":"http","operation":"PUT /api/v1/device/:deviceId/session/shader","variant":"","operationId":"device.deviceId.session.shader.put"},

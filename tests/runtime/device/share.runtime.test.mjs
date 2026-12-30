@@ -463,15 +463,15 @@ test('a magazine or a photo on a screen is worked by its pages, and a film by it
   }
   const film = 'https://archive.org/details/pharaoh'
   const told = [], drawn = []
-  let on = null, page = 1
+  let on = null, page = 1, seen = { zoom: 1, x: 0.5, y: 0.5 }
   const sockets = new Set()
   const report = () => JSON.stringify({ topic: 'device-state:tv', deviceId: 'tv', ts: new Date().toISOString(), reason: 'change', snapshot: { sessionId: 's', state: on.format === 'image' ? 'playing' : 'paused', currentItem: on, position: 0,
-    queue: { items: [{ ...on, queueItemId: 'q', ...(on.format !== 'image' && { page }) }], currentIndex: 0, upNextCount: 0 }, config: { volume: 50 }, meta: { ownerId: 'tv', updatedAt: new Date().toISOString() } } })
+    queue: { items: [{ ...on, queueItemId: 'q', ...(on.format !== 'image' && { page }) }], currentIndex: 0, upNextCount: 0 }, config: { volume: 50, ...(on === items[film] && { fit: 'zoom', picture: seen }) }, meta: { ownerId: 'tv', updatedAt: new Date().toISOString() } } })
   const tell = () => { for (const socket of sockets) socket.send(report()) }
   try {
     await station(context)
     await context.routeWebSocket('**/*', socket => { sockets.add(socket); socket.onMessage(() => { if (on) socket.send(report()) }) })
-    await context.route(/\/api\/v1\/(device\/config|share\/(preview|targets)|content\/manifest|info\/immich|proxy|device\/tv\/reading)/, route => {
+    await context.route(/\/api\/v1\/(device\/config|share\/(preview|targets)|content\/manifest|info\/immich|proxy|device\/tv\/(reading|session\/(picture|fit)))/, route => {
       const request = route.request(), { pathname, searchParams, host } = new URL(request.url())
       if (pathname.endsWith('/config')) return route.fulfill({ json: { devices: { tv: { name: 'Library', fleet: true }, pc: { name: 'Study', fleet: true } } } })
       if (pathname.endsWith('/targets')) return route.fulfill({ json: { targets: [{ id: 'reading', device: 'tv', default: true }, { id: 'study', device: 'pc' }] } })
@@ -485,6 +485,12 @@ test('a magazine or a photo on a screen is worked by its pages, and a film by it
         told.push(command)
         if (command.action === 'goTo') { page = command.page; tell() }
         for (const socket of sockets) socket.send(JSON.stringify({ topic: 'device-ack:tv', deviceId: 'tv', commandId, ok: true }))
+        return route.fulfill({ json: { ok: true, commandId } })
+      }
+      if (pathname.includes('/session/')) {
+        const { commandId, origin: from, ...asks } = request.postDataJSON()
+        told.push(asks)
+        if (asks.zoom) { seen = asks; tell() }
         return route.fulfill({ json: { ok: true, commandId } })
       }
       if (pathname.includes('/manifest/')) return route.fulfill({ json: { title: 'The Bee Journal', totalPages: 5, readingDirection: 'ltr', pages } })
@@ -574,11 +580,22 @@ test('a magazine or a photo on a screen is worked by its pages, and a film by it
 
     // A film: every control in one view, without scrolling.
     items[film] = { contentId: 'plex:9', format: 'video', title: 'Cigars of the Pharaoh' }
-    on = { ...items[film], duration: 2400 }
+    on = Object.assign(items[film], { duration: 2400 })
     const player = await open('#url=' + encodeURIComponent(film))
     tell()
     await expect(player.getByRole('region', { name: 'Remote for Library' })).toBeVisible()
     await player.screenshot({ path: info.outputPath('film.png') })
+    // It is zoomed at the pointer and moved by its frame, and the screen is told each time.
+    const cover = await player.locator('.page-remote__pages').boundingBox()
+    expect(cover.width).toBeGreaterThan(200)
+    told.length = 0
+    await player.mouse.move(cover.x + cover.width / 4, cover.y + cover.height / 2)
+    await player.mouse.wheel(0, -240)
+    await expect.poll(() => told.at(-1)?.zoom).toBeGreaterThan(1.5)
+    await expect.poll(() => told.at(-1).x).toBeLessThan(0.45)
+    await player.screenshot({ path: info.outputPath('film-near.png') })
+    await player.getByRole('button', { name: 'Whole picture' }).click()
+    await expect.poll(() => told.slice(-2)).toEqual(assert.arrayContaining([{ zoom: 1, x: 0.5, y: 0.5 }, { mode: 'fit' }]))
     expect(await player.evaluate(() => { const page = document.querySelector('.share-page'); return page.scrollHeight - page.clientHeight })).toBeLessThanOrEqual(0)
     expect(new Set(drawn)).toEqual(new Set([new URL(origin).host]))
   } finally { await context.close() }

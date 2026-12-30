@@ -20,7 +20,7 @@ const controls = /^\/api\/v1\/device\/:deviceId\/(?:on|off|toggle|screen\/(?:tog
 const fleet = new Set([
   '', 'activities', 'presence', 'excursion', 'friction-ping', 'start-status', 'input', 'reading', 'activity-control', 'session',
   ...['transport', 'item-action/:operationId/:action', 'shuffle', 'repeat', 'shader', 'add-only',
-    'end-of-queue', 'stop-after-current', 'sleep-timer', 'sleep-timer/cancel', 'sleep-timer/resume',
+    'picture', 'end-of-queue', 'stop-after-current', 'sleep-timer', 'sleep-timer/cancel', 'sleep-timer/resume',
     'put-back', 'countdown/cancel', 'countdown/start-now', 'tracks', 'brief/close', 'quality',
     'music-behind', 'claim', 'volume', 'mix', 'fit', 'fullscreen', 'rate'].map(name => 'session/' + name),
 ].map(name => '/api/v1/device/:deviceId' + (name ? '/' + name : '')));

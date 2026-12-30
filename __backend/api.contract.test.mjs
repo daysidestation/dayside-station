@@ -731,7 +731,7 @@ it('retains live device and admin dispatch for the mounted command, inbox, stora
     }));
     app.use(errorHandlerMiddleware());
   } });
-  expect(f.rows).toHaveLength(48);
+  expect(f.rows).toHaveLength(49);
   const base = '/api/v1/device';
   const target = base + '/screen-a';
   const template = base + '/:deviceId';
@@ -768,7 +768,7 @@ it('retains live device and admin dispatch for the mounted command, inbox, stora
     ['PUT', '/session/shader', { shader: null }], ['PUT', '/session/add-only', { enabled: true }],
     ['PUT', '/session/end-of-queue', { mode: 'stop' }], ['PUT', '/session/stop-after-current', { enabled: true }],
     ['PUT', '/session/volume', { level: 40 }], ['PUT', '/session/mix', { channel: 'master', step: 1 }],
-    ['PUT', '/session/fit', { mode: 'fill' }], ['PUT', '/session/fullscreen', { on: true }], ['PUT', '/session/rate', { rate: 1.25 }],
+    ['PUT', '/session/fit', { mode: 'fill' }], ['PUT', '/session/picture', { zoom: 2, x: 0.5, y: 0.25 }], ['PUT', '/session/fullscreen', { on: true }], ['PUT', '/session/rate', { rate: 1.25 }],
   ];
   for (const [index, [method, suffix, fields, path]] of commands.entries()) {
     await send(method, suffix, { commandId: 'command-' + index, ...fields }, 200, undefined, path);
