@@ -124,8 +124,9 @@ function LifeAppShell({ identity, features }) {
     const pages = modules.filter(item => item.group === group.id && item.href);
     if (group.id === 'tools' || !pages.length) return [];
     const primary = pages[0];
-    return [{ id: group.id, label: pages.length === 1 ? primary.label : group.label,
-      href: primary.href, icon: <ModuleIcon id={primary.id}/>,
+    const tab = pages.length === 1 ? primary : group;
+    return [{ id: group.id, label: tab.label,
+      href: primary.href, icon: <ModuleIcon id={tab.id} fallback={primary.id}/>,
       state: pageState(primary) }];
   });
   // Even when a private tool is the only destination, its settings stay accessible.

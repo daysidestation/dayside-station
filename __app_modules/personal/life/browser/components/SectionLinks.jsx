@@ -11,7 +11,7 @@ import { Button, Select } from '@/lib/ui';
 const icons = {
   now: IconSun, today: IconSun, inbox: IconMail, todos: IconChecklist, focus: IconFocus2,
   lately: IconHistory, overview: IconHistory, days: IconCalendar, reflections: IconNotebook,
-  timeline: IconTimeline, photos: IconPhoto, journal: IconBook2, map: IconMap2,
+  log: IconCalendar, timeline: IconTimeline, photos: IconPhoto, journal: IconBook2, map: IconMap2,
   activity: IconHeartbeat, trends: IconChartLine, archive: IconFolder, atlas: IconCompass,
   story: IconBooks, 'story-zero': IconAddressBook, 'story-daily': IconCalendar,
   'story-weekly': IconCalendarWeek, 'story-year': IconCalendarMonth, 'story-volume': IconBooks,
@@ -22,8 +22,8 @@ const icons = {
   coach: IconMessages, triage: IconInbox, review: IconNotebook,
 };
 
-export function ModuleIcon({ id }) {
-  const Icon = icons[id] || IconBook2;
+export function ModuleIcon({ id, fallback }) {
+  const Icon = icons[id] || icons[fallback] || IconBook2;
   return <Icon size={20} stroke={1.7} aria-hidden />;
 }
 
