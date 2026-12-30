@@ -10,7 +10,7 @@ import { Sheet } from '@/lib/ui/Sheet.jsx';
 import { PlainButton } from '../shared/PlainButton.jsx';
 import { ChoiceField, NameField, ShownField } from './ArrangeFields.jsx';
 import { OrderList, OrderRow } from './ArrangeOrder.jsx';
-import { RATIO, framesOf } from './shelfFit.js';
+import { RATIO, frameOf } from './shelfFit.js';
 import { coverUrl, howMany } from './CoverShelf.jsx';
 import { whenWords } from './arrangeDates.js';
 import { addTab, deleteDisplay, isUnnamed, makeDisplay, moveDisplay, moveTab, putOn, removeTab, renameTab, showTab, takeOff } from './arrangeEdits.js';
@@ -25,16 +25,16 @@ export const displayFacts = (display) => [display.total === null ? 'Being read' 
 /** The same in a list that holds the household's and this person's own: those say so. */
 export const factsAndWhose = (display) => [display.mine && FOR_WHOM.mine, displayFacts(display)].filter(Boolean).join(' · ');
 
-/** The first few covers of a display, whole, on a shelf's edge. */
+/** The first few covers of a display, on a shelf's edge. */
 function Minis({ titles }) {
-  const frames = framesOf(titles);
-  let left = MINI_W;
-  const shown = titles.filter((_, i) => { left -= RATIO[frames[i]] * MINI_H + 2; return i === 0 || left >= 0; });
+  const frame = frameOf(titles);
+  const width = RATIO[frame] * MINI_H;
+  const shown = titles.slice(0, Math.max(1, Math.floor((MINI_W + 2) / (width + 2))));
   return (
     <span className="arrange-minis" aria-hidden="true">
-      {shown.map((title, i) => {
-        const url = coverUrl(title, frames[i], MINI_H);
-        return <span key={title.id} style={{ width: RATIO[frames[i]] * MINI_H }}>{url && <img src={url} alt="" loading="lazy" decoding="async" draggable={false} />}</span>;
+      {shown.map((title) => {
+        const url = coverUrl(title, frame, MINI_H);
+        return <span key={title.id} style={{ width }}>{url && <img src={url} alt="" loading="lazy" decoding="async" draggable={false} />}</span>;
       })}
     </span>
   );

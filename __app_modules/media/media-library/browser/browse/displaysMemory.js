@@ -102,7 +102,7 @@ export function displaysVisit(person, key = '') {
     keepTab: (tab, now) => keep({ tab, day: localDay(now) }),
     /** How many tabs there were. */
     tabCount: () => read().tabs?.length ?? 0,
-    /** The covers of a tab's shelves (`frameCodes`); without an id the first tab's. */
+    /** The covers of a tab's shelves (`shelfCode`); without an id the first tab's. */
     shapesOf: (tab) => { const { shapes, tabs } = read(); const kept = shapes?.[tab ?? tabs?.[0]]; return Array.isArray(kept) && kept.length ? kept : null; },
     /** `tabs`: the ids there are now; what is kept of any other goes. */
     keepShapes: (tab, shapes, tabs) => {

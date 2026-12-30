@@ -5,11 +5,7 @@
 // the first paint; the sign for the item's kind stands in it until the picture
 // arrives, and stays when there is none or it fails to load.
 //
-// The picture is always whole. What it leaves of a larger frame is filled by a
-// blurred, dimmed copy of itself, kept cheap because a phone's list shows many:
-// the picture already loaded is drawn ONCE, when the browser is idle, into a
-// canvas of at most 24 px, which the browser then stretches. There is no second
-// download and no CSS filter, so scrolling moves a finished bitmap.
+// The picture fills the frame: one of another shape is cut at its edges, evenly.
 import React, { useContext, useEffect, useRef, useState } from 'react';
 import { normalizeImageUrl } from '../../../../../frontend/src/lib/api.mjs';
 import { artShapeOf, artUrlOf } from "../browse/artShape.js";
@@ -17,22 +13,6 @@ import { sourceIconComponent } from "../browse/sourceIcons.jsx";
 import Skeleton from '@/lib/ui/Skeleton.jsx';
 import { ArtContext } from "./ArtCollection.jsx";
 import './ArtFrame.scss';
-
-// At this size and under, the neutral fill is enough.
-const TINY_PX = 60;
-const BACKDROP_PX = 24;
-const BLUR_PX = 6;
-// A picture this near its frame's ratio leaves nothing to fill.
-const FILLS = 0.03;
-
-const whenIdle = (run) => {
-  if (typeof window.requestIdleCallback === 'function') {
-    const id = window.requestIdleCallback(run, { timeout: 1000 });
-    return () => window.cancelIdleCallback(id);
-  }
-  const id = setTimeout(run, 60);
-  return () => clearTimeout(id);
-};
 
 /**
  * The shape an item's cover has on its own, held for as long as that item stays:
@@ -67,24 +47,6 @@ export function ArtShape({ frame = null, alone = false, className = '' }) {
   );
 }
 
-function drawBackdrop(img, canvas) {
-  const scale = BACKDROP_PX / Math.max(canvas.clientWidth, canvas.clientHeight);
-  const width = canvas.width = Math.max(1, Math.round(canvas.clientWidth * scale));
-  const height = canvas.height = Math.max(1, Math.round(canvas.clientHeight * scale));
-  // A canvas kept in memory, not on the graphics chip: it is painted once.
-  const small = canvas.getContext('2d', { willReadFrequently: true });
-  if (!small) return;
-  // Down to a few pixels, then up again: the scaling is the blur.
-  const { naturalWidth: w, naturalHeight: h } = img;
-  const fit = Math.min(w / width, h / height);
-  const down = BLUR_PX / Math.max(width, height);
-  const dw = Math.max(2, Math.round(width * down));
-  const dh = Math.max(2, Math.round(height * down));
-  small.imageSmoothingEnabled = true;
-  small.drawImage(img, (w - width * fit) / 2, (h - height * fit) / 2, width * fit, height * fit, 0, 0, dw, dh);
-  small.drawImage(canvas, 0, 0, dw, dh, 0, 0, width, height);
-}
-
 /**
  * @param {Object} props
  * @param {Object|null} props.item - a library item (its picture, shape and kind)
@@ -107,31 +69,12 @@ export function ArtFrame({
   const [seen, setSeen] = useState({ url: null, state: null });
   const state = seen.url === url ? seen.state : null;
   const imgRef = useRef(null);
-  const canvasRef = useRef(null);
-  const [backdrop, setBackdrop] = useState(false);
 
   // A picture the browser already holds may have loaded before React listened.
   useEffect(() => {
     const img = imgRef.current;
     if (img?.complete && img.naturalWidth > 0) setSeen({ url, state: 'loaded' });
   }, [url]);
-
-  useEffect(() => {
-    setBackdrop(false);
-    const img = imgRef.current;
-    if (state !== 'loaded' || !img) return undefined;
-    return whenIdle(() => {
-      const width = img.clientWidth;
-      const height = img.clientHeight;
-      if (Math.max(width, height) <= TINY_PX || !img.naturalWidth || !img.naturalHeight) return;
-      const ratio = (img.naturalWidth / img.naturalHeight) / (width / height);
-      if (Math.abs(ratio - 1) > FILLS) setBackdrop(true);
-    });
-  }, [state, url, shape]);
-
-  useEffect(() => {
-    if (backdrop && imgRef.current && canvasRef.current) drawBackdrop(imgRef.current, canvasRef.current);
-  }, [backdrop]);
 
   const KindIcon = icon ?? sourceIconComponent(item);
   return (
@@ -141,7 +84,6 @@ export function ArtFrame({
       data-art-frame={shape}
       data-art-alone={boxed ? undefined : ''}
     >
-      {backdrop && <canvas ref={canvasRef} className="art-frame__backdrop" data-art-backdrop="" aria-hidden />}
       {state !== 'loaded' && (
         <span className="art-frame__sign" aria-hidden><KindIcon size={iconSize} stroke={1.5} /></span>
       )}

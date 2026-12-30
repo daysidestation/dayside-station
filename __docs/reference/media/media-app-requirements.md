@@ -103,7 +103,7 @@ The redesign deliberately reversed or extended these rules of the earlier spec.
 | RQ-FIND-17 | Every screen's queue MUST offer a Played earlier list, newest first, with picture, title, time played and the full verb set. | P2 | FIND.11a · R40 |
 | RQ-FIND-18 | On display MUST show titles chosen by saved queries that draw from the catalog. A query MAY be fixed (titles named one by one, or a list) or dynamic (the newest, or films by a rule), and a display MAY be for the house or for one person. One for a person MUST be shown to that person only, on a device where they are signed in themselves. | P1 | FIND.5a · ruling of 2026-12-29 |
 | RQ-FIND-19 | Displays MUST stand in tabs, and all of it MUST be configurable in the app: the tabs and their order, each display's name, query, titles, dates and turn. A display or a tab MAY be up for a season only. One with nothing to show for the person looking MUST be left out, and On display MUST leave the menu when nothing is up. | P1 | FIND.5a · ruling of 2026-12-29 |
-| RQ-FIND-20 | A cover MUST be shown whole, never cropped. Its shape MUST be one of three (tall, wide, square), taken from what the item is and never from measuring the picture. Covers stacked together MUST share one frame size. | P1 | FIND.1a, FIND.5a · ruling of 2026-12-29 |
+| RQ-FIND-20 | A cover MUST fill its frame, also where that crops the picture: no bands and no backing. The frame MUST be one of three (tall, wide, square), taken from what the item is and never from measuring the picture. Covers shown together MUST share one frame size. The cover on an item's own page stands alone and MUST be whole, in its own proportions. | P1 | FIND.1a, FIND.5a · ruling of 2026-12-30, in place of 2026-12-29 |
 
 ### 5.2 PLAY — decide what plays
 
@@ -412,7 +412,7 @@ These replace what this document and [`media-app.md`](./media-app.md) said befor
 | Menu | Today, On display, Catalog, Devices, History, and Search on the phone. The gear never takes a row of its own. | §2, RQ-FIND-01 |
 | Devices | "Play something on" stays. Status is muted text under the name, the name opens the device's page, and the magnifier opens the one search with the device filled in. | RQ-HOUSE-03 |
 | On display | Queries that draw from the catalog, for the house and for a person, fixed and dynamic, with seasons, hidden when empty, in tabs, all configurable. | RQ-FIND-18, RQ-FIND-19; what is only for one person, §10.2 |
-| Covers | Whole, never cropped. Three shapes by what the item is, without measuring. One frame size where they are stacked. | RQ-FIND-20 |
+| Covers | They fill their frame, also where that crops them. Three shapes by what the item is, without measuring. One frame size where they are shown together. Whole only on the item's own page. | RQ-FIND-20 |
 | Status | One rule. "Ready" is never said of a device that has not been heard from. | PR-10, RQ-PLACE-06 |
 | Volume | Unknown is drawn apart from zero. | RQ-STEER-09 |
 | Addresses | Real paths under `/library`. Both old forms are read for ever. | RQ-RELY-16 |

@@ -11,7 +11,7 @@ import { StateMessage } from '@/lib/ui/states.jsx';
 import { useNav } from '../shell/NavProvider.jsx';
 import mediaLog from '../logging/mediaLog.js';
 import { arrangeAt } from './arrangeAddress.js';
-import { DisplayShelves, ShelvesShape, coversAtOnce, frameCodes } from './CoverShelf.jsx';
+import { DisplayShelves, ShelvesShape, coversAtOnce, shelfCode } from './CoverShelf.jsx';
 import { DisplayTabs } from './DisplayTabs.jsx';
 import { useDisplaysVisit } from './DisplaysProvider.jsx';
 import { DISPLAYS_OF, isOwnId } from './displaysMemory.js';
@@ -19,7 +19,7 @@ import { useDisplayTab, useTabsAhead } from './useDisplays.js';
 import { useOpenTitle } from './useOpenTitle.js';
 
 // A tab never seen on this device: as many shelves as fill a screen, of the most usual cover.
-const USUAL_SHAPES = Object.freeze(Array(4).fill('t'.repeat(12)));
+const USUAL_SHAPES = Object.freeze(Array(4).fill('t12'));
 const NO_TABS = Object.freeze([]);
 
 function Page({ tab: addressed }) {
@@ -45,7 +45,7 @@ function Page({ tab: addressed }) {
     if (!page?.tab || lacksHouse) return;
     visit.keepTab(page.tab);
     if (page.pending) return;
-    visit.keepShapes(page.tab, page.displays.map(({ titles, rows }) => frameCodes(titles, rows)), page.tabs.map(({ id }) => id));
+    visit.keepShapes(page.tab, page.displays.map(shelfCode), page.tabs.map(({ id }) => id));
   }, [lacksHouse, page, visit]);
   const shownTab = page?.tab ?? null;
   useEffect(() => { if (shownTab) mediaLog.displaysShown({ tab: shownTab }); }, [shownTab]);

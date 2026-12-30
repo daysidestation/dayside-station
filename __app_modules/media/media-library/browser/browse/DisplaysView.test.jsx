@@ -138,7 +138,7 @@ describe('what is opened', () => {
 
 describe('waiting, failure, nothing', () => {
   it('waits in the shape this tab had last time', async () => {
-    displaysVisit('ada').keepShapes('one', ['tss', 'l'], ['one', 'two']);
+    displaysVisit('ada').keepShapes('one', ['t3', 'l1'], ['one', 'two']);
     api.mockImplementation(() => new Promise(() => {}));
     const { container } = render(inHome(<DisplaysView />));
     expect(container.querySelectorAll('.display-shelves [data-frame="landscape"]')).toHaveLength(1);

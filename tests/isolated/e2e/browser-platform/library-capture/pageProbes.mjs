@@ -43,7 +43,7 @@ export function countPictures() {
   const still = [...document.querySelectorAll('img')].filter((image) => image.complete && image.naturalWidth === 0 && (image.currentSrc || image.src))
     .map((image) => new URL(image.currentSrc || image.src, location.href).pathname);
   const covers = [...document.querySelectorAll('img')].filter((image) => {
-    if (image.closest('header, nav, [data-art-exempt]') || image.hasAttribute('data-art-backdrop')) return false;
+    if (image.closest('header, nav, [data-art-exempt]')) return false;
     const box = image.getBoundingClientRect();
     return box.width >= 32 && box.height >= 32 && image.naturalWidth > 0;
   });
@@ -79,12 +79,6 @@ export function picturesSettled() {
  * size, drawn box and fit. A container that declares `data-art-mix` is a
  * collection as declared; otherwise a picture belongs to the nearest ancestor
  * that holds another one, short of the page itself.
- *
- * Only pictures in front count when grouping. A backdrop (`data-art-backdrop`)
- * joins the collection of the one picture it sits behind: the only picture in
- * front within the nearest ancestor that holds any, and not already another
- * backdrop's. Its `partner` is that picture's place in the collection, or null
- * when it has none; a backdrop with none is still reported, never dropped.
  */
 export function collectArt() {
   const SMALLEST = 32;
@@ -97,63 +91,33 @@ export function collectArt() {
     const style = getComputedStyle(image);
     return box.width >= SMALLEST && box.height >= SMALLEST && style.visibility !== 'hidden' && style.display !== 'none';
   });
-  const isBackdrop = (image) => image.hasAttribute('data-art-backdrop');
-  const fronts = covers.filter((image) => !isBackdrop(image));
-  // The nearest ancestor, short of the page, that holds at least `count` of `pool`.
-  const holder = (image, pool, count) => {
+  // The nearest ancestor, short of the page, that holds another cover.
+  const holder = (image) => {
     let node = image.parentElement;
-    while (node && !pageRoot(node) && pool.filter((other) => node.contains(other)).length < count) node = node.parentElement;
+    while (node && !pageRoot(node) && covers.filter((other) => node.contains(other)).length < 2) node = node.parentElement;
     return node && !pageRoot(node) ? node : null;
   };
-  const hostOf = (image) => image.closest('[data-art-mix]') ?? holder(image, fronts, 2);
 
   const groups = new Map();
-  const join = (host, image) => {
-    if (!groups.has(host)) groups.set(host, []);
-    groups.get(host).push(image);
-  };
-  for (const image of fronts) {
-    const host = hostOf(image);
-    if (host) join(host, image);
+  for (const image of covers) {
+    const host = image.closest('[data-art-mix]') ?? holder(image);
+    if (host) groups.set(host, [...groups.get(host) ?? [], image]);
   }
-  const partners = new Map();
-  const claimed = new Set();
-  for (const image of covers.filter(isBackdrop)) {
-    const tile = holder(image, fronts, 1);
-    const inFront = tile ? fronts.filter((other) => tile.contains(other)) : [];
-    const partner = inFront.length === 1 && !claimed.has(inFront[0]) ? inFront[0] : null;
-    if (partner) claimed.add(partner);
-    partners.set(image, partner);
-    const host = partner
-      ? hostOf(partner)
-      : image.closest('[data-art-mix]') ?? (inFront.length ? hostOf(inFront[0]) : null) ?? holder(image, covers, 2) ?? image.parentElement;
-    // A backdrop behind a picture that stands alone belongs to no collection, as its picture does.
-    if (host) join(host, image);
-  }
-  const inPageOrder = (a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1);
   return [...groups.entries()]
-    .filter(([host, images]) => images.filter((image) => !isBackdrop(image)).length >= 2 || host.hasAttribute('data-art-mix')
-      || images.some((image) => isBackdrop(image) && !partners.get(image)))
-    .map(([host, unordered]) => {
-      const images = [...unordered].sort(inPageOrder);
-      return {
-        container: describe(host),
-        mix: host.getAttribute('data-art-mix'),
-        images: images.map((image) => {
-          const box = image.getBoundingClientRect();
-          const measured = {
-            src: new URL(image.currentSrc || image.src, location.href).pathname,
-            naturalWidth: image.naturalWidth, naturalHeight: image.naturalHeight,
-            boxWidth: Math.round(box.width * 10) / 10, boxHeight: Math.round(box.height * 10) / 10,
-            fit: getComputedStyle(image).objectFit,
-            backdrop: isBackdrop(image),
-          };
-          if (!measured.backdrop) return measured;
-          const partner = partners.get(image);
-          return { ...measured, partner: partner ? images.indexOf(partner) : null };
-        }),
-      };
-    });
+    .filter(([host, images]) => images.length >= 2 || host.hasAttribute('data-art-mix'))
+    .map(([host, images]) => ({
+      container: describe(host),
+      mix: host.getAttribute('data-art-mix'),
+      images: images.map((image) => {
+        const box = image.getBoundingClientRect();
+        return {
+          src: new URL(image.currentSrc || image.src, location.href).pathname,
+          naturalWidth: image.naturalWidth, naturalHeight: image.naturalHeight,
+          boxWidth: Math.round(box.width * 10) / 10, boxHeight: Math.round(box.height * 10) / 10,
+          fit: getComputedStyle(image).objectFit,
+        };
+      }),
+    }));
 }
 
 /**

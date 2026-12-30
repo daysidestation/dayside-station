@@ -1,7 +1,7 @@
 // browse/CoverShelf.jsx
 // Shelves of covers facing out, for On display. The measures are shelfFit.js; the
-// loading shape is drawn with the same parts, so it has the same size. A cover is
-// always whole: one that is not exactly its frame stands on the shelf's edge.
+// loading shape is drawn with the same parts, so it has the same size. All covers of
+// a shelf stand in one frame and fill it: a picture of another shape is cut, never fitted.
 // Pictures are read when their row comes near the part of the page in sight.
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { IconChevronRight } from '@tabler/icons-react';
@@ -9,9 +9,9 @@ import Skeleton, { SkeletonText } from '@/lib/ui/Skeleton.jsx';
 import { sizedPlexImage } from '@/lib/plexImage.js';
 import { normalizeImageUrl } from '../../../../../frontend/src/lib/api.mjs';
 import { PlainButton } from '../shared/PlainButton.jsx';
-import { FOR_WHOM } from './displaysMemory.js';
+import { FOR_WHOM, PAGE_SIZE } from './displaysMemory.js';
 import { artUrlOf } from './artShape.js';
-import { RATIO, fitRows, fitShelf, framesOf, layShelves, sizesFor } from './shelfFit.js';
+import { RATIO, columnsFor, fitRows, fitShelf, frameOf, layShelves, sizesFor } from './shelfFit.js';
 import './Displays.scss';
 
 const NEAR_PX = 200;
@@ -19,11 +19,14 @@ const NEAR_PX = 200;
 const ANY_WIDTH = 328;
 const CODE = Object.freeze({ t: 'tall', s: 'square', l: 'landscape' });
 
-/** The frames of some titles as letters (`tts`, `2tts` in two rows), to remember the size of a page by. */
-export const frameCodes = (titles, rows = 1) => `${rows === 2 ? '2' : ''}${framesOf(titles).map((frame) => frame[0]).join('')}`;
-const framesFrom = (codes) => [...codes.replace(/^2/, '')].map((code) => CODE[code] ?? 'tall');
-const rowsFrom = (codes) => (codes.startsWith('2') ? 2 : 1);
-const rowsOf = ({ rows }) => rows ?? 1;
+/** The frame and number of a shelf's titles (`t12`, `2t24` in two rows), to remember the size of a page by. */
+export const shelfCode = ({ titles, rows }) => `${rows === 2 ? '2' : ''}${frameOf(titles)[0]}${titles.length}`;
+/** What such a code says; one in another form is a shelf as most are. */
+function shelfOf(code) {
+  const [, two, frame, total] = /^(2?)([tsl])(\d+)$/.exec(code) ?? [null, '', 't', 12];
+  return { frame: CODE[frame], total: Number(total), rows: two ? 2 : 1 };
+}
+const measuresOf = ({ titles, rows }) => ({ frame: frameOf(titles), total: titles.length, rows });
 
 /** The address of a cover in about the size it is drawn. */
 export const coverUrl = (title, frame, height) => normalizeImageUrl(sizedPlexImage(artUrlOf(title), RATIO[frame] * height, height));
@@ -103,24 +106,29 @@ function Row({ height, gap, near, children }) {
 }
 
 /** One row of real covers. */
-export function CoverRow({ titles, frames, height, gap, onTitle, from = 0 }) {
+function CoverRow({ titles, frame, height, gap, onTitle, from }) {
   const [ref, near] = useNear();
   return (
     <Row height={height} gap={gap} near={ref}>
       {titles.map((title, i) => (
-        <Cover key={title.id} title={title} frame={frames[i]} height={height} near={near} onOpen={() => onTitle(title, from + i)} />
+        <Cover key={title.id} title={title} frame={frame} height={height} near={near} onOpen={() => onTitle(title, from + i)} />
       ))}
     </Row>
   );
 }
 
-function RowShape({ frames, height, gap }) {
-  return <Row height={height} gap={gap}>{frames.map((frame, i) => <CoverShape key={i} frame={frame} height={height} />)}</Row>;
-}
+/** A shelf's covers in their rows. */
+const Covers = ({ rows, titles, frame, height, gap, onTitle }) => rows.map(({ from, count }) => (
+  <CoverRow key={titles[from]?.id ?? from} from={from} titles={titles.slice(from, from + count)} frame={frame} height={height} gap={gap} onTitle={onTitle} />
+));
+
+const CoversShape = ({ rows, frame, height, gap }) => rows.map(({ from, count }) => (
+  <Row key={from} height={height} gap={gap}>{Array.from({ length: count }, (_, i) => <CoverShape key={i} frame={frame} height={height} />)}</Row>
+));
 
 const SMALL = 44;
-/** One cover, whole, at the start of a row of words. */
-export function SmallCover({ title, frame = framesOf([title])[0] }) {
+/** One cover at the start of a row of words. The list says the frame: all its covers have one size. */
+export function SmallCover({ title, frame = 'square' }) {
   const url = coverUrl(title, frame, SMALL);
   return <span className="arrange-title__cover" aria-hidden="true">{url && <img src={url} alt="" loading="lazy" decoding="async" draggable={false} style={{ height: Math.min(SMALL, SMALL / RATIO[frame]), width: Math.min(SMALL, SMALL * RATIO[frame]) }} />}</span>;
 }
@@ -131,31 +139,18 @@ export const shelfFacts = ({ mine, note, total }) => [mine && FOR_WHOM.mine, not
 
 /** The pictures a tab opens with: those of its first shelf, as they are drawn on a page this wide. */
 export function coversAtOnce(shelves, width) {
-  const frames = shelves.map(({ titles }) => framesOf(titles));
-  const [first] = layShelves(frames.map((shelf) => shelf.map((frame) => RATIO[frame])), width || ANY_WIDTH, shelves.map(rowsOf));
-  return (first?.rows ?? []).flatMap(({ from, count, height }) => shelves[0].titles.slice(from, from + count).map((title, i) => coverUrl(title, frames[0][from + i], height))).filter(Boolean);
-}
-
-function useShelves(frames, rows) {
-  const [ref, width] = useWidth();
-  const placed = useMemo(() => layShelves(frames.map((shelf) => shelf.map((frame) => RATIO[frame])), width, rows), [frames, rows, width]);
-  return { ref, placed, gap: sizesFor(width).gap };
-}
-
-/** A shelf's covers in its row or two. */
-function ShelfRows({ rows, titles, frames, gap, onTitle }) {
-  return rows.map(({ from, count, height }) => (
-    <CoverRow key={from} from={from} titles={titles.slice(from, from + count)} frames={frames.slice(from, from + count)} height={height} gap={gap} onTitle={onTitle} />
-  ));
+  if (!shelves.length) return [];
+  const [{ rows, height }] = layShelves(shelves.map(measuresOf), width || ANY_WIDTH);
+  const [{ titles }] = shelves;
+  return rows.flatMap(({ from, count }) => titles.slice(from, from + count)).map((title) => coverUrl(title, frameOf(titles), height)).filter(Boolean);
 }
 
 /** One shelf by itself, as wide as where it stands. */
 export function OneShelf({ titles, rows, onTitle }) {
   const [ref, width] = useWidth();
-  const frames = useMemo(() => framesOf(titles), [titles]);
+  const frame = useMemo(() => frameOf(titles), [titles]);
   const { gap, usual } = sizesFor(width);
-  const placed = useMemo(() => fitShelf(frames.map((frame) => RATIO[frame]), { width, gap, usual, rows }), [frames, gap, rows, usual, width]);
-  return <div className="display-one" ref={ref}><ShelfRows rows={placed} titles={titles} frames={frames} gap={gap} onTitle={onTitle} /></div>;
+  return <div className="display-one" ref={ref}><Covers {...fitShelf(RATIO[frame], titles.length, { width, gap, usual, rows })} titles={titles} frame={frame} gap={gap} onTitle={onTitle} /></div>;
 }
 
 /**
@@ -163,9 +158,9 @@ export function OneShelf({ titles, rows, onTitle }) {
  * @param {{shelves: Object[], onShelf: (shelf: Object) => void, onTitle: (title: Object, position: number, shelf: Object) => void}} props
  */
 export function DisplayShelves({ shelves, onShelf, onTitle }) {
-  const frames = useMemo(() => shelves.map(({ titles }) => framesOf(titles)), [shelves]);
-  const rows = useMemo(() => shelves.map(rowsOf), [shelves]);
-  const { ref, placed, gap } = useShelves(frames, rows);
+  const [ref, width] = useWidth();
+  const measures = useMemo(() => shelves.map(measuresOf), [shelves]);
+  const placed = useMemo(() => layShelves(measures, width), [measures, width]);
   return (
     <div className="display-shelves" ref={ref}>
       {shelves.map((shelf, i) => (
@@ -177,7 +172,7 @@ export function DisplayShelves({ shelves, onShelf, onTitle }) {
               <IconChevronRight size={18} stroke={1.6} aria-hidden />
             </PlainButton>
           </h2>
-          <ShelfRows rows={placed[i].rows} titles={shelf.titles} frames={frames[i]} gap={gap}
+          <Covers rows={placed[i].rows} height={placed[i].height} titles={shelf.titles} frame={measures[i].frame} gap={sizesFor(width).gap}
             onTitle={(title, position) => onTitle(title, position, shelf)} />
         </section>
       ))}
@@ -185,17 +180,17 @@ export function DisplayShelves({ shelves, onShelf, onTitle }) {
   );
 }
 
-/** The same shelves while they are on their way. `shapes`: the frames of each, as `frameCodes`. */
+/** The same shelves while they are on their way. `shapes`: each as its `shelfCode`. */
 export function ShelvesShape({ shapes }) {
-  const frames = useMemo(() => shapes.map(framesFrom), [shapes]);
-  const rows = useMemo(() => shapes.map(rowsFrom), [shapes]);
-  const { ref, placed, gap } = useShelves(frames, rows);
+  const [ref, width] = useWidth();
+  const measures = useMemo(() => shapes.map(shelfOf), [shapes]);
+  const placed = useMemo(() => layShelves(measures, width), [measures, width]);
   return (
     <div className="display-shelves" ref={ref} aria-hidden="true">
-      {frames.map((each, i) => (
-        <div key={i} className="display-shelf" data-size={placed[i].size}>
+      {placed.map(({ size, rows, height }, i) => (
+        <div key={i} className="display-shelf" data-size={size}>
           <div className="display-shelf__head"><span className="display-shelf__open"><span className="display-shelf__name"><SkeletonText width="16ch" /></span></span></div>
-          {placed[i].rows.map(({ from, count, height }) => <RowShape key={from} frames={each.slice(from, from + count)} height={height} gap={gap} />)}
+          <CoversShape rows={rows} frame={measures[i].frame} height={height} gap={sizesFor(width).gap} />
         </div>
       ))}
     </div>
@@ -204,32 +199,28 @@ export function ShelvesShape({ shapes }) {
 
 /**
  * Every title of an opened shelf in full rows. While `more` are to come, a last row that is
- * not full waits for them, so no cover changes its place when they do.
+ * not full waits for them, so no cover changes its place when they do; the first page says the frame.
  */
 export function CoverRows({ titles, more = false, onTitle }) {
   const [ref, width] = useWidth();
-  const frames = useMemo(() => framesOf(titles), [titles]);
+  const frame = frameOf(titles.slice(0, PAGE_SIZE));
   const { gap, all: usual } = sizesFor(width);
-  const rows = useMemo(() => fitRows(frames.map((frame) => RATIO[frame]), { width, gap, usual }), [frames, width, gap, usual]);
-  const shown = more && rows.length > 1 ? rows.slice(0, -1) : rows;
+  const { rows, height } = fitRows(RATIO[frame], titles.length, { width, gap, usual });
   return (
     <div className="cover-rows" ref={ref}>
-      {shown.map(({ from, count, height }) => (
-        <CoverRow key={titles[from].id} from={from} titles={titles.slice(from, from + count)} frames={frames.slice(from, from + count)}
-          height={height} gap={gap} onTitle={onTitle} />
-      ))}
+      <Covers rows={more && rows.length > 1 ? rows.slice(0, -1) : rows} titles={titles} frame={frame} height={height} gap={gap} onTitle={onTitle} />
     </div>
   );
 }
 
-/** Rows of covers on their way, in the frames most of the shelf has. */
+/** Rows of covers on their way, in the frame most shelves have. */
 export function CoverRowsShape({ rows = 3, frame = 'tall' }) {
   const [ref, width] = useWidth();
   const { gap, all: usual } = sizesFor(width);
-  const { count, height } = fitRows(Array(40).fill(RATIO[frame]), { width, gap, usual })[0];
+  const { count, height } = columnsFor(RATIO[frame], { width, gap, usual });
   return (
     <div className="cover-rows" ref={ref} aria-hidden="true">
-      {Array.from({ length: rows }, (_, i) => <RowShape key={i} frames={Array(count).fill(frame)} height={height} gap={gap} />)}
+      <CoversShape {...fitRows(RATIO[frame], rows * count, { width, gap, usual })} frame={frame} height={height} gap={gap} />
     </div>
   );
 }

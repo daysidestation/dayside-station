@@ -31,7 +31,6 @@
 }
 
 .art-frame__picture,
-.art-frame__backdrop,
 .art-frame__sign {
   position: absolute;
   inset: 0;
@@ -39,10 +38,7 @@
   height: 100%;
 }
 
-.art-frame__picture { display: block; object-fit: contain; }
-
-// Dim enough that the picture and the words beside it stay in front.
-.art-frame__backdrop { opacity: 0.38; }
+.art-frame__picture { display: block; object-fit: cover; }
 
 .art-frame__sign {
   display: grid;
@@ -62,7 +58,7 @@
   &[data-narrow] { width: auto; height: 100%; }
 }
 
-// Four covers in one frame (ArtMosaic.jsx), each whole and against the middle. The sign stays until all four are there.
+// Four covers in one frame (ArtMosaic.jsx), each filling its quarter. The sign stays until all four are there.
 .art-mosaic {
   position: absolute;
   inset: 0;
@@ -71,8 +67,5 @@
   background: var(--media-surface);
   visibility: hidden;
   &[data-loaded] { visibility: visible; }
-  img { display: block; width: 100%; height: 100%; object-fit: contain; object-position: right bottom; }
-  img:nth-child(2) { object-position: left bottom; }
-  img:nth-child(3) { object-position: right top; }
-  img:nth-child(4) { object-position: left top; }
+  img { display: block; width: 100%; height: 100%; object-fit: cover; }
 }

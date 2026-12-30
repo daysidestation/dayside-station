@@ -438,7 +438,7 @@
 
       // The poster sits behind the video until frames arrive (no black box).
       &.mini-player-video-dock-host--poster {
-        background-size: contain;
+        background-size: cover;
         background-position: center;
         background-repeat: no-repeat;
       }

@@ -7,7 +7,7 @@
  * The shape comes from what the source's own record says of its picture (its size,
  * `metadata.width`/`height`, or a `thumbRatio` of height/width; else the shape it
  * states, `metadata.artShape`), else from what the item is (`SHAPES`). No picture is
- * opened to find out: one that does not fit its shape exactly is shown whole in it.
+ * opened to find out: how one of another shape is drawn in that box is the client's to say.
  *
  * @module content-catalog/domain/media/mediaArt
  */

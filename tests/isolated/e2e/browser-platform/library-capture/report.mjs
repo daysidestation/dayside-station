@@ -141,7 +141,7 @@ export function renderMarkdown({ commit, dirty, build, takenAt, rows, sweeps, su
   out.push('');
   out.push('## Layout shift and art, by page');
   out.push('');
-  out.push(line(['Commit', 'Page', 'Width', 'Signed in', 'First-use card', 'Something playing', 'Answer order', 'Lost-touch warning', 'Layout shift', 'Worst burst', 'Shifts', 'Collections', 'Backdrops', 'Art failures', 'Header px', 'Verdict']));
+  out.push(line(['Commit', 'Page', 'Width', 'Signed in', 'First-use card', 'Something playing', 'Answer order', 'Lost-touch warning', 'Layout shift', 'Worst burst', 'Shifts', 'Collections', 'Art failures', 'Header px', 'Verdict']));
   out.push(line(Array(16).fill('---')));
   for (const row of rows) {
     const faults = [
@@ -158,7 +158,7 @@ export function renderMarkdown({ commit, dirty, build, takenAt, rows, sweeps, su
       row.answerOrder ?? 'planned',
       row.lostTouch?.seen ? `shown ${row.lostTouch.shownMs} ms${row.lostTouch.showing ? ' (still showing)' : ''}${row.connectionLost ? '' : ', connection never lost'}` : 'no',
       row.layoutShift.total.toFixed(3), row.layoutShift.score.toFixed(3), row.layoutShift.shifts, row.art.collections.length,
-      row.art.collections.reduce((count, collection) => count + (collection.backdrops ?? 0), 0), row.art.failures.length,
+      row.art.failures.length,
       row.header?.height ?? '',
       faults.length ? `FAIL (${faults.join(', ')})` : 'pass',
     ]));

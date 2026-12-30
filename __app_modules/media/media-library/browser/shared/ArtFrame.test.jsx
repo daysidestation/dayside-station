@@ -1,7 +1,7 @@
 // The one component that draws a cover, and the set it stands in.
 import React from 'react';
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen, fireEvent, act } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import { ArtCollection } from './ArtCollection.jsx';
 import { ArtFrame } from './ArtFrame.jsx';
 
@@ -18,7 +18,7 @@ const set = (items, props = {}) => (
 );
 const shapeOf = (id) => screen.getByTestId(`f-${id}`).getAttribute('data-art-frame');
 
-afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); });
+afterEach(() => { vi.restoreAllMocks(); });
 
 describe('ArtCollection', () => {
   it('declares its mix, its commonest shape and its frame', () => {
@@ -153,39 +153,5 @@ describe('ArtFrame: the picture', () => {
     expect(onFailed).toHaveBeenCalledTimes(1);
     rerender(<ArtFrame item={{ ...film, thumbnail: '/new.jpg' }} icon={Icon} testId="one" />);
     expect(img()).toHaveAttribute('src', expect.stringContaining('/new.jpg'));
-  });
-});
-
-describe('ArtFrame: the backdrop', () => {
-  const draw = ({ box = [96, 96], natural = [200, 300] } = {}) => {
-    vi.useFakeTimers();
-    const drawImage = vi.fn();
-    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ drawImage, clearRect: vi.fn() });
-    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(box[0]);
-    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(box[1]);
-    render(<ArtFrame item={film} testId="one" />);
-    const frame = screen.getByTestId('one');
-    const img = frame.querySelector('img');
-    Object.defineProperties(img, { naturalWidth: { value: natural[0] }, naturalHeight: { value: natural[1] }, complete: { value: true } });
-    fireEvent.load(img);
-    act(() => { vi.runAllTimers(); });
-    return { frame, img, drawImage };
-  };
-
-  it('is drawn once from the picture already loaded: no second download, no filter', () => {
-    const { frame, img, drawImage } = draw();
-    expect(frame.querySelectorAll('img')).toHaveLength(1);
-    const canvas = frame.querySelector('canvas[data-art-backdrop]');
-    expect(canvas).not.toBeNull();
-    expect(Math.max(canvas.width, canvas.height)).toBeLessThanOrEqual(32);
-    expect(drawImage.mock.calls.filter(([source]) => source === img)).toHaveLength(1);
-  });
-
-  it('a tiny thumb has a plain fill', () => {
-    expect(draw({ box: [60, 60] }).frame.querySelector('canvas')).toBeNull();
-  });
-
-  it('a picture that fills its frame needs none', () => {
-    expect(draw({ box: [96, 144] }).frame.querySelector('canvas')).toBeNull();
   });
 });

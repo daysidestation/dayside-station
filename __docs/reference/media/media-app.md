@@ -1929,7 +1929,7 @@ remain generic filesystem media.
   whose info says only that it lists (a hymnbook opened by its address).
   A library has no picture (the server's stock drawing of its kind is not
   shown: `browseHeaderModel.headerArt`). Otherwise: picture
-  (round for an author or artist, else whole in the shape the server says,
+  (round for an author or artist, else in the frame of the shape the server says,
   `art.shape`; a tall one is 160px wide above a phone's width, so it stands no
   taller than the words and buttons beside it), the name, the parent as a linked chip with its picture (a book's
   author, an album's artist, a season's show) also when the breadcrumb above
@@ -2086,12 +2086,12 @@ browse-section-<kind>`, `browse-other-sources` when the Other sources line is fo
 
 ## Covers shown together
 
-**Covers shown together share one frame, and no cover is ever cropped.** The
+**Covers shown together share one frame, and every picture fills it.** The
 station says each item's picture and its shape by what the item is
 (`art: {url, shape}`: tall for a film, a series or a book; landscape for an
 episode or a video; square for an album, a playlist or a programme). No
-picture is measured. A picture that is not exactly its shape is still shown
-whole.
+picture is measured. One of another shape is cut evenly at its edges. The one
+exception is an item's own page, where its cover stands whole (The cover, above).
 
 A set of covers has one derived state, worked out once where the set is put
 together (`browse/artMix.js`): `artMix(items)` gives `{ mix, shape, shapes,
@@ -2115,16 +2115,11 @@ The **layout in use at that width** picks the frame, never the section:
 
 In every frame:
 
-- The picture is whole and centred. Where it leaves room in a frame larger
-  than 60px, that room holds a blurred, dimmed copy of the picture; at 60px or
-  less, a plain fill.
+- The picture is centred and fills the frame: no bands, and nothing drawn
+  behind it.
 - The box has its final size and a neutral fill from the first paint, with the
   sign of the item's kind in it until the picture has loaded. No art, or art
   that fails to load, leaves the sign there.
-- The blurred copy is no second request and no CSS filter. The loaded picture is
-  drawn once, when the page is idle, into a canvas at most 24px a side; the
-  browser stretches that small bitmap, and the stretching is the blur. A
-  picture that fills its frame has none.
 - A list sets one size, `--art-size`: the side of its square frame. A tall frame
   is 0.83 of it wide and 1.25 of it high, a landscape one 1.5 by 0.84, so the
   three weigh the same.
@@ -2301,7 +2296,7 @@ Paths are under `B/` unless they start elsewhere.
 - Outcome, A2: a separate read with no loading or failed state, inserted above a list already shown.
 
 **Catalog · look column** (`browse/BrowseLook.jsx`)
-- Art shape: one picture at a time, so no mix; it stands whole in the frame of its `art.shape` (`browse/artShape.js`).
+- Art shape: one picture at a time, so no mix; it fills the frame of its `art.shape` (`browse/artShape.js`).
 - Presence: a picture that fails shows the kind's icon (`:56-58`); facts, about and details are each left out when absent.
 - Length: the title wraps; the about text clamps at eight lines (`Browse.scss:321`).
 - Count: it shows one row, and is absent when the list is empty (`BrowseView.jsx:541-544`).
@@ -2416,7 +2411,7 @@ Paths are under `B/` unless they start elsewhere.
 - Viewer: signed out, not permitted and failed are drawn apart (`ReadSlot`).
 
 **Mini player** (`shell/MiniPlayer.jsx`)
-- Art shape: one item, so no mix; its cover is whole.
+- Art shape: one item, so no mix; its cover fills the frame of its own shape.
 - Presence: no picture, none drawn (`:185`); an empty session draws nothing at all (`:123`).
 - Length: one line with an ellipsis (`MediaShell.scss:461-474`).
 - Count: "2/5" while playing, "5 queued" before (`:202`); Next is disabled at the end (`:232`).

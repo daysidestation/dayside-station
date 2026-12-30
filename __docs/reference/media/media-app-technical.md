@@ -2117,13 +2117,13 @@ come from the server. A cover opens the title's page and never plays.
 
 | Part | How |
 |---|---|
-| Covers (`CoverShelf.jsx`, `shelfFit.js`) | Whole, in one of three frames (2:3, 1:1, 16:9) by `art.shape`; without one, the frame most of its shelf has. No picture is measured. One height a shelf: as many covers as come nearest the usual height, then the height that fills the row. With too few for that, up to 1.3 times the usual height. A second row is no higher than the first, and may stay short |
+| Covers (`CoverShelf.jsx`, `shelfFit.js`) | All covers of a shelf stand in one of three frames (2:3, 1:1, 16:9), the one most of its titles have by `art.shape`, and fill it. No picture is measured; Plex is asked for the frame's shape and size. As many covers as come nearest the usual height, then the height that fills the row. With too few for that, up to 1.3 times the usual height. A second row has the same size and may stay short |
 | Shelves on a page | The first is large, the second full. From 1080 px of page: then two side by side and one full, in turn; one too short for a full row stands beside the next |
 | Tabs (`DisplayTabs.jsx`) | A tab list for keyboard and screen reader; arrow keys open a tab. A switch replaces the address, so Back leaves the page. The row stays at the top; on a phone it takes the place of the name. With one tab there is no row |
-| Remembered on the device (`displaysMemory.js`, `media.displays`) | For one person: whether anything was on display, what they may arrange, the tabs' ids, the tab last open today, and the frames on each tab. No title or name. The name of somebody's own display or tab is not kept with the page's history either |
+| Remembered on the device (`displaysMemory.js`, `media.displays`) | For one person: whether anything was on display, what they may arrange, the tabs' ids, the tab last open today, and the frame and number of covers of each shelf. No title or name. The name of somebody's own display or tab is not kept with the page's history either |
 | Another person signs in | What was somebody's own goes at once. When a tab of theirs was open, the first tab opens |
 | Answers | In memory only, each under the key of the person it was given to (a fragment on the address, which a browser does not send), so another person's is never shown |
-| Waiting | The shape is drawn from the frames this tab had last time with the same measures, so nothing moves. Known shelves stay during a refresh (every 30 minutes) |
+| Waiting | The shape is drawn from the shelves this tab had last time with the same measures, so nothing moves. Known shelves stay during a refresh (every 30 minutes) |
 | `pending` | Loading. Asked again after 1, 2, 4, 8, 15 and 30 s while the page is in sight; then failed, with Retry (`useAskAgain.js`) |
 | 404 or 501 (an older server) | Nothing on display: no menu entry, no Arrange from memory, and the page says so |
 | Menu entry | There while something is on display, and always for who may arrange the household's or their own, so removing the last tab locks nobody out |
@@ -5164,20 +5164,11 @@ A collection declares its art with `data-art-mix="uniform"` or
   swapped for a placeholder. The sample item with no art has no picture at all,
   so it does not fail this way;
 - its boxes differ in shape and it does not declare `mixed`;
-- a picture is cropped or stretched by more than 8% of either dimension,
-  whatever the collection declares.
+- a picture leaves more than 8% of its box empty (`box-not-filled`) or is
+  stretched by more than 8% (`stretched`), whatever the collection declares.
 
-A picture of another shape than its collection's is no failure while it stands
-whole in the same box: a shape is said by what the item is, never measured.
-`mixed` excuses differing boxes, nothing else: every picture in front is still
-judged for crop and stretch. The one exemption
-is a picture marked `data-art-backdrop` on its `img`: the filled copy drawn
-behind a framed picture. A backdrop is counted (the table prints how many per
-load) and otherwise left out of every rule, so the picture in front of it must
-still be whole. Backdrops never count when pictures are grouped into
-collections. A backdrop must sit behind exactly one picture in the same tile,
-and one picture takes one backdrop; a backdrop with no such picture fails
-(`backdrop-without-picture`).
+What a box cuts off a picture is no failure: covers fill their frames. `mixed`
+excuses differing boxes, nothing else.
 
 Two shapes are the same when their width-to-height ratios are within 8%.
 Pictures under 32 px, and pictures inside a `header`, a `nav` or
@@ -5269,6 +5260,6 @@ was taken (`takenAt`).
 
 **Verified by:**
 - `tests/isolated/e2e/browser-platform/library-capture/judgements.test.mjs` — the art, top-bar, phone-header and layout-shift rules
-- `tests/isolated/e2e/browser-platform/library-capture/probes.capture.mjs` — how pictures and backdrops are grouped, a failed picture, a pushed bar child and a header that wraps, in a page (runs first in `npm run capture:library`)
+- `tests/isolated/e2e/browser-platform/library-capture/probes.capture.mjs` — how pictures are grouped, a failed picture, a pushed bar child and a header that wraps, in a page (runs first in `npm run capture:library`)
 - `tests/isolated/e2e/browser-platform/library-capture/report.test.mjs` — the verdict, the exit codes and the table
 - `tests/isolated/e2e/browser-platform/library-capture/worstCaseHousehold.fixture.test.mjs` — the 90-character title, the cover shapes, paging, the unknown read and what each page must show
