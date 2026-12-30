@@ -77,6 +77,8 @@ export function plexLibraryIdsFromScopes(scopes) {
  * @param {(req: Object) => Promise<boolean>} [deps.mayArrange] - whether a caller may arrange what is on display
  * @param {{getRecentlyAdded?: Function, getUnwatched?: Function}|null} [deps.plexAdapter] - the library picks draw from
  * @param {Function} [deps.nowLocal] - local `YYYY-MM-DD HH:mm:ss` (the date seeds the day's picks)
+ * @param {(req: Object) => Promise<boolean>} [deps.mayReadMine] - whether a member may read displays of their own
+ * @param {(req: Object) => Promise<boolean>} [deps.mayArrangeMine] - whether they may change them
  * @param {(req: Object) => string|null} [deps.personOf] - the member who asks, on a device that proves it is them (createSenderOf)
  * @param {Object} deps.logger
  * @returns {{router, screenRegistry, routineCatalog, routineHistory, originHints,
@@ -97,6 +99,7 @@ export function createMediaHouseModule({
   callerContent = null,
   mayArrange = undefined,
   personOf = undefined,
+  mayReadMine = undefined,
   mayArrangeMine = undefined,
   plexAdapter = null,
   nowLocal = null,
@@ -208,8 +211,8 @@ export function createMediaHouseModule({
     });
   }
 
-  const displaysStore = typeof configService.getHouseholdPath === 'function' ? new YamlDisplaysDatastore({ configService }) : null;
-  const ownStore = displaysStore && typeof configService.getUserDir === 'function' ? ownDisplaysDatastore({ configService }) : null;
+  const displaysStore = typeof configService.getHouseholdPath === 'function' ? new YamlDisplaysDatastore({ configService, logger: log('media-displays') }) : null;
+  const ownStore = displaysStore && typeof configService.getUserDir === 'function' ? ownDisplaysDatastore({ configService, logger: log('media-displays') }) : null;
   const displays = queryTitles && callerContent && nowLocal && displaysStore
     ? new DisplaysService({
       store: displaysStore, ownStore, queries: queryTitles, callerContent, nowLocal, logger: log('media-displays'),
@@ -219,11 +222,11 @@ export function createMediaHouseModule({
   const arranges = displays && typeof queryTitles.saveLines === 'function';
   const arrangingWith = { queries: queryTitles, displays, limited: () => callerContent?.limited(), logger: log('media-displays') };
   const arrangement = arranges
-    ? new DisplayArrangementService({ ...arrangingWith, store: displaysStore, usedByPeople: (query) => ownStore?.uses(query) ?? false }) : null;
+    ? new DisplayArrangementService({ ...arrangingWith, store: displaysStore, ...(ownStore && { usedByPeople: ownStore.uses }) }) : null;
   const ownArrangement = arranges && ownStore ? new DisplayArrangementService({ ...arrangingWith, store: ownStore }) : null;
 
   const router = createMediaHouseRouter({
-    screenRegistry, routineCatalog, routineHistory, screenPlayback, suggestions, picks, displays, arrangement, ownArrangement, mayArrange, personOf, mayArrangeMine,
+    screenRegistry, routineCatalog, routineHistory, screenPlayback, suggestions, picks, displays, arrangement, ownArrangement, mayArrange, personOf, mayReadMine, mayArrangeMine,
     householdExists: typeof configService.householdExists === 'function' ? (h) => configService.householdExists(h) : null,
     logger: log('media-house-api'),
   });

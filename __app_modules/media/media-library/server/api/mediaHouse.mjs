@@ -106,6 +106,7 @@ function sendDomainError(res, error) {
  * @param {Object} [config.arrangement] - DisplayArrangementService
  * @param {Object} [config.ownArrangement] - DisplayArrangementService for a person's own displays
  * @param {(req: Object) => Promise<boolean>} [config.mayArrange] - whether this caller may use the changes below
+ * @param {(req: Object) => Promise<boolean>} [config.mayReadMine] - whether they may read displays of their own
  * @param {(req: Object) => Promise<boolean>} [config.mayArrangeMine] - whether they may change their own
  * @param {(req: Object) => string|null} [config.personOf] - the member who asks, on a device that proves it is them
  * @param {(householdId: string) => boolean} [config.householdExists] - unknown `?household=` → 404
@@ -113,7 +114,7 @@ function sendDomainError(res, error) {
  * @returns {express.Router}
  */
 export function createMediaHouseRouter({ screenRegistry = null, routineCatalog = null, routineHistory = null,
-  screenPlayback = null, suggestions = null, picks = null, displays = null, arrangement = null, ownArrangement = null, mayArrange = async () => true, personOf = () => null, mayArrangeMine = async () => true, householdExists = null, logger = console } = {}) {
+  screenPlayback = null, suggestions = null, picks = null, displays = null, arrangement = null, ownArrangement = null, mayArrange = async () => true, personOf = () => null, mayReadMine = async () => true, mayArrangeMine = async () => true, householdExists = null, logger = console } = {}) {
   const router = express.Router();
 
   // `?household=` must name a household: 404 before any service touches paths.
@@ -276,8 +277,14 @@ export function createMediaHouseRouter({ screenRegistry = null, routineCatalog =
   // ── On display ───────────────────────────────────────────────────────────
   const onDisplay = requireService(displays, 'Displays');
 
-  router.get('/displays', onDisplay, guarded(async (req, res) => {
+  /** Whose own displays stand beside the household's in an answer; null for who may not read any, whose answer is the household's. */
+  const readerOf = async (req) => {
     const person = ownPerson(req);
+    return person && await mayReadMine(req) ? person : null;
+  };
+
+  router.get('/displays', onDisplay, guarded(async (req, res) => {
+    const person = await readerOf(req);
     const page = await displays.page({ householdId: hid(req), person, tab: str(req.query.tab) });
     if (person) res.set('Cache-Control', 'private, no-store');
     res.json({ ...page, mayArrange: arrangement ? await mayArrange(req) : false, ...(person && { mayArrangeMine: await mayArrangeMine(req) }) });
@@ -288,7 +295,7 @@ export function createMediaHouseRouter({ screenRegistry = null, routineCatalog =
     if (![skip, take].every((value) => /^\d{1,6}$/.test(value)) || Number(take) < 1 || Number(take) > DISPLAY_PAGE_MAX) {
       return res.status(400).json({ error: `skip must be 0 or more and take 1 to ${DISPLAY_PAGE_MAX}`, code: 'INVALID_PAGE' });
     }
-    const person = ownPerson(req);
+    const person = await readerOf(req);
     if (person) res.set('Cache-Control', 'private, no-store');
     const display = await displays.display({ householdId: hid(req), person, id: req.params.id, skip: Number(skip), take: Number(take), order: str(req.query.order) });
     // The same for one that does not exist, one with nothing for this caller and one that is somebody else's.

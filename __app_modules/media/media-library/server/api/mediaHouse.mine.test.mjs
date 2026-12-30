@@ -19,7 +19,7 @@ import { createCallerContent } from '../../../../../__capabilities/content-catal
 import { createQueryTitles } from '../../../../../__capabilities/content-catalog/server/composition/installation.mjs';
 import { createMediaHouseModule } from '../composition/mediaHouse.mjs';
 
-// films:1xx are for everyone, films:9xx are not.
+// films:1xx are for everyone, films:9xx are not. The source gives no answer for films:77x.
 const film = (id) => ({ id, title: `Title ${id.split(':')[1]}`, metadata: { type: 'movie', contentRating: /:9/.test(id) ? 'R' : 'G' } });
 const FILE = `tabs:
   - { id: main, name: Main, displays: [plain] }
@@ -38,12 +38,13 @@ const other = { person: 'child-b' };
 let root;
 let app;
 let logged;
+let failing;
 const households = () => join(root, 'household', 'media', 'displays.yml');
 const own = (person, ...rest) => join(root, 'users', person, 'apps', 'media', ...rest);
 const ownFile = (person) => parse(readFileSync(own(person, 'displays.yml'), 'utf8'));
 const write = (path, text) => { mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, text); };
 
-function start({ mayArrange = async () => true } = {}) {
+function start({ mayArrange = async () => true, mayReadMine = async () => true } = {}) {
   const registry = new ContentSourceRegistry({ currentAccess: currentContentAccess });
   registry.register({ source: 'films', prefixes: [{ prefix: 'films' }], getItem: async () => null, getList: async () => [], resolvePlayables: async () => [] }, { category: 'media' });
   const log = (event, data) => logged.push(JSON.stringify([event, data]));
@@ -53,7 +54,7 @@ function start({ mayArrange = async () => true } = {}) {
   const contentCatalog = {
     resolveSource: (source, id) => (source === 'films' ? { source, localId: id.slice(6) } : null),
     readList: async () => null, getListPage: async () => null,
-    findItem: async (_, id) => ({ item: film(id), presence: 'found' }),
+    findItem: async (_, id) => { if (/:77/.test(id)) throw new Error(`no answer for ${id}`); return { item: film(id), presence: 'found' }; },
   };
   const { router } = createMediaHouseModule({
     configService: {
@@ -61,9 +62,9 @@ function start({ mayArrange = async () => true } = {}) {
       householdExists: (id) => ['home', 'other'].includes(id), getAllHouseholdIds: () => ['home'],
       getUserDir: (name) => join(root, 'users', name), getAllUserProfiles: () => new Map(['adult-a', 'child-a', 'child-b'].map((id) => [id, {}])),
     },
-    callerContent: createCallerContent({ registry, current: currentContentAccess, run: runWithContentAccess, logger }),
-    queryTitles: createQueryTitles({ registry, savedQueryService, contentCatalog, logger: { info() {}, warn() {}, debug() {}, error() {} } }),
-    personOf: createSenderOf((device) => (device === 'phone-a' ? 'adult-a' : null)), mayArrange,
+    callerContent: createCallerContent({ registry, current: currentContentAccess, run: runWithContentAccess, logger, deadline: (work) => (failing ? Promise.reject(failing) : work) }),
+    queryTitles: createQueryTitles({ registry, savedQueryService, contentCatalog, logger }),
+    personOf: createSenderOf((device) => (device === 'phone-a' ? 'adult-a' : null)), mayArrange, mayReadMine,
     nowLocal: () => '2026-12-10 12:00:00', logger,
   });
   app = express();
@@ -82,6 +83,7 @@ function start({ mayArrange = async () => true } = {}) {
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'mine-'));
   logged = [];
+  failing = null;
   write(households(), FILE);
   write(join(root, 'content', 'lists', 'queries', 'display-plain.yml'), 'title: Plain\nitems:\n  - { type: titles, ids: ["films:101", "films:102"] }\n');
   write(join(root, 'content', 'lists', 'queries', 'display-grown.yml'), 'title: Grown\nitems:\n  - { type: titles, ids: ["films:901"] }\n');
@@ -143,7 +145,26 @@ describe('a display for one person', () => {
     expect(readFileSync(households(), 'utf8')).toBe(FILE);
     expect(readdirSync(join(root, 'household', 'media')).filter((name) => name !== 'displays-front')).toEqual(['displays.yml']);
     expect(readdirSync(join(root, 'content', 'lists', 'queries'))).toEqual(['display-grown.yml', 'display-plain.yml']);
-    expect(logged.filter((line) => /To watch|adult-a|films:104/.test(line))).toEqual([]);
+  });
+
+  it('the log says nothing of what is theirs, also when a source or a check gives no answer', async () => {
+    const lines = [{ type: 'titles', ids: ['films:771', 'films:104'] }];
+    const { id, revision } = (await make(adult, { lines, pins: ['films:772'] })).body;
+    const at = `/my-displays/${encodeURIComponent(id)}`;
+    await page(adult, 'main');
+    await call(adult, 'get', `/displays/${encodeURIComponent(id)}`);
+    await call(adult, 'get', `${at}/settings`);
+    const { body } = await call(adult, 'put', at, { revision, name: 'Later on', lines: [...lines, { type: 'list', id: 'films:773' }], leaveOut: ['films:104'] });
+    expect((await call(adult, 'put', at, { revision, name: 'Stale' })).status).toBe(409);
+    const back = await call(adult, 'post', '/my-display-tabs/undo', { revision: body.revision });
+    expect((await call(adult, 'delete', `${at}?revision=${back.body.revision}`)).status).toBe(200);
+    await make(child, { lines });
+    failing = new Error('cannot check films:104');
+    await call(child, 'get', '/displays?tab=main');
+    await call(child, 'get', '/my-display-tabs');
+    expect(logged.filter((line) => /read_failed|incomplete|caller_check_failed/.test(line)).length).toBeGreaterThan(3);
+    // The household's own displays may be named; what is in theirs is not.
+    expect(logged.filter((line) => /To watch|Later on|Stale|adult-a|child-a|films:(77|104)/.test(line))).toEqual([]);
   });
 
   it('another person sees nothing of it, nor does the household\'s Arrange', async () => {
@@ -206,6 +227,64 @@ describe('a display for one person', () => {
     write(own('adult-a', 'displays.yml'), 'displays: [ {');
     expect(ids((await page(adult, 'main')).displays)).toEqual(['plain']);
     expect((await call(adult, 'get', '/my-display-tabs')).body.code).toBe('DISPLAYS_UNREADABLE');
+    // It says which part is lacking, to them alone.
+    expect((await page(adult, 'main')).unread).toEqual(['mine']);
+    expect(await page(NOBODY, 'main')).not.toHaveProperty('unread');
+  });
+
+  it('a household file nobody could read since the start takes nothing from their own', async () => {
+    const { id } = (await make(adult)).body;
+    const all = await mine(adult);
+    const { body: { tabs } } = await call(adult, 'put', '/my-display-tabs', { revision: all.revision, tabs: [...all.tabs.map((tab) => ({ id: tab.id })), { name: 'Mine', displays: [id] }] });
+    const own_ = tabs.at(-1).id;
+    const kept = ownFile('adult-a').tabs;
+    write(households(), 'tabs: [ {');
+    start();
+    const seen = await call(adult, 'get', '/displays');
+    expect([seen.status, seen.body.tab, seen.body.tabs, ids(seen.body.displays), seen.body.unread]).toEqual([200, own_, [{ id: own_, name: 'Mine', mine: true }], [id], ['house']]);
+    expect((await call(adult, 'get', `/displays/${encodeURIComponent(id)}`)).body.total).toBe(2);
+    const theirs = await mine(adult);
+    expect([ids(theirs.tabs), ids(theirs.displays), theirs.unread]).toEqual([[own_], [id], ['house']]);
+    // Where it stands on the household's tabs is kept through a change made meanwhile.
+    expect((await call(adult, 'put', `/my-displays/${encodeURIComponent(id)}`, { revision: theirs.revision, name: 'Later' })).status).toBe(200);
+    expect((await call(adult, 'put', '/my-display-tabs', { revision: (await mine(adult)).revision, tabs: [{ id: own_, name: 'Ours' }] })).body.unread).toEqual(['house']);
+    expect(ownFile('adult-a').tabs).toEqual(kept.map((tab) => (tab.id === own_ ? { ...tab, name: 'Ours' } : tab)));
+    // For nobody, and for a display of the household's, it is as it was.
+    expect([(await call(NOBODY, 'get', '/displays')).status, (await call(adult, 'get', '/displays/plain')).status]).toEqual([500, 500]);
+  });
+
+  it('who may not read their own gets the household\'s answer', async () => {
+    const { id } = (await make(adult)).body;
+    start({ mayReadMine: async () => false });
+    const seen = await call(adult, 'get', '/displays?tab=main');
+    expect(seen.body).toEqual(await page(NOBODY, 'main'));
+    expect((await call(adult, 'get', `/displays/${encodeURIComponent(id)}`)).status).toBe(404);
+  });
+
+  it('one file that cannot be read costs the household at most one new query', async () => {
+    write(own('child-b', 'displays.yml'), 'displays: [ {');
+    const queries = () => readdirSync(join(root, 'content', 'lists', 'queries')).filter((name) => name.endsWith('.yml'));
+    const change = async (n) => {
+      const { revision } = await settled(adult, '/display-tabs');
+      expect((await call(adult, 'put', '/displays/plain', { revision, lines: [{ type: 'titles', ids: [`films:${n}`] }] })).status).toBe(200);
+    };
+    for (const n of [103, 104]) await change(n);
+    start();
+    for (const n of [105, 106]) await change(n);
+    expect(queries()).toEqual(['display-grown.yml', 'display-plain-2.yml', 'display-plain.yml']);
+    expect(logged.filter((line) => line.includes('own_file_unreadable')).length).toBeGreaterThan(0);
+    expect(logged.filter((line) => line.includes('child-b'))).toEqual([]);
+  });
+
+  it('a file that could be read before counts as it was then', async () => {
+    write(own('child-b', 'displays.yml'), 'displays: [{ id: "~a", name: A, query: display-grown }]\n');
+    await page(other, 'main');
+    write(own('child-b', 'displays.yml'), 'displays: [ {');
+    for (const [id, n] of [['plain', 103], ['grown', 905]]) {
+      const { revision } = await settled(adult, '/display-tabs');
+      await call(adult, 'put', `/displays/${id}`, { revision, lines: [{ type: 'titles', ids: [`films:${n}`] }] });
+    }
+    expect(parse(readFileSync(households(), 'utf8')).displays.map(({ query }) => query)).toEqual(['display-plain', 'display-grown-2']);
   });
 });
 
@@ -240,6 +319,9 @@ describe('arranging them', () => {
     expect((await call(adult, 'put', at, { revision, name: 'Stale' })).body.code).toBe('ARRANGEMENT_CHANGED');
     expect((await settled(adult, '/display-tabs')).revision).toBe(households_);
     expect((await call(other, 'post', '/my-display-tabs/undo', { revision: changed.body.revision })).status).toBe(404);
+    // The revision of somebody else's says nothing of what they have.
+    const refused = await call(other, 'put', '/my-display-tabs', { revision: changed.body.revision, tabs: [] });
+    expect([refused.status, refused.body.code, refused.body.changed]).toEqual([409, 'ARRANGEMENT_CHANGED', null]);
     const back = await call(adult, 'post', '/my-display-tabs/undo', { revision: changed.body.revision });
     expect([back.status, back.body.displays[0].name]).toEqual([200, 'To watch']);
     expect((await call(adult, 'delete', `${at}?revision=${back.body.revision}`)).status).toBe(200);

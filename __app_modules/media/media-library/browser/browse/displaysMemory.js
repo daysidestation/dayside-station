@@ -16,6 +16,8 @@ const HOUSE = Object.freeze({ tabs: 'api/v1/media/display-tabs', displays: BASE 
 const OWN = Object.freeze({ tabs: 'api/v1/media/my-display-tabs', displays: 'api/v1/media/my-displays' });
 /** What the two is called where it is chosen. */
 export const FOR_WHOM = Object.freeze({ house: 'For everyone', mine: 'Only for me' });
+/** What the displays of each are called when they could not be read. */
+export const DISPLAYS_OF = Object.freeze({ house: 'the displays for everyone', mine: 'the displays only for you' });
 /** Whether an id is of somebody's own display or tab: a household's never starts so. */
 export const isOwnId = (id) => String(id ?? '').startsWith('~');
 /** The `person` of whoever is not signed in: the next one may be somebody else. */

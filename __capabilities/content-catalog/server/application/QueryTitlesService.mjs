@@ -190,7 +190,8 @@ export class QueryTitlesService {
       failed: parts.flatMap((part) => part.failed),
     };
     const data = { query, titles: titles.size, missing: answer.missing.length, ms: this.#clock() - started };
-    if (answer.failed.length) this.#logger.warn?.('content.query_titles.incomplete', { ...data, failed: answer.failed });
+    // Which titles these are may be one person's own to know: no id is logged, here or below.
+    if (answer.failed.length) this.#logger.warn?.('content.query_titles.incomplete', { ...data, failed: answer.failed.map(({ type, source, reason }) => ({ type, source, reason })) });
     else this.#logger.debug?.('content.query_titles.built', data);
     return answer;
   }
@@ -274,7 +275,7 @@ export class QueryTitlesService {
       return await this.#read(source, part.until, read);
     } catch (error) {
       part.failed.push({ type: part.type, id, source, reason: error?.message === LATE ? 'timeout' : 'unreachable' });
-      this.#logger.debug?.('content.query_titles.read_failed', { source, id, error: error?.message });
+      this.#logger.debug?.('content.query_titles.read_failed', { source, error: error?.code ?? error?.name ?? null });
       return undefined;
     }
   }

@@ -16,7 +16,7 @@ import { DisplaySettings } from './DisplaySettings.jsx';
 import { DisplaysView } from './DisplaysView.jsx';
 import { isUnnamed } from './arrangeEdits.js';
 import { useDisplaysVisit } from './DisplaysProvider.jsx';
-import { FOR_WHOM } from './displaysMemory.js';
+import { DISPLAYS_OF, FOR_WHOM } from './displaysMemory.js';
 import { useArrangeSides } from './useArrange.js';
 import './Arrange.scss';
 
@@ -36,7 +36,7 @@ const Back = ({ onClick, children }) => (
 function Page({ visit, tab, display }) {
   const { pop, push, replace, backDestination, depth, nameEntry } = useNav();
   const wide = !useCompactViewport();
-  const { house, mine, all, outcome, error, refreshFailed, retry } = useArrangeSides(visit);
+  const { house, mine, all, outcome, lacking, error, refreshFailed, retry } = useArrangeSides(visit);
   const problem = house?.problem ?? mine?.problem;
   const unsaved = (house?.edits.length ?? 0) + (mine?.edits.length ?? 0);
   useEffect(() => { mediaLog.arrangeOpened({}); }, []);
@@ -88,7 +88,7 @@ function Page({ visit, tab, display }) {
         <>
           <Head>{facts}</Head>
           {!house && <p className="arrange-facts">Only you see what you put on display here.</p>}
-          <ReadSlot name="the tabs" outcome={outcome} error={error} placeholder={ListShape} onRetry={retry} refreshFailed={refreshFailed}>
+          <ReadSlot name={DISPLAYS_OF[lacking] ?? 'the tabs'} outcome={outcome} error={error} placeholder={ListShape} onRetry={retry} refreshFailed={refreshFailed}>
             {all && (
               <div className="arrange-parts">
                 <ArrangeTabs all={all} house={house} mine={mine} open={open?.id ?? null} onOpen={openTab} wide={wide} selected={chosen?.id ?? null} onDisplay={choose} />

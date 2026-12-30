@@ -98,14 +98,20 @@ export class DisplaysService {
    * there; with nothing known, `tab` is null.
    * @param {{householdId?: string, person?: string|null, tab?: string|null}} [q]
    * @returns {Promise<{date: string, pending: boolean, tab: string|null, tabs: Array<{id: string, name: string, mine?: true}>,
-   *   displays: Array<{id: string, name: string, mine?: true, note: string|null, total: number, titles: Object[]}>}>}
+   *   displays: Array<{id: string, name: string, mine?: true, note: string|null, total: number, titles: Object[]}>,
+   *   unread?: Array<'house'|'mine'>}>} `unread`: with a `person`, whose displays could not be read; the other's are there
    */
   async page({ householdId, person = null, tab: asked = null } = {}) {
     const date = this.#today();
-    const household = await this.#tabs(householdId, date);
-    const up = person ? withOwn({ tabs: household, own: await this.#ownFile(person), date }) : household;
+    const { found: household, error } = await this.#without([], person, () => this.#tabs(householdId, date));
+    const own = person ? await this.#ownFile(person) : null;
+    const up = own ? withOwn({ tabs: household, own, date }) : household;
     try {
-      return await this.#page(householdId, up, asked, date);
+      const page = await this.#page(householdId, up, asked, date);
+      // With nothing of their own to show, it is as for anybody.
+      if (error && !page.tab && !page.pending) throw error;
+      const unread = [error && 'house', own?.unread && 'mine'].filter(Boolean);
+      return { ...page, ...(unread.length && { unread }) };
     } finally {
       this.#refresh(householdId, up, person);
     }
@@ -152,7 +158,8 @@ export class DisplaysService {
    */
   async display({ householdId, person = null, id, skip = 0, take = 60, order: asked = null }) {
     const date = this.#today();
-    const { displays } = await this.#file(householdId);
+    // Of the household's displays nothing can be said while its file cannot be read.
+    const { found: { displays } } = await this.#without({ displays: [] }, isOwn(id) ? person : null, () => this.#file(householdId));
     const own = person ? (await this.#ownFile(person)).displays : [];
     const up = pageOrder([...displays, ...own], date).displays;
     const display = up.find((entry) => entry.id === id);
@@ -187,10 +194,11 @@ export class DisplaysService {
 
   // ── For arranging (DisplayArrangementService) ─────────────────────────────
 
-  /** The household's tabs as this caller may see them today: `{tabs: [{id, name}], sure}`. */
-  async tabsNow({ householdId }) {
+  /** The household's tabs as this person may see them today: `{tabs: [{id, name}], sure}`; none and `unread` while its file cannot be read. */
+  async tabsNow({ householdId, person }) {
     const date = this.#today();
-    const up = await this.#tabs(householdId, date);
+    const { found: up, error } = await this.#without(null, person, () => this.#tabs(householdId, date));
+    if (error) return { tabs: [], sure: true, unread: true };
     const { tabs, sure } = await this.#listed(householdId, up, null, date);
     if (!sure) this.#refresh(householdId, up);
     return { tabs: tabs.map(({ id, name }) => ({ id, name })), sure };
@@ -247,7 +255,17 @@ export class DisplaysService {
     return this.#files.get(key);
   }
 
-  /** What can be used of a person's own file, each display with whose it is. One nobody can read takes nothing from the household's page. */
+  /** What `read` finds in the household's file. When it cannot be read a `person` still has their own: then `nothing`, and the error. */
+  async #without(nothing, person, read) {
+    try {
+      return { found: await read(), error: null };
+    } catch (error) {
+      if (!person) throw error;
+      return { found: nothing, error };
+    }
+  }
+
+  /** What can be used of a person's own file, each display with whose it is. One nobody can read takes nothing from the household's page: `unread`. */
   async #ownFile(person) {
     const key = placeOf(null, person);
     try {
@@ -256,7 +274,7 @@ export class DisplaysService {
     } catch (error) {
       this.#logger.warn?.('media.displays.own_file_unreadable', { code: error.code ?? null });
     }
-    return this.#files.get(key) ?? { tabs: null, displays: [] };
+    return this.#files.get(key) ?? { tabs: null, displays: [], unread: true };
   }
 
   async #tabs(householdId, date) {
@@ -439,7 +457,7 @@ export class DisplaysService {
             if (this.#due(householdId, display)) await this.#build(householdId, display);
           }));
         }
-      })().catch((error) => this.#logger.warn?.('media.displays.refresh_failed', { error: error.message }))
+      })().catch((error) => this.#warn('media.displays.refresh_failed', { person }, { error: error.message }))
         .finally(() => this.#refreshing.delete(key));
       this.#refreshing.set(key, run);
     }

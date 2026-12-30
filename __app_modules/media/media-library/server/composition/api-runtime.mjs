@@ -16,7 +16,7 @@ const DISPLAYS_WARM_DELAY_MS = 60_000;
 // A source that has not said within this long what a person may see shows them nothing.
 const CALLER_CHECK_MS = 4000;
 
-export async function createMediaApiRuntime({ configService, mediaProgressMemory, contentServices, deviceLivenessService, capabilitiesOf = null, leftAt = null, lastGameWordsOf = null, playLedger, rootLogger, v1Routers, mediaServices, eventBus, loadOriginHints, contentRegistry, notificationStack, contentProxyService, decisionGateway = null, agendaListId = null, mayArrange = undefined, personOf = undefined, mayArrangeMine = undefined }) {
+export async function createMediaApiRuntime({ configService, mediaProgressMemory, contentServices, deviceLivenessService, capabilitiesOf = null, leftAt = null, lastGameWordsOf = null, playLedger, rootLogger, v1Routers, mediaServices, eventBus, loadOriginHints, contentRegistry, notificationStack, contentProxyService, decisionGateway = null, agendaListId = null, mayArrange = undefined, personOf = undefined, mayReadMine = undefined, mayArrangeMine = undefined }) {
   // Household media memory — recent across screens, carry on with per-screen
   // spots, favourites, removal, watched marks (Media app P1). Reads progress
   // from the same media memory play/log writes; lists live beside the
@@ -181,6 +181,7 @@ export async function createMediaApiRuntime({ configService, mediaProgressMemory
       callerContent,
       mayArrange,
       personOf,
+      mayReadMine,
       mayArrangeMine,
       plexAdapter: contentRegistry?.get?.('plex') ?? null,
       nowLocal: (await import("#system/utils/index.mjs")).nowTs24,

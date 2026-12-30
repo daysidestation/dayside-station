@@ -199,6 +199,25 @@ describe('the tabs', () => {
     expect(server.tabs()[0]).toMatchObject({ hidden: false, up: null });
   });
 
+  it('a field somebody is in stays there while a change is saved, for a tab and for a display', async () => {
+    await arrange();
+    for (const [at, said] of [[() => screen.getByRole('group', { name: 'The tab One' }), 'One'], [() => screen.getByRole('region', { name: 'Display A' }), 'Display A']]) {
+      fireEvent.change(await within(at()).findByLabelText('Shown'), { target: { value: 'dates' } });
+      const month = within(within(at()).getByRole('group', { name: 'From' })).getByLabelText('Month');
+      month.focus();
+      const values = [];
+      const seer = new MutationObserver(() => values.push(within(at()).getByLabelText('Shown').value));
+      seer.observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true });
+      await within(notice()).findByText(`${said} is shown on certain dates`);
+      await settled();
+      seer.disconnect();
+      // The value from before the change is not drawn once more.
+      expect([said, [...new Set(values)]]).toEqual([said, ['dates']]);
+      expect(month).toBeInTheDocument();
+      expect(month).toHaveFocus();
+    }
+  });
+
   it('is removed with its displays kept, and the focus goes to the one in its place', async () => {
     await arrange();
     press('Remove tab');

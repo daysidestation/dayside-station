@@ -2036,7 +2036,9 @@ a line that brings nothing, and the first three `titles`. A caller with limits g
 | What fills one | `lines` in the display itself, or `query` with the name of a household query. When the household changes the lines of a query that somebody's display names, the household's display gets a new query and the old one stays |
 | Order | The household's displays first on a tab, and its tabs first in the row. A tab of their own with nothing to show is left out |
 | Tab gone | A display whose household tab is removed, hidden or not up stands nowhere, and its entry stays for when the tab is back |
-| Logs | Ids, and that it is somebody's own (`own: true`): no name, title or person |
+| A part that cannot be read | The other is there without it, and `unread` in the answer says which is lacking: `["mine"]`, or `["house"]` also in `GET /my-display-tabs`. A file that could be read since the start counts as it was then, with no `unread`. Where their displays stand on the household's tabs is kept meanwhile. For nobody signed in, and for who has nothing of their own to show, an unreadable household file is an error |
+| Without `media.own.read` | `GET /displays` and `GET /displays/:id` give the household's answer |
+| Logs | The ids of their displays, and that something is somebody's own (`own: true`): no name, title, title id or person. The sources' part of the log (`content.query_titles.*`, `content.caller_check_failed`) and the client's address of a failed call name no title for anybody |
 
 **Put on display** (`PutOnDisplay.jsx`) is in the menu of every title, for who has `mayArrange` or `mayArrangeMine`: search and Catalog rows, tiles, History
 and the item page. It is not offered for what has no cover of its own to stand on a shelf (a collection, playlist, menu or
@@ -2072,7 +2074,9 @@ the display already, however far on, cannot be added again (`has`). Titles added
 - **Lines** are written into the display's query, whose text before goes to
   `content/lists/queries/versions/`. That is done only when the query is called `display-…`, no other
   display uses it, in this household or another, and no file under `content/lists/` or of a person's queries
-  names it. Otherwise the display gets a query of its own, `display-<id>`.
+  names it. Otherwise the display gets a query of its own, `display-<id>`. The displays file of another
+  household or a person that cannot be read now counts as it was when it last could; when it never could since the
+  start, the display gets a query of its own once (`display-<id>-2`) and keeps to that. Both are logged.
 - **Two files.** The query is written first. When `displays.yml` then cannot be, the query is put back
   and the change is refused whole. An undo does the same.
 - **Content limits.** A caller with limits is not told of a tab or display with nothing for
@@ -2134,7 +2138,7 @@ of the row of tabs or beside an opened shelf's name, for who may (`mayArrange`, 
 | Tabs (`ArrangeTabs.jsx`) | All of them, hidden and out of date too, one open in its place. Which one is in the address (`arrangeAddress.js`) |
 | Who may not arrange | Sees On display at this address, without a control. While that is not known nothing can be pressed but Back |
 | For everyone, Only for me | Chosen when a display or tab is made, and not changed later. Offered only to who may do both; who may have only their own sees no control for the household's |
-| Their own (`useArrangeSides`) | Two lists, each with its own `revision`, changes and undo, drawn as one: theirs under "Only for me" on each tab, their tabs behind the household's, and at the end "Not on a tab now". A row moves only within its own list. When theirs cannot be read, the household's can still be arranged |
+| Their own (`useArrangeSides`) | Two lists, each with its own `revision`, changes and undo, drawn as one: theirs under "Only for me" on each tab, their tabs behind the household's, and at the end "Not on a tab now". A row moves only within its own list. When one cannot be read, the other can still be arranged, and a line with Retry says which it is; the same in Put on display |
 | One display (`DisplaySettings.jsx`) | Beside the list from 768 px, the first of the open tab when none is chosen; on a phone a page of its own, whose Back is the list with its tab open, also when it was opened by its address. The shelf as it looks now, then name, what fills it, how often it changes, rows, dates, tabs and titles. Only what differs is sent |
 | Titles | The first 6, then all, up to 1000. Pinned ones first. The order by hand is the order of the pins and nothing else: a pinned title moves among them; one that is not has "Pin to the front", and dragging it pins it alone. One taken out goes to `leaveOut`; put back, it is pinned when nothing else holds it |
 | Order | Move up and Move down everywhere; from 768 px also grips to drag, by pointer or with space and the arrow keys (`ArrangeOrder.jsx`) |

@@ -127,7 +127,8 @@ export class Arranging {
     } catch (error) {
       const problem = await this.#problem(edit, error);
       if (!error?.status || error.restart) this.#unanswered = edit;
-      mediaLog.arrangeNotSaved({ kind: edit.kind, status: error?.status ?? null, code: error?.body?.code ?? null, error: error?.message });
+      // A refusal's words name what changed: of somebody's own only the kind is logged.
+      mediaLog.arrangeNotSaved({ kind: edit.kind, status: error?.status ?? null, code: error?.body?.code ?? null, ...(this.#visit.mine && { error: error?.message }) });
       if (problem) this.#set({ problem });
       else this.#done(edit, null);
       return;

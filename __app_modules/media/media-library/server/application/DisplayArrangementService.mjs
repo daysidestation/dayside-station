@@ -62,7 +62,7 @@ export class DisplayArrangementService {
   #clock;
   #logger;
   #salt;
-  /** revision → what was shown under it, to say what changed since */
+  /** household|person|revision → what was shown under it, to say what changed since */
   #seen = new Map();
   /** household|revision after a change → the texts to undo it; the same arrangement can come back, so there may be several */
   #undo = new Map();
@@ -75,7 +75,7 @@ export class DisplayArrangementService {
    * @param {{fillOf: Function, describe: Function, titlesIn: Function, filmLibraries: Function, problemOf: Function, saveLines: Function, putBack: Function}} deps.queries - the catalog's QueryTitlesService
    * @param {{filled: Function, allowed: Function, forgetQuery: Function, today: Function}} deps.displays - DisplaysService; `tabsNow` too for a person's own
    * @param {() => boolean} deps.limited - whether the current caller has content limits
-   * @param {(query: string) => boolean} [deps.usedByPeople] - whether a display of somebody's own names this query
+   * @param {(query: string) => boolean|null} [deps.usedByPeople] - whether a display of somebody's own names this query; null when nobody can say
    * @param {() => number} [deps.clock]
    * @param {Object} [deps.logger]
    * @param {string} [deps.salt] - secret, of this process
@@ -102,8 +102,9 @@ export class DisplayArrangementService {
    * be checked for this caller, so ask again; a caller with limits is then told nothing.
    * @returns {Promise<{date: string, pending: boolean, revision: string|null,
    *   tabs: Array<{id, name, up, hidden, now, until, from, displays: string[]}>,
-   *   displays: Array<{id, name, up, now, until, from, total: number|null, titles: Object[]}>}>}
-   *   `now`: up today; `until`: the last day; `from`: when it comes back; `titles`: the first few
+   *   displays: Array<{id, name, up, now, until, from, total: number|null, titles: Object[]}>, unread?: ['house']}>}
+   *   `now`: up today; `until`: the last day; `from`: when it comes back; `titles`: the first few;
+   *   `unread`: of a person's own, when the household's tabs cannot be read
    */
   async arrangement({ title = null, ...of } = {}) {
     return this.#overview(await this.#look(placeOf(of)), title);
@@ -113,7 +114,7 @@ export class DisplayArrangementService {
     const { date } = seen;
     if (!seen.sure) return { date, pending: true, revision: null, tabs: [], displays: [] };
     return {
-      date, pending: seen.shown.some(({ titles }) => !titles), revision: seen.revision,
+      date, pending: seen.shown.some(({ titles }) => !titles), revision: seen.revision, ...(seen.unread && { unread: ['house'] }),
       tabs: seen.tabs.map((tab) => ({ ...tab, ...whenUp(tab, date) })),
       displays: seen.shown.map(({ settings: { id, name, up }, titles }) => ({
         id, name, up, ...whenUp({ up }, date), total: titles?.length ?? null, titles: (titles ?? []).slice(0, ON_A_ROW).map(drawn),
@@ -270,7 +271,10 @@ export class DisplayArrangementService {
       } else if (relined) {
         // A query that something else may use is left alone: the display gets its own.
         const { query = null } = known?.settings ?? {};
-        const shared = !query?.startsWith('display-') || this.#store.usedElsewhere(place.householdId, query) || this.#usedByPeople(query)
+        const used = [this.#store.usedElsewhere(place.householdId, query), this.#usedByPeople(query)];
+        // While a file cannot be read, one made here for this display alone is as good as its own.
+        const madeForIt = query?.startsWith(`display-${id}-`) && /^\d+$/.test(query.slice(`display-${id}-`.length));
+        const shared = !query?.startsWith('display-') || used.includes(true) || (used.includes(null) && !madeForIt)
           || [...seen.all.values()].some((one) => one !== known && one.settings.query === query);
         this.#unchanged(place, seen, known);
         saved = this.#saveLines({ name: query, shared, fresh: `display-${id}`, title: changes.name ?? shown.name, lines: change.lines, comments });
@@ -357,7 +361,7 @@ export class DisplayArrangementService {
   }
 
   #changedSince(seen, revision) {
-    const before = this.#seen.get(revision);
+    const before = this.#seen.get(`${seen.key}|${revision}`);
     return refuse('ARRANGEMENT_CHANGED', 'Somebody else changed this in the meantime', {
       revision: seen.revision, changed: before ? changesBetween(before, seen.marked) : null,
     });
@@ -449,8 +453,8 @@ export class DisplayArrangementService {
     // A household tab where nothing of theirs stands is no part of a person's own arrangement.
     const marked = { tabs: person ? own.filter((tab) => tab.mine || tab.displays.length) : own, displays: shown.map(({ settings, marks }) => ({ ...settings, ...marks })) };
     const revision = sure ? arrangementMark(marked, limited ? this.#salt : '') : null;
-    if (revision) keep(this.#seen, revision, marked, SEEN_KEPT);
-    return { date, text, file, tabs: own, all, shown, sure, revision, marked, ids: displays.map((display) => display.id) };
+    if (revision) keep(this.#seen, `${place.key}|${revision}`, marked, SEEN_KEPT);
+    return { key: place.key, date, unread: household.unread, text, file, tabs: own, all, shown, sure, revision, marked, ids: displays.map((display) => display.id) };
   }
 
   /** The lines that fill a display: its own, or its query's. */

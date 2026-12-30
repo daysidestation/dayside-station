@@ -23,6 +23,7 @@ import { PutOnDisplayHost, PutOnDisplayProvider, usePutOnDisplay } from './PutOn
 import { bothServers, refused, title } from './arrangeServer.fixture.mjs';
 import { whyNot } from './arrangeEdits.js';
 import { displaysVisit } from './displaysMemory.js';
+import mediaLog from '../logging/mediaLog.js';
 
 const BOTH = { mayArrange: true, mayArrangeMine: true };
 const MINE = { mayArrange: false, mayArrangeMine: true };
@@ -143,7 +144,42 @@ describe('Arrange', () => {
     api.mockImplementation((path, ...rest) => (path.includes('/my-') ? Promise.reject(refused(500, {})) : server.answer(path, ...rest)));
     await arrange(BOTH);
     expect(tabs()).toEqual(['One', 'Two', 'Three', 'Four']);
+    expect(await screen.findByText('Couldn’t refresh the displays only for you')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+  });
+
+  it('when the household\'s cannot be read, their own can still be arranged', async () => {
+    let down = true;
+    api.mockImplementation((path, ...rest) => (down && !path.includes('/my-') ? Promise.reject(refused(500, {})) : server.answer(path, ...rest)));
+    await arrange(BOTH);
+    expect([tabs(), standing()]).toEqual([['One', 'Two', 'Mine'], ['Own X']]);
+    expect(await screen.findByText('Couldn’t refresh the displays for everyone')).toBeInTheDocument();
+    await inMenu('Own X', /^Take off One/);
+    await notice().findByText('Took Own X off One');
+    down = false;
+    press('Retry');
+    await waitFor(() => expect(tabs()).toEqual(['One', 'Two', 'Three', 'Four', 'Mine']));
+    expect(screen.queryByText(/^Couldn’t refresh/)).toBeNull();
+  });
+
+  it('says so too when the server could read only their own', async () => {
+    api.mockImplementation(async (path, ...rest) => {
+      if (!path.includes('/my-')) throw refused(409, { code: 'DISPLAYS_UNREADABLE' });
+      const said = await server.answer(path, ...rest);
+      return said.tabs && !said.name ? { ...said, tabs: said.tabs.filter((tab) => tab.mine), unread: ['house'] } : said;
+    });
+    render(inHome(MINE, <ArrangeView tab="~mine" />));
+    await screen.findByText('Couldn’t refresh the displays for everyone');
+    expect([tabs(), standing()]).toEqual([['Mine'], ['Own Y']]);
+  });
+
+  it('logs no name of theirs when a change is refused', async () => {
+    const said = vi.spyOn(mediaLog, 'arrangeNotSaved');
+    await arrange(BOTH);
+    server.mine.fail.push(Object.assign(refused(409, { code: 'ARRANGEMENT_CHANGED', changed: [{ how: 'gone', name: 'Own X' }] }), { message: 'HTTP 409: Conflict - {"changed":[{"name":"Own X"}]}' }));
+    await inMenu('Own X', /^Take off One/);
+    await waitFor(() => expect(said).toHaveBeenCalledWith(expect.objectContaining({ status: 409, code: 'ARRANGEMENT_CHANGED' })));
+    expect(JSON.stringify(said.mock.calls)).not.toMatch(/Own X/);
   });
 
   it('after a change to the household\'s tabs their own are read again before the next change', async () => {
@@ -201,6 +237,31 @@ describe('Put on display', () => {
     expect(server.mine.log).toEqual([['POST', 'my-displays', { revision: 'r1', name: 'Rainy', tabs: ['~mine'], pins: ['plex:x1'] }]]);
   });
 
+  it('a name typed by one person is gone for the next', async () => {
+    const at = () => inHome(BOTH, <PutOnDisplayProvider><Menu item={{ ...title('x1'), itemType: 'leaf' }} /><PutOnDisplayHost /></PutOnDisplayProvider>);
+    const { rerender } = render(at());
+    press('Put it');
+    await sheet().findByRole('button', { name: /^Own X/ });
+    choose('For', 'mine');
+    typed('New display', 'Rainy');
+    visit = displaysVisit(`ben${visits}`, `n${visits}`);
+    rerender(at());
+    await sheet().findByRole('button', { name: /^Own X/ });
+    expect([sheet().getByLabelText('New display').value, sheet().getByLabelText('For').value]).toEqual(['', 'house']);
+  });
+
+  it('each side is there without the other, and it says which is not', async () => {
+    for (const [down, there, says] of [['/my-', 'Display A', 'only for you'], ['/display', 'Own X', 'for everyone']]) {
+      api.mockImplementation((path, ...rest) => (path.replace('api/v1/media', '').startsWith(down) ? Promise.reject(refused(500, {})) : server.answer(path, ...rest)));
+      const { unmount } = put(BOTH);
+      press('Put it');
+      expect(await sheet().findByRole('button', { name: new RegExp(`^${there}`) })).toBeInTheDocument();
+      expect(sheet().getByText(`Couldn’t refresh the displays ${says}`)).toBeInTheDocument();
+      unmount();
+      resetApiResourceCache();
+    }
+  });
+
   it('is there for who may have only their own, with only that; and not for nobody', async () => {
     const { unmount } = put(MINE);
     press('Put it');
@@ -228,6 +289,27 @@ describe('On display', () => {
     expect(screen.getByRole('button', { name: 'Arrange' })).toBeInTheDocument();
     expect(nav.nameEntry).not.toHaveBeenCalled();
     expect(JSON.stringify(localStorage)).not.toMatch(/Own Y|"Mine/);
+  });
+
+  it('says which part could not be read, and does not give up the tab they were on', async () => {
+    api.mockImplementation(async () => ({ ...theirs('~mine'), tabs: theirs('~mine').tabs.slice(2), unread: ['house'] }));
+    const { unmount } = render(inHome(MINE, <DisplaysView tab="two" />));
+    await screen.findByText('Own Y');
+    expect(screen.getByText('Couldn’t refresh the displays for everyone')).toBeInTheDocument();
+    expect([nav.replace.mock.calls, visit.tab()]).toEqual([[], null]);
+    unmount();
+    resetApiResourceCache();
+    api.mockImplementation(async () => ({ ...page('one'), unread: ['mine'] }));
+    render(inHome(MINE, <DisplaysView tab="one" />));
+    expect(await screen.findByText('Couldn’t refresh the displays only for you')).toBeInTheDocument();
+  });
+
+  it('a title opened from a display of theirs is logged without which it was', async () => {
+    const said = vi.spyOn(mediaLog, 'displayTitleOpened');
+    api.mockImplementation(async (path) => theirs(tabOf(path)));
+    render(inHome(MINE, <DisplaysView tab="one" />));
+    for (const [shelf, name] of [['Shelf A', /Title a/], ['Own X', /Title ox/]]) fireEvent.click(within(await screen.findByRole('region', { name: shelf })).getByRole('button', { name }));
+    expect(said.mock.calls.map(([data]) => [data.display, data.contentId])).toEqual([['a', 'plex:a'], ['~x', undefined]]);
   });
 
   it('opened whole, a shelf offers Arrange to who may arrange that one', async () => {

@@ -49,7 +49,8 @@ export function createCallerContent({ registry, current, run, deadline = (work) 
     if (!access) return rows;
     const hidden = (error) => {
       unanswered();
-      logger.warn?.('content.caller_check_failed', { error: error.message });
+      // Its message can name a title, and the titles can be one person's own.
+      logger.warn?.('content.caller_check_failed', { error: error.code ?? error.name });
       return null;
     };
     const checks = (await Promise.all(rows.map((row) => checkable(row, factsFor).catch(hidden)))).filter(Boolean);

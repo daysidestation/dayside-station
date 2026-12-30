@@ -17,7 +17,7 @@ import { NewName, factsAndWhose, useForWhom } from './ArrangeTabs.jsx';
 import { isUnnamed, leaveOut, makeDisplay, putTitle } from './arrangeEdits.js';
 import { canFaceOut, titleOf } from './displayLines.js';
 import { useDisplaysVisit } from './DisplaysProvider.jsx';
-import { FOR_WHOM } from './displaysMemory.js';
+import { DISPLAYS_OF, FOR_WHOM } from './displaysMemory.js';
 import { joined, useArranging, useMayArrange } from './useArrange.js';
 import { useAskAgain } from './useAskAgain.js';
 import './Arrange.scss';
@@ -64,7 +64,7 @@ function Displays({ visit, title, onDone }) {
   const may = useMayArrange();
   const house = useHolding(visit, title, may.house || !may.mine);
   const mine = useHolding(visit.mine, title, may.mine);
-  const { outcome, error, refreshFailed, retry } = joined(house, mine);
+  const { outcome, lacking, error, refreshFailed, retry } = joined(house, mine);
   const sides = { house: house?.all && house, mine: mine?.all && mine };
   const kinds = Object.keys(FOR_WHOM).filter((each) => sides[each]);
   const { kind, field } = useForWhom(kinds);
@@ -76,7 +76,7 @@ function Displays({ visit, title, onDone }) {
   const displays = useMemo(() => [...(ofHouse?.displays ?? []), ...(ofMine?.displays ?? []).map((display) => ({ ...display, mine: true }))].sort((a, b) => Number(b.holds) - Number(a.holds)), [ofHouse, ofMine]);
   const save = (side, edit) => { onDone(); side.run(edit); };
   return (
-    <ReadSlot name="the displays" outcome={outcome} error={error} placeholder={Wait} onRetry={retry} refreshFailed={refreshFailed}>
+    <ReadSlot name={DISPLAYS_OF[lacking] ?? 'the displays'} outcome={outcome} error={error} placeholder={Wait} onRetry={retry} refreshFailed={refreshFailed}>
       {kinds.length > 0 && (
         <>
           {displays.length > 0 && (
@@ -115,7 +115,8 @@ export function PutOnDisplayHost() {
   return (
     <>
       <Sheet open={Boolean(title)} onClose={close} title={title ? `Put ${title.title ?? 'this'} on display` : 'Put on display'}>
-        {title && <Displays key={title.id} visit={visit} title={title} onDone={close} />}
+        {/* The next person finds nothing of what this one typed or chose. */}
+        {title && <Displays key={`${visit.key} ${visit.person} ${title.id}`} visit={visit} title={title} onDone={close} />}
       </Sheet>
       <ArrangeNotices visit={visit} />
     </>

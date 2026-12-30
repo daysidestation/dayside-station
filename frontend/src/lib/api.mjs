@@ -193,7 +193,8 @@ export const DaysideAPI = async (path, data = {}, method = 'GET', requestOptions
     const ownProof = bringsOwnProof(requestOptions.headers);
     const token = requestToken();
     const requestPath = path.replace(/^\/+|\/+$/g, '');
-    const episodePath = requestPath.split('?')[0]; // groups the episode's top paths
+    // Groups the episode's top paths, and is what the log says: a query can name what somebody was looking at.
+    const episodePath = requestPath.split(/[?#]/)[0];
     const { url, options } = prepareApiRequest(path, {
         method,
         data: method === 'GET' ? undefined : data,
@@ -242,7 +243,7 @@ export const DaysideAPI = async (path, data = {}, method = 'GET', requestOptions
         const transient = isRestartFailure(response.status);
         const restart = transient && !detail;
         if (restart) noteFailure({ path: episodePath, status: response.status });
-        else getLogger()[transient ? 'warn' : 'error']('api.response.error', { path, status: response.status, statusText: response.statusText });
+        else getLogger()[transient ? 'warn' : 'error']('api.response.error', { path: episodePath, status: response.status, statusText: response.statusText });
         // `status` is attached (not just embedded in the message string) so a
         // caller can distinguish e.g. a permanent 409 (retrying will never
         // help) from a transient 5xx/network failure without parsing prose.
@@ -267,7 +268,7 @@ export const DaysideAPI = async (path, data = {}, method = 'GET', requestOptions
         return await response.json();
     } catch (err) {
         if (err?.name === 'AbortError') throw err;
-        getLogger().warn('api.response.unreadable', { path, status: response.status });
+        getLogger().warn('api.response.unreadable', { path: episodePath, status: response.status });
         const error = new Error(`Unreadable response (HTTP ${response.status})`);
         error.status = response.status;
         error.restart = false;

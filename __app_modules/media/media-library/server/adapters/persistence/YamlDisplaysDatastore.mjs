@@ -21,14 +21,18 @@ const SAFE_ID = /^~?[A-Za-z0-9][A-Za-z0-9_-]{0,95}$/;
 export class YamlDisplaysDatastore {
   #configService;
   #folder;
+  #logger;
+  /** place → the queries its file named when it could last be read */
+  #named = new Map();
 
   /**
-   * @param {{configService: Object, folder?: (place: string|undefined) => string}} config - `folder`: where the files of a
-   *   place are; the household's without it
+   * @param {{configService: Object, folder?: (place: string|undefined) => string, logger?: Object}} config - `folder`: where the
+   *   files of a place are; the household's without it
    */
-  constructor({ configService, folder = null } = {}) {
+  constructor({ configService, folder = null, logger = console } = {}) {
     if (!configService?.getHouseholdPath) throw new TypeError('YamlDisplaysDatastore requires configService');
     this.#configService = configService;
+    this.#logger = logger;
     this.#folder = folder ?? ((householdId) => configService.getHouseholdPath('media', householdId));
   }
 
@@ -58,22 +62,41 @@ export class YamlDisplaysDatastore {
    */
   open(householdId) {
     const { text, value } = openYamlText(this.#path(householdId, 'displays'));
-    if (value === null) return { text, file: {} };
-    if (typeof value !== 'object' || Array.isArray(value)) throw new Error('displays.yml: neither tabs nor displays in it');
-    for (const key of ['tabs', 'displays']) if ((value[key] ?? null) !== null && !Array.isArray(value[key])) throw new Error(`displays.yml: ${key} is not a list`);
-    return { text, file: value };
+    const file = value ?? {};
+    if (typeof file !== 'object' || Array.isArray(file)) throw new Error('displays.yml: neither tabs nor displays in it');
+    for (const key of ['tabs', 'displays']) if ((file[key] ?? null) !== null && !Array.isArray(file[key])) throw new Error(`displays.yml: ${key} is not a list`);
+    this.#named.set(householdId, new Set((file.displays ?? []).map((display) => display?.query)));
+    return { text, file };
   }
 
-  /** Whether another household displays this query; when its file cannot be read, it may. */
+  /**
+   * Whether the file of any of these places names a query. One that cannot be read counts as it was when it last
+   * could; `null` when one never could, so nobody knows.
+   * @param {string[]} places
+   * @param {string} query
+   * @param {(place: string, kept: boolean, error: Error) => [string, Object]} said - the event and its data for one that cannot be read
+   * @returns {boolean|null}
+   */
+  namedIn(places, query, said) {
+    let known = true;
+    const named = places.filter((place) => {
+      try {
+        this.open(place);
+      } catch (error) {
+        const kept = this.#named.has(place);
+        this.#logger.warn?.(...said(place, kept, error));
+        if (!kept) known = false;
+      }
+      return this.#named.get(place)?.has(query);
+    });
+    return named.length ? true : known ? false : null;
+  }
+
+  /** Whether another household displays this query; null when nobody can say. */
   usedElsewhere(householdId, query) {
     const own = householdId ?? this.#configService.getDefaultHouseholdId?.();
-    return (this.#configService.getAllHouseholdIds?.() ?? []).filter((id) => id !== own).some((id) => {
-      try {
-        return (this.open(id).file.displays ?? []).some((display) => display?.query === query);
-      } catch {
-        return true;
-      }
-    });
+    const others = (this.#configService.getAllHouseholdIds?.() ?? []).filter((id) => id !== own);
+    return this.namedIn(others, query, (id, kept, error) => ['media.displays.file_unreadable', { householdId: id, error: error.message, kept }]);
   }
 
   /**
@@ -108,22 +131,18 @@ export class YamlDisplaysDatastore {
 
 const PERSON = /^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$/;
 
-/** The displays of single people. `uses(query)`: whether anybody's names this household query; when a file cannot be read, it may. */
-export function ownDisplaysDatastore({ configService }) {
+/** The displays of single people. `uses(query)`: whether anybody's names this household query; null when nobody can say. */
+export function ownDisplaysDatastore({ configService, logger = console }) {
   const store = new YamlDisplaysDatastore({
-    configService,
+    configService, logger,
     folder: (person) => {
       if (!PERSON.test(person ?? '')) throw new Error('This is nobody\'s name');
       return path.join(configService.getUserDir(person), 'apps', 'media');
     },
   });
-  store.uses = (query) => [...(configService.getAllUserProfiles?.() ?? new Map()).keys()].some((person) => {
-    try {
-      return (store.open(person).file.displays ?? []).some((display) => display?.query === query);
-    } catch {
-      return true;
-    }
-  });
+  // The log does not say whose file it is.
+  store.uses = (query) => store.namedIn([...(configService.getAllUserProfiles?.() ?? new Map()).keys()], query,
+    (_person, kept) => ['media.displays.own_file_unreadable', { kept }]);
   return store;
 }
 
