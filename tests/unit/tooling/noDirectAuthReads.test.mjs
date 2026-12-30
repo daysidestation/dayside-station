@@ -35,6 +35,8 @@ const EXCLUDED = [
   /^scripts\/(access\/(preflight|differential)|harness)\//,
   /^tests\/isolated\/api\/access\/_unscopedHousehold\.mjs$/,
   /^tests\/isolated\/e2e\/iamAdminFixture\.mjs$/,
+  // Writes that household's reviewed list of phones, which is empty.
+  /^tests\/_lib\/emptyFleetReview\.mjs$/,
   // These seed and retake the data folder of the invented demo household. Its credentials are
   // made up (`demo-<name>`), and the retake only asks whether the sign-in files are there.
   /^tools\/config\/demo\//,
