@@ -22,6 +22,7 @@ import { useFleetContext } from "../fleet/useFleetContext.js";
 import { deviceName } from "../fleet/deviceDisplay.js";
 import { useNav } from "../shell/NavProvider.jsx";
 import { startStepLabel, friendlyStepPhrase, deviceKind, notSentReason, heldForFileRepair, speakerRefusal } from "./castCopy.js";
+import { refusedAnywhere, refusedForGood } from "./refusedSends.js";
 import { pickHandlePlay } from "../shell/screenHandleModel.js";
 import { rowPhase } from "./dispatchRowPhase.js";
 import mediaLog from "../logging/mediaLog.js";
@@ -426,7 +427,8 @@ function TrayRow({ d, retry, replace, removeDispatch, sendElsewhere, recordLocal
   const showRemote = !isLocal && (phase === 'confirmed' || phase === 'unconfirmed');
   const retryLabel = phase === 'unconfirmed' ? 'Try again' : 'Retry';
   const asksToReplace = d.code === 'SCREEN_BUSY';
-  const showRetry = RETRYABLE_PHASES.has(phase) && !asksToReplace && !HOUSEHOLD_KINDS.has(d.kind)
+  const refused = refusedForGood(d.code);
+  const showRetry = RETRYABLE_PHASES.has(phase) && !asksToReplace && !refused && !HOUSEHOLD_KINDS.has(d.kind)
     && (isLocal ? !!(d.command?.item ?? d.item)?.contentId : true);
   // PLAY.4a: the confirmation of a play that continued from a saved spot.
   const showStartOver = d.startOver === true && typeof startOver === 'function'
@@ -482,7 +484,7 @@ function TrayRow({ d, retry, replace, removeDispatch, sendElsewhere, recordLocal
             <IconPlayerPlayFilled size={14} aria-hidden /> Replace it
           </PlainButton>
         )}
-        {(showRetry || asksToReplace) && phase !== 'unconfirmed' && <SendElsewhere d={d} sendElsewhere={sendElsewhere} />}
+        {(showRetry || asksToReplace || refused) && phase !== 'unconfirmed' && !refusedAnywhere(d.code) && <SendElsewhere d={d} sendElsewhere={sendElsewhere} />}
         {dismissible && (
           <PlainButton
             data-testid={`dispatch-dismiss-${attemptId}`}

@@ -108,7 +108,7 @@ export const InfoPreview = forwardRef(function InfoPreview({ item, onStart, onSt
   }, [playing]);
 
   if (!src) {
-    return item?.thumbnail ? <ArtFrame alone item={item} iconSize={48} className="detail-poster" /> : null;
+    return <ArtFrame alone item={item} iconSize={48} className="detail-poster" />;
   }
 
   const start = () => {
@@ -122,37 +122,35 @@ export const InfoPreview = forwardRef(function InfoPreview({ item, onStart, onSt
 
   return (
     <div className="detail-preview">
-      {(item.thumbnail || playing) && (
-        <div className="detail-poster-box" data-previewing={playing || undefined}>
-          {playing ? (
-            <>
-              <video
-                ref={keepVideo}
-                className="detail-preview-video"
-                src={src}
-                muted={muted}
-                playsInline
-                disableRemotePlayback
-                preload="auto"
-                onError={(e) => fail(e.currentTarget?.error || e)}
-                poster={normalizeImageUrl(item.thumbnail) || undefined}
-              />
-              <span className="detail-preview-label" data-testid="detail-preview-label">Preview</span>
-              <PlainButton
-                className="detail-preview-sound"
-                data-testid="detail-preview-sound"
-                aria-label={muted ? 'Sound on' : 'Sound off'}
-                aria-pressed={!muted}
-                onClick={() => setMuted((m) => !m)}
-              >
-                {muted ? <IconVolumeOff size={18} /> : <IconVolume size={18} />}
-              </PlainButton>
-            </>
-          ) : (
-            <ArtFrame alone item={item} iconSize={48} className="detail-poster" />
-          )}
-        </div>
-      )}
+      <div className="detail-poster-box" data-previewing={playing || undefined}>
+        {playing ? (
+          <>
+            <video
+              ref={keepVideo}
+              className="detail-preview-video"
+              src={src}
+              muted={muted}
+              playsInline
+              disableRemotePlayback
+              preload="auto"
+              onError={(e) => fail(e.currentTarget?.error || e)}
+              poster={normalizeImageUrl(item.thumbnail) || undefined}
+            />
+            <span className="detail-preview-label" data-testid="detail-preview-label">Preview</span>
+            <PlainButton
+              className="detail-preview-sound"
+              data-testid="detail-preview-sound"
+              aria-label={muted ? 'Sound on' : 'Sound off'}
+              aria-pressed={!muted}
+              onClick={() => setMuted((m) => !m)}
+            >
+              {muted ? <IconVolumeOff size={18} /> : <IconVolume size={18} />}
+            </PlainButton>
+          </>
+        ) : (
+          <ArtFrame alone item={item} iconSize={48} className="detail-poster" />
+        )}
+      </div>
       <Button
         data-testid="detail-preview"
         className="detail-preview-toggle"

@@ -43,6 +43,23 @@ describe('a game that was refused', () => {
     expect(screen.queryByTestId('dispatch-elsewhere-to-hall-tv')).toBeNull();
   });
 
+  it.each(['UNSUPPORTED', 'OUTSIDE_SCHEDULE', 'PLAY_TIME_NEEDED', 'NOT_ELIGIBLE', 'PLAYER_NOT_YOURS', 'GAME_OWNED', 'NO_COPY'])('%s: the same try gets the same answer, so there is no Retry', (code) => {
+    show({ code, said: 'No' });
+    expect(screen.queryByTestId('dispatch-retry-g')).toBeNull();
+    expect(screen.getByTestId('dispatch-dismiss-g')).toBeTruthy();
+  });
+
+  it.each(['GAME_OPENING', 'SCHEDULE_UNREADABLE', 'CORE_FAILED'])('%s can go better the next time: Retry', (code) => {
+    show({ code, said: 'Try again in a moment' });
+    fireEvent.click(screen.getByTestId('dispatch-retry-g'));
+    expect(retry).toHaveBeenCalledWith('g');
+  });
+
+  it('a refusal about the player is the same on every screen, so no other screen is offered', () => {
+    show({ code: 'PLAYER_NOT_YOURS', said: 'You can only start your own game, or your child\'s' });
+    expect(screen.queryByTestId('dispatch-elsewhere-g')).toBeNull();
+  });
+
   it('is also said on a page that covers the tray, alone and without a second announcement', () => {
     dispatches.set('other', { attemptId: 'other', targetId: 'office-tv', distance: 'far', kind: 'play', item: { title: 'A film' }, status: 'running', steps: [] });
     show({ code: 'OUTSIDE_SCHEDULE', said: 'No' }, { failedOnly: true });

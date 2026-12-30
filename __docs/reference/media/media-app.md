@@ -1218,7 +1218,10 @@ console opens as its list and has no ▶. "Pick for Den TV" keeps games when Den
 runs them, and says that they are left out when another screen does and this one
 does not. What is on a screen is asked about before it is replaced, in its row; when
 only the server knows of it, the tray asks with **Replace it**. A refusal, and why a
-game did not start, are said in the server's words.
+game did not start, are said in the server's words, whole, on a phone too. **Retry**
+is there only when another try can go better: not for play hours, play time or
+somebody else's game (`cast/refusedSends.js`). A refusal about the player or the
+game itself offers no other screen either.
 
 **Whose game.** When the dialog opens it reads the saved games of that title
 (`GET emulator/games/:system/:gameId/players`, never from a kept answer) and

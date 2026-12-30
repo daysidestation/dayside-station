@@ -43,6 +43,7 @@ import { LocalSessionContext } from "../session/LocalSessionContext.js";
 import { useCastTarget } from "../cast/useCastTarget.js";
 import { deviceName } from "../fleet/deviceDisplay.js";
 import { deviceKind, startStepLabel, failureReason } from "../cast/castCopy.js";
+import { refusedForGood } from "../cast/refusedSends.js";
 import { executeItemAction } from "../actions/itemAction.js";
 import { UndoAction } from "../cast/DispatchProgressTray.jsx";
 import { useNav } from "./NavProvider.jsx";
@@ -261,7 +262,7 @@ function PlayBar({ record }) {
           <PlainButton className="screen-handle-action" data-testid="screen-handle-replace" onClick={() => outcomes?.replace?.(attemptId)}>
             <IconPlayerPlayFilled size={16} aria-hidden /> Replace it
           </PlainButton>
-        ) : (
+        ) : !refusedForGood(record.code) && (
           <PlainButton className="screen-handle-action" data-testid="screen-handle-retry" onClick={retry}>
             <IconRefresh size={16} aria-hidden /> Retry
           </PlainButton>
