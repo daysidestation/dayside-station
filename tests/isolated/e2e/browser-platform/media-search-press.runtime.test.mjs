@@ -1,5 +1,6 @@
 // Search answers come one source at a time, and a better one may belong above what is drawn. A row never
-// moves under a finger, a pointer or a key: the press opens the row that was there when it began.
+// moves under a finger, a pressed button, a wheel or an arrow key: the press opens the row that was there
+// when it began. A mouse that only crosses the rows holds nothing.
 import { expect, test } from '@playwright/test';
 import { serveHousehold } from './library-capture/worstCaseHousehold.fixture.mjs';
 
@@ -8,8 +9,9 @@ test.use({ serviceWorkers: 'block' });
 const film = (id, title, over = {}) => ({ id: `plex:${id}`, source: 'plex', title, type: 'movie', itemType: 'leaf', group: 'Movies', ...over });
 const FIRST = [film(1, 'Harbor One'), film(2, 'Harbor Two'), film(3, 'Harbor Three')];
 const LEAD = [film(7, 'Harbor'), film(8, 'Harbor Lights')];
+const MANY = Array.from({ length: 12 }, (_, i) => film(i + 101, `Harbor ${i + 1}`));
 
-async function open(page, baseURL, width) {
+async function open(page, baseURL, width, { first = FIRST } = {}) {
   await page.setViewportSize({ width, height: 800 });
   await serveHousehold(page, new URL(baseURL).origin, { signedIn: true, firstUseCard: false, playing: false });
   // A stream that answers when the test says so.
@@ -36,8 +38,8 @@ async function open(page, baseURL, width) {
     for (const frame of list) stream.onmessage?.({ data: JSON.stringify(frame) });
   }, frames);
   const row = (id) => page.getByTestId(phone ? `search-mode-result-plex:${id}` : `combobox-option-plex:${id}`);
-  await say({ event: 'pending', sources: ['plex', 'abs'], top: true }, { event: 'results', source: 'plex', items: FIRST, pending: ['abs'] });
-  await expect(row(2)).toBeVisible();
+  await say({ event: 'pending', sources: ['plex', 'abs'], top: true }, { event: 'results', source: 'plex', items: first, pending: ['abs'] });
+  await expect(row(first[1].id.slice(5))).toBeVisible();
   const top = async (id) => Math.round((await row(id).boundingBox()).y);
   const late = async () => {
     await say({ event: 'top', items: LEAD, groups: ['Movies'] }, { event: 'results', source: 'abs', items: [film(9, 'Harbor', { source: 'abs', id: 'abs:9' })], pending: [] }, { event: 'complete' });
@@ -60,14 +62,30 @@ test('mouse: a press that began on a row opens it, though a better answer came b
   await opened(2);
 });
 
-test('mouse: rows stay under a pointer that only rests on them', async ({ page, baseURL }) => {
+test('mouse: a pointer that only crosses the rows holds nothing, so the better answer goes first', async ({ page, baseURL }) => {
   const { top, late, middle } = await open(page, baseURL, 1440);
-  const before = [await top(1), await top(2), await top(3)];
   const { x, y } = await middle(3);
   await page.mouse.move(x, y);
   await late();
-  expect([await top(1), await top(2), await top(3)]).toEqual(before);
-  expect(await top(7)).toBeGreaterThan(before[2]);
+  expect(await top(7)).toBeLessThan(await top(1));
+});
+
+test('wheel: what comes later is in sight, right under the rows, with its heading', async ({ page, baseURL }) => {
+  const { top, late, middle } = await open(page, baseURL, 1440, { first: MANY });
+  await expect(page.getByTestId('combobox-show-all')).toBeVisible();
+  const before = [await top(101), await top(108)];
+  const { x, y } = await middle(102);
+  await page.mouse.move(x, y);
+  await page.mouse.wheel(0, 1);
+  await page.mouse.wheel(0, -1);
+  await late();
+  // Measured from the first row: the wheel itself may have scrolled the list.
+  expect(await top(108) - await top(101)).toBe(before[1] - before[0]);
+  const heading = (await page.getByText('More results', { exact: true }).boundingBox()).y;
+  const all = (await page.getByTestId('combobox-show-all').boundingBox()).y;
+  expect(heading).toBeGreaterThan(await top(108));
+  expect(await top(7)).toBeGreaterThan(heading);
+  expect(all).toBeGreaterThan(await top(7));
 });
 
 test('Enter opens the row the keys had reached', async ({ page, baseURL }) => {

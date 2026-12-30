@@ -462,6 +462,47 @@ describe('DispatchTargetPicker — several screens (PLACE.4a)', () => {
     expect(mediaLog.aimDriftWarned).toHaveBeenCalledWith(expect.objectContaining({ state: 'shown', rooms: ['Living Room'] }));
   });
 
+  describe('an aimed device that is not in the list is never a target', () => {
+    const aimAt = (...targetIds) => { castTargetState = { targetIds, mode: 'fork' }; };
+
+    it('two aimed and the list not read: the button is off until a known one is chosen, and only that one is sent to', async () => {
+      aimAt('gone-one', 'gone-two');
+      fleetDevices = [];
+      const { rerender } = render(<DispatchTargetPicker source={{ play: 'plex:1' }} />);
+      expect(screen.getByTestId('picker-submit')).toBeDisabled();
+      expect(screen.getByTestId('picker-submit')).toHaveTextContent('Choose screens');
+      fireEvent.click(screen.getByTestId('picker-submit'));
+      expect(dispatchToTarget).not.toHaveBeenCalled();
+
+      fleetDevices = [{ id: 'livingroom-tv', name: 'Living Room TV' }, { id: 'office-tv', name: 'Office TV' }];
+      rerender(<DispatchTargetPicker source={{ play: 'plex:1' }} />);
+      expect(screen.getByTestId('picker-submit')).toBeDisabled();
+      fireEvent.click(screen.getByTestId('picker-device-office-tv'));
+      expect(screen.getByTestId('picker-submit')).toHaveTextContent('Cast to Office TV');
+      fireEvent.click(screen.getByTestId('picker-submit'));
+      await waitFor(() => expect(dispatchToTarget).toHaveBeenCalledWith(expect.objectContaining({ targetIds: ['office-tv'] })));
+    });
+
+    it('one known and one not: only the known one is ticked, named and sent to', async () => {
+      aimAt('gone-one', 'office-tv');
+      render(<DispatchTargetPicker source={{ play: 'plex:1' }} />);
+      expect(screen.getByTestId('picker-device-office-tv')).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.getByTestId('picker-submit')).toHaveTextContent('Cast to Office TV');
+      fireEvent.click(screen.getByTestId('picker-submit'));
+      await waitFor(() => expect(dispatchToTarget).toHaveBeenCalledWith(expect.objectContaining({ targetIds: ['office-tv'] })));
+    });
+
+    it('the aim is ticked once the list has it, and this device is not ticked in its place', () => {
+      aimAt('office-tv');
+      fleetDevices = [];
+      const { rerender } = render(<DispatchTargetPicker intent="destination" />);
+      expect(screen.getByTestId('picker-this-device')).toHaveAttribute('aria-pressed', 'false');
+      fleetDevices = [{ id: 'office-tv', name: 'Office TV' }];
+      rerender(<DispatchTargetPicker intent="destination" />);
+      expect(screen.getByTestId('picker-device-office-tv')).toHaveAttribute('aria-pressed', 'true');
+    });
+  });
+
   it('updates the drift warning when a selected screen changes rooms while the picker is open', async () => {
     const picker = <DispatchTargetPicker source={{ play: 'plex:1', title: 'Song' }} />;
     const { rerender } = renderView(withFleet(picker));

@@ -425,8 +425,11 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
       : []),
     [crossScope, scoresFor, searchText, pick],
   );
-  // Rows on screen don't move under a hand (useHeldRows.js): a link's card, the results, the matches elsewhere.
-  const { lists: [rows, crossItems], handProps } = useHeldRows([link.item ? [link.item, ...found] : found, crossFound], `${currentScopeKey}\n${searchText}`);
+  // Rows on screen don't move under a hand, and what comes later is in sight (useHeldRows.js): a link's
+  // card, the results, the matches elsewhere.
+  const [allShown, setAllShown] = useState(false);
+  const { lists: [rows, crossItems], inSight, handProps } = useHeldRows([link.item ? [link.item, ...found] : found, crossFound], `${currentScopeKey}\n${searchText}`,
+    { sight: allShown ? Infinity : SEARCH_RESULTS_SHOWN + (link.item ? 1 : 0) });
   const results = rows.filter((row) => !isLinkItem(row));
   resultsRef.current = results;
   // Keep on Phone states stay fresh only while keepable rows are shown.
@@ -737,24 +740,25 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
             until search closes). */}
         <TopMoreList
           items={rows}
-          n={SEARCH_RESULTS_SHOWN + (link.item ? 1 : 0)}
-          // Results stream in and re-rank: the first eight are the first eight.
+          n={inSight}
+          // Results stream in and re-rank: the first eight are the first eight, and what came under them.
           stable={false}
           moreAs="li"
           testId="search-mode-results"
           moreClassName="search-mode-show-all"
           moreLabel={() => `Show all ${results.length}`}
-          onExpand={(counts) => mediaLog.listMoreExpanded({ surface: 'search-mode', ...counts })}
-          renderItem={(item, index) => (isLinkItem(item) ? (
-            <li key={item.id} className="result-row search-mode-link" data-testid="search-mode-link">
-              <LinkResultRow link={link} />
-            </li>
-          ) : (
+          onExpand={(counts) => { setAllShown(true); mediaLog.listMoreExpanded({ surface: 'search-mode', ...counts }); }}
+          renderItem={(item, index) => (
           <React.Fragment key={item.id}>
           {headingBefore(rows, index) && (
             <li className="search-mode-recents-head" role="heading" aria-level={2} data-testid="search-mode-section-heading">{headingBefore(rows, index)}</li>
           )}
-          <li className="result-row">
+          {isLinkItem(item) ? (
+          <li className="result-row search-mode-link" data-testid="search-mode-link" data-held-row={item.id}>
+            <LinkResultRow link={link} />
+          </li>
+          ) : (
+          <li className="result-row" data-held-row={item.id}>
             <SearchResultRow
               item={item}
               title={displayTitle(item)}
@@ -772,8 +776,9 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
               testId={`search-mode-result-${item.id}`}
             />
           </li>
+          )}
           </React.Fragment>
-          ))}
+          )}
         />
         {crossItems.length > 0 && (
           <li className="search-mode-cross-scope" data-testid="search-mode-cross-scope">
@@ -782,7 +787,7 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
             </div>
             <ul className="search-mode-recents-list">
               {crossItems.map((item) => (
-                <li key={item.id} className="result-row">
+                <li key={item.id} className="result-row" data-held-row={item.id}>
                   <SearchResultRow
                     item={item}
                     title={displayTitle(item)}

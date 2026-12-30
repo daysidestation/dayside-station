@@ -275,18 +275,19 @@ export function ContentCombobox({
     ? transformResults(crossItems, { query: state.search ?? '', searching: !!crossScope.searching, crossScope: true })
     : crossItems
   ).slice(0, Number.isFinite(collapseAt) ? collapseAt : RENDER_CROSS_MAX);
-  // Rows on screen don't move under a hand (useHeldRows.js).
-  const { lists: [allItems, crossShown], hold: holdRows, handProps } = useHeldRows([foundItems, crossFound], `${searchParams}\n${state.search ?? ''}`, !isBrowse);
-  if (shownRowsRef) shownRowsRef.current = allItems;
   // Collapsed search results: the first few (the current value always among
   // them), then "Show all N", which is itself a row of the keyboard model —
   // Arrow onto it and Enter expands in place with the highlight on the first
   // newly shown result. Expanded stays expanded until the list closes.
   const [showAll, setShowAll] = useState(false);
   useEffect(() => { if (!isEditing) setShowAll(false); }, [isEditing]);
-  const collapsing = !isBrowse && Number.isFinite(collapseAt) && !showAll && allItems.length > collapseAt + 1;
+  // Rows on screen don't move under a hand, and what comes later is in sight (useHeldRows.js).
+  const { lists: [allItems, crossShown], inSight, hold: holdRows, handProps } = useHeldRows([foundItems, crossFound], `${searchParams}\n${state.search ?? ''}`,
+    { enabled: !isBrowse, sight: Number.isFinite(collapseAt) && !showAll ? collapseAt : Infinity });
+  if (shownRowsRef) shownRowsRef.current = allItems;
+  const collapsing = !isBrowse && allItems.length > inSight;
   const items = collapsing
-    ? splitTopMore(allItems, { n: collapseAt, keepIds: allItems.filter((item) => normalizeValue(item?.id) === normalizeValue(value)).map((item) => item.id) }).top
+    ? splitTopMore(allItems, { n: inSight, keepIds: allItems.filter((item) => normalizeValue(item?.id) === normalizeValue(value)).map((item) => item.id) }).top
     : allItems;
   const hiddenCount = collapsing ? allItems.length - items.length : 0;
   const showAllIdx = hiddenCount > 0 ? items.length : -1;
@@ -294,6 +295,20 @@ export function ContentCombobox({
   // in the keyboard model like Show all. Arrow onto it, Enter widens.
   const widenIdx = !isBrowse && scopeEmpty && items.length === 0 ? 0 : -1;
   const crossStartIdx = items.length + (showAllIdx >= 0 ? 1 : 0) + (widenIdx >= 0 ? 1 : 0);
+  // The row the keys reached stays the chosen one when later rows come in above it (Show all, a match elsewhere).
+  const reached = useRef({ idx: -1, key: null });
+  useLayoutEffect(() => {
+    const keys = [...items.map((item) => item.id), ...(showAllIdx >= 0 ? ['__show_all__'] : []), ...(widenIdx >= 0 ? ['__widen__'] : []), ...crossShown.map((item) => item.id)];
+    const { idx, userNavigated } = state.highlight;
+    const last = reached.current;
+    const now = keys.indexOf(last.key);
+    if (userNavigated && !isBrowse && idx === last.idx && keys[idx] !== last.key && now >= 0) {
+      reached.current = { idx: now, key: last.key };
+      dispatch({ type: 'HIGHLIGHT', idx: now, userNavigated: true });
+      return;
+    }
+    reached.current = { idx, key: keys[idx] ?? null };
+  });
   const crossPending = crossScope?.active && crossScope.searching ? (crossScope.pending ?? []) : [];
   const crossHeading = crossShown.length > 0
     ? (crossScopeTitle
@@ -824,6 +839,7 @@ export function ContentCombobox({
         value={item.id}
         data-testid={`combobox-option-${item.id}`}
         data-value={item.id}
+        data-held-row={item.id}
         data-highlighted={isHighlighted ? 'true' : 'false'}
         data-current={isCurrent ? 'true' : 'false'}
         data-container={container ? 'true' : 'false'}

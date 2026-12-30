@@ -153,6 +153,23 @@ describe('SearchMode streaming lifecycle', () => {
     expect(order()[1]).toContain('Arrivals');
   });
 
+  it('what comes after a finger is on the list stands under the rows in sight, before Show all, with its heading', async () => {
+    const row = (id, title) => ({ id: `plex:${id}`, title, source: 'plex', type: 'movie', group: 'Movies', score: 100 - id });
+    render(<Harness />);
+    await issueSearch();
+    const stream = MockEventSource.instances[0];
+    act(() => {
+      stream.simulateMessage({ event: 'pending', sources: ['plex', 'abs'], top: true });
+      stream.simulateMessage({ event: 'results', source: 'plex', items: Array.from({ length: 12 }, (_, i) => row(i + 1, `Arrival ${i + 1}`)), pending: ['abs'] });
+    });
+    const first = await screen.findByTestId('search-mode-result-plex:1');
+    fireEvent.pointerDown(first, { pointerType: 'touch' });
+    act(() => stream.simulateMessage({ event: 'top', items: [row(99, 'Arrival')], groups: ['Movies'] }));
+    await screen.findByTestId('search-mode-result-plex:99');
+    const drawn = [...screen.getByTestId('search-mode-results').children].map((el) => el.dataset.heldRow ?? el.textContent);
+    expect(drawn.slice(7, 11)).toEqual(['plex:8', 'More results', 'plex:99', 'Show all 13']);
+  });
+
   it('a source that failed with nothing found keeps the room of the results', async () => {
     render(<Harness />);
     await issueSearch();

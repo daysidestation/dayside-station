@@ -642,7 +642,10 @@ send, words })`; adopting another control is that call plus its tolerance.
   no name), with what it is playing; choosing it runs the item on this
   device's own session. **Choose several screens** is a quiet text button at
   the foot; only then do the rows take checkmarks and a confirm button
-  ("Play on Office Screen + Living Room TV") appear.
+  ("Play on Office Screen + Living Room TV") appear. Only a device in the list
+  is a target: an aimed one that is not there (the list could not be read, or
+  the device is gone) is not ticked, and the confirm button stays off until a
+  listed one is chosen.
 - **Play on… while something plays here** (PLACE.6a/AC2). The picker shows
   one switch under Here, **Stop it here** (on = Move, off = keep playing here
   too), pre-set to the choice made last time; changing it is remembered. A
@@ -1420,11 +1423,14 @@ a look reach outside this device):
    nothing found, a line says so and offers it again, and the rows keep their
    room, in both. Results are shown as soon as they are found; the leading rows
    go above them when they come, at most three seconds later, but only while
-   nobody has touched the list. From the first touch, pointer, wheel or key on it
-   the rows stay where they are until the next search, and what comes later goes
-   below, under **More results** (`combobox/useHeldRows.js`). A press opens the
-   row that was there when it began; one that comes less than 600 ms after rows
-   moved does nothing. The line that says sources are still answering keeps its
+   nobody has taken hold of the list. From the first press, wheel, touch scroll or
+   arrow key on it (a mouse that only crosses it takes no hold) the rows in sight
+   stay where they are until the next search, and what comes later stands right
+   under them, under **More results**, never behind **Show all**
+   (`combobox/useHeldRows.js`). A press opens the row that was there when it began.
+   It does nothing on a row that took that place less than 400 ms before; a row
+   that did not move, the first list of a new search, and Enter work at once.
+   The line that says sources are still answering keeps its
    place when it is done, and a failure line stands after the rows, not above them.
    While the devices are read, the header's "Plays on" holds the name of a
    remembered or usual device in a line's shape, and says "Reading which device

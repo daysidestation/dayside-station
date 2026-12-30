@@ -111,6 +111,32 @@ describe('ContentCombobox streaming-search lifecycle', () => {
     expect(onChange.mock.calls[0][0]).toBe('plex:2');
   });
 
+  it.each([['a wheel over the rows', false], ['the keys, on Show all', true]])('what comes after %s is under them, in sight, with its heading', async (_, keys) => {
+    const leadFirst = (results, { top }) => (top ? [...top.items, ...results.filter((r) => !top.items.some((t) => t.id === r.id))] : results);
+    const { input } = renderScopedCombobox({ transformResults: leadFirst, collapseAt: 3 });
+    await typeSearch(input, 'arrival');
+    const stream = MockEventSource.instances[0];
+    const row = (id, title) => ({ id: `plex:${id}`, title, source: 'plex', type: 'movie' });
+    act(() => {
+      stream.simulateMessage({ event: 'pending', sources: ['plex'], top: true });
+      stream.simulateMessage({ event: 'results', source: 'plex', items: [1, 2, 3, 4, 5, 6].map((n) => row(n, `Arrival ${n}`)), pending: ['abs'] });
+    });
+    await screen.findByText('Arrival 1');
+    const drawn = () => [...document.querySelectorAll('[data-testid^="combobox-option-plex:"], [data-testid="combobox-section-heading"], [data-testid="combobox-show-all"]')]
+      .map((el) => (el.dataset.testid === 'combobox-section-heading' ? el.textContent : el.dataset.testid.replace('combobox-option-', '')));
+    expect(drawn()).toEqual(['plex:1', 'plex:2', 'plex:3', 'combobox-show-all']);
+    if (keys) for (let i = 0; i < 4; i += 1) fireEvent.keyDown(input, { key: 'ArrowDown' });
+    else fireEvent.wheel(screen.getByText('Arrival 1'));
+    act(() => stream.simulateMessage({ event: 'top', items: [row(9, 'Arrival')], groups: [] }));
+    await screen.findByText('Arrival');
+    expect(drawn()).toEqual(['plex:1', 'plex:2', 'plex:3', 'More results', 'plex:9', 'combobox-show-all']);
+    if (!keys) return;
+    // The keys stay where they were, though a row came in above it.
+    expect(screen.getByTestId('combobox-show-all')).toHaveAttribute('data-highlighted', 'true');
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(drawn()).toEqual(['plex:1', 'plex:2', 'plex:3', 'More results', 'plex:9', 'plex:4', 'plex:5', 'plex:6']);
+  });
+
   it('keeps partial results visible and retries only the failed source with the active scope', async () => {
     // Break caught: whole-query status retry either drops successful results or
     // loses the caller's active scope instead of narrowing to the failed source.
