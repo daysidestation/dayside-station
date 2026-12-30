@@ -20,7 +20,7 @@ import { Callout } from '@/lib/ui/Callout.jsx';
 import { DataSlot, Skeleton, SkeletonText, dataOutcome } from '@/lib/ui';
 import { useApiResource } from '@/lib/hooks/useApiResource.js';
 import { usePhoneKeeps, useWatchPhoneKeeps } from "../cast/usePhoneKeeps.jsx";
-import { phonePage, formatBytes, KEEP_PROBLEM_STATES } from "../cast/phoneKeeps.js";
+import { installsInUse, phonePage, formatBytes, KEEP_PROBLEM_STATES } from "../cast/phoneKeeps.js";
 import { useNav } from "../shell/NavProvider.jsx";
 import { SearchLauncherContext } from "../shell/SearchLauncherContext.js";
 import { findAreas } from "../browse/findAreas.js";
@@ -213,10 +213,7 @@ export function PhoneKeepsView({ deviceId }) {
     );
   }
 
-  const live = page.installs.filter((i) => !i.gone);
-  // The install in use; with none marked, the one heard from last.
-  const inUse = live.filter((i) => i.current);
-  const now = inUse.length ? inUse : live.slice().sort((a, b) => Date.parse(b.lastPollAt ?? 0) - Date.parse(a.lastPollAt ?? 0)).slice(0, 1);
+  const now = installsInUse(page.installs);
   const earlier = page.installs.filter((i) => !now.includes(i));
   const holding = earlier.filter((i) => !i.gone && i.items.length > 0);
   const gone = earlier.filter((i) => i.gone);
@@ -298,7 +295,7 @@ export function PhoneKeepsView({ deviceId }) {
       {now.map((install) => (
         <section key={install.installId} className="keeps-section" data-testid="phone-keeps-install">
           <div className="keeps-section-head">
-            <Title order={2}>Kept on it now</Title>
+            <Title order={2}>Kept on this phone</Title>
             {install.items.length > 0 && <span className="keeps-space" data-testid="phone-keeps-space">{install.space}</span>}
           </div>
           {install.items.length > 0 ? items(install) : (
@@ -357,7 +354,7 @@ export function KeptShape() {
   return (
     <div className="keeps-section" aria-hidden="true">
       <div className="keeps-section-head">
-        <Title order={2}>Kept on it now</Title>
+        <Title order={2}>Kept on this phone</Title>
         <span className="keeps-space"><SkeletonText width="12em" /></span>
       </div>
       <ArtCollection as="ul" className="keeps-items" items={[]}>

@@ -965,9 +965,9 @@ failed. Routines flagged for the same reason share one entry: the reason once,
 then how many routines and their names ("Living Room TV is off; the routine
 will turn it on" / "9 routines: …"); the ones that need attention come first.
 
-**What is on a phone** (`phone-keeps`, from **Downloads** on a phone's line on Devices): the
+**What is on a phone** (`phone-keeps`, from **Kept on this phone (12)** on a phone's line on Devices; the number shows once the phone has said): the
 install in use leads, with whether it is connected, its model and last report,
-then **Kept on it now**: its room ("1.2 GB kept · 4 GB limit · 15 GB free on
+then **Kept on this phone**: its room ("1.2 GB kept · 4 GB limit · 15 GB free on
 phone") and each kept item with its picture, state and **Remove** (the title
 opens the item); with nothing kept it says so. Keeps still waiting (with
 **Cancel**) and refusals sit above it. **Left by earlier installs** (beside it
@@ -1245,7 +1245,8 @@ cut; what the play does stays whole, on a line of its own when the text is
 large. The list is never taller than the room beside its control: a longer one
 scrolls. The current
 choice carries a ✓. **This browser** (or **This phone**) is always the row after the screens, one
-press away. A one-off list ends with a quieter **Choose several screens…**,
+press away. A one-off list starts with **Always play here**: ticked before the pick, the pick
+becomes the header's choice too; left alone, it is for this play only. A one-off list ends with a quieter **Choose several screens…**,
 which opens the several-screen picker (`cast/DispatchTargetPicker.jsx`).
 Opening the list only reads the fleet store: nothing is woken, powered or
 contacted. Logged as `dest.list-opened {current, screens, via, oneOff}` and,

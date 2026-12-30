@@ -3090,8 +3090,8 @@ send is unchanged (`GET /api/v1/device/:id/load`, WakeAndLoad, the dispatch tray
     installs: one entry each, by model). The info view shows the phone's word on the item
     in the lifecycle's words ("Waiting for Phone · asked 12:04", "Received by Phone",
     "Downloading 3 of 12 · 84 MB of 230 MB on Phone", "On Phone · 230 MB", "Phone refused:
-    …"; a track finds its album's keep) with a link to the phone's page. **On this phone**
-    (Devices → the phone's card, view `phone-keeps`) lists per install what it keeps,
+    …"; a track finds its album's keep) with a link to the phone's page. **Kept on this phone**
+    (Devices → the phone's line, view `phone-keeps`) lists per install what it keeps,
     largest first, with size and state, the room ("910 MB kept · 4.0 GB limit · 15.0 GB
     free on phone"), Remove, the keeps still waiting (time asked, Cancel), refusals, and
     gone installs. States are read only while something keepable is on screen and the

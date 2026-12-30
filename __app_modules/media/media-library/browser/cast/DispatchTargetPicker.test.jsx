@@ -115,6 +115,17 @@ describe('DispatchTargetPicker / useDispatchTargetPicker', () => {
     expect(screen.getByTestId('picker-why')).toHaveTextContent('Kitchen Speaker can’t show video');
   });
 
+  it('says once that a device that is not reporting can still be played on, and nothing when all report', () => {
+    fleetDevices = ['office-tv', 'den-tv'].map((id) => ({ id, name: id, type: 'linux-pc' }));
+    const { unmount } = render(<DispatchTargetPicker source={{ play: 'plex:1' }} />);
+    expect(screen.getAllByTestId('picker-still')).toHaveLength(1);
+    expect(screen.getByTestId('picker-still')).toHaveTextContent('You can still play on a device that is not reporting.');
+    unmount();
+    fleetEntries = Object.fromEntries(fleetDevices.map(({ id }) => [id, { receivedAt: Date.now(), snapshot: { state: 'idle' } }]));
+    render(<DispatchTargetPicker source={{ play: 'plex:1' }} />);
+    expect(screen.queryByTestId('picker-still')).toBeNull();
+  });
+
   it('logs cast.sheet_opened exactly once per mount, not per render', () => {
     const { rerender } = render(<DispatchTargetPicker source={{ play: 'plex:1' }} />);
     rerender(<DispatchTargetPicker source={{ play: 'plex:1', title: 'changed' }} />);
