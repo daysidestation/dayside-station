@@ -117,6 +117,13 @@ function RowShape({ frames, height, gap }) {
   return <Row height={height} gap={gap}>{frames.map((frame, i) => <CoverShape key={i} frame={frame} height={height} />)}</Row>;
 }
 
+const SMALL = 44;
+/** One cover, whole, at the start of a row of words. */
+export function SmallCover({ title, frame = framesOf([title])[0] }) {
+  const url = coverUrl(title, frame, SMALL);
+  return <span className="arrange-title__cover" aria-hidden="true">{url && <img src={url} alt="" loading="lazy" decoding="async" draggable={false} style={{ height: Math.min(SMALL, SMALL / RATIO[frame]), width: Math.min(SMALL, SMALL * RATIO[frame]) }} />}</span>;
+}
+
 export const howMany = (total) => `${total} title${total === 1 ? '' : 's'}`;
 /** What stands beside a shelf's name: its note and how many titles it holds. */
 export const shelfFacts = ({ note, total }) => [note, howMany(total)].filter(Boolean).join(' · ');

@@ -65,6 +65,10 @@ export function displaysVisit(person, key = '') {
     arrangePath: own(ARRANGE),
     /** One display to arrange, with its first `take` titles. */
     settingsPath: (id, take = PAGE_SIZE) => own(`${BASE}/${encodeURIComponent(id)}/settings?take=${take}`),
+    /** What lines would bring to a display, before they are added. */
+    linesPath: (lines) => own(`api/v1/media/display-lines?lines=${encodeURIComponent(JSON.stringify(lines))}`),
+    /** The libraries films can be chosen from by rule. */
+    librariesPath: own('api/v1/media/film-libraries'),
     nameOf: (id) => names.get(`${key}|${id}`) ?? null,
     keepName: (id, name) => { names.set(`${key}|${id}`, name); },
     on: () => read().on === true,

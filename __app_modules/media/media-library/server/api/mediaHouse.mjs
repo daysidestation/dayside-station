@@ -33,6 +33,8 @@
  * - PUT    /display-tabs                — the whole list of tabs { revision, tabs }
  * - POST   /display-tabs/undo           — undo the change that answered with { revision }
  * - GET    /displays/:id/settings       — one display to arrange (?take=)
+ * - GET    /display-lines               — what lines would bring before they are added (?lines=, JSON)
+ * - GET    /film-libraries              — the libraries a `films` line can read, with their ratings
  * - POST   /displays                    — a new display { revision, name, … }
  * - PUT    /displays/:id                — change one display { revision, … }
  * - DELETE /displays/:id                — remove it from every tab (?revision=); its query stays
@@ -300,6 +302,16 @@ export function createMediaHouseRouter({ screenRegistry = null, routineCatalog =
     const display = await arrangement.display({ householdId: hid(req), id: req.params.id, take: Number(take) });
     if (!display) return res.status(404).json({ error: 'Nothing on display under this name', code: 'DISPLAY_NOT_FOUND' });
     res.json(display);
+  }));
+
+  router.get('/display-lines', arranging, guarded(async (req, res) => {
+    let lines = null;
+    try { lines = JSON.parse(str(req.query.lines)); } catch { /* refused below: no list */ }
+    res.json(await arrangement.tryLines(lines));
+  }));
+
+  router.get('/film-libraries', arranging, guarded(async (req, res) => {
+    res.json(await arrangement.filmLibraries());
   }));
 
   // Only what may be set is passed on by name: `take` and the household are not the body's to say.

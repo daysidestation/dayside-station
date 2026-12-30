@@ -28,3 +28,28 @@ export function lineWords({ line, lists, count }) {
   const [name, kind = null] = named({ line, lists });
   return { name, facts: [kind, count === null ? null : count ? howMany(count) : 'Nothing found'].filter(Boolean).join(' · ') };
 }
+
+// ---- What can be added ----
+const RUNS = new Set(['show', 'series', 'season']);
+const WORKS = new Set([...RUNS, 'album', 'artist', 'author', 'book', 'audiobook']);
+
+/** The ways to fill a display from something that holds others: `{key, name, line}`. */
+export function linesOf(item) {
+  const { id } = item;
+  const type = item.metadata?.type ?? item.type;
+  return [
+    { key: 'all', name: 'Everything in it', line: { type: 'list', id } },
+    ...(RUNS.has(type) ? [{ key: 'newest', name: 'Only the newest', line: { type: 'newest', ids: [id] } }] : []),
+    // It has a cover of its own, so it can stand on the shelf itself.
+    ...(WORKS.has(type) ? [{ key: 'itself', name: 'The whole as one title', line: { type: 'titles', ids: [id] } }] : []),
+  ];
+}
+
+/** Which films a rule can choose. */
+export const FILM_CHOICES = [
+  ...[12, 24, 48].map((newest) => ({ key: `newest ${newest}`, name: `The newest ${newest}`, rule: { newest } })),
+  ...[1, 2, 5].map((years) => ({ key: `unseen ${years}`, name: `Not seen for ${spanOf(years * YEAR)}`, rule: { notPlayedFor: years * YEAR } })),
+  { key: 'all', name: 'All', rule: {} },
+];
+/** The line of a rule, its words in the order the server gives them. */
+export const filmsLine = ({ library, which, ratings }) => ({ type: 'films', library, ...(ratings.length && { ratings }), ...FILM_CHOICES.find(({ key }) => key === which).rule });

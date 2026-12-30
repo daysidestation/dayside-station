@@ -19,6 +19,24 @@ const invented = () => ({
   })),
 });
 
+// What the library holds beside the displays: lists by their id.
+const LISTS = {
+  'plex:rain': { title: 'Rain', type: 'collection', titles: ['r1', 'r2', 'r3'] },
+  'plex:none': { title: 'None yet', type: 'collection', titles: [] },
+  'plex:saga': { title: 'Saga', type: 'show', titles: ['s1', 's2'] },
+};
+const FILMS = Array.from({ length: 30 }, (_, i) => `f${i}`);
+const readBy = {
+  titles: ({ ids }) => ids.map((id) => id.slice(5)), list: ({ id }) => LISTS[id]?.titles ?? [], newest: ({ ids }) => ids.flatMap((id) => LISTS[id].titles.slice(-1)),
+  films: ({ newest, ratings }) => (ratings?.includes('R') ? [] : FILMS.slice(0, newest ?? 30)),
+};
+/** A line as the settings of a display say it. */
+function told(line) {
+  const ids = readBy[line.type](line);
+  const lists = line.type === 'list' || line.type === 'newest' ? [line.id ?? line.ids].flat().map((id) => ({ title: LISTS[id]?.title ?? null, type: LISTS[id]?.type ?? null })) : [];
+  return { line, lists, count: ids.length, titles: ids.map((id) => title(id)) };
+}
+
 export function arrangeServer(state = invented()) {
   let n = 1;
   // As on the server: the same arrangement has the same mark, so what an undo brings back can be undone further.
@@ -40,18 +58,24 @@ export function arrangeServer(state = invented()) {
   const put = (sent) => ({ ...state, tabs: sent.map((tab) => ({ hidden: false, displays: [], ...when, ...state.tabs.find(({ id }) => id === tab.id), id: tab.id ?? `made-${n}`, ...tab })) });
   const display = (id, { revision: _, take, tabs, leaveOut, lines, ...sent }) => {
     const was = state.displays.find((each) => each.id === id);
-    const known = [...was.titles, ...was.leaveOut];
+    const held = (line) => was.lines.find((each) => JSON.stringify(each.line) === JSON.stringify(line));
+    const now = lines?.map((line) => { const { titles: _titles, ...said } = held(line) ?? told(line); return said; }) ?? was.lines;
+    const brought = (lines ?? []).filter((line) => !held(line)).flatMap((line) => told(line).titles);
+    const mine = [...was.titles, ...was.leaveOut];
+    const known = [...mine, ...brought.filter(({ id: each }) => !mine.some((one) => one.id === each))];
     const out = leaveOut ? leaveOut.map((each) => known.find((held) => held.id === each)) : was.leaveOut;
     const pins = sent.pins ?? was.pins;
     const all = known.filter((held) => !out.includes(held));
     const titles = [...pins.map((pin) => all.find((held) => held.id === pin)), ...all.filter((held) => !pins.includes(held.id))];
-    return { ...state, displays: state.displays.map((each) => (each.id === id ? { ...was, ...sent, leaveOut: out, titles, lines: lines ? was.lines.filter(({ line }) => lines.some((kept) => JSON.stringify(kept) === JSON.stringify(line))) : was.lines } : each)) };
+    return { ...state, displays: state.displays.map((each) => (each.id === id ? { ...was, ...sent, leaveOut: out, titles, lines: now } : each)) };
   };
 
   async function answer(address, data = {}, method = 'GET') {
     const [path, query = ''] = address.split('#')[0].split('?');
     if (method !== 'GET') log.push([method, path.replace('api/v1/media/', ''), copy(data)]);
     if (method !== 'GET' && fail.length) { const error = fail.shift(); if (error) throw error; }
+    if (path === 'api/v1/media/display-lines') return { lines: JSON.parse(new URLSearchParams(query).get('lines')).map(told).map((one) => ({ ...one, titles: one.titles.slice(0, 3) })) };
+    if (path === 'api/v1/media/film-libraries') return { libraries: [{ library: 1, name: 'Films', ratings: ['G', 'PG', 'R'] }, { library: 2, name: 'Clips', ratings: [] }] };
     const from = data.revision ?? new URLSearchParams(query).get('revision');
     if (path === `${TABS}/undo`) {
       if (!past.has(from)) throw refused(404, { code: 'NOTHING_TO_UNDO', error: 'There is nothing to undo any more' });

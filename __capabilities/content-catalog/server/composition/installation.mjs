@@ -175,7 +175,7 @@ export function createQueryTitles({ registry, savedQueryService, contentCatalog,
     savedQueries: savedQueryService,
     contentCatalog,
     factsOf: limitFactsOf,
-    films: plex ? { source: 'plex', read: (rule) => plex.getFilms(rule) } : null,
+    films: plex ? { source: 'plex', read: (rule) => plex.getFilms(rule), libraries: () => plex.getFilmLibraries() } : null,
     deadline: new NodePromiseDeadline(),
     logger: logger.child?.({ module: 'query-titles' }) ?? logger,
   });

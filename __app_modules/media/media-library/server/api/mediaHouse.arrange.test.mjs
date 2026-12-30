@@ -370,6 +370,51 @@ describe('undo', () => {
   });
 });
 
+describe('trying lines before they are added', () => {
+  const tried = (lines, child) => call('get', `/display-lines?lines=${encodeURIComponent(JSON.stringify(lines))}`, null, child);
+
+  it('says of each line what it reads, how many titles it has, and the first few', async () => {
+    const { status, body } = await tried([{ type: 'list', id: 'films:shared' }, { type: 'list', id: 'films:empty' }, { type: 'newest', ids: ['films:grown'] }, { type: 'titles', ids: ['films:104'] }]);
+    expect(status).toBe(200);
+    expect(body.lines.map(({ lists, count, titles }) => [lists.map(({ title }) => title), count, names(titles)])).toEqual([
+      [['Title shared'], 3, ['films:101', 'films:902', 'films:103']], [['Title empty'], 0, []], [['Title grown'], 1, ['films:904']], [[], 1, ['films:104']],
+    ]);
+    expect(body.lines[0].line).toEqual({ type: 'list', id: 'films:shared' });
+    expect(Object.keys(body.lines[0].titles[0])).toEqual(['id', 'title', 'type', 'parentTitle', 'art']);
+  });
+
+  it('counts for a caller with limits only what they may see, and names no hidden list', async () => {
+    const { body } = await tried([{ type: 'list', id: 'films:shared' }, { type: 'list', id: 'films:grown' }], true);
+    expect(body.lines.map(({ lists, count }) => [lists, count])).toEqual([[[{ title: 'Title shared', type: 'movie' }], 2], [[], 0]]);
+    expect(JSON.stringify(body.lines.map(({ lists, titles }) => [lists, titles]))).not.toMatch(/films:9|grown/);
+  });
+
+  it('a source that did not answer is not an empty list', async () => {
+    failing = true;
+    expect((await tried([{ type: 'list', id: 'films:shared' }])).body.lines[0]).toMatchObject({ count: null, titles: [] });
+  });
+
+  it('refuses a line it cannot use, too many of them, and what is no list', async () => {
+    const codes = async (path) => { const { status, body } = await call('get', path); return [status, body.code]; };
+    expect([(await tried([{ type: 'list', id: 'films:shared' }, { type: 'list' }])).body]).toEqual([{ error: expect.any(String), code: 'INVALID_LINE', line: 1 }]);
+    expect((await tried(Array(13).fill({ type: 'list', id: 'films:shared' }))).body.code).toBe('INVALID_LINE');
+    for (const path of ['/display-lines', '/display-lines?lines=x', '/display-lines?lines=%7B%7D', '/display-lines?lines=%5B%5D']) expect(await codes(path)).toEqual([400, 'INVALID_LINE']);
+  });
+
+  it('the libraries films can be chosen from; for a caller with limits those with something for them, and its ratings', async () => {
+    const held = { 1: ['films:101', 'films:902'], 2: ['films:903'] };
+    const described = (ids) => ids.map((id) => ({ id, title: id, type: 'movie', parentTitle: null, art: { url: null, shape: null }, facts: { contentRating: /:9/.test(id) ? 'R' : 'G' } }));
+    start({
+      filmLibraries: async () => [{ library: 1, name: 'Films', ratings: ['G', 'R'] }, { library: 2, name: 'Late films', ratings: ['R'] }],
+      titlesIn: async ([{ library }]) => ({ titles: described(held[library]), failed: [] }),
+    });
+    expect((await call('get', '/film-libraries')).body).toEqual({ libraries: [{ library: 1, name: 'Films', ratings: ['G', 'R'] }, { library: 2, name: 'Late films', ratings: ['R'] }] });
+    expect((await call('get', '/film-libraries', null, true)).body).toEqual({ libraries: [{ library: 1, name: 'Films', ratings: ['G'] }] });
+    start({ filmLibraries: async () => { throw new Error('down'); } });
+    expect((await call('get', '/film-libraries')).status).toBe(503);
+  });
+});
+
 describe('a caller with content limits', () => {
   it('is told of no display, tab, pin, title left out, line or number that is not for them', async () => {
     const all = await arrangement(true);
@@ -424,7 +469,7 @@ it('404 for an unknown household; 501 when not wired', async () => {
   expect((await call('get', '/display-tabs?household=other')).status).toBe(404);
   const bare = express();
   bare.use(createMediaHouseRouter({ logger: quiet }));
-  for (const [method, path] of [['get', '/display-tabs'], ['put', '/display-tabs'], ['post', '/display-tabs/undo'], ['get', '/displays/a/settings'], ['post', '/displays'], ['put', '/displays/a'], ['delete', '/displays/a']]) {
+  for (const [method, path] of [['get', '/display-tabs'], ['get', '/display-lines'], ['get', '/film-libraries'], ['put', '/display-tabs'], ['post', '/display-tabs/undo'], ['get', '/displays/a/settings'], ['post', '/displays'], ['put', '/displays/a'], ['delete', '/displays/a']]) {
     expect((await request(bare)[method](path)).status).toBe(501);
   }
 });

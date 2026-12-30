@@ -22,10 +22,15 @@ import {
 const SEEN_KEPT = 100;
 const UNDO_KEPT = 50;
 const ON_A_ROW = 3;
+const TRIED_AT_ONCE = 12;
 
 const refuse = (code, message, details) => Object.assign(new Error(message), { code, ...(details && { details }) });
 const drawn = ({ id, title, type, parentTitle, art }) => ({ id, title, type, parentTitle, art });
 const TURNS = ['never', 'daily', 'weekly'];
+
+/** What a line reads by name: its list, or the containers it takes the newest of. */
+const listedIn = (line) => (line?.type === 'list' || line?.type === 'newest' ? [line.ids ?? line.id ?? []].flat() : []);
+const namesIn = (ids, known) => ids.map((id) => ({ title: known.get(id)?.title ?? null, type: known.get(id)?.type ?? null }));
 
 /** The last few of a kind, by key. */
 function keep(map, key, value, most) {
@@ -52,7 +57,7 @@ export class DisplayArrangementService {
   /**
    * @param {Object} deps
    * @param {{open: Function, usedElsewhere: Function, replace: Function, putBack: Function}} deps.store - YamlDisplaysDatastore
-   * @param {{fillOf: Function, describe: Function, problemOf: Function, saveLines: Function, putBack: Function}} deps.queries - the catalog's QueryTitlesService
+   * @param {{fillOf: Function, describe: Function, titlesIn: Function, filmLibraries: Function, problemOf: Function, saveLines: Function, putBack: Function}} deps.queries - the catalog's QueryTitlesService
    * @param {{filled: Function, allowed: Function, forgetQuery: Function, today: Function}} deps.displays - DisplaysService
    * @param {() => boolean} deps.limited - whether the current caller has content limits
    * @param {() => number} [deps.clock]
@@ -128,6 +133,49 @@ export class DisplayArrangementService {
       pins: parts.pins, leaveOut: parts.leaveOut.map((left) => drawn(parts.known.get(left) ?? { id: left, title: null, type: null, parentTitle: null, art: { url: null, shape: null } })),
       total: titles?.length ?? 0, titles: (titles ?? []).slice(0, take).map(drawn),
     };
+  }
+
+  /**
+   * What lines would bring, before they are added.
+   * @param {Object[]} lines
+   * @returns {Promise<{lines: Array<{line: Object, lists: Array<{title: string|null, type: string|null}>, count: number|null, titles: Object[]}>}>}
+   *   `count`: null when it could not be read; `titles`: the first few
+   */
+  async tryLines(lines) {
+    if (!Array.isArray(lines) || !lines.length || lines.length > TRIED_AT_ONCE) throw refuse('INVALID_LINE', `lines: 1 to ${TRIED_AT_ONCE} of them`);
+    lines.forEach((line, i) => {
+      const problem = this.#queries.problemOf(line);
+      if (problem) throw refuse('INVALID_LINE', problem, { line: i });
+    });
+    return { lines: await Promise.all(lines.map(async (line) => {
+      const listed = listedIn(line);
+      const [found, { known }] = await Promise.all([this.#queries.titlesIn([line]), this.#titles(listed, new Map())]);
+      const { titles, sure } = await this.#displays.allowed(found.titles);
+      const whole = sure && !found.failed.length;
+      return { line, lists: namesIn(listed.filter((id) => !this.#limited() || known.has(id)), known), count: whole ? titles.length : titles.length || null, titles: titles.slice(0, ON_A_ROW).map(drawn) };
+    })) };
+  }
+
+  /**
+   * The libraries films can be chosen from by rule. A caller with limits is told only of those that hold
+   * something for them, with the ratings of that.
+   * @returns {Promise<{libraries: Array<{library: number, name: string, ratings: string[]}>}>}
+   */
+  async filmLibraries() {
+    let libraries;
+    try {
+      libraries = await this.#queries.filmLibraries();
+    } catch (error) {
+      this.#logger.warn?.('media.displays.film_libraries_failed', { error: error.message });
+      throw this.#cannotCheck();
+    }
+    if (!this.#limited()) return { libraries };
+    const own = await Promise.all(libraries.map(async ({ library, name, ratings }) => {
+      const { titles } = await this.#displays.allowed((await this.#queries.titlesIn([{ type: 'films', library }])).titles);
+      const has = new Set(titles.map(({ facts }) => facts?.contentRating));
+      return titles.length ? { library, name, ratings: ratings.filter((rating) => has.has(rating)) } : null;
+    }));
+    return { libraries: own.filter(Boolean) };
   }
 
   // ── Changing ─────────────────────────────────────────────────────────────
@@ -411,7 +459,7 @@ export class DisplayArrangementService {
     const held = [...(shelf?.titles ?? []), ...(shelf?.pinned ?? [])].filter(({ id }) => !own || own.has(id));
     // Held, but not for them: that is known, and needs no asking.
     const refused = new Set(own ? [...(shelf?.titles ?? []), ...(shelf?.pinned ?? [])].map(({ id }) => id).filter((id) => !own.has(id)) : []);
-    const lists = lines.flatMap((line) => (line?.type === 'list' || line?.type === 'newest' ? line.ids ?? line.id ?? [] : []));
+    const lists = lines.flatMap(listedIn);
     const { known, sure } = await this.#titles([...display.pins, ...display.leaveOut, ...lists].filter((id) => !refused.has(id)), new Map(held.map((title) => [title.id, title])));
     const may = (id) => !own || known.has(id);
     return {
@@ -419,11 +467,11 @@ export class DisplayArrangementService {
       lines: lines.map((line, i) => {
         const count = this.#count(shelf, i, own);
         const named = [line?.ids ?? line?.id ?? []].flat();
-        const listed = line?.type === 'list' || line?.type === 'newest';
-        const visible = !own || (count > 0 && (!listed || named.some(may)));
+        const listed = listedIn(line);
+        const visible = !own || (count > 0 && (!listed.length || listed.some(may)));
         return {
           line: visible ? shownLine(line, own && named.filter(may)) : null,
-          lists: listed ? named.filter(may).map((id) => ({ title: known.get(id)?.title ?? null, type: known.get(id)?.type ?? null })) : [],
+          lists: namesIn(listed.filter(may), known),
           count: partial ? count || null : count,
         };
       }),

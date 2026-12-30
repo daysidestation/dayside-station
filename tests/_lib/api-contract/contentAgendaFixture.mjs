@@ -254,7 +254,7 @@ export async function contentAgendaFixture({ reviewBaseline = false } = {}) {
   expect(rows.filter(row => row.sourceOwner === contentOwner)).toHaveLength(136);
   expect(rows.filter(row => row.sourceOwner === agendaOwner)).toHaveLength(19);
   expect(rows.filter(row => row.sourceOwner === learningOwner)).toHaveLength(41);
-  expect(rows.filter(row => row.sourceOwner === mediaOwner)).toHaveLength(165);
+  expect(rows.filter(row => row.sourceOwner === mediaOwner)).toHaveLength(169);
   expect(rows.every(row => row.mountedBinding)).toBe(true);
   const compiled = compileContracts({ catalog, manifests: loadContractManifests([contentOwner, agendaOwner, learningOwner, mediaOwner]), rows });
   expect(compiled.issues).toEqual([]);

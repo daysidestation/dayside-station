@@ -104,6 +104,21 @@ export function showDisplay({ id, name }, up) {
   const when = { up, now: true, until: null, from: null };
   return onDisplay(id, `${name} ${whenOf({ up })}`, () => when, when);
 }
+export const sameLine = same;
+/** `tried`: the line with what it reads and how many titles it brings, as the server says. */
+export const addLine = ({ id, name }, { line, lists, count }, said) => onDisplay(id, `Added ${said} to ${name}`, ({ lines }) => (
+  lines.some((each) => same(each.line, line)) ? {} : { lines: [...lines, { line, lists, count }] }));
+/** One title by its name: with the others chosen so, and back when it was left out. */
+export const addTitle = ({ id, name }, title) => onDisplay(id, `Added ${nameOf(title)} to ${name}`, ({ lines, titles, total, leaveOut: out }) => {
+  const at = lines.findIndex(({ line }) => line.type === 'titles');
+  const chosen = lines[at] ?? { line: { type: 'titles', ids: [] }, lists: [], count: 0 };
+  const more = chosen.line.ids.includes(title.id) ? chosen : { ...chosen, line: { ...chosen.line, ids: [...chosen.line.ids, title.id] }, count: (chosen.count ?? 0) + 1 };
+  const here = titles.some((each) => each.id === title.id);
+  return {
+    lines: at < 0 ? [...lines, more] : lines.map((each, i) => (i === at ? more : each)),
+    leaveOut: out.filter((each) => each.id !== title.id), titles: here ? titles : [...titles, title], total: here ? total : total + 1,
+  };
+});
 export const takeLine = ({ id }, { line }, name) => onDisplay(id, `Took out ${name}`, ({ lines }) => ({ lines: lines.filter((each) => !same(each.line, line)) }));
 
 const pinnedWords = (title) => `${nameOf(title)} stays at the front`;

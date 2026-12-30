@@ -1927,6 +1927,8 @@ the one it was made from.
 | `GET /display-tabs` | everything, hidden and out of date too |
 | `GET /displays/:id/settings?take=60` | one display: settings, lines, the first `take` (1 to 1000) titles |
 | `PUT /display-tabs` `{revision, tabs: [{id?, name?, up?, hidden?, displays?}]}` | the whole list, in order. Without `id`: a new tab. One left out is removed; its displays stay |
+| `GET /display-lines?lines=<JSON>` | 1 to 12 lines before they are added |
+| `GET /film-libraries` | the libraries a `films` line can read: `{libraries: [{library, name, ratings}]}`. 503 `CANNOT_CHECK` when they cannot be read |
 | `POST /displays` `{revision, name, …}` | a new display, 201. The server gives the id |
 | `PUT /displays/:id` `{revision, name?, note?, up?, turn?, rows?, pins?, leaveOut?, tabs?, lines?}` | `tabs`: the ids of the tabs it stands on. `lines`: the whole list |
 | `DELETE /displays/:id?revision=` | off every tab and out of the file; its query file stays |
@@ -1961,6 +1963,16 @@ that answer with nothing. Such a line is saved.
 
 Send `line` back as it is for one that stays. `lists`: what a `list` or `newest` line reads, from
 which the page makes its words (`displayLines.js`: "The TV’s Movie menu", "Films by rule: newest 24, G and PG"). `count` is null when a source did not answer.
+
+`GET /display-lines` answers `{lines: [{line, lists, count, titles}]}` in the order asked: `count` as above, 0 for
+a line that brings nothing, and the first three `titles`. A caller with limits gets the count of what they may see;
+`lists` leaves out a list that is hidden from them, and `film-libraries` a library with nothing for them.
+
+**Adding titles** (`AddTitles.jsx`). "Add titles from" finds collections, series, menus and titles with the Library's
+own search. What holds others can be added whole (`list`), a series also by its newest (`newest`), and a work with a
+cover of its own as one title. Films by rule are chosen by library, newest or not seen for years, and rating. Each
+says how many titles it brings before it is added, and cannot be added when that is none. Titles added one by one share one
+`titles` line. A display with nothing in it is not shown on the page, and Arrange says so.
 
 | Refused | When |
 |---|---|

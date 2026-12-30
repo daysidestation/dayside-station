@@ -846,6 +846,50 @@ operationGroups:
       responses: {"200": {"description": "Successful response"}, "400": {"description": "Page refused"}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current grant or handler proof refused"}, "404": {"description": "Household not found, or nothing under this name for the caller"}, "409": {"description": "The file cannot be read"}, "501": {"description": "Arranging not configured"}}
   methods: [HEAD]
   paths: *pathsArrangeSettings
+- defaults: &routeTryLines
+    surfaceId: "http.media"
+    channel: "http"
+    variant: ""
+    action: "media.read"
+    access: "protected"
+    registeredDispatch: {"owner": "media", "kind": "data", "projectionId": "media.read.response"}
+    http: &httpTryLines
+      description: "Read what lines would bring to a display before they are added, within the caller's content limits."
+      responses: {"200": {"description": "For each line what it reads by name, how many titles the caller may see in it (null: it could not be read) and the first few", "content": {"application/json": {"schema": {"type": "object", "properties": {"lines": {"type": "array", "items": {"type": "object", "properties": {"line": {"type": "object", "properties": {"type": {"enum": ["titles", "list", "newest", "films"]}, "id": {"type": "string"}, "ids": {"type": "array", "items": {"type": "string"}}, "library": {}, "ratings": {}, "newest": {}, "notPlayedFor": {}}, "required": ["type"], "additionalProperties": false}, "lists": {"type": "array", "items": {"type": "object", "properties": {"title": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "type": {"anyOf": [{"type": "string"}, {"type": "null"}]}}, "required": ["title", "type"], "additionalProperties": false}}, "count": {"anyOf": [{"type": "integer"}, {"type": "null"}]}, "titles": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "title": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "type": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "parentTitle": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "art": {"type": "object", "properties": {"url": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "shape": {"anyOf": [{"type": "string"}, {"type": "null"}]}}, "required": ["url", "shape"], "additionalProperties": false}}, "required": ["id", "title", "type", "parentTitle", "art"], "additionalProperties": false}}}, "required": ["line", "lists", "count", "titles"], "additionalProperties": false}}}, "required": ["lines"], "additionalProperties": false}, "examples": {"sample": {"value": {"lines": [{"line": {"type": "list", "id": "plex:7"}, "lists": [{"title": "Winter films", "type": "collection"}], "count": 1, "titles": [{"id": "plex:42", "title": "Morning", "type": "movie", "parentTitle": null, "art": {"url": null, "shape": "tall"}}]}]}}}}}}, "400": {"description": "A line refused; line says which", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"enum": ["INVALID_LINE"]}, "line": {"type": "integer"}}, "required": ["error", "code"]}, "examples": {"invalid_line": {"value": {"error": "id: cannot be used", "code": "INVALID_LINE", "line": 0}}}}}}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current grant or handler proof refused"}, "404": {"description": "Household not found", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"enum": ["HOUSEHOLD_NOT_FOUND"]}}, "required": ["error", "code"]}, "examples": {"household_not_found": {"value": {"error": "Household not found: other", "code": "HOUSEHOLD_NOT_FOUND"}}}}}}, "501": {"description": "Arranging not configured", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Arranging not configured"}}}}}}}
+      parameters: [{"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "home"}, {"name": "lines", "in": "query", "required": true, "description": "1 to 12 lines, as JSON", "schema": {"type": "string"}, "example": "[{\"type\":\"list\",\"id\":\"plex:7\"}]"}]
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+  methods: [GET]
+  paths: &pathsTryLines
+  - {"path": "/api/v1/media/display-lines", "id": "media.media.display.lines"}
+- defaults:
+    <<: *routeTryLines
+    http:
+      <<: *httpTryLines
+      responses: {"200": {"description": "Successful response"}, "400": {"description": "A line refused"}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current grant or handler proof refused"}, "404": {"description": "Household not found"}, "501": {"description": "Arranging not configured"}}
+  methods: [HEAD]
+  paths: *pathsTryLines
+- defaults: &routeFilmLibraries
+    surfaceId: "http.media"
+    channel: "http"
+    variant: ""
+    action: "media.read"
+    access: "protected"
+    registeredDispatch: {"owner": "media", "kind": "data", "projectionId": "media.read.response"}
+    http: &httpFilmLibraries
+      description: "Read the libraries films can be chosen from by rule, within the caller's content limits."
+      responses: {"200": {"description": "The libraries that hold something for the caller, with the ratings of it", "content": {"application/json": {"schema": {"type": "object", "properties": {"libraries": {"type": "array", "items": {"type": "object", "properties": {"library": {"type": "integer"}, "name": {"type": "string"}, "ratings": {"type": "array", "items": {"type": "string"}}}, "required": ["library", "name", "ratings"], "additionalProperties": false}}}, "required": ["libraries"], "additionalProperties": false}, "examples": {"sample": {"value": {"libraries": [{"library": 6, "name": "Films", "ratings": ["G", "PG"]}]}}}}}}, "503": {"description": "The libraries could not be read", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"enum": ["CANNOT_CHECK"]}}, "required": ["error", "code"]}, "examples": {"cannot_check": {"value": {"error": "Something could not be read just now. Try again", "code": "CANNOT_CHECK"}}}}}}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current grant or handler proof refused"}, "404": {"description": "Household not found", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"enum": ["HOUSEHOLD_NOT_FOUND"]}}, "required": ["error", "code"]}, "examples": {"household_not_found": {"value": {"error": "Household not found: other", "code": "HOUSEHOLD_NOT_FOUND"}}}}}}, "501": {"description": "Arranging not configured", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Arranging not configured"}}}}}}}
+      parameters: [{"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "home"}]
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+  methods: [GET]
+  paths: &pathsFilmLibraries
+  - {"path": "/api/v1/media/film-libraries", "id": "media.media.film.libraries"}
+- defaults:
+    <<: *routeFilmLibraries
+    http:
+      <<: *httpFilmLibraries
+      responses: {"200": {"description": "Successful response"}, "503": {"description": "The libraries could not be read"}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current grant or handler proof refused"}, "404": {"description": "Household not found"}, "501": {"description": "Arranging not configured"}}
+  methods: [HEAD]
+  paths: *pathsFilmLibraries
 - defaults: &routeArrangeTabsSave
     surfaceId: "http.media"
     channel: "http"

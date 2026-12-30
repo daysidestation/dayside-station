@@ -63,7 +63,7 @@ export class QueryTitlesService {
    * @param {Object} deps
    * @param {{getQuery: (name: string) => Object|null}} deps.savedQueries - SavedQueryService
    * @param {import('./ports/IContentCatalogGateway.mjs').IContentCatalogGateway} deps.contentCatalog
-   * @param {{source: string, read: (filter: {libraryId, notPlayedFor, ratings, newest}) => Promise<{items: Object[]}>}|null} [deps.films]
+   * @param {{source: string, read: (filter: {libraryId, notPlayedFor, ratings, newest}) => Promise<{items: Object[]}>, libraries?: () => Promise<Array<{library: number, name: string, ratings: string[]}>>}|null} [deps.films]
    *   the source of `films` lines; `read` throws when it cannot be read
    * @param {(item: Object) => Object} deps.factsOf - what a content limit reads of an item
    * @param {{run: Function}} deps.deadline - promise-deadline port
@@ -112,7 +112,17 @@ export class QueryTitlesService {
    * @param {string[]} ids
    */
   async describe(ids) {
-    return this.#build([{ type: 'titles', ids }], null);
+    return this.titlesIn([{ type: 'titles', ids }]);
+  }
+
+  /** The same for lines no query holds yet. */
+  async titlesIn(lines) {
+    return this.#build(lines, null);
+  }
+
+  /** The libraries a `films` line can read. Throws when they cannot be read. */
+  async filmLibraries() {
+    return this.#films?.libraries ? this.#films.libraries() : [];
   }
 
   /**

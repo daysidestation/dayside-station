@@ -17,7 +17,7 @@ async function open(page, baseURL, [width, height], address = '/media?view=arran
   const server = arrangeServer();
   await page.setViewportSize({ width, height });
   await serveHousehold(page, new URL(baseURL).origin, { signedIn: true, firstUseCard: false, playing: false, onDisplay: true });
-  await page.route(/\/api\/v1\/media\/(display-tabs|displays\/[^/?]+)/, async (route) => {
+  await page.route(/\/api\/v1\/media\/(display-tabs|display-lines|film-libraries|displays\/[^/?]+)/, async (route) => {
     const request = route.request();
     const { pathname, search } = new URL(request.url());
     try {
@@ -26,6 +26,8 @@ async function open(page, baseURL, [width, height], address = '/media?view=arran
       await route.fulfill({ status: error.status ?? 500, json: error.body ?? {} });
     }
   });
+  const found = [['rain', 'Rain', 'collection', 'container'], ['x1', 'Rainy day', 'movie', 'leaf']].map(([id, title, type, itemType]) => ({ id: `plex:${id}`, title, itemType, metadata: { type }, art: { url: null, shape: 'tall' } }));
+  await page.route('**/content/query/search/stream**', (route) => route.fulfill({ contentType: 'text/event-stream', body: [{ event: 'results', source: 'plex', items: found, pending: [] }, { event: 'complete' }].map((said) => `data: ${JSON.stringify(said)}\n\n`).join('') }));
   await page.goto(address);
   return server;
 }
@@ -39,6 +41,34 @@ for (const size of SIZES) {
       .map((el) => [el.getAttribute('aria-label') ?? el.textContent, Math.round(el.getBoundingClientRect().height)]).filter(([, height]) => height < 36));
     expect(small).toEqual([]);
     await expect(drag(page, 'One')).toHaveCount(size[0] < 768 ? 0 : 1);
+  });
+}
+
+for (const size of [SIZES[0], COMPUTER]) {
+  test(`titles are added by name and by rule, by keyboard too, at ${size[0]}px`, async ({ page, baseURL }) => {
+    const server = await open(page, baseURL, size, '/media?view=arrange&tab=one&display=a');
+    const sheet = page.getByRole('dialog', { name: 'Add titles to Display A' });
+    const lines = page.locator('.arrange-lines > li');
+    await page.getByRole('button', { name: 'Add titles from' }).click();
+    await expect(sheet.getByRole('searchbox')).toBeFocused();
+    await page.keyboard.type('rain');
+    await expect(sheet.getByRole('listitem')).toHaveCount(2);
+    expect(await sheet.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Enter');
+    await expect(sheet.getByRole('button', { name: 'Search' })).toBeFocused();
+    await expect(sheet.getByText('3 titles')).toBeVisible();
+    await sheet.getByRole('button', { name: 'Add everything in it' }).click();
+    await expect(sheet).toHaveCount(0);
+    await expect(lines).toHaveCount(2);
+    await expect(page.getByText('Added Rain to Display A')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Add titles from' }).click();
+    await sheet.getByRole('button', { name: /^Films by rule/ }).click();
+    await expect(sheet.getByRole('status')).toHaveText('24 titles');
+    await sheet.getByRole('button', { name: 'Add', exact: true }).click();
+    await expect(lines).toHaveCount(3);
+    await expect.poll(() => server.displays()[0].lines.map(({ line }) => line.type)).toEqual(['list', 'list', 'films']);
   });
 }
 
