@@ -48,7 +48,10 @@ import { usePhoneKeeps, useWatchPhoneKeeps } from "../cast/usePhoneKeeps.jsx";
 import { KEEP_PROBLEM_STATES } from "../cast/phoneKeeps.js";
 import { ItemActionRow } from "./ItemActionRow.jsx";
 import mediaLog from "../logging/mediaLog.js";
-import { isGame } from "../cast/gameTargets.js";
+import { isGame, sameContent } from "../cast/gameTargets.js";
+import { ActivityControls } from "../fleet/ActivityControls.jsx";
+import { gameOn } from "../fleet/houseNow.js";
+import { useFleetContext } from "../fleet/useFleetContext.js";
 import { readingOf } from "../lib/reading.js";
 import { GoToLinks, ClampedSummary } from "./HeaderParts.jsx";
 import { goToOf, pathFor, placeLine } from "./browseHeaderModel.js";
@@ -87,7 +90,7 @@ export function DetailView({ contentId, focusPlay = false }) {
   if (info && pendingResume && askedPlace !== contentId) setAskedPlace(contentId);
   const { startingOnFor } = useStartingOn();
   const startingOn = startingOnFor(contentId);
-  // Addendum item 5: already on a screen → "On <screen>", Pause / Open, and
+  // Addendum item 5: already on a screen → "On <screen>", Pause (a game: its own end) / Open, and
   // PLAY is the explicit Start over there (ItemActionRow).
   const { playingOnFor, toggle: toggleOn, open: openOn } = usePlayingOn();
   const on = playingOnFor(contentId);
@@ -168,11 +171,13 @@ export function DetailView({ contentId, focusPlay = false }) {
             {on && !startingOn && (
               <Group gap="sm" className="detail-playing-on" data-testid="detail-playing-on">
                 <Text size="sm" role={onRole} data-testid="detail-playing-on-text">{on.cue ?? `On ${on.name} · ${on.paused ? 'Paused' : 'Playing'}`}</Text>
-                {on.pauses && <Button size="compact-md" variant="default" data-testid="detail-on-toggle"
-                  leftSection={on.paused ? <IconPlayerPlayFilled size={14} /> : <IconPlayerPauseFilled size={14} />}
-                  onClick={() => toggleOn(on, contentId)}>
-                  {on.paused ? 'Resume' : 'Pause'}
-                </Button>}
+                {isGame(detailItem) ? <GameEnd on={on} contentId={contentId} title={name} /> : (
+                  <Button size="compact-md" variant="default" data-testid="detail-on-toggle"
+                    leftSection={on.paused ? <IconPlayerPlayFilled size={14} /> : <IconPlayerPauseFilled size={14} />}
+                    onClick={() => toggleOn(on, contentId)}>
+                    {on.paused ? 'Resume' : 'Pause'}
+                  </Button>
+                )}
                 <Button size="compact-md" variant="default" data-testid="detail-on-open" leftSection={<IconDeviceRemote size={14} />}
                   onClick={() => openOn(on)}>
                   Open {on.name}
@@ -224,6 +229,14 @@ export function DetailView({ contentId, focusPlay = false }) {
       </DataSlot>
     </Stack>
   );
+}
+
+/** A game has no Pause: what its screen says ends it, while it is this game that is on there. */
+function GameEnd({ on, contentId, title }) {
+  const activity = useFleetContext()?.activities?.get(on.deviceId);
+  const game = gameOn(activity);
+  if (!game || !sameContent(game.contentId, contentId)) return null;
+  return <ActivityControls deviceId={on.deviceId} activity={activity} only={game.activityId} named={`${title} on ${on.name}`} />;
 }
 
 const SURFACE = { loading: 'detail-loading', failed: 'detail-error-state', empty: 'detail-empty', loaded: 'detail-view' };

@@ -200,12 +200,12 @@ describe('FlingButton picker', () => {
     expect(screen.getByTestId('fling-error')).toHaveTextContent('Den TV did not confirm. Still playing here.');
   });
 
-  it('says so when the screen started but this device kept playing', async () => {
+  it('says so when the screen started but this browser kept playing', async () => {
     handOff.mockResolvedValue({ ok: false, status: 'adopted', sourceStopped: false, error: 'source-changed' });
     renderFling();
     fireEvent.click(screen.getByTestId('fling-button'));
     await act(async () => { fireEvent.click(await screen.findByTestId('fling-target-office-tv')); });
-    expect(screen.getByTestId('fling-error')).toHaveTextContent('Started on Office TV, but this device kept playing.');
+    expect(screen.getByTestId('fling-error')).toHaveTextContent('Started on Office TV, but this browser kept playing.');
   });
 
   it('disables the targets while a fling is in flight', async () => {

@@ -31,6 +31,7 @@ import { VolumeControl } from '../shell/TransportBar.jsx';
 import { formatTime } from '../shell/formatTime.js';
 import { useLineRole } from '../shell/spokenFor.js';
 import { ActivityControls } from './ActivityControls.jsx';
+import { isGame } from '../cast/gameTargets.js';
 import { ActivityView, activityPicture } from './ActivityView.jsx';
 import AudienceRow from './AudienceRow.jsx';
 import { deviceLabel } from './deviceDisplay.js';
@@ -198,7 +199,7 @@ export function PlayingCard({ device, state: reportedState, now, activity, match
   // What is on says itself what may be done to it. One that says nothing keeps the buttons every player has.
   const offered = offeredActions(activity?.activities, snap?.sessionId);
   const ownEnd = !document && endsItself(activity?.activities, snap?.sessionId);
-  const pauses = !document && (!offered.player || offered.player.includes('play') || offered.player.includes('pause'));
+  const pauses = !document && !isGame(item) && (!offered.player || offered.player.includes('play') || offered.player.includes('pause'));
   const moves = !device.isLocal && ((offered.document ?? offered.player)?.includes('move') ?? true);
   const canMove = !!moveIdentity(snap);
   const [guardStop, stopGuardDialog] = useSlideshowStopGuard({ deviceId: sourceId }, snap ?? null, { available: active });

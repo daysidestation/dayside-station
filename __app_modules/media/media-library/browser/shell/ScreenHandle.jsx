@@ -144,7 +144,7 @@ function SessionButtons({ deviceId, name, snapshot, controller, onStopped, view 
   // is never disabled (the controller steps from the open intent).
   const hasNext = hasNextIn(snapshot, view?.item);
   const itemPhase = showsIntent(view?.item?.state) ? view.item.state : undefined;
-  if (endsItself(activities, snapshot?.sessionId)) return null;
+  if (isGame(snapshot?.currentItem) || endsItself(activities, snapshot?.sessionId)) return null;
   return (
     <>
       <PlainButton

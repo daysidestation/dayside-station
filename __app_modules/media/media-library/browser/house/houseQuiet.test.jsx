@@ -44,6 +44,12 @@ describe('planQuiet', () => {
   });
 
   const game = (over = {}) => ({ activities: [{ id: 'game-1', schema: 'game.session', version: 1, label: 'Sample Game', primary: true, payload: { gameId: 'gb/sample-game', title: 'Sample Game' }, ...over }] });
+  it('pause passes over a game, which has none', () => {
+    const now = new Map([...ON, ['office-tv', { kind: 'playing', sure: true }]]);
+    const plan = planQuiet('pause', { devices, on: now, getEntry, activities: new Map([['office-tv', game()]]) });
+    expect(plan.targets.map((t) => t.id)).toEqual(['livingroom-tv']);
+    expect(plan).toMatchObject({ missed: [], left: [] });
+  });
   it.each(['inUse', 'playing'])('stop leaves a game on (%s), and names it with the device it is on', (kind) => {
     const now = new Map([...ON, ['office-tv', { kind, sure: true }]]);
     const plan = planQuiet('stop', { devices, on: now, getEntry, activities: new Map([['office-tv', game()]]) });

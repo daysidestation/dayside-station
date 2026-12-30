@@ -873,7 +873,8 @@ Devices answers two questions: what is playing, and where something could play
 - **Pause all** / **Stop all** stand beside the heading when more than one device
   plays or is paused (or for music that goes on behind a device at rest), and
   **Resume all** after a Pause all. They go to the devices the page counts as playing
-  or paused, and to no other: not to an open book, not to one that is only remembered.
+  or paused, and to no other: not to an open book, not to one that is only remembered. A game is not
+  paused, and Stop all leaves it on and says so.
 
 Each screen adds, beyond state, item and progress:
 
@@ -1348,8 +1349,8 @@ Catalog rows, the phone's search) is an icon, the cast mark when it plays on a
 screen and the triangle when it plays here, named for screen readers "Play
 <title> on Office Screen" / "Play <title> here"; rows never repeat the
 destination in words (a collection under way still reads **Continue S2E7**:
-what, not where). On a phone a row ▶ is a 44 px target both ways, in search
-and Catalog. A tile carries a small filled disc on its art with the same
+what, not where; rulings of 2026-12-01 and 2026-12-29). On a phone a search row's ▶
+is a 44 px target both ways; a title's row in Catalog draws none on touch. A tile carries a small filled disc on its art with the same
 name. The detail page and Catalog headers have one Play control (below). A
 right-click or a 500 ms press on any ▶ or disc (Continue rows included) opens the destination list for
 that one play (`search/PlayChoice.jsx`, `usePressChoose`, built from the
@@ -1514,8 +1515,12 @@ a look reach outside this device):
    tile, on its info view — and offers **Pause** (or **Resume**) there and
    **Open <screen>** (⋯ on rows and tiles, a button on the info view), never a
    fresh ▶. The info view's PLAY becomes the explicit **Start over on
-   <screen>** (restart there). A game has no Pause: its one button is **Open**, to the page that saves and
-   stops it. `fleet/usePlayingOn.js` (`wordsOn`, `press`).
+   <screen>** (restart there). A game takes no pause. On a tile or a row its one
+   button is **Open**, to the screen's page (`wordsOn` and `press` in
+   `fleet/usePlayingOn.js`); its info view offers what the game itself says ends
+   it (**Save and stop**), while that game is the one on there, beside **Open
+   <screen>**. No remote draws Pause for a game, also before its screen has told
+   what it takes.
 6. **Only the pressed control spins.** The row ▶, tile disc and info-view PLAY
    of the item being started spin (and take no second press; PLAY beside its words) while that
    start is in flight; nothing else on the page waits
@@ -1595,7 +1600,8 @@ running Preview keeps playing until a verb is picked; a pick from the ▾ list
 stops it. On a phone the Play control takes its own full-width line (normal
 height) and More follows.
 8. **Space = play/pause the current session**: the aimed screen's while it
-   plays or is paused, else this device's. It never starts anything, and it
+   plays or is paused, else this device's. A game there is passed
+   over: it takes no pause. It never starts anything, and it
    leaves Space alone in a text field, the search box, and on any control
    Space activates itself (a button, a menu item) (`shell/useSpaceToggle.js`).
 
@@ -3283,8 +3289,9 @@ so it is a setting of the whole app and not a part of a search.
   the living-room TV yesterday; today I want it here." "Is that screen in use?
   I do not want to replace what someone is watching."
 - *Shows.* Always, in words: the screen ▶ plays on. In the list, each screen's
-  state and what a play would do there: ready, asleep and will wake, or busy
-  with a named item that would be replaced.
+  state, by the one rule Devices uses (`fleet/fleetStatus.js`): on, off, busy
+  with a named item that would be replaced, or when it was last heard. A device
+  not heard from is never called ready (ruling of 2026-12-29).
 - *Leads with.* One press opens the list of screens. A press never changes the
   destination by itself: a choice is made from options the person can see.
 - *Interface.* Its own control in the header, beside the search box and
@@ -3573,8 +3580,8 @@ and a **canvas** that shows exactly one view at a time:
   one keystroke away (`/` focuses it on a laptop and opens it on a phone),
   never a destination page; results drop down inline, with what this person
   picked for these words before first. A row tap opens the item (its detail
-  page, or a container in Catalog); every row carries a trailing ▶ that names
-  where it plays (a container's plays the whole thing) and a ⋯ (**Play on
+  page, or a container in Catalog); every row carries a trailing ▶, an icon
+  whose accessible name says where it plays (a container's plays the whole thing) and a ⋯ (**Play on
   Office Screen** / **Play**, **Play here**, **Play next**, **Add to queue**,
   **Play on…**, Open detail, favourite and watched marks),
 - the **house indicator** — the title of the one thing on, or "2 playing,
@@ -3595,7 +3602,8 @@ and a **canvas** that shows exactly one view at a time:
   ("Playing on …") opens the one destination picker
   in Search Mode, on Catalog and Detail, and on **Now Playing**. A machine name
   ("Browser 4778f429") is never shown: an unnamed browser reads "This browser" in this
-  control and "this device" elsewhere for its owner and "a browser" to everyone else. An
+  control, on Devices, in the lists of devices, in the bottom bar and in what is said of a play, and
+  "A browser" to everyone else (ruling of 2026-12-29). An
   aim is sticky: nothing expires it, so the destination chosen stays until
   changed. Opening or leaving
   a screen's **Remote** never changes the aim,

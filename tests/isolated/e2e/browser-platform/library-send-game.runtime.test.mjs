@@ -387,3 +387,21 @@ test('17. Stop all ends the films, leaves the game on and says so, with the way 
   await expect(tray).not.toContainText('Left on');
   expect(await savedSteps()).toBe(8);
 });
+
+test('18. the page of a game that is on a screen offers no Pause, and saves and stops it', async ({ browser, baseURL }, info) => {
+  await house.saved({ battery: 3, moment: 7 });
+  const tv = await screen(browser), phone = await library(browser, baseURL);
+  await send(phone);
+  await playOn(tv);
+  const on = phone.getByTestId('detail-playing-on');
+  await expect(on).toContainText('On Office TV');
+  await expect(phone.getByRole('button', { name: /^(Pause|Resume)/ })).toHaveCount(0);
+  await expect(on.getByRole('button', { name: /^Save and stop/ })).toBeVisible();
+  await phone.setViewportSize({ width: 360, height: 780 });
+  await phone.screenshot({ path: info.outputPath('on-screen.png') });
+  await on.getByRole('button', { name: 'Save and stop: Sample Game on Office TV', exact: true }).click();
+  await phone.screenshot({ path: info.outputPath('asked.png') });
+  await on.getByRole('button', { name: 'Yes, save and stop: Sample Game on Office TV', exact: true }).click();
+  await expect(playing(tv)).toHaveCount(0);
+  expect(await savedSteps()).toBe(8);
+});

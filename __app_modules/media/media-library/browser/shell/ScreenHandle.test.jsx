@@ -125,6 +125,15 @@ describe('ScreenHandle', () => {
 });
 
 describe('ScreenHandle with a game on, which is ended by its own controls', () => {
+  it('has no such button either before the screen has told what is on', () => {
+    entries.tv = { snapshot: { sessionId: 's', state: 'playing', currentItem: { contentId: 'arcade:sample-game', format: 'game', title: 'Sample Game' } } };
+    activities = new Map();
+    cast = { targetIds: ['tv'] };
+    mount();
+    expect(screen.getByTestId('screen-handle')).toBeTruthy();
+    for (const id of ['screen-handle-toggle', 'screen-handle-next', 'screen-handle-stop']) expect(screen.queryByTestId(id), id).toBeNull();
+  });
+
   it('has no button of a player that is not there, and opens the screen\'s page', () => {
     entries.tv = { snapshot: { sessionId: 's', state: 'playing', currentItem: { contentId: 'arcade:sample-game', format: 'game', title: 'Sample Game' } } };
     activities = new Map([['tv', { version: 1, deviceId: 'tv', revision: 1, status: { reachable: true }, activities: [{

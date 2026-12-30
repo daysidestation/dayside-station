@@ -100,7 +100,7 @@ test('Media Home item menu owns Escape before Back and returns focus from Qualit
 test('Media Home Play next shares native short presses and an exclusive long press', async ({ page, baseURL }) => {
   const { playRequests, remoteCommands } = await installItemMenuFixtures(page, baseURL);
   await page.goto('/library?play=plex%3A42');
-  await expect(page.getByTestId('mini-state')).toHaveText('Playing on this device');
+  await expect(page.getByTestId('mini-state')).toHaveText('Playing in this browser');
   await page.clock.install();
 
   const name = 'More actions for Item menu fixture film';

@@ -23,10 +23,12 @@
 
 | Term | Meaning |
 |---|---|
-| **Screen** | Anything that can play: a TV, a speaker, a kiosk tablet, or a phone, tablet or laptop using the app. |
-| **Today, On display, Catalog, Devices, History** | The app's pages, in the menu's order. Today is what to do now, On display is shelves the household chose (in the menu only while there are some), Catalog is everything the household holds, Devices is the house view, History is what played. Search is a button beside them, not a page of the menu. |
-| **This device** | The device the person is holding or using right now. |
-| **Aim** | Where new content plays when the person says "play": this device, one screen, or several screens. Each device has its own aim. |
+| **Device** | Anything that can play or show something: a TV, a speaker, a kiosk tablet, or a phone, tablet or computer using the app. "Device" is the word in the app (ruling of 2026-12-29); where this document says "screen" for something that plays, it means a device. One without a name is "A browser". |
+| **Today, On display, Catalog, Devices, History** | The app's pages, in the menu's order. Today is what to do now, On display is shelves the household chose (in the menu only while there are some), Catalog is everything the household holds, Devices is the house view, History is what played. On a phone Search is a button beside them, not a page of the menu; on a wider page it is the box in the header. |
+| **This device** | The device the person is holding or using right now. Without a name it is called "This browser", and "This phone" only in the phone app. The Mac app is a device of its own and goes by its name. |
+| **Aim** | Where new content plays when the person says "play": this device or one other, named once in the top bar ("Plays on …"). Each device has its own aim, and it stays until the person changes it. |
+| **Display** | One shelf of On display: a saved query, and how its titles are shown. A **tab** is a named page of displays. |
+| **Game** | A kind of its own, never a video: it opens on a device that says it runs it, and keeps its progress under the person who plays it. |
 | **Queue** | What a screen is playing now, plus what comes next. |
 | **Playable item** | Something that plays by itself: an episode, song, film, chapter or photo. |
 | **Collection** | Something made of parts: a show, season, album, playlist, artist or folder. |
@@ -46,16 +48,16 @@ These apply to every requirement. When a requirement and a principle seem to con
 
 | ID | Principle | Traces |
 |---|---|---|
-| **PR-1** | **One aim.** Where new content plays is decided by exactly one setting per device, the aim, and no control ignores it. With nothing aimed, a play goes to the screen this browser last chose for that kind of thing (films, music), or here. Every play names where it goes before it is pressed ("▶ Office Screen", "Play here"). The only other exceptions are explicit one-off actions that name their screen: Play on…, Play here, Add to queue on…, Move to…, and Add to <screen>’s queue. | PLACE.1a, T1 |
+| **PR-1** | **One aim.** Where new content plays is decided by exactly one setting per device, the aim, and no control ignores it. With nothing chosen, that is this device. The top bar says it, once and always. A row's ▶ is an icon and does not repeat the device in words (rulings of 2026-12-01 and 2026-12-29); its accessible name says it, and so does the Play control of an item's own page. The only exceptions are explicit one-off actions that name their screen: Play on…, Play here, Add to queue on…, Move to…, and Add to <screen>’s queue. | PLACE.1a, T1 |
 | **PR-2** | **One verb set.** Play, Shuffle, Play next, Add to queue, Play on… and Move to… mean the same thing on every item, on every surface, at every device size. | PLAY.1a, Q9, R28 |
-| **PR-3** | **Looking is not watching.** Searching, tapping and previewing never start anything. A tap opens: a playable item's detail page (art, facts, where anyone got to), a collection's list. Playing is one deliberate ▶, on the row, on the tile's art or on the detail page, and it names where it plays (PR-1). Cameras and single photos show on this device. Why: when a tap played at the aim, three of four such plays were abandoned or moved to a TV within a minute (a week of logs, 2026-11). | FIND.8b, Q2, R8, R10 |
+| **PR-3** | **Looking is not watching.** Searching, tapping and previewing never start anything. A tap opens: a playable item's detail page (art, facts, where anyone got to), a collection's list. Playing is one deliberate ▶, on the row, on the tile's art or on the detail page, and it goes where the top bar says (PR-1). Cameras and single photos show on this device. Why: when a tap played at the aim, three of four such plays were abandoned or moved to a TV within a minute (a week of logs, 2026-11). | FIND.8b, Q2, R8, R10 |
 | **PR-4** | **Steering is not aiming.** Controlling a screen never changes the aim, and changing the aim never changes what is being controlled. | STEER.1b, T2 |
 | **PR-5** | **One set of controls for any playback.** Controls, queue and settings are the same, in the same layout, for this device and for any other screen. Controls a screen can't support show as unavailable, with a reason. | STEER.1b |
 | **PR-6** | **One voice for outcomes.** Every change to playback or a queue reports its outcome through one confirmation system. The same outcome at the same distance reports the same way, and failures are always reported. | RELY.1a, T8 |
 | **PR-7** | **Undo instead of asking.** Reversible changes happen immediately and offer undo. Only irreversible ones ask first. | RELY.4a, T4 |
 | **PR-8** | **No silent change.** When another device or a routine changes a screen's playback, people at that screen can see what changed and where it came from, and can put it back. | RELY.4b, Q7, R13, R30 |
 | **PR-9** | **Nothing lost by accident.** No single tap, by anyone, discards a queue, a spot or another screen's programme without undo. | PLAY.1a, R1, R14, T11, T13 |
-| **PR-10** | **Honest state.** The app never shows stale state as live, a failed press as sent, or an unconfirmed start as playing. | HOUSE.3a, STEER.3a, RELY.3a, R35 |
+| **PR-10** | **Honest state.** The app never shows stale state as live, a failed press as sent, or an unconfirmed start as playing. What a device is doing is worked out by one rule for the whole app, and one that has not been heard from is never called ready. | HOUSE.3a, STEER.3a, RELY.3a, R35 |
 
 ## 4. Scope changes from the earlier requirements
 
@@ -90,7 +92,7 @@ The redesign deliberately reversed or extended these rules of the earlier spec.
 | RQ-FIND-06 | When a narrowed search finds nothing, it MUST say so in that scope ("Nothing for “words” in ‹scope›") and offer one action, Search everything; it MUST NOT widen on its own (2026-11-27: a picked scope is honoured). Asked, matches from all kinds MUST appear under a labelled divider. A source that failed MUST be reported before widening. An empty result MUST never look like one still loading. | P0 | FIND.4a · R25 |
 | RQ-FIND-07 | Every kind of content MUST be browsable without typing, with a picture (or placeholder), title and kind on every entry. Long lists MUST load more as the person scrolls. Going back MUST return to the same scroll position. | P0 | FIND.5a · A4 |
 | RQ-FIND-08 | Opening a collection MUST show its parts in natural order and a trail to every parent level. Whole-collection Play, Shuffle and Add to queue MUST sit at the top and name the aim. | P0 | FIND.6a · A5 |
-| RQ-FIND-09 | Tapping a playable item MUST open its details and MUST NOT play it (PR-3); tapping a collection MUST open it. Playing MUST be one deliberate ▶ that names where it plays. Collection entries MUST carry an inline Play, or "Continue <part>" when one is under way. Cameras and single photos MUST show on this device, with Show on… as the second action. This tap rule MUST hold on every surface. | P0 | FIND.8b, FIND.12b · Q2, R8, R10 · B1 |
+| RQ-FIND-09 | Tapping a playable item MUST open its details and MUST NOT play it (PR-3); tapping a collection MUST open it. Playing MUST be one deliberate ▶ that goes to the aim. In a row it MUST be an icon without the device's name beside it, and its accessible name MUST say where it plays. Collection entries MUST carry an inline Play, or "Continue <part>" when one is under way. Cameras and single photos MUST show on this device, with Show on… as the second action. This tap rule MUST hold on every surface. | P0 | FIND.8b, FIND.12b · Q2, R8, R10 · B1 |
 | RQ-FIND-10 | Every item, wherever it appears, MUST open its details in one step: picture, title, description, length, kind and progress. Details MUST offer the full verb set naming the aim. Opening details MUST NOT change playback. | P0 | FIND.8a · A6 |
 | RQ-FIND-11 | A household list of recently played items MUST include items played on any screen, each labelled with where it played, and each offering the full verb set. | P1 | FIND.9a · Q3 · A7 |
 | RQ-FIND-12 | Up next MUST list unfinished items with where they stopped, plus the next episode of a series. It MUST exclude anything playing on any screen right now, showing such items instead as "Now on <screen>" with Remote and Move here. An item counts as unfinished after 5 minutes or 5% *(default)* and as finished once the credits start. | P1 | FIND.10a · R16, R41 |
@@ -99,6 +101,9 @@ The redesign deliberately reversed or extended these rules of the earlier spec.
 | RQ-FIND-15 | Any item in recent, carry on or suggestions MUST be removable from the household list in one step. It then disappears from suggestions on every screen, with undo. | P1 | FIND.13a · R15 |
 | RQ-FIND-16 | The start page MUST offer suggestions drawn from favourites, unfinished items and a few picks from the household's library, each with its reason. What usually plays at this hour and what was added lately MUST NOT be rows of their own. It MUST never suggest anything that is playing anywhere. A household with nothing played yet MUST be led into browsing. | P2 | FIND.7a, RELY.14a · R15, R16, R50 |
 | RQ-FIND-17 | Every screen's queue MUST offer a Played earlier list, newest first, with picture, title, time played and the full verb set. | P2 | FIND.11a · R40 |
+| RQ-FIND-18 | On display MUST show titles chosen by saved queries that draw from the catalog. A query MAY be fixed (titles named one by one, or a list) or dynamic (the newest, or films by a rule), and a display MAY be for the house or for one person. | P1 | FIND.5a · ruling of 2026-12-29 |
+| RQ-FIND-19 | Displays MUST stand in tabs, and all of it MUST be configurable in the app: the tabs and their order, each display's name, query, titles, dates and turn. A display or a tab MAY be up for a season only. One with nothing to show for the person looking MUST be left out, and On display MUST leave the menu when nothing is up. | P1 | FIND.5a · ruling of 2026-12-29 |
+| RQ-FIND-20 | A cover MUST be shown whole, never cropped. Its shape MUST be one of three (tall, wide, square), taken from what the item is and never from measuring the picture. Covers stacked together MUST share one frame size. | P1 | FIND.1a, FIND.5a · ruling of 2026-12-29 |
 
 ### 5.2 PLAY — decide what plays
 
@@ -121,15 +126,15 @@ The redesign deliberately reversed or extended these rules of the earlier spec.
 
 | ID | Requirement | Pri | Traces |
 |---|---|---|---|
-| RQ-PLACE-01 | Every device MUST have exactly one aim: this device, one screen or several screens. The aim MUST be visible wherever a play or add action appears, at every device size, as the screen's name and room, "This device (<name>)", or "<n> screens". | P0 | PLACE.1a · PR-1, R49 · D1 |
+| RQ-PLACE-01 | Every device MUST have exactly one aim: this device or one other. The aim MUST be visible wherever a play or add action appears, at every device size, in the top bar and in the search that covers it. It reads as the device's name, or, for this device without a name, "This browser" ("This phone" in the phone app). | P0 | PLACE.1a · PR-1, R49 · D1 |
 | RQ-PLACE-02 | The aim MUST be changeable in one step from wherever it is shown. It MUST be shown as its own control beside the search box ("Plays on <screen>"), which opens the list of destinations and never changes the aim by itself. Tab MUST NOT be captured; Alt+↓ in the search box opens the same list. "This device" MUST always be one of the choices, at every device size. | P0 | PLACE.2a, PLACE.2b · D2 |
 | RQ-PLACE-03 | The aim MUST persist across navigation and reloads. It MUST be sticky: nothing expires it, and it stays until the person changes it. "This device" chosen on purpose MUST be remembered as a choice, distinct from nothing being aimed. A destination that has left the fleet MUST fall back to a screen or this device that exists, never show a dead name. | P0 | PLACE.2a · Q1, R4, R7 |
 | RQ-PLACE-04 | Steering another screen MUST NOT change the aim. The aim shown MUST always be the destination actually used. | P0 | PLACE.1a, STEER.1b · PR-4 · D1 |
 | RQ-PLACE-05 | Every item MUST offer Play on… and Add to queue on…, which send only that item to a chosen screen without changing the aim. | P0 | PLACE.3a, PLACE.3b · D3, G5 |
-| RQ-PLACE-06 | Choosing a screen MUST show each screen's name, room and state: playing (with title and time left), paused, idle or off. Screens not heard from in 2 minutes *(default)* MUST be marked uncertain. Choosing a screen MUST warn before replacing someone else's playback. | P0 | PLACE.5a · F4 |
+| RQ-PLACE-06 | Choosing a screen MUST show each screen's name, room and state: playing (with title and time left), paused, idle or off. Screens not heard from in 2 minutes *(default)* MUST be marked uncertain. Choosing a screen MUST warn before replacing someone else's playback. The state MUST be the one Devices shows, by the same rule; a device that has not been heard from MUST NOT be called ready. | P0 | PLACE.5a · F4 |
 | RQ-PLACE-07 | When the aim is busy with someone else's playback, the aim label MUST say so before any tap. A play tap MUST never stop to ask. | P0 | PLACE.5a, PLAY.1a · R2, R3 |
 | RQ-PLACE-08 | When this device is playing and the aim is another screen, the aim label MUST show whether this device will stop or keep playing, and let the person change it there. One-off Play on… and Move to… ask at the moment of sending, preset to the remembered choice. | P0 | PLACE.6a · R2 · D5 |
-| RQ-PLACE-09 | The aim MAY be several screens. When it is: progress and outcome MUST be reported per screen, Add to queue adds to each screen, and the screens start together and are then steered separately. | P1 | PLACE.4a · Q8 · D4 |
+| RQ-PLACE-09 | One play MAY be sent to several screens at once, chosen for that play only. When it is: progress and outcome MUST be reported per screen, Add to queue adds to each screen, and the screens start together and are then steered separately. | P1 | PLACE.4a · Q8 · D4 |
 | RQ-PLACE-10 | Either of two screens playing the same thing MUST offer "Line up with <other screen>". Choosing several screens in the same or neighbouring rooms MUST warn that drift may be audible. | P2 | PLACE.4a · R29 |
 | RQ-PLACE-11 | Wherever another screen's playback is visible, Move here MUST move it to this device at the same spot and queue, and stop the other screen. If the move fails, the other screen keeps playing and the person is told why. | P0 | PLACE.7a · H1 |
 | RQ-PLACE-12 | From the handle, Move to… MUST move this device's playback to a chosen screen at the same spot and queue, honouring the stop-or-keep choice. | P0 | PLACE.8a · H2 |
@@ -137,6 +142,8 @@ The redesign deliberately reversed or extended these rules of the earlier spec.
 | RQ-PLACE-14 | Video, audio and photo slideshows MUST move at the same spot. Live items MUST start fresh on the new screen. | P0 | PLACE.7a · Q5 |
 | RQ-PLACE-15 | A game MUST be offered only to screens that say they run it, one at a time, and MUST NOT play on this device or be queued. When it is refused, or does not start, the sender MUST be told why in words. | P1 | PLACE.3a |
 | RQ-PLACE-16 | Before a game with saved games is sent, the sender MUST choose whose game it opens, seeing whose each save is, when it was played and what is known of it. A game that keeps no progress MUST say so before it is sent. When the saved games cannot be read, nothing MUST be sent. | P1 | PLACE.3a |
+| RQ-PLACE-17 | A member MAY send and load only their own game. A parent MAY also send and load that of a child they may start games for; what the parent plays is then saved in the child's game, which keeps a way back to before. Anybody else's game MUST be refused. While nobody is signed in and the access rules only warn, a page at home MAY name any member. | P1 | PLACE.3a · ruling of 2026-12-29 |
+| RQ-PLACE-18 | A game a parent sends from a phone or computer of their own, or launches from Admin, MUST NOT be bound by play hours, whoever plays it. One sent by a child, or started at a TV or another shared screen, MUST be bound, whoever is signed in there. | P1 | PLACE.3a · ruling of 2026-12-29 |
 
 ### 5.4 STEER — control what's playing
 
@@ -150,7 +157,7 @@ The redesign deliberately reversed or extended these rules of the earlier spec.
 | RQ-STEER-06 | Video MUST expand to fill the screen and shrink back without pausing or restarting. Audio shows a picture and title when expanded. | P0 | STEER.2a · B6 |
 | RQ-STEER-07 | Play/pause, skip forward and skip back MUST be available for any playback. A press MUST be reflected within 2 seconds, or say that it hasn't happened yet. A press that can't reach its screen MUST read "not sent" and MUST never be carried out later. | P0 | STEER.3a · R35, R46 |
 | RQ-STEER-08 | On-demand playback MUST support dragging to a position, with the time shown while dragging, and jumping a few seconds back or forward. Live playback shows "Live" and offers Go to live. | P0 | STEER.4a · B5, G2 |
-| RQ-STEER-09 | Volume MUST be adjustable with large step targets as well as by dragging, with the level shown. A level the screen has not reported MUST be shown as not known, never as zero or full. No control may set a level or work out a step from it; a step the device takes itself (a TV through Home Assistant) stays usable, without a number. Zero is said as "Muted". Speed MUST be adjustable wherever the screen supports it. Changes apply to the screen being steered. | P0 | STEER.5a · B5, G2 |
+| RQ-STEER-09 | Volume MUST be adjustable with large step targets as well as by dragging, with the level shown. A level the screen has not reported MUST be shown as not known, and drawn apart from zero, never as zero or full. No control may set a level or work out a step from it; a step the device takes itself (a TV through Home Assistant) stays usable, without a number. Zero is said as "Muted". Speed MUST be adjustable wherever the screen supports it. Changes apply to the screen being steered. | P0 | STEER.5a · B5, G2 |
 | RQ-STEER-10 | There MUST be one Stop, meaning the same thing everywhere. It keeps the queue, says what remains, and leaves the queue reachable. Emptying the queue is a separate action. | P0 | STEER.6a · B7 |
 | RQ-STEER-11 | Where a screen supports it, Stop MUST offer "and turn the screen off". | P2 | STEER.6a · R42 |
 | RQ-STEER-12 | A sleep timer MUST stop playback after a chosen number of minutes, or at the end of the current chapter or episode. It fades out, shows the time left on the handle, and later offers to continue from where the timer was set. During the fade, OK on the screen keeps playing and cancels the timer. | P1 | STEER.10a · R17 |
@@ -164,6 +171,7 @@ The redesign deliberately reversed or extended these rules of the earlier spec.
 | RQ-STEER-20 | At the end of an episode, the next one MUST start after a visible, cancellable countdown. "Stop after this one" MUST be settable during an episode, from this device or a Remote. | P1 | STEER.13b · R20 |
 | RQ-STEER-21 | When a device pauses, stops, replaces or moves another screen's playback, that screen MUST show a note naming the change, where it came from, and Put it back. Volume changes produce no note, and repeated notes are grouped. A screen that can't show notes records them on its house-view row. | P1 | STEER.1b, RELY.4b · Q7, R30 · PR-8 |
 | RQ-STEER-22 | While steering another screen, Add to <screen>’s queue MUST open the one search pointed at that screen, for that addition only, without changing the aim. | P1 | STEER.1b · R23 |
+| RQ-STEER-23 | A game on another device MUST be offered Save and stop, which asks first and saves before it closes, and MUST NOT be offered Pause. Stopping is steering: whoever may control the device may do it, whoever sent the game. | P1 | STEER.6a · ruling of 2026-12-29 |
 
 ### 5.5 HOUSE — see the house
 
@@ -171,7 +179,7 @@ The redesign deliberately reversed or extended these rules of the earlier spec.
 |---|---|---|---|
 | RQ-HOUSE-01 | The house's activity MUST be shown once, everywhere in the app, at every device size: in the header, or on a phone as a mark on the bottom bar's Devices, with the same words in its accessible name. It shows how many screens are playing or paused and opens the house view in one step. | P0 | HOUSE.1a · F1 |
 | RQ-HOUSE-02 | The house view MUST list every screen, including this device (marked as such) and other devices using the app. Each shows name, room and state; playing screens also show picture, title and progress. Playing screens are listed first. | P0 | HOUSE.2a, HOUSE.2b · F2 |
-| RQ-HOUSE-03 | Each house-view row MUST offer Pause, Stop and Move here directly. It MUST also open that screen's controls and offer Play on that screen. | P0 | HOUSE.2a · R22 |
+| RQ-HOUSE-03 | Each house-view row with something playing on it MUST offer Pause, Stop and Move here directly (a game: RQ-STEER-23). Every other device is a line under "Play something on", with what it is doing as muted text under its name. A device's name MUST open its page. Its magnifier MUST open the one search with that device filled in, for one pick and without changing the aim. | P0 | HOUSE.2a · R22 |
 | RQ-HOUSE-04 | Each house-view row MUST show that screen's current start progress, or its last failure, to everyone. | P1 | HOUSE.2a · R36 |
 | RQ-HOUSE-05 | A screen not heard from in 2 minutes *(default)* MUST be marked with when it was last heard from. If this device loses touch with the house, the whole view MUST say so and recover on its own. Controls on an uncertain screen say the result may not be confirmed. | P0 | HOUSE.3a · F3 · PR-10 |
 | RQ-HOUSE-06 | Every screen, including devices using the app, MUST have a unique human name. Anyone can name or rename a device in the app; TVs and kiosks come already named. A renamed screen shows "(was <old name>)" for 1 week *(default)*. Renaming a screen a routine uses warns first. Names persist across reloads. | P1 | HOUSE.4a · Q10, R31 · J3 |
@@ -197,6 +205,7 @@ The redesign deliberately reversed or extended these rules of the earlier spec.
 | RQ-RELY-13 | Text MUST follow the device's large-text setting without clipping. Every confirmation, warning and status change MUST be announced to screen readers. Status MUST never rely on colour alone. | P0 | RELY.11a · R44 |
 | RQ-RELY-14 | On phones, the aim, play/pause and search MUST be reachable with one thumb. No essential action may need two hands. | P0 | RELY.12a · R44 |
 | RQ-RELY-15 | Text and controls MUST stay legible in bright light and at arm's length (see NF-A11Y). | P0 | RELY.13a · R44 |
+| RQ-RELY-16 | Every page MUST have a real path under `/library`. Both older forms, `/library?view=…` and `/media?view=…`, MUST open the same page for ever, and nothing may write them. | P1 | RELY.9a, RELY.10a · ruling of 2026-12-29 |
 
 ### 5.7 AUTO — let the house start things
 
@@ -220,7 +229,7 @@ A tap is one deliberate touch or click, including opening a menu. Typing a searc
 
 | ID | Path | Budget | Traces |
 |---|---|---|---|
-| NF-TAP-01 | A name typed → a playable item playing where its ▶ says (the aim, else the screen this browser used last for that kind of thing, else here). | 1 tap | FIND.8b, SK-1 |
+| NF-TAP-01 | A name typed → a playable item playing at the aim. | 1 tap | FIND.8b, SK-1 |
 | NF-TAP-02 | A name typed → a collection playing at the aim, via inline Play. | 1 tap | R8 |
 | NF-TAP-03 | Pause the screen this device last sent to, from anywhere. | 1 tap | R21, BS-3 |
 | NF-TAP-04 | Open the queue of the playback being held, from anywhere. | 1 tap | STEER.7a |
@@ -229,9 +238,9 @@ A tap is one deliberate touch or click, including opening a menu. Typing a searc
 | NF-TAP-07 | Move a screen's playback to this device. | 2 taps | PLACE.7a, R22 |
 | NF-TAP-08 | Pause all screens. | 2 taps | STEER.11a |
 | NF-TAP-09 | Retry a failed send, or put back a change. | 1 tap | RELY.6a, RELY.4b |
-| NF-TAP-10 | Send one item to a screen other than the aim. The screen used last for that kind of thing is the ▶ itself (1 tap); any other is ⋯ → Play on… → its tile, and the tile list holds only screens that can play it, the usual one first. | 3 taps | PLACE.3a |
+| NF-TAP-10 | Send one item to a screen other than the aim. ⋯ → Play on… → its row; the list holds only screens that can play it, the usual one first. | 3 taps | PLACE.3a |
 | NF-TAP-11 | Words searched before → the item picked for them last time, in the first row. | 0 scrolls | FIND.8b |
-| NF-TAP-12 | Search → a film known to play on the usual screen → playing there: type, Enter, Enter, or type and ▶. | 2 keys or 1 tap | FIND.8b |
+| NF-TAP-12 | Search → a film → playing at the aim: type, Enter, Enter, or type and ▶. | 2 keys or 1 tap | FIND.8b |
 | NF-TAP-13 | Change the destination while searching. | 1 key to open the list (Alt+↓), then a pick | PLACE.2a |
 
 ### NF-TIME — Responsiveness
@@ -381,7 +390,7 @@ These still hold, restated functionally. The originals are cited for traceabilit
 
 ## 10. Open items
 
-All closed. The rulings below are what shipped.
+All closed. The rulings below are what shipped, and §10.1 holds the later ones. §10.2 lists what the builders decided and the owner has not confirmed.
 
 | # | Item | Ruling |
 |---|---|---|
@@ -391,3 +400,50 @@ All closed. The rulings below are what shipped.
 | O4 | **Turning a speaker off** (RQ-STEER-11). | **Closed 2026-10-02.** Speakers are not turned off; the action is capability-gated and screens that cannot do it do not offer it. |
 | O5 | Priorities proposed. | **Resolved 2026-09-14:** the owner accepted P0/P1/P2 as drafted. |
 | O6 | **An implementation dependency, not a scope change.** P0 labels need human device names (RQ-PLACE-01, RQ-HOUSE-02, RQ-AUTO-01). The minimum of RQ-HOUSE-06 (set a name, rename it, unique, persisted) and RQ-RELY-12's name prompt are therefore built in P0. Rename history and the routine warning stay P1. |
+
+### 10.1 Rulings of the owner, 2026-12-29 and 2026-12-30
+
+These replace what this document and [`media-app.md`](./media-app.md) said before.
+
+| Subject | Ruling | Written in |
+|---|---|---|
+| Noun | "Device". One without a name is "A browser"; the person's own is "This browser", "This phone" only in the phone app; the Mac app goes by its device's name. | §2 |
+| Aim | One destination in the top bar, which stays until it is changed. A row's play is an icon and does not repeat the device (the ruling of 2026-12-01 stands). | PR-1, RQ-FIND-09, RQ-PLACE-01 to 03 |
+| Menu | Today, On display, Catalog, Devices, History, and Search on the phone. The gear never takes a row of its own. | §2, RQ-FIND-01 |
+| Devices | "Play something on" stays. Status is muted text under the name, the name opens the device's page, and the magnifier opens the one search with the device filled in. | RQ-HOUSE-03 |
+| On display | Queries that draw from the catalog, for the house and for a person, fixed and dynamic, with seasons, hidden when empty, in tabs, all configurable. | RQ-FIND-18, RQ-FIND-19 |
+| Covers | Whole, never cropped. Three shapes by what the item is, without measuring. One frame size where they are stacked. | RQ-FIND-20 |
+| Status | One rule. "Ready" is never said of a device that has not been heard from. | PR-10, RQ-PLACE-06 |
+| Volume | Unknown is drawn apart from zero. | RQ-STEER-09 |
+| Addresses | Real paths under `/library`. Both old forms are read for ever. | RQ-RELY-16 |
+| Games | A type of their own. Who may send one, load a save and stop it. | §2, RQ-PLACE-15 to 18, RQ-STEER-23 |
+
+Not built yet: a display for one person. The displays are the household's, and a person sees those that their content
+limits leave something of.
+
+### 10.2 Decided by the builders, not yet confirmed by the owner
+
+What the code does on 2026-12-30.
+
+**Row actions on touch.** A row in the search shows its ▶ and ⋯. A title's row in the Catalog shows neither: a tap opens
+the item's page, which has every action, and a long press opens the menu. If the title is on a device, that and its Pause
+stay in view. A shelf's row in the Catalog has no actions; its page has them. A tile on Today always shows its ▶, and its
+⋯ muted. On Devices every action and the magnifier are always in view.
+
+**Width of the search.** On a tablet or computer the box in the header takes what the window leaves beside the brand,
+"Plays on" and the house's activity, from 14.2 to 56 rem. Its list is as wide as the box and never narrower than 520 px;
+with large text that least width grows to 32.5 rem while the page has the room. On a phone the search covers the whole page.
+
+**Phone and desktop, job by job.** Every job can be done on both (NF-DEV-02). "Same": the same steps on either.
+"Hand over": begun on one, carried on with on the other. "Remote": the phone steers what another device plays.
+
+| Job | Now | What the code does |
+|---|---|---|
+| 1 Control what is on | Remote | The same cards and device pages on both. A phone has a mark on Devices for the header's words, and − / + for the volume slider. |
+| 2 Pick up where we left off | Hand over | Each device keeps its own spot, and the list names them. What plays can be moved either way, at its spot. |
+| 3 Start an occasion | Same | It goes to the occasion's own device from either. |
+| 4 Find a specific thing | Same | One search. It covers a phone's page and drops down from the header elsewhere. Recent searches stay on the device they were made on. |
+| 5 Find something for now | Same | The same sections of Today, in one column on a phone. |
+| 6 Look back | Same | The household's one History. |
+| Read something | Same, with one exception | It opens at the aim if that shows pages, else on the device this browser last read on, else here. A person at their own computer reads in the Mac app there while it runs. |
+| Send this to that room | Same | Each device keeps an aim of its own. Changing it on the phone does not change it on the computer. |

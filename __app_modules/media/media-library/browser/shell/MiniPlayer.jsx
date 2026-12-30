@@ -134,7 +134,7 @@ export function MiniPlayer() {
   const shownTitle = readableTitle(displayItem);
   const stateLine = handleStateLabel(snapshot.state, {
     hasItem: !!item,
-    where: displayDeviceName(identity?.displayName ?? identity?.name ?? null, { fallback: 'this device' }),
+    where: displayDeviceName(identity?.displayName ?? identity?.name ?? null, { fallback: null }),
   });
   const repeat = snapshot.config?.repeat ?? 'off';
   const nextChapter = capabilities?.seekable ? chapterTarget(chapters, live.seconds ?? snapshot.position ?? 0, true) : undefined;

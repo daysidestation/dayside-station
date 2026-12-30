@@ -14,6 +14,7 @@
 //    Retry and a way to send that attempt to another screen.
 // One polite live region announces the newest outcome. Never modal (N1.3).
 import React, { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { thisPage } from '../fleet/thisPage.js';
 import { PlainButton } from "../shared/PlainButton.jsx";
 import { IconAlertCircle, IconRefresh, IconX, IconDeviceRemote, IconPlayerPlayFilled, IconArrowBackUp, IconDevices, IconCheck, IconPlayerStopFilled, IconPlayerSkipForwardFilled, IconRotate } from '@tabler/icons-react';
 import { useDispatch } from "./useDispatch.js";
@@ -147,14 +148,14 @@ function localCopy(d, phase, name) {
   }
   if (d.kind === 'playback') {
     // RELY.5a: name the item, the screen (this device, or a steered one), and what plays instead.
-    const where = d.distance === 'here' ? 'this device' : (d.targetName ?? name ?? 'that screen');
+    const where = d.distance === 'here' ? thisPage().here : `on ${d.targetName ?? name ?? 'that screen'}`;
     if (phase === 'waiting') {
-      const secondary = d.distance === 'here' ? 'On this device' : `On ${where}`;
+      const secondary = where[0].toUpperCase() + where.slice(1);
       if (!heldForFileRepair(d.reason)) return { primary: `${title} stopped loading`, secondary };
       return { primary: `Waiting for ${title} — the file is being repaired`, secondary };
     }
     if (phase === 'library-unavailable') {
-      return { primary: 'Library unavailable', secondary: `${title} is waiting for its file on ${where}` };
+      return { primary: 'Library unavailable', secondary: `${title} is waiting for its file ${where}` };
     }
     if (phase === 'skipped' && d.reason === 'file-unavailable') {
       return {
@@ -172,15 +173,15 @@ function localCopy(d, phase, name) {
     if (phase === 'skipped') {
       return {
         primary: d.reason === 'stalled'
-          ? `${title} stopped making progress on ${where}`
-          : `Couldn't keep playing ${title} on ${where}`,
+          ? `${title} stopped making progress ${where}`
+          : `Couldn't keep playing ${title} ${where}`,
         secondary: d.replacement?.title
           ? `Skipped it. Now playing ${d.replacement.title}`
           : 'Skipped it.',
       };
     }
     return {
-      primary: `Couldn't play ${title} on ${where}`,
+      primary: `Couldn't play ${title} ${where}`,
       secondary: d.replacement?.title ? `Now playing ${d.replacement.title}` : 'Nothing else is queued.',
     };
   }
