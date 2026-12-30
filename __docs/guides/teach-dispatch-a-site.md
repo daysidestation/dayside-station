@@ -1,6 +1,6 @@
 # Teach Dayside Dispatch a site
 
-[Dayside Dispatch](../../__platforms/chromium/shell/README.md) shares the page you are looking at to a screen. It knows the sites your station has sources for, and your station looks for a video, song or picture on any other public page. For a site of your own, such as a photo server or a page you made, you can say exactly what to play.
+[Dayside Dispatch](../reference/dispatch/README.md) shares the page you are looking at to a screen. It knows the sites your station has sources for, and your station looks for a video, song or picture on any other public page. For a site of your own, such as a photo server or a page you made, you can say exactly what to play.
 
 What you write is a **mapping**: a few rules, never a script. It stays in your browser's extension. Export it to use it in another browser.
 
