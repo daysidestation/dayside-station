@@ -175,6 +175,9 @@ tapping through goes to the existing per-source endpoints (`/list/<id>`,
 `/play/<id>`, `/queue/<id>`). `page` counts from 1; `take` defaults to 60 and is
 held to 200. `skip` is read as the list route reads it when `page` is not given.
 `<key>` is a shelf key or an Other tile's key. An unknown key is a 404.
+While the settings, or the source an Other tile's key names, cannot be read, nobody can say whether there is such a
+shelf: that is a 503 (`source_unreachable`), which the app offers to try again. The Library says "That isn’t in the
+Library" only for a 404.
 
 **Panels**: a shelf drawn from Plex sections also answers `panels`, the views
 the phone swipes between, and `panel`, the one this answer holds. In order, each

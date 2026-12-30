@@ -120,7 +120,11 @@ export class LibraryService {
 
   #config() {
     let media = null;
-    try { media = this.#readMediaConfig() ?? null; } catch { media = null; }
+    let unread = false;
+    try { media = this.#readMediaConfig() ?? null; } catch (error) {
+      unread = true;
+      this.#logger.warn?.('library.config.unread', { error: error?.message });
+    }
     const raw = media?.library ?? null;
     const library = readLibraryConfig(raw);
     if (library.problems.length && this.#warnedConfig !== raw) {
@@ -128,7 +132,7 @@ export class LibraryService {
       this.#logger.warn?.('library.config.problems', { problems: library.problems });
     }
     const libraryKinds = media?.play_on_demand?.library_kinds ?? null;
-    return { library, libraryKinds, kinds: libraryKindsMap(mediaLibraryKinds(media)) };
+    return { library, unread, libraryKinds, kinds: libraryKindsMap(mediaLibraryKinds(media)) };
   }
 
   #bounded(work, ms, label) {
@@ -242,7 +246,7 @@ export class LibraryService {
     });
   }
 
-  /** Every library-level source the catalog knows, in discovery order. */
+  /** Every library the catalog's sources hold, in discovery order, and the sources that could not be read. */
   async #discover() {
     const sources = [
       ...LIBRARY_DISCOVERY.children.filter((source) => this.#catalog.hasSource?.(source)).map((source) => ({ source, mode: 'children' })),
@@ -250,7 +254,7 @@ export class LibraryService {
         .map((source) => ({ source, mode: 'self' })),
     ];
     const lists = await Promise.all(sources.map(({ source, mode }) => {
-      if (mode === 'self') return [{ id: `${source}:`, title: source, item: null }];
+      if (mode === 'self') return { libraries: [{ id: `${source}:`, title: source, item: null }] };
       return this.#cached(this.#roots, source, this.#ttl.rootsMs, async () => {
         try {
           const resolution = this.#resolve(source, '');
@@ -259,14 +263,15 @@ export class LibraryService {
           return { ok: true, value: librariesFromRoot(source, items) };
         } catch (error) {
           this.#logger.warn?.('library.discovery_failed', { source, error: error?.message });
-          return { ok: false, value: [] };
+          return { ok: false, value: null };
         }
       }).then(async (libraries) => {
+        if (!libraries) return { libraries: [], unread: source };
         const allowed = new Set(await this.#allowed(libraries.map(({ item }) => item)));
-        return libraries.filter(({ item }) => allowed.has(item));
+        return { libraries: libraries.filter(({ item }) => allowed.has(item)) };
       });
     }));
-    return lists.flat();
+    return { libraries: lists.flatMap((list) => list.libraries), unread: lists.map((list) => list.unread).filter(Boolean) };
   }
 
   #artUrl(art) {
@@ -296,7 +301,7 @@ export class LibraryService {
    */
   async overview({ surface = null } = {}) {
     const { library, libraryKinds } = this.#config();
-    const others = otherShelves(await this.#discover(), library, libraryKinds);
+    const others = otherShelves((await this.#discover()).libraries, library, libraryKinds);
     const opensHere = (shelf) => surface !== 'phone' || !shelf.from.every((id) => id.startsWith('komga:'));
     const groups = [...library.groups, ...(others.length ? [{ title: OTHER_GROUP_TITLE, shelves: others }] : [])]
       .map((group) => ({ ...group, shelves: group.shelves.filter(opensHere) })).filter((group) => group.shelves.length);
@@ -310,13 +315,20 @@ export class LibraryService {
     return { groups: answered };
   }
 
-  /** A shelf by key: a configured one, or an Other library (its key is its content id). */
+  /**
+   * A shelf by key: a configured one, or an Other library (its key is its content id). `unreachable`: what would say
+   * whether there is one could not be read (the settings, or that source).
+   */
   async #findShelf(key) {
-    const { library, libraryKinds } = this.#config();
+    const { library, unread, libraryKinds } = this.#config();
     const configured = shelvesOf(library).find((shelf) => shelf.key === key);
-    if (configured) return configured;
-    if (!key.includes(':')) return null;
-    return otherShelves(await this.#discover(), library, libraryKinds).find((shelf) => shelf.key === key) ?? null;
+    if (configured) return { shelf: configured };
+    if (unread) return { unreachable: { source: null } };
+    if (!key.includes(':')) return {};
+    const found = await this.#discover();
+    const shelf = otherShelves(found.libraries, library, libraryKinds).find((other) => other.key === key);
+    const source = key.slice(0, key.indexOf(':'));
+    return shelf ? { shelf } : found.unread.includes(source) ? { unreachable: { source } } : {};
   }
 
   /** The kind an item on this shelf takes (its own label or declared kind first). */
@@ -389,12 +401,14 @@ export class LibraryService {
    *   `unavailable` and left out. When the sources hold only leaves (songbooks), the
    *   items are the sources themselves as albums, in `from` order; opening one lists
    *   its songs.
-   * Null when no shelf has the key.
+   * Null when no shelf has the key; `{mode: 'unreachable', source}` when nobody can say, because the source (or, with
+   * a null source, the settings) could not be read.
    * @param {string} key
    * @param {{query?: Object, viewer?: Object|null}} [opts]
    */
   async shelf(key, { query = {}, viewer = null } = {}) {
-    const shelf = await this.#findShelf(String(key ?? ''));
+    const { shelf, unreachable } = await this.#findShelf(String(key ?? ''));
+    if (unreachable) return { mode: 'unreachable', ...unreachable };
     if (!shelf) return null;
     const page = shelfPage(query);
     const lists = await this.#panelLists(shelf, viewer);

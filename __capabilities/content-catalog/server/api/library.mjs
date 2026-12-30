@@ -34,6 +34,11 @@ export function createLibraryRouter(config) {
     const viewer = await viewerForRequest(req);
     const found = await libraryService.shelf(key, { query: req.query, viewer });
     if (!found) return res.status(404).json({ error: `No shelf "${key}"` });
+    // What would name it could not be read: never claimed gone.
+    if (found.mode === 'unreachable') {
+      logger.warn?.('library.shelf_unreachable', { key, source: found.source });
+      return res.status(503).json({ error: 'Source could not be reached', code: 'source_unreachable', source: found.source });
+    }
     const { shelf, page } = found;
     const itemKind = (item) => libraryService.itemKind(item, shelf);
     // `levels`: the word for each level down from the shelf (L1 its own rows), for the client to

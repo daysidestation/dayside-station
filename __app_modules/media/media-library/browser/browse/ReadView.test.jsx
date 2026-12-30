@@ -40,6 +40,17 @@ describe('ReadView', () => {
     expect(screen.queryByTestId('read-error')).toBeNull();
   });
 
+  it('a document whose pages were refused, while its source has it or cannot be asked, is not called missing', async () => {
+    for (const info of [() => Promise.resolve({ id: 'files:a.pdf' }), () => Promise.reject(Object.assign(new Error('down'), { status: 503 }))]) {
+      api.mockImplementation((path) => (String(path).startsWith('api/v1/info/') ? info() : Promise.reject(Object.assign(new Error('no'), { status: 404 }))));
+      resetApiResourceCache();
+      const { unmount } = show();
+      expect(await screen.findByTestId('read-error')).toBeTruthy();
+      expect(screen.queryByTestId('not-found')).toBeNull();
+      unmount();
+    }
+  });
+
   it('asks for a document by its whole name', () => {
     api.mockReturnValue(new Promise(() => {}));
     render(<MantineProvider><ReadView contentId="files:a#1?.pdf" /></MantineProvider>);

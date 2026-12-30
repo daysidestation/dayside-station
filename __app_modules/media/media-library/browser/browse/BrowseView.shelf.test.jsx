@@ -120,6 +120,13 @@ describe('a shelf', () => {
     expect(screen.queryByRole('tab')).toBeNull();
   });
 
+  it.each([500, 502, 503, 504, 401, 403, undefined])('an address answered with %s is never said to be missing', async (status) => {
+    answers['api/v1/library/shelf/plex:12?take=50'] = refusal(status);
+    open('/library/catalog/plex:12');
+    expect(await screen.findByRole('button', { name: /Retry/ })).toBeInTheDocument();
+    expect(screen.queryByTestId('not-found')).toBeNull();
+  });
+
   it('a shelf no one has says so; one that could not be read can be tried again', async () => {
     answers['api/v1/library/shelf/nowhere?take=50'] = refusal(404);
     const { unmount } = open('/library/catalog/nowhere');

@@ -136,6 +136,22 @@ describe('LibraryService.overview', () => {
     expect(other.map((s) => s.key)).not.toContain('plex:7');
   });
 
+  it('a library no shelf names cannot be read while its source is down: that is never "no such shelf"', async () => {
+    const { svc } = service({ catalog: fakeCatalog({ down: new Set(['plex:']) }) });
+    expect(await svc.shelf('plex:12')).toEqual({ mode: 'unreachable', source: 'plex' });
+    expect(await svc.shelf('nothing-here')).toBeNull();
+    const { svc: up } = service();
+    expect(await up.shelf('plex:999')).toBeNull();
+  });
+
+  it('with settings that cannot be read no shelf is said to be missing', async () => {
+    const svc = new LibraryService({
+      contentCatalog: fakeCatalog(), listBrowse: { browse: vi.fn() }, readMediaConfig: () => { throw new Error('disk'); },
+      artLocator: { exists: () => false }, deadline, clock: () => 0, logger: logger(), timeouts: { sourceMs: 30, shelfMs: 30 },
+    });
+    expect(await svc.shelf('films')).toEqual({ mode: 'unreachable', source: null });
+  });
+
   it('art that exists is a static image url with no covers; art that does not falls back to covers', async () => {
     const { svc } = service();
     const [films, serials] = (await svc.overview()).groups[0].shelves;
