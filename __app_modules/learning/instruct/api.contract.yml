@@ -1541,15 +1541,15 @@ operations:
   access: protected
   registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.calls.read.response}
   http:
-    description: Pianos an instructor can call.
+    description: Pianos and screens an instructor can call.
     security: [{session: []}, {sessionCookie: []}]
     responses:
       '200':
-        description: Pianos that take a call
+        description: Places that take a call
         content:
           application/json:
-            schema: {type: object, additionalProperties: false, required: [pianos], properties: {pianos: {type: array, items: {type: object, additionalProperties: false, required: [id, name, location, answer, busy], properties: {id: {type: string}, name: {type: string}, location: {type: [string, "null"]}, answer: {enum: [drop-in, ask], description: Whether the piano opens the call by itself or waits for Answer}, busy: {type: boolean}}}}}}
-            examples: {sample: {value: {pianos: [{id: den-tablet, name: Den Piano, location: Den, answer: ask, busy: false}]}}}
+            schema: {type: object, additionalProperties: false, required: [places], properties: {places: {type: array, items: {type: object, additionalProperties: false, required: [id, name, location, answer, kind, busy], properties: {id: {type: string}, name: {type: string}, location: {type: [string, "null"]}, answer: {enum: [drop-in, ask], description: Whether the place opens the call by itself or waits for Answer}, kind: {enum: [piano, screen], description: A piano takes a piano lesson; a screen takes a visit}, busy: {type: boolean}}}}}}
+            examples: {sample: {value: {places: [{id: den-tablet, name: Den Piano, location: Den, answer: ask, kind: piano, busy: false}]}}}
       '400': {description: Invalid request}
       '401': {description: Current session required}
       '403': {description: Household administrator access required}
@@ -1580,7 +1580,7 @@ operations:
   access: protected
   registeredDispatch: {owner: instruct, kind: command, effectTarget: instruct.calls.write}
   http:
-    description: Reserve a piano for a lesson call.
+    description: Reserve a place for a call.
     security: [{session: []}, {sessionCookie: []}]
     requestBody:
       required: true
@@ -1598,8 +1598,8 @@ operations:
       '400': {description: Invalid request}
       '401': {description: Current session required}
       '403': {description: Household administrator access required}
-      '409': {description: The piano is already in a call}
-      '422': {description: This piano does not take calls or cannot be reached}
+      '409': {description: The place is already in a call}
+      '422': {description: This place does not take calls or cannot be reached}
       '500': {description: Calls unavailable}
 - surfaceId: http.instruct
   channel: http
@@ -1610,7 +1610,7 @@ operations:
   access: protected
   registeredDispatch: {owner: instruct, kind: command, effectTarget: instruct.calls.write}
   http:
-    description: Ring the piano and wait for it to answer.
+    description: Ring the place. A piano waits for its answer; a screen has opened its page, which then rings.
     security: [{session: []}, {sessionCookie: []}]
     requestBody:
       required: true
@@ -1620,7 +1620,7 @@ operations:
           examples: {sample: {value: {callId: call-1}}}
     responses:
       '200':
-        description: Whether the piano answered
+        description: Whether the place answered
         content:
           application/json:
             schema: {type: object, additionalProperties: false, required: [answered], properties: {answered: {type: boolean}, reason: {type: string}}}
@@ -1628,7 +1628,7 @@ operations:
       '400': {description: Invalid request}
       '401': {description: Current session required}
       '403': {description: Household administrator access required}
-      '422': {description: This piano does not take calls or cannot be reached}
+      '422': {description: This place does not take calls or cannot be reached}
       '500': {description: Calls unavailable}
 - surfaceId: http.instruct
   channel: http
@@ -1657,7 +1657,7 @@ operations:
       '400': {description: Invalid request}
       '401': {description: Current session required}
       '403': {description: Household administrator access required}
-      '422': {description: This piano does not take calls or cannot be reached}
+      '422': {description: This place does not take calls or cannot be reached}
       '500': {description: Calls unavailable}
 - surfaceId: http.instruct
   channel: http

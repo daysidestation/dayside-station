@@ -15,7 +15,7 @@ export function createPianoLessonCalls({ configService, deviceService, broadcast
       const devices = new Map(deviceService.listDevices().map(device => [device.id, device]));
       return lessonCallPianos(settings.current()).filter(row => devices.has(row.deviceId)).map(({ deviceId, label, answer }) => {
         const { name, location } = devices.get(deviceId);
-        return { id: deviceId, name: label || name || 'Piano', location: location ?? null, answer };
+        return { id: deviceId, name: label || name || 'Piano', location: location ?? null, answer, kind: 'piano' };
       });
     },
   };

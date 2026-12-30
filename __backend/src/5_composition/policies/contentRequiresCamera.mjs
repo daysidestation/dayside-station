@@ -16,7 +16,7 @@ const CAMERA_APPS = new Set(['webcam']);
  * @returns {boolean}
  */
 export function contentRequiresCamera(query = {}) {
-  if (typeof query.open === 'string' && query.open.startsWith('videocall/')) {
+  if (typeof query.open === 'string' && /^(videocall|visit)\//.test(query.open)) {
     return true;
   }
   if (typeof query.app === 'string' && CAMERA_APPS.has(query.app)) {

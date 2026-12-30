@@ -29,6 +29,8 @@ export const OWNER_ENTRY_POLICY = Object.freeze({
   '__capabilities/series-planning/portable/planner.mjs': 'domain',
   '__app_modules/learning/instruct/browser/InstructApp.jsx': null,
   // The names of Instruct's private connections, for a root that asks about a learner's lessons without loading Instruct.
+  '__app_modules/learning/instruct/browser/visit-screen.mjs': null,
+  '__app_modules/learning/instruct/browser/visit-shape.mjs': null,
   '__app_modules/learning/instruct/portable/activity.mjs': 'domain',
   '__app_modules/learning/instruct/server/composition.mjs': 'composition',
   '__app_modules/learning/study/browser/StudyApp.jsx': null,
@@ -644,6 +646,7 @@ export const OWNER_ENTRY_POLICY = Object.freeze({
   '__capabilities/calling/server/composition.mjs': 'composition',
   '__capabilities/calling/server/public.mjs': 'application',
   '__capabilities/calling/browser/public.mjs': null,
+  '__capabilities/calling/browser/screen-media.mjs': null,
   '__app_modules/household/homeline/browser/kiosk.mjs': null,
   '__app_modules/household/homeline/browser/tv.mjs': null,
   '__app_modules/household/homeline/browser/screen-share.mjs': null,

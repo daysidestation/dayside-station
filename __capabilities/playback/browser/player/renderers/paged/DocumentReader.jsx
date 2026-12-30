@@ -96,8 +96,9 @@ function placeText(pages, pageCount, range) {
  * @param {Function} [props.clear] - Closes the reader
  * @param {{current: Function|null}} [props.controlRef] - Receives the control function
  * @param {Function} [props.onPlace] - Told the place whenever it changes, and whether a page was turned to get there
+ * @param {boolean} [props.following] - Someone else turns the pages: only `controlRef` does, and the keys here do nothing
  */
-export default function DocumentReader({ contentId, manifestUrl, source, page: openPage, range: openRange, savedPage, clear, controlRef, onPlace, referenceOnly = false }) {
+export default function DocumentReader({ contentId, manifestUrl, source, page: openPage, range: openRange, savedPage, clear, controlRef, onPlace, referenceOnly = false, following = false }) {
   const { manifest, failed } = useManifest(manifestUrl, source);
   const [stage, box, stageNode] = useBoxSize();
   const far = isFar(box);
@@ -297,7 +298,7 @@ export default function DocumentReader({ contentId, manifestUrl, source, page: o
 
   // Keys reach the reader wherever focus is, so a remote's presses work too.
   useEffect(() => {
-    if (!manifest) return undefined;
+    if (!manifest || following) return undefined;
     const onKey = (event) => {
       if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || isField(event.target)) return;
       const { rtl: reversed, groups: all, fit, columns: shownColumns, clear: close } = stateRef.current;
@@ -338,7 +339,7 @@ export default function DocumentReader({ contentId, manifestUrl, source, page: o
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [manifest, control, turnTo, toArticle, wake]);
+  }, [manifest, control, turnTo, toArticle, wake, following]);
 
   // Escape puts the list of shortcuts away, then closes the document. Taken before the screen hears it, so that
   // one press does one thing; where nothing can be closed from here the screen has it.

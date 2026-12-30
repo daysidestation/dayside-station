@@ -10,10 +10,47 @@ slot. People appear by their picture, or the house picture when they have none.
 workspace. Both `/school/teacher` and `/school/teacher-next` open inside the same
 shell, including bookmarked records, study days, return links and fragments.
 
+## Visit a place in the house
+
+**Lessons** opens with every place that takes a call: pianos, and household screens with a camera. Press **Call**
+beside one. A piano opens [its own lesson](#call-a-piano). A screen opens a visit, which is a video call that you can
+open things in.
+
+- The screen rings, with its camera and microphone off, until someone presses **Answer** or **Not now**. It gives up
+  after a minute.
+- With nothing open, both ends show the two faces. **Stop camera** and **Mute** work at any time.
+- Either end can change the layout of the other screen: **Faces**, **Book and faces** or **Book only**. In **Book only**
+  its buttons go away after five seconds and come back with any press.
+- Television remote: the arrows move between the buttons, or turn pages for whoever leads. Back goes to **Leave**, and
+  back again leaves.
+- A reload at the screen returns to the visit and the same page. The end of a visit puts back what the screen had open.
+- Both ends must be on the home network.
+
+### Read a book together
+
+1. Search under **Lineup**, before the call or during it. A series has **Look inside**. **Add** keeps a book in the
+   lineup of this browser, so it is ready for the next visit too.
+2. Once they answer, press **Read** beside a book. It opens on both screens at page 1.
+3. Turn the pages with the arrow keys or by pressing a side of the page. The other screen follows.
+4. **Let them turn pages** hands the pages over, and yours follow. **Take back the pages** returns them to you.
+5. **Close book** goes back to the faces. The visit goes on.
+
+Books come from the Komga library. A shared book is not counted in anyone's reading history.
+
+### Offer a screen
+
+A screen that takes Home Line calls is offered already. For any other, or to change how one answers, set `visits` on
+the device in `devices.yml`:
+
+| `visits` | An instructor's visit |
+| --- | --- |
+| `ask` (default for a screen with `video_call: true`) | Rings until someone answers |
+| `drop-in` | Opens by itself, with the camera and microphone on |
+| `off` | The screen is not offered |
+
 ## Call a piano
 
-**Lessons** opens with the pianos of the house. Press **Call** beside one to teach whoever is
-there. Nobody at the piano signs in, and no assignment or schedule is needed.
+Press **Call** beside a piano in **Lessons** to teach whoever is there. Nobody at the piano signs in, and no assignment or schedule is needed.
 
 - Voice goes both ways. The piano tablet has no camera. **Show my face** sends the teacher's
   webcam to it and can be switched on or off during the call.
@@ -43,7 +80,7 @@ piano, or inside one entry of `pianos`:
 | `drop-in` | Opens by itself, with the microphone on |
 | `off` | The piano is not offered |
 
-A change applies to the next call. Listing pianos needs `instruct.calls.read` and calling one needs
+A change applies to the next call. Listing places needs `instruct.calls.read` and calling one needs
 `instruct.calls.write`. Both belong to a household administrator. [How a call works](../call/README.md#a-teachers-call-to-a-piano).
 
 ## Teach a lesson

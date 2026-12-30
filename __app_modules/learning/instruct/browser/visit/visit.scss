@@ -1,0 +1,34 @@
+.visit {
+  display: grid; gap: var(--ds-space-lg); min-width: 0;
+  [role='alert'] { color: var(--ds-danger); }
+  > header { margin-block: 0; justify-content: flex-start; flex-wrap: wrap; h3 { margin: 0; } > [role='status'] { margin-inline-end: auto; } }
+  .call-level { font-size: var(--ds-type-detail); }
+  figure { margin: 0; min-width: 0; }
+  figcaption { font-size: var(--ds-type-detail); margin-block-start: var(--ds-space-sm); }
+  .call-face { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: #000; border-radius: var(--ds-space-sm); }
+
+  // Faces are the room until a book is open; then the book is, with the faces beside it.
+  &__room { display: grid; gap: var(--ds-space-lg); grid-template-columns: minmax(0, 1fr) minmax(16rem, 22rem); align-items: start; }
+  &__faces { display: grid; gap: var(--ds-space-md); grid-template-columns: minmax(0, 3fr) minmax(0, 1fr); align-items: end; }
+  &__room[data-open] {
+    grid-template-rows: auto 1fr;
+    .visit__stage { grid-row: span 2; }
+    .visit__faces { grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); }
+  }
+  &__stage { display: flex; flex-direction: column; min-width: 0; background: var(--ds-surface-raised, transparent); .visit-book { height: clamp(20rem, 68vh, 60rem); }
+    &:fullscreen { background: #000; .visit-book { height: auto; flex: 1; min-height: 0; } .visit__controls { padding: var(--ds-space-md); color: #fff; } } }
+  &__controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ds-space-sm); padding-block: var(--ds-space-sm);
+    strong { margin-inline-end: auto; } [role='group'] { display: inline-flex; align-items: center; gap: var(--ds-space-sm); } [aria-pressed='true'] { border-color: currentColor; font-weight: 700; } }
+  @media (max-width: 60rem) { &__room, &__room[data-open] { grid-template-columns: minmax(0, 1fr); } }
+}
+.visit-book { position: relative; overflow: hidden; background: #111; }
+.visit-lineup, .visit-finder { display: grid; gap: var(--ds-space-md); min-width: 0; align-content: start; ul { margin: 0; padding: 0; } }
+.visit-lineup h3 { margin: 0; }
+.visit-finder { input { width: 100%; box-sizing: border-box; } ul { max-height: 24rem; overflow-y: auto; } }
+.visit-item {
+  img { width: 2.5rem; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 2px; flex: none; }
+  > span { flex: 1; min-width: 0; overflow-wrap: anywhere; small { display: block; font-size: var(--ds-type-detail); } }
+}
+.visit-place { display: flex; align-items: center; gap: var(--ds-space-md); small { display: block; font-size: var(--ds-type-detail); } }
+// The rest of Lessons waits, with whatever was typed there, until the visit is over.
+.visit-rest { display: contents; &[hidden] { display: none; } }

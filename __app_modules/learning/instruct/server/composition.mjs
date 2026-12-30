@@ -12,6 +12,7 @@ import { liveAccess } from './application/liveAccess.mjs';
 import { SessionStore } from './adapters/SessionStore.mjs';
 import { manualActivity } from './adapters/ManualActivity.mjs';
 import { activityProvider } from './application/ports/IActivityProvider.mjs';
+export { visitCallKind, visitPlaces } from './application/visits.mjs';
 import { LessonCalls } from './application/usecases/LessonCalls.mjs';
 import { InstructionCalls } from './application/usecases/InstructionCalls.mjs';
 import { mediaConnection } from './api/mediaConnection.mjs';

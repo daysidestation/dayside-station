@@ -4,6 +4,7 @@ import { createFitnessInstruction } from '../../../__app_modules/wellness/fitnes
 import { createPianoInstruction } from '../../../__app_modules/learning/piano/server/composition/instruction.mjs';
 import { createSchoolInstruction } from '../../../__app_modules/learning/school/server/composition/instruction.mjs';
 import { scheduleTimeout } from '#system/scheduling/timeout.mjs';
+export { visitCallKind, visitPlaces } from '../../../__app_modules/learning/instruct/server/composition.mjs';
 import { createInstruct as compose, awaitReceipt } from '../../../__app_modules/learning/instruct/server/composition.mjs';
 import { studyDayForInstant } from '../../../__app_modules/learning/school/server/domain-study-day.mjs';
 import { loadContractManifests } from '#system/config/apiContractLoader.mjs';
