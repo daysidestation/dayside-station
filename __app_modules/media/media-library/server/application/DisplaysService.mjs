@@ -491,13 +491,14 @@ export class DisplaysService {
     // Not good enough to save: served when there is nothing better, and tried again soon.
     const soon = (shelf) => this.#held.set(at, { shelf: good ?? shelf, key, next: now + RETRY_MS, partial: !good });
 
+    const about = display.person ? {} : { display: display.id };
     let found;
     let pinned = { titles: [], failed: [] };
     try {
-      found = display.query === null ? await this.#queries.titlesIn(display.lines) : await this.#queries.titlesOf(display.query);
+      found = display.query === null ? await this.#queries.titlesIn(display.lines, about) : await this.#queries.titlesOf(display.query, about);
       if (!found) throw new Error(`there is no query "${display.query}"`);
       const pins = pinsToDescribe(display, found.titles);
-      if (pins.length) pinned = await this.#queries.describe(pins);
+      if (pins.length) pinned = await this.#queries.describe(pins, about);
     } catch (error) {
       this.#warn('media.displays.build_failed', display, { ...log, kept: Boolean(good), error: error.message });
       soon(base);

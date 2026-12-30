@@ -47,18 +47,25 @@ export function createCallerContent({ registry, current, run, deadline = (work) 
   async function permitted(rows, { factsFor = null, unanswered = () => {} } = {}) {
     const access = current();
     if (!access) return rows;
-    const hidden = (error) => {
+    // An error's message can name a title, and the titles can be one person's own: it is not logged.
+    const hidden = (source, reason) => {
       unanswered();
-      // Its message can name a title, and the titles can be one person's own.
-      logger.warn?.('content.caller_check_failed', { error: error.code ?? error.name });
+      logger.warn?.('content.caller_check_failed', { source, reason });
       return null;
     };
-    const checks = (await Promise.all(rows.map((row) => checkable(row, factsFor).catch(hidden)))).filter(Boolean);
+    const checks = (await Promise.all(rows.map((row) => checkable(row, factsFor)
+      .catch(() => hidden(/^[^:]+(?=:)/.exec(row.id)?.[0] ?? null, 'failed'))))).filter(Boolean);
     const kept = new Set();
     await Promise.all([...new Set(checks.map(({ source }) => source))].map(async (source) => {
       const own = checks.filter((check) => check.source === source);
-      const allowed = await Promise.resolve()
-        .then(() => deadline(source.permittedContent(own.map(({ item }) => item), access, { unanswered }))).catch(hidden);
+      let said = false;
+      // Once for a check: a source that fails says so itself (`unanswered`), and one whose time ran out may still do it later.
+      const noAnswer = (reason) => { if (!said) { said = true; hidden(source.source, reason); } };
+      const asked = Promise.resolve()
+        .then(() => source.permittedContent(own.map(({ item }) => item), access, { unanswered: () => noAnswer('failed') }))
+        .catch(() => { noAnswer('failed'); return null; });
+      // What fails is dealt with above, so only the end of its time is left.
+      const allowed = await Promise.resolve().then(() => deadline(asked)).catch(() => { noAnswer('timeout'); return null; });
       const items = new Set(allowed ?? []);
       for (const { row, item } of own) if (items.has(item)) kept.add(row);
     }));

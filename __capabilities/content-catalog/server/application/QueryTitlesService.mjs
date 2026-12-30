@@ -100,24 +100,25 @@ export class QueryTitlesService {
    *   failed: Array<{type: string, id: string|null, source: string|null, reason: 'timeout'|'unreachable'|'unsupported'}>,
    * }|null>} `lines`: what each line brought, before titles on two lines are counted once.
    *   `facts`: what a content limit may ask of the title (`factsOf`), for the server alone
+   *   `display`, here and below: the household's display it is read for, for the log. Not said for a person's own
    */
-  async titlesOf(name) {
+  async titlesOf(name, { display = null } = {}) {
     const query = this.#savedQueries.getQuery(name);
     if (!query) return null;
-    return { title: query.title, ...(await this.#build(query.items, name)) };
+    return { title: query.title, ...(await this.#build(query.items, name, display)) };
   }
 
   /**
    * The same answer for ids alone (a display's pins), without `title`.
    * @param {string[]} ids
    */
-  async describe(ids) {
-    return this.titlesIn([{ type: 'titles', ids }]);
+  async describe(ids, about) {
+    return this.titlesIn([{ type: 'titles', ids }], about);
   }
 
   /** The same for lines no query holds yet. */
-  async titlesIn(lines) {
-    return this.#build(lines, null);
+  async titlesIn(lines, { display = null } = {}) {
+    return this.#build(lines, null, display);
   }
 
   /** The libraries a `films` line can read. Throws when they cannot be read. */
@@ -177,10 +178,10 @@ export class QueryTitlesService {
     return { ...drawn(id, own, item), facts: this.#factsOf(item ?? own) };
   }
 
-  async #build(items, query) {
+  async #build(items, query, display) {
     const started = this.#clock();
     const until = started + this.#limits.buildMs;
-    const parts = await Promise.all((Array.isArray(items) ? items : []).map((line) => this.#line(line, until)));
+    const parts = await Promise.all((Array.isArray(items) ? items : []).map((line) => this.#line(line, until, display)));
     const titles = new Map();
     for (const title of parts.flatMap((part) => part.titles)) if (!titles.has(title.id)) titles.set(title.id, title);
     const answer = {
@@ -196,9 +197,9 @@ export class QueryTitlesService {
     return answer;
   }
 
-  async #line(line, until) {
+  async #line(line, until, display) {
     const type = lineTypeOf(line);
-    const part = { type, titles: [], missing: [], failed: [], until };
+    const part = { type, titles: [], missing: [], failed: [], until, display };
     if (type === 'titles') {
       part.titles = (await Promise.all(idsOf(line.ids).map((id) => this.#described(id, null, part)))).filter(Boolean);
     } else if (type === 'list') {
@@ -274,8 +275,9 @@ export class QueryTitlesService {
     try {
       return await this.#read(source, part.until, read);
     } catch (error) {
-      part.failed.push({ type: part.type, id, source, reason: error?.message === LATE ? 'timeout' : 'unreachable' });
-      this.#logger.debug?.('content.query_titles.read_failed', { source, error: error?.code ?? error?.name ?? null });
+      const reason = error?.message === LATE ? 'timeout' : 'unreachable';
+      part.failed.push({ type: part.type, id, source, reason });
+      this.#logger.debug?.('content.query_titles.read_failed', { source, reason, ...(part.display && { display: part.display }) });
       return undefined;
     }
   }

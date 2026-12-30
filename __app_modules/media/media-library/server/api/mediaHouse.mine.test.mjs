@@ -164,7 +164,15 @@ describe('a display for one person', () => {
     await call(child, 'get', '/my-display-tabs');
     expect(logged.filter((line) => /read_failed|incomplete|caller_check_failed/.test(line)).length).toBeGreaterThan(3);
     // The household's own displays may be named; what is in theirs is not.
+    expect(logged.filter((line) => /read_failed/.test(line) && /~mine|"display"/.test(line))).toEqual([]);
     expect(logged.filter((line) => /To watch|Later on|Stale|adult-a|child-a|films:(77|104)/.test(line))).toEqual([]);
+  });
+
+  it('of the household\'s own the log says which display could not be read, also for a pin', async () => {
+    write(households(), FILE.replace('query: display-plain }', 'query: display-plain, pins: ["films:771"] }'));
+    start();
+    await page(NOBODY, 'main');
+    expect(logged.filter((line) => line.includes('read_failed'))).toContain(JSON.stringify(['content.query_titles.read_failed', { source: 'films', reason: 'unreachable', display: 'plain' }]));
   });
 
   it('another person sees nothing of it, nor does the household\'s Arrange', async () => {
