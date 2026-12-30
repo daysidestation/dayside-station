@@ -35,7 +35,7 @@ import { shownQueueIndex } from "../peek/intentControls.js";
 import { useNav } from "./NavProvider.jsx";
 import { QueuePanel, QueueShape } from "./QueuePanel.jsx";
 import { SeekBar, SeekBarShape } from "./SeekBar.jsx";
-import { TransportBar, TransportShape } from "./TransportBar.jsx";
+import { TransportBar, TransportShape, nothingLinedUp } from "./TransportBar.jsx";
 import { useOpenDocument } from '../fleet/useOpenDocument.js';
 import { showsDocument } from '../fleet/openDocument.js';
 import { ReadingControls } from "./ReadingControls.jsx";
@@ -118,7 +118,7 @@ export function PeekIdleShape() {
           <PeekLastLineShape />
         </div>
       </div>
-      <TransportShape />
+      <TransportShape idle />
     </div>
   );
 }
@@ -278,6 +278,23 @@ export function PeekPanel({ deviceId }) {
     idleScreens.write(JSON.stringify(hasLayout ? others : [...others, deviceId]));
   }, [deviceId, hasLayout, !realSnap]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // With nothing lined up the bar says so and offers the way to change it; else that stands under the queue.
+  const addInBar = !waiting && availability.available !== false && nothingLinedUp(snap, itemIntent);
+  const addToQueue = searchLauncher && (
+    <Button
+      data-testid="peek-add-to-queue"
+      className={`session-controls-btn peek-add-btn${hasQueue ? '' : ' peek-add-btn--lead'}`}
+      variant={hasQueue ? 'subtle' : 'filled'}
+      color={hasQueue ? 'gray' : undefined}
+      size="sm"
+      leftSection={<IconPlaylistAdd size={16} />}
+      disabled={availability.available === false}
+      onClick={() => searchLauncher.openAddToQueue({ deviceId, name })}
+    >
+      {`Add to ${name}’s queue`}
+    </Button>
+  );
+
   const pages = hasPages(snap?.currentItem);
   const startedByLine = snap?.currentItem ? <StartedByLine deviceId={deviceId} contentId={snap.currentItem.contentId ?? null} /> : null;
   const moveTo = snap?.currentItem ? (
@@ -326,6 +343,7 @@ export function PeekPanel({ deviceId }) {
       onCommand={handleCommand}
       availability={availability}
       playOn={moveTo}
+      idleAction={addToQueue}
       settingsItems={availability.available
         ? <QualityMenuItem target={{ deviceId }} targetLabel={name} />
         : null}
@@ -419,23 +437,12 @@ export function PeekPanel({ deviceId }) {
       <section className="peek-queue" aria-label="Queue" ref={queueRef} tabIndex={-1}>
         {waiting ? !wasIdle && (answer.outcome === 'failed' ? <div className="ds-slot__held" aria-hidden="true"><QueueShape /></div>
           : <DataSlot name="the queue" outcome="loading" placeholder={QueueShape} />)
-          : <QueuePanel target={{ deviceId }} availability={availability} showPlayedEarlier={false} />}
+          : <QueuePanel target={{ deviceId }} availability={availability} showPlayedEarlier={false} emptySaid={addInBar && !reading} />}
         {/* Only this device is named here: where this page's own plays go is said by the header, and
             beside this button it read as where the button adds. */}
-        {!waiting && searchLauncher && (
+        {!waiting && addToQueue && !(addInBar && !reading) && (
           <div className="peek-add">
-            <Button
-              data-testid="peek-add-to-queue"
-              className={`session-controls-btn peek-add-btn${hasQueue ? '' : ' peek-add-btn--lead'}`}
-              variant={hasQueue ? 'subtle' : 'filled'}
-              color={hasQueue ? 'gray' : undefined}
-              size="sm"
-              leftSection={<IconPlaylistAdd size={16} />}
-              disabled={availability.available === false}
-              onClick={() => searchLauncher.openAddToQueue({ deviceId, name })}
-            >
-              {`Add to ${name}’s queue`}
-            </Button>
+            {addToQueue}
           </div>
         )}
       </section>

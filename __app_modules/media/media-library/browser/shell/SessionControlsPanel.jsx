@@ -13,7 +13,7 @@
 // A control the target cannot offer is shown unavailable with a short
 // reason, never hidden (STEER.1b/AC2). Failures go through the one outcome
 // system (DispatchProvider), never a page notice.
-import React, { useContext, useMemo, useState } from 'react';
+import React, { useContext, useId, useMemo, useState } from 'react';
 import { Button, Group, Menu, Text } from '@mantine/core';
 import {
   IconMoon, IconPlayerStop, IconPlaylistAdd, IconArrowBackUp, IconPlayerTrackNext, IconX, IconCheck,
@@ -81,7 +81,7 @@ const intentAttr = (v) => (showsIntent(v?.state) ? v.state : undefined);
  * it back) against a double send.
  */
 export function useSessionControlRun(target, targetName = null) {
-  const sessionControls = useSessionControls(target);
+  const sessionControls = useSessionControls(target, targetName);
   const { kind, actions } = sessionControls;
   const outcomes = useContext(DispatchContext);
   const isLocal = kind === 'local';
@@ -161,7 +161,7 @@ function NoteRow({ note, now, remoteId, onPutBack }) {
 }
 
 export function SessionControlsPanel({ target, targetName = null }) {
-  const { controls, actions, available, reason, supports, isLocal, targetId, outcomes, run } = useSessionControlRun(target, targetName);
+  const { controls, actions, supports, isLocal, targetId, outcomes, run } = useSessionControlRun(target, targetName);
   const { snapshot, transport } = useSessionController(target);
   const ticking = !!controls?.countdown || controls?.sleepTimer?.mode === 'minutes'
     || (controls?.notes ?? []).some((note) => note.putBack);
@@ -201,11 +201,11 @@ export function SessionControlsPanel({ target, targetName = null }) {
     return result;
   }, note.id, { once: true });
 
-  const disabledReason = !available ? reason : null;
+  // Why the settings are off is said where they are (More ⋯, the end-of-queue choice), not here.
   // Nothing happening now: no empty band in the page (the settings are in More ⋯).
   // The region stays mounted (zero height) so focus has somewhere to land when
   // the countdown it was in goes away.
-  const empty = !countdown && !sleepResume && !disabledReason && notes.length === 0;
+  const empty = !countdown && !sleepResume && notes.length === 0;
   return (
     <div
       className={`session-controls${empty ? ' session-controls--empty' : ''}`}
@@ -270,11 +270,6 @@ export function SessionControlsPanel({ target, targetName = null }) {
         </div>
       )}
 
-      {disabledReason && (
-        <Text size="xs" className="session-controls-hint" role="status" data-testid="session-controls-unavailable">
-          {disabledReason}
-        </Text>
-      )}
 
       {notes.length > 0 && (
         <ul className="session-controls-notes" data-testid="screen-notes" aria-label="Changes made from other devices">
@@ -296,7 +291,7 @@ export { ADD_ONLY_COPY };
  * Queue what others send. Toggles keep the menu open so the new state shows.
  */
 export function SessionControlMenuItems({ target, targetName = null }) {
-  const { controls, actions, available, supports, run, isLocal, targetId } = useSessionControlRun(target, targetName);
+  const { controls, actions, available, reason, supports, run, isLocal, targetId } = useSessionControlRun(target, targetName);
   const { snapshot } = useSessionController(target);
   // A screen's sleep timer and toggles are intents (peek/intentControls.js):
   // the asked timer and checks show at once and stay until the screen
@@ -311,12 +306,15 @@ export function SessionControlMenuItems({ target, targetName = null }) {
   const now = useDisplayClock((sleepIntent?.showIntent ? sleepIntent.value?.mode : controls?.sleepTimer?.mode) === 'minutes');
   const sleepTimer = shownSleepTimer(controls?.sleepTimer ?? null, sleepIntent, now);
   const disabled = !available || !actions;
+  const reasonId = useId();
+  const why = disabled && reason ? reasonId : undefined;
   const stopAfter = asked(stopAfterIntent, controls?.stopAfterCurrent) === true;
   const addOnly = asked(addOnlyIntent, controls?.addOnly) === true;
   const cue = intentCue(sleepIntent) ?? intentCue(stopAfterIntent) ?? intentCue(addOnlyIntent);
   const words = intentWords(sleepIntent) ?? intentWords(stopAfterIntent) ?? intentWords(addOnlyIntent);
   return (
     <>
+      {why && <Text size="xs" className="session-controls-words" id={reasonId}>{reason}</Text>}
       <Menu.Item
         data-testid="sleep-timer-button"
         className="session-controls-menu-item"
@@ -324,6 +322,7 @@ export function SessionControlMenuItems({ target, targetName = null }) {
         closeMenuOnClick={false}
         disabled={disabled}
         aria-expanded={sleepOpen}
+        aria-describedby={why}
         data-intent={intentAttr(sleepIntent)}
         onClick={() => setSleepOpen((open) => !open)}
       >
@@ -362,6 +361,7 @@ export function SessionControlMenuItems({ target, targetName = null }) {
       )}
       <Menu.Item
         data-testid="stop-after-current"
+        aria-describedby={why}
         className="session-controls-menu-item"
         role="menuitemcheckbox"
         aria-checked={stopAfter}
@@ -377,6 +377,7 @@ export function SessionControlMenuItems({ target, targetName = null }) {
       </Menu.Item>
       <Menu.Item
         data-testid="add-only-toggle"
+        aria-describedby={why}
         className="session-controls-menu-item np-more-explained"
         role="menuitemcheckbox"
         aria-checked={addOnly}

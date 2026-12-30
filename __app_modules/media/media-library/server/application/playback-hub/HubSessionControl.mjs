@@ -40,6 +40,7 @@
  */
 
 import { isRepeatMode } from '../../../../../../shared/contracts/media/commands.mjs';
+import { reportedPosition } from '../../../../../../shared/contracts/media/shapes.mjs';
 import { HUB_SPEAKER_ID_PREFIX as SPEAKER_PREFIX } from '../../../../../../shared/contracts/media/hubSpeaker.mjs';
 const DEFAULT_IDEMPOTENCY_TTL_MS = 60000;
 
@@ -121,7 +122,9 @@ export class HubSessionControl {
       }
       if (action === 'seekRel') {
         if (!isFiniteNumber(value)) return ctx.invalid('A seek needs a number of seconds.');
-        return this.#press(ctx, 'seek', { seconds: this.#relativeTarget(deviceId, value) });
+        const seconds = this.#relativeTarget(deviceId, value);
+        if (seconds === null) return ctx.unsupported(`${ctx.label} hasn't said where it is in this track.`);
+        return this.#press(ctx, 'seek', { seconds });
       }
       return ctx.unsupported(TRANSPORT_WORDS[action] || `${ctx.label} can't do "${action}".`);
     });
@@ -208,7 +211,8 @@ export class HubSessionControl {
   #relativeTarget(deviceId, delta) {
     const entry = this.getSnapshot(deviceId);
     const snap = entry?.snapshot ?? null;
-    let at = isFiniteNumber(snap?.position) ? snap.position : 0;
+    let at = reportedPosition(snap);
+    if (at === null) return null;
     if (snap?.state === 'playing') {
       const sampledAt = Date.parse(snap?.meta?.updatedAt ?? '');
       if (Number.isFinite(sampledAt)) at += Math.max(0, (this.#clock.now() - sampledAt) / 1000);

@@ -1034,7 +1034,7 @@ const Player = forwardRef(function PlayerImpl(props, ref) {
     const pending = pendingAdoptedConfigRef.current;
     if (!pending || currentMediaGuid !== pending.queueItemId) return;
     pendingAdoptedConfigRef.current = null;
-    setSessionVolume(pending.config.volume / 100);
+    if (pending.config.volumeKnown !== false) setSessionVolume(pending.config.volume / 100);
     rateChoiceEpochRef.current += 1;
     setSessionPlaybackRate(pending.config.playbackRate);
   }, [adoptedConfigEpoch, currentMediaGuid, prefsSessionKey, rateSessionKey, setSessionVolume, setSessionPlaybackRate]);

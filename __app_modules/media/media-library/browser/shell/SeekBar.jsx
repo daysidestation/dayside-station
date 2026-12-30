@@ -20,7 +20,7 @@ const KEYBOARD_STEP_S = 5;
 
 export function SeekBar({ target, availability = null, onCommand = null, pendingAction = false }) {
   const { controller, snapshot, transport, capabilities } = useSessionController(target);
-  const { timeline, chapters, position, step, intent: seekIntent } = useSessionTimeline(controller, snapshot, target);
+  const { timeline, chapters, position, known: placeKnown, step, intent: seekIntent } = useSessionTimeline(controller, snapshot, target);
   const { pending: pendingGoLive, run: runGoLive } = useKeyedSubmission();
   const [scrub, setScrub] = useState(null);
   const trackRef = useRef(null);
@@ -102,6 +102,7 @@ export function SeekBar({ target, availability = null, onCommand = null, pending
   }
 
   const recording = scrub?.context === context ? scrub.seconds : position;
+  const known = placeKnown || scrub?.context === context;
   const clamped = duration ? timeline.elapsed(recording) : 0;
   const fraction = duration > 0 ? clamped / duration : 0;
   const pct = `${(fraction * 100).toFixed(3)}%`;
@@ -193,6 +194,7 @@ export function SeekBar({ target, availability = null, onCommand = null, pending
   const onKeyDown = (e) => {
     if (!canSeek) return;
     let next = null;
+    if (!known && e.key.startsWith('Arrow')) return;
     if (e.key === 'ArrowRight' || e.key === 'ArrowUp') next = step(KEYBOARD_STEP_S, recording);
     else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') next = step(-KEYBOARD_STEP_S, recording);
     else if (e.key === 'Home') next = timeline.start;
@@ -216,7 +218,7 @@ export function SeekBar({ target, availability = null, onCommand = null, pending
     <>
     {canSeek && <ChapterRail key={contextKey} chapters={chapters} seconds={clamped} seek={commitSeek} />}
     <div className="np-seekbar" data-intent={intent?.state ?? undefined}>
-      <span className="np-seek-time np-seek-elapsed" data-testid="np-seek-elapsed">{formatTime(clamped)}</span>
+      <span className="np-seek-time np-seek-elapsed" data-testid="np-seek-elapsed">{known ? formatTime(clamped) : '\u2014'}</span>
       <div
         data-testid="np-seek"
         ref={trackRef}
@@ -227,7 +229,7 @@ export function SeekBar({ target, availability = null, onCommand = null, pending
         aria-valuemin={0}
         aria-valuemax={Math.round(duration)}
         aria-valuenow={Math.round(clamped)}
-        aria-valuetext={`${formatTime(clamped)} of ${duration ? formatTime(duration) : 'unknown length'}`}
+        aria-valuetext={!known ? 'Not known yet' : `${formatTime(clamped)} of ${duration ? formatTime(duration) : 'unknown length'}`}
         aria-disabled={canSeek ? undefined : 'true'}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
@@ -238,10 +240,10 @@ export function SeekBar({ target, availability = null, onCommand = null, pending
       >
         <div className="np-seek-rail" />
         <div className="np-seek-fill" style={{ width: pct }} />
-        {duration > 0 && <div className="np-seek-thumb" style={{ left: pct }} />}
+        {duration > 0 && known && <div className="np-seek-thumb" style={{ left: pct }} />}
       </div>
       <span className={`np-seek-time${seekCue ? ' np-seek-cue' : ''}`} data-testid="np-seek-remaining" role={seekCue ? 'status' : undefined}>
-        {seekCue ?? (duration ? `-${formatTime(timeline.remaining(recording))}` : '–:––')}
+        {seekCue ?? (duration && known ? `-${formatTime(timeline.remaining(recording))}` : '–:––')}
       </span>
       {!canSeek && capabilities.reason && (
         <div className="np-control-unavailable" role="status">{capabilities.reason}</div>
