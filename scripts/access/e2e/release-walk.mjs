@@ -2,10 +2,11 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { installedBuild } from '../../../__backend/src/1_adapters/auth/InstalledBuild.mjs';
 import { ask, openBrowser, ORIGIN, readState, sessionFor } from './browser.mjs';
 
-const [, , file, out] = process.argv;
+const [, , file, out, shots] = process.argv;
 if (!out || process.platform !== 'linux') throw Error('Linux usage: release-walk.mjs STATE OUTPUT');
 const state = readState(file);
 assert.equal(state.host, 'default.test');
@@ -13,6 +14,9 @@ const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim();
 const revision = git('rev-parse', 'HEAD');
 const build = installedBuild();
 const browser = await openBrowser(state);
+const shot = async (page, name) => {
+  if (shots) await page.screenshot({ path: join(shots, name + '.png') });
+};
 const navigation = page => page.getByRole('navigation', { name: 'In this household' });
 async function signIn(id) {
   const { page } = await browser.visitor({ height: 1000 });
@@ -29,6 +33,7 @@ async function filters(page) {
   await page.goto(ORIGIN + '/admin/access/actions?group=personal', { waitUntil: 'domcontentloaded' });
   const review = page.locator('.access-catalog-review');
   await review.getByText(/Selected branch — Personal/).waitFor();
+  await shot(page, 'personal');
   await review.getByRole('button', { name: 'Review domains, scopes and discrepancies' }).click();
   const select = (label, value) => review.getByLabel(label, { exact: true }).selectOption(value);
   const items = review.locator('article[data-variant]');
@@ -42,6 +47,10 @@ async function filters(page) {
     await select('Domain', domain);
     await select('Scope', scope);
     await items.first().waitFor();
+    if (shots) {
+      await review.scrollIntoViewIfNeeded();
+      await shot(page, [channel || 'all', domain || 'all', scope].join('-'));
+    }
     const ids = [];
     do {
       const batch = await items.evaluateAll(nodes => nodes.map(node => node.dataset.variant));
@@ -82,9 +91,11 @@ try {
   }
   const page = await signIn('admin');
   await navigation(page).waitFor();
+  const adminNavigation = await navigation(page).isVisible();
   const view = await filters(page);
   const restricted = await signIn('resident');
   await restricted.getByRole('alert').filter({ hasText: 'Access denied' }).waitFor();
+  await shot(restricted, 'restricted');
   const reads = {};
   for (const [name, headers] of [['admin', admin], ['resident', await sessionFor(state, 'resident')], ['anonymous', null]]) {
     reads[name] = (await ask(state, headers, 'GET', 'admin/access')).status;
@@ -94,9 +105,10 @@ try {
   assert.equal(installedBuild(), build);
   const report = { revision, build, dirty: !!git('status', '--porcelain', '--untracked-files=no'),
     assembly: 'serve.mjs', capturedAt: new Date().toISOString(), catalog, ...view, reads,
-    adminNavigation: await navigation(page).isVisible(),
+    adminNavigation,
     restrictedDenied: !await navigation(restricted).count() && !await restricted.locator('.access-catalog-review').count(),
     policyRevision, afterRevision: after.policyRevision, invalid, total: counts.apis + counts.views,
+    undeclaredRoutes: unchecked.undeclaredRoutes, withoutRuleRoutes: unchecked.withoutRuleRoutes,
     survey: { routes: unchecked.routes, undeclared: unchecked.undeclared, withoutRule: unchecked.withoutRule } };
   writeFileSync(out, JSON.stringify(report) + '\n');
   console.log(JSON.stringify({ revision, reads, survey: report.survey, counts: view.observations.map(o => o.ids.length) }));

@@ -8,7 +8,7 @@ import { createJudgeRuntime, installedWarningBindings } from './accessWarningMod
 import { matchingAction } from './contractCatalog.mjs';
 import { expandContractManifest } from './contractManifest.mjs';
 import { installedContracts } from './foundation.mjs';
-import { inventory, operationKey } from './operationInventory.mjs';
+import { assemblyInventory, operationKey } from './operationInventory.mjs';
 
 /**
  * What the access model is read from: the contracts, the household's policy and
@@ -75,7 +75,7 @@ function surveyDetails(survey, manifests, surfaces, declared, withoutRule) {
   });
   if (!survey.mounted?.length) return result('incomplete_route_survey');
   if (!manifests || manifests.some(row => row.invalid)) return result('contracts_unavailable');
-  const { rows, issues } = inventory({ mounted: survey.mounted, registrations: { surfaces, contracts: [...declared.values()] } });
+  const { rows, issues } = assemblyInventory({ mounted: survey.mounted, registrations: { surfaces, contracts: [...declared.values()] } });
   const add = (map, row) => {
     if (!map.has(row.operation)) map.set(row.operation, []);
     map.get(row.operation).push(row);

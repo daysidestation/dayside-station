@@ -5,6 +5,18 @@ const key = row => JSON.stringify([row.surfaceId, row.channel, row.operation, ro
 export { key as operationKey };
 const compare = (a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b), 'en');
 
+// Runtime inventory also expands a registered parent so legacy adapters
+// can resolve a policy. For assembly membership only the survey can supply
+// selectors. Keep explicit parents, duplicates and opaque selector lists.
+export function assemblyInventory(report) {
+  const mounted = report.mounted.flatMap(mount => {
+    if (!mount.variants?.length) return [mount];
+    const { variants, ...route } = mount;
+    return variants.map(variant => ({ ...route, variant }));
+  });
+  return inventory({ ...report, mounted });
+}
+
 export function inventory(capture) {
   if (!Array.isArray(capture?.mounted) || !capture.mounted.length) throw new Error('Empty operation capture');
   const registrations = capture.registrations?.surfaces;

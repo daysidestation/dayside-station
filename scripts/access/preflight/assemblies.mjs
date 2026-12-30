@@ -5,20 +5,10 @@
  */
 import { isDeepStrictEqual } from 'node:util';
 
-import { inventory, operationKey as mountKey } from '#composition/access/operationInventory.mjs';
+import { assemblyInventory, operationKey as mountKey } from '#composition/access/operationInventory.mjs';
 
 export const operationKey = row => JSON.stringify([row.channel, row.operation, row.variant ?? '']);
-// Runtime inventory also expands a registered parent so legacy adapters
-// can resolve a policy. For assembly membership only the survey can supply
-// selectors. Keep explicit parents, duplicates and opaque selector lists.
-export function assemblyInventory(report) {
-  const mounted = report.mounted.flatMap(mount => {
-    if (!mount.variants?.length) return [mount];
-    const { variants, ...route } = mount;
-    return variants.map(variant => ({ ...route, variant }));
-  });
-  return inventory({ ...report, mounted });
-}
+export { assemblyInventory };
 
 const keysOf = report => report.mounted.length
   ? assemblyInventory(report).rows.filter(row => row.observed).map(mountKey).sort() : [];

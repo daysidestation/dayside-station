@@ -1,0 +1,94 @@
+import { expect, it } from 'vitest';
+import { releaseReview } from './release-review.mjs';
+
+function fixture() {
+  const revision = 'a'.repeat(40);
+  const capturedAt = '2026-12-01T00:00:00Z';
+  const channels = ['http', 'spa', 'ws', 'cli', 'job', 'http', 'http', 'http', 'http'];
+  const ids = ['iam.policy.inspect', 'iam.access.section', 'socket.subscribe.instruct.media',
+    'cli.concierge.satellites', 'job.ambient-tv', 'nfc.admin~map', 'nfc.taps', 'supervision.bootstrap.get', 'platform.test.refused'];
+  const assemblies = Object.fromEntries(['disabled', 'starter', 'reviewed', 'configured', 'single']
+    .map(name => [name, { revision, capturedAt, status: 'surveyed' }]));
+  const owner = 'example';
+  const rows = ids.map((id, i) => {
+    const [operationId, variant] = id.split('~');
+    return { owner, id, operationId, variant, channel: channels[i], operation: 'sample', group: 'personal',
+      access: i < 7 ? 'protected' : i === 7 ? 'public' : 'refused', action: i < 7 ? 'read' : null,
+      scope: i >= 7 ? 'none' : i === 5 ? 'system' : i === 6 ? 'person' : 'household' };
+  });
+  const operations = rows.map(row => {
+    const evidence = [];
+    function add(key, actual = true) {
+      evidence.push({ testId: row.id + '/' + key, expected: actual, actual, status: 'passing' });
+    }
+    add('reference');
+    for (const name of Object.keys(assemblies)) add('installation/' + name);
+    if (row.access === 'protected') {
+      add('requirements');
+      add('selection/read');
+      add('mounted/positive', [200]);
+      add('mounted/denied', [403]);
+      add('mounted/invalid-context', [401]);
+      if (row.id === 'nfc.taps') add('mounted/conditional', [403, 200]);
+    } else {
+      add('selection');
+      add('mounted/' + row.access);
+    }
+    return { ...row, evidence };
+  });
+  const sources = Object.fromEntries(['coverage', 'reconciliation', 'links', 'matrix', 'parity', 'http']
+    .map(name => [name, { revision, status: 'passing' }]));
+  const observations = [];
+  for (const channel of ['http', '']) {
+    for (const scope of ['person', 'household', 'system', 'none']) {
+      if (channel && scope === 'none') continue;
+      const ids = rows.filter(row => (!channel || channel === row.channel) && row.scope === scope).map(row => row.id);
+      observations.push({ channel, scope, domain: '', ids });
+    }
+  }
+  observations.push({ ...observations[0], domain: 'personal' });
+  return { revision, dirty: false, manifests: [{ owner, operations: rows }],
+    index: { revision, complete: true, issues: [], sources, owners: { example: { operations } } },
+    links: { revision, complete: true, issues: [], rows },
+    reconciliation: { revision, complete: true, differences: [], assemblies, rows: rows.map(row => ({
+      ...row, assemblies: Object.fromEntries(Object.keys(assemblies).map(name => [name, { installation: 'absent' }])),
+    })) },
+    walk: { revision, capturedAt, build: 'b'.repeat(64), assembly: 'serve.mjs', dirty: false, partial: false,
+      adminNavigation: true, restrictedDenied: true, invalid: 0, total: rows.length, catalog: rows, observations,
+      reads: { admin: 200, resident: 403, anonymous: 401 }, policyRevision: 1, afterRevision: 1,
+      survey: { routes: 0, undeclared: 0, withoutRule: 0 } } };
+}
+
+it('keeps human approval and deployment open after synthetic checks pass', () => {
+  const result = releaseReview(fixture());
+  expect(result.issues).toEqual([]);
+  expect(result.decision).toBe('blocked');
+  expect(result.owners.example.decision).toBe('pending');
+  expect(result.traces['nfc.admin~map'].id).toBe('nfc.admin~map');
+});
+
+it('flags stale, incomplete and restricted evidence and equal-size filter substitutions', () => {
+  const data = fixture();
+  data.index.sources.parity.revision = 'old';
+  data.walk.survey.undeclared = 374;
+  data.walk.undeclaredRoutes = [{ method: 'GET', path: '/sample' }];
+  data.walk.reads.resident = 200;
+  data.walk.observations[0].ids = ['wrong'];
+  data.walk.catalog = [...data.walk.catalog, data.walk.catalog[0]];
+  data.reconciliation.assemblies.single.status = 'unknown';
+  expect(releaseReview(data).issues.map(i => i.testId)).toEqual(expect.arrayContaining([
+    'parity/source', 'walk/survey', 'walk/undeclared/complete', 'walk/reads', 'filter/http/all/person', 'admin/duplicate', 'single/survey',
+  ]));
+});
+
+it('retains missing residuals by variant and blocks mismatched observed outcomes', () => {
+  const data = fixture();
+  const rows = data.index.owners.example.operations;
+  rows[5].evidence.pop();
+  rows[6].evidence.at(-1).actual = [200];
+  const result = releaseReview(data);
+  expect(result.owners.example.open).toBe(2);
+  expect(result.traces['nfc.admin~map'].gaps).toEqual(['nfc.admin~map/mounted/invalid-context']);
+  expect(result.traces['nfc.taps'].gaps).toEqual(['nfc.taps/mounted/conditional']);
+  expect(releaseReview({ manifests: data.manifests, revision: data.revision }).counts.open).toBe(9);
+});

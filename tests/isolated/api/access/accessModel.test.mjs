@@ -669,6 +669,19 @@ describe('what the judge cannot speak for', () => {
       selectors: selectors.filter(row => !row.id) }]);
   });
 
+  it('counts only observed selectors even when the legacy adapter registers a parent', () => {
+    const parent = { channel: 'http', surfaceId: 'http.device', operation: 'POST /pick', owner: 'fixture' };
+    const mounted = [{ ...parent, variants: ['read', 'map'] }];
+    const report = (mounts, variants) => uncheckedRoutes({ mounted: mounts, opaque: [], routes: new Map() }, null,
+      [{ operations: variants.map(variant => ({ ...parent, variant, operationId: 'fixture.pick' })) }], [parent]);
+    expect(report(mounted, ['read', 'map']).undeclared).toBe(0);
+    expect(report(mounted, ['read']).undeclaredRoutes[0].selectors).toEqual([
+      { surfaceId: parent.surfaceId, owner: 'fixture', variant: 'map', id: null },
+    ]);
+    expect(report([...mounted, parent], ['read', 'map']).undeclaredRoutes[0].selectors[0].variant).toBe('');
+    expect(report([{ ...parent, variants: [] }], []).undeclared).toBeNull();
+  });
+
   it('bounds the lists independently of the full totals and distinguishes a measured zero', () => {
     const mounted = Array.from({ length: 102 }, (_, n) => ({ surfaceId: 'unattributed-http', channel: 'http', operation: 'M-SEARCH /items/' + n }));
     const survey = { mounted, opaque: [], routes: new Map([[{}, mounted]]), rules: { ruleFor: () => null } };
