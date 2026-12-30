@@ -44,7 +44,7 @@ export function ReadActionRow({ item, contentId, entry = null, pendingResume = f
             onKeyDown={(event) => { if (event.key === 'Enter' && event.repeat) event.preventDefault(); }}
             onClick={() => (asks ? choose() : elsewhere ? send({ contentId }, item.title) : here())}
             othersLabel="Other ways to read" others={[
-              (elsewhere || asks) && { label: 'Read here', icon: 'notebook', onSelect: () => { choseHere(); here(); } },
+              (elsewhere || asks) && { label: `${verb} here`, icon: 'notebook', onSelect: () => { choseHere(); here(); } },
               { label: 'Another screen…', icon: 'cast', onSelect: choose },
             ]} />
         )}>

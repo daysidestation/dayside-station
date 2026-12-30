@@ -10,6 +10,7 @@ import { useDispatch } from '../cast/useDispatch.js';
 import { usePickFor } from '../search/pickFor.js';
 import { FleetContext } from '../fleet/FleetProvider.jsx';
 import { AIM_UNKNOWN, canPlayOn, destinationLabels, ownComputer, readsDocuments } from './playDestination.js';
+import { ITEM_VERBS } from '../shared/itemVerbs.js';
 import { useHabits, usePlayDestination } from './usePlayDestination.js';
 
 const DOCUMENT = Object.freeze({ mediaType: 'document' });
@@ -19,7 +20,7 @@ const NO_AIM = Object.freeze([]);
 const onMac = () => /Mac/.test(window.navigator?.platform ?? '');
 
 /** @param {{ verb?: string }} [options] what the button says it does: "Read", or "Continue reading" */
-export function useReadDestination({ verb = 'Read' } = {}) {
+export function useReadDestination({ verb = ITEM_VERBS.reading.verb } = {}) {
   const { dispatchToTarget } = useDispatch();
   const fleet = useContext(FleetContext);
   const pick = usePickFor();

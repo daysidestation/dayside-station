@@ -1329,7 +1329,8 @@ click opens the list too. Where it goes (`habits/playDestination.js`):
 4. otherwise a film asks (the list opens) and anything else plays here.
 
 **The verb and the unit come from the kind of thing** (`browser/shared/itemVerbs.js`, one
-table for every surface): a film, a show, music, a talk or a game is **Play**ed, and goes on
+table for every surface, held by `itemVerbs.surfaces.test.js`; the files still to switch are
+listed there): a film, a show, music, a talk or a game is **Play**ed, and goes on
 with **Resume**; an audiobook, a podcast, poems and scripture are **Listen**ed to and go on
 with **Continue**; radio is listened to and has no place to go on from; a magazine, a comic or an ebook is **Read**, then **Continue reading**; photos
 are **View**ed here and **Show**n on a screen. A row that came without its type goes by a

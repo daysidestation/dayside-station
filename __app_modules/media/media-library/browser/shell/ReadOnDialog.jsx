@@ -5,6 +5,9 @@ import React, { useMemo } from 'react';
 import { FormDialog } from '@/lib/ui/FormDialog.jsx';
 import { DispatchTargetPicker } from "../cast/DispatchTargetPicker.jsx";
 import { pickerHeading } from "../actions/ItemDestinationPicker.jsx";
+import { ITEM_VERBS } from "../shared/itemVerbs.js";
+
+const { onScreen: READ } = ITEM_VERBS.reading;
 
 /**
  * @param {Object} props
@@ -19,8 +22,8 @@ export function ReadOnDialog({ document, title = null, opened, onClose, onComple
     document, title, item: { contentId: document.contentId, title, mediaType: 'document' },
   }), [document, title]);
   return (
-    <FormDialog opened={opened} onClose={onClose} title={pickerHeading('Read', title)}>
-      {opened && <DispatchTargetPicker source={source} verb="Read" autoFocus
+    <FormDialog opened={opened} onClose={onClose} title={pickerHeading(READ, title)}>
+      {opened && <DispatchTargetPicker source={source} verb={READ} autoFocus
         onComplete={(result) => { onClose(); onComplete?.(result); }} />}
     </FormDialog>
   );

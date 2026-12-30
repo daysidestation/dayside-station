@@ -12,17 +12,19 @@
 
 import { ITEM_VERBS } from '../shared/itemVerbs.js';
 
+const { verb: PLAY } = ITEM_VERBS.unknown;
+
 /** The words for each verb, once. `on` is " on <screen>" when the verbs go there. */
 export const MENU_LABELS = Object.freeze({
-  playNow: (verb = 'Play') => `${verb} Now`,
-  playHere: (verb = 'Play') => `${verb} here`,
+  playNow: (verb = PLAY) => `${verb} Now`,
+  playHere: (verb = PLAY) => `${verb} here`,
   shuffle: 'Shuffle',
-  playNext: (on = '', verb = 'Play') => `${verb} Next${on}`,
+  playNext: (on = '', verb = PLAY) => `${verb} Next${on}`,
   playNextFront: 'At the very front',
-  playFirst: (on = '', verb = 'Play') => `${verb} First${on}`,
+  playFirst: (on = '', verb = PLAY) => `${verb} First${on}`,
   add: (on = '') => `Add to Queue${on}`,
-  playOn: (verb = 'Play') => `${verb} on…`,
-  read: 'Read',
+  playOn: (verb = PLAY) => `${verb} on…`,
+  read: ITEM_VERBS.reading.verb,
   showBrieflyOn: 'Show briefly on…',
   more: 'More',
   addOn: 'Add on…',
@@ -127,7 +129,8 @@ export function itemMenuEntries({
   const on = elsewhere ? ` on ${where.short}` : '';
   const collection = kind === 'collection';
   // A queue plays, whatever is in it; photos are shown in it.
-  const queueVerb = verbs.onScreen === 'Show' ? 'Show' : 'Play';
+  // What is listened to is still played next; photos are shown next.
+  const queueVerb = verbs.onScreen === verbs.verb ? PLAY : verbs.onScreen;
   const entry = {
     continue: continueLabel ? { kind: 'continue', label: continueLabel } : null,
     fromStart: resumable ? { kind: 'fromStart', label: MENU_LABELS.fromStart } : null,
@@ -141,7 +144,7 @@ export function itemMenuEntries({
     playNext: { kind: 'playNext', label: MENU_LABELS.playNext(on, queueVerb), hold: 'playFirst' },
     playFirst: { kind: 'playFirst', label: MENU_LABELS.playFirst(on, queueVerb) },
     add: { kind: 'add', label: MENU_LABELS.add(on) },
-    playOn: { kind: 'playOn', label: MENU_LABELS.playOn(kind === 'show' ? 'Show' : kind === 'pages' ? 'Read' : verbs.onScreen) },
+    playOn: { kind: 'playOn', label: MENU_LABELS.playOn((kind === 'show' ? ITEM_VERBS.photos : kind === 'pages' ? ITEM_VERBS.reading : verbs).onScreen) },
     addOn: { kind: 'addOn', label: MENU_LABELS.addOn },
     showBriefly: { kind: 'showBrieflyOn', label: MENU_LABELS.showBrieflyOn },
     quality: quality ? { kind: 'quality', label: MENU_LABELS.quality } : null,
