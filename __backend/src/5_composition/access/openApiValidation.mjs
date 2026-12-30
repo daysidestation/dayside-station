@@ -77,6 +77,20 @@ function documentPayloadValidators(document) {
 export function validateApiDocument(document) {
   const issues = [];
   if (!validateDocument(document)) issues.push({ code: 'invalid-openapi', detail: details(validateDocument.errors) });
+  // HEAD has the same status and header metadata as GET, never a payload.
+  for (const [path, item] of Object.entries(document?.paths ?? {})) {
+    for (const [code, response] of Object.entries(item?.head?.responses ?? {})) {
+      const location = '/paths/' + path.replaceAll('~', '~0').replaceAll('/', '~1') + '/head/responses/' + code;
+      const seen = new Set();
+      let current = response;
+      while (current?.$ref && !seen.has(current.$ref)) {
+        seen.add(current.$ref);
+        current = resolveApiReference(current.$ref, document);
+      }
+      if (current?.$ref) issues.push({ code: 'cyclic-head-response', location });
+      if (current?.content !== undefined) issues.push({ code: 'head-response-content', location });
+    }
+  }
   const withPayloadValidator = documentPayloadValidators(document);
   walkApiDocument(document, {
     reference(ref, location) {

@@ -1,3 +1,4 @@
+import { observeOutcome } from '../../../tests/_lib/api-contract/observeOutcome.mjs';
 import { expect, it, vi } from 'vitest';
 import { routerFixture } from '../../../tests/_lib/api-contract/routerFixture.mjs';
 import { createArcadeBluetoothRouter } from './server/api/arcadeBluetooth.mjs';
@@ -60,15 +61,15 @@ it('lets a grant holder see a controller bridge without letting them drive it', 
   const { as, grant, valid, state, adapter } = await arcade();
   const member = as('member'), one = bluetooth + '/{deviceId}';
   const commands = [['/connect', '/{action}', { address, profile: 'input' }], ['/scan/stop', '/scan/stop', {}]];
-  await as(null).get(bluetooth + '/den-tv').expect(401);
-  await member.get(bluetooth + '/den-tv').expect(403);
+  observeOutcome('arcade-bluetooth.deviceId.get', 'invalid-context', await as(null).get(bluetooth + '/den-tv').expect(401));
+  observeOutcome('arcade-bluetooth.deviceId.get', 'denied', await member.get(bluetooth + '/den-tv').expect(403));
   await member.head(bluetooth + '/den-tv').expect(403);
   expect(adapter.state).not.toHaveBeenCalled();
   grant('arcade-bluetooth.read');
-  expect(valid('get', one, await member.get(bluetooth + '/den-tv').expect(200)).guide.steps).toEqual(['Hold the pair button']);
+  expect(valid('get', one, observeOutcome('arcade-bluetooth.deviceId.get', 'positive', await member.get(bluetooth + '/den-tv').expect(200))).guide.steps).toEqual(['Hold the pair button']);
   await member.head(bluetooth + '/den-tv').expect(200);
   valid('get', one, await member.get(bluetooth + '/unknown').expect(404));
-  valid('get', one, await member.get(bluetooth + '/bare').expect(503));
+  valid('get', one, observeOutcome('arcade-bluetooth.deviceId.get', 'unavailable', await member.get(bluetooth + '/bare').expect(503)));
   for (const [path, , input] of commands) {
     await as(null).post(bluetooth + '/den-tv' + path).send(input).expect(401);
     await member.post(bluetooth + '/den-tv' + path).send(input).expect(403);

@@ -63,7 +63,10 @@ the other permissions for that exact variant, including the contract's
 `additionalActions` and the `admin.enter` check on Admin requests. Each appears
 once. `additionalActionConditions` gives the condition for a secondary
 permission by ID. A person must hold the main permission and every mandatory
-secondary permission to appear on an operation. Coverage uses the same set.
+secondary permission to appear on an operation. Coverage also evaluates
+conditional checks when the request facts are known. Without those facts,
+the operation is unknown unless a mandatory check already rules it out.
+The main permission keeps its own result.
 In Warn this describes the policy. The existing request checks still decide.
 
 For example, the map and remove variants of the device NFC request have
@@ -146,7 +149,8 @@ permission `access.policy.read`.
 | `operations?query=&channel=&limit=&offset=` | `{ total, items: [OperationRow] }`. `query` is words that must all appear; `limit` is at most 500 and 100 by default |
 | `operations/:id` | `OperationRow & { permission, alsoNeeds, callers: Callers }` |
 | `permission-tree` | Every permission once, for browsing as a tree, [below](#trees) |
-| `operation-tree?channel=&query=&group=&service=&rows=` | The operations of one channel as an outline, or with `rows=1` the operations themselves, [below](#trees) |
+| `operation-tree?survey=1&offset=0` | An administrator page of up to 100 observed HTTP discrepancies, described below |
+| `operation-tree?channel=&query=&group=&service=&rows=&offset=` | The operations of one channel as an outline, or with `rows=1` the operations themselves, [below](#trees) |
 | `coverage/:kind/:id?targetType=&targetId=` | Every permission for one person, screen or service, [below](#looking-at-one-person-screen-or-service) |
 | `permissions/:id` | `{ id, label, path, serviceId, effects, scope, sensitive, defaultRoles, conditions, operations: [OperationRow & { alsoNeeds? }], alsoNeededFor: [OperationRow], roles: [{ id, how, pattern?, from? }], holders: Callers }` |
 | `roles/:id` | `{ id, name, builtIn, parents, patterns: [Pattern], covers: Covers, direct, inherited: [{ id, from }], selected, denied, holders: [{ kind: 'person', id, through }] }` |
@@ -255,6 +259,27 @@ path. A method and mounted path count once. The path is a registered pattern.
 Use `id` to open an operation page only when it is present. A missing
 declaration has no operation ID. Compare the full count with the list length
 to see how many rows are omitted.
+
+For surveyed routes, `selectorCount` counts affected inventory identities.
+The `selectors` array lists up to 100 of them, each with `surfaceId`, `variant`,
+`owner` and the matching Admin `id` when available. A route with several
+affected selectors has no single top-level ID. Warnings uses this sample.
+
+Open Actions → Review domains, scopes and discrepancies → Discrepancies
+to inspect the full survey. The protected operation tree accepts `survey=1`
+and a zero-based `offset`. Catalog filters do not apply to these reads.
+The response contains `total`, `offset` and `discrepancies`. Advance by 100
+until the number of unique identities equals `unchecked.discrepancyCount`.
+Each identity includes `surfaceId`, `channel`, mounted `operation` and `variant`.
+The Warnings label limit does not truncate survey patterns. If a label
+contains a query, fragment or malformed pattern, the operation and ID are
+null. Only the survey-local `unresolvedRoute` position groups its selectors.
+Each row also gives the known owner, matching declaration ID or null, and
+all applicable causes (`undeclared`, `withoutRule`, `ambiguous` or
+`unboundTerminal`). A single route can span pages. Unbound terminals and
+ambiguous observations have no resolved ID, including when a declaration
+shares the path. Actions flags unresolved identities, unknown counts and
+incomplete pages for review. Retry reads the survey again.
 
 The declaration check matches surface, channel, mounted operation and selector
 variant using the same inventory as the [contract check](api-contracts.md).
@@ -537,10 +562,19 @@ nothing in them are left out.
 operation-tree?channel=http
   { total, groups: [{ id, label, kind, operations, services: [{ id, operations, item? }] }] }
 operation-tree?channel=http&rows=1&group=wellness&service=fitness
-  { total, items: [OperationRow & { group, area, alsoNeeds? }] }      // at most 1,000
+  { total, items: [OperationRow & { owner, group, area, alsoNeeds? }] }      // at most 1,000
 ```
 
-`operation-tree?channel=spa&rows=1` is every page in one read. `access` is the class
+With `rows=1`, the zero-based `offset` applies after filtering. Each channel
+returns up to 1,000 entries per request. Advance by the number returned until
+the total is reached. Each entry includes the declaring contract owner.
+Actions checks totals and unique variant IDs before offering scope counts.
+Its domain outline selects a branch. The separate domain and scope list
+counts each variant once by its primary permission, across all domains by
+default. Discrepancies there describe only the current Admin model and route
+survey. Deployment and publication comparisons require the offline inventory.
+
+`operation-tree?channel=spa&rows=1` starts the list of pages. `access` is the class
 the contract declares, also where a public or refused page names an action. The roles
 that open a protected page are those of its `action` in `permission-tree`.
 

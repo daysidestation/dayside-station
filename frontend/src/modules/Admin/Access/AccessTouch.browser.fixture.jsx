@@ -148,6 +148,10 @@ window.apiAttempts = 0;
 const json = (status, body) => new Response(named(JSON.stringify(body ?? {})), { status, headers: { 'content-type': 'application/json' } });
 window.fetch = async (url, { method = 'GET', body } = {}) => {
   const { pathname, search } = new URL(url, window.location.origin);
+  if (window.readReview) {
+    const response = await window.readReview(pathname + search);
+    if (response) return json(response.status, response.body);
+  }
   if (readActions) return json(200, readActions(pathname + search));
   if (tree && pathname.endsWith('/permission-tree')) return json(200, tree);
   if (method === 'POST') { const made = pathname.endsWith('/preview') ? previewFixture(JSON.parse(body).candidate) : null; return json(made ? 200 : 404, made); }

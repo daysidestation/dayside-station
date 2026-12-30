@@ -878,6 +878,9 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     operatorAuthority = createInstalledOperator({
       options: {
         ...operatorEnrollment,
+        ...(operatorEnrollment.captureCatalogs && { inspectSurfaces: async () => ({
+          ...operatorEnrollment.inspectSurfaces(), ...await operatorEnrollment.captureCatalogs(),
+        }) }),
         checkCliDispatch: request => checkCliDispatch({
           dispatch: jobDispatch, catalog: scopedAuthRuntime.catalog, householdId: configService.getDefaultHouseholdId(),
           dataRoot: configService.getDataDir(), ready: () => rollout.available(),

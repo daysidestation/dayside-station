@@ -823,3 +823,24 @@
 @media (forced-colors: active) {
   .access-map__group[aria-expanded='true'], .access-map__modes button[aria-pressed='true'] { border-color: Highlight; }
 }
+
+.access-map .access-catalog-review {
+  padding: 0 var(--gutter);
+  border-bottom: 1px solid var(--line);
+  &__filters {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 20px;
+    > :has(> label) { display: grid; min-width: 0; gap: 4px; }
+    button[aria-pressed=true] { background: var(--selected); padding-inline: 8px; }
+  }
+  article {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+    gap: 8px;
+    padding-block: 12px;
+    border-top: 1px solid var(--line);
+  }
+  &__issue { grid-column: 1 / -1; background: var(--ground); padding: 8px; }
+}

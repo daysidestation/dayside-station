@@ -2,13 +2,13 @@ import { createAccessModel, rolePermissions } from '../../../../__capabilities/i
 import { loadContractManifests } from '#system/config/apiContractLoader.mjs';
 import { isAdminPath } from '#api/middleware/sensitiveBrowserAccess.mjs';
 import { BACKGROUND_SERVICES } from '#apps/auth/backgroundService.mjs';
-import { API_LIST_LIMIT, httpApi } from '#apps/auth/AccessWarnings.mjs';
+import { API_LIST_LIMIT, httpApi, registeredHttpPattern } from '#apps/auth/AccessWarnings.mjs';
 import { pairableScreens, sharedScreenAreas, sharedScreenOpens } from '#apps/auth/sharedScreen.mjs';
 import { createJudgeRuntime, installedWarningBindings } from './accessWarningMode.mjs';
 import { matchingAction } from './contractCatalog.mjs';
 import { expandContractManifest } from './contractManifest.mjs';
 import { installedContracts } from './foundation.mjs';
-import { inventory, operationKey } from './operationInventory.mjs';
+import { assemblyInventory, operationKey } from './operationInventory.mjs';
 
 /**
  * What the access model is read from: the contracts, the household's policy and
@@ -19,6 +19,10 @@ import { inventory, operationKey } from './operationInventory.mjs';
  * would propose. It installs nothing and writes nothing.
  * __docs/reference/iam/access-model.md
  */
+export const adminPrerequisites = (appRoutes = {}) => row => row.channel === 'http'
+  && isAdminPath(row.operation.split(' ')[1]?.replace(/^\/api\/v1(?=\/|$)/, '') ?? '', appRoutes)
+  ? ['admin.enter'] : [];
+
 const SERVICE_LIST_SOURCE = '__backend/src/3_applications/auth/backgroundService.mjs';
 
 /**
@@ -44,29 +48,81 @@ export function readContractManifests(owners = [...new Set(installedContracts.ow
 export const liveState = ({ record, liveEnforced = false }) => (
   liveEnforced ? 'enforced' : record?.warn === true ? 'judged' : 'open');
 
-// Match the contract check by surface, channel, mounted operation and variant.
-// A route with any missing selector is listed once. An unmounted declaration
-// says nothing about this server, and an incomplete survey cannot prove zero.
-function missingDeclarations(survey, manifests, surfaces, declared) {
-  const unknown = undeclaredReason => ({ undeclared: null, undeclaredRoutes: null, undeclaredReason });
-  if (!survey.mounted?.length || survey.opaque?.length !== 0) return unknown('incomplete_route_survey');
-  if (!manifests || manifests.some(row => row.invalid)) return unknown('contracts_unavailable');
-  const { rows, issues } = inventory({ mounted: survey.mounted, registrations: { surfaces, contracts: [...declared.values()] } });
-  if (issues.some(issue => issue.code === 'opaque')) return unknown('incomplete_route_survey');
-  const missing = new Set();
+// Keep the route counts used by Warnings, but retain the inventory identities
+// behind each route so Actions can distinguish selectors on the same mount.
+function selectorOf(row, declared) {
+  const entry = declared.get(operationKey(row));
+  const id = entry?.operationId && entry.operationId + (entry.variant ? '~' + entry.variant : '');
+  return { surfaceId: row.surfaceId ?? null, variant: row.variant, owner: row.owner,
+    id: row.ambiguous || row.unboundTerminal ? null : registeredHttpPattern(row.operation, id)?.id ?? null };
+}
+
+function routeReports(observed, declared, fallback) {
+  return [...(fallback ?? observed).keys()].sort().slice(0, API_LIST_LIMIT).map(operation => {
+    const api = httpApi(operation, fallback?.get(operation));
+    const matches = observed.get(operation);
+    if (!api || !matches?.length) return api;
+    const selectors = matches.slice(0, API_LIST_LIMIT).map(row => selectorOf(row, declared));
+    return { ...api, id: matches.length === 1 ? selectors[0].id : null, selectorCount: matches.length, selectors };
+  }).filter(Boolean);
+}
+
+function surveyDetails(survey, manifests, surfaces, contracts, declared, withoutRule) {
+  const missing = new Map();
+  const unruled = new Map();
+  const discrepancies = [];
+  const withheld = new Map();
+  const result = undeclaredReason => ({
+    discrepancies,
+    withoutRuleRoutes: routeReports(unruled, declared, withoutRule),
+    ...(undeclaredReason ? { undeclared: null, undeclaredRoutes: null, undeclaredReason }
+      : { undeclared: missing.size, undeclaredRoutes: routeReports(missing, declared) }),
+  });
+  if (!survey.mounted?.length) return result('incomplete_route_survey');
+  const contractsAvailable = manifests && !manifests.some(row => row.invalid);
+  const { rows, issues } = assemblyInventory({ mounted: survey.mounted, registrations: { surfaces, contracts } });
+  const add = (map, row) => {
+    if (!map.has(row.operation)) map.set(row.operation, []);
+    map.get(row.operation).push(row);
+  };
   for (const row of rows) {
-    if (row.channel === 'http' && row.observed && !declared.has(operationKey(row))) missing.add(row.operation);
+    if (row.channel !== 'http' || !row.observed) continue;
+    const causes = [];
+    if (contractsAvailable && !declared.has(operationKey(row))) {
+      add(missing, row);
+      causes.push('undeclared');
+    }
+    if (row.surfaceId === 'unattributed-http' && withoutRule.has(row.operation)) {
+      add(unruled, row);
+      causes.push('withoutRule');
+    }
+    if (row.unboundTerminal) causes.push('unboundTerminal');
+    if (row.ambiguous) causes.push('ambiguous');
+    if (!causes.length) continue;
+    // Never expose a query, fragment or malformed label. A survey-local
+    // position keeps selectors together without inventing a declaration ID.
+    const operation = registeredHttpPattern(row.operation) ? row.operation : null;
+    if (!operation && !withheld.has(row.operation)) withheld.set(row.operation, withheld.size + 1);
+    discrepancies.push({ channel: row.channel, operation, ...selectorOf(row, declared), causes,
+      ...(!operation && { unresolvedRoute: withheld.get(row.operation) }) });
   }
-  return { undeclared: missing.size, undeclaredRoutes: [...missing].sort().slice(0, API_LIST_LIMIT).map(route => httpApi(route)).filter(Boolean) };
+  if (!contractsAvailable) return result('contracts_unavailable');
+  return result(survey.opaque?.length !== 0 || issues.some(issue => issue.code === 'opaque') ? 'incomplete_route_survey' : null);
 }
 
 /** The routes warning mode marks unchecked, and those with no rule or declaration. */
 export function uncheckedRoutes(survey, nativeWarningFor, manifests = null, surfaces = []) {
   if (!survey) return { routes: null, withoutRule: null, operations: [], reason: 'routes_not_surveyed' };
+  const contracts = [];
   const declared = new Map();
   for (const manifest of manifests ?? []) {
     if (manifest.invalid) continue;
-    for (const row of manifest.operations ?? []) if (row.channel === 'http') declared.set(operationKey(row), row);
+    for (const row of manifest.operations ?? []) {
+      if (row.channel !== 'http') continue;
+      contracts.push(row);
+      const identity = operationKey(row);
+      declared.set(identity, declared.has(identity) ? null : row);
+    }
   }
   const operations = [];
   const withoutRule = new Map();
@@ -86,8 +142,7 @@ export function uncheckedRoutes(survey, nativeWarningFor, manifests = null, surf
   const unique = [...new Set(operations)].sort();
   return {
     routes: unique.length, operations: unique, withoutRule: withoutRule.size,
-    withoutRuleRoutes: [...withoutRule.keys()].sort().slice(0, API_LIST_LIMIT).map(route => httpApi(route, withoutRule.get(route))).filter(Boolean),
-    ...missingDeclarations(survey, manifests, surfaces, declared),
+    ...surveyDetails(survey, manifests, surfaces, contracts, declared, withoutRule),
   };
 }
 
@@ -268,8 +323,7 @@ export function createAccessModelSources({
       installation: installationPolicy && { policy: installationPolicy,
         rolesOf: member => member.accountId ? runtime.accessService.installationAuthority.rolesFor(member.accountId) : [] },
       // The administration area has a door of its own, in front of each permission.
-      alsoNeeds: row => row.channel === 'http' && isAdminPath(row.operation.split(' ')[1]?.replace(/^\/api\/v1(?=\/|$)/, '') ?? '', appRoutes)
-        ? ['admin.enter'] : [],
+      alsoNeeds: adminPrerequisites(appRoutes),
       // The mode and the live switch exactly as the mode route reports them.
       ...(({ mode, live }) => ({ mode, live }))(readMode()),
       liveState: liveState({ record: rollout(), liveEnforced: liveEnforced() === true }),

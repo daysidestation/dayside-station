@@ -1,5 +1,7 @@
 # Contributor map
 
+See the [API contributor reference](../api/README.md) for permission design, tested examples and the exit checklist.
+
 Most feature work belongs in `__app_modules/<category>/<app>/`. Each application owns the
 surfaces it needs: `server/`, `browser/`, `cli/`, `portable/`, and `services/`.
 Tests for that feature usually live beside its implementation.

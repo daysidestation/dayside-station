@@ -4,6 +4,7 @@ import { resolveGrants } from '../domain/resolveGrants.mjs';
 import { builtInPatterns, describeRoles, expandRoleGrants, isPatternReachable, roleAssignmentMatches } from '../domain/roleGrants.mjs';
 import { administratorLevel, parsePattern, patternLabel, permissionPath, rolePatterns } from '../domain/permissionPatterns.mjs';
 import { harnessRoleList } from '../domain/harnessRoles.mjs';
+import { dispatchReference } from './dispatchReference.mjs';
 import { createGrouping } from './accessGroups.mjs';
 import { covered, notCovered, unknown } from './AccessCoverage.mjs';
 
@@ -95,7 +96,23 @@ export function createAccessModel({
       // An API that needs no permission is under the first part of its path; anything else that needs none, under its owner.
       const area = row.channel === 'spa' ? viewArea(row, action, serviceId)
         : row.channel === 'http' && !permissions.has(action) ? firstPart(row.operation.split(' ')[1]) : serviceId;
-      placed.set(id, { group: grouping.groupOf(manifest.owner, area), area });
+      // Publish reviewed fields on the tree and standalone administrator reads.
+      const dispatch = row.registeredDispatch;
+      const reference = manifest.invalid ? {} : {
+        surfaceId: row.surfaceId, variant: row.variant, installed: row.installed ?? 'required',
+        ...(row.reason && { reason: row.reason }),
+        ...(row.selector && { selector: row.selector }),
+        ...(['job', 'cli', 'ws'].includes(row.channel) && dispatch && {
+          dispatch: {
+            reference: dispatchReference(row),
+            authority: dispatch.socketPolicy ?? dispatch.workloadAuthority,
+            ...(dispatch.projectionId && { projectionId: dispatch.projectionId }),
+            ...(dispatch.effectTarget && { effectTarget: dispatch.effectTarget }),
+            ...(dispatch.source && { source: dispatch.source }),
+          },
+        }),
+      };
+      placed.set(id, { owner: text(manifest.owner), group: grouping.groupOf(manifest.owner, area), area, ...reference });
       const operation = {
         id, channel: text(row.channel), operation: row.operation, serviceId,
         action, access: manifest.invalid ? 'invalid' : text(row.access),
@@ -472,6 +489,7 @@ export function createAccessModel({
       },
       reasons: { ...peopleWhy, ...screensWhy, ...rolesWhy },
       unchecked: {
+        discrepancyCount: unchecked?.discrepancies?.length ?? null,
         routes: unchecked?.routes ?? null, withoutRule: unchecked?.withoutRule ?? null, undeclared: unchecked?.undeclared ?? null,
         withoutRuleRoutes: unchecked?.withoutRuleRoutes ?? null, undeclaredRoutes: unchecked?.undeclaredRoutes ?? null,
         live: liveState === 'open',
@@ -582,14 +600,15 @@ export function createAccessModel({
    * with its `group`, its `area` (the service it is listed under) and what it
    * `alsoNeeds`, if anything.
    */
-  function operationTree({ channel = 'http', query = '', group = null, service = null, rows: wanted = false } = {}) {
+  function operationTree({ channel = 'http', query = '', group = null, service = null, rows: wanted = false, offset = 0 } = {}) {
     const words = tokens(query);
     // Only what a row of the tree shows: its id, its operation, its permission and the service it is under.
     const found = rows.filter(row => row.channel === channel
       && matches(words, row.id, row.operation, row.action, placed.get(row.id).area));
     if (wanted) {
       const items = found.filter(row => (!group || placed.get(row.id).group === group) && (!service || placed.get(row.id).area === service));
-      return { total: items.length, items: items.slice(0, 1000).map(row => ({ ...withNeeds(row), ...placed.get(row.id) })) };
+      const start = Number.isSafeInteger(offset) && offset >= 0 ? offset : 0;
+      return { total: items.length, items: items.slice(start, start + 1000).map(row => ({ ...withNeeds(row), ...placed.get(row.id) })) };
     }
     const counts = new Map();
     const last = new Map();
@@ -610,8 +629,12 @@ export function createAccessModel({
     };
   }
 
-  // Only the checks needed for every request belong in the joint policy question.
-  const requirements = [...prerequisites].map(([id, extra]) => ({ id, needs: [operations.get(id).action, ...extra].filter(Boolean) }));
+  // Keep potential checks separate from the ordinary caller list. Admin coverage
+  // must know when a request fact could change the answer.
+  const requirements = valid.filter(row => prerequisites.has(row.id) || row.alsoNeeds).map(row => ({
+    id: row.id, needs: [row.action, ...(row.alsoNeeds ?? prerequisites.get(row.id))].filter(Boolean),
+    ...(row.additionalActionConditions ? { conditions: row.additionalActionConditions } : {}),
+  }));
   const withNeeds = row => !row.alsoNeeds && prerequisites.has(row.id) ? { ...row, alsoNeeds: prerequisites.get(row.id) } : row;
   /** What a screen's areas or a service's list open: by operation, or the reason that cannot be known. */
   function listFor(kind, id) {
@@ -686,6 +709,11 @@ export function createAccessModel({
 
   return {
     summary,
+    surveyPage(offset) {
+      const rows = unchecked?.discrepancies ?? [];
+      const start = Number.isSafeInteger(offset) && offset >= 0 ? offset : 0;
+      return { total: rows.length, offset: start, discrepancies: rows.slice(start, start + 100) };
+    },
     coverageSubject,
     coverage,
     permissionTree,
@@ -703,7 +731,7 @@ export function createAccessModel({
       if (!row) return null;
       const permission = permissions.get(row.action);
       return {
-        ...row,
+        ...row, ...placed.get(id),
         permission: permission ? { id: permission.id, path: pathOf(permission.id), serviceId: permission.serviceId, sensitive: permission.sensitive } : null,
         alsoNeeds: row.alsoNeeds ?? prerequisites.get(row.id) ?? [],
         callers: callers(row),

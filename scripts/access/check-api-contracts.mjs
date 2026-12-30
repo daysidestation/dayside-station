@@ -1,8 +1,9 @@
 #!/usr/bin/env node
+import { inventoryRevision } from './preflight/provenance.mjs';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs, isDeepStrictEqual } from 'node:util';
 import { describeRoles, rolePermissions } from '../../__capabilities/iam/server/domain/roleGrants.mjs';
@@ -381,7 +382,7 @@ export function checkApiContracts({ inventory, compiled, baseline = {}, previous
  * A JSON, form or text body that shows no example. An upload has nothing useful to show. Where the body
  * itself chooses the variant, only an example that chooses this one counts.
  */
-function lacksBodyExample(requestBody, selector, dereference) {
+export function lacksBodyExample(requestBody, selector, dereference) {
   const media = Object.entries(dereference(requestBody)?.content ?? {}).map(([type, value]) => [type, dereference(value) ?? {}]);
   const values = item => [...(Object.hasOwn(item, 'example') ? [item.example] : []),
     ...Object.values(item.examples ?? {}).map(example => dereference(example)?.value)];
@@ -439,7 +440,11 @@ function runIntegrationTests(operations) {
         ...(run.signal ? [`runner: stopped by ${run.signal} (180 s limit)`] : []),
       ] : [];
       if (failed && !failures.length) failures.push(`runner exit ${run.status}: ${String(run.stderr ?? '').trim().split('\n').slice(-12).join(' | ')}`);
-      return [owner, { files, passed: result.numPassedTests ?? 0, failed, pending: (result.numPendingTests ?? 0) + (result.numTodoTests ?? 0), ...(failures.length ? { failures } : {}) }];
+      const assertions = (result.testResults ?? []).flatMap(file =>
+        (file.assertionResults ?? []).map(({ fullName, status, meta }) => ({
+          file: relative(process.cwd(), file.name), fullName, status, verifiedSelectors: meta?.verifiedSelectors, outcomes: meta?.apiOutcomes,
+        })));
+      return [owner, { files, assertions, passed: result.numPassedTests ?? 0, failed, pending: (result.numPendingTests ?? 0) + (result.numTodoTests ?? 0), ...(failures.length ? { failures } : {}) }];
     }));
   } finally { rmSync(directory, { recursive: true, force: true }); }
 }
@@ -450,6 +455,7 @@ if (existsSync(process.argv[1] ?? '') && import.meta.url === pathToFileURL(realp
     const { values } = parseArgs({ options: { mode: { type: 'string', default: 'local' }, inventory: { type: 'string', default: '/tmp/api-inventory.json' }, out: { type: 'string' } } });
     outputPath = values.out;
     const inventory = JSON.parse(readFileSync(values.inventory, 'utf8'));
+    if (values.mode === 'ci') inventoryRevision(inventory);
     if (!inventory.rows?.length || !Array.isArray(inventory.bindings) || !Array.isArray(inventory.actions)) throw new Error('Missing or empty installed API inventory');
     const baseline = readBaseline();
     const ref = process.env.API_CONTRACT_BASELINE_REF;
@@ -460,7 +466,10 @@ if (existsSync(process.argv[1] ?? '') && import.meta.url === pathToFileURL(realp
     }
     const compiled = compileInventory(inventory);
     const result = checkApiContracts({ inventory, compiled, baseline, ...previous, mode: values.mode, inventoryPath: values.inventory === '/tmp/api-inventory.json' ? null : values.inventory, tests: runIntegrationTests(compiled.operations ?? []) });
-    if (values.out) writeFileSync(values.out, JSON.stringify(result, null, 2) + '\n');
+    if (values.out) writeFileSync(values.out, JSON.stringify({
+      revision: values.mode === 'ci' ? inventoryRevision(inventory) : null,
+      assembly: 'inventory union', ...result,
+    }, null, 2) + '\n');
     for (const issue of result.issues) process.stderr.write(`${issue.severity} ${issue.code} ${issue.owner ?? '(unknown)'} ${issue.operation ?? ''} ${issue.variant}${issue.action ? ` [${issue.action}]` : ''} ${issue.location} — ${issue.remediation}\n${(issue.detail?.failures ?? []).map(line => `  failed: ${line}\n`).join('')}`);
     process.stdout.write(JSON.stringify({ exitCode: result.exitCode, reviewRequired: result.reviewRequired, roleComparisonUnavailable: result.roleComparisonUnavailable, pureReadChanges: result.pureReadChanges, roleDeltas: result.roleDeltas, permissionDeltas: result.permissionDeltas, services: result.services }, null, 2) + '\n');
     process.exitCode = result.exitCode;

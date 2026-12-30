@@ -5,6 +5,18 @@ const key = row => JSON.stringify([row.surfaceId, row.channel, row.operation, ro
 export { key as operationKey };
 const compare = (a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b), 'en');
 
+// Runtime inventory also expands a registered parent so legacy adapters
+// can resolve a policy. For assembly membership only the survey can supply
+// selectors. Keep explicit parents, duplicates and opaque selector lists.
+export function assemblyInventory(report) {
+  const mounted = report.mounted.flatMap(mount => {
+    if (!mount.variants?.length) return [mount];
+    const { variants, ...route } = mount;
+    return variants.map(variant => ({ ...route, variant }));
+  });
+  return inventory({ ...report, mounted });
+}
+
 export function inventory(capture) {
   if (!Array.isArray(capture?.mounted) || !capture.mounted.length) throw new Error('Empty operation capture');
   const registrations = capture.registrations?.surfaces;
@@ -16,15 +28,17 @@ export function inventory(capture) {
     variant: row.variant ?? '', action: row.action ?? row.inheritedPolicy?.action ?? null, ...(row.reason ? { reason: row.reason } : {}) });
   const registered = new Map();
   const surfaces = new Map();
+  const duplicates = new Set();
   for (const row of registrations) {
-    if (registered.has(key(row))) report('duplicate', row);
-    else {
+    if (registered.has(key(row))) {
+      report('duplicate', row);
+      duplicates.add(key(row));
+    } else {
       registered.set(key(row), row);
       surfaces.set(key(row), row);
     }
   }
   const contracts = new Set();
-  const duplicates = new Set();
   for (const row of capture.registrations.contracts ?? []) {
     const identity = key(row);
     if (contracts.has(identity) || registered.has(identity) && !matchesRegisteredDispatch(row, surfaces.get(identity)) && !matchesBrowserRegistration(row, surfaces.get(identity))) {

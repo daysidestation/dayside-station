@@ -657,3 +657,14 @@ it('checks reviewed registered dispatch independently of the installed contract 
   damaged[0].registeredBinding.effectTarget = 'fixture.drift';
   expect(compileContracts({ catalog, manifests: [manifest], rows: damaged }).issues).toContainEqual(expect.objectContaining({ code: 'invalid_registered_dispatch' }));
 });
+
+it('rejects HEAD payloads on direct successes and referenced errors, including default responses', () => {
+  const body = { description: 'Text', content: { 'text/plain': { schema: { type: 'string' } } } };
+  const responses = { 200: body, default: { $ref: '#/components/responses/Failure' } };
+  const document = { openapi: '3.2.0', info: { title: 'Fixture', version: '1' },
+    paths: { '/test': { head: { responses } } }, components: { responses: { Failure: body } } };
+  expect(validateApiDocument(document)).toEqual(['200', 'default'].map(code =>
+    ({ code: 'head-response-content', location: '/paths/~1test/head/responses/' + code })));
+  delete body.content;
+  expect(validateApiDocument(document)).toEqual([]);
+});

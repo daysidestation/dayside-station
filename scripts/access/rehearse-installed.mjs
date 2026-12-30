@@ -6,6 +6,7 @@ import { checkDeviceReview, joinAssemblies } from './preflight/assemblies.mjs';
 import { configureEverything } from './preflight/configured.mjs';
 import { prepareStations } from './preflight/stations.mjs';
 import { prepareScoped, exerciseScoped } from './preflight/scoped.mjs';
+import { checkoutRevision } from './preflight/provenance.mjs';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -46,13 +47,15 @@ async function captureInstalled(out) {
   if (existsSync('.env') || process.platform !== 'linux' || !existsSync('frontend/dist/index.html')) {
     throw new Error('Capture requires a clean Linux checkout and built frontend');
   }
+  const revision = checkoutRevision();
   const env = await install(root, { ownerPassword: randomBytes(32).toString('hex') });
+  env.DAYSIDE_TEST_CAPTURE_IDS = '1';
   configureMeal(env);
   const cli = (...args) => command(env, 'tools/cli/identity-access.cli.mjs', ...args);
   const capture = () => withBackend(env, cli, async () => {
     const result = cli('surface-inventory');
     if (result.exit !== 0 || !result.value?.mounted?.length) throw new Error('Surface inventory unavailable');
-    return result.value;
+    return { ...result.value, revision, capturedAt: new Date().toISOString() };
   });
   env.DAYSIDE_IAM_CONTRACTS = '0';
   const disabled = await capture();
@@ -78,8 +81,9 @@ async function captureInstalled(out) {
   }
   configureEverything(env);
   const configured = await capture();
-  const single = await captureUnscoped();
+  const single = { ...await captureUnscoped(), revision, capturedAt: new Date().toISOString() };
   const joined = joinAssemblies({ disabled, starter, reviewed, configured, single });
+  if (checkoutRevision() !== revision) throw Error('Revision changed during installed capture');
   writeFileSync(out, JSON.stringify(joined, null, 2) + '\n');
   process.stdout.write(JSON.stringify({ deviceBindings, starter: owners(starter), reviewed: owners(reviewed), configured: owners(joined),
     mounted: joined.mounted.length, singleHousehold: single.mounted.length, onlyWhenConfigured: configured.mounted.length - reviewed.mounted.length }) + '\n');

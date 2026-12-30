@@ -1,0 +1,80 @@
+# API contracts for contributors
+
+Use [Admin Access → Actions](/admin/access/actions) on your station to find the owner, permission and access rules for an API or page. [API Explorer](/admin/developer/api-explorer) shows HTTP details visible to your signed-in account. These links are station-relative. In a repository browser, open the paths on your own installation.
+
+Use the [contract playbook](../../runbooks/api-contract-playbook.md) for setup, capture and scaffolding. This guide explains the decisions to make before accepting the scaffold.
+
+## From handler to checked action
+
+1. Start in the [owning module](../core/project-layout.md). Its version 1 `api.contract.yml` declares permissions and operations. Match the [schema](../../../__backend/src/5_composition/access/apiContract.schema.json) and capture the actual mounted `surfaceId`, channel, literal operation and variant. Include implicit HEAD routes, aliases and the exact selector at dispatch. Give aliases separate IDs. Variants under one HTTP method and path share `operationId` and the same HTTP documentation. Admin identifies each by `operationId~variant`.
+2. Name the authority the operation needs. A protected entry's `action` points to a permission. Several operations may use one permission when their authority and effects agree. Keep one canonical definition across owners with reviewed `sharedWith` and `permissionRef`. Use a plain verb and object for the label. Group by `serviceId`. Record all actual effects, including writes triggered by GET and reads performed through POST. Only a wholly read-only effect list qualifies for read selection.
+3. Locate the IAM resource before checking access. The resolver must derive the verified target type, ID, household and subject from trusted state. A path, body field or command argument can request a target. Verify ownership, active membership and any required relationship independently. A person scope protects a particular subject, household scope covers a household resource and system scope protects installation-wide resources. Check foreign and missing targets. For `registered.dispatch`, match the mounted owner, action and data projection or command effect target. Native adapters need a composition-registered resolver.
+4. Specify allowed caller kinds, surfaces and proof. An account session, enrolled phone and service credential establish different identities. Check freshness, required authority, relationship and mandatory limits at use. Set `defaultRoles` explicitly, using `[]` for sensitive and non-household permissions. Inspect [inheritance, role patterns and direct grants](../iam/permission-matrix.md) even when defaults are empty. Declare prerequisites in `additionalActions`, enforce each in the handler before disclosure or mutation, and test each denial. Check independent gates such as Admin entry too.
+5. Classify deliberate public access with a reason and no required authentication. Document fixed refusals with their reason and response. Avoid attaching executable permissions to either HTTP case. Leave an unresolved proposal out of registration until reviewed. For protected cases document the exact proof schemes and actual refusal statuses, including concealment where used. Distinguish a reviewed conditional policy from blanket public access.
+6. Mark configuration-dependent mounts `installed: when-configured`. Include a configured fixture and an absent-feature run. The declaration describes installation requirements. Actual mounts depend on assembly, [activation and review](../iam/api-contracts.md). A listed declaration can be unavailable to this viewer. An unsupported HTTP transport may offer documentation only. A deliberately refused route stays visible in Access with its reason and has no Explorer link.
+
+## Worked example · one POST with separate permissions
+
+The [device dispatch manifest](../../../__capabilities/device-dispatch/api.contract.yml) uses the following mapping. The excerpt omits the shared HTTP block. Reuse the complete block when adapting it.
+
+```yaml
+surfaceId: http.household
+channel: http
+operation: POST /api/v1/admin/household/nfc
+variant: map
+action: nfc.household.map
+additionalActions: [nfc.household.read]
+operationId: nfc.household
+access: protected
+selector: {in: body, name: op, value: map}
+```
+
+On a reviewed disposable installation, start with a current household administrator session and verified household. Check `admin.enter` and `nfc.household.read`. Open [the read variant](/admin/developer/api-explorer?operation=nfc.household~read) and load its example.
+
+```json
+{"op":"read"}
+```
+
+This POST reads the tag list. Inspect a single tag by supplying its UID. The [map variant](/admin/developer/api-explorer?operation=nfc.household~map) adds a write and still needs read permission for the result. Load the synthetic example without sending it.
+
+```json
+{"op":"map","uid":"04cc","revision":"0123456789abcdef0123456789abcdef","contentId":"sample:1"}
+```
+
+A mounted success test uses the revision returned by a fresh detail read. Expect 200 and verify the assignment. Repeat with a stale revision for 409 and a missing read grant for 403. Confirm neither changes the tag. Check a missing session for 401. See the [mounted tests](../../../tests/isolated/composition/nfcContract.test.mjs) and [reference tests](../../../scripts/access/reference-links.test.mjs) that compare these examples to the owner and validate the payloads.
+
+## Worked example · a delegated job
+
+The [backend manifest](../../../__backend/api.contract.yml) registers `fitness:recap-sweep` on `delegated-job`. The selector identifies scheduled work. Its command target is `job.fitness.recap-sweep`. The `agent_scheduler` must have a bound service with current proof and person-scoped `job.run` for this job and subject. Feed an invented schedule and active target to the [workload harness](../../../tests/isolated/api/access/workloadSurfaceInventory.test.mjs). Check dispatch at the named target, then revoke the binding and assert no work starts. A single shared permission can protect many jobs because each decision verifies the concrete target.
+
+### Other channels
+
+In Actions, choose APIs and the channel to see the literal selector, authority, source where available and returned projection or effect target. Use the permission link for proof and scope. Maintain the [dispatch reference](../../../__capabilities/iam/server/application/dispatchReference.mjs) with each command or protocol change. Use a shared description only when the handler, inputs, outputs and failures agree. The link report checks for input, output, errors and a source file. Exercise those fields in the owner's tests.
+
+| Channel | Input and output under enforcement | Failure to exercise |
+| --- | --- | --- |
+| [WebSocket](../iam/live-updates.md) | Upgrade with a current session. Subscribe with topic and audience, publish a command payload, or deliver an event to a verified recipient. Subscription registers interest. Delivery selects the named data projection. Publication invokes the named effect. | Refuse a bad upgrade, suppress delivery after revocation and verify a forbidden publish makes no change. |
+| [CLI](../iam/workloads.md#scoped-cli) | Supply the literal command and its options. Verify local operator proof, installation, service binding and selected user where delegated. Recovery requires independent offline proof. Inspect the result projection or verify the named command effect. | Wrong user, invalid key or missing write acknowledgement must stop dispatch before protected output or mutation. |
+| [Job](../iam/workloads.md#scheduled-work) | Use configured job input and scheduler authority. Inspect the effect at the bound target. | Missing or ambiguous binding, inactive subject or stale credential must block scoped work. |
+| [Page](/admin/access/actions?mode=pages) | Match renderer, parent gate and declared access. Follow the main permission and prerequisites to their rules. | Check direct entry as a restricted viewer and check each backing API separately. |
+
+## Change, retire and verify
+
+Preserve IDs for compatible changes. Give a new meaning or authority its own reviewed ID. Migrate clients and persisted policy deliberately. Update selectors, request and response schemas, redacted synthetic examples, security and tests together. Document every response with its real media type and status. HEAD has no response body. On retirement remove the registration, handler, variant, selector value, links and examples. Check aliases, secondary references and saved grants before removing a permission or its baseline. Recapture and confirm retired links open no editor.
+
+After the [five-assembly capture](../../runbooks/api-contract-playbook.md#1-capture-the-installed-surface), run from the repository root with the same private work directory.
+
+```sh
+npm run test:file -- scripts/access/reference-links.test.mjs tests/isolated/composition/nfcContract.test.mjs
+node scripts/access/reference-links.mjs "$work/inventory.json" > "$work/api-reference-links.json"
+npm run api:contracts:check -- --inventory "$work/inventory.json"
+npm run api:contracts:ci -- --inventory "$work/inventory.json"
+```
+
+### Exit checklist
+
+- [ ] Record revision, assembly, owner, reviewer and UTC date. Link test IDs, expected and observed outcomes. Use disposable identities and data.
+- [ ] Compare the mounted inventory, owner declarations, Admin and published documents both ways. In the [Architecture workflow](../../../.github/workflows/architecture.yml) inspect the `api-contract-coverage` artifact, particularly `api-reconciliation.json` and `api-reference-links.json`. The latter uses the unfiltered union. Check signed-in and restricted navigation separately.
+- [ ] Validate OpenAPI, examples and real payloads. Test allowed effects, invalid input, stale proof, foreign targets and each refused prerequisite in the mounted owner suite. Verify zero unauthorized effects or disclosure.
+- [ ] Review permission, role and pure-read deltas before accepting baseline changes. Confirm no unexplained gaps, orphaned pages or stale destinations. Keep production grants and rollout gates unchanged.
+- [ ] For each exception record the affected ID, reason, approver, follow-up and review date. Keep missing deployment evidence or approvals open.

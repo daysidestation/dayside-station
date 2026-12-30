@@ -138,7 +138,7 @@ operations:
   http:
     description: "Serve a released asset, or one on the explicit legacy list, by opaque ID. Any other asset is private. Private assets require a current publisher session or a current assigned student session with the draft grant."
     security: [{}, {"session": []}, {"sessionCookie": []}]
-    responses: {"200": {"description": "Asset bytes", "content": {"image/jpeg": {"schema": {"type": "string", "format": "binary"}}}}, "404": {"description": "Missing asset or visibility refused"}}
+    responses: {"200": {"description": "Asset bytes", "content": {"image/jpeg": {"schema": {"type": "string", "format": "binary"}}}}, "404": {"description": "Missing asset or visibility refused", "content": {"text/plain": {"schema": {"type": "string"}, "example": "Not Found"}}}}
     parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^[a-f0-9]{40}$"}, "example": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}, {"name": "draft", "in": "query", "required": false, "schema": {"type": "string"}, "example": "sample"}]
 - surfaceId: "http.learning"
   channel: "http"
@@ -151,7 +151,7 @@ operations:
   http:
     description: "Serve a released asset, or one on the explicit legacy list, by opaque ID. Any other asset is private. Private assets require a current publisher session or a current assigned student session with the draft grant."
     security: [{}, {"session": []}, {"sessionCookie": []}]
-    responses: {"200": {"description": "Asset bytes", "content": {"audio/wav": {"schema": {"type": "string", "format": "binary"}}}}, "404": {"description": "Missing asset or visibility refused"}}
+    responses: {"200": {"description": "Asset bytes", "content": {"audio/wav": {"schema": {"type": "string", "format": "binary"}}}}, "404": {"description": "Missing asset or visibility refused", "content": {"text/plain": {"schema": {"type": "string"}, "example": "Not Found"}}}}
     parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^[a-f0-9]{40}$"}, "example": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}, {"name": "draft", "in": "query", "required": false, "schema": {"type": "string"}, "example": "sample"}]
 - surfaceId: "http.learning"
   channel: "http"

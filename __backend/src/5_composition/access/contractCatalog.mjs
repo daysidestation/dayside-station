@@ -34,7 +34,10 @@ function redactExample(value, sensitive = false, names = sensitiveExampleKey) {
   if (Array.isArray(value)) return value.map(item => redactExample(item, false, names));
   if (value && typeof value === 'object') {
     return Object.fromEntries(Object.entries(value).filter(([key]) => key !== 'externalValue')
-      .map(([key, item]) => [key, redactExample(item, names.test(key), names)]));
+      // The station challenge accepts an identifier, so "[redacted]" would
+      // invalidate its example. Only the literal synthetic fixture can survive.
+      .map(([key, item]) => [key, key === 'credentialId' && item === 'fixture-station'
+        ? 'fixture-station' : redactExample(item, names.test(key), names)]));
   }
   if (typeof value === 'string' && (/^Bearer\s/i.test(value) || /^eyJ[A-Za-z0-9_-]+\./.test(value))) return '[redacted]';
   return value;
@@ -157,7 +160,7 @@ const standardHttpMethods = new Set(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DEL
 // can only answer everyone alike, so it must be public or refused.
 const anyMethod = 'x-dayside-any-method';
 
-function httpPath(operation, { refused, unprotected }) {
+export function httpPath(operation, { refused, unprotected }) {
   const match = /^(\*|[A-Z][A-Z0-9-]*) (\/[^\s?]+|\/)$/.exec(operation);
   if (!match || (match[1] === '*' ? !unprotected : !standardHttpMethods.has(match[1]) && !refused)) return null;
   const optional = /\{\/[:*]([A-Za-z_][\w]*)\}$/.exec(match[2]);

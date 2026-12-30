@@ -1,5 +1,7 @@
 # API contract contributor playbook
 
+See the [API contributor reference](../reference/api/README.md) for permission design, tested examples and the exit checklist.
+
 Follow this workflow when adding, changing or retiring an HTTP operation or non-HTTP dispatch. The owner-local manifest drives permission and API discovery. See the [contributor map](../reference/core/project-layout.md), [manifest schema](../../__backend/src/5_composition/access/apiContract.schema.json) and [permission matrix](../reference/iam/permission-matrix.md).
 
 ## 1. Capture the installed surface
@@ -22,11 +24,20 @@ Use a private folder for these files. Other work on the same machine may use the
 work=$(mktemp -d)
 node scripts/access/rehearse-installed.mjs --capture-only "$work/capture.json"
 npm run api:inventory -- --capture "$work/capture.json" --out "$work/inventory.json"
+node scripts/access/reconcile-inventory.mjs --capture "$work/capture.json" --out "$work/api-reconciliation.json"
 ```
 
 The harness starts the server four times: contracts disabled, starter, reviewed NFC, and once more with [every optional feature set up](../../scripts/access/preflight/configured.mjs) in the synthetic household, because many routes exist only when a feature is configured. It then adds the few routers that only a one-household server mounts, which it assembles without starting a server. The saved capture is this union, so a row alone does not prove that your kind of installation has the operation. `assemblies` names the servers that mounted each one: `disabled`, `starter`, `reviewed`, `configured` or `single`. The harness removes the installation afterward. When you add a feature that needs a setting before its routes appear, set it up in that file too. A capture takes about two minutes.
 
 Inspect the inventory's `rows`, `issues`, `coverage`, `ownerIndex` and `counts`. `counts.distinct` gives separate totals for operations, variants, owners and mounts, and for operations only a one-household server has. Each row identifies a surface, channel, literal operation, variant, action, source and owner. Use the registered owner root rather than deriving directory names from route labels. Review duplicate, opaque, unmounted and unmapped observations.
+
+### Reconcile the five assemblies
+
+Run the comparison at the capture revision with history through `ea7b0546fe`. The Architecture workflow includes `api-reconciliation.json` in the contract coverage artifact. Keep the original capture private. The report lists only operation metadata, owner totals, changes and differences. It excludes household data, request examples and grants.
+
+Each row pairs its Admin ID (including `~variant`) with surface, channel, literal operation and selector. Inspect `assemblies` for the revision and UTC capture time and each row’s assembly entry for actual installation, Admin status, binding and publication IDs. A conditional declaration can be absent or mounted. An unchecked route keeps its declared access. The disabled server publishes no compiled operations. Starter leaves phone dispatch pending review. The single-household supplement runs without an Admin server. Admin lists declarations even when a feature is absent. HTTP publication uses the compiler’s unfiltered OpenAPI document including optional path IDs. WebSocket, job, CLI and protected view publication uses the permission catalog’s primary operation lists. Public and refused views use the dispatch catalog lookup. Each checked row records its publication source. Viewer-specific visibility requires a separate Explorer check.
+
+Review `changes` against the 56-owner audit and `differences` for open discrepancies. Missing history leaves the saved owner totals available but blocks completion. A missing assembly, invalid declaration, opaque survey or unmatched record also exits nonzero. Resolve the affected owner’s entries and recapture. An empty startup log cannot establish coverage.
 
 ## 2. Scaffold the owner
 
@@ -230,9 +241,10 @@ inspect: {summary: Inspect the tags, value: {op: inspect}}
 
 Recapture the completed assembly and inspect the scaffold proposals and collisions. Save the completed manifest copies. Remove the alias declarations and the inspect operation and permission only. Keep the captured inventory, registered actions and selectors fixed. Run both checks from section 5. Record the owner and `missing-declaration` remedy. Local mode warns. CI must exit nonzero for these omissions. Track any `missing-example` advisories separately.
 
-Restore the declarations and run the focused tests and checks again. Review source and permission changes, including the two alias methods, inspect and its required read permission. Check the effective role changes and pure reads. Leave gap allowances alone. Commit the reviewed exercise and metadata locally in the disposable checkout. Regenerate the inventory from the same capture and compare with the starting revision.
+Restore the declarations and run the focused tests and checks again. Review source and permission changes, including the two alias methods, inspect and its required read permission. Check the effective role changes and pure reads. Leave gap allowances alone. Commit the reviewed exercise and metadata locally in the disposable checkout. Recapture all five assemblies at the new commit and compare with the starting revision. CI rejects inventories with missing, mixed or stale assembly revisions.
 
 ```sh
+node scripts/access/rehearse-installed.mjs --capture-only "$work/capture.json"
 npm run api:inventory -- --capture "$work/capture.json" --out "$work/inventory.json"
 API_CONTRACT_BASELINE_REF="$base_revision" npm run api:contracts:ci -- --inventory "$work/inventory.json"
 ```
@@ -240,3 +252,33 @@ API_CONTRACT_BASELINE_REF="$base_revision" npm run api:contracts:ci -- --invento
 Expect exit 0 with no blocking errors. Check that inspect has its own example and review any remaining advisories.
 
 Discard the disposable checkout and fixture after the exercise.
+
+## Operation evidence and CI
+
+The Architecture workflow retains `api-evidence.json` in the `api-contract-coverage` artifact, alongside the reports named in `sources`. In a clean Linux checkout with history, use the private working directory, capture, inventory and reconciliation from section 1. Keep every report outside the checkout. Run from the repository root at one committed revision.
+
+```sh
+export API_CONTRACT_BASELINE_REF=$(git rev-parse origin/main)
+npm run api:contracts:baseline -- --ref HEAD
+node scripts/access/permission-matrix.mjs > "$work/api-permission-matrix.json"
+node scripts/access/decision-parity.mjs > "$work/api-decision-parity.json"
+node scripts/access/http-contract-review.mjs "$work/inventory.json" > "$work/api-http-review.json"
+node scripts/access/reference-links.mjs "$work/inventory.json" > "$work/api-reference-links.json"
+node scripts/access/check-api-contracts.mjs --mode ci --inventory "$work/inventory.json" --out "$work/api-contract-coverage.json"
+node scripts/access/operation-evidence.mjs "$work"
+```
+
+Use the destination commit before the push for historical comparison. The final command also runs after failed producers in CI. Inspect `issues`, `counts` and `complete` together. A zero exit allows missing evidence for scenarios already applicable on unchanged operation identities from `6ba6de0438`. Each such scenario has `residual: true` and status `missing`. The release checklist stays open while `complete` is false. A passing owner suite alone establishes no scenario. Stale inputs, failures, skips, missing required tests, duplicate IDs, orphan evidence and expired exceptions block the gate.
+
+```sh
+jq '.owners["__capabilities/device-dispatch"].operations[] | select(.id == "nfc.taps")' "$work/api-evidence.json"
+jq '[.owners[].operations[] | .id as $id | .evidence[] | select(.status == "missing") | {id: $id, testId}]' "$work/api-evidence.json"
+```
+
+For a new operation or variant, complete sections 1–5 and then follow these steps.
+
+1. Check the exact owner and `operationId~variant` in all five assembly records. The unvarianted ID has no suffix. Check every published HTTP status against the manifest. Document public and refused access with a reason explaining why IAM role selection is inapplicable.
+2. For protected operations, inspect the primary and secondary permission records. Check the selection map, each exclusion reason, caller kinds, proof, scope and target relationship. Selection measures grant eligibility. For each protected variant, `comparisons` in `api-decision-parity.json` records observed agreement between enforcement and the Admin explanation of its primary permission. The index lists zero-based observation positions for each role, caller and target. A comparison establishes neither policy correctness nor mounted behavior. Missing or inconclusive comparisons block coverage. To pin an independent expected answer, add a named synthetic scenario in [decision parity](../../scripts/access/decision-parity.mjs) with a specific role, caller, target and expected result. Register the exact `ID/scenario` under `decisionIds` in the evidence registry. CI compares these IDs with the destination revision and the actual decisions. Untested owner, admin, member, caller-kind and target cases remain individually visible. Use each missing dimension’s exact test ID for an approved exclusion. Keep a previously registered decision ID listed for as long as its operation exists, even when excluding it with a reason.
+3. Exercise mounted requests in a registered file. Add the exact ID, repository-relative file, Vitest JSON `fullName`, fixture assembly and scenario expectations to [mounted evidence](../../scripts/access/mounted-evidence.json). For protected operations register `positive`, `denied` and `invalid-context`, plus `conditional` for a conditional prerequisite or dispatch policy. Register `unavailable` for HTTP 502, 503 or 504 and for protected sockets, jobs and CLI. Check the per-operation rationale for other HTTP statuses and page entry guards. Review undocumented outage behavior with the owner. For public or refused operations register the corresponding access name. Use separate entries when assertions live in different tests. Include caller, target and result in each expectation. Wrap each asserted request with [observeOutcome](../../tests/_lib/api-contract/observeOutcome.mjs), for example `observeOutcome(id, 'denied', await call.expect(403))`. The reporter retains only HTTP status or authorization decision values. Set each entry under `cases` to the expected ordered array, such as `[403]`, and put details under `descriptions`. The gate requires both the passing test and matching observations. Verify any effects in the test too. Register only cases the test exercises. For parameterized tests, `dimensions` lists exact suffixes appended to the ID with dots. Review each combination against the test loops. Shared fixture selector checks identify the precise operations compiled by each test. They give no credit for mounted behavior.
+4. For an inapplicable case, record an individually reviewed exception with `testId` equal to the variant-aware ID followed by `/scenario`, a `rationale`, `approver`, `followUp` and future UTC `reviewDate` in YYYY-MM-DD format. Missing tests stay open. CI compares registrations with the previous revision to catch deletion.
+5. Recreate the reports and attach the revision, UTC review date, reviewer, affected IDs and open items to the release record. Keep the original capture and inventory private. The reports describe synthetic checks only. Record deployment verification separately.
