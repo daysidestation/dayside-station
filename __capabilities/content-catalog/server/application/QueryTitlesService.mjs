@@ -128,24 +128,30 @@ export class QueryTitlesService {
   }
 
   /**
-   * Saves what fills a query. Its title and all else in its file stay. A `name` that is null,
-   * or whose lines are not a list in the household's own file, gets a file of its own: `fresh`,
-   * or that with a number.
-   * @param {{name: string|null, fresh: string, title: string, lines: Object[], comments?: Object}} q
+   * Saves what fills a query. Its title and all else in its file stay. When there is none, when
+   * something else may use it (`shared`, or a list or query that names it), or when its lines are
+   * not a list in the household's own file, they go into a new one: `fresh`, or that with a number.
+   * Throws QUERY_UNREADABLE for a damaged file: nobody knows what would be lost.
+   * @param {{name: string|null, shared?: boolean, fresh: string, title: string, lines: Object[], comments?: Object}} q
    * @returns {{name: string, was: string|null, now: string}} the query that holds the lines; the texts are for `putBack`
    */
-  saveLines({ name, fresh, title, lines, comments = {} }) {
-    let query = name !== null && this.#savedQueries.holdsItems(name) ? name : null;
+  saveLines({ name, shared = false, fresh, title, lines, comments = {} }) {
+    if (name !== null && this.#savedQueries.isDamaged(name)) throw Object.assign(new Error(`The query "${name}" cannot be read`), { code: 'QUERY_UNREADABLE' });
+    const own = name !== null && !shared && this.#savedQueries.holdsItems(name) && !this.#savedQueries.isNamedElsewhere(name);
+    let query = own ? name : null;
     for (let i = 1; query === null; i += 1) {
       const free = i === 1 ? fresh : `${fresh}-${i}`;
-      if (!this.#savedQueries.getQuery(free)) query = free;
+      if (!this.#savedQueries.getQuery(free) && !this.#savedQueries.isDamaged(free)) query = free;
     }
     return { name: query, ...this.#savedQueries.saveItems(query, { title, items: lines, comments }) };
   }
 
-  /** Undoes a `saveLines`, unless the query has changed since: then it throws YAML_CHANGED. A new query's file stays. */
-  putBack({ name, was, now }) {
-    if (was !== null) this.#savedQueries.restoreItems(name, { was, now });
+  /**
+   * Undoes a `saveLines`, unless the query has changed since: then it throws YAML_CHANGED. A new
+   * query's file stays, unless `drop`: for one nothing has come to use.
+   */
+  putBack({ name, was, now }, { drop = false } = {}) {
+    if (was !== null || drop) this.#savedQueries.restoreItems(name, { was, now });
   }
 
   /** What one line is, in words that name no list; null for a line that answers no titles. */

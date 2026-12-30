@@ -51,7 +51,7 @@ export class DisplayArrangementService {
 
   /**
    * @param {Object} deps
-   * @param {{open: Function, replace: Function, putBack: Function}} deps.store - YamlDisplaysDatastore
+   * @param {{open: Function, usedElsewhere: Function, replace: Function, putBack: Function}} deps.store - YamlDisplaysDatastore
    * @param {{fillOf: Function, describe: Function, problemOf: Function, saveLines: Function, putBack: Function}} deps.queries - the catalog's QueryTitlesService
    * @param {{filled: Function, allowed: Function, forgetQuery: Function, today: Function}} deps.displays - DisplaysService
    * @param {() => boolean} deps.limited - whether the current caller has content limits
@@ -192,10 +192,10 @@ export class DisplayArrangementService {
       if (change && (!known || !same(change.lines, known.lines))) {
         // A query that something else may use is left alone: the display gets its own.
         const { query = null } = known?.settings ?? {};
-        const own = query?.startsWith('display-') && ![...seen.all.values()].some((one) => one !== known && one.settings.query === query);
+        const shared = !query?.startsWith('display-') || this.#store.usedElsewhere(householdId, query)
+          || [...seen.all.values()].some((one) => one !== known && one.settings.query === query);
         this.#unchanged(householdId, seen, known);
-        saved = this.#queries.saveLines({ name: own ? query : null, fresh: `display-${id}`, title: changes.name ?? shown.name, lines: change.lines, comments });
-        this.#displays.forgetQuery(saved.name);
+        saved = this.#saveLines({ name: query, shared, fresh: `display-${id}`, title: changes.name ?? shown.name, lines: change.lines, comments });
       }
       this.#write(householdId, seen, { file: fileWith(saved && saved.name !== known?.settings.query ? saved.name : null), comments, query: saved, id });
       return this.#done(householdId, seen, async (after) => {
@@ -228,13 +228,17 @@ export class DisplayArrangementService {
       if (!change) throw refuse('NOTHING_TO_UNDO', 'There is nothing to undo any more');
       const seen = await this.#same(householdId, revision);
       if (seen.text !== change.now) throw this.#changedSince(seen, revision);
+      const { query } = change;
+      let back = false;
       try {
-        if (change.query) this.#queries.putBack(change.query);
+        if (query) this.#queries.putBack(query);
+        back = Boolean(query && query.was !== null);
         this.#store.putBack(householdId, { expect: change.now, text: change.was });
       } catch (error) {
+        if (back) this.#queryBack(householdId, { ...query, was: query.now, now: query.was }, error, 'the old lines are in the query; displays.yml is as it was before the undo');
         throw error.code === 'YAML_CHANGED' ? this.#changedSince(seen, revision) : error;
       }
-      if (change.query) this.#displays.forgetQuery(change.query.name);
+      if (query) this.#displays.forgetQuery(query.name);
       this.#undo.delete(`${householdId ?? ''}|${revision}`);
       return this.#overview(await this.#look(householdId));
     });
@@ -281,11 +285,34 @@ export class DisplayArrangementService {
     if (this.#open(householdId).text !== seen.text || (known && !same(lines, known.lines))) throw this.#changedSince(seen, seen.revision);
   }
 
+  #saveLines(query) {
+    try {
+      const saved = this.#queries.saveLines(query);
+      this.#displays.forgetQuery(saved.name);
+      return saved;
+    } catch (error) {
+      if (error.code !== 'QUERY_UNREADABLE') throw error;
+      throw refuse('DISPLAYS_UNREADABLE', 'What fills this display cannot be read, so it cannot be changed here');
+    }
+  }
+
+  /** Takes a query's text back when the other file of a change could not be written. `stands`: what is so when that fails too. */
+  #queryBack(householdId, query, cause, stands) {
+    try {
+      this.#queries.putBack(query, { drop: true });
+      this.#displays.forgetQuery(query.name);
+    } catch (error) {
+      this.#logger.error?.('media.displays.half_saved', { householdId: householdId ?? null, query: query.name, stands, cause: cause.message, error: error.message });
+      throw refuse('HALF_SAVED', 'What fills this display was changed, but nothing else of it, and it could not be put back');
+    }
+  }
+
   #write(householdId, seen, { file, comments, query = null, id = null }) {
     let now;
     try {
       now = this.#store.replace(householdId, { expect: seen.text, file, comments });
     } catch (error) {
+      if (query) this.#queryBack(householdId, query, error, query.was === null ? 'a new query nothing uses; displays.yml is as it was' : 'the new lines are in the query; displays.yml is as it was');
       if (error.code === 'YAML_CHANGED') throw this.#changedSince(seen, seen.revision);
       throw error;
     }

@@ -1,7 +1,7 @@
 // __backend/src/1_adapters/persistence/yaml/YamlSavedQueryDatastore.mjs
 
 import path from 'path';
-import { loadYamlSafe, listYamlFiles, listSubdirectories, saveYaml, deleteYaml } from '#system/utils/FileIO.mjs';
+import { loadYamlSafe, listYamlFiles, listSubdirectories, readTextFromPath, resolveYamlPathStrict, saveYaml, deleteYaml } from '#system/utils/FileIO.mjs';
 import { amendYamlText, openYamlText, replaceYamlText } from '#system/utils/yamlAmend.mjs';
 
 /**
@@ -127,6 +127,27 @@ export class YamlSavedQueryDatastore {
         return false;
       }
     },
+    /** Whether there is a file of this name that nobody can read. `readQuery` takes it for none. */
+    damaged: (name) => [this.#queriesDir, ...this.#userQueryDirs.map(({ dir }) => dir)].some((dir) => {
+      try {
+        openYamlText(path.join(dir, name));
+        return false;
+      } catch {
+        return true;
+      }
+    }),
+    /** Whether a list or another query says this name anywhere; when one cannot be read, it may. */
+    named: (name) => {
+      const word = new RegExp(`(?<![\\w-])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`);
+      const own = resolveYamlPathStrict(this.#itemsPath(name));
+      try {
+        return [path.dirname(this.#queriesDir), ...this.#userQueryDirs.map(({ dir }) => dir)].some((dir) => (
+          listYamlFiles(dir, { stripExtension: false, recursive: true }).map((file) => path.join(dir, file))
+            .some((file) => file !== own && path.dirname(file) !== this.#versionsDir && word.test(readTextFromPath(file)))));
+      } catch {
+        return true;
+      }
+    },
     save: (name, { title, items, comments }) => {
       const file = this.#itemsPath(name);
       const { text, value } = openYamlText(file);
@@ -134,10 +155,19 @@ export class YamlSavedQueryDatastore {
       this.#replace(file, text, now);
       return { was: text, now };
     },
-    restore: (name, { was, now }) => this.#replace(this.#itemsPath(name), now, was),
+    /** `was` null: the file was new, and goes. */
+    restore: (name, { was, now }) => {
+      const file = this.#itemsPath(name);
+      if (was !== null) this.#replace(file, now, was);
+      else if (openYamlText(file).text === now) deleteYaml(file);
+    },
   });
 
+  get #versionsDir() {
+    return path.join(this.#queriesDir, 'versions');
+  }
+
   #replace(file, expect, text) {
-    replaceYamlText(file, { expect, text, versions: path.join(this.#queriesDir, 'versions') });
+    replaceYamlText(file, { expect, text, versions: this.#versionsDir });
   }
 }

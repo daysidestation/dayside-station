@@ -24,7 +24,7 @@ export class SavedQueryService {
    * @param {() => Array<{name: string, origin: string, username?: string}>} [deps.listQueriesDetailed] - List queries with origin metadata
    * @param {(name: string, data: Object) => void} [deps.writeQuery] - Write a query definition
    * @param {(name: string) => void} [deps.deleteQuery] - Delete a query definition
-   * @param {{holds: Function, save: Function, restore: Function}} [deps.items] - changes the `items` of a file in place
+   * @param {{holds: Function, save: Function, restore: Function}} [deps.items] - with `damaged` and `named`; changes the `items` of a file in place
    */
   constructor({ readQuery, listQueries, listQueriesDetailed, writeQuery, deleteQuery, items } = {}) {
     this.#items = items || null;
@@ -135,6 +135,16 @@ export class SavedQueryService {
     return Boolean(this.#items?.holds(name));
   }
 
+  /** Whether there is a file of this name that nobody can read; `getQuery` answers null for it. */
+  isDamaged(name) {
+    return Boolean(this.#items?.damaged?.(name));
+  }
+
+  /** Whether a list or another query may use this one. */
+  isNamedElsewhere(name) {
+    return Boolean(this.#items?.named?.(name));
+  }
+
   /**
    * Save a query's items; comments and all else in its file stay. `title` is for a new file.
    * @param {string} name
@@ -146,7 +156,7 @@ export class SavedQueryService {
     return this.#items.save(name, data);
   }
 
-  /** Put the text `was` back where `now` still stands. */
+  /** Put the text `was` back where `now` still stands. `was` null: the file goes. */
   restoreItems(name, { was, now }) {
     if (!this.#items) throw new Error('SavedQueryService: write not configured');
     this.#items.restore(name, { was, now });

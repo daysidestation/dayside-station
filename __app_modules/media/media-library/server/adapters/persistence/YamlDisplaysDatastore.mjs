@@ -56,6 +56,18 @@ export class YamlDisplaysDatastore {
     return { text, file: value };
   }
 
+  /** Whether another household displays this query; when its file cannot be read, it may. */
+  usedElsewhere(householdId, query) {
+    const own = householdId ?? this.#configService.getDefaultHouseholdId?.();
+    return (this.#configService.getAllHouseholdIds?.() ?? []).filter((id) => id !== own).some((id) => {
+      try {
+        return (this.open(id).file.displays ?? []).some((display) => display?.query === query);
+      } catch {
+        return true;
+      }
+    });
+  }
+
   /**
    * Writes the file as it shall be, whole or not at all.
    * @param {{expect: string|null, file: Object, comments?: Object<string, string>}} change - `expect`: the text it was

@@ -53,12 +53,13 @@ items:
 let root;
 let app;
 let failing;
+let logged;
 const media = () => join(root, 'household', 'media');
 const query = (name) => join(root, 'content', 'lists', 'queries', `${name}.yml`);
 const text = () => readFileSync(join(media(), 'displays.yml'), 'utf8');
 const file = () => parse(text());
 
-function start() {
+function start(patch = {}) {
   const registry = new ContentSourceRegistry({ currentAccess: currentContentAccess });
   registry.register({ source: 'films', prefixes: [{ prefix: 'films' }], getItem: async () => null, getList: async () => [], resolvePlayables: async () => [] }, { category: 'media' });
   const store = new YamlSavedQueryDatastore({ dataPath: root });
@@ -70,10 +71,10 @@ function start() {
     findItem: async (_, id) => (id === 'films:nothing' ? { item: null, presence: 'missing' } : { item: film(id), presence: 'found' }),
   };
   const { router } = createMediaHouseModule({
-    configService: { getHouseholdPath: (name) => join(root, 'household', name), householdExists: (id) => id === 'home' },
+    configService: { getHouseholdPath: (name, id) => join(root, id === 'other' ? 'household-other' : 'household', name), getDefaultHouseholdId: () => 'home', householdExists: (id) => id === 'home', getAllHouseholdIds: () => ['home', 'other'] },
     callerContent: createCallerContent({ registry, current: currentContentAccess, run: runWithContentAccess, logger: quiet }),
-    queryTitles: createQueryTitles({ registry, savedQueryService, contentCatalog, logger: quiet }),
-    nowLocal: () => '2026-12-10 12:00:00', logger: quiet,
+    queryTitles: Object.assign(createQueryTitles({ registry, savedQueryService, contentCatalog, logger: quiet }), patch),
+    nowLocal: () => '2026-12-10 12:00:00', logger: { ...quiet, error: (event, data) => logged.push([event, data]) },
   });
   app = express();
   app.use(express.json());
@@ -84,6 +85,7 @@ function start() {
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'arrange-'));
   failing = false;
+  logged = [];
   mkdirSync(media(), { recursive: true });
   mkdirSync(join(root, 'content', 'lists', 'queries'), { recursive: true });
   writeFileSync(join(media(), 'displays.yml'), FILE);
@@ -199,6 +201,36 @@ describe('a display', () => {
     expect(parse(readFileSync(query('display-plain'), 'utf8'))).toEqual({ title: 'Plain', items: [{ type: 'titles', ids: ['films:105'] }] });
   });
 
+  it.each([
+    ['another household displays it', () => { mkdirSync(join(root, 'household-other', 'media'), { recursive: true }); writeFileSync(join(root, 'household-other', 'media', 'displays.yml'), 'displays:\n  - { id: theirs, name: Theirs, query: display-mixed }\n'); }],
+    ['nobody can read what another household displays', () => { mkdirSync(join(root, 'household-other', 'media'), { recursive: true }); writeFileSync(join(root, 'household-other', 'media', 'displays.yml'), 'displays: ['); }],
+    ['a list plays it', () => { mkdirSync(join(root, 'content', 'lists', 'menus'), { recursive: true }); writeFileSync(join(root, 'content', 'lists', 'menus', 'evening.yml'), 'items:\n  - { label: Films, input: "query:display-mixed" }\n'); }],
+    ['another query is made of it', () => writeFileSync(query('both'), 'items:\n  - query: display-mixed\n')],
+  ])('nor is one of its own changed when %s', async (why, use) => {
+    use();
+    const { revision, lines } = await settings('mixed');
+    const { status, body } = await call('put', '/displays/mixed', { revision, lines: [lines[0].line] });
+    expect([status, body.lines.length, file().displays[0].query, readFileSync(query('display-mixed'), 'utf8')]).toEqual([200, 1, 'display-mixed-2', MIXED]);
+    expect(parse(readFileSync(query('display-mixed-2'), 'utf8')).items).toEqual([{ type: 'list', id: 'films:shared' }]);
+    if (why.startsWith('nobody')) return;
+    // Its new one is its own.
+    await call('put', '/displays/mixed', { revision: body.revision, lines: [] });
+    expect([file().displays[0].query, parse(readFileSync(query('display-mixed-2'), 'utf8')).items]).toEqual(['display-mixed-2', []]);
+  });
+
+  it('a query file nobody can read is not taken for an empty one; what stood there stays up', async () => {
+    const up = names((await call('get', '/displays?tab=main')).body.displays[0].titles);
+    writeFileSync(query('display-mixed'), 'items: [');
+    start();
+    const { revision } = await settings('mixed');
+    const { status, body } = await call('put', '/displays/mixed', { revision, name: 'Other', lines: [{ type: 'list', id: 'films:shared' }] });
+    expect([status, body.code, body.error]).toEqual([409, 'DISPLAYS_UNREADABLE', 'What fills this display cannot be read, so it cannot be changed here']);
+    expect([text(), readFileSync(query('display-mixed'), 'utf8'), existsSync(query('display-mixed-2'))]).toEqual([FILE, 'items: [', false]);
+    expect(names((await call('get', '/displays?tab=main')).body.displays[0].titles)).toEqual(up);
+    // What does not touch it can be changed.
+    expect((await call('put', '/displays/mixed', { revision, name: 'Other' })).status).toBe(200);
+  });
+
   it('a source that is down is not taken for an empty line', async () => {
     const { revision } = await settings('mixed');
     failing = true;
@@ -232,6 +264,50 @@ describe('a display', () => {
       ['put', '/display-tabs', { revision }], ['delete', '/displays/mixed']];
     for (const [method, path, body] of refused) expect((await call(method, path, body)).body.code, path).toBe('INVALID_ARRANGEMENT');
     expect([text(), readdirSync(media()).includes('displays-versions')]).toEqual([FILE, false]);
+  });
+});
+
+describe('a change of two files that stops halfway', () => {
+  // The folder that keeps the file as it was cannot be written.
+  const blocked = () => writeFileSync(join(media(), 'displays-versions'), 'in the way');
+  const change = async (lines = [{ type: 'list', id: 'films:empty' }]) => {
+    const { revision } = await settings('mixed');
+    return call('put', '/displays/mixed', { revision, name: 'New', lines });
+  };
+
+  it('puts the query back, and can be made again', async () => {
+    blocked();
+    expect((await change()).status).toBe(500);
+    expect([text(), readFileSync(query('display-mixed'), 'utf8'), logged]).toEqual([FILE, MIXED, []]);
+    rmSync(join(media(), 'displays-versions'));
+    expect((await change()).body).toMatchObject({ name: 'New', lines: [{ count: 0 }] });
+  });
+
+  it('leaves no file of a new query behind', async () => {
+    blocked();
+    const { revision } = await settings('plain');
+    expect((await call('put', '/displays/plain', { revision, lines: [] })).status).toBe(500);
+    expect([text(), existsSync(query('display-plain'))]).toEqual([FILE, false]);
+  });
+
+  it('says so when the query cannot be put back either', async () => {
+    start({ putBack: () => { throw new Error('disk full'); } });
+    blocked();
+    const { status, body } = await change();
+    expect([status, body.code, body.error]).toEqual([500, 'HALF_SAVED', 'What fills this display was changed, but nothing else of it, and it could not be put back']);
+    expect(logged).toEqual([['media.displays.half_saved', expect.objectContaining({ query: 'display-mixed', stands: 'the new lines are in the query; displays.yml is as it was', error: 'disk full' })]]);
+  });
+
+  it('an undo too', async () => {
+    const { body } = await change();
+    const [file1, query1] = [text(), readFileSync(query('display-mixed'), 'utf8')];
+    rmSync(join(media(), 'displays-versions'), { recursive: true });
+    blocked();
+    expect((await call('post', '/display-tabs/undo', { revision: body.revision })).status).toBe(500);
+    expect([text(), readFileSync(query('display-mixed'), 'utf8')]).toEqual([file1, query1]);
+    rmSync(join(media(), 'displays-versions'));
+    expect((await call('post', '/display-tabs/undo', { revision: body.revision })).status).toBe(200);
+    expect([text(), readFileSync(query('display-mixed'), 'utf8')]).toEqual([FILE, MIXED]);
   });
 });
 

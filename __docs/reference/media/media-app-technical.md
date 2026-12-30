@@ -1925,6 +1925,10 @@ the one it was made from.
 | `DELETE /displays/:id?revision=` | off every tab and out of the file; its query file stays |
 | `POST /display-tabs/undo` `{revision}` | undoes the change that answered with this revision, while nothing has changed since and the server has not started again |
 
+`POST` makes a display and `PUT` only changes one, so two people who make one at the same time never
+write into the same. Settings have their own path: `GET /displays/:id` is what a visitor sees, and is
+refused for a display that is not up.
+
 What a change does not send stays; `null` takes `up` or `note` away. Tabs, delete and undo
 answer like `GET /display-tabs`:
 
@@ -1955,7 +1959,8 @@ Send `line` back as it is for one that stays. `count` is null when a source did 
 | 400 `INVALID_ARRANGEMENT` (`field`), `INVALID_LINE` (`line`: its place) | it cannot be used. Nothing is written |
 | 404 `TAB_NOT_FOUND`, `DISPLAY_NOT_FOUND`, `NOTHING_TO_UNDO` | |
 | 409 `ARRANGEMENT_CHANGED` | the arrangement is not what the change was made from. `revision`: the one now. `changed`: `[{tab or display: id, name, how: added, changed, moved or gone}]`, or null when the server no longer knows the old one |
-| 409 `DISPLAYS_UNREADABLE` | the file cannot be read, so it is not written over |
+| 409 `DISPLAYS_UNREADABLE` | the file, or the query of the display whose `lines` are sent, cannot be read, so it is not written over. What stood on the shelf stays up |
+| 500 `HALF_SAVED` | what fills the display was changed, `displays.yml` could not be, and the query could not be put back. `media.displays.half_saved` in the log says how the files stand |
 | 503 `CANNOT_CHECK` | a source did not say what this caller may see |
 
 - **The file.** `amendYamlText` (`0_system/utils/yamlAmend.mjs`) writes the change into the text that
@@ -1963,8 +1968,11 @@ Send `line` back as it is for one that stays. `count` is null when a source did 
   that moves takes its comment along. A new pin gets its title beside it. The text before
   goes to `household/media/displays-versions/`, the last 50.
 - **Lines** are written into the display's query, whose text before goes to
-  `content/lists/queries/versions/`. That is done only when the query is called `display-…` and no other display
-  uses it. Otherwise the display gets a query of its own, `display-<id>`.
+  `content/lists/queries/versions/`. That is done only when the query is called `display-…`, no other
+  display uses it, in this household or another, and no file under `content/lists/` or of a person's queries
+  names it. Otherwise the display gets a query of its own, `display-<id>`.
+- **Two files.** The query is written first. When `displays.yml` then cannot be, the query is put back
+  and the change is refused whole. An undo does the same.
 - **Content limits.** A caller with limits is not told of a tab or display with nothing for
   them, nor of such pins, titles left out, lines or numbers. By their change, what they were not
   shown stays where it stood. A hidden display is refused in the same words as one that does not exist, and
