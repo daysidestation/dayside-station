@@ -357,7 +357,8 @@ export async function serveHousehold(page, origin, conditions) {
   await page.context().route('**/*', (route) => (
     new URL(route.request().url()).origin === origin ? route.fallback() : route.abort()
   ));
-  if (!conditions.firstUseCard) await page.addInitScript(() => localStorage.setItem('media-app.first-use-done', 'done'));
+  // A browser a program drives is never asked for a name; this one passes as a person's.
+  if (conditions.firstUseCard) await page.addInitScript(() => Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false, configurable: true }));
   if (conditions.longNames) await page.addInitScript(() => localStorage.setItem('media-app.cast-target', JSON.stringify({ mode: 'transfer', targetIds: ['hall-tablet'], here: false })));
   // The live link opens a moment after the page first draws, as it does over
   // a network: a page is drawn before its socket has finished connecting.

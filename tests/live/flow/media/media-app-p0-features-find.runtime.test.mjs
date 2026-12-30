@@ -2,7 +2,6 @@ import { test, expect } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { markFirstUseDone } from './lib/firstUse.mjs';
 import { resetHouseholdAt } from './lib/household.mjs';
 import { isPhone } from './lib/mediaDriver.mjs';
 import { aimAt, aimHere } from './lib/aim.mjs';
@@ -16,7 +15,6 @@ import { playResult } from './lib/search.mjs';
 //   PLAY.1a/AC5  the item reads "Starting on <screen>…" while its start is in flight, and a second tap sends nothing more
 //   PLAY.5a/AC3  pressing and holding Play next offers "At the very front"
 test.beforeEach(async ({ context, request, baseURL }) => {
-  await markFirstUseDone(context);
   await resetHouseholdAt(request, baseURL);
 });
 test.use({ trace: 'retain-on-failure', serviceWorkers: 'block' });

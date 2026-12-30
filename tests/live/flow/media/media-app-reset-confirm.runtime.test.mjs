@@ -1,7 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { markFirstUseDone } from './lib/firstUse.mjs';
 
-test.beforeEach(async ({ context }) => { await markFirstUseDone(context); });
 
 // The Start over confirmation (shared ConfirmModal, which carries no test ids
 // since 2026-11-20): read it by its name and its buttons' words.
@@ -30,7 +28,7 @@ test.describe('LibraryApp — Start over', () => {
       try {
         if (sessionStorage.getItem('seeded')) return;
         sessionStorage.setItem('seeded', '1');
-        (() => { const k = 'media-app.first-use-done'; const v = localStorage.getItem(k); localStorage.clear(); if (v) localStorage.setItem(k, v); })();
+        localStorage.clear();
         localStorage.setItem('media-app.session', JSON.stringify(session));
         localStorage.setItem('media-app.cast-target', JSON.stringify({ mode: 'fork', targetIds: ['acceptance-media'], activityAt: Date.now() }));
       } catch {}

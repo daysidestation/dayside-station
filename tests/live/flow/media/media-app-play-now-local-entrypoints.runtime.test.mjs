@@ -1,7 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { markFirstUseDone } from './lib/firstUse.mjs';
 
-test.beforeEach(async ({ context }) => { await markFirstUseDone(context); });
 import { revealBrowseRow } from '../../../_lib/mediaBrowseScroll.mjs';
 import { resetHouseholdAt } from './lib/household.mjs';
 import { aimAt, aimHere } from './lib/aim.mjs';

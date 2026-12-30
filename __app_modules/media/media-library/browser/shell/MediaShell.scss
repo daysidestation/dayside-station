@@ -139,23 +139,30 @@
 }
 
 .media-first-use {
-  background: var(--media-surface);
-  border-color: var(--media-line);
+  display: flex;
+  align-items: center;
+  flex: none;
 
-  // Phone: hanging under the destination control it would cover the first rows
-  // of the page until answered. It docks above the handle instead: an overlay
-  // that leaves the header, the bottom bar and the page reachable.
-  @include mobile-only {
-    position: fixed !important;
-    top: auto !important;
-    left: calc(var(--media-gutter, 16px) + var(--browser-safe-area-left)) !important;
-    right: calc(var(--media-gutter, 16px) + var(--browser-safe-area-right)) !important;
-    width: auto !important;
-    bottom: calc(var(--media-tabbar-h, 56px) + var(--media-mini-h, 60px) + var(--browser-safe-area-bottom) + 8px) !important;
-    // Large text: it ends below the header, whose control it names, and scrolls.
-    max-height: calc(100dvh - var(--browser-safe-area-top) - var(--media-tabbar-h, 56px) - var(--media-mini-h, 60px) - var(--browser-safe-area-bottom) - 8px - 6.5rem);
-    overflow-y: auto;
+  // It has its room from the first paint, so nothing moves when its words come.
+  &[data-waiting] { visibility: hidden; }
+
+  &--page {
+    justify-content: space-between;
+    margin-block: -12px 12px; // close under the header, clear of the title
+    border-bottom: 1px solid var(--media-line);
+    > .mantine-ActionIcon-root { margin-right: -12px; } // the icon, not its box, ends at the edge
   }
+}
+
+.media-first-use-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  color: var(--media-text);
+  font-size: 0.9375rem;
+  font-weight: 500;
+  text-align: start;
 }
 
 // House indicator: hidden at 0 (FleetIndicator), what is on with a small dot.

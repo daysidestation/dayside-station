@@ -10,7 +10,6 @@ const member = { username: 'fixture', displayName: 'Fixture' };
 test.use({ serviceWorkers: 'block' });
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('media-app.first-use-done', 'done'));
   await page.routeWebSocket('**/*', () => {});
   await page.route('**/api/**', route => {
     const { pathname } = new URL(route.request().url());

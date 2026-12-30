@@ -2,7 +2,6 @@ import { test, expect } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { markFirstUseDone } from './lib/firstUse.mjs';
 import { aimAt } from './lib/aim.mjs';
 import { playFromDevices } from './lib/search.mjs';
 
@@ -10,7 +9,6 @@ import { playFromDevices } from './lib/search.mjs';
 // receiver (a screen page) and the real Media app:
 //   STEER.1a/AC4  the handle also covers the screen last sent to or steered
 //   RELY.5a/AC4   a failure the steered screen raises on its own reaches the sender
-test.beforeEach(async ({ context }) => { await markFirstUseDone(context); });
 test.use({ trace: 'retain-on-failure', serviceWorkers: 'block' });
 test.setTimeout(420000);
 test.describe.configure({ mode: 'serial' });

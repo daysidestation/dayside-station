@@ -21,7 +21,7 @@ import { ChapterContext } from '../../../../../__capabilities/playback/browser/c
 // Every item has the whole verb set (⋯) and follows the one tap rule: a
 // picture (or title) opens the item (a collection's list, an item's detail
 // page) and ▶ plays it where its name says.
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Title } from '@mantine/core';
 import { IconHeart, IconHeartPlus } from '@tabler/icons-react';
 import { Button } from '@/lib/ui/Button.jsx';
@@ -35,6 +35,8 @@ import { SectionSlot, SectionHead } from '../shared/SectionSlot.jsx';
 import { useNav } from "../shell/NavProvider.jsx";
 import { AREA_LABEL } from "../shell/navContext.js";
 import mediaLog from "../logging/mediaLog.js";
+import { ClientIdentityContext } from "../identity/ClientIdentityProvider.jsx";
+import { NameDeviceLine } from "../identity/NameDevice.jsx";
 import { ArtCollection } from "../shared/ArtCollection.jsx";
 import { HomeTile } from "./HomeTile.jsx";
 import { collapseEditions, editionsLabel, progressPercent, tileName } from "./tilePresentation.js";
@@ -214,6 +216,10 @@ export function HomeView({ section = null }) {
   const favouriteItems = rowItems('favourites');
   const pickItems = Array.isArray(picks.data?.items) ? picks.data.items : [];
   const areas = useMemo(() => findAreas(config.data?.searchScopes), [config.data]);
+
+  const markSettled = useContext(ClientIdentityContext)?.markHomeSettled;
+  const settled = !section && [suggestions, carryOn, picks, occasions, config].every(resource => dataOutcome(resource) !== 'loading');
+  useEffect(() => { if (settled) markSettled?.(); }, [settled, markSettled]);
 
   const shownKey = `${suggestions.data?.generatedAt ?? ''}|${picks.data?.date ?? ''}`;
   const loggedRef = useRef(null);
@@ -426,6 +432,7 @@ export function HomeView({ section = null }) {
   const playing = <PlayingNow entries={nowOn} nameFor={nameFor} run={run} favourites={favourites} localId={deviceId} />;
   return (
     <div data-testid="home-view" className="home-page">
+      <NameDeviceLine place="page" />
       <Title order={1} className="home-title">{AREA_LABEL.today}</Title>
       <div className="home-view home-view--start">
         <SectionSlot name="Playing now" resource={carryOn} items={nowOn} placeholder={PlayingNowShape} className="home-area--now" reserve={expectNowOn}

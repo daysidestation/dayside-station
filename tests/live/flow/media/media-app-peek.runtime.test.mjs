@@ -1,9 +1,7 @@
 import { test, expect } from '@playwright/test';
-import { markFirstUseDone } from './lib/firstUse.mjs';
 
 test.describe('LibraryApp — P5 peek', () => {
   test.beforeEach(async ({ page, context }) => {
-    await markFirstUseDone(context);
     await page.goto('/library');
     await page.evaluate(() => localStorage.clear());
   });

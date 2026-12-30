@@ -233,7 +233,6 @@ for (const width of [390, 1440]) {
       let reads = 0;
       let recover;
       const releaseRetry = new Promise(resolve => { recover = resolve; });
-      await page.addInitScript(() => localStorage.setItem('media-app.first-use-done', 'done'));
       await page.routeWebSocket('**/*', connection => { socket = connection; });
       await page.route('**/api/**', async route => {
         const { pathname } = new URL(route.request().url());
@@ -278,7 +277,6 @@ test('Media Fleet reads its configured roster once when the tab returns to the f
   let reads = 0;
   let screen = 'previous';
   await page.addInitScript(() => {
-    localStorage.setItem('media-app.first-use-done', 'done');
     window.rosterFixtureVisible = true;
     Object.defineProperty(document, 'visibilityState', {
       get: () => window.rosterFixtureVisible ? 'visible' : 'hidden',

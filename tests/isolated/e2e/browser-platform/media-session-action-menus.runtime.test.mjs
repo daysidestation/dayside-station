@@ -36,7 +36,6 @@ for (const { name, trigger, choice, path, parameters, before, after } of options
         controls: sessionControls,
       },
     }));
-    await page.addInitScript(() => localStorage.setItem('media-app.first-use-done', 'done'));
     await page.routeWebSocket('**/ws', connection => { socket = connection; });
     await page.route('**/api/**', async route => {
       const request = route.request();
@@ -126,7 +125,6 @@ for (const largeText of [false, true]) {
   test(`the device page at 360px${largeText ? ' with large text' : ''} names the sleep timer's saved time whole`, async ({ page }) => {
     let socket;
     await page.setViewportSize({ width: 360, height: 780 });
-    await page.addInitScript(() => localStorage.setItem('media-app.first-use-done', 'done'));
     await page.routeWebSocket('**/ws', connection => { socket = connection; });
     await page.route('**/api/**', route => {
       const { pathname } = new URL(route.request().url());

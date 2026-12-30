@@ -11,7 +11,7 @@ async function snap(page, name) {
 
 test.describe('LibraryApp — design screenshots', () => {
   test.beforeEach(async ({ page }) => {
-    await page.addInitScript(() => { try { localStorage.clear(); localStorage.setItem('media-app.first-use-done', 'journey'); } catch {} });
+    await page.addInitScript(() => { try { localStorage.clear(); } catch {} });
   });
 
   test('canonical states', async ({ page }) => {

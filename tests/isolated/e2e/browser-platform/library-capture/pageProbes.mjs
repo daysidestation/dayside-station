@@ -280,7 +280,7 @@ export function measurePhoneHeader() {
  */
 export function watchConditions() {
   const watched = {
-    firstUseCard: '.media-first-use',
+    firstUseCard: '.media-first-use:not([data-waiting])',
     lostTouch: '[data-testid="fleet-connection-warning"]',
     // Its dot, not its words: they come in a long and a short form.
     playingIndicator: '[data-testid="house-indicator"] .media-house-dot--playing',

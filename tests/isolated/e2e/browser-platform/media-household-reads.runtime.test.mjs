@@ -5,7 +5,6 @@ import { isShellRead, shellAnswer } from './appShell.fixture.mjs';
 test.use({ viewport: { width: 1440, height: 850 }, serviceWorkers: 'block' });
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('media-app.first-use-done', 'done'));
   await page.routeWebSocket('**/*', () => {});
 });
 
@@ -164,7 +163,6 @@ test('Media Fleet admits one Put it back command at a time and lets the user ret
     }));
   };
 
-  await page.addInitScript(() => localStorage.setItem('media-app.first-use-done', 'done'));
   await page.routeWebSocket('**/ws', connection => {
     socket = connection;
     connection.onMessage(raw => {

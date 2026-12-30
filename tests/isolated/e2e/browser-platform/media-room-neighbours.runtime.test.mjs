@@ -17,7 +17,6 @@ async function installMedia(page, baseURL, save) {
   await page.context().route('**/*', route => (
     new URL(route.request().url()).origin === origin ? route.fallback() : route.abort()
   ));
-  await page.addInitScript(() => localStorage.setItem('media-app.first-use-done', 'done'));
   await page.routeWebSocket('**/*', () => {});
   await page.route('**/fixture-audio.wav', route => route.fulfill({ contentType: 'audio/wav', body: audio }));
   let roomRegistry = emptyRegistry();

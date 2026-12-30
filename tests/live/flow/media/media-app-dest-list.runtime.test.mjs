@@ -5,7 +5,6 @@
 // screen. And the box keeps one width whatever the control names or which
 // scope is chosen.
 import { test, expect } from '@playwright/test';
-import { markFirstUseDone } from './lib/firstUse.mjs';
 import { gotoMedia, A, A_NAME, B, B_NAME, VIEWPORTS } from './lib/receivers.mjs';
 import { openSearch, isPhone, searchSurface } from './lib/search.mjs';
 
@@ -13,7 +12,6 @@ const OFFLINE = 'acceptance-offline';
 const SPEAKER = 'acceptance-speaker';
 const LONG_NAME = 'Acceptance guest room TV';
 
-test.beforeEach(async ({ context }) => { await markFirstUseDone(context); });
 test.use({ trace: 'retain-on-failure' });
 test.describe.configure({ mode: 'serial' });
 test.setTimeout(120000);

@@ -1,5 +1,4 @@
 import { test, expect } from '@playwright/test';
-import { markFirstUseDone } from './lib/firstUse.mjs';
 import { playArrivalHere } from './lib/mediaDriver.mjs';
 
 // Regression: the platform Player's global hotkey listener (Backspace→prev,
@@ -8,8 +7,6 @@ import { playArrivalHere } from './lib/mediaDriver.mjs';
 test.describe('LibraryApp — typing in search while playback is active', () => {
   test.beforeEach(async ({ page }) => {
     await page.addInitScript(() => { try { localStorage.clear(); } catch {} });
-    // After the clear (init scripts run in order): the first-use card is a real overlay.
-    await markFirstUseDone(page);
   });
 
   // 2026-11-28: a state update in the box wrapper's CAPTURE phase (the pasted

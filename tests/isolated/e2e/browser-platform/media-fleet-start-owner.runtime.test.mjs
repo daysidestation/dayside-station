@@ -14,7 +14,6 @@ test('Media Fleet retires start-status reads on reconnect and Back while local a
   await page.context().route('**/*', route => (
     new URL(route.request().url()).origin === origin ? route.fallback() : route.abort()
   ));
-  await page.addInitScript(() => localStorage.setItem('media-app.first-use-done', 'done'));
   await page.routeWebSocket('**/ws', socket => {
     sockets.push(socket);
     socket.onMessage(raw => {

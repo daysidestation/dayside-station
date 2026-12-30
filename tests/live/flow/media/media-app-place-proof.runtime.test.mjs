@@ -78,7 +78,6 @@ test('[PLACE.1a/AC2] the aim reads as the screen\'s name and room, "This browser
   const named = await browser.newContext({ viewport: vp, serviceWorkers: 'block' });
   await pinBrowserIdentity(named, { clientId: 'dad-phone', name: "Dad's phone" });
   const namedPage = await named.newPage();
-  await namedPage.addInitScript(() => { try { localStorage.setItem('media-app.first-use-done', 'journey'); } catch { /* ignore */ } });
   await gotoMedia(namedPage);
   await aimHere(namedPage);
   let label = await remoteAim(namedPage, vp);

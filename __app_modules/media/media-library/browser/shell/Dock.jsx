@@ -13,7 +13,7 @@ import { FleetIndicator } from "./FleetIndicator.jsx";
 import { SettingsMenu } from "./SettingsMenu.jsx";
 import { StartFreshDialog } from "./StartFreshDialog.jsx";
 import { DestinationControl } from "../search/DestinationControl.jsx";
-import { FirstUseCard } from "../identity/FirstUseCard.jsx";
+import { NameDeviceLine } from "../identity/NameDevice.jsx";
 import { DestinationInteractionContext } from "../cast/destinationInteraction.js";
 
 export function Dock({ searchInputRef, destinationControlRef }) {
@@ -45,12 +45,12 @@ export function Dock({ searchInputRef, destinationControlRef }) {
           directly by its own class (mobile-only rule below), not via a
           wrapper. */}
       <MediaContentSearch inputRef={searchInputRef} />
-      {/* Beside the search box, outside its border: where ▶ plays. The
-          first-use naming popover anchors to it. */}
-      <FirstUseCard>
+      {/* Beside the search box, outside its border: where ▶ plays. */}
+      <span className="media-destination-anchor">
         <DestinationControl stacked={isPhone} controlRef={destinationControlRef} open={destListOpen} onOpenChange={setDestListOpen}
           returnFocusRef={openedFromBox ? searchInputRef : null} />
-      </FirstUseCard>
+      </span>
+      <NameDeviceLine place="header" />
       {!isPhone && <FleetIndicator />}
       <SettingsMenu onResetSession={openStartFresh} />
       <StartFreshDialog open={startFreshOpen} onClose={() => setStartFreshOpen(false)} />

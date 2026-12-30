@@ -1,10 +1,8 @@
 import { test, expect } from '@playwright/test';
 import { pressStop } from './lib/playerBar.mjs';
-import { markFirstUseDone } from './lib/firstUse.mjs';
 import { aimHere } from './lib/aim.mjs';
 import { detailVerb } from './lib/search.mjs';
 
-test.beforeEach(async ({ context }) => { await markFirstUseDone(context); });
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';

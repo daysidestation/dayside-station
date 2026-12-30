@@ -757,17 +757,17 @@ With the registry out of reach a rename stays local and unique among the names
 this device can see. A browser's live name (its heartbeat) wins over an older
 copy of the screen list, and a difference re-reads the list.
 
-**First use** (RQ-RELY-12): on a device that has never been named, a small
-popover opens once, anchored to the destination control ("Plays on …", beside
-the search box; in a phone's header, where the popover docks above the bottom
-bar so it covers neither the header nor the first rows): "What should
-we call this device?", the name field prefilled with a default for the kind of
-device ("iPhone", "Android tablet", "Mac"), **Save** or **Not now**, and one
-sentence explaining where taps go ("Things you play go to the device named at
-the top of the page. Tap its name to change it."). Either answer is remembered
-(`media-app.first-use-done`) and the popover never returns on that device;
-Escape counts as Not now. It is an overlay, never page content — Today no longer
-carries a card.
+**First use** (RQ-RELY-12): a browser nobody has named is asked once, by one line,
+"Name this device", with a × for **Not now**: in the header beside where things play
+on a page of 1100 px or more, else as the first line of Today. It covers nothing and
+opens nothing by itself. It has its room from the first paint and says its words when
+Today's sections have loaded. A press opens the form **Rename this browser** in
+Settings opens, with a name filled in for the kind of device ("iPhone", "Android
+tablet", "Mac") and one sentence on where taps go. Three states: *not asked*;
+*declined*, kept with its date (`media-app.first-use-done`) and not asked again for 30
+days; *named*, which is having a name. Closing the form is no answer. A browser a
+program drives (`navigator.webdriver`) is never asked (`identity/NameDevice.jsx`,
+`identity/ClientIdentityProvider.jsx`).
 
 ## The house view
 
@@ -3786,9 +3786,9 @@ Rules of the navigation model:
   `NavProvider`, which asks it on each Back: an open list, menu or dialog
   closes and the page keeps its history entry; the next Back leaves the page.
   A dialog that is busy saving stays, and so does the page. Phone Search has an
-  entry of its own, which Back uses up. The first-use question is passed by:
-  nobody opened it. On the first entry of a tab Back leaves the Library, and no
-  page can stop that. The Back button on a page goes back whatever is open.
+  entry of its own, which Back uses up. On the first entry of a tab Back leaves
+  the Library, and no page can stop that. The Back button on a page goes back
+  whatever is open.
 - **A page reached afresh starts at its top**, whatever the page before was
   scrolled to, and so does pressing the lit menu entry. Only Back puts a page
   where it was left.

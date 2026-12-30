@@ -27,9 +27,8 @@ vi.mock("../search/DestinationControl.jsx", () => ({
 vi.mock("../controller/useSessionController.js", () => ({
   useSessionController: () => ({ lifecycle: { reset: lifecycleReset } }),
 }));
-const { identity } = vi.hoisted(() => ({ identity: { firstUse: false } }));
 vi.mock("../identity/useClientIdentity.js", () => ({
-  useClientIdentity: () => ({ name: 'Browser test', deviceId: 'browser:test', rename: vi.fn(), completeFirstUse: vi.fn(), firstUse: identity.firstUse }),
+  useClientIdentity: () => ({ name: 'Browser test', deviceId: 'browser:test', rename: vi.fn() }),
 }));
 vi.mock("../fleet/useFleetContext.js", () => ({
   useFleetContext: () => ({ devices: [] }),
@@ -55,7 +54,6 @@ function renderDock(props = {}) {
 
 beforeEach(() => {
   compact.value = false;
-  identity.firstUse = false;
   vi.clearAllMocks();
   localStorage.clear();
 });
@@ -68,7 +66,7 @@ describe('Dock', () => {
     expect(screen.getByTestId('fleet-indicator-stub')).toBeInTheDocument();
   });
 
-  it('desktop: "Plays on" is its own control after the search box, outside it, with the first-use hint on it', () => {
+  it('desktop: "Plays on" is its own control after the search box, outside it', () => {
     compact.value = false;
     renderDock();
     const search = screen.getByTestId('media-content-search-stub');
@@ -89,15 +87,6 @@ describe('Dock', () => {
     expect(control.compareDocumentPosition(header.getByTestId('settings-menu-trigger')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(header.queryByTestId('fleet-indicator-stub')).toBeNull();
     expect(header.queryByRole('button', { name: /search/i })).toBeNull();
-  });
-
-  it('phone: the naming card points at the destination control', () => {
-    compact.value = true;
-    identity.firstUse = true;
-    renderDock();
-    expect(screen.getByTestId('first-use-card')).toBeInTheDocument();
-    expect(screen.getByTestId('destination-control-stub').parentElement).toHaveClass('media-destination-anchor');
-    expect(screen.getByTestId('destination-control-stub').parentElement).toHaveAttribute('aria-controls');
   });
 
   it('Start over defaults to returning the shared aim to This device', async () => {

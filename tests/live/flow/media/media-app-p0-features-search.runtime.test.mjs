@@ -1,14 +1,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { test, expect } from '@playwright/test';
-import { markFirstUseDone } from './lib/firstUse.mjs';
 
 // An id typed with a source prefix that names no source (`plex-main:12345`)
 // used to sit on "Searching…" for as long as the slowest adapter took to time
 // out (the literal text was searched everywhere). It must settle quickly with a
 // stated outcome — on the desktop dropdown and on the phone's full-screen
 // search — and must never start anything by itself.
-test.beforeEach(async ({ context }) => { await markFirstUseDone(context); });
 test.use({ trace: 'retain-on-failure', serviceWorkers: 'block' });
 test.setTimeout(120000);
 

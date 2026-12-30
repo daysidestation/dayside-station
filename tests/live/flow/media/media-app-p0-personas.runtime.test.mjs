@@ -51,7 +51,6 @@ async function newDevice(browser, viewport, name) {
   const context = await browser.newContext({ viewport, serviceWorkers: 'block' });
   await context.addInitScript(([n]) => {
     if (!localStorage.getItem('media-app.display-name')) localStorage.setItem('media-app.display-name', n);
-    localStorage.setItem('media-app.first-use-done', 'journey');
     window.__taps = 0;
     addEventListener('pointerdown', (e) => { if (e.isTrusted && e.button === 0) window.__taps += 1; }, true);
   }, [name]);

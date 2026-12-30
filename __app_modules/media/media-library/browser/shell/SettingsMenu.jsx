@@ -6,15 +6,11 @@ import React, { useCallback, useRef, useState } from 'react';
 import { Menu, ActionIcon } from '@mantine/core';
 import { ActionMenu } from '@/lib/ui/ActionMenu.jsx';
 import { IconDevices, IconEdit, IconHistory, IconSettings, IconRestore } from '@tabler/icons-react';
-import { useClientIdentity } from "../identity/useClientIdentity.js";
-import { useFleetContext } from "../fleet/useFleetContext.js";
 import { thisPage } from "../fleet/thisPage.js";
 import { useNav } from "./NavProvider.jsx";
-import { RenameScreenDialog } from "../house/RenameScreenDialog.jsx";
+import { RenameThisDevice } from "../identity/NameDevice.jsx";
 
 export function SettingsMenu({ onResetSession }) {
-  const identity = useClientIdentity();
-  const { devices, registry } = useFleetContext();
   const { push } = useNav();
   const page = thisPage();
   const renameWords = `Rename ${page.name.toLowerCase()}`;
@@ -26,13 +22,6 @@ export function SettingsMenu({ onResetSession }) {
     settingsRef.current?.focus({ preventScroll: true });
     open?.();
   };
-  const nameOf = (id) => registry?.byId?.get?.(id)?.name
-    ?? devices.find((device) => device.id === id || device.screenId === id)?.name
-    ?? 'another device';
-  const submit = (input) => identity.rename({
-    ...input,
-    existingNames: devices.filter(device => device.id !== identity.deviceId).map(device => device.name),
-  });
   return (
     <>
       <ActionMenu
@@ -63,16 +52,7 @@ export function SettingsMenu({ onResetSession }) {
           Start over {page.here}
         </Menu.Item>
       </ActionMenu>
-      <RenameScreenDialog
-        open={renameOpen}
-        onClose={closeRename}
-        title={renameWords}
-        initialName={identity.name}
-        initialRoom={identity.room ?? ''}
-        onSubmit={submit}
-        nameOf={nameOf}
-        testid="settings-rename"
-      />
+      <RenameThisDevice open={renameOpen} onClose={closeRename} testid="settings-rename" />
     </>
   );
 }

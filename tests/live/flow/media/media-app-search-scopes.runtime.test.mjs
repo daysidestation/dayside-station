@@ -1,9 +1,7 @@
 import { openRowMenuAll } from './lib/search.mjs';
 import { test, expect } from '@playwright/test';
-import { markFirstUseDone } from './lib/firstUse.mjs';
 import { aimAt, aimHere } from './lib/aim.mjs';
 
-test.beforeEach(async ({ context }) => { await markFirstUseDone(context); });
 
 test.setTimeout(90000);
 

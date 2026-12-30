@@ -20,13 +20,9 @@ export async function freshPage(page, path = '/media') {
 
 export const isPhone = (page) => page.viewportSize().width < 600;
 
-/** Skip the first-use card if it is up (it is, on a fresh browser). */
-export async function skipFirstUse(page) {
-  // Wait for the shell (and the first-use card, which a fresh browser always gets).
-  await expect(page.getByTestId('media-dock')).toBeVisible({ timeout: 30000 });
-  await expect(page.getByTestId('first-use-card')).toBeVisible({ timeout: 30000 });
-  const skip = page.getByTestId('first-use-skip');
-  if (await skip.isVisible().catch(() => false)) await skip.click();
+/** A browser a program drives is never asked for a name. Journeys about that question pass as a person's browser. */
+export async function asPersonsBrowser(target) {
+  await target.addInitScript(() => Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false, configurable: true }));
 }
 
 /** Search for a title with ordinary input, leaving the results visible. */

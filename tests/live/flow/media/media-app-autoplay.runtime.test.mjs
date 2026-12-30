@@ -1,5 +1,4 @@
 import { test, expect } from '@playwright/test';
-import { markFirstUseDone } from './lib/firstUse.mjs';
 
 // In P2 the default canvas view is HomeView. These tests click the MiniPlayer
 // title (available when a current item exists) to navigate to NowPlayingView,
@@ -9,9 +8,6 @@ import { markFirstUseDone } from './lib/firstUse.mjs';
 
 test.describe('LibraryApp — P1 foundation', () => {
   test.beforeEach(async ({ page, context }) => {
-    // A fresh browser opens the first-use naming card, a real overlay that
-    // takes the pointer from the Start over dialog beneath it: answer it.
-    await markFirstUseDone(context);
     await page.goto('/library');
     await page.evaluate(() => {
       localStorage.removeItem('media-app.session');

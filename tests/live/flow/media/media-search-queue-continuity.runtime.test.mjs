@@ -11,7 +11,6 @@ test('adding a search result and resizing keeps the original audio playing in qu
     mediaType: 'audio', type: 'track', mediaUrl: '/fixture-audio.wav', duration: 30 };
   const second = streamItem({ id: 'plex:43', title: 'Queued track', type: 'track' });
   await page.setViewportSize(phone);
-  await page.addInitScript(() => localStorage.setItem('media-app.first-use-done', 'done'));
   await page.routeWebSocket('**/*', () => {});
   await page.route('**/*', async route => {
     const url = new URL(route.request().url());

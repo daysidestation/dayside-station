@@ -1346,7 +1346,7 @@ dialog showed the routines of both screens (`GET /screens/:id/routines`),
 and retires likewise. Client events: `house.registry-loaded|failed`,
 `house.screen-announced`, `house.announce-failed`, `house.screen-renamed`,
 `house.rename-conflict`, `house.room-set`, `house.room-neighbours-set`, `house.screen-added|merged|unmerged|retired|restored`,
-`house.admin-action-failed`, `house.first-use-shown|named|skipped`.
+`house.admin-action-failed`, `house.first-use-shown|skipped`.
 
 ### 2.6 Routines
 
@@ -4890,7 +4890,7 @@ backend and never reads a real household's data. About seven minutes.
 | Right edges | Today, Catalog and the item page with the long names, at every width. Fails when a button or a label reaches past the right edge of a box around it or of the window. Measured on the page as it loaded, then with the list of devices open, where a title of 90 characters is playing. Text cut with an ellipsis ends where its box ends; what scrolls sideways is left out. |
 
 Every result row carries its conditions: commit, width, signed in or out,
-whether the first-use card was showing, whether something was playing, and
+whether the line that asks for a name was showing, whether something was playing, and
 whether the "lost touch with the house" warning was drawn and for how long.
 The conditions in a row are observed, not copied from the plan: signed in is
 the auth answer the page received; the card and playing are read from the
@@ -4902,15 +4902,15 @@ The sample household's socket never closes on a measured load, so a "lost
 touch" warning drawn on any of them is false. It is its own failure, beside the layout-shift score: the
 row's verdict says `lost touch`, and the summary and the done rule count it.
 
-| Condition set | Signed in | First-use card | Something playing |
+| Condition set | Signed in | Asked for a name | Something playing |
 |---|---|---|---|
-| `signed-out` | no | answered | no |
-| `signed-in` | yes | answered | no |
-| `as-audited` | no | showing | no |
-| `screen-playing` | yes | answered | one screen plays a film |
-| `signed-out-reversed` | no | answered | no |
-| `signed-in-reversed` | yes | answered | no, but a lesson is open on one screen |
-| `long-names` | yes | answered | one screen plays the 90-character title |
+| `signed-out` | no | no | no |
+| `signed-in` | yes | no | no |
+| `as-audited` | no | yes | no |
+| `screen-playing` | yes | no | one screen plays a film |
+| `signed-out-reversed` | no | no | no |
+| `signed-in-reversed` | yes | no | no, but a lesson is open on one screen |
+| `long-names` | yes | no | one screen plays the 90-character title |
 
 The two reversed sets load Devices, Today and Catalog only, with the data
 answers arriving in the opposite order (13.5). Their rows say `reversed` under

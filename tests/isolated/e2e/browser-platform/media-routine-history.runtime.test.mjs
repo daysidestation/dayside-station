@@ -13,7 +13,6 @@ const responses = { history: historyResponse, flags: flagsResponse };
 const unavailable = { status: 503, json: { error: 'Unavailable' } };
 
 async function installFixture(page, read) {
-  await page.addInitScript(() => localStorage.setItem('media-app.first-use-done', 'done'));
   await page.routeWebSocket('**/ws', () => {});
   await page.route('**/api/**', route => {
     const { pathname } = new URL(route.request().url());

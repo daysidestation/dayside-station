@@ -19,9 +19,10 @@ import { adoptBrowserDeviceId } from "../../../../../frontend/src/lib/deviceIden
 
 export const ClientIdentityContext = createContext(null);
 
-// RQ-RELY-12: set once the first-use moment has been answered (named or
-// skipped) on this device.
-export const FIRST_USE_KEY = 'media-app.first-use-done';
+// RQ-RELY-12: whether this browser is asked for a name. Named is having a name; declined is the date of
+// "Not now", kept here; anything else is not asked yet.
+export const NAME_DECLINED_KEY = 'media-app.first-use-done';
+export const NAME_DECLINED_FOR_MS = 30 * 24 * 60 * 60 * 1000;
 // The header token this browser used before it adopted its clientId: sent on
 // announce until the registry has folded it (its spots follow the new id).
 export const PREVIOUS_ID_KEY = 'media-app.previous-device-id';
@@ -37,11 +38,13 @@ function uuidV4() {
   });
 }
 
-function readFirstUse(identity) {
+/** Not asked within 30 days of a "Not now", by a browser a program drives, or where the answer can't be kept. */
+function mayAskForName(now = Date.now()) {
+  if (globalThis.navigator?.webdriver === true) return false;
   try {
-    if (browserIdentityStorage()?.getItem(FIRST_USE_KEY)) return false;
+    const declined = Date.parse(browserIdentityStorage().getItem(NAME_DECLINED_KEY));
+    return !(now - declined < NAME_DECLINED_FOR_MS);
   } catch { return false; }
-  return isPlaceholderName(identity.name);
 }
 
 /** Take the registry's name/room as this browser's own. */
@@ -64,7 +67,10 @@ export function ClientIdentityProvider({ children, api = defaultHouseApi }) {
     if (previous) { try { browserIdentityStorage()?.setItem(PREVIOUS_ID_KEY, previous); } catch { /* storage refused */ } }
     return created;
   });
-  const [firstUse, setFirstUse] = useState(() => readFirstUse(identity));
+  const [mayAsk, setMayAsk] = useState(() => mayAskForName());
+  // Today has drawn its sections once: nothing is asked while the page is still filling.
+  const [homeSettled, setHomeSettled] = useState(false);
+  const markHomeSettled = useCallback(() => setHomeSettled(true), []);
   const [registered, setRegistered] = useState(null); // registry Screen for this browser
   const registration = useControlRegistration(identity.clientId);
   const editRevision = useRef(0);
@@ -78,6 +84,7 @@ export function ClientIdentityProvider({ children, api = defaultHouseApi }) {
   const [playing, setPlaying] = useState(false);
   const markPlaying = useCallback(() => setPlaying(true), []);
   const named = !isPlaceholderName(identity.name);
+  const firstUse = mayAsk && !named;
   useEffect(() => {
     if (!named && !playing) return undefined;
     let cancelled = false;
@@ -159,11 +166,10 @@ export function ClientIdentityProvider({ children, api = defaultHouseApi }) {
     }
   }, [api]);
 
-  const completeFirstUse = useCallback((how) => {
-    try { browserIdentityStorage()?.setItem(FIRST_USE_KEY, new Date().toISOString()); } catch { /* storage refused */ }
-    setFirstUse(false);
-    if (how === 'skipped') houseLog.firstUseSkipped({ deviceId: identityRef.current.deviceId });
-    else houseLog.firstUseNamed({ deviceId: identityRef.current.deviceId, name: identityRef.current.name });
+  const declineName = useCallback(() => {
+    try { browserIdentityStorage()?.setItem(NAME_DECLINED_KEY, new Date().toISOString()); } catch { /* storage refused */ }
+    setMayAsk(false);
+    houseLog.firstUseSkipped({ deviceId: identityRef.current.deviceId });
   }, []);
 
   const value = useMemo(() => ({
@@ -175,8 +181,10 @@ export function ClientIdentityProvider({ children, api = defaultHouseApi }) {
     rename,
     markPlaying,
     firstUse,
-    completeFirstUse,
-  }), [identity, registration.ready, registered, rename, markPlaying, firstUse, completeFirstUse]);
+    homeSettled,
+    markHomeSettled,
+    declineName,
+  }), [identity, registration.ready, registered, rename, markPlaying, firstUse, homeSettled, markHomeSettled, declineName]);
 
   return (
     <ClientIdentityContext.Provider value={value}>

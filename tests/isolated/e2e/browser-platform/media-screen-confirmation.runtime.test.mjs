@@ -11,7 +11,6 @@ async function openScreenAdmin(page, baseURL) {
   await page.context().route('**/*', route => (
     new URL(route.request().url()).origin === origin ? route.fallback() : route.abort()
   ));
-  await page.addInitScript(() => localStorage.setItem('media-app.first-use-done', 'done'));
   await page.routeWebSocket('**/*', () => {});
   const writes = [];
   const lookups = [];

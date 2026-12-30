@@ -1,5 +1,4 @@
 import { test, expect } from '@playwright/test';
-import { markFirstUseDone } from './lib/firstUse.mjs';
 import { installNetworkControl } from './lib/networkLoss.mjs';
 import { installFakeClock } from './lib/fakeClock.mjs';
 import { createHomeAssistantCaller, HA_FIXTURE_ROUTINE } from '../../../_lib/media-ha-caller.mjs';
@@ -13,7 +12,6 @@ import { createHomeAssistantCaller, HA_FIXTURE_ROUTINE } from '../../../_lib/med
 //     real recorder as a routine run in the routine history the House view reads;
 //   - fixture screens + virtual device control + seeded reset over HTTP.
 
-test.beforeEach(async ({ context }) => { await markFirstUseDone(context); });
 test.use({ viewport: { width: 1440, height: 900 } });
 
 test('[INFRA.netloss] network loss helper drops the bus socket, refuses new ones, and the app reconnects on restore', async ({ page }) => {

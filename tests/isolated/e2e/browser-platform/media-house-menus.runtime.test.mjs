@@ -12,7 +12,7 @@ async function openMedia(page, baseURL, { firstUse = false } = {}) {
   await page.context().route('**/*', route => (
     new URL(route.request().url()).origin === origin ? route.fallback() : route.abort()
   ));
-  if (!firstUse) await page.addInitScript(() => localStorage.setItem('media-app.first-use-done', 'done'));
+  if (firstUse) await page.addInitScript(() => Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false, configurable: true }));
   await page.routeWebSocket('**/ws', socket => {
     connection = socket;
     socket.onMessage(raw => {
@@ -84,13 +84,14 @@ for (const fixture of openers) {
   });
 }
 
-test('Media dismisses first-use and cast settings before Browse Back', async ({ page, baseURL }) => {
+test('Media closes the naming form and cast settings before Browse Back', async ({ page, baseURL }) => {
   await page.setViewportSize({ width: 1440, height: 850 });
   const { playbackTime, playbackCommands } = await openMedia(page, baseURL, { firstUse: true });
   await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Catalog', exact: true }).click();
   await expect(page).toHaveURL(/view=browse/);
-  const firstUse = page.getByRole('dialog', { name: 'What should we call this device?' });
-  await firstUse.getByRole('textbox', { name: 'Name for this device' }).focus();
+  await page.getByRole('button', { name: 'Name this device' }).click();
+  const firstUse = page.getByRole('dialog', { name: 'Name this device' });
+  await firstUse.getByRole('textbox', { name: 'Device name' }).focus();
   const beforeEscape = await playbackTime();
   await page.keyboard.press('Escape');
   await expect(firstUse).toBeHidden();

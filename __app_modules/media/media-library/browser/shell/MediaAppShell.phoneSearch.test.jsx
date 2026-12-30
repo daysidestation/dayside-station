@@ -21,7 +21,6 @@ const searchButton = () => screen.getByTestId('app-tab-search');
 
 beforeEach(() => {
   localStorage.clear();
-  localStorage.setItem('media-app.first-use-done', 'done');
   wsService.ws = { readyState: WebSocket.OPEN, send: vi.fn() };
   wsService.connected = true;
   // The phone stylesheet hides the header's search box; everything else is laid out.

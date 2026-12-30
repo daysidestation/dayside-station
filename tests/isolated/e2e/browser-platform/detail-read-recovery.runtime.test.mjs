@@ -36,7 +36,6 @@ test.use({ serviceWorkers: 'block' });
 async function openFailedRead(page, fixture) {
   const calls = [];
   let pending;
-  await page.addInitScript(() => localStorage.setItem('media-app.first-use-done', 'done'));
   await page.routeWebSocket('**/*', () => {});
   await page.route('**/api/**', route => {
     const request = route.request();

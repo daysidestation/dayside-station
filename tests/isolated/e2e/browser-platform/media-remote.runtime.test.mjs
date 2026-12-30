@@ -4,7 +4,6 @@ import { isShellRead, shellAnswer } from './appShell.fixture.mjs';
 test.use({ serviceWorkers: 'block', viewport: { width: 390, height: 850 } });
 
 test('a remote screen supplies its own clock and recovers a missed start outcome on reconnect', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('media-app.first-use-done', 'done'));
   let socket;
   let connections = 0;
   let reads = 0;
@@ -76,7 +75,6 @@ test('a remote screen supplies its own clock and recovers a missed start outcome
 
 test('Media Fleet updates the same playing item’s attribution after reconnect and foreground return', async ({ page }) => {
   await page.addInitScript(() => {
-    localStorage.setItem('media-app.first-use-done', 'done');
     window.attributionFixtureVisible = true;
     Object.defineProperty(document, 'visibilityState', {
       get: () => window.attributionFixtureVisible ? 'visible' : 'hidden',

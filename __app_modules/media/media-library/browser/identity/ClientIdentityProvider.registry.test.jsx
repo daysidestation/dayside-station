@@ -4,7 +4,7 @@
 import React from 'react';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, waitFor, act } from '@testing-library/react';
-import { ClientIdentityProvider, FIRST_USE_KEY } from "./ClientIdentityProvider.jsx";
+import { ClientIdentityProvider, NAME_DECLINED_KEY } from "./ClientIdentityProvider.jsx";
 import { useClientIdentity } from "./useClientIdentity.js";
 import { HouseApiError } from "../house/houseApi.js";
 import { STORAGE_KEYS } from "../constants.js";
@@ -158,12 +158,14 @@ describe('ClientIdentityProvider and the screen registry', () => {
     expect(screen.getByTestId('probe')).toHaveTextContent('Dad laptop (aaaa1111)|');
   });
 
-  it('asks a never-named device for a name once, and remembers the answer', async () => {
+  it('asks a never-named device for a name, and keeps a Not now', async () => {
+    Object.defineProperty(navigator, 'webdriver', { value: false, configurable: true });
     render(<ClientIdentityProvider api={api()}><Probe /></ClientIdentityProvider>);
     expect(screen.getByTestId('probe')).toHaveTextContent('|true');
-    act(() => captured.completeFirstUse('skipped'));
+    act(() => captured.declineName());
     expect(screen.getByTestId('probe')).toHaveTextContent('|false');
-    expect(localStorage.getItem(FIRST_USE_KEY)).toBeTruthy();
+    expect(localStorage.getItem(NAME_DECLINED_KEY)).toBeTruthy();
+    delete navigator.webdriver;
   });
 
   it('does not ask a device that already has a chosen name', () => {

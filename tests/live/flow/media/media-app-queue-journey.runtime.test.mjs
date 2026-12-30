@@ -1,11 +1,9 @@
 import { test, expect } from '@playwright/test';
 import { queueVerb } from './lib/playerBar.mjs';
 import { stopHere } from './lib/playerBar.mjs';
-import { markFirstUseDone } from './lib/firstUse.mjs';
 import { installFakeClock } from './lib/fakeClock.mjs';
 import { playResultHere } from './lib/search.mjs';
 
-test.beforeEach(async ({ context }) => { await markFirstUseDone(context); });
 
 const title = process.env.MEDIA_ACCEPTANCE_TITLE || 'Disclosure Day';
 test.use({ viewport: { width: 1440, height: 900 }, trace: 'retain-on-failure', actionTimeout: 10000 });

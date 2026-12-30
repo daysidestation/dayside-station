@@ -11,7 +11,7 @@ import { FormDialog } from '@/lib/ui/FormDialog.jsx';
 
 export function RenameScreenDialog({
   open, onClose, title, initialName = '', initialRoom = '', withRoom = true,
-  onSubmit, nameOf = (id) => id, saveLabel = 'Save device name', testid = 'rename-screen', nameLabel = 'Device name',
+  onSubmit, nameOf = (id) => id, saveLabel = 'Save device name', testid = 'rename-screen', nameLabel = 'Device name', intro = null,
 }) {
   const [name, setName] = useState(initialName);
   const [room, setRoom] = useState(initialRoom ?? '');
@@ -61,6 +61,7 @@ export function RenameScreenDialog({
   return (
     <FormDialog opened={open} onClose={onClose} title={title} centered>
       <Stack component="form" gap="sm" data-testid={`${testid}-dialog`} onSubmit={handleSubmit}>
+        {intro && <Text size="sm" data-testid={`${testid}-intro`}>{intro}</Text>}
         <TextInput
           label={nameLabel}
           description="Every device in the house has its own name."
