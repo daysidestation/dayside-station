@@ -272,6 +272,19 @@ export function buildScreenView({ configured = [], state, now, signals = {} }) {
   return out;
 }
 
+/** An unnamed browser that has not played for this long is not a screen any more. */
+export const UNNAMED_KEPT_MS = 24 * 60 * 60 * 1000;
+
+/** The unnamed browsers to forget: never one with a name, one it was merged with, or one somebody retired. */
+export function staleUnnamed(state, { now, signals = {} }) {
+  const merged = new Set(Object.values(state.aliases || {}).map(({ into }) => into));
+  return Object.entries(state.screens || {}).filter(([id, entry]) => {
+    if (!id.startsWith('browser:') || merged.has(id) || entry?.retiredAt || !isPlaceholderBrowserName(entry?.name)) return false;
+    const last = Date.parse(latest(entry.playedAt, signals[id]?.lastPlayed) ?? entry.firstSeen ?? '');
+    return !(now - last <= UNNAMED_KEPT_MS);
+  }).map(([id]) => id);
+}
+
 /** `now` for a view returned by a write: the write's own timestamp. */
 const nowOf = (at) => (Number.isFinite(Date.parse(at)) ? Date.parse(at) : 0);
 

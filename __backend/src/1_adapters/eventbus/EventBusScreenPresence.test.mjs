@@ -16,13 +16,25 @@ describe('EventBusScreenPresence', () => {
     const eventBus = bus({ c1: { clientId: 'abc' } });
     const onSeen = vi.fn(async () => {});
     new EventBusScreenPresence({ eventBus, onSeen, clock: { now: () => now } }).attach();
-    eventBus.emit('c1', { topic: 'playback_state', identity: { clientId: 'abc', name: 'Kitchen tablet', room: 'Kitchen' } });
+    eventBus.emit('c1', { topic: 'playback_state', state: 'playing', identity: { clientId: 'abc', name: 'Kitchen tablet', room: 'Kitchen' } });
     eventBus.emit('c1', { topic: 'playback_state', identity: { clientId: 'abc', name: 'Kitchen tablet' } });
     expect(onSeen).toHaveBeenCalledTimes(1);
     expect(onSeen).toHaveBeenCalledWith({ id: 'browser:abc', name: 'Kitchen tablet', room: 'Kitchen', playing: true });
     now = 61_000;
     eventBus.emit('c1', { topic: 'playback_state', identity: { clientId: 'abc', name: 'Kitchen tablet' } });
     expect(onSeen).toHaveBeenCalledTimes(2);
+  });
+  it('an idle browser frame is reported as not playing, and its first play at once', () => {
+    const eventBus = bus({ c1: { clientId: 'abc' } });
+    const onSeen = vi.fn(async () => {});
+    new EventBusScreenPresence({ eventBus, onSeen, clock: { now: () => 0 } }).attach();
+    const say = (state, more) => eventBus.emit('c1', { topic: 'playback_state', state, identity: { clientId: 'abc', name: 'x' }, ...more });
+    say('idle');
+    say('paused');
+    say('playing', { connected: false });
+    say('playing');
+    say('playing');
+    expect(onSeen.mock.calls.map(([seen]) => seen.playing)).toEqual([false, true]);
   });
   it('ignores other topics, missing identity and an identity that is not the connection\'s own', () => {
     const eventBus = bus({ c1: { clientId: 'abc' } });

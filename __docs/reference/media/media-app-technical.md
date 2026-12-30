@@ -1223,7 +1223,7 @@ names no household) and answers **501** when its service is not wired.
 | Id | Screen | Source of name/room |
 |---|---|---|
 | `fleet:<devices.yml key>` | a configured TV, kiosk, tablet or speaker — devices with `content_control`, a `fleet` lane, a `plex` client or a playback type | `devices.yml` `name` / `location` (read-only; optional `short_name` for chips, e.g. `name: Piano Tablet`, `short_name: Piano`); an app rename or room change is an **override stored in the registry**, never a `devices.yml` write |
-| `browser:<clientId>` | a browser running the app | registered the first time it announces itself (or publishes `playback_state`); the registry name is then authoritative |
+| `browser:<clientId>` | a browser running the app | registered when it has a name or plays (an idle tab's `playback_state` frame only refreshes `lastSeen`); the registry name is then authoritative. One nobody named is forgotten 24 h after its last play, unless it was merged with another or a routine names it |
 | `screen:<slug>` | a screen added by hand | the registry |
 
 Bare devices.yml keys are accepted wherever a screen id is (`livingroom-tv`

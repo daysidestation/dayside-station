@@ -103,7 +103,7 @@ export function FleetProvider({ children }) {
   // A browser that actually plays becomes a registered screen even if nobody named it.
   const localState = browserEntries.get(browserDeviceId(clientId))?.snapshot?.state;
   useEffect(() => {
-    if (localState === 'playing' || localState === 'paused') markPlaying?.();
+    if (localState === 'playing') markPlaying?.();
   }, [localState, markPlaying]);
   // RQ-STEER-13: the screens a Pause all paused, so Resume all brings back
   // exactly those. Shared by the house view and the handle.

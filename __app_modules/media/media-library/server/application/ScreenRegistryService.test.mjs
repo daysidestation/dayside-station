@@ -43,6 +43,29 @@ describe('ScreenRegistryService', () => {
     ]);
   });
 
+  it('an idle unnamed browser is not added', async () => {
+    const { service, store } = build();
+    expect(await service.announce({ id: 'browser:aaaa1111', name: 'Browser aaaa1111', playing: false })).toBeNull();
+    expect(store.save).not.toHaveBeenCalled();
+  });
+
+  it('an unnamed browser with no play in 24 h is removed by the sweep; a named one, a merged one or a routine\'s never', async () => {
+    const at = (days) => new Date(NOW - days * DAY).toISOString();
+    const entry = (name, days) => ({ name, room: null, firstSeen: at(30), lastSeen: at(0), playedAt: at(days) });
+    const store = memoryStore({ aliases: { 'browser:old': { into: 'browser:merged', mergedAt: at(9) } }, screens: {
+      'browser:idle0001': entry('Browser idle0001', 2), 'browser:late0001': entry('Browser late0001', 0.5),
+      'browser:heard001': entry('Browser heard001', 9), 'browser:named': entry('Kitchen tablet', 30),
+      'browser:merged': entry('Browser merged', 9), 'browser:routine1': entry('Browser routine1', 9), 'browser:me': { ...entry('Browser me', 9), lastSeen: at(1) },
+    } });
+    const { service, logger } = build({ store, signals: { read: async () => ({ 'browser:heard001': { lastPlayed: at(0.2) } }) },
+      routines: { targeting: async (id) => (id === 'browser:routine1' ? [{ id: 'morning' }] : []) } });
+    await service.announce({ id: 'browser:me', playing: true });
+    expect(Object.keys(store.state.screens)).toContain('browser:me');
+    expect(store.state.screens).not.toHaveProperty('browser:idle0001');
+    for (const id of ['late0001', 'heard001', 'named', 'merged', 'routine1']) expect(store.state.screens).toHaveProperty(`browser:${id}`);
+    expect(logger.info).toHaveBeenCalledWith('media.screens.unnamed_forgotten', { householdId: null, ids: ['browser:idle0001'] });
+  });
+
   it('an announce from a known screen does not rewrite the file every time', async () => {
     const { service, store, advance } = build();
     await service.announce({ id: 'browser:a', name: 'Kitchen tablet' });

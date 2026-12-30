@@ -30,6 +30,7 @@ import {
   aliasesOf,
   ScreenRegistryError,
   isPlaceholderBrowserName,
+  staleUnnamed,
 } from "../domain/screenRegistry.mjs";
 import { foldSpot, unfoldSpot } from "../../../../../__capabilities/playback/server/spot-history.mjs";
 
@@ -256,6 +257,7 @@ export class ScreenRegistryService {
         const current = await this.#state(householdId);
         const { state: next, id: touched, created } = touchScreen(current, qualified, { name: label, room, at, playing },
           { configured: this.#configuredList(householdId) });
+        await this.#forgetUnnamed(next, touched, householdId);
         await this.#save(next, householdId);
         this.#seen.delete(key(touched));
         if (created) this.#logger.info?.('media.screens.registered', { householdId: householdId ?? null, id: touched, name: next.screens[touched]?.name ?? null });
@@ -264,6 +266,22 @@ export class ScreenRegistryService {
     }
     if (previousId) await this.#foldPrevious(householdId, previousId, resolved);
     return this.get({ householdId, id: resolved });
+  }
+
+  /**
+   * Drops from `state` the unnamed browsers that have not played for a day, as part of a write another
+   * screen causes. The one reporting in stays, and so does one a routine names.
+   */
+  async #forgetUnnamed(state, touched, householdId) {
+    const stale = staleUnnamed(state, { now: this.#clock.now(), signals: await this.#signalMap(householdId) });
+    const gone = [];
+    for (const id of stale) {
+      if (id === touched || (await this.#routines?.targeting?.(id, householdId))?.length) continue;
+      delete state.screens[id];
+      this.#seen.delete(`${householdId ?? ''}|${id}`);
+      gone.push(id);
+    }
+    if (gone.length) this.#logger.info?.('media.screens.unnamed_forgotten', { householdId: householdId ?? null, ids: gone });
   }
 
   /**
