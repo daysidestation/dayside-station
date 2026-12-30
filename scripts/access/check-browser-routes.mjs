@@ -6,6 +6,7 @@ import { browser, portable } from '../../tools/scripts/registration/emit.mjs';
 import { browserRouteSources, buildBrowserRouteInventory } from '../../frontend/scripts/browser-route-inventory.mjs';
 import { inspectBrowserSurfaces } from '#composition/access/browserSurfaceInventory.mjs';
 import { validBrowserEntry } from '#composition/access/browserEntryContract.mjs';
+import { matchingAction } from '#composition/access/contractCatalog.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const pathOf = file => relative(root, file);
@@ -58,18 +59,13 @@ function report(operation, reason, owner = 'frontend') {
   throw new Error(`${reason} ${page}. Check the route and ${owner}/api.contract.yml.`);
 }
 
-// IAM declares the Admin children directly. Their enclosing AuthGate supplies
-// the classification, and their compiled actions remain IAM's own.
 function matchesEntry(entry, mount, catalog, permissions) {
   if (entry.surfaceId !== mount.surfaceId) return false;
-  if (entry.owner === '__capabilities/iam') {
-    return mount.browserParent === '/admin/*' && entry.surfaceId === 'admin'
-      && entry.access === 'protected' && ['admin.enter', 'explorer.view'].includes(entry.action)
-      && !entry.variant && !entry.browserEntry;
-  }
   const binding = catalog.legacySurface(entry);
+  const permission = permissions.get(entry.action);
+  const action = permission ? matchingAction(catalog, permission) : catalog.action(entry.action);
   return validBrowserEntry(entry, { ...mount, observed: true, action: entry.action, registeredBinding: binding },
-    permissions.get(entry.action), catalog.action(entry.action), binding);
+    permission, action, binding);
 }
 
 const registrationOutputs = [browser + '/Routes.jsx', browser + '/launches.mjs', portable + '/catalog.mjs'];

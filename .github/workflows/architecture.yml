@@ -77,7 +77,7 @@ jobs:
           npm run registration:check
 
   api-contracts:
-    if: vars.DAYSIDE_IAM_CONTRACTS == '1'
+    if: vars.DAYSIDE_IAM_CONTRACTS != '0'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:

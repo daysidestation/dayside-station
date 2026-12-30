@@ -70,19 +70,37 @@ export function browserGuardSelector(row) {
     || row.surfaceId === 'finance-household' && ['/budget', '/finances'].includes(row.operation));
 }
 
+// These identities and actions are fixed by the IAM boundary. The owning
+// declaration supplies the reviewed renderer for both kinds of inventory.
+const iamOwner = '__capabilities/iam';
+const iamPages = new Map([
+  ['/admin/household/access/:section', { id: 'iam.access.section', action: 'admin.enter' }],
+  ['/admin/household/nfc', { id: 'iam.household.nfc.page', action: 'admin.enter' }],
+  ['/admin/developer/api-explorer', { id: 'explorer.page', action: 'explorer.view' }],
+]);
+
+function matchesShellBinding(operation, binding, action) {
+  return Boolean(binding && binding.channel === 'spa' && binding.surfaceId === operation.surfaceId
+    && binding.operation === operation.operation && binding.action === action
+    && binding.owner === binding.surfaceId && binding.kind === 'data'
+    && binding.projectionId === action + '.browser' && binding.effectTarget === null);
+}
+
 export function matchesBrowserRegistration(operation, binding) {
   return Boolean(operation.browserEntry?.retainRegistration && browserGuardSelector(operation)
-    && binding && binding.channel === 'spa' && operation.surfaceId === binding.surfaceId
-    && operation.operation === binding.operation && operation.action === binding.action
-    && binding.owner === binding.surfaceId && binding.kind === 'data'
-    && binding.projectionId === binding.action + '.browser' && binding.effectTarget === null);
+    && matchesShellBinding(operation, binding, operation.action));
 }
 
 // Validate review data before generation as well as during independent
 // inspection. Only the latter can verify actual mounts, grants and bindings.
 export function validBrowserEntryMetadata(operation) {
   const review = operation.browserEntry;
-  const policy = policies[operation.surfaceId];
+  const page = iamPages.get(operation.operation);
+  if (page || operation.owner === iamOwner) {
+    if (!page || operation.owner !== iamOwner || operation.surfaceId !== 'admin'
+        || operation.operationId !== page.id || operation.permissionRef) return false;
+  }
+  const policy = page ? [page.action, ...policies.admin.slice(1)] : policies[operation.surfaceId];
   return Boolean(review && policy
     && (!Object.hasOwn(review, 'retainRegistration') || typeof review.retainRegistration === 'boolean')
     && Boolean(review.retainRegistration) === browserGuardSelector(operation)
@@ -91,16 +109,23 @@ export function validBrowserEntryMetadata(operation) {
 
 export function validBrowserEntry(operation, observation, permission, action, binding) {
   const review = operation.browserEntry;
-  if (!review || operation.owner !== 'frontend' || operation.channel !== 'spa' || operation.variant
+  const iam = operation.owner === iamOwner;
+  if (iam && (observation?.browserParent !== '/admin/*' || permission?.owner !== iamOwner
+      || permission.id !== operation.action)) return false;
+  if (!review || (!iam && operation.owner !== 'frontend') || operation.channel !== 'spa' || operation.variant
       || operation.selector || operation.registeredDispatch || operation.additionalActions?.length
       || !observation?.observed || observation.ambiguous || !operation.reason
       || observation.browserRender !== review.render
       || browserRenderPolicy(observation.browserRender, { nestedAdmin: observation.browserParent === '/admin/*',
         screenApp: observation.operation.startsWith('screen-app:'), developmentOnly: observation.developmentOnly }) !== operation.surfaceId
       || observation.developmentOnly !== (operation.surfaceId === 'development-only')
-      || observation.action !== operation.action
       || !validBrowserEntryMetadata(operation)
       || !action || action.scope !== review.scope || !isDeepStrictEqual(action.proof, review.proof)) return false;
+  // Before compilation the legacy shell supplies admin.enter for Explorer.
+  // Verify that exact binding, without replacing the compiled explorer.view.
+  if (observation.action !== operation.action && !(iam && operation.action === 'explorer.view'
+      && observation.action === 'admin.enter' && matchesShellBinding(operation, binding, 'admin.enter')
+      && matchesShellBinding(operation, observation.registeredBinding, 'admin.enter'))) return false;
   if (operation.access === 'protected' && (!permission || permission.resourceType !== review.resourceType
       || permission.scope !== review.scope || !isDeepStrictEqual(permission.effects, ['read']))) return false;
   if (review.retainRegistration && (!matchesBrowserRegistration(operation, binding)

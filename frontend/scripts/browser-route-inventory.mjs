@@ -64,8 +64,14 @@ function entryRender(element, bindings) {
     return app && scopedOnly !== null && legacy && child
       ? `AuthGate:${app}:scopedOnly=${scopedOnly}:legacy=${legacy}:${child}` : null;
   }
-  // RouteActivity reports which app is open and renders its children. It is not
-  // an access boundary, so the entry is whatever it wraps.
+  // A legacy redirect and the page it wraps are both part of the reviewed entry.
+  if (name === 'LegacyAccessRoute') {
+    const props = attributes(opening);
+    const children = childrenOf(element);
+    const child = props?.size === 0 && children.length === 1 ? entryRender(children[0], bindings) : null;
+    return child && name + '>' + child;
+  }
+  // RouteActivity reports the open app without changing the access boundary.
   if (name === 'RouteActivity') {
     if (!binding.routeActivity) return null;
     const props = attributes(opening);
@@ -174,8 +180,20 @@ function reviewedLoader(path, name, sourceFile, expectedSource) {
   return Boolean(target && /^\.\.?\//.test(target) && resolve(dirname(sourceFile), target) === expectedSource);
 }
 
+const adminImports = new Map([
+  ['LegacyAccessRoute', 'Access/LegacyAccessRoute.jsx'],
+  ['AccessSettings', 'Household/AccessSettings.jsx'],
+  ['NfcTags', 'Household/NfcTags.jsx'],
+  ['ApiExplorer', 'Explorer/ApiExplorer.jsx'],
+]);
+
 function reviewedRenderer(path, sourceFile, adminSource) {
   const name = path.node.name.name;
+  if (adminImports.has(name)) {
+    const module = adminImports.get(name);
+    return imported(path, name, sourceFile, fileURLToPath(new URL('../src/modules/Admin/' + module, import.meta.url)),
+      '../modules/Admin/' + module);
+  }
   if (name === 'AdminApp') return reviewedLoader(path, name, sourceFile ?? browserRouteSources.sourceFile, adminSource);
   if (name === 'PhoneServiceAuth') {
     return imported(path, name, sourceFile, phoneModule, './modules/Auth/PhoneServiceAuth.jsx');
