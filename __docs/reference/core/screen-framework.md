@@ -685,6 +685,14 @@ it at once. Every screen's published snapshot carries `config.fit`, and `config.
 while an app offers one (`withDisplay` in `SessionStatePublisher`), so the phone shows each
 as the screen has it.
 
+### Part of a film
+
+`picture` is a config setting (`PUT /device/:id/session/picture {zoom, x, y}`): how close, from 1 (whole) to 4, and what is
+in the middle, from 0 to 1 across and down ([picture.mjs](../../../shared/contracts/media/picture.mjs)). `VideoPlayer` says which film it draws
+(`drawPicture`, `playbackPicture.js`) and `playbackPicture.scss` scales it. Every film starts whole; a player rebuilt for the same film within 30
+seconds keeps its picture. The snapshot carries `config.picture` only while a film is drawn, in a browser that can scale it, so a remote offers
+the controls only then. The garage display takes it too.
+
 **Android kiosk idle close.** A kiosk window with `webview.closeIdleSec` closes itself
 when nothing counts as activity, and a move makes no sound while the new item loads.
 So the page tells the app through

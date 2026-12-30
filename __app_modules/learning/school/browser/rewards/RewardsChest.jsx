@@ -12,7 +12,7 @@ const typed = value => (typeof value === 'string' ? value.trim() : null);
 
 export default function RewardsChest({ learnerId, name, onOpen, onBeginOpening, disabled, paused, coinCeremony }) {
   const options = personalRewards(learnerId);
-  const { view } = useRewards(options);
+  const { view, loading } = useRewards(options);
   return <>
     <span className="school-rewards-trigger" onClickCapture={event => {
       const button = event.currentTarget.querySelector('button');
@@ -21,7 +21,7 @@ export default function RewardsChest({ learnerId, name, onOpen, onBeginOpening, 
       button.focus({ preventScroll: true });
       onBeginOpening?.();
     }}>
-      <RewardChest name={name} available={view?.wallet?.available} onOpen={onOpen} disabled={disabled} />
+      <RewardChest name={name} available={view?.wallet?.available} loading={loading} onOpen={onOpen} disabled={disabled} />
     </span>
     <RewardCeremonies surfaceId="school-board" presentation="toast" paused={paused}
       muted={coinCeremony?.volume === 0 || coinCeremony?.sound === false || NO_SOUND.includes(typed(coinCeremony?.sound)?.toLowerCase())}

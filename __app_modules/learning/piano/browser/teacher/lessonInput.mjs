@@ -2,11 +2,11 @@ import { maxPresses, practicing } from '../../portable/music/instruction.mjs';
 
 // One local lease, one binding per physical input. Playback never loops
 // through a hardware output that might echo back as the student's playing.
-export function lessonInput({ sound, passage, changed = () => {} }) {
+export function lessonInput({ sound, passage, onPress, initialNotes = [], changed = () => {} }) {
   const ports = new Map();
   const held = new Map();
   let stage = 'practice';
-  let notes = [];
+  let notes = initialNotes.slice();
   function release() {
     for (const midi of held.keys()) sound(midi, 0);
     held.clear();
@@ -45,6 +45,7 @@ export function lessonInput({ sound, passage, changed = () => {} }) {
           notes.push({ source, midi });
         } else if (!(source === 'teacher' && stage === 'demo') && !(source === 'playback' && stage === 'playback')) return;
         held.set(midi, device);
+        if (source !== 'playback') onPress?.(midi);
       }
       sound(midi, velocity);
       changed();

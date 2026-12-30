@@ -126,6 +126,7 @@ export function fitnessInstruction({ householdId, clock, exerciseLibrary, workou
     },
     // Only the participant can explicitly share one manually entered reading.
     // The coordinator binds it to the current coach and the sending connection.
+    teaching: () => ['watch'],
     contribution(input) {
       if (input?.consent === true && Object.keys(input).length === 2 && Number.isSafeInteger(input.pulse)
           && input.pulse > 0 && input.pulse <= 300) return { pulse: input.pulse };

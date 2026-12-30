@@ -266,9 +266,11 @@ test('forPlayer lists every piece with real progress, newest first, each project
     entry(ids[2], '2026-11-05T00:00:00Z', earned),
     entry(ids[3], '2026-11-20T00:00:00Z', {}),
   ];
-  const pieceLog = { list: () => [{ scoreId: ids[1], level: 'polish-diamond' }, { scoreId: ids[1], level: 'bronze' }] };
+  let reads = 0;
+  const pieceLog = { list: () => { reads++; return [{ scoreId: ids[1], level: 'polish-diamond' }, { scoreId: ids[1], level: 'bronze' }]; } };
   const desk = deskFor({ a: entries, b: [] }, { ids, pieceLog });
   const player = desk.forPlayer('a');
+  assert.equal(reads, 1);
   assert.equal(player.name, 'A');
   // The browsed piece is not offered; the rest come newest first.
   assert.deepEqual(player.pieces.map((p) => p.scoreId), [ids[1], ids[2], ids[0]]);

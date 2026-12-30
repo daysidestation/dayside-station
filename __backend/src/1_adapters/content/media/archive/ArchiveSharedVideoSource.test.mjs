@@ -43,6 +43,22 @@ describe('Internet Archive links', () => {
     expect(await url('https://archive.org/details/film/gone.mp4')).toBeUndefined();
   });
 
+  it('plays the clip a television page shows, and nothing more of a recording that is not open', async () => {
+    const recording = { metadata: { title: 'Evening news', collection: ['TV-X', 'tvarchive'] }, files: [{ name: 'news.mp4', private: 'true', length: '3662.5' }] };
+    const { source, videos } = setup(recording);
+    const url = async (link) => (await videos.getItem(source.recognize(link).sourceId)).mediaUrl.sourceUrl;
+    expect(await url('https://archive.org/details/news/start/120/end/180?q=')).toBe('https://archive.org/download/news/news.mp4?t=120/180&ignore=x.mp4');
+    expect(await url('https://archive.org/details/news')).toBe('https://archive.org/download/news/news.mp4?t=0/60&ignore=x.mp4');
+    expect(await url('https://archive.org/details/news/start/0/end/3600')).toContain('?t=0/180&');
+    expect(await source.preview('news~120-180')).toMatchObject({ title: 'Evening news', durationSec: 60 });
+    expect(await source.holds('news')).toBe(true);
+    // Any other item that is kept private stays that way.
+    const lent = setup({ ...recording, metadata: { collection: 'inlibrary' } }).source;
+    expect(await lent.preview('news')).toBeNull();
+    expect(await lent.holds('news')).toBe(false);
+    expect(await setup(film, false).source.holds('film')).toBe(true);
+  });
+
   it('offers nothing for a concert, a book or an item that is gone', async () => {
     for (const body of [{ files: [{ name: 'song.mp3' }] }, { is_dark: true }, {}]) {
       const { source } = setup(body);

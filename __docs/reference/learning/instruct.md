@@ -235,3 +235,33 @@ for each row. Keep identities, tokens and private captures out of the report.
 | Access | Guest HTTP and private observation fail. Sample restricted sessions exercised consent, guardian stop, revocation and reconnect. | In isolation, verify real host routing, signed adult bindings, distinct scopes and denial during an active stream. Keep production opt-in off. |
 | Calls and recovery | Sample calls used simulated devices. A paused local lesson resumed after restart. Native save checks covered missing acknowledgments. | With two physical devices, decline a call, cancel sharing, interrupt connectivity and check track teardown, takeover and exactly one native result. |
 | Release | Sample checks support review only. | Review the unit and integrated test runs. Record owner UAT separately from an owner-authorized deployed end-to-end run and final signoff. |
+
+## Teaching during a live activity
+
+The activity declares the moves it supports for the current material. The
+person directing the lesson can choose **Demonstrate**. A note or a Guided
+Lesson example appears on the live view without submitting work. **Clear**
+removes the example. **Your turn** returns to the same practice or question.
+The learner can also take direction locally. The direction lease still decides
+which screen can send commands. A handoff or disconnect discards the example.
+
+**Watch** follows the existing live view. Piano shows the most recent pitch,
+and Guided Lesson shows the current step. The coach sees a pulse only after
+the learner shares it. Watch cannot turn on a microphone, camera or sensor.
+Fitness supports Watch alone. Its own controls still run the workout.
+
+The session remembers which activity revision was demonstrated, without the
+example itself. A Guided Lesson answer on that revision counts as assisted.
+The saved sitting and the last checked piano attempt remain the resume points.
+Unsubmitted piano keystrokes belong to the local keyboard and do not travel
+with direction. A direct piano call uses its own connection and has no record.
+
+### Extending turns to a class
+
+Keep one direction lease and address each move to a participant and activity
+slot. Today the session supplies that participant. In a class, resolve the
+recipient before calling the same provider. A demonstration for the class
+creates an overlay for each authorised recipient. Each learner retains their
+own sitting, revision, assistance marker, attempts, evidence and consent.
+Handing the turn to one learner neither exposes another's work nor submits it.
+A learner leaving clears their preview and any shared sensor reading.

@@ -1,4 +1,5 @@
 import { PianoOwnership } from '../../../../../__capabilities/screen-host/browser/piano.mjs';
+import { drawPicture } from '../../../../../__capabilities/playback/browser/player/lib/playbackPicture.js';
 import { render, renderHook, act, waitFor, fireEvent } from '@testing-library/react';
 import { wsService } from '../../../services/WebSocketService.js';
 import { useCommandAckPublisher } from '../../../../../__capabilities/screen-host/browser/publishers/useCommandAckPublisher.js';
@@ -423,6 +424,22 @@ describe('ScreenActionHandler', () => {
       ]);
       act(() => getActionBus().emit('media:config-set', { setting: 'fit', value: 'fit', commandId: 'a-reset' }));
       unmount(); publisher.unmount(); send.mockRestore();
+    });
+
+    it('shows a part of the film, and refuses it while none is drawn', () => {
+      vi.stubGlobal('CSS', { supports: () => true });
+      const said = [];
+      getActionBus().subscribe('command-handler-error', (e) => said.push([e.commandId, e.code]));
+      getActionBus().subscribe('media:session-control-applied', (e) => said.push([e.commandId, 'ok']));
+      const { unmount } = mountHandler();
+      const ask = (value, commandId) => act(() => getActionBus().emit('media:config-set', { setting: 'picture', value, commandId }));
+      ask({ zoom: 2, x: 0.5, y: 0.5 }, 'p1');
+      const end = drawPicture('plex:1');
+      ask({ zoom: 2, x: 0.5, y: 0.5 }, 'p2');
+      expect(document.documentElement.hasAttribute('data-playback-near')).toBe(true);
+      ask({ zoom: 20, x: 0.5, y: 0.5 }, 'p3');
+      expect(said).toEqual([['p1', 'UNSUPPORTED'], ['p2', 'ok'], ['p3', 'INVALID_VALUE']]);
+      end(); unmount(); vi.unstubAllGlobals();
     });
 
     it('refuses fullscreen at once: a screen has none of its own', () => {

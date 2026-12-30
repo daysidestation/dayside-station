@@ -24,7 +24,7 @@ chrome.contextMenus.onClicked.addListener((info, tab) => menus.get(info.menuItem
   title: tab?.title, url: info.pageUrl, link: info.linkUrl, selection: info.selectionText, tab: tab?.id,
 }, context));
 
-chrome.omnibox.setDefaultSuggestion({ description: typed ? 'Send to Dayside' : 'This build takes no typed text' });
+chrome.omnibox.setDefaultSuggestion({ description: typed ? 'Save to your notes, or share a link' : 'This build takes no typed text' });
 chrome.omnibox.onInputEntered.addListener(async input => {
   const text = input.trim();
   // What was typed is kept: the unsent page opens with it when nothing could take it.

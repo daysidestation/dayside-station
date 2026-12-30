@@ -4,7 +4,7 @@
 // to move around; a press goes closer at that spot; the pages below jump to any page. The screen follows
 // (useScreenPlace.js). Commands: shared/contracts/media/reading.mjs, `goTo` and `view`.
 import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { ActionIcon, Text, Title, Tooltip } from '@mantine/core';
+import { Text, Title } from '@mantine/core';
 import { IconArrowAutofitWidth, IconArrowsMaximize, IconChevronLeft, IconChevronRight, IconPlayerPauseFilled, IconPlayerPlayFilled, IconX, IconZoomIn, IconZoomOut } from '@tabler/icons-react';
 import { useHotkey } from '@/lib/hooks/useHotkey.js';
 import { aspectOf, columnsFor, groupOf, groupPages } from '../../../../../__capabilities/playback/browser/page-layout.mjs';
@@ -14,93 +14,11 @@ import { useOpenDocument } from '../fleet/useOpenDocument.js';
 import { readingRefusal } from '../peek/intentControls.js';
 import { PlainButton } from '../shared/PlainButton.jsx';
 import { useSessionController } from '../controller/useSessionController.js';
-import { MAX_ZOOM, PRESS_ZOOM, SCREEN_SHAPE, WHOLE, seenPart, stepView, viewOf, widthView } from './pageFrame.js';
+import { MAX_ZOOM, SCREEN_SHAPE, WHOLE, seenPart, stepView, viewOf, widthView } from './pageFrame.js';
+import { Control, PageStage } from './PageStage.jsx';
 import { useScreenPages } from './useScreenPages.js';
 import { useScreenPlace } from './useScreenPlace.js';
 import './PageRemote.scss';
-
-const DRAG_PX = 5;
-const SWIPE_PX = 40;
-const share = (part) => `${part * 100}%`;
-
-function Control({ label, icon: Icon, ...props }) {
-  return <Tooltip label={label} openDelay={500} withArrow><ActionIcon variant="subtle" size={40} aria-label={label} {...props}><Icon size={22} stroke={1.75} aria-hidden /></ActionIcon></Tooltip>;
-}
-
-/** The open pages and the frame. Every gesture ends in `onView` or `onTurn`. */
-function Stage({ pages, shape, view, onView, onTurn, onSize, disabled }) {
-  const node = useRef(null);
-  const fingers = useRef(new Map());
-  const start = useRef(null);
-  const [broken, setBroken] = useState(false);
-  const part = seenPart(shape, view);
-  const latest = useRef({}); latest.current = { view, shape, onView, disabled };
-  useEffect(() => setBroken(false), [pages[0]?.index]);
-
-  const spot = (event) => {
-    const box = node.current.getBoundingClientRect();
-    return { x: (event.clientX - box.left) / box.width, y: (event.clientY - box.top) / box.height };
-  };
-  const spread = () => { const [a, b] = [...fingers.current.values()]; return Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY); };
-
-  const down = (event) => {
-    if (disabled || event.button > 0) return;
-    node.current.setPointerCapture?.(event.pointerId);
-    fingers.current.set(event.pointerId, event);
-    start.current = { clientX: event.clientX, clientY: event.clientY, at: spot(event), view, moved: fingers.current.size > 1,
-      ...(fingers.current.size === 2 && { apart: spread() }) };
-  };
-  const drag = (event) => {
-    const from = start.current;
-    if (!from || !fingers.current.has(event.pointerId)) return;
-    fingers.current.set(event.pointerId, event);
-    if (from.apart) { if (fingers.current.size === 2) onView(viewOf(shape, { ...from.view, zoom: from.view.zoom * spread() / from.apart })); return; }
-    if (!from.moved && Math.hypot(event.clientX - from.clientX, event.clientY - from.clientY) < DRAG_PX) return;
-    from.moved = true;
-    if (from.view.zoom === 1) return;
-    const { x, y } = spot(event);
-    onView(viewOf(shape, { zoom: from.view.zoom, x: from.view.x + x - from.at.x, y: from.view.y + y - from.at.y }));
-  };
-  const up = (event) => {
-    const from = start.current;
-    if (!fingers.current.delete(event.pointerId) || !from) return;
-    if (fingers.current.size) return;
-    start.current = null;
-    if (event.type === 'pointercancel' || from.apart) return;
-    const across = event.clientX - from.clientX;
-    if (from.moved) { if (from.view.zoom === 1 && Math.abs(across) > SWIPE_PX && Math.abs(across) > Math.abs(event.clientY - from.clientY)) onTurn(across < 0 ? 'right' : 'left'); return; }
-    // A press goes closer there. Closer already, it moves there; on what is shown now, it goes back to the whole page.
-    const { x, y } = from.at;
-    const inside = x >= part.left && x <= part.left + part.width && y >= part.top && y <= part.top + part.height;
-    onView(from.view.zoom > 1 && inside ? WHOLE : viewOf(shape, { zoom: from.view.zoom > 1 ? from.view.zoom : PRESS_ZOOM, x, y }));
-  };
-
-  // A pinch on a trackpad arrives as a wheel with Ctrl. React's own wheel handler cannot stop the page's zoom.
-  useEffect(() => {
-    const element = node.current;
-    const wheel = (event) => {
-      const { view: now, shape: of, onView: go, disabled: off } = latest.current;
-      if (off || !(event.ctrlKey || now.zoom > 1)) return;
-      event.preventDefault();
-      const box = element.getBoundingClientRect();
-      go(viewOf(of, event.ctrlKey ? { ...now, zoom: Math.min(MAX_ZOOM, Math.max(1.08, now.zoom) * Math.exp(-event.deltaY / 100)) }
-        : { ...now, x: now.x + event.deltaX / box.width, y: now.y + event.deltaY / box.height }));
-    };
-    element.addEventListener('wheel', wheel, { passive: false });
-    return () => element.removeEventListener('wheel', wheel);
-  }, []);
-
-  return <div className="page-remote__stage" style={{ '--shape': shape }}>
-    <div ref={node} className="page-remote__pages" data-near={view.zoom > 1 || undefined}
-      onPointerDown={down} onPointerMove={drag} onPointerUp={up} onPointerCancel={up}>
-      {broken ? <Text size="sm" c="dimmed" role="status">This page has no picture</Text>
-        : pages.map((page) => <img key={page.index} src={page.picture} alt="" draggable={false} style={{ aspectRatio: aspectOf(page) }}
-          onLoad={({ currentTarget: { naturalWidth, naturalHeight } }) => onSize(page.index, naturalWidth, naturalHeight)} onError={() => setBroken(true)} />)}
-      {view.zoom > 1 && <span className="page-remote__frame" data-testid="page-frame"
-        style={{ left: share(part.left), top: share(part.top), width: share(part.width), height: share(part.height) }} />}
-    </div>
-  </div>;
-}
 
 /** Every page, small, the open ones marked and in sight. */
 function Rail({ groups, pages, rtl, open, onOpen, disabled }) {
@@ -140,7 +58,8 @@ function OpenPages({ deviceId, name, title, item, found, snapshot, commands, tra
   // Several photos in a row are turned on the screen: which come next is its queue's to say.
   const others = photo && queue?.items?.length > 1;
   const can = { prev: photo ? others && queue.currentIndex > 0 : at > 0, next: photo ? others && queue.currentIndex < queue.items.length - 1 : at < groups.length - 1 };
-  const go = (index) => groups[index] && move({ page: groups[index][0], zoom: place.zoom, x: 0.5, y: place.zoom > 1 ? 0 : 0.5 });
+  // Every page opens whole.
+  const go = (index) => groups[index] && move({ page: groups[index][0], ...WHOLE });
   const turn = (to) => {
     if (disabled || !can[to]) return;
     if (!photo) return go(at + (to === 'next' ? 1 : -1));
@@ -181,13 +100,14 @@ function OpenPages({ deviceId, name, title, item, found, snapshot, commands, tra
   // Two arrows for one page that is all there is would say that there is more.
   const turns = rail || others;
   return <div className="page-remote" data-rail={rail || undefined} data-wide={shape > 1 || undefined} onKeyDown={hotkeys ? undefined : key}>
-    <Stage pages={rtl ? [...open].reverse() : open} shape={shape} view={place} onView={see} onTurn={side} disabled={disabled}
+    <PageStage pages={rtl ? [...open].reverse() : open} shape={shape} view={place} onView={see} onTurn={side} disabled={disabled}
       onSize={(index, width, height) => setSizes((was) => (Math.abs(aspectOf({ width, height }) - aspectOf(pages[index - 1])) < 0.01 ? was : { ...was, [index]: { width, height } }))} />
     <div className="page-remote__side">
       <div className="page-remote__name">
         <Title order={2} size="h4" lineClamp={2}>{title}</Title>
-        <Text size="sm" c="dimmed" lineClamp={1}>{article ? `${article} on ${name}` : `On ${name}`}</Text>
+        {(said || article) && <Text size="sm" c={said ? undefined : 'dimmed'} lineClamp={said ? 2 : 1} role={said ? 'status' : undefined}>{said || article}</Text>}
       </div>
+      {children && <div className="page-remote__where">{children}</div>}
       {turns && <div className="page-remote__turns">
         <Control label={rtl ? 'Next page' : photo ? 'Photo before' : 'Previous page'} icon={IconChevronLeft} disabled={disabled || !can[rtl ? 'next' : 'prev']} onClick={() => side('left')} />
         <Text size="sm" className="page-remote__place" role="status">{where}</Text>
@@ -201,10 +121,6 @@ function OpenPages({ deviceId, name, title, item, found, snapshot, commands, tra
         <Control label={photo ? 'Whole photo' : 'Whole page'} icon={IconArrowsMaximize} aria-pressed={place.zoom === 1} disabled={disabled} onClick={() => see(WHOLE)} />
         <Control label={`Close on ${name}`} icon={IconX} disabled={disabled} onClick={close} />
       </div>
-      <div className="page-remote__last">
-        <Text size="sm" role="status">{said}</Text>
-        {!said && children}
-      </div>
     </div>
     {rail && <Rail groups={groups} pages={pages} rtl={rtl} open={at} onOpen={go} disabled={disabled} />}
   </div>;
@@ -217,7 +133,7 @@ function OpenPages({ deviceId, name, title, item, found, snapshot, commands, tra
  * @param {string} props.title
  * @param {boolean} [props.stale] - the screen has not answered for a while
  * @param {boolean} [props.hotkeys] - its keys work wherever the focus is, and not only inside it
- * @param {React.ReactNode} [props.children] - shown last, beside the page
+ * @param {React.ReactNode} [props.children] - shown under the title: the screen, and the way to another
  * @param {React.ReactNode} props.otherwise - the remote for something whose pages cannot be shown here
  */
 export default function PageRemote({ deviceId, name, title, stale, hotkeys, children, otherwise }) {

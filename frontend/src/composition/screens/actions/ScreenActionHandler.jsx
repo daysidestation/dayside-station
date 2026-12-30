@@ -14,7 +14,7 @@ import MenuStack from "../../../../../__app_modules/media/media-library/browser/
 import {menuSourceHost,resolveMenuSource,screenOwnership} from '../menuSourceHosts.js';
 import {TVActionDialog} from '../../participants/TVActionDialog.jsx';
 import { ScreenPlayer as Player } from '../publishers/ScreenPlayer.jsx';
-import { setPlaybackFit } from "../../../../../__capabilities/playback/browser/playback-fit.mjs";
+import { setPlaybackFit, setPlaybackPicture } from "../../../../../__capabilities/playback/browser/playback-fit.mjs";
 import { getPlayerQueueOpRegistry } from "../../../../../__capabilities/playback/browser/contracts.mjs";
 import { usePlayerSessionBinding } from "../../../../../__capabilities/playback/browser/sessions.mjs";
 import AppContainer, { createAppHost } from '../../../modules/AppContainer/AppContainer.jsx';
@@ -600,7 +600,7 @@ export function ScreenActionHandler({ ownsVolume = true, actions = {}, inputType
     const fail = (code, error) => getActionBus().emit('command-handler-error', { commandId, code, error });
     // A player's own fullscreen is an app's (the garage player's); a screen has none, so it says so at once.
     if (setting === 'fullscreen') return fail('UNSUPPORTED', 'This screen has no fullscreen of its own');
-    if (!['shuffle', 'repeat', 'volume', 'mix', 'playbackRate', 'fit', 'shader'].includes(setting)) return fail('UNSUPPORTED', `This screen does not take the "${setting}" setting`);
+    if (!['shuffle', 'repeat', 'volume', 'mix', 'playbackRate', 'fit', 'picture', 'shader'].includes(setting)) return fail('UNSUPPORTED', `This screen does not take the "${setting}" setting`);
     if (setting === 'shader') {
       // The foreground Player's shader: it validates the name and acks by its outcome.
       // Before 2026-12-17 this reached only the dimming overlay below, so a remote
@@ -618,6 +618,14 @@ export function ScreenActionHandler({ ownsVolume = true, actions = {}, inputType
       // How the picture meets the screen: a screen-wide style, so it needs no player.
       if (!setPlaybackFit(value)) return fail('INVALID_VALUE', 'fit requires fit|zoom|fill');
       logger().info('media.config-set.fit', { value });
+      getActionBus().emit('media:session-control-applied', { commandId });
+      return;
+    }
+    if (setting === 'picture') {
+      const done = setPlaybackPicture(value);
+      if (done === 'invalid') return fail('INVALID_VALUE', 'picture requires { zoom: 1..4, x: 0..1, y: 0..1 }');
+      if (done !== 'applied') return fail('UNSUPPORTED', 'This screen is not showing a film');
+      logger().debug('media.config-set.picture', { value });
       getActionBus().emit('media:session-control-applied', { commandId });
       return;
     }

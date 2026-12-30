@@ -765,6 +765,12 @@ export function createRemoteSessionController({
           }),
         });
       },
+      // The part of the film the screen shows, and how the picture meets it (shell/FilmPicture.jsx).
+      setPicture: ({ zoom, x, y }) => send('PUT', `${base}/picture`, { zoom, x, y }, 'setPicture'),
+      setFit: (mode) => {
+        logCommand('setFit', mode);
+        return send('PUT', `${base}/fit`, { mode }, 'setFit');
+      },
       // Playback speed: transport `rate` (0.25..4 in 0.05 steps, the Player's
       // own range). The screen refuses a live stream, or an item no native
       // renderer plays, with RATE_UNSUPPORTED. (PUT /session/rate, the config

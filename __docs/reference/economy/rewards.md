@@ -175,6 +175,17 @@ Nobody signs in to see rewards while the access mode is
 the bank's Sunday deposit then open for the whole household. A slow or failed
 sign-in check leaves the board in place. Fitness shows it between workouts too.
 
+A ring goal lists `days`: each day with rings, the count, and `met` when the
+day counted toward the goal.
+
+`RewardCollection` takes `loading` and `learner`. While loading it draws the
+same panels with blank values, using the row counts of the last answer, so
+nothing moves when the real ones arrive. Pass those two props instead of
+replacing the collection with a loading message.
+
+Goal and contest icons come from `frontend/src/lib/icons/ActivityIcon.jsx`,
+which reuses the School, Piano, ring and medal art. Add a new activity there.
+
 In School, open your chest and choose **Bank log** to see the Sunday deposit.
 The bank verifies `economy.history` separately for the signed-in learner.
 `GET /api/v1/economy/users/:userId/bank` includes the same current-week
@@ -190,6 +201,12 @@ and an opaque `after` cursor. The first read establishes a silent baseline.
 An expired cursor or server restart can also reset the baseline. Deduplicate by
 event ID and transaction reference. Discard the cursor on identity changes
 or denial. A reconnect never grants access.
+
+A workout under way changes its saved record and the riders' ring gates every few
+seconds. Those two are told at once and then at most every 30 seconds, because each
+telling makes every screen compute the board again. Payments, purchases, finished
+lessons and the end of a workout are told at once. Kept boards are dropped on every
+change, so a screen that reads in between gets the current board.
 
 ## Sample close reconciliation
 

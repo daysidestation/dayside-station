@@ -26,7 +26,7 @@ describe('a page of one of the household libraries', () => {
     const { sourceId } = source.recognize('https://comics.example.org/book/0ABCDEFGHJKMN/read?page=5');
     expect(source.streamContentId(sourceId)).toBe('komga:0ABCDEFGHJKMN');
     expect(await source.holds(sourceId)).toBe(true);
-    expect(await source.preview(sourceId)).toMatchObject({ title: 'May 1985', channel: 'Example Monthly' });
+    expect(await source.preview(sourceId)).toMatchObject({ format: 'readable_paged', title: 'May 1985', channel: 'Example Monthly' });
   });
 
   it('plays a film of the household\'s own Plex server, never the same number of another', async () => {

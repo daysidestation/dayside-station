@@ -28,8 +28,16 @@
 
 .home-title.mantine-Title-root { margin-bottom: var(--mantine-spacing-md); font-size: 1.5rem; line-height: 1.25; }
 
-.home-section-slot { min-width: 0; }
-.home-section-slot:empty { display: none; }
+.home-view--start [data-job] {
+  min-width: 0;
+  &:empty:not([data-reserved]) { display: none; }
+  > .ds-slot > h2 { margin: 0 0 10px; font-size: 1.25rem; }
+}
+.home-area--now:is(:not(:empty), [data-reserved]) { min-height: 152px; }
+.home-area--carry:not(:empty) { min-height: 540px; }
+.home-area--picks:not(:empty) { min-height: 440px; }
+.home-area--occasions:not(:empty) { min-height: 272px; }
+.home-area--find > [data-job="Find"] { min-height: 192px; }
 
 // Wide: the jobs side by side. A picture list fills its column from the top
 // (under Playing now, when that is there) to the page's last row; the side
@@ -45,28 +53,19 @@
     column-gap: 48px;
     grid-auto-flow: row dense;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    > .home-row--now-on { grid-column: 1 / -1; }
+    > .home-area--now:is(:not(:empty), [data-reserved]) { grid-column: 1 / -1; }
     > .home-area--carry, > .home-area--picks { grid-column: 1; }
-    > .home-row--occasions, > .home-row--find { grid-column: 2; align-self: start; }
+    > .home-area--occasions, > .home-area--find { grid-column: 2; align-self: start; }
 
-    &[data-lists="0"] { grid-template-columns: minmax(0, 640px); > * { grid-column: 1; } }
-
-    &[data-lists="1"] {
-      grid-template-rows: repeat(3, auto) 1fr;
-      > .home-area--carry, > .home-area--picks { @include home-list-column(1); }
-      &:has(> .home-row--now-on) { > .home-area--carry, > .home-area--picks { grid-row: 2 / -1; } }
-    }
   }
 
   @media (min-width: 1280px) {
-    &[data-lists="2"] {
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 392px);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 392px);
       grid-template-rows: repeat(3, auto) 1fr;
       > .home-area--carry { @include home-list-column(1); }
       > .home-area--picks { @include home-list-column(2); }
-      > .home-row--occasions, > .home-row--find { grid-column: 3; }
-      &:has(> .home-row--now-on) { > .home-area--carry, > .home-area--picks { grid-row: 2 / -1; } }
-    }
+      > .home-area--occasions, > .home-area--find { grid-column: 3; }
+      &:has(> .home-area--now:is(:not(:empty), [data-reserved])) { > .home-area--carry, > .home-area--picks { grid-row: 2 / -1; } }
   }
 }
 

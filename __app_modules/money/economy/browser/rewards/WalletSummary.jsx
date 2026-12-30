@@ -25,10 +25,10 @@ export function RewardAmount({ amount, unit }) {
 }
 
 export function ExchangeValue({ stone, value }) {
-  return <small>{stone || 'Gem'} · <RewardAmount amount={value} unit="Gold" /></small>;
+  return <small className="ec-value">{stone || 'Gem'} · <RewardIcon type="gold" size="1.15em" /><RewardAmount amount={value} unit="Gold" /></small>;
 }
 
-export function RewardChest({ name, available, onOpen, disabled, open = false }) {
+export function RewardChest({ name, available, loading = false, onOpen, disabled, open = false }) {
   const [opening, setOpening] = useState(false);
   const timer = useRef(null);
   const latestOpen = useRef(onOpen);
@@ -43,9 +43,12 @@ export function RewardChest({ name, available, onOpen, disabled, open = false })
   };
   const content = <>
     <TreasureChest open={open} />
+    {available === undefined && loading && <span className="ec-balance is-loading" aria-hidden="true">
+      <RewardIcon type="silver" size="2.8em" /><span><b>10</b> Silver</span>
+    </span>}
     {available !== undefined && <span className="ec-balance" aria-label="Available balance">
       <RewardIcon type="silver" size="2.8em" />
-      <span><b>{number(available)}</b> Silver<small>Available</small></span>
+      <span><b>{number(available)}</b> Silver</span>
     </span>}
   </>;
   if (!onOpen) return <span className="ec-chest">{content}</span>;

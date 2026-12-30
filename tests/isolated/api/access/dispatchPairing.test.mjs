@@ -92,3 +92,16 @@ it('the limit on open codes counts Dispatch like everybody else', async () => {
   for (let n = 0; n < 64; n += 1) await send('pair', { publicKey: newKey().publicKey }).expect(200);
   expect((await send('pair', { publicKey: first })).body.code).not.toBe(code);
 });
+
+it('under warn another origin gets through and is logged, plain http is still refused, and enforce refuses both', async () => {
+  const logged = [];
+  const ask = async (options, headers = {}) => {
+    const house = express().set('trust proxy', 'loopback');
+    house.use('/station', stationIngress(options), (_req, res) => res.sendStatus(200));
+    return (await request(house).post('/station/pair').set({ Host: 'station.example', 'X-Forwarded-Proto': 'https', Origin: 'chrome-extension://' + 'b'.repeat(32), ...headers })).status;
+  };
+  const warn = { enforce: false, logger: { sampled: (event, data) => logged.push([event, data.step]) } };
+  expect([await ask(warn), await ask(warn, { Origin: 'https://station.example' }), await ask(warn, { 'X-Forwarded-Proto': 'http' })]).toEqual([200, 200, 403]);
+  expect(logged).toEqual([['access.station.would_refuse', '/pair']]);
+  expect([await ask(), await ask(undefined, { 'X-Forwarded-Proto': 'http' })]).toEqual([403, 403]);
+});

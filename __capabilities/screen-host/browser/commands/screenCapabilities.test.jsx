@@ -27,7 +27,7 @@ const paramsFor = (group, word) => {
     ? { command: 'display', params: { contentId: 'plex:1' } }
     : { command: 'queue', params: { op: word, contentId: 'plex:1' } };
   if (group === 'config') {
-    const value = { shuffle: true, repeat: 'off', shader: 'dark', volume: 50, playbackRate: 1, addOnly: true, endOfQueue: 'stop', stopAfterCurrent: true, fit: 'fit', fullscreen: true }[word];
+    const value = { shuffle: true, repeat: 'off', shader: 'dark', volume: 50, playbackRate: 1, addOnly: true, endOfQueue: 'stop', stopAfterCurrent: true, fit: 'fit', picture: { zoom: 2, x: 0.5, y: 0.5 }, fullscreen: true }[word];
     return { command: 'config', params: { setting: word, value: word === 'mix' ? { channel: 'master', level: 50 } : value } };
   }
   if (group === 'reading') {

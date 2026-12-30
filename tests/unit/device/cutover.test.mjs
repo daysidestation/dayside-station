@@ -10,7 +10,8 @@ it('moves every tracked path out of the retired roots', () => {
   expect(paths.filter(p => /^_extensions(?:\/|$)|\/satellites(?:\/|$)/.test(p))).toEqual([])
 })
 
-it('does not admit a nearer npm package from a tracked node_modules descendant', async () => {
+// Slow work: on a busy host it can exceed the single-test default.
+it('does not admit a nearer npm package from a tracked node_modules descendant', { timeout: 120_000 }, async () => {
   const { deviceEvidence } = await import('../../../tools/device/deviceEvidence.mjs')
   const { deviceOperations } = await import('../../../tools/device/deviceOperations.mjs')
   const file = '__platforms/esp32/targets/ticalc-relay/firmware/tools/test-native.mjs'

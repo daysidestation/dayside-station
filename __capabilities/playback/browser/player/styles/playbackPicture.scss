@@ -1,0 +1,6 @@
+// The part of a film a remote chose (lib/playbackPicture.js). `scale` and `translate` stand beside `transform`, which
+// the intro's frame uses. The box around the picture cuts off what is outside the screen.
+html[data-playback-near] .video-player:not(.video-player--inset) {
+  .video-element,
+  .upscale-crt-canvas { scale: var(--picture-zoom); translate: var(--picture-x) var(--picture-y); }
+}

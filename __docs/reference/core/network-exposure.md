@@ -347,7 +347,9 @@ exemption works for it. Plain-http LAN pages (`http://<lan-ip>:<port>`) are
 not affected, since browsers send `Sec-Fetch-*` only to secure origins.
 
 **Where screens pair** (`/api/v1/device/station/*`) `stationIngress` asks for more: TLS, and an `Origin` that is absent or
-the station's own. One other origin is let in, for `pair`, `challenge` and `session` only: Dayside Dispatch's
+the station's own. The origin rule follows the access mode: under `off` and `warn` any other origin is let through and
+logged as `access.station.would_refuse`; only `enforce` answers 403. TLS is asked for in every mode, and `crossSiteGuard` still
+refuses other sites' pages first. Under `enforce` one other origin is let in, for `pair`, `challenge` and `session` only: Dayside Dispatch's
 `chrome-extension://<id>`, compared whole, with the id worked out from the key in its build
 (`shared/contracts/devices/dispatchExtension.mjs`). A web page cannot send that origin. The key in the
 build is public, though, so another extension that somebody loads by hand could take the same id: the origin proves

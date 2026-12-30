@@ -2853,8 +2853,8 @@ the Library (`shell/PeekPanel.jsx`), something that is looked at gets a remote o
 (`readable_paged`) and a photo (`image`). It draws the open page
 itself, whole, from the page manifest or the photo's `imageUrl`. A frame marks the part the screen shows; it is drawn
 for a 16:9 screen. Dragging the frame moves around, a press goes to 2.5 times at that spot and a second press goes
-back, a trackpad or two-finger pinch goes from 1 to 4 times, and "Fit to width" fills the screen's width from the top.
-A sideways swipe on the whole page, the arrows or a small page below turns. There is no volume, seek bar or
+back, the mouse wheel zooms at the pointer, a trackpad or two-finger pinch goes from 1 to 4 times, and "Fit to width" fills the screen's width from the top.
+A sideways swipe on the whole page, the arrows or a small page below turns, and every page opens whole. There is no volume, seek bar or
 speed. Several photos in a row can be paused, because the screen turns them by itself. A film, a video in a photo library and sound keep the player's controls.
 
 - It sends `goTo` and `view` (`useScreenPlace.js`): a move shows here at once, one command is under way at a time (for
@@ -2864,6 +2864,10 @@ speed. Several photos in a row can be paused, because the screen turns them by i
   view asked for in this browser stands in for the zoom.
 - A screen whose `capabilities` leave out `view` or `goTo`, an ebook, and pages that cannot be fetched get the reading
   controls below; a photo that cannot be fetched gets the player's.
+
+**A part of a film** (`shell/FilmPicture.jsx`). On `/share` and in Dayside Dispatch, a film on a screen that reports `config.picture` gets the
+same frame, on its cover: the wheel, a press, a drag and the buttons zoom and move the picture, **Fill the screen** crops the bars
+(`fit: zoom`) and **Whole picture** undoes both. The cover stands in for the screen; the remote has no picture of the film itself.
 
 **A document on a screen** (`shell/ReadingControls.jsx`). While a screen's
 activities have an open document (`fleet/openDocument.js`: a `reading.session`

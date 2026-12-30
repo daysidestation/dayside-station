@@ -191,6 +191,7 @@ test('Today never scrolls sideways: whole tiles on one line, then See all', asyn
       return { shown: shown.length, hidden: cells.length - shown.length, inside: shown.every(c => c.getBoundingClientRect().right <= right + 1), scroll: el.scrollWidth - el.clientWidth };
     });
     expect(fit.inside).toBe(true);
+    expect(fit.shown + fit.hidden).toBe(12);
     expect(fit.hidden).toBeGreaterThan(0);
     await expect(page.getByTestId('home-see-all-carry-on')).toHaveText(`See all (${fit.hidden})`);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);

@@ -3,21 +3,22 @@ import { useSessionStatePublisher } from './useSessionStatePublisher.js';
 import { createSessionSource } from "../../../playback/browser/sessions.mjs";
 import { useSessionSourceContext } from "../../../playback/browser/sessions.mjs";
 import {
-  getPlaybackFit, subscribePlaybackFit, getPlaybackFullscreen, subscribePlaybackFullscreen,
+  getPlaybackFit, subscribePlaybackFit, getPlaybackPicture, subscribePlaybackPicture, getPlaybackFullscreen, subscribePlaybackFullscreen,
 } from "../../../playback/browser/playback-fit.mjs";
 import { withRowMedia } from '@shared-contracts/media/itemMedia.mjs';
 
 /**
- * The snapshot with how the picture meets this screen (config.fit) and, when the
+ * The snapshot with how the picture meets this screen (config.fit), the part of the
+ * film it shows while it draws one (config.picture) and, when the
  * screen's app offers one, its fullscreen (config.fullscreen), so a remote shows
  * them as the screen has them.
  */
 export function withDisplay(snapshot) {
   if (!snapshot || typeof snapshot !== 'object' || !snapshot.config) return snapshot;
-  const fullscreen = getPlaybackFullscreen();
+  const fullscreen = getPlaybackFullscreen(), picture = getPlaybackPicture();
   return {
     ...snapshot,
-    config: { ...snapshot.config, fit: getPlaybackFit(), ...(fullscreen === null ? {} : { fullscreen }) },
+    config: { ...snapshot.config, fit: getPlaybackFit(), ...(picture && { picture }), ...(fullscreen === null ? {} : { fullscreen }) },
   };
 }
 
@@ -46,10 +47,10 @@ export function SessionStatePublisher({ deviceId, source: explicitSource }) {
     () => (source ? () => withRowMedia(withDisplay(source.getSnapshot())) : null),
     [source],
   );
-  // A change of fit or fullscreen publishes too, as a player change does.
+  // A change of fit, picture or fullscreen publishes too, as a player change does.
   const subscribe = useMemo(
     () => (source ? (listener) => {
-      const offs = [source.subscribe(listener), subscribePlaybackFit(() => listener?.onChange?.()), subscribePlaybackFullscreen(() => listener?.onChange?.())];
+      const offs = [source.subscribe(listener), subscribePlaybackFit(() => listener?.onChange?.()), subscribePlaybackFullscreen(() => listener?.onChange?.()), subscribePlaybackPicture(() => listener?.onChange?.())];
       return () => offs.forEach((off) => { if (typeof off === 'function') off(); });
     } : null),
     [source],

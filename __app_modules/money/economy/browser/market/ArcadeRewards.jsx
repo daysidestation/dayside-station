@@ -8,14 +8,15 @@ export function ArcadeRewards({ learnerId, paidPlay = true }) {
   const { view, error, loading, refresh } = useRewards(learnerId
     ? { context: 'arcade', learnerId }
     : { context: 'arcade', audience: 'household' });
-  if (!view || view.mode === 'off') return <p role="status">{loading ? 'Loading rewards…' : 'Rewards unavailable'}</p>;
+  const shown = { interaction: 'display', context: 'arcade', layout: 'inline', sections: ['wallet', 'goals', 'contests'] };
+  if (!view && loading) return <RewardCollection loading learner={learnerId ? { id: learnerId } : null} {...shown} />;
+  if (!view || view.mode === 'off') return <p role="status">Rewards unavailable</p>;
   const stale = error || view.freshness?.fresh === false;
   const personal = paidPlay && learnerId && view.learnerId === learnerId && view.actions.includes('earnings.history');
   return <>
     {personal && !stale && Number.isFinite(view.wallet?.available) &&
       <GameTime key={learnerId} person={learnerId} available={view.wallet.available} refresh={refresh} />}
-    <RewardCollection view={view} error={stale} interaction="display" context="arcade"
-      layout="inline" sections={['wallet', 'goals', 'contests']} />
+    <RewardCollection view={view} error={stale} {...shown} />
   </>;
 }
 
