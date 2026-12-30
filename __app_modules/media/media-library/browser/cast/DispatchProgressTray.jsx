@@ -261,7 +261,7 @@ function farCopy(d, phase, name, kind) {
       const phrase = friendlyStepPhrase(d.failedStep, kind);
       return {
         primary: isAdd ? `Couldn't add ${title ?? 'it'} to ${name}` : `Couldn't ${isRead ? 'open' : 'play'} ${title ?? 'it'} on ${name}`,
-        secondary: phrase ? `Stopped while ${phrase.charAt(0).toLowerCase()}${phrase.slice(1)}` : (d.error ?? null),
+        secondary: phrase ? `Stopped while ${phrase.charAt(0).toLowerCase()}${phrase.slice(1)}` : wordsOfReason(d.error),
       };
     }
     default:

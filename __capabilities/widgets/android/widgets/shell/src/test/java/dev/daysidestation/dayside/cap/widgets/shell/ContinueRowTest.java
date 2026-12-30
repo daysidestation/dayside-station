@@ -199,6 +199,8 @@ public class ContinueRowTest {
         assertEquals("p:plex:901|plex:900", p.armId);
         assertEquals("plex:901", p.armContent);
         assertEquals("office-tv", p.target);
+        assertFalse("begun: its own place", p.armNext);
+        assertTrue("up next: its beginning", ContinueRow.page(new JSONObject(ep.toString()).put("upNext", true).put("playhead", 0), true).armNext);
         JSONObject loose = new JSONObject().put("id", "p:plex:905").put("contentId", "plex:905").put("kind", "episode").put("title", "The Show");
         assertEquals("p:plex:905", ContinueRow.page(loose, true).parent);
         assertEquals("episode", ContinueRow.page(loose, true).kind);

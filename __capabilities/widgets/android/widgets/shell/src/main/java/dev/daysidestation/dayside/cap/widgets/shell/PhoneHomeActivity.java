@@ -2283,7 +2283,7 @@ public class PhoneHomeActivity extends Activity {
     private static Intent armed(Intent i, ContinueRow.Page p) {
         return i.putExtra("arm.id", p.armId).putExtra("arm.content", p.armContent).putExtra("arm.head", p.armHead)
                 .putExtra("arm.time", p.armTime).putExtra("arm.textKind", p.armTextKind)
-                .putExtra("arm.media", p.media.encode())
+                .putExtra("arm.media", p.media.encode()).putExtra("arm.next", p.armNext)
                 .putExtra("arm.target", p.target).putExtra("arm.targetName", p.targetName);
     }
 

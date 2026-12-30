@@ -103,6 +103,41 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+describe('What a listener hears of the bar', () => {
+  const said = [];
+  const listen = () => { const now = screen.getByTestId('screen-handle-told').textContent; if (said.at(-1) !== now) said.push(now); };
+
+  it('a new title is said once, whether asked for here or come to by itself; then the state again', async () => {
+    said.length = 0;
+    render(<Providers><ScreenHandle /></Providers>);
+    listen();
+    fireEvent.click(screen.getByTestId('screen-handle-next'));
+    listen();
+    await flush();
+    act(() => { vi.advanceTimersByTime(400); });
+    listen();
+    await ack('cmd-1', T0 + 400);
+    report({ index: 1, state: 'loading' }, T0 + 800);
+    listen();
+    report({ index: 1 }, T0 + 1200);
+    listen();
+    report({ index: 2 }, T0 + 5000);
+    listen();
+    report({ index: 2, state: 'paused' }, T0 + 6000);
+    listen();
+    report({ index: 2 }, T0 + 7000);
+    listen();
+    expect(said).toEqual(['Playing', 'Playing Two on Office', 'Playing Three on Office', 'Paused', 'Playing']);
+  });
+
+  it('a title that comes while it is paused is said too', () => {
+    world.store.receive({ deviceId: 'office', snapshot: snap({ state: 'paused' }), ts: iso(T0) });
+    render(<Providers><ScreenHandle /></Providers>);
+    report({ index: 1, state: 'paused' }, T0 + 1000);
+    expect(screen.getByTestId('screen-handle-told')).toHaveTextContent('Two on Office: Paused');
+  });
+});
+
 describe('Next and Previous (M5, M10)', () => {
   it('Next shows the next title at once and a second Next steps from it', async () => {
     render(<Providers><ScreenHandle /></Providers>);

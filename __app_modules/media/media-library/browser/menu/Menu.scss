@@ -430,3 +430,8 @@ $item-radius: 0.75rem;
   pointer-events: none;
 }
 
+// The cover still fills its tile; it does not pan, and the row jumps to its place.
+@media (prefers-reduced-motion: reduce) {
+  .menu-items-container { &, & > .menu-items { transition-duration: 0s !important; } }
+  .menu-items-container .menu-item.active.cover .menu-item-img img { animation: none !important; }
+}

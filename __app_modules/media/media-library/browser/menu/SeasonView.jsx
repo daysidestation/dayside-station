@@ -1,5 +1,6 @@
 import React, { useState, useCallback, useEffect, useContext, useRef, useMemo } from 'react';
 import { useHotkey } from '@/lib/hooks/useHotkey.js';
+import { getPreferredScrollBehavior } from '@/lib/ui/browserMotion.js';
 import { ANY_WINDOW_KEY } from './remoteKeys.js';
 import { useFetchContentData, formatDuration, formatProgress } from "./hooks/useFetchContentData.js";
 import MenuNavigationContext from "../../../../../__capabilities/screen-host/browser/menu-context.mjs";
@@ -132,7 +133,7 @@ export function SeasonView({ parentId, contentId, depth, onSelect, onEscape, MEN
     if (!gridRef.current || !episodes.length) return;
     const selectedCard = gridRef.current.querySelector('.episode-grid-card--active');
     if (selectedCard) {
-      selectedCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      selectedCard.scrollIntoView({ behavior: getPreferredScrollBehavior(selectedCard), block: 'nearest' });
     }
   }, [selectedIndex, episodes.length]);
 
