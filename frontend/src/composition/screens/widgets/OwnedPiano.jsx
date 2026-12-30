@@ -3,7 +3,7 @@ import { usePianoOwnership } from '../../../../../__capabilities/screen-host/bro
 import getLogger from '../../../lib/logging/Logger.js';
 import { useScreenOverlay } from '../../../../../__capabilities/screen-host/browser/overlays.mjs';
 import { usePip } from '../../../../../__capabilities/screen-host/browser/pip.mjs';
-import { PianoVisualizer, createPairedPractice, readPractice, PairedPracticeContext } from '../../../../../__app_modules/learning/piano/browser/widget.mjs';
+import { PianoVisualizer, createPairedPractice, readPractice, PairedPracticeContext, takeGame } from '../../../../../__app_modules/learning/piano/browser/widget.mjs';
 
 const Resume = createContext(null);
 
@@ -52,10 +52,12 @@ export function PianoResumeOverlay() {
     // An unrelated command can outlive the lookup. Try again when it leaves.
     if (fullscreenComponent && fullscreenComponent !== OwnedPiano) return;
     checked.current = practice;
-    if (!practice.checkpoint || fullscreenComponent || (widgets.get(grant)?.size && !pip.hasPip)) return;
+    const game = practice.checkpoint ? 'sheet-music' : takeGame();
+    if (!game || fullscreenComponent || (widgets.get(grant)?.size && !pip.hasPip)) return;
     pip.drop?.(OwnedPiano);
     const close = () => { if (isCurrent()) dismissOverlay('fullscreen'); };
-    showOverlay(OwnedPiano, { onClose: close, onSessionEnd: close, initialGame: 'sheet-music' }, { mode: 'fullscreen' });
+    showOverlay(OwnedPiano, { onClose: close, onSessionEnd: close, initialGame: game }, { mode: 'fullscreen' });
+    if (!practice.checkpoint) getLogger().child({ component: 'paired-piano' }).info('piano.game.reopened', { game });
   }, [grant, isCurrent, practice, pip, showOverlay, dismissOverlay, fullscreenComponent]);
   return null;
 }

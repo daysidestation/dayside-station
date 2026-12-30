@@ -2669,6 +2669,7 @@ fingerings:
     "12": { rh: [5, 3, 2, 1, 2, 3, 5, 4, 3], lh: [5, 1] }
 ```
 
+- Bars are counted two ways. Passages, chosen ranges and learners' records count only bars that hold a note, because the engraver's `measures` list skips a bar of rests; the file, fingerings and the companion screen count every bar. `Exercises/barIndices.js` turns one into the other. Never cut a passage out of the file by a plan's index without it.
 - A `measures` key is a 0-based measure index, the kiosk's `steps[].measure`.
 - `rh` pairs with the top staff, `lh` with the one below. Each list gives the
   fingers for that hand's notes in the measure in onset order, and a chord's

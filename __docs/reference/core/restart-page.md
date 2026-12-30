@@ -41,9 +41,25 @@ The sun stands still for a person who asks for less motion.
 - A browser that has never opened the station has no service worker and still sees
   the proxy's page.
 - A page that is already open is not touched. Its live connection reconnects by
-  itself.
+  itself. See [A page from before the update](#a-page-from-before-the-update).
 - The page must not link any font, image or icon. The proxy can store a failure
   under such an address: [the reverse proxy caches 502s](../../runbooks/infra/npm-caches-502s.md).
+
+## A page from before the update
+
+An open page keeps the build it loaded. When it opens something new, a game for
+instance, it asks for that build's own file, whose name carries the build.
+
+- **The station keeps serving earlier builds' files.** The deploy script mounts
+  them, read-only, at `frontend/previous-assets`; `createFrontendStaticRouter`
+  looks there when the live build has no such file under `/assets`. How long they
+  are kept is the deploy script's choice. Without the folder there are none.
+- **If the file is gone anyway**, `frontend/src/lib/chunkReload.js` reloads the
+  page once. It first calls what `onChunkReload` was given, then sends the waiting
+  log lines, so `chunk-reload.reloading` arrives.
+- **The office piano opens the game again.** `reopenGame.js` keeps the picked game
+  in the tab for two minutes, and `PianoResumeOverlay` opens it
+  (`piano.game.reopened`). A saved lesson comes first.
 
 ## Kiosks
 

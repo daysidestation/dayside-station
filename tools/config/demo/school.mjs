@@ -490,7 +490,7 @@ export async function seedSchool({ dataDir, mediaDir, today, now, seed = 'demo',
     artifacts: new YamlIssuedArtifactStore(options),
     documents: new YamlPrintDocumentRepository({ directory: household('school', 'artifacts', 'print') }),
   };
-  const assignments = new YamlAssignmentStore(options);
+  const assignments = new YamlAssignmentStore({ ...options, newChangeId: plan => `${DEMO}change-${hash(plan)}` });
   const onceFile = (file, write) => ledger.once(`once:${path.relative(dataDir, file)}`, () => fs.existsSync(file), () => write(file));
 
   await onceFile(household('school', 'school.yml'), file => writeWhole(file, `# School settings for the demo household.\n${dump({

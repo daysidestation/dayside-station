@@ -13,6 +13,7 @@ import { bookmarklet } from '../../../../household/share/chromium/share/bookmark
 import { inDispatch } from '../search/link/sharedPage.js';
 import { mayPlay } from '../search/link/screenSender.js';
 import { forgetLinks } from '../search/link/linkMemory.js';
+import { stationPicture } from '../shell/useScreenPages.js';
 import { ShareTabs } from './ShareTabs.jsx';
 import { readShare, shareProposal } from './shareInput.js';
 import { clearHistory, forgetShare, readHistory, recordShare, restoreHistory } from './shareHistory.js';
@@ -42,7 +43,7 @@ function RecentShares({ items, onOpen, onForget, onClear, onUndo }) {
     </Group>
     {items.map(e => <Group key={e.url} wrap="nowrap" gap="xs" className="share-page__recent-row">
       <PlainButton className="share-page__recent-open" onClick={() => onOpen(e)} aria-label={`Share again: ${e.title || e.url}`}>
-        {e.thumbnail ? <img className="share-page__recent-cover" src={e.thumbnail} referrerPolicy="no-referrer" alt="" />
+        {e.thumbnail ? <img className="share-page__recent-cover" src={stationPicture(e.thumbnail)} referrerPolicy="no-referrer" alt="" />
           : <span className="share-page__recent-cover"><IconLink size={18} stroke={1.75} aria-hidden /></span>}
         <span style={{ minWidth: 0 }}>
           <Text size="sm" c="dark.0" lineClamp={1}>{e.title || new URL(e.url).hostname}</Text>

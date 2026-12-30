@@ -125,6 +125,21 @@ describe('platform HTTP middleware', () => {
       expect((await request(app).get('/app.js')).headers['content-security-policy']).toBeUndefined();
       // A file that is not there stays missing; it never turns into the page.
       for (const url of ['/assets/gone.js', '/fitness/gone.png']) expect((await request(app).get(url)).status, url).toBe(404);
+      // A page from before an update still gets the files of its own build; the live build's come first.
+      const previous = fs.mkdtempSync(path.join(os.tmpdir(), '.previous-'));
+      fs.mkdirSync(path.join(dir, 'assets'));
+      fs.writeFileSync(path.join(dir, 'assets', 'both.js'), 'live');
+      fs.writeFileSync(path.join(previous, 'both.js'), 'old');
+      fs.writeFileSync(path.join(previous, 'gone.js'), 'old');
+      const kept = express();
+      kept.use(createFrontendStaticRouter({ frontendPath: dir, previousAssetsPath: previous }));
+      const old = await request(kept).get('/assets/gone.js');
+      expect(old.status).toBe(200);
+      expect(old.headers['content-type']).toMatch(/javascript/);
+      expect((await request(kept).get('/assets/both.js')).text).toBe('live');
+      expect((await request(kept).get('/assets/never.js')).status).toBe(404);
+      expect((await request(kept).get('/gone.js')).status).toBe(404);
+      fs.rmSync(previous, { recursive: true, force: true });
       // Every static HTML page, not only index.html (sim panel, arcade film, probes, labs).
       fs.writeFileSync(path.join(dir, 'sim-panel.html'), '<!doctype html>');
       fs.mkdirSync(path.join(dir, 'crt-lab'));
