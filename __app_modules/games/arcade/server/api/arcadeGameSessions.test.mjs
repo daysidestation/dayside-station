@@ -97,6 +97,18 @@ describe('POST /observations — push ingress for self-reporting surfaces', () =
     expect(recorded).toHaveLength(heard);
   });
 
+  it('passes on that a sent game was closed and why, for a known reason only', async () => {
+    const send = (observation) => call(createArcadeGameSessionsRouter({ recordObservation, logger: quiet }), 'POST', '/observations', {
+      deviceId: 'd', surface: 'browser-emulator', observation: { state: 'paused', loaded: false, ...observation } });
+    await send({ closed: { sendId: 'send-1', why: 'time-up', words: 'anything at all' } });
+    expect(recorded.at(-1).observation.closed).toEqual({ sendId: 'send-1', why: 'time-up' });
+    const heard = recorded.length;
+    for (const wrong of [{ closed: { sendId: 'send-1', why: 'bored' } }, { closed: { why: 'player' } }, { closed: 'player' }, { loaded: true, closed: { sendId: 'send-1', why: 'player' } }]) {
+      expect((await send(wrong)).status).toBe(400);
+    }
+    expect(recorded).toHaveLength(heard);
+  });
+
   it('rejects an invalid loaded value', async () => {
     const r = await call(createArcadeGameSessionsRouter({ recordObservation, logger: quiet }), 'POST', '/observations', {
       deviceId: 'd', surface: 'browser-emulator', observation: { state: 'playing', loaded: 'yes' },

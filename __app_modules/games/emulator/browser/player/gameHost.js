@@ -25,6 +25,8 @@
  *                  library: { userId, screen, admitted, sent, names }; `game` is the one being opened.
  *   sent           null | ({ viewer, game }) -> { sendId, start, startedBy } | null: the send that opened this
  *                  game. Every save names it, so a late one never lands on a newer send.
+ *   closing        null | () -> why | null, asked when a launch ends: why the game was closed (gameCloseReasons.mjs),
+ *                  which ends its send; null = it was not, as at a reload
  *   leaveWhenKept  true = the game may close once its last save is on this device, when the
  *                  server cannot be reached; false = it waits for the server
  *   escapeOpensMenu  true = Escape on a keyboard opens the game's menu
@@ -158,6 +160,7 @@ export function standaloneGameHost(overrides = {}) {
     overlayData: o.overlayData,
     createEffects: o.createEffects ?? null,
     sent: o.sent ?? null,
+    closing: o.closing ?? null,
     leaveWhenKept: o.leaveWhenKept === true,
     escapeOpensMenu: o.escapeOpensMenu === true,
     followsScreenVolume: o.followsScreenVolume === true,

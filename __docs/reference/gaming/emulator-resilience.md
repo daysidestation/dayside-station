@@ -47,6 +47,7 @@ A web game page has three layers:
 | `followsScreenVolume` | `false` | `false`; `true` in the game app |
 | `startLevel` | 70 | 0: with no level saved the garage starts mute |
 | `unsavable` | `null`: such a game opens like any other; `'owner'` on `/games/play`, where a game kept for one person opens for them alone | `null`; `'anyone'` in the game app, where it is anyone's. Both say on the start card that nothing is kept. A signed-in person still plays it as themselves, and only saving is off |
+| `closing()` | null | null; the game app says why the game was closed, or null at a reload |
 | `sent()` | null | null; the game app gives the send it plays under (`sendId`, `start`, and `startedBy` for the start card) |
 | `leaveWhenKept` | `false`: exit waits for the server | `false`; `true` in the game app |
 | `escapeOpensMenu` | `false`: Escape goes to the page | `false`; `true` in the game app |
@@ -154,6 +155,10 @@ never shows the arcade grid.
   network, no answer in 8 seconds, or a send that has ended). Any other save
   error keeps the game on the screen with its message, and another item sent to the
   screen is then refused. Exit game in the menu takes the same road.
+  Closing ends the send ([emulator-progress.md](./emulator-progress.md#closing-ends-the-send));
+  the page says why through the host's `closing()`.
+- **Time up.** When the play budget is spent the game saves and the app closes by itself.
+  If the save is refused, the game stays, stopped, with its message.
 - **Keys.** Escape on a keyboard opens and closes the game menu. Back on a remote
   (the TV's or the phone's) saves and closes.
 - **Two sends of one game.** The second waits until the first has closed, and starts a

@@ -53,10 +53,17 @@ test('by keyboard: the card, play, the menu, and Back only after the last save i
   expect(stepsIn(last.snapshot)).toBe(8);
   expect(last.origin).toMatchObject({ actor: 'adult-a', deviceId: 'office-tv' });
   expect(fixture.saves.map((save) => save.body.sendId)).toEqual(['send-1']);
+  await expect.poll(() => fixture.sentGames.read('send-1').closed?.why).toBe('screen');
+
+  // Opened again by hand: nobody's time, nobody's saves.
+  await page.goto(ADDRESS);
+  await running(page);
+  expect(await steps(page)).toBe(0);
+  expect(fixture.reports.at(-1).userId).toBeNull();
 });
 
 test('by gamepad: the card and Exit game, with nothing of the arcade before or after', async ({ page }) => {
-  fixture = await screenGame(page);
+  fixture = await screenGame(page, { sent: { sendId: 'send-1' } });
   await fixture.saved({ battery: 3, moment: 7 });
   await page.goto(ADDRESS);
   await page.evaluate(() => window.__plugPad());
@@ -76,6 +83,7 @@ test('by gamepad: the card and Exit game, with nothing of the arcade before or a
   await expect(playing(page)).toHaveCount(0);
   await expect(page.getByText('Other Game')).toHaveCount(0);
   expect(stepsIn((await fixture.repository.read(fixture.key)).snapshot)).toBe(4);
+  await expect.poll(() => fixture.sentGames.read('send-1').closed?.why).toBe('player');
 });
 
 test('the card says whose game it is and who started it, and leads back to before somebody else did', async ({ page }) => {
@@ -220,6 +228,7 @@ test('a page reloaded in play goes on as the same send', async ({ page }) => {
   await running(page);
   expect(await steps(page)).toBe(1);
   expect(new Set(fixture.saves.map((save) => save.body.sendId))).toEqual(new Set(['send-1']));
+  expect(fixture.sentGames.read('send-1').closed).toBeNull();
 });
 
 test('on a screen page Escape opens the menu, and Back on the phone remote saves and closes', async ({ page }) => {

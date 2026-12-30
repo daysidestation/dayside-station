@@ -110,7 +110,10 @@ export async function screenGame(page, { sent = {}, game = {}, settings = { auto
       if (request.method() !== 'GET') saves.push({ path, status: answer.status, body: request.postDataJSON() });
       return route.fulfill({ status: answer.status, json: await answer.json() });
     }
-    if (path.endsWith('/arcade-game-sessions/observations')) reports.push(request.postDataJSON());
+    if (path.endsWith('/arcade-game-sessions/observations')) {
+      const report = request.postDataJSON(); reports.push(report);
+      if (report.observation.closed) sentGames.close({ deviceId: report.deviceId, ...report.observation.closed });
+    }
     if (path === '/api/v1/screens/office-tv') return route.fulfill({ json: { screen: 'office-tv', layout: { children: [{ widget: 'clock', grow: 1 }] }, input: { type: 'keyboard' }, websocket: { commands: true, guardrails: { device: 'office-tv' } } } });
     if (isShellRead(path)) return route.fulfill({ json: shellAnswer(path) });
     return route.fulfill({ json: {} });

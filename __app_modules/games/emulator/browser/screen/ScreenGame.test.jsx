@@ -20,6 +20,7 @@ vi.mock('../EmulatorConsole.jsx', async () => {
 
 import { createScope } from '../../../../../__capabilities/screen-host/portable/runtime/scope.mjs';
 import { Presentation } from '../../../../../__capabilities/screen-host/browser/runtime.mjs';
+import { wsService } from '../../../../../frontend/src/services/WebSocketService.js';
 import { ScreenGame, MESSAGE_MS } from './ScreenGame.jsx';
 
 const sent = { sendId: 'send-1', system: 'gb', gameId: 'sample-game', player: 'child-a', startedBy: 'adult-a', start: 'resume' };
@@ -130,5 +131,67 @@ describe('ScreenGame', () => {
     expect(screen.queryByTestId('console')).toBeNull();
     expect(container.textContent).toBe('');
     expect(save.mounts).toBe(1);
+  });
+
+  describe('the end of the send', () => {
+    const reports = () => api.mock.calls.filter(([path]) => path.endsWith('/observations')).map(([, body]) => body.observation);
+    const closes = () => reports().flatMap((seen) => (seen.closed ? [seen.closed] : []));
+    // A host takes the page away once the scope is closed.
+    const hosted = async (...args) => {
+      const view = open(...args);
+      view.closed.mockImplementation(() => view.unmount());
+      await screen.findByTestId('console');
+      return view;
+    };
+
+    it('Exit game in the menu: closed by the player, and nothing is left open', async () => {
+      await hosted();
+      await act(async () => { await save.props.onExit(); });
+      await waitFor(() => expect(closes()).toEqual([{ sendId: 'send-1', why: 'player' }]));
+      expect(reports().at(-1)).toMatchObject({ loaded: false });
+    });
+
+    it('Back, or another item: closed on the screen, after the save', async () => {
+      let answer; save.guard = () => new Promise((resolve) => { answer = resolve; });
+      const { scope } = await hosted();
+      let closing;
+      await act(async () => { closing = scope.close(); });
+      expect(closes()).toEqual([]);
+      await act(async () => { answer({ status: 'ok' }); await closing; });
+      await waitFor(() => expect(closes()).toEqual([{ sendId: 'send-1', why: 'screen' }]));
+    });
+
+    it('time up: the game saves and closes by itself', async () => {
+      const { closed } = await hosted();
+      const [, hear] = wsService.subscribe.mock.calls.at(-1);
+      await act(async () => { hear({ event: 'arcade.session.progress', sessionId: 's1', state: 'playing', playedMs: 9, remainingMs: 0 }); });
+      await waitFor(() => expect(closed).toHaveBeenCalledTimes(1));
+      await waitFor(() => expect(closes()).toEqual([{ sendId: 'send-1', why: 'time-up' }]));
+    });
+
+    it('a save that is refused keeps the send, also when the time is up', async () => {
+      save.guard = async () => ({ status: 'error' });
+      const { scope, closed } = await hosted();
+      const [, hear] = wsService.subscribe.mock.calls.at(-1);
+      await act(async () => { hear({ event: 'arcade.session.progress', sessionId: 's1', state: 'playing', playedMs: 9, remainingMs: 0 }); });
+      expect(closed).not.toHaveBeenCalled();
+      save.guard = async () => ({ status: 'ok' });
+      await act(async () => { await scope.close(); });
+      await waitFor(() => expect(closes()).toEqual([{ sendId: 'send-1', why: 'screen' }]));
+    });
+
+    it('a page that goes away without closing, as at a reload, says nothing of it', async () => {
+      const { unmount } = await hosted();
+      unmount();
+      await waitFor(() => expect(reports().at(-1)).toMatchObject({ loaded: false }));
+      expect(closes()).toEqual([]);
+    });
+
+    it('a game nobody sent has no send to close', async () => {
+      const { scope } = await hosted(library({ sent: null }));
+      await act(async () => { await scope.close(); });
+      await waitFor(() => expect(reports().at(-1)).toMatchObject({ loaded: false }));
+      expect(closes()).toEqual([]);
+    });
   });
 });

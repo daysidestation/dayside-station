@@ -65,7 +65,7 @@ export function createArcadeGameSessionReporter({
     }
   };
 
-  const send = (state, { loaded = true, failure = null } = {}) => {
+  const send = (state, { loaded = true, failure = null, closed = null } = {}) => {
     if (!current) return;
     let controllers = null;
     try {
@@ -82,6 +82,7 @@ export function createArcadeGameSessionReporter({
         loaded,
         opened: current.opened,
         ...(failure ? { failure } : {}),
+        ...(closed ? { closed } : {}),
         loadId: current.loadId,
         loadedAt: current.loadedAt,
         observedAt: new Date().toISOString(),
@@ -164,11 +165,13 @@ export function createArcadeGameSessionReporter({
     /**
      * Nothing is loaded any more. `content: null` is what tells the server the
      * session is over rather than merely paused.
+     * @param {{ sendId: string, why: string }|null} [closed]  the send this was, when the game was closed: a reload ends
+     *   a session and keeps its send
      */
-    ended() {
+    ended(closed = null) {
       if (!current) return;
       stopHeartbeat();
-      send('paused', { loaded: false });
+      send('paused', { loaded: false, closed });
       current = null;
     },
 

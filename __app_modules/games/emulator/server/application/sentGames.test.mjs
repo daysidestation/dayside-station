@@ -206,6 +206,67 @@ describe('createSentGames', () => {
     expect(logger.warn).toHaveBeenCalledWith('emulator.sent_games.write_failed', { error: 'full' });
   });
 
+  describe('a send that was closed', () => {
+    const played = { deviceId: 'office-tv', contentId: 'arcade:gb/sample-game-usa' };
+
+    it('opens nothing again, and still takes the last save that names it', () => {
+      const { clock, sent } = setup();
+      sent.record(grant());
+      clock.now += HOUR;
+      expect(sent.close({ sendId: 'send-1', deviceId: 'office-tv', why: 'player' })).toBe(true);
+      expect(sent.newest('office-tv')).toBeNull();
+      expect(sent.sendFor(played)).toBeNull();
+      expect(sent.find(asked(grant()))).toBeNull();
+      const last = sent.find({ ...asked(grant()), sendId: 'send-1' });
+      expect(last).toMatchObject({ startedBy: 'adult-a' });
+      sent.used(last);
+      expect(sent.newest('office-tv')).toBeNull();
+    });
+
+    it('leaves the other sends to that screen alone', () => {
+      const { sent } = setup();
+      sent.record(grant());
+      sent.record(grant({ sendId: 'send-2', startedBy: 'adult-b' }));
+      sent.close({ sendId: 'send-1', deviceId: 'office-tv', why: 'screen' });
+      expect(sent.newest('office-tv').sendId).toBe('send-2');
+      expect(sent.sendFor(played)).toMatchObject({ startedBy: 'adult-b' });
+    });
+
+    it.each(['player', 'sender', 'time-up', 'screen'])('its record says when it was over and why: %s, also after a restart', (why) => {
+      const { clock, open, sent } = setup();
+      sent.record(grant());
+      expect(sent.read('send-1').closed).toBeNull();
+      clock.now += 1000;
+      sent.close({ sendId: 'send-1', deviceId: 'office-tv', why: why });
+      clock.now += 1000;
+      sent.close({ sendId: 'send-1', deviceId: 'office-tv', why: why === 'player' ? 'sender' : 'player' });
+      sent.record(grant());
+      for (const record of [sent, open()]) {
+        expect(record.read('send-1').closed).toEqual({ at: START + 1000, why });
+        expect(record.newest('office-tv')).toBeNull();
+      }
+    });
+
+    it('knows no other reason, and no send that is not on record', () => {
+      const { sent } = setup();
+      sent.record(grant());
+      expect(() => sent.close({ sendId: 'send-1', deviceId: 'office-tv', why: 'bored' })).toThrow(expect.objectContaining({ code: 'ECLOSEREASON' }));
+      expect(sent.newest('office-tv')).not.toBeNull();
+      expect(sent.close({ sendId: 'send-9', deviceId: 'office-tv', why: 'player' })).toBe(false);
+      expect(sent.close({ sendId: 'send-1', deviceId: 'den-tv', why: 'player' })).toBe(false);
+      expect(sent.newest('office-tv')).not.toBeNull();
+      expect(sent.read('send-9')).toBeNull();
+    });
+
+    it('a stored row from before sends could close is open; one with a damaged close is dropped', () => {
+      const row = { ...grant(), sentAt: START, at: START };
+      expect(setup([row]).sent.newest('office-tv')).toMatchObject({ sendId: 'send-1', closed: null });
+      const { logger, sent } = setup([{ ...row, closed: { at: 'x', why: 'player' } }]);
+      expect(sent.read('send-1')).toBeNull();
+      expect(logger.warn).toHaveBeenCalledTimes(1);
+    });
+  });
+
   describe('sendFor, asked by the play meter', () => {
     const played = (rest = {}) => ({ deviceId: 'office-tv', contentId: 'arcade:gb/sample-game-usa', ...rest });
 

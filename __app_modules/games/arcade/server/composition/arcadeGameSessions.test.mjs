@@ -444,6 +444,19 @@ describe('a game sent to a screen', () => {
     });
   });
 
+  it('that is closed ends the session and is told on', async () => {
+    const onClosed = vi.fn();
+    await inHouse({ sendFor: () => ({ startedBy: 'adult-a', player: 'child-a' }), onClosed }, async (r) => {
+      await play(r, 0);
+      const closed = { sendId: 'send-1', why: 'player' };
+      await r.recordObservation.execute({ deviceId: 'office-tv', surface: 'browser-emulator',
+        observation: { state: 'paused', loaded: false, loadId: 'load-1', observedAt: at(5), confidenceMs: 0, closed } });
+      expect(await r.sessions.findOpenForDevice('office-tv')).toBeNull();
+      expect(onClosed).toHaveBeenCalledWith({ deviceId: 'office-tv', ...closed });
+      r.stop();
+    });
+  });
+
   it('has no limit when a parent sent it, whatever their profile says, and a child\'s time is counted', async () => {
     for (const [sender, limited] of [['adult-a', false], ['child-b', true]]) {
       const events = [];

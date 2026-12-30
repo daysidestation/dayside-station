@@ -1,4 +1,5 @@
 import { playedGameId } from '#shared/contracts/media/itemFormat.mjs';
+import { GAME_CLOSE_REASONS } from '#shared/contracts/media/gameCloseReasons.mjs';
 import { PLAY_WINDOW_MS } from './EmulatorAccessPolicy.mjs';
 
 /**
@@ -9,6 +10,9 @@ import { PLAY_WINDOW_MS } from './EmulatorAccessPolicy.mjs';
  *
  * A screen can hold several. The game that was running when another one was sent
  * still has its last save to write, so a send never takes an earlier grant away.
+ *
+ * Closing the game ends its send: nothing opens or pays under it again. Only a save that names it is still taken,
+ * for as long as the grant would have lasted.
  *
  * @typedef {object} SentGame
  * @property {string} sendId
@@ -24,6 +28,7 @@ import { PLAY_WINDOW_MS } from './EmulatorAccessPolicy.mjs';
  * @property {'resume'|'new'} start  `new` until the player's progress was reset for this send
  * @property {number} sentAt         the send, ms
  * @property {number} at             the send or the last accepted save, ms
+ * @property {{ at: number, why: string }|null} closed  when the game was closed and why (gameCloseReasons.mjs)
  */
 
 /** A game left running saves by itself, so saves alone must not keep a grant open. */
@@ -39,6 +44,7 @@ const meterId = (id) => norm(id).replace(/[^a-z0-9_-]/g, '-');
 const isText = (value) => typeof value === 'string' && value !== '';
 const isPerson = (value) => value === null || isText(value);
 /** Saves under a grant name the sender, so a send that opens a player's saves must have one. */
+const isClose = (value) => value == null || (Number.isFinite(value.at) && GAME_CLOSE_REASONS.includes(value.why));
 const saysWhoSent = ({ player, startedBy }) => !player || isText(startedBy);
 
 /**
@@ -57,13 +63,13 @@ export function createSentGames({ now = () => Date.now(), store = null, logger =
   }
   const isGrant = (row) => [row?.sendId, row?.screenId, row?.system, row?.gameId].every(isText)
     && isPerson(row.player) && isPerson(row.startedBy) && saysWhoSent(row) && ['resume', 'new'].includes(row.start)
-    && Number.isFinite(row.sentAt) && Number.isFinite(row.at);
+    && Number.isFinite(row.sentAt) && Number.isFinite(row.at) && isClose(row.closed);
 
   try {
     const rows = store?.read() ?? [];
     if (!Array.isArray(rows)) throw new Error('not a list');
     const good = rows.filter(isGrant);
-    for (const row of good) grants.set(row.sendId, Object.freeze(row));
+    for (const row of good) grants.set(row.sendId, Object.freeze({ ...row, closed: row.closed ?? null }));
     if (good.length < rows.length) logger?.warn?.('emulator.sent_games.rows_damaged', { dropped: rows.length - good.length });
   } catch (error) {
     logger?.warn?.('emulator.sent_games.unreadable', { error: error.message });
@@ -81,18 +87,22 @@ export function createSentGames({ now = () => Date.now(), store = null, logger =
   }
   const latest = (matches) => [...grants.values()].findLast((grant) => isLive(grant) && matches(grant)) ?? null;
 
+  const latestOpen = (matches) => latest((grant) => !grant.closed && matches(grant));
+
   return {
-    /** Remember a send. @param {Omit<SentGame, 'sentAt'|'at'>} grant */
+    /** Remember a send. @param {Omit<SentGame, 'sentAt'|'at'|'closed'>} grant */
     record({ sendId, screenId, system, gameId, catalogId, player, startedBy, start }) {
       if (!saysWhoSent({ player, startedBy })) {
         throw Object.assign(new Error('A game sent for a player must say who sent it'), { code: 'ESENDERREQUIRED' });
       }
       // The same send asked for again must not reset progress a second time.
-      const again = grants.get(sendId)?.start === 'resume';
+      const before = grants.get(sendId);
+      const again = before?.start === 'resume';
       const sentAt = now();
       grants.delete(sendId);
       grants.set(sendId, Object.freeze({
         sendId, screenId, system, gameId, catalogId, player, startedBy, start: again ? 'resume' : start, sentAt, at: sentAt,
+        closed: before?.closed ?? null,
       }));
       persist();
     },
@@ -118,21 +128,39 @@ export function createSentGames({ now = () => Date.now(), store = null, logger =
       grants.set(sendId, Object.freeze({ ...grant, start: 'resume' }));
       persist();
     },
-    /** The latest game sent to a screen, whichever was saved last. @returns {SentGame|null} */
-    newest: (screenId) => latest((grant) => norm(grant.screenId) === norm(screenId)),
     /**
-     * The grant that opens this player's saves for this game on this screen: the send that is named, or else the latest.
+     * The game was closed on its screen. The first report counts.
+     * @param {{ sendId: string, deviceId: string, why: string }} closed  `deviceId` is the id the page meters with
+     * @returns {boolean} whether that send to that screen is on record
+     */
+    close({ sendId, deviceId, why }) {
+      if (!GAME_CLOSE_REASONS.includes(why)) throw Object.assign(new Error('A game is closed for a known reason'), { code: 'ECLOSEREASON' });
+      const grant = grants.get(sendId);
+      if (!grant || meterId(grant.screenId) !== meterId(deviceId)) return false;
+      if (!grant.closed) {
+        grants.set(sendId, Object.freeze({ ...grant, closed: Object.freeze({ at: now(), why }) }));
+        persist();
+      }
+      return true;
+    },
+    /** What is on record of one send, also once it is closed. @returns {SentGame|null} */
+    read: (sendId) => grants.get(sendId) ?? null,
+    /** The latest game sent to a screen that was not closed, whichever was saved last. @returns {SentGame|null} */
+    newest: (screenId) => latestOpen((grant) => norm(grant.screenId) === norm(screenId)),
+    /**
+     * The grant that opens this player's saves for this game on this screen: the send that is named, or else the latest
+     * that was not closed. The last save of a closed game names its send.
      * @returns {SentGame|null}
      */
-    find: ({ screenId, system, gameId, player, sendId = null }) => (norm(player) ? latest((grant) => norm(grant.screenId) === norm(screenId)
+    find: ({ screenId, system, gameId, player, sendId = null }) => (norm(player) ? (sendId ? latest : latestOpen)((grant) => norm(grant.screenId) === norm(screenId)
       && grant.system === system && grant.gameId === gameId && norm(grant.player) === norm(player)
       && (!sendId || grant.sendId === sendId)) : null),
     /**
      * Who sent the game a screen reports playing, and for whom.
-     * @returns {{startedBy: string|null, player: string|null}|null}  null when nobody sent it there
+     * @returns {{startedBy: string|null, player: string|null}|null}  null when nobody sent it there, or it was closed since
      */
     sendFor({ deviceId, contentId }) {
-      const grant = latest((sent) => meterId(sent.screenId) === meterId(deviceId)
+      const grant = latestOpen((sent) => meterId(sent.screenId) === meterId(deviceId)
         && playedGameId({ catalogId: sent.catalogId, system: sent.system, id: sent.gameId }) === contentId);
       return grant && { startedBy: grant.startedBy, player: grant.player };
     },

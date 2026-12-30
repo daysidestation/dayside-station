@@ -132,6 +132,7 @@ export function buildBezelTable(gamesConfig = null, logger = console) {
  * @param {Function} [config.isParent]   (userId) => boolean. A parent's play has no limit and no play windows.
  * @param {Function} [config.sendFor]    ({deviceId, contentId}) => {startedBy, player} | null: who sent this game there.
  * @param {Function} [config.onStartFailed] ({deviceId, contentId, code}) => void: a game did not start on that device.
+ * @param {Function} [config.onClosed]   ({deviceId, sendId, why}) => void: a game that was sent there was closed.
  * @param {Function} [config.createAdbAdapter] `(target, deps) => adbAdapter`; defaults to AdbAdapter.
  * @returns {{ trackers: ArcadeGameSessionTracker[], sessions, intents, start(): Promise<void>, stop(): void,
  *   deviceReconciliation: Promise<void> }}
@@ -151,7 +152,7 @@ export function createArcadeGameSessionTracking(config) {
     devicesConfig, gamesConfig, gamesCatalog = null, arcadeOverlayConfig = null, configService, eventBus, httpClient,
     daysideHost = null, overlayPath = '/arcade-film.html',
     grants = null, haGateway = null, sendPush = null, profileFor = null, assertionsFor = null,
-    timezoneFor = null, isParent = null, sendFor = () => null, onStartFailed = () => {},
+    timezoneFor = null, isParent = null, sendFor = () => null, onStartFailed = () => {}, onClosed = () => {},
     intervalMs = DEFAULT_INTERVAL_MS,
     scheduler = new NodeApplicationScheduler(),
     now = () => new Date().toISOString(),
@@ -356,6 +357,7 @@ export function createArcadeGameSessionTracking(config) {
     // A page on the same device can play the same game, so each surface has its own record.
     startFor: ({ surface, ...asked }) => (surface === CONSOLE_SURFACE ? launched.find(asked) : sendFor(asked)),
     onStartFailed,
+    onClosed,
     logger,
   });
 

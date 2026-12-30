@@ -16,15 +16,17 @@ import { ArcadeGameSessionState } from "../../domain/value-objects/ArcadeGameSes
  * value, which keeps this use case free of "is it really gone?" heuristics.
  */
 export class RecordArcadeGameObservation {
-  #sessions; #announcer; #newSessionId; #trustedGapMs; #startFor; #onStartFailed; #logger;
+  #sessions; #announcer; #newSessionId; #trustedGapMs; #startFor; #onStartFailed; #onClosed; #logger;
 
   /**
    * @param {Function} [deps.startFor] ({deviceId, surface, contentId, loadId}) -> {startedBy, player} | null:
    *   who started this game there, as the server recorded it. `startedBy` null: somebody unknown did.
    * @param {Function} [deps.onStartFailed] ({deviceId, contentId, code}) -> void|Promise: a game did not start there.
    *   `code` is one of `gameStartFailures.mjs`.
+   * @param {Function} [deps.onClosed] ({deviceId, sendId, why}) -> void|Promise: a game that was sent there was
+   *   closed. `why` is one of `gameCloseReasons.mjs`.
    */
-  constructor({ sessions, announcer = null, newSessionId, trustedGapMs, startFor = () => null, onStartFailed = () => {}, logger = console }) {
+  constructor({ sessions, announcer = null, newSessionId, trustedGapMs, startFor = () => null, onStartFailed = () => {}, onClosed = () => {}, logger = console }) {
     if (!sessions) throw new Error('RecordArcadeGameObservation requires a sessions repository');
     if (typeof newSessionId !== 'function') throw new Error('RecordArcadeGameObservation requires newSessionId()');
     if (!Number.isFinite(trustedGapMs) || trustedGapMs <= 0) {
@@ -36,6 +38,7 @@ export class RecordArcadeGameObservation {
     this.#trustedGapMs = trustedGapMs;
     this.#startFor = startFor;
     this.#onStartFailed = onStartFailed;
+    this.#onClosed = onClosed;
     this.#logger = logger;
   }
 
@@ -46,12 +49,13 @@ export class RecordArcadeGameObservation {
    * @param {string|null} [input.userId]  Who the surface says is playing. They pay only when no start is on record.
    * @param {string|null} [input.grantRef] The authorisation this play is charged against.
    * @param {Object} input.observation    { state, observedAt, confidenceMs, content }, and `failure: { code }`
-   *   beside `loaded: false` when a game did not start: it opens no session and bills nothing.
+   *   beside `loaded: false` when a game did not start: it opens no session and bills nothing. `closed: { sendId, why }`
+   *   beside `loaded: false` when a game that was sent there was closed, and not merely reloaded.
    */
   async execute({ deviceId, surface, userId = null, grantRef = null, observation }) {
     const {
       state, observedAt, confidenceMs = 0, content = null,
-      loadId = null, loadedAt = null, controllers = null, failure = null,
+      loadId = null, loadedAt = null, controllers = null, failure = null, closed = null,
     } = observation || {};
     // Compatibility for the original observation shape. New producers must say
     // whether a game is loaded; an identified game was necessarily loaded.
@@ -88,6 +92,8 @@ export class RecordArcadeGameObservation {
       result.switched = loadChanged;
       session = null;
     }
+
+    if (loaded === false && closed) await this.#closed({ deviceId, sendId: closed.sendId, why: closed.why });
 
     if (loaded === false && failure) {
       await this.#startFailed({ deviceId, contentId: nowPlayingId, code: failure.code });
@@ -172,6 +178,12 @@ export class RecordArcadeGameObservation {
     this.#logger.warn?.('arcade.game.start_failed', failed);
     try { await this.#onStartFailed(failed); }
     catch (error) { this.#logger.warn?.('arcade.game.start_failed_unheard', { ...failed, error: error.message }); }
+  }
+
+  async #closed(closed) {
+    this.#logger.info?.('arcade.game.closed', closed);
+    try { await this.#onClosed(closed); }
+    catch (error) { this.#logger.warn?.('arcade.game.close_unheard', { ...closed, error: error.message }); }
   }
 
   /**

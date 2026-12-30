@@ -131,7 +131,19 @@ set back by more than a minute, the grants from before have ended. A damaged fil
 gives no grants and one warning (`emulator.sent_games.unreadable` or
 `emulator.sent_games.rows_damaged`).
 
-`GET /library` answers `viewer.sent`: the game last sent to the asking screen
+#### Closing ends the send
+
+Closing a sent game ends its send, so nobody can open it again on the sender's time. The
+record keeps `closed: { at, why }` (reasons in
+[What a page reports](./arcade-game-sessions.md)), and `sentGames.read(sendId)` answers it
+until the grant would have ended. From then on the send is not in `viewer.sent`, pays for
+nothing and opens no saves. One thing is still taken: a save that names it, so the last
+save arrives however late it was sent within that time. The first report counts.
+
+A reload keeps the send, and so does a page that crashed: the play goes on where it was. If the last
+report never reaches the server, the send ends by its age, as above.
+
+`GET /library` answers `viewer.sent`: the game last sent to the asking screen and not closed
 (`sendId`, `system`, `gameId`, `player`, `startedBy`, `start`), or null. `start` is
 `new` until a reset under that grant is accepted, then `resume`. A plain save does
 not change it, because the page that is closing may still write one. A page that

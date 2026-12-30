@@ -161,6 +161,7 @@ describe('what app.mjs gives the parts around it', () => {
     expect(market).toContain('arcadeParent: gamePlayers.isParent,');
     expect(app.indexOf('const gamePlayers =')).toBeLessThan(app.indexOf('economyApi.market.bind({'));
     expect(arcade).toContain('sendFor: emulatorRuntime.sentGames.sendFor,');
+    expect(arcade).toContain('onClosed: emulatorRuntime.sentGames.close,');
     expect(app.indexOf('const emulatorRuntime =')).toBeLessThan(app.indexOf('createArcadeGameSessionTracking({'));
     expect(app.indexOf('const gamePlayers =')).toBeLessThan(app.indexOf('createArcadeGameSessionTracking({'));
   });

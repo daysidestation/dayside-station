@@ -1,5 +1,6 @@
 import express from 'express';
 import { sendInternalError } from '#api/utils/internalError.mjs';
+import { GAME_CLOSE_REASONS } from '#shared/contracts/media/gameCloseReasons.mjs';
 import { gameStartFailure } from '#shared/contracts/media/gameStartFailures.mjs';
 
 /**
@@ -46,6 +47,10 @@ export function createArcadeGameSessionsRouter({ authorizeKioskAction = null, re
     if (failure && (loaded !== false || !gameStartFailure(failure.code))) {
       return res.status(400).json({ error: 'observation.failure needs a known code, and loaded: false' });
     }
+    const closed = observation.closed ?? null;
+    if (closed && (loaded !== false || typeof closed.sendId !== 'string' || !closed.sendId || !GAME_CLOSE_REASONS.includes(closed.why))) {
+      return res.status(400).json({ error: 'observation.closed needs a sendId and a known reason, and loaded: false' });
+    }
     if (observation.loaded === undefined && !legacyShapeWarned) {
       legacyShapeWarned = true;
       logger.warn?.('play.observation.legacy_shape', { surface });
@@ -64,6 +69,7 @@ export function createArcadeGameSessionsRouter({ authorizeKioskAction = null, re
           opened: observation.opened === true,
           // Only the code: the words for it are the server's.
           ...(failure ? { failure: { code: failure.code } } : {}),
+          ...(closed ? { closed: { sendId: closed.sendId, why: closed.why } } : {}),
           loadId: observation.loadId ?? null,
           loadedAt: observation.loadedAt ?? null,
           content: observation.content ?? null,

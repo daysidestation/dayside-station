@@ -54,6 +54,14 @@ bills nothing. It is logged as `arcade.game.start_failed` and handed to
 `onStartFailed({ deviceId, contentId, code })`. The heartbeat stops with it, and starts
 again when "Try again" puts the start card or the game on the screen.
 
+A page that closes a game which was sent to it says so in its last report, with
+`loaded: false` and `closed: { sendId, why }`. The reasons are one list,
+`shared/contracts/media/gameCloseReasons.mjs`: `player` (Exit game in the menu), `sender`
+(stopped from another device), `time-up`, and `screen` (Back, or something else opened in
+its place; the screen cannot tell who asked). The session ends first, and then the send
+([Closing ends the send](./emulator-progress.md#closing-ends-the-send)). A page that is
+reloaded, or a save loaded in the middle of play, sends no `closed`.
+
 ## What is published
 
 Sessions are announced on both `arcade-session:<deviceId>` and the house-wide
@@ -191,8 +199,9 @@ when the server knows it. Whoever started the game pays:
 | Opened by hand on a console | Nobody, or whoever an authorisation at the reader names | Nobody |
 
 The server takes the sender from its own record of the send (`sendFor`, joined in
-`app.mjs`), which lasts two hours after the send or its last save. While that record
-lasts, the same game opened again on that screen is still the sender's. A name from the
+`app.mjs`), which lasts two hours after the send or its last save, or until the game is closed. While
+that record lasts, the same game after a reload is still the sender's; after a close it is
+opened by hand. A name from the
 page never decides who pays for a sent game, and a payer never changes once there is one.
 
 `LaunchService` reports every start it allowed (`recordStart`), and the arcade keeps the

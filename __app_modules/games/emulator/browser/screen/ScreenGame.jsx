@@ -74,11 +74,21 @@ export function ScreenGame({ game: catalogId }) {
   const barrier = useRef(null);
   const [failed, setFailed] = useState(false);
   const [ended, setEnded] = useState(false);
+  const why = useRef(null);
+  // A close that is refused, for a save, leaves the game open: the next one has its own reason.
+  const closeFor = useCallback(async (reason) => {
+    why.current = reason;
+    if (await lifecycle.close() === 'blocked') why.current = null;
+  }, [lifecycle]);
   const leave = useCallback(() => { void lifecycle.close(); }, [lifecycle]);
   useLayoutEffect(() => lifecycle.guard(closeCheck(() => barrier.current)), [lifecycle]);
   const holdUntilSaved = useCallback((save) => { barrier.current = save; }, []);
   // The id is read once: this page is one screen.
-  const host = useMemo(() => screenGameHost({ leave: () => { setEnded(true); leave(); } }), [leave]);
+  const host = useMemo(() => screenGameHost({
+    leave: () => { setEnded(true); void closeFor('player'); },
+    timeUp: () => { void closeFor('time-up'); },
+    closing: () => why.current ?? (lifecycle.signal.aborted ? 'screen' : null),
+  }), [closeFor, lifecycle]);
   const onRead = useCallback((result) => { if (result?.failed) setFailed(true); }, []);
   const renderShell = useCallback(({ library, viewer, onSelectGame, onStartFailed }) => (ended ? null : (
     <OneGame catalogId={catalogId} library={library} viewer={viewer} onSelectGame={onSelectGame} onStartFailed={onStartFailed} leave={leave} />

@@ -3645,6 +3645,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     timezoneFor: () => configService.getHouseholdTimezone(householdId),
     isParent: gamePlayers.isParent,
     sendFor: emulatorRuntime.sentGames.sendFor,
+    onClosed: emulatorRuntime.sentGames.close,
     logger: rootLogger.child({ module: 'arcade-game-sessions' }),
   });
   await arcadeGameSessionTracking.start();

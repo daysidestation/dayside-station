@@ -164,6 +164,16 @@ describe('arcadeGameSessionReporter', () => {
     expect(posted.at(-1).observation).toMatchObject({ loadId: 'launch-2', opened: false });
   });
 
+  it('says which send was closed and why, on the last report only', () => {
+    const r = build();
+    r.started({ content: CONTENT });
+    r.ended({ sendId: 'send-1', why: 'player' });
+    expect(posted.at(-1).observation).toMatchObject({ loaded: false, closed: { sendId: 'send-1', why: 'player' } });
+    r.started({ content: CONTENT });
+    r.ended();
+    expect(posted.every((p, i) => (i === 1) === ('closed' in p.observation))).toBe(true);
+  });
+
   it('ending twice reports once', () => {
     const r = build();
     r.started({ content: CONTENT });

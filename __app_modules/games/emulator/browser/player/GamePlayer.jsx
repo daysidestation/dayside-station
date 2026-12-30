@@ -211,10 +211,8 @@ export default function GamePlayer({ host: hostProp, directLaunch = null, onMoun
       logger,
     });
     reporterRef.current = reporter;
-    return () => {
-      reporter.ended();
-      if (reporterRef.current === reporter) reporterRef.current = null;
-    };
+    // The launch below ends its own report: it knows whether the game was closed.
+    return () => { if (reporterRef.current === reporter) reporterRef.current = null; };
   }, [meterDeviceId, logger]);
 
   const launchKey = launch?.key ?? null;
@@ -235,10 +233,14 @@ export default function GamePlayer({ host: hostProp, directLaunch = null, onMoun
         consoleLabel: consoleEntry?.label ?? null,
       },
     });
-    return () => { reporter.ended(); };
+    return () => {
+      const why = hostRef.current.closing?.() ?? null;
+      const sendId = why && (hostRef.current.sent?.({ viewer: library?.viewer, game })?.sendId ?? null);
+      reporter.ended(sendId ? { sendId, why } : null);
+    };
     // Identity changes preserve launchKey and are reported by the next effect.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [launchKey, library?.consoles, meterDeviceId]);
+  }, [launchKey, library?.consoles, meterDeviceId, logger]);
 
   useEffect(() => {
     if (launchKey) reporterRef.current?.updateIdentity(launch.userId ?? null);
