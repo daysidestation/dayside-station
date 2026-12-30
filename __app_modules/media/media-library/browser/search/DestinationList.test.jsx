@@ -234,4 +234,18 @@ describe('app screens never become the destination without a pick', () => {
     expect(d.source).toBe('ask');
     expect(resolvePlayDestination({ learnedIds: ['office-tv'], devices: [piano, office], kind: 'video' }).source).toBe('learned');
   });
+
+  it('devices not known yet hold their place, and a list that could not be read says so; this device is there either way', () => {
+    const { unmount } = render(tree({}, { ...fleetValue({ devices: [] }), loading: true }));
+    open();
+    expect(screen.getByTestId('dest-list').querySelectorAll('.ds-slot--loading .media-dest-list-row')).toHaveLength(3);
+    expect(screen.getByTestId('dest-list-row-local')).toBeInTheDocument();
+    unmount();
+    const failed = { ...fleetValue({ devices: [] }), error: new Error('down') };
+    render(tree({}, failed));
+    open();
+    expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t load the devices');
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(failed.refresh).toHaveBeenCalledTimes(1);
+  });
 });

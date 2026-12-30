@@ -86,7 +86,22 @@ describe('PhoneKeepsView', () => {
     apiMock.mockReturnValue(new Promise(() => {}));
     wrap();
     expect(screen.getByTestId('phone-keeps-loading')).toHaveTextContent('Asking home what Phone keeps…');
-    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+    expect(document.querySelectorAll('.keeps-main .keeps-item')).toHaveLength(6);
+  });
+
+  it('a phone that could not be asked says so with Retry, and not that nothing is kept', async () => {
+    apiMock.mockImplementation(async (path) => { if (path.includes('/keeps')) throw new Error('down'); return {}; });
+    wrap();
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Couldn’t load what Phone keeps');
+    expect(screen.queryByTestId('phone-keeps-none')).toBeNull();
+    apiMock.mockResolvedValue(view());
+    fireEvent.click(within(alert).getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByTestId('phone-keeps-none')).toBeInTheDocument();
+    apiMock.mockImplementation(async (path) => { if (path.includes('/keeps')) throw new Error('down'); return {}; });
+    fireEvent.click(screen.getByRole('button', { name: 'Check again' }));
+    expect(await screen.findByTestId('phone-keeps-stale')).toHaveTextContent('Couldn’t refresh what Phone keeps');
+    expect(screen.getByTestId('phone-keeps-none')).toBeInTheDocument();
   });
 
   it('says how to keep something and opens the library areas that hold music and books', async () => {

@@ -1,7 +1,7 @@
 import React, { Suspense, useContext, useEffect, useRef, useState } from 'react';
 import { Button, Group, Stack, Text, Title } from '@mantine/core';
 import { IconBook, IconDevices, IconPhoto, IconPlayerPlay, IconPlayerTrackNext, IconPlaylistAdd, IconVideo } from '@tabler/icons-react';
-import { Skeleton } from '@/lib/ui';
+import { DataSlot, Skeleton, SkeletonText } from '@/lib/ui';
 import lazyWithReload from '@/lib/chunkReload.js';
 import { describeBusy, pickerRowState } from '../../cast/castCopy.js';
 import { lastScreen, offeredScreen, rememberScreen } from '../../cast/lastScreen.js';
@@ -56,9 +56,16 @@ function Item({ cover, title, line, where, bare }) {
 function Looking() {
   return <>
     <Text className="media-sr-only" role="status">Checking link and screens…</Text>
-    <Skeleton height={44} radius="xl" style={{ maxWidth: '26rem' }} />
-    <div className="share-page__said"><Skeleton height={10} width={72} radius="sm" /></div>
+    <DataSlot name="the devices" outcome="loading" placeholder={SendShape} />
   </>;
+}
+
+/** Play with its choice of device, and the line under it. */
+export function SendShape() {
+  return <Stack aria-hidden="true">
+    <Skeleton height="2.75rem" radius="xl" style={{ maxWidth: '26rem' }} />
+    <div className="share-page__said"><Text component="div" size="sm"><SkeletonText width="6em" /></Text></div>
+  </Stack>;
 }
 
 /** Asked in the button's own place before something else on a screen ends. The answers are not where the press was, so a double press answers nothing. */

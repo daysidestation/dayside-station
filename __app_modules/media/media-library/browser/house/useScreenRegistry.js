@@ -15,7 +15,7 @@ const EMPTY = { screens: [], notSeenLately: [], retired: [], unnamed: [], roomAd
 export const REGISTRY_POLL_MS = 120_000;
 
 export function useScreenRegistry({ api = defaultApi, pollMs = REGISTRY_POLL_MS } = {}) {
-  const [state, setState] = useState({ ...EMPTY, loaded: false, available: true, error: null });
+  const [state, setState] = useState({ ...EMPTY, loaded: false, known: false, available: true, error: null });
   const roomWriteScope = useRef(null);
   const [roomSavePending, setRoomSavePending] = useState(false);
   useLayoutEffect(() => {
@@ -35,13 +35,13 @@ export function useScreenRegistry({ api = defaultApi, pollMs = REGISTRY_POLL_MS 
         roomAdjacency: res?.roomAdjacency && typeof res.roomAdjacency === 'object' ? res.roomAdjacency : {},
       };
       houseLog.registryLoaded({ screens: next.screens.length, notSeenLately: next.notSeenLately.length, retired: next.retired.length });
-      setState({ ...next, loaded: true, available: true, error: null });
+      setState({ ...next, loaded: true, known: true, available: true, error: null });
     } catch (error) {
       if (!isCurrent()) return;
       const unavailable = error?.status === 501 || error?.status === 404;
       houseLog.registryFailed({ status: error?.status ?? null, error: error?.message, unavailable });
       setState(prev => unavailable
-        ? { ...EMPTY, loaded: true, available: false, error: null }
+        ? { ...EMPTY, loaded: true, known: true, available: false, error: null }
         : { ...prev, loaded: true, error });
     }
   }, [api]);

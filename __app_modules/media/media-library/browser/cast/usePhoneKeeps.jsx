@@ -18,7 +18,7 @@ export const KEEPS_REFRESH_MS = 20_000;
 export const PhoneKeepsContext = createContext(null);
 
 const NONE = Object.freeze({
-  phones: [], views: {}, targets: [],
+  phones: [], views: {}, failures: {}, targets: [],
   forItem: () => ({ entries: [], lines: [] }),
   run: () => false,
   watch: () => () => {},
@@ -40,6 +40,8 @@ export function PhoneKeepsProvider({ children }) {
   );
   const outcomes = useContext(DispatchContext);
   const [views, setViews] = useState({});
+  // Phones whose last read failed. What an earlier read said stays in `views`.
+  const [failures, setFailures] = useState({});
   const [watchers, setWatchers] = useState(0);
   const inFlight = useRef(false);
   const alive = useRef(true);
@@ -54,8 +56,11 @@ export function PhoneKeepsProvider({ children }) {
           const view = await DaysideAPI(`api/v1/device/${encodeURIComponent(phone.id)}/keeps`);
           if (!alive.current) return;
           setViews((prev) => ({ ...prev, [phone.id]: view }));
+          setFailures((prev) => ({ ...prev, [phone.id]: null }));
           mediaLog.phoneKeepsRead({ deviceId: phone.id, installs: view?.installs?.length ?? 0, waiting: view?.waiting?.length ?? 0 });
         } catch (err) {
+          if (!alive.current) return;
+          setFailures((prev) => ({ ...prev, [phone.id]: err }));
           mediaLog.phoneKeepsReadFailed({ deviceId: phone.id, error: err?.message });
         }
       }
@@ -134,7 +139,7 @@ export function PhoneKeepsProvider({ children }) {
     return true;
   }, [targets, phones, outcomes, read]);
 
-  const value = useMemo(() => ({ phones, views, targets, forItem, run, watch, refresh: read }), [phones, views, targets, forItem, run, watch, read]);
+  const value = useMemo(() => ({ phones, views, failures, targets, forItem, run, watch, refresh: read }), [phones, views, failures, targets, forItem, run, watch, read]);
   return <PhoneKeepsContext.Provider value={value}>{children}</PhoneKeepsContext.Provider>;
 }
 

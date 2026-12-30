@@ -12,7 +12,7 @@ import { IconArchive, IconArrowBackUp, IconArrowMerge, IconChevronDown, IconDevi
 import { useFleetContext } from "../fleet/useFleetContext.js";
 import { DeviceIcon } from "../fleet/DeviceIcon.jsx";
 import { ConfirmModal } from '@/lib/ui/ConfirmModal.jsx';
-import { Callout } from '@/lib/ui/Callout.jsx';
+import { DataSlot, Skeleton, SkeletonText, dataOutcome } from '@/lib/ui';
 import { ErrorState } from '@/lib/ui/states.jsx';
 import { PlainButton } from "../shared/PlainButton.jsx";
 import { isPlaceholderName } from "../identity/browserIdentity.js";
@@ -269,6 +269,32 @@ function Fold({ testid, label, hint, rows, renderRow, whenOf = lastSeenOf }) {
   );
 }
 
+const SHAPE_ROWS = 8;
+/** The devices people named, before they are known. */
+export function DevicesShape() {
+  return (
+    <div className="screens-group" aria-hidden="true">
+      <div className="screens-group-head">
+        <Title order={2}>{KIND_GROUP.screen}</Title>
+        <span className="screens-col-label">Room</span>
+        <span className="screens-col-label">Last seen</span>
+      </div>
+      <ul className="house-list">
+        {Array.from({ length: SHAPE_ROWS }, (_, i) => (
+          <li key={i} className="house-item screens-row">
+            <div className="screens-row-toggle">
+              <span className="screens-kind"><Skeleton circle height="1.125rem" /></span>
+              <span className="house-item-head"><span className="screens-name"><SkeletonText width={i % 2 ? '8em' : '11em'} /></span></span>
+              <span className="screens-room" />
+              <span className="screens-seen"><SkeletonText width="9em" /></span>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 export function ScreenAdminView() {
   const { registry } = useFleetContext();
   const admin = useScreenAdmin({ registry });
@@ -317,6 +343,7 @@ export function ScreenAdminView() {
     const failedNames = [!a.ok && mergeScreen.name, !b.ok && mergeTarget.name].filter(Boolean);
     setMerging(current => current && {
       ...current,
+      reading: false,
       routines: [...(a.ok ? a.routines : []), ...(b.ok ? b.routines : [])],
       routineWarning: failedNames.length ? `Could not load routines for ${failedNames.join(' and ')}.` : null,
     });
@@ -340,7 +367,7 @@ export function ScreenAdminView() {
   };
   const chooseMergeTarget = (intoId) => {
     const into = live.find((s) => s.id === intoId) ?? null;
-    setMerging(current => current && { ...current, into, routines: [], routineWarning: null });
+    setMerging(current => current && { ...current, into, reading: !!into, routines: [], routineWarning: null });
   };
   const confirmMerge = async () => {
     const active = merging;
@@ -399,20 +426,18 @@ export function ScreenAdminView() {
       <header className="screens-head">
         <div className="screens-title">
           <Title order={1}>Rename or remove devices</Title>
-          {registry?.loaded && (
+          {registry && !registry.known && registry.available && <p className="screens-count"><SkeletonText width="16em" /></p>}
+          {registry?.known && (
             <p className="screens-count" data-testid="screen-admin-count">
               {named.length} {named.length === 1 ? 'device' : 'devices'}, {online} online now.<span className="screens-count-hint"> Pick one to rename, merge or remove it.</span>
             </p>
           )}
         </div>
       </header>
-      {registry?.error && (
-        <Callout tone="warning" data-testid="screen-admin-error">
-          Couldn't refresh the list of devices; it may be out of date.
-        </Callout>
-      )}
       <div className="screens-cols">
         <div className="screens-main" data-testid="screen-admin-list">
+          <DataSlot name="the list of devices" placeholder={DevicesShape} outcome={dataOutcome({ data: registry?.known || null, error: registry?.error })}
+            onRetry={() => registry.refresh?.()} refreshFailed={!!registry?.error} data-testid={registry?.error ? 'screen-admin-error' : undefined}>
           {groups.map(({ kind, rows }) => (
             <section key={kind} className="screens-group" aria-labelledby={`screen-admin-group-${kind}`}>
               <div className="screens-group-head">
@@ -423,6 +448,7 @@ export function ScreenAdminView() {
               <ul className="house-list">{rows.map((screen) => item(screen))}</ul>
             </section>
           ))}
+          </DataSlot>
         </div>
         <div className="screens-side">
           <AddScreenForm admin={admin} />
@@ -475,6 +501,7 @@ export function ScreenAdminView() {
         onConfirm={() => { if (canRetire && !retiring?.loading && !retiring?.submitting) confirmRetire(); }}
         onClose={() => setRetiring(null)}
       >
+        {retiring?.loading && <div className="house-section" aria-hidden="true"><Text component="div" size="sm"><SkeletonText width="14em" /></Text></div>}
         {retiring && !retiring.loading && retiring.routines && (
           <div data-testid="screen-admin-retire-routines" className="house-section">
             {retiring.routines.length ? (
@@ -520,6 +547,7 @@ export function ScreenAdminView() {
                 ))}
               </Stack>
             </Radio.Group>
+            {merging.reading && <Text component="div" size="sm" aria-hidden="true"><SkeletonText width="14em" /></Text>}
             {merging.routines.length > 0 && (
               <div data-testid="screen-admin-merge-routines">
                 <Text size="sm" fw={600}>Routines on these devices:</Text>

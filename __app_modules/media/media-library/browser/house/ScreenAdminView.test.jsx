@@ -32,7 +32,7 @@ beforeEach(() => {
   ];
   const byId = new Map(screens.map((s) => [s.id, s]));
   ctx.registry = {
-    loaded: true, available: true, error: null, screens,
+    loaded: true, known: true, available: true, error: null, screens,
     notSeenLately: [{ id: 'browser:gone', kind: 'browser', name: 'Old phone', lastSeen: '2026-08-01T00:00:00.000Z', aliases: [] }],
     retired: [{ id: 'screen:attic', kind: 'added', name: 'Attic TV' }],
     byId, refresh: vi.fn(async () => {}),
@@ -132,6 +132,27 @@ describe('ScreenAdminView', () => {
     fireEvent.click(screen.getByTestId('screen-admin-rename-save'));
     expect(await screen.findByText(/Room unavailable/)).toBeInTheDocument();
     expect(ctx.registry.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('holds the shape of the list until it is known, and a list that could not be read is not an empty one', () => {
+    ctx.registry = { ...ctx.registry, screens: [], loaded: false, known: false };
+    const { container, unmount } = wrap();
+    expect(container.querySelectorAll('.screens-main .screens-row')).toHaveLength(8);
+    expect(screen.queryByTestId('screen-admin-count')).toBeNull();
+    unmount();
+    ctx.registry = { ...ctx.registry, loaded: true, error: new Error('down') };
+    wrap();
+    expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t load the list of devices');
+    expect(screen.queryByTestId('screen-admin-count')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(ctx.registry.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the list when a refresh fails, and says so', () => {
+    ctx.registry = { ...ctx.registry, error: new Error('down') };
+    wrap();
+    expect(screen.getByTestId('screen-admin-error')).toHaveTextContent('Couldn’t refresh the list of devices');
+    expect(screen.getByTestId('screen-admin-count')).toBeInTheDocument();
   });
 
   it('retires only after showing the routines that point at the screen', async () => {
