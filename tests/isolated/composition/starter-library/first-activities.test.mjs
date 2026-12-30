@@ -101,6 +101,6 @@ it('holds all sixteen reproducible assets and refuses changed or missing files',
   bytes[100] ^= 1;
   await writeFile(image, bytes);
   await expect(readProposals(outputRoot, names)).rejects.toThrow(/not the proposed file/);
-  await unlink(file(manifest.pages[0].descriptionId));
-  await expect(readProposals(outputRoot, names)).rejects.toThrow(/missing/);
+  await unlink(join(second, 'packs', pack.id, asset(manifest.pages[0].descriptionId).path));
+  await expect(readProposals(second, names)).rejects.toThrow(/missing/);
 });

@@ -71,6 +71,16 @@ it('leaves a visitor edit unanswered', async () => {
   expect((await store.findById(id)).messages.map(m => m.content)).toEqual(['We ate early.']);
 });
 
+it('preserves unknown YAML fields byte for byte instead of appending a reply', async () => {
+  await run('18:00');
+  const file = path.join(home.dataDir, 'household/messaging/conversations', id + '.yml');
+  fs.appendFileSync(file, '\nvisitorNote: Keep this question open\n');
+  const before = fs.readFileSync(file);
+  expect(await run('18:15')).toEqual(none);
+  expect(fs.readFileSync(file)).toEqual(before);
+  expect((await store.findById(id)).messages).toHaveLength(1);
+});
+
 it('leaves a matching id with no synthetic ownership alone', async () => {
   await run('18:00');
   const thread = await store.findById(id);
