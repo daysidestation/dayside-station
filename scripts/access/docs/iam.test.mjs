@@ -116,3 +116,27 @@ test('rejects an HTTP security claim that conflicts with the owner declaration',
   rows[0].http.security = [{ device: [] }];
   expect(() => iamGraph(rows, matrix, parity)).toThrow();
 });
+
+function changedCheck(testId, action, patch) {
+  return { ...parity, results: parity.results.map(result => result.testId !== testId ? result : {
+    ...result, checks: result.checks.map(check => check.id === action ? patch(check) : check),
+  }) };
+}
+
+test('requires the current policy revision on the independent Admin denial', () => {
+  for (const policyRevision of [parity.policyRevision - 1, null]) {
+    const stale = changedCheck(map + '/wildcard-member', 'admin.enter', check => ({
+      ...check, policyRevision, enforcement: { ...check.enforcement, policyRevision },
+    }));
+    expect(() => iamGraph(publicMap, matrix, stale)).toThrow();
+  }
+});
+
+test.each(['self', 'other'])('requires inherited role provenance even for target %s', target => {
+  const rows = published('nfc.admin~map');
+  expect(JSON.stringify(iamGraph(rows, matrix, parity))).not.toContain('"inherited"');
+  for (const roles of [undefined, [], ['admin'], ['inherited', 'admin']]) {
+    const changed = changedCheck('nfc.admin~map/inherited-' + target, 'nfc.tags.read', check => ({ ...check, roles }));
+    expect(() => iamGraph(rows, matrix, changed)).toThrow();
+  }
+});

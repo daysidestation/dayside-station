@@ -64,12 +64,18 @@ function compareScenario(spec, result, needs, permissions, revision) {
       ownerId: p.relationship || p.scope === 'person' ? spec.owner ?? 'self' : null };
     const decision = check.enforcement;
     requireEvidence(isDeepStrictEqual(check.resource, target) && check.actual === check.explanation, id);
+    // A relationship check can still deny a selected inherited grant.
+    if (spec.role === 'inherited') {
+      requireEvidence(check.selection && isDeepStrictEqual(check.roles, [spec.role]), id);
+    }
     if (spec.noTarget || spec.noContext) {
       requireEvidence(decision === null && check.actual === 'indeterminate', id);
     } else {
       requireEvidence(decision && decision.reason === check.rule && decision.policyRevision === check.policyRevision
         && decision.effect === (spec.enforcement ?? check.actual)
-        && (check.actual !== 'allow' || decision.policyRevision === revision), id);
+        // AccessService rejects a foreign household before reading policy.
+        && (spec.foreign ? decision.reason === 'foreign_resource' && decision.policyRevision === null
+          : decision.policyRevision === revision), id);
     }
   }
   const blocked = result.checks.filter(c => c.actual === 'deny').map(c => c.id);
