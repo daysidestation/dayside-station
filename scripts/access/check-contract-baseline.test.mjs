@@ -459,6 +459,7 @@ describe('pushed caller eligibility', () => {
 
   function grant({ write, commit }, callerKinds) {
     const owner = '__capabilities/fixture';
+    register(write, ['__capabilities/iam', 'frontend', owner]);
     const permission = { id: 'fixture.read', label: 'Read fixture', serviceId: 'fixture', resourceType: 'fixture',
       scope: 'household', defaultRoles: [], effects: ['read'], sensitive: true, resolver: 'fixture' };
     write(owner + '/api.contract.yml', { owner, version: 1, operations: [], permissions: [{ ...permission, callerKinds,

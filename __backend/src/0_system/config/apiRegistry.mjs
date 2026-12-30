@@ -19,7 +19,8 @@ export function registryEntries(document) {
   return document.contracts;
 }
 
-/** An installed subset can validate the index without discovering files.
+/** Pass Station manifests through registryEntries first to check version and owner roots.
+ * An installed subset can validate the index without discovering files.
  * Git callers provide the complete independent listing for reconciliation.
  */
 export function registeredSources(entries, tracked) {
