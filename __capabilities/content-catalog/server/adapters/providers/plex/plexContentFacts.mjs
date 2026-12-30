@@ -1,9 +1,12 @@
 /**
  * What content limits need to know about Plex items: rating, library, labels
  * and the items above them. List rows leave most of this out, so it is read
- * from the full records, in batches, and kept for a minute.
+ * from the full records, in batches. A record older than a minute is still used
+ * while it is read again behind the answer, up to five minutes; past that the
+ * answer waits for it. So a changed rating or label holds within five minutes.
  */
 const FRESH_MS = 60_000;
+const USABLE_MS = 5 * 60_000;
 const BATCH = 50;
 const KEPT_PARTS = 20_000;
 // Only films and television are rated. Music, collections and playlists are
@@ -15,7 +18,7 @@ const keyOf = item => {
 };
 
 export class PlexContentFacts {
-  #read; #clock; #records = new Map(); #parts = new Map();
+  #read; #clock; #records = new Map(); #renewing = new Set(); #parts = new Map();
 
   /** @param {(keys: string) => Promise<object>} deps.read full records for a comma list of keys */
   constructor({ read, clock = Date.now }) {
@@ -25,21 +28,33 @@ export class PlexContentFacts {
 
   async #load(keys) {
     const now = this.#clock();
-    for (const [key, entry] of this.#records) if (now - entry.at >= FRESH_MS) this.#records.delete(key);
-    const wanted = [...new Set(keys)].filter(key => !this.#records.has(key));
-    for (let index = 0; index < wanted.length; index += BATCH) {
-      const batch = wanted.slice(index, index + BATCH);
-      const value = this.#read(batch.join(',')).then(answer => {
-        const rows = new Map((answer?.MediaContainer?.Metadata ?? []).map(row => [String(row.ratingKey), row]));
-        for (const row of rows.values()) this.#keepParts(row);
-        return rows;
-      });
+    for (const [key, entry] of this.#records) if (now - entry.at >= USABLE_MS) this.#records.delete(key);
+    const asked = [...new Set(keys)];
+    const old = asked.filter(key => now - this.#records.get(key)?.at >= FRESH_MS && !this.#renewing.has(key));
+    for (const { batch, value } of this.#readBatches(asked.filter(key => !this.#records.has(key)))) {
       for (const key of batch) this.#records.set(key, { at: now, value });
       value.catch(() => batch.forEach(key => { if (this.#records.get(key)?.value === value) this.#records.delete(key); }));
+    }
+    for (const key of old) this.#renewing.add(key);
+    for (const { batch, value } of this.#readBatches(old)) {
+      // A failed read leaves the old record to run out.
+      value.then(() => batch.forEach(key => this.#records.set(key, { at: now, value })), () => {})
+        .then(() => batch.forEach(key => this.#renewing.delete(key)));
     }
     const found = new Map();
     await Promise.all([...new Set(keys)].map(async key => found.set(key, (await this.#records.get(key).value).get(key) ?? null)));
     return found;
+  }
+
+  #readBatches(keys) {
+    return Array.from({ length: Math.ceil(keys.length / BATCH) }, (_, n) => {
+      const batch = keys.slice(n * BATCH, (n + 1) * BATCH);
+      return { batch, value: this.#read(batch.join(',')).then(answer => {
+        const rows = new Map((answer?.MediaContainer?.Metadata ?? []).map(row => [String(row.ratingKey), row]));
+        for (const row of rows.values()) this.#keepParts(row);
+        return rows;
+      }) };
+    });
   }
 
   // A file link names a part, and Plex cannot say which item a part belongs to.

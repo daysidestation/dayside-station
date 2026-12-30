@@ -987,7 +987,9 @@ earlier. What the caller may not see is left out, not blanked; so is an item of 
 unknown source, or one whose source cannot say within 4 s. The day's picks are chosen
 and stored for the household and checked on each read. A caller without limits is not
 checked. The check is `createCallerContent` (see
-[content sources](../content/content-sources.md)); Plex facts for it are kept 60 s.
+[content sources](../content/content-sources.md)); Plex facts for it are used
+up to 5 min (after 1 min they are read again behind the answer), so a changed rating or
+label holds within 5 min; a changed rule of a role holds at once.
 
 Lookups nobody waits for have lanes of their own (2 at once for the house, 2 for
 outside sites), so they never hold a place a request wants; waiting for a place
