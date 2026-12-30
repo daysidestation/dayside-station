@@ -24,6 +24,8 @@ export function resultToQueueInput(row) {
   if (row.itemType != null) input.itemType = row.itemType;
   const containerType = row.type ?? row.metadata?.type;
   if (containerType != null) input.type = containerType;
+  // A chapter of a recording: the part of it to play.
+  if (row.segment) input.segment = row.segment;
   if (typeof row.childCount === 'number') input.childCount = row.childCount;
   // Carry artist/album so Now Playing can show "<artist> — <album>" for a
   // directly-played track (containerExpansion already sets containerTitle

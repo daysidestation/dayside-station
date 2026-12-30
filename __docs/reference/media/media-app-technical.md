@@ -1092,7 +1092,7 @@ sittings of those only. The answer names every device of the window
     "count" (distinct items), "label",
     "audience": [{ "id", "name" }],
     "items": [{ "contentId", "title", "thumbnail", "art", "type", "startedAt", "localTime", "parentId", "grandparentId",
-                "grandparentTitle"?, "parentTitle"?, "parentIndex"?, "itemIndex"?, "place"?, "now"? }]
+                "grandparentTitle"?, "parentTitle"?, "parentIndex"?, "itemIndex"?, "place"?, "segment"?, "now"? }]
   }],
   "devices": ["<deviceId>"], "more": false,
   "tz": "<IANA zone>"|null,
@@ -1107,6 +1107,8 @@ An item's newest play, by its last start on any device, carries `place`
 item's records in every namespace, merged as Carry on merges them (`savedPlaces` in `householdMediaList.mjs`).
 `deviceId` is there when the place is on another device than the sitting's; `playhead` is 0 when only a
 short look is known.
+A chapter of a recording (`plex:<id>#<n>`) carries `segment` (`{ start, end }`, seconds in the recording) when its
+surround sidecar knows it (`chapterWindows`, playback capability); a play of it, here or on a screen, plays that part.
 Without a ledger wired the answer is `{ sittings: [], devices: [], more: false, tz, degraded: false }`.
 The read logs `media.history.read {days, rows, sittings, described, degraded}`
 at debug.

@@ -48,8 +48,8 @@ export function useItemVerbs() {
   const [choice, setChoice] = useState(null);
 
   const playLeaf = useCallback((item, record, from) => {
-    // The caller knows where it starts (History names the place, a next episode its beginning): no question, whatever is saved.
-    const plan = Number.isFinite(from.startAt) ? { kind: 'start' } : resumePlan(record, item);
+    // The caller knows where it starts (History names the place, a next episode its beginning, a chapter is a part of its recording): no question, whatever is saved.
+    const plan = item.segment || Number.isFinite(from.startAt) ? { kind: 'start' } : resumePlan(record, item);
     // A TV episode plays in its show: the show begun at the episode, its later
     // episodes after it (useContentDispatch `showId`). The household entry
     // names the show (its grandparentId); a bare tile item does not.

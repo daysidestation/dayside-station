@@ -3301,7 +3301,8 @@ contexts plays come from are the things the start page offers to start.
       else it plays again as below. A sitting of one item resumes the same way, and
       finished, or with no saved place, starts over (`playStart`). The server sends the saved place with an item's
       newest play only: where a play of it goes on from, by the one rule every play goes by, so 40 minutes on
-      Den TV still count after a short look here; listening counts from 30 s in, watching from 3 minutes. The play starts at exactly that place and never asks. How far an
+      Den TV still count after a short look here; listening counts from 30 s in, watching from 3 minutes. The play starts at exactly that place and never asks. One chapter of a recording
+      (a song of a concert) has its place in the whole of it, so it is played again from that chapter's own beginning to its end. How far an
       earlier play got is not kept. A song has none and starts at its start. What is on a device now says "Playing now"
       or "Paused now" in place of how far it got, on the row of the device it is on (`now`);
     - anything else (an occasion such as a household list, ambient listening,

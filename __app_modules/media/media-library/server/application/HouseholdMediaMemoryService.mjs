@@ -267,6 +267,7 @@ export class HouseholdMediaMemoryService {
   // What carry on's sources last said, for when one cannot be read.
   #lastGood = new Map();
   #outsideSources;
+  #chapterWindowOf;
   #completionRules;
   #callerContent;
   #rememberedMax;
@@ -347,6 +348,9 @@ export class HouseholdMediaMemoryService {
     mediaDescriber = null,
     // Content sources that are sites outside the house, slow to describe an item.
     outsideSources = [],
+    // (contentId) => {start, end} in seconds of a chapter of a recording (`plex:1#4`), else null:
+    // History plays that chapter again, not the recording.
+    chapterWindowOf = () => null,
     rememberedMax = REMEMBERED_MAX,
     // content-catalog createCallerContent: what is remembered is read without anyone's
     // limits, and every answer is checked for the current caller. Absent = no limits.
@@ -382,6 +386,7 @@ export class HouseholdMediaMemoryService {
     this.#timezone = typeof timezone === 'function' ? timezone : () => null;
     this.#progressTimeZone = typeof progressTimeZone === 'string' && progressTimeZone ? progressTimeZone : null;
     this.#outsideSources = new Set(outsideSources);
+    this.#chapterWindowOf = chapterWindowOf;
   }
 
   /** Whether watched/unwatched marks are wired (the router answers 501 if not). */
@@ -813,6 +818,7 @@ export class HouseholdMediaMemoryService {
         const place = isNewest && !NOT_RESUMABLE_TYPES.has(type) ? placeSeenFrom(sitting.deviceId, places.get(item.contentId, this.#displayMedia.get(display)?.mediaType ?? type)) : null;
         const on = keyOn(sitting.deviceId, item.contentId);
         const now = newestOn.get(on) === item ? nowOn.get(on) : null;
+        const segment = this.#chapterWindowOf(item.contentId);
         return {
           contentId: item.contentId,
           title: display?.title ?? item.title ?? null,
@@ -827,6 +833,7 @@ export class HouseholdMediaMemoryService {
           ...(display?.parentTitle ? { parentTitle: display.parentTitle } : {}),
           ...(type === 'episode' && display?.itemIndex != null ? { parentIndex: display.parentIndex, itemIndex: display.itemIndex } : {}),
           ...(place ? { place } : {}),
+          ...(segment ? { segment } : {}),
           ...(now ? { now } : {}),
         };
       });
