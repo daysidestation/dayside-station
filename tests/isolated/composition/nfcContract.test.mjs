@@ -24,6 +24,7 @@ import { captureExpressAssembly } from '#composition/access/httpSurfaceCapture.m
 import { createAccessFoundation, installedContracts, selectInstalledContracts } from '#composition/access/foundation.mjs';
 import { validateApiDocument } from '#composition/access/openApiValidation.mjs';
 import { inventory } from '../../../scripts/access/api-inventory.mjs';
+import { iamBrowserMounts } from './iamBrowserFixtures.mjs';
 import { checkSurfaceCoverage } from '#composition/access/surfaceCatalog.mjs';
 import { createPhoneNfcTagAdmin, createPhoneNfcTapIngress } from '../../../__capabilities/device-dispatch/server/composition/phoneNfcTaps.mjs';
 import { createDeviceTrustModule } from '../../../__capabilities/device-trust/server/public.mjs';
@@ -34,10 +35,7 @@ import { NOW, bioKey, build, signedAdminProof } from './phoneNfcFixtures.mjs';
 vi.setConfig({ testTimeout: 120_000 });
 
 function observedWithSpa(capture) {
-  return inventory({ ...capture, mounted: [...capture.mounted,
-    { surfaceId: 'admin', channel: 'spa', operation: '/admin/household/access/:section' },
-    { surfaceId: 'admin', channel: 'spa', operation: '/admin/household/nfc' },
-      { surfaceId: 'admin', channel: 'spa', operation: '/admin/developer/api-explorer' }] }).rows;
+  return inventory({ ...capture, mounted: [...capture.mounted, ...iamBrowserMounts()] }).rows;
 }
 
 it.each([false, true])('preserves NFC rollout modes and rechecks exact permissions after revocation (enforce=%s)', async enforce => {

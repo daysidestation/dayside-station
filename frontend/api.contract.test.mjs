@@ -91,20 +91,91 @@ it('declares every built SPA entry once, including the three existing IAM pages'
   expect(rows.filter(row => row.channel === 'spa' && row.observed)).toHaveLength(171);
 });
 
-function compileBrowser(manifest = builtManifest(), edit = () => {}, beforeInstall = () => {}) {
+function compileBrowser(manifest = builtManifest(), edit = () => {}, beforeInstall = () => {}, absent = 'report') {
   const catalog = createBrowserSurfaceCatalog();
   const [browser, iam] = loadContractManifests(['frontend', ...iamContracts.owners]);
   const manifests = [browser, nativePilotContract(iam)];
   const [backend] = loadContractManifests(['__backend']);
   manifests.push({ version: 1, owner: backend.owner, permissions: backend.permissions.filter(row => row.id === 'access.sessions.self'), operations: [] });
-  edit(manifests[0]);
+  edit(manifests[0], manifests[1]);
   const mounts = inspectBuiltBrowserSurfaces(manifest, catalog);
   const rows = inventory({ mounted: mounts.mounted, registrations: catalog.inventory() }).rows;
   rows.push(...manifests[1].operations.filter(row => row.channel === 'http').map(row => ({ ...row, observed: true })));
   beforeInstall(catalog);
-  const result = compileContracts({ catalog, manifests, rows, resolvers: { ...iamContracts.resolvers, ...browserEntryResolvers } });
+  const result = compileContracts({ catalog, manifests, rows, absent, resolvers: { ...iamContracts.resolvers, ...browserEntryResolvers } });
   return { catalog, result, mounts };
 }
+
+const iamPages = [
+  ['/admin/household/access/:section', 'iam.access.section', 'admin.enter', 'LegacyAccessRoute>AccessSettings'],
+  ['/admin/household/nfc', 'iam.household.nfc.page', 'admin.enter', 'NfcTags'],
+  ['/admin/developer/api-explorer', 'explorer.page', 'explorer.view', 'LegacyAccessRoute>ApiExplorer'],
+];
+
+it('binds each IAM page to its own renderer, Admin parent and action', () => {
+  const { result, mounts } = compileBrowser();
+  expect(result.issues).toEqual([]);
+  for (const [operation, operationId, action, render] of iamPages) {
+    expect(result.operations.find(row => row.operation === operation)).toMatchObject({
+      owner: '__capabilities/iam', operationId, action, access: 'protected', surfaceId: 'admin', channel: 'spa',
+      browserEntry: { render, resourceType: 'app', scope: 'household', proof: ['session'] },
+    });
+    expect(mounts.mounted.find(row => row.operation === operation)).toMatchObject({
+      surfaceId: 'admin', browserRender: render, browserParent: '/admin/*', developmentOnly: false,
+    });
+  }
+});
+
+it('distinguishes a mounted IAM page with the wrong renderer from an absent page when installing', () => {
+  const manifest = builtManifest();
+  const admin = manifest.nested.find(group => group.parent === '/admin/*');
+  const install = manifest => compileBrowser(manifest, undefined, undefined, 'skip').result;
+  const routes = admin.routes;
+  admin.routes = routes.filter(row => !iamPages.some(([path]) => path === '/admin/' + row.path));
+  expect(install(manifest).issues).toEqual([]);
+  admin.routes = routes;
+  for (const [operation] of iamPages) {
+    const route = admin.routes.find(row => row.path === operation.slice('/admin/'.length));
+    route.render = 'UnknownPage';
+    expect(install(manifest).issues).toContainEqual(expect.objectContaining({ code: 'invalid_browser_entry', operation }));
+  }
+});
+
+it('keeps Explorer behind the legacy Admin gate before IAM contracts are installed', () => {
+  const catalog = createBrowserSurfaceCatalog();
+  const operation = '/admin/developer/api-explorer';
+  expect(catalog.surface({ channel: 'spa', surfaceId: 'admin', operation })).toMatchObject({ action: 'admin.enter' });
+  expect(inspectBuiltBrowserSurfaces(builtManifest(), catalog).classifications[operation]).toBe('admin');
+});
+
+it.for(iamPages)('rejects altered renderers, parent, action and identity for %s', ([operation, id, action]) => {
+  const baseline = builtManifest();
+  const other = iamPages.find(([, otherId]) => otherId !== id && otherId !== 'iam.household.nfc.page');
+  for (const change of [row => { row.render = other[3]; }, row => { delete row.render; }]) {
+    const manifest = structuredClone(baseline);
+    const admin = manifest.nested.find(group => group.parent === '/admin/*');
+    change(admin.routes.find(row => row.path === operation.slice('/admin/'.length)));
+    const { result, mounts } = compileBrowser(manifest);
+    expect(mounts.classifications[operation]).toBe('unknown');
+    expect(result.issues).toContainEqual(expect.objectContaining({ code: 'unobserved_operation', operation }));
+  }
+  const wrongParent = structuredClone(baseline);
+  wrongParent.routes.find(row => row.path === '/admin/*').render = 'SetupCheck>PhoneServiceAuth';
+  expect(compileBrowser(wrongParent).result.issues).toContainEqual(expect.objectContaining({ code: 'unobserved_operation', operation }));
+
+  for (const change of [
+    row => { delete row.browserEntry; },
+    row => { row.browserEntry.render = other[3]; },
+    row => { row.action = action === 'admin.enter' ? 'explorer.view' : 'admin.enter'; },
+    (row, sibling) => { [row.operationId, sibling.operationId] = [sibling.operationId, row.operationId]; },
+  ]) {
+    const { result } = compileBrowser(baseline, (_, iam) => {
+      const page = path => iam.operations.find(row => row.operation === path);
+      change(page(operation), page(other[0]));
+    });
+    expect(result.issues).toContainEqual(expect.objectContaining({ code: 'invalid_browser_entry', operation }));
+  }
+});
 
 it('mounts Showtime and Actions once with their own entry checks and session proofs', () => {
   const { result, mounts } = compileBrowser();

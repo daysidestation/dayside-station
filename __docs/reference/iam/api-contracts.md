@@ -157,7 +157,17 @@ on loopback and opens no listener. No library or model is contacted.
 
 ### Browser entry declarations
 
-The [browser owner manifest](../../../frontend/api.contract.yml) lists each reviewed SPA shell, nested Admin entry and registered screen app. Entry metadata records the rendered component, enclosing SetupCheck boundary, AuthGate scoped-only and legacy-boundary settings, resource type, scope and proof. Unknown gate props, unresolved spreads and unexpected component overrides leave the route unclassified. The Vite build emits the actual route and renderer inventory for installed reconciliation. Changes to the route, renderer or production availability require a matching reviewed declaration. The Admin permission explicitly permits the browser owner to reference its existing action.
+The [browser owner manifest](../../../frontend/api.contract.yml) lists the SPA shells, registered screen apps and most nested Admin pages. Entry metadata records the rendered component, enclosing SetupCheck boundary, AuthGate scoped-only and legacy-boundary settings, resource type, scope and proof. Unknown gate props, unresolved spreads and unexpected component overrides leave the route unclassified. The Vite build emits the actual route and renderer inventory for installed reconciliation. Changes to the route, renderer or production availability require a matching reviewed declaration. The Admin permission explicitly permits the browser owner to reference its existing action.
+
+The [IAM manifest](../../../__capabilities/iam/api.contract.yml) owns three pages under the Admin gate at `/admin/*`. The push check examines the source routes. The installed check reads the Vite inventory. Both check the page identity, renderer, parent and action against the same review.
+
+| Address | Operation | Renderer | Action |
+| --- | --- | --- | --- |
+| `/admin/household/access/:section` | `iam.access.section` | `LegacyAccessRoute>AccessSettings` | `admin.enter` |
+| `/admin/household/nfc` | `iam.household.nfc.page` | `NfcTags` | `admin.enter` |
+| `/admin/developer/api-explorer` | `explorer.page` | `LegacyAccessRoute>ApiExplorer` | `explorer.view` |
+
+The legacy shell registers Explorer under `admin.enter` before contract activation. Its compiled operation requires `explorer.view`. Without scoped sign-in, `LegacyAccessRoute` redirects to Access. The inventory records both the wrapper and its child so that swapping two pages fails review. A server without frontend assets can omit these pages. With IAM contracts enabled, a mounted IAM page with the wrong renderer or parent stops contract installation at startup. Rebuild the frontend after a renderer change before running installed checks.
 
 The [Actions entry](access-model.md#actions-in-admin) at `/admin/access/actions` uses `browser.admin.access.actions` and `admin.enter`. The former Roles, Permissions, APIs and Views addresses keep their own IDs and checks. Both `/admin/access/roles/new` and `/admin/access/new-role` open the same editor.
 

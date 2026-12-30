@@ -17,6 +17,7 @@ import { createPolicyAdministration } from '#composition/access/policyAdministra
 import { captureExpressAssembly } from '#composition/access/httpSurfaceCapture.mjs';
 import { createAccessFoundation, selectInstalledContracts } from '#composition/access/foundation.mjs';
 import { inventory } from '../../../scripts/access/api-inventory.mjs';
+import { iamBrowserMounts } from './iamBrowserFixtures.mjs';
 import { createDeviceApiRouter } from '#composition/modules/deviceApi.mjs';
 import { meetingBody } from '#api/v1/routers/device.mjs';
 
@@ -83,9 +84,7 @@ it.each([false,true])('checks current browser and phone destination grants witho
       router.use('/api/v1/admin',access);
       return router;
     } });
-  runtime.installContracts(inventory({ ...capture, mounted: [...capture.mounted,
-    ...['/admin/household/access/:section', '/admin/household/nfc', '/admin/developer/api-explorer']
-      .map(operation => ({ surfaceId: 'admin', channel: 'spa', operation }))] }).rows);
+  runtime.installContracts(inventory({ ...capture, mounted: [...capture.mounted, ...iamBrowserMounts()] }).rows);
   const activate = grants=>{
     const policy = runtime.policies.read('home');
     runtime.policies.activate('home',policy.revision,{...policy,grants});
