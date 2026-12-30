@@ -261,7 +261,7 @@ export function buildCarryOn(records, { removed = {}, nowPlaying = [], limit = 2
     const open = keptSpotsOf(record, removed);
     if (!open.length) continue;
     items.push({
-      ...carriedEntry(record, open),
+      ...carriedEntry(record, open, removed),
       reason: 'unfinished',
       spots: open.map((s) => spotView(record, s.deviceId, s)),
       _sortKey: open[0].lastPlayed ?? record.lastPlayed,
@@ -274,19 +274,18 @@ export function buildCarryOn(records, { removed = {}, nowPlaying = [], limit = 2
 }
 
 /** The open spots a removal did not hide, each by its own time: finishing the item on another screen brings none back. */
-function keptSpotsOf(record, removed) {
-  return openSpotsOf(record).filter((spot) => !isHiddenByRemoval(removed, record.contentId, spot.lastPlayed ?? record.lastPlayed));
-}
+const keptBy = (record, removed) => (spot) => !isHiddenByRemoval(removed, record.contentId, spot.lastPlayed ?? record.lastPlayed);
+const keptSpotsOf = (record, removed) => openSpotsOf(record).filter(keptBy(record, removed));
 
 /**
  * An unfinished item's row, standing at the place its press plays: the one a play takes or, when nothing counts any
  * more because the item was finished since, the newest device's still unfinished one. The row then says so, and how the
  * item itself stands (`lastPlace`): its own page and a plain play go by that.
  */
-function carriedEntry(record, open) {
+function carriedEntry(record, open, removed) {
   const entry = baseEntry(record);
   const [newestOpen] = open;
-  const first = placesOf(record).find((place) => open.some((spot) => spot.deviceId === place.deviceId));
+  const first = placesOf(record).find(keptBy(record, removed));
   const over = !first && isFromBeforeFinish(record, newestOpen);
   const place = first ?? (over ? newestOpen : null);
   if (!place || place.deviceId === (record.lastDevice ?? null)) return entry;
@@ -303,7 +302,7 @@ function carriedEntry(record, open) {
 export function finishedEpisodeCandidates(records, { removed = {}, limit = 8, shows = () => true } = {}) {
   const hasRow = (record) => {
     const open = keptSpotsOf(record, removed);
-    return open.length > 0 && shows({ ...carriedEntry(record, open), type: 'episode' });
+    return open.length > 0 && shows({ ...carriedEntry(record, open, removed), type: 'episode' });
   };
   return newestFirst(latestPerContent(records)
     .filter((r) => Number.isFinite(timestampEpoch(r.lastPlayed)))
