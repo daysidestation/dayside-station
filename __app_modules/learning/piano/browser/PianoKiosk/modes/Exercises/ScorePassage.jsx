@@ -1,4 +1,5 @@
 import { passageRange } from './passageRange.js';
+import { planBar } from './barIndices.js';
 import { badgeLabel } from './scoreTroubleSpots.js';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import getLogger from '../../../../../../../frontend/src/lib/logging/Logger.js';
@@ -266,6 +267,8 @@ function paintRhythmGuide(guide, boxes) {
  * @param {boolean} [props.windowOpen] Timed runs: the cursor is lit while the
  *   current event's window is open and dimmed between windows.
  * @param {{keyFifths:number}|null} [props.keyReminder] Draw the pulsing key-signature accidentals (KeyAccidentalLayer) beside the noteheads the key alters.
+ * @param {number[]|null} [props.barIndices] The file's bar for each of the plan's bars (barIndices.js), for a piece with
+ *   whole bars of rest; null when they count alike.
  * @param {Object|null} [props.fingerings] The piece's Learn-file fingerings (`fingerings.measures`, keyed by the SCORE's
  *   zero-based measure index, staff 0 = rh, 1 = lh), drawn by the score view's own `FingeringLayer` over this excerpt:
  *   the engraved steps are mapped back to the score's measures and staves first, so a passage starting at bar 9 draws
@@ -273,7 +276,7 @@ function paintRhythmGuide(guide, boxes) {
  */
 export default function ScorePassage({
   musicXml, sourceId, measures = null, onExpectation, onUnrunnable, cursorIndex = 0, wrongMidi = null, showCursor = false,
-  verdicts = null, windowOpen = undefined, activeParts: requestedParts = null, rangeIndices = null, tempoPercent = 100,
+  verdicts = null, windowOpen = undefined, activeParts: requestedParts = null, rangeIndices = null, barIndices = null, tempoPercent = 100,
   keepWholePassage = false, wrongNoteGhosts = false, onNaturalHeight = null, troubleSpots = null, hideNotation = false,
   rhythmGuide = null, fingerings = null, keyReminder = null, leadIn = 0, withPrelude = false,
 }) {
@@ -394,7 +397,7 @@ export default function ScorePassage({
    * with nothing on screen to say so. Unreadable means "the whole score", which
    * is always playable.
    */
-  const targetRange = useMemo(() => passageRange({ measures, rangeIndices }), [measures, rangeIndices]);
+  const targetRange = useMemo(() => passageRange({ measures, rangeIndices, barIndices }), [measures, rangeIndices, barIndices]);
   // The bars shown dimmed before the target (a drill's lead-in): engraved, never judged. Only whole bars that exist.
   const leadBars = targetRange && Number.isInteger(leadIn) && leadIn > 0 ? Math.min(leadIn, targetRange.start) : 0;
   const range = useMemo(
@@ -437,7 +440,7 @@ export default function ScorePassage({
       ...note,
       staff: focused.originalStaffIndices?.[note.staff ?? 0] ?? note.staff,
       onsetQuarter: step.onsetQuarter ?? 0,
-      measureIndex: excerpt.originalMeasureIndices[step.measure] ?? step.measure,
+      measureIndex: planBar(barIndices, excerpt.originalMeasureIndices[step.measure] ?? step.measure),
       writtenQuarters: lengths.get(writtenKey(step.onsetQuarter ?? 0, note.staff ?? 0, note.midi)),
     }))),
     // A tie's held heads (never a step: nothing to strike). The compiler folds each into the
@@ -446,10 +449,10 @@ export default function ScorePassage({
       midi: tie.midi, tie: tie.tie,
       staff: focused.originalStaffIndices?.[tie.staff ?? 0] ?? tie.staff,
       onsetQuarter: tie.onsetQuarter ?? 0, durationQuarters: tie.durationQuarters ?? 0,
-      measureIndex: excerpt.originalMeasureIndices[tie.measure] ?? tie.measure,
+      measureIndex: planBar(barIndices, excerpt.originalMeasureIndices[tie.measure] ?? tie.measure),
     })),
     ];
-  }, [excerpt.originalMeasureIndices, focused.originalStaffIndices, layout]);
+  }, [barIndices, excerpt.originalMeasureIndices, focused.originalStaffIndices, layout]);
 
   /** The run-up: what the piece plays before the target bars, in the same active parts (see preludeFromScore). */
   const prelude = useMemo(
@@ -480,7 +483,8 @@ export default function ScorePassage({
         tempoMap: scaleScoreTempoMap(layout.tempoEntries?.length ? layout.tempoEntries : excerpt.inheritedTempoMap, tempoPercent),
         fallbackBpm: scaledScoreBpm(fallbackBpm, tempoPercent),
         // Lead-in bars are engraved but belong to no event: the target bars alone are judged.
-        range: leadBars ? targetRange : null,
+        // What is judged and recorded is named by the plan's bars, as the plan and the learner's record count them.
+        range: leadBars ? { start: planBar(barIndices, targetRange.start), end: planBar(barIndices, targetRange.end) } : null,
         activeParts: requestedParts,
       };
       const expectation = compileScoreExpectation(compileArgs);
@@ -507,7 +511,7 @@ export default function ScorePassage({
     } catch (error) {
       return { state: 'dead', reason: 'expectation-uncompilable', error: error?.message ?? String(error) };
     }
-  }, [layout, notes, sourceId, fallbackBpm, requestedParts, excerpt.inheritedTempoMap, excerpt.musicXml, excerpt.originalMeasureIndices, tempoPercent, leadBars, targetRange, musicXml, prelude]);
+  }, [layout, notes, sourceId, fallbackBpm, requestedParts, excerpt.inheritedTempoMap, excerpt.musicXml, excerpt.originalMeasureIndices, tempoPercent, leadBars, targetRange, barIndices, musicXml, prelude]);
 
   const expectation = compiled.state === 'ready' ? compiled.expectation : null;
   const systemCount = useMemo(
