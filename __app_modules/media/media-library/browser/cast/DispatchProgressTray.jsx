@@ -529,16 +529,18 @@ function AnnouncedText({ d }) {
  *   newest start on a screen — Starting, Playing, Retry (addendum item 1) — so
  *   this tray leaves that one row out instead of saying it twice. The live
  *   region still announces it.
+ * @param {boolean} [props.failedOnly] only what did not start, for a page that covers the
+ *   shell's own tray; the shell's announces it
  */
-export function DispatchProgressTray({ handleOwnsPlays = false } = {}) {
+export function DispatchProgressTray({ handleOwnsPlays = false, failedOnly = false } = {}) {
   const { dispatches, outcomes, retry, replace, removeDispatch, sendElsewhere, recordLocal, stopAttempt, skipLocal, startOver } = useDispatch();
   const all = [...(outcomes ?? dispatches).values()];
   const owned = handleOwnsPlays ? pickHandlePlay(all) : null;
-  const shown = owned ? all.filter((d) => d !== owned) : all;
+  const shown = failedOnly ? all.filter((d) => rowPhase(d) === 'failed') : owned ? all.filter((d) => d !== owned) : all;
   const records = all;
   return (
     <>
-      <Announcer records={records} />
+      {!failedOnly && <Announcer records={records} />}
       {shown.length > 0 && (
         <div data-testid="dispatch-tray" className="cast-tray">
           {shown.map((d) => (

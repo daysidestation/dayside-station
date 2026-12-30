@@ -50,7 +50,7 @@ export function useLocalPlaybackActive(source) {
   return !!(snap?.currentItem && LOCAL_ACTIVE_STATES.has(snap.state));
 }
 
-export function useDispatchTargetPicker({ source, onComplete, intent = 'dispatch' } = {}) {
+export function useDispatchTargetPicker({ source, onComplete, intent = 'dispatch', sendTo = null } = {}) {
   const fleet = useFleetContext();
   const { dispatchToTarget } = useDispatch();
   const handOff = useHandOff();
@@ -331,6 +331,14 @@ export function useDispatchTargetPicker({ source, onComplete, intent = 'dispatch
   }, [moveBlockedFor, hasMoveSnapshot, selected, mode, source, dispatchToTarget, handOff, onComplete, hasPotentialContent, asksKeepOrStop, local, recordPlay, sourceItem, pick, game]);
 
   submitRef.current = submit;
+  // `sendTo`: the screen was named before the list opened. It is as if its row were pressed, once: what it shows is
+  // still asked about, and a failure leaves the list open.
+  const pressed = useRef(false);
+  useEffect(() => {
+    if (!sendTo || pressed.current) return;
+    pressed.current = true;
+    select(sendTo);
+  }, [sendTo, select]);
 
   // This device's row. The destination sheet just aims here; a one-off send
   // runs the item on the local session (what Play here does), asking first

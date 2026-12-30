@@ -28,7 +28,7 @@ export function ItemDestinationPicker({ action, onClose, returnFocusRef }) {
   const modalProps = { opened: true, onClose, returnFocus: !returnFocusRef, zIndex: PICKER_Z_INDEX };
   const item = resultToQueueInput(action.item);
   if (isGame(action.item)) {
-    return <FormDialog {...modalProps} title={pickerHeading('Play', item.title)}>
+    return <FormDialog {...modalProps} title={item.title ? `Play ${item.title}` : 'Play this game'}>
       <GameSend item={action.item} onComplete={onClose} />
     </FormDialog>;
   }

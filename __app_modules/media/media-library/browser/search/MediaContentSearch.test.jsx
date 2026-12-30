@@ -66,6 +66,7 @@ vi.mock("../cast/DestinationLine.jsx", () => ({
 // (fallbackSearchParams/scopeKey/scopeLabel — Task 11 fix round) so tests
 // can assert on them directly.
 let comboboxProps;
+let dialog;
 vi.mock("../../../../../__capabilities/content-catalog/browser/picker.mjs", () => ({
   ContentCombobox: (props) => {
     comboboxProps = props;
@@ -107,6 +108,7 @@ vi.mock("./link/useLinkResult.js", () => ({
   isLinkItem: (item) => String(item?.id ?? '').startsWith('share-link:'),
 }));
 
+vi.mock('../actions/ItemDestinationPicker.jsx', async () => ({ ItemDestinationPicker: (props) => { dialog = props; return null; } }));
 import { PickForContext, makePick } from "./pickFor.js";
 import { MediaContentSearch } from "./MediaContentSearch.jsx";
 import { Button } from '@/lib/ui/Button.jsx';
@@ -172,6 +174,19 @@ describe('MediaContentSearch opened for one device', () => {
     expect(answer).toBe('close');
     fireEvent.click(screen.getByTestId('close-search'));
     expect(clear).toHaveBeenCalled();
+    expect(opener.focus).toHaveBeenCalled();
+  });
+
+  it('what is sent from the dialog a row opened closes the list; closing the dialog does not', () => {
+    renderFor();
+    const close = vi.fn(() => comboboxProps.onClose('escape'));
+    act(() => { comboboxProps.onMore('playOn', { id: 'plex:685088', title: 'Episode 3', type: 'episode' }); });
+    expect(dialog.action).toMatchObject({ kind: 'playOn' });
+    comboboxProps.closeRef.current = close;
+    act(() => { dialog.onClose(); });
+    expect(close).not.toHaveBeenCalled();
+    act(() => { dialog.onClose({ targetIds: ['livingroom-tv'] }); });
+    expect(close).toHaveBeenCalledTimes(1);
     expect(opener.focus).toHaveBeenCalled();
   });
 

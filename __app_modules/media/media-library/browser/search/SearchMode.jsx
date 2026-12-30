@@ -47,6 +47,7 @@ import { ScopeChips } from "./ScopeChips.jsx";
 import { DestinationControl } from "./DestinationControl.jsx";
 import { isGame } from "../cast/gameTargets.js";
 import { readingOf } from "../lib/reading.js";
+import { DispatchProgressTray } from "../cast/DispatchProgressTray.jsx";
 import { itemsForPick, usePickFor } from "./pickFor.js";
 import { LeftOutNote, PickForChip } from "./PickForChip.jsx";
 import { PlayChoice } from "./PlayChoice.jsx";
@@ -284,7 +285,7 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
     // navigation, so Search stays open for the next pick.
     // A film nobody has chosen a screen for asks where (its ▶ read "Play on…").
     const from = { ...searchFrom(id), ...(Array.isArray(targetIds) ? { targetIds } : {}) };
-    const ask = (route, what = item) => { if (route === 'ask') setOneShotAction({ kind: 'playOn', item: what, returnFocusRef: searchInputRef, ...from }); };
+    const ask = (route, what = item) => { if (route === 'ask') setOneShotAction({ kind: 'playOn', item: what, ...(isGame(what) ? {} : { returnFocusRef: searchInputRef }), ...from }); };
     if (!isContainer(item)) {
       const route = dispatchLeafVerb('playNow', id, item, from);
       ask(route);
@@ -831,9 +832,11 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
       </>}
       <ItemDestinationPicker
         action={oneShotAction}
-        onClose={() => setOneShotAction(null)}
+        onClose={(sent) => { setOneShotAction(null); if (sent?.targetIds) closeWhenPicked('cast'); }}
         returnFocusRef={oneShotAction?.returnFocusRef}
       />
+      {/* This page covers the screen's handle, so why something did not start is said here too. */}
+      <div className="media-outcome-anchor"><DispatchProgressTray failedOnly /></div>
     </div>
   );
 }

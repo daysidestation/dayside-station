@@ -16,7 +16,7 @@
 //   - result grouping by `group` field (index-owned highlight requires DOM
 //     order === items order; no current search transport emits `group`)
 import { kindLabel } from "../lib/kindLabel.js";
-import { Component, Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Component, Fragment, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useDismissLayer } from '@/lib/ui/dismiss/useDismissLayer.js';
 import { getReducedMotionQuery } from '@/lib/ui/browserMotion.js';
 import { DataSlot } from '@/lib/ui/DataSlot.jsx';
@@ -28,7 +28,7 @@ import {
 } from '@mantine/core';
 import {
   IconSearch, IconChevronRight, IconArrowLeft, IconFolder,
-  IconMusic, IconVideo, IconPhoto, IconFile, IconList, IconPencil, IconX,
+  IconMusic, IconVideo, IconPhoto, IconFile, IconList, IconPencil, IconX, IconDeviceGamepad2,
 } from '@tabler/icons-react';
 import { getChildLogger } from "../../../../frontend/src/lib/logging/singleton.js";
 import { shouldRunScrollToHighlighted, shouldPositionLevel } from "./comboboxScroll.js";
@@ -58,6 +58,8 @@ const TYPE_ICONS = {
   series: IconFolder,
   conference: IconFolder,
   playlist: IconList,
+  game: IconDeviceGamepad2,
+  console: IconDeviceGamepad2,
   default: IconFile,
 };
 
@@ -210,6 +212,7 @@ export function ContentCombobox({
   renderValue = null,
   allowFreeform = true,
   onClose = null,
+  closeRef = null,
   boxLead = null,
   boxLeadWidth = undefined,
   listFooter = null,
@@ -450,6 +453,8 @@ export function ContentCombobox({
     else commit(reason);
     onClose?.(reason);
   }, [commit, onClose]);
+  // A dialog opened from a row outlives the row's own answer: its host closes the list when it is done.
+  useImperativeHandle(closeRef, () => () => commitClose('escape'), [commitClose]);
 
   // A portaled row action can leave focus outside while the picker is still
   // editing. Restore focus before closing so onFocus cannot reopen it.

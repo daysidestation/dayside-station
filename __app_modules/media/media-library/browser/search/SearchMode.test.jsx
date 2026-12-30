@@ -22,6 +22,7 @@ const dispatchMock = vi.fn();
 const dispatchLeafVerbMock = vi.fn();
 const playContainerAsQueueMock = vi.fn();
 const addToScreenMock = vi.fn();
+vi.mock("../cast/useDispatch.js", () => ({ useDispatch: () => ({ dispatches: new Map() }) }));
 vi.mock("./useContentDispatch.js", () => ({
   useContentDispatch: () => ({ dispatch: dispatchMock, dispatchLeafVerb: dispatchLeafVerbMock, playContainerAsQueue: playContainerAsQueueMock, addToScreen: addToScreenMock }),
 }));
@@ -89,7 +90,7 @@ vi.mock("@/lib/ui/dismiss/useDismissLayer.js", () => ({
   useDismissLayer: (_open, onDismiss, options) => { if (options?.ownsHistoryEntry) searchLayer = onDismiss; },
 }));
 vi.mock("../cast/DispatchTargetPicker.jsx", () => ({
-  DispatchTargetPicker: () => <div data-testid="picker-stub" />,
+  DispatchTargetPicker: ({ onComplete }) => <Button bare data-testid="picker-stub" onClick={() => onComplete?.({ targetIds: ['den-tv'], mode: 'fork' })}>send</Button>,
 }));
 
 // SearchMode and the resource reader log through the same child logger.
@@ -796,6 +797,19 @@ describe('SearchMode opened for one device', () => {
     fireEvent.click(screen.getByTestId('result-play-all-plex:1'));
     expect(screen.queryByTestId('search-mode')).toBeNull();
     expect(screen.getByTestId('asked')).toHaveTextContent('none');
+    expect(screen.getByTestId('opener')).toHaveFocus();
+  });
+
+  it('what is sent from the dialog a row opened closes it too; the dialog alone does not', async () => {
+    comboState = { search: 'arr', results: [film] };
+    dispatchLeafVerbMock.mockReturnValue('ask');
+    await openFor();
+    fireEvent.click(screen.getByTestId('result-play-all-plex:1'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Close dialog' }));
+    expect(screen.getByTestId('search-mode')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('result-play-all-plex:1'));
+    fireEvent.click(await screen.findByTestId('picker-stub'));
+    expect(screen.queryByTestId('search-mode')).toBeNull();
     expect(screen.getByTestId('opener')).toHaveFocus();
   });
 

@@ -9,6 +9,7 @@ import { resetApiResourceCache } from "../../../../../frontend/src/lib/hooks/use
 
 const dispatchLeafVerbMock = vi.fn();
 const playContainerAsQueueMock = vi.fn();
+vi.mock("../cast/useDispatch.js", () => ({ useDispatch: () => ({ dispatches: new Map() }) }));
 vi.mock("./useContentDispatch.js", () => ({
   useContentDispatch: () => ({ dispatch: vi.fn(), dispatchLeafVerb: dispatchLeafVerbMock, playContainerAsQueue: playContainerAsQueueMock, addToScreen: vi.fn() }),
 }));

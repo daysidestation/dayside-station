@@ -136,6 +136,7 @@ The redesign deliberately reversed or extended these rules of the earlier spec.
 | RQ-PLACE-13 | From another screen's controls, Move to… MUST move that screen's playback to any other screen, including this device. | P1 | PLACE.9a |
 | RQ-PLACE-14 | Video, audio and photo slideshows MUST move at the same spot. Live items MUST start fresh on the new screen. | P0 | PLACE.7a · Q5 |
 | RQ-PLACE-15 | A game MUST be offered only to screens that say they run it, one at a time, and MUST NOT play on this device or be queued. When it is refused, or does not start, the sender MUST be told why in words. | P1 | PLACE.3a |
+| RQ-PLACE-16 | Before a game with saved games is sent, the sender MUST choose whose game it opens, seeing whose each save is, when it was played and what is known of it. A game that keeps no progress MUST say so before it is sent. When the saved games cannot be read, nothing MUST be sent. | P1 | PLACE.3a |
 
 ### 5.4 STEER — control what's playing
 

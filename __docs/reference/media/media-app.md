@@ -1220,6 +1220,28 @@ does not. What is on a screen is asked about before it is replaced, in its row; 
 only the server knows of it, the tray asks with **Replace it**. A refusal, and why a
 game did not start, are said in the server's words.
 
+**Whose game.** When the dialog opens it reads the saved games of that title
+(`GET emulator/games/:system/:gameId/players`, never from a kept answer) and
+`cast/gamePlayers.js` decides:
+
+- The read failed: Retry, and nothing is sent.
+- The game cannot save here: "This game keeps no progress here: nothing is
+  saved." over the list of screens. It is sent as nobody's.
+- It is one person's game and the sender may not start it: it says whose it is.
+- There is a saved game, one that cannot be read included, or the game is one
+  person's: "Whose game?", with a line for each saved game (whose, when and
+  where it was last played, what is kept), the sender's own first and focused,
+  then **New game for…** ("Their saved game is kept.") and **Just play**
+  ("Nothing is saved.").
+- No saved game: it begins the sender's own, by name.
+
+Then the screens. With a screen already named, by "Pick for" or as the aim, the
+heading says it ("Whose game, on Den TV?") and the choice sends the game there;
+**Another screen…** shows the list instead, except under "Pick for". What that
+screen shows is still asked about. What a dialog sends for a pick closes the
+search, as a row's own ▶ does. On a phone the search covers the handle, so what did
+not start is also said at its foot (`DispatchProgressTray failedOnly`).
+
 **A press always opens the list and never changes anything by itself.** The
 whole control is one target; a click, a tap or ↓ on it opens the destination
 list, and a second press closes it. **Tab is not captured**: the search box

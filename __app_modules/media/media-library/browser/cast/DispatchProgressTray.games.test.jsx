@@ -14,10 +14,10 @@ vi.mock('../fleet/useFleetContext.js', () => ({ useFleetContext: () => ({ device
 
 import { DispatchProgressTray } from './DispatchProgressTray.jsx';
 
-const show = (more) => {
+const show = (more, props) => {
   dispatches.set('g', { attemptId: 'g', dispatchId: 'g', targetId: 'den-tv', deviceId: 'den-tv', distance: 'far', kind: 'play', contentId: 'retroarch:gb/sample-game',
     item: { contentId: 'retroarch:gb/sample-game', title: 'Sample Game' }, title: 'Sample Game', status: 'failed', steps: [], failedStep: 'load', ...more });
-  render(<MantineProvider><DispatchProgressTray /></MantineProvider>);
+  render(<MantineProvider><DispatchProgressTray {...props} /></MantineProvider>);
 };
 beforeEach(() => { vi.clearAllMocks(); dispatches.clear(); });
 
@@ -41,5 +41,13 @@ describe('a game that was refused', () => {
     fireEvent.click(screen.getByTestId('dispatch-elsewhere-g'));
     expect(screen.getByTestId('dispatch-elsewhere-to-office-tv')).toBeTruthy();
     expect(screen.queryByTestId('dispatch-elsewhere-to-hall-tv')).toBeNull();
+  });
+
+  it('is also said on a page that covers the tray, alone and without a second announcement', () => {
+    dispatches.set('other', { attemptId: 'other', targetId: 'office-tv', distance: 'far', kind: 'play', item: { title: 'A film' }, status: 'running', steps: [] });
+    show({ code: 'OUTSIDE_SCHEDULE', said: 'No' }, { failedOnly: true });
+    expect(screen.getByTestId('dispatch-row-g')).toBeTruthy();
+    expect(screen.queryByTestId('dispatch-row-other')).toBeNull();
+    expect(screen.queryByTestId('media-outcome-announcer')).toBeNull();
   });
 });

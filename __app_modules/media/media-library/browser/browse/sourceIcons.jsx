@@ -4,6 +4,7 @@ import {
   IconFolder, IconLibrary, IconList, IconMicrophone, IconMovie, IconMusic,
   IconPalette, IconPhoto, IconSearch, IconVideo, IconWorld,
 } from '@tabler/icons-react';
+import { holdsGames, isGame } from "../cast/gameTargets.js";
 import { sourceRootPresentation } from "../search/resultPresentation.js";
 
 // A real icon per content source: the leading mark of a Browse row that has no
@@ -19,6 +20,7 @@ export function sourceIconComponent(row) {
   const id = String(row?.id ?? row?.itemId ?? '');
   const root = /^([\w-]+):$/.exec(id);
   if (root && SOURCE_ICONS[root[1]]) return SOURCE_ICONS[root[1]];
+  if (isGame(row) || holdsGames(row)) return IconDeviceGamepad2;
   if (row?.itemType === 'container') return IconFolder;
   const type = String(row?.type ?? row?.mediaType ?? row?.metadata?.type ?? '').toLowerCase();
   if (/track|audio|album|song|music/.test(type)) return IconMusic;

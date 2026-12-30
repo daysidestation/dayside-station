@@ -257,12 +257,12 @@ function Note({ testId, children, tone = 'plain' }) {
   );
 }
 
-export function DispatchTargetPicker({ source, onComplete, autoFocus = true, verb = 'Cast', intent = 'dispatch', heading = null }) {
+export function DispatchTargetPicker({ source, onComplete, autoFocus = true, verb = 'Cast', intent = 'dispatch', heading = null, sendTo = null }) {
   const {
     devices, audioOutputs, audioOutputsDisabled, kind, selected, aimed, multi, mode, asksKeepOrStop, canSubmit, localPlaying, moveUnavailable, dispatchError,
     usualIds, here, pendingId, localNow, canTop,
     select, toggleMulti, setMode, submit, playHere, confirmReplace,
-  } = useDispatchTargetPicker({ source, onComplete, intent });
+  } = useDispatchTargetPicker({ source, onComplete, intent, sendTo });
 
   const isDestination = intent === 'destination';
   const { targetIds: aimIds = [] } = useCastTarget();

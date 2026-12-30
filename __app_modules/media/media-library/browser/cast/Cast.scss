@@ -48,6 +48,26 @@
   gap: 2px;
 }
 
+// Sending a game: what this step asks, or what was chosen, with a way to change it.
+.cast-picker__step {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 8px;
+  font-weight: 600;
+}
+
+.cast-picker__said { padding: 4px 8px; }
+
+// As wide as a portrait, so the words of every line start at the same place.
+.cast-row__picture {
+  display: inline-flex;
+  justify-content: center;
+  flex: 0 0 2rem;
+}
+
 // "Speakers and headphones (N)": sound-only devices, collapsed by default,
 // after the screens. The header is a quiet text button like "Choose several".
 .cast-picker__speakers {
@@ -231,6 +251,8 @@
   overflow: hidden;
   text-overflow: ellipsis;
 
+  // What is known of a saved game is read before it is chosen: it wraps, never cut.
+  &--said { white-space: normal; }
   &--off { color: var(--mantine-color-dark-2); }
   &--busy, &--active { color: var(--media-text, var(--mantine-color-dark-0)); }
 }
@@ -392,6 +414,13 @@
   &--unconfirmed .cast-tray-primary { color: var(--mantine-color-blue-3); }
   &--failed .cast-tray-primary { color: var(--mantine-color-red-4); }
   &--confirmed .cast-tray-primary { color: var(--mantine-color-green-4); }
+  // Why something did not start is read whole: it wraps, with its buttons under it where they do not fit beside it.
+  &--failed {
+    flex-wrap: wrap;
+    .cast-tray-text { flex-basis: 14rem; }
+    .cast-tray-primary, .cast-tray-secondary { white-space: normal; }
+    .cast-tray-actions { margin-left: auto; }
+  }
 }
 
 .cast-tray-row--quiet {
