@@ -14,6 +14,7 @@ import { arrangeAt } from './arrangeAddress.js';
 import { DisplayShelves, ShelvesShape, coversAtOnce, frameCodes } from './CoverShelf.jsx';
 import { DisplayTabs } from './DisplayTabs.jsx';
 import { useDisplaysVisit } from './DisplaysProvider.jsx';
+import { isOwnId } from './displaysMemory.js';
 import { useDisplayTab, useTabsAhead } from './useDisplays.js';
 import { useOpenTitle } from './useOpenTitle.js';
 
@@ -33,9 +34,10 @@ function Page({ tab: addressed }) {
   else if (page?.tabs.length > tabs.length) setTabs(page.tabs);
   const open = page?.tab ?? asked;
   const name = tabs.length > 1 ? tabs.find(({ id }) => id === open)?.name : null;
+  // The entry of the page outlasts the person: it never says what somebody called a tab of their own.
 
   // The Back button of a page opened from here names the tab.
-  useEffect(() => { if (name) nameEntry?.(name); }, [name, nameEntry, addressed]);
+  useEffect(() => { if (name && !isOwnId(open)) nameEntry?.(name); }, [name, nameEntry, open, addressed]);
   useEffect(() => {
     if (!page?.tab) return;
     visit.keepTab(page.tab);
@@ -50,7 +52,7 @@ function Page({ tab: addressed }) {
   const stoodIn = addressed && page && !page.pending && page.tab !== addressed ? page.tab : null;
   useEffect(() => { if (stoodIn) replace('displays', { tab: stoodIn }); }, [stoodIn, replace]);
   // Known from the last visit, so the row of tabs keeps its width when the answer comes.
-  const mayArrange = page ? page.mayArrange === true : visit.mayArrange();
+  const mayArrange = page ? page.mayArrange === true || page.mayArrangeMine === true : visit.mayArrange() || visit.mayArrangeMine();
   const arrange = mayArrange ? () => push(...arrangeAt(page?.tab)) : null;
 
   const panel = useRef(null);

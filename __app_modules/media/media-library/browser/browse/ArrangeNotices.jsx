@@ -22,11 +22,11 @@ function Problem({ problem, waiting, onRetry, onDrop }) {
 /** What was done; after an undo also what the next one undoes. */
 const wordsOf = ({ say, undone, next }) => (undone ? `Undone: ${say}.${next ? ` Before that: ${next.say}.` : ''}` : say);
 
-export function ArrangeNotices({ visit }) {
+function Notices({ visit }) {
   const { edits, problem, done, undo, retry, drop, dismiss } = useArranging(visit);
   useUnsavedWarning(edits.length > 0);
   return (
-    <ToastRegion label="Changes to what is on display">
+    <>
       {problem && <Problem problem={problem} waiting={edits.length - 1} onRetry={retry} onDrop={drop} />}
       {done && (
         <Toast tone="success" message={wordsOf(done)}>
@@ -34,6 +34,16 @@ export function ArrangeNotices({ visit }) {
           <Button variant="plain" density="compact" aria-label="Close this notice" onClick={dismiss}><UiIcon name="close" /></Button>
         </Toast>
       )}
+    </>
+  );
+}
+
+/** Of the household's displays and of this person's own. */
+export function ArrangeNotices({ visit }) {
+  return (
+    <ToastRegion label="Changes to what is on display">
+      <Notices visit={visit} />
+      <Notices visit={visit.mine} />
     </ToastRegion>
   );
 }

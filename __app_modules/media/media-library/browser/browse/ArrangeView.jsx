@@ -16,7 +16,8 @@ import { DisplaySettings } from './DisplaySettings.jsx';
 import { DisplaysView } from './DisplaysView.jsx';
 import { isUnnamed } from './arrangeEdits.js';
 import { useDisplaysVisit } from './DisplaysProvider.jsx';
-import { useArrangement, useArranging } from './useArrange.js';
+import { FOR_WHOM } from './displaysMemory.js';
+import { useArrangeSides } from './useArrange.js';
 import './Arrange.scss';
 
 const ListShape = () => (
@@ -35,8 +36,9 @@ const Back = ({ onClick, children }) => (
 function Page({ visit, tab, display }) {
   const { pop, push, replace, backDestination, depth, nameEntry } = useNav();
   const wide = !useCompactViewport();
-  const { edits, problem, run } = useArranging(visit);
-  const { all, outcome, error, refreshFailed, retry } = useArrangement(visit, edits);
+  const { house, mine, all, outcome, error, refreshFailed, retry } = useArrangeSides(visit);
+  const problem = house?.problem ?? mine?.problem;
+  const unsaved = (house?.edits.length ?? 0) + (mine?.edits.length ?? 0);
   useEffect(() => { mediaLog.arrangeOpened({}); }, []);
 
   // The address names the tab last open; all may be closed under it. Without a tab it is the one the display is on.
@@ -68,12 +70,16 @@ function Page({ visit, tab, display }) {
     else pop();
   };
 
-  const entryName = alone ? chosen.name : at?.name;
+  // The entry of the page outlasts the person: it never says what somebody called something of their own.
+  const shown = alone ? chosen : at;
+  const entryName = shown?.mine ? null : shown?.name;
   useEffect(() => { if (entryName) nameEntry?.(entryName); }, [entryName, nameEntry]);
-  const state = problem ? 'Not saved' : edits.length ? 'Saving…' : 'Changes save as you go';
+  const state = problem ? 'Not saved' : unsaved ? 'Saving…' : 'Changes save as you go';
   const facts = <span className="arrange-facts" data-problem={problem ? '' : undefined}>{state}</span>;
+  const side = chosen?.mine ? mine : house;
+  const beside = <>{chosen?.mine && <span className="arrange-facts">{FOR_WHOM.mine}</span>}{alone && facts}</>;
   const settings = chosen && !isUnnamed(chosen.id) && (
-    <DisplaySettings key={chosen.id} visit={visit} display={chosen} all={all} edits={edits} wide={wide} run={run} as={alone ? 'h1' : 'h2'} beside={alone ? facts : null} />
+    <DisplaySettings key={chosen.id} visit={side.visit} display={chosen} all={side.all} edits={side.edits} wide={wide} run={side.run} as={alone ? 'h1' : 'h2'} beside={beside} />
   );
   return (
     <div className="arrange-view" data-testid="arrange-view">
@@ -81,10 +87,11 @@ function Page({ visit, tab, display }) {
       {alone ? settings : (
         <>
           <Head>{facts}</Head>
+          {!house && <p className="arrange-facts">Only you see what you put on display here.</p>}
           <ReadSlot name="the tabs" outcome={outcome} error={error} placeholder={ListShape} onRetry={retry} refreshFailed={refreshFailed}>
             {all && (
               <div className="arrange-parts">
-                <ArrangeTabs all={all} open={open?.id ?? null} onOpen={openTab} wide={wide} selected={chosen?.id ?? null} onDisplay={choose} run={run} />
+                <ArrangeTabs all={all} house={house} mine={mine} open={open?.id ?? null} onOpen={openTab} wide={wide} selected={chosen?.id ?? null} onDisplay={choose} />
                 {settings}
               </div>
             )}
@@ -97,12 +104,12 @@ function Page({ visit, tab, display }) {
 
 /** @param {{tab?: string|null, display?: string|null}} props - the open tab and the chosen display in the address */
 export function ArrangeView({ tab = null, display = null }) {
-  const { visit, mayArrange } = useDisplaysVisit();
+  const { visit, mayArrange, mayArrangeMine } = useDisplaysVisit();
   const { pop, replace, backDestination } = useNav();
-  const refused = mayArrange === false;
+  const refused = mayArrange === false && !mayArrangeMine;
   useEffect(() => { if (refused) replace('displays', tab ? { tab } : {}); }, [refused, replace, tab]);
   if (refused) return <DisplaysView tab={tab} />;
-  if (mayArrange === null && !visit.mayArrange()) return <div className="arrange-view"><Back onClick={pop}>{backDestination}</Back><Head /><ListShape /></div>;
+  if (mayArrange === null && !visit.mayArrange() && !visit.mayArrangeMine()) return <div className="arrange-view"><Back onClick={pop}>{backDestination}</Back><Head /><ListShape /></div>;
   return <Page key={`${visit.key} ${visit.person}`} visit={visit} tab={tab} display={display} />;
 }
 

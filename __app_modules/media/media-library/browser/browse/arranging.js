@@ -12,14 +12,8 @@ import mediaLog from '../logging/mediaLog.js';
 import { NOBODY, displaysPath } from './displaysMemory.js';
 import { isAdded, listedWith, settingsBody, tabsBody, undoOf, whyNot } from './arrangeEdits.js';
 
-const TABS = 'api/v1/media/display-tabs';
-const UNDO = `${TABS}/undo`;
-const DISPLAYS = displaysPath();
-const one = (id) => `${DISPLAYS}/${encodeURIComponent(id)}`;
-
-const isPage = (path) => path.startsWith(DISPLAYS) && !path.includes('/settings?');
-const isSettings = (path) => path.startsWith(DISPLAYS) && path.includes('/settings?');
-const isHolding = (path) => path.startsWith(`${TABS}?title=`);
+// What is on display, as everybody and this person alone sees it: both are on one page.
+const isPage = (path) => path.startsWith(displaysPath()) && !path.includes('/settings?');
 const show = (path, answer) => patchApiResource(path, () => answer, { create: true });
 /** Read now. One that is on its way may have begun before the last save, so it does not count. */
 function again(path) {
@@ -50,6 +44,12 @@ export class Arranging {
   }
 
   is = (visit) => this.#visit.key === visit.key && this.#visit.person === visit.person;
+  /** Its side of a visit: the household's displays, or this person's own (`visit.mine`). */
+  sideOf = (visit) => (this.#visit.at === visit.at ? visit : visit.mine);
+
+  #one = (id) => `${this.#visit.at.displays}/${encodeURIComponent(id)}`;
+  #isSettings = (path) => path.startsWith(this.#visit.at.displays) && path.includes('/settings?');
+  #isHolding = (path) => path.startsWith(`${this.#visit.at.tabs}?title=`);
 
   /** The sign-in changed. What is not saved waits, and this person is told of it when they are back. */
   leave() {
@@ -136,11 +136,22 @@ export class Arranging {
     if (answer) {
       mediaLog.arrangeSaved({ kind: edit.kind });
       this.#held(edit, answer);
-      invalidateApiResources((path) => isPage(path) || isHolding(path));
-      if (edit.kind !== 'display') invalidateApiResources(isSettings);
+      invalidateApiResources((path) => isPage(path) || this.#isHolding(path));
+      if (edit.kind !== 'display') {
+        invalidateApiResources(this.#isSettings);
+        this.#ownFollows();
+      }
     }
     this.#done(edit, answer);
     if (answer) edit.then?.(answer);
+  }
+
+  /** A person's own displays stand on the household's tabs too: after a change to those their list is read before it is changed. */
+  #ownFollows() {
+    const { mine } = this.#visit;
+    if (!mine) return;
+    patchApiResource(mine.arrangePath, (all) => (all?.revision ? { ...all, revision: null } : undefined));
+    invalidateApiResources((path) => path === mine.arrangePath);
   }
 
   /** What "Put on display" shows of the title a change was about, as the answer leaves it. */
@@ -193,10 +204,10 @@ export class Arranging {
     const body = settingsBody(settings, edit.apply(settings));
     if (!body) return null;
     this.#mine();
-    const { empty, ...answer } = await send(one(edit.id), { revision, ...body, take: edit.take }, 'PUT');
+    const { empty, ...answer } = await send(this.#one(edit.id), { revision, ...body, take: edit.take }, 'PUT');
     const path = this.#visit.settingsPath(edit.id, edit.take);
     show(path, answer);
-    invalidateApiResources((other) => other !== path && other.startsWith(`${one(edit.id)}/settings?`));
+    invalidateApiResources((other) => other !== path && other.startsWith(`${this.#one(edit.id)}/settings?`));
     return this.#listed(answer);
   }
 
@@ -207,16 +218,16 @@ export class Arranging {
     const { revision } = all;
     this.#from = revision;
     if (edit.kind === 'display') return this.#display(edit, revision);
-    if (edit.kind === 'make') return this.#listed(await send(DISPLAYS, { revision, ...edit.body }, 'POST'));
+    if (edit.kind === 'make') return this.#listed(await send(this.#visit.at.displays, { revision, ...edit.body }, 'POST'));
     let answer;
-    if (edit.kind === 'undo') answer = await send(UNDO, { revision: edit.revision }, 'POST');
-    else if (edit.kind === 'delete') answer = await send(`${one(edit.id)}?revision=${encodeURIComponent(revision)}`, {}, 'DELETE');
+    if (edit.kind === 'undo') answer = await send(`${this.#visit.at.tabs}/undo`, { revision: edit.revision }, 'POST');
+    else if (edit.kind === 'delete') answer = await send(`${this.#one(edit.id)}?revision=${encodeURIComponent(revision)}`, {}, 'DELETE');
     else {
       const next = edit.apply(all);
       if (!next) throw Object.assign(new Error('gone'), { gone: true });
       const body = tabsBody(all, next);
       if (!body) return null;
-      answer = await send(TABS, { revision, ...body }, 'PUT');
+      answer = await send(this.#visit.at.tabs, { revision, ...body }, 'PUT');
     }
     show(this.#visit.arrangePath, answer);
     return answer;
@@ -234,7 +245,7 @@ export class Arranging {
     if (this.#away) return { edit, gone: false, why: error?.body?.code === 'AWAY' ? AWAY : whyNot(error) };
     const late = edit.kind === 'undo' && (error?.status === 409 || error?.status === 404);
     if (error?.status === 409 || late) {
-      invalidateApiResources(isSettings);
+      invalidateApiResources(this.#isSettings);
       await again(this.#visit.arrangePath).catch(() => null);
     }
     const all = peekApiResource(this.#visit.arrangePath);
@@ -255,8 +266,8 @@ export class Arranging {
 
 const kept = new Map();
 // A person's changes outlast their sign-in. Nobody signed in is not one person.
-const ownerOf = ({ person, key }) => (person === NOBODY ? `${key} ${person}` : person);
-/** The changes of the person whose `visit` it is. */
+const ownerOf = ({ person, key, at }) => `${at.tabs} ${person === NOBODY ? `${key} ` : ''}${person}`;
+/** The changes of the person whose `visit` it is: to the household's displays, or with `visit.mine` to their own. */
 export function arrangingOf(visit) {
   const key = ownerOf(visit);
   if (!kept.has(key)) kept.set(key, new Arranging(visit));
@@ -268,7 +279,8 @@ export function enterArranging(visit) {
   for (const [key, arranging] of kept) {
     if (arranging.is(visit)) continue;
     arranging.leave();
-    if (key === ownerOf(visit)) arranging.enter(visit);
+    const side = arranging.sideOf(visit);
+    if (key === ownerOf(side)) arranging.enter(side);
     else if (key.endsWith(NOBODY)) kept.delete(key);
   }
 }
