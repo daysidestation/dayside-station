@@ -48,8 +48,10 @@ for (const size of SIZES) {
     await expect(shelves(page)).toHaveCount(5);
     await page.addInitScript(() => {
       window.moved = [];
+      // The browser now and then reports a box that is where it was.
+      const differs = ({ previousRect: a, currentRect: b }) => ['x', 'y', 'width', 'height'].some((side) => Math.abs(a[side] - b[side]) >= 0.5);
       new PerformanceObserver((list) => window.moved.push(...list.getEntries().filter(({ hadRecentInput }) => !hadRecentInput)
-        .flatMap(({ value, sources }) => sources.filter(({ node }) => node?.closest?.('.displays-view')).map(({ node }) => `${node.className} ${value.toFixed(3)}`))))
+        .flatMap(({ value, sources }) => sources.filter((source) => source.node?.closest?.('.displays-view') && differs(source)).map(({ node }) => `${node.className} ${value.toFixed(3)}`))))
         .observe({ type: 'layout-shift', buffered: true });
     });
     // The second visit knows the covers of the first.
