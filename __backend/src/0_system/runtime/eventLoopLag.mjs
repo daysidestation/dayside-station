@@ -75,8 +75,10 @@
 // a network stall writes an ordinary row (maxMs in the tens of ms, windowMs
 // ≈ 60000) while the http.response durations still read 45 s.
 //
-// What it still cannot do: attribute. It says the loop was blocked, not by
-// what, and it cannot separate "our JS blocked" from "the OS descheduled us"
+// This row cannot attribute: it says the loop was blocked, not by what. For a
+// window at/above STALL_MS a second row, `system.event-loop.stall`, names the
+// functions the pause was spent in (see stallProfile.mjs). The lag row itself
+// cannot separate "our JS blocked" from "the OS descheduled us"
 // or "GC paused us" — all three are the process failing to run. That is enough
 // to decide backend-vs-network, which is the open question, and correlation
 // with request rows is by timestamp only, since nothing request-scoped is
@@ -84,6 +86,7 @@
 import { monitorEventLoopDelay, PerformanceObserver, constants as perfConstants } from 'node:perf_hooks';
 
 export const EVENT_LAG = 'system.event-loop.lag';
+export const EVENT_STALL = 'system.event-loop.stall';
 export const EVENT_MONITOR_STARTED = 'system.event-loop.monitor-started';
 
 /** Histogram sampling period. Bounds the smallest delay we can resolve. */
@@ -103,6 +106,9 @@ export const DEFAULT_INTERVAL_MS = 60_000;
  * from the info rows once there is a week of them.
  */
 export const DEFAULT_THRESHOLD_MS = 1000;
+
+/** A pause this long makes screens' reports late, so its code is named. */
+export const STALL_MS = 1500;
 
 const toMs = (ns) => Math.round(ns / 1e6);
 
@@ -150,6 +156,7 @@ export function createEventLoopLagMonitor({
   intervalMs = DEFAULT_INTERVAL_MS,
   now = () => Date.now(),
   pauseProbe = createPauseProbe(),
+  stallProfile = null,
 } = {}) {
   let timer = null;
   let windowOpenedAt = now();
@@ -170,6 +177,13 @@ export function createEventLoopLagMonitor({
     // Same escalation shape as the server.memory watchdog: always on the
     // record, loud only when it matters.
     logger?.[maxMs >= thresholdMs ? 'warn' : 'info']?.(EVENT_LAG, data);
+    try {
+      const stall = stallProfile?.take({ stalled: maxMs >= STALL_MS });
+      if (stall) logger?.warn?.(EVENT_STALL, stall);
+    } catch (error) {
+      logger?.warn?.('system.event-loop.stall-unread', { error: error.message });
+      stallProfile = null;
+    }
     histogram.reset();
     windowOpenedAt = closedAt;
   }
@@ -178,6 +192,12 @@ export function createEventLoopLagMonitor({
     if (timer) return;
     histogram.enable?.();
     pauseProbe?.start();
+    try {
+      stallProfile?.start();
+    } catch (error) {
+      logger?.warn?.('system.event-loop.stall-unread', { error: error.message });
+      stallProfile = null;
+    }
     windowOpenedAt = now();
     timer = setInterval(sample, intervalMs);
     // Never keep the process alive for the sake of measuring it.
@@ -194,6 +214,7 @@ export function createEventLoopLagMonitor({
     timer = null;
     histogram.disable?.();
     pauseProbe?.stop();
+    stallProfile?.stop();
   }
 
   return { sample, start, stop };

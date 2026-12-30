@@ -12,6 +12,7 @@ import { isEmptyInstall, serveSetup } from './setupBoot.mjs';
 import { installCrashHandlers } from '#system/boot/installCrashHandlers.mjs';
 import { backendModulePaths, resolveRuntimeDataPaths, runtimeLogDirectory } from '#system/boot/runtimePaths.mjs';
 import { createEventLoopLagMonitor } from '#system/runtime/eventLoopLag.mjs';
+import { createStallProfile } from '#system/runtime/stallProfile.mjs';
 import { createServerRequestHandler } from '#api/serverRequestHandler.mjs';
 import express from 'express';
 import { selectServerContracts } from './access/foundation.mjs';
@@ -429,5 +430,5 @@ export async function main() {
   // deliberately synchronous config and module load, guaranteeing a warn on
   // every restart — a false positive on a known-blocking phase is how an alert
   // gets trained out of people.
-  createEventLoopLagMonitor({ logger }).start();
+  createEventLoopLagMonitor({ logger, stallProfile: createStallProfile() }).start();
 }
