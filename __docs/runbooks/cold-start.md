@@ -2,7 +2,7 @@
 
 A cold start begins with a healthy server, fresh data and media folders, no claimed owner, no installed packs and no history. **Use new storage for every rehearsal.** If an existing station unexpectedly opens Setup, stop and check its mounts. Reconnecting the original storage may recover the household.
 
-Choose the path that matches the installation.
+See the [onboarding reference](../reference/onboarding/README.md) for owner setup, warning defaults and resuming the guide. Choose the path that matches the installation.
 
 - **Household owner** — Follow [installation](installation.md), create your own household and optionally [install starter content](#install-starter-content). Skip both studio seeds.
 - **Release operator** — [Test the public seed alone](#test-the-public-seed-alone) with a disposable installation. Follow the [publication runbook](starter-library-publication.md) for distribution.
@@ -101,10 +101,6 @@ Only a dedicated, disposable installation of the demo image supports this operat
 
 If erasure stops partway through, keep the station offline. Inspect the mounts and the supervisor log. A remaining `.demo-reset-incomplete` marker prevents startup. Provision fresh disposable directories instead of claiming a partially erased household.
 
-### After claiming a fresh station
-
-Sign in to **Admin → Household → App setup**. Choose interests, optionally connect a service, and review starter packs. Matching topics are labeled. No pack is selected for you. Skip to the launcher at any point. Resume from App setup, or use **Start guided setup** there to repeat the guide with the same owner. The launcher offers **Continue setup** to admins when a step is unfinished. Existing households keep their current settings.
-
-New owners begin in [warn mode](../reference/iam/access-mode.md). Access checks record what they would refuse. Enforcement requires the separate [activation procedure](identity-access-rollout.md). The demo reset always requires administrator sign-in.
+## Simulated downloads in Admin
 
 To rehearse downloads locally, mount the signed release's artifact directory read-only at `/demo-cdn/artifacts` and set `DAYSIDE_DEMO_CDN=true` without an HTTPS artifact origin. Use the normal release, key and policy settings. The simulated origin supplies only bytes requested by the installer. A configured HTTPS origin takes precedence.
