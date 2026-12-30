@@ -42,7 +42,6 @@ async function harness({ enabled = true, ingress = true, auth = true, actionKey 
   const configService = {
     getHouseholdAppConfig: () => ({ catalog, ...(schoolcalc ? { schoolcalc } : {}) }),
     getDataDir: () => dataDirectory,
-    getHouseholdAppPath: (app) => path.join(dataDirectory, 'households', 'apps', app),
     getHouseholdPath: (relative) => path.join(dataDirectory, 'households', relative),
     getHouseholdAuth: (service) => {
       if (service === 'schoolcalc') return actionKey ? { action_token_key: ACTION_KEY } : null;

@@ -772,10 +772,10 @@ export function createSchoolLifecycleRouter({
     }));
 
     router.put('/syllabi/:syllabusId', guarded(async (req, res) => {
-      const { editedBy = null, ...body } = req.body || {};
+      const { editedBy = null, baseUpdatedAt, ...body } = req.body || {};
       res.json(await lifecycleSyllabusService.save({
         raw: { ...body, syllabusId: req.params.syllabusId },
-        editedBy,
+        editedBy, baseUpdatedAt,
       }));
     }));
 

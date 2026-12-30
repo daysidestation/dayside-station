@@ -34,11 +34,12 @@ const MEDIA_ERR_ABORTED = 1;
 
 /**
  * @param {string} assetId
- * @param {{src: string, durationMs?: number, signal?: AbortSignal, element?: HTMLMediaElement, contentSelectors?: string[]}} opts
+ * @param {{src: string, durationMs?: number, signal?: AbortSignal, element?: HTMLMediaElement, contentSelectors?: string[], sourceTrimDb?: number}} opts
  *   contentSelectors: content trims the cue takes (first present wins), as bindSource
+ *   sourceTrimDb: a trim on this one play, as bindSource
  * @returns {Promise<{ended: boolean}>}
  */
-export function playCue(assetId, { src, durationMs, signal, element = null, contentSelectors } = {}) {
+export function playCue(assetId, { src, durationMs, signal, element = null, contentSelectors, sourceTrimDb = 0 } = {}) {
   return new Promise((resolve) => {
     const ducks = getDuckManager();
     const audio = element ?? new Audio(src);
@@ -51,7 +52,7 @@ export function playCue(assetId, { src, durationMs, signal, element = null, cont
       try { element.currentTime = 0; } catch { /* not seekable yet */ }
     }
     const ownsElement = () => !element || owners.get(element) === owner;
-    const unbind = bindSource(audio, assetId, contentSelectors ? { contentSelectors, transient: true } : { transient: true });
+    const unbind = bindSource(audio, assetId, { ...(contentSelectors && { contentSelectors }), sourceTrimDb, transient: true });
     const asset = resolveBoundAsset(assetId);
     const duckId = asset.duck ? ducks.start({ factor: asset.duck, durationMs }) : null;
     let done = false;

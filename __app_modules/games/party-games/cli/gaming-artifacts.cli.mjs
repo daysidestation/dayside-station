@@ -5,6 +5,7 @@ import crypto from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import YAML from 'yaml';
 import { canonicalStringify } from "../../../../__capabilities/gaming/portable/kernel/canonical.mjs";
+import { validateExperienceManifest } from "../../../../__capabilities/gaming/server/adapters/persistence/YamlGamingExperienceManifestStore.mjs";
 import { activityPartyRuleModule } from "../../../../__capabilities/gaming/portable/rulesets/activity-party/index.mjs";
 import { cardBattleRuleModule } from "../../../../__capabilities/gaming/portable/rulesets/card-battle/index.mjs";
 import { checkersRuleModule } from "../../../../__capabilities/gaming/portable/rulesets/checkers/index.mjs";
@@ -75,7 +76,7 @@ export function installBundle({ dataDir, id, rulesFile, contentFile }) {
 export function installManifest({ dataDir, sourceFile }) {
   if (!dataDir) throw new Error('--data-dir is required');
   const manifest = readObject(sourceFile, 'manifest');
-  if (!ID.test(String(manifest.id || '')) || !Number.isInteger(manifest.version) || !ID.test(String(manifest.native_surface_id || '')) || !ID.test(String(manifest.presenters?.primary || ''))) throw new Error('manifest id, version, native_surface_id, and presenters.primary are required');
+  validateExperienceManifest(manifest, path.basename(sourceFile));
   const target = path.join(path.resolve(dataDir), 'household', 'gaming', 'manifests', `${manifest.id}.yml`);
   atomicYaml(target, manifest);
   return target;

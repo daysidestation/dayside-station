@@ -149,10 +149,15 @@ export class HarvesterHealthMonitor {
     try {
       let subjectName = null;
       try { subjectName = this.#subjectNameFor(serviceId) ?? null; } catch { subjectName = null; }
-      await this.#sendPush(composeHarvesterHealthPush({
+      const sent = await this.#sendPush(composeHarvesterHealthPush({
         serviceId, status, error: s.lastError, lastSuccessAt: s.lastSuccessAt, latestDate: s.latestDate,
         latestAt: s.latestAt ?? null, subjectName, now, timezone: this.#timezone,
       }));
+      // The sender answers `ok: false`, without throwing, when no phone took the push.
+      if (sent?.ok === false) {
+        this.#logger.warn?.('harvester.health.push_failed', { serviceId, status, error: 'not delivered' });
+        return;
+      }
       this.#logger.info?.('harvester.health.pushed', { serviceId, status });
     } catch (err) {
       this.#logger.warn?.('harvester.health.push_failed', { serviceId, status, error: err?.message });

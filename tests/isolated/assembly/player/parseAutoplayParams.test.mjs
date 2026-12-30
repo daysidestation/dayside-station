@@ -129,17 +129,9 @@ describe('parseAutoplayParams', () => {
     });
   });
 
-  describe('composite mode', () => {
-    test('comma-separated play triggers compose', () => {
-      const result = parseAutoplayParams('?play=plex:1,plex:2', ALL_ACTIONS);
-      expect(result.compose).toBeDefined();
-      expect(result.compose.sources).toEqual(['plex:1', 'plex:2']);
-    });
-
-    test('app: prefix triggers compose', () => {
-      const result = parseAutoplayParams('?play=app:webcam', ALL_ACTIONS);
-      expect(result.compose).toBeDefined();
-    });
+  test('an app plays like any other content id', () => {
+    expect(parseAutoplayParams('?play=app:webcam', ALL_ACTIONS)).toMatchObject({ play: { contentId: 'app:webcam' } });
+    expect(parseAutoplayParams('?queue=app:webcam', ALL_ACTIONS)).toMatchObject({ queue: { contentId: 'app:webcam' } });
   });
 
   describe('edge cases', () => {

@@ -181,7 +181,7 @@ export function ScreenActionHandler({ ownsVolume = true, actions = {}, inputType
   }, []);
 
   // --- Menu ---
-  const currentMenuRef = useRef(null);
+  const currentMenuRef = useRef(null); // the menu last asked for
   const menuRequestRef = useRef(0);
   const pendingMenuLookupRef = useRef(false);
   useEffect(()=>()=>{menuRequestRef.current++;},[]);
@@ -215,7 +215,11 @@ export function ScreenActionHandler({ ownsVolume = true, actions = {}, inputType
     }
 
     const duplicateMode = actions?.menu?.duplicate;
-    if (duplicateMode && currentMenuRef.current === menuId) {
+    // Asked for again while it is on the screen or still being looked up. A menu that a
+    // player or an app has replaced is opened again.
+    const alreadyOpen = fullscreenRef.current?.menuId === menuId
+      || (pendingMenuLookupRef.current && currentMenuRef.current === menuId);
+    if (duplicateMode && alreadyOpen) {
       if (duplicateMode === 'navigate') {
         // Dispatch synthetic ArrowRight so Menu.jsx advances to the next item sequentially
         // (ArrowDown skips by column count in grid layouts; ArrowRight always moves +1)
@@ -242,7 +246,7 @@ export function ScreenActionHandler({ ownsVolume = true, actions = {}, inputType
       const host=menuSourceHost(id);
       showOverlay(host || MenuStack,
         host ? {contentId:id,initialFocusUid:payload.focusUid,playerRef:navPlayerRef,onClose:()=>dismissOverlay()} : {rootMenu:toMenuRoot(id),MENU_TIMEOUT:menuTimeout,playerRef:navPlayerRef,resolveMenuSource},
-        {priority:'high',ownsNavStack:true});
+        {priority:'high',ownsNavStack:true,menuId});
     };
     const resolveAlias = () => {pendingMenuLookupRef.current=true;return screenOwnership(menuId).then(alias=>{if(menuRequestRef.current===request) pendingMenuLookupRef.current=false;open(alias?.canonicalContentId || menuId);}).catch(()=>{
       if(menuRequestRef.current!==request || fullscreenRef.current!==initialFullscreen || navContentRef.current!==initialNavContent) return;

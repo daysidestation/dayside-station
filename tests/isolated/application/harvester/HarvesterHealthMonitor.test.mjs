@@ -67,6 +67,12 @@ describe('HarvesterHealthMonitor', () => {
     await expect(m.record(fail)).resolves.toBe('failing');
     await vi.waitFor(() => expect(logger.warn).toHaveBeenCalledWith('harvester.health.push_failed', expect.objectContaining({ serviceId: 'withings' })));
   });
+  it('a push nobody received is logged as failed, not as pushed', async () => {
+    const { m, logger } = monitor({ sendPush: vi.fn().mockResolvedValue({ ok: false, results: [] }) });
+    for (let i = 0; i < 3; i++) await m.record(fail);
+    await vi.waitFor(() => expect(logger.warn).toHaveBeenCalledWith('harvester.health.push_failed', expect.objectContaining({ error: 'not delivered' })));
+    expect(logger.info).not.toHaveBeenCalledWith('harvester.health.pushed', expect.anything());
+  });
   it('a store failure is logged, not thrown', async () => {
     const sendPush = vi.fn().mockResolvedValue();
     const broken = { load: () => { throw new Error('disk gone'); }, save: () => { throw new Error('disk gone'); } };

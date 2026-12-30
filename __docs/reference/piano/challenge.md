@@ -171,13 +171,23 @@ authority for durable credit or completion.
 
 ## Daily board-game pressure
 
-The challenge between matches is served from the learner's durable rung. It does
-**not** get harder with the number of games finished that day. The household
-config can hold `gameGate.dailyEscalation` with `steps`, `capstoneAfter` and a
-per-learner `path`, but the gate reads only `dailyEscalation.enabled`. The step
-calculation (`dailyChallengeLevel` in
-`__app_modules/learning/piano/browser/PianoKiosk/modes/Games/gateDailyEscalation.js`)
-has tests and no caller, so steps and capstones have no effect.
+With `gameGate.dailyEscalation.enabled`, the challenge between matches gets harder
+with each board game finished that study day (4 a.m. to 4 a.m.). `GameGate.jsx`
+works out the level each time it serves one:
+
+| Value | Meaning | Changes when |
+| --- | --- | --- |
+| Base rung | the learner's durable position | passes and failures move it |
+| Daily step | `steps`: an offset for a number of completed games | a board game finishes |
+| Served rung | base plus step, along the learner's `path` | either of those changes |
+
+- From `capstoneAfter` games on, `capstoneLevel` is served if it is on the path.
+- The hardest level served that day is a floor until the next study day. A failure
+  can lower the base rung for later, and not today's challenge.
+- A learner's own `dailyEscalation` replaces the household's whole block, so one that
+  leaves out `steps` gets the built-in steps. `enabled: false` turns it off for them.
+- `gate.attempt` and the events after it carry `baseRung`, `completedGames` and
+  `dailyStage`.
 
 An explicit free-time ask with `grading.judging: clean` includes cleanliness in
 its rubric. Setting `cleanliness: 1` is therefore an exact-score ask; other free

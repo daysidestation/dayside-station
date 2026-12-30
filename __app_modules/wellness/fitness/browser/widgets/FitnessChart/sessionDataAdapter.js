@@ -49,7 +49,7 @@ function lookupGroupLabel(configuredUsers, userId) {
  * Resolve a roster row's display name.
  *
  * Sessions persist `participants.<slug>.display_name` as the bare slug for most
- * riders (`kckern: display_name: kckern`), so the stored value is only useful
+ * riders (`user_1: display_name: user_1`), so the stored value is only useful
  * when it differs from the slug. Precedence:
  *   1. configured users SSOT  — the only source of a real name ("User_1"), and
  *      of the relational label ("Dad") when this is a family scene

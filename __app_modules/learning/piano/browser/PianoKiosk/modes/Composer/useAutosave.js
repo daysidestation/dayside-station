@@ -90,7 +90,20 @@ export function useAutosave({ editorState, id, revision, save, create, title, on
     const t0 = Date.now();
     log.debug('composer.autosave.save-start', { id: idRef.current, revision: revRef.current, xmlLen: xml.length, trigger });
     try {
-      const r = await save(idRef.current, { musicxml: xml, meta, revision: revRef.current });
+      const put = () => save(idRef.current, { musicxml: xml, meta, revision: revRef.current });
+      let r;
+      try {
+        r = await put();
+      } catch (err) {
+        // 409: another screen saved this song since it was opened. Keeping the old
+        // revision would refuse every later save too, so take the server's and save
+        // once more. The replaced version stays in the song's versions folder.
+        const current = err?.status === 409 ? err.body?.current?.revision : null;
+        if (!Number.isInteger(current)) throw err;
+        log.warn('composer.autosave.conflict', { id: idRef.current, sentRevision: revRef.current, current });
+        revRef.current = current;
+        r = await put();
+      }
       if (r && r.ok) {
         revRef.current = r.revision;
         // Only NOW is the name on disk. Recording it here (and not at commit
@@ -101,9 +114,7 @@ export function useAutosave({ editorState, id, revision, save, create, title, on
         log.info('composer.autosave.saved', { id: idRef.current, revision: r.revision, ms: Date.now() - t0 });
       } else {
         setStatus('error');
-        // A stale-revision 409 surfaces here as ok:false — the most likely
-        // "my edit didn't stick" cause, so log the server's current revision.
-        log.error('composer.autosave.save-rejected', { id: idRef.current, sentRevision: revRef.current, current: r?.current ?? null, ms: Date.now() - t0 });
+        log.error('composer.autosave.save-rejected', { id: idRef.current, sentRevision: revRef.current, ms: Date.now() - t0 });
       }
     } catch (err) {
       setStatus('error');

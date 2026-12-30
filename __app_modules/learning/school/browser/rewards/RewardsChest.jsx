@@ -7,6 +7,9 @@ export function personalRewards(learnerId) {
   return { audience: 'personal', context: 'all', learnerId };
 }
 
+const NO_SOUND = ['', 'none'];
+const typed = value => (typeof value === 'string' ? value.trim() : null);
+
 export default function RewardsChest({ learnerId, name, onOpen, onBeginOpening, disabled, paused, coinCeremony }) {
   const options = personalRewards(learnerId);
   const { view } = useRewards(options);
@@ -21,7 +24,8 @@ export default function RewardsChest({ learnerId, name, onOpen, onBeginOpening, 
       <RewardChest name={name} available={view?.wallet?.available} onOpen={onOpen} disabled={disabled} />
     </span>
     <RewardCeremonies surfaceId="school-board" presentation="toast" paused={paused}
-      muted={coinCeremony?.volume === 0 || coinCeremony?.sound === false || ['', 'none'].includes(coinCeremony?.sound?.toString().trim().toLowerCase())}
+      muted={coinCeremony?.volume === 0 || coinCeremony?.sound === false || NO_SOUND.includes(typed(coinCeremony?.sound)?.toLowerCase())}
+      sound={typed(coinCeremony?.sound) || undefined} volume={coinCeremony?.volume}
       options={{ ...options, learners: view?.learners, mode: view?.mode, enabled: coinCeremony?.enabled !== false }} />
   </>;
 }

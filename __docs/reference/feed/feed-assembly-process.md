@@ -179,7 +179,7 @@ If `getPool()` is called when the pool is empty but sources remain, it **awaits*
 
 ### Explicit Exhaustion
 
-When all sources are exhausted and no unseen items remain, `hasMore` becomes `false` and the API returns `caughtUp: true`. A short batch stays short. The one exception is the padding pass, which can pick an item the session has already served. The frontend offers explicit **Refresh sources** and **Browse history** actions.
+When all sources are exhausted and no unseen items remain, `hasMore` becomes `false` and the API returns `caughtUp: true`. A short batch stays short. The frontend offers explicit **Refresh sources** and **Browse history** actions.
 
 ---
 
@@ -511,7 +511,7 @@ After tier assembly and spacing, `FeedAssemblyService` fills a short batch and r
 ### Padding Pass
 
 1. If the batch is shorter than `effectiveLimit`, check for sources marked `padding: true` in the scroll config
-2. Collect unused pool items from padding sources
+2. Collect pool items from padding sources that are not in the batch and were not served earlier in the session
 3. Fisher-Yates shuffle the padding items
 4. Append to fill remaining slots
 
@@ -600,13 +600,13 @@ The expression is parsed as `prefix:rest` (split on first `:`). `rest` is comma-
 | Layer | Match Condition | Result | Example |
 |-------|----------------|--------|---------|
 | 1. Tier | `prefix` is `wire`, `library`, `scrapbook`, or `compass` | Filter pool by `item.tier` | `?filter=compass` |
-| 2. Source type | `prefix` matches a registered adapter's `sourceType` | Filter pool by `item.source`, optionally by subsource | `?filter=reddit:worldnews,science` |
-| 3. Query name | `prefix` is in the resolver's query name list | Filter pool by `item.meta.queryName` | none today |
-| 4. Alias | `prefix` is in the alias map | Re-resolve the alias target through layers 2-3 | none today |
+| 2. Source type | `prefix` is the source name an adapter puts on its items | Filter pool by `item.source`, optionally by subsource | `?filter=reddit:worldnews,science` |
+| 3. Query name | `prefix` is in the resolver's query name list | Filter pool by `item.meta.queryName` | `?filter=weather-home` |
+| 4. Alias | `prefix` is in the alias map | Re-resolve the alias target through layers 2-3 | `?filter=strava` |
 
-Layers 3 and 4 exist in the resolver, but the composition root gives it no usable query names and an empty alias map. A query name such as `?filter=weather-home` therefore matches nothing.
+Query names are the `key` of each scroll query (its file name). They are read when the server starts.
 
-Layer 2 compares the adapter's `sourceType` with `item.source`. The Strava adapter is `strava` but its items are `fitness`, and Immich memories are `photo`. `?filter=fitness` and `?filter=photo` match no layer, and `?filter=strava` finds no items.
+An adapter whose items carry another name than its `sourceType` says so in `itemSource`: Strava's items are `fitness`, and Immich memories are `photo`. The item's name is the filter, and the adapter's `sourceType` is an alias for it.
 
 If no layer matches, the filter is ignored and the normal assembly pipeline runs.
 

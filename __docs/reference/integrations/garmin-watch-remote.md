@@ -111,10 +111,9 @@ no rotary or bezel input for any model I checked; a click wheel is not available
 3. **Link choice.** With a phone paired, requests may be routed through it. Test
    with the phone's Bluetooth off.
 4. **Press time.** Radio wake-up and request time per press.
-5. **Auth.** The watch sends no credential. Where access rules are enforced, the
-   route's contract asks for a device credential scoped to that screen and refuses an
-   `origin` the caller asserts, so the watch would be refused there. See
-   [workloads](../iam/workloads.md).
+5. **Auth on the watch.** Each press carries the `watch-remote`
+   [service key](../iam/background-services.md), which can only press remote keys. The
+   app has not run on a watch with it. `key refused` on the watch means a 401 or 403.
 
 ## Fallback: BLE relay
 

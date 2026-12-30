@@ -25,7 +25,7 @@ function describe({ type, amount, delta, ruleId }) {
   }
 }
 
-function Surface({ surfaceClaims, events, options, surfaceId, presentation = 'toast', paused, muted }) {
+function Surface({ surfaceClaims, events, options, surfaceId, presentation = 'toast', paused, muted, sound, volume }) {
   const queues = useRef(new Map());
   const [card, show] = useState(null);
   const presented = useRef(new WeakSet());
@@ -42,7 +42,7 @@ function Surface({ surfaceClaims, events, options, surfaceId, presentation = 'to
     const queue = queues.current.get(surfaceId);
     if (!presented.current.has(card.cue)) {
       presented.current.add(card.cue);
-      if (!muted && !describe(card)[2]) playCoinCue({ sound: 'school/_ux/coin.mp3' });
+      if (!muted && !describe(card)[2]) playCoinCue({ sound: sound || 'school/_ux/coin.mp3', volume });
     }
     const timer = setTimeout(() => {
       // On member expiry, recompute a grouped amount before advancing.
@@ -50,7 +50,7 @@ function Surface({ surfaceClaims, events, options, surfaceId, presentation = 'to
       show(queue.next());
     }, Math.min(durations[presentation] ?? durations.toast, card.expires - Date.now()));
     return () => clearTimeout(timer);
-  }, [card, enabled, muted, paused, presentation, surfaceId]);
+  }, [card, enabled, muted, paused, presentation, sound, surfaceId, volume]);
 
   if (!card || paused || !enabled) return null;
   const [icon, label, provisional, metal] = describe(card);
@@ -72,9 +72,9 @@ function Surface({ surfaceClaims, events, options, surfaceId, presentation = 'to
   </div>;
 }
 
-export function RewardCeremonies({ options = {}, surfaceId, presentation, paused, muted }) {
+export function RewardCeremonies({ options = {}, surfaceId, presentation, paused, muted, sound, volume }) {
   const { events, resetKey, surfaceClaims } = useRewardEventFeed(options);
   if (resetKey == null || !surfaceId) return null;
   return <Surface key={resetKey} surfaceClaims={surfaceClaims} events={events} options={options} surfaceId={surfaceId}
-    presentation={presentation} paused={paused} muted={muted} />;
+    presentation={presentation} paused={paused} muted={muted} sound={sound} volume={volume} />;
 }

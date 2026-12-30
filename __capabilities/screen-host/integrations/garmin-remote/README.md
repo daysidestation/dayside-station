@@ -5,7 +5,7 @@ screen-framework screen: `POST /api/v1/device/<id>/input` over Wi-Fi. The screen
 delivers them like a gamepad press, so `Menu.jsx` and Charades work unchanged
 (`__docs/reference/core/screen-framework.md`, "Remote input from another device").
 
-Target and host: `source/Config.mc` (plain HTTP on the LAN). It is gitignored: copy `source/Config.mc.example` to it and fill in the backend address and the screen's device id.
+Target and host: `source/Config.mc` (plain HTTP on the LAN). It is gitignored: copy `source/Config.mc.example` to it and fill in the backend address, the screen's device id and the `watch-remote` [service key](../../../../__docs/reference/iam/background-services.md).
 
 ## Keys
 

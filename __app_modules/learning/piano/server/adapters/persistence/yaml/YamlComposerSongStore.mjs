@@ -143,22 +143,9 @@ export class YamlComposerSongStore {
     return out;
   }
 
-  // Real ConfigService exposes `getHouseholdUsers(householdId)` (not
-  // `listHouseholdUsers`) — see __backend/src/0_system/config/ConfigService.mjs.
-  // The test's plain-object configService stub has neither, so both optional
-  // calls resolve to undefined and we fall through to #rosterFallback.
   #roster() {
-    const hid = this.#configService.getDefaultHouseholdId?.();
-    const fromConfig = this.#configService.getHouseholdUsers?.(hid);
-    if (Array.isArray(fromConfig) && fromConfig.length) return fromConfig;
-    return this.#rosterFallback();
-  }
-  #rosterFallback() {
-    // Test/dev: derive from any user dir we can reach. In prod getHouseholdUsers exists.
-    // Deliberately no household first names here — this repo is public, and a
-    // hardcoded roster is the one place a real user id would have to survive a
-    // PII scrub to keep working. Prod reads the real roster from config.
-    return ['kc'].filter(u => this.isKnownUser(u));
+    const users = this.#configService.getHouseholdUsers?.(this.#configService.getDefaultHouseholdId?.());
+    return Array.isArray(users) ? users : [];
   }
 }
 

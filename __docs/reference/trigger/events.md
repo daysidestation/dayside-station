@@ -45,7 +45,7 @@ show its retry instruction. The broadcast for the same tap says `ok: false, effe
 | Unknown modality | 400 `UNKNOWN_MODALITY` | none | | | | | |
 | Unknown location | 404 `LOCATION_NOT_FOUND` | none | | | | | |
 | Wrong token | 401 `AUTH_FAILED` | none | | | | | |
-| Repeat within 30 s | 200, `debounced: true` | none | | | | | |
+| Repeat within the debounce window (30 s unless the source sets its own) | 200, `debounced: true` | none | | | | | |
 | Refused by the gatekeeper | 403 `AUTHORIZE_DENIED` | none | | | | | |
 | Assignment changed under a pinned phone tap | `STALE_REVISION` | none | | | | | |
 | Resolver threw | 400 `INVALID_INTENT` or `UNKNOWN_MODALITY` | yes | false | rejected | none | same as HTTP | |

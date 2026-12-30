@@ -64,7 +64,7 @@ params:                  # Optional — adapter-specific configuration
 | Field | Source | Description |
 |-------|--------|-------------|
 | `key` | `YamlFeedQueryRepository` | The file name without `.yml` (e.g., `reddit`). Used to merge user over household queries and by `#filterQueries()` to match user-enabled sources |
-| `meta.queryName` | `FeedPoolManager` | The query `key`, tagged onto each item during `#fetchSourcePage()`. Filter mode can match on it, but no query names are registered today (see [Filter Mode](./feed-assembly-process.md#filter-mode-feedfilterresolver)) |
+| `meta.queryName` | `FeedPoolManager` | The query `key`, tagged onto each item during `#fetchSourcePage()`. Filter mode can match on it (see [Filter Mode](./feed-assembly-process.md#filter-mode-feedfilterresolver)) |
 
 ---
 

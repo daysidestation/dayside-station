@@ -53,8 +53,8 @@ export class ContentIdResolver {
       if (mappedPrefix) {
         return this.resolve(`${mappedPrefix}:${bareKey}`);
       }
-      // Layer 4b: Default to media (original behavior)
-      return this.#catalog.hasSource('media') ? { source: 'media', localId: normalized } : null;
+      // Anything else needs a prefix: a bare word is not guessed to be a file.
+      return null;
     }
 
     const rawPrefix = normalized.slice(0, colonIdx);

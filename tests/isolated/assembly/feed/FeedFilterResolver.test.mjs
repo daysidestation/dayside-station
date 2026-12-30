@@ -1,5 +1,5 @@
 // tests/isolated/assembly/feed/FeedFilterResolver.test.mjs
-import { FeedFilterResolver } from "../../../../__app_modules/media/feed/server/application/services/FeedFilterResolver.mjs";
+import { FeedFilterResolver, feedSourceFilters } from "../../../../__app_modules/media/feed/server/application/services/FeedFilterResolver.mjs";
 
 describe('FeedFilterResolver', () => {
   let resolver;
@@ -20,6 +20,15 @@ describe('FeedFilterResolver', () => {
     test('returns null for undefined', () => {
       expect(resolver.resolve(undefined)).toBeNull();
     });
+  });
+
+  test('accepts the source an item shows and the adapter behind it', () => {
+    const r = new FeedFilterResolver({ ...feedSourceFilters([
+      { sourceType: 'immich', itemSource: 'photo' }, { sourceType: 'strava', itemSource: 'fitness' }, { sourceType: 'reddit' },
+    ]) });
+    for (const [asked, source] of [['photo', 'photo'], ['immich', 'photo'], ['fitness', 'fitness'], ['strava', 'fitness'], ['reddit', 'reddit']]) {
+      expect(r.resolve(asked)).toEqual({ type: 'source', sourceType: source, subsources: null });
+    }
   });
 
   describe('Layer 1: tier match', () => {

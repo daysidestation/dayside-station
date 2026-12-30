@@ -221,7 +221,6 @@ function assertCollaborators({
 }) {
   if (typeof configService?.getHouseholdAppConfig !== 'function'
     || typeof configService?.getDataDir !== 'function'
-    || typeof configService?.getHouseholdAppPath !== 'function'
     || typeof configService?.getHouseholdPath !== 'function'
     || typeof configService?.getHouseholdAuth !== 'function') {
     throw new Error('createSchoolCalc requires a ConfigService');

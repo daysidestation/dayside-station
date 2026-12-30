@@ -38,11 +38,9 @@ import { SchoolButton } from '../../portal/SchoolButton.jsx';
  * clearing it back to "course default" is a separate, deliberate checkbox —
  * the same posture `CurriculumBrowser`'s pass-override Set/Clear split holds.
  *
- * NO CONCURRENCY BASELINE: unlike periods (`baseHistoryLength`) and
- * assignments (`baseUpdatedAt`), `syllabi.save` takes no base* parameter and
- * `YamlSyllabusStore.put` performs no compare-and-swap — a save here always
- * wins, last-write-wins. That gap predates this panel; it is named, not
- * invented around.
+ * A save sends the `updatedAt` of the record the editor was opened with
+ * (`baseUpdatedAt`, null while creating). If the record has been saved since, the
+ * server refuses it (409 `STALE_SAVE`) and the message is shown like any other.
  */
 import { useState } from 'react';
 
@@ -163,7 +161,9 @@ function SyllabusEditor({
     };
 
     const id = mode === 'create' ? draft.syllabusId : original.syllabusId;
-    run('save', ({ actorId }) => schoolApi.putSyllabus(id, { ...body, editedBy: actorId }), {
+    run('save', ({ actorId }) => schoolApi.putSyllabus(id, {
+      ...body, editedBy: actorId, baseUpdatedAt: original.updatedAt ?? null,
+    }), {
       onSuccess: onSaved,
     });
   };

@@ -306,8 +306,5 @@ about. A replay filter that skips payroll-sync rows would measure those rows on 
 - **LLM few-shot drift.** Few-shot examples in `chat` that use categories not
   in `validTags` teach the LLM to fail validation. Jev cannot return a tag
   outside `validTags`, and promote rescues such rows when Jev is confident.
-- **`BuxferAdapter.processTransactions`** is an older, unused categorization
-  loop (`aiGateway.categorize(description)`). Nothing calls it; this pipeline
-  does not go through it.
 - **Latency.** In shadow and promote each row also waits for Jev (up to its
   5 s timeout) when Jev is slower than the LLM.

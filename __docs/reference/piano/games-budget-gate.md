@@ -1016,7 +1016,6 @@ deliberately absent from it, because setting them today does nothing** — plus 
 | `gameGate.passScore` | **not resolved at all**, at the top level or on a level. Pass is the verdict everywhere; the key is dropped before the gate sees it. |
 | `gameGate.material` | **not resolved at all.** The pre-repertoire shape: one flat material list for the whole gate. Material now belongs to a level. A block carrying only this has no repertoire, so it runs on the built-in fallback. |
 | `gameGate.ladder.*` | **not resolved at all.** The five-axis ladder it configured no longer exists. |
-| `gameGate.users.{id}.dailyEscalation.steps` / `capstoneAfter` / `capstoneLevel` | **not consumed.** `dailyChallengeLevel` has tests and no production caller, so a day's completed games never raise the rung. Only `dailyEscalation.enabled` is read, and only to decide whether the host waits on the board-game day before painting. |
 | `gameLimit.source: economy` | Not implemented. It does not open a coin/economy path; use `fixed` or `earned`. |
 
 Neither kind logs anything when set. `every` and `metered` are resolved and then simply

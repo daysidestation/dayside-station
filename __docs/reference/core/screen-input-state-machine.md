@@ -50,7 +50,7 @@ window 'keydown' event
                    ▼
          ┌─────────────────┐
          │   MENU_OPEN     │  (fullscreen overlay = MenuStack)
-         │   menuId = X    │  (currentMenuRef = X)
+         │   menuId = X    │  (the overlay carries it)
          │                 │  (Menu.jsx keydown listener active)
          └───┬──────┬──────┘
              │      │
@@ -58,7 +58,7 @@ window 'keydown' event
    (k again) │      │
              ▼      ▼
     ┌────────────┐  dismissOverlay() → HOME
-    │ NAVIGATE   │  currentMenuRef = null
+    │ NAVIGATE   │
     │ (transient)│
     └────┬───────┘
          │
@@ -76,7 +76,6 @@ window 'keydown' event
         ▼
    escape interceptor pops MenuStack one level;
    only dismisses the overlay at the root → HOME
-   currentMenuRef = null
 ```
 
 ## Input Model
@@ -106,13 +105,11 @@ before the hidden menu stack is popped.
 per level through this same model until the screen is at its root, and never at the root
 itself, so the `idle` reload step does not run. See screen-framework.md, "Home".
 
-### Known caveat: `currentMenuRef` Stale After Overlay Replacement (LOW)
+### Asking for the menu that is already open
 
-**Root cause:** If a MIDI session_start opens PianoVisualizer via `showOverlay()` with `priority: 'high'`, it replaces the menu overlay. But `currentMenuRef` still holds the old menu ID.
-
-**Effect:** After piano overlay is dismissed, pressing the same menu key thinks the menu is still open (`currentMenuRef === menuId`) and dispatches `ArrowRight` (with `duplicate: navigate`) or ignores the key instead of opening the menu.
-
-**Fix:** Clear `currentMenuRef` whenever a non-menu overlay replaces the fullscreen slot. Could be done by listening for overlay changes, or by clearing it in `showOverlay` when the Component isn't MenuStack.
+`actions.menu.duplicate` applies while that menu's own overlay is on the screen, or its
+lookup is still running. Once a player, app or visualizer has replaced it, the same key
+opens the menu again.
 
 ---
 

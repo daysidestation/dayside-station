@@ -140,7 +140,7 @@ export async function installFeedApi({ configService, dataService, userService, 
 
     // Start daily prefetch timer for abs-ebooks chapter cache
     if (absEbookFeedAdapter) {
-      const allQueries = [...queryConfigs, ...loadUserQueries('user_1')];
+      const allQueries = [...queryConfigs, ...loadUserQueries(configService.getHeadOfHousehold())];
       absEbookFeedAdapter.startPrefetchTimer(allQueries);
     }
 
@@ -222,7 +222,7 @@ export async function installFeedApi({ configService, dataService, userService, 
       logger: rootLogger.child({ module: 'feed-pool' }),
     });
 
-    const { FeedFilterResolver } = await import("../application/services/FeedFilterResolver.mjs");
+    const { FeedFilterResolver, feedSourceFilters } = await import("../application/services/FeedFilterResolver.mjs");
     const { FeedPrincipalResolver } = await import("../application/services/FeedPrincipalResolver.mjs");
     const { FeedDailyReader } = await import("../application/services/FeedDailyReader.mjs");
     const { FeedReaderService } = await import("../application/services/FeedReaderService.mjs");
@@ -230,9 +230,8 @@ export async function installFeedApi({ configService, dataService, userService, 
     const { FeedScrollSessionService } = await import("../application/services/FeedScrollSessionService.mjs");
     const { FeedSessionPersistenceService } = await import("../application/services/FeedSessionPersistenceService.mjs");
     const feedFilterResolver = new FeedFilterResolver({
-      sourceTypes: feedSourceAdapters.map(a => a.sourceType),
-      queryNames: queryConfigs.map(q => q._filename?.replace('.yml', '')).filter(Boolean),
-      aliases: {},
+      ...feedSourceFilters(feedSourceAdapters),
+      queryNames: queryConfigs.map(q => q.key),
     });
 
     const feedAssemblyService = new FeedAssemblyService({

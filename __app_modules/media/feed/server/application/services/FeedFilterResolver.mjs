@@ -14,6 +14,21 @@
  * @module applications/feed/services
  */
 
+/**
+ * The source names a filter accepts. An item's `source` is what the reader sees
+ * and filters by; it differs from the adapter's `sourceType` for photos and
+ * workouts, so the adapter says so in `itemSource` and its type becomes an alias.
+ */
+export function feedSourceFilters(adapters) {
+  const sourceTypes = [];
+  const aliases = {};
+  for (const { sourceType, itemSource = sourceType } of adapters) {
+    sourceTypes.push(itemSource);
+    if (itemSource !== sourceType) aliases[sourceType] = itemSource;
+  }
+  return { sourceTypes, aliases };
+}
+
 const TIER_NAMES = new Set(['wire', 'library', 'scrapbook', 'compass']);
 
 export class FeedFilterResolver {

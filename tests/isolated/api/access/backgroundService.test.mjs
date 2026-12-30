@@ -129,6 +129,14 @@ it('the garage sensors read their configuration and nothing else', async () => {
   expect(ran).toHaveBeenCalledTimes(2);
 });
 
+it('the watch presses remote keys and nothing else', async () => {
+  const call = await issued('watch-remote');
+  await call('post', '/device/tv/input', { commandId: 'one', action: 'select' }).expect(200);
+  for (const [method, path] of [['get', '/device'], ['get', '/device/tv/off'], ['post', '/device/tv/activity-control'], ['get', '/fitness']]) {
+    await call(method, path).expect(403);
+  }
+});
+
 it('Home Assistant works the screens and passes on taps, and reads nobody\'s records', async () => {
   const call = await issued('home-assistant');
   await call('get', '/device/den/on').expect(200);

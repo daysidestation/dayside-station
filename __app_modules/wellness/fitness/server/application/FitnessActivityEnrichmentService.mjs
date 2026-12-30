@@ -461,9 +461,11 @@ export class FitnessActivityEnrichmentService {
 
   /**
    * @private
+   * The local day: session folders are named by it, and an evening workout is
+   * already the next day in UTC.
    */
   _formatDate(date) {
-    return date.toISOString().slice(0, 10);
+    return moment(date).tz(this.#userContext.timezone?.() || 'America/Los_Angeles').format('YYYY-MM-DD');
   }
 
   /**

@@ -377,16 +377,16 @@ news (a lead, pearl progress) is shown without sound. The browser refuses sound
 until the page has had a touch or a key.
 
 The screen YAML's optional `school.coinCeremony` block is read with the rest of
-the screen config. Three settings have an effect:
+the screen config:
 
 | Setting | Effect |
 | --- | --- |
 | `enabled: false` | No ceremony and no sound |
 | `sound: none`, `''` or `false` | The ceremony shows without sound |
-| `volume: 0` | Same as `sound: none` |
+| `sound: <path>` | Plays that file from the media mount in place of `school/_ux/coin.mp3` |
+| `volume` | 0 to 1, usually `0.8`. Scales the sound under the screen's master volume, or as a trim where the screen's audio mix names `coin`. `0` is the same as `sound: none` |
 
-Any other `sound` or `volume` value is ignored: the file and its loudness are
-fixed in `RewardCeremonies`. The sound logs `school.coin_cue.play`, `.rejected`,
+The sound logs `school.coin_cue.play`, `.rejected`,
 `.muted` or `.threw`. The bank door logs `economy.bank.door-opened` and
 `economy.bank.door-open-failed`.
 

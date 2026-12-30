@@ -1,4 +1,5 @@
 import { validateSyllabus } from "../domain/curriculum/syllabus.mjs";
+import { assertNotStale } from "./usecases/staleSaveGuard.mjs";
 import { ValidationError } from '#domains/core/errors/index.mjs';
 
 /** Teacher-gated syllabus validation and persistence workflow. */
@@ -10,7 +11,7 @@ export class SyllabusManagementService {
   get(id) { return this.store.get(id); }
   list() { return this.store.list(); }
 
-  async save({ raw, editedBy }) {
+  async save({ raw, editedBy, baseUpdatedAt }) {
     this.teacherGate.assert({ userId: editedBy, action: 'syllabus.put', context: { syllabusId: raw?.syllabusId } });
     const works = await this.curriculum.listWorks();
     const courseIds = new Set(works.map((work) => work.work).filter(Boolean));
@@ -27,6 +28,7 @@ export class SyllabusManagementService {
     // Preserve native and future fields from storage, never arbitrary request
     // metadata. A title edit must not normalize away planner-specific values.
     const current = await this.store.get(syllabus.syllabusId);
+    assertNotStale(current, baseUpdatedAt, 'The syllabi');
     const retained = { ...current };
     for (const key of ['schedule', 'timingTemplate', 'weekend', 'weekendFrom']) {
       delete retained[key];

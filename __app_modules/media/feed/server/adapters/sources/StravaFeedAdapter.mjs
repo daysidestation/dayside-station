@@ -35,6 +35,7 @@ export class StravaFeedAdapter extends IFeedSourceAdapter {
   }
 
   get sourceType() { return 'strava'; }
+  get itemSource() { return 'fitness'; }
   get provides() { return [CONTENT_TYPES.FITNESS]; }
 
   async fetchItems(query, username) {

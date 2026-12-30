@@ -39,7 +39,8 @@ service in `data/household/harvester-health.yml` (`status`, `failures`,
   Station Android app when it is connected, otherwise Home Assistant `notify`.
   They use the **Household alerts** channel and the tag
   `harvester-health-<serviceId>`, so each new state replaces the last card.
-  A push that throws is logged as `harvester.health.push_failed`.
+  A push that throws, or that no channel delivered, is logged as
+  `harvester.health.push_failed`.
 - The monitor records and pushes only in the copy that owns the data: the
   container, or a process with `DAYSIDE_TOKEN_WRITER=true`. Elsewhere it logs
   `harvester.health.disabled_non_production` once, and `GET /api/v1/harvest` still reads the state.

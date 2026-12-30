@@ -10,7 +10,8 @@ const HOST_MODES = new Set(['human', 'computer', 'ai-assisted']);
 const AUTHORITY_MODES = new Set(['remote', 'checkpointed-local', 'ephemeral']);
 
 const record = (value) => value && typeof value === 'object' && !Array.isArray(value);
-function validate(manifest, source) {
+/** The one check of a manifest: what the station lists and what the installer accepts. */
+export function validateExperienceManifest(manifest, source) {
   if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) throw new Error(`Gaming experience manifest must be an object: ${source}`);
   if (!ID.test(String(manifest.id || ''))) throw new Error(`Gaming experience manifest id is invalid: ${source}`);
   if (!Number.isInteger(manifest.version) || manifest.version < 1) throw new Error(`Gaming experience manifest version is invalid: ${source}`);
@@ -57,7 +58,7 @@ export class YamlGamingExperienceManifestStore {
       let text = '';
       try {
         text = readTextFromPath(path.join(this.manifestsDir, entry.name));
-        manifests.push(validate(YAML.parse(text, { uniqueKeys: true }), entry.name));
+        manifests.push(validateExperienceManifest(YAML.parse(text, { uniqueKeys: true }), entry.name));
       } catch (error) {
         const key = `${entry.name}:${crypto.createHash('sha256').update(text).digest('hex')}`;
         if (!this.reported.has(key)) {
