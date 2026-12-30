@@ -2465,13 +2465,13 @@ signs in, the shelves on the page go and are read again.
 In the phone app a 401 never offers Sign in: the app signs its owner in by itself
 ([ownership](../devices/ownership.md)), so the line says "Couldn’t load …" with **Retry**, and the read starts again
 once that is done. Where nobody is signed in, the page itself is named: "This browser can’t see …", "This phone can’t see …".
-A read that is asked by the clock (device names, what plays, phone keeps, the start page's shelves) stops
-the clock while it is refused, and one refusal does not end it: coming back to the page asks again (what plays: after a
+A read that is asked by the clock (device names, what plays, who started it, phone keeps, the shelves and their
+place in the menu) stops the clock while it is refused (`clockFor`), and one refusal does not end it: coming back to the page asks again (what plays: after a
 minute away from the refusal), and an answer starts the clock again. A household screen (`isStation`) has nobody to
 sign in, so it keeps asking by the clock; for what one other device plays it waits for its own pairing or areas to
 change. 401 and 403 are only for a caller who may not: a server that cannot tell answers 503, which reads as failed. `ReadSlot`
 (`shared/ReadSlot.jsx`) is the `DataSlot` that takes the read's `error`; `WaitSlot`, `SectionSlot`
-and `LoadErrorLine` draw through the same words. A command to a device that is refused says
+and `LoadErrorLine` draw through the same words, on the shelf pages, their settings and sheets, and the reader too. A command to a device that is refused says
 "Sign in to use Office TV" or "This account can’t use Office TV". Only an answer from the server
 draws any of this: a house whose access rules only warn refuses nobody at home, so nobody there is
 stopped. A search stream does not tell a refusal from a lost line, so a stream that the server closes at once

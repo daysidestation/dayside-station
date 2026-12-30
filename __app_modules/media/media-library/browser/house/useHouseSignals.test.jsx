@@ -11,6 +11,7 @@ vi.mock("../net/ws.js", () => ({
   parseDeviceTopic: (topic) => { const i = topic.indexOf(':'); return { kind: topic.slice(0, i), deviceId: topic.slice(i + 1) }; },
 }));
 
+import { notifySessionChange } from '@/lib/auth.js';
 import { useStartStatuses, useStartedByAll, useStartedBy } from "./useHouseSignals.js";
 
 let statuses;
@@ -262,4 +263,39 @@ it.each([undefined, '2026-10-01T10:00:00Z'])('keeps live status when a later HTT
   act(() => wsHandlers.topics.get('device-start:tv')({ topic: 'device-start:tv', phase: 'started', updatedAt }));
   await act(async () => finish({ status: { phase: 'starting', updatedAt } }));
   expect(screen.getByTestId('s')).toHaveTextContent('tv=started');
+});
+
+it.each([['the house', 'startedByAll'], ['one device', 'startedBy']])('what started %s is not asked by the clock while refused, and is asked after a sign-in', async (_name, call) => {
+  vi.useFakeTimers();
+  try {
+    const api = { [call]: vi.fn().mockRejectedValue(Object.assign(new Error('no'), { status: 401 })) };
+    render(call === 'startedBy' ? <OneProbe api={api} deviceId="office-tv" contentId="plex:1" /> : <StartedByProbe api={api} playingKey="a" />);
+    await act(async () => {});
+    await act(async () => { await vi.advanceTimersByTimeAsync(3_600_000); });
+    expect(api[call]).toHaveBeenCalledTimes(1);
+    api[call].mockResolvedValue({ items: [], startedBy: { name: 'Pat' } });
+    await act(async () => notifySessionChange());
+    expect(api[call]).toHaveBeenCalledTimes(2);
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    expect(api[call]).toHaveBeenCalledTimes(3);
+  } finally { vi.useRealTimers(); }
+});
+
+it('a refused start status is read again after a sign-in', async () => {
+  const api = { startStatus: vi.fn().mockRejectedValueOnce(Object.assign(new Error('no'), { status: 401 })).mockResolvedValue({ status: { phase: 'failed' } }) };
+  render(<StatusProbe ids={['office-tv']} api={api} />);
+  await act(async () => {});
+  await act(async () => notifySessionChange());
+  expect(screen.getByTestId('s')).toHaveTextContent('office-tv=failed');
+});
+
+it('a household screen keeps asking by the clock', async () => {
+  vi.useFakeTimers();
+  window.__DAYSIDE_DEVICE_ID = 'office-tv';
+  try {
+    const api = { startedByAll: vi.fn().mockRejectedValue(Object.assign(new Error('no'), { status: 401 })) };
+    render(<StartedByProbe api={api} playingKey="a" />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(180_000); });
+    expect(api.startedByAll.mock.calls.length).toBeGreaterThan(2);
+  } finally { delete window.__DAYSIDE_DEVICE_ID; vi.useRealTimers(); }
 });

@@ -592,6 +592,18 @@ describe('reading', () => {
     await screen.findByRole('button', { name: /^One/ });
   });
 
+  it('says who may not when it is refused: the list, and one display', async () => {
+    api.mockRejectedValue(refused(403, {}));
+    const { unmount } = render(view('one'));
+    expect(await screen.findByText(/can’t see the tabs/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+    unmount();
+    resetApiResourceCache();
+    api.mockImplementation((path, ...rest) => (path.includes('/settings') ? Promise.reject(refused(401, {})) : server.answer(path, ...rest)));
+    render(view('one', 'a'));
+    expect(await screen.findByText('Sign in to see Display A')).toBeInTheDocument();
+  });
+
   it('says so when it cannot be read', async () => {
     api.mockRejectedValue(refused(409, { code: 'DISPLAYS_UNREADABLE', error: 'x' }));
     render(view('one'));

@@ -6,7 +6,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Tabs } from '@mantine/core';
 import { Button } from '@/lib/ui/Button.jsx';
-import { DataSlot } from '@/lib/ui/DataSlot.jsx';
+import { ReadSlot } from '../shared/ReadSlot.jsx';
 import { StateMessage } from '@/lib/ui/states.jsx';
 import { useNav } from '../shell/NavProvider.jsx';
 import mediaLog from '../logging/mediaLog.js';
@@ -27,7 +27,7 @@ function Page({ tab: addressed }) {
   // From the menu the address names no tab: the last one of today, else the first.
   const [remembered] = useState(() => visit.tab());
   const asked = addressed ?? remembered;
-  const { page, outcome, refreshFailed, retry } = useDisplayTab(visit, asked);
+  const { page, outcome, error, refreshFailed, retry } = useDisplayTab(visit, asked);
   const [tabs, setTabs] = useState(NO_TABS);
   if (page && !page.pending && page.tabs !== tabs) setTabs(page.tabs);
   else if (page?.tabs.length > tabs.length) setTabs(page.tabs);
@@ -69,7 +69,7 @@ function Page({ tab: addressed }) {
     <Tabs className="displays-view" data-testid="displays-view" unstyled keepMounted={false} value={open} onChange={pick}>
       <DisplayTabs tabs={tabs} open={open} expected={visit.tabCount()} onReach={reach} onArrange={arrange} />
       <Panel value={open} tabbed={tabs.length > 1} panelRef={panel}>
-        <DataSlot name="what is on display" outcome={outcome} placeholder={Shape} onRetry={retry} refreshFailed={refreshFailed}
+        <ReadSlot name="what is on display" outcome={outcome} error={error} placeholder={Shape} onRetry={retry} refreshFailed={refreshFailed}
           empty={(
             <StateMessage state="empty" data-testid="displays-empty" title="Nothing is on display" detail="Shelves the household puts out stand here.">
               {arrange && <Button density="compact" variant="secondary" onClick={arrange}>Arrange what is on display</Button>}
@@ -81,7 +81,7 @@ function Page({ tab: addressed }) {
               onShelf={({ id, name: label }) => { mediaLog.displayOpened({ display: id, tab: page.tab }); visit.keepName(id, label); push('display', { display: id }); }}
               onTitle={(title, position, shelf) => openTitle(title, { display: shelf.id, tab: page.tab, position })} />
           )}
-        </DataSlot>
+        </ReadSlot>
       </Panel>
     </Tabs>
   );

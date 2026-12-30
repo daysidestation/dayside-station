@@ -137,6 +137,24 @@ describe('waiting, failure, nothing', () => {
     await screen.findByText('Shelf of one');
   });
 
+  it('signed out, it asks for a sign-in in place of a Retry, stops the clock, and reads when somebody comes back', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    answers({ any: Object.assign(new Error('no'), { status: 401 }) });
+    render(inHome(<DisplaysView />));
+    expect(await screen.findByText('Sign in to see what is on display')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Sign in' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+    api.mockClear();
+    await act(async () => { await vi.advanceTimersByTimeAsync(2 * 3_600_000); });
+    expect(api).not.toHaveBeenCalled();
+    answers(all);
+    await act(async () => { window.dispatchEvent(new Event('focus')); });
+    await screen.findByText('Shelf of one');
+    api.mockClear();
+    await act(async () => { await vi.advanceTimersByTimeAsync(31 * 60_000); });
+    expect(api).toHaveBeenCalled();
+  });
+
   it('pending is loading; it asks again and in the end says it could not', async () => {
     vi.useFakeTimers();
     answers({ any: { date: '2026-01-05', pending: true, tab: null, tabs: [], displays: [] } });
@@ -260,6 +278,22 @@ describe('an opened shelf', () => {
     await waitFor(() => expect(api.mock.calls.filter(([path]) => path.includes('skip=0'))).toHaveLength(2));
     await near();
     await waitFor(() => expect(names().length).toBeGreaterThan(60));
+  });
+
+  it('a shelf, or its next page, that this viewer may not see says so and offers no Retry', async () => {
+    const refused = Object.assign(new Error('no'), { status: 403 });
+    serve();
+    const { unmount } = render(inHome(<DisplayView display="s" />));
+    await screen.findByText(/130 titles/);
+    api.mockRejectedValue(refused);
+    await near();
+    expect(await screen.findByText(/can’t see more titles/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+    unmount();
+    resetApiResourceCache();
+    render(inHome(<DisplayView display="s" />));
+    expect(await screen.findByText(/can’t see /)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
   });
 
   it('a page that cannot be read keeps its place, and Retry reads it', async () => {

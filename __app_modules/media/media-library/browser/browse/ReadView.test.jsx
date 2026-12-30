@@ -32,3 +32,10 @@ describe('ReadView', () => {
     expect(await screen.findByTestId('read-error')).toBeTruthy();
   });
 });
+
+it('signed out, it asks for a sign-in in place of a Retry', async () => {
+  api.mockRejectedValue(Object.assign(new Error('no'), { status: 401 }));
+  show();
+  expect(await screen.findByRole('button', { name: 'Sign in' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: /again|retry/i })).toBeNull();
+});

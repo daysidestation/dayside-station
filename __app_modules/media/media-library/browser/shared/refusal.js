@@ -12,6 +12,13 @@ export const refusalOf = (error) => ({ 401: 'signed-out', 403: 'not-permitted' }
 /** A household screen proves itself and has nobody to sign in: it goes on asking by the clock, a person's page does not. */
 export const isStation = () => getDeviceId().startsWith('fleet:');
 
+/**
+ * When a read that goes by the clock is asked again (`useVisibleRefresh`). Refused is not down: a person's page rests
+ * until somebody comes back to it, and an answer starts the clock again. A household screen has nobody to come back.
+ */
+export const clockFor = (error, intervalMs) => (refusalOf(error) !== null && !isStation()
+  ? { intervalMs: 0, refreshOnFocus: true } : { intervalMs });
+
 /** What a device's own reads say of this viewer (`activityAccess`, fleet/FleetProvider.jsx). */
 export function deviceRefusal(access, deviceId) {
   if (access?.state === 'signed-out') return 'signed-out';

@@ -14,6 +14,8 @@ import { onStatus } from "../net/ws.js";
 import { useDeviceTopics } from "../net/useDeviceTopics.js";
 import { houseApi as defaultApi, screenIdFor, deviceIdForScreen } from "./houseApi.js";
 import houseLog from "./houseLog.js";
+import { clockFor, refusalOf } from '../shared/refusal.js';
+import { useReadAfterSignIn } from '../shared/ReadSlot.jsx';
 
 const PHASES = new Set(['starting', 'delivered', 'queued', 'started', 'failed']);
 const STARTED_BY_POLL_MS = 60_000;
@@ -41,9 +43,11 @@ export function useStartStatuses(deviceIds, { api = defaultApi } = {}) {
   const physical = deviceIds.filter(id => !id.startsWith('browser:'));
   const key = physical.join('|');
   const liveUpdates = useRef(new Set());
+  const [refused, setRefused] = useState(null);
   const readStatuses = useCallback(async (isCurrent, signal) => {
     if (!key) return;
     const updates = new Set();
+    let refusal = null;
     liveUpdates.current = updates;
     await Promise.all(key.split('|').map(async deviceId => {
       try {
@@ -60,13 +64,16 @@ export function useStartStatuses(deviceIds, { api = defaultApi } = {}) {
           put(deviceId, { ...res.status, deviceId }, updates.has(deviceId));
         }
       } catch (error) {
+        if (isCurrent() && refusalOf(error)) refusal = refusalOf(error);
         if (isCurrent() && error?.status !== 404) {
           houseLog.startStatusFailed({ deviceId, status: error?.status ?? null, error: error?.message });
         }
       }
     }));
+    if (isCurrent()) setRefused(refusal);
   }, [key, api, put]);
   const { reload } = useRefreshableRead(readStatuses);
+  useReadAfterSignIn(refused, reload);
 
   useDeviceTopics(physical, DEVICE_START_TOPIC, (msg, deviceId) => {
     if (!PHASES.has(msg?.phase)) return;
@@ -86,7 +93,7 @@ export function useStartStatuses(deviceIds, { api = defaultApi } = {}) {
   return byDevice;
 }
 
-function useVisibleAttribution(read, { active = true, pollMs = STARTED_BY_POLL_MS } = {}) {
+function useVisibleAttribution(read, { active = true, pollMs = STARTED_BY_POLL_MS, error = null } = {}) {
   const { reload, poll } = useRefreshableRead(read);
   useEffect(() => {
     if (!active) return;
@@ -95,7 +102,8 @@ function useVisibleAttribution(read, { active = true, pollMs = STARTED_BY_POLL_M
       if (recovered && document.visibilityState === 'visible') reload();
     });
   }, [active, reload]);
-  useVisibleRefresh({ active, intervalMs: pollMs, reload, poll });
+  useReadAfterSignIn(active ? refusalOf(error) : null, reload);
+  useVisibleRefresh({ active, ...clockFor(error, pollMs), reload, poll });
 }
 
 /**
@@ -104,6 +112,7 @@ function useVisibleAttribution(read, { active = true, pollMs = STARTED_BY_POLL_M
  */
 export function useStartedByAll(playingKey, { api = defaultApi, pollMs = STARTED_BY_POLL_MS } = {}) {
   const [snapshot, setSnapshot] = useState(null);
+  const [refused, setRefused] = useState(null);
   const readAttribution = useCallback(async (isCurrent, signal) => {
     try {
       const res = await api.startedByAll({ signal });
@@ -114,30 +123,36 @@ export function useStartedByAll(playingKey, { api = defaultApi, pollMs = STARTED
         if (id) next.set(id, item);
       }
       houseLog.startedByLoaded({ screens: next.size });
+      setRefused(null);
       setSnapshot({ playingKey, byDevice: next });
     } catch (error) {
       if (!isCurrent()) return;
+      setRefused(refusalOf(error) && error);
       houseLog.startedByFailed({ status: error?.status ?? null, error: error?.message });
     }
   }, [api, playingKey]);
-  useVisibleAttribution(readAttribution, { pollMs });
+  useVisibleAttribution(readAttribution, { pollMs, error: refused });
   return snapshot && snapshot.playingKey === playingKey ? snapshot.byDevice : new Map();
 }
 
 /** One screen's StartedBy — for a screen's controls header. */
 export function useStartedBy(deviceId, { api = defaultApi, contentId = null } = {}) {
   const [snapshot, setSnapshot] = useState(null);
+  const [refused, setRefused] = useState(null);
   const id = deviceId === 'local' ? null : screenIdFor(deviceId);
   const readAttribution = useCallback(async (isCurrent, signal) => {
     try {
       const info = await api.startedBy(id, { signal });
-      if (isCurrent()) setSnapshot({ id, contentId, info });
+      if (!isCurrent()) return;
+      setRefused(null);
+      setSnapshot({ id, contentId, info });
     } catch (error) {
       if (!isCurrent()) return;
       setSnapshot(null);
+      setRefused(refusalOf(error) && error);
       houseLog.startedByFailed({ deviceId, status: error?.status ?? null, error: error?.message });
     }
   }, [id, deviceId, contentId, api]);
-  useVisibleAttribution(readAttribution, { active: Boolean(id) });
+  useVisibleAttribution(readAttribution, { active: Boolean(id), error: refused });
   return snapshot?.id === id && snapshot?.contentId === contentId ? snapshot?.info ?? null : null;
 }

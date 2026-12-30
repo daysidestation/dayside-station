@@ -9,6 +9,7 @@ import { getUser, subscribeToken } from '@/lib/auth.js';
 import { useApiResource } from '../../../../../frontend/src/lib/hooks/useApiResource.js';
 import { useVisibleRefresh } from '../../../../../frontend/src/lib/hooks/useVisibleRefresh.js';
 import { householdResourceLogger } from '../household/useHousehold.js';
+import { clockFor } from '../shared/refusal.js';
 import { enterArranging } from './arranging.js';
 import { answersKey, displaysVisit } from './displaysMemory.js';
 import { isNotServed } from './useDisplays.js';
@@ -41,7 +42,7 @@ function DisplaysOf({ person, answers, children }) {
   const { expected, tab } = start;
   const read = useApiResource(visit.tabPath(tab), { swr: true, label: 'media-displays', logger: householdResourceLogger });
   useAskAgain(read);
-  useVisibleRefresh({ intervalMs: REFRESH_MS, reload: read.poll });
+  useVisibleRefresh({ ...clockFor(read.error, REFRESH_MS), reload: read.poll });
   const { data } = read;
   // A server without On display (one put back to an older version) has nothing on display.
   const none = isNotServed(read.error);

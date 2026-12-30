@@ -4,7 +4,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { IconChevronLeft, IconPlus } from '@tabler/icons-react';
 import { Button } from '@/lib/ui/Button.jsx';
-import { DataSlot } from '@/lib/ui/DataSlot.jsx';
+import { ReadSlot } from '../shared/ReadSlot.jsx';
 import { Sheet } from '@/lib/ui/Sheet.jsx';
 import { SkeletonText } from '@/lib/ui/Skeleton.jsx';
 import { dataOutcome } from '@/lib/ui/dataOutcome.js';
@@ -81,13 +81,13 @@ function Find({ visit, settings, search, onFrom, onTitle, onRule }) {
       <input ref={first} data-autofocus className="arrange-input arrange-find" type="search" autoComplete="off" aria-label="Search the library"
         placeholder="A collection, series, menu or title" value={typed} onChange={(event) => handleInput(event.target.value)} />
       {asked ? (
-        <DataSlot name="what was found" outcome={outcome} placeholder={Wait} onRetry={() => retrySource()}
+        <ReadSlot name="what was found" outcome={outcome} error={streamError} placeholder={Wait} onRetry={() => retrySource()}
           empty={<p className="arrange-facts">Nothing in the library is called that.</p>}>
           <ul className="arrange-found" aria-label="Found" {...handProps}>
             {shown.map((item) => <Found key={item.id} item={item} here={there(item.id)} onFrom={onFrom} onTitle={onTitle} />)}
           </ul>
           {rows.length > MOST_FOUND && <p className="arrange-facts">There is more. Type more of the name.</p>}
-        </DataSlot>
+        </ReadSlot>
       ) : (
         <PlainButton className="arrange-act arrange-rule-open" onClick={onRule}>Films by rule<span className="arrange-facts">The newest, or not seen for years</span></PlainButton>
       )}
@@ -99,10 +99,10 @@ const Back = React.forwardRef(function Back({ onClick }, ref) {
   return <PlainButton ref={ref} className="display-back" onClick={onClick}><IconChevronLeft size={18} stroke={1.6} aria-hidden />Search</PlainButton>;
 });
 
-/** What lines would bring: `{tried: one for each line, or null, outcome, retry}`. */
+/** What lines would bring: `{tried: one for each line, or null, outcome, error, retry}`. */
 function useTried(visit, lines) {
   const read = useApiResource(visit.linesPath(lines), { swr: true, label: 'media-display-lines', logger: householdResourceLogger });
-  return { tried: read.data?.lines ?? null, outcome: dataOutcome({ data: read.data, loading: read.loading, error: read.error }), retry: read.reload };
+  return { tried: read.data?.lines ?? null, outcome: dataOutcome({ data: read.data, loading: read.loading, error: read.error }), error: read.error, retry: read.reload };
 }
 
 const NONE = 'There is nothing in it now';
@@ -113,7 +113,7 @@ const bringsWords = ({ tried, here }) => (here ? 'Already on this display' : tri
 function From({ visit, settings, item, onBack, onLine, onTitle }) {
   const first = useFirst();
   const choices = useMemo(() => linesOf(item), [item]);
-  const { tried, outcome, retry } = useTried(visit, choices.map(({ line }) => line));
+  const { tried, outcome, error, retry } = useTried(visit, choices.map(({ line }) => line));
   const there = useThere(visit, settings, choices.some(({ line }) => line.type === 'titles') ? [item.id] : []);
   const here = (line) => settings.lines.some((each) => sameLine(each.line, line)) || (line.type === 'titles' && there(item.id));
   const name = displayTitle(item);
@@ -123,7 +123,7 @@ function From({ visit, settings, item, onBack, onLine, onTitle }) {
     <>
       <Back ref={first} onClick={onBack} />
       <h4 className="arrange-from">{name}<span className="arrange-facts">{resultSubtitle(item)}</span></h4>
-      <DataSlot name={name} outcome={outcome} placeholder={Wait} onRetry={retry}>
+      <ReadSlot name={name} outcome={outcome} error={error} placeholder={Wait} onRetry={retry}>
         <ul className="arrange-found">
           {choices.map((choice, i) => tried && (
             <li key={choice.key}>
@@ -133,7 +133,7 @@ function From({ visit, settings, item, onBack, onLine, onTitle }) {
           ))}
         </ul>
         {again && <Button variant="secondary" density="compact" onClick={retry}>Try again</Button>}
-      </DataSlot>
+      </ReadSlot>
     </>
   );
 }
@@ -148,7 +148,7 @@ function Rule({ visit, settings, onBack, onLine }) {
   return (
     <>
       <Back ref={first} onClick={onBack} />
-      <DataSlot name="the film libraries" outcome={dataOutcome({ data: libraries, loading: read.loading, error: read.error })} placeholder={Wait} onRetry={read.reload}
+      <ReadSlot name="the film libraries" outcome={dataOutcome({ data: libraries, loading: read.loading, error: read.error })} error={read.error} placeholder={Wait} onRetry={read.reload}
         empty={<p className="arrange-facts">There is no library of films.</p>}>
         {from && (
           <div className="arrange-rule">
@@ -170,20 +170,20 @@ function Rule({ visit, settings, onBack, onLine }) {
             <RuleCount visit={visit} settings={settings} line={filmsLine({ library: from.library, which: picked.which, ratings: picked.ratings })} onLine={onLine} />
           </div>
         )}
-      </DataSlot>
+      </ReadSlot>
     </>
   );
 }
 
 const CountWait = () => <span className="arrange-facts"><SkeletonText width="9ch" /></span>;
 function RuleCount({ visit, settings, line, onLine }) {
-  const { tried, outcome, retry } = useTried(visit, [line]);
+  const { tried, outcome, error, retry } = useTried(visit, [line]);
   const one = tried?.[0];
   const here = settings.lines.some((each) => sameLine(each.line, line));
   const words = !one ? null : here ? 'Already on this display' : one.count === null ? 'It could not be read just now' : one.count ? howMany(one.count) : 'No film is like that now';
   return (
     <div className="arrange-rule__end">
-      <DataSlot name="how many films" outcome={outcome} placeholder={CountWait} onRetry={retry}><span role="status">{words}</span></DataSlot>
+      <ReadSlot name="how many films" outcome={outcome} error={error} placeholder={CountWait} onRetry={retry}><span role="status">{words}</span></ReadSlot>
       {one?.count === null && <Button variant="secondary" density="compact" onClick={retry}>Try again</Button>}
       <Button variant="primary" density="compact" disabled={!one?.count || here} onClick={() => onLine(one)}>Add</Button>
     </div>

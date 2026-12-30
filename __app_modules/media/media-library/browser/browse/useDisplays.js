@@ -8,6 +8,7 @@ import { peekApiResource, primeApiResource, readApiResource, useApiResource } fr
 import { useVisibleRefresh } from '../../../../../frontend/src/lib/hooks/useVisibleRefresh.js';
 import { householdResourceLogger } from '../household/useHousehold.js';
 import mediaLog from '../logging/mediaLog.js';
+import { clockFor } from '../shared/refusal.js';
 import { ASK_AGAIN_MS, PAGE_SIZE } from './displaysMemory.js';
 import { useAskAgain } from './useAskAgain.js';
 
@@ -30,7 +31,7 @@ const NOTHING = Object.freeze({ pending: false, tab: null, tabs: [], displays: [
 export function useDisplayTab(visit, asked) {
   const read = useApiResource(visit.tabPath(asked), { swr: true, label: 'media-displays', logger: householdResourceLogger });
   const { gaveUp, retry } = useAskAgain(read);
-  useVisibleRefresh({ intervalMs: REFRESH_MS, reload: read.poll });
+  useVisibleRefresh({ ...clockFor(read.error, REFRESH_MS), reload: read.poll });
   const page = isNotServed(read.error) ? NOTHING : read.data && (read.data.tab || !read.data.pending) ? read.data : null;
   const waiting = read.loading || (read.data?.pending === true && !gaveUp);
   const outcome = dataOutcome({ data: page, loading: waiting, error: read.error || gaveUp, isEmpty: ({ tab }) => !tab });
@@ -38,7 +39,7 @@ export function useDisplayTab(visit, asked) {
     // The first tab, or the first in place of one that is gone: known under its own address too.
     if (page?.tab && page.tab !== asked && !page.pending && !peekApiResource(visit.tabPath(page.tab))) primeApiResource(visit.tabPath(page.tab), page);
   }, [asked, page, visit]);
-  return { page, outcome, refreshFailed: Boolean(page && page !== NOTHING && (read.error || gaveUp)), retry };
+  return { page, outcome, error: read.error, refreshFailed: Boolean(page && page !== NOTHING && (read.error || gaveUp)), retry };
 }
 
 const saysSaveData = () => globalThis.navigator?.connection?.saveData === true;
@@ -164,7 +165,7 @@ export function useDisplayTitles(visit, id) {
         return;
       }
       mediaLog.loadFailed({ surface: 'display', path: id, error: error?.message });
-      setMore({ busy: false, failed: true });
+      setMore({ busy: false, failed: true, error });
     } finally {
       busy.current = false;
     }
@@ -175,6 +176,7 @@ export function useDisplayTitles(visit, id) {
     shelf: held?.pages[0] ?? null,
     titles: held?.pages.flatMap((page) => page.titles) ?? null,
     outcome: dataOutcome({ data: held, loading: waiting, error: read.error || gaveUp }),
+    error: read.error,
     gone: !held && read.error?.status === 404,
     refreshFailed: Boolean(held && (gaveUp || (read.error && read.error.status !== 404))),
     retry, hasMore, more, loadMore,
