@@ -6,7 +6,7 @@ The [DDD reference](./ddd-reference.md) says which layer may import what, and th
 covers what an import check cannot see: what a value means, who owns it, and what happens when a step fails. Each
 pattern comes from a fault found and fixed in this codebase, and links to code that does it correctly.
 
-The [application model](../application-model.md) covers how interface parts nest and what they show while they wait.
+The [application model](../application-model.md) covers how interface parts nest. [Loading shapes](../loading-shapes.md) covers what they show while they wait.
 
 For mistakes inside one layer, see the anti-pattern tables in the [API](./api-layer-guidelines.md#anti-patterns-summary),
 [application](./application-layer-guidelines.md#anti-patterns-summary),

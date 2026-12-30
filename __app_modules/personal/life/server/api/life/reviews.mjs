@@ -58,7 +58,7 @@ export default function createReviewRouter({ reviewService, isReviewOwner, logge
   router.post('/moments', answer(200, (owner, body) => reviewService.moments(owner, { id: body.id, revision: body.revision })));
   router.post('/seal', answer(200, (owner, body) => reviewService.seal(owner, { id: body.id, revision: body.revision })));
   router.post('/followup', answer(200, (owner, body) => reviewService.followUp(owner, {
-    id: body.id, revision: body.revision, answers: pick(body, ['saw', 'affectedDay', 'worthIt', 'worthItNote']),
+    id: body.id, revision: body.revision, answers: pick(body, ['saw', 'affectedDay', 'worthIt', 'worthItNote', 'specific', 'repeat']),
   })));
 
   return router;

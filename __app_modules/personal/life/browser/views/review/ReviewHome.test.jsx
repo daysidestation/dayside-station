@@ -61,6 +61,8 @@ describe('ReviewHome', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Open: When did the garden do well?' }));
     expect(await screen.findByText('Step 3 of 4: Decide')).toBeInTheDocument();
     expect(state.api.load).toHaveBeenCalledWith('aaa111');
+    expect(screen.queryByRole('button', { name: 'Back to reviews' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save and close' })).toBeEnabled();
     expect(screen.getByTestId('where')).toHaveTextContent(/^\/life\/review$/);
   });
 
@@ -89,6 +91,18 @@ describe('ReviewHome', () => {
     await waitFor(() => expect(state.api.create).toHaveBeenCalledWith('What changed at work?', { start: '2025-06-01', end: '2026-06-01', zone: 'America/Denver' }));
     expect(await screen.findByText('Step 1 of 4: From memory')).toBeInTheDocument();
     expect(screen.getByTestId('where')).toHaveTextContent(/^\/life\/review$/);
+  });
+
+  it('fills a calendar year and keeps the question editable', () => {
+    show();
+    fireEvent.change(screen.getByLabelText('Time zone'), { target: { value: 'UTC' } });
+    const year = new Date().getUTCFullYear() - 1;
+    fireEvent.click(screen.getByText('Review ' + year));
+    fireEvent.click(screen.getByText('Try a question about family'));
+    expect(screen.getByLabelText('From')).toHaveValue(year + '-01-01');
+    expect(screen.getByLabelText('Up to (not included)')).toHaveValue((year + 1) + '-01-01');
+    expect(screen.getByLabelText('Question').value).toContain('family');
+    expect(screen.getByRole('button', { name: 'Start' })).toBeEnabled();
   });
 
   it('says so when the account has reached its limit of reviews, and keeps the form as typed', async () => {

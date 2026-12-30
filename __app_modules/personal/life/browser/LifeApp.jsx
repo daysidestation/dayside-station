@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Notifications } from '@mantine/notifications';
-import { Routes, Route, Link, Navigate, useNavigate, useLocation, useParams } from 'react-router-dom';
+import { Routes, Route, Link, Navigate, useNavigate, useLocation, useMatch, useParams } from 'react-router-dom';
 import '@mantine/core/styles.css';
 import '@mantine/notifications/styles.css';
 import "./LifeApp.scss";
@@ -137,6 +137,9 @@ function LifeAppShell() {
   }, [location.pathname]);
 
   const activeTab = tabForPath(location.pathname);
+  // Review resolves its own session. A missing household selection must
+  // neither block sign-in nor unmount a draft while the roster refreshes.
+  const privateReview = useMatch('/life/review');
   const mainRef = useRef(null);
   const owner = lifeUser?.username;
   const pathname = location.pathname;
@@ -181,11 +184,11 @@ function LifeAppShell() {
         mainRef={mainRef}
         tabs={tabs}
         commands={tabs.map(tab => ({
-          id: tab.id, label: tab.label, kind: 'page', enabled: Boolean(lifeUser),
+          id: tab.id, label: tab.label, kind: 'page', enabled: tab.id === 'review' || Boolean(lifeUser),
           run: () => navigate(tab.href, { state: tab.state }),
         }))}
         activeTab={activeTab}
-        account={account}
+        account={privateReview ? undefined : account}
         notices={<Notifications
           withinPortal={false}
           position="top-right"
@@ -196,31 +199,32 @@ function LifeAppShell() {
         <LifePageScrollRef.Provider value={managedPage ? registerPage : null}>
           <div id="life-page-content" className="life-app-root" role="region" aria-label="Life page content" {...pageFocusRegion}>
             {activeTab === 'plan' && <PlanSecondaryNav pathname={location.pathname} />}
-            <ChromeRegion owner={owner ?? null} resourceKey={activeTab ?? pathname} phase={identityPhase}
-              minBlockSize={240} retry={retryIdentity} error={identityError ? { message: identityError } : undefined}>
-              {lifeUser && <Routes>
-                <Route index element={<Navigate to="now" />} />
-                <Route path="now" element={<Dashboard />} />
-                <Route path="now/triage" element={
-                  <Suspense fallback={<LoadingState label="inbox triage" />}>
-                    <TriageSessionView />
-                  </Suspense>
-                } />
-                <Route path="log" element={<LogBrowser />} />
-                <Route path="log/:date" element={<LogDayRoute />} />
-                <Route path="log/category/:category" element={<LogCategoryRoute />} />
-                <Route path="plan" element={<PurposeView />} />
-                <Route path="plan/goals" element={<GoalsView />} />
-                <Route path="plan/goals/:goalId" element={<GoalDetailRoute />} />
-                <Route path="plan/beliefs" element={<BeliefsView />} />
-                <Route path="plan/values" element={<ValuesView />} />
-                <Route path="plan/qualities" element={<QualitiesView />} />
-                <Route path="plan/ceremonies" element={<CeremonyConfig />} />
-                <Route path="ceremony/:type" element={<CeremonyRoute />} />
-                <Route path="coach" element={<CoachChat userId={lifeUser.username} />} />
-                <Route path="review" element={<ReviewHome />} />
-              </Routes>}
-            </ChromeRegion>
+            {privateReview ? <ReviewHome /> : (
+              <ChromeRegion owner={owner ?? null} resourceKey={activeTab ?? pathname} phase={identityPhase}
+                minBlockSize={240} retry={retryIdentity} error={identityError ? { message: identityError } : undefined}>
+                {lifeUser && <Routes>
+                  <Route index element={<Navigate to="now" />} />
+                  <Route path="now" element={<Dashboard />} />
+                  <Route path="now/triage" element={
+                    <Suspense fallback={<LoadingState label="inbox triage" />}>
+                      <TriageSessionView />
+                    </Suspense>
+                  } />
+                  <Route path="log" element={<LogBrowser />} />
+                  <Route path="log/:date" element={<LogDayRoute />} />
+                  <Route path="log/category/:category" element={<LogCategoryRoute />} />
+                  <Route path="plan" element={<PurposeView />} />
+                  <Route path="plan/goals" element={<GoalsView />} />
+                  <Route path="plan/goals/:goalId" element={<GoalDetailRoute />} />
+                  <Route path="plan/beliefs" element={<BeliefsView />} />
+                  <Route path="plan/values" element={<ValuesView />} />
+                  <Route path="plan/qualities" element={<QualitiesView />} />
+                  <Route path="plan/ceremonies" element={<CeremonyConfig />} />
+                  <Route path="ceremony/:type" element={<CeremonyRoute />} />
+                  <Route path="coach" element={<CoachChat userId={lifeUser.username} />} />
+                </Routes>}
+              </ChromeRegion>
+            )}
           </div>
         </LifePageScrollRef.Provider>
       </AppChrome>

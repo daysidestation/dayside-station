@@ -243,8 +243,9 @@ describe('Review acceptance', () => {
     await member.post('/reviews/save', { ...body, letter: { text: 'Changed.' } }).expect(409, { error: 'sealed' });
     await member.post('/reviews/moments', body).expect(409, { error: 'sealed' });
     await member.post('/reviews/seal', body).expect(409, { error: 'sealed' });
-    const answers = { saw: 'The club, not the crop.', affectedDay: 'I went on a Saturday.', worthIt: 'yes' };
+    const answers = { saw: 'The club, not the crop.', affectedDay: 'I went on a Saturday.', worthIt: 'yes', specific: true, repeat: false };
     world.now = new Date('2026-07-01T18:00:00Z');
+    await member.post('/reviews/followup', { ...body, ...answers, specific: 'yes' }).expect(400);
     const done = (await member.post('/reviews/followup', { ...body, ...answers }).expect(200)).body.review;
     expect(done.followUp).toMatchObject({ ...answers, completedAt: '2026-07-01T18:00:00.000Z' });
     await member.post('/reviews/followup', { id: sealed.id, revision: done.revision, ...answers }).expect(409, { error: 'followup_done' });
