@@ -74,6 +74,40 @@ function triage({ reason, route, permission, operationId, callerKind, screenArea
   return review('Review who asked and what they requested. Leave the refusal in place if it is intended.');
 }
 
+const responseCodes = [
+  ['http401', 'alreadyRefused401', 'HTTP 401'],
+  ['http403', 'alreadyRefused403', 'HTTP 403'],
+  ['http409', 'alreadyRefused409', 'HTTP 409 (conflict)'],
+  ['other4xx', 'alreadyRefusedOther4xx', 'Other 4xx'],
+  ['http5xx', 'alreadyRefused5xx', 'HTTP 5xx'],
+];
+
+function responseCount(value) {
+  if (typeof value === 'string' && /^\d+$/.test(value)) value = Number(value);
+  return Number.isSafeInteger(value) && value >= 0 ? value : null;
+}
+
+// These summaries cover the whole server. Every window must account for its
+// own replies before the counts can describe the period.
+function responseBreakdown(summaries) {
+  if (!summaries.length) return null;
+  const counts = { http401: 0, http403: 0, http409: 0, other4xx: 0, http5xx: 0 };
+  let total = 0;
+  for (const summary of summaries) {
+    let replies = 0;
+    for (const [key, field] of responseCodes) {
+      const count = responseCount(summary[field]);
+      if (count === null) return null;
+      replies += count;
+      counts[key] += count;
+    }
+    if (replies !== responseCount(summary.alreadyRefused)) return null;
+    total += replies;
+    if (!Number.isSafeInteger(total)) return null;
+  }
+  return counts;
+}
+
 // Older summaries, live failures and overflow contribute to the total even
 // when no API can be named. Reject detail that exceeds its own summary.
 function apiBreakdown(summaries, field, total) {
@@ -195,6 +229,7 @@ export function buildReport({ rows = [], summaries = [], unchecked = [], truncat
     callers, routes, classTotals,
     notJudged: {
       checked: sum('checked'), unchecked: sum('unchecked'), failed: sum('failed'), alreadyRefused: counted('alreadyRefused'),
+      alreadyRefusedByStatus: truncated || gaps.length || Object.values(filter).some(Boolean) ? null : responseBreakdown(ordered),
       ...apiBreakdown(ordered, 'alreadyRefused', counted('alreadyRefused')),
       ...apiBreakdown(ordered, 'failed', counted('failed')),
       // The live switch as the latest summary read it; `off` leaves live connections outside the rules.
@@ -245,6 +280,13 @@ export function reportLines(report, { since }) {
     `  already refused today (a route answered 400 or above): ${notJudged.alreadyRefused ?? 'not counted in this period'}`,
     `  could not be judged (judge failed): ${notJudged.failed}`,
     `  live switch: ${notJudged.live ?? 'not reported in this period'}` + (notJudged.live === 'off' ? ' (live connections are open and outside the rules)' : ''));
+  const responses = notJudged.alreadyRefusedByStatus;
+  if (responses) {
+    lines.push('  Response codes for requests already refused by the route');
+    for (const [key, , label] of responseCodes) lines.push(`    ${label}: ${responses[key]}`);
+  } else {
+    lines.push('  Response codes unavailable for this report');
+  }
   if (notJudged.listWasFull) lines.push('  the list of kinds was full: some kinds were counted and not listed');
   if (!notJudged.complete) lines.push('  the log store returned fewer rows than it holds: these counts are low');
   for (const gap of notJudged.gaps) lines.push(`  no summary between ${gap.from} and ${gap.to}`);

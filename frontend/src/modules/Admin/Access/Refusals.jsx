@@ -478,6 +478,17 @@ export function ApiList({ id, label, rows, more = 0, unlisted = 0 }) {
   </div>;
 }
 
+function RouteResponses({ counts }) {
+  const { title, status, meaning, count, unknown, labels } = WARN.responses;
+  if (!counts) return <p className="access__job">{unknown}</p>;
+  return <table className="access-responses" aria-label={title}>
+    <thead><tr><th scope="col">{status}</th><th scope="col">{meaning}</th><th scope="col">{count}</th></tr></thead>
+    <tbody>{Object.entries(labels).map(([key, [code, label]]) => <tr key={key}>
+      <th scope="row">{code}</th><td>{label}</td><td>{counts[key].toLocaleString()}</td>
+    </tr>)}</tbody>
+  </table>;
+}
+
 export function PeriodNotJudged({ resource, since }) {
   const [open, setOpen] = useState(null);
   // Another period is another list: what was open closes.
@@ -510,6 +521,7 @@ export function PeriodNotJudged({ resource, since }) {
       noOpening > 0 && [REFUSAL.noOpening, <a className="access__figure-link" href="#not-covered-requests"><Figure count={noOpening} one={REFUSAL.request} /></a>],
     ].filter(Boolean)} />}
     {open === 'already-refused' && refusedRows && <><p className="access__job">{WARN.alreadyRefusedMeans}</p>
+      <RouteResponses counts={notJudged.alreadyRefusedByStatus} />
       <ApiList id="already-refused" label={WARN.alreadyRefused} rows={refusedRows} unlisted={notJudged.alreadyRefusedUnlisted ?? 0} /></>}
     {open === 'warnings-broke' && failedRows && <ApiList id="warnings-broke" label={WARN.failed} rows={failedRows} unlisted={notJudged.failedUnlisted ?? 0} />}
     {/* Totals the log keeps without saying which APIs: each a sentence, so no figure stands with nothing behind it. */}
@@ -521,6 +533,7 @@ export function PeriodNotJudged({ resource, since }) {
       {notJudged.listWasFull && <li>{REFUSAL.listFull}</li>}
       {notJudged.complete === false && <li>{REFUSAL.lowRows}</li>}
     </ul>
+    {judged && !refusedRows && notJudged.alreadyRefused > 0 && <RouteResponses counts={notJudged.alreadyRefusedByStatus} />}
   </div>;
 }
 

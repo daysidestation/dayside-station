@@ -509,6 +509,88 @@ it('filters the warnings by who asked, by API and by class, from the address, an
   expect(block().querySelector('[role=status]').textContent).toMatch(/requests? in \d+ warnings? match\.$/);
 });
 
+const routeResponses = { http401: 0, http403: 2, http409: 4, other4xx: 1, http5xx: 3 };
+function routeReport(alreadyRefusedByStatus) {
+  return refusalsFixture({ notJudged: {
+    alreadyRefused: 10, ...(alreadyRefusedByStatus === undefined ? {} : { alreadyRefusedByStatus }),
+    alreadyRefusedRoutes: [{ id: 'status.ping', method: 'GET', path: '/api/v1/ping', count: 10 }],
+  } });
+}
+
+async function openResponses() {
+  const part = within(screen.getByRole('region', { name: 'Not covered' }));
+  const figure = part.getByText('Already refused by a route').nextSibling;
+  expect(figure.textContent).toContain('10');
+  await click(within(figure).getByRole('button'));
+  return part;
+}
+
+it('shows no redundant response table when there were no errors', () => {
+  const counts = { http401: 0, http403: 0, http409: 0, other4xx: 0, http5xx: 0 };
+  home({ [REFUSALS]: refusalsFixture({ notJudged: { alreadyRefused: 0, alreadyRefusedByStatus: counts } }) });
+  const part = within(screen.getByRole('region', { name: 'Not covered' }));
+  expect(part.getByText(/0 requests were already refused/i)).toBeTruthy();
+  expect(part.queryByRole('table', { name: /HTTP responses/i })).toBeNull();
+});
+
+it('counts HTTP replies from routes separately from what Enforce would refuse', async () => {
+  home({ [REFUSALS]: routeReport(routeResponses) });
+  const part = await openResponses();
+  expect(part.getByText(/route itself.*warnings did not check/i)).toBeTruthy();
+  const table = within(part.getByRole('table', { name: /response|status/i }));
+  const headings = table.getAllByRole('columnheader').map(cell => cell.textContent);
+  expect(headings.join(' ')).toMatch(/status|code|HTTP/i);
+  expect(headings.join(' ')).toMatch(/requests|count/i);
+  const rows = table.getAllByRole('row').filter(row => within(row).queryAllByRole('cell').length);
+  expect(rows).toHaveLength(5);
+  for (const [code, label, count] of [
+    [/\b401\b/, /unauthorized|authentication|sign.in/i, '0'],
+    [/\b403\b/, /forbidden|access|permission/i, '2'],
+    [/\b409\b/, /conflict/i, '4'],
+    [/4xx/i, /other/i, '1'],
+    [/5xx/i, /server/i, '3'],
+  ]) {
+    const row = table.getByRole('rowheader', { name: code }).closest('tr');
+    expect(within(row).getByRole('cell', { name: label })).toBeTruthy();
+    expect(within(row).getByRole('cell', { name: count })).toBeTruthy();
+  }
+  expect(part.getByRole('table', { name: /response|status/i }).textContent).not.toMatch(/proof|password|token|would refuse/i);
+  expect(part.getByRole('list', { name: 'Already refused by a route' }).textContent).toContain('GET /api/v1/ping');
+});
+
+it.each([['an older report', undefined], ['an incomplete report', null]])(
+  'keeps the route total and says the response breakdown is unknown for %s', async (_, breakdown) => {
+    home({ [REFUSALS]: routeReport(breakdown) });
+    const part = await openResponses();
+    expect(part.queryByRole('table', { name: /response|status/i })).toBeNull();
+    expect(part.getByText(/(?:response|status|code).*(?:unknown|unavailable|not recorded|not counted|not known)/i)).toBeTruthy();
+    expect(part.getByRole('list', { name: 'Already refused by a route' }).textContent).toContain('GET /api/v1/ping');
+  });
+
+it('keeps household replies out of the warnings for a person or a role', () => {
+  const overrides = { [REFUSALS]: routeReport(routeResponses) };
+  page(<PrincipalPage kind="person" />, 'person', 'teen-one', overrides);
+  expect(asked().at(-1)).toContain('callerKind=person&callerId=teen-one');
+  expect(warn().textContent).not.toMatch(/\b409\b|already refused by a route/i);
+  cleanup();
+  page(<RolePage />, 'role', 'helper', overrides);
+  expect(asked().at(-1)).toContain('role=helper');
+  expect(warn().textContent).not.toMatch(/\b409\b|already refused by a route/i);
+});
+
+it('uses the whole household’s replies when the warning list is filtered by person', async () => {
+  const filtered = routeReport({ ...routeResponses, http401: 4, http409: 0 });
+  open(<WarningsPage />, '/admin/access/warnings?who=person:teen-one', '/admin/access/warnings', {
+    [REFUSALS]: filtered,
+    ['=' + REFUSALS + '?since=24h&limit=1']: routeReport(routeResponses),
+  });
+  expect(asked()).toContain(REFUSALS + '?since=24h&limit=1');
+  expect(block().textContent).not.toMatch(/\b409\b|already refused by a route/i);
+  const part = await openResponses();
+  const row = within(part.getByRole('table', { name: /response|status/i })).getByRole('row', { name: /409/ });
+  expect(within(row).getByText('4')).toBeTruthy();
+});
+
 it('opens the APIs behind the other Not covered counts when the server lists them, and never links one without a page', async () => {
   const report = refusalsFixture({ notJudged: { alreadyRefused: 9, alreadyRefusedRoutes: [{ id: 'status.ping', method: 'GET', path: '/api/v1/ping', count: 7 }], alreadyRefusedUnlisted: 2,
     failed: 2, failedRoutes: [{ id: null, method: 'POST', path: '/api/v1/unlisted', count: 2 }], failedUnlisted: 0 } });

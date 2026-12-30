@@ -118,6 +118,26 @@ keys of background services are not touched.
 | `iam.policy.defaults_added` | A build declared new permissions and their default grants were added to the saved policy. Gives the new revision and the number of grants. |
 | `iam.policy.retired_grants_ignored` | The saved policy holds grants for permissions this build does not declare. |
 
+When a matched route sets an HTTP error status, Warn records the status on
+response close and skips the policy comparison. The summary splits
+`alreadyRefused` into five counters for that interval. A response code
+alone cannot identify the cause. For example, a 409 can mean the screen
+state changed while a command was in flight.
+
+| Summary field | HTTP status |
+| --- | --- |
+| `alreadyRefused401` | 401 Unauthorized |
+| `alreadyRefused403` | 403 Forbidden |
+| `alreadyRefused409` | 409 Conflict |
+| `alreadyRefusedOther4xx` | All remaining 400–499 responses |
+| `alreadyRefused5xx` | 500–599 |
+
+In **Warnings → Not covered**, open **Already refused by a route** to
+see household counts by status. The text report shows the same breakdown.
+Older summaries still contribute to the total. If any interval lacks reliable
+detail, both reports mark the breakdown unavailable. A recorded zero means
+the server counted no responses of that kind.
+
 Each summary can include `alreadyRefusedRoutes` and `failedRoutes` as JSON
 strings. Each encodes up to 100 rows within 16 KiB, drawn from the first 500
 distinct HTTP patterns seen for that outcome during the interval. The fields
