@@ -24,7 +24,7 @@
  * the current one. Use cases arrive built (api-no-apps / api-no-domains).
  */
 import express from 'express';
-import { resolveRewardScope } from './rewardScope.mjs';
+import { readRewardScope } from './rewardScope.mjs';
 import { asyncHandler, errorHandlerMiddleware } from '#system/http/middleware/index.mjs';
 
 export function createEarningsRouter({ earningsPreview, earnRules, workoutEarnings = null, rewardsBoard = null, logger = console } = {}) {
@@ -36,7 +36,7 @@ export function createEarningsRouter({ earningsPreview, earnRules, workoutEarnin
     let scope;
     try {
       const displayLearners = req.screen?.shared || req.accessEnforced === false ? await earningsPreview.displayLearners?.() : [];
-      scope = resolveRewardScope(req, { operation: '/earnings' + operation, action, displayLearners });
+      scope = await readRewardScope(req, { operation: '/earnings' + operation, action, displayLearners });
     } catch (error) {
       if ([401, 403].includes(error.status)) return res.sendStatus(error.status);
       throw error;

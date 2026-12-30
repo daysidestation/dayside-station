@@ -915,6 +915,9 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     // False in the off and warn access modes: a router with rules of its own must not
     // refuse what today's checks let in (__docs/reference/iam/warning-mode.md).
     req.accessEnforced = Boolean(rollout.required);
+    // Scoped sign-in has its own gate. Preserve the existing household
+    // projection until enforcement. Pair-ahead supplies its own reader below.
+    if (scopedAuthRuntime && !req.accessEnforced) req.rewardReader = () => ({ home: true });
     next();
   }));
 

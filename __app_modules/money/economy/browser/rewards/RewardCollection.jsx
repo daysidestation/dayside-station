@@ -37,7 +37,9 @@ function Collection({ view, context, period = 'current', sections, layout = 'ove
   const display = interaction === 'display';
   const [chosen, setTab] = useState('overview');
   // One learner's whole week on one screen, a page for each kind of reward.
-  const tabs = layout === 'paged' && learnerId && !view.actions?.includes('room.view') ? ['overview', 'pearls', 'gems'] : null;
+  const room = view.actions?.includes('room.view');
+  const showProgress = !room || (view.areaProgress === true && goals.length > 0);
+  const tabs = layout === 'paged' && learnerId && showProgress ? ['overview', 'pearls', 'gems'] : null;
   const tab = tabs ? chosen : null;
   const place = !display && detail ? Object.entries(detail).map(([kind, id]) => kind === 'transaction' ? kind : `${kind}:${id}`)[0] : tab ?? 'overview';
   useEffect(() => {
@@ -47,13 +49,12 @@ function Collection({ view, context, period = 'current', sections, layout = 'ove
     getLogger().info('economy.rewards.page-opened', about);
     return () => getLogger().info('economy.rewards.page-closed', { ...about, openMs: Date.now() - openedAt });
   }, [display, context, learnerId, place]);
-  const room = view.actions?.includes('room.view');
   const person = learners.find(row => row.learnerId === learnerId);
   const show = section => sections ? sections.includes(section) : layout !== 'competition' || section === 'contests';
   const wallet = person && show('wallet');
   const weekly = person && show('weekly');
   const wallets = !person && show('wallet') ? learners.filter(row => 'available' in row) : [];
-  const personal = person && !room && show('goals');
+  const personal = person && showProgress && show('goals');
   const competition = show('contests');
   const awards = person && !room && show('achievements') && metalsOf(achievements).length > 0 && <AchievementCollection achievements={achievements} />;
   const privateAccess = !room && person && identifiedLearnerId === learnerId;

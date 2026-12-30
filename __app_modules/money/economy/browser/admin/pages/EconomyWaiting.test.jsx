@@ -30,6 +30,18 @@ beforeEach(() => {
 });
 
 describe('EconomyWaiting', () => {
+  it('identifies the weekly result and sends the decision for that submission', async () => {
+    api.overview.mockResolvedValueOnce({ ok: true, value: { ...OVERVIEW, approvals: [{
+      id: 'result-123', kind: 'result', person: 'kid-one', title: 'Reflex Ball', score: 17, week: '2026-11-23',
+    }] } });
+    api.waiting.decide.mockResolvedValueOnce({ ok: true, value: { state: 'approved' } });
+    renderPage(<EconomyWaiting />);
+    expect(await screen.findByText('Reflex Ball · 17')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+    await waitFor(() => expect(api.waiting.decide).toHaveBeenCalledWith('result-123', true, null));
+    await waitFor(() => expect(api.overview).toHaveBeenCalledTimes(2));
+  });
+
   it('approves and declines', async () => {
     renderPage(<EconomyWaiting />);
     expect(await screen.findByText(/to Kid Two · for the game/)).toBeInTheDocument();

@@ -254,3 +254,35 @@ describe('an activity contest that is tied or decided', () => {
     expect(improvedLine({ contestClosed: false })).toMatchObject({ status: 'indeterminate', decided: false });
   });
 });
+
+describe('weekly result review', () => {
+  const rule = { id: 'reflex-streak', kind: 'activity-contest', match: { activity: 'reflex-streak' },
+    requiresApproval: true, tie: { gems: 'split', silver: 'all' }, reward: { gems: 1, silver: 2 }, ...award('reflex') };
+  const rs = ruleset([rule], { awardsFrom: WEEK.from });
+  const score = (learnerId, reviews = {}, best = 14, closed = false) => evaluate(rs, null, {
+    learnerId, reviews, reviewsClosed: closed, contests: { 'reflex-streak': { closed, settled: true,
+      standings: [{ learnerId: 'kid', score: best }, { learnerId: 'sib', score: 9 }] } },
+  }).lines[0];
+  it('removes waiting and declined scores before ranking, including Silver and late settlement', () => {
+    const mine = score('kid');
+    expect(mine.review.state).toBe('pending');
+    expect(mine.contestResult.contenders).toEqual([]);
+    const reviews = { [score('sib').review.key]: { state: 'approved' } };
+    expect(score('sib', reviews).leader).toBe(true);
+    expect(score('kid', reviews, 14, true).amount.gems).toBe(0);
+    expect(score('sib', reviews, 14, true).amount).toMatchObject({ gems: 1, silver: 2 });
+    reviews[mine.review.key] = { state: 'declined' };
+    expect(score('kid', reviews)).toMatchObject({ leader: false, status: 'pending' });
+    reviews[mine.review.key] = { state: 'approved' };
+    expect(score('kid', reviews).leader).toBe(true);
+    expect(score('kid', reviews, 20).leader).toBe(false);
+  });
+  it('waits before paying a personal goal', () => {
+    const goal = ruleset([{ id: 'whole', kind: 'milestone', match: { activity: 'piano-whole-piece' },
+      requiresApproval: true, cap: { count: 1 }, reward: { pearls: 1 }, ...award('whole') }], { awardsFrom: WEEK.from });
+    const get = reviews => evaluate(goal, { days: {}, milestones: { 'piano-whole-piece': [{ day: WEEK.from, key: 'song', level: 'bronze' }] } }, { reviews }).lines[0];
+    const held = get({});
+    expect(held.amount.pearls).toBe(0);
+    expect(get({ [held.review.key]: { state: 'approved' } }).amount.pearls).toBe(1);
+  });
+});
