@@ -1,4 +1,4 @@
-import { resolveRewardScope } from './rewardScope.mjs';
+import { readRewardScope } from './rewardScope.mjs';
 import express from 'express';
 import { asyncHandler, errorHandlerMiddleware } from '#system/http/middleware/index.mjs';
 
@@ -60,7 +60,7 @@ export function createEconomyRouter({ economyService, bankService = null, bankSe
   router.get('/events', asyncHandler(async (req, res) => {
     res.set('Cache-Control', 'private, no-store');
     try {
-      const scope = resolveRewardScope(req, { operation: '/economy/events',
+      const scope = await readRewardScope(req, { operation: '/economy/events',
         displayLearners: req.screen?.shared || req.accessEnforced === false ? await displayLearners() : [] });
       if (!rewardEvents) return res.sendStatus(503);
       res.json(await rewardEvents.read({ scope, after: req.query.after }));
@@ -114,16 +114,19 @@ export function createEconomyRouter({ economyService, bankService = null, bankSe
   if (bankService) {
     router.get('/users/:userId/bank', asyncHandler(async (req, res) => {
       if (req.screen?.shared) return res.sendStatus(403);
+      if (req.accessEnforced === false && !req.accessData) {
+        const reader = await req.rewardReader?.('/economy/users/:userId/bank', []);
+        if (!reader?.actor || (reader.self && reader.self !== req.params.userId)) return res.sendStatus(403);
+      }
       const bank = await bankService.bank(req.params.userId);
       res.set('Cache-Control', 'no-store');
-      // Off and Warn have no projection: whoever today's checks let open the bank sees its deposit too.
       const open = req.accessEnforced === false && !req.accessData;
       if (!bankSettlement || bank.mode !== 'live' || (!open && req.accessData?.projectionId !== 'economy.history.response')) {
         return res.json(bank);
       }
       let settlement = null;
       try {
-        const scope = resolveRewardScope(req, { operation: '/economy/users/:userId/bank', action: 'economy.history',
+        const scope = await readRewardScope(req, { operation: '/economy/users/:userId/bank', action: 'economy.history',
           displayLearners: open ? await displayLearners() : [] });
         settlement = await bankSettlement({ scope, learnerId: req.params.userId });
       } catch (error) {

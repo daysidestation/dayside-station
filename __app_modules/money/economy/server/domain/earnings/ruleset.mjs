@@ -288,6 +288,13 @@ function normalizeRule(rule, i) {
     match,
     reward: rule.kind === 'ring-threshold' && rule.reward == null ? normalizeReward(0) : normalizeReward(rule.reward, `${field}.reward`),
   };
+  if (rule.requiresApproval !== undefined && typeof rule.requiresApproval !== 'boolean') {
+    fail('Sign-off must be on or off', field + '.requiresApproval');
+  }
+  if (rule.requiresApproval) {
+    if (!out.reward.gems && !out.reward.pearls) fail('Sign-off needs a Gem or Pearl', field + '.requiresApproval');
+    out.requiresApproval = true;
+  }
   const effective = normalizeEffective(rule.effective, `${field}.effective`);
   if (effective) out.effective = effective;
   const award = normalizeAward(rule.award, `${field}.award`, rule.id);

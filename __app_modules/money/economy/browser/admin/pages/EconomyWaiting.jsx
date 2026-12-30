@@ -13,6 +13,7 @@ import { Amount, PersonBadge, formatDay, formatUsd, journalNotLive, formatWhen, 
 
 /** What a grown-up is asked to say yes to. */
 function ApprovalWhat({ a, names }) {
+  if (a.kind === 'result') return <Text size="sm">{a.title} · {a.score}</Text>;
   if (a.kind === 'transfer') return <Text size="sm">Gift of <Amount currency={a.currency} n={a.amount} /> to {names[a.to] || a.to}{a.note ? ` · ${a.note}` : ''}</Text>;
   if (a.kind !== 'chore') return <Text size="sm">Cash out {formatUsd(a.usd)}</Text>;
   return (
@@ -37,7 +38,7 @@ function ApprovalRow({ a, names, onDecided, logger }) {
     if (!r.ok) {
       notifyFail(approve ? 'Not approved' : `Not ${chore ? 'sent back' : 'declined'}`, r);
       // Somebody else decided it first: show what is waiting now.
-      if (r.code === 'NO_APPROVAL' || r.code === 'ALREADY_PAID') onDecided();
+      if (r.code === 'NO_APPROVAL' || r.code === 'ALREADY_PAID' || r.code === 'STALE_PREVIEW') onDecided();
       return;
     }
     notifyOk(approve ? 'Approved' : chore ? 'Sent back' : 'Declined');
@@ -48,7 +49,7 @@ function ApprovalRow({ a, names, onDecided, logger }) {
     <Grid align="center" gutter="xs" role="listitem">
       <Grid.Col span={{ base: 12, sm: 2 }}><PersonBadge id={who} name={names[who]} size={22} /></Grid.Col>
       <Grid.Col span={{ base: 12, sm: 3 }}><ApprovalWhat a={a} names={names} /></Grid.Col>
-      <Grid.Col span={{ base: 12, sm: 2 }}><Text size="xs" c="dimmed">Asked {formatWhen(a.createdAt)}</Text></Grid.Col>
+      <Grid.Col span={{ base: 12, sm: 2 }}><Text size="xs" c="dimmed">{a.kind === 'result' ? 'Week of ' + formatDay(a.week) : 'Asked ' + formatWhen(a.createdAt)}</Text></Grid.Col>
       <Grid.Col span={{ base: 12, sm: 5 }}>
         <Group gap="xs" justify="flex-end">
           <TextInput size="xs" flex="1 1 140px" placeholder="Note (optional)" aria-label={`Note for ${names[who] || who}`} value={note} onChange={(e) => setNote(e.currentTarget.value)} />

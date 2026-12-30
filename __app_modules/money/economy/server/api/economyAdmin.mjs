@@ -42,7 +42,7 @@ import { STATUS as MARKET_STATUS } from './market.mjs';
 // validate is the editor's 422, not the market's 503).
 const STATUS = {
   ...MARKET_STATUS,
-  NO_ADMIN: 401, PRECONDITION: 409, NOT_ISSUED: 409,
+  REVIEW_FORBIDDEN: 403, NO_ADMIN: 401, PRECONDITION: 409, NOT_ISSUED: 409,
   STALE_RULES: 409, STALE_DRAFT: 409, NO_DRAFT: 409, CONFIG_INVALID: 422, CONFIG_UNREADABLE: 503, CONFIG_UNWRITABLE: 422,
   WRONG_AREA: 400, NO_HISTORY: 404, BATCH_APPLIED: 409, NOT_APPLIED: 409, STALE_PREVIEW: 409, NEEDS_CONFIRM: 428,
   BAD_KIND: 400, BAD_AMOUNT: 400, BAD_RATE: 400, ALREADY_REVERSED: 409, INSUFFICIENT: 402, UNKNOWN_TXN: 404, AMBIGUOUS_TXN: 409,
@@ -76,11 +76,15 @@ const isDay = (v) => {
 };
 const str = (v) => (typeof v === 'string' && v !== '' ? v : null);
 
-export function createEconomyAdminRouter({ settings, weekly, corrections, read, earnRules, earningsWhatIf, money, market, intents, ledger, getMigration = () => null, logger = console }) {
+export function createEconomyAdminRouter({ reviews, settings, weekly, corrections, read, earnRules, earningsWhatIf, money, market, intents, ledger, getMigration = () => null, logger = console }) {
   const router = express.Router();
 
   /* ---- read ---- */
-  router.get('/overview', route(() => read.overview()));
+  router.get('/overview', route(async () => {
+    const overview = await read.overview();
+    const waiting = await reviews?.waiting();
+    return waiting?.length ? { ...overview, approvals: [...(overview.approvals ?? []), ...waiting] } : overview;
+  }));
   router.post('/integrity', route(() => read.checkIntegrity()));
   router.get('/kids/:id', route((req) => read.kid(req.params.id)));
   router.get('/ledger', route((req) => read.searchJournal({
@@ -165,7 +169,14 @@ export function createEconomyAdminRouter({ settings, weekly, corrections, read, 
   }));
 
   /* ---- what is waiting on a grown-up ---- */
-  router.post('/waiting/approvals/:id', route((req, { parent }) => money.decideApproval(req.params.id, { approve: req.body?.approve === true, parent, note: req.body?.note || null })));
+  router.post('/waiting/approvals/:id', route((req, { actor, parent }) => {
+    if (req.params.id.startsWith('result-')) {
+      if (!reviews || !req.user.sid) throw refusal('NO_ADMIN', 'Sign in to review a result.');
+      return reviews.decide(req.params.id, { actor, person: req.authIdentity?.membership?.storageKey ?? actor,
+        approve: req.body?.approve, note: req.body?.note });
+    }
+    return money.decideApproval(req.params.id, { approve: req.body?.approve === true, parent, note: req.body?.note || null });
+  }));
   router.post('/waiting/redeem', route((req, { parent }) => {
     const token = str(req.body?.token);
     if (!token) throw refusal('BAD_REQUEST', 'token is required');

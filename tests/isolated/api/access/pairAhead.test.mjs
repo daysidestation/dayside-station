@@ -8,6 +8,7 @@ import request from 'supertest';
 import { beforeEach, expect, it, onTestFinished } from 'vitest';
 import { createPairAhead } from '#composition/access/pairAhead.mjs';
 import { arrivesFromHome } from '#system/http/homeArrival.mjs';
+import { createEconomyRouter } from '../../../../__app_modules/money/economy/server/api/economy.mjs';
 import { createPianoRouter } from '../../../../__app_modules/learning/piano/server/api/piano.mjs';
 import { buildPianoAttemptEvidence } from '../../../../__app_modules/learning/piano/browser/performance/attemptEvidence.js';
 import { pianoCoachFixture } from '../../../_lib/pianoCoachFixture.mjs';
@@ -306,4 +307,32 @@ it('says who is at home for a live connection too: by address, or by the screenâ
   expect(await ask({ ...outside, cookie: '__Host-dayside_station=' + credential })).toBe(true);
   expect(await ask({ ...outside, cookie: '__Host-dayside_station=made-up' })).toBe(false);
   expect(await ask({ ...outside, origin: 'https://elsewhere.example', cookie: '__Host-dayside_station=' + credential })).toBe(false);
+});
+
+it('checks the paired page and area for reward reads even at home, including revocation', async () => {
+  const den = newScreen();
+  const { code } = await den.ask();
+  await manage('pair', { screenId: 'den', code, areas: [{ id: 'piano', act: false }] }).expect(200);
+  const { credentialId } = (await den.ask()).paired;
+  const { body: session } = await den.open(credentialId);
+  user = null;
+  app.use(ahead.home());
+  app.use((req, res, next) => { req.accessEnforced = false; next(); });
+  let seen;
+  app.use('/economy', createEconomyRouter({ economyService: {}, displayLearners: () => ['pat'],
+    rewardEvents: { read: ({ scope }) => { seen = scope; return { events: [] }; } } }));
+  const read = (area = 'piano', method = 'get') => request(app)[method]('/economy/events?context=' + area)
+    .set({ Host: 'station.example', 'X-Forwarded-Proto': 'https' });
+  const cookie = '__Host-dayside_station=' + session.credential;
+  await read().expect(401);
+  await read().set('X-Device-Id', 'fleet:den').expect(401);
+  await read().set('Cookie', cookie).expect(200);
+  expect(seen).toMatchObject({ screen: 'den', contexts: ['piano'], subjects: ['pat'],
+    fields: ['identity', 'silver', 'standings', 'progress'] });
+  await read('piano', 'head').set('Cookie', cookie).expect(200);
+  await read('fitness').set('Cookie', cookie).expect(403);
+  user = owner;
+  await manage('revoke', { credentialId, expectedVersion: 1 }).expect(200);
+  user = null;
+  await read().set('Cookie', cookie).expect(401);
 });
