@@ -83,7 +83,8 @@ The loader protects against a bad payload:
   payload baked into the APK.
 - If the process starts 3 times within 10 minutes on the same payload, the next
   start rolls back before loading it. With nothing left to roll back to, it loads
-  nothing, waits out the ten minutes and tries again by itself.
+  nothing, waits out the ten minutes and tries again by itself. Restarting the device
+  itself starts the count afresh, so power cuts are never taken for crashes.
 - With no stored payload, the loader uses the one baked into the APK.
 - A payload whose control port cannot be bound fails its start, so the loader rolls
   back instead of leaving a device with no control API.
