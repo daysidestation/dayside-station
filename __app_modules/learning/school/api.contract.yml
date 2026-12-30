@@ -550,7 +550,7 @@ operationGroups:
     http: &route26Http
       description: "List learner print requests."
       parameters: [{"$ref": "#/components/parameters/SchoolQueryUserIdRequired"}]
-      responses: {"200": {"description": "List learner print requests.", "content": {"application/json": {"schema": {"type": "array", "items": {}}, "examples": {"sample": {"value": []}}}}}, "403": {"$ref": "#/components/responses/SchoolForbidden"}}
+      responses: {"200": {"description": "List learner print requests.", "content": {"application/json": {"schema": {"type": "array", "items": {"type": "object", "properties": {"status": {"type": "string"}, "delivery": {"type": "string", "enum": ["sent","confirmed","failed","unknown"]}}}}, "examples": {"sample": {"value": []}}}}}, "403": {"$ref": "#/components/responses/SchoolForbidden"}}
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
   methods: ["GET"]
   paths: &route26Paths
@@ -937,9 +937,9 @@ operationGroups:
 - defaults: &route65
     <<: *route36
     http: &route65Http
-      description: "Queue printable request for learner."
+      description: "Queue printable request for learner. Sent means dispatched. Unknown delivery must be checked before resending."
       parameters: []
-      responses: {"200": {"description": "Queue printable request for learner.", "content": {"application/json": {"schema": {"type": "object", "properties": {"decision": {"type": "string"}, "requestId": {"type": "string"}, "pages": {"type": "integer"}, "reason": {"type": "string"}}}, "examples": {"sample": {"value": {"decision": "approval", "requestId": "request-1", "pages": 1, "reason": "Approval required"}}}}}}, "403": {"$ref": "#/components/responses/SchoolForbidden"}}
+      responses: {"200": {"description": "Queue printable request for learner. Sent means dispatched. Unknown delivery must be checked before resending.", "content": {"application/json": {"schema": {"type": "object", "properties": {"decision": {"type": "string", "enum": ["sent", "confirmed", "unknown", "failed", "approval", "deny"]}, "attemptId": {"type": "string"}, "requestId": {"type": "string"}, "pages": {"type": "integer"}, "reason": {"type": "string"}}}, "examples": {"sample": {"value": {"decision": "approval", "requestId": "request-1", "pages": 1, "reason": "Approval required"}}}}}}, "403": {"$ref": "#/components/responses/SchoolForbidden"}}
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
       requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"userId": {"type": "string"}, "printableId": {"type": "string"}, "copies": {"type": "integer"}}}, "examples": {"sample": {"value": {"userId": "learner", "printableId": "worksheet-1", "copies": 1}}}}}}
   methods: ["POST"]
@@ -948,9 +948,9 @@ operationGroups:
 - defaults: &route66
     <<: *route30
     http: &route66Http
-      description: "Approve queued print request."
+      description: "Approve queued print request. Sent means dispatched. Unknown delivery must be checked before resending."
       parameters: [{"$ref": "#/components/parameters/SchoolPathRequestIdRequired"}]
-      responses: {"200": {"description": "Approve queued print request.", "content": {"application/json": {"schema": {"type": "object", "properties": {"decision": {"type": "string"}, "pages": {"type": "integer"}}}, "examples": {"sample": {"value": {"decision": "printed", "pages": 1}}}}}}, "403": {"$ref": "#/components/responses/SchoolForbidden"}}
+      responses: {"200": {"description": "Approve queued print request. Sent means dispatched. Unknown delivery must be checked before resending.", "content": {"application/json": {"schema": {"type": "object", "properties": {"decision": {"type": "string", "enum": ["sent", "confirmed", "unknown", "failed", "approval", "deny"]}, "attemptId": {"type": "string"}, "pages": {"type": "integer"}}}, "examples": {"sample": {"value": {"decision": "sent", "pages": 1}}}}}}, "403": {"$ref": "#/components/responses/SchoolForbidden"}}
       security: [{"session": []}, {"sessionCookie": []}]
       requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"approver": {"type": "string"}}}, "examples": {"sample": {"value": {"approver": "teacher"}}}}}}
   methods: ["POST"]
