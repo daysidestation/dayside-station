@@ -67,6 +67,8 @@ export class YamlPianoAttemptStore {
   #dayFiles = new Map();
   // attempts root -> the last listing (see #listAll).
   #listings = new Map();
+  // attempts root -> the first reading under way (see readAhead).
+  #readingAhead = new Map();
 
   /**
    * `onEvidenceChanged(source)` is told after a CHALLENGE attempt is saved or
@@ -202,6 +204,38 @@ export class YamlPianoAttemptStore {
       .filter((attempt) => includeVoided || !attempt?.voided)
       .slice(0, Math.max(0, limit))
       .map((attempt) => (shared ? attempt : structuredClone(attempt)));
+  }
+
+  /**
+   * Before the first listing of a user's history: read it in small portions,
+   * so other requests are answered in between. After a restart that first
+   * reading (2,400 records) held the server for seconds. Later calls return at once.
+   */
+  async readAhead(userId) {
+    if (!SEGMENT_RE.test(String(userId))) return;
+    const root = path.join(this.usersDir, String(userId), 'apps', 'piano', 'attempts');
+    if (this.#listings.has(root) || !fileExists(root)) return;
+    if (!this.#readingAhead.has(root)) {
+      this.#readingAhead.set(root, this.#readInPortions(root).finally(() => this.#readingAhead.delete(root)));
+    }
+    await this.#readingAhead.get(root);
+  }
+
+  async #readInPortions(root) {
+    const days = readDirectory(root, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory() && /^\d{4}-\d{2}-\d{2}$/.test(entry.name));
+    let since = performance.now();
+    for (const day of days) {
+      for (const name of readDirectory(path.join(root, day.name))) {
+        if (!name.endsWith('.yml')) continue;
+        // A record that cannot be read is the listing's to report.
+        try { this.#readShared(path.join(root, day.name, name)); } catch { /* reported there */ }
+        if (performance.now() - since > 30) {
+          await new Promise((resolve) => { setImmediate(resolve); });
+          since = performance.now();
+        }
+      }
+    }
   }
 
   /**

@@ -1,0 +1,10 @@
+.visit-timer {
+  container-type: size; height: 100%; display: grid; place-items: center; align-content: center; gap: 1rem; background: #17181c; color: #f4f4f5;
+  time { font-size: 40cqmin; line-height: 1; font-variant-numeric: tabular-nums; }
+  progress { width: min(80%, 40rem); height: .75rem; accent-color: hsl(200 90% 55%); }
+  p { margin: 0; min-height: 1.4em; font-size: clamp(1.25rem, 6cqmin, 3rem); }
+  div { display: flex; gap: .75rem; }
+  button { display: inline-flex; align-items: center; gap: .5rem; min-height: 56px; padding-inline: 1.5rem; font: inherit; color: inherit; background: transparent; border: 1px solid #6a6b73; border-radius: 999px; cursor: pointer;
+    &:disabled { opacity: .4; cursor: default; } &:focus-visible { outline: 4px solid hsl(200 100% 60%); outline-offset: 2px; } }
+  &[data-over] time { color: hsl(5 85% 68%); }
+}

@@ -164,6 +164,7 @@ export class GetPlayableUnits {
     // this use case adds the per-learner answer.
     if (Array.isArray(playable.items)) {
       const checkpoints = playable.items.map((item) => item?.piano?.checkpoint).filter(Boolean);
+      await this.#learningService?.readAhead?.(userId ?? 'guest', checkpoints);
       const statuses = this.#learningService?.requirementStatuses?.(userId ?? 'guest', checkpoints) ?? [];
       let checkpointIndex = 0;
       playable.items = playable.items.map((item) => {

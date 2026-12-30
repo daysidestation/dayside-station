@@ -70,13 +70,14 @@ GET and HEAD on `/api/v1/earnings/rewards` and `/api/v1/economy/events`
 use registered dispatch. Every read checks household, operation, actor,
 subject, current grant and proof. Context can only narrow this scope.
 
-Before enforcement (Off and Warn), the station cookie and current room
-grants limit a paired screen to its assigned areas. It may show roster
-Silver, standings and selected goal progress. A signed-in administrator may
-read household rewards and a verified learner may read their own. Anonymous
-unpaired requests outside the trusted home network are refused. Inside
-the home, pages without station cookies retain the household access
-described in [warning mode](warning-mode.md). Station grants exclude the Bank.
+Before enforcement (Off and Warn), a paired screen reads its assigned areas
+through its station cookie: roster Silver, standings and selected goal
+progress. A signed-in administrator may read household rewards and a verified
+learner may read their own. Nobody at home is refused
+([warning mode](warning-mode.md)), and a valid station key proves a screen is at
+home whichever way it came in: what its grants do not cover, the Bank included,
+is answered with ordinary household access. Requests from outside with no valid
+key and no sign-in are refused.
 See [weekly rewards](../economy/rewards.md#result-sign-off).
 
 In Enforce the registered rules apply.

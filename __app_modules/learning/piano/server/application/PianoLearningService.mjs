@@ -99,6 +99,12 @@ export class PianoLearningService {
     }), requirement));
   }
 
+  /** Await before `requirementStatuses`: loads a history nobody has read yet without holding the server. */
+  async readAhead(userId, requirementInputs = []) {
+    if (userId === 'guest' || !requirementInputs.some((input) => normalizeRequirement(input))) return;
+    await this.attemptStore.readAhead?.(userId);
+  }
+
   requirementStatuses(userId, requirementInputs = []) {
     const requirements = requirementInputs.map(normalizeRequirement);
     // Most courses ask for nothing here; the learner's whole history is not read for them.

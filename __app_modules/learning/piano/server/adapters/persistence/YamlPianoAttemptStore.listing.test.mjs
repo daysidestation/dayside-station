@@ -79,4 +79,21 @@ describe('YamlPianoAttemptStore listing memo', () => {
     fs.rmSync(dayDir('2026-11-29'), { recursive: true });
     expect(store.listRecent('learner1').map((a) => a.attempt_id)).toEqual(['a2']);
   });
+
+  it('reading ahead lets others run, and the listing after it is the same as without', async () => {
+    const { root, store, at } = fixture();
+    for (let i = 0; i < 400; i += 1) {
+      at(`2026-11-${i % 2 ? 28 : 29}T12:00:00.${String(i).padStart(3, '0')}Z`);
+      store.save('learner1', { attempt_id: `a${i}`, status: 'completed', notes: Array.from({ length: 60 }, (_, note) => ({ note, at: note * 10 })) });
+    }
+    const cold = new YamlPianoAttemptStore({ usersDir: root });
+    let turns = 0; let reading = true;
+    const count = () => { turns += 1; if (reading) setImmediate(count); };
+    setImmediate(count);
+    await Promise.all([cold.readAhead('learner1'), cold.readAhead('learner1')]);
+    reading = false;
+    expect(turns).toBeGreaterThan(1);
+    expect(cold.listRecent('learner1')).toEqual(new YamlPianoAttemptStore({ usersDir: root }).listRecent('learner1'));
+    await expect(cold.readAhead('nobody')).resolves.toBeUndefined();
+  });
 });

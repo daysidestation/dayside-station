@@ -105,14 +105,13 @@ microphone is turned down while the teacher's voice is heard (`roomMicrophone.js
 Only Instruct can place this kind. The screen joins at once but sends nothing until someone answers there: its camera
 and microphone are not opened before that. What is open is shared as a few facts
 ([`visit.mjs`](../../../__app_modules/learning/instruct/portable/visit.mjs)): the material, the place in it, who leads
-and the layout. The place is a page of a book, or the exercise and counts of a set list
-([`workout.mjs`](../../../__app_modules/learning/instruct/portable/workout.mjs)). The instructor's page holds the true copy and sends all of it after every change. The screen asks for a
-page or a layout. Each end draws its own copy of the book from the library, so no picture of a page is sent.
+and the layout. What a place is belongs to the activity: a page, a count, a moment a timer ends. The instructor's page holds the true copy and sends all of it after every change. The screen asks for a
+place or a layout. Each end draws the material itself, so no picture of it is sent.
 
 | Event | Says |
 |---|---|
 | `visit.activity-opened` | What was opened during a visit |
-| `visit.ended` | Things opened, pages turned or repetitions counted, both sound levels and whether anyone answered |
+| `visit.ended` | Things opened, moves made in them, both sound levels and whether anyone answered |
 | `visit-screen.joined`, `visit-screen.answered`, `visit-screen.ended` | The screen's end, with the reason it ended |
 | `visit-screen.media-failed`, `visit-screen.voice-blocked` | The camera did not open, or the browser refused to play the voice |
 

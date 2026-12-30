@@ -11,12 +11,12 @@ const Visit = lazy(() => import('./Visit.jsx').then(module => ({ default: module
 const ICONS = { piano: IconPiano, page: IconBarbell };
 
 /** The places in the house an instructor can drop in on. A piano has its own lesson; every other place has a screen. */
-export function Places({ calls, books, onVisiting }) {
+export function Places({ calls, activities, onVisiting }) {
   const [version, setVersion] = useState(0);
   const [places, setPlaces] = useState(null);
   const [visiting, setVisiting] = useState(null);
   const [message, setMessage] = useState('');
-  const lineup = useLineup();
+  const lineup = useLineup(activities);
   const load = useCallback(signal => calls.places(signal), [calls]);
   useEffect(() => {
     if (!version) return undefined;
@@ -32,7 +32,7 @@ export function Places({ calls, books, onVisiting }) {
     if (visiting) {
       const end = { place: visiting, calls, onDone: done, onDenied: deny };
       return <Suspense fallback={<Waiting label={visiting.name} placeholder={PlacesShape} />}>
-        {visiting.kind === 'piano' ? <Tutor {...end} /> : <Visit {...end} books={books} lineup={lineup} />}</Suspense>;
+        {visiting.kind === 'piano' ? <Tutor {...end} /> : <Visit {...end} activities={activities} lineup={lineup} />}</Suspense>;
     }
     const rows = places ?? data.places;
     return <>
@@ -46,7 +46,7 @@ export function Places({ calls, books, onVisiting }) {
         </li>; })}</ul> : <p>No place in the house takes a call.</p>}
         {message && <p role="status">{message}</p>}
       </section>
-      {books && rows.some(row => row.kind !== 'piano') && <Lineup books={books} lineup={lineup} />}
+      {rows.some(row => row.kind !== 'piano') && <Lineup activities={activities} lineup={lineup} />}
     </>;
   }}</SchoolRead>;
 }
