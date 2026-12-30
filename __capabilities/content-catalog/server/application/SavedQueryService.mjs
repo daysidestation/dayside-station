@@ -50,6 +50,8 @@ export class SavedQueryService {
       // Menu-tile image for the query as a whole. Not `image`, which a flat
       // titlecard query already uses for the card's own picture.
       ...(raw.cover != null && { cover: raw.cover }),
+      ...(raw.choose != null && { choose: raw.choose }),
+      ...(raw.once != null && { once: raw.once }),
     };
 
     // Composite query — items array provided
@@ -128,6 +130,11 @@ export class SavedQueryService {
       throw new Error('SavedQueryService: delete not configured');
     }
     this.#deleteQuery(name);
+  }
+
+  /** Whether a query is one of the feed's, which its own adapters read. */
+  isFeedQuery(name) {
+    return this.#readQuery(name)?.tier != null;
   }
 
   /** Whether the household has a file of this name with a list of items in it. */

@@ -91,6 +91,14 @@ describe('SavedQueryService', () => {
       expect(service.getQuery('dailynews')).not.toHaveProperty('cover');
     });
 
+    it('passes on how a query chooses and whether a title counts once, for composite and flat queries', () => {
+      for (const file of [{ items: [{ type: 'titles', ids: [] }] }, { type: 'freshvideo' }]) {
+        const read = (more) => new SavedQueryService({ readQuery: () => ({ ...file, ...more }) }).getQuery('test');
+        expect(read({ choose: 'first', once: true })).toMatchObject({ choose: 'first', once: true });
+        expect(Object.keys(read({}))).toEqual(['title', 'items']);
+      }
+    });
+
     it('wraps flat query into single-element items array', () => {
       const result = service.getQuery('dailynews');
       expect(result.items).toEqual([{
