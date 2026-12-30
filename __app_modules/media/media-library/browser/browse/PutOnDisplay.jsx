@@ -1,7 +1,7 @@
 // browse/PutOnDisplay.jsx
 // "Put on display" from any title's menu: the displays there are, a tick on those it stands on,
 // and a new one. The one sheet and its notices are the shell's; menus only ask for them.
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useLayoutEffect, useMemo, useState } from 'react';
 import { IconCheck } from '@tabler/icons-react';
 import { DataSlot } from '@/lib/ui/DataSlot.jsx';
 import { Sheet } from '@/lib/ui/Sheet.jsx';
@@ -48,7 +48,8 @@ function Displays({ visit, title, onDone }) {
   // What is chosen here is changed from what is shown here, not from what Arrange once read. An answer kept from
   // before may be older than the last save: only one read since this opened counts.
   const now = !read.revalidating && !read.error && all;
-  useEffect(() => { if (now && !edits.length) patchApiResource(visit.arrangePath, () => now, { create: true }); }, [now, edits.length, visit]);
+  // Before it can be tapped: a tap made from the older list would be refused.
+  useLayoutEffect(() => { if (now && !edits.length) patchApiResource(visit.arrangePath, () => now, { create: true }); }, [now, edits.length, visit]);
   const [tab, setTab] = useState(null);
   const tabs = all?.tabs.filter(({ id }) => !isUnnamed(id)) ?? [];
   const on = tabs.find(({ id }) => id === tab) ?? tabs.find(({ hidden, now }) => !hidden && now) ?? tabs[0] ?? null;
