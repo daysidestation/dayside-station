@@ -18,6 +18,7 @@ import { HttpClient } from '#system/services/HttpClient.mjs';
 import imageSize from 'image-size';
 import path from 'path';
 import yaml from 'js-yaml';
+import { takeTurns } from '#system/utils/takeTurns.mjs';
 import { deleteFileStrict, fileExists, readTextFromPath, writeFile } from '#system/utils/FileIO.mjs';
 import {
   partitionEbookCandidates,
@@ -466,12 +467,14 @@ export class ABSEbookFeedAdapter extends IFeedSourceAdapter {
     const data = await this.#absClient.getLibraryItems(libraryId, { limit: 100, filter });
     const books = data?.results || [];
 
+    const breathe = takeTurns();
     let cached = 0, skipped = 0, failed = 0;
     for (const book of books) {
       if (!book.media?.ebookFormat && !book.media?.ebookFile) continue;
       const bookId = book.id;
       const metadata = book.media?.metadata || {};
 
+      await breathe();
       if (!force && this.#readCache(bookId)) {
         skipped++;
         continue;
