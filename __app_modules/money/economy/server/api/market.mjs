@@ -1,6 +1,7 @@
 import express from 'express';
 import { isReviewAction } from '../../portable/reviewActions.mjs';
 import { asyncHandler, errorHandlerMiddleware } from '#system/http/middleware/index.mjs';
+import { markHttpMiddleware } from '#system/http/terminalHttpMount.mjs';
 
 /**
  * Household market API (spec §6–§13), mounted at /api/v1/economy/market.
@@ -150,10 +151,10 @@ export function createMarketRouter({ market, money, savings, intents, bank, ledg
     return market.quote(person, offer, currency);
   }));
 
-  router.use('/intents', (_req, res, next) => {
+  router.use('/intents', markHttpMiddleware((_req, res, next) => {
     res.set('Cache-Control', 'private, no-store');
     next();
-  });
+  }));
 
   router.post('/intents', route(async (req) => {
     const { owner, action, details = {}, offer = null, currency = null } = req.body || {};
