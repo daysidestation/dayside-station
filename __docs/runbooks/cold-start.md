@@ -14,7 +14,7 @@ Choose the path that matches the installation.
 |---|---|---|---|
 | 1. Private household profile | Who lives here and how is the station configured? | Members, roles, time zone, screens, weekly ride goal | Private Ops repository for the instance recipe and provisioning scripts. Private media storage for portraits. |
 | 2. Public Starter Library | What can a household use offline? | Ride video, instructions, captions and credits | App repository for reusable installer code and pack definitions. Reviewed release files on the content origin. |
-| 3. Simulated activity | What have these people done? | Two completed rides, a pending task, a transaction and a partially watched episode | Private Ops repository for scenario inputs, clock, seed and scheduling scripts. Private run storage for generated events and progress. |
+| 3. Ongoing activity simulation | What has happened so far, and what happens next? | Completed rides, new tasks, purchases and a viewer resuming an episode | Private Ops repository for scenario inputs, clock, seed and scheduler. Private run storage for generated events and progress. |
 
 Keep this directory for instructions. Shared generator code and synthetic test fixtures can live with the app. Keep instance settings, host commands and cast-specific inputs in the private operator kit. Keep passwords and signing keys in secret storage. Keep generated data, media, receipts and checkpoints outside Git. Never build a public release by copying a populated station.
 
@@ -77,9 +77,14 @@ For a single-pack candidate rehearsal, run `./station public-only library-001 --
 
 Expect matching preboot activity and content evidence with distinct credentials and household identities. Inspect the private kit's `coverage.md` for the measured records and gaps. A configuration entry alone does not demonstrate activity.
 
-### Keep a demo current
+### Keep a demo current after cold start
 
-Activation is a separate operator decision. On a verified, refresh-capable studio installation, use the private guide to enable refresh and restart under supervision for local task and feed helpers. Keep external providers disconnected. Check that a new interval advances activity while preserving a visitor's completed task and watch position.
+The history command fills the timeline up to the chosen instant. A live demo also needs a recurring worker. It advances the simulation to local time every 15 minutes, even when nobody opens the app. An interval with no scheduled events can leave the counts unchanged.
+
+1. Identify the scheduler before enabling anything. The standard demo image runs the loop in `tools/docker/demo-entrypoint.sh`. A studio that overrides that entrypoint needs a supervised worker or a separate scheduled Docker job. Choose exactly one. The private kit documents the separate job in `simulation/README.md`.
+2. Check the target household and run the simulator against a copy. Replay the same instant twice, then advance the copy a week. Look for new workout sessions, task IDs, transactions and plays. Check that visitor edits and installed media survive. Never advance the live clock to test catch-up.
+3. Activate the verified instance separately. Enable the scheduler for that household and check its last successful refresh again after a scheduled interval. A healthy web server alone does not prove that the simulator is running. A replacement household needs a fresh identity check.
+4. Keep external providers disconnected. Local interactive task and feed helpers have their own startup requirements. Follow the private guide for those services.
 
 Before recording, pause refresh and let any active write finish. Keep the original preboot evidence for comparison. A retake restores a saved scene. A cold reset starts with new storage and a new run ID.
 
