@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { pickHandleScreen } from "./screenHandleModel.js";
+import { handlePlayView, pickHandleScreen } from "./screenHandleModel.js";
 
 const entries = {
   tv: { snapshot: { state: 'playing', currentItem: { title: 'Bluey' } } },
@@ -21,5 +21,16 @@ describe('pickHandleScreen (STEER.1a/AC4)', () => {
     expect(pickHandleScreen({ lastSteeredId: 'off', aimIds: ['nope'], entryFor })).toBeNull();
     expect(pickHandleScreen({ lastSteeredId: 'tv', aimIds: [], entryFor, isLocal: (id) => id === 'tv' })).toBeNull();
     expect(pickHandleScreen({ entryFor })).toBeNull();
+  });
+});
+
+describe('a screen between two items', () => {
+  const loading = { snapshot: { state: 'loading', currentItem: { contentId: 'films:1', title: 'Bluey' } } };
+  it('keeps its bar while the next one loads', () => {
+    expect(pickHandleScreen({ lastSteeredId: 'tv', entryFor: () => loading })).toEqual({ deviceId: 'tv', why: 'steered' });
+    expect(handlePlayView({ record: { targetId: 'tv', phase: 'confirmed', contentId: 'films:1' }, entry: loading, seenActive: true }).status).toBe('playing');
+  });
+  it('is not said to play what nobody saw begin', () => {
+    expect(handlePlayView({ record: { targetId: 'tv', phase: 'unconfirmed', contentId: 'films:1' }, entry: loading }).status).toBe('failed');
   });
 });

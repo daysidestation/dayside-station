@@ -3741,7 +3741,19 @@ NF-A11Y, NF-DEV):
 - **Announcements.** Each outcome is announced once through one polite live
   region (the outcome tray's announcer); ticking values (a sleep time left, a
   countdown's seconds) are `aria-hidden`; every state is also written in words
-  (Playing, Paused, Off, Uncertain, …), never by colour alone.
+  (Playing, Paused, Off, Uncertain, …), never by colour alone. What a device
+  came to is said by the bar at the bottom for the device it shows; a page's own
+  line about that device then only shows it (`shell/spokenFor.js`). Devices says
+  the changes of the others ("Den TV: paused"), whoever made them
+  (`fleet/ChangesSaid.jsx`); the same words a second time are said a second
+  time. A new title is a change ("Playing Two on Den TV", said when the device
+  reports it). The steps of a start are the tray's to say, so the bar only shows
+  them. That a change is on its way is shown, not said.
+- **Reasons in words.** Why something could not be done is a sentence, never a
+  code, a status or an address (`wordsOfReason`, `cast/castCopy.js`). Nobody
+  answered: "It did not answer."; not allowed: "You can't use this device from
+  here."; a code without words, or a program's own text: "Something went wrong.
+  Try again."
 - **Large text.** At 200 % text nothing is clipped or overlapped: the dock
   grows taller (on a phone still one row, the brand and the device's name on
   two lines each), the seek bar keeps its track and puts a reason on its own
@@ -3752,10 +3764,14 @@ NF-A11Y, NF-DEV):
   is gone is named "Not in the Library" (`showMissing`). A change of page is said once to a screen reader.
 - **Contrast.** Facts on a row are at least 4.5:1, also on a row that is raised or stepped back.
 - **Reduced motion.** Under `prefers-reduced-motion` the shell, menus, dialogs
-  and the search dropdown stop animating (spinners keep turning).
+  and the search dropdown stop animating (spinners keep turning), the TV menu,
+  the shared-link confirmation and its lists hold still, and a list jumps to its
+  place instead of gliding there.
 - **Large text.** Every text size of the Library is in `rem`, so all of it grows
   with the reader's own setting (`browser/shared/readerSettings.test.js`).
-  Names on buttons take a second line before anything is cut.
+  Names on buttons take a second line before anything is cut. On a phone with
+  large text the brand's words make room for the device's name, and a shelf's
+  facts go under its name.
 - **Contrast** of text and confirmations is at least 4.5:1; the aim line is
   14 px or more. The edge of every control you press or type in (search field,
   destination control, secondary and transport buttons, scope chips) is at

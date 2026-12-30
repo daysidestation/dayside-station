@@ -440,11 +440,23 @@ final class ItemPage {
     /** The primary button for an item: what it does and its words. */
     static final class Button extends Words {
         final Primary does;
+        /** A next episode: played for the first time, from its beginning. */
+        boolean next;
 
         Button(Primary does, String head, String time, String timeShort, String speed, String spoken) {
             super(head, time, timeShort, speed, spoken);
             this.does = does;
         }
+
+        /** Where its press starts, in ms: 0, or -1 (where home says). */
+        long startAtMs() { return next || does == Primary.PLAY_AGAIN ? 0 : -1; }
+    }
+
+    /** {@link #primary(boolean, boolean, long, long, float, String)}, for one opened from an "Up next" card when {@code next}: an old place of its own is not resumed. */
+    static Button primary(boolean inPlayer, boolean watched, long resumeSec, long durationSec, float rate, String title, boolean next) {
+        Button b = primary(inPlayer, watched, next ? 0 : resumeSec, durationSec, rate, title);
+        b.next = next;
+        return b;
     }
 
     /**
@@ -768,12 +780,17 @@ final class ItemPage {
     static final class SeasonButton extends Words {
         final int index;
         final boolean fromStart;
+        /** A next episode: played for the first time, from its beginning ({@link #upNext}). */
+        boolean next;
 
         SeasonButton(String head, String time, String timeShort, String speed, String spoken, int index, boolean fromStart) {
             super(head, time, timeShort, speed, spoken);
             this.index = index;
             this.fromStart = fromStart;
         }
+
+        /** Where its press starts, in ms: 0, or -1 (where home says). */
+        long startAtMs() { return fromStart || next ? 0 : -1; }
     }
 
     /**
@@ -833,6 +850,13 @@ final class ItemPage {
                     PlayWords.said("Play episode " + n, spokenLength(e.durationSec), rate), index, false);
             b.headLong = "Play " + n;
         }
+        return b;
+    }
+
+    /** The button for the episode of an "Up next" card: "Play 3" from its beginning, whatever old place its row holds. */
+    static SeasonButton upNext(Episode e, int index, float rate) {
+        SeasonButton b = armed(new Episode(e.number, e.durationSec, 0, e.watched, e.lastPlayed), index, rate);
+        b.next = true;
         return b;
     }
 

@@ -136,8 +136,9 @@
       margin-right: -12px;
     }
 
-    // Large text: the caret gives the name its room.
+    // Large text: the caret and the brand's words give the name its room.
     @container (max-width: 17rem) {
+      > .ds-wordmark { flex: none; min-width: 0; :is(strong, span) { @include sr-only; } }
       .media-destination-control-caret { display: none; }
     }
 

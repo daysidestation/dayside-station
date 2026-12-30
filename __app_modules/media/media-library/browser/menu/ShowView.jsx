@@ -1,5 +1,6 @@
 import React, { useState, useCallback, useEffect, useContext, useRef, useMemo } from 'react';
 import { useHotkey } from '@/lib/hooks/useHotkey.js';
+import { getPreferredScrollBehavior } from '@/lib/ui/browserMotion.js';
 import { ANY_WINDOW_KEY } from './remoteKeys.js';
 import { useFetchContentData } from "./hooks/useFetchContentData.js";
 import MenuNavigationContext from "../../../../../__capabilities/screen-host/browser/menu-context.mjs";
@@ -131,7 +132,7 @@ export function ShowView({ grandparentId, contentId, depth, onSelect, onEscape, 
     const container = seasonsRef.current;
     const selectedCard = container.children[selectedIndex];
     if (selectedCard) {
-      selectedCard.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+      selectedCard.scrollIntoView({ behavior: getPreferredScrollBehavior(selectedCard), inline: 'center', block: 'nearest' });
     }
   }, [selectedIndex, seasons.length]);
 
