@@ -102,6 +102,7 @@ public class BleMidiConnector {
     private int gattMisses;
     private int noLinkStreak;
     private volatile Boolean gattConnected;
+    private final FastLink fastLink;
     private ScanCallback activeScan;
 
     public BleMidiConnector(Context ctx, MidiConfig cfg, Listener listener) {
@@ -111,6 +112,7 @@ public class BleMidiConnector {
         this.thread = new HandlerThread("PianoBridge-BLE");
         this.thread.start();
         this.handler = new Handler(thread.getLooper());
+        this.fastLink = new FastLink(this.ctx, handler);
     }
 
     /** Begin: acquire adapter, register the removal watcher, kick off a connect. */
@@ -421,6 +423,7 @@ public class BleMidiConnector {
                 setState(State.CONNECTED, null);
                 Log.i(TAG, "BLE-MIDI connected: " + name + " (" + mac + ") gatt after " + elapsed + "ms");
                 listener.onMidiDeviceOpened(device, name, mac);
+                if (cfg.fastLink()) fastLink.ask(dev);
                 handler.postDelayed(() -> watchLink(dev, device, generation), GattLinkGate.WATCH_INTERVAL_MS);
                 break;
             case NO_LINK:
@@ -512,6 +515,7 @@ public class BleMidiConnector {
     }
 
     private void closeDevice() {
+        fastLink.release();
         if (openDevice != null) {
             try { openDevice.close(); } catch (Exception ignored) { }
             openDevice = null;
@@ -684,6 +688,7 @@ public class BleMidiConnector {
             o.put("connectedSeconds", connectedSince == 0 ? 0
                     : (SystemClock.elapsedRealtime() - connectedSince) / 1000);
             o.put("reconnects", reconnects);
+            o.put("fastLink", fastLink.status());
             o.put("gattConnected", confirmed == null ? JSONObject.NULL : confirmed); // cached: /status must not block on Bluetooth
             o.put("lastError", lastError == null ? JSONObject.NULL : lastError);
             o.put("bluetoothOn", adapter != null && adapter.isEnabled());
