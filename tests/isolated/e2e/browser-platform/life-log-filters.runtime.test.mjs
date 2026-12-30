@@ -45,7 +45,7 @@ for (const { label, scope, title, route: url, request } of logRetryCases) {
     const results = main.getByRole('region', { name: 'Log results', exact: true });
     const retry = main.getByRole('button', { name: 'Retry', exact: true });
     const stayFocused = scope === 'Season' ? main.getByRole('checkbox', { name: 'Health', exact: true })
-      : label === 'direct category' ? page.getByRole('link', { name: 'Log', exact: true }) : results;
+      : label === 'direct category' ? page.getByRole('link', { name: 'Lifelog', exact: true }) : results;
 
     try {
       await page.goto(url);
@@ -184,8 +184,8 @@ test('Life Log restores a history visit after its period loads and isolates the 
   });
   await page.clock.setFixedTime(new Date('2026-11-19T16:00:00Z'));
 
-  await page.goto('/life/plan');
-  const logTab = page.getByRole('link', { name: 'Log', exact: true });
+  await page.goto('/life/plan/goals');
+  const logTab = page.getByRole('link', { name: 'Lifelog', exact: true });
   await logTab.click();
   const main = page.getByRole('main');
   const scroll = () => main.evaluate(node => node.scrollTop);
@@ -210,7 +210,7 @@ test('Life Log restores a history visit after its period loads and isolates the 
   await expect.poll(scroll).toBe(savedPosition);
 
   await page.getByRole('link', { name: 'Plan', exact: true }).click();
-  await expect(page).toHaveURL(/\/life\/plan$/);
+  await expect(page).toHaveURL(/\/life\/plan\/goals$/);
   await page.goBack();
   try {
     await expect(page).toHaveURL(/\/life\/log$/);
@@ -228,20 +228,20 @@ test('Life Log restores a history visit after its period loads and isolates the 
   await expect(lastWeek).toBeInViewport();
 
   await page.goForward();
-  await expect(page).toHaveURL(/\/life\/plan$/);
+  await expect(page).toHaveURL(/\/life\/plan\/goals$/);
   await logTab.click();
   await expect(week).toBeChecked();
   await expect(health).not.toBeChecked();
   await expect.poll(scroll).toBe(0);
   await page.goBack();
-  await expect(page).toHaveURL(/\/life\/plan$/);
+  await expect(page).toHaveURL(/\/life\/plan\/goals$/);
   await page.goBack();
   await expect(month).toBeChecked();
   await expect(health).toBeChecked();
   await expect.poll(scroll).toBe(savedPosition);
 
   await page.goBack();
-  await expect(page).toHaveURL(/\/life\/plan$/);
+  await expect(page).toHaveURL(/\/life\/plan\/goals$/);
   await page.goForward();
   await expect(page).toHaveURL(/\/life\/log$/);
   await expect(month).toBeChecked();

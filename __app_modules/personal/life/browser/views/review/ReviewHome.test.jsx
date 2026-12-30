@@ -81,11 +81,11 @@ describe('ReviewHome', () => {
     state.api.create.mockResolvedValueOnce({ review: draft({ id: 'ccc333', question: 'What changed at work?' }) });
     show();
     expect(screen.getByLabelText('From')).toHaveValue('');
-    expect(screen.getByLabelText('Up to (not included)')).toHaveValue('');
+    expect(screen.getByLabelText('Through')).toHaveValue('');
     expect(screen.getByRole('button', { name: 'Start' })).toBeDisabled();
     fireEvent.change(screen.getByLabelText('Question'), { target: { value: 'What changed at work?' } });
     fireEvent.change(screen.getByLabelText('From'), { target: { value: '2025-06-01' } });
-    fireEvent.change(screen.getByLabelText('Up to (not included)'), { target: { value: '2026-06-01' } });
+    fireEvent.change(screen.getByLabelText('Through'), { target: { value: '2026-05-31' } });
     fireEvent.change(screen.getByLabelText('Time zone'), { target: { value: 'America/Denver' } });
     fireEvent.click(screen.getByRole('button', { name: 'Start' }));
     await waitFor(() => expect(state.api.create).toHaveBeenCalledWith('What changed at work?', { start: '2025-06-01', end: '2026-06-01', zone: 'America/Denver' }));
@@ -99,8 +99,9 @@ describe('ReviewHome', () => {
     const year = new Date().getUTCFullYear() - 1;
     fireEvent.click(screen.getByText('Review ' + year));
     fireEvent.click(screen.getByText('Try a question about family'));
+    expect(screen.getByText('Try a question about family').closest('button')).toBeDisabled();
     expect(screen.getByLabelText('From')).toHaveValue(year + '-01-01');
-    expect(screen.getByLabelText('Up to (not included)')).toHaveValue((year + 1) + '-01-01');
+    expect(screen.getByLabelText('Through')).toHaveValue(year + '-12-31');
     expect(screen.getByLabelText('Question').value).toContain('family');
     expect(screen.getByRole('button', { name: 'Start' })).toBeEnabled();
   });
@@ -110,7 +111,7 @@ describe('ReviewHome', () => {
     show();
     fireEvent.change(screen.getByLabelText('Question'), { target: { value: 'What changed at work?' } });
     fireEvent.change(screen.getByLabelText('From'), { target: { value: '2025-06-01' } });
-    fireEvent.change(screen.getByLabelText('Up to (not included)'), { target: { value: '2026-06-01' } });
+    fireEvent.change(screen.getByLabelText('Through'), { target: { value: '2026-05-31' } });
     fireEvent.click(screen.getByRole('button', { name: 'Start' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('This account has 200 reviews, which is the limit. No new review was started.');
     expect(screen.getByLabelText('Question')).toHaveValue('What changed at work?');
@@ -132,4 +133,17 @@ describe('ReviewHome', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Open: When did the garden do well?' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('That review could not be found.');
   });
+});
+
+it('opens the requested week from Lately without saving or putting the question in the address', () => {
+  const visit = { weekly: true, period: { start: '2026-12-28', end: '2027-01-04' } };
+  render(<MantineProvider><MemoryRouter initialEntries={[{ pathname: '/life/review', state: visit }]}>
+    <ReviewHome /><Probe />
+  </MemoryRouter></MantineProvider>);
+  expect(screen.getByLabelText('From')).toHaveValue(visit.period.start);
+  expect(screen.getByLabelText('Through')).toHaveValue('2027-01-03');
+  expect(screen.getByLabelText('Question').value).toContain('remember');
+  expect(state.api.create).not.toHaveBeenCalled();
+  expect(screen.getByRole('button', { name: 'Start' })).toBeEnabled();
+  expect(screen.getByTestId('where')).toHaveTextContent(/^\/life\/review$/);
 });

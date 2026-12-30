@@ -1,6 +1,8 @@
+import { useLifeFeatures } from '../../hooks/useLifeFeatures.js';
 import { Stack, Paper, Text, Textarea } from '@mantine/core';
 
 export function PhaseReview({ step, content, responses, setResponse }) {
+  const { enabled } = useLifeFeatures();
   if (step === 0) {
     return (
       <Stack gap="md">
@@ -19,12 +21,12 @@ export function PhaseReview({ step, content, responses, setResponse }) {
     return (
       <Stack gap="md">
         <Text size="sm" fw={500}>Deep Review</Text>
-        {content?.plan?.purpose?.statement && (
+        {enabled('purpose') && content?.plan?.purpose?.statement && (
           <Text size="sm" c="dimmed">Your purpose: {content.plan.purpose.statement}</Text>
         )}
 
         <Textarea
-          label="Are your goals still aligned with your purpose?"
+          label={enabled('goals') && enabled('purpose') ? 'Are your goals still aligned with your purpose?' : 'Where did you focus your efforts?'}
           value={responses.goalAlignment || ''}
           onChange={(e) => setResponse('goalAlignment', e.currentTarget.value)}
           autosize
@@ -32,7 +34,7 @@ export function PhaseReview({ step, content, responses, setResponse }) {
         />
 
         <Textarea
-          label="Are any beliefs ready to be confirmed or refuted?"
+          label={enabled('beliefs') ? 'Are any beliefs ready to be confirmed or refuted?' : 'What surprised you?'}
           value={responses.beliefUpdates || ''}
           onChange={(e) => setResponse('beliefUpdates', e.currentTarget.value)}
           autosize

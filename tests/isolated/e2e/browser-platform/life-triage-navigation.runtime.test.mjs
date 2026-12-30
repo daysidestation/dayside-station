@@ -82,13 +82,14 @@ async function installTriage(page, { holdBen, requireOwner = false, recap = fals
 }
 
 for (const width of [390, 1440]) {
-  test('Life triage provides links within Now and follows the household member at ' + width + 'px', async ({ page }) => {
+  test('Life triage provides links from Alignment and follows the household member at ' + width + 'px', async ({ page }) => {
     await page.setViewportSize({ width, height: 850 });
     const { reads, commands, benSummary } = await installTriage(page, { holdBen: true });
     try {
-      await page.goto('/life/now');
+      await page.goto('/life/plan/alignment');
       const main = page.getByRole('main');
-      const now = page.getByRole('link', { name: 'Now', exact: true });
+      const plan = page.getByRole('link', { name: 'Plan', exact: true });
+      await expect(plan).toHaveAttribute('aria-current', 'page');
       await expect(main.getByText('2 emails archived')).toBeVisible();
       const start = main.getByRole('link', { name: /Start triage/ });
       await expect(start).toHaveAttribute('href', '/life/now/triage');
@@ -98,16 +99,16 @@ for (const width of [390, 1440]) {
       }
       await start.press('Enter');
       await expect(page).toHaveURL(/\/life\/now\/triage$/);
-      await expect(now).toHaveAttribute('aria-current', 'page');
+      await expect(plan).not.toHaveAttribute('aria-current', 'page');
       await expect(main.getByText(card.display.title)).toBeVisible();
       await expect(main).toHaveCount(1);
       await main.getByRole('button', { name: 'Keep in inbox', exact: false }).press('Enter');
       await expect.poll(() => commands).toEqual([{ username: 'amy', operation: 'cards/amy-fixture/answer', body: { choice: 'keep' } }]);
       await expect(main.getByText(/All done/)).toBeVisible();
-      await expect(main.getByRole('link', { name: 'Back to Now' })).toHaveAttribute('href', '/life/now');
+      await expect(main.getByRole('link', { name: 'Back to Lately' })).toHaveAttribute('href', '/life/now');
       await expect(main.getByRole('link', { name: 'Stop for now' })).toHaveAttribute('href', '/life/now');
       await page.goBack();
-      await expect(page).toHaveURL(/\/life\/now$/);
+      await expect(page).toHaveURL('/life/plan/alignment');
       await expect(main.getByText('2 emails archived')).toBeVisible();
 
       await start.press('Enter');

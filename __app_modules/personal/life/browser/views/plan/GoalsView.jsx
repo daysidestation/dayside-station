@@ -1,46 +1,44 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import {
-  Stack, Paper, Text, Group, Badge, SimpleGrid,
-  Button, TextInput, Textarea,
-} from '@mantine/core';
+import { Progress, TextInput, Textarea } from '@mantine/core';
+import './Plan.scss';
 import { useGoals } from "../../hooks/useLifePlan.js";
-import { GoalProgressBar } from "../../widgets/GoalProgressBar.jsx";
+
 import { goalStateColor } from "../../theme/semantics.js";
 import { LifePage, LoadingState, ErrorState } from "../../components/index.js";
-import { useRetryRegion } from '@/lib/ui';
+import { Button, useRetryRegion } from '@/lib/ui';
 import { formatDate } from "../../lib/format.js";
 import { PlanCreateSheet } from "./PlanCreateSheet.jsx";
 
 const STATE_GROUPS = [
-  { label: 'Dreams', states: ['dream'] },
-  { label: 'Considered', states: ['considered'] },
-  { label: 'Ready', states: ['ready'] },
   { label: 'Committed', states: ['committed'] },
+  { label: 'Ready', states: ['ready'] },
+  { label: 'Considered', states: ['considered'] },
+  { label: 'Dreams', states: ['dream'] },
   { label: 'Paused', states: ['paused'] },
   { label: 'Failed', states: ['failed'] },
   { label: 'Closed', states: ['achieved', 'abandoned', 'invalidated', 'evolved'] },
 ];
 
-function GoalCard({ goal }) {
+function GoalRow({ goal, closed }) {
+  const pct = Math.round(goal.progress * 100);
+  const due = formatDate(goal.deadline);
   return (
-    <Paper component={Link} to={`/life/plan/goals/${goal.id}`} aria-label={goal.name} p="sm" withBorder className="life-goal-link ds-touch-target">
-      <Group justify="space-between" mb={4}>
-        <Text size="sm" fw={500} lineClamp={1}>{goal.name}</Text>
-        <Badge color={goalStateColor(goal.state)} variant="light" size="xs">
-          {goal.state}
-        </Badge>
-      </Group>
-      {goal.quality && (
-        <Text size="xs" c="dimmed" mb={4}>{goal.quality}</Text>
+    <Link to={`/life/plan/goals/${encodeURIComponent(goal.id)}`} aria-label={goal.name}
+      className="life-goal-link life-plan__goal life-plan__row">
+      <div className="life-plan__name">
+        <strong>{goal.name}</strong>
+        <div className="life-plan__note">
+          {[goal.quality, closed && goal.state, due && 'Due ' + due].filter(Boolean).join(' · ')}
+        </div>
+      </div>
+      {goal.progress != null && (
+        <div className="life-plan__measure">
+          <small>{pct}%</small>
+          <Progress aria-label={`Progress toward ${goal.name}`} value={pct} color={goalStateColor(goal.state)} size="sm" />
+        </div>
       )}
-      {goal.progress !== undefined && goal.progress > 0 && (
-        <GoalProgressBar name={goal.name} state={goal.state} progress={goal.progress} showName={false} />
-      )}
-      {goal.deadline && (
-        <Text size="xs" c="dimmed" mt={4}>Due: {formatDate(goal.deadline)}</Text>
-      )}
-    </Paper>
+    </Link>
   );
 }
 
@@ -87,41 +85,27 @@ export function GoalsView({ username }) {
   const { regionProps, retry } = useRetryRegion(refetch, loading || revalidating);
   const [opened, setOpened] = useState(false);
   const close = () => setOpened(false);
-  const actions = (!loading || opened) && <Button onClick={() => setOpened(true)}>Add goal</Button>;
+  const actions = (!loading || opened) && <Button bare className="life-primary" onClick={() => setOpened(true)}>Add goal</Button>;
   let content;
   if (loading) content = <LoadingState />;
   else if (error) content = <ErrorState label="Goals" error={error} onRetry={retry} />;
   else if (goals.length === 0) {
-    content = (
-      <Paper p="lg" withBorder radius="md">
-        <Text c="dimmed">No goals yet. Add a goal or let your coach walk you through it.</Text>
-      </Paper>
+    content = <p className="life-muted">No goals yet. What would you like to achieve?</p>;
+  } else content = STATE_GROUPS.map(group => {
+    const members = goals.filter(g => group.states.includes(g.state));
+    if (!members.length) return null;
+    return (
+      <section key={group.label} className="life-plan__section">
+        <h3>{group.label} <small className="life-muted">({members.length})</small></h3>
+        {members.map(g => <GoalRow key={g.id} goal={g} closed={group.label === 'Closed'} />)}
+      </section>
     );
-  } else content = (
-    <SimpleGrid cols={{ base: 1, sm: 2, md: 3 }} spacing="md">
-      {STATE_GROUPS.map(group => {
-        const groupGoals = goals.filter(g => group.states.includes(g.state));
-        if (groupGoals.length === 0) return null;
-
-        return (
-          <Stack key={group.label} gap="sm">
-            <Group>
-              <Text size="sm" fw={600}>{group.label}</Text>
-              <Badge size="xs" variant="light">{groupGoals.length}</Badge>
-            </Group>
-            {groupGoals.map(g => (
-              <GoalCard key={g.id} goal={g} />
-            ))}
-          </Stack>
-        );
-      })}
-    </SimpleGrid>
-  );
+  });
 
   return (
     <>
       <LifePage title="Goals" actions={actions} scrollReady={!loading && !error}>
-        <section {...regionProps} aria-label="Goals results">
+        <section {...regionProps} className="life-plan" aria-label="Goals results">
           {content}
         </section>
       </LifePage>

@@ -1,3 +1,11 @@
+import { addCalendarDays } from '@/lib/calendarDay.js';
+import { formatDateRange } from '../../lib/format.js';
+
+export function reviewDates(period) {
+  if (!period?.start || !period.end) return '';
+  return formatDateRange(period.start, addCalendarDays(period.end, -1)) + ' (' + period.zone + ')';
+}
+
 /** Words and small helpers shared by the Review views. */
 
 export const STEPS = Object.freeze(['From memory', 'With evidence', 'Decide', 'Letter']);

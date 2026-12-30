@@ -1,3 +1,4 @@
+import { useLifeFeatures } from '../../hooks/useLifeFeatures.js';
 import { useState } from 'react';
 import { browserPreference } from '@/lib/browserPreference.js';
 import { localDateKey } from '@/lib/calendarDay.js';
@@ -38,6 +39,7 @@ function routeFor(item) {
 }
 
 export function PriorityList({ priorities = [] }) {
+  const { enabled } = useLifeFeatures();
   const username = useLifeUsername();
   const today = localDateKey();
   const keyOf = (item) => `${username || 'anon'}:${today}:${item.type}:${item.title}`;
@@ -53,7 +55,11 @@ export function PriorityList({ priorities = [] }) {
     dismissalPreference.write(JSON.stringify([...next]));
   };
 
-  const visible = priorities.filter((p) => !dismissed.has(keyOf(p))).slice(0, 5);
+  const sections = { goal_deadline: 'goals', ceremony_due: 'ceremonies', drift_alert: 'values', dormant_belief: 'beliefs', anti_goal_warning: 'goals' };
+  const visible = priorities.filter(item => {
+    const target = item.type === 'plan_gap' ? (['goals', 'purpose', 'values'].includes(item.gap) ? item.gap : 'coach') : sections[item.type];
+    return (!target || enabled(target)) && !dismissed.has(keyOf(item));
+  }).slice(0, 5);
   if (visible.length === 0) {
     return <Text size="sm" c="dimmed">You&apos;re all caught up — nothing needs your attention right now.</Text>;
   }
@@ -70,7 +76,9 @@ export function PriorityList({ priorities = [] }) {
             <Group wrap="nowrap">
               <ThemeIcon color={meta.color} variant="light" size="lg"><Icon size={18} /></ThemeIcon>
               <Stack gap={2} style={{ flex: 1 }}>
-                <Text size="sm" fw={500} {...titleLink}>{item.title}</Text>
+                <Text size="sm" fw={500} {...titleLink}>{
+                  item.title.replace(/deadline in -(\d+) days?$/, 'overdue by $1 days')
+                }</Text>
                 <Text size="xs" c="dimmed">{item.reason}</Text>
               </Stack>
               <Badge color={meta.color} variant="light" size="sm">{meta.label}</Badge>

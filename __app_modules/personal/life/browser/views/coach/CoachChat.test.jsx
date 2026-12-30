@@ -5,7 +5,7 @@ import CoachChat from './CoachChat.jsx';
 
 it('offers prompts about goals in an empty conversation, and drafts the one that is chosen', async () => {
   render(<MantineProvider><CoachChat userId="robin" /></MantineProvider>);
-  expect(await screen.findByText(/Talk over your goals/)).toBeTruthy();
+  expect(await screen.findByText(/What’s on your mind/)).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Which goal needs my attention this week?' }));
   await waitFor(() => expect(screen.getByRole('textbox').value).toBe('Which goal needs my attention this week?'));
 });

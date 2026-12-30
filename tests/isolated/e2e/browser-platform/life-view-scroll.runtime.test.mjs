@@ -104,7 +104,7 @@ test('Life waits for the returning log category to mount before restoring its po
   const savedPosition = await scroll();
   expect(savedPosition).toBeGreaterThan(500);
   await page.getByRole('link', { name: 'Plan', exact: true }).click();
-  await expect(page).toHaveURL(/\/life\/plan$/);
+  await expect(page).toHaveURL('/life/plan/goals');
   await page.goBack();
   try {
     await returning.promise;

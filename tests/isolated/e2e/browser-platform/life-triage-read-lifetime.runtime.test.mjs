@@ -69,12 +69,13 @@ test('Life Triage retires the held owner session when leaving its route', async 
   const main = page.getByRole('main');
   const start = main.getByText(/Start triage/);
   try {
-    await page.goto('/life/now');
+    await page.goto('/life/plan/alignment');
     await start.click();
     await held.promise;
-    await page.getByRole('link', { name: 'Log', exact: true }).click();
+    await page.getByRole('link', { name: 'Lifelog', exact: true }).click();
     await expect(page).toHaveURL('/life/log');
-    await page.getByRole('link', { name: 'Now', exact: true }).click();
+    await page.getByRole('link', { name: 'Plan', exact: true }).click();
+    await page.getByRole('link', { name: 'Alignment', exact: true }).click();
     await start.click();
     await expect(main.getByText('Current fixture card')).toBeVisible();
     expect(reads.filter(([, operation]) => operation === 'session')).toEqual([
@@ -155,7 +156,7 @@ test('Life Triage retries only the stalled Review read and keeps the recap loade
 
 for (const width of [390, 1440]) {
   for (const operation of ['session', 'log']) {
-    test(`Life Triage keeps keyboard focus through a held ${operation} retry at ${width}px`, async ({ page }) => {
+    test(`Life Triage keeps keyboard focus through a held ${operation} retry at ${width}px`, async ({ page, browserName }) => {
       await page.setViewportSize({ width, height: 850 });
       const readingLog = operation === 'log';
       const { held, release, reads, commands } = await installTriage(page, {
@@ -174,7 +175,8 @@ for (const width of [390, 1440]) {
         await expect(region).toHaveAttribute('aria-busy', 'true');
         await expect(back).toBeVisible();
 
-        await page.keyboard.press('Tab');
+        // macOS WebKit uses Option+Tab to include links and buttons.
+        await page.keyboard.press(browserName === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab');
         const next = readingLog ? main.getByRole('button', { name: 'Hide', exact: true }) : back;
         await expect(next).toBeFocused();
         release.resolve();

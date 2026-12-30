@@ -18,7 +18,7 @@ export default function CoachChat({ userId }) {
     <AgentChatSurface
       agentId="lifeplan-guide"
       userId={userId || 'default'}
-      starterIntro="Talk over your goals, what matters to you, and how the week is going."
+      starterIntro="What’s on your mind?"
       starterPrompts={['Which goal needs my attention this week?', 'Help me break a goal into small steps', 'Is my time going to what I value?']}
       // Container-relative, not viewport-relative: `--app-shell-*` were
       // Mantine AppShell vars that no longer exist (AppShell was deleted),

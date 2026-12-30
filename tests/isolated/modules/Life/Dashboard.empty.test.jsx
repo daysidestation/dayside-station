@@ -52,7 +52,7 @@ describe('Dashboard empty-plan funnel', () => {
     await waitFor(() => {
       expect(screen.getByText("You don't have a life plan yet")).toBeInTheDocument();
     });
-    expect(screen.getByText(/Ten minutes with your coach/)).toBeInTheDocument();
+    expect(screen.getByText(/Your priorities will appear/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('link', { name: 'Talk to your coach' }));
     expect(screen.getByTestId('location-probe')).toHaveTextContent('/life/coach');

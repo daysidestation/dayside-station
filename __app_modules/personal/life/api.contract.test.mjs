@@ -188,7 +188,8 @@ it('keeps a Life review with the person it belongs to, from draft to follow-up',
   expect(f.reads.filter(([kind]) => kind === 'review')).toEqual([['review', 'reader']]);
   expect((await post('/load', { id: review.id })).body.review).toEqual(review);
   await step('/followup', { saw: 'Denied' }, 409);
-  await step('/save', { decisions: [{ kind: 'keep', text: 'Walk more' }], letter: { text: 'Keep walking.' } });
+  const decision = { kind: 'keep', text: 'Walk more', goalId: 'walk-daily' };
+  await step('/save', { decisions: [decision], letter: { text: 'Keep walking.' } });
   await step('/seal');
   await step('/save', { letter: { text: 'Too late' } }, 409);
   expect((await list())[0]).toMatchObject({ id: review.id, status: 'sealed' });
@@ -196,7 +197,9 @@ it('keeps a Life review with the person it belongs to, from draft to follow-up',
   f.state.reviewAt = Date.parse('2026-03-01T12:00:00.000Z');
   expect((await f.invoke('GET', reviews + '/due')).body).toEqual({ due: true });
   await step('/followup', { saw: 'The walks helped.', affectedDay: 'Yes', worthIt: 'yes', specific: true, repeat: false });
-  expect((await post('/load', { id: review.id })).body.review.followUp).toMatchObject({ specific: true, repeat: false });
+  const reopened = (await post('/load', { id: review.id })).body.review;
+  expect(reopened.decisions).toMatchObject([decision]);
+  expect(reopened.followUp).toMatchObject({ specific: true, repeat: false });
   for (const path of [reviews, reviews + '/due']) await f.invoke('HEAD', path);
   const [grant] = f.grants.splice(f.grants.findIndex(row => row.action === 'life.write'), 1);
   const stored = f.snapshot();

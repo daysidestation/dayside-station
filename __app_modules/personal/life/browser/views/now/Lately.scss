@@ -1,0 +1,76 @@
+.life-lately {
+  > header {
+    margin-bottom: 1.75rem;
+    @media (max-width: 540px) {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      h2 { text-wrap: balance; font-size: 1.65rem; }
+      .life-primary { padding-inline: .65rem; }
+    }
+  }
+  small { display: block; font-size: .875rem; color: var(--life-muted); }
+  :is(.life-day, .life-focus-goal, .life-shortcut) {
+    color: var(--life-ink);
+    text-decoration: none;
+    border-top: 1px solid var(--life-line);
+    &:hover { color: var(--life-link); background: var(--ds-surface); }
+  }
+}
+.life-edition {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) minmax(18rem, 1fr);
+  gap: 2rem clamp(2rem, 6vw, 6rem);
+  aside { display: grid; align-content: start; gap: 1.75rem; }
+  .life-row { margin-bottom: .55rem; }
+  @media (max-width: 800px) { grid-template-columns: minmax(0, 1fr); }
+}
+.life-day {
+  display: grid;
+  grid-template-columns: 6.5rem minmax(0, 1fr) auto;
+  gap: 1rem;
+  align-items: center;
+  padding-block: .9rem;
+  div > span { color: var(--life-body); }
+  &:hover div > span { color: var(--life-link); }
+  time > span { font: 1.34rem/1.3 var(--life-serif); }
+  div span, small { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  small { -webkit-line-clamp: 1; margin-top: .2rem; }
+  svg { color: var(--life-muted); }
+  @media (max-width: 540px) {
+    grid-template-columns: 5.4rem minmax(0, 1fr) auto;
+    gap: .4rem;
+    time > span { font-size: 1.2rem; }
+    small { font-size: .8rem; }
+  }
+}
+.life-focus-goal {
+  display: grid;
+  gap: .4rem;
+  padding-block: .9rem;
+  > span:first-child { font-weight: 500; }
+}
+.life-meter {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--life-muted);
+  font-size: .875rem;
+  progress {
+    flex: 1;
+    min-width: 0;
+    height: .3rem;
+    border: none;
+    accent-color: var(--life-link);
+    &::-webkit-progress-bar { background: var(--life-line); }
+    &::-webkit-progress-value { background: var(--life-link); }
+  }
+}
+.life-reflect p { margin: .7rem 0 0; font: 1.45rem/1.35 var(--life-serif); text-wrap: balance; }
+.life-shortcut { display: flex; align-items: center; justify-content: space-between; gap: .7rem; min-height: 50px; }
+.life-negative-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: .25rem;
+  img { width: 100%; display: block; aspect-ratio: 1; object-fit: cover; }
+}

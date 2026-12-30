@@ -58,13 +58,13 @@ async function installReads(page, key, { unenrolled, warm = false } = {}) {
 for (const { key, label, width, result, sibling, moveFocus, unenrolled } of cases) {
   const outcome = unenrolled ? 'when the member is not enrolled'
     : moveFocus ? 'until the user chooses another control' : 'through read recovery';
-  test(`Life Now ${label} keeps keyboard focus ${outcome}`, async ({ page }) => {
+  test(`Life Alignment ${label} keeps keyboard focus ${outcome}`, async ({ page }) => {
     await page.setViewportSize({ width, height: 850 });
     const { seen, writes, sessions, release } = await installReads(page, key, { unenrolled });
-    await page.goto('/life/now');
+    await page.goto('/life/plan/alignment');
     const main = page.getByRole('main');
     const region = main.getByRole('region', { name: label, exact: true });
-    const nav = page.getByRole('link', { name: 'Now', exact: true });
+    const nav = page.getByRole('link', { name: 'Plan', exact: true });
     const readKey = ['GET', key, 'amy'];
     try {
       await main.getByRole('button', { name: /^retry$/i }).press('Enter');
@@ -99,12 +99,13 @@ for (const { key, label, width, result, sibling, moveFocus, unenrolled } of case
   });
 }
 
-test('Life Now can retry a cached plan independently of its available cards', async ({ page }) => {
+test('Life Alignment can retry a cached plan independently of its available cards', async ({ page }) => {
   const { seen, writes, sessions, release } = await installReads(page, 'plan', { warm: true });
   const plan = ['GET', 'plan', 'amy'];
   await page.goto('/life/plan');
   await expect(page.getByText('Fixture plan', { exact: true })).toBeVisible();
-  await page.getByRole('link', { name: 'Now', exact: true }).click();
+  await page.getByRole('link', { name: 'Plan', exact: true }).click();
+  await page.getByRole('link', { name: 'Alignment', exact: true }).click();
   const main = page.getByRole('main');
   const region = main.getByRole('region', { name: 'Life plan', exact: true });
   try {

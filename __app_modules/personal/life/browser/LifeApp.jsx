@@ -1,16 +1,24 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Notifications } from '@mantine/notifications';
-import { Routes, Route, Link, Navigate, useNavigate, useLocation, useMatch, useParams } from 'react-router-dom';
+import { Routes, Route, Navigate, useNavigate, useLocation, useParams } from 'react-router-dom';
 import '@mantine/core/styles.css';
 import '@mantine/notifications/styles.css';
 import "./LifeApp.scss";
 import { PACKS } from '@/lib/theme/packs.mjs';
-import { AppThemeProvider, AppChrome, DismissStackProvider, LoadingState, createAppLogger, UiIcon, useFocusRegion, useViewScroll } from '@/lib/ui';
+import { AppThemeProvider, AppChrome, DismissStackProvider, LoadingState, createAppLogger, useFocusRegion, useViewScroll } from '@/lib/ui';
 import { configure } from "../../../../frontend/src/lib/logging/Logger.js";
 import useDocumentTitle from "../../../../frontend/src/hooks/useDocumentTitle.js";
 import { ChromeRegion } from '@/lib/ui/chrome/ChromeRegion.jsx';
 import { LifePageScrollRef } from './components/LifePage.jsx';
-import { Dashboard } from "./views/now/Dashboard.jsx";
+import { PublicAuthContext } from '@/modules/Auth/PublicAuthContext.jsx';
+import { getUser } from '@/lib/auth.js';
+import { JournalDraftProvider, useJournalDraft } from './hooks/useJournalDraft.jsx';
+import { LifeFeatures, useLifePreferences, lifeSections, moduleForPath } from './hooks/useLifeFeatures.js';
+import { SectionLinks, ModuleIcon, LifeTools, HeaderControls } from './components/LifeNavigation.jsx';
+import { StoryProvider, StoryView, AtlasView, useStoryDirty } from './views/story/StoryView.jsx';
+import { DirectionProvider, DirectionView, useDirectionDirty } from './views/direction/DirectionView.jsx';
+import { Dashboard } from './views/now/Dashboard.jsx';
+import { Lately } from './views/now/Lately.jsx';
 import { LogBrowser, readLogVisit } from "./views/log/LogBrowser.jsx";
 import { LogDayDetail } from "./views/log/LogDayDetail.jsx";
 import { LogCategoryView } from "./views/log/LogCategoryView.jsx";
@@ -31,50 +39,15 @@ import { LifePlanSubmissionProvider } from "./hooks/LifePlanSubmissionContext.js
 const logger = createAppLogger('life');
 const TriageSessionView = lazy(() => import('./views/now/triage/TriageSessionView.jsx'));
 
-// Top-level tabs. Every child that used to live under the navbar's "Plan"
-// disclosure group now lives one level down, inside the Plan tab's own body —
-// see PLAN_LINKS below — so the first four entries match the four things that used to be
-// directly clickable from the root of the old navbar (Now / Log / Plan / Coach).
-const TABS = [
-  { id: 'now', href: '/life/now', label: 'Now', icon: <UiIcon name="dashboard" size={20} /> },
-  { id: 'log', href: '/life/log', label: 'Log', icon: <UiIcon name="timeline" size={20} /> },
-  { id: 'plan', href: '/life/plan', label: 'Plan', icon: <UiIcon name="target" size={20} /> },
-  { id: 'coach', href: '/life/coach', label: 'Coach', icon: <UiIcon name="coach" size={20} /> },
-  // Review shows the signed-in account's own reviews, whoever the selector shows.
-  { id: 'review', href: '/life/review', label: 'Review', icon: <UiIcon name="search" size={20} /> },
-];
-
-// The old navbar's nested "Plan" NavLink group, ported to an in-view secondary
-// nav rendered above the routed content whenever a /life/plan* route is active.
-// `match` mirrors the old `isActive()`/exact-path checks so highlighting is
-// identical: Purpose only lights up for the bare /life/plan path (every other
-// child route also starts with /life/plan and would otherwise always match it).
-const PLAN_LINKS = [
-  { path: '/life/plan', label: 'Purpose', icon: <UiIcon name="heart" size={14} />, match: (p) => p === '/life/plan' },
-  { path: '/life/plan/goals', label: 'Goals', icon: <UiIcon name="target" size={14} />, match: (p) => p.startsWith('/life/plan/goals') },
-  { path: '/life/plan/beliefs', label: 'Beliefs', icon: <UiIcon name="brain" size={14} />, match: (p) => p.startsWith('/life/plan/beliefs') },
-  { path: '/life/plan/values', label: 'Values', icon: <UiIcon name="diamond" size={14} />, match: (p) => p.startsWith('/life/plan/values') },
-  { path: '/life/plan/qualities', label: 'Qualities', icon: <UiIcon name="shield" size={14} />, match: (p) => p.startsWith('/life/plan/qualities') },
-  { path: '/life/plan/ceremonies', label: 'Ceremonies', icon: <UiIcon name="calendar" size={14} />, match: (p) => p.startsWith('/life/plan/ceremonies') },
-];
-
-function PlanSecondaryNav({ pathname }) {
-  return (
-    <nav className="life-plan-subnav" aria-label="Plan sections">
-      {PLAN_LINKS.map((link) => (
-        <Link
-          key={link.path}
-          to={link.path}
-          className={`ds-touch-target life-plan-subnav__link${link.match(pathname) ? ' life-plan-subnav__link--active' : ''}`}
-          aria-current={link.match(pathname) ? 'page' : undefined}
-        >
-          {link.icon}
-          <span>{link.label}</span>
-        </Link>
-      ))}
-    </nav>
-  );
-}
+const logView = name => lazy(() => import('./views/log/logModules.js').then(views => ({ default: views[name] })));
+const PhotoLibrary = logView('PhotoLibrary');
+const Journal = logView('Journal');
+const LogMap = logView('LogMap');
+const LogActivity = logView('LogActivity');
+const LogTrends = logView('LogTrends');
+const LogArchive = logView('LogArchive');
+const accountPages = new Set(['review', 'photos', 'journal']);
+const workbooks = ['portrait', 'patterns', 'vision', 'projects', 'practices', 'experiments', 'commitments'];
 
 const LogDayRoute = () => {
   const { date } = useParams();
@@ -97,24 +70,25 @@ const CeremonyRoute = () => {
   return <CeremonyFlow type={type} onComplete={() => navigate('/life/now')} />;
 };
 
-// Which top-level tab a path belongs to. A /life/ceremony/* path (reached
-// from a priority card, not from the navbar) matches none of these — same as
-// the old navbar, where none of its NavLinks lit up during a ceremony either.
-function tabForPath(pathname) {
-  if (pathname.startsWith('/life/now')) return 'now';
-  if (pathname.startsWith('/life/log')) return 'log';
-  if (pathname.startsWith('/life/plan')) return 'plan';
-  if (pathname.startsWith('/life/coach')) return 'coach';
-  if (pathname.startsWith('/life/review')) return 'review';
-  return null;
-}
-
-function LifeAppShell() {
-  useDocumentTitle('Life');
-  const navigate = useNavigate();
+function LifeAppShell({ identity, features }) {
+  const [panel, setPanel] = useState(null);
+  const storyDirty = useStoryDirty();
+  const journalDirty = useJournalDraft().dirty;
+  const directionDirty = useDirectionDirty();
+  const { modules, home } = features;
   const location = useLocation();
+  const current = moduleForPath(location.pathname);
+  const hiddenCategory = /^\/life\/log\/category\/journal\/?$/i.test(location.pathname) && !features.enabled('journal');
+  const active = !hiddenCategory && modules.find(item => item.id === current);
+  const activeTab = active?.group;
+  const section = lifeSections.find(group => group.id === activeTab);
+  const personal = accountPages.has(current);
+  const siblings = modules.filter(item => item.group === activeTab);
+  const showRail = activeTab !== 'tools' && siblings.length > 1;
+  useDocumentTitle(active ? active.label + ' · Life' : 'Life');
+  const navigate = useNavigate();
   const { user: lifeUser, users: lifeUsers, setUsername, error: identityError, phase: identityPhase, retry: retryIdentity,
-    rosterError, rosterLoading, rosterRetrying, retryRoster } = useLifeUser();
+    rosterError, rosterLoading, rosterRetrying, retryRoster } = identity;
 
   // Render the in-app fallback channel for the notification service. Most
   // household members have no Telegram/HA push, so this WS toast is the only
@@ -136,27 +110,36 @@ function LifeAppShell() {
     logger.info('life.route.changed', { path: location.pathname });
   }, [location.pathname]);
 
-  const activeTab = tabForPath(location.pathname);
-  // Review resolves its own session. A missing household selection must
-  // neither block sign-in nor unmount a draft while the roster refreshes.
-  const privateReview = useMatch('/life/review');
   const mainRef = useRef(null);
   const owner = lifeUser?.username;
   const pathname = location.pathname;
   const logVisit = /^\/life\/log\/?$/.test(pathname) ? readLogVisit(location, owner) : null;
   const logTabState = logVisit && !location.search && !location.hash ? location.state : null;
-  const tabs = logTabState
-    ? TABS.map(tab => tab.href === pathname ? { ...tab, state: logTabState } : tab)
-    : TABS;
+  const tabs = lifeSections.flatMap(group => {
+    const pages = modules.filter(item => item.group === group.id && item.href);
+    if (group.id === 'tools' || !pages.length) return [];
+    const primary = pages[0];
+    return [{ id: group.id, label: pages.length === 1 ? primary.label : group.label,
+      href: primary.href, icon: <ModuleIcon id={primary.id}/>,
+      state: primary.href === pathname ? logTabState : undefined }];
+  });
+  // Even when a private tool is the only destination, its settings stay accessible.
+  const commands = modules.filter(m => m.href).map(m => ({
+    id: m.id, label: m.id === 'timeline' ? 'Log' : m.label, kind: 'page',
+    enabled: accountPages.has(m.id) || Boolean(lifeUser),
+    run: () => navigate(m.href, { state: m.href === pathname ? logTabState : undefined }),
+  }));
+  commands.push({ id: 'settings', label: 'Customize Life', kind: 'page', enabled: true, run: () => setPanel('settings') });
   const viewKey = logVisit ? `${pathname}:${logVisit.visitKey}:${logVisit.scope}` : pathname;
   const scrollScope = useMemo(() => ({ owner, viewKey }), [owner, viewKey]);
   const [readyScope, setReadyScope] = useState(null);
   const registerPage = useCallback((node) => {
     setReadyScope(current => node ? scrollScope : current === scrollScope ? null : current);
   }, [scrollScope]);
-  // Plan and Log publish their loaded content. Coach scrolls its own thread.
-  const managedPage = activeTab === 'plan' || activeTab === 'log';
-  useViewScroll({ mainRef, owner, viewKey, ready: managedPage && readyScope === scrollScope });
+  // Restore scroll only after the dated rows or plan content can fill the viewport.
+  const managedPage = (current === 'lately' && features.enabled('timeline')) ||
+    ['timeline', 'goals', 'beliefs', 'purpose', 'qualities', 'values', 'ceremonies'].includes(current);
+  useViewScroll({ mainRef, owner, viewKey, ready: managedPage ? readyScope === scrollScope : Boolean(active) });
 
   const { regionProps: pageFocusRegion, focus: focusLifePage } = useFocusRegion(false);
   const retryRosterFromHeader = useCallback(() => {
@@ -165,6 +148,7 @@ function LifeAppShell() {
   }, [focusLifePage, retryRoster]);
   const account = {
     currentId: owner,
+    dirty: storyDirty || directionDirty || journalDirty,
     currentName: lifeUser?.displayName,
     members: lifeUsers.map(({ username, displayName }) => ({ id: username, name: displayName })),
     requestSwitch: async id => {
@@ -176,67 +160,93 @@ function LifeAppShell() {
     retrying: rosterLoading || rosterRetrying,
   };
 
+  const routes = (
+    <Suspense fallback={<LoadingState label={active?.label || 'Life'} />}>
+      <Routes>
+        <Route path="now" element={<Lately onCapture={() => setPanel('capture')} onCustomize={() => setPanel('settings')} />} />
+        <Route path="now/triage" element={<TriageSessionView />} />
+        <Route path="log" element={<LogBrowser />} />
+        <Route path="log/:date" element={<LogDayRoute />} />
+        <Route path="log/category/:category" element={<LogCategoryRoute />} />
+        <Route path="log/photos" element={<PhotoLibrary />} />
+        <Route path="log/journal" element={<Journal />} />
+        <Route path="log/map" element={<LogMap />} />
+        <Route path="log/activity" element={<LogActivity />} />
+        <Route path="log/trends" element={<LogTrends />} />
+        <Route path="log/archive" element={<LogArchive />} />
+        <Route path="atlas" element={<AtlasView />} />
+        <Route path="story" element={<StoryView />} />
+        {modules.filter(m => workbooks.includes(m.id)).map(m =>
+          <Route key={m.id} path={m.href.slice('/life/'.length)} element={<DirectionView key={m.id} moduleId={m.id} />} />)}
+        <Route path="plan/alignment" element={<Dashboard />} />
+        <Route path="plan" element={<PurposeView />} />
+        <Route path="plan/goals" element={<GoalsView />} />
+        <Route path="plan/goals/:goalId" element={<GoalDetailRoute />} />
+        <Route path="plan/beliefs" element={<BeliefsView />} />
+        <Route path="plan/values" element={<ValuesView />} />
+        <Route path="plan/qualities" element={<QualitiesView />} />
+        <Route path="plan/ceremonies" element={<CeremonyConfig />} />
+        <Route path="ceremony/:type" element={<CeremonyRoute />} />
+        <Route path="coach" element={<CoachChat userId={owner} />} />
+        <Route path="review" element={<ReviewHome />} />
+      </Routes>
+    </Suspense>
+  );
+
   return (
-    <LifePlanSubmissionProvider>
-    <LifeUserContext.Provider value={lifeUser}>
-      <AppChrome
-        app="Life" navigation="tabs" appearance={Boolean(PACKS.life.light)}
-        mainRef={mainRef}
-        tabs={tabs}
-        commands={tabs.map(tab => ({
-          id: tab.id, label: tab.label, kind: 'page', enabled: tab.id === 'review' || Boolean(lifeUser),
-          run: () => navigate(tab.href, { state: tab.state }),
-        }))}
-        activeTab={activeTab}
-        account={privateReview ? undefined : account}
-        notices={<Notifications
-          withinPortal={false}
-          position="top-right"
-          autoClose={8000}
-          styles={{ root: { position: 'static', width: '100%', zIndex: 'auto' } }}
-        />}
-      >
-        <LifePageScrollRef.Provider value={managedPage ? registerPage : null}>
-          <div id="life-page-content" className="life-app-root" role="region" aria-label="Life page content" {...pageFocusRegion}>
-            {activeTab === 'plan' && <PlanSecondaryNav pathname={location.pathname} />}
-            {privateReview ? <ReviewHome /> : (
-              <ChromeRegion owner={owner ?? null} resourceKey={activeTab ?? pathname} phase={identityPhase}
-                minBlockSize={240} retry={retryIdentity} error={identityError ? { message: identityError } : undefined}>
-                {lifeUser && <Routes>
-                  <Route index element={<Navigate to="now" />} />
-                  <Route path="now" element={<Dashboard />} />
-                  <Route path="now/triage" element={
-                    <Suspense fallback={<LoadingState label="inbox triage" />}>
-                      <TriageSessionView />
-                    </Suspense>
-                  } />
-                  <Route path="log" element={<LogBrowser />} />
-                  <Route path="log/:date" element={<LogDayRoute />} />
-                  <Route path="log/category/:category" element={<LogCategoryRoute />} />
-                  <Route path="plan" element={<PurposeView />} />
-                  <Route path="plan/goals" element={<GoalsView />} />
-                  <Route path="plan/goals/:goalId" element={<GoalDetailRoute />} />
-                  <Route path="plan/beliefs" element={<BeliefsView />} />
-                  <Route path="plan/values" element={<ValuesView />} />
-                  <Route path="plan/qualities" element={<QualitiesView />} />
-                  <Route path="plan/ceremonies" element={<CeremonyConfig />} />
-                  <Route path="ceremony/:type" element={<CeremonyRoute />} />
-                  <Route path="coach" element={<CoachChat userId={lifeUser.username} />} />
-                </Routes>}
-              </ChromeRegion>
-            )}
-          </div>
-        </LifePageScrollRef.Provider>
-      </AppChrome>
-    </LifeUserContext.Provider>
-    </LifePlanSubmissionProvider>
+    <AppChrome app="Life" navigation="tabs" appearance={Boolean(PACKS.life.light)}
+      mainRef={mainRef} tabs={tabs} commands={commands} activeTab={activeTab}
+      headerActions={<HeaderControls setPanel={setPanel} />}
+      account={personal ? undefined : account}
+      notices={<Notifications withinPortal={false} position="top-right" autoClose={8000}
+        styles={{ root: { position: 'static', width: '100%', zIndex: 'auto' } }} />}
+    >
+      <LifeTools panel={panel} setPanel={setPanel}/>
+      <LifePageScrollRef.Provider value={managedPage ? registerPage : null}>
+        <div id="life-page-content" className="life-app-root" role="region" aria-label="Life page content" {...pageFocusRegion}>
+          {!active ? <Navigate to={home} replace /> :
+            <div className="life-workspace" data-page={current} data-rail={showRail || undefined}>
+              {showRail && <SectionLinks items={siblings} current={current} label={section.label}/>}
+              <div className="life-content">
+                {personal ? routes :
+                  <ChromeRegion owner={owner ?? null} resourceKey={activeTab} phase={identityPhase}
+                    minBlockSize={240} retry={retryIdentity} error={identityError ? { message: identityError } : undefined}>
+                    {lifeUser && routes}
+                  </ChromeRegion>}
+              </div>
+            </div>}
+        </div>
+      </LifePageScrollRef.Provider>
+    </AppChrome>
+  );
+}
+
+function LifeWorkspace() {
+  const identity = useLifeUser();
+  const auth = useContext(PublicAuthContext);
+  const account = getUser()?.sub;
+  const features = useLifePreferences(account, auth?.featuresOff);
+  return (
+    <LifeFeatures.Provider value={features}>
+      <LifePlanSubmissionProvider>
+        <LifeUserContext.Provider value={identity.user}>
+          <StoryProvider key={JSON.stringify([account, identity.selected])}>
+            <DirectionProvider>
+              <JournalDraftProvider>
+                <LifeAppShell identity={identity} features={features} />
+              </JournalDraftProvider>
+            </DirectionProvider>
+          </StoryProvider>
+        </LifeUserContext.Provider>
+      </LifePlanSubmissionProvider>
+    </LifeFeatures.Provider>
   );
 }
 
 const LifeApp = () => (
-  <AppThemeProvider pack="life">
+  <AppThemeProvider pack="life" className="life-theme">
     <DismissStackProvider>
-      <LifeAppShell />
+      <LifeWorkspace />
     </DismissStackProvider>
   </AppThemeProvider>
 );

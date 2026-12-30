@@ -1,0 +1,127 @@
+.life-story {
+  min-width: 0;
+  overflow-wrap: anywhere;
+
+  > header, &__actions, &__fields {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: .5rem 1.25rem;
+  }
+
+  > header {
+    justify-content: space-between;
+    margin-bottom: 1.75rem;
+    h2 { margin: 0; }
+  }
+
+  h3, h4 { margin: 0; }
+  h4 { font-size: 1.1rem; }
+  p { margin: .5rem 0; max-width: 68ch; }
+  pre { overflow-wrap: anywhere; white-space: pre-wrap; font-size: .875rem; }
+  summary { min-height: 44px; line-height: 1.5; padding: .625rem 0; cursor: pointer; color: var(--life-link); }
+  summary:focus-visible { outline: 2px solid currentColor; }
+
+  input, textarea, .ds-select {
+    color: var(--life-ink);
+    background: var(--ds-background);
+    border: 1px solid var(--life-line);
+    border-radius: var(--ds-control-compact-radius);
+    padding: .6rem .75rem;
+    font-size: 1rem;
+    min-width: 0;
+    max-width: 100%;
+    min-height: 44px;
+    &:focus-visible { outline: 2px solid var(--life-link); outline-offset: 2px; }
+    &::placeholder { color: var(--life-muted); }
+  }
+  input[type='date'] { width: 11.5rem; }
+  textarea {
+    font-family: var(--life-serif);
+    font-size: 1.15rem;
+    line-height: 1.6;
+    resize: vertical;
+    padding: 1rem;
+  }
+  label {
+    display: grid;
+    gap: .325rem;
+    min-width: 0;
+    color: var(--life-muted);
+    font-size: .95rem;
+  }
+
+  &__fields {
+    align-items: flex-end;
+    label { flex: 1 1 10rem; }
+    label:has(input[type='date']) { flex: 0 1 auto; }
+  }
+  &__layout {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(15rem, 1fr);
+    gap: clamp(1.5rem, 4vw, 4.5rem);
+    > * { min-width: 0; }
+    > aside { border-inline-start: 1px solid var(--life-line); padding-inline-start: 1.5rem; }
+  }
+  &__writer { display: grid; align-self: start; gap: 1.125rem; }
+  &__reader {
+    max-width: 44rem;
+    > h3 { font-family: var(--life-serif); font-size: 1.55rem; }
+    .ds-select { margin: 1rem 0; }
+  }
+  &__entry {
+    border-top: 1px solid var(--life-line);
+    padding: 1rem 0;
+    p { font-family: var(--life-serif); font-size: 1.1rem; line-height: 1.6; }
+    blockquote { border-inline-start: 2px solid var(--life-line); margin: 1rem 0; padding-inline-start: 1.25rem; }
+  }
+  &__prose {
+    font-family: var(--life-serif);
+    font-size: 1.125rem;
+    line-height: 1.75;
+    p { margin: 1.125em 0; }
+    > h1:first-child { margin-top: 1rem; }
+  }
+  &__mentions {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    li { margin: .625rem 0; padding-inline-start: 1rem; border-inline-start: 2px solid var(--life-line); }
+  }
+  &__date { display: flex; align-items: center; flex-wrap: wrap; gap: 0 .75rem; color: var(--life-muted); }
+  &__list { max-height: min(28rem, 50vh); overflow-y: auto; }
+  &__row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: .75rem;
+    text-align: start;
+    width: 100%;
+    color: var(--life-ink);
+    min-height: 44px;
+    padding: .5rem .75rem;
+    border: 0;
+    background: none;
+    border-radius: var(--ds-control-compact-radius);
+    font: inherit;
+    span { color: var(--life-muted); font-size: .9rem; }
+    &[aria-current], &:hover { color: var(--life-link); background: var(--ds-surface); }
+    &:focus-visible { outline-offset: -2px; }
+  }
+  &__intro { max-width: 52ch; }
+  &__shelf { margin-bottom: 1.5rem; }
+  &__shelf h3 { margin-bottom: .5rem; }
+  &__atlas { grid-template-columns: minmax(14rem, 1fr) minmax(0, 2fr); margin-top: 1.5rem; }
+  label.life-story__search {
+    position: relative;
+    svg { position: absolute; left: .75rem; top: calc(50% - 9px); pointer-events: none; }
+    input { padding-left: 2.25rem; }
+  }
+  > .life-story__files { padding-top: 1.25rem; border-top: 1px solid var(--life-line); margin-top: 2rem; }
+  &__files .life-story__actions { gap: .25rem .875rem; }
+  @media (max-width: 850px) {
+    &__layout { grid-template-columns: minmax(0, 1fr); }
+    &__layout > aside { border-inline-start: 0; padding-inline-start: 0; border-top: 1px solid var(--life-line); padding-top: 1.25rem; }
+    &__atlas .life-story__list { max-height: 12rem; }
+  }
+}

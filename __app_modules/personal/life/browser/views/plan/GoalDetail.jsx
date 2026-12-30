@@ -1,9 +1,11 @@
-import { Stack, Paper, Text, Group, Badge, Progress, Timeline, Button as MantineButton, Select, Alert } from '@mantine/core';
+import { Stack, Text, Group, Progress, Timeline, Button as MantineButton, Select, Alert } from '@mantine/core';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { IconFlag, IconHistory } from '@tabler/icons-react';
 import { SubmitButton } from '@/lib/ui';
 import { useGoalDetail } from "../../hooks/useLifePlan.js";
-import { goalStateColor } from "../../theme/semantics.js";
+import { Link, useInRouterContext } from 'react-router-dom';
+import { useLifeFeatures } from '../../hooks/useLifeFeatures.js';
+import './Plan.scss';
 import { LifePage, LoadingState, ErrorState } from "../../components/index.js";
 import { formatDate, humanize } from "../../lib/format.js";
 
@@ -16,6 +18,8 @@ function formatHistoryDate(value) {
 }
 
 export function GoalDetail({ goalId, username }) {
+  const routed = useInRouterContext();
+  const { enabled } = useLifeFeatures();
   const { goal, loading, error, refetch, transitionGoal } = useGoalDetail(goalId, username);
   const [transitionState, setTransitionState] = useState(null);
   const [submitting, setSubmitting] = useState(false);
@@ -56,114 +60,121 @@ export function GoalDetail({ goalId, username }) {
   };
 
   return (
-    <LifePage title={goal.name} titleRef={headingRef} actions={<Badge color={goalStateColor(goal.state)} size="lg">{goal.state}</Badge>}>
-      {goal.why && (
-        <Paper p="sm" withBorder>
-          <Text size="sm" fw={500} mb={4}>Why</Text>
-          <Text size="sm">{goal.why}</Text>
-        </Paper>
-      )}
+    <LifePage title={goal.name} titleRef={headingRef}
+      actions={routed && enabled('goals') && <Link className="life-action" to="/life/plan/goals">All goals</Link>}>
+      <div className="life-plan">
+        <p className="life-muted">{[
+          humanize(goal.state), goal.deadline && 'Due ' + formatDate(goal.deadline),
+          goal.progress != null && Math.round(goal.progress * 100) + '% complete',
+        ].filter(Boolean).join(' · ')}</p>
+        {goal.why && (
+          <section className="life-plan__entry">
+            <h3>Why</h3>
+            <Text size="sm">{goal.why}</Text>
+          </section>
+        )}
 
-      {goal.metrics?.length > 0 && (
-        <Paper p="sm" withBorder>
-          <Text size="sm" fw={500} mb="xs">Metrics</Text>
-          <Stack gap="xs">
-            {goal.metrics.map((m, i) => (
-              <Stack key={i} gap={2}>
-                <Group justify="space-between">
-                  <Text size="xs">{m.name}</Text>
-                  <Text size="xs" c="dimmed">{m.current}/{m.target} {m.unit}</Text>
-                </Group>
-                <Progress
-                  aria-label={m.name}
-                  value={m.target > 0 ? Math.min((m.current / m.target) * 100, 100) : 0}
-                  color="blue"
-                  size="xs"
-                />
-              </Stack>
-            ))}
-          </Stack>
-        </Paper>
-      )}
+        {goal.metrics?.length > 0 && (
+          <section className="life-plan__entry">
+            <h3>Metrics</h3>
+            <Stack gap="xs">
+              {goal.metrics.map((m, i) => (
+                <Stack key={i} gap={2}>
+                  <Group justify="space-between">
+                    <Text size="sm">{m.name}</Text>
+                    <Text size="sm" className="life-muted">{m.current}/{m.target} {m.unit}</Text>
+                  </Group>
+                  <Progress
+                    aria-label={m.name}
+                    value={m.target > 0 ? Math.min((m.current / m.target) * 100, 100) : 0}
+                    color="blue"
+                    size="xs"
+                  />
+                </Stack>
+              ))}
+            </Stack>
+          </section>
+        )}
 
-      {goal.milestones?.length > 0 && (
-        <Paper p="sm" withBorder>
-          <Text size="sm" fw={500} mb="xs">Milestones</Text>
-          <Timeline bulletSize={20}>
-            {goal.milestones.map((m, i) => (
-              <Timeline.Item
-                key={i}
-                active={Boolean(m.completed)}
-                bullet={<IconFlag size={12} />}
-                title={m.name}
-                color={m.completed ? 'green' : 'gray'}
-              >
-                <Text size="xs" c="dimmed">
-                  {m.completed ? `Completed: ${formatDate(m.completed_date) || 'yes'}` : formatDate(m.target_date) || 'No date'}
-                </Text>
-              </Timeline.Item>
-            ))}
-          </Timeline>
-        </Paper>
-      )}
+        {goal.milestones?.length > 0 && (
+          <section className="life-plan__entry">
+            <h3>Milestones</h3>
+            <Timeline bulletSize={20}>
+              {goal.milestones.map((m, i) => (
+                <Timeline.Item
+                  key={i}
+                  active={Boolean(m.completed)}
+                  bullet={<IconFlag size={12} />}
+                  title={m.name}
+                  color={m.completed ? 'green' : 'gray'}
+                >
+                  <Text size="sm" className="life-muted">
+                    {m.completed ? `Completed: ${formatDate(m.completed_date) || 'yes'}` : formatDate(m.target_date) || 'No date'}
+                  </Text>
+                </Timeline.Item>
+              ))}
+            </Timeline>
+          </section>
+        )}
 
-      {goal.dependencies?.length > 0 && (
-        <Paper p="sm" withBorder>
-          <Text size="sm" fw={500} mb="xs">Dependencies</Text>
-          <Group gap="xs">
-            {goal.dependencies.map((d, i) => (
-              <Badge key={i} variant="light" size="sm">
-                {humanize(d.type)}: {humanize(d.target_id)}
-              </Badge>
-            ))}
-          </Group>
-        </Paper>
-      )}
+        {goal.dependencies?.length > 0 && (
+          <section className="life-plan__entry">
+            <h3>Dependencies</h3>
+            <Group gap="xs">
+              {goal.dependencies.map((d, i) => (
+                <p key={i}>
+                  {humanize(d.type)}: {humanize(d.target_id)}
+                </p>
+              ))}
+            </Group>
+          </section>
+        )}
 
-      {goal.state_history?.length > 0 && (
-        <Paper p="sm" withBorder>
-          <Text size="sm" fw={500} mb="xs">State History</Text>
-          <Timeline bulletSize={20}>
-            {goal.state_history.slice().reverse().map((h, i) => (
-              <Timeline.Item
-                key={i}
-                bullet={<IconHistory size={12} />}
-                title={`${h.from} → ${h.to}`}
-              >
-                <Text size="xs" c="dimmed">{h.reason} — {formatHistoryDate(h.timestamp)}</Text>
-              </Timeline.Item>
-            ))}
-          </Timeline>
-        </Paper>
-      )}
+        {goal.state_history?.length > 0 && (
+          <section className="life-plan__entry">
+            <h3>State History</h3>
+            <Timeline bulletSize={20}>
+              {goal.state_history.slice().reverse().map((h, i) => (
+                <Timeline.Item
+                  key={i}
+                  bullet={<IconHistory size={12} />}
+                  title={`${h.from} → ${h.to}`}
+                >
+                  <Text size="sm" className="life-muted">{h.reason} — {formatHistoryDate(h.timestamp)}</Text>
+                </Timeline.Item>
+              ))}
+            </Timeline>
+          </section>
+        )}
 
-      {transitions.length > 0 && (
-        <Paper p="sm" withBorder>
-          <Group>
-            <Select
-              label="New state"
-              disabled={submitting}
-              data={transitions.map(s => ({ value: s, label: s }))}
-              value={selectedTransition}
-              onChange={setTransitionState}
-              size="xs"
-            />
-            <SubmitButton as={MantineButton} type="button" size="xs" disabled={!canTransition} pending={submitting}
-              onFocus={() => { transitionFocused.current = true; }}
-              onBlur={() => { transitionFocused.current = false; }} onClick={handleTransition}>
-              Transition
-            </SubmitButton>
-          </Group>
-          {submitError && <Alert color="red" title="Transition failed">{submitError}</Alert>}
-        </Paper>
-      )}
+        {transitions.length > 0 && (
+          <section className="life-plan__entry">
+            <Group align="end">
+              <Select
+                label="New state"
+                disabled={submitting}
+                data={transitions.map(s => ({ value: s, label: s }))}
+                value={selectedTransition}
+                onChange={setTransitionState}
+                size="md"
+              />
+              <SubmitButton as={MantineButton} type="button" className="ds-touch-target" disabled={!canTransition} pending={submitting}
+                onFocus={() => { transitionFocused.current = true; }}
+                onBlur={() => { transitionFocused.current = false; }} onClick={handleTransition}>
+                Transition
+              </SubmitButton>
+            </Group>
+            {submitError && <Alert color="red" title="Transition failed">{submitError}</Alert>}
+          </section>
+        )}
 
-      {goal.retrospective && (
-        <Paper p="sm" withBorder>
-          <Text size="sm" fw={500} mb={4}>Retrospective</Text>
-          <Text size="sm">{goal.retrospective}</Text>
-        </Paper>
-      )}
+        {goal.retrospective && (
+          <section className="life-plan__entry">
+            <h3>Retrospective</h3>
+            <Text size="sm">{goal.retrospective}</Text>
+          </section>
+        )}
+      </div>
     </LifePage>
   );
 }

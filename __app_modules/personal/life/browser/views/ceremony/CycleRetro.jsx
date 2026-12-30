@@ -1,14 +1,18 @@
+import { useLifeFeatures } from '../../hooks/useLifeFeatures.js';
 import { Stack, Paper, Text, Group, Badge, Textarea } from '@mantine/core';
 import { driftStatusColor, goalStateColor, ruleEffectivenessColor } from "../../theme/semantics.js";
 import { GoalProgressBar } from "../../widgets/GoalProgressBar.jsx";
 
 export function CycleRetro({ step, content, responses, setResponse }) {
+  const { enabled } = useLifeFeatures();
   if (step === 0) {
     // Progress overview
     return (
       <Stack gap="md">
-        <Text size="sm" fw={500}>Goal Progress This Cycle</Text>
-        {(content?.goalProgress || []).map(g => (
+        <Text size="sm" fw={500}>{enabled('goals') ? 'Goal Progress This Cycle' : 'What changed this cycle?'}</Text>
+        {enabled('goals') && !content?.goalProgress?.length &&
+          <Text size="sm" c="dimmed">No goal updates this cycle. Continue to reflect on what worked.</Text>}
+        {enabled('goals') && (content?.goalProgress || []).map(g => (
           <Paper key={g.id} p="xs" withBorder>
             <Group justify="space-between" mb={4}>
               <Text size="sm">{g.name}</Text>
@@ -18,7 +22,7 @@ export function CycleRetro({ step, content, responses, setResponse }) {
           </Paper>
         ))}
 
-        {content?.valueDrift?.length > 0 && (
+        {enabled('values') && content?.valueDrift?.length > 0 && (
           <>
             <Text size="sm" fw={500} mt="sm">Value Alignment</Text>
             <Group gap="xs">
@@ -54,8 +58,8 @@ export function CycleRetro({ step, content, responses, setResponse }) {
           minRows={2}
         />
 
-        <Text size="sm" fw={500}>Any beliefs to update?</Text>
-        {(content?.beliefEvidence || []).map(b => (
+        {enabled('beliefs') && <Text size="sm" fw={500}>Any beliefs to update?</Text>}
+        {enabled('beliefs') && (content?.beliefEvidence || []).map(b => (
           <Group key={b.id} gap="xs">
             <Badge size="xs">{b.state}</Badge>
             <Text size="xs">
@@ -79,7 +83,7 @@ export function CycleRetro({ step, content, responses, setResponse }) {
         minRows={2}
       />
 
-      {content?.ruleEffectiveness?.length > 0 && (
+      {enabled('qualities') && content?.ruleEffectiveness?.length > 0 && (
         <>
           <Text size="sm" fw={500}>Rule Effectiveness</Text>
           {content.ruleEffectiveness.map((r, i) => (

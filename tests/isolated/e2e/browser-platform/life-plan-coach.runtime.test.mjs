@@ -70,7 +70,10 @@ test('Life Coach aborts the previous member stream and keeps the new member repl
     }
     return answer(route, 'Bob reply');
   });
-  await page.goto('/life/coach');
+  await page.goto('/life/now');
+  await page.getByRole('button', { name: 'Life tools' }).click();
+  await page.getByRole('link', { name: 'Ask', exact: true }).click();
+  await expect(page).toHaveURL('/life/coach');
   const send = async text => {
     await page.getByPlaceholder(/^Ask…/).fill(text);
     await page.getByRole('button', { name: 'Send message' }).click();

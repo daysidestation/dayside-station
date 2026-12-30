@@ -1,14 +1,18 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Stack, Paper, Text, Group, Badge, Button, Textarea, ActionIcon, Alert } from '@mantine/core';
-import { IconEdit, IconCheck, IconX } from '@tabler/icons-react';
-import { SubmitButton, useSheetSubmission } from '@/lib/ui';
+import { Stack, Group, Button, Textarea, Alert } from '@mantine/core';
+import { IconCheck, IconX } from '@tabler/icons-react';
+import { Button as Action, SubmitButton, useSheetSubmission } from '@/lib/ui';
 import { useLifePlan } from "../../hooks/useLifePlan.js";
-import { LifePage, LoadingState, ErrorState, EmptyState } from "../../components/index.js";
+import { LifePage, LoadingState, ErrorState } from "../../components/index.js";
 import { formatDate, humanize } from "../../lib/format.js";
+
+import { useLifeFeatures } from '../../hooks/useLifeFeatures.js';
+import './Plan.scss';
 
 export function PurposeView({ username }) {
   const navigate = useNavigate();
+  const { enabled } = useLifeFeatures();
   const { plan, loading, error, refetch, setPurpose } = useLifePlan(username);
   const [editVisit, setEditVisit] = useState(null);
   const [draft, setDraft] = useState('');
@@ -61,26 +65,18 @@ export function PurposeView({ username }) {
   };
 
   const actions = !editVisit && (
-    <ActionIcon ref={editButton} className="ds-touch-target" variant="subtle" aria-label="Edit purpose" data-testid="edit" onClick={startEdit}>
-      <IconEdit size={18} />
-    </ActionIcon>
+    <Action bare ref={editButton} className={purpose?.statement ? 'life-action' : 'life-primary'}
+      aria-label="Edit purpose" data-testid="edit" onClick={startEdit}>
+      {purpose?.statement ? 'Edit purpose' : 'Write a statement'}
+    </Action>
   );
-
-  if (!purpose?.statement && !editVisit) {
-    return (
-      <LifePage title="Purpose" actions={actions}>
-        <EmptyState
-          title="Purpose"
-          hint="Your purpose statement is the 'why' behind everything else. Your coach can help you draft your first one."
-          action={{ label: 'Talk to your coach', onClick: () => navigate('/life/coach') }}
-        />
-      </LifePage>
-    );
-  }
-
+  const roots = [
+    ...(enabled('beliefs') ? purpose?.grounded_in?.beliefs ?? [] : []),
+    ...(enabled('values') ? purpose?.grounded_in?.values ?? [] : []),
+  ];
   return (
     <LifePage title="Purpose" actions={actions}>
-      <Paper p="md" withBorder>
+      <div className="life-plan">
         {editVisit ? (
           <Stack ref={editor} gap="sm">
             {saveError && (
@@ -94,7 +90,8 @@ export function PurposeView({ username }) {
               value={draft}
               onChange={(e) => setDraft(e.currentTarget.value)}
               autosize
-              minRows={2}
+              minRows={4}
+              label="What do you want to devote your time to?"
             />
             <Group>
               <SubmitButton
@@ -115,32 +112,22 @@ export function PurposeView({ username }) {
               </Button>
             </Group>
           </Stack>
+        ) : purpose?.statement ? (
+          <p className="life-plan__statement">{purpose.statement}</p>
         ) : (
-          <Text size="lg" fw={500}>
-            {purpose?.statement}
-          </Text>
+          <>
+            <p className="life-muted">What do you want to devote your time to, and who would that help?</p>
+            {enabled('coach') && <Action bare className="life-action" onClick={() => navigate('/life/coach')}>Talk to your coach</Action>}
+          </>
         )}
-      </Paper>
-
-      {(purpose?.grounded_in?.beliefs?.length > 0 || purpose?.grounded_in?.values?.length > 0) && (
-        <Paper p="sm" withBorder>
-          <Text size="sm" fw={500} mb="xs">Grounded In</Text>
-          <Group gap="xs">
-            {purpose.grounded_in.beliefs?.map((ref, i) => (
-              <Badge key={`b-${i}`} variant="light" size="sm">{humanize(ref)}</Badge>
-            ))}
-            {purpose.grounded_in.values?.map((ref, i) => (
-              <Badge key={`v-${i}`} variant="light" size="sm" color="green">{humanize(ref)}</Badge>
-            ))}
-          </Group>
-        </Paper>
-      )}
-
-      {purpose?.last_reviewed && (
-        <Text size="xs" c="dimmed">
-          Last reviewed: {formatDate(purpose.last_reviewed)}
-        </Text>
-      )}
+        {roots.length > 0 && <section className="life-plan__section">
+          <h3>Grounded in</h3>
+          <p>{roots.map(humanize).join(' · ')}</p>
+        </section>}
+        {purpose?.last_reviewed && (
+          <p className="life-plan__note">Last reviewed {formatDate(purpose.last_reviewed)}</p>
+        )}
+      </div>
     </LifePage>
   );
 }

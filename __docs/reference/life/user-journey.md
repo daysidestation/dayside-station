@@ -1,31 +1,54 @@
 # Life App — User Journey
 
-What the Life app does today.
+## Choosing a starting point
 
----
+Life opens to **Lately** by default. Open **Tools → Customize Life** to choose Journal only, Photos only, Goals only or a combination. At least one page must remain enabled. The first enabled page in navigation order is the landing page. A bookmark to a hidden page opens that landing page. Choose **All features** to restore everything available.
+
+These switches control the interface on this browser. Choices are keyed to the signed-in account and use a local fallback when there is no session. They do not grant access, remove records, disconnect sources, change the coach's context or stop scheduled reminders. Account-only features use the signed-in identity even if another household member is selected in Life.
+
+| What you want to do | Where to go |
+|---|---|
+| Pick up where you left off | **Lately** shows records from the past seven days, goals in focus and a weekly reflection. Step back a week or open a day. |
+| Look up what happened | **Lifelog → Timeline** opens a day or a period through a decade. **Activity** groups summaries by source. **Trends** plots available measures and marks gaps. **Map** shows permitted movement history. **Archive** opens the underlying records by source and date. |
+| Write in a journal | **Lifelog → Journal** reads and saves through Journalist. An unsent draft stays in memory while moving between Life pages. |
+| Find or curate photos | **Lifelog → Photos** uses the configured Immich source, its permissions and its search limits. Browse by date, albums, people, tags, favorites or video. Picks last until leaving Photos. Download a list of references or explicitly create a household playlist. |
+| Write or read a personal history | **My Story** opens local Markdown and YAML, including volume indexes. Write a memory, open its date in Lifelog or use **Atlas** in Lifelog or Tools to follow people, places and themes across open stories. |
+| Revisit what matters | **Self** brings together Portrait, Purpose, Values, Beliefs, Qualities and Patterns. |
+| Decide how to act | **Plan** opens Goals. Alignment shows priorities, cadence, drift and progress. Vision, Projects, Practices, Experiments and Commitments are personal workbooks. Check-ins holds the six guided ceremonies. |
+| Work across sections | **Search** looks through enabled pages, recent dates, goals and open writings. **Capture** starts a journal entry or memory and can open the separate Notes app. **Reflect** starts a private review. **Ask** opens the coach. |
+
+My Story and the personal workbooks keep local files and writing in memory for this visit. Download Markdown to keep edits before reloading, leaving Life or switching members. Open the saved files to continue. Life does not scan or sync a personal folder automatically. Plan fields, goals, check-ins, journal entries and reviews use their existing services.
+
+## From a record to a decision
+
+For example, open a Saturday in Lifelog, then start a private reflection on family time. Write what you remember first. Compare it with the calendar and any other records offered. Keep, correct or set aside the evidence. A correction belongs to the review and leaves the original record intact.
+
+You might decide to keep a weekly walk and link an existing family goal. Review stores that reference and your words. Open the goal separately to change its state. Sealing preserves the decision, and the follow-up asks what changed 30 days later. Linking a goal creates no duplicate tasks.
+
+Notes owns its notebooks. Capture and Reflect can open Notes in a separate tab without passing the text of a review. An eligible notebook can supply evidence through the [review source rules](./review.md). Hiding the shortcut only changes navigation.
 
 ## Ways in
 
 | Entry point | How it happens |
 |-------------|----------------|
-| Direct URL `/life` | Bookmark or link on a household tablet. A user with no plan lands on a planless funnel on `/life/now`: one sentence and one button that leads to the coach. |
+| Direct URL `/life` | Opens the first enabled page. A plan is optional. |
 | Telegram nudge | A ceremony reminder or coach message with a "Begin" action. The action deep-links into the app. |
 | Coach chat `/life/coach` | The household bot refers a life-adjacent question to the coach. |
 | Review `/life/review` | Weekly, monthly and yearly reviews of the signed-in person's own days. See [review.md](./review.md). |
-| Inbox triage | A summary card on `/life/now`, or a request to the coach. See [triage.md](./triage.md). |
+| Inbox triage | Open Tools → Triage or the summary on Plan → Alignment. See [triage.md](./triage.md). |
 | Weekly Review TV ritual | A separate surface. See [weekly-review.md](./weekly-review.md). |
 | In-app notification | `useAppNotifications` renders the `notification` topic as a toast on any surface. |
 
 ## Onboarding
 
-A planless user is routed to the coach, which leads onboarding. Plan views offer create-from-view, and `POST /plan/purpose` records the purpose statement. Each view with an empty state carries its own coach prompt.
+Start directly in the chosen tool. For help with a first plan, open Tools → Ask. Purpose, Goals, Values and Beliefs also offer direct editing or creation.
 
 ## Daily loop
 
 | Beat | What happens |
 |------|--------------|
 | Morning intention | A Telegram nudge opens the daily ceremony: active goals and yesterday's capture, one line of intentions, an energy level. |
-| Midday glance | `/life/now` shows cadence position, the drift gauge, value allocation against declared ranks, goal progress bars and belief confidence chips. |
+| Midday glance | `/life/plan/alignment` shows cadence position, the drift gauge, value allocation against declared ranks, goal progress bars and belief confidence chips. |
 | Evening capture | A nudge echoes the morning's intentions. The reply is stored as free text and mood. Nothing derives rule outcomes from it yet, so rule counts stay at 0. |
 | Coach on demand | `/life/coach` chats with full plan and lifelog context. Working memory persists across threads. The coach can update goals, log feedback and propose transitions. Each proposal needs confirmation. |
 | Life events | During a check-in or retro the coach reads the recent calendar. `suggest_life_events` finds candidates (read-only). `add_life_event` records only what the user confirms, with the calendar item's date and summary kept as its signal, so a renamed event is not offered again. Past events only. |
@@ -53,5 +76,5 @@ The drift moment compares declared value ranks with where time went (Spearman co
 ## See also
 
 - [life-domain-architecture.md](./life-domain-architecture.md): the layer map behind every surface named here
-- [review.md](./review.md) and [triage.md](./triage.md): the Review tab and inbox triage
+- [review.md](./review.md) and [triage.md](./triage.md): private reflection and inbox triage
 - [weekly-review.md](./weekly-review.md): the TV ritual that feeds the weekly cycle
