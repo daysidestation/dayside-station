@@ -19,6 +19,7 @@ import { kindLabel } from "../lib/kindLabel.js";
 import { Component, Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useDismissLayer } from '@/lib/ui/dismiss/useDismissLayer.js';
 import { getReducedMotionQuery } from '@/lib/ui/browserMotion.js';
+import { DataSlot } from '@/lib/ui/DataSlot.jsx';
 import { splitTopMore } from '@/lib/ui/splitTopMore.js';
 import { DS_TOKENS } from '@/lib/theme/tokens.mjs';
 import {
@@ -256,11 +257,11 @@ export function ContentCombobox({
   onSearchTextChangeRef.current = onSearchTextChange;
   useEffect(() => { onSearchTextChangeRef.current?.(state.search ?? ''); }, [state.search]);
   const isEditing = mode !== Modes.DISPLAY;
-  // `transformResults(results, { query, searching, top, awaitingTop })`: callers may reorder or collapse
+  // `transformResults(results, { query, searching, top })`: callers may reorder or collapse
   // what is shown (Media: collapse editions, then put what this person picked
   // for these words before last time first). The query is the box's text.
   const allItems = isBrowse ? state.browse.items : (transformResults ? transformResults(state.results, {
-    query: state.search ?? '', searching: isSearching, top: searchState?.top ?? null, awaitingTop: Boolean(searchState?.awaitingTop),
+    query: state.search ?? '', searching: isSearching, top: searchState?.top ?? null,
   }) : state.results);
   // Collapsed search results: the first few (the current value always among
   // them), then "Show all N", which is itself a row of the keyboard model —
@@ -268,9 +269,11 @@ export function ContentCombobox({
   // newly shown result. Expanded stays expanded until the list closes.
   const [showAll, setShowAll] = useState(false);
   useEffect(() => { if (!isEditing) setShowAll(false); }, [isEditing]);
+  // The row a person moved to, once rows that came later pushed it down the list (below).
+  const [followed, setFollowed] = useState(null);
   const collapsing = !isBrowse && Number.isFinite(collapseAt) && !showAll && allItems.length > collapseAt + 1;
   const items = collapsing
-    ? splitTopMore(allItems, { n: collapseAt, keepIds: allItems.filter((item) => normalizeValue(item?.id) === normalizeValue(value)).map((item) => item.id) }).top
+    ? splitTopMore(allItems, { n: collapseAt, keepIds: allItems.filter((item) => normalizeValue(item?.id) === normalizeValue(value) || (followed?.search === state.search && item?.id === followed.id)).map((item) => item.id) }).top
     : allItems;
   const hiddenCount = collapsing ? allItems.length - items.length : 0;
   const showAllIdx = hiddenCount > 0 ? items.length : -1;
@@ -316,6 +319,26 @@ export function ContentCombobox({
   const idleActive = !!idle && !isBrowse && isEditing && !search && (idleItems.length + idleSearches.length) > 0;
   const idleCount = idleActive ? idleItems.length + idleSearches.length : 0;
   const highlightedId = idleActive ? idleItems[highlightIdx]?.id : items[highlightIdx]?.id;
+  // Results come in while the list is open, some of them above the row a person moved to with the
+  // keys. The highlight stays on that row, so Enter opens what was chosen.
+  const movedToRef = useRef({ idx: -1, id: null });
+  useLayoutEffect(() => {
+    const { idx, id } = movedToRef.current;
+    const pushed = !isBrowse && !idleActive && state.highlight.userNavigated && id != null && idx === highlightIdx && highlightedId !== id;
+    if (pushed) {
+      const at = items.findIndex((item) => item.id === id);
+      if (at >= 0) {
+        movedToRef.current = { idx: at, id };
+        dispatch({ type: 'HIGHLIGHT', idx: at, userNavigated: true });
+        return;
+      }
+      if (followed?.id !== id && allItems.some((item) => item.id === id)) {
+        setFollowed({ id, search: state.search });
+        return;
+      }
+    }
+    movedToRef.current = { idx: highlightIdx, id: highlightedId ?? null };
+  });
   const idleShownRef = useRef(false);
   useEffect(() => {
     if (!idleActive) { idleShownRef.current = false; return; }
@@ -1265,6 +1288,9 @@ export function ContentCombobox({
                 <Combobox.Empty>
                   <SearchSkeletonRows testId="combobox-loading" />
                 </Combobox.Empty>
+              ) : !isBrowse && items.length === 0 && (streamError || (hasUnresolvedSourceFailures && widenIdx < 0)) ? (
+                // A line beside the list says that it failed and offers it again; the rows keep their room.
+                <DataSlot name="search results" data-testid="combobox-held" outcome="empty" empty="reserve" placeholder={SearchSkeletonRows} />
               ) : widenIdx >= 0 && !streamError ? (
                 <>
                   <Combobox.Empty data-testid="combobox-scope-empty">

@@ -139,14 +139,14 @@ export function MediaContentSearch({ inputRef: suppliedInputRef }) {
   const invite = usePastedInvite(() => setBoxText(''));
   const link = useLinkResult(boxText);
   const linkItem = link.item;
-  const transformResults = useCallback((results, { query = '', searching = false, crossScope = false, top = null, awaitingTop = false } = {}) => {
+  const transformResults = useCallback((results, { query = '', searching = false, crossScope = false, top = null } = {}) => {
     // The matches found outside the scope: editions once, picks for these
     // words first; the list on screen (its words, positions, link card) is
     // not theirs to change.
     if (crossScope) return rankByHabits(itemsForPick(collapseResultEditions(results), pick), scoresFor(query), null);
     queryRef.current = query;
-    // The leading rows are on their way: nothing is drawn that they would move.
-    const collapsed = awaitingTop ? [] : itemsForPick(collapseResultEditions(orderByIntent(results, top)), pick);
+    // Shown as soon as they are found; the leading rows go above them when they come.
+    const collapsed = itemsForPick(collapseResultEditions(orderByIntent(results, top)), pick);
     const scores = scoresFor(query);
     const ranked = // A placeholder only while sources are still answering: a search that
     // settles without the item (gone from the library) shows what it found.

@@ -11,6 +11,22 @@ import { RECONNECTING_GRACE_MS } from "../shell/ReconnectingNote.jsx";
 export const REPLAY_WAIT_MS = 1_500;
 
 /**
+ * Runs `run` once the page has been seen for `ms` without a break: time asleep or in the background does
+ * not count, and a page that is seen again gets the whole of it. Returns what calls it off.
+ */
+export function afterSeen(run, ms) {
+  let timer;
+  const count = () => {
+    clearTimeout(timer);
+    if (!document.hidden) timer = setTimeout(() => { cancel(); run(); }, ms);
+  };
+  const cancel = () => { clearTimeout(timer); document.removeEventListener('visibilitychange', count); };
+  document.addEventListener('visibilitychange', count);
+  count();
+  return cancel;
+}
+
+/**
  * 'connecting' until the first open; 'connected'; 'lost' once there has been
  * no link for the grace time, after a drop as at the start. A shorter gap
  * changes nothing on the page. The time counts only while the page is seen: a
@@ -23,30 +39,16 @@ export function useConnection({ onOpen, onLost }) {
   const opened = useRef(false);
   const lost = useRef(onLost);
   lost.current = onLost;
-  // The gap without a link: null while there is one, `told` once the page says so.
+  // The gap without a link: null while there is one, else what ends its wait.
   const gap = useRef(null);
-  const countGap = useCallback(() => {
-    const now = gap.current;
-    if (!now || now.told) return;
-    clearTimeout(now.timer);
-    if (document.hidden) return;
-    now.timer = setTimeout(() => {
-      now.told = true;
+  const startWait = useCallback(() => {
+    gap.current ??= afterSeen(() => {
       setConnection('lost');
       if (opened.current) lost.current();
     }, RECONNECTING_GRACE_MS);
   }, []);
-  const startWait = useCallback(() => {
-    if (gap.current) return;
-    gap.current = { timer: null, told: false };
-    countGap();
-  }, [countGap]);
-  const endWait = useCallback(() => { clearTimeout(gap.current?.timer); gap.current = null; }, []);
+  const endWait = useCallback(() => { gap.current?.(); gap.current = null; }, []);
   useEffect(() => { startWait(); return endWait; }, [startWait, endWait]);
-  useEffect(() => {
-    document.addEventListener('visibilitychange', countGap);
-    return () => document.removeEventListener('visibilitychange', countGap);
-  }, [countGap]);
   useEffect(() => observeSocketStatus(onStatus, (status, recovered) => {
     if (status?.connected === true) {
       opened.current = true;

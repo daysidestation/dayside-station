@@ -175,7 +175,7 @@ describe('SessionControlsPanel — this device', () => {
     render(<Providers local={local} outcomes={outcomes}><Controls target="local" /></Providers>);
     expect(screen.getByTestId('add-only-toggle').disabled).toBe(true);
     // In a person's words (Now Playing ruling 2026-11-27), never "Add only is for a screen…".
-    expect(screen.getByTestId('add-only-unsupported').textContent).toBe('This device only plays what you start on it.');
+    expect(screen.getByTestId('add-only-unsupported').textContent).toBe('This browser only plays what you start on it.');
     expect(document.body.textContent).not.toMatch(/Add only/);
   });
 

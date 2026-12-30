@@ -4,7 +4,7 @@ import React from 'react';
 import readerCases from '../../../../../shared/contracts/device-activity/reader-cases.json';
 import { readSnapshot } from '../../../../../shared/contracts/device-activity/registry.mjs';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { act, render, screen, fireEvent, within } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 
 const fleet = { devices: [], entries: {}, reads: {} };
@@ -551,6 +551,22 @@ describe('FleetView from 900 px: stopped partway, and what each device last play
     fleet.reads['carry-on'] = { data: { items: [] } };
     renderFleet();
     expect(screen.queryByText('Stopped partway')).toBeNull();
+  });
+
+  it('a read that never answers fails in its own room, and Retry asks again', () => {
+    vi.useFakeTimers();
+    try {
+      const reload = vi.fn();
+      fleet.reads['carry-on'] = { data: null, loading: true, reload };
+      renderFleet();
+      act(() => { vi.advanceTimersByTime(15_100); });
+      const region = within(screen.getByTestId('fleet-partway'));
+      expect(region.getByRole('alert')).toHaveTextContent('Couldn’t load what was stopped partway');
+      expect(region.getByRole('heading', { name: 'Stopped partway', hidden: true })).toBeInTheDocument();
+      fireEvent.click(region.getByRole('button', { name: 'Retry' }));
+      expect(reload).toHaveBeenCalled();
+      expect(region.queryByRole('alert')).toBeNull();
+    } finally { vi.useRealTimers(); }
   });
 
   it('a phone reads neither: Today has them', () => {

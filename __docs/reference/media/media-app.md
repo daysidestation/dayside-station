@@ -799,8 +799,8 @@ Devices answers two questions: what is playing, and where something could play
   goes on from that device's own place. What plays and these are three cards at
   most. It leaves out devices that have something on, devices that can't take the
   item, and anything with no saved place, no name or no known device. It reads the
-  household's carry-on list, waits and fails by itself, and says nothing when there
-  is nothing. On a phone Today has it.
+  household's carry-on list, waits and fails by itself (a read with no answer fails
+  after 15 seconds, with Retry), and says nothing when there is nothing. On a phone Today has it.
 - **Play something on** lists every other device, one line each (`DeviceRow`): its
   icon, its name and under the name, muted, what it is doing (`fleet/deviceStatus.js`):
   "On", "Off", "In use: Recipes", "Not reporting", "You are using it now", with its
@@ -1412,9 +1412,15 @@ a look reach outside this device):
    results" for words nobody has searched (`useContentCombobox.searchSettled`,
    `SearchSkeletonRows`).
    A list opened from a row in the dropdown waits the same way. The phone sheet
-   waits in its own result rows, and keeps their room when the search fails.
+   waits in its own result rows. When a search, or a source of it, fails with
+   nothing found, a line says so and offers it again, and the rows keep their
+   room, in both. Results are shown as soon as they are found; the leading rows
+   go above them when they come, at most three seconds later, and a row chosen
+   with the arrow keys stays the chosen one.
    While the devices are read, the header's "Plays on" holds the name of a
-   remembered device in a line's shape.
+   remembered or usual device in a line's shape, and says "Reading which device
+   this plays on" to a screen reader. When they can't be read, or take more than
+   five seconds, a remembered device reads "Unknown device".
 5. **Already playing is shown.** An item that is playing or paused on a screen
    right now reads **On <screen>** — in its search or Catalog row's line, on its
    tile, on its info view — and offers **Pause** (or **Resume**) there and
@@ -2048,8 +2054,8 @@ the work in the legend.
 | Catalog · Recently added | ok | ok | ok | ok | A2 | ok | D3 | D2 | E4 |
 | Catalog · look column | ok | ok | ok | n/a | ok | n/a | ok | n/a | n/a |
 | Item page (Play row and contents list) | ok | C2 | ok | ok | A4 | ok | ok | D2 | E4 |
-| Search results (desktop) | ok | C2 | ok | ok | A4 | ok | ok | D2 | E4 |
-| Search sheet (phone) | ok | C2 | ok | ok | A4 | ok | ok | D2 | E4 |
+| Search results (desktop) | ok | C2 | ok | ok | ok | ok | ok | D2 | E4 |
+| Search sheet (phone) | ok | C2 | ok | ok | ok | ok | ok | D2 | E4 |
 | History | ok | ok | ok | C2 | ok | C3 | ok | D2 | E4 |
 | Devices list | ok | C2 | ok | ok | ok | ok | D3 | D2 | E1 |
 | Plays-on list | n/a | B1 | ok | ok | B1 | ok | ok | ok | E4 |
@@ -2074,7 +2080,7 @@ what that finds.
 |---|---|
 | A2 | Every section has four drawn outcomes (loading, empty, failed, loaded) and a reserved slot. |
 | A3 | Carry on draws no provisional rows as final: no "Untitled", no nearly finished items, no rows that change between loads. |
-| A4 | A waiting control says what it waits for: the item page's Play and search results. |
+| A4 | A waiting control says what it waits for: the item page's Play. |
 | B1 | One screen-state rule (unknown, on, in use, unsure, off, each with an age) for the Plays-on list, Devices and Screens. |
 | B3 | A "not found" from a content source answers 404; a shelf that cannot be summarised still has one row that says so. |
 | C1 | Every collection knows its art mix (none, uniform, mixed) and gives a mixed one a square frame; one component draws every cover. Done for Art shape ("Covers shown together"); still open where another column names it. |
@@ -2206,7 +2212,7 @@ Paths are under `B/` unless they start elsewhere.
 - Presence, C2: a result with no title prints its id (`ResultRow.jsx:336`). No artwork shows the sign of its kind.
 - Length: one line with an ellipsis (`shell/MediaShell.scss:772-796`).
 - Count: nothing found has its words, naming the scope when one is chosen (`SearchMode.jsx:475-479`); the first results, then "Show all N" (`lib/ui/TopMore.jsx`).
-- Outcome, A4: results that have arrived are hidden while the top answer is awaited (`MediaContentSearch.jsx:134`, `SearchMode.jsx:387`). Skeleton rows and a failed line exist (`SearchMode.jsx:582,663-665`).
+- Outcome: results are shown as they arrive, and the leading rows go above them when they come. Skeleton rows while nothing is found yet; after a failure with nothing found, a line with Retry over the rows' room.
 - Kind: something to read has no ▶ (`search/useRowLabels.js:88-89`).
 - Input: Up and Down move through results (`ContentCombobox.jsx:571-573`, `SearchMode.jsx:595`); row actions are buttons.
 - Target ability, D2; Viewer, E4: none.
@@ -2428,7 +2434,7 @@ field or a control owns the arrows; Space per the Space rule. Expanded and
 playing, the controls fade after 3 s without a pointer move (held while a bar
 menu is open) and come back on any move, touch or key. Add only appears as
 **Queue what others send** in More ⋯, with its one-line explanation; on this
-device it is unavailable ("This device only plays what you start on it").
+device it is unavailable ("This browser only plays what you start on it").
 Played earlier is not on this device's Now Playing while something plays or
 waits in the queue (the History page lists plays per screen); a screen's Remote
 keeps its own. **Nothing playing and nothing queued** (2026-12-25): the page

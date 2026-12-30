@@ -65,7 +65,7 @@ test('[HOUSE.3a/AC2] when this device loses touch with the house the whole overv
   // The whole overview says so, in words, above every row.
   const warning = page.getByTestId('fleet-connection-warning');
   await expect(warning).toBeVisible({ timeout: 60000 });
-  await expect(warning).toContainText('This device has lost touch with the house');
+  await expect(warning).toContainText('This browser has lost touch with the house');
   await expect(warning).toContainText('reconnect automatically');
   await expect(page.getByTestId('media-reconnecting')).toBeVisible({ timeout: 30000 });
 

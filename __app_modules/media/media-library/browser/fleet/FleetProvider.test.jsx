@@ -793,6 +793,29 @@ describe('per-screen activity reads', () => {
       store.reset();
     });
 
+  it('a page that wakes gives a lost read the whole grace before the card is old', async () => {
+    let failing = false;
+    const { result, unmount } = run(async (id) => { if (failing) throw new TypeError('Failed to fetch'); return snapshot(id); });
+    const see = (hidden) => act(async () => {
+      vi.spyOn(document, 'hidden', 'get').mockReturnValue(hidden);
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    const old = () => result.current.frames.get(tv.id)?.stale === true;
+    try {
+      await flush();
+      failing = true;
+      await flush(200);
+      await see(true);
+      await flush(60_000);
+      expect(old()).toBe(false);
+      await see(false);
+      await flush(2_900);
+      expect(old()).toBe(false);
+      await flush(200);
+      expect(old()).toBe(true);
+    } finally { unmount(); vi.restoreAllMocks(); }
+  });
+
   it('says nobody is signed in, apart from a refusal, until a read is let through', async () => {
     let out = true;
     const { result, unmount } = run(async (id) => (id === tv.id && out ? { ok: false, status: 401 } : snapshot(id)), [tv, peer]);

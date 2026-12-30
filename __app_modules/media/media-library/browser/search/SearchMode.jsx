@@ -411,14 +411,13 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
   // catalog-wide scope only (see MediaContentSearch).
   const wholeCatalog = currentScopeKey == null || currentScopeKey === scopes[0]?.key;
   const top = searchState?.top ?? null;
-  const awaitingTop = Boolean(searchState?.awaitingTop);
   const results = useMemo(() => {
     const scores = scoresFor(searchText);
-    // The leading rows are on their way: nothing is drawn that they would move.
-    const found = awaitingTop ? [] : itemsForPick(collapseResultEditions(orderByIntent(state.results, top)), pick);
+    // Shown as soon as they are found; the leading rows go above them when they come.
+    const found = itemsForPick(collapseResultEditions(orderByIntent(state.results, top)), pick);
     const ranked = rankByHabits(found, scores, wholeCatalog && isSearching ? rememberedFor(searchText) : null);
     return withSections(ranked, top, (id) => scores?.has?.(id));
-  }, [state.results, top, awaitingTop, scoresFor, rememberedFor, searchText, wholeCatalog, isSearching, pick]);
+  }, [state.results, top, scoresFor, rememberedFor, searchText, wholeCatalog, isSearching, pick]);
   resultsRef.current = results;
   // Keep on Phone states stay fresh only while keepable rows are shown.
   useWatchPhoneKeeps(null, { always: results.some(isKeepable) });
@@ -502,6 +501,8 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
   // A picked scope that came up empty offers the wider search instead.
   const showScopeEmpty = scopeEmpty && results.length === 0 && !isSearching && !streamError;
   const showEmpty = !showScopeEmpty && !link.item && results.length === 0 && !isSearching && !awaitingResults && !streamError && !hasUnresolvedSourceFailures && searchText.trim().length >= 2 && !fellBackToAll;
+  // Nothing to show because the search, or one of its sources, failed: a line says so and offers it again.
+  const showHeld = results.length === 0 && !isSearching && !awaitingResults && !showScopeEmpty && !link.item && searchText.trim().length >= 2 && (!!streamError || hasUnresolvedSourceFailures);
   const emptyMessage = showScopeEmpty
     ? `Nothing for “${searchText}” in ${currentScope?.label || 'this scope'}`
     : pick ? `Nothing called “${searchText}” that ${pick.said} can take.`
@@ -701,8 +702,7 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
             <DataSlot name="search results" outcome="loading" placeholder={ResultsShape} />
           </li>
         )}
-        {/* The line above says that the search failed and offers it again; the rows keep their room. */}
-        {streamError && results.length === 0 && !isSearching && (
+        {showHeld && (
           <li className="search-mode-skeleton" data-testid="search-mode-held">
             <DataSlot name="search results" outcome="empty" empty="reserve" placeholder={ResultsShape} />
           </li>

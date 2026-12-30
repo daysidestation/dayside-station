@@ -78,6 +78,39 @@ describe('ContentCombobox streaming-search lifecycle', () => {
 
   afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
+  it('a failure with nothing found keeps the room of the results', async () => {
+    const input = renderCombobox();
+    await typeSearch(input, 'arrival');
+    act(() => { MockEventSource.instances[0].simulateError(); });
+    expect(await screen.findByTestId('stream-global-error')).toBeInTheDocument();
+    const held = screen.getByTestId('combobox-held');
+    expect(held.querySelectorAll('.search-skeleton__row')).toHaveLength(4);
+    expect(held.querySelector('.ds-slot__held')).not.toBeNull();
+  });
+
+  it('the row a person moved to stays the chosen one when the leading rows come in above it', async () => {
+    const onChange = vi.fn();
+    const leadFirst = (results, { top }) => (top ? [...top.items, ...results.filter((r) => !top.items.some((t) => t.id === r.id))] : results);
+    const { input } = renderScopedCombobox({ onChange, transformResults: leadFirst, collapseAt: 3 });
+    await typeSearch(input, 'arrival');
+    const stream = MockEventSource.instances[0];
+    const row = (id, title) => ({ id: `plex:${id}`, title, source: 'plex', type: 'movie' });
+    act(() => {
+      stream.simulateMessage({ event: 'pending', sources: ['plex'], top: true });
+      stream.simulateMessage({ event: 'results', source: 'plex', items: [row(1, 'Arrival'), row(2, 'Arrival Two')], pending: ['abs'] });
+    });
+    await screen.findByText('Arrival Two');
+    const chosen = () => document.querySelector('[data-highlighted="true"]')?.textContent;
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    expect(chosen()).toContain('Arrival Two');
+    act(() => stream.simulateMessage({ event: 'top', items: [row(7, 'Lead A'), row(8, 'Lead B'), row(9, 'Lead C')], groups: [] }));
+    await screen.findByText('Lead A');
+    expect(chosen()).toContain('Arrival Two');
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onChange.mock.calls[0][0]).toBe('plex:2');
+  });
+
   it('keeps partial results visible and retries only the failed source with the active scope', async () => {
     // Break caught: whole-query status retry either drops successful results or
     // loses the caller's active scope instead of narrowing to the failed source.
