@@ -16,14 +16,20 @@ A page whose session ends while it is open stays as it is (`frontend/src/lib/pho
 - A refused read waits while the page asks home, eight times in 95 seconds, whether the app has signed the phone in again.
   The app renews at most once a minute. All refused reads share that one effort. Then they are asked once more, with no reload.
   A refused change is not sent twice; what was typed stays. A change made while the phone is not signed in looks first
-  who it is by now.
+  who it is by now. When home does not answer that, the change is not sent and fails like any lost connection.
+- Each request of a page in the phone app says whose page it is (`X-Dayside-Person`, the URI-encoded `sub`). When somebody
+  else is signed in by then (the app renewed as the owner after a visitor's session ended), home refuses a POST, PUT,
+  PATCH or DELETE before anything is done: 409, code `other_person`
+  (`__backend/src/4_api/middleware/statedPerson.mjs`). The page starts over and sends nothing more. The header only
+  refuses: it signs nobody in and gives no right. Requests without it, and requests nobody is signed in for, are decided as before.
 - If nobody is signed in by then, a notice beside the page says "Couldn’t sign this phone in", with **Retry**. Coming
   back to the page tries again too. Closing the app and opening it again asks for a new session with the phone's own
   credential. If home refuses that credential, an administrator pairs the phone again from a trusted computer
   ([Android](../android/README.md#local-provisioning)) or installs a build with a new one.
 - The page cannot ask the app to renew now: the bridge has no call for it.
 - **Sign in** is in the notice only where somebody had typed a sign-in on that phone, or where the phone has no owner. The
-  page asks that once (`GET /api/v1/auth/context?device=<id>` answers `deviceOwned`, never whose). Without an owner it does
+  page asks that once (`GET /api/v1/auth/context?device=<id>` answers `deviceOwned`, never whose, and only at home or to
+  somebody signed in; a phone that gets no answer waits as an owned one does). Without an owner it does
   not wait: the notice says "Nobody is signed in on this phone."
 - Pages that show a sign-in form in a browser (Notes, Life's Review and Triage, Showtime, Share, a game on its own page)
   show none here. A refused read keeps the page and starts again once the phone is signed in. A refused save says "This phone
@@ -31,7 +37,8 @@ A page whose session ends while it is open stays as it is (`frontend/src/lib/pho
   again. Sign-ins somebody chooses stay: another admin in Showtime, **Switch account** in Health.
 - A sign-in somebody typed is kept while it works. When it ran out or was ended, the phone's own takes its place: for the
   same person the page goes on; for another person it starts over, and nothing typed in it is sent.
-- A refusal under a session that is good is not about signing in. `DaysideAPI` reports it as a 403, so the page says
+- A refusal under a session that is good is not about signing in. After a refused change the page looks once, unless it
+  knew less than a minute ago, so the first press is told the right reason too. `DaysideAPI` reports it as a 403, so the page says
   "not allowed", with no notice.
 
 ## How an owned device signs in

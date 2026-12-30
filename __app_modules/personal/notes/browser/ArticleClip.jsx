@@ -14,7 +14,7 @@ const logger = () => (_logger ??= getLogger().child({ component: 'article-clip' 
 async function pageAt(url, readPage) {
   const html = await readPage(url);
   if (html) return { html, from: 'tab' };
-  const ask = () => daysideApiResponse('/api/v1/notes/page', { method: 'POST', data: { url } });
+  const ask = () => daysideApiResponse('/api/v1/notes/page', { method: 'POST', data: { url }, reads: true });
   let response = await ask();
   // Reading a page changes nothing, so in the phone app it is asked again once the phone is signed in.
   if (response.status === 401 && await signPhoneIn()) response = await ask();

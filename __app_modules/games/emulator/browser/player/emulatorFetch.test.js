@@ -1,6 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
 
+const another = vi.hoisted(() => vi.fn(async () => false));
 vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({
+  fromAnotherPerson: (response) => another(response),
   buildHeaders: (token) => ({ 'X-Dayside-Device': 'browser:abc', ...(token ? { Authorization: `Bearer ${token}` } : {}) }),
 }));
 const token = vi.hoisted(() => ({ value: null }));
@@ -19,6 +21,12 @@ describe('createEmulatorFetch', () => {
       method: 'POST', keepalive: true,
       headers: { 'X-Dayside-Device': 'fleet:garage-tv', Authorization: 'Bearer tok', 'Content-Type': 'application/json' },
     });
+  });
+
+  it('a save refused because somebody else is signed in now is told to the page', async () => {
+    const refused = { ok: false, status: 409 };
+    expect(await createEmulatorFetch({ fetchImpl: async () => refused })('/x', { method: 'PUT' })).toBe(refused);
+    expect(another).toHaveBeenLastCalledWith(refused);
   });
 
   it('without a host screen keeps the page\'s own id', async () => {

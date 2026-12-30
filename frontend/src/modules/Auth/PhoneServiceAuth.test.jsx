@@ -6,9 +6,9 @@ import React, { useEffect, useState } from 'react';
 import { MantineProvider } from '@mantine/core';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { DaysideAPI, daysideApiResponse } from '../../lib/api.mjs';
+import { buildHeaders, DaysideAPI, daysideApiResponse } from '../../lib/api.mjs';
 import { getToken, setSessionUser, setToken, subscribeToken } from '../../lib/auth.js';
-import { _resetPhoneSignInForTests } from '../../lib/phoneSignIn.js';
+import { _resetPhoneSignInForTests, phoneRefusedWords } from '../../lib/phoneSignIn.js';
 import PhoneServiceAuth from './PhoneServiceAuth.jsx';
 
 vi.mock('./LoginScreen.jsx', () => ({ default: ({ onLogin }) => <button type="button" onClick={onLogin}>Sign-in form</button> }));
@@ -22,15 +22,21 @@ const jwt = (exp, sub = 'pat', sid) => `x.${btoa(JSON.stringify({ sub, exp, sid 
 beforeEach(() => {
   vi.useFakeTimers();
   window.dayside = { deviceId: 'phone' };
-  home = { signedIn: false, asks: [], always401: false };
+  home = { signedIn: false, who: 'pat', asks: [], always401: false, saved: [] };
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
-  vi.stubGlobal('fetch', vi.fn(async (url, { headers = {} } = {}) => {
+  vi.stubGlobal('fetch', vi.fn(async (url, { headers = {}, method = 'GET' } = {}) => {
     home.asks.push(String(url));
     const typed = headers.Authorization?.slice(7);
     if (String(url).includes(CONTEXT)) {
-      const sub = typed ? home.typed : home.signedIn && 'pat';
+      if (home.contextDown) return new Response('', { status: 503 });
+      const sub = typed ? home.typed : home.signedIn && home.who;
       return Response.json({ ...(home.owned !== undefined && { deviceOwned: home.owned }), ...(sub && { user: { sub, hid: 'home', roles: [] } }) });
+    }
+    if (method !== 'GET' && home.signedIn && !typed) {
+      const says = headers['X-Dayside-Person'];
+      if (says && says !== home.who) return Response.json({ code: 'other_person' }, { status: 409 });
+      if (!home.always401) home.saved.push(home.who);
     }
     return home.signedIn && !home.always401 && !headers.Authorization ? Response.json({ name: 'Tuesday' }) : new Response('', { status: 401 });
   }));
@@ -224,6 +230,69 @@ it('a change pressed while the owner takes over from somebody else is never sent
   await act(async () => { await DaysideAPI('/api/v1/notes', { body: 'Sam’s words' }, 'POST').catch(() => {}); });
   expect(seen('/notes')).toBe(0);
   expect(reload).toHaveBeenCalledOnce();
+});
+
+it.each([
+  ['DaysideAPI', () => DaysideAPI('/api/v1/notes', { body: 'Sam’s words' }, 'POST').catch((error) => error)],
+  ['daysideApiResponse', () => daysideApiResponse('/api/v1/notes', { method: 'POST', data: {} })],
+])('signed in by cookie only, a change after the app renewed as the owner is saved for nobody (%s)', async (_name, save) => {
+  const reload = vi.fn();
+  home.signedIn = true;
+  home.who = 'sam';
+  setSessionUser({ sub: 'sam' });
+  render(<MantineProvider env="test"><PhoneServiceAuth reload={reload}><Page /></PhoneServiceAuth></MantineProvider>);
+  await pass();
+  await act(async () => { await save(); });
+  expect(home.saved).toEqual(['sam']);
+  // No request of this page was refused in between, so it cannot know.
+  home.who = 'pat';
+  // The page's context was read again meanwhile, by a move to another address.
+  setSessionUser({ sub: 'pat' });
+  let answer;
+  await act(async () => { answer = await save(); });
+  expect([home.saved, answer.status]).toEqual([['sam'], 401]);
+  expect(reload).toHaveBeenCalledOnce();
+  const asks = home.asks.length;
+  await act(async () => { await save(); });
+  expect(home.asks).toHaveLength(asks);
+  // A request that is not sent by DaysideAPI still says whose page this was.
+  expect(buildHeaders(null)['X-Dayside-Person']).toBe('sam');
+});
+
+it('a page says who it is only in the phone app', async () => {
+  setSessionUser({ sub: 'zoë' });
+  open(<p>Page</p>);
+  expect(buildHeaders(null)['X-Dayside-Person']).toBe('zo%C3%AB');
+  delete window.dayside;
+  expect(buildHeaders(null)).not.toHaveProperty('X-Dayside-Person');
+});
+
+it('a look that gets no answer does not let the change go out', async () => {
+  open();
+  await pass(10_000);
+  home.signedIn = true;
+  home.who = 'kim';
+  home.contextDown = true;
+  let error;
+  await act(async () => { error = await DaysideAPI('/api/v1/notes', { body: 'x' }, 'POST').catch((failure) => failure); });
+  expect([seen('/notes'), error.transient, error.status]).toEqual([0, true, undefined]);
+  await act(async () => { expect((await daysideApiResponse('/api/v1/notes', { method: 'POST', data: {} })).status).toBe(503); });
+  expect(seen('/notes')).toBe(0);
+});
+
+it('the first refused change of a while looks before it says why', async () => {
+  home.signedIn = true;
+  home.always401 = true;
+  open(<p>Page</p>);
+  for (const wait of [0, 61_000]) {
+    await pass(wait);
+    let status;
+    await act(async () => { await DaysideAPI('/api/v1/health/day', { eggs: 2 }, 'POST').catch((error) => { status = error.status; }); });
+    expect([status, phoneRefusedWords()]).toEqual([403, 'This phone’s owner isn’t allowed to do that.']);
+  }
+  await pass(61_000);
+  await act(async () => { await daysideApiResponse('/api/v1/health/day', { method: 'POST', data: {} }); });
+  expect(phoneRefusedWords()).toBe('This phone’s owner isn’t allowed to do that.');
 });
 
 it('signing in as somebody else in the notice starts the page over too', async () => {

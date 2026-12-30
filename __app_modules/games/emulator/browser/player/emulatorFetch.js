@@ -10,7 +10,7 @@
  * fleet id in place of the page's own device id when the host names one.
  */
 
-import { buildHeaders } from "../../../../../frontend/src/lib/api.mjs";
+import { buildHeaders, fromAnotherPerson } from "../../../../../frontend/src/lib/api.mjs";
 import { getToken } from "../../../../../frontend/src/lib/auth.js";
 
 function token() {
@@ -29,10 +29,13 @@ export function requestDeviceHeaders(requestDevice) {
  * @returns {(url: string, init?: object) => Promise<Response>}
  */
 export function createEmulatorFetch({ requestDevice = null, fetchImpl = (...a) => globalThis.fetch(...a) } = {}) {
-  return (url, init = {}) => {
+  return async (url, init = {}) => {
     const base = buildHeaders(token(), false);
     if (requestDevice) base['X-Dayside-Device'] = requestDevice;
-    return fetchImpl(url, { ...init, headers: { ...base, ...(init.headers || {}) } });
+    const response = await fetchImpl(url, { ...init, headers: { ...base, ...(init.headers || {}) } });
+    // Refused because somebody else is signed in on this phone by now: the page starts over.
+    await fromAnotherPerson(response);
+    return response;
   };
 }
 

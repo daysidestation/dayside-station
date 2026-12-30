@@ -54,6 +54,13 @@ describe('POST /auth/device-session', () => {
     expect(JSON.stringify(await asked('phone'))).not.toContain('test-parent');
   });
 
+  it('does not tell a stranger whether a guessed device belongs to somebody', async () => {
+    const outside = cookie => request(app).get('/auth/context').query({ device: 'phone' })
+      .set({ 'X-Forwarded-For': '203.0.113.9', 'X-Real-IP': '203.0.113.9', Cookie: cookie ?? '' });
+    expect((await outside()).body).not.toHaveProperty('deviceOwned');
+    expect((await outside(cookieOf(await ask()))).body.deviceOwned).toBe(true);
+  });
+
   it('gives a program its token in the answer, and no cookie', async () => {
     const res = await request(app).post('/auth/device-session').set({ 'X-Forwarded-Proto': 'https', 'X-Dayside-Device': 'fleet:phone', Authorization: 'Bearer phone-token' }).send({ token: true });
     expect([res.status, res.headers['set-cookie'], res.body.renewed]).toEqual([200, undefined, true]);

@@ -22,7 +22,7 @@ let effort = null;
 let goodAt = -Infinity;
 /** Whether the page was told once already that the session is good. Told each time, a read that is always refused would go round for ever. */
 let told = false;
-/** Whose page this is, also after the session ended. */
+/** Whose page this is, also after the session ended or somebody else's took its place. */
 let person = null;
 /** Whether the phone has an owner. Asked once; undefined until home has said. */
 let owned;
@@ -72,6 +72,25 @@ function end(result) {
   mine?.end(result);
 }
 
+function typedToken() {
+  try { return getToken(); } catch { return null; }
+}
+
+/**
+ * Who this page believes it is: whoever typed a sign-in here, else the person it was opened for. Sent with each request,
+ * so that home refuses a change once somebody else is signed in (`statedPerson`). Null outside the phone app.
+ */
+export function phonePerson() {
+  if (!inPhoneApp()) return null;
+  if (state.over) return person;
+  const token = typedToken();
+  const typed = token ? payload(token).sub : null;
+  if (typed) return typed;
+  if (!pages) return getUser()?.sub ?? null;
+  person ??= getUser()?.sub ?? null;
+  return person;
+}
+
 function payload(token) {
   try { return JSON.parse(atob(token.split('.')[1])); } catch { return {}; }
 }
@@ -98,26 +117,38 @@ async function context(token) {
   }
 }
 
-/** One look: `{ user }` when the phone is signed in, `{ works: true }` when the typed sign-in still is, else `{}`. */
+/**
+ * One look: `{ user }` when the phone is signed in, `{ works: true }` when the typed sign-in still is, `{ unanswered: true }`
+ * when home did not say, else `{}`.
+ */
 async function look() {
-  const user = (await context())?.user;
+  const own = await context();
+  if (!own) return { unanswered: true };
+  const { user } = own;
   const token = getToken();
   if (!token || expired(token) || payload(token).sub === user?.sub) return user ? { user } : {};
   // Somebody typed another sign-in. It is theirs until home says that it ended.
   const theirs = await context(token);
-  if (theirs?.user) return { works: true };
-  return user && theirs && payload(token).sid ? { user } : {};
+  if (!theirs) return { unanswered: true };
+  if (theirs.user) return { works: true };
+  return user && payload(token).sid ? { user } : {};
 }
 const lookNow = () => (looking ??= look().finally(() => { looking = null; }));
 
 /** Another person's page must not go on as this one's: what is typed in it would be sent in the wrong name. */
 function startOver() {
+  person = phonePerson();
   getLogger().info('phone.sign-in.other-person', {});
-  person = null;
   set({ ...RESTING, over: true });
   end(false);
   setSessionUser(null);
   if (getToken()) clearToken();
+}
+
+/** Home refused a change because somebody else is signed in by now. */
+export function phoneIsSomebodyElses() {
+  if (pages) startOver();
+  else window.location.reload();
 }
 
 /** Takes what a look found. False when it found nobody. */
@@ -127,7 +158,7 @@ function settle({ user, works }, { atOnce = false } = {}) {
   goodAt = Date.now();
   if (works) { set(RESTING); end(false); return true; }
   const token = getToken();
-  const before = token ? payload(token).sub ?? null : getUser()?.sub ?? person;
+  const before = token ? payload(token).sub ?? null : person ?? getUser()?.sub ?? null;
   if ((token || before) && before !== user.sub) { startOver(); return true; }
   const tell = !atOnce || !told;
   told = atOnce;
@@ -180,7 +211,7 @@ export function signPhoneIn({ asked = false } = {}) {
   if (!pages || state.over) return null;
   if (effort) { effort.asked ||= asked; return effort.done; }
   if (!asked && (state.failed || phoneSessionIsGood())) return null;
-  person = getUser()?.sub ?? person;
+  person ??= getUser()?.sub ?? null;
   const mine = { asked };
   mine.done = new Promise((resolve) => { mine.end = resolve; });
   effort = mine;
@@ -205,9 +236,19 @@ export const askedBeforeSignIn = (askedAt) => phoneSessionIsGood() && askedAt < 
 
 /**
  * Before a change goes out while the phone is not known to be signed in: looks once who it is now. The person may
- * be signed in again, or somebody else may have taken over, whose name it must not be sent in.
+ * be signed in again, or somebody else may have taken over, whose name it must not be sent in. False when home did
+ * not answer: nobody knows whose the change would be, so it is not sent.
  */
 export async function beforePhoneChange() {
-  if (!pages || !(state.asking || state.failed)) return;
-  settle(await lookNow());
+  if (!pages || !(state.asking || state.failed)) return true;
+  const found = await lookNow();
+  settle(found);
+  return !found.unanswered;
+}
+
+/** After a change was refused: looks once, unless the session is known to be good, so that the page says the right reason. */
+export async function afterRefusedChange() {
+  if (!pages || state.over || phoneSessionIsGood()) return;
+  const found = await lookNow();
+  if (!phoneSessionIsGood()) settle(found);
 }

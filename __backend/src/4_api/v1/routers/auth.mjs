@@ -7,6 +7,7 @@ import { cookieValue } from '../../middleware/tokenResolver.mjs';
 import { liveActionAllowed } from '../../middleware/liveBrowserAccess.mjs';
 import { markRouterChoice } from '#system/http/terminalHttpMount.mjs';
 import { ownedAnswer, presentedDevice, refuseDevice, wantsToken } from './deviceSession.mjs';
+import { arrivesFromHome } from '#system/http/homeArrival.mjs';
 import { createScopedSessionRouter } from './scopedSessions.mjs';
 
 const CLAIM_ERRORS = Object.freeze({
@@ -14,11 +15,11 @@ const CLAIM_ERRORS = Object.freeze({
   administrator_required: 403, store_unreadable: 503,
 });
 
-export function createAuthRouter({ authService, jwtSecret, jwtConfig, authPublicContext, roles = {}, scopedAuth = null, sessionStore = null, deviceOwner = null, deviceOwned = null, deviceLost = null, deviceProofs = null, demo = false, logger = console }) {
+export function createAuthRouter({ authService, jwtSecret, jwtConfig, authPublicContext, roles = {}, scopedAuth = null, sessionStore = null, deviceOwner = null, deviceOwned = null, fromHome = arrivesFromHome, deviceLost = null, deviceProofs = null, demo = false, logger = console }) {
   if (scopedAuth) {
-    const scoped = createScopedSessionRouter({ authService: scopedAuth.authService ?? authService, sessionStore, scopedAuth, deviceOwner, deviceOwned, deviceLost, deviceProofs, demo, logger });
+    const scoped = createScopedSessionRouter({ authService: scopedAuth.authService ?? authService, sessionStore, scopedAuth, deviceOwner, deviceOwned, fromHome, deviceLost, deviceProofs, demo, logger });
     if (!scopedAuth.enabledFor) return scoped;
-    const legacy = createAuthRouter({ authService, jwtSecret, jwtConfig, authPublicContext, roles, sessionStore, deviceOwner, deviceOwned, deviceLost, demo, logger });
+    const legacy = createAuthRouter({ authService, jwtSecret, jwtConfig, authPublicContext, roles, sessionStore, deviceOwner, deviceOwned, fromHome, deviceLost, demo, logger });
     return express.Router().use(markRouterChoice((req, res, next) => (scopedAuth.enabledFor(req) ? scoped : legacy)(req, res, next), scoped));
   }
   const router = express.Router();
@@ -212,7 +213,7 @@ export function createAuthRouter({ authService, jwtSecret, jwtConfig, authPublic
       ...(req.browserAccess && { browserAccess: req.browserAccess }),
       // The caller's own session, for a page whose sign-in is only the cookie.
       ...(req.user?.sid && { user: { sub: req.user.sub, hid: req.user.hid, roles: req.user.roles ?? [] } }),
-      ...ownedAnswer(req, deviceOwned),
+      ...ownedAnswer(req, deviceOwned, fromHome),
       ...(req.featuresOff?.length && { featuresOff: req.featuresOff }),
       ...(demo && { demo }),
       isLocal: req.isLocal || false,

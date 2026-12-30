@@ -1,3 +1,4 @@
+import { arrivesFromHome } from '#system/http/homeArrival.mjs';
 import { createAuthFactorsRouter } from './authFactors.mjs';
 import { createFactorSessionRouter } from './authFactorSessions.mjs';
 import { Router } from 'express';
@@ -51,7 +52,7 @@ const unauthorized = res => res.status(401).json({ code: 'unauthenticated' });
 const validLogin = (username, password) => typeof username === 'string' && username.length > 0 && username.length <= 128
   && typeof password === 'string' && password.length > 0 && password.length <= 1024;
 
-export function createScopedSessionRouter({ authService, sessionStore, scopedAuth, deviceOwner = null, deviceOwned = null, deviceLost = null, deviceProofs = null, logger, demo = false }) {
+export function createScopedSessionRouter({ authService, sessionStore, scopedAuth, deviceOwner = null, deviceOwned = null, fromHome = arrivesFromHome, deviceLost = null, deviceProofs = null, logger, demo = false }) {
   const router = Router();
   router.use((_req, res, next) => {
     res.set('Cache-Control', 'no-store');
@@ -165,7 +166,7 @@ export function createScopedSessionRouter({ authService, sessionStore, scopedAut
     ...scopedAuth.publicContext(req.householdId),
     // The caller's own session, for a page whose sign-in is only the cookie.
     ...(verified(req) && { user: { sub: req.user.sub, hid: req.user.hid, roles: req.user.roles ?? [] } }),
-    ...ownedAnswer(req, deviceOwned),
+    ...ownedAnswer(req, deviceOwned, fromHome),
     ...(req.featuresOff?.length && { featuresOff: req.featuresOff }),
     ...(demo && { demo }),
   }));
