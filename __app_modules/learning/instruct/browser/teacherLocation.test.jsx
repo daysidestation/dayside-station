@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { it, expect, vi } from 'vitest';
-import { MemoryRouter, Routes, Route, useNavigate } from 'react-router-dom';
+import { useEffect } from 'react';
+import { MemoryRouter, Routes, Route, useLocation, useNavigate } from 'react-router-dom';
 import { teacherLocation } from './teacherLocation.js';
 import { People } from './People.jsx';
 import { InstructApp } from './InstructApp.jsx';
@@ -163,16 +164,51 @@ it.each([
   ['curriculum/art', 'curriculum/art/lessons/line'],
 ])('blocks the next panel until readmitted from %s to %s', async (start, end) => {
   const checkAccess = vi.fn().mockResolvedValueOnce(true).mockResolvedValueOnce(null);
+  const shown = new Set();
   function Panel() {
     const navigate = useNavigate();
+    const { pathname, search } = useLocation();
+    shown.add(pathname + search);
     return <button onClick={() => navigate('/school/teacher/' + end)}>Next panel</button>;
   }
   render(<MemoryRouter initialEntries={['/school/teacher/' + start]}>
     <InstructApp api={{ checkAccess }} SchoolWorkspace={Panel} />
   </MemoryRouter>);
   fireEvent.click(await screen.findByText('Next panel'));
-  expect(screen.queryByText('Next panel')).toBeNull();
+  expect(screen.getByText('Next panel').closest('[inert]')).not.toBeNull();
   await screen.findByText('Household administrator access required.');
+  expect(screen.queryByText('Next panel')).toBeNull();
+  expect([...shown]).toEqual(['/school/teacher/' + start]);
+});
+
+it('keeps the workspace mounted, and keys its panel, from one admitted record to the next', async () => {
+  const mounted = vi.fn();
+  const answers = [];
+  const checkAccess = vi.fn(() => new Promise(resolve => answers.push(resolve)));
+  function Panel({ panelKey }) {
+    const navigate = useNavigate();
+    const { pathname } = useLocation();
+    useEffect(() => { mounted(); }, []);
+    return <><p>{pathname} {panelKey}</p>
+      <button onClick={() => navigate('/school/teacher/students/b/day')}>Second</button>
+      <button onClick={() => navigate('/school/teacher/students/a/day')}>First</button></>;
+  }
+  render(<MemoryRouter initialEntries={['/school/teacher/students/a/day']}>
+    <InstructApp api={{ checkAccess }} SchoolWorkspace={Panel} />
+  </MemoryRouter>);
+  const allow = index => act(async () => { answers[index](true); });
+  await allow(0);
+  screen.getByText('/school/teacher/students/a/day ["learner","a",null]');
+  fireEvent.click(screen.getByText('Second'));
+  screen.getByText(/students\/a\/day/);
+  await allow(1);
+  screen.getByText('/school/teacher/students/b/day ["learner","b",null]');
+  // Going back asks again: the first answer does not admit a second visit.
+  fireEvent.click(screen.getByText('First'));
+  screen.getByText(/students\/b\/day/);
+  await allow(2);
+  screen.getByText(/students\/a\/day/);
+  expect(mounted).toHaveBeenCalledTimes(1);
 });
 
 it('keeps same-learner repair drafts while stepping days', async () => {

@@ -23,6 +23,7 @@ experiences:
       file: ./browser/assets/wrap-up-icon.mjs
       exported: default
     launch:
+      data: none
       key: wrapup
       order: 4
       param: null
@@ -43,6 +44,7 @@ experiences:
       file: ./browser/assets/office-off-icon.mjs
       exported: default
     launch:
+      data: none
       key: office_off
       order: 5
       param: null
@@ -61,6 +63,7 @@ experiences:
     order: 4
     feature: null
     widget:
+      data: self
       key: calendar
       entry:
         file: ./browser/upcoming.mjs
@@ -73,6 +76,7 @@ experiences:
     order: 7
     feature: null
     widget:
+      data: self
       key: entropy
       entry:
         file: ./browser/entropy/EntropyPanel.jsx

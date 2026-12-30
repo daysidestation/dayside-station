@@ -108,7 +108,7 @@ it('rejects profile-only access', async () => {
 
   expect(screen.getByRole('button', { name: 'Account' })).toBeTruthy();
   fireEvent.click(screen.getByRole('link', { name: 'People' }));
-  expect(await screen.findByText('School instructors')).toBeTruthy();
+  expect(await screen.findByRole('heading', { name: 'School instructors' })).toBeTruthy();
   const calls = fetch.mock.calls.filter(([url]) => url.startsWith('/api/v1/instruct/'));
   expect(calls.some(([url]) => url.startsWith('/api/v1/instruct/people?'))).toBe(true);
   for (const [, init] of calls) {
@@ -327,7 +327,10 @@ it.each(['teacher', 'teacher-next'])('renews admission before opening Queue from
   mount(['admin', 'instruct'], check, '/school/' + base + '/dashboard', school);
   await screen.findByRole('button', { name: 'Sam' }, { timeout: 5000 });
   fireEvent.click(screen.getByRole('button', { name: /^Queue/ }));
-  expect(screen.queryByRole('navigation', { name: 'Workspace' })).toBeNull();
+  // The dashboard stays while the check runs, but it cannot be used and is still the dashboard.
+  const workspace = screen.getByRole('navigation', { name: 'Workspace' });
+  expect(workspace.closest('[inert]')).not.toBeNull();
+  expect(within(workspace).getByRole('button', { name: 'Dashboard' }).getAttribute('aria-current')).toBe('page');
   await screen.findByText('Household administrator access required.');
   expect(check).toHaveBeenCalledTimes(2);
   expect(screen.queryByText('Sam')).toBeNull();

@@ -1,19 +1,19 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ErrorState, LoadingState } from '@/lib/ui';
+import { DataSlot, ErrorState } from '@/lib/ui';
 import { Link, useLocation, useNavigationType } from 'react-router-dom';
 import { useRefreshableRead } from '@/lib/hooks/useRefreshableRead.js';
 
-export function Roster({ api, children }) {
+export function Roster({ api, placeholder, children }) {
   const load = useCallback(async signal => {
     const data = await api.today(signal);
     if (data === null) return null;
     if (!Array.isArray(data?.roster) || !Number.isFinite(Date.parse(data.studyDay))) throw new Error('Unexpected School roster');
     return data;
   }, [api]);
-  return <SchoolRead load={load}>{children}</SchoolRead>;
+  return <SchoolRead load={load} placeholder={placeholder}>{children}</SchoolRead>;
 }
 
-export function SchoolRead({ load, children, navigation, onDenied, label = 'School', deniedTitle }) {
+export function SchoolRead({ load, placeholder, children, navigation, onDenied, label = 'School', deniedTitle }) {
   const [view, setView] = useState({});
   const failed = useCallback(() => setView({ load, failed: true }), [load]);
   const read = useCallback(async (current, signal) => {
@@ -31,13 +31,21 @@ export function SchoolRead({ load, children, navigation, onDenied, label = 'Scho
   useEffect(() => { void reload(); }, [reload]);
 
   const deny = useCallback(() => setView({ load, data: null }), [load]);
-  if (view.load !== load) return <>{navigation}<LoadingState role="status" label={label} text={'Loading ' + label + '…'} /></>;
+  if (view.load !== load) return <>{navigation}<Waiting label={label} placeholder={placeholder} /></>;
   if (view.data) return <>{navigation}{children(view.data, deny)}</>;
-  const denied = view.data === null;
+  return <Refused denied={view.data === null} label={label} title={deniedTitle} onRetry={() => reload()} />;
+}
+
+/** The space a view is about to fill, in the view's own layout (shapes.jsx). */
+export function Waiting({ label, placeholder }) {
+  return <DataSlot role="status" aria-label={'Loading ' + label} name={label} outcome="loading" placeholder={placeholder} />;
+}
+
+export function Refused({ denied, label, title, onRetry }) {
   return <>
-    <ErrorState title={denied ? deniedTitle || 'Household administrator access required.' : label + ' is unavailable.'}
-      detail={denied && !deniedTitle ? 'Sign in with a verified household administrator account.' : undefined}
-      retryLabel="Try again" onRetry={() => reload()} />
+    <ErrorState title={denied ? title || 'Household administrator access required.' : label + ' is unavailable.'}
+      detail={denied && !title ? 'Sign in with a verified household administrator account.' : undefined}
+      retryLabel="Try again" onRetry={onRetry} />
     <Link to="/">Available apps</Link>
   </>;
 }

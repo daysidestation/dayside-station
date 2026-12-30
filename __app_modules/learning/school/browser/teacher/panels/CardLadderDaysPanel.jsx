@@ -1,3 +1,5 @@
+import { DataSlot } from "#frontend/lib/ui";
+import { LinesShape } from './shapes.jsx';
 import { useCardLadderAdminApi } from '../../runtime/useSchoolFeatureApi.js';
 import { SchoolButton } from '../../portal/SchoolButton.jsx';
 /**
@@ -88,7 +90,7 @@ function DayDetail({ learnerId, deckId, day, actorId }) {
     deps: [learnerId, deckId, day, actorId], panel: `${PANEL}-day`,
     isEmpty: (d) => !(d?.answers ?? []).length && !(d?.recordings ?? []).length,
   });
-  if (record.state === 'loading') return <div className="teacher-panel__skeleton" aria-label="Loading the day" />;
+  if (record.state === 'loading') return <DataSlot name="the day" outcome="loading" placeholder={LinesShape} role="status" aria-label="Loading the day" />;
   if (record.state === 'error') {
     return <p className="teacher-panel__error">Couldn’t load this day. <SchoolButton variant="plain" type="button" className="teacher-panel__retry" onClick={record.retry}>Retry</SchoolButton></p>;
   }

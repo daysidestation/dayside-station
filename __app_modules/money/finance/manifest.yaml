@@ -21,6 +21,7 @@ experiences:
       - path: /finances
         activityId: finance
     widget:
+      data: self
       key: finance
       entry:
         file: ./browser/widget.mjs

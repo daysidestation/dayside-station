@@ -1,3 +1,5 @@
+import { DataSlot } from "#frontend/lib/ui";
+import { LinesShape } from './shapes.jsx';
 import { useSchoolApi } from '../../runtime/useSchoolApi.js';
 import { SchoolButton } from '../../portal/SchoolButton.jsx';
 /**
@@ -28,7 +30,7 @@ function FrozenRecord({ learnerId, periodId, titles }) {
     deps: [learnerId, periodId],
     panel: 'frozen-record',
   });
-  if (record.state === 'loading') return <div className="teacher-panel__skeleton" aria-hidden />;
+  if (record.state === 'loading') return <DataSlot name="the closed period" outcome="loading" placeholder={LinesShape} />;
   if (record.state !== 'ok') {
     return (
       <p className="teacher-panel__error">

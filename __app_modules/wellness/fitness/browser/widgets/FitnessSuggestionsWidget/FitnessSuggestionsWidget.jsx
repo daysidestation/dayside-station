@@ -6,30 +6,13 @@ import { buildSuggestionPlayItem } from "./buildSuggestionPlayItem.js";
 import { parseContentId } from "../../lib/contentRef.js";
 import "./FitnessSuggestionsWidget.scss";
 
-function SuggestionsGridSkeleton() {
-  return (
-    <div className="suggestions-grid">
-      {Array.from({ length: 8 }, (_, i) => (
-        <div key={i} className="suggestion-card suggestion-card--skeleton">
-          <div className="suggestion-card__image skeleton shimmer" />
-          <div className="suggestion-card__body">
-            <div className="skeleton shimmer" style={{ height: 10, width: '50%', borderRadius: 3 }} />
-            <div className="skeleton shimmer" style={{ height: 12, width: '80%', borderRadius: 3 }} />
-            <div className="skeleton shimmer" style={{ height: 10, width: '40%', borderRadius: 3 }} />
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-}
-
 export default function FitnessSuggestionsWidget() {
   const rawData = useScreenData('suggestions');
   const { onPlay, onNavigate, lastPlayedContentId, setLastPlayedContentId } = useFitnessScreen();
 
   // Local mutable state for visible cards and overflow
-  const [visibleCards, setVisibleCards] = useState([]);
-  const [overflow, setOverflow] = useState([]);
+  const [visibleCards, setVisibleCards] = useState(() => rawData?.suggestions || []);
+  const [overflow, setOverflow] = useState(() => rawData?.overflow || []);
   const [spentContentId, setSpentContentId] = useState(null);
   const [fadingOut, setFadingOut] = useState(null);
   const [fadingIn, setFadingIn] = useState(null);
@@ -117,7 +100,6 @@ export default function FitnessSuggestionsWidget() {
     onNavigate('show', { id: localId, episodeId: suggestion.contentId, source: 'suggestion' });
   }, [onNavigate]);
 
-  if (rawData === null) return <SuggestionsGridSkeleton />;
   if (visibleCards.length === 0) return null;
 
   return (

@@ -1,0 +1,45 @@
+// See DataSlot.jsx.
+.ds-slot {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  outline: none; // focused by script after Retry, never by Tab
+}
+
+.ds-slot__body {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+
+  > :only-child { flex: 1 1 auto; }
+}
+
+// The message lies over the shape it replaces, so a failure keeps the height.
+.ds-slot--failed > .ds-slot__body {
+  display: grid;
+  > * { grid-area: 1 / 1; min-width: 0; }
+}
+
+// The space is held at once, but its drawing waits a moment: an answer that comes
+// quickly replaces an empty space, not a flash of grey. DataSlot.jsx sets the delay.
+.ds-slot--loading > .ds-slot__body { animation: ds-slot-appear var(--ds-motion-fast) ease-out backwards; }
+@media (prefers-reduced-motion: reduce) { .ds-slot--loading > .ds-slot__body { animation-timing-function: step-start; } }
+
+.ds-slot__held { visibility: hidden; }
+.ds-slot__held .ds-skeleton--animate::after { animation: none; }
+
+.ds-slot__failed,
+.ds-slot__stale {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5em;
+  color: var(--ds-text-mid);
+}
+
+.ds-slot__failed { place-content: center; }
+
+.ds-slot__fallback { width: 100%; }
