@@ -32,29 +32,26 @@ test('HOUSE.2b: two browser devices agree on the local player title and state', 
 
     await sender.getByTestId('app-nav-devices').click();
     await expect(sender.getByTestId(senderCard)).toContainText('Sender browser');
-    await expect(sender.getByTestId(`fleet-this-device-browser:${senderId}`)).toHaveText('This device');
+    await expect(sender.getByTestId(`fleet-state-browser:${senderId}`)).toContainText('This browser');
     await expect(sender.getByTestId(senderCard)).toContainText('Arrival');
-    await expect(sender.getByTestId(`fleet-state-browser:${senderId}`)).toHaveText('Playing');
+    await expect(sender.getByTestId(`fleet-state-browser:${senderId}`)).toContainText('Playing');
 
     await observer.getByTestId('app-nav-devices').click();
     await expect(observer.getByTestId(senderCard)).toContainText('Sender browser', { timeout: 30000 });
     await expect(observer.getByTestId(senderCard)).toContainText('Arrival');
-    await expect(observer.getByTestId(`fleet-state-browser:${senderId}`)).toHaveText('Playing');
+    await expect(observer.getByTestId(`fleet-state-browser:${senderId}`)).toContainText('Playing');
 
     await observer.getByTestId(`fleet-pause-browser:${senderId}`).click();
     await expect.poll(() => native.evaluate(video => video.paused), { timeout: 15000 }).toBe(true);
-    await expect(sender.getByTestId(`fleet-state-browser:${senderId}`)).toHaveText('Paused');
-    await expect(observer.getByTestId(`fleet-state-browser:${senderId}`)).toHaveText('Paused', { timeout: 30000 });
+    await expect(sender.getByTestId(`fleet-state-browser:${senderId}`)).toContainText('Paused');
+    await expect(observer.getByTestId(`fleet-state-browser:${senderId}`)).toContainText('Paused', { timeout: 30000 });
     await expect(observer.getByTestId(senderCard)).toContainText('Arrival');
 
     await sender.close();
-    await expect(observer.getByTestId(`fleet-state-browser:${senderId}`)).toHaveText(/Idle|Stopped/, { timeout: 30000 });
-    await expect(observer.getByTestId(senderCard)).not.toContainText('Out of date');
+    await expect(observer.getByTestId(`fleet-state-browser:${senderId}`)).toHaveText(/^On/, { timeout: 30000 });
     await observer.clock.fastForward(120_001);
-    await expect(observer.getByTestId(senderCard)).toContainText('Out of date');
-    await expect(observer.getByTestId(`fleet-state-browser:${senderId}`)).toHaveText('Uncertain');
-    await expect(observer.getByTestId(senderCard)).toContainText('Last heard');
-    await expect(observer.getByTestId(`fleet-uncertain-browser:${senderId}`)).toContainText('may not be confirmed');
+    await expect(observer.getByTestId(`fleet-state-browser:${senderId}`)).toContainText(/Not sure, last heard \d+ min ago/);
+    await expect(observer.getByTestId(`fleet-unsure-browser:${senderId}`)).toBeVisible();
   } finally {
     await Promise.all([senderContext.close(), observerContext.close()]);
   }

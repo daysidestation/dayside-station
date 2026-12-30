@@ -256,14 +256,15 @@ for (const width of [390, 1440]) {
       await expect(page.getByTestId('fleet-peek-previous')).toBeVisible();
       await expect.poll(() => Boolean(socket)).toBe(true);
       socket.close({ code: 1001, reason: 'fixture restart' });
-      const error = page.getByTestId('fleet-error');
-      await expect(error).toBeVisible({ timeout: 20000 });
-      await expect(error.getByText('Technical details')).toBeVisible();
-      await error.getByRole('button', { name: 'Retry' }).click();
+      // The list it had stays while it says that it could not be read again.
+      const slot = page.getByTestId('fleet-slot');
+      await expect(slot.getByText('Couldn’t refresh your devices')).toBeVisible({ timeout: 20000 });
+      await expect(page.getByTestId('fleet-peek-previous')).toBeVisible();
+      await slot.getByRole('button', { name: 'Retry' }).click();
       try {
         await expect.poll(() => reads).toBe(3);
-        await expect(page.getByTestId('fleet-loading')).toBeVisible();
-        await expect(page.getByTestId('fleet-peek-previous')).toHaveCount(0);
+        await expect(page.getByTestId('fleet-loading')).toHaveCount(0);
+        await expect(page.getByTestId('fleet-peek-previous')).toBeVisible();
       } finally {
         recover();
       }

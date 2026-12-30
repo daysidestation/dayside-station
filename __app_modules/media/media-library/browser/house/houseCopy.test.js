@@ -22,19 +22,21 @@ describe('startStatusLine (RQ-HOUSE-04)', () => {
     expect(startStatusLine({ phase: 'started', updatedAt: '2026-10-03T14:05:00.000Z' }, { now: NOW })).toBe(null);
   });
 
-  it('shows a failure with its step and time, to everyone, until a later start succeeds', () => {
-    const failed = { phase: 'failed', step: 'power', error: 'timeout', updatedAt: '2026-10-03T14:02:00.000Z' };
-    expect(startStatusLine(failed, { kind: 'tv', now: NOW }))
-      .toEqual({ tone: 'failed', text: `Couldn't start at ${at('2026-10-03T14:02:00.000Z')}: Turning on TV failed (timeout)` });
-    expect(startStatusLine({ phase: 'failed', step: 'playback', error: 'The screen did not confirm playback', updatedAt: '2026-10-03T14:02:00.000Z' }, { now: NOW }).text)
-      .toBe(`Couldn't start at ${at('2026-10-03T14:02:00.000Z')}: The screen did not confirm playback`);
+  it('says a failure in plain words with its time, to everyone, until a later start succeeds', () => {
+    const time = at('2026-10-03T14:02:00.000Z');
+    const failed = (step, error, kind) => startStatusLine({ phase: 'failed', step, error, updatedAt: '2026-10-03T14:02:00.000Z' }, { name: 'Den', kind, now: NOW });
+    expect(failed('power', 'timeout', 'tv')).toEqual({ tone: 'failed', text: `Den didn't turn on, ${time}`, failure: { step: 'power', error: 'timeout', at: '2026-10-03T14:02:00.000Z' } });
+    expect(failed('power', 'timeout', 'speaker').text).toBe(`Den didn't wake up, ${time}`);
+    expect(failed('verify', 'http 500', 'phone').text).toBe(`Den didn't answer, ${time}`);
+    expect(failed('playback', 'The screen did not confirm playback', 'screen').text).toBe(`Den didn't start playing, ${time}`);
+    expect(failed(undefined, 'boom', 'tv').text).toBe(`Den didn't start, ${time}`);
     const later = { phase: 'started', updatedAt: '2026-10-03T13:00:00.000Z', lastFailure: { step: 'load', error: 'no ack', at: '2026-10-03T12:00:00.000Z' } };
-    expect(startStatusLine(later, { now: NOW }).tone).toBe('failed');
+    expect(startStatusLine(later, { name: 'Den', now: NOW })).toMatchObject({ tone: 'failed', text: `Den didn't start playing, ${at('2026-10-03T12:00:00.000Z')}` });
   });
 
-  it('marks a start that went quiet', () => {
-    expect(startStatusLine({ phase: 'starting', step: 'load', stale: true, updatedAt: '2026-10-03T14:00:00.000Z' }, { now: NOW }))
-      .toEqual({ tone: 'failed', text: `A start stopped reporting at ${at('2026-10-03T14:00:00.000Z')}` });
+  it('marks a start that stopped reporting', () => {
+    expect(startStatusLine({ phase: 'starting', step: 'load', stale: true, updatedAt: '2026-10-03T14:00:00.000Z' }, { name: 'Den', now: NOW }))
+      .toMatchObject({ tone: 'failed', text: `Den stopped answering while it was starting, ${at('2026-10-03T14:00:00.000Z')}` });
     expect(startStatusLine(null, { now: NOW })).toBe(null);
   });
 });

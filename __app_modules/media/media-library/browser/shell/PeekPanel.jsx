@@ -24,7 +24,7 @@ import { FleetContext } from "../fleet/FleetProvider.jsx";
 import { LIST_WAIT_MS } from "../fleet/useConnection.js";
 import { useEnded } from "../shared/waits.jsx";
 import mediaLog from "../logging/mediaLog.js";
-import { deviceName, deviceLocation } from "../fleet/deviceDisplay.js";
+import { awayReason, deviceName, deviceLocation } from "../fleet/deviceDisplay.js";
 import { DeviceIcon } from "../fleet/DeviceIcon.jsx";
 import { useIntent } from "../peek/useIntent.js";
 import { intentCue, intentWords } from "../peek/intent.js";
@@ -215,12 +215,13 @@ export function PeekPanel({ deviceId }) {
   const reading = (!!openDocument || showsDocument(realSnap)) && !!ctl.controller?.reading;
   const statePending = playIntent?.showIntent === true;
   const itemPending = itemIntent?.showIntent === true;
+  const calledBy = deviceName(device, deviceId);
   const availability = useMemo(() => {
-    if (entry?.offline) return { available: false, reason: 'This device is offline' };
-    if (entry?.isStale) return { available: false, reason: 'This device state is out of date' };
-    if (!realSnap) return { available: false, reason: 'Playback state is unavailable for this device' };
+    const away = awayReason({ offline: entry?.offline, isStale: entry?.isStale }, calledBy);
+    if (away) return { available: false, reason: away };
+    if (!realSnap) return { available: false, reason: `${calledBy} has not said what it is playing` };
     return { available: true };
-  }, [entry?.isStale, entry?.offline, realSnap]);
+  }, [entry?.isStale, entry?.offline, realSnap, calledBy]);
 
   // Return the actual ack promise to TransportBar. It displays a plain failure
   // when an optimistic remote command cannot be confirmed; swallowing it here

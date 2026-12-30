@@ -48,6 +48,8 @@ import { ItemDestinationPicker } from "../actions/ItemDestinationPicker.jsx";
 import { useHouseholdResultActions } from "../household/useHouseholdResultActions.js";
 import { usePlayDestination } from "../habits/usePlayDestination.js";
 import { rankByHabits } from "../habits/mediaHabits.js";
+import { itemsForPick, usePickFor } from "./pickFor.js";
+import { LeftOutNote, PickForChip } from "./PickForChip.jsx";
 import { PlayChoice } from "./PlayChoice.jsx";
 import { useReturnFromSearchDetail } from "./useReturnFromSearchDetail.js";
 import { useSearchRecents } from "./useSearchRecents.js";
@@ -69,6 +71,15 @@ export function MediaContentSearch({ inputRef: suppliedInputRef }) {
   const { scopes, currentScopeKey, currentScope, setScopeKey, resetScope, noteSearchWords } = useSearchContext();
   const { dispatch, dispatchLeafVerb, playContainerAsQueue } = useContentDispatch();
   const { rowLabelsFor, continueFor, screenFor } = useRowLabels();
+  // Opened for one device: one pick, there (pickFor.js).
+  const pick = usePickFor();
+  // What the open list closes for: a pick just sent, or a page opened from a row (the pick then goes on).
+  const closingRef = useRef(null);
+  const picked = useCallback((route) => {
+    if (!pick || (route !== 'cast' && route !== 'local')) return undefined;
+    closingRef.current = { sent: pick };
+    return 'close';
+  }, [pick]);
   const { extraActions, runHousehold } = useHouseholdResultActions();
   const { push } = useNav();
   const { scoresFor, rememberedFor, recordPick } = usePlayDestination();
@@ -95,7 +106,7 @@ export function MediaContentSearch({ inputRef: suppliedInputRef }) {
     if (words && words.trim().length >= 2) recents.remember(words.trim(), currentScopeRef.current);
   }, [recents]);
   const idle = useMemo(() => ({
-    items: recents.continueItems,
+    items: itemsForPick(recents.continueItems, pick),
     itemsTitle: 'Continue',
     searches: recents.searches,
     onPickItem: (item, via) => log.info('search.recent-picked', { kind: 'continue', contentId: item?.id ?? null, via }),
@@ -108,7 +119,7 @@ export function MediaContentSearch({ inputRef: suppliedInputRef }) {
     onForgetSearch: (entry) => recents.forget(entry.text),
     onClearSearches: () => recents.clear(),
     onShown: (counts) => log.info('search.recents-shown', counts),
-  }), [recents, scopes, setScopeKey, resetScope, log]);
+  }), [recents, scopes, setScopeKey, resetScope, log, pick]);
   // A remembered pick holds row 1 from the first keystroke (drawn from what
   // was kept of it) in the catalog-wide scope only — a narrowed scope shows
   // only what the search returns for it.
@@ -132,10 +143,10 @@ export function MediaContentSearch({ inputRef: suppliedInputRef }) {
     // The matches found outside the scope: editions once, picks for these
     // words first; the list on screen (its words, positions, link card) is
     // not theirs to change.
-    if (crossScope) return rankByHabits(collapseResultEditions(results), scoresFor(query), null);
+    if (crossScope) return rankByHabits(itemsForPick(collapseResultEditions(results), pick), scoresFor(query), null);
     queryRef.current = query;
     // The leading rows are on their way: nothing is drawn that they would move.
-    const collapsed = awaitingTop ? [] : collapseResultEditions(orderByIntent(results, top));
+    const collapsed = awaitingTop ? [] : itemsForPick(collapseResultEditions(orderByIntent(results, top)), pick);
     const scores = scoresFor(query);
     const ranked = // A placeholder only while sources are still answering: a search that
     // settles without the item (gone from the library) shows what it found.
@@ -149,7 +160,7 @@ export function MediaContentSearch({ inputRef: suppliedInputRef }) {
     const shown = linkItem && query.trim() === boxText.trim() ? [linkItem, ...sectioned] : sectioned;
     shownRef.current = shown;
     return shown;
-  }, [scoresFor, rememberedFor, wholeCatalog, linkItem, boxText]);
+  }, [scoresFor, rememberedFor, wholeCatalog, linkItem, boxText, pick]);
   // The header's destination control is in use: keep this search open (FIND.1b).
   const { active: destinationInteractionActive, openList: openDestinationList } = useDestinationInteraction();
 
@@ -205,7 +216,7 @@ export function MediaContentSearch({ inputRef: suppliedInputRef }) {
       const route = dispatchLeafVerb('playNow', id, item, from);
       ask(route);
       log.info('dispatch', { contentId: id, route, verb: 'play' });
-      return;
+      return picked(route);
     }
     // FIND.8b/AC2: with a part under way the inline play IS "Continue S2E7".
     const cont = continueFor(item);
@@ -215,12 +226,13 @@ export function MediaContentSearch({ inputRef: suppliedInputRef }) {
       const route = dispatchLeafVerb('playNow', cont.contentId, episode, { ...from, launchedFrom: containerLaunch(id, item) });
       ask(route, episode);
       log.info('dispatch', { contentId: cont.contentId, route, verb: 'continue' });
-      return;
+      return picked(route);
     }
     const route = playContainerAsQueue(id, item, from);
     ask(route);
     log.info('dispatch', { contentId: id, route, verb: 'playAll' });
-  }, [playContainerAsQueue, dispatchLeafVerb, continueFor, log, recordPick, rememberWords, link, searchFrom]);
+    return picked(route);
+  }, [picked, playContainerAsQueue, dispatchLeafVerb, continueFor, log, recordPick, rememberWords, link, searchFrom]);
 
   // A row's ▶ is an icon named for where it plays; a right-click or long
   // press on it opens the destination list for that one play.
@@ -256,18 +268,30 @@ export function MediaContentSearch({ inputRef: suppliedInputRef }) {
       return 'close';
     }
     const from = searchFrom(id);
-    if (action === 'playHere') { dispatchLeafVerb('playNow', id, item, { ...from, targetIds: [] }); return; }
+    if (action === 'playHere') return picked(dispatchLeafVerb('playNow', id, item, { ...from, targetIds: [] }));
     if (action === 'playOn' || action === 'addOn') { setOneShotAction({ kind: action, item, ...from }); return; }
     if (action !== 'detail' && action !== 'details') {
       const route = dispatchLeafVerb(action === 'upNext' ? 'playFirst' : action, id, item, from);
       if (route === 'ask') setOneShotAction({ kind: 'playOn', item, ...from });
-      return;
+      return picked(route);
     }
     // Details is a look, like selecting the row: the list closes (the words
     // stay) and the info view opens; Back comes back to these results.
     push('detail', { contentId: id, from: 'search' });
+    closingRef.current = { opened: true };
     return 'close';
-  }, [push, log, dispatchLeafVerb, runHousehold, recordPick, screenFor, rememberWords, link, searchFrom]);
+  }, [push, log, dispatchLeafVerb, picked, runHousehold, recordPick, screenFor, rememberWords, link, searchFrom]);
+
+  // The list closed. A pick made, or given up with Escape, goes back to the button that opened the search.
+  const handleClose = useCallback((reason) => {
+    const closing = closingRef.current;
+    closingRef.current = null;
+    const made = closing?.sent ?? pick;
+    if (!made || closing?.opened) return;
+    mediaLog.pickForClosed({ deviceId: made.deviceId, reason: closing?.sent ? 'picked' : reason });
+    made.clear();
+    if (reason === 'escape') made.returnFocusRef?.current?.focus({ preventScroll: true });
+  }, [pick]);
 
   return (
     <div data-testid="media-search-bar" className="media-search-bar">
@@ -281,7 +305,7 @@ export function MediaContentSearch({ inputRef: suppliedInputRef }) {
           if (e.key === 'ArrowDown' && e.altKey && e.target?.tagName === 'INPUT') {
             e.preventDefault();
             e.stopPropagation();
-            openDestinationList?.();
+            if (!pick) openDestinationList?.();
             return;
           }
           viaRef.current = e.key === 'Enter' ? 'enter' : 'tap';
@@ -312,7 +336,11 @@ export function MediaContentSearch({ inputRef: suppliedInputRef }) {
           // Always square: a source that answers later must not resize the rows on screen.
           renderArtSet={(items, rows) => <ArtCollection frame="square" items={items} className="media-search-art">{rows}</ArtCollection>}
           // The box names the scope it searches while one other than All is on.
-          placeholder={wholeCatalog || !currentScope?.label ? 'Search the library…' : `Search ${currentScope.label}…`}
+          placeholder={pick ? 'Search' : wholeCatalog || !currentScope?.label ? 'Search the library…' : `Search ${currentScope.label}…`}
+          boxLead={pick && <PickForChip pick={pick} onRemove={() => { pick.clear(); inputRef.current?.focus(); }} />}
+          boxLeadWidth={pick ? `min(${pick.said.length + 9}ch + 3.5rem, 60%)` : undefined}
+          listFooter={pick && <LeftOutNote pick={pick} />}
+          onClose={handleClose}
           selectContainers
           quietErrors
           searchParams={currentScope?.params ?? ''}
@@ -332,7 +360,7 @@ export function MediaContentSearch({ inputRef: suppliedInputRef }) {
           scopeKey={currentScopeKey}
           scopeLabel={currentScope?.label ?? null}
           logApp="media"
-          dropdownClassName="media-search-dropdown"
+          dropdownClassName={`media-search-dropdown${pick ? ' media-search-dropdown--for-one' : ''}`}
           dropdownLeft={railEdge}
           // The filters belong to the search: they show with it, above what it finds.
           dropdownHeader={<ScopeChips />}

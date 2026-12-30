@@ -107,7 +107,7 @@ for (const [size, viewport] of SIZES) {
       await expect.poll(() => cards.count(), { timeout: 20000 }).toBeGreaterThan(1);
       const states = await page.locator('[data-testid^="fleet-state-"]').allTextContents();
       expect(states.length).toBe(await cards.count());
-      for (const text of states) expect(text.trim(), 'fleet state text').toMatch(/^(Playing|Paused|Idle|Off|Uncertain|Starting|Buffering|Having trouble|Something went wrong|Not reporting)/);
+      for (const text of states) expect(text.trim(), 'fleet state text').toMatch(/^(Playing|Paused|In use|On|Off|You are using it now|Not sure|Not known|Not heard from|Starting|Buffering|Having trouble|Something went wrong|Not reporting)/);
     });
 
     test(`[RELY.11a/AC1] ${size}: text at 200% reflows without clipping, overlap or a sideways page`, async ({ page }) => {

@@ -6,7 +6,7 @@ import { FleetContext } from "../fleet/FleetProvider.jsx";
 import { createSessionStore } from "../session/sessionStore.js";
 import { LocalSessionContext } from "../session/LocalSessionContext.js";
 
-// ── Mocks (hook-level, per repo convention — see FleetPlayPicker.test.jsx) ──
+// ── Mocks (hook-level) ──
 const dispatchToTarget = vi.fn();
 vi.mock("./useDispatch.js", () => ({
   useDispatch: () => ({ dispatchToTarget }),

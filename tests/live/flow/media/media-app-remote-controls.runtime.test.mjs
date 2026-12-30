@@ -520,7 +520,7 @@ test('[STEER.3a/AC4] disconnected virtual receiver becomes unavailable and recon
   await expect(sender.getByText('Offline', { exact: true })).toBeVisible({ timeout: 75000 });
   const toggle = sender.getByTestId('np-toggle');
   await expect(toggle).toBeDisabled();
-  await expect(sender.getByText('This device is offline', { exact: true })).toBeVisible();
+  await expect(sender.getByText(/ is off$/)).toBeVisible();
   const disabledBox = await toggle.boundingBox();
   expect(disabledBox, 'the unavailable control remains visibly targetable').not.toBeNull();
   await sender.mouse.click(disabledBox.x + disabledBox.width / 2, disabledBox.y + disabledBox.height / 2);

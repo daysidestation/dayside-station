@@ -11,6 +11,7 @@
 // Claims the player host so the ambient Player's visual output portals here;
 // navigation away releases the host and audio continues from the hidden
 // mount. Playback-speed control goes through the session controller only.
+import { thisPage } from "../fleet/thisPage.js";
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { normalizeImageUrl } from '../../../../../frontend/src/lib/api.mjs';
 import { ActionIcon, Tooltip } from '@mantine/core';
@@ -240,7 +241,7 @@ export function NowPlayingView({ destinationControlRef = null }) {
             {stateWord ?? playbackStateLabel(snapshot?.state)}
           </span>
           {stateWord && where && <span aria-hidden="true"> · </span>}
-          {where && <span className="np-where-name" data-testid="np-where">{stateWord ? where : where.replace(/^on /, 'Playing on ')}</span>}
+          {where && <span className="np-where-name" data-testid="np-where">{stateWord ? where : `Playing ${where}`}</span>}
           {sleepStatus && <span className="np-sleep" data-testid="np-sleep"> · {sleepStatus}</span>}
         </div>
       )}
@@ -249,7 +250,7 @@ export function NowPlayingView({ destinationControlRef = null }) {
 
   // ⚙ holds the rare per-item settings (Speed is TransportBar's own); More ⋯
   // holds Stop and the session settings (owner rulings 2026-11-27).
-  const settingsItems = <QualityMenuItem target="local" targetLabel="this device" />;
+  const settingsItems = <QualityMenuItem target="local" targetLabel={thisPage().name.toLowerCase()} />;
   const moreItems = (
     <>
       <SessionControlMenuItems target="local" />

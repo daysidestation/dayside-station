@@ -365,8 +365,8 @@ test('[STEER.11a/AC3] Pause all names the screens it could not pause, and says w
   await pinBrowserIdentity(page);
   await gotoMedia(page);
   await openHouse(page, vp);
-  await expect(page.getByTestId(`fleet-state-${SCRIPTED.POWER}`)).toHaveText('Playing', { timeout: 40000 });
-  await expect(page.getByTestId(`fleet-state-${A}`)).toHaveText('Playing', { timeout: 40000 });
+  await expect(page.getByTestId(`fleet-state-${SCRIPTED.POWER}`)).toContainText('Playing', { timeout: 40000 });
+  await expect(page.getByTestId(`fleet-state-${A}`)).toContainText('Playing', { timeout: 40000 });
   await page.getByTestId('house-pause-all').click();
   const tray = page.getByTestId('dispatch-tray');
   // The screen that answered is paused; the one that did not is listed, by name, as not paused.

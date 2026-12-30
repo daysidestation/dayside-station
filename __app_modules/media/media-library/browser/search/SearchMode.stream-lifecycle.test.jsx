@@ -79,6 +79,8 @@ describe('SearchMode streaming lifecycle', () => {
     act(() => { MockEventSource.instances[0].simulateError(); });
 
     expect(screen.getByTestId('search-mode-stream-error')).toHaveTextContent('Lost connection to the search service.');
+    // The rows keep their room, unseen.
+    expect(screen.getByTestId('search-mode-held').querySelectorAll('.ds-slot__held .result-row').length).toBeGreaterThan(1);
     expect(screen.queryByTestId('search-mode-empty')).toBeNull();
     fireEvent.click(screen.getByTestId('search-mode-stream-retry'));
     await waitFor(() => expect(MockEventSource.instances).toHaveLength(2));

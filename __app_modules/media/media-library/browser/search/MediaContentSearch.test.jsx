@@ -107,6 +107,7 @@ vi.mock("./link/useLinkResult.js", () => ({
   isLinkItem: (item) => String(item?.id ?? '').startsWith('share-link:'),
 }));
 
+import { PickForContext, makePick } from "./pickFor.js";
 import { MediaContentSearch } from "./MediaContentSearch.jsx";
 import { Button } from '@/lib/ui/Button.jsx';
 import { MantineProvider } from '@mantine/core';
@@ -152,6 +153,43 @@ beforeEach(() => {
     setScopeKey: vi.fn(),
     resetScope: vi.fn(),
   };
+});
+
+describe('MediaContentSearch opened for one device', () => {
+  const clear = vi.fn();
+  const opener = { focus: vi.fn() };
+  const renderFor = (deviceId = 'livingroom-tv') => {
+    clear.mockReset(); opener.focus.mockReset();
+    const pick = { ...makePick({ deviceId, returnFocusRef: { current: opener } }, { devices: [office, livingRoom] }), clear };
+    return render(withAim(<PickForContext.Provider value={pick}><MediaContentSearch /></PickForContext.Provider>));
+  };
+
+  it('a pick closes the list, ends the pick and gives focus back', () => {
+    playContainerAsQueue.mockReturnValue('cast');
+    renderFor();
+    let answer;
+    act(() => { answer = comboboxProps.onPlayAll({ id: 'plex:663508', title: 'Tuttle Twins', type: 'show' }); });
+    expect(answer).toBe('close');
+    fireEvent.click(screen.getByTestId('close-search'));
+    expect(clear).toHaveBeenCalled();
+    expect(opener.focus).toHaveBeenCalled();
+  });
+
+  it('Details keeps the pick; clicking away ends it', () => {
+    renderFor();
+    fireEvent.click(screen.getByTestId('more-detail'));
+    fireEvent.click(screen.getByTestId('close-search'));
+    expect(clear).not.toHaveBeenCalled();
+    act(() => comboboxProps.onClose('outside'));
+    expect(clear).toHaveBeenCalled();
+    expect(opener.focus).not.toHaveBeenCalled();
+  });
+
+  it('leaves the box as it is without one', () => {
+    render(<MediaContentSearch />);
+    expect(comboboxProps.boxLead).toBeFalsy();
+    expect(comboboxProps.listFooter).toBeFalsy();
+  });
 });
 
 describe('MediaContentSearch', () => {

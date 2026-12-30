@@ -25,6 +25,7 @@
 // Next is the screen's `item` intent: the next title shows at once ("Starting
 // Two…"), a second Next steps on from it, and "<screen> stayed on One" says
 // when it did not happen.
+import { findDevice } from '../fleet/findDevice.js';
 import React, { useContext, useEffect, useRef } from 'react';
 import { PlainButton } from "../shared/PlainButton.jsx";
 import {
@@ -371,7 +372,7 @@ export function ScreenHandle() {
       const entry = store?.getEntry?.(id) ?? null;
       return entry?.offline && heldOpen(id) ? { ...entry, offline: false } : entry;
     },
-    isLocal: (id) => devices.find((d) => d.id === id)?.isLocal === true,
+    isLocal: (id) => findDevice(devices, id)?.isLocal === true,
   });
   if (!picked) return null;
   return <HandleBar key={picked.deviceId} deviceId={picked.deviceId} why={picked.why} />;

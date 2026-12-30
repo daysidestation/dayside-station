@@ -295,11 +295,35 @@ describe('the connection, and whether the screens have answered', () => {
     await start();
     emit(OPEN);
     emit(DROPPED);
+    emit(CONNECTING); // trying again starts no new wait
+    await wait(2999);
+    expect(fleet.connection).toBe('connected');
+    await wait(1);
     expect(fleet.connection).toBe('lost');
     emit(CONNECTING); // trying again is still lost
     expect(fleet.connection).toBe('lost');
     emit(OPEN);
     expect(fleet.connection).toBe('connected');
+  });
+
+  it('a drop that is over within the grace time changes nothing on the page', async () => {
+    let house;
+    function House() { house = useFleetSummary(); return null; }
+    await start();
+    render(<FleetProvider><House /></FleetProvider>);
+    const feed = [...deviceStateSubscribers].reverse().find(({ topic }) => topic === 'device-state:tv-1');
+    emit(OPEN);
+    act(() => feed.callback({ deviceId: 'tv-1', snapshot: { state: 'playing', currentItem: { title: 'Arrival' } }, reason: 'change', ts: new Date().toISOString() }));
+    expect(house).toMatchObject({ playing: 1, title: 'Arrival' });
+    emit(DROPPED);
+    await wait(2000);
+    expect(house).toMatchObject({ playing: 1, title: 'Arrival' });
+    emit(OPEN);
+    await wait(5000);
+    expect(house).toMatchObject({ playing: 1, title: 'Arrival', unknown: null });
+    emit(DROPPED);
+    await wait(3000);
+    expect(house).toMatchObject({ playing: 0, total: 0, unknown: 'lost' });
   });
 
   it('is lost when no first connection arrives within the grace time, however often it tries', async () => {
@@ -462,16 +486,21 @@ describe('the connection, and whether the screens have answered', () => {
 
   it('keeps what a screen was in use for through a brief drop, marked as out of date, until it is read again', async () => {
     let down = false;
+    let failRead;
     await start({ reads: async (url) => {
       if (down) throw new TypeError('Failed to fetch');
-      return new URL(url).searchParams.has('since') ? new Promise(() => {}) : page('tv-1', [lesson]);
+      return new URL(url).searchParams.has('since') ? new Promise((_, reject) => { failRead = () => reject(new TypeError('Failed to fetch')); }) : page('tv-1', [lesson]);
     } });
     emit(OPEN);
-    await wait(0);
+    await wait(100);
     expect(fleet.activities.get('tv-1')).toMatchObject({ revision: 7 });
     expect(fleet.activities.get('tv-1').stale).toBeUndefined();
     down = true;
     emit(DROPPED);
+    failRead();
+    await wait(2999);
+    expect(fleet.activities.get('tv-1').stale).toBeUndefined();
+    await wait(1);
     expect(fleet.activities.get('tv-1')).toMatchObject({ stale: true, activities: [{ id: 'l' }] });
     await wait(6000); // the read during the drop fails too
     expect(fleet.activities.get('tv-1')).toMatchObject({ stale: true });
@@ -488,6 +517,27 @@ describe('the connection, and whether the screens have answered', () => {
     expect(fleet.activities.has('tv-1')).toBe(false);
   });
 
+  it('a read lost in a gap shorter than the grace time leaves the lesson on, and is made good at once', async () => {
+    let down = false;
+    let failRead;
+    await start({ reads: async (url) => {
+      if (down) throw new TypeError('Failed to fetch');
+      return new URL(url).searchParams.has('since') ? new Promise((_, reject) => { failRead = () => reject(new TypeError('Failed to fetch')); }) : page('tv-1', [lesson]);
+    } });
+    emit(OPEN);
+    await wait(100);
+    down = true;
+    emit(DROPPED);
+    failRead();
+    await wait(1500);
+    down = false;
+    emit(OPEN);
+    for (let second = 0; second < 6; second += 1) {
+      expect(fleet.activities.get('tv-1').stale).toBeUndefined();
+      await wait(1000);
+    }
+  });
+
   it('reads each screen\'s activities once through the first connection, and again after a loss', async () => {
     // 500: read again after 5 s, so any read before that was started by the connection.
     const reads = vi.fn(async () => ({ ok: false, status: 500 }));
@@ -499,6 +549,7 @@ describe('the connection, and whether the screens have answered', () => {
     await wait(0);
     expect(reads).toHaveBeenCalledTimes(1);
     emit(DROPPED);
+    await wait(3000);
     emit(OPEN);
     await wait(0);
     expect(reads.mock.calls.length).toBeGreaterThan(1);
@@ -660,17 +711,17 @@ describe('trusted browser aliases', () => {
     expect(devices[0].sourceId).toBe('browser:new');
     expect(new Set(subscribedIds)).toEqual(new Set(['browser:old']));
     expect(subscribedIds).toHaveLength(1);
-    expect(summary).toMatchObject({total:1,active:1,playing:1});
+    expect(summary).toMatchObject({total:1,playing:1});
     await act(async () => vi.advanceTimersByTimeAsync(120000));
     expect(summary.playing).toBe(0);
     expect(subscribedIds).toEqual(['browser:old']);
     act(() => play());
     expect(summary.playing).toBe(1);
     act(() => play('playing', false));
-    expect(summary.active).toBe(0);
+    expect(summary.total).toBe(0);
     act(() => play());
     act(() => play('stopped'));
-    expect(summary.active).toBe(0);
+    expect(summary.total).toBe(0);
     view.unmount();
   });
 });

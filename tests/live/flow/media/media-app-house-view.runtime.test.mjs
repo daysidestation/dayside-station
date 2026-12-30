@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { HOUSE_FIXTURE_TITLE } from '../../../_lib/media-house-fixture.mjs';
-import { playResult, playResultHere, answerSpotChooser } from './lib/search.mjs';
+import { playResult, playResultHere, playFromDevices, answerSpotChooser } from './lib/search.mjs';
 
 // House view, naming, screen admin and routine history (Media P1/P2 batch C)
 // against a REAL mounted virtual receiver and the REAL house router/services.
@@ -100,9 +100,7 @@ test('HOUSE.2a/5a, PLAY.10a, STEER.11a: every row shows start status and who sta
     await openHouse(sender.page);
     const row = sender.page.getByTestId(`fleet-card-${DEVICE}`);
     await expect(row).toBeVisible({ timeout: 30000 });
-    await sender.page.getByTestId(`fleet-play-${DEVICE}`).click();
-    await sender.page.getByTestId(`fleet-play-input-${DEVICE}`).fill(HOUSE_FIXTURE_TITLE.query);
-    await sender.page.getByTestId(`fleet-play-result-${HOUSE_FIXTURE_TITLE.id}`).click();
+    await playFromDevices(sender.page, DEVICE, HOUSE_FIXTURE_TITLE.query, HOUSE_FIXTURE_TITLE.id);
     await expect.poll(async () => (await state(request))?.state, { timeout: 120000 }).toBe('playing');
 
     // RQ-HOUSE-04: the start reaches every house view, not only the sender's.
@@ -148,7 +146,7 @@ test('HOUSE.2a/5a, PLAY.10a, STEER.11a: every row shows start status and who sta
     await call(request, 'GET', `${base}/load?play=${HOUSE_FIXTURE_TITLE.id}&dispatchId=${randomUUID()}`);
     await expect.poll(async () => (await call(request, 'GET', `${base}/start-status`)).body?.status?.phase, { timeout: 300000 })
       .toBe('failed');
-    await expect(observer.page.getByTestId(`house-start-status-${DEVICE}`)).toHaveText(/^Couldn't start at /, { timeout: 15000 });
+    await expect(observer.page.getByTestId(`house-start-status-${DEVICE}`)).toHaveText(/ didn't .+, \d/, { timeout: 15000 });
     await shot(observer.page, 'house-row-failed-tablet');
   } finally {
     await Promise.all([sender.context.close(), observer.context.close()]);

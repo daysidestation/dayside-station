@@ -10,6 +10,12 @@ import { useDevices } from "./useDevices.js";
 
 beforeEach(() => { apiMock.mockReset(); });
 
+async function reread(result) {
+  let refreshed;
+  act(() => { refreshed = result.current.refresh(); });
+  await act(async () => { await refreshed; });
+}
+
 describe('useDevices', () => {
   it('fetches /api/v1/device/config on mount', async () => {
     apiMock.mockResolvedValueOnce({
@@ -119,26 +125,27 @@ describe('useDevices', () => {
     expect(result.current.devices).toEqual([]);
   });
 
-  it('settles a failed refresh and keeps its roster empty until recovery succeeds', async () => {
-    let recover;
+  it('keeps the list through a refresh that fails, and says that it failed', async () => {
     apiMock.mockResolvedValueOnce({ devices: { screen: { fleet: true } } })
       .mockRejectedValueOnce(new Error('offline'))
-      .mockImplementationOnce(() => new Promise(resolve => { recover = resolve; }));
+      .mockResolvedValueOnce({ devices: { replacement: { fleet: true } } });
     const { result } = renderHook(() => useDevices());
     await waitFor(() => expect(result.current.devices).toHaveLength(1));
-    let refreshed;
-    act(() => { refreshed = result.current.refresh(); });
-    await act(async () => { await refreshed; });
-    expect(result.current.error?.message).toBe('offline');
-    expect(result.current.devices).toEqual([]);
-
-    act(() => { refreshed = result.current.refresh(); });
-    expect(result.current.loading).toBe(true);
-    expect(result.current.devices).toEqual([]);
-    await act(async () => {
-      recover({ devices: { replacement: { fleet: true } } });
-      await refreshed;
-    });
+    await reread(result);
+    expect(result.current).toMatchObject({ error: null, refreshFailed: true, loading: false });
+    expect(result.current.devices.map(device => device.id)).toEqual(['screen']);
+    await reread(result);
+    expect(result.current.refreshFailed).toBe(false);
     expect(result.current.devices.map(device => device.id)).toEqual(['replacement']);
+  });
+
+  it('drops a list this page may no longer read', async () => {
+    apiMock.mockResolvedValueOnce({ devices: { screen: { fleet: true } } })
+      .mockRejectedValueOnce(Object.assign(new Error('no'), { status: 403 }));
+    const { result } = renderHook(() => useDevices());
+    await waitFor(() => expect(result.current.devices).toHaveLength(1));
+    await reread(result);
+    expect(result.current.devices).toEqual([]);
+    expect(result.current.error?.message).toBe('no');
   });
 });

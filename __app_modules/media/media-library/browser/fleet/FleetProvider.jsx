@@ -13,6 +13,7 @@ import { subscribeTopic, topics } from "../net/ws.js";
 import { useDeviceTopics } from "../net/useDeviceTopics.js";
 import { screenIdFor, deviceIdForScreen } from "../house/houseApi.js";
 import { useDevices } from "./useDevices.js";
+import { RECONNECTING_GRACE_MS } from "../shell/ReconnectingNote.jsx";
 import { useConnection, useFirstAnswers, useOverdue } from "./useConnection.js";
 import { useAppScreens } from "./useAppScreens.js";
 import { markAppScreens } from "./appScreens.js";
@@ -60,7 +61,7 @@ function playbackSnapshot(message) {
 }
 
 export function FleetProvider({ children }) {
-  const { devices: configuredDevices, loading, error: rosterError, refresh } = useDevices();
+  const { devices: configuredDevices, loading, error: rosterError, refreshFailed, refresh } = useDevices();
   // A read that never answers must not hold the page: after a while it says so and offers it again.
   const [listAttempt, setListAttempt] = useState(0);
   const listOverdue = useOverdue(loading, listAttempt);
@@ -262,8 +263,8 @@ export function FleetProvider({ children }) {
     read: fleetDevices.every(device => activitiesRead.has(device.id)),
   });
   const value = useMemo(
-    () => ({ devices: fleetDevices, entries, activities, activityAccess, store, loading, error, refresh, retryList, unread, connection, statesSettled, statesKnown, identity: { clientId, deviceId: browserDeviceId(clientId) }, registry, quiet, appScreens, appScreensStatus }),
-    [activities, activityAccess, fleetDevices, entries, store, loading, error, refresh, retryList, unread, connection, statesSettled, statesKnown, clientId, registry, quiet, appScreens, appScreensStatus]
+    () => ({ devices: fleetDevices, entries, activities, activityAccess, store, loading, error, refreshFailed, refresh, retryList, unread, connection, statesSettled, statesKnown, identity: { clientId, deviceId: browserDeviceId(clientId) }, registry, quiet, appScreens, appScreensStatus }),
+    [activities, activityAccess, fleetDevices, entries, store, loading, error, refreshFailed, refresh, retryList, unread, connection, statesSettled, statesKnown, clientId, registry, quiet, appScreens, appScreensStatus]
   );
 
   return <FleetContext.Provider value={value}>{children}</FleetContext.Provider>;
@@ -288,7 +289,7 @@ function readInTime(deviceId, since, signal) {
   const own = new AbortController();
   let stop;
   const ended = new Promise((_, reject) => {
-    stop = () => { own.abort(); reject(new Error('The activity read was ended')); };
+    stop = () => { own.abort(); reject(Object.assign(new Error('The activity read was ended'), { hung: true })); };
   });
   const timer = setTimeout(stop, TIMING.ACTIVITY_READ_TIMEOUT_MS);
   signal.addEventListener('abort', stop, { once: true });
@@ -339,6 +340,8 @@ export function useFleetActivities(devices, connected, { clientId, onAccess, onR
     const ids = JSON.parse(key);
     const controller = new AbortController();
     const timers = new Map();
+    // Devices whose last answer still stands though a read of it was lost: id -> timer that ends the grace.
+    const standing = new Map();
     const { denied, signedOut } = viewer;
     // What this viewer last read stands until it is read again; while the house is out of touch it is marked as old.
     setFrames(previous => {
@@ -374,12 +377,18 @@ export function useFleetActivities(devices, connected, { clientId, onAccess, onR
         resume();
       });
     }
+    const fresh = new Set();
+    const markOld = (id) => setFrames(previous => {
+      const last = previous.activities.get(id);
+      return last ? { viewer, activities: new Map(previous.activities).set(id, { ...last, stale: true }) } : previous;
+    });
     async function poll(id, since) {
       let frame;
       let delay = 100;
       let raced = false;
       let refused = false;
       let nobody = false;
+      let hung = false;
       try {
         frame = await readInTime(id, since, controller.signal);
       } catch (error) {
@@ -387,6 +396,7 @@ export function useFleetActivities(devices, connected, { clientId, onAccess, onR
         raced = error.status === 409;
         refused = [401, 403, 404].includes(error.status);
         nobody = error.status === 401;
+        hung = error.hung === true;
         if (error.status === 403) delay = null;
         else if (!raced) delay = refused ? 60000 : 5000;
       }
@@ -401,6 +411,15 @@ export function useFleetActivities(devices, connected, { clientId, onAccess, onR
       if (frame || refused) store?.receiveDocument(id, frame ? documentOf(frame) : undefined);
       else store?.loseDocument(id);
       if (frame) viewer.readAt.set(id, Date.now());
+      if (!frame && !refused && !hung && fresh.has(id)) {
+        // A gap this short changes nothing on the page (useConnection.js), so ask again soon.
+        if (!standing.has(id)) standing.set(id, setTimeout(() => { fresh.delete(id); markOld(id); }, RECONNECTING_GRACE_MS));
+        timers.set(id, setTimeout(() => subscribe(id), 1000));
+        return;
+      }
+      clearTimeout(standing.get(id));
+      standing.delete(id);
+      if (frame) fresh.add(id); else fresh.delete(id);
       // A read that failed says nothing about the screen: its last answer stands, marked as old. A refusal takes it
       // away at once.
       setFrames(previous => {
@@ -435,7 +454,7 @@ export function useFleetActivities(devices, connected, { clientId, onAccess, onR
     return () => {
       controller.abort();
       offWatch?.();
-      timers.forEach(timer => clearTimeout(timer));
+      for (const timer of [...timers.values(), ...standing.values()]) clearTimeout(timer);
     };
   }, [key, connected, viewer, store]);
   // What is marked as old stands for as long as a silent screen's state does, whatever the reads are doing.

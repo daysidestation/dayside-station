@@ -147,6 +147,9 @@ class PickerScrollAnchor extends Component {
  * @param {(text: string) => void} [props.onSearchTextChange] - told the words in
  *   the box whenever they change ('' when emptied). Media uses it to let an
  *   emptied box return its scope to All.
+ * @param {React.ReactNode} [props.boxLead] - in the box before the words, in place of the magnifier (Media: the device
+ *   a search was opened for); `boxLeadWidth` is the room it takes (CSS length)
+ * @param {React.ReactNode} [props.listFooter] - the last line of the open list
  * @param {boolean} [props.appResults] - passthrough: merge app-registry matches
  * @param {string} [props.logApp] - app name stamped on this combobox's log events
  * @param {string} [props.dropdownClassName] - extra class on the dropdown.
@@ -205,6 +208,9 @@ export function ContentCombobox({
   renderValue = null,
   allowFreeform = true,
   onClose = null,
+  boxLead = null,
+  boxLeadWidth = undefined,
+  listFooter = null,
   logApp = 'admin',
   dropdownClassName = null,
   dropdownHeader = null,
@@ -886,7 +892,7 @@ export function ContentCombobox({
             <ResultRowActions
               item={item}
               isContainerItem={container}
-              onPlayAll={onPlayAll ? () => onPlayAll(item) : null}
+              onPlayAll={onPlayAll ? () => { if (onPlayAll(item) === 'close') queueMicrotask(() => commitClose('escape')); } : null}
               read={!!resultRowLabels?.(item)?.read}
               onMore={onMore ? (action) => {
                 // A caller whose verb navigates away (Media's Details) returns
@@ -1023,7 +1029,8 @@ export function ContentCombobox({
           placeholder={placeholder}
           aria-label={placeholder}
           autoFocus={!!renderValue}
-          leftSection={<IconSearch size={16} />}
+          leftSection={boxLead ?? <IconSearch size={16} />}
+          {...(boxLead ? { leftSectionWidth: boxLeadWidth, leftSectionPointerEvents: 'all' } : {})}
           rightSection={tag ? (
             <span className="content-combobox-box-tag">
               <span className="content-combobox-box-tag__words" data-testid="combobox-box-tag">{tag}</span>
@@ -1251,14 +1258,7 @@ export function ContentCombobox({
                     );
                   })}
                 </div>
-              ) : browseLoading && items.length === 0 ? (
-                <Combobox.Empty>
-                  <Group justify="center" p="md" data-testid="combobox-loading">
-                    <Loader size="sm" />
-                    <Text size="sm" c="dimmed">Loading...</Text>
-                  </Group>
-                </Combobox.Empty>
-              ) : (isSearching || awaitingResults) && items.length === 0 ? (
+              ) : (browseLoading || isSearching || awaitingResults) && items.length === 0 ? (
                 // Media addendum item 4: while the words typed are not the
                 // words searched yet, the list holds its shape — skeleton
                 // rows, never "No results" for words nobody searched.
@@ -1345,6 +1345,7 @@ export function ContentCombobox({
               </>)}
             </ScrollArea.Autosize>
           </PickerScrollAnchor>
+          {listFooter}
           {/* Everything-search failures: one quiet line under the results,
               never a row per source above them (failurePlacement). */}
           {!isBrowse && !isSearching && searchState?.failedSources?.length > 0 && (

@@ -6,7 +6,7 @@ import { FleetContext } from "../fleet/FleetProvider.jsx";
 import { createSessionStore } from "../session/sessionStore.js";
 import { LocalSessionContext } from "../session/LocalSessionContext.js";
 
-// ── Mocks (hook-level, per repo convention — see FleetPlayPicker.test.jsx) ──
+// ── Mocks (hook-level) ──
 const dispatchToTarget = vi.fn();
 vi.mock("./useDispatch.js", () => ({
   useDispatch: () => ({ dispatchToTarget }),
@@ -63,6 +63,7 @@ vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({
 import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import mediaLog from "../logging/mediaLog.js";
 import { DispatchTargetPicker } from "./DispatchTargetPicker.jsx";
+import { PickForContext } from "../search/pickFor.js";
 import { habitsStore } from "../habits/mediaHabits.js";
 import { CastTargetContext } from "./CastTargetProvider.jsx";
 
@@ -683,5 +684,44 @@ describe('a document', () => {
     fireEvent.click(screen.getByText('Office TV'));
     await waitFor(() => expect(dispatchToTarget).toHaveBeenCalled());
     expect(dispatchToTarget.mock.lastCall[0]).toMatchObject({ targetIds: ['office-tv'], document: source.document, mode: 'fork', title: 'Kaziranga' });
+  });
+});
+
+describe('a search opened for one device ends with any send', () => {
+  const film = { contentId: 'plex:1', id: 'plex:1', title: 'Arrival', type: 'movie' };
+  const source = { play: 'plex:1', title: 'Arrival', itemAction: { kind: 'playNow', item: film } };
+  const picking = (props, clear, controller = null) => render(
+    <PickForContext.Provider value={{ deviceId: 'livingroom-tv', targetIds: ['livingroom-tv'], here: false, clear }}>
+      <LocalSessionContext.Provider value={controller ? { controller } : null}><DispatchTargetPicker {...props} /></LocalSessionContext.Provider>
+    </PickForContext.Provider>,
+  );
+
+  it('to another device, once it is sent and not when it fails', async () => {
+    const clear = vi.fn();
+    dispatchToTarget.mockResolvedValueOnce([]).mockResolvedValueOnce(['d1']);
+    picking({ source }, clear);
+    fireEvent.click(screen.getByTestId('picker-device-office-tv'));
+    expect(await screen.findByTestId('picker-dispatch-failed')).toBeInTheDocument();
+    expect(clear).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('picker-device-office-tv'));
+    await waitFor(() => expect(clear).toHaveBeenCalledOnce());
+  });
+
+  it('to this page', async () => {
+    const clear = vi.fn();
+    const snapshot = { currentItem: null, state: 'idle' };
+    const execute = vi.fn(async () => ({ ok: true }));
+    picking({ source }, clear, { subscribe: () => () => {}, getSnapshot: () => snapshot, execute });
+    fireEvent.click(screen.getByTestId('picker-this-device'));
+    await waitFor(() => expect(clear).toHaveBeenCalledOnce());
+  });
+
+  it('a change of the lasting destination is no send', async () => {
+    const clear = vi.fn();
+    const onComplete = vi.fn();
+    picking({ intent: 'destination', onComplete }, clear);
+    fireEvent.click(screen.getByTestId('picker-device-office-tv'));
+    await waitFor(() => expect(onComplete).toHaveBeenCalled());
+    expect(clear).not.toHaveBeenCalled();
   });
 });

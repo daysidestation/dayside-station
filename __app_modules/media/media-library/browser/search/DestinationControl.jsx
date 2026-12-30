@@ -14,6 +14,7 @@
 // from the fleet as it is now: an aim at a screen that left a settled fleet is
 // let go (logged `search.destination-stale`), never shown by id. Until the
 // fleet answers the aim is named as it stands, since row ▶ still sends there.
+import { findDevice } from '../fleet/findDevice.js';
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { PlainButton } from "../shared/PlainButton.jsx";
 import { useMergedRef } from '@mantine/hooks';
@@ -25,9 +26,11 @@ import { deviceName } from "../fleet/deviceDisplay.js";
 import { deviceRowIcon } from "../fleet/deviceIcon.js";
 import { thisPage } from "../fleet/thisPage.js";
 import { aimKey } from "../habits/aimKey.js";
+import { usePickFor } from "./pickFor.js";
 import { usePlayDestination } from "../habits/usePlayDestination.js";
 import { useDestinationInteraction } from "../cast/destinationInteraction.js";
 import mediaLog from "../logging/mediaLog.js";
+import { SkeletonText } from '@/lib/ui/Skeleton.jsx';
 import { DestinationMenu, HERE_ROW_ID } from "./DestinationList.jsx";
 import "./Search.scss";
 
@@ -61,13 +64,13 @@ export function describeDestination({ targetIds = NO_IDS, here = false, devices 
   if (targetIds.length === 0) {
     return here ? { source: 'here', targetIds: NO_IDS, devices: NO_IDS, label: thisPage().name, checkedId: HERE_ROW_ID, stale: false } : unaimed();
   }
-  const found = targetIds.map((id) => devices.find((d) => d.id === id));
+  const found = targetIds.map((id) => findDevice(devices, id));
   if (found.every(Boolean)) {
     return { source: 'aim', targetIds, devices: found, label: found.map((d) => deviceName(d)).join(' + '), checkedId: aimKey(targetIds), stale: false };
   }
   if (!settled) {
     const label = targetIds.length === 1 ? UNKNOWN_SCREEN : `${targetIds.length} screens`;
-    return { source: 'aim', targetIds, devices: found.filter(Boolean), label, checkedId: aimKey(targetIds), stale: false };
+    return { source: 'aim', targetIds, devices: found.filter(Boolean), label, unread: true, checkedId: aimKey(targetIds), stale: false };
   }
   return { ...unaimed(), stale: true };
 }
@@ -120,7 +123,7 @@ export function DestinationControl({
   const fleet = useContext(FleetContext);
   const identity = useContext(ClientIdentityContext);
   const interaction = useDestinationInteraction();
-  const { current, pick } = useDestination();
+  const { current, pick: choose } = useDestination();
   const [ownOpen, setOwnOpen] = useState(false);
   const open = openProp ?? ownOpen;
   const setOpenRaw = onOpenChange ?? setOwnOpen;
@@ -139,12 +142,28 @@ export function DestinationControl({
   const setTargets = aim?.setTargets;
   useEffect(() => {
     if (!current.stale || !settled || !setTargets) return;
-    const present = targetIds.filter((id) => fleet.devices.some((d) => d.id === id));
+    const present = targetIds.filter((id) => findDevice(fleet.devices, id));
     mediaLog.searchDestinationStale({ targetIds: targetIds.filter((id) => !present.includes(id)) });
     setTargets(present, { here: present.length === 0 });
   }, [current.stale, settled, setTargets, targetIds, fleet]);
 
+  const pick = usePickFor();
   if (!aim) return null;
+  // Searching for one device: said here, and nothing to change until that is over.
+  if (pick) {
+    const Icon = pick.here ? thisPage().Icon : deviceRowIcon(pick.device);
+    return (
+      <span className="media-destination-group" data-testid="search-destination-group">
+        <span className="media-destination-control" data-once data-stacked={stacked || undefined} data-testid="search-destination-once" title={`Just this once: ${pick.name}`}>
+          <Icon size={18} stroke={1.6} aria-hidden />
+          <span className="media-destination-control-text">
+            <span className="media-destination-control-lead">Just this once</span>
+            <span className="media-destination-control-name">{pick.name}</span>
+          </span>
+        </span>
+      </span>
+    );
+  }
   const asks = current.source === 'ask';
   const shown = asks && stacked ? ASK_SHORT_LABEL : current.label;
   const spoken = asks ? `${ASK_LABEL}. Choose where things play` : `Plays on ${current.label}. Change where things play`;
@@ -177,7 +196,7 @@ export function DestinationControl({
       <DestinationIcon current={current} />
       <span className="media-destination-control-text">
         {(stacked || !asks) && <span className="media-destination-control-lead">Plays on </span>}
-        <span className="media-destination-control-name">{shown}</span>
+        <span className="media-destination-control-name">{current.unread && fleet?.loading ? <SkeletonText width="8ch" /> : shown}</span>
       </span>
       <IconChevronDown className="media-destination-control-caret" size={16} stroke={2} aria-hidden />
     </PlainButton>
@@ -189,7 +208,7 @@ export function DestinationControl({
         onOpenChange={setOpen}
         target={control}
         checkedId={current.checkedId}
-        onPick={(ids) => pick(ids)}
+        onPick={(ids) => choose(ids)}
         heading="Plays on"
         via="header"
         returnFocusRef={returnFocusRef ?? ownRef}

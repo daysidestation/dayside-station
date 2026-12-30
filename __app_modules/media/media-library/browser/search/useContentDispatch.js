@@ -66,6 +66,7 @@ import { readingOf } from "../lib/reading.js";
 import { usePlaybackQuality } from "../quality/PlaybackQualityProvider.jsx";
 import mediaLog from "../logging/mediaLog.js";
 import { aimKey } from "../habits/aimKey.js";
+import { usePickFor } from "./pickFor.js";
 import { usePlayDestination } from "../habits/usePlayDestination.js";
 import { isContainerInput } from "../session/containerExpansion.js";
 import { mediaPlayContext, containerLaunch } from "../lib/mediaPlayContext.js";
@@ -128,7 +129,11 @@ const LOCAL_KIND = { playNow: 'play', shuffle: 'shuffle', add: 'add', playNext: 
 export function useContentDispatch() {
   const { push } = useNav();
   const { dispatchToTarget, recordLocal, resolveLocal } = useDispatch();
-  const { targetIds, mode } = useCastTarget();
+  const aim = useCastTarget();
+  // A search opened for one device (pickFor.js): every verb goes there, and the first one sent ends it.
+  const pick = usePickFor();
+  const targetIds = pick?.targetIds ?? aim.targetIds;
+  const mode = pick ? 'fork' : aim.mode;
   const { controller, queue, config } = useSessionController('local');
   const quality = usePlaybackQuality();
   const peek = useContext(PeekContext);
@@ -307,6 +312,8 @@ export function useContentDispatch() {
     // FIND.8b/AC3: a camera or single photo shows on the device in hand,
     // whatever is aimed; "Show on…" is how it goes to another screen.
     if (item && isShowItem(item)) {
+      // Searching for one device, it shows there.
+      if (pick) return runAction('playNow', id, item, { entry: opts.entry });
       mediaLog.shownHere({ contentId: id, aimed: targetIds.length });
       // Showing a camera here is looking, not a choice of where films play.
       if (controller) return runAction('playNow', id, item, { targetIds: [], noLearn: true, entry: opts.entry, launchedFrom: opts.launchedFrom });
@@ -328,7 +335,7 @@ export function useContentDispatch() {
     if (opts.replaceHistoryEntry) push('detail', detailParams, { replaceEntry: true });
     else push('detail', detailParams);
     return 'detail';
-  }, [push, targetIds, queue, controller, runAction, confirmLocal]);
+  }, [push, targetIds, queue, controller, runAction, confirmLocal, pick]);
 
   // Explicit leaf actions from the ResultRow ⋯ menu share the aimed-target
   // route without inheriting selection's clearRest policy: More → Play Now
@@ -451,10 +458,15 @@ export function useContentDispatch() {
     return 'add-to-screen';
   }, [runAction]);
 
-  return useMemo(
-    () => ({ dispatch, dispatchLeafVerb, playContainerAsQueue, playItemsAsQueue, addContainerToQueue, addToScreen }),
-    [dispatch, dispatchLeafVerb, playContainerAsQueue, playItemsAsQueue, addContainerToQueue, addToScreen]
-  );
+  return useMemo(() => {
+    const verbs = { dispatch, dispatchLeafVerb, playContainerAsQueue, playItemsAsQueue, addContainerToQueue, addToScreen };
+    if (!pick) return verbs;
+    return Object.fromEntries(Object.entries(verbs).map(([name, verb]) => [name, (...args) => {
+      const route = verb(...args);
+      if (route === 'cast' || route === 'local') pick.clear();
+      return route;
+    }]));
+  }, [pick, dispatch, dispatchLeafVerb, playContainerAsQueue, playItemsAsQueue, addContainerToQueue, addToScreen]);
 }
 
 export default useContentDispatch;

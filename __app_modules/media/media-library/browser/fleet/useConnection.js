@@ -1,7 +1,7 @@
 // What this browser knows of its link to the house, and whether the screens
 // have answered yet. Both are "not known yet" until something says otherwise:
 // a page that has just opened has lost nothing and has heard nothing.
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { DEVICE_STATE_TOPIC } from '@shared-contracts/media/topics.mjs';
 import { observeSocketStatus } from '../../../../../frontend/src/services/observeSocketStatus.js';
 import { onReplayComplete, onStatus } from "../net/ws.js";
@@ -11,28 +11,33 @@ import { RECONNECTING_GRACE_MS } from "../shell/ReconnectingNote.jsx";
 export const REPLAY_WAIT_MS = 1_500;
 
 /**
- * 'connecting' until the first open; 'connected'; 'lost' once an open link
- * drops, or when the first one has not opened within the grace time.
- * `onOpen(recovered)` runs on every open report and `onLost()` on every
- * report of a link that was open and is not.
+ * 'connecting' until the first open; 'connected'; 'lost' once there has been
+ * no link for the grace time, after a drop as at the start. A shorter gap
+ * changes nothing on the page. `onOpen(recovered)` runs on every open report,
+ * `onLost()` when a link that was open is lost.
  */
 export function useConnection({ onOpen, onLost }) {
   const [connection, setConnection] = useState('connecting');
   const opened = useRef(false);
+  const lost = useRef(onLost);
+  lost.current = onLost;
+  const wait = useRef(null);
+  const startWait = useCallback(() => {
+    wait.current ??= setTimeout(() => {
+      setConnection('lost');
+      if (opened.current) lost.current();
+    }, RECONNECTING_GRACE_MS);
+  }, []);
+  const endWait = useCallback(() => { clearTimeout(wait.current); wait.current = null; }, []);
+  useEffect(() => { startWait(); return endWait; }, [startWait, endWait]);
   useEffect(() => observeSocketStatus(onStatus, (status, recovered) => {
     if (status?.connected === true) {
       opened.current = true;
+      endWait();
       setConnection('connected');
       onOpen(recovered);
-    } else if (status?.connected === false && opened.current) {
-      setConnection('lost');
-      onLost();
-    }
-  }), [onOpen, onLost]);
-  useEffect(() => {
-    const timer = setTimeout(() => { if (!opened.current) setConnection('lost'); }, RECONNECTING_GRACE_MS);
-    return () => clearTimeout(timer);
-  }, []);
+    } else if (status?.connected === false && opened.current) startWait();
+  }), [onOpen, startWait, endWait]);
   return connection;
 }
 

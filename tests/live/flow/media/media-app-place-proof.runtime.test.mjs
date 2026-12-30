@@ -214,9 +214,9 @@ test('[PLACE.5a/AC1][PLACE.5a/AC2] each screen choice shows name, room and wheth
 
   // AC2: two minutes without hearing from a screen: it reads uncertain in the house overview.
   await goArea(page, vp, 'fleet');
-  await expect(page.getByTestId(`fleet-state-${SCRIPTED.POWER}`)).not.toContainText(/uncertain/i);
+  await expect(page.getByTestId(`fleet-state-${SCRIPTED.POWER}`)).not.toContainText(/not sure/i);
   await clock.advance(121_000);
-  await expect(page.getByTestId(`fleet-state-${SCRIPTED.POWER}`)).toContainText(/uncertain/i, { timeout: 15000 });
+  await expect(page.getByTestId(`fleet-state-${SCRIPTED.POWER}`)).toContainText(/not sure/i, { timeout: 15000 });
   await context.close();
   await idleReceiver.context.close();
 });

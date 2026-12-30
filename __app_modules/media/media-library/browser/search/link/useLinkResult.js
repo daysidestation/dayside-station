@@ -19,6 +19,7 @@ import { FleetContext } from "../../fleet/FleetProvider.jsx";
 import { ClientIdentityContext } from "../../identity/ClientIdentityProvider.jsx";
 import { isPlaceholderName } from "../../identity/browserIdentity.js";
 import { deviceName } from "../../fleet/deviceDisplay.js";
+import { usePickFor } from '../pickFor.js';
 import { usePlayDestination } from "../../habits/usePlayDestination.js";
 import { linkCandidate, previewCard, linkDestinations, primaryDestination, formatLength } from "./linkCandidate.js";
 import { fetchLinkPreview, fetchShareTargets, playLinkOn } from "./shareLinkApi.js";
@@ -54,10 +55,13 @@ export function useLinkResult(text, { debounceMs = LINK_PREVIEW_DEBOUNCE_MS, api
   const [send, setSend] = useState(null); // { url, target, name, phase: 'sending'|'sent'|'failed' }
   const identity = useContext(ClientIdentityContext);
   const { destinationFor, recordPlay } = usePlayDestination();
+  const pick = usePickFor();
 
   const { card, destinations } = useSharePreview(url, calls, debounceMs, candidate?.logFields);
   const preferred = destinationFor(VIDEO).targetIds;
-  const primary = useMemo(() => primaryDestination(destinations, preferred), [destinations, preferred]);
+  const found = useMemo(() => primaryDestination(destinations, preferred), [destinations, preferred]);
+  // Searching for one device that takes no shared links: no card, never another device's.
+  const primary = pick && found?.deviceId !== pick.deviceId ? null : found;
 
   const from = identity?.name && !isPlaceholderName(identity.name) ? identity.name : null;
   const play = useCallback((dest) => {
@@ -69,6 +73,7 @@ export function useLinkResult(text, { debounceMs = LINK_PREVIEW_DEBOUNCE_MS, api
       if (result?.ok) {
         logger().info('search.link.played', { ...fields, target: dest.target, jobId: result.jobId ?? null });
         recordPlay(VIDEO, [dest.deviceId]);
+        pick?.clear();
         setSend((s) => (s?.url === url && s.target === dest.target ? { ...s, phase: 'sent' } : s));
       } else {
         logger().warn('search.link.play-failed', { ...fields, target: dest.target, status: result?.status ?? null, error: result?.error ?? null });
@@ -78,7 +83,7 @@ export function useLinkResult(text, { debounceMs = LINK_PREVIEW_DEBOUNCE_MS, api
       logger().warn('search.link.play-failed', { ...fields, target: dest.target, error: error?.message ?? null });
       setSend((s) => (s?.url === url && s.target === dest.target ? { ...s, phase: 'failed' } : s));
     });
-  }, [url, calls, from, recordPlay]);
+  }, [url, calls, from, recordPlay, pick]);
 
   const onAction = useCallback((kind) => {
     if (typeof kind !== 'string' || !kind.startsWith(PLAY_KIND)) return false;

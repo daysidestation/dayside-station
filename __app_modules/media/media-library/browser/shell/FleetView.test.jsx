@@ -1,7 +1,5 @@
 // frontend/src/modules/Media/shell/FleetView.test.jsx
-// Fleet card "Play…" affordance: the button ends a device's line, toggles the
-// inline FleetPlayPicker open/closed, and the picker's onClose collapses it.
-// Existing card testids (fleet-card-*, fleet-peek-*, fleet-state-*) stay put.
+// The Devices page: what is on and its controls, and a way to find something for each device.
 import React from 'react';
 import readerCases from '../../../../../shared/contracts/device-activity/reader-cases.json';
 import { readSnapshot } from '../../../../../shared/contracts/device-activity/registry.mjs';
@@ -9,7 +7,13 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 
-const fleet = { devices: [], entries: {} };
+const fleet = { devices: [], entries: {}, reads: {} };
+const nothing = new Map();
+const store = { subscribeAll: () => () => {}, getAll: () => nothing };
+const push = vi.fn();
+const run = vi.fn();
+const readPaths = [];
+const openSearchFor = vi.fn();
 const refresh = vi.fn();
 const retryList = vi.fn();
 const refreshNames = vi.fn();
@@ -18,7 +22,7 @@ const moveHere = vi.fn(async () => ({ ok: true }));
 vi.mock("../household/useMoveHere.js", () => ({ useMoveHere: () => moveHere }));
 
 vi.mock("../fleet/useFleetContext.js", () => ({
-  useFleetContext: () => ({ devices: fleet.devices, activities: fleet.activities, activityAccess: fleet.activityAccess, loading: fleet.loading, error: fleet.error, store: {}, connection: fleet.connection, registry: { loaded: fleet.registryLoaded, refresh: refreshNames }, statesSettled: fleet.statesSettled, statesKnown: fleet.statesKnown, unread: fleet.unread, retryList, refresh }),
+  useFleetContext: () => ({ devices: fleet.devices, activities: fleet.activities, activityAccess: fleet.activityAccess, loading: fleet.loading, error: fleet.error, refreshFailed: fleet.refreshFailed, store, entries: new Map(Object.entries(fleet.entries)), connection: fleet.connection, registry: { loaded: fleet.registryLoaded, refresh: refreshNames }, statesSettled: fleet.statesSettled, statesKnown: fleet.statesKnown, unread: fleet.unread, retryList, refresh }),
 }));
 vi.mock("../fleet/useDevice.js", () => ({
   useDevice: (deviceId) => ({
@@ -27,7 +31,7 @@ vi.mock("../fleet/useDevice.js", () => ({
   }),
 }));
 vi.mock("./NavProvider.jsx", () => ({
-  useNav: () => ({ push: vi.fn() }),
+  useNav: () => ({ push, view: 'fleet', area: 'devices', goToArea: () => {} }),
 }));
 vi.mock("../peek/useTakeOver.js", () => ({
   useTakeOver: () => vi.fn(),
@@ -38,26 +42,21 @@ vi.mock("../house/useHouseSignals.js", () => ({
   useStartStatuses: () => new Map(), useStartedByAll: () => new Map(), useStartedBy: () => null,
 }));
 vi.mock("../house/HouseQuietControls.jsx", () => ({ HouseQuietBar: () => null }));
-// The picker's own behavior is covered in fleet/FleetPlayPicker.test.jsx —
-// here it's a marker with a close hook.
-vi.mock("../fleet/FleetPlayPicker.jsx", () => ({
-  FleetPlayPicker: ({ deviceId, onClose }) => (
-    <div data-testid={`mock-play-picker-${deviceId}`}>
-      <button data-testid={`mock-play-picker-close-${deviceId}`} onClick={onClose}>close</button>
-    </div>
-  ),
-}));
-
-// What a screen last played is the Remote's read (shell/PeekLastOn.jsx); here it is a value.
-const lastPlayed = { byId: {} };
-vi.mock("./PeekLastOn.jsx", () => ({ useLastPlayed: (deviceId) => (deviceId ? lastPlayed.byId[deviceId] ?? null : null) }));
+vi.mock("../household/useItemVerbs.jsx", () => ({ useItemVerbs: () => ({ run, overlays: null }) }));
+vi.mock("../../../../../frontend/src/lib/hooks/useApiResource.js", async (original) => ({ ...(await original()), useApiResource: (path) => {
+  readPaths.push(path);
+  return { data: null, loading: false, error: null, reload: () => {}, ...fleet.reads[/carry-on|recent/.exec(path)?.[0]] };
+} }));
 
 import { FleetView } from "./FleetView.jsx";
+import { FleetIndicator } from "./FleetIndicator.jsx";
+import { TabBar } from "./PrimaryNav.jsx";
+import { SearchLauncherContext } from "./SearchLauncherContext.js";
 
-function renderFleet() {
+function renderFleet(beside = null) {
   return render(
     <MantineProvider>
-      <FleetView />
+      <SearchLauncherContext.Provider value={{ openSearchFor }}>{beside}<FleetView /></SearchLauncherContext.Provider>
     </MantineProvider>,
   );
 }
@@ -70,7 +69,11 @@ beforeEach(() => {
   fleet.entries = {};
   fleet.activityAccess = null;
   fleet.activities = undefined;
-  lastPlayed.byId = {};
+  fleet.reads = {};
+  fleet.refreshFailed = false;
+  readPaths.length = 0;
+  push.mockClear();
+  run.mockClear();
   fleet.error = null;
   fleet.connection = 'connected';
   fleet.registryLoaded = true;
@@ -78,6 +81,7 @@ beforeEach(() => {
   fleet.statesKnown = true;
   fleet.loading = false;
   fleet.unread = { list: false, names: false };
+  openSearchFor.mockClear();
   refresh.mockClear();
   retryList.mockClear();
   refreshNames.mockClear();
@@ -85,7 +89,7 @@ beforeEach(() => {
   moveHere.mockClear();
 });
 
-describe('FleetView Play… affordance', () => {
+describe('FleetView: what a device offers', () => {
   it('offers what the thing that is on says may be done to it, and no other', () => {
     const turn = vi.fn();
     getController.mockReturnValue({ reading: { turn }, transport: {} });
@@ -110,41 +114,37 @@ describe('FleetView Play… affordance', () => {
     expect(screen.queryByTestId('fleet-takeover-office-tv')).toBeNull();
   });
 
-  it('calls a screen with a book open On, and one whose read-along is paused Paused', () => {
+  const on = (activities, over = {}) => new Map([['office-tv', { version: 1, deviceId: 'office-tv', revision: 2, status: {}, lastContactAt: Date.now(), activities, ...over }]]);
+
+  it('a device with a book open is in use, and one whose read-along is paused is paused', () => {
     fleet.devices = [{ id: 'office-tv', name: 'Office TV', type: 'linux-pc', state: 'paused' }];
     fleet.entries = { 'office-tv': { snapshot: { state: 'paused' } } };
-    const open = duration => new Map([['office-tv', { version: 1, deviceId: 'office-tv', revision: 2, status: {}, lastContactAt: Date.now(), activities: [
+    const open = duration => on([
       { id: 'r', schema: 'reading.session', version: 1, label: 'Reading', primary: true, payload: { workId: 'k:1', title: 'A book' } },
       { id: 'p', schema: 'media.playback', version: 1, label: 'Playback', payload: { state: 'paused', currentItem: { contentId: 'k:1', title: 'A book', duration } } },
-    ] }]]);
+    ]);
     fleet.activities = open(undefined);
     const view = renderFleet();
-    expect(screen.getByTestId('fleet-state-office-tv').textContent).toBe('On');
+    expect(screen.getByTestId('fleet-state-office-tv').textContent).toBe('In use');
+    expect(screen.getByRole('heading', { name: 'In use now' })).toBeInTheDocument();
     view.unmount();
     fleet.activities = open(600);
     renderFleet();
     expect(screen.getByTestId('fleet-state-office-tv').textContent).toBe('Paused');
+    expect(screen.getByRole('heading', { name: 'Paused' })).toBeInTheDocument();
   });
 
-  it('calls a screen with a picture on it On, and one that only has an app open Idle', () => {
+  it('a picture on a device puts it above; an app left open is said on its line', () => {
     fleet.devices = [{ id: 'office-tv', name: 'Office TV', type: 'linux-pc', state: 'idle' }];
-    fleet.entries = { 'office-tv': { snapshot: { state: 'idle' } } };
-    const shows = (schema, payload) => new Map([['office-tv', { version: 1, deviceId: 'office-tv', revision: 2, status: {}, lastContactAt: Date.now(),
-      activities: [{ id: 'a', schema, version: 1, label: 'Something', primary: true, payload }] }]]);
-    fleet.activities = shows('art.display', { title: 'A field' });
+    const row = (schema, payload, label = 'Something') => [{ id: 'a', schema, version: 1, label, primary: true, payload }];
+    fleet.activities = on(row('art.display', { title: 'A field' }));
     const view = renderFleet();
-    expect(screen.getByTestId('fleet-state-office-tv').textContent).toBe('On');
+    expect(within(screen.getByRole('list', { name: 'On now' })).getByTestId('fleet-state-office-tv').textContent).toBe('In use');
     view.unmount();
-    // Also when the screen has said nothing else about itself: it is in use, so it is not "Not reporting".
-    fleet.devices = [{ id: 'office-tv', name: 'Office TV', type: 'linux-pc', state: 'unknown' }];
-    fleet.entries = {};
-    const unheard = renderFleet();
-    expect(screen.getByTestId('fleet-state-office-tv').textContent).toBe('On');
-    unheard.unmount();
-    fleet.devices = [{ id: 'office-tv', name: 'Office TV', type: 'linux-pc', state: 'idle' }];
-    fleet.activities = shows('app.running', { appId: 'kite' });
+    fleet.activities = on(row('app.running', { appId: 'recipes' }, 'Recipes'));
     renderFleet();
-    expect(screen.getByTestId('fleet-state-office-tv').textContent).toBe('Idle');
+    expect(screen.queryByRole('list', { name: 'On now' })).toBeNull();
+    expect(screen.getByTestId('fleet-state-office-tv').textContent).toBe('In use: Recipes');
   });
 
   it.each(readerCases.filter(c => c.actions))('offers the buttons the shared case names: $name', ({ snapshot, actions }) => {
@@ -177,26 +177,41 @@ describe('FleetView Play… affordance', () => {
     expect(within(screen.getByTestId('fleet-card-office-tv')).queryByText(/office-page/)).toBeNull();
   });
 
-  it('offers a roster retry and preserves the technical details after a read failure', () => {
+  it('offers the list again after a failed read, and a refresh that fails keeps the list', () => {
     fleet.error = new Error('Device service unavailable');
-    renderFleet();
-    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    fleet.devices = [];
+    const view = renderFleet();
+    expect(screen.getByRole('heading', { name: 'Devices' })).toBeInTheDocument();
+    fireEvent.click(within(screen.getByTestId('fleet-view')).getByRole('button', { name: /retry|try again/i }));
     expect(refresh).toHaveBeenCalledTimes(1);
-    expect(screen.getByText('Device service unavailable')).toBeInTheDocument();
+    view.unmount();
+    fleet.error = null;
+    fleet.refreshFailed = true;
+    fleet.devices = [{ id: 'office-tv', name: 'Office TV', type: 'linux-pc' }];
+    renderFleet();
+    expect(screen.getByTestId('fleet-card-office-tv')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /retry|try again/i })).toBeInTheDocument();
   });
 
-  it('identifies the browser session that owns this Fleet view as This device', () => {
-    fleet.devices = [{ id: 'browser:browser-a', name: 'Browser A', type: 'browser', isLocal: true }];
-    fleet.entries = {
-      'browser:browser-a': {
-        snapshot: { state: 'playing', currentItem: { title: 'Arrival', contentId: 'plex:55854' } },
-      },
-    };
-
+  it('says there are no devices only when the list is in and empty', () => {
+    fleet.devices = [];
     renderFleet();
+    expect(screen.getByTestId('fleet-empty')).toHaveTextContent('No devices set up yet');
+  });
 
-    expect(screen.getByTestId('fleet-card-browser:browser-a')).toHaveTextContent('Browser A');
-    expect(screen.getByTestId('fleet-this-device-browser:browser-a')).toHaveTextContent('This device');
+  it('this browser is named, and what plays in it opens Now Playing', () => {
+    fleet.devices = [{ id: 'browser:a', name: 'Study laptop', type: 'browser', isLocal: true }];
+    const idle = renderFleet();
+    expect(screen.getByTestId('fleet-state-browser:a')).toHaveTextContent('You are using it now');
+    fireEvent.click(screen.getByTestId('fleet-peek-browser:a'));
+    expect(push).toHaveBeenLastCalledWith('peek', { deviceId: 'browser:a' });
+    idle.unmount();
+    fleet.entries = { 'browser:a': { snapshot: { state: 'playing', currentItem: { title: 'Arrival', contentId: 'plex:55854' } } } };
+    renderFleet();
+    expect(screen.getByTestId('fleet-card-browser:a')).toHaveTextContent('Study laptop');
+    expect(screen.getByTestId('fleet-state-browser:a')).toHaveTextContent(/This (browser|phone)/);
+    fireEvent.click(screen.getByTestId('fleet-peek-browser:a'));
+    expect(push).toHaveBeenLastCalledWith('nowPlaying', {});
   });
 
   it('HOUSE.2a/AC4: Move here on an active row hands that screen\'s playback to this device', () => {
@@ -207,7 +222,7 @@ describe('FleetView Play… affordance', () => {
     renderFleet();
     const button = screen.getByTestId('fleet-takeover-livingroom-tv');
     expect(button).toBeEnabled();
-    expect(button).toHaveTextContent('Move here');
+    expect(button).toHaveTextContent(/^Move to this (browser|phone)$/);
     expect(screen.queryByTestId('fleet-takeover-unavailable-livingroom-tv')).toBeNull();
     fireEvent.click(button);
     expect(moveHere).toHaveBeenCalledWith('livingroom-tv', { contentId: 'plex:9', title: 'Bluey' });
@@ -217,7 +232,7 @@ describe('FleetView Play… affordance', () => {
     fleet.entries = { 'livingroom-tv': { snapshot: { state: 'playing', currentItem: { title: 'Bluey' } } } };
     renderFleet();
     expect(screen.getByTestId('fleet-takeover-livingroom-tv')).toBeDisabled();
-    expect(screen.getByTestId('fleet-takeover-unavailable-livingroom-tv')).toHaveTextContent(/can't be moved here/i);
+    expect(screen.getByTestId('fleet-takeover-unavailable-livingroom-tv')).toHaveTextContent(/can’t be moved/);
   });
 
   it('does not offer Move here on this device\'s own row', () => {
@@ -227,39 +242,20 @@ describe('FleetView Play… affordance', () => {
     expect(screen.queryByTestId('fleet-takeover-browser:browser-a')).toBeNull();
   });
 
-  it('renders a Play… button on every card alongside the existing actions', () => {
+  it('gives every device that can take something its own way to find it, by the id that is playing there', () => {
+    fleet.devices = [
+      { id: 'livingroom-tv', name: 'Living Room TV', type: 'shield-tv' },
+      { id: 'speaker-a', name: 'Hall panel', type: 'linux-pc', fleet: true },
+      { id: 'browser:old1', sourceId: 'browser:new1', name: 'Kitchen tablet', type: 'browser' },
+    ];
     renderFleet();
-    for (const id of ['livingroom-tv', 'office-tv']) {
-      expect(screen.getByTestId(`fleet-card-${id}`)).toBeInTheDocument();
-      expect(screen.getByTestId(`fleet-peek-${id}`)).toBeInTheDocument();
-      expect(screen.getByTestId(`fleet-state-${id}`)).toBeInTheDocument();
-      expect(screen.getByTestId(`fleet-play-${id}`)).toHaveTextContent('Play…');
-    }
-  });
-
-  it('opens the inline picker for THAT card on tap, and toggles it closed on a second tap', () => {
-    renderFleet();
-    expect(screen.queryByTestId('mock-play-picker-livingroom-tv')).toBeNull();
-
-    const opener = screen.getByTestId('fleet-play-livingroom-tv');
-    expect(opener).toHaveAttribute('aria-expanded', 'false');
-    fireEvent.click(opener);
-    expect(opener).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByTestId('mock-play-picker-livingroom-tv')).toBeInTheDocument();
-    expect(screen.queryByTestId('mock-play-picker-office-tv')).toBeNull();
-
-    fireEvent.click(opener);
-    expect(opener).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.queryByTestId('mock-play-picker-livingroom-tv')).toBeNull();
-  });
-
-  it('collapses the panel when the picker asks to close', () => {
-    renderFleet();
-    fireEvent.click(screen.getByTestId('fleet-play-office-tv'));
-    expect(screen.getByTestId('mock-play-picker-office-tv')).toBeInTheDocument();
-
-    fireEvent.click(screen.getByTestId('mock-play-picker-close-office-tv'));
-    expect(screen.queryByTestId('mock-play-picker-office-tv')).toBeNull();
+    expect(screen.queryByTestId('fleet-play-something')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Find something to play on Hall panel' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Find something to play on Living Room TV' })).toBeInTheDocument();
+    const magnifier = screen.getByRole('button', { name: 'Find something to play on Kitchen tablet' });
+    fireEvent.click(magnifier);
+    expect(openSearchFor).toHaveBeenCalledWith(expect.objectContaining({ deviceId: 'browser:new1', name: 'Kitchen tablet' }));
+    expect(openSearchFor.mock.calls[0][0].returnFocusRef.current).toBe(magnifier);
   });
 
   it('offers inline Pause and Stop which route to that browser controller', () => {
@@ -276,34 +272,82 @@ describe('FleetView Play… affordance', () => {
     expect(stop).toHaveBeenCalledTimes(1);
   });
 
-  it('shows house-disconnected and per-screen uncertainty copy', () => {
+  it('out of touch, nothing is claimed to play: a device says when it was last heard', () => {
     fleet.connection = 'lost';
     fleet.devices = [{ id: 'browser:wall', name: 'Kitchen tablet', type: 'browser', state: 'uncertain' }];
-    fleet.entries = {
-      'browser:wall': { isStale: true, lastSeenAt: '2026-09-22T12:00:00.000Z', snapshot: { state: 'paused' } },
-    };
+    fleet.entries = { 'browser:wall': { isStale: true, receivedAt: Date.now() - 6 * 60_000, snapshot: { state: 'paused' } } };
     renderFleet();
     expect(screen.getByTestId('fleet-connection-warning')).toHaveTextContent('lost touch');
-    expect(screen.getByTestId('fleet-state-browser:wall')).toHaveTextContent('Uncertain');
-    expect(screen.getByTestId('fleet-uncertain-browser:wall')).toHaveTextContent('may not be confirmed');
-    expect(screen.getByTestId('fleet-card-browser:wall')).toHaveTextContent('Last heard');
+    expect(screen.getByTestId('fleet-state-browser:wall')).toHaveTextContent('Not sure, last heard 6 min ago');
+    expect(screen.getByTestId('fleet-summary')).toHaveTextContent('What is on is not known.');
   });
 
-  it('labels a physical screen by its merged fleet state, so a silent TV reads Uncertain, not Playing', () => {
-    // mergeCanonicalFleetState turns two minutes of silence into
-    // `device.state: 'uncertain'` (and sorts it there); the card must read
-    // the same merged state rather than re-deriving it from the raw snapshot.
-    fleet.devices = [{ id: 'livingroom-tv', name: 'Living Room TV', type: 'shield-tv', state: 'uncertain' }];
-    fleet.entries = { 'livingroom-tv': { snapshot: { state: 'playing', currentItem: { title: 'Bluey' } } } };
+  it('says that nothing is playing only when every device has said so', () => {
+    const summary = (states, connection = 'connected') => {
+      fleet.connection = connection;
+      fleet.devices = states.map((state, i) => ({ id: `d${i}`, name: `D ${i}`, type: 'shield-tv', state }));
+      const view = renderFleet();
+      const words = screen.getByTestId('fleet-summary').textContent;
+      view.unmount();
+      return words;
+    };
+    expect(summary(['idle', 'off'])).toBe('Nothing is playing.');
+    expect(summary(['idle', 'off'], 'lost')).toBe('What is on is not known.');
+    expect(summary(['unknown', 'unknown'])).toBe('What is on is not known.');
+    expect(summary(['idle', 'unknown'])).toBe('Nothing is known to be playing.');
+  });
+
+  it('keeps the keyboard on a device whose card becomes a line, and back', () => {
+    fleet.devices = [{ id: 'office-tv', name: 'Office TV', type: 'linux-pc', state: 'playing' }, { id: 'den-tv', name: 'Den TV', type: 'shield-tv', state: 'idle' }];
+    fleet.entries = { 'office-tv': playing('Dune', 'plex:2') };
+    const page = () => <MantineProvider><SearchLauncherContext.Provider value={{ openSearchFor }}><FleetView /></SearchLauncherContext.Provider></MantineProvider>;
+    const view = render(page());
+    screen.getByTestId('fleet-pause-office-tv').focus();
+    fleet.devices = fleet.devices.map((device) => ({ ...device, state: 'idle' }));
+    fleet.entries = {};
+    view.rerender(page());
+    expect(screen.getByTestId('fleet-peek-office-tv')).toHaveFocus();
+    fleet.devices = fleet.devices.map((device) => (device.id === 'office-tv' ? { ...device, state: 'playing' } : device));
+    fleet.entries = { 'office-tv': playing('Dune', 'plex:2') };
+    view.rerender(page());
+    expect(screen.getByTestId('fleet-pause-office-tv')).toBeInTheDocument();
+    expect(screen.getByTestId('fleet-peek-office-tv')).toHaveFocus();
+  });
+
+  it('a device not heard from differs from one that is on and one that is off, in words and in mark', () => {
+    const DAY = 86_400_000;
+    const day = new Date(Date.now() - 3 * DAY).toLocaleDateString([], { weekday: 'long' });
+    fleet.devices = [['on', 'idle'], ['off', 'off'], ['gone', 'unknown'], ['never', 'unknown']].map(([id, state]) => ({ id, name: id, type: 'speaker', state }));
+    fleet.entries = { gone: { receivedAt: Date.now() - 3 * DAY, isStale: true, snapshot: { state: 'idle' } } };
     renderFleet();
-    expect(screen.getByTestId('fleet-state-livingroom-tv')).toHaveTextContent('Uncertain');
+    const line = (id) => [screen.getByTestId(`fleet-state-${id}`).textContent, screen.getByTestId(`fleet-card-${id}`).dataset.is, !!screen.queryByTestId(`fleet-unsure-${id}`)];
+    expect(line('on')).toEqual(['On', 'on', false]);
+    expect(line('off')).toEqual(['Off', 'off', false]);
+    expect(line('gone')).toEqual([`Not heard from since ${day}`, 'unsure', true]);
+    expect(line('never')).toEqual(['Not reporting', 'unsure', true]);
   });
 
-  it('still labels an offline physical screen Offline over its merged state', () => {
+  it('an offline device is Off, whatever it last said', () => {
     fleet.devices = [{ id: 'livingroom-tv', name: 'Living Room TV', type: 'shield-tv', state: 'off' }];
     fleet.entries = { 'livingroom-tv': { offline: true, snapshot: { state: 'playing' } } };
     renderFleet();
-    expect(screen.getByTestId('fleet-state-livingroom-tv')).toHaveTextContent('Off — last seen playing');
+    expect(screen.getByTestId('fleet-state-livingroom-tv')).toHaveTextContent(/^Off$/);
+  });
+
+  it('what a phone has downloaded is offered in those words, never as "On this phone"', () => {
+    fleet.devices = [{ id: 'browser:p', name: 'Phone', type: 'phone', kind: 'phone', state: 'idle' }];
+    renderFleet();
+    expect(screen.queryByText(/On this phone/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Downloads: what is kept on Phone' }));
+    expect(push).toHaveBeenLastCalledWith('phone-keeps', { deviceId: 'browser:p' });
+  });
+
+  it('two devices of one name are told apart by when each was last heard', () => {
+    fleet.devices = ['a', 'b'].map((id) => ({ id: `browser:${id}`, name: null, type: 'browser', state: 'idle' }));
+    fleet.entries = { 'browser:a': { receivedAt: Date.now() - 2 * 60_000, snapshot: { state: 'idle' } }, 'browser:b': { receivedAt: Date.now() - 40 * 60_000, snapshot: { state: 'idle' } } };
+    renderFleet();
+    expect(screen.getByTestId('fleet-state-browser:a')).toHaveTextContent('last heard 2 min ago');
+    expect(screen.getByTestId('fleet-state-browser:b')).toHaveTextContent('last heard 40 min ago');
   });
 });
 
@@ -336,6 +380,7 @@ describe('FleetView before the house has answered', () => {
   it('says the house is out of touch above the skeleton, before the list is in', () => {
     fleet.connection = 'lost';
     fleet.loading = true;
+    fleet.devices = [];
     fleet.statesSettled = false;
     renderFleet();
     const banner = screen.getByTestId('fleet-connection-warning');
@@ -345,13 +390,13 @@ describe('FleetView before the house has answered', () => {
   it('leaves the skeleton when the list of screens never arrives, says which read it was and offers it again', () => {
     fleet.connection = 'lost';
     fleet.loading = true;
+    fleet.devices = [];
     fleet.statesSettled = false;
     fleet.unread = { list: true, names: false };
     renderFleet();
-    expect(screen.queryByTestId('fleet-loading')).toBeNull();
-    expect(screen.getByTestId('fleet-error')).toHaveTextContent('Couldn’t read the list of screens');
+    expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t load your devices');
     expect(screen.getByTestId('fleet-connection-warning')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    fireEvent.click(screen.getByRole('button', { name: /retry|try again/i }));
     expect(retryList).toHaveBeenCalledTimes(1);
   });
 
@@ -378,8 +423,9 @@ describe('FleetView before the house has answered', () => {
     fleet.statesSettled = false;
     fleet.registryLoaded = false;
     fleet.error = new Error('Device service unavailable');
+    fleet.devices = [];
     renderFleet();
-    expect(screen.getByTestId('fleet-error')).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t load your devices');
   });
 
   it('gives no warning on a connection that is still being made, even over a settled list', () => {
@@ -390,198 +436,173 @@ describe('FleetView before the house has answered', () => {
   });
 });
 
-// The fold is for a phone: a wide window has room for every screen.
 function windowIs(wide) {
   vi.spyOn(window, 'matchMedia').mockImplementation((query) => ({
     matches: wide, media: query, onchange: null,
     addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false,
   }));
 }
+const playing = (title, contentId) => ({ snapshot: { state: 'playing', currentItem: { title, contentId, duration: 3600 }, position: 600 } });
 
-describe('FleetView: smart long list', () => {
-  const house = () => [
-    { id: 'kitchen', name: 'Kitchen', state: 'playing', displayState: 'playing' },
-    { id: 'office-tv', name: 'Office TV', state: 'idle', displayState: 'idle' },
-    { id: 'den-tv', name: 'Den TV', state: 'off', displayState: 'off' },
-    { id: 'garage-tv', name: 'Garage TV', state: 'unknown', displayState: 'unknown' },
-  ];
+describe('FleetView: what is on leads, then every device', () => {
   afterEach(() => vi.restoreAllMocks());
 
-  it('on a phone leads with screens that are on; off and never-heard screens wait under one control that names them', () => {
-    windowIs(false);
-    fleet.devices = house();
-    renderFleet();
-    expect(screen.getByTestId('fleet-card-kitchen')).toBeInTheDocument();
-    expect(screen.getByTestId('fleet-card-office-tv')).toBeInTheDocument();
-    expect(screen.queryByTestId('fleet-card-den-tv')).toBeNull();
-    expect(screen.getByTestId('fleet-more')).toHaveTextContent('Off or not heard from (2)');
-    expect(screen.getByTestId('fleet-off-names')).toHaveTextContent('Den TV, Garage TV');
-    fireEvent.click(screen.getByTestId('fleet-more'));
-    expect(screen.getByTestId('fleet-card-den-tv')).toBeInTheDocument();
-    expect(screen.getByTestId('fleet-card-garage-tv')).toBeInTheDocument();
-    expect(screen.queryByTestId('fleet-off-names')).toBeNull();
-  });
-
-  it('on a wide window lists the off screens too, under their own heading, with no control to open', () => {
-    windowIs(true);
-    fleet.devices = house();
-    renderFleet();
-    expect(screen.queryByTestId('fleet-more')).toBeNull();
-    expect(screen.getByRole('heading', { name: 'Off or not heard from' })).toBeInTheDocument();
-    expect(screen.getByTestId('fleet-card-den-tv')).toBeInTheDocument();
-    expect(screen.getByTestId('fleet-card-garage-tv')).toBeInTheDocument();
-  });
-
-  it('shows every screen when none is on, and says so once beside the title', () => {
-    windowIs(false);
-    fleet.devices = house().slice(2);
-    renderFleet();
-    expect(screen.queryByTestId('fleet-more')).toBeNull();
-    expect(screen.getByTestId('fleet-card-den-tv')).toBeInTheDocument();
-    expect(screen.getByTestId('fleet-card-garage-tv')).toBeInTheDocument();
-    expect(screen.getByTestId('fleet-summary')).toHaveTextContent('Every screen is off or not heard from');
-  });
-});
-
-describe('FleetView: what is on leads, the rest are lines by room', () => {
-  it('shows a playing screen large with one main action, and drops the idle summary', () => {
+  it('shows a playing device large with one main action, and the others in their groups', () => {
     fleet.devices = [
-      { id: 'livingroom-tv', name: 'Living Room TV', type: 'shield-tv', location: 'Living Room', state: 'playing', displayState: 'playing' },
-      { id: 'office-tv', name: 'Office TV', type: 'linux-pc', location: 'Office', state: 'idle', displayState: 'idle' },
+      { id: 'speaker-a', name: 'Bedroom Speaker', type: 'speaker', state: 'idle' },
+      { id: 'office-tv', name: 'Office TV', type: 'linux-pc', state: 'playing' },
+      { id: 'livingroom-tv', name: 'Living Room TV', type: 'shield-tv', state: 'playing' },
+      { id: 'den-tv', name: 'Den TV', type: 'shield-tv', state: 'off' },
     ];
-    fleet.entries = { 'livingroom-tv': { snapshot: { state: 'playing', currentItem: { title: 'Arrival', contentId: 'plex:55854' } } } };
+    fleet.entries = { 'livingroom-tv': playing('Arrival', 'plex:1'), 'office-tv': playing('Dune', 'plex:2') };
     renderFleet();
-    const now = screen.getByRole('list', { name: 'On now' });
-    expect(within(now).getByTestId('fleet-card-livingroom-tv')).toHaveClass('fleet-card--now');
-    expect(within(now).getByTestId('fleet-pause-livingroom-tv')).toHaveClass('fleet-act--main');
-    expect(within(now).queryByTestId('fleet-card-office-tv')).toBeNull();
-    expect(screen.getByTestId('fleet-card-office-tv')).toHaveClass('fleet-card--row');
+    const now = within(screen.getByRole('list', { name: 'On now' }));
+    const cards = now.getAllByTestId(/^fleet-card-/);
+    expect(cards).toHaveLength(2);
+    expect(cards.map((card) => within(card).getByTestId(/^fleet-pause-/).classList.contains('fleet-act--main'))).toEqual([true, false]);
+    expect(now.getAllByText('50 min left')).toHaveLength(2);
     expect(screen.queryByTestId('fleet-summary')).toBeNull();
+    expect(screen.getAllByRole('heading').map((h) => h.textContent)).toEqual(['Devices', 'Playing now', 'Play something on', 'TVs, tablets and computers', 'Speakers and headphones']);
+    expect(within(screen.getByTestId('fleet-group-screens')).getByTestId('fleet-card-den-tv')).toBeInTheDocument();
   });
 
-  it('says Nothing is playing when screens are on but idle, and groups them by room with the screens people watch first', () => {
-    fleet.devices = [
-      { id: 'speaker-a', name: 'Bedroom Speaker', type: 'speaker', location: 'Bedroom', state: 'idle', displayState: 'idle' },
-      { id: 'phone', name: 'Phone', type: 'phone', state: 'idle', displayState: 'idle' },
-      { id: 'livingroom-tv', name: 'Living Room TV', type: 'shield-tv', location: 'Living Room', state: 'idle', displayState: 'idle' },
-    ];
+  it('says Nothing is playing, and lists devices that are off with the rest', () => {
+    fleet.devices = [{ id: 'den-tv', name: 'Den TV', type: 'shield-tv', state: 'off' }, { id: 'office-tv', name: 'Office TV', type: 'linux-pc', state: 'idle' }];
     renderFleet();
-    expect(screen.getByTestId('fleet-summary')).toHaveTextContent('Nothing is playing');
-    // The first screen people watch leads, large; the rest are lines by room.
-    expect(within(screen.getByTestId('fleet-first')).getByTestId('fleet-card-livingroom-tv')).toHaveClass('fleet-card--now');
-    expect(screen.getAllByRole('heading', { level: 2 }).map(h => h.textContent)).toEqual(['Bedroom', 'Not in a room']);
+    expect(screen.getByTestId('fleet-summary')).toHaveTextContent('Nothing is playing.');
+    expect(screen.getByTestId('fleet-card-den-tv')).toBeInTheDocument();
+    expect(document.querySelectorAll('.fleet-act--main')).toHaveLength(0);
   });
 
-  it.each([['phone', false], ['wide window', true]])('keeps every screen in its place on a %s as one after another reports, while nothing plays', (_, wide) => {
-    windowIs(wide);
-    const rooms = [['den-tv', 'Den', 'shield-tv'], ['hall-tablet', 'Hall', 'android-tablet'], ['office-screen', 'Office', 'linux-pc'], ['porch-speaker', 'Porch', 'speaker']];
-    const withStates = (states) => rooms.map(([id, location, type]) => ({ id, name: id, location, type, state: states[id] ?? 'unknown', displayState: states[id] ?? 'unknown' }));
-    const order = () => screen.getAllByTestId(/^fleet-card-/).map((card) => card.dataset.testid);
-    const seen = [{}, { 'porch-speaker': 'idle' }, { 'porch-speaker': 'idle', 'hall-tablet': 'off' }, { 'porch-speaker': 'uncertain', 'den-tv': 'idle' }].map((states) => {
+  it('keeps every device in its place as one after another reports', () => {
+    const rooms = [['den-tv', 'shield-tv'], ['hall-tablet', 'android-tablet'], ['office-screen', 'linux-pc'], ['porch-speaker', 'speaker']];
+    const seen = [{}, { 'porch-speaker': 'idle' }, { 'hall-tablet': 'off' }, { 'porch-speaker': 'uncertain', 'den-tv': 'idle' }].map((states) => {
       // The provider hands the list over most alive first; the page has its own order.
-      fleet.devices = withStates(states).sort((a, b) => (a.state === 'unknown') - (b.state === 'unknown'));
+      fleet.devices = rooms.map(([id, type]) => ({ id, name: id, type, state: states[id] ?? 'unknown' })).sort((a, b) => (a.state === 'unknown') - (b.state === 'unknown'));
       const view = renderFleet();
-      const cards = order();
-      expect(screen.queryByTestId('fleet-more')).toBeNull();
+      const cards = screen.getAllByTestId(/^fleet-card-/).map((card) => card.dataset.testid);
       view.unmount();
       return cards;
     });
     expect(seen[0]).toHaveLength(4);
     for (const cards of seen) expect(cards).toEqual(seen[0]);
-    vi.restoreAllMocks();
   });
 
-  it('tells off from not reporting on sight with nothing on, and one screen changing changes only its own line', () => {
-    const house = (porch) => [['den-tv', 'Den', 'shield-tv', 'unknown'], ['hall-tablet', 'Hall', 'android-tablet', 'off'], ['office-screen', 'Office', 'linux-pc', 'unknown'], ['porch-speaker', 'Porch', 'speaker', porch]]
-      .map(([id, location, type, state]) => ({ id, name: id, location, type, state, displayState: state }));
-    const lines = (porch) => {
-      fleet.devices = house(porch);
-      const view = renderFleet();
-      for (const [id, label] of [['hall-tablet', 'Off'], ['office-screen', 'Not reporting']]) {
-        expect(screen.getByTestId(`fleet-state-${id}`).textContent).toBe(label);
-        expect(screen.getByTestId(`fleet-state-${id}`)).not.toHaveClass('fleet-sr');
-      }
-      const drawn = Object.fromEntries(screen.getAllByTestId(/^fleet-card-/).map((card) => [card.dataset.testid, card.outerHTML.replace(/mantine-[a-z0-9]+/g, '')]));
-      view.unmount();
-      return drawn;
-    };
-    const { 'fleet-card-porch-speaker': before, ...others } = lines('unknown');
-    const { 'fleet-card-porch-speaker': after, ...othersAfter } = lines('idle');
-    expect(after).not.toBe(before);
-    expect(othersAfter).toEqual(others);
-  });
-
-  it('marks what was last known of a screen in use as out of date', () => {
-    fleet.activities = new Map([['office-tv', { version: 1, deviceId: 'office-tv', revision: 2, status: {}, lastContactAt: Date.now(), stale: true,
+  it('what was in use when last heard is on its line, not above', () => {
+    fleet.activities = new Map([['office-tv', { version: 1, deviceId: 'office-tv', revision: 2, status: {}, lastContactAt: Date.now() - 20 * 60_000, stale: true,
       activities: [{ id: 'l', schema: 'learning.session', version: 1, label: 'Learning', primary: true, payload: { courseId: 'math', phase: 'quiz' } }] }]]);
     renderFleet();
-    expect(within(screen.getByRole('list', { name: 'On now' })).getByTestId('fleet-card-office-tv')).toHaveTextContent('Out of date');
+    expect(screen.queryByRole('list', { name: 'On now' })).toBeNull();
+    expect(screen.getByTestId('fleet-state-office-tv')).toHaveTextContent('Not sure, last heard 20 min ago');
   });
 
-  it('says of a screen nobody has heard from that it is not reporting, beside others that are on', () => {
-    fleet.devices = [
-      { id: 'livingroom-tv', name: 'Living Room TV', type: 'shield-tv', state: 'idle', displayState: 'idle' },
-      { id: 'office-tv', name: 'Office TV', type: 'linux-pc', state: 'unknown', displayState: 'unknown' },
-    ];
+  it('a device whose Stop was asked has nothing left to pause, seek or turn up', () => {
+    fleet.devices = [{ id: 'office-tv', name: 'Office TV', type: 'linux-pc', state: 'idle' }];
+    fleet.entries = { 'office-tv': { snapshot: { state: 'idle', currentItem: { title: 'Dune', contentId: 'plex:2', duration: 3600 }, config: { volume: 40 } } } };
     renderFleet();
-    expect(screen.getByTestId('fleet-summary')).toHaveTextContent('Nothing is playing');
-    expect(screen.getByTestId('fleet-state-office-tv')).toHaveTextContent('Not reporting');
-    expect(screen.getByTestId('fleet-state-office-tv')).not.toHaveClass('fleet-sr');
+    expect(screen.queryByRole('list', { name: 'On now' })).toBeNull();
+    expect(screen.queryByRole('progressbar')).toBeNull();
+    expect(screen.queryByTestId('fleet-volume-office-tv')).toBeNull();
   });
+});
 
-  it('the screen that leads a house with nothing on says what it last played; a line does not', () => {
-    fleet.devices = [
-      { id: 'speaker-a', name: 'Bedroom Speaker', type: 'speaker', location: 'Bedroom', state: 'idle', displayState: 'idle' },
-      { id: 'livingroom-tv', name: 'Living Room TV', type: 'shield-tv', location: 'Living Room', state: 'idle', displayState: 'idle' },
-    ];
-    lastPlayed.byId = {
-      'livingroom-tv': { contentId: 'plex:1', title: 'Arrival', startedAt: new Date().toISOString() },
-      'speaker-a': { contentId: 'plex:2', title: 'Lullabies', startedAt: new Date().toISOString() },
-    };
+describe('FleetView from 900 px: stopped partway, and what each device last played', () => {
+  const yesterday = () => { const d = new Date(Date.now() - 86_400_000); d.setHours(21, 0, 0, 0); return d.toISOString(); };
+  const partway = (n) => ({ contentId: `plex:${n}`, title: `Film ${n}`, type: 'movie', reason: 'unfinished', lastPlayed: yesterday(),
+    spots: [{ deviceId: 'fleet:livingroom-tv', playhead: 3000, duration: 3600, open: true, lastPlayed: yesterday() }] });
+  beforeEach(() => {
+    localStorage.clear();
+    windowIs(true);
+    fleet.reads = { 'carry-on': { data: { items: [partway(1), partway(2), partway(3)] } }, recent: { data: { items: [{ contentId: 'files:news/20261222.mp4', title: '20261222', parentTitle: 'Morning News', playedOn: { deviceId: 'fleet:livingroom-tv' }, lastPlayed: yesterday() }] } } };
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it('goes on with it on the device it stopped on; the first is the page\'s one filled button', () => {
     renderFleet();
-    expect(screen.getByTestId('fleet-last-on-livingroom-tv')).toHaveTextContent(/Last on\s*Arrival\s*Today/);
-    expect(screen.queryByTestId('fleet-last-on-speaker-a')).toBeNull();
+    const first = within(screen.getByTestId('fleet-partway-plex:1'));
+    expect(first.getByText('10 min left · Stopped last night')).toBeInTheDocument();
+    fireEvent.click(first.getByRole('button', { name: 'Continue on Living Room TV' }));
+    expect(run).toHaveBeenCalledWith('playNow', expect.objectContaining({ id: 'plex:1' }), expect.objectContaining({ targetIds: ['livingroom-tv'], entryPoint: { point: 'devices', section: 'stopped-partway', position: 0 } }));
+    expect(document.querySelectorAll('.fleet-act--main')).toHaveLength(1);
+    expect(screen.getByTestId('fleet-last-livingroom-tv')).toHaveTextContent('Last: Morning News, Dec 22, 2026 · last night');
   });
 
-  it('keeps one filled button: Play something… while nothing plays, then the first playing screen\'s Pause', () => {
-    fleet.devices = [
-      { id: 'livingroom-tv', name: 'Living Room TV', type: 'shield-tv', location: 'Living Room', state: 'idle', displayState: 'idle' },
-      { id: 'office-tv', name: 'Office TV', type: 'linux-pc', location: 'Office', state: 'idle', displayState: 'idle' },
-    ];
-    const view = renderFleet();
-    expect(screen.getByTestId('fleet-play-something')).toHaveClass('fleet-act--main');
+  it('three cards at most beside what plays, and none of them filled', () => {
+    fleet.devices.push({ id: 'den-tv', name: 'Den TV', type: 'shield-tv', state: 'playing' });
+    fleet.entries = { 'den-tv': playing('Arrival', 'plex:9') };
+    renderFleet();
+    expect(screen.getAllByTestId(/^fleet-partway-/)).toHaveLength(2);
+    expect(document.querySelectorAll('.fleet-act--main')).toHaveLength(1);
+    expect(screen.getByTestId('fleet-pause-den-tv')).toHaveClass('fleet-act--main');
+  });
+
+  it('waits and fails by itself, and says nothing when there is nothing', () => {
+    fleet.reads['carry-on'] = { data: null, loading: true };
+    const waiting = renderFleet();
+    expect(screen.getByTestId('fleet-card-office-tv')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Stopped partway', hidden: true })).toBeInTheDocument();
+    waiting.unmount();
+    const reload = vi.fn();
+    fleet.reads['carry-on'] = { data: null, error: new Error('no'), reload };
+    const failed = renderFleet();
+    fireEvent.click(within(screen.getByTestId('fleet-partway')).getByRole('button', { name: /retry|try again/i }));
+    expect(reload).toHaveBeenCalled();
+    failed.unmount();
+    fleet.reads['carry-on'] = { data: { items: [] } };
+    renderFleet();
+    expect(screen.queryByText('Stopped partway')).toBeNull();
+  });
+
+  it('a phone reads neither: Today has them', () => {
+    windowIs(false);
+    renderFleet();
+    expect(screen.queryByTestId('fleet-partway')).toBeNull();
+    expect(readPaths.filter(Boolean)).toEqual([]);
+  });
+});
+
+// The header, the phone's Devices button and the page read one summary, so they never disagree.
+describe('header, phone mark and page tell one story', () => {
+  const told = () => {
+    const view = renderFleet(<><FleetIndicator /><TabBar /></>);
+    const story = [screen.queryByTestId('house-indicator')?.querySelector('.media-house-long').textContent ?? null, screen.getByTestId('app-tab-devices').getAttribute('aria-label') ?? screen.getByTestId('app-tab-devices').textContent,
+      screen.queryByTestId('fleet-summary')?.textContent ?? screen.getAllByRole('heading', { level: 2 })[0].textContent, screen.queryByRole('list', { name: 'On now' })?.querySelectorAll(':scope > li').length ?? 0];
     view.unmount();
-
-    fleet.devices = fleet.devices.map(d => ({ ...d, state: 'playing', displayState: 'playing' }));
-    fleet.entries = {
-      'livingroom-tv': { snapshot: { state: 'playing', currentItem: { title: 'Arrival', contentId: 'plex:1' } } },
-      'office-tv': { snapshot: { state: 'playing', currentItem: { title: 'Dune', contentId: 'plex:2' } } },
-    };
-    renderFleet();
-    expect(screen.getByTestId('fleet-play-something')).not.toHaveClass('fleet-act--main');
-    expect(screen.getByTestId('fleet-pause-livingroom-tv')).toHaveClass('fleet-act--main');
-    expect(screen.getByTestId('fleet-pause-office-tv')).toHaveClass('fleet-act--second');
-    expect(screen.getByTestId('fleet-pause-office-tv')).not.toHaveClass('fleet-act--main');
+    return story;
+  };
+  const lesson = (over) => ({ version: 1, revision: 2, status: { reachable: true }, lastContactAt: Date.now(), activities: [{ id: 'l', schema: 'sample.lesson', version: 1, label: 'Fractions', primary: true, payload: {} }], ...over });
+  beforeEach(() => {
+    fleet.devices = ['a', 'b', 'c'].map((id) => ({ id, name: `TV ${id}`, type: 'shield-tv', state: 'idle' }));
   });
 
-  it('Play something… asks which screen, the ones that are on first, and opens the picker for the one chosen', async () => {
-    fleet.devices = [
-      { id: 'den-tv', name: 'Den TV', type: 'shield-tv', location: 'Den', state: 'off', displayState: 'off' },
-      { id: 'livingroom-tv', name: 'Living Room TV', type: 'shield-tv', location: 'Living Room', state: 'idle', displayState: 'idle' },
-      { id: 'office-tv', name: 'Office TV', type: 'linux-pc', location: 'Office', state: 'idle', displayState: 'idle' },
-    ];
-    renderFleet();
-    fireEvent.click(screen.getByTestId('fleet-play-something'));
-    const menu = await screen.findByTestId('fleet-play-menu');
-    expect(within(menu).getAllByRole('menuitem').map(i => i.textContent)).toEqual(['Living Room TV · Living Room', 'Office TV · Office', 'Den TV · Den']);
-    fireEvent.click(within(menu).getByTestId('fleet-play-on-office-tv'));
-    expect(within(screen.getByTestId('fleet-top-picker')).getByTestId('mock-play-picker-office-tv')).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('mock-play-picker-close-office-tv'));
-    expect(screen.queryByTestId('fleet-top-picker')).toBeNull();
+  it('nothing on', () => expect(told()).toEqual([null, 'Devices', 'Nothing is playing.', 0]));
+
+  it('only old reports', () => {
+    fleet.devices[0].state = 'uncertain';
+    fleet.entries = { a: { ...playing('Arrival', 'plex:1'), isStale: true } };
+    fleet.activities = new Map([['b', lesson({ stale: true })]]);
+    expect(told()).toEqual([null, 'Devices', 'Nothing is known to be playing.', 0]);
   });
 
-  it('the name of a device opens its Remote', () => {
+  it('one in use without media', () => {
+    fleet.activities = new Map([['b', lesson()]]);
+    expect(told()).toEqual(['Fractions', 'Devices (1 in use)', 'In use now', 1]);
+  });
+
+  it('one paused, then one playing beside it, and an old one that is not counted', () => {
+    fleet.devices[0].state = 'paused';
+    fleet.entries = { a: { snapshot: { state: 'paused', currentItem: { title: 'Arrival', contentId: 'plex:1' } } } };
+    expect(told()).toEqual(['Arrival · Paused', 'Devices (1 paused)', 'Paused', 1]);
+    fleet.devices[1].state = 'playing';
+    fleet.entries.b = playing('Dune', 'plex:2');
+    fleet.activities = new Map([['c', lesson({ stale: true })]]);
+    expect(told()).toEqual(['1 playing, 1 paused', 'Devices (1 playing, 1 paused)', 'Playing now', 2]);
+  });
+});
+
+describe('FleetView: the way in', () => {
+  it('the name of a device opens its page', () => {
     renderFleet();
-    expect(screen.getByRole('button', { name: /Remote: Living Room TV/ })).toBe(screen.getByTestId('fleet-peek-livingroom-tv'));
+    expect(screen.getByRole('button', { name: /^Living Room TV/ })).toBe(screen.getByTestId('fleet-peek-livingroom-tv'));
   });
 });

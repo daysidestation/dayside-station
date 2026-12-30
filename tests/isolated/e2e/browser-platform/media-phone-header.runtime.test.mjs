@@ -106,14 +106,18 @@ test('sixty seconds without the house, nothing in the header or the bottom bar l
   await serveHousehold(page, new URL(baseURL).origin, { ...IDLE, playing: true, inUse: true, dropSocket: true });
   await page.goto('/media');
   const devices = page.getByTestId('app-tab-devices');
-  await expect(devices).toHaveAccessibleName('Devices (1 playing)');
+  // The house goes away about a second after the film is heard of.
+  await expect.poll(() => devices.innerText(), { intervals: [50] }).toContain('1 playing, 1 in use');
   await expect(page.getByTestId('media-reconnecting')).toBeVisible();
   await page.clock.fastForward(60_000);
-  await expect(devices).toHaveAccessibleName('Devices (2 in use, out of date)');
-  await expect(page.getByTestId('app-tab-devices-mark')).toHaveAttribute('data-state', 'old');
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await expect(page.getByTestId('house-indicator')).toHaveAccessibleName('Out of date: 2 active devices');
-  await expect(page.locator('.media-house-dot--playing')).toHaveCount(0);
+  await expect(devices).toHaveAccessibleName('Devices (what is on is not known)');
+  await expect(page.getByTestId('app-tab-devices-mark')).toHaveAttribute('data-state', 'unknown');
+  for (const width of [820, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(page.getByTestId('house-indicator')).toHaveAccessibleName('What is on is not known');
+    await expect(page.getByTestId('house-indicator').locator('.media-house-dot--unknown')).toBeVisible();
+    expect(await overflowing(page)).toEqual([]);
+  }
 });
 
 for (const width of [770, 780, 820, 900]) {

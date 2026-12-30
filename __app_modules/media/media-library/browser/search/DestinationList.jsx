@@ -37,7 +37,7 @@ import { rankScreens, SCREEN_TOP_N, isBrowserDevice } from "../fleet/screenRanki
 import { isAppScreen } from "../fleet/appScreens.js";
 import { pickerStatus, deviceKind } from "../cast/castCopy.js";
 import { aimKey } from "../habits/aimKey.js";
-import { canPlayOn } from "../habits/playDestination.js";
+import { canPlayOn, deviceWords } from "../habits/playDestination.js";
 import { itemKind } from "../habits/mediaHabits.js";
 import { usePlayDestination } from "../habits/usePlayDestination.js";
 import mediaLog from "../logging/mediaLog.js";
@@ -62,9 +62,9 @@ function insideSafeArea() {
  * Browser tabs and this browser are left out (this page is its own row);
  * another app's screen is never a preferred (top) screen.
  */
-export function destinationScreens({ devices = [], item = null, localId = null, usualIds = [], weights = null } = {}) {
+export function destinationScreens({ devices = [], item = null, localId = null, usualIds = [], weights = null, screens: known } = {}) {
   const kind = item ? itemKind(item) : 'video';
-  const screens = (devices ?? []).filter((d) => d?.id && d.id !== localId && !isBrowserDevice(d) && canPlayOn(d, kind));
+  const screens = (devices ?? []).filter((d) => d?.id && d.id !== localId && !isBrowserDevice(d) && canPlayOn(d, kind, deviceWords(d, known)));
   const preferred = (usualIds ?? []).filter((id) => !screens.some((d) => d.id === id && isAppScreen(d)));
   return rankScreens(screens, { preferredIds: preferred, weights });
 }
@@ -200,10 +200,11 @@ export function DestinationMenu({
   const usualKey = usual.source === 'learned' ? usual.targetIds.join(',') : '';
   const weights = screenWeightsFor(subject);
   const devices = fleet?.devices ?? NO_IDS;
+  const known = fleet?.registry?.byId;
   const localId = fleet?.identity?.deviceId ?? null;
   const screens = useMemo(
-    () => destinationScreens({ devices, item, localId, usualIds: usualKey ? usualKey.split(',') : NO_IDS, weights }),
-    [devices, item, localId, usualKey, weights],
+    () => destinationScreens({ devices, item, localId, usualIds: usualKey ? usualKey.split(',') : NO_IDS, weights, screens: known }),
+    [devices, item, localId, usualKey, weights, known],
   );
   // Top three ordinary screens; another app's screen only ever under More
   // (shown on top only while it is the current choice).

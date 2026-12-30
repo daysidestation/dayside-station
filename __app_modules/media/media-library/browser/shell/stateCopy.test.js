@@ -38,20 +38,14 @@ describe('deviceStateLabel', () => {
   it('humanizes device states', () => {
     expect(deviceStateLabel('playing')).toBe('Playing');
     expect(deviceStateLabel('paused')).toBe('Paused');
-    expect(deviceStateLabel('idle')).toBe('Idle');
-    expect(deviceStateLabel('stopped')).toBe('Idle');
+    for (const state of ['idle', 'stopped', 'ready', 'ended']) expect(deviceStateLabel(state)).toBe('On');
+    expect(deviceStateLabel('off')).toBe('Off');
+    expect(deviceStateLabel('uncertain')).toBe('Not sure');
   });
 
   it('says "Not reporting" instead of "unknown"', () => {
     expect(deviceStateLabel('unknown')).toBe('Not reporting');
     expect(deviceStateLabel(undefined)).toBe('Not reporting');
-  });
-
-  it('describes offline devices by their last-seen activity', () => {
-    expect(deviceStateLabel('playing', { offline: true })).toBe('Off — last seen playing');
-    expect(deviceStateLabel('paused', { offline: true })).toBe('Off — last seen paused');
-    expect(deviceStateLabel('unknown', { offline: true })).toBe('Off');
-    expect(deviceStateLabel('idle', { offline: true })).toBe('Off');
   });
 });
 
