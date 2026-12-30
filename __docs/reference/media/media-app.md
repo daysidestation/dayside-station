@@ -1876,7 +1876,9 @@ remain generic filesystem media.
 - **Kinds are named by library** (`content-catalog/browser/lib/kindLabel.js`,
   shared by the search rows, result subtitles and the headers): an audiobook
   library's track is an **Audiobook**, its album a **Book**, its artist an
-  **Author**; a music track is a **Song**; a movie a **Film**; never "Track".
+  **Author**; a music track is a **Song**; a movie a **Film**; never "Track". A row
+  tells an episode by its place, **S2 E4**. A kind with no word of its own has none:
+  nothing is printed. History counts and "Untitled …" use the same words.
 
 Logs: `browse.header-shown`, `browse.parent-opened`, `browse.crumb-opened`,
 `browse.sole-season`, `browse.summary-expanded`, `browse.prefetched` (debug),

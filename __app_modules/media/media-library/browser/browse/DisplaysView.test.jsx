@@ -40,7 +40,7 @@ describe('the tabs', () => {
     expect(selected()).toHaveTextContent('One');
     expect(screen.getByRole('tabpanel', { name: 'One' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 1, name: 'On display' })).toBeInTheDocument();
-    expect(nav.nameEntry).toHaveBeenCalledWith('One');
+    await waitFor(() => expect(nav.nameEntry).toHaveBeenCalledWith('One'));
   });
 
   it('a switch replaces the address, by pointer or arrow key, and the row stays while the tab loads', async () => {

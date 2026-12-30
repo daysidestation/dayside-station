@@ -182,7 +182,7 @@ describe('PlayedEarlier refresh (review)', () => {
     expect(await name(0)).toBe('Untitled');
     expect(await name(1)).toBe('Brahms: Symphony No. 4');
     expect(await name(2)).toBe('Untitled episode');
-    expect(await name(3)).toBe('Untitled track');
+    expect(await name(3)).toBe('Untitled song');
     for (const i of [0, 1, 2, 3]) expect(screen.getByTestId(`played-earlier-${i}`)).not.toHaveTextContent(/\d+#\d+/);
   });
 });

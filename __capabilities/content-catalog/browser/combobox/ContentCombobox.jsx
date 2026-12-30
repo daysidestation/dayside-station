@@ -15,7 +15,7 @@
 //   - app-param picker and ItemDetailsDrawer (stay in ListsItemRow, Task 13)
 //   - result grouping by `group` field (index-owned highlight requires DOM
 //     order === items order; no current search transport emits `group`)
-import { kindLabel } from "../lib/kindLabel.js";
+import { kindLabel, kindWord } from "../lib/kindLabel.js";
 import { Component, Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useDismissLayer } from '@/lib/ui/dismiss/useDismissLayer.js';
 import { getReducedMotionQuery } from '@/lib/ui/browserMotion.js';
@@ -796,11 +796,9 @@ export function ContentCombobox({
 
     // Subtitle: type label with optional index, then parent.
     // NOTE: parent-subtitle click navigation deliberately dropped (§3.1-8).
-    // Plex's raw `show`/`series` reads as "Show" capitalised; say "TV Show",
-    // matching Media's phone search (resultPresentation TYPE_LABELS).
-    // By library kind (2026-11-27): an audiobook reads "Audiobook", not "Track".
-    const typeLabel = kindLabel(item);
-    const indexedLabel = typeLabel && itemIndex != null ? `${typeLabel} ${itemIndex}` : typeLabel;
+    const typeLabel = kindWord(item);
+    // An episode's word has its number already ("S2 E4").
+    const indexedLabel = typeLabel && itemIndex != null && typeLabel === kindLabel(item) ? `${typeLabel} ${itemIndex}` : typeLabel;
     const parts = [indexedLabel, parentTitle].filter(Boolean);
     const subtitleText = parts.length > 0 ? parts.join(' • ') : localId;
 

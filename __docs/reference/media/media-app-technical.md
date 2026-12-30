@@ -4257,7 +4257,11 @@ do. The web app's pages say those words:
 
 - **Kind** (`kindLabel`, `__capabilities/content-catalog/browser/lib/kindLabel.js`): a
   playable item is its `unit` ("Lesson"), a container its `collection` ("Course", "Poem
-  collection"), a movie "Film". A still picture stays an Image.
+  collection"), a movie "Film". A still picture stays an Image. It is the one place a kind gets its
+  word, also without the server's: a show is a "TV Show" and a track a "Song" either way, and a
+  kind it does not know has no word, so nothing is printed. `kindWord` is what a row says: an
+  episode by its place ("S2 E4") where that is known. `kindNouns` is the word for counting
+  ("3 songs" in History), `kindNamed` reads a library named for a kind ("Movies" is "Film").
 - **Counts** (`unitWords`, `browseHeaderModel.headerFacts`): "31 lessons"; a show's
   rows are counted in its `parent` word ("3 courses"). A source's collection, and a text
   page above its kind's collections (all poem collections, a volume), count items.

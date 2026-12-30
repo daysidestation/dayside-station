@@ -12,7 +12,8 @@ import { useMediaQuery } from '@mantine/hooks';
 import { ArtFrame } from "../shared/ArtFrame.jsx";
 import { ItemActionRow } from "./ItemActionRow.jsx";
 import { GoToLinks, ClampedSummary } from "./HeaderParts.jsx";
-import { goToOf, headerArt, headerFacts, headerKind, headerShape } from "./browseHeaderModel.js";
+import { goToOf, headerArt, headerFacts, headerShape } from "./browseHeaderModel.js";
+import { kindLabel } from "../../../../../__capabilities/content-catalog/browser/kind-labels.mjs";
 import mediaLog from "../logging/mediaLog.js";
 
 // Browse keeps the ids its header had before (live specs drive them).
@@ -28,7 +29,7 @@ export function BrowseHeader({
 }) {
   const phone = useMediaQuery('(max-width: 480px)') ?? false;
   const facts = headerFacts(item, { itemCount, durationSeconds, unwatched });
-  const kind = headerKind(item);
+  const kind = kindLabel(item);
   const art = headerArt(item);
   // The parent chip is always here; another container only where the breadcrumb lacks it.
   const { links, person } = goToOf(item, shownLinks);
