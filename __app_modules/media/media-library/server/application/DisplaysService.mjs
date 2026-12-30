@@ -10,7 +10,8 @@
  *
  *   A source that fails never replaces good titles: the next try comes in minutes.
  *   A line that had titles and comes back with none (a series that is gone reads as
- *   an empty list) is believed when it is still so six hours later.
+ *   an empty list) is believed when it is still so six hours later. While a line holds
+ *   nothing it is read each hour, so what comes back is soon there.
  *   Titles of another query, or of other lines, are never shown under this one's name.
  *
  * Content limits: what is kept is the household's, read without anyone's limits
@@ -18,9 +19,10 @@
  * or cut into pages, and is not kept. The facts the check reads, and what went wrong,
  * stay here. A check that got no answer in time makes the answer `pending`, never empty.
  */
-import { arrangePage, noteOf, pageOrder, pinsToDescribe, readableDisplays, shelfOrder, tabsUp, turnPeriod } from '../domain/displays.mjs';
+import { arrangePage, noteOf, orderMark, pageOrder, pinsToDescribe, readableDisplays, shelfOrder, tabsUp, turnPeriod } from '../domain/displays.mjs';
 
 const REBUILD_MS = 6 * 60 * 60 * 1000;
+const EMPTY_LINE_MS = 60 * 60 * 1000;
 const RETRY_MS = 5 * 60 * 1000;
 const QUERY_KEPT_MS = 60 * 1000;
 // Somebody halfway down a shelf finishes in the order they began.
@@ -47,7 +49,7 @@ export class DisplaysService {
   #held = new Map();
   /** household|display → the shelf as it is in its file */
   #saved = new Map();
-  /** household|display → { shelf, rule, source, now: {mark, titles}, past: [{mark, titles, until}] } */
+  /** household|display → { shelf, rule, source, now: {titles}, past: [{titles, until}] } */
   #orders = new Map();
   /** household|display → { key, run }: the build under way */
   #building = new Map();
@@ -55,8 +57,6 @@ export class DisplaysService {
   #fills = new Map();
   /** household → the refresh under way */
   #refreshing = new Map();
-  #marks;
-  #marked = 0;
 
   /**
    * @param {Object} deps
@@ -79,7 +79,6 @@ export class DisplaysService {
     this.#nowLocal = nowLocal;
     this.#clock = clock;
     this.#logger = logger;
-    this.#marks = clock().toString(36);
   }
 
   /**
@@ -131,8 +130,9 @@ export class DisplaysService {
   /**
    * One display opened: a page of all its titles. `order` marks the order they stand in: sent
    * back with the next page, that page continues the same order. Throws ORDER_CHANGED for a
-   * mark no longer kept. `{date, id, pending: true}` while it cannot be checked for the caller.
-   * Null for one that does not exist, is not up, or has nothing for them: they are not told apart.
+   * mark no longer kept. Null for one that does not exist, is not up, or has nothing for the
+   * caller. `{date, id, pending: true}` while it cannot be checked for them, and then also for
+   * those: they are never told apart.
    * @param {{householdId?: string, id: string, skip?: number, take?: number, order?: string|null}} q
    * @returns {Promise<{date: string, id: string, pending: false, name: string, note: string|null, filledWith: string[],
    *   order: string, total: number, skip: number, take: number, titles: Object[]}|{date: string, id: string, pending: true}|null>}
@@ -140,24 +140,24 @@ export class DisplaysService {
   async display({ householdId, id, skip = 0, take = 60, order: asked = null }) {
     const date = this.#today();
     const { displays } = await this.#file(householdId);
-    const [display] = pageOrder(displays.filter((entry) => entry.id === id), date).displays;
-    if (!display) return null;
+    const up = pageOrder(displays, date).displays;
+    const display = up.find((entry) => entry.id === id);
+    const pending = { date, id, pending: true };
+    if (!display) return await this.#unsure(householdId, up, date) ? pending : null;
     await this.#ready(householdId, [display]);
-    let order = this.#order(householdId, display, date);
-    let held = await this.#allowed(order?.titles ?? []);
+    let held = await this.#allowed(this.#order(householdId, display, date)?.titles ?? []);
     if (this.#due(householdId, display)) this.#build(householdId, display);
-    if (held.sure && !held.titles.length) return null;
-    if (held.sure && asked && asked !== order.mark) {
-      order = this.#pastOrder(householdId, display, asked);
-      if (!order) throw Object.assign(new Error('The order has changed: start again from the first page'), { code: 'ORDER_CHANGED' });
-      held = await this.#allowed(order.titles);
+    if (held.sure && !held.titles.length) return await this.#unsure(householdId, up, date) ? pending : null;
+    if (held.sure && asked && asked !== orderMark(held.titles)) {
+      held = await this.#pastOrder(householdId, display, asked);
+      if (!held) throw Object.assign(new Error('The order has changed: start again from the first page'), { code: 'ORDER_CHANGED' });
     }
-    if (!held.sure) return { date, id, pending: true };
+    if (!held.sure) return pending;
     // Left out since that order was made: gone, without moving the rest to other pages.
     const out = new Set(display.leaveOut.filter((left) => !display.pins.includes(left)));
     return {
       date, id, pending: false, name: display.name, note: noteOf(display, date), filledWith: this.#fillOf(display)?.words ?? [],
-      order: order.mark, total: held.titles.length, skip, take,
+      order: orderMark(held.titles), total: held.titles.length, skip, take,
       titles: held.titles.slice(skip, skip + take).filter((title) => !out.has(title.id)).map(shown),
     };
   }
@@ -216,6 +216,16 @@ export class DisplaysService {
     return { titles: held, sure };
   }
 
+  /** Whether something on display cannot be checked for this caller now. Then no display can be said not to be there. */
+  async #unsure(householdId, displays, date) {
+    if (!this.#limits.limited()) return false;
+    const held = await Promise.all(displays.map(async (display) => {
+      await this.#recall(householdId, display);
+      return this.#allowed(this.#order(householdId, display, date)?.titles ?? []);
+    }));
+    return held.some(({ sure }) => !sure);
+  }
+
   /**
    * The tabs that hold something for this caller. One whose titles are still being read is
    * listed for a caller without limits; with them, only what is known to be theirs.
@@ -246,8 +256,8 @@ export class DisplaysService {
   // ── Orders ───────────────────────────────────────────────────────────────
 
   /**
-   * A display's titles in the order of the day, with its mark. Null when nothing is read
-   * for it yet. The order before stays findable by its mark for a while.
+   * A display's titles in the order of the day. Null when nothing is read for it yet.
+   * The orders before it are kept for a while.
    */
   #order(householdId, display, date) {
     const shelf = this.#shelf(householdId, display);
@@ -260,15 +270,17 @@ export class DisplaysService {
     const source = JSON.stringify([shelf.query, shelf.filledBy]);
     const sameSource = kept?.source === source;
     const same = sameSource && sameIds(kept.now.titles, titles);
-    const now = { titles, mark: same ? kept.now.mark : `${this.#marks}.${(this.#marked += 1).toString(36)}` };
+    const now = { titles };
     const past = !sameSource ? [] : same ? kept.past : [...kept.past, { ...kept.now, until: this.#clock() + OLD_ORDER_MS }].slice(-OLD_ORDERS);
     this.#orders.set(key, { shelf, rule, source, now, past });
     return now;
   }
 
-  #pastOrder(householdId, display, mark) {
+  /** What the caller may see of the kept order that has this mark for them, or null. Not `sure` when that cannot be said. */
+  async #pastOrder(householdId, display, mark) {
     const { past } = this.#orders.get(this.#key(householdId, display));
-    return past.find((order) => order.mark === mark && this.#clock() < order.until) ?? null;
+    const held = await Promise.all(past.filter(({ until }) => this.#clock() < until).map(({ titles }) => this.#allowed(titles)));
+    return held.find(({ sure, titles }) => sure && orderMark(titles) === mark) ?? held.find(({ sure }) => !sure) ?? null;
   }
 
   // ── What fills a display ─────────────────────────────────────────────────
@@ -330,7 +342,7 @@ export class DisplaysService {
       this.#logger.warn?.('media.displays.shelf_unreadable', { display: display.id, error: error.message });
     }
     if (!shelf || this.#held.has(key)) return;
-    this.#held.set(key, { shelf, key: JSON.stringify([shelf.query, shelf.filledBy, shelf.pins]), next: shelf.builtAt + REBUILD_MS, partial: false });
+    this.#held.set(key, { shelf, key: JSON.stringify([shelf.query, shelf.filledBy, shelf.pins]), next: this.#nextOf(shelf, shelf.builtAt), partial: false });
     this.#saved.set(key, this.#content(shelf));
   }
 
@@ -400,7 +412,6 @@ export class DisplaysService {
       return;
     }
 
-    let next = now + REBUILD_MS;
     const emptied = found.lines.flatMap(({ count }, i) => (count === 0 && good?.lines[i]?.count > 0 ? [i] : []));
     if (emptied.length) {
       const known = emptied.every((line) => good.emptied.includes(line));
@@ -409,12 +420,17 @@ export class DisplaysService {
         if (!known) this.#logger.warn?.('media.displays.line_emptied', { ...log, lines: emptied.map((line) => ({ line, had: good.lines[line].count, type: good.lines[line].type })) });
         // The pins are as they are now; the query's titles as they were.
         shelf = { ...shelf, lines: good.lines, titles: good.titles, emptied, emptiedAt };
-        next = emptiedAt + REBUILD_MS;
       }
     }
-    this.#held.set(at, { shelf, key, next, partial: false });
+    this.#held.set(at, { shelf, key, next: this.#nextOf(shelf, now), partial: false });
     this.#logger.info?.('media.displays.built', { ...log, titles: shelf.titles.length, ms: this.#clock() - now });
     await this.#save(householdId, display, shelf);
+  }
+
+  /** When a shelf read at `at` is read again: sooner while one of its lines holds nothing. */
+  #nextOf({ lines, emptied, emptiedAt }, at) {
+    if (emptied?.length) return Math.min(at + EMPTY_LINE_MS, emptiedAt + REBUILD_MS);
+    return at + (lines.some(({ count }) => count === 0) ? EMPTY_LINE_MS : REBUILD_MS);
   }
 
   /** All of a shelf but when it was read. */

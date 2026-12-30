@@ -20,6 +20,7 @@
  *
  * @module media-library/domain/displays
  */
+import { createHash } from 'node:crypto';
 import { activeSeason, anchorDay } from '#shared/calendar/seasonCalendar.mjs';
 import { seededRandom } from './mediaPicks.mjs';
 
@@ -211,6 +212,11 @@ export function shelfOrder({ display, titles, pinned = [], date }) {
   const placed = rest.map((title) => ({ title, place: seededRandom(`${display.id}|${period}|${title.id}`)() }));
   placed.sort((a, b) => a.place - b.place || (a.title.id < b.title.id ? -1 : 1));
   return [...pins, ...placed.map(({ title }) => title)];
+}
+
+/** Marks an order by the titles a caller sees in it, so nothing they may not see changes the mark. */
+export function orderMark(titles) {
+  return createHash('sha256').update(titles.map(({ id }) => id).join('\n')).digest('base64url').slice(0, 16);
 }
 
 /**

@@ -1899,9 +1899,10 @@ as loading and ask again; the source's answer is kept, so the next one has it.
 order, `take` 1 to 200. `filledWith` says in words what fills it and names no list, rating or number.
 404 `DISPLAY_NOT_FOUND` for one that does not exist, is not up, or has nothing for
 the caller, without saying which; 400 `INVALID_PAGE`; 501 when not wired.
-While it cannot be checked: `{ "date": "…", "id": "winter", "pending": true }`.
+While it cannot be checked: `{ "date": "…", "id": "winter", "pending": true }`. A caller
+with limits then gets that for the three cases of 404 too, so they stay alike.
 
-`order` marks the order the titles stand in. Send it back with every next page: a
+`order` marks the order the titles stand in, made from the titles this caller may see. Send it back with every next page: a
 week that turns or a title that is added then moves nothing between pages. The
 order before is kept for 30 minutes, not across a restart. 409 `ORDER_CHANGED`
 says the mark is no longer known: start again from the first page, without it.
@@ -1924,6 +1925,7 @@ worked out from that for each answer. The file is written only when its content 
 | A pin not held yet, or 6 hours pass | read again behind the next answer |
 | A source fails | the good titles stay; tried again after 5 minutes. With none yet, what could be read is served and not saved |
 | A line that had titles comes back with none | the titles stay and a warning is logged; believed when it is still so 6 hours later |
+| A line holds nothing | read again every hour, so titles that come back are soon there |
 
 **Content limits.** Builds run without anyone's limits (`callerContent.unrestricted`).
 Each answer checks the whole display with `callerContent.permitted` before it is

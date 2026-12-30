@@ -163,6 +163,23 @@ describe('content limits', () => {
     expect([page.pending, page.tab, page.displays.map(({ id }) => id)]).toEqual([true, 'all', ['b']]);
   });
 
+  it('while a source gives no answer, a display with only hidden titles and one that does not exist answer a limited caller alike', async () => {
+    let answers = false;
+    const home = house({
+      file: { displays: [...two.displays, { id: 'over', query: 'qa', up: { from: '06-01', to: '06-30' } }] },
+      queries: { qa: answer([film(1, 'R')]), qb: answer([{ ...film(2, 'R'), id: 'slow:2' }]) },
+    });
+    home.registry.register({ source: 'slow', prefixes: [{ prefix: 'slow' }], getItem: async () => null, getList: async () => [], resolvePlayables: async () => [],
+      contentFactsFor: async (items) => { if (!answers) throw new Error('late'); return new Map(items.map((item) => [item, { rating: 'R', labels: [] }])); } }, { category: 'media' });
+    await home.service.warm();
+    const all = ['a', 'b', 'over', 'nothing'];
+    const each = (as) => Promise.all(all.map((id) => as(() => home.service.display({ id }))));
+    expect(await each(child)).toEqual(all.map((id) => ({ date: '2026-12-10', id, pending: true })));
+    expect((await each((ask) => ask())).map((shown) => shown?.total ?? null)).toEqual([1, 1, null, null]);
+    answers = true;
+    expect(await each(child)).toEqual([null, null, null, null]);
+  });
+
   it('a title of an unknown source, or with no facts to go by, is hidden', async () => {
     const home = house({ file: { displays: two.displays }, queries: { qa: answer([{ ...film(1), id: 'gone:1' }, { ...film(2), facts: {} }, film(3)]), qb: answer([]) } });
     expect(ids((await child(() => home.service.page())).displays[0])).toEqual(['films:3']);
@@ -225,6 +242,26 @@ describe('a display opened', () => {
     const now = await home.service.display({ id: 'a' });
     home.setFile({ displays: [{ id: 'a', query: 'qz' }] });
     await expect(home.service.display({ id: 'a', order: now.order })).rejects.toMatchObject(changed);
+  });
+
+  it('the mark is of the titles the caller may see: a hidden one that comes or goes does not change it', async () => {
+    const queries = { qa: answer([...films(1, 70), film(80, 'R')]) };
+    const home = house({ file: { displays: [{ id: 'a', query: 'qa' }] }, queries });
+    const small = await child(() => home.service.display({ id: 'a' }));
+    const adult = await home.service.display({ id: 'a' });
+    expect(small.order).not.toBe(adult.order);
+    queries.qa = answer([film(81, 'R'), ...films(1, 70)]);
+    home.at.now += 6 * HOUR;
+    await home.service.display({ id: 'a' }); await settled();
+    expect((await child(() => home.service.display({ id: 'a' }))).order).toBe(small.order);
+    expect((await home.service.display({ id: 'a' })).order).not.toBe(adult.order);
+
+    // Each goes on in the order they began, by their own mark.
+    queries.qa = answer(films(2, 71));
+    home.at.now += 6 * HOUR;
+    await home.service.display({ id: 'a' }); await settled();
+    const rest = await child(() => home.service.display({ id: 'a', skip: 60, order: small.order }));
+    expect([rest.order, rest.total, ids(rest)]).toEqual([small.order, 70, films(61, 70).map(({ id }) => id)]);
   });
 
   it('a caller with nothing in it is told that, whatever mark they send', async () => {
@@ -396,6 +433,29 @@ describe('building', () => {
     await visit();
     expect((await visit()).total).toBe(6);
     expect(home.warned('media.displays.line_emptied')).toHaveLength(1);
+  });
+
+  it('while a line is empty it is read again each hour, so what comes back is not hours late', async () => {
+    const full = answer(films(1, 5), films(6, 7)), without = answer(films(1, 5), []);
+    const queries = { qa: full };
+    const home = house({ file: { displays: [{ id: 'a', query: 'qa' }] }, queries });
+    const total = async () => { await home.service.page(); await settled(); return (await home.service.page()).displays[0].total; };
+    await total();
+    queries.qa = without;
+    home.at.now += 6 * HOUR;
+    expect(await total()).toBe(7);
+    // Hourly readings do not make it believed any sooner.
+    for (let hour = 1; hour < 6; hour += 1) { home.at.now += HOUR; expect(await total()).toBe(7); }
+    home.at.now += HOUR;
+    expect(await total()).toBe(5);
+    queries.qa = full;
+    home.at.now += HOUR;
+    expect(await total()).toBe(7);
+    const { calls } = home.catalog.titlesOf.mock;
+    const before = calls.length;
+    home.at.now += HOUR;
+    await total();
+    expect(calls.length).toBe(before);
   });
 
   it('a line that comes back in time starts over', async () => {
