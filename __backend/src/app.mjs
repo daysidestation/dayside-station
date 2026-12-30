@@ -288,6 +288,7 @@ import { createInstalledOperator } from '#composition/access/installedOperator.m
 import { createLiveBrowserPolicy } from '#composition/access/liveBrowserPolicy.mjs';
 import { createHouseholdInstruct } from '#composition/access/householdInstruct.mjs';
 import { liveActionAllowed, liveBrowserAccess } from '#api/middleware/liveBrowserAccess.mjs';
+import { mayUse } from './5_composition/access/mayUse.mjs';
 import { createOperatorCutover } from '#composition/access/operatorCutover.mjs';
 import { sensitiveBrowserAccess } from '#api/middleware/sensitiveBrowserAccess.mjs';
 import { createScopedSocketAccess } from '#composition/access/scopedSocketAccess.mjs';
@@ -2410,6 +2411,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   const handlerCapabilities = { of: () => null, leftAt: () => null };
   const { householdMediaMemory, mediaHouse, occasions: mediaOccasions } = await createMediaApiRuntime({
     configService, mediaProgressMemory, contentServices, deviceLivenessService, capabilitiesOf: (id) => handlerCapabilities.of(id), leftAt: (id) => handlerCapabilities.leftAt(id), playLedger, rootLogger, v1Routers, mediaServices, eventBus, loadOriginHints, contentRegistry, notificationStack, contentProxyService,
+    mayArrange: mayUse({ runtime: scopedAuthRuntime, enforced: rollout.required }, { action: 'media.write', owner: 'media' }),
     // Occasions (job 3): one typed decision per candidate, nightly only.
     decisionGateway: scopedGateway(decisionGateway, { app: 'media', feature: 'occasions' }),
     // A series as an occasion list, named by the agenda's own content id.

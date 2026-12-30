@@ -8,7 +8,7 @@ import { PLAYBACK_QUALITY_KEYS } from '@shared-contracts/media/playbackQuality.m
 
 // `section` is the Home section opened whole (the `home-section` view). Without
 // it a reload or a shared link to a section opens the whole start page.
-// `tab` is the open tab of On display (`displays`), `display` its shelf opened whole.
+// `tab` is the open tab of On display (`displays`, `arrange`), `display` its shelf opened whole or arranged.
 export const NAV_PARAM_KEYS = ['view', 'path', 'contentId', 'deviceId', 'section', 'tab', 'display'];
 export const PLAYBACK_PARAM_KEYS = ['play', 'queue', 'shuffle', 'shader', 'volume', ...PLAYBACK_QUALITY_KEYS, 'maxVideoResolution'];
 

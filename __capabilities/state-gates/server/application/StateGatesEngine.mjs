@@ -6,6 +6,7 @@ import { appError, requireAuthorized } from "./errors.mjs";
 function safeJson(value) {
   try { return JSON.stringify(value)?.slice(0, 200) ?? String(value); } catch { return String(value); }
 }
+import { UnchangedEvaluations } from "./UnchangedEvaluations.mjs";
 import { buildGraph, emptySnapshot, enumerateInstances, publicDefinition, resolvePeriod } from "./contracts/state.mjs";
 
 function canonical(value) {
@@ -56,12 +57,17 @@ const ASSERTION_LOG_NAMES = Object.freeze({
   AssertionRetracted: 'state-gates.assertion.retracted',
 });
 
+const LONG_COMMIT_MS = 100;
+
 export class StateGatesEngine {
   #policySource; #projection; #transitions; #publisher; #authorizer; #subjects; #publisherIds; #roleIds; #now; #timezone; #logger; #skippedSubjects = new Set();
   #validations = new Map();
+  #unchanged = new UnchangedEvaluations();
+  #lastCommitMs = 0;
+  #letOthersRun;
 
   constructor({ policySource, projectionRepository, transitionRepository, eventPublisher, administrationAuthorizer,
-    loadSubjects, publisherIds, roleIds = async () => [], now, timezone, logger = null }) {
+    loadSubjects, publisherIds, roleIds = async () => [], now, timezone, logger = null, letOthersRun = async () => {} }) {
     const required = [
       ['policySource.loadCandidate', policySource?.loadCandidate],
       ['projectionRepository.load', projectionRepository?.load],
@@ -87,6 +93,7 @@ export class StateGatesEngine {
     this.#now = now;
     this.#timezone = timezone;
     this.#logger = logger;
+    this.#letOthersRun = letOthersRun;
   }
 
   async #context(householdId) {
@@ -181,25 +188,43 @@ export class StateGatesEngine {
     };
   }
 
-  #derive({ householdId, snapshot, graph, cause, now, subjects, nextRevision, policyActivated = false }) {
+  #derive({ householdId, snapshot, graph, cause, now, subjects, nextRevision, policyActivated = false, before = null }) {
     const instances = enumerateInstances({ graph, snapshot, subjects, now, timezone: this.#timezone(householdId) });
     const oldEvaluations = new Map((snapshot.evaluations ?? []).map(value => [instanceKey(value.gateId, value.subject, value.period), value]));
     const oldDecisions = new Map((snapshot.decisions ?? []).map(value => [instanceKey(value.capabilityId, value.subject, value.period), value]));
-    const evaluations = instances.map(instance => evaluateGate({
-      householdId,graph, assertions: snapshot.assertions, gateId: instance.gateId,
-      subject: instance.subject, period: instance.period, now,
-      timezone: this.#timezone(householdId), householdRevision: nextRevision,
-    }));
+    const timezone = this.#timezone(householdId);
+    const stands = this.#unchanged.since({ householdId, graph, timezone, before: policyActivated ? null : before, snapshot, now });
+    const kept = new Set();
+    const evaluations = instances.map(instance => {
+      const previous = oldEvaluations.get(instance.key);
+      if (previous && stands(previous)) {
+        kept.add(instance.key);
+        return { ...previous, validFrom: now, householdRevision: nextRevision };
+      }
+      return evaluateGate({
+        householdId, graph, assertions: snapshot.assertions, gateId: instance.gateId,
+        subject: instance.subject, period: instance.period, now,
+        timezone, householdRevision: nextRevision,
+      });
+    });
     const decisions = [];
+    const keptDecisions = new Set();
     for (const evaluation of evaluations) {
       for (const definition of graph.entitlements.values()) {
-        if (definition.gateId === evaluation.gateId) decisions.push(decideEntitlement({ definition, evaluation, householdRevision: nextRevision }));
+        if (definition.gateId !== evaluation.gateId) continue;
+        const key = instanceKey(definition.capabilityId, evaluation.subject, evaluation.period);
+        const previous = kept.has(instanceKey(evaluation.gateId, evaluation.subject, evaluation.period)) ? oldDecisions.get(key) : null;
+        if (previous) keptDecisions.add(key);
+        decisions.push(previous
+          ? { ...previous, validFrom: now, householdRevision: nextRevision }
+          : decideEntitlement({ definition, evaluation, householdRevision: nextRevision }));
       }
     }
     const drafts = [];
     if (policyActivated) drafts.push({ kind: 'PolicyGraphActivated', key: `policy:${graph.policyRevision}`, payload: { policyRevision: graph.policyRevision, digest: graph.digest } });
     for (const current of evaluations) {
       const key = instanceKey(current.gateId, current.subject, current.period);
+      if (kept.has(key)) continue;
       const previous = oldEvaluations.get(key);
       if (!previous || projectionChanged(previous, current)) {
         drafts.push({ kind: 'StateObservation', key, payload: { observationKind: 'gate', key, current, initial: !previous, cause } });
@@ -210,6 +235,7 @@ export class StateGatesEngine {
     }
     for (const current of decisions) {
       const key = instanceKey(current.capabilityId, current.subject, current.period);
+      if (keptDecisions.has(key)) continue;
       const previous = oldDecisions.get(key);
       if (!previous || projectionChanged(previous, current)) {
         drafts.push({ kind: 'StateObservation', key, payload: { observationKind: 'entitlement', key, current, initial: !previous, cause } });
@@ -254,6 +280,14 @@ export class StateGatesEngine {
   }
 
   async #commit(householdId, mutate, cause) {
+    // Changes arrive in runs (one per rider): after a long one, let the station answer others first.
+    if (this.#lastCommitMs > LONG_COMMIT_MS) await this.#letOthersRun();
+    const startedAt = performance.now();
+    try { return await this.#commitNow(householdId, mutate, cause); }
+    finally { this.#lastCommitMs = performance.now() - startedAt; }
+  }
+
+  async #commitNow(householdId, mutate, cause) {
     for (let attempt = 0; attempt < 3; attempt += 1) {
       const snapshot = await this.#load(householdId);
       const context = await this.#context(householdId);
@@ -264,10 +298,11 @@ export class StateGatesEngine {
       if (mutation.noop) return { result: 'idempotent', currentRevision: snapshot.householdRevision, deliveryPending: false };
       const nextRevision = snapshot.householdRevision + 1;
       const working = { ...snapshot, ...mutation.snapshot, householdRevision: nextRevision };
-      const derived = this.#derive({ householdId, snapshot: working, graph: mutation.graph ?? graph, cause: mutation.cause ?? cause, now, subjects: context.subjects, nextRevision, policyActivated: mutation.policyActivated });
+      const derived = this.#derive({ householdId, snapshot: working, graph: mutation.graph ?? graph, cause: mutation.cause ?? cause, now, subjects: context.subjects, nextRevision, policyActivated: mutation.policyActivated, before: snapshot });
       const next = { ...working, evaluations: derived.evaluations, decisions: derived.decisions };
       const committed = await this.#projection.commitRevision(householdId, snapshot.householdRevision, next, derived.envelopes);
       if (!committed?.committed) continue;
+      this.#unchanged.derived({ householdId, graph: mutation.graph ?? graph, timezone: this.#timezone(householdId) });
       this.#logAssertionEvents(householdId, nextRevision, mutation.administrativeEvents);
       const deliveryPending = await this.#deliver(householdId, derived.envelopes);
       return { result: mutation.result ?? 'accepted', currentRevision: nextRevision, deliveryPending };

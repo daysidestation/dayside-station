@@ -66,3 +66,21 @@ describe('PlexAdapter.getFilms', () => {
     expect(logger.warn).toHaveBeenCalledWith('plex.films.cut', { libraryId: '6', read: 2, total: 9 });
   });
 });
+
+describe('PlexAdapter.getFilmLibraries', () => {
+  it('names the film libraries, each with the ratings its films have', async () => {
+    const { plex } = adapter([]);
+    plex.client.getContainer.mockImplementation(async (path) => {
+      if (path === '/library/sections') return { MediaContainer: { Directory: [{ key: '6', type: 'movie', title: 'Films' }, { key: '8', type: 'show', title: 'Shows' }, { key: '9', type: 'movie', title: 'Clips' }] } };
+      if (path === '/library/sections/9/contentRating?type=1') throw new Error('down');
+      return { MediaContainer: { Directory: [{ key: '18%2B', title: '18+' }, { key: 'G', title: 'G' }, { key: 'None', title: 'None' }] } };
+    });
+    expect(await plex.getFilmLibraries()).toEqual([{ library: 6, name: 'Films', ratings: ['18+', 'G'] }, { library: 9, name: 'Clips', ratings: [] }]);
+  });
+
+  it('throws when Plex cannot be read', async () => {
+    const { plex } = adapter([]);
+    plex.client.getContainer.mockRejectedValue(new Error('down'));
+    await expect(plex.getFilmLibraries()).rejects.toThrow('down');
+  });
+});

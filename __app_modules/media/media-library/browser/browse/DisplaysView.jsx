@@ -10,6 +10,7 @@ import { DataSlot } from '@/lib/ui/DataSlot.jsx';
 import { StateMessage } from '@/lib/ui/states.jsx';
 import { useNav } from '../shell/NavProvider.jsx';
 import mediaLog from '../logging/mediaLog.js';
+import { arrangeAt } from './arrangeAddress.js';
 import { DisplayShelves, ShelvesShape, coversAtOnce, frameCodes } from './CoverShelf.jsx';
 import { DisplayTabs } from './DisplayTabs.jsx';
 import { useDisplaysVisit } from './DisplaysProvider.jsx';
@@ -39,11 +40,15 @@ function Page({ tab: addressed }) {
     if (!page?.tab) return;
     visit.keepTab(page.tab);
     if (page.pending) return;
-    visit.keepShapes(page.tab, page.displays.map(({ titles }) => frameCodes(titles)), page.tabs.map(({ id }) => id));
+    visit.keepShapes(page.tab, page.displays.map(({ titles, rows }) => frameCodes(titles, rows)), page.tabs.map(({ id }) => id));
   }, [page, visit]);
   const shownTab = page?.tab ?? null;
   useEffect(() => { if (shownTab) mediaLog.displaysShown({ tab: shownTab }); }, [shownTab]);
   useEffect(() => { if (outcome === 'failed') mediaLog.displaysFailed({ tab: asked }); }, [asked, outcome]);
+
+  // Known from the last visit, so the row of tabs keeps its width when the answer comes.
+  const mayArrange = page ? page.mayArrange === true : visit.mayArrange();
+  const arrange = mayArrange ? () => push(...arrangeAt(page?.tab)) : null;
 
   const panel = useRef(null);
   const coversOf = useCallback((other) => coversAtOnce(other.displays, panel.current?.clientWidth), []);
@@ -62,17 +67,18 @@ function Page({ tab: addressed }) {
 
   return (
     <Tabs className="displays-view" data-testid="displays-view" unstyled keepMounted={false} value={open} onChange={pick}>
-      <DisplayTabs tabs={tabs} open={open} expected={visit.tabCount()} onReach={reach} />
+      <DisplayTabs tabs={tabs} open={open} expected={visit.tabCount()} onReach={reach} onArrange={arrange} />
       <Panel value={open} tabbed={tabs.length > 1} panelRef={panel}>
         <DataSlot name="what is on display" outcome={outcome} placeholder={Shape} onRetry={retry} refreshFailed={refreshFailed}
           empty={(
             <StateMessage state="empty" data-testid="displays-empty" title="Nothing is on display" detail="Shelves the household puts out stand here.">
+              {arrange && <Button density="compact" variant="secondary" onClick={arrange}>Arrange what is on display</Button>}
               <Button density="compact" variant="secondary" onClick={() => goToArea('catalog')}>Browse the catalog</Button>
             </StateMessage>
           )}>
           {page?.tab && (
             <DisplayShelves key={page.tab} shelves={page.displays}
-              onShelf={({ id, name: label }) => { mediaLog.displayOpened({ display: id, tab: page.tab }); push('display', { display: id, label }); }}
+              onShelf={({ id, name: label }) => { mediaLog.displayOpened({ display: id, tab: page.tab }); visit.keepName(id, label); push('display', { display: id }); }}
               onTitle={(title, position, shelf) => openTitle(title, { display: shelf.id, tab: page.tab, position })} />
           )}
         </DataSlot>

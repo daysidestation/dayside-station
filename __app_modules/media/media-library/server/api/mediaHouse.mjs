@@ -26,8 +26,18 @@
  * - GET    /picks                       — "Something for now": today's picks, each with its reason
  *
  * On display (§2.9c), each answer within the caller's content limits:
- * - GET    /displays                    — one tab: { date, pending, tab, tabs, displays } (?tab=, else the first)
+ * - GET    /displays                    — one tab: { date, pending, tab, tabs, displays, mayArrange } (?tab=, else the first)
  * - GET    /displays/:id                — one display's titles, a page at a time (?skip=&take=&order=)
+ * To arrange it: every answer has a `revision`, and every change names the one it was made from (else 409):
+ * - GET    /display-tabs                — all tabs and displays, hidden and out of date too
+ * - PUT    /display-tabs                — the whole list of tabs { revision, tabs }
+ * - POST   /display-tabs/undo           — undo the change that answered with { revision }
+ * - GET    /displays/:id/settings       — one display to arrange (?take=)
+ * - GET    /display-lines               — what lines would bring before they are added (?lines=, JSON)
+ * - GET    /film-libraries              — the libraries a `films` line can read, with their ratings
+ * - POST   /displays                    — a new display { revision, name, … }
+ * - PUT    /displays/:id                — change one display { revision, … }
+ * - DELETE /displays/:id                — remove it from every tab (?revision=); its query stays
  *
  * Routines (RQ-AUTO-02, RQ-AUTO-05):
  * - GET    /routines                    — { routines, sources }
@@ -44,6 +54,9 @@ import { asyncHandler } from '#system/http/middleware/index.mjs';
 const SCREEN_ID = /^(fleet|browser|screen):[A-Za-z0-9._-]{1,96}$/;
 
 const DISPLAY_PAGE_MAX = 200;
+const ARRANGE_MAX = 1000;
+/** The most ids one read says of whether they are on a display. */
+const HAS_MAX = 60;
 
 const ERROR_STATUS = {
   INVALID_NAME: 400,
@@ -59,6 +72,15 @@ const ERROR_STATUS = {
   NOT_MERGED: 404,
   HOUSEHOLD_NOT_FOUND: 404,
   ORDER_CHANGED: 409,
+  INVALID_ARRANGEMENT: 400,
+  INVALID_LINE: 400,
+  TAB_NOT_FOUND: 404,
+  DISPLAY_NOT_FOUND: 404,
+  NOTHING_TO_UNDO: 404,
+  ARRANGEMENT_CHANGED: 409,
+  DISPLAYS_UNREADABLE: 409,
+  HALF_SAVED: 500,
+  CANNOT_CHECK: 503,
 };
 
 function sendDomainError(res, error) {
@@ -77,12 +99,14 @@ function sendDomainError(res, error) {
  * @param {Object} [config.suggestions] - MediaSuggestionsService
  * @param {Object} [config.picks] - MediaPicksService
  * @param {Object} [config.displays] - DisplaysService
+ * @param {Object} [config.arrangement] - DisplayArrangementService
+ * @param {(req: Object) => Promise<boolean>} [config.mayArrange] - whether this caller may use the changes below
  * @param {(householdId: string) => boolean} [config.householdExists] - unknown `?household=` → 404
  * @param {Object} [config.logger]
  * @returns {express.Router}
  */
 export function createMediaHouseRouter({ screenRegistry = null, routineCatalog = null, routineHistory = null,
-  screenPlayback = null, suggestions = null, picks = null, displays = null, householdExists = null, logger = console } = {}) {
+  screenPlayback = null, suggestions = null, picks = null, displays = null, arrangement = null, mayArrange = async () => true, householdExists = null, logger = console } = {}) {
   const router = express.Router();
 
   // `?household=` must name a household: 404 before any service touches paths.
@@ -241,7 +265,8 @@ export function createMediaHouseRouter({ screenRegistry = null, routineCatalog =
   const onDisplay = requireService(displays, 'Displays');
 
   router.get('/displays', onDisplay, guarded(async (req, res) => {
-    res.json(await displays.page({ householdId: hid(req), tab: str(req.query.tab) }));
+    const page = await displays.page({ householdId: hid(req), tab: str(req.query.tab) });
+    res.json({ ...page, mayArrange: arrangement ? await mayArrange(req) : false });
   }));
 
   router.get('/displays/:id', onDisplay, guarded(async (req, res) => {
@@ -253,6 +278,64 @@ export function createMediaHouseRouter({ screenRegistry = null, routineCatalog =
     // The same for one that does not exist and one with nothing for this caller.
     if (!display) return res.status(404).json({ error: 'Nothing on display under this name', code: 'DISPLAY_NOT_FOUND' });
     res.json(display);
+  }));
+
+  const arranging = requireService(arrangement, 'Arranging');
+  const bodyOf = (req) => (req.body !== null && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {});
+
+  router.get('/display-tabs', arranging, guarded(async (req, res) => {
+    res.json(await arrangement.arrangement({ householdId: hid(req), title: str(req.query.title) || null }));
+  }));
+
+  router.put('/display-tabs', arranging, guarded(async (req, res) => {
+    const { revision, tabs } = bodyOf(req);
+    res.json(await arrangement.saveTabs({ householdId: hid(req), revision, tabs }));
+  }));
+
+  router.post('/display-tabs/undo', arranging, guarded(async (req, res) => {
+    res.json(await arrangement.undo({ householdId: hid(req), revision: bodyOf(req).revision }));
+  }));
+
+  router.get('/displays/:id/settings', arranging, guarded(async (req, res) => {
+    const { take = '60' } = req.query;
+    if (!/^\d{1,4}$/.test(take) || Number(take) < 1 || Number(take) > ARRANGE_MAX) {
+      return res.status(400).json({ error: `take must be 1 to ${ARRANGE_MAX}`, code: 'INVALID_PAGE' });
+    }
+    let has = null;
+    if (req.query.has !== undefined) {
+      try { has = JSON.parse(str(req.query.has)); } catch { /* refused below: no list */ }
+      if (!Array.isArray(has) || !has.length || has.length > HAS_MAX || has.some((one) => typeof one !== 'string' || !one)) {
+        return res.status(400).json({ error: `has must be a list of 1 to ${HAS_MAX} ids`, code: 'INVALID_PAGE' });
+      }
+    }
+    const display = await arrangement.display({ householdId: hid(req), id: req.params.id, take: Number(take), has });
+    if (!display) return res.status(404).json({ error: 'Nothing on display under this name', code: 'DISPLAY_NOT_FOUND' });
+    res.json(display);
+  }));
+
+  router.get('/display-lines', arranging, guarded(async (req, res) => {
+    let lines = null;
+    try { lines = JSON.parse(str(req.query.lines)); } catch { /* refused below: no list */ }
+    res.json(await arrangement.tryLines(lines));
+  }));
+
+  router.get('/film-libraries', arranging, guarded(async (req, res) => {
+    res.json(await arrangement.filmLibraries());
+  }));
+
+  // Only what may be set is passed on by name: `take` and the household are not the body's to say.
+  const settingsOf = ({ householdId: _household, take: _take, id: _id, ...changes }) => changes;
+
+  router.post('/displays', arranging, guarded(async (req, res) => {
+    res.status(201).json(await arrangement.makeDisplay({ ...settingsOf(bodyOf(req)), householdId: hid(req) }));
+  }));
+
+  router.put('/displays/:id', arranging, guarded(async (req, res) => {
+    res.json(await arrangement.saveDisplay({ ...settingsOf(bodyOf(req)), householdId: hid(req), id: req.params.id }));
+  }));
+
+  router.delete('/displays/:id', arranging, guarded(async (req, res) => {
+    res.json(await arrangement.removeDisplay({ householdId: hid(req), id: req.params.id, revision: str(req.query.revision) }));
   }));
 
   // ── Routines ─────────────────────────────────────────────────────────────

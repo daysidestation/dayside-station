@@ -109,7 +109,7 @@ describe('what is opened', () => {
   it('a heading opens the shelf; a cover opens the title’s page and never plays', async () => {
     render(inHome(<DisplaysView />));
     fireEvent.click(await screen.findByRole('button', { name: 'Shelf of one 2 titles' }));
-    expect(nav.push).toHaveBeenCalledWith('display', { display: 'one-shelf', label: 'Shelf of one' });
+    expect(nav.push).toHaveBeenCalledWith('display', { display: 'one-shelf' });
     fireEvent.click(screen.getByRole('button', { name: 'Title one1' }));
     fireEvent.click(screen.getByRole('button', { name: 'Title one2' }));
     expect(run.mock.calls.map(([kind, item]) => [kind, item.id])).toEqual([['details', 'plex:one1'], ['open', 'plex:one2']]);
@@ -160,6 +160,44 @@ describe('waiting, failure, nothing', () => {
   });
 });
 
+describe('the way to Arrange', () => {
+  const offered = () => screen.queryByRole('button', { name: 'Arrange' });
+
+  it('is there for who may write, and opens it at the open tab', async () => {
+    answers({ any: page('two', { mayArrange: true }) });
+    render(inHome(<DisplaysView tab="two" />));
+    await screen.findByText('Shelf of two');
+    fireEvent.click(offered());
+    expect(nav.push).toHaveBeenCalledWith('arrange', { tab: 'two' });
+  });
+
+  it('is not there for others, nor with a server that does not say', async () => {
+    for (const more of [{ mayArrange: false }, {}]) {
+      resetApiResourceCache();
+      answers({ any: page('one', more) });
+      const { unmount } = render(inHome(<DisplaysView />));
+      await screen.findByText('Shelf of one');
+      expect(offered()).toBeNull();
+      unmount();
+    }
+  });
+
+  it('is not there from memory with an older server, which has no On display', async () => {
+    displaysVisit('ada').keepMayArrange(true);
+    api.mockRejectedValue(Object.assign(new Error('no'), { status: 404 }));
+    render(inHome(<DisplaysView />));
+    await screen.findByTestId('displays-empty');
+    expect([offered(), screen.queryByRole('button', { name: 'Arrange what is on display' })]).toEqual([null, null]);
+  });
+
+  it('with nothing on display it is where the first thing is put up', async () => {
+    answers({ any: page(null, { tabs: [], displays: [], mayArrange: true }) });
+    render(inHome(<DisplaysView />));
+    fireEvent.click(within(await screen.findByTestId('displays-empty')).getByRole('button', { name: 'Arrange what is on display' }));
+    expect(nav.push).toHaveBeenCalledWith('arrange', {});
+  });
+});
+
 describe('an opened shelf', () => {
   let ask;
   const many = Array.from({ length: 130 }, (_, i) => title(`t${i}`));
@@ -183,7 +221,8 @@ describe('an opened shelf', () => {
 
   it('says what fills it and loads page after page, each title once', async () => {
     serve();
-    render(inHome(<DisplayView display="s" label="Shelf" />));
+    displaysVisit('ada').keepName('s', 'Shelf');
+    render(inHome(<DisplayView display="s" />));
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Shelf');
     await screen.findByText('Films of this year. Newest. 130 titles.');
     await near();
@@ -239,9 +278,24 @@ describe('an opened shelf', () => {
 });
 
 describe('another person signs in with the page open', () => {
+  it('Back to a shelf the first opened: its name shows for them while it is read, not for the second', async () => {
+    api.mockImplementation(async () => shelf);
+    const first = render(signedIn('ada', <DisplayView display="s" />));
+    await screen.findByRole('button', { name: 'Title one1' });
+    first.unmount();
+    resetApiResourceCache();
+    api.mockImplementation(() => new Promise(() => {}));
+    const again = render(signedIn('ada', <DisplayView display="s" />));
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Shelf of one');
+    again.unmount();
+    render(signedIn('ben', <DisplayView display="s" />));
+    expect(screen.getByRole('heading', { level: 1 }).textContent).not.toContain('Shelf');
+    expect(document.body.textContent).not.toContain('Shelf of one');
+  });
+
   const shelf = { date: '2026-01-05', id: 's', pending: false, name: 'Shelf of one', note: null, filledWith: [], order: 'a', total: 1, skip: 0, take: 60, titles: [title('one1')] };
   const signedIn = (owner, view) => <MantineProvider><PublicAuthContext.Provider value={{ owner }}><DisplaysProvider>{view}</DisplaysProvider></PublicAuthContext.Provider></MantineProvider>;
-  const views = { tabs: () => <DisplaysView />, shelf: () => <DisplayView display="s" label="Shelf of one" /> };
+  const views = { tabs: () => <DisplaysView />, shelf: () => <DisplayView display="s" /> };
   it.each([['tabs', 'waiting'], ['tabs', 'failing'], ['shelf', 'waiting'], ['shelf', 'failing']])('%s: nothing of the first is shown or remembered for the second (%s)', async (which, how) => {
     const view = views[which]();
     api.mockImplementation(async (path) => (path.includes('/displays/') ? shelf : page('one')));

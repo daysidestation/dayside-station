@@ -13,7 +13,7 @@
  *
  * @module content-catalog/application/QueryTitlesService
  */
-import { lineTypeOf, linesInWords } from '../domain/titleLines.mjs';
+import { lineTypeOf, linesInWords, titleLineProblem } from '../domain/titleLines.mjs';
 import { withArt } from '../domain/media/mediaArt.mjs';
 
 const BUILD_MS = 8000;
@@ -63,7 +63,7 @@ export class QueryTitlesService {
    * @param {Object} deps
    * @param {{getQuery: (name: string) => Object|null}} deps.savedQueries - SavedQueryService
    * @param {import('./ports/IContentCatalogGateway.mjs').IContentCatalogGateway} deps.contentCatalog
-   * @param {{source: string, read: (filter: {libraryId, notPlayedFor, ratings, newest}) => Promise<{items: Object[]}>}|null} [deps.films]
+   * @param {{source: string, read: (filter: {libraryId, notPlayedFor, ratings, newest}) => Promise<{items: Object[]}>, libraries?: () => Promise<Array<{library: number, name: string, ratings: string[]}>>}|null} [deps.films]
    *   the source of `films` lines; `read` throws when it cannot be read
    * @param {(item: Object) => Object} deps.factsOf - what a content limit reads of an item
    * @param {{run: Function}} deps.deadline - promise-deadline port
@@ -95,7 +95,7 @@ export class QueryTitlesService {
    * @returns {Promise<{
    *   title: string,
    *   titles: Array<{id: string, title: string|null, type: string|null, parentTitle: string|null, art: {url: string|null, shape: string}, facts: Object}>,
-   *   lines: Array<{type: string, count: number}>,
+   *   lines: Array<{type: string, count: number, ids: string[]}>,
    *   missing: string[],
    *   failed: Array<{type: string, id: string|null, source: string|null, reason: 'timeout'|'unreachable'|'unsupported'}>,
    * }|null>} `lines`: what each line brought, before titles on two lines are counted once.
@@ -112,7 +112,17 @@ export class QueryTitlesService {
    * @param {string[]} ids
    */
   async describe(ids) {
-    return this.#build([{ type: 'titles', ids }], null);
+    return this.titlesIn([{ type: 'titles', ids }]);
+  }
+
+  /** The same for lines no query holds yet. */
+  async titlesIn(lines) {
+    return this.#build(lines, null);
+  }
+
+  /** The libraries a `films` line can read. Throws when they cannot be read. */
+  async filmLibraries() {
+    return this.#films?.libraries ? this.#films.libraries() : [];
   }
 
   /**
@@ -127,6 +137,38 @@ export class QueryTitlesService {
     return { lines, words: linesInWords(lines) };
   }
 
+  /**
+   * Saves what fills a query. Its title and all else in its file stay. When there is none, when
+   * something else may use it (`shared`, or a list or query that names it), or when its lines are
+   * not a list in the household's own file, they go into a new one: `fresh`, or that with a number.
+   * Throws QUERY_UNREADABLE for a damaged file: nobody knows what would be lost.
+   * @param {{name: string|null, shared?: boolean, fresh: string, title: string, lines: Object[], comments?: Object}} q
+   * @returns {{name: string, was: string|null, now: string}} the query that holds the lines; the texts are for `putBack`
+   */
+  saveLines({ name, shared = false, fresh, title, lines, comments = {} }) {
+    if (name !== null && this.#savedQueries.isDamaged(name)) throw Object.assign(new Error(`The query "${name}" cannot be read`), { code: 'QUERY_UNREADABLE' });
+    const own = name !== null && !shared && this.#savedQueries.holdsItems(name) && !this.#savedQueries.isNamedElsewhere(name);
+    let query = own ? name : null;
+    for (let i = 1; query === null; i += 1) {
+      const free = i === 1 ? fresh : `${fresh}-${i}`;
+      if (!this.#savedQueries.getQuery(free) && !this.#savedQueries.isDamaged(free)) query = free;
+    }
+    return { name: query, ...this.#savedQueries.saveItems(query, { title, items: lines, comments }) };
+  }
+
+  /**
+   * Undoes a `saveLines`, unless the query has changed since: then it throws YAML_CHANGED. A new
+   * query's file stays, unless `drop`: for one nothing has come to use.
+   */
+  putBack({ name, was, now }, { drop = false } = {}) {
+    if (was !== null || drop) this.#savedQueries.restoreItems(name, { was, now });
+  }
+
+  /** What is wrong with a line somebody wants to save, or null. */
+  problemOf(line) {
+    return titleLineProblem(line);
+  }
+
   #titleOf(id, own, item = null) {
     return { ...drawn(id, own, item), facts: this.#factsOf(item ?? own) };
   }
@@ -139,7 +181,7 @@ export class QueryTitlesService {
     for (const title of parts.flatMap((part) => part.titles)) if (!titles.has(title.id)) titles.set(title.id, title);
     const answer = {
       titles: [...titles.values()],
-      lines: parts.map(({ type, titles: held }) => ({ type, count: held.length })),
+      lines: parts.map(({ type, titles: held }) => ({ type, count: held.length, ids: held.map(({ id }) => id) })),
       missing: [...new Set(parts.flatMap((part) => part.missing))],
       failed: parts.flatMap((part) => part.failed),
     };

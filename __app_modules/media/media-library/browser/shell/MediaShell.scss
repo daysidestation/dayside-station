@@ -1003,6 +1003,7 @@
   // holds the width, so the Shuffle switch never shifts the row.
   .detail-play-label {
     display: inline-grid;
+    align-items: center;
     min-width: 0;
     overflow: hidden;
     > span {

@@ -140,6 +140,7 @@ export function createCatalogSources(config, deps = {}, { curriculumEnrichment }
       listQueriesDetailed: savedQueryDatastore.listQueriesDetailed.bind(savedQueryDatastore),
       writeQuery: savedQueryDatastore.writeQuery.bind(savedQueryDatastore),
       deleteQuery: savedQueryDatastore.deleteQuery.bind(savedQueryDatastore),
+      items: savedQueryDatastore.items,
     });
     const fileAdapter = registry.get('files');
     // surround-segments queries read the same two trees playback's surround
@@ -174,7 +175,7 @@ export function createQueryTitles({ registry, savedQueryService, contentCatalog,
     savedQueries: savedQueryService,
     contentCatalog,
     factsOf: limitFactsOf,
-    films: plex ? { source: 'plex', read: (rule) => plex.getFilms(rule) } : null,
+    films: plex ? { source: 'plex', read: (rule) => plex.getFilms(rule), libraries: () => plex.getFilmLibraries() } : null,
     deadline: new NodePromiseDeadline(),
     logger: logger.child?.({ module: 'query-titles' }) ?? logger,
   });

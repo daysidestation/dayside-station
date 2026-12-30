@@ -4,12 +4,12 @@
 
 ## Deployment settings
 
-For a new installation or public demo, leave the backend setting unset. The repository variable is set to `1` to run CI independently of each installation's runtime setting.
+For a new installation or public demo, leave the backend setting unset. The Architecture workflow checks contracts by default. Set the GitHub Actions repository variable to `0` to pause that job. The repository variable has no effect on the running station.
 
-| Where to set `DAYSIDE_IAM_CONTRACTS` | Unset or `0` | `1` |
-| --- | --- | --- |
-| Backend process environment, read at startup | Skip new contract installation unless NFC activation has persisted | Install the IAM catalog and Zoom meeting contracts in scoped composition and evaluate NFC migration eligibility |
-| GitHub Actions repository variable | Skip the Architecture workflow's `api-contracts` job | Build, capture a disposable installation and compare against the reviewed baseline |
+| Where to set `DAYSIDE_IAM_CONTRACTS` | Unset | `0` | `1` |
+| --- | --- | --- | --- |
+| Backend process environment, read at startup | Skip new contract installation unless NFC activation has persisted | Same as unset | Install the IAM catalog and Zoom meeting contracts in scoped composition and evaluate NFC migration eligibility |
+| GitHub Actions repository variable | Build, capture a disposable installation and compare against the reviewed baseline | Skip the Architecture workflow’s `api-contracts` job | Same as unset |
 
 Restart the backend after an environment change. Existing authentication, ACLs, household policy, device eligibility and proof checks remain active. This setting does not change the [browser policy switch](browser-policy.md), deploy the frontend or disable decision telemetry.
 
