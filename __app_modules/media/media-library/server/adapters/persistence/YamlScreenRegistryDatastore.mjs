@@ -94,8 +94,8 @@ export class YamlScreenRegistryDatastore extends IScreenRegistryDatastore {
     writeHouseholdYamlFile(this._removedPath(householdId), { removed: [...this._removed(householdId), ...removed] });
   }
 
-  async lastRemoved(id, householdId) {
-    return this._removed(householdId).findLast((row) => row?.id === id && isMap(row.entry)) ?? null;
+  async lastRemoved(id = null, householdId = undefined) {
+    return this._removed(householdId).findLast((row) => isMap(row?.entry) && (id === null || row.id === id)) ?? null;
   }
 }
 

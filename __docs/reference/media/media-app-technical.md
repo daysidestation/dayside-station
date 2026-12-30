@@ -1236,13 +1236,14 @@ aliases: {<duplicate id>: {into, mergedAt}}, adjacency?: {<room>: [<neighbouring
 **Dropped by itself.** While it writes for another screen, the registry drops a browser nobody named whose
 last play (its own `playedAt`, or the play ledger's) is more than 24 h ago. It keeps one that has a room, was
 merged with another, is named by a routine, was put back, is online or was heard from in the last 15 min, or
-has no known play. Nothing is dropped (`media.screens.unnamed_kept`, with `why`) when the ledger cannot be
-read (`plays-unread`), when one pass would take more than a fifth of the list and more than two
-(`too-many`: likelier a clock that jumped), or when the copy fails (`copy-failed`); nor in the first 15 min
-after a start. The whole entry goes first to `screens-removed.yml` beside the registry (`{ removed: [{id, name,
+has no known play. There is one pass a day. It drops the longest unplayed first, at most a fifth of the list and
+at least one: more at once is likelier a clock that jumped. `media.screens.unnamed_kept` says why some or all
+stayed, at most once a day for each `why`: `too-many` (the rest wait for the next day), `plays-unread` (the ledger
+could not be read), `copy-failed`. Nothing is dropped in the first 15 min after a start. The whole entry goes first to `screens-removed.yml` beside the registry (`{ removed: [{id, name,
 lastSeen, removedAt, reason, entry}] }`); each one is logged as `media.screens.unnamed_forgotten`.
 **To put one back**, take its `id` from that file and call `POST /api/v1/media/screens/<id>/restore`: the entry
-returns as it stood, with `restoredAt`, and is not dropped again.
+returns as it stood, with `restoredAt`, and is not dropped again. The same call keeps one that came back by itself.
+One that is part of another is refused (409 `SCREEN_MERGED`) until it is unmerged.
 
 An announce from a known screen refreshes an in-memory `lastSeen` and
 persists it at most every 10 min. `lastSeen` also comes from fleet
