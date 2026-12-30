@@ -17,17 +17,20 @@ const REFUSALS = {
   start_failed: [500, 'The start did not begin, and the demo is as it was. The reason is in the station\'s log.'],
 };
 
-/** @param {{director: Object, checkAuthority: Function}} config `checkAuthority` asks whether the requester is an administrator */
-export function createAdminDirectorRouter({ director, checkAuthority }) {
+function adminAnswer(checkAuthority) {
   if (typeof checkAuthority !== 'function') throw new TypeError('The Director requires checkAuthority');
-  const router = express.Router();
-  const answer = run => asyncHandler(async (req, res) => {
+  return run => asyncHandler(async (req, res) => {
     res.set('Cache-Control', 'no-store');
     const { allowed, status = 403, code = 'forbidden' } = await checkAuthority(req);
     if (!allowed) return res.status(status).json({ code, error: 'Sign in as an administrator to continue.' });
     return run(req, res);
   });
+}
 
+/** @param {{director: Object, checkAuthority: Function}} config `checkAuthority` asks whether the requester is an administrator */
+export function createAdminDirectorRouter({ director, checkAuthority }) {
+  const router = express.Router();
+  const answer = adminAnswer(checkAuthority);
   router.get('/moments', answer(async (_req, res) => res.json({ moments: await director.listMoments() })));
   router.get('/status', answer(async (_req, res) => res.json(await director.status())));
   router.post('/start', answer(async (req, res) => {
@@ -42,10 +45,8 @@ export function createAdminDirectorRouter({ director, checkAuthority }) {
 /** Remains available after erasing the fictional cast, only on an armed station. */
 export function createDemoResetRouter({ demoReset }) {
   const router = express.Router();
-  router.post('/reset', asyncHandler(async (req, res) => {
-    res.set('Cache-Control', 'no-store');
-    const { allowed, status = 403 } = await demoReset.checkAuthority(req);
-    if (!allowed) return res.status(status).json({ code: 'forbidden' });
+  const answer = adminAnswer(demoReset.checkAuthority);
+  router.post('/reset', answer((req, res) => {
     if (!req.is('application/json') || !demoReset.request(req.body, res)) {
       return res.status(409).json({ code: 'reset_not_confirmed' });
     }
