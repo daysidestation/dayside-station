@@ -100,6 +100,17 @@ describe('RecordPlaybackProgress observedAt', () => {
     expect(memory.saveProgress.mock.calls[0][0].completedAt).toBe(local(NOW - 3_600_000));
   });
 
+  it('a second finish is stamped beside the first, and stays when it is begun again', async () => {
+    const first = '2026-10-01 20:00:00';
+    const again = build({ stored: { ...storedAt(local(NOW - 7_200_000)), completedAt: first }, watched: true });
+    await again.useCase.execute({ ...book, seconds: 17900, percent: 99, observedAt: NOW - 3_600_000 });
+    const finished = again.memory.saveProgress.mock.calls[0][0];
+    expect(finished).toMatchObject({ completedAt: first, lastCompletedAt: local(NOW - 3_600_000) });
+    const replay = build({ stored: finished, watched: true });
+    await replay.useCase.execute({ ...book, seconds: 20, percent: 0 });
+    expect(replay.memory.saveProgress.mock.calls[0][0]).toMatchObject({ playhead: 20, completedAt: first, lastCompletedAt: local(NOW - 3_600_000) });
+  });
+
   it('without observedAt nothing changes: stamped on arrival', async () => {
     const { useCase, memory } = build({ stored: storedAt(local(NOW - 60_000)) });
     await useCase.execute(book);

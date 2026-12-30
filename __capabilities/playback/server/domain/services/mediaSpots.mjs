@@ -31,6 +31,7 @@
  */
 
 import { isWatchComplete, DEFAULT_RULE } from "#shared/contracts/media/watchCompletion.mjs";
+import { resumePlaces } from "#shared/contracts/media/resumePlaces.mjs";
 
 export const SPOT_DEFAULTS = Object.freeze({
   unfinishedMinSeconds: 300,
@@ -188,6 +189,58 @@ export function openSpotsOf(record, policy = policyOf(record)) {
     }))
     .filter((spot) => isSpotOpen(spot, policy))
     .sort((a, b) => compareTimestamps(b.lastPlayed, a.lastPlayed));
+}
+
+/**
+ * When an item was last finished, as epoch ms, or NaN. `lastCompletedAt` says it; a record from before that was
+ * stamped has only its first finish (`completedAt`) and the places that stand at the end.
+ */
+function finishedAt(record) {
+  const ends = [record, ...Object.values(record.spots || {})].filter((place) => isSpotFinished(place, policyOf(record)));
+  const known = [record.lastCompletedAt, record.completedAt, ...ends.map(({ lastPlayed }) => lastPlayed)]
+    .map(timestampEpoch).filter(Number.isFinite);
+  return known.length ? Math.max(...known) : NaN;
+}
+
+/** Whether a spot was left before the item was finished (on any device). */
+export function isFromBeforeFinish(record, spot) {
+  const end = finishedAt(record);
+  return Number.isFinite(end) && !(timestampEpoch(spot?.lastPlayed) > end);
+}
+
+/**
+ * The places a play can go on from, the one it takes first. The rule, in words, is at the top of
+ * shared/contracts/media/resumePlaces.mjs; the Media pages offer the same.
+ * @param {Object} record
+ * @param {string|null} [mediaType] what plays: listening counts from 30 s in
+ */
+export function placesOf(record, mediaType = null) {
+  const last = {
+    deviceId: record.lastDevice ?? null,
+    playhead: Number(record.playhead) || 0,
+    duration: Number(record.duration) || 0,
+    percent: spotPercent(record),
+    lastPlayed: record.lastPlayed ?? null,
+  };
+  const others = hasSpotHistory(record) ? openSpotsOf(record).filter((spot) => !isFromBeforeFinish(record, spot)) : [];
+  return resumePlaces({ last, others, finished: isSpotFinished(record), watchTime: record.watchTime }, mediaType);
+}
+
+/** A record standing at one of its places. */
+export function atPlace(record, { deviceId, playhead, duration, percent, lastPlayed }) {
+  return { ...record, playhead, duration, percent, lastPlayed, lastDevice: deviceId };
+}
+
+/**
+ * The record at the place a play goes on from: itself, or a copy at another device's place.
+ * @template {Object|null} T
+ * @param {T} record
+ * @param {string|null} [mediaType]
+ * @returns {T|Object}
+ */
+export function placeToResume(record, mediaType = null) {
+  const first = record ? placesOf(record, mediaType)[0] : null;
+  return !first || first.deviceId === (record.lastDevice ?? null) ? record : atPlace(record, first);
 }
 
 // Reading a local time is slow (the zone's rules), and a household list reads the

@@ -40,7 +40,7 @@ public final class NowPlayingNote {
     public static final class Entry {
         public final String target, targetName, title, artist, artworkUrl;
         public final boolean playing, canNext;
-        /** The position at {@code reportedAt} (elapsedRealtime); -1 duration when unknown. */
+        /** The position at {@code reportedAt} (elapsedRealtime); either is -1 when unknown. */
         public final long positionMs, durationMs, reportedAt;
         public final Transport transport;
         /** Tapped and not playing yet: the mini player says "Starting…" with what was tapped. */
@@ -113,15 +113,16 @@ public final class NowPlayingNote {
             this.at = reportedAt;
         }
 
-        /** Where the track is at {@code now}, carried forward while playing. */
+        /** Where the track is at {@code now}, carried forward while playing; -1 when its player has not said. */
         public long positionAt(long now) {
+            if (positionMs < 0) return -1;
             long p = positionMs + (playing ? Math.max(0, now - reportedAt) : 0);
             return durationMs > 0 ? Math.min(p, durationMs) : p;
         }
 
-        /** 0..1 through the track at {@code now}, or -1 when the length is unknown. */
+        /** 0..1 through the track at {@code now}, or -1 when the length or the place is unknown. */
         public float fractionAt(long now) {
-            return durationMs > 0 ? positionAt(now) / (float) durationMs : -1f;
+            return durationMs > 0 && positionMs >= 0 ? positionAt(now) / (float) durationMs : -1f;
         }
     }
 

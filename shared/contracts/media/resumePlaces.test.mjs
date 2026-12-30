@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest';
-import { isResumeWorthy, resumeFloorSec, RESUME_MIN_SEC } from './isResumeWorthy.mjs';
+import { isResumeWorthy, resumeFloorSec, RESUME_MIN_SEC } from './resumePlaces.mjs';
 
 describe('isResumeWorthy', () => {
   const film = 5000;

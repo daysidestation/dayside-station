@@ -25,7 +25,10 @@ struct PlayingSession: Decodable, Equatable {
     }
     struct Queue: Decodable, Equatable { var items: [Entry]; var currentIndex: Int? }
     struct Config: Decodable, Equatable {
+        /// Nil when it was not read, whatever number stands in for it.
         var volume: Double?
+        /// False beside a number that only stands in for the level.
+        let volumeKnown: Bool?
         var shuffle: Bool?
         var `repeat`: String?
         var playbackRate: Double?
@@ -38,10 +41,11 @@ struct PlayingSession: Decodable, Equatable {
     var config: Config?
     /// What the item itself takes now, when it says.
     let actions: [String]?
-    private var position = 0.0
+    /// Nil when the player has not said where it is. 0 is the start.
+    private var position: Double?
     private var read = Date()
 
-    private enum CodingKeys: CodingKey { case state, currentItem, queue, config, actions, position, meta }
+    private enum CodingKeys: CodingKey { case state, currentItem, queue, config, actions, position, positionKnown, meta }
     private struct Meta: Decodable { let updatedAt: String? }
 
     init(from decoder: Decoder) throws {
@@ -51,7 +55,8 @@ struct PlayingSession: Decodable, Equatable {
         queue = try? box.decodeIfPresent(Queue.self, forKey: .queue)
         config = try? box.decodeIfPresent(Config.self, forKey: .config)
         actions = try? box.decodeIfPresent([String].self, forKey: .actions)
-        position = (try? box.decodeIfPresent(Double.self, forKey: .position)) ?? 0
+        if config?.volumeKnown == false { config?.volume = nil }
+        if (try? box.decodeIfPresent(Bool.self, forKey: .positionKnown)) != false { position = try? box.decodeIfPresent(Double.self, forKey: .position) }
         // The place was read a while ago. A station clock that is far off is not followed.
         if let text = (try? box.decodeIfPresent(Meta.self, forKey: .meta))?.updatedAt,
            let at = try? Date(text, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true)),
@@ -74,8 +79,9 @@ struct PlayingSession: Decodable, Equatable {
     var isMedia: Bool { currentItem != nil && !["idle", "ready", "ended", "error"].contains(state) && currentItem?.format?.hasPrefix("readable") != true }
     var current: Entry? { queue.flatMap { queue in queue.currentIndex.flatMap { queue.items.indices.contains($0) ? queue.items[$0] : nil } } }
 
-    /// Carried forward while it plays, so the clock runs between two looks.
-    func position(at now: Date) -> Double {
+    /// Carried forward while it plays, so the clock runs between two looks. Nil when the player has not said.
+    func place(at now: Date) -> Double? {
+        guard let position else { return nil }
         let gone = state == "playing" ? max(0, now.timeIntervalSince(read)) * (config?.playbackRate ?? 1) : 0
         return min(position + gone, currentItem?.duration.flatMap { $0 > 0 ? $0 : nil } ?? .infinity)
     }
@@ -83,7 +89,7 @@ struct PlayingSession: Decodable, Equatable {
     /// Stands at this place from now on, or goes on from where it is.
     mutating func hold(at place: Double? = nil) {
         let now = Date()
-        position = place ?? position(at: now)
+        position = place ?? self.place(at: now)
         read = now
     }
 
@@ -174,6 +180,8 @@ struct Playing: Identifiable, Equatable {
             && ["video", "audio", "dash_video", "hls_video"].contains(item?.format ?? "video")
     }
     var takesVolume: Bool { screen.allows(\.config, "volume") && session.config?.volume != nil && !locks("volume") }
+    /// It takes a level, and has not said which one it stands at. A level worked out from a guess could be a jump in loudness.
+    var isVolumeUnread: Bool { screen.allows(\.config, "volume") && session.config?.volumeKnown == false && session.config?.volume == nil && !locks("volume") }
     var takesShuffle: Bool { count > 1 && screen.allows(\.config, "shuffle") && !locks("shuffle") }
     var takesRepeat: Bool { session.currentItem != nil && !isLive && screen.allows(\.config, "repeat") && !locks("repeat") && session.config?.repeat != nil }
     var takesJump: Bool { count > 1 && screen.allows(\.queue, "jump") }

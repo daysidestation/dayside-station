@@ -12,6 +12,8 @@ import { isWatchComplete } from '#shared/contracts/media/watchCompletion.mjs';
  * @property {string} [lastPlayed] - ISO timestamp of last play
  * @property {number} [watchTime=0] - Total seconds spent watching
  * @property {string|null} [completedAt] - Timestamp of first completion (never cleared once set)
+ * @property {string|null} [lastCompletedAt] - Timestamp of the newest completion. Undefined = "not touched"
+ *   (persistence keeps the stored value); null clears.
  * @property {Object} [bookmark] - Position recovery bookmark (auto-expires after 7 days)
  * @property {Object<string,{playhead:number,duration:number,percent:number,lastPlayed:string}>} [spots]
  *   Per-screen spots keyed by device id (see services/mediaSpots.mjs). LEFT
@@ -47,6 +49,7 @@ export class MediaProgress {
     this.lastPlayed = props.lastPlayed ?? null;
     this.watchTime = props.watchTime ?? 0;
     this.completedAt = props.completedAt ?? null;
+    this.lastCompletedAt = props.lastCompletedAt === undefined ? undefined : (props.lastCompletedAt || null);
     // A deliberate skip: the viewer moved past this item unfinished. Counts as
     // done for next-up choices until the item is played again.
     this.skipped = props.skipped === true;

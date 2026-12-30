@@ -40,6 +40,7 @@ export const MENU_LABELS = Object.freeze({
   removeFromQueue: 'Remove from queue',
   moveHeading: 'Move this playback to',
   fromStart: 'From the start',
+  fromEarlier: (place) => `From ${place}`,
 });
 
 /** "42:10" / "1:02:03" for a playhead in seconds. */
@@ -82,7 +83,7 @@ const SURFACES = Object.freeze({
   // Play here and Play on…, so More holds everything else — the queue verbs
   // (named for the screen they go to; this replaces the old caption line),
   // Show briefly on…, Quality…, then the household verbs.
-  detail: ['fromStart', 'shuffleOn', 'playNext', 'playFirst', 'add', 'addOn', '|', 'showBriefly', '|', 'quality', '|', 'keep', '|', 'favourite', 'putOnDisplay', 'watched', 'unwatched'],
+  detail: ['fromStart', 'fromEarlier', 'shuffleOn', 'playNext', 'playFirst', 'add', 'addOn', '|', 'showBriefly', '|', 'quality', '|', 'keep', '|', 'favourite', 'putOnDisplay', 'watched', 'unwatched'],
   // A queue row's ⋯ on Now Playing / a Remote (ruling 2026-11-27): the row
   // itself opens the info view, so the queue edits live here.
   queue: ['jump', 'moveUp', 'moveDown', 'remove', '|', 'details'],
@@ -108,6 +109,7 @@ const READING = Object.freeze(['openScreen', 'playOn', 'details', '|', 'favourit
  * @param {boolean} [p.household] offer the household verbs at all (favourite, watched, hide)
  * @param {boolean} [p.shuffle] false for a collection that plays in its own order (kind-labels offersShuffle)
  * @param {boolean} [p.resumable] PLAY resumes a saved spot: More offers From the start
+ * @param {string|null} [p.earlier] a place from before the item was finished, in words ("40:00 on Den TV")
  * @param {{ current?: boolean, first?: boolean, last?: boolean }|null} [p.queue] a queue row's place (surface 'queue')
  * @param {Array<{kind:string,label:string}>} [p.keep] Keep on Phone entries for this item
  *   (cast/phoneKeeps.js keepEntries: keep / cancel / remove, one per phone install)
@@ -116,7 +118,7 @@ const READING = Object.freeze(['openScreen', 'playOn', 'details', '|', 'favourit
 export function itemMenuEntries({
   surface, kind = 'leaf', where = {}, playingOn = null, continueLabel = null,
   favourite = false, watched = null, removable = false, quality = false, household = true, keep = [], resumable = false,
-  queue = null, shuffle = true, displayable = false,
+  queue = null, shuffle = true, displayable = false, earlier = null,
 }) {
   const readable = kind === 'pages' || kind === 'unplayable';
   const order = readable ? READING : SURFACES[surface];
@@ -127,6 +129,7 @@ export function itemMenuEntries({
   const entry = {
     continue: continueLabel ? { kind: 'continue', label: continueLabel } : null,
     fromStart: resumable ? { kind: 'fromStart', label: MENU_LABELS.fromStart } : null,
+    fromEarlier: earlier ? { kind: 'fromEarlier', label: MENU_LABELS.fromEarlier(earlier) } : null,
     openScreen: playingOn?.name ? { kind: 'openScreen', label: MENU_LABELS.openScreen(playingOn.name) } : null,
     playNow: { kind: 'playNow', label: elsewhere && where.sentence ? where.sentence : MENU_LABELS.playNow },
     playHere: elsewhere ? { kind: 'playHere', label: MENU_LABELS.playHere } : null,

@@ -104,7 +104,7 @@ final class MoveState {
         if (!local) {
             words += ". Back on " + sourceName + ".";
             // The source only supplies an offset after it reports a matching pause.
-            if (!paused && !"pause_failed".equals(why) && source != null && source.positionMs() >= 0)
+            if (!paused && !"pause_failed".equals(why) && source != null && source.paused())
                 words += " Tap Play to resume.";
         }
         notice.accept(words);

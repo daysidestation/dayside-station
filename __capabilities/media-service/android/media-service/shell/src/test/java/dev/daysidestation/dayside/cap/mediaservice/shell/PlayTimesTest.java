@@ -50,4 +50,13 @@ public class PlayTimesTest {
         assertEquals("", t.rateWords());
         assertEquals("5:00 elapsed", t.spoken());
     }
+
+    @Test public void aPlaceNotSaidIsNoTime() {
+        PlayTimes t = PlayTimes.of(-1, 24 * M, 2f);
+        assertEquals("\u2014", t.elapsed);
+        assertEquals("\u2013:\u2013\u2013", t.leftWords());
+        assertEquals("", t.rateWords());
+        assertEquals("Place not known yet", t.spoken());
+        assertEquals("no length either", "", PlayTimes.of(-1, 0, 1f).leftWords());
+    }
 }

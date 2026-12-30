@@ -105,6 +105,7 @@ export class MarkContentWatched {
         lastPlayed: existing?.lastPlayed ?? null,
         watchTime: existing?.watchTime ?? 0,
         completedAt: watched ? (existing?.completedAt || at) : null,
+        lastCompletedAt: watched ? at : null,
         spots: {},
         lastDevice: null,
         now: this.nowEpoch(),

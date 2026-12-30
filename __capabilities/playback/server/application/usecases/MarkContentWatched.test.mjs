@@ -62,6 +62,7 @@ describe('MarkContentWatched', () => {
     }) }]);
     await build({ mediaProgressMemory: mem }).execute({ contentId: 'plex:1', watched: true });
     expect(mem.store.get('plex/6_movies|plex:1').completedAt).toBe('2025-01-01 00:00:00');
+    expect(mem.store.get('plex/6_movies|plex:1').lastCompletedAt).toBe('2026-10-02 12:00:00');
   });
 
   it('unwatched: playhead 0, completion cleared, spots closed', async () => {
@@ -74,6 +75,7 @@ describe('MarkContentWatched', () => {
     expect(state.isWatched()).toBe(false);
     expect(state.isInProgress()).toBe(false);
     expect(state.completedAt).toBeNull();
+    expect(state.lastCompletedAt).toBeNull();
     expect(state.spots).toEqual({});
   });
 

@@ -80,4 +80,11 @@ public class MiniPlayerStateTest {
                 93 * 60_000L, 103 * 60_000L, 0, null, false, "", "plex:1", "", true, "");
         assertEquals("1990 · 10 min left", MiniPlayerState.line(film));
     }
+
+    @Test public void aPlaceNotSaidCountsNothingDown() {
+        NowPlayingNote.Entry film = new NowPlayingNote.Entry("tv", "Office", "Harbor", "", "", true, false, -1, 103 * 60_000L, 0, null);
+        assertEquals("1990", MiniPlayerState.videoLine("1990", -1, 103 * 60_000L));
+        assertEquals("it does not start counting from 0", -1, film.positionAt(5_000));
+        assertEquals(-1f, film.fractionAt(5_000), 0);
+    }
 }

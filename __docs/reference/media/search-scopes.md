@@ -107,7 +107,8 @@ filters them out. For Plex scopes, omit `capability=playable` and rely on
   `crossScopeOnEmpty`). Its matches are shown after the scope's own rows (and
   after "Nothing for … in Music" and **Search everything**, which stay) under a
   heading naming where they were found, "Not in Music — found in Movies" (or
-  "Also found outside Music — in Movies" when the scope found a few). Each match
+  "Also found outside Music — in Movies" when the scope found a few; "Found outside
+  Music — in Movies" when a source of the scope failed). Each match
   is named by the most specific configured scope that holds it (source, Plex
   library, media type), else its Plex library title, else its source
   (`search/crossScope.js`). While sources are still answering, a quiet "Still
