@@ -34,6 +34,7 @@ import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import { infoUrl } from "../browse/browsePath.js";
 
 import { hasNativePlaybackRenderer } from '@shared-contracts/media/playback-owner.mjs';
+import { titleIdOf } from '@shared-contracts/media/openedTitle.mjs';
 
 const VOLUME_REAPPLY_EVENTS = ['loadedmetadata', 'loadeddata', 'canplay'];
 // Media waits out a refused (unreadable) file for 60 s, then lets the queue
@@ -47,6 +48,9 @@ export function PlayerBridge({ reportLookupFailure = false }) {
   const { controller } = ctx;
   const quality = usePlaybackQuality();
   const [currentItem, setCurrentItem] = useState(() => controller.getSnapshot().currentItem);
+  // What a title of a query was opened to while it plays. The Player keeps what it was given (`currentItem`), so that
+  // nothing starts again; the session, and whatever is reported to it, is on the part.
+  const [openedId, setOpenedId] = useState(null);
   // Where this item should START: the persisted/adopted position captured at
   // the moment the item becomes current (C9.1 resume, C7.3 take-over).
   // Normal advancement loads items with position 0, so this is 0 for them.
@@ -54,7 +58,7 @@ export function PlayerBridge({ reportLookupFailure = false }) {
   // Who started the current item (a routine, another device), captured when
   // the item becomes current and reported on play/log (RQ-PLAY-08/09 ledger).
   const originRef = useRef(playLogOrigin(controller.getSnapshot().meta?.origin, controller.id));
-  const currentContentIdRef = useRef(controller.getSnapshot().currentItem?.contentId ?? null);
+  const currentTitleIdRef = useRef(titleIdOf(controller.getSnapshot().currentItem));
   const playbackGenerationRef = useRef(0);
   const [playbackGeneration, setPlaybackGeneration] = useState(0);
   const lastPersistedPosition = useRef(0);
@@ -219,12 +223,14 @@ export function PlayerBridge({ reportLookupFailure = false }) {
   useEffect(() => {
     const check = (snap, action = null) => {
       const next = snap.currentItem;
+      if (action?.type === 'TITLE_OPENED') { setOpenedId(next?.contentId ?? null); return; }
       const startsPlayback = action != null
         && ['LOAD_ITEM', 'SET_CURRENT_ITEM', 'ADOPT_SNAPSHOT'].includes(action.type);
-      if (startsPlayback || (next && next.contentId !== currentContentIdRef.current)) {
+      if (startsPlayback || (next && titleIdOf(next) !== currentTitleIdRef.current)) {
         originRef.current = playLogOrigin(snap.meta?.origin, controller.id);
       }
-      currentContentIdRef.current = next?.contentId ?? null;
+      if (startsPlayback || titleIdOf(next) !== currentTitleIdRef.current) setOpenedId(null);
+      currentTitleIdRef.current = titleIdOf(next);
       if (startsPlayback) {
         const requestedStart = Number.isFinite(snap.position) ? snap.position : 0;
         startSecondsRef.current = requestedStart;
@@ -236,7 +242,8 @@ export function PlayerBridge({ reportLookupFailure = false }) {
         }
         const mountedMatchesRequested = next?.contentId
           && playerRef.current?.getMountedContentId?.() === next.contentId;
-        if (next?.contentId && (action.type === 'ADOPT_SNAPSHOT' || mountedMatchesRequested)) {
+        // What an unopened title plays is not known yet, so no element can be waited for.
+        if (next?.contentId && next.unopened !== true && (action.type === 'ADOPT_SNAPSHOT' || mountedMatchesRequested)) {
           // Shared Player intentionally derives identity from content, so a
           // same-content generation with the same scalar props (especially
           // zero or a repeated offset) will not restart on object identity.
@@ -267,7 +274,7 @@ export function PlayerBridge({ reportLookupFailure = false }) {
           return next === prev && next ? { ...next } : next;
         }
         if (prev === next) return prev;
-        if (prev && next && prev.contentId === next.contentId) {
+        if (prev && next && titleIdOf(prev) === titleIdOf(next)) {
           // Resolved duration/format/title are session metadata, not playback
           // identity. Keep the original object handed to Player so enrichment
           // cannot restart the media or reapply its start position.
@@ -293,7 +300,7 @@ export function PlayerBridge({ reportLookupFailure = false }) {
     }
   }, [currentItem?.contentId, playbackGeneration]);
 
-  const contentId = currentItem?.contentId ?? null;
+  const contentId = openedId ?? currentItem?.contentId ?? null;
   // A Player that gives up reports it (onResilienceEvent) and THEN clears. The
   // failure already advanced the queue. In the normal order that trailing
   // clear arrives on the failed visit's own callback and the generation guard
@@ -561,6 +568,10 @@ export function PlayerBridge({ reportLookupFailure = false }) {
     return seconds > 0 ? { ...currentItem, ...origin, seconds } : { ...currentItem, ...origin };
   }, [currentItem, restoreHeld]);
 
+  const onTitleOpened = useCallback((titleId, part) => {
+    if (playbackGenerationRef.current === playbackGeneration) controller.onTitleOpened(titleId, part);
+  }, [controller, playbackGeneration]);
+
   // Only failures the Player has given up on are reported as failures;
   // refused-source waits are reported as waits (RELY.5a ruling).
   const onPlayerError = useCallback((error) => {
@@ -662,6 +673,7 @@ export function PlayerBridge({ reportLookupFailure = false }) {
       clear={onClear}
       onProgress={onProgress}
       onMediaInfoError={onMediaInfoError}
+      onTitleOpened={onTitleOpened}
       onResilienceEvent={onPlayerError}
       onSkipHeldPlayback={() => controller.transport.skipNext()}
       mediaResilienceConfig={MEDIA_RESILIENCE_CONFIG}

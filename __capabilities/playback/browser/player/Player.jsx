@@ -11,6 +11,7 @@ import { createRecoveryIdentity, recoverySessionKey, sameRecoveryTarget } from '
 import { getRecoveryLedger } from './lib/recoveryLedger.js';
 import { createContentTimeline, toContentSeconds, readContentPosition, validateMovieCompletion } from './lib/recovery/contentTimeline.js';
 import { normalizePlaybackQuality, withPlaybackQuality, playbackQualityChange, supportsPlaybackQuality } from '@shared-contracts/media/playbackQuality.mjs';
+import { asOpened, titleIdOf } from '@shared-contracts/media/openedTitle.mjs';
 import { shareFromParams, withItemShares, itemShare } from '@shared-contracts/media/shareRef.mjs';
 import React, { useRef, useCallback, useState, useEffect, useLayoutEffect, useMemo, forwardRef, useImperativeHandle } from 'react';
 import PropTypes from 'prop-types';
@@ -305,6 +306,8 @@ const Player = forwardRef(function PlayerImpl(props, ref) {
     adaptive,
     plexClientSession: externalPlexClientSession,
     onPlaybackCompleted,
+    // `(titleId, entry)`: a title that was played by itself was opened to a part of it, and `entry` is that part.
+    onTitleOpened,
     onError,
     // Opt-in resilience events for an owner that manages its own queue
     // (Media's PlayerBridge): 'resilience-held' for finite video,
@@ -363,6 +366,7 @@ const Player = forwardRef(function PlayerImpl(props, ref) {
     queueSourceSignature,
     queueSnapshot,
     jumpTo: rawJumpTo,
+    openTitle,
     onDeck,
     onDeckFlashKey,
     pushOnDeck,
@@ -529,6 +533,8 @@ const Player = forwardRef(function PlayerImpl(props, ref) {
     playNow({ ...play, contentId });
   }, [directContentId, play, playNow]);
 
+  // What a direct `play` of an unopened title was opened to. The prop is its owner's, so the part is kept here.
+  const [openedPlay, setOpenedPlay] = useState(null);
   const activeSource = useMemo(() => {
     const playQueueHead = Array.isArray(playQueue) && playQueue.length > 0 ? playQueue[0] : null;
     if (playQueueHead?.mediaType === 'trigger/side-effect') return null;
@@ -546,10 +552,10 @@ const Player = forwardRef(function PlayerImpl(props, ref) {
       // windows, e.g. a session item `query:<name>`) plays the clip: `/play`
       // on the query id resolves to a whole item and cannot carry the window.
       if (playQueueHead?.segment != null && playQueueHead.contentId !== play.contentId) return playQueueHead;
-      return play;
+      return play.unopened === true && openedPlay?.titleId === titleIdOf(play) ? { ...asOpened(play, openedPlay.part), guid: openedPlay.guid } : play;
     }
     return null;
-  }, [inputIsExplicitQueue, queueHasAdvanced, playQueue, play]);
+  }, [inputIsExplicitQueue, queueHasAdvanced, playQueue, play, openedPlay]);
 
   // Reset the advance gate when a new queue is loaded (different contentRef).
   useEffect(() => {
@@ -644,7 +650,9 @@ const Player = forwardRef(function PlayerImpl(props, ref) {
   // the outgoing item's. On 2026-11-28 that seeded the new item's seek intent
   // with the previous film's resume (257 s), so a film starting from the top
   // was taken for a resume and its intro (the provenance scene) never showed.
-  const resolvedMetaOwner = `${currentMediaGuid ?? ''}|${requestedRendererContentId ?? ''}`;
+  // An entry that is opened while it is on screen gets the id of the part; it is still the same visit.
+  const visitContentId = singlePlayerProps?.openedFrom ?? requestedRendererContentId;
+  const resolvedMetaOwner = `${currentMediaGuid ?? ''}|${visitContentId ?? ''}`;
   const [resolvedMetaState, setResolvedMetaState] = useState(null);
   const resolvedMeta = resolvedMetaState && resolvedMetaState.owner === resolvedMetaOwner
     ? resolvedMetaState.meta : null;
@@ -864,8 +872,11 @@ const Player = forwardRef(function PlayerImpl(props, ref) {
     return Math.min(Math.round(delay), REMOUNT_BACKOFF_MAX_MS);
   }, []);
 
+  const requestedRendererContentIdRef = useRef(requestedRendererContentId);
+  requestedRendererContentIdRef.current = requestedRendererContentId;
   useEffect(() => {
     setResolvedMeta(null);
+    setOpenedPlay(null);
     // Keep the ref in lockstep with the state — handleResilienceReload reads
     // mediaAccessRef.current, and a stale hardReset on a dead renderer would
     // short-circuit the remount and burn recovery attempts.
@@ -873,8 +884,8 @@ const Player = forwardRef(function PlayerImpl(props, ref) {
     setMediaAccess(mediaAccessRef.current);
     setPlaybackMetrics(createDefaultPlaybackMetrics());
     const pending = pendingRendererOperationRef.current;
-    const pendingMatchesRequested = requestedRendererContentId != null
-      && pending?.expectedContentId === requestedRendererContentId;
+    const pendingMatchesRequested = requestedRendererContentIdRef.current != null
+      && pending?.expectedContentId === requestedRendererContentIdRef.current;
     const preservePendingOperation = pending && pendingMatchesRequested;
     if (pending && !preservePendingOperation) cancelPendingRendererOperation('content-changed');
     setRemountState((prev) => {
@@ -897,7 +908,7 @@ const Player = forwardRef(function PlayerImpl(props, ref) {
       return { guid: currentMediaGuid || null, nonce: 0, context: null };
     });
     clearRemountTimer();
-  }, [currentMediaGuid, requestedRendererContentId, cancelPendingRendererOperation, clearRemountTimer]);
+  }, [currentMediaGuid, visitContentId, cancelPendingRendererOperation, clearRemountTimer, setResolvedMeta]);
 
   // A jump can resolve the media before its concert details arrive.
   const effectiveMeta = useMemo(() => {
@@ -973,7 +984,7 @@ const Player = forwardRef(function PlayerImpl(props, ref) {
       : 'player-session:idle';
   }, [queueSessionId, isQueue, currentMediaGuid, mediaIdentity]);
 
-  const recoveryContentKey = activeSource?.contentId || activeSource?.plex || activeSource?.assetId || currentMediaGuid;
+  const recoveryContentKey = activeSource?.openedFrom || activeSource?.contentId || activeSource?.plex || activeSource?.assetId || currentMediaGuid;
   const recoveryContentRef = useRef(recoveryContentKey);
   if (explicitRecoveryVisitRef.current) {
     recoveryContentRef.current = recoveryContentKey;
@@ -1069,11 +1080,25 @@ const Player = forwardRef(function PlayerImpl(props, ref) {
     consumeTargetTimeSeconds
   } = usePlaybackSession({ sessionKey: itemSessionKey, defaults: { targetTimeSeconds: explicitStartSeconds } });
 
+  // A title of a query that waited to be opened: its entry is the part that plays, from here on. By a ref, because the
+  // renderer reports again whenever its callback is another one.
+  const takeOpenedRef = useRef(null);
+  takeOpenedRef.current = (meta) => {
+    const opened = asOpened(activeSource, meta);
+    if (opened === activeSource) return;
+    playbackLog('title-opened', { itself: !opened.openedFrom }, { level: 'info' });
+    if (activeSource === play) {
+      setOpenedPlay({ titleId: titleIdOf(play), part: meta, guid: currentMediaGuid });
+      onTitleOpened?.(titleIdOf(play), opened);
+    }
+    openTitle(playQueue[0]?.guid, meta);
+  };
   const handleResolvedMeta = useCallback((meta) => {
     if (!meta) {
       return;
     }
     passedOverRef.current.played();
+    takeOpenedRef.current(meta);
     setResolvedMeta(singlePlayerProps?.qualityOverrides
       ? withPlaybackQuality(meta, singlePlayerProps.qualityOverrides) : meta);
   }, [singlePlayerProps?.qualityOverrides, setResolvedMeta]);

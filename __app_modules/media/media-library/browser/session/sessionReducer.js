@@ -1,4 +1,5 @@
 import { createIdleSessionSnapshot } from '@shared-contracts/media/shapes.mjs';
+import { asOpened } from '@shared-contracts/media/openedTitle.mjs';
 
 const PLAYER_STATE_MAP = {
   idle: 'idle',
@@ -75,6 +76,16 @@ export function reduce(snapshot, action) {
         queue = { ...snapshot.queue, items };
       }
       return touch(snapshot, { state: mappedState, currentItem, queue });
+    }
+
+    // The title that plays was opened: from now on it is that part, here and in the queue. The same visit goes on.
+    case 'TITLE_OPENED': {
+      if (snapshot.currentItem?.contentId !== action.contentId) return snapshot;
+      const currentItem = asOpened(snapshot.currentItem, action.part);
+      if (currentItem === snapshot.currentItem) return snapshot;
+      const at = snapshot.queue.currentIndex;
+      const items = snapshot.queue.items.map((item, index) => (index === at && item.contentId === action.contentId ? asOpened(item, action.part) : item));
+      return touch(snapshot, { currentItem, queue: { ...snapshot.queue, items } });
     }
 
     case 'UPDATE_POSITION':

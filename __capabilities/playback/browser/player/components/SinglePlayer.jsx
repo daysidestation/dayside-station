@@ -126,6 +126,16 @@ export function SinglePlayer(props = {}) {
     || media
     || null;
 
+  // A title that was opened while it is on screen has the id of the part now, and that part is what is loaded: it is
+  // not read again for that (`readKey` stays). Whatever is read later, at another quality or after a failure, is the part.
+  const readRef = useRef(null);
+  if (!readRef.current || play?.openedFrom == null || readRef.current.key !== play.openedFrom || readRef.current.guid !== play.guid) {
+    readRef.current = { key: effectiveContentId, guid: play?.guid };
+  }
+  const readKey = readRef.current.key;
+  const contentIdRef = useRef(effectiveContentId);
+  contentIdRef.current = effectiveContentId;
+
   // Prepare common props for content scroller components
   const contentProps = {
     ...play,
@@ -335,6 +345,7 @@ export function SinglePlayer(props = {}) {
 
   const prebuffered = useRef(null);
   const readVideoInfo = useCallback(async (isCurrent, signal) => {
+    const effectiveContentId = contentIdRef.current;
     setIsReady(false);
     // Held by the intro: fetch nothing yet (re-run when the hold lifts).
     if (introHoldsRequest) return;
@@ -548,7 +559,7 @@ export function SinglePlayer(props = {}) {
   // Keep this scoped to the stable lookup inputs. The direct-media bypass and
   // presentation metadata also read values from the committed play snapshot.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [clipBuffer, effectiveContentId, plex, media, open, shuffle, continuous, play?.maxVideoBitrate, play?.maxResolution, play?.transcode, play?.adaptive, play?.seconds, play?.resume, plexClientSession, remountDiagnostics, introHoldsRequest]);
+  }, [clipBuffer, readKey, plex, media, open, shuffle, continuous, play?.maxVideoBitrate, play?.maxResolution, play?.transcode, play?.adaptive, play?.seconds, play?.resume, plexClientSession, remountDiagnostics, introHoldsRequest]);
 
   const unopenedRef = useRef(false);
   unopenedRef.current = play?.unopened === true;
@@ -587,7 +598,7 @@ export function SinglePlayer(props = {}) {
     });
     void ask();
     return () => { retired = true; clearTimeout(timer); };
-  }, [fetchVideoInfo, effectiveContentId]);
+  }, [fetchVideoInfo, readKey]);
 
   useEffect(() => {
     if (!isReady || (!mediaInfo?.mediaType && !mediaInfo?.format)) {
@@ -775,7 +786,9 @@ export function SinglePlayer(props = {}) {
     // Content format → registered component (scrollers, readers, etc.)
     const ContentComponent = getRenderer(format);
     if (ContentComponent) {
-      return <ContentComponent contentId={mediaInfo.id || effectiveContentId} initialData={mediaInfo} {...contentProps} {...contentScrollerBridge} />;
+      // A title that waits to be opened is drawn as the part it was opened to.
+      const part = play?.unopened === true && mediaInfo.id ? { contentId: mediaInfo.id } : {};
+      return <ContentComponent contentId={mediaInfo.id || effectiveContentId} initialData={mediaInfo} {...contentProps} {...part} {...contentScrollerBridge} />;
     }
 
     // Nothing here can draw it: say so in words, for the people in the room.

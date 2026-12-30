@@ -191,6 +191,13 @@ the one part of it that is next, and opening one takes time. So the caller says 
 `profile=audio-only` always opens. Queues of anything else are the
 same both ways.
 
+**An opened title is the part it was opened to.** The item has that part's `contentId`, and `openedFrom` names the title,
+unless the title is its own part, as a film is. The Player and the web media app write the same into their queue when they
+open one (`shared/contracts/media/openedTitle.mjs`), without asking or mounting again. So a restored queue, another
+quality, Previous, repeat and a hand-over play the part that was on, also when another one is next by then. `start=` may
+name such a part: the queue then holds it in the place of the unopened title it belongs to, by the show, season or parent
+that it says it is in.
+
 What of a query is not in `items` because it could not be read is in `incomplete`, as counts by kind: `late` (there was no
 time for it) and `failed`. Nothing in it is named, and it cannot be fetched: the queue has no next page. A caller with
 [content limits](../iam/content-limits.md) is told 1 of a kind, whatever the number, since some of that may be hidden from

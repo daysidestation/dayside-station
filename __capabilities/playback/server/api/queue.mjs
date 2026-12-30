@@ -7,6 +7,7 @@ import { presentPublicResources } from "#api/v1/presenters/publicResourceRefs.mj
 import { episodeContextOf } from '#shared/contracts/media/episodeContext.mjs';
 import { seriesOf } from '#shared/contracts/media/series.mjs';
 import { libraryOf } from '#shared/contracts/media/itemMedia.mjs';
+import { titleFields } from '#shared/contracts/media/openedTitle.mjs';
 
 /** How long a queue waits for titles of a query to be opened: the browser's player gives it up after 10 seconds. */
 const OPEN_WITHIN_MS = 9000;
@@ -41,8 +42,9 @@ export function toQueueItem(item) {
     source: item.source,
 
     // Playback
-    // A title of a query that /play opens when its turn comes (`opens=titles` only): no address yet.
-    ...(item.unopened === true && { unopened: true }),
+    // A title of a query: `unopened`, for /play to open when its turn comes (`opens=titles` only), without an address
+    // yet; or the part it was opened to, with the title it is of (`openedFrom`).
+    ...titleFields(item),
     mediaUrl: item.mediaUrl,
     mediaType: item.mediaType,
     format: item.metadata?.contentFormat || item.metadata?.format || item.mediaType,

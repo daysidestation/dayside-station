@@ -69,12 +69,12 @@ describe('opening the titles of a queue', () => {
     expect(ids(items)).toEqual(['a:broken', 'a:1-next']);
   });
 
-  it('what the asker cannot use is as nothing; the name of a list stays on it', async () => {
+  it('what the asker cannot use is as nothing; the name of a list, and of the title, stay on it', async () => {
     const { titles } = opener();
     const listed = title('a:1');
     listed.metadata.listId = 'evening';
     const { items } = await titles.open([listed, title('b:1')], { use: (item) => (item.id === 'b:1-next' ? null : item) });
-    expect(items).toEqual([{ id: 'a:1-next', metadata: { type: 'episode', listId: 'evening' } }]);
+    expect(items).toEqual([{ id: 'a:1-next', openedFrom: 'a:1', metadata: { type: 'episode', listId: 'evening' } }]);
   });
 
   it('the first that plays, and which it was', async () => {

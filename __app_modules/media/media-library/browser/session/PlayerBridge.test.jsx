@@ -1031,6 +1031,72 @@ describe('PlayerBridge — session volume survives the Player resetting the elem
   });
 });
 
+describe('PlayerBridge — a title of a query, opened to the part that plays', () => {
+  const title = { contentId: 'plex:10', title: 'Garden Tales', unopened: true };
+  const part = { contentId: 'plex:103', openedFrom: 'plex:10', title: 'The Pond', duration: 1200, format: 'video' };
+  function start() {
+    vi.useFakeTimers();
+    mountSpy.mockClear();
+    mediaElement = document.createElement('video');
+    mountedContentId = 'plex:103';
+    const controller = makeRealController();
+    render(<Harness controller={controller} />);
+    act(() => { controller.queue.playNow(title); controller.queue.add({ contentId: 'plex:2', title: 'Nova', format: 'video' }); });
+    const given = latestPlayerProps.play;
+    act(() => { latestPlayerProps.onTitleOpened('plex:10', part); });
+    act(() => { vi.advanceTimersByTime(TIMING.NATIVE_MEDIA_BIND_INTERVAL_MS + 10); });
+    return { controller, given };
+  }
+  afterEach(() => { mediaElement = null; mountedContentId = null; });
+
+  it('the session is on that part, in what plays and in the queue, and the Player is given nothing new', () => {
+    const { controller, given } = start();
+    const { currentItem, queue } = controller.getSnapshot();
+    expect(currentItem).toMatchObject({ contentId: 'plex:103', openedFrom: 'plex:10', title: 'The Pond' });
+    expect(currentItem).not.toHaveProperty('unopened');
+    expect(queue.items[0]).toMatchObject({ contentId: 'plex:103', openedFrom: 'plex:10' });
+    act(() => { controller.onPlayerStateChange('playing', 'plex:103'); });
+    expect(latestPlayerProps.play).toBe(given);
+    expect(mountSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('what its media element says is heard, as of any item', () => {
+    const { controller } = start();
+    act(() => { mediaElement.dispatchEvent(new Event('playing')); });
+    expect(controller.getSnapshot().state).toBe('playing');
+    act(() => { latestPlayerProps.onProgress({ currentTime: 42, paused: false }); });
+    expect(controller.position.get().seconds).toBe(42);
+  });
+
+  it('stopped, it has nothing on any more', () => {
+    const { controller } = start();
+    act(() => { controller.transport.stop(); });
+    expect(controller.getSnapshot().currentItem).toBe(null);
+    act(() => { controller.onPlayerEnded('plex:103'); });
+    expect(controller.getSnapshot().currentItem).toBe(null);
+  });
+
+  it('coming back to it, and a restored queue, play that part', () => {
+    const { controller } = start();
+    act(() => { controller.transport.skipNext(); });
+    act(() => { controller.transport.skipPrev(); });
+    expect(latestPlayerProps.play).toMatchObject({ contentId: 'plex:103', openedFrom: 'plex:10' });
+    expect(latestPlayerProps.play).not.toHaveProperty('unopened');
+    expect(controller.portability.capture().snapshot.currentItem).toMatchObject({ contentId: 'plex:103', openedFrom: 'plex:10' });
+  });
+
+  it('a word of an earlier visit changes nothing', () => {
+    vi.useFakeTimers();
+    const controller = makeRealController();
+    render(<Harness controller={controller} />);
+    act(() => { controller.queue.playNow(title); });
+    const { onTitleOpened } = latestPlayerProps;
+    act(() => { controller.queue.playNow({ contentId: 'plex:2', title: 'Nova', format: 'video' }); });
+    act(() => { onTitleOpened('plex:10', part); });
+    expect(controller.getSnapshot().currentItem.contentId).toBe('plex:2');
+  });
+});
+
 describe('PlayerBridge — an item the Library no longer has', () => {
   const refuse = (status) => Object.assign(new Error(`HTTP ${status}`), { status });
   const film = (id, title) => ({ contentId: id, title, format: 'video', duration: 600 });

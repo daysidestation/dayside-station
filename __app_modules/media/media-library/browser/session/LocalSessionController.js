@@ -1322,6 +1322,9 @@ export function createLocalSessionController({
         __playerDriven: true,
       });
     },
+    onTitleOpened: (contentId, part) => {
+      store.dispatch({ type: 'TITLE_OPENED', contentId, part, __playerDriven: true });
+    },
     onPlayerStateChange: (state, contentId = null) => {
       if (contentId != null && snap().currentItem?.contentId !== contentId) return;
       store.dispatch({ type: 'PLAYER_STATE', playerState: state, __playerDriven: true });

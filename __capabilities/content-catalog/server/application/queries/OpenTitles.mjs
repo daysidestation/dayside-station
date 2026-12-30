@@ -6,14 +6,8 @@
  *
  * @module content-catalog/application/queries/OpenTitles
  */
-import { isUnopened } from '../../domain/queries/unopened.mjs';
+import { inPlaceOf, isUnopened } from '../../domain/queries/unopened.mjs';
 import { SourceReads } from './SourceReads.mjs';
-
-/** What plays in a title's place. A list that wrote its name on the title has it on that too. */
-function inPlaceOf(title, item) {
-  const listId = title.metadata?.listId;
-  return listId ? Object.assign(Object.create(Object.getPrototypeOf(item)), item, { metadata: { ...item.metadata, listId } }) : item;
-}
 
 export class OpenTitles {
   #next;

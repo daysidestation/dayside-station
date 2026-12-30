@@ -1,5 +1,5 @@
 import { sequenceQueue } from '../domain/utils/stationSequence.mjs';
-import { isUnopened } from '../domain/queries/unopened.mjs';
+import { inPlaceOf, isUnopened, titleOfPart } from '../domain/queries/unopened.mjs';
 import { withMore } from '../domain/queries/incomplete.mjs';
 import { libraryKindsMap, audioFamilyOf } from '../domain/media/mediaKinds.mjs';
 
@@ -256,7 +256,7 @@ export class ContentAccessService {
     const playables = await this.catalog.resolvePlayables(resolved, finalId);
     if (playables === null) return { kind: 'unsupported', source };
     const container = await containerRead;
-    const { items, startId, late, failed } = await this.#opened(await this.#orderQueue(playables, source, finalId, shuffle, start), finalId, { since, withinMs, limit, opens, profile });
+    const { items, startId, late, failed } = await this.#opened(await this.#orderQueue(await this.#withStart(playables, start), source, finalId, shuffle, start), finalId, { since, withinMs, limit, opens, profile });
     const incomplete = withMore(playables.incomplete, { late, failed });
     if (incomplete && !items?.length) return { kind: 'unreachable', source, incomplete };
     return {
@@ -267,6 +267,21 @@ export class ContentAccessService {
       ...(startId ? { startId } : {}),
       ...(incomplete ? { incomplete } : {}),
     };
+  }
+
+  /**
+   * The playables, with `start` in the place of the title it is a part of: a queue that was handed over, or is asked
+   * for again, begins at the part that played and not at the one that is next by now.
+   */
+  async #withStart(playables, start) {
+    if (!start || !Array.isArray(playables) || !playables.some(isUnopened) || playables.some(({ id }) => id === start)) return playables;
+    const resolved = this.resolver.resolve(start);
+    const found = resolved ? await Promise.resolve().then(() => this.catalog.resolvePlayables(resolved, start)).catch(() => null) : null;
+    const part = found?.length === 1 && found[0].id === start ? found[0] : null;
+    const at = part ? titleOfPart(playables, part) : -1;
+    if (at < 0) return playables;
+    // What a source says of its list as a whole is on the list itself.
+    return Object.assign([...playables], playables, { [at]: inPlaceOf(playables[at], part) });
   }
 
   /**
