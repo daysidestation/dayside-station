@@ -90,7 +90,7 @@ export function createPairAhead({ dataService, householdId, clock, logger, roles
     registry, pagesScreen, screenOf,
     /** Says once for each request whether the caller is at home. Goes after the sign-in is read and before any check. */
     home: () => markHttpMiddleware((req, _res, next) => {
-      req.rewardReader = async (path, subjects) => {
+      req.rewardReader = async (path, subjects, context) => {
         if (crossSite(req) || (req.user?.hid && req.user.hid !== householdId)) return null;
         const pairedPage = (req.get('Cookie') ?? '').split(';').some(c => c.trim().startsWith(COOKIE));
         if (!pairedPage && req.openAtHome) return { home: true };
@@ -107,7 +107,7 @@ export function createPairAhead({ dataService, householdId, clock, logger, roles
         const rows = sharedScreenMatches({ method: req.method, path, screenId: station.id,
           grants: station.grants, inputs: [req.query], isPerson: id => subjects.includes(id) });
         const areas = rows.filter(row => row.rewardStandings).map(row => row.area === 'emulator' ? 'arcade' : row.area);
-        const covered = [req.query?.context, req.query?.area].every(area => area == null || areas.includes(area));
+        const covered = [context, req.query?.context, req.query?.area].every(area => area == null || areas.includes(area));
         if (otherwise && !covered) return otherwise;
         return areas.length ? { screen: station.id, areas } : otherwise;
       };

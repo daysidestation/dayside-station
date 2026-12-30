@@ -204,6 +204,13 @@ it('stays closed when enforced, or when nobody said which mode applies', async (
   }
 });
 
+it('keeps nobody at home from the bank of a person the board does not list', async () => {
+  const { api } = withoutEnforcement(false, { home: true });
+  await api.get('/economy/users/unlisted/bank').expect(200);
+  await api.get('/economy/users/unlisted/bank?pass=piano.games').expect(200);
+  await withoutEnforcement(false, { actor: 'kid-account', self: 'kid' }).api.get('/economy/users/unlisted/bank').expect(403);
+});
+
 it('shows the Sunday deposit in the bank when the rules are not enforced', async () => {
   const { body } = await withoutEnforcement(false, { actor: 'parent' }).api.get('/economy/users/kid/bank').expect(200);
   expect(body.settlement).toMatchObject({ learnerId: 'kid', fields: expect.arrayContaining(['gold', 'history']) });
