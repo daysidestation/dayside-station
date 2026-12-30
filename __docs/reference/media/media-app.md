@@ -1904,8 +1904,10 @@ remain generic filesystem media.
 - **Focus on arrival**: Back returns to the row you left, scrolled where you
   left it, however far down (`useListBrowse.js` keeps the rows of the last three long
   lists while the app is open, shows them at once and reads only the 200 around that row
-  again; a list whose rows or count changed is read afresh behind them, and after a reload
-  of the page every row down to it is read, 200 at a time on a shelf); otherwise a container page puts focus on its PLAY (unless you are
+  again; a list whose rows or count changed is read afresh behind them, and no row shown goes for it.
+  After a reload of the page a shelf's 200 rows around that row are read first and shown at their place;
+  those above it follow, three pages at a time, each asked for again by itself when it fails, and the row
+  stays where it stands meanwhile); otherwise a container page puts focus on its PLAY (unless you are
   typing). The focus ring is the keyboard's: a browser draws it on focus a
   page sets whenever no pointer has been used yet, so a page opened by its
   address showed a ring round PLAY that nobody had gone to. The ring now
@@ -3277,7 +3279,8 @@ window from 16 to 24 px. Today's columns go by the room the page has, not the wi
 
 The canvas is the window less a rail of fixed width, so the other widths below are widths of room. Each is where
 something first fits beside something else. A new one belongs in this table with its reason
-(`browser/theme/breakpoints.test.js` compares the table with the styles).
+(`browser/theme/breakpoints.test.js` compares the table with the styles). Container widths, where a part of a page
+goes by the room it stands in (`@container`), are not in it.
 
 | Width | Reason |
 |---|---|

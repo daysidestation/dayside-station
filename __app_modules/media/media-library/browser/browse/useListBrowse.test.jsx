@@ -187,16 +187,16 @@ describe('useListBrowse', () => {
     expect(result.current).toMatchObject({ shelf, panels, panel: 'all', total: 1 });
   });
 
-  it('a shelf answers 200 rows at most: a longer way back is read in pieces, with no hole between them', async () => {
+  it('a shelf answers 200 rows at most: a longer way back is read in pieces, the row first, with no hole between them', async () => {
     const rows = Array.from({ length: 450 }, (_, i) => ({ id: `r${i}` }));
     apiMock.mockImplementation(async (url) => {
       const query = new URLSearchParams(url.split('?')[1]);
       const skip = Number(query.get('skip') ?? 0);
       return { items: rows.slice(skip, skip + Math.min(200, Number(query.get('take')))), total: 450, shelf: { key: 'films', title: 'Films', from: [] } };
     });
-    const { result } = renderHook(() => useListBrowse('', { shelf: 'films', initialTake: 430 }));
-    await waitFor(() => expect(result.current.loading).toBe(false));
-    expect(result.current.items.map((row) => row.id)).toEqual(rows.slice(0, 430).map((row) => row.id));
+    const { result } = renderHook(() => useListBrowse('', { shelf: 'films', initialTake: 430, focusedAt: 320 }));
+    await waitFor(() => expect(result.current).toMatchObject({ loading: false, start: 0 }));
+    expect(result.current.items.map((row) => row.id)).toEqual(rows.slice(0, 420).map((row) => row.id));
     await act(async () => { result.current.loadMore(); });
     await waitFor(() => expect(result.current.items).toHaveLength(450));
   });
@@ -214,17 +214,55 @@ describe('useListBrowse', () => {
       });
     });
     const goDown = async (key, count) => {
-      const first = renderHook(() => useListBrowse('', { shelf: key, initialTake: count }));
-      await waitFor(() => expect(first.result.current.items).toHaveLength(count));
+      const first = renderHook(() => useListBrowse('', { shelf: key, initialTake: count, focusedAt: count - 100 }));
+      await waitFor(() => expect(first.result.current).toMatchObject({ loading: false, start: 0 }));
+      while (first.result.current.items.length < count) await act(async () => { first.result.current.loadMore(); });
       first.unmount();
       apiMock.mockClear();
     };
     const back = (key, count, focusedId) => renderHook(() => useListBrowse('', { shelf: key, initialTake: count, focusedId }));
 
-    it('without the rows in memory every row down to it is read, past the first thousand too', async () => {
-      const { result } = back('far-cold', 2650, 'r2600');
-      await waitFor(() => expect(result.current.loading).toBe(false));
-      expect(result.current.items.map((row) => row.id)).toEqual(rows.slice(0, 2650).map((row) => row.id));
+    const cold = (key, count, at) => renderHook(() => useListBrowse('', { shelf: key, initialTake: count, focusedId: `r${at}`, focusedAt: at }));
+
+    it('without the rows in memory the page around it is read and shown first, then those above it, a few at a time', async () => {
+      const open = [];
+      const read = apiMock.getMockImplementation();
+      let most = 0;
+      apiMock.mockImplementation(async (url) => { const d = deferred(); open.push(d); most = Math.max(most, open.length); await d.promise; open.splice(open.indexOf(d), 1); return read(url); });
+      const { result } = cold('far-cold', 2650, 2600);
+      await act(async () => { open[0].resolve(); });
+      expect(asked()[0]).toEqual([2500, 200]);
+      expect(result.current).toMatchObject({ loading: false, start: 2500, total: TOTAL });
+      expect(result.current.items[100].id).toBe('r2600');
+      while (open.length) await act(async () => { open.at(-1).resolve(); });
+      expect(most).toBe(3);
+      expect(result.current.start).toBe(0);
+      expect(result.current.items.map((row) => row.id)).toEqual(rows.slice(0, 2700).map((row) => row.id));
+    });
+
+    it('one of them that fails is asked for again by itself, and the rows below go on meanwhile', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      try {
+        const read = apiMock.getMockImplementation();
+        let failed = 0;
+        apiMock.mockImplementation(async (url) => { if (url.includes('skip=300') && failed++ < 2) throw new Error('away'); return read(url); });
+        const { result } = cold('far-retry', 650, 600);
+        await waitFor(() => expect(result.current).toMatchObject({ loading: false, start: 500 }));
+        await act(async () => { result.current.loadMore(); });
+        await waitFor(() => expect(result.current.items.at(-1).id).toBe('r749'));
+        await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+        expect(result.current).toMatchObject({ start: 0, error: null });
+        expect(result.current.items.map((row) => row.id)).toEqual(rows.slice(0, 750).map((row) => row.id));
+        expect(asked().filter(([skip]) => skip === 300)).toHaveLength(3);
+        expect(asked().filter(([skip]) => skip === 500)).toHaveLength(1);
+      } finally { vi.useRealTimers(); }
+    });
+
+    it('a place past the end of a shelf that became shorter opens at its end', async () => {
+      rows = rows.slice(0, 300);
+      const { result } = cold('far-shorter', 2650, 2600);
+      await waitFor(() => expect(result.current).toMatchObject({ loading: false, start: 0 }));
+      expect(result.current.items).toHaveLength(300);
     });
 
     it('the rows read a moment ago are there at once, and only those around the row are read again', async () => {
@@ -262,7 +300,8 @@ describe('useListBrowse', () => {
     it('a shelf that changed meanwhile is read afresh, behind the rows it had', async () => {
       await goDown('far-changed', 450);
       rows.unshift({ id: 'new' });
-      const { result } = back('far-changed', 450, 'r400');
+      // Fewer were there when the person left than are in memory: none of them goes.
+      const { result } = back('far-changed', 400, 'r380');
       expect(result.current.loading).toBe(false);
       await waitFor(() => expect(result.current.items[0].id).toBe('new'));
       expect(result.current.items).toHaveLength(450);
@@ -284,7 +323,7 @@ describe('useListBrowse', () => {
       act(() => setToken('for-the-second'));
       const { result } = back('far-person', 450, 'r400');
       expect(result.current.loading).toBe(true);
-      await waitFor(() => expect(result.current.items).toHaveLength(450));
+      await waitFor(() => expect(result.current).toMatchObject({ start: 0, loading: false }));
       localStorage.clear();
     });
   });

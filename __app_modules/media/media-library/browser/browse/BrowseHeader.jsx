@@ -45,7 +45,8 @@ export function BrowseHeader({
   const summaryBlock = summary
     ? <ClampedSummary key={phone ? 'phone' : 'mac'} text={summary} lines={phone ? 2 : 3} testId="browse-header-summary" contentId={contentId} />
     : null;
-  const row = <ItemActionRow item={item} contentId={contentId} collection testIds={BROWSE_TEST_IDS} surface="browse" playRef={playRef} infoPending={infoPending} />;
+  // Keyed, so that crossing 768 px moves this very row, with whatever menu is open on it.
+  const row = <ItemActionRow key="row" item={item} contentId={contentId} collection testIds={BROWSE_TEST_IDS} surface="browse" playRef={playRef} infoPending={infoPending} />;
   // A source's own page has its title line above (BrowseView): the header is the row of controls alone.
   if (!titled) {
     return (
@@ -68,7 +69,7 @@ export function BrowseHeader({
         {facts.length > 0 && <Text size="sm" c="dimmed" data-testid="browse-header-facts">{facts.join(' · ')}</Text>}
       </div>
       <div className="browse-header__body">
-        {phone ? <>{row}{summaryBlock}</> : <>{summaryBlock}{row}</>}
+        {phone ? [row, summaryBlock] : [summaryBlock, row]}
       </div>
     </header>
   );

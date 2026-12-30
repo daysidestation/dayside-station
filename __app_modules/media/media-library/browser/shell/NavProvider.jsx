@@ -117,7 +117,7 @@ function syncHistory(stack, method) {
 
 // Where a Browse page was left. It belongs to one visit, not to the page.
 function withoutPlace(entry) {
-  const { scrollTop, focusedId, loadedCount, ...params } = entry.params ?? {};
+  const { scrollTop, focusedId, focusedAt, loadedCount, ...params } = entry.params ?? {};
   return { ...entry, params };
 }
 

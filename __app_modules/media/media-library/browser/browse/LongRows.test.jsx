@@ -21,10 +21,11 @@ afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 const draw = vi.fn((row, at) => <li data-row-at={at} data-look-id={row.id} data-awake=""><button type="button">{row.id}</button></li>);
 const rest = (row, at) => <li data-row-at={at} data-look-id={row.id}>{row.id}</li>;
 const before = (row) => (row.id === 'r0' ? <li>A</li> : null);
-function Page({ count, place = 'films', openAt = null }) {
+const drawUnread = (at) => <li key={`unread ${at}`} data-row-at={at} data-unread="" />;
+function Page({ count, place = 'films', openAt = null, unread = 0 }) {
   const rootRef = useRef(null);
-  const rows = React.useMemo(() => Array.from({ length: count }, (_, i) => ({ id: `r${i}` })), [count]);
-  return <div data-testid="scroll-host"><div ref={rootRef}><ul><LongRows {...{ rows, place, draw, rest, before, openAt, rootRef }} /></ul></div></div>;
+  const rows = React.useMemo(() => Array.from({ length: count - unread }, (_, i) => ({ id: `r${unread + i}` })), [count, unread]);
+  return <div data-testid="scroll-host"><div ref={rootRef}><ul><LongRows {...{ rows, place, draw, rest, before, openAt, rootRef, unread, drawUnread }} /></ul></div></div>;
 }
 const awake = () => [...document.querySelectorAll('[data-awake]')].map((row) => Number(row.dataset.rowAt));
 const scrollTo = (top) => act(() => { scrolled = top; document.querySelector('[data-testid="scroll-host"]').dispatchEvent(new Event('scroll')); });
@@ -48,6 +49,19 @@ describe('LongRows', () => {
     draw.mockClear();
     scrollTo(20300);
     expect(draw.mock.calls.length).toBeLessThanOrEqual(48);
+  });
+
+  it('rows still to be read hold their places above, and the rows read stay the same elements as those come', () => {
+    const { rerender } = render(<Page count={1000} unread={400} openAt="r500" />);
+    const row = document.querySelector('[data-look-id="r500"]');
+    const all = () => [...document.querySelectorAll('[data-row-at]')].map((el) => Number(el.dataset.rowAt));
+    expect(document.querySelectorAll('[data-unread]')).toHaveLength(400);
+    expect(row.dataset.rowAt).toBe('500');
+    for (const unread of [200, 0]) {
+      rerender(<Page count={1000} unread={unread} openAt="r500" />);
+      expect(all()).toEqual(Array.from({ length: 1000 }, (_, i) => i));
+      expect(document.querySelector('[data-look-id="r500"]')).toBe(row);
+    }
   });
 
   it('the row that has focus, and the one the page opens at, stay drawn', () => {

@@ -37,7 +37,7 @@ function renderView(view, params, destinationControlRef) {
     case 'display': return <DisplayView key={params.display} display={params.display} />;
     case ARRANGE: return <ArrangeView {...arrangePlace(params)} />;
     case 'catalog': return isCatalogTop(params) ? <CatalogView focusedId={params.focusedId ?? null} /> : <BrowseView path={params.path ?? ''} shelf={params.shelf ?? null} panel={params.panel ?? null} label={params.label} containerItem={params.containerItem ?? null}
-      breadcrumbs={params.breadcrumbs ?? []} scrollTop={params.scrollTop ?? 0} focusedId={params.focusedId ?? null}
+      breadcrumbs={params.breadcrumbs ?? []} scrollTop={params.scrollTop ?? 0} focusedId={params.focusedId ?? null} focusedAt={params.focusedAt ?? null}
       loadedCount={params.loadedCount ?? 0} />;
     case 'item': return <DetailView key={params.contentId} contentId={params.contentId} focusPlay={params.focusPlay === true} />;
     case 'read': return <ReadView key={params.contentId} contentId={params.contentId} />;

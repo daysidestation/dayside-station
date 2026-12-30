@@ -178,6 +178,39 @@ test.describe('far down the shelf', () => {
     });
   }
 
+  for (const width of [390, 1440]) {
+    test(`after a reload the way back draws the film first and holds it while those above it come, one asked for twice, at ${width}`, async ({ page }) => {
+      test.setTimeout(180_000);
+      await open(page, width);
+      const row = await goTo(page, 2600);
+      await expect(row.locator('button').first()).toBeVisible();
+      await row.locator('.result-row-main').click();
+      await expect(page).toHaveURL(/plex\/3600$/);
+      await page.reload();
+      const asked = [];
+      const above = Promise.withResolvers();
+      await page.route('**/api/v1/library/shelf/movies**', async (route) => {
+        const skip = Number(new URL(route.request().url()).searchParams.get('skip')) || 0;
+        asked.push(skip);
+        if (skip < 2400) await above.promise;
+        if (skip === 1700 && asked.filter((at) => at === 1700).length === 1) { await route.abort(); return; }
+        await route.fallback();
+      });
+      await page.goBack();
+      await expect(row).toBeInViewport({ ratio: 0.9 });
+      await expect(row.locator('.result-row-main')).toBeFocused();
+      const top = (await row.boundingBox()).y;
+      expect(asked[0]).toBe(2500);
+      expect(await page.locator('.browse-all [data-row-at]').count()).toBeGreaterThanOrEqual(2700);
+      above.resolve();
+      await expect(page.locator('.browse-all [data-row-at][aria-hidden="true"]')).toHaveCount(0, { timeout: 60_000 });
+      expect(Math.abs((await row.boundingBox()).y - top)).toBeLessThanOrEqual(2);
+      await expect(row.locator('.result-row-main')).toBeFocused();
+      expect(asked.filter((at) => at === 1700)).toHaveLength(2);
+      expect(asked.filter((at) => at === 2500)).toHaveLength(1);
+    });
+  }
+
   test('a row that wakes is the same element; the whole shelf stays light, and a fast jump finds its films drawn', async ({ page }) => {
     test.setTimeout(180_000);
     await open(page, 1440);

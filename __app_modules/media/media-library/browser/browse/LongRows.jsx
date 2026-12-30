@@ -20,13 +20,15 @@ const idOf = (row) => String(row.id ?? row.itemId);
  * @param {(row: Object, at: number) => React.ReactNode} props.draw  a row in full, with `data-row-at={at}`
  * @param {(row: Object, at: number) => React.ReactNode} props.rest  a row far from the window, as tall
  * @param {(row: Object) => React.ReactNode} props.before  what stands before a row; null for nothing
+ * @param {number} [props.unread]  how many rows stand above the first, not read yet
+ * @param {(at: number, near: boolean) => React.ReactNode} [props.drawUnread]  the place of one of them; `near`: near the window
  * @param {string|null} [props.openAt]  the row the page opens at: it stays drawn
  * @param {Object} props.rootRef  the page
  */
-export function LongRows({ rows, place, draw, rest, before, openAt = null, rootRef }) {
-  const long = rows.length > ALL_AWAKE;
+export function LongRows({ rows, place, draw, rest, before, openAt = null, rootRef, unread = 0, drawUnread }) {
+  const long = unread + rows.length > ALL_AWAKE;
   const opening = useMemo(() => {
-    const at = Math.max(0, openAt ? rows.findIndex((row) => idOf(row) === String(openAt)) : 0);
+    const at = unread + Math.max(0, openAt ? rows.findIndex((row) => idOf(row) === String(openAt)) : 0);
     return { place, from: at - ALL_AWAKE / 2, to: at + ALL_AWAKE / 2, held: null };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [place, openAt]);
@@ -50,14 +52,17 @@ export function LongRows({ rows, place, draw, rest, before, openAt = null, rootR
     const host = long ? findScrollHost(rootRef.current) : null;
     if (host) look(host);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [long, place, rows.length]);
+  }, [long, place, unread + rows.length]);
 
   // While only the range moves, a row drawn already is the same element: React leaves it alone.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const drawn = useMemo(() => new Map(), [draw, rest, before, rows]);
-  return rows.map((row, at) => {
+  const near = (at) => at >= now.from && at < now.to;
+  const above = unread ? Array.from({ length: unread }, (_, at) => drawUnread(at, near(at))) : null;
+  const read = rows.map((row, index) => {
     const id = idOf(row);
-    const awake = !long || (at >= now.from && at < now.to) || id === now.held || id === String(openAt);
+    const at = unread + index;
+    const awake = !long || near(at) || id === now.held || id === String(openAt);
     const key = `${awake} ${id}`;
     if (!drawn.has(key)) {
       const head = before(row);
@@ -66,6 +71,8 @@ export function LongRows({ rows, place, draw, rest, before, openAt = null, rootR
     }
     return drawn.get(key);
   });
+  // One shape with rows above and without: the rows read stay the same elements when the last above them comes.
+  return <>{above}{read}</>;
 }
 
 export default LongRows;

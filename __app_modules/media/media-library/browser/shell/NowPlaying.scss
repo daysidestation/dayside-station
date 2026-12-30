@@ -888,8 +888,8 @@
   }
 
   // A phone: what went wrong takes the whole first line (it is the point of
-  // the bar); the way out sits on its own line under it.
-  @media (max-width: 767px) {
+  // the bar); the way out sits on its own line under it. A window as narrow for large text is one too.
+  @media (max-width: 767px), (max-width: 30em) {
     &.mini-player--wrap {
       flex-wrap: wrap;
       row-gap: 0;

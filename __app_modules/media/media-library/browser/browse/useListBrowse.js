@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import { isApiResourceFresh, peekApiResource } from "../../../../../frontend/src/lib/hooks/useApiResource.js";
 import { useRefreshableRead } from '@/lib/hooks/useRefreshableRead.js';
@@ -27,7 +27,7 @@ function warmPage(url, attempt) {
   if (attempt !== 0 || !isApiResourceFresh(url)) return null;
   const res = peekApiResource(url);
   if (!res) return null;
-  return { url, attempt, ...firstPage(res, Array.isArray(res.items) ? res.items : EMPTY_ITEMS), warm: true };
+  return { url, attempt, start: 0, ...firstPage(res, Array.isArray(res.items) ? res.items : EMPTY_ITEMS), warm: true };
 }
 
 // The rows of the last long lists, kept when their page is left: the way back to a row far down
@@ -47,18 +47,36 @@ const withRows = (page, from, rows) => ({ ...page, items: [...page.items.slice(0
 // The shelf route's limit in one answer; the list route has none.
 const SHELF_TAKE = 200;
 const EMPTY_ITEMS = [];
+const rowsOf = (res) => (Array.isArray(res?.items) ? res.items : EMPTY_ITEMS);
+/** How many of the list are behind a page's last row. `start`: how many are above its first, not read yet. */
+const endOf = (page) => page.start + page.items.length;
+// How many pages of a long list are read at once, and how long one that failed waits before it is asked for again.
+const AT_A_TIME = 3;
+const AGAIN_MS = [500, 2000, 5000, 15000];
+const pause = (ms, signal) => new Promise((resolve) => {
+  const timer = setTimeout(resolve, ms);
+  signal.addEventListener('abort', () => { clearTimeout(timer); resolve(); }, { once: true });
+});
+/** The pages that hold the first `end` rows. The short one, if any, is the first: the others end where they meet. */
+const pagesUpTo = (end) => {
+  const pages = [];
+  for (let to = end; to > 0; to -= SHELF_TAKE) pages.unshift({ skip: Math.max(0, to - SHELF_TAKE), rows: Math.min(SHELF_TAKE, to) });
+  return pages;
+};
 
 /**
  * @param {number} [options.initialTake] - Rows to fetch in the FIRST request
  *   (never fewer than `take`). Returning to a list passes how many rows were
  *   loaded when the person left, so the row they came back to exists again.
  * @param {string|null} [options.focusedId] - The row they come back to.
+ * @param {number|null} [options.focusedAt] - Its place in a shelf's list: read first when the rows are not in memory.
+ * @param {Function} [options.onRowsAbove] - Before rows are put above those shown.
  * @param {string|null} [options.shelf] - A shelf of the Catalog by its key, in place of `path`.
  * @param {string|null} [options.panel] - Which of the shelf's panels; without it the server's first.
  * @param {Function} [options.onPageAppended] - Capture view state before the
  *   accepted append changes the rendered list.
  */
-export function useListBrowse(path, { modifiers = {}, take = 50, initialTake = 0, focusedId = null, shelf = null, panel = null, onPageAppended } = {}) {
+export function useListBrowse(path, { modifiers = {}, take = 50, initialTake = 0, focusedId = null, focusedAt = null, shelf = null, panel = null, onPageAppended, onRowsAbove } = {}) {
   const firstTake = Math.max(take, Number(initialTake) || 0);
   const base = shelf ? shelfUrl(shelf, { panel }) : `${buildPath(path, { modifiers })}?`;
   const atOnce = shelf ? Math.min(firstTake, SHELF_TAKE) : firstTake;
@@ -76,28 +94,49 @@ export function useListBrowse(path, { modifiers = {}, take = 50, initialTake = 0
   const items = page?.items ?? EMPTY_ITEMS;
   const total = page?.total ?? 0;
   const error = page?.error ?? null;
-  const nextUrl = `${base}take=${take}&skip=${items.length}`;
-  const activeAppend = append?.page === page && append.url === nextUrl ? append : null;
-  const hasMore = Boolean(page) && !error && items.length < total;
+  const start = page?.start ?? 0;
+  const list = `${attempt} ${initialUrl}`;
+  const activeAppend = page && append?.list === list && append.url === `${base}take=${take}&skip=${start + items.length}` ? append : null;
+
+  const latest = useRef(null);
+  latest.current = page;
 
   const readFirst = useCallback(async (isCurrent, signal) => {
     const ask = (rows, skip = 0) => DaysideAPI(`${base}take=${rows}${skip ? `&skip=${skip}` : ''}`, {}, 'GET', { signal });
-    /** The first `firstTake` rows, as a page; null when they are no longer wanted. */
-    const readAll = async () => {
-      const res = await ask(atOnce);
-      if (!isCurrent()) return null;
-      let items = Array.isArray(res?.items) ? res.items : EMPTY_ITEMS;
-      const total = typeof res?.total === 'number' ? res.total : 0;
-      // One request, unless more is wanted than a shelf gives at once.
-      let more = atOnce < firstTake && items.length > 0;
-      while (more && items.length < Math.min(firstTake, total)) {
-        const next = await ask(Math.min(atOnce, firstTake - items.length), items.length);
-        if (!isCurrent()) return null;
-        more = next?.items?.length > 0;
-        if (more) items = items.concat(next.items);
+    const failed = (err) => mediaLog.loadFailed({ surface: 'browse', path: shelf ?? path, error: err?.message });
+    /** One page of many: asked for again by itself until it comes, unless it is refused. Null when no longer wanted. */
+    const askUntil = async (rows, skip) => {
+      for (let tries = 0; ; tries += 1) {
+        try {
+          const res = await ask(rows, skip);
+          return isCurrent() ? res : null;
+        } catch (err) {
+          if (!isCurrent()) return null;
+          failed(err);
+          if (err?.status >= 400 && err.status < 500 && ![408, 429].includes(err.status)) throw err;
+          await pause(AGAIN_MS[Math.min(tries, AGAIN_MS.length - 1)], signal);
+          if (!isCurrent()) return null;
+        }
       }
-      return { url: initialUrl, attempt, ...firstPage(res, items) };
     };
+    /** Several pages, `AT_A_TIME` of them under way; `take` is given each in turn, whichever came first. */
+    const askEach = async (pages, taken) => {
+      const came = [];
+      let asked = 0;
+      let next = 0;
+      const lane = async () => {
+        while (asked < pages.length) {
+          const at = asked;
+          asked += 1;
+          const res = await askUntil(pages[at].rows, pages[at].skip);
+          if (!res) return;
+          came[at] = res;
+          while (came[next]) { taken(pages[next], came[next]); next += 1; }
+        }
+      };
+      await Promise.all(Array.from({ length: AT_A_TIME }, lane));
+    };
+    const isThis = (now) => now?.url === initialUrl && now.attempt === attempt;
     setAppend(null);
     if (keptPage) {
       setResult(keptPage);
@@ -107,16 +146,26 @@ export function useListBrowse(path, { modifiers = {}, take = 50, initialTake = 0
         const from = Math.max(0, at - SHELF_TAKE / 2);
         const res = await ask(SHELF_TAKE, from);
         if (!isCurrent()) return;
-        const fresh = Array.isArray(res?.items) ? res.items : EMPTY_ITEMS;
+        const fresh = rowsOf(res);
         const was = keptPage.items.slice(from, from + fresh.length);
         if (res?.total === keptPage.total && fresh.length > 0 && was.every((row, i) => idOf(row) === idOf(fresh[i]))) {
-          setResult((now) => (now?.url === initialUrl && now.attempt === attempt ? withRows(now, from, fresh) : now));
+          setResult((now) => (isThis(now) ? withRows(now, from, fresh) : now));
           return;
         }
-        const all = await readAll();
-        if (all && !all.error) setResult(all);
+        // As many rows as are shown: none of them goes because the list was read again.
+        const wanted = keptPage.items.length;
+        let all = null;
+        await askEach(pagesUpTo(wanted), (_page, answer) => {
+          all = all ? { ...all, items: all.items.concat(rowsOf(answer)) } : { url: initialUrl, attempt, start: 0, ...firstPage(answer, rowsOf(answer)) };
+        });
+        if (!isCurrent() || !all || all.error) return;
+        setResult((now) => {
+          const read = new Set(all.items.map(idOf));
+          const added = isThis(now) ? now.items.slice(wanted).filter((row) => !read.has(idOf(row))) : [];
+          return { ...all, items: all.items.concat(added) };
+        });
       } catch (err) {
-        if (isCurrent()) mediaLog.loadFailed({ surface: 'browse', path: shelf ?? path, error: err?.message });
+        if (isCurrent()) failed(err);
       }
       return;
     }
@@ -124,52 +173,70 @@ export function useListBrowse(path, { modifiers = {}, take = 50, initialTake = 0
     setResult(warm);
     if (warm) return;
     try {
-      const first = await readAll();
-      if (!first) return;
-      if (first.error) mediaLog.loadFailed({ surface: 'browse', path: shelf ?? path, error: first.error.message });
+      // More is wanted than a shelf gives at once: the rows around the place come first, then those above them.
+      let start = atOnce < firstTake ? Math.max(0, Math.min(focusedAt ?? firstTake, firstTake) - atOnce / 2) : 0;
+      let res = await ask(atOnce, start);
+      if (!isCurrent()) return;
+      if (start > 0 && !rowsOf(res).length && res?.total > 0) {
+        // The shelf became shorter: its end.
+        start = Math.max(0, res.total - atOnce);
+        res = await ask(atOnce, start);
+        if (!isCurrent()) return;
+      }
+      const first = { url: initialUrl, attempt, start, ...firstPage(res, rowsOf(res)) };
+      if (first.error) failed(first.error);
       setResult(first);
+      if (first.error || !start) return;
+      await askEach(pagesUpTo(start).reverse(), ({ skip }, answer) => {
+        onRowsAbove?.();
+        setResult((now) => {
+          if (!isThis(now)) return now;
+          const known = new Set(now.items.map(idOf));
+          return { ...now, start: skip, items: rowsOf(answer).filter((row) => !known.has(idOf(row))).concat(now.items) };
+        });
+      });
     } catch (err) {
       if (!isCurrent()) return;
-      mediaLog.loadFailed({ surface: 'browse', path: shelf ?? path, error: err?.message });
+      failed(err);
       setResult({ url: initialUrl, attempt, error: err });
     }
-    // `focusedId` is read once, on the way back: another one is no other list.
+    // `focusedId` and `focusedAt` are read once, on the way back: another one is no other list.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [base, atOnce, firstTake, initialUrl, attempt, path, shelf, keptPage]);
+  }, [base, atOnce, firstTake, initialUrl, attempt, path, shelf, keptPage, onRowsAbove]);
   const { reload: readInitialPage } = useRefreshableRead(readFirst);
   useEffect(() => { readInitialPage(); }, [readInitialPage]);
 
+  // Rows may be put in front of these, or read again, while more are on their way: the read is the list's, not the page's.
   const readMore = useCallback(async (isCurrent, signal) => {
-    if (!hasMore) return;
-    setAppend(current => ({
-      page, url: nextUrl, loading: true,
-      error: current?.page === page && current.url === nextUrl ? current.error : null,
-    }));
+    const from = latest.current;
+    const end = from ? endOf(from) : 0;
+    if (!from || from.error || from.url !== initialUrl || end >= from.total) return;
+    const url = `${base}take=${take}&skip=${end}`;
+    setAppend(current => ({ list, url, loading: true, error: current?.list === list && current.url === url ? current.error : null }));
     try {
-      const res = await DaysideAPI(nextUrl, {}, 'GET', { signal });
+      const res = await DaysideAPI(url, {}, 'GET', { signal });
       if (!isCurrent()) return;
-      const added = Array.isArray(res?.items) ? res.items : EMPTY_ITEMS;
+      const added = rowsOf(res);
       onPageAppended?.(added);
-      // The rows shown may have been read again meanwhile: these go behind them.
-      setResult((now) => ({
-        ...withRows(now?.url === page.url && now.attempt === page.attempt && !now.error ? now : page, page.items.length, added),
+      setResult((now) => {
+        const at = now?.url === from.url && now.attempt === from.attempt && !now.error ? now : from;
         // An empty slice ends this traversal even if the prior total is stale.
-        total: added.length ? page.total : page.items.length,
-      }));
+        return { ...withRows(at, end - at.start, added), total: added.length ? from.total : end };
+      });
       setAppend(null);
     } catch (err) {
       if (!isCurrent()) return;
-      setAppend({ page, url: nextUrl, error: err, loading: false });
+      setAppend({ list, url, error: err, loading: false });
     }
-  }, [page, nextUrl, hasMore, onPageAppended]);
+  }, [base, take, initialUrl, list, onPageAppended]);
   const { poll: loadMore } = useRefreshableRead(readMore);
 
-  useEffect(() => { if (page && !page.error && page.items.length > take) keep(base, page); }, [base, page, take]);
+  useEffect(() => { if (page && !page.error && !page.start && page.items.length > take) keep(base, page); }, [base, page, take]);
 
   const reload = useCallback(() => setAttempt((n) => n + 1), []);
   useEffect(() => onAnswersForgotten(reload), [reload]);
   return {
-    items, total, loading: !page, error, answered: Boolean(page) && !error, incomplete: page?.incomplete === true,
+    items, start, total, loading: !page, error, answered: Boolean(page) && !error, incomplete: page?.incomplete === true,
     loadingMore: Boolean(activeAppend?.loading), appendError: activeAppend?.error ?? null,
     loadMore, reload, ...shelfFacts(page ?? undefined),
   };

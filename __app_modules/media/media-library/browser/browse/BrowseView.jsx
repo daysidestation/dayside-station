@@ -76,7 +76,7 @@ import { focusOnArrival, trackKeyboardModality } from '@/lib/ui/keyboardModality
 import { ReadingLetters } from "./LetterIndex.jsx";
 import { coverFrameOf, coverLine, expectedFrame } from "./coverGrid.js";
 import { LongRows } from "./LongRows.jsx";
-import { findScrollHost } from "./scrollRows.js";
+import { findScrollHost, firstThat } from "./scrollRows.js";
 import { letterIndexPathOf, letterOfRows, letterPageOf, letterPathOf, letterStarts, lettersOf, USUAL_LETTERS } from "./letterIndex.js";
 import { prefetchBrowse, prefetchShelf } from "./prefetchBrowse.js";
 import { TabRow, TabRowShape } from "./DisplayTabs.jsx";
@@ -251,7 +251,7 @@ function SectionPage({ section, ...props }) {
 
 function BrowsePage({
   path = '', shelf = null, panel = null, label, modifiers, containerItem = null, take = 50,
-  breadcrumbs = [], scrollTop = 0, focusedId = null, loadedCount = 0,
+  breadcrumbs = [], scrollTop = 0, focusedId = null, focusedAt = null, loadedCount = 0,
 }) {
   // Only a container id (source/localId) can be a season/playlist the router
   // would wrap as one tile; the root and a source's own root list as-is.
@@ -282,8 +282,21 @@ function BrowsePage({
       appendFocusRef.current = { place, id: first?.id ?? first?.itemId };
     }
   }, [place]);
+  // Rows put above those shown must not move them: where the row with focus stands, or else the first in view, is
+  // noted and set right again. (The rows of a grid fall into other lines when a letter's heading comes above them.)
+  const heldRowRef = useRef(null);
+  const holdRows = React.useCallback(() => {
+    const host = findScrollHost(rootRef.current);
+    const rows = host ? rootRef.current.querySelectorAll('[data-look-id]') : [];
+    const box = host?.getBoundingClientRect();
+    const held = host && document.activeElement?.closest('[data-look-id]');
+    const at = held && rootRef.current.contains(held) ? held.getBoundingClientRect() : null;
+    const row = at && at.bottom > box.top && at.top < box.bottom ? held : rows[firstThat(rows, (one) => one.bottom > box.top)];
+    heldRowRef.current = row ? { row, top: row.getBoundingClientRect().top } : null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const list = useListBrowse(
-    listPath, { modifiers: listModifiers, take, initialTake: loadedCount, focusedId, shelf, panel, onPageAppended: rememberAppendFocus },
+    listPath, { modifiers: listModifiers, take, initialTake: loadedCount, focusedId, focusedAt, shelf, panel, onPageAppended: rememberAppendFocus, onRowsAbove: holdRows },
   );
   useEffect(() => { if (!shelf) openedShelf(browseListUrl(path)); }, [shelf, path]);
   // What the shelf is and which panels it has: kept while another panel is read.
@@ -293,7 +306,8 @@ function BrowsePage({
   const shelfTile = shelf ? shelfByKey(knownShelf(OVERVIEW_URL), shelf) : null;
   const panels = shelfFacts?.panels ?? NO_ITEMS;
   const openPanel = (list.shelf ? list.panel : null) ?? panel ?? shelfFacts?.panel ?? null;
-  const { items: rawItems, total, loading, error, loadingMore = false, appendError, loadMore, reload, answered, incomplete } = list;
+  // `unread`: how many rows stand above the first of these, on their way.
+  const { items: rawItems, start: unread = 0, total, loading, error, loadingMore = false, appendError, loadMore, reload, answered, incomplete } = list;
   const items = useMemo(() => {
     // A shelf's rows are in the order the server chose for it.
     const rows = shelf ? rawItems : dedupeSourceRows(naturalBrowseOrder(rawItems));
@@ -439,15 +453,27 @@ function BrowsePage({
     // NavProvider can change the path one render before useListBrowse clears
     // the preceding path's rows. Do not spend this history entry's one-shot
     // restoration against that stale DOM or before an incomplete page finishes.
-    if (focusedId && !focusTarget && (error || rawItems.length < total)) return;
+    if (focusedId && !focusTarget && (error || unread > 0 || rawItems.length < total)) return;
     restoredEntryRef.current = entryKey;
     const host = findScrollHost(rootRef.current);
     if (host) host.scrollTop = scrollTop || 0;
+    // Above it only places are held yet, without the letters between them: the row itself says where to stand.
+    if (host && focusTarget && unread > 0) {
+      const [box, row] = [host.getBoundingClientRect(), focusTarget.getBoundingClientRect()];
+      if (row.top < box.top || row.bottom > box.bottom) host.scrollTop += row.top - box.top - (box.height - row.height) / 2;
+    }
     focusTarget?.focus({ preventScroll: true });
     if (focusedId && !focusTarget && document.activeElement === document.body) {
       rootRef.current.focus({ preventScroll: true });
     }
-  }, [error, focusedId, items, loading, place, rawItems.length, rootRef, scrollTop, total]);
+  }, [error, focusedId, items, loading, place, rawItems.length, rootRef, scrollTop, total, unread]);
+
+  useLayoutEffect(() => {
+    const held = heldRowRef.current;
+    heldRowRef.current = null;
+    const host = held?.row.isConnected ? findScrollHost(rootRef.current) : null;
+    if (host) host.scrollTop += held.row.getBoundingClientRect().top - held.top;
+  }, [rawItems, rootRef]);
 
   // Focus on arrival (jellyfin study rec 12): Back returns to the row you
   // left (above); otherwise a container page puts focus on its PLAY, unless
@@ -478,7 +504,7 @@ function BrowsePage({
 
   React.useEffect(() => {
     const node = sentinelRef.current;
-    if (!node || loading || loadingMore || appendError || rawItems.length >= total || typeof IntersectionObserver === 'undefined') return undefined;
+    if (!node || loading || loadingMore || appendError || unread + rawItems.length >= total || typeof IntersectionObserver === 'undefined') return undefined;
     let active = true;
     const observer = new IntersectionObserver((entries) => {
       if (active && node.isConnected && entries.some((entry) => entry.isIntersecting)) loadMore();
@@ -488,7 +514,7 @@ function BrowsePage({
       active = false;
       observer.disconnect();
     };
-  }, [appendError, rawItems.length, loadMore, loading, loadingMore, rootRef, total]);
+  }, [appendError, unread, rawItems.length, loadMore, loading, loadingMore, rootRef, total]);
 
   // A picture that will not load: the row's frame shows the sign of its kind, and the log says which.
   const pictureFailed = (id) => log.warn('browse.row-picture-failed', { contentId: id });
@@ -500,7 +526,8 @@ function BrowsePage({
     const host = findScrollHost(rootRef.current);
     // loadedCount: pages past the first exist only because the person scrolled
     // to them; Back must re-fetch that many or the focused row never returns.
-    const currentPatch = { ...here, scrollTop: host?.scrollTop ?? 0, focusedId, loadedCount: rawItems.length };
+    const at = shelf && focusedId ? rawItems.findIndex((row) => String(row.id ?? row.itemId) === String(focusedId)) : -1;
+    const currentPatch = { ...here, scrollTop: host?.scrollTop ?? 0, focusedId, loadedCount: unread + rawItems.length, ...(at >= 0 ? { focusedAt: unread + at } : {}) };
     push(view, params, { currentPatch });
   };
 
@@ -642,7 +669,12 @@ function BrowsePage({
   const lettersPending = !!letterIndexPath && !letterShelf.settled && letters.length === 0;
   // The rows say their own letters, so the headings among them wait for nothing and outlast an index that could not be read.
   const headed = indexed || (!!letterIndexPath && letters.length === 0 && (lettersPending || !!letterShelf.error) && !isIndex && !numbered && !handful);
-  const startsAt = useMemo(() => (headed && !letterPage ? letterStarts(items, letters.length ? letters : USUAL_LETTERS) : new Map()), [headed, letterPage, items, letters]);
+  const startsAt = useMemo(() => {
+    const starts = headed && !letterPage ? letterStarts(items, letters.length ? letters : USUAL_LETTERS) : new Map();
+    // The letter of the first row read may have begun above it.
+    if (unread > 0) starts.delete([...starts.keys()][0]);
+    return starts;
+  }, [headed, letterPage, items, letters, unread]);
   const letterIndex = (form) => (lettersPending && items.length > 0 ? <LettersShape form={form} /> : indexed
     // Resting on a letter reads its page ahead, so the jump paints at once.
     ? <ReadingLetters letters={letters} of={letterPage?.letter ?? null} under={letterUnder} rootRef={rootRef} form={form} onOpen={openLetter}
@@ -670,6 +702,16 @@ function BrowsePage({
       </li>
     );
   };
+
+  // A row that is on its way: its place alone, and its shape near the window.
+  const unreadRow = (at, near) => (
+    <li key={`unread ${at}`} data-row-at={at} aria-hidden="true" className="browse-row result-row browse-row--item">
+      <span className="result-row-main">
+        <span className="art-frame" data-art-frame={covers ?? 'square'} />
+        <span className="media-result-text"><span className="media-result-title">{near ? <SkeletonText width="70%" /> : '\u00a0'}</span></span>
+      </span>
+    </li>
+  );
 
   // In a numbered list the page says the kind and the maker once: a row keeps
   // its length, and beside it a note of what is particular to it (an artist who
@@ -917,7 +959,7 @@ function BrowsePage({
         : covers || columns ? (
           <div className="browse-covers">
             <ArtCollection as="ul" items={items} frame={covers} hold={place} className={`browse-list ${covers ? 'browse-list--covers' : 'browse-list--items browse-list--columns'}`}>
-              <LongRows rows={items} place={place} openAt={focusedId} rootRef={rootRef}
+              <LongRows rows={items} place={place} openAt={focusedId} rootRef={rootRef} unread={unread} drawUnread={unreadRow}
                 draw={(row, index) => renderRow(row, { index, cover: !!covers })} rest={restingRow}
                 before={(row) => { const letter = startsAt.get(String(row.id ?? row.itemId)); return letter ? letterHead(letter) : null; }} />
             </ArtCollection>
@@ -927,6 +969,7 @@ function BrowsePage({
             className={`browse-list browse-list--items${items.some((row) => aboutLine(row)) ? '' : ' browse-list--plain'}${few ? ' browse-list--few' : ''}${numbered ? ' browse-list--numbered' : ''}${twoColumns ? ' browse-list--down' : ''}`}
             // A short numbered list reads down its first column, then its second.
             style={twoColumns ? { '--browse-list-rows': Math.ceil(items.length / 2) } : undefined}>
+            {unread > 0 && Array.from({ length: unread }, (_, at) => unreadRow(at, unread - at < 50))}
             {items.map((row) => {
               const letter = startsAt.get(String(row.id ?? row.itemId));
               if (!letter) return renderRow(row);
@@ -1000,7 +1043,7 @@ function BrowsePage({
           </Button>
         </StateMessage>
       )}
-      {!loading && !error && !appendError && rawItems.length < total && (
+      {!loading && !error && !appendError && unread + rawItems.length < total && (
         <div ref={sentinelRef} data-testid="browse-page-sentinel" role="status" aria-label="Loading more titles" style={{ minHeight: 1 }}>
           {loadingMore ? 'Loading more…' : ''}
         </div>
