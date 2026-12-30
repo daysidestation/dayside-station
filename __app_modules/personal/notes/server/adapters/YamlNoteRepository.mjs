@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { INoteRepository } from '../application/ports/INoteRepository.mjs';
-import { NoteNotFound, newestFirst, toNote, toNoteSummary, toNotebook } from '../domain/Note.mjs';
+import { NoteNotFound, PictureNotFound, newestFirst, toNote, toNoteSummary, toNotebook } from '../domain/Note.mjs';
 
 export const NOTES_PATH = 'notes/notebooks';
+const picturePath = (id) => `notes/pictures/${id}`;
 
 // The file keeps its first field names (parent_id, created_time, updated_time,
 // source_url) so files written before the port still open. Only this adapter reads them.
@@ -84,6 +85,18 @@ export class YamlNoteRepository extends INoteRepository {
     const note = toNote({ ...fromRow(row), title, body, notebookId, updatedAt: this.#clock() });
     this.#save({ ...document, notes: document.notes.map((item) => (item.id === id ? toRow(note) : item)) });
     return note;
+  }
+
+  /** Each picture is a file of its own beside the notes, so that they stay small to read. */
+  async savePicture({ id, type, data }) {
+    if (this.#users.readStrict(picturePath(id), this.#username)) return;
+    if (this.#users.writeAtomic(picturePath(id), { type, data: data.toString('base64') }, this.#username) !== true) throw new Error('The picture could not be saved');
+  }
+
+  async readPicture(id) {
+    const kept = this.#users.readStrict(picturePath(id), this.#username);
+    if (!kept?.data) throw new PictureNotFound();
+    return { type: kept.type, data: Buffer.from(kept.data, 'base64') };
   }
 
   async trashNote(id) {

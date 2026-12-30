@@ -39,13 +39,15 @@ async function currentTab() {
 const page = address => { try { const url = new URL(address); url.hash = ''; return url.href; } catch { return null; } };
 
 /** What the features can say or do about the page that is shared, for as long as the tab still shows it. */
-function pageOf(from) {
+function pageOf(from, carried) {
   const withPage = async (name, about) => {
     const now = from && await chrome.tabs.get(from.id).catch(() => null);
     if (!now || !page(about) || page(from.url) !== page(about) || (now.url && page(now.url) !== page(about))) return null;
     return await features.find(feature => feature[name])?.[name](from.id, { browser: chrome }) ?? null;
   };
   return {
+    /** What the entry could not hold itself. */
+    carried,
     position: about => withPage('position', about), html: about => withPage('html', about), playing: about => withPage('playing', about),
     /** Settings, saying which address it is about. */
     async settings(about) {
@@ -69,18 +71,18 @@ async function start() {
   // Nothing waits for this: on a busy computer reading that one file can take seconds.
   reloading().catch(() => {});
   const { station: saved, surface } = await chrome.storage.local.get(['station', 'surface']);
-  const { popout } = await chrome.storage.session.get('popout');
-  await chrome.storage.session.remove('popout');
+  const { popout, carry = null } = await chrome.storage.session.get(['popout', 'carry']);
+  await chrome.storage.session.remove(['popout', 'carry']);
   const station = stationOrigin(saved);
   if (!station) return settings();
   const from = await currentTab();
   const entry = popout ?? await fromTab(from, station);
   if (!entry || new URL(entry).origin !== station) return settings();
-  if (surface === 'window' && !inWindow) { await openWindow(chrome, entry); return window.close(); }
+  if (surface === 'window' && !inWindow) { await openWindow(chrome, entry, carry); return window.close(); }
   const allowed = () => chrome.permissions.contains(stationAccess(station));
   const show = () => {
     only('#none');
-    return startApp(document.querySelector('#app'), { station, entry, page: pageOf(from), mark: 'icon-128.png', onBroken: broken,
+    return startApp(document.querySelector('#app'), { station, entry, page: pageOf(from, carry), mark: 'icon-128.png', onBroken: broken,
       memory: chrome.storage.session, kept: chrome.storage.local, begin: () => chrome.runtime.sendMessage({ dispatch: 'begin' }), deliver: () => chrome.runtime.sendMessage({ dispatch: 'deliver' }) });
   };
   if (await allowed()) return show();

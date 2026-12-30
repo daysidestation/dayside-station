@@ -86,8 +86,8 @@ export function JoinedVisit({ activities, deviceId, settingsOf, clear, lease: gi
     }, [readVisitMessage, setVoice]) });
   const { live, sendMessage, hangUp } = line;
   latest.current.hangUp = hangUp; latest.current.callId = session?.callId ?? null;
-  const withCamera = Boolean(video), withMic = Boolean(audio);
-  useEffect(() => { if (live) sendMessage({ type: 'here', answered, camera: withCamera, mic: withMic, voice }); }, [answered, live, sendMessage, voice, withCamera, withMic]);
+  const withCamera = Boolean(video), withMic = Boolean(audio), cameraFailed = answered && !video && Boolean(media.problem);
+  useEffect(() => { if (live) sendMessage({ type: 'here', answered, camera: withCamera, mic: withMic, cameraFailed, voice }); }, [answered, cameraFailed, live, sendMessage, voice, withCamera, withMic]);
 
   const { activity, at, lead, layout } = shared;
   const leading = Boolean(activity) && lead === 'learner';
@@ -178,9 +178,9 @@ function ScreenMedia({ settingsOf, remoteStream, onMedia, logger }) {
   useEchoReference({ remoteStream, bridge, active: bridgeActive, logger });
   const failed = Boolean(cameraError);
   useEffect(() => {
-    if (failed) logger.warn('visit-screen.media-failed', {});
+    if (failed) logger.warn('visit-screen.media-failed', { reason: cameraError.message });
     onMedia({ stream: mergedStream, problem: failed ? 'The camera did not open, so they cannot see you.' : null });
-  }, [failed, logger, mergedStream, onMedia]);
+  }, [cameraError, failed, logger, mergedStream, onMedia]);
   return <video ref={videoRef} hidden muted playsInline />;
 }
 

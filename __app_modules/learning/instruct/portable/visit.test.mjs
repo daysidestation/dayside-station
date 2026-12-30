@@ -57,7 +57,7 @@ describe('visit messages', () => {
     const shared = { type: 'shared', shared: move(open, 'teacher', 'k1', { page: 9 }), camera: true };
     expect(readVisitMessage(JSON.parse(JSON.stringify(shared)))).toEqual(shared);
     expect(readVisitMessage({ type: 'shared', shared: nothingOpen })).toEqual({ type: 'shared', shared: nothingOpen, camera: false });
-    expect(readVisitMessage({ type: 'here', answered: true, voice: 40 })).toEqual({ type: 'here', answered: true, camera: false, mic: false, voice: 40 });
+    expect(readVisitMessage({ type: 'here', answered: true, voice: 40 })).toEqual({ type: 'here', answered: true, camera: false, mic: false, cameraFailed: false, voice: 40 });
     expect(readVisitMessage({ type: 'ask', layout: 'full', at: 1 })).toEqual({ type: 'ask', layout: 'full' });
   });
   it('drop what they do not know', () => {

@@ -186,10 +186,12 @@ it('publishes approved artwork without file locations', async ({ onTestFinished 
 
 it('opens notes only to the person they belong to', async () => {
   const id = '0'.repeat(31) + '1', parent_id = '0'.repeat(31) + '2', note = { id, parent_id, title: 'Sample note', body: 'Text' };
+  const picture = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jp9sAAAAASUVORK5CYII=', 'base64');
   let failure = null;
   const signedOut = '{"error":"Sign in to open Notes"}';
   const fetch = vi.fn(async (url, { method }) => {
     if (failure) return { ok: false, status: failure };
+    if (url.pathname.includes('/resources')) return { ok: true, json: async () => ({ id }), arrayBuffer: async () => picture };
     const list = /\/(notes|search|folders)$/.test(url.pathname) && method === 'GET';
     return { ok: true, json: async () => list ? { items: [url.pathname.endsWith('folders') ? { id: parent_id, parent_id: '', title: 'Garden' } : note], has_more: false } : note };
   });
@@ -199,7 +201,7 @@ it('opens notes only to the person they belong to', async () => {
     getHouseholdAuth: () => ({ data_api_url: 'http://notes.example', data_api_token: 'sample', owner: 'member' }),
   });
   const base = '/api/v1/notes', one = base + '/{id}', at = `${base}/${id}`, value = { title: 'Sample note', body: 'Text', notebookId: parent_id };
-  const { allowed, guard, complete, grant } = await backendArea({ paths: [base], count: 11, mount: app => app.use(base, createNotesRouter({ notesFor: notes.notesFor })) });
+  const { allowed, guard, complete, grant } = await backendArea({ paths: [base], count: 14, mount: app => app.use(base, createNotesRouter({ notesFor: notes.notesFor })) });
   await guard('notes.history', client => client.get(at), { spies: [fetch], without: ['notes.write'], signedOut });
   await allowed('member', 'get', base);
   await allowed('member', 'get', base, { build: request => request.query({ q: 'garden' }) });
@@ -217,12 +219,20 @@ it('opens notes only to the person they belong to', async () => {
   await allowed('member', 'post', base + '/page', { build: send({ url: 'file:///etc/passwd' }), status: 400 });
   await allowed('member', 'post', base + '/page', { build: send({ url: 'https://example.org/bees' }) });
   await allowed('member', 'post', base + '/page', { build: send({ url: 'https://example.org/gone' }), status: 422 });
+  const shown = base + '/pictures/{id}', shownAt = `${base}/pictures/${id}`;
+  await allowed('member', 'post', base + '/pictures', { build: send({ id, data: picture.toString('base64') }), status: 201 });
+  await allowed('member', 'post', base + '/pictures', { build: send({ id: 'no', data: picture.toString('base64') }), status: 400 });
+  await allowed('member', 'post', base + '/pictures', { build: send({ id, data: 'PHN2Zy8+' }), status: 415 });
+  await allowed('member', 'get', shown, { at: shownAt });
+  await allowed('member', 'get', shown, { at: base + '/pictures/no', status: 400 });
   await allowed('member', 'delete', one, { at });
   // Another person's grant covers their own notes, never this account's.
   for (const action of ['notes.history', 'notes.write']) grant(action, 'other');
   fetch.mockClear();
   await allowed('other', 'get', one, { at, status: 403 });
   await allowed('other', 'delete', one, { at, status: 403 });
+  await allowed('other', 'get', shown, { at: shownAt, status: 403 });
+  await allowed('other', 'post', base + '/pictures', { build: send({ id, data: picture.toString('base64') }), status: 403 });
   expect(fetch).not.toHaveBeenCalled();
   for (const status of [404, 502]) {
     failure = status;
@@ -230,7 +240,7 @@ it('opens notes only to the person they belong to', async () => {
     await allowed('member', 'put', one, { at, build: send(value), status });
   }
   complete();
-  const unset = await backendArea({ paths: [base], count: 11, mount: app => app.use(base, createNotesRouter({ notesFor: createNotes({ dataService: { user: { readStrict: () => null } }, env: {}, getHouseholdAuth: () => ({}) }).notesFor })) });
+  const unset = await backendArea({ paths: [base], count: 14, mount: app => app.use(base, createNotesRouter({ notesFor: createNotes({ dataService: { user: { readStrict: () => null } }, env: {}, getHouseholdAuth: () => ({}) }).notesFor })) });
   unset.grant('notes.history');
   await unset.allowed('member', 'get', base, { status: 503 });
 });

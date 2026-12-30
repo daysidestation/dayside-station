@@ -742,7 +742,16 @@ export class FileAdapter extends IContentSource {
       // thumbnail/imageUrl presence — the one media type reported as not
       // displayable. Rows rendered no artwork and `action: Display` previewed
       // an empty <img>, while a video file was happily marked displayable.
-      let thumbnail = mediaType === 'video'
+      // Portrait posters mirror video paths under media/img/posters.
+      const posterPath = mediaType === 'video'
+        ? path.join('posters', relativeMediaPath).split(path.sep).join('/')
+        : null;
+      const poster = posterPath && this._sidecarImageLocalId(
+        path.join(this.mediaBasePath, 'img', posterPath), posterPath
+      );
+      let thumbnail = poster
+        ? '/api/v1/static/img/' + poster.split('/').map(encodeURIComponent).join('/')
+        : mediaType === 'video'
         ? `/api/v1/local/thumbnail/${encodeURIComponent(relativeMediaPath)}`
         : mediaType === 'audio'
           ? `/api/v1/local-content/cover/${encodeURIComponent(localId)}`
@@ -782,6 +791,7 @@ export class FileAdapter extends IContentSource {
         resumePosition,
         metadata: {
           ...audioMetadata,
+          ...(poster ? { artShape: 'tall' } : {}),
           type: mediaType,
           filePath: resolved.path,
           fileSize: stats.size,

@@ -162,3 +162,31 @@ it('takes an ID from the sender, for one note, and says nothing about anybody el
   await as(app, 'me').post('/notes', { ...draft, id: '../x' }).expect(400);
   expect([await mine.listNotes(), await theirs.listNotes()].map((list) => list.length)).toEqual([1, 1]);
 });
+
+describe('a picture in a note', () => {
+  const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jp9sAAAAASUVORK5CYII=';
+  const id = 'c'.repeat(32);
+
+  it('is kept once and shown to its owner only', async () => {
+    const app = mount({ shared: new InMemoryNoteRepository(), owner: 'owner' });
+    await request(app).post('/notes/pictures').send({ id, data: png }).expect(401);
+    await as(app, 'other').post('/notes/pictures', { id, data: png }).expect(403);
+    for (let sent = 0; sent < 2; sent += 1) await as(app).post('/notes/pictures', { id, data: png }).expect(201, { id, type: 'image/png' });
+    const shown = await as(app).get('/notes/pictures/' + id).expect(200).expect('Content-Type', 'image/png').expect('X-Content-Type-Options', 'nosniff');
+    expect(shown.body.toString('base64')).toBe(png);
+    await as(app, 'other').get('/notes/pictures/' + id).expect(403);
+    await as(app).get('/notes/pictures/' + 'd'.repeat(32)).expect(404, { error: 'Picture not found' });
+  });
+
+  it('is a picture by its bytes, never by what is said of it', async () => {
+    const mine = new InMemoryNoteRepository();
+    const app = mount({ personal: () => mine });
+    const refused = { error: 'This is not a picture that Notes can keep' };
+    for (const data of ['<svg xmlns="http://www.w3.org/2000/svg"><script/></svg>', '<html>', ''].map((words) => Buffer.from(words).toString('base64')).concat([undefined, 7]))
+      await as(app).post('/notes/pictures', { id, data }).expect(415, refused);
+    await as(app).post('/notes/pictures', { id: 'x', data: png }).expect(400);
+    // An attachment another client put there.
+    await mine.savePicture({ id, type: 'image/png', data: Buffer.from('<html>') });
+    await as(app).get('/notes/pictures/' + id).expect(415, refused);
+  });
+});
