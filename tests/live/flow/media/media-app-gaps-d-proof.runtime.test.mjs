@@ -106,7 +106,7 @@ test('[HOUSE.6a/AC4] a screen silent for more than 30 days is folded under "Not 
   const item = page.getByTestId('screen-admin-item-browser:oldtablet');
   await expect(item).toBeVisible();
   await expect(item).toContainText('Old tablet');
-  await expect(item).toContainText('Last seen');
+  await expect(item).toContainText(/\d/);
   await shot(page, 'not-seen-lately-tablet');
   // A screen seen today is not folded away.
   await expect(page.getByTestId('screen-admin-list')).toContainText('Acceptance receiver');

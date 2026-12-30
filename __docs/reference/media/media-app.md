@@ -626,8 +626,9 @@ send, words })`; adopting another control is that call plus its tolerance.
   destination sheet). One heading names the item ("Play Sonic the Hedgehog
   on…"). Each screen is one row: a monochrome icon for its kind (TV, desktop,
   tablet, speaker, browser — `deviceGlyph()`), its name, and one muted line
-  "Room · status" in the same shape on every row (`pickerStatus()`: Ready,
-  Off, Playing: <title>, Paused: <title>). The screen this browser usually
+  "Room · status" in the same shape on every row (`pickerStatus()`: what
+  Devices says of it, with the title when something is on: On, Off, Not reporting,
+  Playing: <title>, Paused: <title>). The screen this browser usually
   uses for this kind of thing comes first with a quiet **Usual** tag. Speakers,
   headphones and the phone app are not rows here: they wait in the collapsed
   **Speakers and headphones (N)** section below the screens (disabled for a
@@ -1232,8 +1233,8 @@ by the right-click or long press on any ▶. Its rows: the screens that can play
 the thing (a film never lists a speaker; this browser and other browser tabs
 are not rows), ranked by `fleet/screenRanking.js` — the screen ▶ would use,
 then habit weight, then what is on now, then by name — the top three, then
-**More (k)** in place. Each row says what a play there would do: **Ready**,
-**Asleep · will wake**, **Playing <title> · will be replaced** (or "Paused on
+**More (k)** in place. Each row says what the device does and what a play there would do: **On**,
+**Off · will wake**, **Not reporting**, **Not sure, last heard 6 min ago**, **Playing <title> · will be replaced** (or "Paused on
 …", or "Playing this · will start over" for the item itself). A long title is
 cut; what the play does stays whole, on a line of its own when the text is
 large. The list is never taller than the room beside its control: a longer one
@@ -1414,7 +1415,7 @@ a look reach outside this device):
    `shell/screenHandleModel.js` (`pickHandlePlay`, `handlePlayView`). Once a
    screen that had reported goes idle, the start is over and the bar falls
    back to the screen last steered (STEER.1a).
-2. **Picker states.** Play on… rows read **Asleep** (a tap still sends: waking
+2. **Picker states.** Play on… rows read **Off** (a tap still sends: waking
    it is the send), **Waking up…** or **Starting <title>…** with a spinner
    while a start is in flight there (disabled, its status line says why),
    **✓ Playing this** (disabled: Start over lives on the info view), else the
@@ -2275,7 +2276,8 @@ Paths are under `B/` unless they start elsewhere.
 
 **Plays-on list** (`search/DestinationList.jsx`)
 - Art shape: rows are screens, with icons.
-- Presence, B1; Outcome, B1: a screen not heard from reads "Ready" (`cast/castCopy.js:117-125`), with no freshness check and no state for a device list still loading.
+- Presence: the same words as Devices, by its one rule (`fleet/fleetStatus.js`); a screen not heard from says so.
+- Outcome: the rows' shape while the device list is read, and a failure with Try again.
 - Length: the name and a playing title are cut with an ellipsis; what the play does is not (`search/Search.scss`, `.media-dest-list`).
 - Count: three screens and the current one, then "More (k)" (`:202,293-307`); with no other screen, This device alone (`:323`).
 - Kind: the list is built for the item's kind (`:67`).
@@ -2317,7 +2319,7 @@ Paths are under `B/` unless they start elsewhere.
 
 **Screens admin** (`house/ScreenAdminView.jsx`)
 - Art shape, Kind, Target ability: rows are screens to name, merge or retire; nothing has a cover, plays or is sent.
-- Presence, B1: "Online now", "Last seen …" or "Not seen yet" (`:36-40`) by a rule of its own, polled every 120 s (`house/useScreenRegistry.js:15`).
+- Presence: the same words as Devices, by its one rule (`fleet/fleetStatus.js`); a screen that never answered but played says when it last played. The folds give the day and time of the last sign.
 - Length: names wrap (`house/House.scss:242`).
 - Count: grouped by kind with a count each (`:386-392`), a count line (`:400-404`), and folds for unnamed browsers, screens not seen lately and retired ones (`:180-236`).
 - Outcome: the list's shape before the first answer; a first read that fails says so with Retry and gives no count; a failed refresh keeps the list and says so.

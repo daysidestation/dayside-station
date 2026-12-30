@@ -200,11 +200,11 @@ test('[PLACE.5a/AC1][PLACE.5a/AC2] each screen choice shows name, room and wheth
   await expect(page.getByTestId('dispatch-target-picker')).toBeVisible();
   await showAllRows(page, 'picker'); // asleep screens sit behind the picker's More (k)
   const line = (id) => page.getByTestId(`picker-device-status-${id}`);
-  // The calm picker's one "Room · status" line: what plays (no countdown), paused, Ready (idle) or Off.
+  // The calm picker's one "Room · status" line: what plays (no countdown), paused, On (idle) or Off.
   await expect(line(SCRIPTED.POWER)).toContainText('Playing: Arrival', { timeout: 30000 });
   await expect(line(SCRIPTED.SPEAKER)).toContainText('Paused: Faith');
-  await expect(line(A)).toContainText('Ready');
-  await expect(line('acceptance-offline')).toContainText(/Asleep|Off/); // a screen that cannot be reached reads Asleep
+  await expect(line(A)).toContainText('On');
+  await expect(line('acceptance-offline')).toContainText('Off');
   // Name and room on each choice.
   await expect(page.getByTestId(`picker-device-${SCRIPTED.POWER}`)).toContainText('Acceptance den TV');
   await expect(page.getByTestId(`picker-device-${SCRIPTED.POWER}`)).toContainText('Acceptance den');

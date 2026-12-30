@@ -11,7 +11,8 @@ import { FleetContext } from "../fleet/FleetProvider.jsx";
 import { habitsStore, resetHabitsStoreForTests } from "../habits/mediaHabits.js";
 import { resolvePlayDestination } from "../habits/playDestination.js";
 import mediaLog from "../logging/mediaLog.js";
-import { DestinationMenu, destinationScreens, destinationConsequence, currentRowId } from "./DestinationList.jsx";
+import { statusIn } from "../fleet/fleetStatus.js";
+import { DestinationMenu, destinationScreens, destinationConsequence as consequenceOf, currentRowId } from "./DestinationList.jsx";
 
 vi.mock("../logging/mediaLog.js", () => {
   const stub = new Proxy({}, { get: (target, key) => (target[key] ??= vi.fn()) });
@@ -95,9 +96,10 @@ describe('destinationScreens (pure)', () => {
 });
 
 describe('destinationConsequence (pure)', () => {
+  const destinationConsequence = (told) => consequenceOf({ ...told, status: statusIn(null, told.device, told.entry) });
   it('says what a play would do there', () => {
-    expect(destinationConsequence({ entry: { snapshot: { state: 'idle' } }, device: office }).text).toBe('Ready');
-    expect(destinationConsequence({ entry: { offline: true }, device: office }).text).toBe('Asleep · will wake');
+    expect(destinationConsequence({ entry: { snapshot: { state: 'idle' } }, device: office }).text).toBe('On');
+    expect(destinationConsequence({ entry: { offline: true }, device: office }).text).toBe('Off · will wake');
     expect(destinationConsequence({
       entry: { snapshot: { state: 'playing', currentItem: { title: 'Bluey', contentId: 'plex:1' } } }, device: office,
     }).text).toBe('Playing Bluey · will be replaced');
@@ -158,12 +160,12 @@ describe('DestinationMenu', () => {
     });
     render(tree({}, fleetValue({ store })));
     open();
-    expect(screen.getByTestId('dest-list-status-office-tv')).toHaveTextContent('Asleep · will wake');
+    expect(screen.getByTestId('dest-list-status-office-tv')).toHaveTextContent('Off · will wake');
     expect(screen.getByTestId('dest-list-status-bedroom-tv')).toHaveTextContent('Playing Bluey · will be replaced');
     // The title is an element of its own, so a long one is cut without what follows it.
     expect(screen.getByText('Playing Bluey')).toHaveClass('media-dest-list-row-now');
     expect(screen.getByText('will be replaced')).toBeInTheDocument();
-    expect(screen.getByTestId('dest-list-status-livingroom-tv')).toHaveTextContent('Ready');
+    expect(screen.getByTestId('dest-list-status-livingroom-tv')).toHaveTextContent('On');
   });
 
   it('opening never wakes anything: no request, only reads of the fleet store', () => {

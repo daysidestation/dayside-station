@@ -23,6 +23,10 @@ function silence(ms) {
   return `Not heard from since ${ms < 6 * 86_400_000 ? day.toLocaleDateString([], { weekday: 'long' }) : day.toLocaleDateString([], { month: 'short', day: 'numeric' })}`;
 }
 
+function doingWords({ on = false, said = null, known = true, heardAgoMs = null, app = null }) {
+  return known ? (app ? `In use: ${app}` : said ?? (on ? 'On' : 'Off')) : silence(heardAgoMs);
+}
+
 /**
  * @param {object} device
  * @param {string} [device.said] its state in words; without it `on` says On or Off
@@ -30,24 +34,28 @@ function silence(ms) {
  * @param {string} [device.app] what is open on it
  * @param {boolean} [device.tellApart] another device in the list has the same name: say when this one was last heard
  */
-export function statusLine({ name = '', room = '', on = false, said = null, known = true, heardAgoMs = null, app = null, tellApart = false }) {
-  const doing = known ? (app ? `In use: ${app}` : said ?? (on ? 'On' : 'Off')) : silence(heardAgoMs);
+export function statusLine({ name = '', room = '', tellApart = false, ...told }) {
+  const { known = true, heardAgoMs = null } = told;
+  const doing = doingWords(told);
   const heard = tellApart && known && Number.isFinite(heardAgoMs) && `last heard ${agoWords(heardAgoMs)}`;
   return [doing, heard, placeBeside(name, room)].filter(Boolean).join(' · ');
 }
 
 /**
  * A device's own line, from what is known of it.
- * @returns {{ text: string, is: 'on'|'off'|'unsure' }} `unsure`: not heard from, which is never shown as off
+ * @param {object|null} [told.registered] its row in the household's list: when the house last heard it, for a page opened since
+ * @returns {{ text: string, doing: string, is: 'on'|'off'|'unsure' }} `doing`: `text` without the room. `unsure`: not heard from, which is never shown as off
  */
-export function deviceStatus(device, { name, state, now = null, entry = null, activity = null, statesKnown = true, tellApart = false }) {
+export function deviceStatus(device, { name, state, now = null, entry = null, activity = null, statesKnown = true, tellApart = false, registered = null }) {
   const offline = entry?.offline === true || state === 'off';
   // It said so itself, which outweighs what was read of it before.
   const off = offline && !now?.sure && !device.isLocal;
-  const heardAt = entry?.receivedAt ?? entry?.lastSeenAt ?? activity?.lastContactAt;
+  const heardAt = entry?.receivedAt ?? entry?.lastSeenAt ?? activity?.lastContactAt ?? registered?.lastSeen;
+  const lately = (at) => at != null && silenceMs({ receivedAt: at }) < BROWSER_UNCERTAIN_AFTER_MS;
   // It has given no state of its own, and it answers: a device that is there.
-  const answers = state === 'unknown' && activity?.lastContactAt != null && !activity.stale && activity.status?.reachable !== false
-    && silenceMs({ receivedAt: activity.lastContactAt }) < BROWSER_UNCERTAIN_AFTER_MS;
+  const answers = state === 'unknown' && (activity?.lastContactAt != null
+    ? !activity.stale && activity.status?.reachable !== false && lately(activity.lastContactAt)
+    : registered?.online === true && lately(registered.lastSeen));
   // Never heard is "Not reporting"; heard once, and no longer, says how long ago.
   const known = off || (state !== 'uncertain' && now?.sure !== false && !(state === 'unknown' && !answers && !now && statesKnown && heardAt != null && !device.isLocal));
   const open = !offline && !activity?.stale && activity?.status?.reachable !== false
@@ -59,12 +67,14 @@ export function deviceStatus(device, { name, state, now = null, entry = null, ac
     : answers ? 'On'
     : state === 'unknown' && statesKnown === false ? 'Not known'
     : deviceStateLabel(state);
+  const told = {
+    said, known,
+    heardAgoMs: heardAt == null ? null : silenceMs({ receivedAt: heardAt }),
+    app: !now && open ? activityTitle(open) : null,
+  };
   return {
-    text: statusLine({
-      name, room: deviceLocation(device), said, known, tellApart,
-      heardAgoMs: heardAt == null ? null : silenceMs({ receivedAt: heardAt }),
-      app: !now && open ? activityTitle(open) : null,
-    }),
+    text: statusLine({ name, room: deviceLocation(device), tellApart, ...told }),
+    doing: doingWords(told),
     is: device.isLocal || now?.sure || open || answers ? 'on' : offline ? 'off' : known && state !== 'unknown' ? 'on' : 'unsure',
   };
 }

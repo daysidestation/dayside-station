@@ -1,6 +1,7 @@
 import { screenIdFor, deviceIdForScreen } from '../house/houseApi.js';
+import { TIMING } from '../constants.js';
 
-export const BROWSER_UNCERTAIN_AFTER_MS = 120_000;
+export const { BROWSER_UNCERTAIN_AFTER_MS } = TIMING;
 
 // Ranks below mirror browserDisplayState's own ordering. `ready`/`ended`/
 // `error` come from sessionReducer's PLAYER_STATE_MAP and previously had no
@@ -27,8 +28,7 @@ export function silenceMs(entry, now = Date.now()) {
 export function browserDisplayState({ connected, lastHeardMs = Infinity, state = 'unknown' } = {}) {
   // Two minutes of silence is uncertain whatever `connected` last said: a
   // missed disconnect (observer WS down, server restart) must not leave a
-  // browser reading Playing forever. `>=` (not `>`): matches
-  // mergeCanonicalFleetState's own boundary comparison — a re-render firing
+  // browser reading Playing forever. `>=` (not `>`): a re-render firing
   // exactly at the two-minute mark must flip this too.
   if (lastHeardMs >= BROWSER_UNCERTAIN_AFTER_MS) return 'uncertain';
   if (connected === true) return state === 'stopped' ? 'idle' : state;
@@ -53,6 +53,8 @@ function preferred(next, current, id) {
   return next.sourceId < current.sourceId;
 }
 
+// A configured (physical) device has no "connected" signal as a browser tab has:
+// two minutes without a report, counted from receipt here, make it uncertain.
 // Keep the store keyed by transport identity. Only the display and activity
 // subscription use the registry ID, even when a different source is playing.
 export function canonicalFleetEntries(entries, byId, nowMs = Date.now()) {
@@ -70,41 +72,6 @@ export function canonicalFleetEntries(entries, byId, nowMs = Date.now()) {
     if (!result.has(id) || preferred(candidate, result.get(id), id)) result.set(id, candidate);
   }
   return result;
-}
-
-/**
- * Merge the authoritative live snapshot into every configured fleet row.
- *
- * A configured (physical) device has no WS-level "connected" signal the way
- * a browser tab does — `browserDisplayState`'s `connected` branch doesn't
- * apply to it. Instead this honours the SAME two-minute uncertainty window
- * (`BROWSER_UNCERTAIN_AFTER_MS`) purely from elapsed real time since the last
- * `device-state` broadcast (`receivedAt`, this observer's receipt time — a
- * sender's own `lastSeenAt` may be on a skewed clock): the merge trusts the live snapshot
- * fully for up to two minutes of silence — whether that silence is the
- * device itself going quiet or the WS dropping entirely (FleetProvider stops
- * receiving `device-state:*` either way, so `receivedAt` simply stops
- * advancing) — then reports `uncertain` once two minutes have actually
- * passed, rather than trusting a stale `playing` forever. `now` is
- * injectable so tests don't need real timers.
- */
-export function mergeCanonicalFleetState(devices, entries, { now = Date.now } = {}) {
-  return devices.map(device => {
-    const entry = entries.get(device.id);
-    if (!entry) {
-      const state = device.state ?? 'unknown';
-      return { ...device, state, displayState: state };
-    }
-    if (entry.offline === true) {
-      return { ...device, state: 'off', displayState: 'off' };
-    }
-    const rawState = entry.snapshot?.state ?? device.state ?? 'unknown';
-    const lastHeardMs = silenceMs(entry, now());
-    // `>=` (not `>`): a re-render timer firing exactly at the boundary must
-    // flip this, not wait for a strictly-later tick.
-    const state = lastHeardMs >= BROWSER_UNCERTAIN_AFTER_MS ? 'uncertain' : rawState;
-    return { ...device, state, displayState: state };
-  });
 }
 
 /** How "there" a fleet row is: 0 playing … 6 unknown (lower is more there). */

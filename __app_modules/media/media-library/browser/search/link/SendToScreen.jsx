@@ -10,6 +10,7 @@ import { ScreenMenu, SplitPlay } from '../../cast/SplitPlay.jsx';
 import { deviceLocation, placeBeside } from '../../fleet/deviceDisplay.js';
 import { deviceRowIcon } from '../../fleet/deviceIcon.js';
 import { FleetContext } from '../../fleet/FleetProvider.jsx';
+import { statusIn } from '../../fleet/fleetStatus.js';
 import { PlainButton } from '../../shared/PlainButton.jsx';
 import { hasPages, stationPicture } from '../../shell/useScreenPages.js';
 import { problemOn, watchScreen, watchShare } from './screenProblem.js';
@@ -208,7 +209,8 @@ export function SendToScreen({ url, sender: { state, offer, retry }, title, sent
   const deviceOf = screen => fleet?.devices?.find(({ id }) => id === screen.deviceId) ?? null;
   const actions = offer.actions?.map(one => ({ ...one, Icon: ICON_FOR[one.label] ?? ACTION_ICONS[one.value] })) ?? JOIN;
   const choices = offer.screens.map(screen => {
-    const device = deviceOf(screen), status = pickerRowState({ entry: reports.get(screen.deviceId) ?? null, device });
+    const device = deviceOf(screen), entry = reports.get(device?.sourceId ?? screen.deviceId) ?? null;
+    const status = pickerRowState({ entry, device, status: statusIn(fleet, device ?? { id: screen.deviceId }, entry) });
     const doing = device ? status.text : '';
     return { ...screen, Icon: deviceRowIcon(device), status: status.tone === 'idle' ? '' : doing, disabled: status.disabled, holds: remotes.includes(screen),
       meta: metaLine(offer.actions ? placeBeside(screen.name, deviceLocation(device)) : screen.label, doing) };

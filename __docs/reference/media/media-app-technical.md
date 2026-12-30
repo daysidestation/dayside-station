@@ -1246,8 +1246,16 @@ returns as it stood, with `restoredAt`, and is not dropped again.
 
 An announce from a known screen refreshes an in-memory `lastSeen` and
 persists it at most every 10 min. `lastSeen` also comes from fleet
-`device-state` heartbeats (online/offline) and each screen's newest play-ledger
-start.
+`device-state` heartbeats (online/offline). A play is no heartbeat: each screen's newest
+play-ledger start is `lastPlayed`, a field of its own. Either one keeps a screen out of
+`notSeenLately`.
+
+**What a device is said to be doing** has one rule in the browser, `statusIn(fleet, device, entry)`
+(`fleet/fleetStatus.js`): its live report, its activities, the link to the house, and for a page
+opened since, the registry's `lastSeen`. Devices, every list a play is sent from and "Rename or
+remove devices" show its answer; `screens.mjs` offers it to other apps. Silence of two minutes is
+"Not sure, last heard …" (`TIMING.BROWSER_UNCERTAIN_AFTER_MS`). `isStale` (25 s) is another
+question: whether to go on trusting a remote's controls and what was playing.
 
 Fleet owns the browser's registry snapshot. Fleet rows, household playback
 labels, screen settings and cast room warnings use that snapshot. Confirmed

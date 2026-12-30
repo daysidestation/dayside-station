@@ -256,13 +256,13 @@ export function PlayingCard({ device, state: reportedState, now, activity, match
   );
 }
 
-export function DeviceRow({ device, state, now, activity, statesKnown, startStatus = null, last = null, tellApart = false }) {
+export function DeviceRow({ device, state, now, activity, statesKnown, registered = null, startStatus = null, last = null, tellApart = false }) {
   const { push } = useNav();
   const { id: deviceId, sourceId = deviceId } = device;
   const { entry } = useDevice(sourceId);
   const pick = usePickFor();
   const name = shownName(device);
-  const status = deviceStatus(device, { name, state, now, entry, activity, statesKnown, tellApart });
+  const status = deviceStatus(device, { name, state, now, entry, activity, statesKnown, tellApart, registered });
   const controls = entry?.offline ? null : entry?.snapshot?.controls ?? null;
   const stopWords = intentWords(useIntent(sourceId, 'stop'));
   return (

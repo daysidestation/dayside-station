@@ -3,6 +3,7 @@
 // under its name and room. Add a screen; name it and place it; merge a
 // duplicate into its earlier self (confirm first, Unmerge afterwards); retire
 // a screen after seeing which routines point at it; restore a retired one.
+// What each does now is said in the words Devices has (fleet/fleetStatus.js).
 // Screens silent for 30 days fold into "Not seen lately".
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useRefreshableRead } from '@/lib/hooks/useRefreshableRead.js';
@@ -11,6 +12,7 @@ import { Button, Group, List, Radio, Stack, Text, TextInput, Title } from '@mant
 import { IconArchive, IconArrowBackUp, IconArrowMerge, IconChevronDown, IconDeviceMobile, IconEdit, IconPlus } from '@tabler/icons-react';
 import { useFleetContext } from "../fleet/useFleetContext.js";
 import { DeviceIcon } from "../fleet/DeviceIcon.jsx";
+import { screenStatus } from "../fleet/fleetStatus.js";
 import { ConfirmModal } from '@/lib/ui/ConfirmModal.jsx';
 import { DataSlot, Skeleton, SkeletonText, dataOutcome } from '@/lib/ui';
 import { ErrorState } from '@/lib/ui/states.jsx';
@@ -35,10 +37,10 @@ const KIND_GROUP = {
 const FOLD_ROWS_SHOWN = 10;
 const FOLD_DAYS_SHOWN = 3;
 
-function seenLine(screen) {
-  if (screen.online === true) return 'Online now';
-  if (screen.lastSeen) return `Last seen ${clockTime(screen.lastSeen)}`;
-  return 'Not seen yet';
+/** What the device does now, in the words Devices has for it. One that never answered but played says when. */
+function StateLine({ screen, status }) {
+  const played = !screen.lastSeen && status.is === 'unsure' && clockTime(screen.lastPlayed);
+  return <span className="screens-seen"><span data-testid="screen-admin-state">{status.doing}</span>{played && `, last played ${played}`}</span>;
 }
 
 /** A folded row's day ("Nov 21", with the year when it is not this one) and its time on that day. */
@@ -49,19 +51,19 @@ function seenDay(iso, now = Date.now()) {
   return date.toLocaleDateString([], { month: 'short', day: 'numeric', ...(date.getFullYear() === new Date(now).getFullYear() ? {} : { year: 'numeric' }) });
 }
 function seenTime(screen) {
-  if (screen.online === true) return 'Online now';
-  const t = Date.parse(screen.lastSeen ?? '');
-  return Number.isFinite(t) ? new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : 'Not seen yet';
+  return timeOfDay(lastSignOf(screen)) || 'Not reporting';
 }
 const retiredAtOf = (row) => row.retiredAt;
 
 const time = (iso) => { const t = Date.parse(iso ?? ''); return Number.isFinite(t) ? t : 0; };
-/** Online first (by name: they all report every few seconds), then the most recently seen. */
-const byPresence = (a, b) => (Number(b.online === true) - Number(a.online === true))
-  || (a.online === true ? 0 : time(b.lastSeen) - time(a.lastSeen)) || String(a.name).localeCompare(String(b.name));
+/** When a device last gave any sign: heard from, or a play on it. */
+const lastSignOf = ({ lastSeen, lastPlayed }) => (time(lastPlayed) > time(lastSeen) ? lastPlayed : lastSeen);
+/** Those that are on first (by name: they all report every few seconds), then the most recently seen. */
+const byPresence = (isOn) => (a, b) => (Number(isOn(b)) - Number(isOn(a)))
+  || (isOn(a) ? 0 : time(lastSignOf(b)) - time(lastSignOf(a))) || String(a.name).localeCompare(String(b.name));
 const isNameless = (screen) => screen.kind === 'browser' && isPlaceholderName(screen.name);
 
-function ScreenItem({ screen, admin, others, aliasNames, open, onToggle, onRename, onMerge, onRetire, day }) {
+function ScreenItem({ screen, admin, others, aliasNames, open, onToggle, onRename, onMerge, onRetire, day, status }) {
   // In a fold (day given) a row is one line: its day (said once per day), the name, the time.
   const folded = day !== undefined;
   const names = { ...aliasNames, ...(screen.aliasNames || {}) };
@@ -69,7 +71,7 @@ function ScreenItem({ screen, admin, others, aliasNames, open, onToggle, onRenam
   const { pending: unmerging, run: submitUnmerge } = useKeyedSubmission();
   const was = wasNameLabel(screen);
   const aliases = Array.isArray(screen.aliases) ? screen.aliases : [];
-  const online = screen.online === true;
+  const online = status.is === 'on';
   const unmerge = (aliasId) => submitUnmerge(aliasId, async () => {
     setError(null);
     const result = await admin.unmerge(aliasId);
@@ -90,7 +92,7 @@ function ScreenItem({ screen, admin, others, aliasNames, open, onToggle, onRenam
           )}
         </span>
         <span className="screens-room">{screen.room || ''}</span>
-        <span className="screens-seen">{folded ? seenTime(screen) : seenLine(screen)}</span>
+        {folded ? <span className="screens-seen">{seenTime(screen)}</span> : <StateLine screen={screen} status={status} />}
         <IconChevronDown className="screens-chevron" size={16} aria-hidden />
       </PlainButton>
       {open && (
@@ -201,7 +203,6 @@ function foldLines(rows, whenOf) {
   return lines.map((line) => (line.rows?.length === 1 ? { id: line.rows[0].id, day: line.day, row: line.rows[0] } : line));
 }
 
-const lastSeenOf = (row) => row.lastSeen;
 const timeOfDay = (iso) => {
   const t = Date.parse(iso ?? '');
   return Number.isFinite(t) ? new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
@@ -214,7 +215,7 @@ function linesLabel(lines) {
   return nameless ? `${count} unnamed ${count === 1 ? 'browser' : 'browsers'}` : `${count} ${count === 1 ? 'device' : 'devices'}`;
 }
 
-function Fold({ testid, label, hint, rows, renderRow, whenOf = lastSeenOf }) {
+function Fold({ testid, label, hint, rows, renderRow, whenOf = lastSignOf }) {
   if (!rows.length) return null;
   const lines = foldLines(rows, whenOf);
   // Shown at once: the screens people named (the first ten) and the newest days of unnamed browsers.
@@ -279,7 +280,7 @@ export function DevicesShape() {
       <div className="screens-group-head">
         <Title order={2}>{KIND_GROUP.screen}</Title>
         <span className="screens-col-label">Room</span>
-        <span className="screens-col-label">Last seen</span>
+        <span className="screens-col-label">Now</span>
       </div>
       <ul className="house-list">
         {Array.from({ length: SHAPE_ROWS }, (_, i) => (
@@ -300,7 +301,8 @@ export function DevicesShape() {
 const NO_ANSWER = 'Home did not answer.';
 
 export function ScreenAdminView() {
-  const { registry } = useFleetContext();
+  const fleet = useFleetContext();
+  const { registry } = fleet;
   const admin = useScreenAdmin({ registry });
   const [renaming, setRenaming] = useState(null);
   const [openId, setOpenId] = useState(null);
@@ -413,23 +415,27 @@ export function ScreenAdminView() {
     );
   }
 
+  const statuses = new Map();
+  const statusOf = (screen) => statuses.get(screen.id) ?? statuses.set(screen.id, screenStatus(fleet, screen)).get(screen.id);
+  const isOn = (screen) => statusOf(screen).is === 'on';
+  const present = byPresence(isOn);
   const item = (screen, day) => (
-    <ScreenItem key={screen.id} screen={screen} admin={admin} aliasNames={aliasNames} day={day}
+    <ScreenItem key={screen.id} screen={screen} status={statusOf(screen)} admin={admin} aliasNames={aliasNames} day={day}
       others={live.filter((s) => s.id !== screen.id)} open={openId === screen.id} onToggle={toggle}
       onRename={setRenaming} onMerge={openMerge} onRetire={openRetire} />
   );
 
   // The screens people named, by where they came from; browsers nobody named wait in their own fold.
   const named = screens.filter((s) => !isNameless(s));
-  const nameless = [...screens.filter(isNameless), ...unnamed].sort(byPresence);
+  const nameless = [...screens.filter(isNameless), ...unnamed].sort(present);
   const groups = KIND_ORDER
     .map((kind) => ({
       kind,
-      rows: named.filter((s) => (KIND_GROUP[s.kind] ? s.kind : 'other') === kind).sort(byPresence),
+      rows: named.filter((s) => (KIND_GROUP[s.kind] ? s.kind : 'other') === kind).sort(present),
     }))
     .filter((group) => group.rows.length);
-  const online = named.filter((s) => s.online === true).length;
-  const silent = [...notSeen].sort(byPresence);
+  const online = named.filter(isOn).length;
+  const silent = [...notSeen].sort(present);
   const gone = [...retired].sort((a, b) => time(b.retiredAt) - time(a.retiredAt));
 
   return (
@@ -440,7 +446,7 @@ export function ScreenAdminView() {
           {registry && !registry.known && registry.available && <p className="screens-count">{list.outcome === 'loading' ? <SkeletonText width="16em" /> : '\u00a0'}</p>}
           {registry?.known && (
             <p className="screens-count" data-testid="screen-admin-count">
-              {named.length} {named.length === 1 ? 'device' : 'devices'}, {online} online now.<span className="screens-count-hint"> Pick one to rename, merge or remove it.</span>
+              {named.length} {named.length === 1 ? 'device' : 'devices'}, {online} on now.<span className="screens-count-hint"> Pick one to rename, merge or remove it.</span>
             </p>
           )}
         </div>
@@ -454,7 +460,7 @@ export function ScreenAdminView() {
               <div className="screens-group-head">
                 <Title order={2} id={`screen-admin-group-${kind}`}>{KIND_GROUP[kind]} <span className="screens-group-count">{rows.length}</span></Title>
                 <span className="screens-col-label">Room</span>
-                <span className="screens-col-label">Last seen</span>
+                <span className="screens-col-label">Now</span>
               </div>
               <ul className="house-list">{rows.map((screen) => item(screen))}</ul>
             </section>

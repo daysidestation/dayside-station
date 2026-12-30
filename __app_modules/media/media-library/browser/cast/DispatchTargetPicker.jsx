@@ -30,6 +30,7 @@ import {
 import { useDispatchTargetPicker, HERE_ID } from "./useDispatchTargetPicker.js";
 import { useDevice } from "../fleet/useDevice.js";
 import { useFleetContext } from "../fleet/useFleetContext.js";
+import { statusIn } from "../fleet/fleetStatus.js";
 import { deviceName, isMachineDeviceLabel, nameAndPlace } from "../fleet/deviceDisplay.js";
 import { PickerRow, metaLine } from "./PickerRow.jsx";
 import { deviceRowIcon } from "../fleet/deviceIcon.js";
@@ -127,10 +128,11 @@ export function RowVolume({ deviceId, name, volume }) {
 function DeviceRow({ device, pressed, showCheck, usual, pending, verb, onSelect, onConfirm, autoFocus, sourceContentId, aimed, chooseOnly = false, soundOnly = false }) {
   // One install of a phone (`phone#<installId>`) reads its phone's own status.
   const fleetId = device.fleetId ?? device.id;
-  const { entry } = useDevice(fleetId);
+  const fleet = useFleetContext();
+  const { entry } = useDevice(device.sourceId ?? fleetId);
   const outcomes = React.useContext(DispatchContext)?.outcomes ?? null;
   const starting = startingOn(outcomes, fleetId);
-  const status = pickerRowState({ entry, device, starting, sourceContentId });
+  const status = pickerRowState({ entry, device, status: statusIn(fleet, { ...device, id: fleetId }, entry), starting, sourceContentId });
   const busy = describeBusy(entry);
   const snap = entry?.offline ? null : entry?.snapshot;
   const showVolume = aimed && !status.busy && !!snap?.currentItem && ACTIVE_STATES.has(snap.state) && Number.isFinite(snap.config?.volume);

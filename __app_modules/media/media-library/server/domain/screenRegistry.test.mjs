@@ -232,6 +232,14 @@ describe('retire / restore and Not seen lately', () => {
     expect(view.notSeenLately.map((s) => s.id)).toEqual(['browser:old']);
     expect(view.screens.map((s) => s.id)).toEqual(expect.arrayContaining(['browser:fresh', 'fleet:livingroom-tv', 'fleet:office-tv']));
   });
+  it('a play is not a sign that a screen was heard from, but it keeps it out of "Not seen lately"', () => {
+    const configured = [{ id: 'fleet:den-tv', name: 'Den TV' }];
+    const signals = { 'fleet:den-tv': { lastSeen: iso(NOW - 40 * DAY), lastPlayed: iso(NOW - DAY) } };
+    const view = buildScreenView({ configured, state: emptyRegistry(), now: NOW, signals });
+    expect(view.screens[0]).toMatchObject({ lastSeen: iso(NOW - 40 * DAY), lastPlayed: iso(NOW - DAY) });
+    expect(view.notSeenLately).toEqual([]);
+  });
+
   it('live signals (liveness, ledger) refresh lastSeen without a registry write', () => {
     const state = seen(emptyRegistry(), 'browser:old', 'Old laptop', NOW - 31 * DAY);
     const view = buildScreenView({

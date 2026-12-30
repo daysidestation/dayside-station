@@ -30,7 +30,8 @@ export function holdsDocument(activity, state) {
     && !rows.some((row) => ['media.slideshow', 'media.playback'].includes(row.schema));
 }
 
-const stateOf = (device, entry) => device.displayState ?? entry?.displayState ?? device.state ?? entry?.snapshot?.state ?? 'unknown';
+/** The state a device is in, as the list has it or as it last said. */
+export const stateOf = (device, entry) => device.displayState ?? entry?.displayState ?? device.state ?? entry?.snapshot?.state ?? 'unknown';
 export const kindOf = (state) => (state === 'paused' ? 'paused' : 'playing');
 
 /**

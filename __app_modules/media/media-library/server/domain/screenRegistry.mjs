@@ -189,7 +189,7 @@ function viewOne(id, entry, device, now, signal) {
   const recent = renames.filter((r) => Date.parse(r.at) >= windowStart);
   const name = effectiveName(id, entry, device) ?? `Screen ${id.slice(id.indexOf(':') + 1, id.indexOf(':') + 9)}`;
   const wasName = recent.length && nameKey(recent[0].from || '') !== nameKey(name) ? recent[0].from : null;
-  const lastSeen = latest(entry?.lastSeen, signal?.lastSeen, signal?.lastPlayed);
+  const lastSeen = latest(entry?.lastSeen, signal?.lastSeen);
   return {
     id,
     kind: screenKind(id),
@@ -250,7 +250,7 @@ export function buildScreenView({ configured = [], state, now, signals = {} }) {
     const aliasPlayed = latest(view.lastPlayed, was?.playedAt, signals[alias]?.lastPlayed);
     if (aliasPlayed) view.lastPlayed = aliasPlayed;
     const signal = signals[alias];
-    view.lastSeen = latest(view.lastSeen, signal?.lastSeen, signal?.lastPlayed);
+    view.lastSeen = latest(view.lastSeen, signal?.lastSeen);
     if (signal?.online === true) view.online = true;
   }
   const byName = (a, b) => a.name.localeCompare(b.name);
@@ -261,7 +261,9 @@ export function buildScreenView({ configured = [], state, now, signals = {} }) {
       out.unnamed.push(view);
       continue;
     }
-    const quiet = view.lastSeen && now - Date.parse(view.lastSeen) > SCREEN_DEFAULTS.notSeenAfterMs;
+    // Heard from, or a play on it: either is a sign of it.
+    const lastSign = latest(view.lastSeen, view.lastPlayed);
+    const quiet = lastSign && now - Date.parse(lastSign) > SCREEN_DEFAULTS.notSeenAfterMs;
     (quiet && view.online !== true ? out.notSeenLately : out.screens).push(view);
   }
   out.screens.sort(byName);

@@ -71,77 +71,42 @@ export function deviceKindNoun(kind) {
   return kind === 'tv' ? 'TV' : kind === 'speaker' ? 'speaker' : kind === 'phone' ? 'phone' : 'screen';
 }
 
-function fmtRemaining(position, duration) {
-  if (!(duration > 0)) return null;
-  const left = Math.max(0, Math.floor(duration - (position ?? 0)));
-  const m = Math.floor(left / 60);
-  const s = String(left % 60).padStart(2, '0');
-  return `${m}:${s}`;
-}
-
 /** Pages or a photo: it stands there, and nothing about it plays. */
 const isLookedAt = (item) => item?.format === 'image' || isReadFormat(item?.format);
 const BUSY_STATES = new Set(['playing', 'paused', 'buffering', 'stalled']);
 
 /**
- * One-line live status for a device tile, from a fleet entry.
- * Returns null when the device has never published state (degrade to
- * showing nothing rather than guessing).
- * @returns {{text: string, tone: 'active'|'idle'|'off'}|null}
- */
-export function deviceStatusLine(entry) {
-  if (!entry || !entry.snapshot) return null;
-  if (entry.offline) return { text: 'Off', tone: 'off' };
-  const snap = entry.snapshot;
-  const item = snap.currentItem;
-  const title = item?.title ?? null;
-  if (snap.state === 'paused' && title) {
-    return { text: `Paused: ${title}`, tone: 'active' };
-  }
-  if (BUSY_STATES.has(snap.state) && title) {
-    const remaining = fmtRemaining(snap.position, item?.duration);
-    return {
-      text: `Playing: ${title}${remaining ? ` — ${remaining} left` : ''}`,
-      tone: 'active',
-    };
-  }
-  if (snap.state === 'off' || snap.state === 'standby') {
-    return { text: 'Off', tone: 'off' };
-  }
-  return { text: 'Idle', tone: 'idle' };
-}
-
-/**
- * The picker row's status word, the same shape on every row: "Asleep",
- * "Playing: <title>", "Paused: <title>", or "Ready" (nothing on, or not yet
- * heard from: a send wakes it either way). Never a countdown, never blank.
+ * The picker row's status: what Devices says of it (fleet/fleetStatus.js), with the title when something is on.
+ * @param {object|null} entry its live report
+ * @param {{ doing: string, is: string, now: object|null }} status `statusIn`'s answer
  * @returns {{text: string, tone: 'active'|'idle'|'off'}}
  */
-export function pickerStatus(entry, device = null) {
-  if (entry?.offline || (!entry?.snapshot && device?.state === 'off')) return { text: 'Asleep', tone: 'off' };
+export function pickerStatus(entry, status) {
+  if (status.is === 'off') return { text: status.doing, tone: 'off' };
   const snap = entry?.snapshot;
   const title = snap?.currentItem?.title ?? null;
-  // Pages and photos stand there: nothing about them is paused or plays.
-  if (snap && title && BUSY_STATES.has(snap.state) && isLookedAt(snap.currentItem)) return { text: `Showing: ${title}`, tone: 'active' };
-  if (snap && title && snap.state === 'paused') return { text: `Paused: ${title}`, tone: 'active' };
-  if (snap && title && BUSY_STATES.has(snap.state)) return { text: `Playing: ${title}`, tone: 'active' };
-  if (snap && (snap.state === 'off' || snap.state === 'standby')) return { text: 'Asleep', tone: 'off' };
-  return { text: 'Ready', tone: 'idle' };
+  if (title && BUSY_STATES.has(snap.state) && status.now?.sure) {
+    // Pages and photos stand there: nothing about them is paused or plays.
+    const word = isLookedAt(snap.currentItem) ? 'Showing' : snap.state === 'paused' ? 'Paused' : 'Playing';
+    return { text: `${word}: ${title}`, tone: 'active' };
+  }
+  return { text: status.doing, tone: 'idle' };
 }
 
 const PICKER_WAKE_STEPS = new Set(['power', 'verify']);
 
 /**
- * Addendum item 2 (2026-11-26): a Play on… row's whole state — Asleep, Waking
+ * Addendum item 2 (2026-11-26): a Play on… row's whole state: Off, Waking
  * up… / Starting… with a busy spinner while a start is in flight there,
  * ✓ Playing this, or the plain status. A row that a tap could not improve is
  * disabled and says why in its own status line.
- * @param {{ entry: Object|null, device: Object|null, starting: Object|null, sourceContentId: string|null }} p
+ * @param {{ entry: Object|null, device: Object|null, status: Object, starting: Object|null, sourceContentId: string|null }} p
+ *   `status`: what is known of the device (`statusIn`, fleet/fleetStatus.js).
  *   `starting` is the in-flight outcome record for this screen, if any.
  * @returns {{ text: string, tone: 'active'|'idle'|'off'|'busy', busy: boolean, playingThis: boolean, disabled: boolean }}
  */
-export function pickerRowState({ entry = null, device = null, starting = null, sourceContentId = null } = {}) {
-  const plain = pickerStatus(entry, device);
+export function pickerRowState({ entry = null, device = null, status, starting = null, sourceContentId = null } = {}) {
+  const plain = pickerStatus(entry, status);
   if (starting) {
     const last = starting.steps?.[starting.steps.length - 1]?.step ?? null;
     const waking = PICKER_WAKE_STEPS.has(last) || (!last && plain.tone === 'off');
@@ -157,7 +122,7 @@ export function pickerRowState({ entry = null, device = null, starting = null, s
     return { text: 'Open the app on the phone to play here', tone: 'off', busy: false, playingThis: false, disabled: true };
   }
   const snap = entry?.offline ? null : entry?.snapshot;
-  const current = snap?.currentItem?.contentId ?? null;
+  const current = status.now?.sure ? snap?.currentItem?.contentId ?? null : null;
   if (sourceContentId && current === sourceContentId && BUSY_STATES.has(snap.state)) {
     return {
       text: snap.state === 'paused' ? 'Paused on this' : 'Playing this',
@@ -230,4 +195,4 @@ export function failureReason(d, phase, kind) {
   return typeof d?.error === 'string' && d.error && d.error !== 'unknown' ? d.error : null;
 }
 
-export default { pickerRowState, notSentReason, failureReason, friendlyStepLabel, friendlyStepPhrase, deviceKind, deviceKindNoun, deviceStatusLine, pickerStatus, describeBusy };
+export default { pickerRowState, notSentReason, failureReason, friendlyStepLabel, friendlyStepPhrase, deviceKind, deviceKindNoun, pickerStatus, describeBusy };
