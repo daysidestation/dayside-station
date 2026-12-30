@@ -39,13 +39,13 @@ export function MediaControls({ api, token, host, onVoice, coach, canShare = tru
   const controls = <section aria-label="Lesson call" className="instruct-call">
     {phase === 'ready' && !guest && <Button density="compact" variant="secondary" onClick={call.invite}>Invite to call</Button>}
     {phase === 'incoming' && <>
-      <p role="status">Guest instructor {name} invites you to a call. Your microphone, camera and screen stay off until you choose.</p>
+      <p role="status">{name} invites you to a call. Your microphone, camera and screen stay off until you choose.</p>
       <Button density="compact" onClick={call.accept}>Accept call</Button>
       <Button density="compact" variant="secondary" onClick={call.decline}>Decline call</Button>
     </>}
     {(live || phase === 'connecting' || phase === 'ringing') && <>
       <div className="instruct-line">
-        <strong role="status">{guest ? 'Guest instructor ' + name + ' · ' : ''}
+        <strong role="status">{guest ? name + ' · ' : ''}
           {live ? 'Call connected' : phase === 'ringing' ? 'Waiting for an answer…' : 'Connecting call…'}</strong>
         <Button density="compact" variant="secondary" onClick={call.leave}>Leave call</Button>
       </div>
