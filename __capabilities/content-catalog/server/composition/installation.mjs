@@ -23,6 +23,7 @@ import { QueryAdapter } from "../adapters/providers/query/QueryAdapter.mjs";
 import { mediaLibraryKinds } from "../domain/library/library.mjs";
 import { SavedQueryService } from "../application/SavedQueryService.mjs";
 import { QueryTitlesService } from "../application/QueryTitlesService.mjs";
+import { limitFactsOf } from "../adapters/CallerContent.mjs";
 import { NodePromiseDeadline } from "#adapters/scheduling/NodePromiseDeadline.mjs";
 import { YamlSavedQueryDatastore } from "../adapters/persistence/YamlSavedQueryDatastore.mjs";
 import { YamlRotationStore } from "../adapters/persistence/YamlRotationStore.mjs";
@@ -172,6 +173,7 @@ export function createQueryTitles({ registry, savedQueryService, contentCatalog,
   return new QueryTitlesService({
     savedQueries: savedQueryService,
     contentCatalog,
+    factsOf: limitFactsOf,
     films: plex ? { source: 'plex', read: (rule) => plex.getFilms(rule) } : null,
     deadline: new NodePromiseDeadline(),
     logger: logger.child?.({ module: 'query-titles' }) ?? logger,

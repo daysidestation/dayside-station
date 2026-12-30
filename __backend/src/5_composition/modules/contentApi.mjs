@@ -17,6 +17,7 @@ import { createProxyPassthroughHandlers, createProxyRouter } from "#api/v1/route
 
 import { createSiblingsRouter } from "../../../../__capabilities/content-catalog/server/api/siblings.mjs";
 import { createStreamRouter } from "../../../../__app_modules/media/media-library/server/api/stream.mjs";
+import { createQueryTitles } from "../../../../__capabilities/content-catalog/server/composition/installation.mjs";
 import { createNeutralStreamRouter } from "../../../../__capabilities/content-catalog/server/api/stream.mjs";
 
 import { ContentAlternatesService } from "../../../../__capabilities/content-catalog/server/application/ContentAlternatesService.mjs";
@@ -165,6 +166,8 @@ export function createApiRouters(config) {
       contentCatalog,
       mediaDescriber,
       savedQueryService,
+      // A saved query as titles to look at (On display).
+      queryTitles: createQueryTitles({ registry, savedQueryService, contentCatalog, logger }),
       userVideoProgressStore,
       lessonExpectations,
       lessonSittingLog,

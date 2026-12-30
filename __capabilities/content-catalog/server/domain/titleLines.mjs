@@ -15,6 +15,22 @@ export const TITLE_LINE_TYPES = Object.freeze(['titles', 'list', 'newest', 'film
 /** The type of a query's line; a one-line query file calls it `source` once read. */
 export const lineTypeOf = (line) => line?.type ?? line?.source ?? null;
 
+const WORDS = {
+  titles: () => 'Chosen titles',
+  list: () => 'Everything in the chosen lists',
+  newest: () => 'The newest of each chosen series',
+  films: ({ newest, notPlayedFor, ratings }) => [
+    newest ? `The ${newest} newest films` : 'Films',
+    notPlayedFor ? `last played more than ${notPlayedFor} days ago` : null,
+    ratings?.length ? `rated ${ratings.join(', ')}` : null,
+  ].filter(Boolean).join(', '),
+};
+
+/** What fills a query, each way once. No list is named: a content limit may hide it. */
+export function linesInWords(lines) {
+  return [...new Set((lines ?? []).map((line) => WORDS[lineTypeOf(line)]?.(line)).filter(Boolean))];
+}
+
 /** Whether a query has only title lines, so there is nothing in it to play. */
 export function holdsOnlyTitleLines(query) {
   const lines = Array.isArray(query?.items) ? query.items : [];

@@ -1796,7 +1796,7 @@ calls made, the error), `.rebuild-skipped` (no gateway), `.fresh` (debug),
 
 ### 2.9c On display: the rules and the titles
 
-**Rules and titles only** (2026-12-29); no route or page uses them yet. Shelves of titles
+**No page yet** (2026-12-29). Shelves of titles
 facing out. A *display* is a saved query plus how it is shown; a *tab* is a
 named, ordered list of displays, and each tab is a page of its own.
 `__app_modules/media/media-library/server/domain/displays.mjs` is pure: it is
@@ -1837,8 +1837,9 @@ for ids alone, such as pins.
   neither.
 - A list entry with no type (a menu's) is looked up by id with the gateway's
   `findItem`; it keeps the menu's own name and picture.
-- `facts` are what a content limit may ask of the title (`domain/limitFacts.mjs`):
-  library, series, parents, rating, labels, people. They stay on the server.
+- `facts` are what a content limit may ask of the title (`limitFactsOf`,
+  content catalog `adapters/CallerContent.mjs`). They stay on the server.
+- `fillOf(name)` gives the query's lines and what they are in words, reading no source.
 - Limits: **8 s** a build, **5 s** a read, **4** reads at once per source. A slow
   source holds up no other.
 - Lists are read with the gateway's `readList`, which throws when a source cannot
@@ -1847,7 +1848,51 @@ for ids alone, such as pins.
 Log events: `content.query_titles.incomplete`, `plex.films.cut` (warn),
 `content.query_titles.built`, `.read_failed` (debug).
 
+**The household's file**, `household/media/displays.yml`, only read by the server:
+
+```yaml
+tabs:                       # their order on the page; without it, one page with every display
+  - { id: main, name: Main, displays: [winter, comics] }
+  - { id: winter, name: Winter, up: { from: "12-01", to: "02-28" }, displays: [winter] }
+  - { id: later, name: Later, hidden: true, displays: [comics] }
+displays:
+  - id: winter              # letters, numbers, - and _
+    name: Winter films
+    query: display-winter   # content/lists/queries/display-winter.yml
+    up: { from: "12-01", to: "02-28" }
+    turn: weekly            # never | daily | weekly
+    pins: ["plex:10011"]
+    leaveOut: ["plex:10012"]
+```
+
+No file is an empty page. A file that cannot be read keeps the last one read.
+
+**What is kept.** `DisplaysService` builds each display once, on however many tabs
+it stands, and keeps its whole order in memory and in
+`household/media/displays-front/<id>.yml`, for the household and with `facts`.
+
+| When | What happens |
+|---|---|
+| Start | 60 s after it, what is due is built, the first tab first |
+| Its day or week changes, it or its query is edited (seen within a minute), or 6 hours pass | built again behind the next answer, which still has the old order |
+| A title is put in `leaveOut` | gone from the next answer |
+| A source fails | the good order stays; tried again after 5 minutes. With no good order yet, what could be read is served and not saved |
+| A line that had titles comes back with none | the good order stays and a warning is logged; believed when the next build finds the same |
+
+**Content limits.** Builds run without anyone's limits (`callerContent.unrestricted`).
+Each answer checks the whole order with `callerContent.permitted` before it is
+arranged, counted or paged, and is not kept. A shelf or tab with nothing left for
+the caller is not listed. For the tabs not open, 24 titles of each display are
+checked first, and the rest only when none of those is allowed.
+
+Log events: `media.displays.built` (info); `media.displays.incomplete`,
+`.line_emptied`, `.build_failed`, `.file_problems`, `.file_unreadable`,
+`.query_unreadable`, `.order_unreadable`, `.save_failed`, `.refresh_failed`,
+`.warm_failed` (warn).
+
 **Verified by:** `__app_modules/media/media-library/server/domain/displays.test.mjs`,
+`__app_modules/media/media-library/server/application/DisplaysService.test.mjs`,
+`__app_modules/media/media-library/server/adapters/persistence/YamlDisplaysDatastore.test.mjs`,
 `__capabilities/content-catalog/server/application/QueryTitlesService.test.mjs`,
 `__capabilities/content-catalog/server/composition/installation.queryTitles.test.mjs`,
 `__capabilities/content-catalog/server/adapters/RegistryContentCatalogGateway.readList.test.mjs`,

@@ -13,9 +13,8 @@
  *
  * @module content-catalog/application/QueryTitlesService
  */
-import { lineTypeOf } from '../domain/titleLines.mjs';
+import { lineTypeOf, linesInWords } from '../domain/titleLines.mjs';
 import { withArt } from '../domain/media/mediaArt.mjs';
-import { limitFactsOf } from '../domain/limitFacts.mjs';
 
 const BUILD_MS = 8000;
 const READ_MS = 5000;
@@ -35,7 +34,7 @@ const typeOf = (item) => item?.metadata?.type ?? item?.type ?? null;
 const parentTitleOf = (item) => item?.metadata?.parentTitle ?? item?.parentTitle ?? null;
 
 /** A title, from a list's row, from the item its source describes, or from both: the row's own words win. */
-function titleOf(id, own, item = null) {
+function drawn(id, own, item = null) {
   const art = withArt(own ?? {}).art;
   const its = item ? withArt(item).art : null;
   // A menu's own picture of an item stands in the frame of what the item is.
@@ -45,7 +44,6 @@ function titleOf(id, own, item = null) {
     type: typeOf(item) ?? typeOf(own),
     parentTitle: parentTitleOf(own) ?? parentTitleOf(item),
     art: { url: art.url ?? its?.url ?? null, shape: its?.shape ?? art.shape },
-    facts: limitFactsOf(item ?? own),
   };
 }
 
@@ -53,6 +51,7 @@ export class QueryTitlesService {
   #savedQueries;
   #catalog;
   #films;
+  #factsOf;
   #deadline;
   #clock;
   #logger;
@@ -66,21 +65,24 @@ export class QueryTitlesService {
    * @param {import('./ports/IContentCatalogGateway.mjs').IContentCatalogGateway} deps.contentCatalog
    * @param {{source: string, read: (filter: {libraryId, notPlayedFor, ratings, newest}) => Promise<{items: Object[]}>}|null} [deps.films]
    *   the source of `films` lines; `read` throws when it cannot be read
+   * @param {(item: Object) => Object} deps.factsOf - what a content limit reads of an item
    * @param {{run: Function}} deps.deadline - promise-deadline port
    * @param {() => number} [deps.clock]
    * @param {Object} [deps.logger]
    * @param {{buildMs?: number, readMs?: number, readsPerSource?: number}} [deps.limits]
    */
   constructor({
-    savedQueries, contentCatalog, films = null, deadline,
+    savedQueries, contentCatalog, films = null, factsOf, deadline,
     clock = () => Date.now(), logger = console, limits = {},
   }) {
     if (typeof savedQueries?.getQuery !== 'function') throw new TypeError('QueryTitlesService requires savedQueries');
     if (!contentCatalog) throw new TypeError('QueryTitlesService requires contentCatalog');
+    if (typeof factsOf !== 'function') throw new TypeError('QueryTitlesService requires factsOf');
     if (typeof deadline?.run !== 'function') throw new TypeError('QueryTitlesService requires deadline');
     this.#savedQueries = savedQueries;
     this.#catalog = contentCatalog;
     this.#films = films;
+    this.#factsOf = factsOf;
     this.#deadline = deadline;
     this.#clock = clock;
     this.#logger = logger;
@@ -97,7 +99,7 @@ export class QueryTitlesService {
    *   missing: string[],
    *   failed: Array<{type: string, id: string|null, source: string|null, reason: 'timeout'|'unreachable'|'unsupported'}>,
    * }|null>} `lines`: what each line brought, before titles on two lines are counted once.
-   *   `facts`: what a content limit may ask of the title (domain/limitFacts.mjs), for the server alone
+   *   `facts`: what a content limit may ask of the title (`factsOf`), for the server alone
    */
   async titlesOf(name) {
     const query = this.#savedQueries.getQuery(name);
@@ -111,6 +113,22 @@ export class QueryTitlesService {
    */
   async describe(ids) {
     return this.#build([{ type: 'titles', ids }], null);
+  }
+
+  /**
+   * What a query holds, without reading any source; null when there is no such query.
+   * @param {string} name
+   * @returns {{lines: Object[], words: string[]}|null} `words` name no list, so they can be shown to anyone
+   */
+  fillOf(name) {
+    const query = this.#savedQueries.getQuery(name);
+    if (!query) return null;
+    const lines = Array.isArray(query.items) ? query.items : [];
+    return { lines, words: linesInWords(lines) };
+  }
+
+  #titleOf(id, own, item = null) {
+    return { ...drawn(id, own, item), facts: this.#factsOf(item ?? own) };
   }
 
   async #build(items, query) {
@@ -144,7 +162,7 @@ export class QueryTitlesService {
       const { source, read } = this.#films;
       const filter = { libraryId: line.library, notPlayedFor: line.notPlayedFor ?? null, ratings: line.ratings ?? null, newest: line.newest ?? null };
       const found = await this.#attempt(part, source, null, () => read(filter));
-      part.titles = this.#rows(found).map((row) => titleOf(row.id, row));
+      part.titles = this.#rows(found).map((row) => this.#titleOf(row.id, row));
     } else {
       part.failed.push({ type, id: null, source: null, reason: 'unsupported' });
     }
@@ -162,7 +180,7 @@ export class QueryTitlesService {
     if (list === null) { part.missing.push(id); return []; }
     // A row its source described says its type and has the picture there is. A menu's entry does not say what it is.
     const titles = await Promise.all(this.#rows(list).map((row) => (
-      row.metadata?.type ? titleOf(row.id, row) : this.#described(row.id, row, part))));
+      row.metadata?.type ? this.#titleOf(row.id, row) : this.#described(row.id, row, part))));
     return titles.filter(Boolean);
   }
 
@@ -194,14 +212,14 @@ export class QueryTitlesService {
   async #described(id, row, part) {
     const resolution = this.#resolve(id);
     // An entry that opens an app or a screen names no source: the list's own words are all there is.
-    if (!resolution && row) return titleOf(id, row);
+    if (!resolution && row) return this.#titleOf(id, row);
     const looked = resolution
       ? await this.#attempt(part, sourceOf(id), id, () => this.#catalog.findItem(resolution, id, { contents: false }))
       : { presence: 'missing' };
-    if (looked?.presence === 'found') return titleOf(id, row, looked.item);
+    if (looked?.presence === 'found') return this.#titleOf(id, row, looked.item);
     if (looked?.presence === 'missing') { part.missing.push(id); return null; }
     if (looked) part.failed.push({ type: part.type, id, source: sourceOf(id), reason: 'unreachable' });
-    return row ? titleOf(id, row) : null;
+    return row ? this.#titleOf(id, row) : null;
   }
 
   /** `read` in a place of its source, in time; undefined, and the failure named, when it gave no answer. */

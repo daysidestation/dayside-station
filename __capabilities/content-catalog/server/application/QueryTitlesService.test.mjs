@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { QueryTitlesService } from './QueryTitlesService.mjs';
+import { limitFactsOf } from '../adapters/CallerContent.mjs';
 
 const deadline = {
   run(work, { timeoutMs, message }) {
@@ -33,7 +34,7 @@ function setup({ items, lists = {}, pages = {}, described = {}, found = {}, film
   const logger = { warn: vi.fn(), debug: vi.fn() };
   const service = new QueryTitlesService({
     savedQueries: { getQuery: (name) => (name === 'sample' ? { title: 'Sample', items } : null) },
-    contentCatalog, films, deadline, logger, limits,
+    contentCatalog, films, factsOf: limitFactsOf, deadline, logger, limits,
   });
   return { service, contentCatalog, logger };
 }
@@ -127,8 +128,8 @@ describe('QueryTitlesService: the lines', () => {
     });
     const { titles } = await service.titlesOf('sample');
     expect(titles.map(({ facts }) => facts)).toEqual([
-      { libraryId: 'lib-1', seriesId: 'a', parentId: 'comics:series:a' },
-      { librarySectionID: 6, contentRating: 'PG', labels: ['kids'], people: ['Ada'] },
+      { librarySectionID: 'lib-1', parentId: 'comics:series:a', metadata: { seriesId: 'a' } },
+      { librarySectionID: 6, contentRating: 'PG', labels: ['kids'], people: [{ name: 'Ada', role: 'x' }] },
     ]);
     expect(contentCatalog.findItem).toHaveBeenCalledWith(expect.anything(), 'films:1', { contents: false });
   });
@@ -138,6 +139,18 @@ describe('QueryTitlesService: the lines', () => {
     const { service } = setup({ items: [{ type: 'films', library: 6, notPlayedFor: 365, ratings: ['G'] }], films: { source: 'films', read } });
     expect(ids(await service.titlesOf('sample'))).toEqual(['films:1']);
     expect(read).toHaveBeenCalledWith({ libraryId: 6, notPlayedFor: 365, ratings: ['G'], newest: null });
+  });
+
+  it('says what fills a query, naming no list, without reading a source', () => {
+    const items = [{ type: 'list', id: 'films:secret' }, { type: 'list', id: 'films:b' }, { type: 'films', library: 6, newest: 24, ratings: ['G', 'PG'] },
+      { type: 'films', library: 6, notPlayedFor: 365 }, { type: 'newest', ids: ['c:1'] }, { type: 'titles', ids: ['c:2'] }, { type: 'other' }];
+    const { service, contentCatalog } = setup({ items });
+    expect(service.fillOf('sample')).toEqual({ lines: items, words: [
+      'Everything in the chosen lists', 'The 24 newest films, rated G, PG', 'Films, last played more than 365 days ago',
+      'The newest of each chosen series', 'Chosen titles',
+    ] });
+    expect(service.fillOf('nothing')).toBeNull();
+    expect(contentCatalog.resolveSource).not.toHaveBeenCalled();
   });
 
   it('films: the newest, which no film can be together with not played for', async () => {
