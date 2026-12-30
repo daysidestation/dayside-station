@@ -3029,11 +3029,13 @@ contexts plays come from are the things the start page offers to start.
     more than one part is headed by them, newest first: "Night" (from 9 PM),
     "Evening" (5 PM), "Afternoon" (noon), "Morning" (5 AM), "Early morning"
     (`groupByPart` in `browse/historyModel.js`); there is no clock column
-    to read down. When the sitting's last play started is in the opened
+    to read down. The newest day has its heading also when it is one part, so
+    that the list's shape can hold the line. When the sitting's last play started is in the opened
     sitting, where each item has its time.
   - **One select beside the title shows a single device's plays** ("Every device" first, then the
-    devices that appear in the list, each name once, unnamed browsers as one "A browser" at the end; `sittingDevices`).
-    It filters what was read and asks the server nothing; days left empty go. With one device there is no select, and the
+    devices of the 14 days, each name once, unnamed browsers as one "A browser" at the end; `sittingDevices`).
+    It filters what was read; when the server had more sittings than the 60 it sent (`more`), that device's are asked for
+    (`devices=`), and its newest stay in view until they are there. Days left empty go. With one device there is no select, and the
     title's row is as tall. A chosen device that a refresh leaves with nothing stays chosen: "Nothing played on
     Den TV in the last 14 days."
   - Names: an occasion by its list ("Family Home Evening"), a routine by its
@@ -3078,13 +3080,14 @@ contexts plays come from are the things the start page offers to start.
       a sitting of one item plays that item the same way. Left unfinished, it resumes where it was left;
       finished, or with no saved place, it starts over (`playStart`). The server sends the saved place with an item's
       newest play only (`place: { playhead, duration, finished }`, "finished" by the rule Up next uses): how far an
-      earlier play got is not kept. A song has none and starts at its start;
+      earlier play got is not kept. A song has none and starts at its start. What is on a device now says "Playing now"
+      or "Paused now" in place of how far it got (`now`);
     - anything else (an occasion such as a household list, ambient listening,
       an album, a playlist, or a mix) plays the sitting's own items as one
       queue, in the order they played, the first from its start, at most 50
       (`useContentDispatch.playItemsAsQueue`: one item action with
-      `collectionItems`, here or on a screen, compacted to ids and short
-      titles with one shared play context so it fits the load URL; with no
+      `collectionItems`, here or on a screen, compacted to ids, short
+      titles and where the first starts, with one shared play context so it fits the load URL; with no
       screen chosen yet, Play on… sends the same list). A speaker has no
       queue and refuses it in plain words.
     - A list, album or playlist id is never played: what a list holds today is

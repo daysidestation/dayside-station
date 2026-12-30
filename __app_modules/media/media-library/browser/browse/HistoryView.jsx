@@ -34,7 +34,7 @@ import { DataSlot } from '@/lib/ui/DataSlot.jsx';
 import { dataOutcome } from '@/lib/ui/dataOutcome.js';
 import { SkeletonText } from '@/lib/ui/Skeleton.jsx';
 import mediaLog from "../logging/mediaLog.js";
-import { HOUSEHOLD_PATHS } from "../household/householdApi.js";
+import { HOUSEHOLD_PATHS, historyOf } from "../household/householdApi.js";
 import { toItem } from "../household/householdModel.js";
 import { useFavourites, useScreenNamer, householdResourceLogger } from "../household/useHousehold.js";
 import { useItemVerbs } from "../household/useItemVerbs.jsx";
@@ -155,7 +155,7 @@ function SittingItem({ row: stored, position, sitting, testId, favourites, run, 
   const { item, title } = named;
   const itemTestId = `${testId}-item-${position}`;
   const from = itemFrom(row, title);
-  const got = placeWords(row.place);
+  const got = placeWords(row);
   const line = (...parts) => {
     const said = parts.filter(Boolean).join(' · ');
     return said ? <span className="history-meta">{said}</span> : null;
@@ -379,9 +379,11 @@ function SittingPane({ sitting: stored, position, nameFor, favourites, run, tz }
 
 /** The list before it is read: a day's heading and the first of its sittings. */
 export function HistoryShape() {
+  const narrow = useMediaQuery(NARROW_QUERY, false, { getInitialValueInEffect: false }) === true;
   return (
     <div className="history-day" aria-hidden="true">
       <div className="history-day-head"><Title order={2} component="div" className="history-day-title"><SkeletonText width="4em" /></Title></div>
+      {narrow ? <Title order={3} component="div" className="history-part"><SkeletonText width="5em" /></Title> : null}
       <div className="history-list">
         {SHAPE_ROWS.map(([name, meta], i) => (
           <div key={i} className="history-sitting">
@@ -429,14 +431,15 @@ function DeviceFilter({ devices, value, onChange, pending }) {
   );
 }
 
+/** The sittings of an answer, without rows that are none. */
+const sittingsIn = (data) => (Array.isArray(data?.sittings) ? data.sittings.filter((s) => s && typeof s === 'object' && Array.isArray(s.items)) : []);
+
 export function HistoryView() {
   const history = useApiResource(HOUSEHOLD_PATHS.history, {
     swr: true, label: 'media-history', logger: householdResourceLogger,
   });
-  const { data, hasResult, loading, error, reload, revalidating } = history;
   // Cold catalog lookups can leave the first read without pictures: one more read.
   useRetryDegradedResource(history, getDeviceId());
-  const busy = loading || revalidating;
   const namer = useScreenNamer();
   const nameFor = useMemo(() => playedOn(namer, thisPage().name), [namer]);
   const [device, setDevice] = useState('');
@@ -446,16 +449,24 @@ export function HistoryView() {
   const wide = useMediaQuery(WIDE_QUERY, false, { getInitialValueInEffect: false }) === true;
   const narrow = useMediaQuery(NARROW_QUERY, false, { getInitialValueInEffect: false }) === true;
 
-  const sittings = useMemo(
-    () => (Array.isArray(data?.sittings) ? data.sittings.filter((s) => s && typeof s === 'object' && Array.isArray(s.items)) : []),
-    [data],
-  );
+  const everything = useMemo(() => sittingsIn(history.data), [history.data]);
+  const deviceIds = useMemo(() => history.data?.devices ?? everything.map((sitting) => sitting.deviceId), [history.data, everything]);
+  const devices = useMemo(() => sittingDevices(deviceIds, nameFor), [deviceIds, nameFor]);
+  // One device's plays are in what was read, unless there was more than the answer holds: then they are asked for.
+  const asked = device && history.data?.more ? deviceIds.filter((deviceId) => sittingScreen({ deviceId }, nameFor) === device) : [];
+  const ofDevice = useApiResource(asked.length ? historyOf(asked) : null, { swr: true, label: 'media-history', logger: householdResourceLogger });
+  useRetryDegradedResource(ofDevice, getDeviceId());
+  const here = useMemo(() => (device ? everything.filter((sitting) => sittingScreen(sitting, nameFor) === device) : everything), [everything, device, nameFor]);
+  // Until they are read, those the first answer has.
+  const read = asked.length && (ofDevice.hasResult || !here.length) ? ofDevice : history;
+  const { data, hasResult, loading, error, reload, revalidating } = read;
+  const busy = loading || revalidating;
+  const shown = useMemo(() => (read === ofDevice ? sittingsIn(data) : here), [read === ofDevice, data, here]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const invalid = hasResult && !Array.isArray(data?.sittings);
   const readError = error ?? (invalid && !busy ? new Error('The history response did not include a sittings list.') : null);
   // The household's zone: day headings and clock times are the household's, not this browser's.
   const tz = typeof data?.tz === 'string' && data.tz ? data.tz : undefined;
-  const devices = useMemo(() => sittingDevices(sittings, nameFor), [sittings, nameFor]);
-  const shown = useMemo(() => (device ? sittings.filter((sitting) => sittingScreen(sitting, nameFor) === device) : sittings), [sittings, device, nameFor]);
   const days = useMemo(() => groupByDay(shown, { tz }), [shown, tz]);
   const choose = (name) => {
     mediaLog.historyFiltered({ device: name || null });
@@ -465,9 +476,9 @@ export function HistoryView() {
   useEffect(() => {
     if (!hasResult || invalid) return;
     mediaLog.historyShown({
-      sittings: sittings.length,
+      sittings: shown.length,
       days: days.length,
-      kinds: sittings.reduce((acc, s) => ({ ...acc, [s.kind ?? 'unknown']: (acc[s.kind ?? 'unknown'] ?? 0) + 1 }), {}),
+      kinds: shown.reduce((acc, s) => ({ ...acc, [s.kind ?? 'unknown']: (acc[s.kind ?? 'unknown'] ?? 0) + 1 }), {}),
       degraded: data?.degraded === true,
       tz: tz ?? null,
     });
@@ -489,10 +500,11 @@ export function HistoryView() {
   }, [wide]);
 
   // A phone has no clock column to read down, so a day that ran through several parts
-  // ("Evening", "Afternoon") is headed by them. Elsewhere, and for a short day, one list.
+  // ("Evening", "Afternoon") is headed by them; the newest day always is, so the list's shape
+  // knows it. Elsewhere, and for another short day, one list.
   const dayParts = (day) => {
     const parts = narrow ? groupByPart(day.sittings, tz) : [];
-    return parts.length > 1 ? parts : [{ key: 'all', label: null, sittings: day.sittings }];
+    return parts.length > 1 || (parts[0]?.label && day === days[0]) ? parts : [{ key: 'all', label: null, sittings: day.sittings }];
   };
 
   const { outcome, retry } = useEnded(dataOutcome({
@@ -540,7 +552,7 @@ export function HistoryView() {
 
   return (
     <div className="history-view" data-testid="history-view">
-      <ArtCollection className="history-main" items={sittings.map(pictured)}>
+      <ArtCollection className="history-main" items={shown.map(pictured)}>
         <div className="history-head">
           <Title order={1} className="history-title">History</Title>
           <DeviceFilter devices={devices} value={device} onChange={choose} pending={outcome === 'loading' && !device} />

@@ -73,7 +73,7 @@ beforeEach(() => {
   historyAnswer = () => Promise.resolve({ sittings: [carSitting, pianoSitting, filmSitting], degraded: false });
   apiMock.mockImplementation((path, body, method) => {
     if (method && method !== 'GET') return Promise.resolve({ ok: true });
-    if (path === HISTORY) return historyAnswer();
+    if (path.startsWith(HISTORY)) return historyAnswer(path);
     if (path === 'api/v1/media/household/favourites') return Promise.resolve({ items: [] });
     return Promise.reject(new Error(path));
   });
@@ -371,6 +371,41 @@ describe('HistoryView', () => {
     expect(screen.getByRole('combobox', { name: 'Played on' })).toHaveValue('Test TV');
   });
 
+  it('when the server had more than it sent, a chosen device is asked for by itself', async () => {
+    const kitchen = { ...filmSitting, id: 'fleet:test-kitchen|z', deviceId: 'fleet:test-kitchen', label: 'Film B', items: [{ ...filmSitting.items[0], title: 'Film B', contentId: 'plex:film-b' }] };
+    let answer;
+    const asked = [];
+    historyAnswer = (path) => {
+      asked.push(path);
+      return path === HISTORY ? Promise.resolve({ sittings: [carSitting, filmSitting], devices: ['fleet:test-phone', 'fleet:test-tv', 'fleet:test-kitchen'], more: true, degraded: false })
+        : new Promise((resolve) => { answer = resolve; });
+    };
+    renderView();
+    await screen.findByTestId('history-sitting-0');
+    fireEvent.change(screen.getByRole('combobox', { name: 'Played on' }), { target: { value: 'Test Kitchen' } });
+    expect(await screen.findByTestId('history-loading')).toBeInTheDocument();
+    expect(screen.queryByTestId('history-empty')).toBeNull();
+    expect(asked.at(-1)).toBe(`${HISTORY}&devices=fleet%3Atest-kitchen`);
+    await act(async () => answer({ sittings: [kitchen], devices: ['fleet:test-kitchen'], more: false, degraded: false }));
+    expect(screen.getByTestId('history-sitting-0-label')).toHaveTextContent('Film B');
+    // Another device's newest are shown while the rest of them are read.
+    fireEvent.change(screen.getByRole('combobox', { name: 'Played on' }), { target: { value: 'Test TV' } });
+    expect(screen.getByTestId('history-sitting-0-label')).toHaveTextContent('Film A');
+    expect(asked.at(-1)).toBe(`${HISTORY}&devices=fleet%3Atest-tv`);
+  });
+
+  it('an item that is on a device now says so', async () => {
+    const on = (now) => ({ ...filmSitting, items: [{ ...filmSitting.items[0], now, place: { playhead: 2400, duration: 3000, finished: false } }] });
+    historyAnswer = () => Promise.resolve({ sittings: [on('playing')], degraded: false });
+    const { unmount } = renderView();
+    expect(await screen.findByTestId('history-sitting-0-line')).toHaveTextContent(/Playing now$/);
+    unmount();
+    resetApiResourceCache();
+    historyAnswer = () => Promise.resolve({ sittings: [on('paused')], degraded: false });
+    renderView();
+    expect(await screen.findByTestId('history-sitting-0-line')).toHaveTextContent(/Paused now$/);
+  });
+
   it('one device is no choice: no filter, and its place is kept while the list is read', async () => {
     historyAnswer = () => Promise.resolve({ sittings: [filmSitting], degraded: false });
     renderView();
@@ -562,6 +597,19 @@ describe('HistoryView', () => {
     }
   });
 
+  it('on a phone the newest day is always headed by its part, and the shape before it holds that line', async () => {
+    const before = window.matchMedia;
+    window.matchMedia = (query) => ({ matches: query === '(max-width: 480px)', media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
+    try {
+      let answer;
+      historyAnswer = () => new Promise((resolve) => { answer = resolve; });
+      renderView();
+      expect((await screen.findByTestId('history-loading')).querySelectorAll('.history-part')).toHaveLength(1);
+      await act(async () => answer({ sittings: [carSitting, pianoSitting], degraded: false }));
+      expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Morning']);
+    } finally { window.matchMedia = before; }
+  });
+
   it('on a phone a day is headed by its parts, and an opened sitting\'s items carry their time in the support line', async () => {
     const before = window.matchMedia;
     window.matchMedia = (query) => ({
@@ -713,7 +761,7 @@ describe('historyModel', () => {
     expect(playStart({})).toEqual({ startAt: 0 });
   });
   it('how far it got, in words', () => {
-    const at = (playhead, duration = 9000) => placeWords({ playhead, duration, finished: false });
+    const at = (playhead, duration = 9000) => placeWords({ place: { playhead, duration, finished: false } });
     expect(at(8400)).toBe('Stopped 10 min before the end');
     expect(at(600)).toBe('Stopped 2 h 20 min before the end');
     expect(at(1800)).toBe('Stopped 2 h before the end');
@@ -725,7 +773,7 @@ describe('historyModel', () => {
   it('the devices of a list: each name once, in the alphabet, a browser nobody named last', () => {
     const nameFor = (id) => ({ 'fleet:tv': 'Test TV', 'fleet:tv-old': 'Test TV', 'browser:me': 'this device', 'fleet:den': 'Den TV' }[id] ?? 'a browser');
     const named = playedOn(nameFor, 'This browser');
-    const list = ['browser:x', 'fleet:tv', 'browser:me', 'fleet:tv-old', 'browser:y', 'fleet:den', null].map((deviceId) => ({ deviceId, items: [] }));
+    const list = ['browser:x', 'fleet:tv', 'browser:me', 'fleet:tv-old', 'browser:y', 'fleet:den', null];
     expect(sittingDevices(list, named)).toEqual(['Den TV', 'Test TV', 'This browser', 'A browser']);
   });
   it('▶ replays the items an occasion, album or playlist sitting played, never its list id', () => {

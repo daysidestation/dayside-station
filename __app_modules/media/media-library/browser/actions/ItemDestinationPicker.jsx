@@ -48,14 +48,15 @@ export function ItemDestinationPicker({ action, onClose, returnFocusRef }) {
     launchedFrom: container ? containerLaunch(item.contentId, action.item) : action.launchedFrom,
   });
   // `action.items`: several leaf items played as one queue (History's ▶).
+  const start = Number.isFinite(action.startAt) ? { seconds: action.startAt, resume: false } : {};
   const collectionItems = !adding && Array.isArray(action.items) && action.items.length > 1
-    ? action.items.map(entry => ({ ...resultToQueueInput(entry), playContext: mediaPlayContext({ remote: true, entry: action.entry, launchedFrom: action.launchedFrom }) }))
+    ? action.items.map((entry, index) => ({ ...resultToQueueInput(entry), ...(index === 0 ? start : {}), playContext: mediaPlayContext({ remote: true, entry: action.entry, launchedFrom: action.launchedFrom }) }))
     : null;
   const source = {
     [adding ? 'queue' : 'play']: item.contentId, title: item.title,
     // Several items ride a GET query to a screen: compacted (id and title, one shared context).
     itemAction: compactCollection({
-      kind: adding ? 'add' : 'playNow', item: { ...item, playContext, ...(Number.isFinite(action.startAt) ? { seconds: action.startAt, resume: false } : {}) }, clearRest: !adding && (container || !!collectionItems),
+      kind: adding ? 'add' : 'playNow', item: { ...item, playContext, ...start }, clearRest: !adding && (container || !!collectionItems),
       ...(collectionItems ? { collectionItems } : {}),
     }),
   };

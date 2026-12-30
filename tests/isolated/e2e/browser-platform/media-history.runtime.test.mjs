@@ -51,3 +51,41 @@ test('what was left unfinished resumes, what was finished plays again', async ({
   await page.getByTestId('history-sitting-1-toggle').click();
   await expect(page.getByTestId('history-sitting-1-play')).toHaveText('Play again');
 });
+
+test('two people, an item that is gone and a device that is off: each row says what is true, and a play that cannot go says so', async ({ page }) => {
+  const people = [{ id: 'person-a', name: 'Person A' }, { id: 'person-b', name: 'Person B' }];
+  const sittings = [
+    { ...film(1, 'fleet:den', 30), kind: 'app', surface: 'fitness', label: 'Workout · Person A & Person B', audience: people },
+    // The library no longer has it: its name is the one it was played under, with no picture.
+    film(2, 'fleet:den', 60, { thumbnail: null, art: { url: null, shape: 'tall' } }),
+  ];
+  const sent = [];
+  await openHeld(page, { name: 'history-edges', width: 390, url: '/library/history', answer: ({ pathname, searchParams }) => {
+    if (pathname.endsWith('/household/history')) return { tz: 'UTC', degraded: false, more: false, devices: ['fleet:den'], sittings };
+    if (pathname.endsWith('/device/config')) return { devices: { den: { name: 'Den TV', fleet: true, content_control: { provider: 'fixture' } } } };
+    if (pathname.endsWith('/media/screens')) return { screens: [{ id: 'fleet:den', screenId: 'den', name: 'Den TV' }] };
+    if (pathname.endsWith('/info/plex/2')) return { status: 404 };
+    if (pathname.endsWith('/device/den/load')) { sent.push(JSON.parse(searchParams.get('itemAction') ?? 'null')); return { ok: false, error: 'Den TV did not answer', failedStep: 'power' }; }
+    return undefined;
+  } });
+  await page.getByRole('button', { name: /Plays on/ }).click();
+  await page.getByText('Den TV', { exact: true }).last().click();
+  await page.keyboard.press('Escape');
+  const [workout, gone] = [page.getByTestId('history-sitting-0'), page.getByTestId('history-sitting-1')];
+  await expect(workout).toContainText('Workout · Person A & Person B');
+  await expect(workout.getByTestId('history-faces').getByRole('img')).toHaveCount(2);
+  await expect(gone).toContainText('Sample film 2');
+  await expect(gone.getByTestId('history-sitting-1-line')).toHaveText('Den TV · Film');
+
+  await page.getByTestId('history-sitting-1-toggle').click();
+  await page.getByTestId('history-sitting-1-play').click();
+  await expect.poll(() => sent.length).toBeGreaterThan(0);
+  expect(sent[0].item).toMatchObject({ contentId: 'plex:2', seconds: 0, resume: false });
+  await expect(page.getByText(/Den TV/).filter({ hasText: /couldn’t|couldn't|did not|didn’t|not answer|failed/i }).first()).toBeVisible();
+
+  await page.goto('/library/history');
+  await page.getByTestId('history-sitting-1-toggle').click();
+  await page.getByRole('button', { name: 'Open Sample film 2' }).click();
+  await expect(page).toHaveURL(/\/library\/item\/plex\/2$/);
+  await expect(page.getByText('That isn’t in the Library')).toBeVisible();
+});

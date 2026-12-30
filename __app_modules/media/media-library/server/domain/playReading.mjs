@@ -109,7 +109,12 @@ export function groupSittings(rows, {
       sitting._audience.add(userId);
       sitting.audience.push(userId);
     }
-    if (sitting._seen.has(row.contentId)) continue;
+    if (sitting._seen.has(row.contentId)) {
+      // Begun again: the item keeps its first start, and says when the last one was.
+      const again = sitting.items.find((item) => item.contentId === row.contentId);
+      if (again) again.lastStartedAt = row.startedAt;
+      continue;
+    }
     sitting._seen.add(row.contentId);
     sitting.count += 1;
     if (sitting.items.length < SITTING_ITEMS_KEPT) {

@@ -21,6 +21,12 @@ describe('ItemDestinationPicker with several items', () => {
     expect(source.itemAction.collectionPlayContext).toMatchObject({ surface: 'media', initiation: 'sent', entry: { point: 'history', position: 2 } });
   });
 
+  it('several items keep where the first one starts', () => {
+    const items = [{ id: 'plex:a', title: 'A', itemType: 'leaf' }, { id: 'plex:b', title: 'B', itemType: 'leaf' }];
+    render(<MantineProvider><ItemDestinationPicker action={{ kind: 'playOn', item: items[0], items, startAt: 0 }} onClose={() => {}} /></MantineProvider>);
+    expect(seen.at(-1).itemAction.collectionItems).toEqual([{ contentId: 'plex:a', title: 'A', seconds: 0, resume: false }, { contentId: 'plex:b', title: 'B' }]);
+  });
+
   it('one item stays a plain play', () => {
     const item = { id: 'plex:a', title: 'A', itemType: 'leaf' };
     render(<MantineProvider><ItemDestinationPicker action={{ kind: 'playOn', item }} onClose={() => {}} /></MantineProvider>);

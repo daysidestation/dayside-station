@@ -733,31 +733,37 @@ export class HouseholdMediaMemoryService {
    * the first few items of each are described from the catalog, newest
    * sittings first, each content id once. An item's newest play carries its saved place
    * (`place`): an older play of it got to a place nobody kept, and a song has none, as in
-   * carry on. `audience` keeps only members of
+   * carry on. An item that is on a device now says so on its newest play (`now`: 'playing' or
+   * 'paused'). `devices` in the answer names every device of the window, also those whose sittings
+   * did not fit in `limit` (`more`: some did not); `devices` in the question asks for some only.
+   * `audience` keeps only members of
    * this household. `tz` is the timezone the `localTime` stamps are in.
-   * @param {{householdId?: string, days?: number|string, limit?: number|string}} [q]
-   * @returns {Promise<{sittings: Object[], tz: string|null, degraded: boolean}>}
+   * @param {{householdId?: string, days?: number|string, limit?: number|string, devices?: string}} [q] - `devices`: ids, a comma between them
+   * @returns {Promise<{sittings: Object[], devices: string[], more: boolean, tz: string|null, degraded: boolean}>}
    */
-  async history({ householdId, days, limit } = {}) {
+  async history({ householdId, days, limit, devices } = {}) {
     const window = clampLimit(days, HISTORY_DAYS, HISTORY_MAX_DAYS);
     const max = clampLimit(limit, HISTORY_SITTINGS);
     const tz = this.#readTimezone();
-    if (!this.#playLedger) return { sittings: [], tz, degraded: false };
+    if (!this.#playLedger) return { sittings: [], devices: [], more: false, tz, degraded: false };
+    const only = typeof devices === 'string' && devices ? new Set(devices.split(',')) : null;
     const budget = this.#budget();
-    const [plays, removed, places] = await Promise.all([
+    const [plays, removed, places, { list: playing }] = await Promise.all([
       this.#ledgerPlays({ from: new Date(this.#clock.now() - window * DAY_MS).toISOString() }),
       this.#listsStore.loadRemoved(householdId),
       this.#savedPlaces(budget),
+      this.#readNowPlaying(),
     ]);
     const appScreens = this.appScreens();
-    const sittings = [];
+    const all = [];
     const shown = await this.#onlyPermitted(plays, (row) => [row.contentId], budget);
     for (const sitting of groupSittings(shown, { appScreens })) {
-      if (sittings.length >= max) break;
       const items = sitting.items.filter((item) => !isHiddenByRemoval(removed, item.contentId, item.localTime ?? item.startedAt));
       if (!items.length) continue;
-      sittings.push({ ...sitting, items, count: Math.max(items.length, sitting.count - (sitting.items.length - items.length)) });
+      all.push({ ...sitting, items, count: Math.max(items.length, sitting.count - (sitting.items.length - items.length)) });
     }
+    const asked = only ? all.filter((sitting) => only.has(sitting.deviceId)) : all;
+    const sittings = asked.slice(0, max);
     // Newest sittings first, each id once: when the budget runs out, the
     // older rows are the ones left without pictures.
     const wanted = [...new Set(sittings.flatMap((s) => s.items.slice(0, HISTORY_DESCRIBED_ITEMS).map((i) => i.contentId)))];
@@ -769,14 +775,18 @@ export class HouseholdMediaMemoryService {
       return members.get(userId);
     };
     const newest = new Map();
-    for (const item of sittings.flatMap((sitting) => sitting.items)) {
-      if (!((Date.parse(item.startedAt) || 0) <= (Date.parse(newest.get(item.contentId)?.startedAt) || -1))) newest.set(item.contentId, item);
+    const lastStart = (item) => (item ? Date.parse(item.lastStartedAt ?? item.startedAt) || 0 : -1);
+    for (const item of all.flatMap((sitting) => sitting.items)) {
+      if (lastStart(item) > lastStart(newest.get(item.contentId))) newest.set(item.contentId, item);
     }
+    const nowOn = new Map(playing.map((np) => [np.contentId, np.state === 'paused' ? 'paused' : 'playing']));
     const out = sittings.map((sitting) => {
       const items = sitting.items.map((item, index) => {
         const display = index < HISTORY_DESCRIBED_ITEMS ? displays.get(item.contentId) ?? null : null;
         const type = display?.type ?? item.kind ?? null;
-        const place = newest.get(item.contentId) === item && !NOT_RESUMABLE_TYPES.has(type) ? places.get(item.contentId) : null;
+        const isNewest = newest.get(item.contentId) === item;
+        const place = isNewest && !NOT_RESUMABLE_TYPES.has(type) ? places.get(item.contentId) : null;
+        const now = isNewest ? nowOn.get(item.contentId) : null;
         return {
           contentId: item.contentId,
           title: display?.title ?? item.title ?? null,
@@ -791,6 +801,7 @@ export class HouseholdMediaMemoryService {
           ...(display?.parentTitle ? { parentTitle: display.parentTitle } : {}),
           ...(type === 'episode' && display?.itemIndex != null ? { parentIndex: display.parentIndex, itemIndex: display.itemIndex } : {}),
           ...(place ? { place } : {}),
+          ...(now ? { now } : {}),
         };
       });
       const audience = sitting.audience
@@ -819,7 +830,7 @@ export class HouseholdMediaMemoryService {
       householdId: householdId ?? null, days: window, rows: plays.length, sittings: out.length,
       described: wanted.length, degraded: budget.degraded,
     });
-    return { sittings: out, tz, degraded: budget.degraded };
+    return { sittings: out, devices: [...new Set(all.map((sitting) => sitting.deviceId))], more: asked.length > max, tz, degraded: budget.degraded };
   }
 
   /** A member of this household's name; null for anyone else, or a member with no name. */

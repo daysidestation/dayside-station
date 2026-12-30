@@ -342,15 +342,19 @@ export function sittingScreen(sitting, nameFor) {
   return sitting?.deviceId ? capital(nameFor?.(sitting.deviceId) ?? null) : null;
 }
 
-/** The devices these sittings played on, each name once, in the alphabet; browsers nobody named come last, as one. */
-export function sittingDevices(sittings, nameFor) {
+/** Device ids by name, each name once, in the alphabet; browsers nobody named come last, as one. */
+export function sittingDevices(deviceIds, nameFor) {
   const unnamed = capital(nameFor?.('browser:~') ?? null);
-  return [...new Set(sittings.map((sitting) => sittingScreen(sitting, nameFor)).filter(Boolean))]
+  return [...new Set(deviceIds.map((deviceId) => sittingScreen({ deviceId }, nameFor)).filter(Boolean))]
     .sort((a, b) => (a === unnamed) - (b === unnamed) || a.localeCompare(b));
 }
 
-/** How far an item got: "Finished", "Stopped 10 min before the end"; null when nobody knows, or it had not begun. */
-export function placeWords(place) {
+const NOW_WORDS = { playing: 'Playing now', paused: 'Paused now' };
+
+/** How far an item got: "Playing now", "Finished", "Stopped 10 min before the end"; null when nobody knows, or it had not begun. */
+export function placeWords(row) {
+  if (NOW_WORDS[row?.now]) return NOW_WORDS[row.now];
+  const place = row?.place;
   if (!place) return null;
   if (place.finished) return 'Finished';
   if (!(place.playhead > 0) || !(place.duration > 0)) return null;
@@ -382,7 +386,7 @@ export function sittingWhereLine(sitting, nameFor) {
     .find((t) => typeof t === 'string' && t.trim() && !name0.startsWith(t.trim()));
   const about = named ?? (from ? from.trim() : null);
   const word = only ? kindWord({ ...only, type: itemType(only) }) : null;
-  return [screen, about && !/^S\d/.test(word ?? '') ? null : word, about, placeWords(only?.place)].filter(Boolean).join(' · ');
+  return [screen, about && !/^S\d/.test(word ?? '') ? null : word, about, placeWords(only)].filter(Boolean).join(' · ');
 }
 
 /** An item's artist, show or album: the first of them it has that is not its own name. */

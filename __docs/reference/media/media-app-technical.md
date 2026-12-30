@@ -1022,7 +1022,10 @@ with no ledger wired).
 History (media-app.md, "History (job 6)"): the play ledger over the last
 `days` (default 14, at most 90, the ledger's retention), grouped into
 sittings and named on the server. `limit` caps the sittings (default 60, at
-most 200), newest first.
+most 200), newest first. `devices` (ids, a comma between them) asks for the
+sittings of those only. The answer names every device of the window
+(`devices`), also those whose sittings did not fit, and says when some did not
+(`more`).
 
 - Rows are grouped by `groupSittings` in
   `__app_modules/media/media-library/server/domain/playReading.mjs`: one screen, one
@@ -1073,14 +1076,18 @@ most 200), newest first.
     "count" (distinct items), "label",
     "audience": [{ "id", "name" }],
     "items": [{ "contentId", "title", "thumbnail", "art", "type", "startedAt", "localTime", "parentId", "grandparentId",
-                "grandparentTitle"?, "parentTitle"? }]
+                "grandparentTitle"?, "parentTitle"?, "parentIndex"?, "itemIndex"?, "place"?, "now"? }]
   }],
+  "devices": ["<deviceId>"], "more": false,
   "tz": "<IANA zone>"|null,
   "degraded": false }
 ```
 
 `items` keeps up to 50 per sitting, in play order; `count` counts them all.
-Without a ledger wired the answer is `{ sittings: [], tz, degraded: false }`.
+An item's newest play, by its last start on any device, carries `place`
+(`{ playhead, duration, finished }`) and, while it is on a device, `now`
+(`playing` or `paused`).
+Without a ledger wired the answer is `{ sittings: [], devices: [], more: false, tz, degraded: false }`.
 The read logs `media.history.read {days, rows, sittings, described, degraded}`
 at debug.
 
