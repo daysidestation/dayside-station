@@ -121,7 +121,7 @@ and the button still held from launching the game is ignored). While a
 fingerprint prompt from the menu is up the game stays paused; a cancelled scan,
 a "that's not you", or an overwrite question reopens the menu rather than
 dropping the kid into an unsaved game. Off the kiosk there is no fingerprint reader, so the menu does not
-open at launch and its Player section reads "Saving works at the garage".
+open at launch and its Player section reads "Nobody is chosen, so this game is not saved".
 
 **One person's game: `save_owner: <user>`.** For a save that must only ever be
 one child's (a long RPG one child is playing through):

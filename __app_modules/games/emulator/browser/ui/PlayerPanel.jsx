@@ -110,7 +110,7 @@ export function PlayerPanel({
             </>
           ) : (
             <div className="emu-player-panel__choice">
-              <span className="emu-player-panel__offkiosk">Saving works at the garage</span>
+              <span className="emu-player-panel__offkiosk">Nobody is chosen, so this game is not saved</span>
               {onJustPlay && (
                 <button type="button" className="emu-player-panel__btn" data-autofocus onClick={onJustPlay}>Just play</button>
               )}

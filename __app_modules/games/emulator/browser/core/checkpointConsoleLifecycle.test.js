@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { beforeEach, afterEach, describe, it, expect, vi } from 'vitest';
 import { createEmulatorCheckpointHarness, createMemoryCheckpointJournal } from '../../../../../tests/_lib/emulatorCheckpointHarness.mjs';
 import { createCheckpointClient, checkpointDigest } from './checkpointClient.js';
-import { createCheckpointConsoleLifecycle } from './checkpointConsoleLifecycle.js';
+import { CLOSE_LIMIT_MS, KEPT_WORDS_MS, createCheckpointConsoleLifecycle } from './checkpointConsoleLifecycle.js';
 let env, client, journal, controllers;
 const captured = label => ({ state: new Uint8Array(Buffer.from(`state-${label}`)), battery: new Uint8Array(Buffer.from(`battery-${label}`)) });
 beforeEach(() => { env = createEmulatorCheckpointHarness(); client = createCheckpointClient({ fetchImpl: env.fetchImpl }); journal = createMemoryCheckpointJournal(); controllers = []; });
@@ -176,10 +176,40 @@ describe('leaving while the save server cannot be reached', () => {
     expect((await controller.exit()).status).toBe('error');
     expect(controller.getState().error).not.toBeNull();
   });
-  it('stays on a refusal, and any other host stays until the server has it', async () => {
-    const refused = make({ client: { ...client, putCheckpoint: async () => ({ status: 'error', code: 'game_not_sent', error: 'To save here, send this game to this screen', httpStatus: 403 }) }, leaveWhenKept: true });
+  const notSent = () => ({ ...client, putCheckpoint: async () => ({ status: 'error', code: 'game_not_sent', error: 'To save here, send this game to this screen', httpStatus: 403 }) });
+  it('says that a game sent too long ago is kept here, then lets it close', async () => {
+    const seen = [];
+    const { controller, native } = make({ client: notSent(), leaveWhenKept: true, keptWordsMs: 30, onStateChange: state => seen.push(state.error?.error) });
+    await start(controller, native); native.advance('last');
+    const asked = Date.now();
+    expect(await controller.exit()).toMatchObject({ status: 'deferred', code: 'game_not_sent' });
+    expect(Date.now() - asked).toBeGreaterThanOrEqual(25);
+    expect(seen.at(-1)).toMatch(/kept on this screen/);
+    expect(Buffer.from((await journal.list(env.key)).at(-1).snapshot).toString()).toBe('state-last');
+  });
+  it('says so in play too, stops the game, and then closes without saying it again', async () => {
+    const { controller, native } = make({ client: notSent(), leaveWhenKept: true, keptWordsMs: 60_000 });
+    await start(controller, native); native.advance('in play');
+    expect((await controller.save()).status).toBe('error');
+    expect(controller.getState()).toMatchObject({ canPlay: false, error: { error: expect.stringMatching(/kept on this screen/) } });
+    expect((await controller.exit()).status).toBe('deferred');
+  });
+  it('waits no longer than its limit for a server that hangs, and keeps the save here', async () => {
+    const held = deferred();
+    const { controller, native } = make({ client: { ...client, putCheckpoint: async (...args) => { await held.promise; return client.putCheckpoint(...args); } }, leaveWhenKept: true, closeLimitMs: 40 });
+    await start(controller, native); native.advance('last');
+    expect((await controller.exit()).status).toBe('deferred');
+    expect(Buffer.from((await journal.list(env.key)).at(-1).snapshot).toString()).toBe('state-last');
+    held.resolve(); await controller.settled();
+    expect((await env.repository.read(env.key)).snapshot.toString()).toBe('state-last');
+  });
+  it('gives the sender its answer well inside the 15 seconds it waits', () => {
+    expect(CLOSE_LIMIT_MS + KEPT_WORDS_MS).toBeLessThan(12_000);
+  });
+  it('stays on a real refusal, and any other host stays until the server has it', async () => {
+    const refused = make({ client: { ...client, putCheckpoint: async () => ({ status: 'error', code: 'ECHECKPOINTCONFLICT', error: 'Progress changed since this game was loaded', httpStatus: 409 }) }, leaveWhenKept: true });
     await start(refused.controller, refused.native);
-    expect(await refused.controller.exit()).toMatchObject({ status: 'error', error: 'To save here, send this game to this screen' });
+    expect(await refused.controller.exit()).toMatchObject({ status: 'error', error: 'Progress changed since this game was loaded' });
     refused.controller.dispose(); for (const record of await journal.list(env.key)) await journal.acknowledge(env.key, record.captureId, record.fingerprint);
     const usual = make({ client: offline() }); await start(usual.controller, usual.native);
     expect((await usual.controller.exit()).status).toBe('error');

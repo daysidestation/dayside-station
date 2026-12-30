@@ -14,6 +14,11 @@ const response = (body, status = 200) => ({ ok: status >= 200 && status < 300, s
 const capture = () => ({ expectedRevision: null, captureId: 'capture-one', sessionId: 'session-one', sequence: 1,
   provenance, snapshot: new Uint8Array(Buffer.from('state-one')), battery: new Uint8Array(Buffer.from('battery-one')) });
 describe('protected checkpoint client', () => {
+  it('says a lost connection in plain words', async () => {
+    const client = createCheckpointClient({ fetchImpl: async () => { throw new TypeError('Failed to fetch'); } });
+    expect(await client.getCheckpoint(key)).toMatchObject({ status: 'error', code: 'ECHECKPOINTUNAVAILABLE', httpStatus: null,
+      error: 'The server cannot be reached. Check the connection and try again.' });
+  });
   it('verifies a separately selected sealed recovery point and rejects a repair acknowledgment for different bytes', async () => {
     const fetchImpl = vi.fn(async () => response({ head: head() }));
     const client = createCheckpointClient({ fetchImpl });

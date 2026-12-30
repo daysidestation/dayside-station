@@ -215,9 +215,14 @@ its final save, so a blip at exit shows **Retry saving**.
 
 On a screen a game was sent to (`leaveWhenKept`), exit waits for the save too, but a
 server that cannot be reached does not hold the TV: once the last capture is in the
-on-device journal the game may close. The capture is sent the next time that player's
-game opens on that screen, before anything is resumed. A save the server refuses
-always keeps the game open, with the refusal's words.
+on-device journal the game may close. Closing waits 8 seconds for a server that does not
+answer (`CLOSE_LIMIT_MS`): whoever sent another item gives up after 15. The capture is
+sent the next time that player's game opens on that screen, before anything is resumed.
+
+When the send itself has ended (`game_not_sent`, at most 12 hours after it), the game
+stops and says that it is kept on this screen until it is sent here again. It may then
+close; if the last save is the first to be refused, the words stay for 3 seconds. Any
+other refusal, such as a conflict, keeps the game open with the refusal's words.
 
 ## Who played, and the way back
 

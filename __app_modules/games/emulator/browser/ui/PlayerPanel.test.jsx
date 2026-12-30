@@ -31,9 +31,9 @@ describe('PlayerPanel', () => {
     expect(screen.getByText('Save as me')).toBeTruthy();
   });
 
-  it('off the kiosk: no dead fingerprint buttons, says where saving works', () => {
+  it('off the kiosk: no dead fingerprint buttons, says the game is not saved', () => {
     render(<PlayerPanel savers={[saver]} canIdentify={false} onJustPlay={() => {}} />);
-    expect(screen.getByText('Saving works at the garage')).toBeTruthy();
+    expect(screen.getByText('Nobody is chosen, so this game is not saved')).toBeTruthy();
     expect(screen.queryByText('Save as me')).toBeNull();
     expect(screen.queryByLabelText('Continue as User_5')).toBeNull();
     expect(screen.getByText('Just play')).toBeTruthy();

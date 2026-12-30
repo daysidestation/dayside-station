@@ -49,7 +49,7 @@ test('by keyboard: the card, play, the menu, and Back only after the last save i
   expect(stepsIn((await fixture.repository.read(fixture.key)).snapshot)).toBe(7);
   release();
   await expect(playing(page)).toHaveCount(0);
-  expect(new URL(page.url()).pathname).toBe('/');
+  await expect(page).toHaveURL(/^[^/]+\/\/[^/]+\/$/);
   const last = await fixture.repository.read(fixture.key);
   expect(stepsIn(last.snapshot)).toBe(8);
   expect(last.origin).toMatchObject({ actor: 'adult-a', deviceId: 'office-tv' });
@@ -98,21 +98,56 @@ test('closing with no network keeps the last save here; the next opening sends i
   expect((await fixture.repository.read(fixture.key)).origin.actor).toBe('adult-a');
 });
 
-test('a refused save keeps the game on the screen with its words; sending the game again lets it save and close', async ({ page }) => {
+test('a refused save keeps the game on the screen, also when another item is sent', async ({ page }) => {
+  fixture = await screenGame(page);
+  await page.goto(`/screen/office-tv?display=app:game/${CATALOG_ID}`);
+  await running(page);
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(() => steps(page)).toBe(1);
+  // The player's progress moved on elsewhere: this save would overwrite it.
+  await fixture.saved({ battery: 5, moment: 5 });
+  fixture.command('display', { contentId: 'app:game/gb/other-game-usa' });
+  await expect(page.getByText('Progress changed since this game was loaded')).toBeVisible();
+  await page.waitForTimeout(500);
+  await expect(page.getByRole('heading', { name: 'Sample Game' })).toBeAttached();
+  await expect(page.getByRole('heading', { name: 'Other Game' })).toHaveCount(0);
+  expect(stepsIn((await fixture.repository.read(fixture.key)).battery)).toBe(5);
+});
+
+test('a game whose send has ended says that it is kept here, closes, and is saved when it is sent again', async ({ page }, info) => {
   fixture = await screenGame(page, { sent: { sendId: 'send-1' } });
   await page.goto(ADDRESS);
   await running(page);
   await page.keyboard.press('ArrowRight');
+  await expect.poll(() => steps(page)).toBe(1);
   fixture.sentGames.revoke('send-1');
   await page.evaluate(() => history.back());
-  await expect(page.getByText('To save here, send this game to this screen')).toBeVisible();
-  await expect(playing(page)).toBeVisible();
-  fixture.send({ sendId: 'send-2' });
-  await page.evaluate(() => history.back());
+  await expect(page.getByText(/Your game is kept on this screen/)).toBeVisible();
+  await page.screenshot({ path: info.outputPath('7-kept-here.png') });
   await expect(playing(page)).toHaveCount(0);
+  expect(await fixture.repository.read(fixture.key)).toBeNull();
+  fixture.send({ sendId: 'send-2' });
+  await page.goto(ADDRESS);
+  await expect(card(page)).toBeVisible();
   const last = await fixture.repository.read(fixture.key);
   expect(stepsIn(last.snapshot)).toBe(1);
   expect(last.origin.actor).toBeNull();
+});
+
+test('a server that hangs holds the screen for 8 seconds at most, and the save is kept', async ({ page }) => {
+  fixture = await screenGame(page);
+  await page.goto(`/screen/office-tv?display=app:game/${CATALOG_ID}`);
+  await running(page);
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(() => steps(page)).toBe(1);
+  const release = hold(fixture, 'PUT /api/v1/emulator/checkpoint');
+  const asked = Date.now();
+  fixture.command('display', { contentId: 'app:game/gb/other-game-usa' });
+  await expect(page.getByRole('heading', { name: 'Other Game' })).toBeAttached({ timeout: 12_000 });
+  expect(Date.now() - asked).toBeGreaterThan(7_000);
+  expect(Date.now() - asked).toBeLessThan(11_000);
+  release();
+  await expect.poll(async () => { const head = await fixture.repository.read(fixture.key); return head && stepsIn(head.snapshot); }).toBe(1);
 });
 
 test('a page reloaded in play goes on as the same send', async ({ page }) => {
@@ -148,24 +183,59 @@ test('on a screen page Escape opens the menu, and Back on the phone remote saves
   expect(stepsIn((await fixture.repository.read(fixture.key)).snapshot)).toBe(1);
 });
 
-test('another item sent in play waits for the save; refused, the game stays', async ({ page }) => {
+test('another item sent in play waits for the save', async ({ page }) => {
   fixture = await screenGame(page, { sent: { sendId: 'send-1' } });
   await page.goto(`/screen/office-tv?display=app:game/${CATALOG_ID}`);
   await running(page);
   await page.keyboard.press('ArrowRight');
   await expect.poll(() => steps(page)).toBe(1);
-  fixture.sentGames.revoke('send-1');
-  fixture.command('display', { contentId: 'app:game/gb/other-game-usa' });
-  await expect(page.getByText('To save here, send this game to this screen')).toBeVisible();
-  await expect(playing(page)).toBeVisible();
-  fixture.send({ sendId: 'send-2' });
   const release = hold(fixture, 'PUT /api/v1/emulator/checkpoint');
   fixture.command('display', { contentId: 'app:game/gb/other-game-usa' });
-  await page.waitForTimeout(300);
+  await page.waitForTimeout(500);
   await expect(page.getByRole('heading', { name: 'Sample Game' })).toBeAttached();
   release();
   await expect(page.getByRole('heading', { name: 'Other Game' })).toBeAttached();
   expect(stepsIn((await fixture.repository.read(fixture.key)).snapshot)).toBe(1);
+});
+
+test('the same game sent again while the first still saves: each sitting saves under its own send', async ({ page }) => {
+  fixture = await screenGame(page, { sent: { sendId: 'send-1' } });
+  await page.goto(`/screen/office-tv?display=app:game/${CATALOG_ID}`);
+  await running(page);
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(() => steps(page)).toBe(1);
+  const release = hold(fixture, 'PUT /api/v1/emulator/checkpoint');
+  await page.evaluate(() => { window.__first = window.EJS_emulator; });
+  fixture.send({ sendId: 'send-2', startedBy: 'child-a' });
+  fixture.command('display', { contentId: `app:game/${CATALOG_ID}` });
+  await expect(page.getByText('Saving progress…')).toBeVisible();
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(() => window.EJS_emulator === window.__first)).toBe(true);
+  expect(await fixture.repository.read(fixture.key)).toBeNull();
+  release();
+  await expect(card(page)).toBeVisible();
+  const first = await fixture.repository.read(fixture.key);
+  expect(stepsIn(first.snapshot)).toBe(1);
+  expect(first.origin.actor).toBe('adult-a');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => page.evaluate(() => window.EJS_emulator && window.EJS_emulator !== window.__first && !window.EJS_emulator.paused)).toBe(true);
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(() => steps(page)).toBe(2);
+  fixture.command('input', { action: 'escape' });
+  await expect(playing(page)).toHaveCount(0);
+  const second = await fixture.repository.read(fixture.key);
+  expect(stepsIn(second.snapshot)).toBe(2);
+  expect(second.origin.actor).toBe('child-a');
+  expect(second.sessionId).not.toBe(first.sessionId);
+  expect(fixture.saves.map((save) => [save.body.sendId, save.status])).toEqual([['send-1', 200], ['send-2', 200]]);
+});
+
+test('a muted screen hears no sound from the game', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('screen-volume-office-tv', JSON.stringify({ master: 0 })));
+  fixture = await screenGame(page);
+  await page.goto(`/screen/office-tv?display=app:game/${CATALOG_ID}`);
+  await running(page);
+  expect(await page.evaluate(() => [window.EJS_volume, window.EJS_emulator.volume])).toEqual([0, 0]);
 });
 
 test('a new game starts at the beginning with no card, once, and the older save stays in the history', async ({ page }) => {

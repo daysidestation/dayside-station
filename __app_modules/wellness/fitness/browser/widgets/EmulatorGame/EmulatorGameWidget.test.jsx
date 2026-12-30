@@ -468,12 +468,12 @@ describe('EmulatorGameWidget save choice at launch', () => {
     expect(el.getAttribute('data-menu-open-at-launch')).toBe('0');
   });
 
-  it('off the kiosk: closed at launch, and the panel says where saving works', async () => {
+  it('off the kiosk: closed at launch, and the panel says that the game is not saved', async () => {
     kiosk.value = false;
     sharedApi();
     const el = await launch();
     expect(el.getAttribute('data-menu-open-at-launch')).toBe('0');
-    expect(screen.getByText('Saving works at the garage')).toBeTruthy();
+    expect(screen.getByText('Nobody is chosen, so this game is not saved')).toBeTruthy();
     expect(screen.queryByText('Save as me')).toBeNull();
   });
 

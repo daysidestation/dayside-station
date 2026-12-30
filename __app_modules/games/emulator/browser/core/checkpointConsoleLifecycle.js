@@ -12,16 +12,24 @@ export function captureCheckpoint(engine, saveMode) {
 /** How long autosaves may fail quietly before play stops for a review. */
 export const SAVE_BEHIND_LIMIT_MS = 10 * 60 * 1000;
 
+/** `leaveWhenKept`: how long closing waits for the server. Whoever sends another item gives up after 15 seconds. */
+export const CLOSE_LIMIT_MS = 8000;
+/** How long the screen says that the save is kept here, before the game closes. */
+export const KEPT_WORDS_MS = 3000;
+const KEPT_WORDS = 'This game was sent here too long ago to be saved. Your game is kept on this screen: send it here again to save it.';
+const after = ms => new Promise(resolve => { setTimeout(resolve, ms); });
+
 /**
  * UI lifecycle boundary; it can retain a recovery decision across an engine reboot.
  *
  * `leaveWhenKept`: `exit()` may end as `deferred`, once the last save is on this device's disk and the server cannot
- * be reached. The next opening of this game for this player on this device sends it. Without it, leaving waits for
- * the server.
+ * be reached, does not answer within `closeLimitMs`, or no longer takes saves under this send (`game_not_sent`). The
+ * next opening of this game for this player on this device sends it. Without it, leaving waits for the server.
  */
 export function createCheckpointConsoleLifecycle({ engine: initialEngine, key, saveMode,
   client, journal, sendId, makeId, logger, onStateChange, isHeld = () => false,
-  now = () => Date.now(), behindLimitMs = SAVE_BEHIND_LIMIT_MS, leaveWhenKept = false } = {}) {
+  now = () => Date.now(), behindLimitMs = SAVE_BEHIND_LIMIT_MS, leaveWhenKept = false,
+  closeLimitMs = CLOSE_LIMIT_MS, keptWordsMs = KEPT_WORDS_MS } = {}) {
   let engine = initialEngine, held = false, disposed = false, verified = false;
   let localFault = null, exitPromise = null, lastPhase = null, selectedVariant = 'wasm';
   const operations = new Set();
@@ -87,6 +95,13 @@ export function createCheckpointConsoleLifecycle({ engine: initialEngine, key, s
           }
           publish(); return result;
         }
+        if (result.code === 'game_not_sent' && leaveWhenKept && await session.kept()) {
+          const alreadySaid = localFault?.code === result.code;
+          fail({ code: result.code, error: KEPT_WORDS });
+          if (!close) return localFault;
+          if (!alreadySaid) await after(keptWordsMs);
+          return { status: 'deferred', code: result.code };
+        }
         if (result.status === 'error') return fail(result);
         if (behindLogged) {
           behindLogged = false;
@@ -98,6 +113,15 @@ export function createCheckpointConsoleLifecycle({ engine: initialEngine, key, s
         return result;
       }).catch(fail));
     } catch (reason) { return Promise.resolve(fail(reason)); }
+  }
+  /** The last save, or `deferred` when the server takes too long and the save is on this device's disk. */
+  async function savingInTime() {
+    const last = saving({ close: true, retry: true });
+    if (!leaveWhenKept) return last;
+    const slow = {};
+    if (await Promise.race([last, after(closeLimitMs).then(() => slow)]) !== slow || !await session.kept()) return last;
+    logger?.warn?.('emulator.progress.kept-here', { ...key, code: 'ECHECKPOINTSLOW', pendingCount: session.getState().pendingCount });
+    return { status: 'deferred', code: 'ECHECKPOINTSLOW' };
   }
   async function retry() {
     localFault = null; exitPromise = null;
@@ -139,7 +163,7 @@ export function createCheckpointConsoleLifecycle({ engine: initialEngine, key, s
     exit() {
       if (exitPromise) return exitPromise;
       held = true; engine?.pause?.(); publish();
-      exitPromise = !verified ? Promise.resolve({ status: 'ok' }) : saving({ close: true, retry: true });
+      exitPromise = !verified ? Promise.resolve({ status: 'ok' }) : savingInTime();
       exitPromise.then(result => { if (['ok', 'deferred'].includes(result.status)) verified = false; else exitPromise = null; });
       return exitPromise;
     },

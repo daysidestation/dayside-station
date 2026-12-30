@@ -68,7 +68,9 @@ export function createCheckpointClient({ fetchImpl = (...args) => globalThis.fet
         code: data?.code || 'ECHECKPOINTUNAVAILABLE', error: data?.error || 'Could not read or save progress' };
       return { status: 'ok', data };
     } catch (err) {
-      return { status: 'error', httpStatus: null, code: err.code || 'ECHECKPOINTUNAVAILABLE', error: err.message };
+      // An error without a code of ours is the browser's own ("Failed to fetch"): no answer came.
+      return typeof err.code === 'string' ? { status: 'error', httpStatus: null, code: err.code, error: err.message }
+        : { status: 'error', httpStatus: null, code: 'ECHECKPOINTUNAVAILABLE', error: 'The server cannot be reached. Check the connection and try again.', detail: err.message };
     } finally { clearTimeout(timer); }
   }
   async function verifyHead(key, head) {
@@ -98,7 +100,7 @@ export function createCheckpointClient({ fetchImpl = (...args) => globalThis.fet
     let result;
     try { result = await operation(); }
     catch (err) { result = { status: 'error', httpStatus: null, code: err.code || 'ECHECKPOINTUNAVAILABLE', error: err.message }; }
-    if (result.status === 'error') logger?.warn?.('emulator.checkpoint.client-failed', { code: result.code, httpStatus: result.httpStatus, error: result.error });
+    if (result.status === 'error') logger?.warn?.('emulator.checkpoint.client-failed', { code: result.code, httpStatus: result.httpStatus, error: result.detail ?? result.error });
     return result;
   }
   const write = (key, capture, operation) => protect(async () => {
