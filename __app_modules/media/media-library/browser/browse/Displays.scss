@@ -1,0 +1,123 @@
+// browse/Displays.scss
+// On display: shelves of covers and the row of tabs. Layout only; colours come from
+// the --media-* aliases. Heights and widths of covers are worked out in shelfFit.js.
+@use "../../../../../frontend/src/styles/breakpoints" as *;
+
+.display-shelves {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 22px;
+  min-width: 0;
+  @include tablet-up { gap: 28px; }
+}
+// Two side by side where the page has room for them (shelfFit.js decides which).
+.display-shelves:has(> [data-size='half']) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 30px 48px;
+  > :not([data-size='half']) { grid-column: 1 / -1; }
+}
+.display-shelf { min-width: 0; }
+
+.display-shelf__head {
+  display: flex;
+  margin: 0;
+  font: inherit;
+}
+.display-shelf__open {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  min-height: 44px;
+  color: var(--media-text);
+  white-space: nowrap;
+  svg { flex: none; color: var(--ds-text-low); }
+  &:hover .display-shelf__name { text-decoration: underline; text-decoration-color: var(--ds-text-low); text-underline-offset: 3px; }
+}
+.display-shelf__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font: 600 1.125rem/1.35 var(--ds-font-heading);
+  @include tablet-up { font-size: 1.25rem; }
+}
+.display-shelf__facts {
+  flex: 0 100 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--media-muted);
+  font-size: 0.875rem;
+}
+
+// The shelf's edge runs the whole width; the covers stand on it.
+.cover-row {
+  display: flex;
+  align-items: flex-start;
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+  background: linear-gradient(var(--media-line), var(--media-line)) no-repeat 0 var(--shelf-h) / 100% 3px;
+}
+.cover-rows {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+  @include tablet-up { gap: 22px; }
+}
+.cover { flex: none; min-width: 0; }
+.cover__open { display: block; width: 100%; text-align: left; border-radius: 3px 3px 0 0; }
+.cover__frame {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  border-radius: 3px 3px 0 0;
+  &[data-picture='waiting'], &[data-picture='none'] { background: var(--media-surface); }
+  > .ds-skeleton { position: absolute; inset: 0; }
+  img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    object-position: bottom;
+  }
+}
+@media (hover: hover) {
+  .cover__open:hover .cover__title { color: var(--media-text); }
+}
+// Where a picture would be, the title itself.
+.cover__name {
+  position: absolute;
+  inset: 0;
+  padding: 12px;
+  overflow: hidden;
+  color: var(--media-text);
+  font: 600 1.125rem/1.25 var(--ds-font-heading);
+  overflow-wrap: anywhere;
+}
+// Always two lines high, so no shelf moves the ones below it.
+.cover__words {
+  display: block;
+  height: 2.65em;
+  margin-top: 9px;
+  overflow: hidden;
+  color: var(--media-muted);
+  font-size: 0.875rem;
+  line-height: 1.3;
+}
+.cover__title {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  &--one { display: block; white-space: nowrap; text-overflow: ellipsis; }
+}
+.cover__under {
+  display: block;
+  overflow: hidden;
+  color: var(--ds-text-low);
+  font-size: 0.8125rem;
+  line-height: 1.35;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
