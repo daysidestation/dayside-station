@@ -1,6 +1,6 @@
 // @vitest-environment dayside-dom
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { canReload, trackReload, getReloadCount, guardedReload, clearReloadGuard, MAX_RELOADS } from './reloadGuard.js';
+import { canReload, trackReload, getReloadCount, guardedReload, reloadPage, onAppReload, SAVE_LIMIT_MS, clearReloadGuard, MAX_RELOADS } from './reloadGuard.js';
 
 vi.mock('./logging/Logger.js', () => ({
   default: () => ({ info() {}, warn() {}, error() {}, debug() {} }),
@@ -63,6 +63,28 @@ describe('reloadGuard', () => {
     expect(reload).toHaveBeenCalledTimes(1);
     expect(fallback).not.toHaveBeenCalled();
     expect(getReloadCount()).toBe(1);
+  });
+
+  it('waits for what the page has to save, but not for ever', async () => {
+    vi.useFakeTimers();
+    try {
+      let saved;
+      const stops = [onAppReload(() => new Promise((resolve) => { saved = resolve; })), onAppReload(() => { throw new Error('no game'); })];
+      const reload = window.location.reload;
+      const before = reload.mock.calls.length;
+      const first = reloadPage();
+      await vi.advanceTimersByTimeAsync(10);
+      expect(reload).toHaveBeenCalledTimes(before);
+      saved(); await first;
+      expect(reload).toHaveBeenCalledTimes(before + 1);
+      const second = reloadPage();
+      await vi.advanceTimersByTimeAsync(SAVE_LIMIT_MS);
+      await second;
+      expect(reload).toHaveBeenCalledTimes(before + 2);
+      stops.forEach((stop) => stop());
+      reloadPage();
+      expect(reload).toHaveBeenCalledTimes(before + 3);
+    } finally { vi.useRealTimers(); }
   });
 
   it('guardedReload blocks and calls fallbackAction instead of looping once exhausted', () => {

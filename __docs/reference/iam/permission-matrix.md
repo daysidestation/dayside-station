@@ -111,6 +111,8 @@ Some operations must stay restricted while enforcement is off. They ask `rolesAl
 
 For participant management and state gates, pass `{ scoped: true }` only with the roles of the current authenticated membership in this household. A scoped owner can administer state gates and attest. A scoped owner or admin can manage participants. Legacy sessions and network roles keep their earlier host and state-gate checks. Hosting a party game still requires a game host role.
 
+`games.start-for-member` starts a child's or a teen's game for them. See [starting a game for someone else](README.md#starting-a-game-for-someone-else).
+
 ## How a role is stored
 
 | Selection | Stored representation | What happens when a permission is declared later |

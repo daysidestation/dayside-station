@@ -16,6 +16,7 @@ import { useCallback, useContext, useEffect, useReducer } from 'react';
 import { FleetContext } from "./FleetProvider.jsx";
 import { PeekContext } from "../peek/PeekContext.js";
 import { NavContext } from "../shell/navContext.js";
+import { sameContent } from "../cast/gameTargets.js";
 import { deviceName } from "./deviceDisplay.js";
 import { playStateOf } from "../peek/intentControls.js";
 import { intentCue, intentWords } from "../peek/intent.js";
@@ -36,7 +37,7 @@ export function playingOnScreen({ contentId, devices = [], entryFor, localId = n
     if (!device?.id || device.isLocal === true || device.id === localId) continue;
     const entry = entryFor(device.id);
     const snap = entry && !entry.offline && !entry.isStale ? entry.snapshot : null;
-    if (!snap || !ON_STATES.has(snap.state) || snap.currentItem?.contentId !== contentId) continue;
+    if (!snap || !ON_STATES.has(snap.state) || !sameContent(snap.currentItem?.contentId, contentId)) continue;
     const stop = intentFor?.(device.id, 'stop') ?? null;
     if (stop?.showIntent) continue;
     const play = intentFor?.(device.id, 'playState') ?? null;

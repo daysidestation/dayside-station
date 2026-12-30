@@ -26,6 +26,8 @@ const state = {
     config: { shuffle: false, repeat: 'off', volume: 70 },
   },
 };
+const api = vi.fn();
+vi.mock('../../../../../frontend/src/lib/api.mjs', async (original) => ({ ...(await original()), DaysideAPI: (...args) => api(...args) }));
 const enterPeek = vi.fn();
 const exitPeek = vi.fn();
 
@@ -63,7 +65,7 @@ const peekFleetStore = { subscribeAll: () => () => {}, getAll: () => emptyFleetE
 const retryList = vi.fn();
 function PeekTestProviders({ deviceId = 'tv-1', extraDevices = [] }) {
   return (
-    <FleetContext.Provider value={{ devices: [{ id: 'tv-1', name: 'Office TV', location: 'Office' }, ...extraDevices], store: peekFleetStore, statesSettled: state.settled, retryList }}>
+    <FleetContext.Provider value={{ devices: [{ id: 'tv-1', name: 'Office TV', location: 'Office' }, ...extraDevices], store: peekFleetStore, activities: state.activities, statesSettled: state.settled, retryList }}>
       <CastTargetProvider><MantineProvider><PeekPanel deviceId={deviceId} /></MantineProvider></CastTargetProvider>
     </FleetContext.Provider>
   );
@@ -89,6 +91,7 @@ beforeEach(() => {
   transport.stop.mockResolvedValue({ ok: true });
   transport.seekAbs.mockResolvedValue({ ok: true });
   state.entry = {};
+  state.activities = undefined;
   state.snapshot = {
     state: 'playing',
     currentItem: { contentId: 'plex:arrival', title: 'Arrival', duration: 7200 },
@@ -156,6 +159,32 @@ describe('PeekPanel before the screens have answered', () => {
       expect(screen.queryByRole('alert')).toBeNull();
       act(() => { vi.advanceTimersByTime(5_100); });
       expect(screen.getByRole('alert')).toBeInTheDocument();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('draws what played earlier once its place is known: beside a queue to come it would be moved by the answer', () => {
+    state.snapshot = null;
+    state.settled = false;
+    const view = renderPeekPanel();
+    const queue = document.querySelector('.peek-queue');
+    expect(screen.queryByTestId('mock-played-earlier')).toBeNull();
+    state.settled = true;
+    view.rerender(<PeekTestProviders />);
+    expect(screen.getByTestId('mock-played-earlier')).toBeInTheDocument();
+    // The shape of a queue is replaced where it was; it does not travel to where the words go.
+    expect(document.querySelector('.peek-queue')).not.toBe(queue);
+  });
+
+  it('draws what played earlier when the screens never answer, and keeps it through a Retry', () => {
+    vi.useFakeTimers();
+    try {
+      state.snapshot = null;
+      state.settled = false;
+      renderPeekPanel();
+      act(() => { vi.advanceTimersByTime(5_100); });
+      expect(screen.getByTestId('mock-played-earlier')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+      expect(screen.getByTestId('mock-played-earlier')).toBeInTheDocument();
     } finally { vi.useRealTimers(); }
   });
 
@@ -652,5 +681,48 @@ describe('PeekPanel: Played earlier on a phone', () => {
     renderPeekPanel();
     expect(screen.queryByTestId('peek-history-toggle')).toBeNull();
     expect(screen.getByTestId('mock-played-earlier')).toBeInTheDocument();
+  });
+});
+
+describe('PeekPanel with an app on that says itself how it is ended', () => {
+  const says = (controls, actions = []) => new Map([['tv-1', { version: 1, deviceId: 'tv-1', revision: 2, status: { reachable: true }, activities: [{
+    id: 'g', schema: 'game.session', version: 1, label: 'Sample Game', primary: true, payload: { gameId: 'sample-game', title: 'Sample Game', phase: 'playing' },
+    contexts: [...(actions ? [{ schema: 'controlTarget', version: 1, payload: { activityId: 'g', actions } }] : []),
+      { schema: 'controls', version: 1, payload: { activityId: 'g', items: controls } }] }] }]]);
+  const SAVE = { id: 'save-and-stop', label: 'Save and stop', confirm: true, saves: true };
+  beforeEach(() => {
+    api.mockReset();
+    state.snapshot = { sessionId: 'ps_1', state: 'playing', currentItem: { contentId: 'arcade:sample-game', format: 'game', title: 'Sample Game' },
+      queue: { items: [], currentIndex: -1, upNextCount: 0 }, config: { shuffle: false, repeat: 'off', volume: 50 } };
+  });
+
+  it('offers what the app offers, asks first, and has no button of a player that is not there', async () => {
+    state.activities = says([SAVE]);
+    api.mockResolvedValue({ ok: true, note: 'Saved on the TV' });
+    renderPeekPanel();
+    for (const id of ['np-toggle', 'np-more', 'np-stop', 'np-rate', 'np-seekbar', 'peek-move-to']) expect(screen.queryByTestId(id), id).toBeNull();
+    expect(screen.queryByText('Playback duration is unavailable')).toBeNull();
+    expect(screen.getByTestId('np-volume')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Save and stop' }));
+    expect(api.mock.calls.filter(([path]) => path.includes('activity-control'))).toEqual([]);
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, save and stop' }));
+    expect(await screen.findByText('Saved on the TV')).toBeInTheDocument();
+    expect(api).toHaveBeenCalledWith('api/v1/device/tv-1/activity-control',
+      expect.objectContaining({ activityId: 'g', action: 'save-and-stop', confirmed: true }), 'POST');
+    expect(transport.stop).not.toHaveBeenCalled();
+  });
+
+  it('keeps the player\'s buttons beside the app\'s own when the app takes both', () => {
+    state.activities = says([{ id: 'end', label: 'End workout', confirm: true }], ['pause']);
+    renderPeekPanel();
+    expect(screen.getByRole('button', { name: 'End workout' })).toBeInTheDocument();
+    expect(screen.getByTestId('np-toggle')).toBeInTheDocument();
+  });
+
+  it('keeps the player\'s buttons where the app says nothing about its end', () => {
+    state.activities = says([]);
+    renderPeekPanel();
+    expect(screen.getByTestId('np-toggle')).toBeInTheDocument();
+    expect(screen.getByTestId('np-more')).toBeInTheDocument();
   });
 });

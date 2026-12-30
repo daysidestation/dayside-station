@@ -12,7 +12,9 @@
 
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import getLogger from '@/lib/logging/Logger.js';
+import { gameStartFailure } from '@shared-contracts/media/gameStartFailures.mjs';
 import { selectCheckpointVariant } from "./core/nativeCheckpoint.js";
+import { checkGameFile } from "./core/gameFile.js";
 import { createCheckpointConsoleLifecycle, captureCheckpoint } from "./core/checkpointConsoleLifecycle.js";
 import { recoveryChoices } from "./core/recoveryChoices.js";
 import { createEmulatorEngine } from "./core/EmulatorEngine.js";
@@ -25,12 +27,16 @@ import { assertEjsContract } from "./core/ejsContract.js";
 import { settleBoot } from "./core/bootSettle.js";
 import { createSessionSupervisor } from "./core/sessionSupervisor.js";
 import { isActive, readPadActivity, activitySignature } from "./input/inputActivity.js";
+import { useScreenVolume } from "../../../../frontend/src/lib/volume/ScreenVolumeContext.js";
 import { TouchVolumeButtons } from "../../../../__capabilities/playback/browser/volume/TouchVolumeButtons.jsx";
 import { logVolumeFromLevel, snapToTouchLevel } from "../../../../__capabilities/playback/browser/volume/touchVolumeModel.js";
 import { useAssetGain, useAudioChannel, MixerHold } from "../../../../__capabilities/audio-mix/browser/public.js";
 import { createHotspotController } from "./core/hotspotController.js";
 import { computeScreenBox } from "./screenBoxGeometry.js";
 import { resolveOverlayValue, formatOverlayValue } from "./core/resolveOverlayValue.js";
+import { LaunchCard } from "./ui/LaunchCard.jsx";
+import { SaveFirstCard } from "./ui/SaveFirstCard.jsx";
+import { launchCardCopy } from "./ui/launchCardCopy.js";
 import { HotspotLayer } from "./ui/HotspotLayer.jsx";
 import { OverlayLayer } from "./ui/OverlayLayer.jsx";
 import { useArcadeInput } from "./ui/useArcadeInput.js";
@@ -73,6 +79,7 @@ const SESSION_FORMATS = { player: 'player_card', timer: 'countdown' };
 const SESSION_SOURCES = { player: 'current_player' };
 
 const DEFAULT_FACTORIES = {
+  checkGameFile: (url) => checkGameFile(url, { fetchImpl: window.fetch?.bind(window) }),
   createEngine: createEmulatorEngine,
   createCheckpointLifecycle: createCheckpointConsoleLifecycle,
   createMixer: createAudioMixer,
@@ -142,11 +149,21 @@ export function EmulatorConsole({
   // (`game:<id>`): its gain IS the game volume, and the console stores no
   // level; its Sound row moves the Games channel. Null keeps the console's own.
   soundAsset = null,
+  // True = the screen's master volume and mute sit over the game, its music and its cues.
+  followsScreenVolume = false,
+  // The console's own level (0..100) while this browser has none saved.
+  startLevel = DEFAULT_VOLUME_LEVEL,
+  // Which start card: null = LaunchCard; 'save-first' = the garage arcade's own (SaveFirstCard).
+  startCard = null,
   // Interval in seconds to auto-persist the resume blob while playing.
   // Keyed on persistence?.persist/userId so claiming post-mount starts it.
   autosaveSeconds = 15,
   // Now-playing person ({ name, avatarSrc }) for the player overlay.
   nowPlaying = null,
+  // Who sent this game here for them, as { name }, when that is somebody else. The start card says so.
+  startedBy = null,
+  // Nothing played here is kept: the start card says so before the game opens.
+  cannotSaveHere = false,
   // Host-owned top section of the game menu (the bezel ⋯ button) — e.g. the
   // Fitness widget's whose-save-is-this panel. A node, or a function
   // ({ closeMenu }) => node so the host can close the sheet before it raises
@@ -162,6 +179,8 @@ export function EmulatorConsole({
   holdPaused = false,
   // Host asks for the menu to (re)open: each new non-zero value opens it.
   menuOpenRequest = 0,
+  // Escape on a keyboard opens the menu, and is Back inside it (a screen, where the page has no other use for it).
+  escapeOpensMenu = false,
   // Console/system label (e.g. "Game Boy Color") and the pre-computed
   // {text, urgency, stale} clock for the unified session badge.
   systemLabel = null,
@@ -182,6 +201,9 @@ export function EmulatorConsole({
   // subtle and host-agnostic; a host can disable it.
   showInputActivity = true,
   onArcadeGameSessionStateChange = null,
+  // Called when there is something to look at: the start card, the recovery question, or the first picture.
+  onArcadeGameOpened = null,
+  onStartFailed = null, // (code) => void: this game did not start, a code of gameStartFailures.mjs
 }) {
   const fns = useMemo(() => ({ ...DEFAULT_FACTORIES, ...(factories || {}) }), [factories]);
   // Per-mount correlation id: stamped on every console/session/engine/mixer event
@@ -232,6 +254,19 @@ export function EmulatorConsole({
   // Boot error state — now actually RENDERED (was previously discarded, making
   // setError a no-op). `bootNonce` re-runs the boot effect for a clean retry.
   const [error, setError] = useState(null);
+  const onStartFailedRef = useRef(onStartFailed);
+  onStartFailedRef.current = onStartFailed;
+  const failStart = useCallback((kind, code = 'CORE_FAILED') => {
+    setError({ kind, code });
+    onStartFailedRef.current?.(code);
+  }, []);
+  // A saved game that kept this one from starting. The saved-progress card has the words and what can be done here; a
+  // screen the game was sent to shows the reason alone, because its send has ended and no copy can be chosen under it.
+  const failSave = useCallback((fault) => {
+    if (fault?.code !== 'ECHECKPOINTCORRUPT') onStartFailedRef.current?.('CORE_FAILED');
+    else if (persistenceRef.current?.checkpoint?.sendId) failStart('save-unreadable', 'SAVE_UNREADABLE');
+    else onStartFailedRef.current?.('SAVE_UNREADABLE');
+  }, [failStart]);
   const [bootNonce, setBootNonce] = useState(0);
   const retryBoot = useCallback(() => {
     logger.info('emulator.console.retry', { fromError: error?.kind || null });
@@ -249,10 +284,14 @@ export function EmulatorConsole({
   // non-destructive Restart; erasing its save is a second, explicit step.
   const [resetOpen, setResetOpen] = useState(false);
   const [eraseConfirm, setEraseConfirm] = useState(false);
-  // Launch card: when a save holds both the in-game save and where the player
-  // stopped, the boot waits for them to choose. Never a forced autoload.
+  // Start card (launchCardCopy): when there is something to choose or to know,
+  // the boot waits for the player. Never a forced autoload.
   const [launchChoice, setLaunchChoice] = useState(null);
   const launchPickRef = useRef(null);
+  const cardFactsRef = useRef(null);
+  cardFactsRef.current = { title: game?.title || 'Game', playerName: nowPlaying?.name ?? null,
+    startedByName: startedBy?.name ?? null, isSamePerson: !startedBy };
+  const toldCannotSaveRef = useRef(false);
   // The power switch waits while the launch card is up: nothing has booted yet.
   openResetRef.current = () => { if (!launchChoice) setResetOpen(true); };
   // A double tap on "Erase saved game" must not land on the confirm that
@@ -261,6 +300,9 @@ export function EmulatorConsole({
   useEffect(() => { if (eraseConfirm) eraseArmedAtRef.current = Date.now(); }, [eraseConfirm]);
   // Restart already chose the in-game save; its reboot skips the card.
   const skipLaunchCardRef = useRef(false);
+  // The new game this page was opened to start (`persistence.intent: 'new'`): its reset keeps one name through every
+  // Retry, and once it is done a Restart or Retry resumes the new game.
+  const newGameRef = useRef({ captureId: null, done: false });
   const closeReset = useCallback(() => { setResetOpen(false); setEraseConfirm(false); }, []);
   const softRestart = !!(persistence?.checkpoint && persistence?.persist && persistence?.userId && persistence?.saveMode === 'battery');
 
@@ -277,7 +319,7 @@ export function EmulatorConsole({
   const requestExit = useCallback(async () => {
     if (!checkpointRef.current) { onExitRef.current?.(); return; }
     const result = await flushBeforeExit();
-    if (result.status === 'ok') onExitRef.current?.();
+    if (['ok', 'deferred'].includes(result.status)) onExitRef.current?.();
   }, [flushBeforeExit]);
   const requestExitRef = useRef(requestExit);
   requestExitRef.current = requestExit;
@@ -328,6 +370,11 @@ export function EmulatorConsole({
   const effectiveArcadeGameSessionState = playReady && (!checkpointKey || progress?.canPlay) && governancePlaying && !hotspotState.paused && !settingsOpen && !holdPaused
     ? 'playing'
     : 'paused';
+  // Before the state below: a game is open before it plays.
+  const opened = !!launchChoice || !!recoveryCopies || playReady;
+  useEffect(() => {
+    if (opened) onArcadeGameOpened?.();
+  }, [opened, onArcadeGameOpened]);
   useEffect(() => {
     onArcadeGameSessionStateChange?.(effectiveArcadeGameSessionState);
   }, [effectiveArcadeGameSessionState, onArcadeGameSessionStateChange]);
@@ -395,6 +442,13 @@ export function EmulatorConsole({
   // host, else the console's own level on the log curve.
   const desiredGameVolume = useCallback(
     () => (soundAssetRef.current ? mixGainRef.current : logVolumeFromLevel(volumeLevelRef.current)), []);
+  // The screen's master over everything this console plays. Read at boot too, so a muted screen is mute from the
+  // first sample.
+  const screenVolume = useScreenVolume();
+  const master = !followsScreenVolume ? 1 : screenVolume.muted ? 0 : screenVolume.effectiveMaster;
+  const masterRef = useRef(master);
+  masterRef.current = master;
+  useEffect(() => { runtimeRef.current?.mixer?.setMasterVolume?.(master); }, [master]);
   useEffect(() => {
     if (!soundAsset) return;
     runtimeRef.current?.mixer?.setBusVolume?.('game', mixGain);
@@ -430,9 +484,11 @@ export function EmulatorConsole({
 
   const [volumeLevel, setVolumeLevel] = useState(() => {
     try {
-      const saved = Number(window.localStorage?.getItem(VOLUME_STORAGE_KEY));
-      return Number.isFinite(saved) && saved >= 0 && saved <= 100 ? saved : DEFAULT_VOLUME_LEVEL;
-    } catch { return DEFAULT_VOLUME_LEVEL; }
+      // Nothing saved is no level of its own: Number(null) would be 0, and the first game on a screen mute.
+      const stored = window.localStorage?.getItem(VOLUME_STORAGE_KEY);
+      const saved = Number(stored);
+      return stored && Number.isFinite(saved) && saved >= 0 && saved <= 100 ? saved : startLevel;
+    } catch { return startLevel; }
   });
   const [shadeIndex, setShadeIndex] = useState(() => {
     try {
@@ -866,6 +922,23 @@ export function EmulatorConsole({
   // The Bluetooth screen owns keys and pad while it is up over the menu.
   useArcadeInput({ onIntent: onMenuIntent, enabled: (settingsOpen || modalInputActive) && !holdPaused && !btOpen, getGamepads, primeOnStart: true });
 
+  // Heard before the page and the core, so the screen behind the game does not take the same press as Back. Back on a
+  // remote arrives as a made-up Escape and stays the host's.
+  const escapeRef = useRef(null);
+  escapeRef.current = () => { if (settingsOpen || modalInputActive) onMenuIntent('back'); else setSettingsOpen(true); };
+  const hearsEscape = escapeOpensMenu && !holdPaused && !btOpen;
+  useEffect(() => {
+    if (!hearsEscape) return undefined;
+    const onKey = (event) => {
+      if (event.key !== 'Escape' || event.__gamepadSynthetic) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (!event.repeat) escapeRef.current();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [hearsEscape]);
+
   useEffect(() => {
     if (!settingsOpen) return;
     const level = volumeLevelRef.current;
@@ -971,7 +1044,7 @@ export function EmulatorConsole({
     let checkpoint = null;
     if (bootPersistence?.persist && bootPersistence.checkpoint) {
       checkpoint = handoff?.checkpoint || fns.createCheckpointLifecycle({
-        ...bootPersistence.checkpoint, saveMode: bootPersistence.saveMode, engine, logger,
+        ...bootPersistence.checkpoint, saveMode: bootPersistence.saveMode, startCard, engine, logger,
         isHeld: () => settingsOpenRef.current || holdPausedRef.current || hotspotPausedRef.current || !governanceGate.isPlayable(),
         onStateChange: state => {
           if (mountedRef.current && checkpointRef.current === checkpoint) setProgress(state);
@@ -981,10 +1054,11 @@ export function EmulatorConsole({
       if (handoff) checkpoint.attachEngine(engine);
       setProgress(checkpoint.getState());
     } else { checkpointRef.current = null; setProgress(null); }
-    const sessionEngineConfig = { ...engineConfig, volume: desiredGameVolume() };
+    const sessionEngineConfig = { ...engineConfig, volume: desiredGameVolume() * masterRef.current };
     const mixer = fns.createMixer({
       setGameVolume: engine.setVolume,
       createClip: fns.createClip,
+      start: { master: masterRef.current, game: desiredGameVolume() },
       logger,
     });
 
@@ -1028,9 +1102,32 @@ export function EmulatorConsole({
     });
     setHotspotState(controllerRef.current.getState());
 
+    /** The player's pick, or null when this boot ended first. */
+    const askOnCard = async (copy) => {
+      const picked = await new Promise(resolve => { launchPickRef.current = resolve; setLaunchChoice(copy); });
+      if (cancelled || !picked) return null;
+      launchPickRef.current = null; setLaunchChoice(null);
+      logger.info('emulator.console.resume-choice', { game: game?.id, user: bootPersistence?.userId || null, choice: picked });
+      return picked;
+    };
+    /** The progress to open for a pick on the card. */
+    const pointFor = async (picked, point) => {
+      if (picked === 'continue') return point;
+      if (picked !== 'before') return checkpoint.chooseResume(picked);
+      const copies = await checkpoint.inspectRecovery();
+      return copies.status === 'ok' ? checkpoint.selectRecovery({ type: 'server', revision: point.restorePoint.revision, resume: point.restorePoint.resumes }) : copies;
+    };
+
     // Kick off boot/start asynchronously; never block render.
     Promise.resolve()
       .then(async () => {
+        // First of all: without its file there is no game to ask about, and nothing to read a saved game for.
+        await fns.checkGameFile(game?.romUrl);
+        if (cancelled) return false;
+        if (cannotSaveHere && !toldCannotSaveRef.current) {
+          if (!await askOnCard(launchCardCopy({ ...cardFactsRef.current, savesHere: false }))) return false;
+          toldCannotSaveRef.current = true;
+        }
         if (checkpoint) {
           let point = handoff?.point;
           if (!point) {
@@ -1039,29 +1136,34 @@ export function EmulatorConsole({
               setProgress({ phase: 'error', canPlay: false, error: { code: 'ECHECKPOINTINVALID', error: 'Current game progress could not be captured. Retry before claiming it.' } });
               return false;
             }
-            point = await checkpoint.prepare({ variant: selectCheckpointVariant({ preferred: bootPersistence.checkpoint.variant }),
+            const variant = selectCheckpointVariant({ preferred: bootPersistence.checkpoint.variant });
+            const newGame = newGameRef.current;
+            if (bootPersistence.intent === 'new' && !newGame.done) {
+              newGame.captureId ??= globalThis.crypto.randomUUID();
+              point = await checkpoint.prepareNew({ variant, captureId: newGame.captureId });
+              newGame.done = point.status === 'ready';
+            } else point = await checkpoint.prepare({ variant,
               ...(needsClaim ? { claimCapture: claimTransferRef.current.captured, claimId: bootPersistence.claimId, allowExisting: bootPersistence.replaceExisting === true } : {}) });
           }
+          // A copy the person chose themselves is what they play, whatever this page was opened for.
+          else newGameRef.current.done = true;
           if (cancelled) return false;
           const skipCard = skipLaunchCardRef.current; skipLaunchCardRef.current = false;
           if (point.status !== 'ready') {
             if (point.status === 'recovery') {
               const copies = await checkpoint.inspectRecovery();
               if (!cancelled) setRecoveryCopies(copies.status === 'ok' ? copies : { error: copies.error });
-            }
+            } else if (point.status === 'error') failSave(point);
             return false;
           }
-          if (!handoff && !skipCard && point.choices?.length > 1) {
-            const picked = await new Promise(resolve => { launchPickRef.current = resolve; setLaunchChoice({ choices: point.choices }); });
-            launchPickRef.current = null;
-            if (cancelled || !picked) return false;
-            setLaunchChoice(null);
-            logger.info('emulator.console.resume-choice', { game: game?.id, user: bootPersistence.userId || null, choice: picked });
-            if (picked !== 'continue') {
-              const chosen = checkpoint.chooseResume(picked);
-              if (chosen.status !== 'ready') { setProgress({ phase: 'error', canPlay: false, error: chosen }); return false; }
-              point = chosen;
-            }
+          const card = handoff || skipCard ? null : startCard === 'save-first' ? (point.choices?.length > 1 ? { saveFirst: point.choices } : null) : launchCardCopy({ ...cardFactsRef.current, choices: point.choices,
+            lastPlayedAt: point.lastPlayedAt, lastDeviceName: point.lastDevice?.name ?? null, restorePoint: point.restorePoint });
+          if (card) {
+            const picked = await askOnCard(card);
+            if (!picked) return false;
+            point = await pointFor(picked, point);
+            if (cancelled) return false;
+            if (point.status !== 'ready') { setProgress({ phase: 'error', canPlay: false, error: point }); return false; }
           }
           sessionEngineConfig.checkpointProvenance = point.provenance;
           sessionEngineConfig.afterBoot = async () => {
@@ -1116,7 +1218,6 @@ export function EmulatorConsole({
         // point is EJS's own start chain, which re-asserts its volume and rebuilds
         // gamepadSelection — clobbering anything we set early. See bootSettle.js.
         try {
-          const desiredVolume = desiredGameVolume();
           const settle = await settleBoot({
             // A build that cannot report the barrier must not stall boot for the
             // full deadline — proceed immediately and let the contract assert
@@ -1137,10 +1238,10 @@ export function EmulatorConsole({
               },
               {
                 name: 'volume',
-                apply: () => mixer.setBusVolume?.('game', desiredVolume),
+                apply: () => mixer.setBusVolume?.('game', desiredGameVolume()),
                 verify: () => {
                   const live = engine.getEjsVolume?.();
-                  return live === null || Math.abs(live - desiredVolume) < 0.001;
+                  return live === null || Math.abs(live - desiredGameVolume() * masterRef.current) < 0.001;
                 },
               },
               // Picture shader — EmulatorJS's OWN preset, run by the core inside
@@ -1204,7 +1305,7 @@ export function EmulatorConsole({
         if (rendered === false) {
           logger.error('emulator.console.no-frames', { game: game?.id });
           checkpoint?.abortBoot?.();
-          setError({ kind: 'no-frames', message: 'The game booted but never appeared.' });
+          failStart('no-frames');
           return;
         }
         // Apply the picture shader AGAIN now that a frame has been presented.
@@ -1245,7 +1346,8 @@ export function EmulatorConsole({
         if (cancelled) return;
         checkpoint?.abortBoot?.();
         logger.error('emulator.console.start-error', { error: err && err.message });
-        if (!checkpoint || checkpoint.getState().phase !== 'error') setError({ kind: 'start-error', message: err && err.message, error: err });
+        if (!checkpoint || checkpoint.getState().phase !== 'error') failStart('start-error', err?.startFailure);
+        else failSave(checkpoint.getState().error);
       });
 
     // Seed + subscribe + poll governance status.
@@ -1469,19 +1571,15 @@ export function EmulatorConsole({
           <span>{overlayText(status)}</span>
         </div>
       )}
-      {launchChoice && (
-        <div className="emulator-progress-overlay" role="dialog" aria-modal="true" aria-label="Choose your saved game">
-          <div className="emulator-progress-card" ref={launchDialogRef}>
-            {launchChoice.choices.map(choice => (
-              <button type="button" key={choice.id} {...(choice.id === 'continue' ? { 'data-autofocus': true } : {})}
-                onClick={() => launchPickRef.current?.(choice.id)}>
-                {choice.id === 'continue' ? 'Continue your save'
-                  : `Back to where you stopped${choice.at ? ` · ${new Date(choice.at).toLocaleString()}` : ''}`}
-              </button>
-            ))}
-            {typeof onExit === 'function' && <button type="button" onClick={requestExit}>Exit game</button>}
-          </div>
-        </div>
+      {launchChoice?.saveFirst && (
+        <SaveFirstCard choices={launchChoice.saveFirst} sheetRef={launchDialogRef}
+          onPick={id => launchPickRef.current?.(id)} onExit={typeof onExit === 'function' ? requestExit : null} />
+      )}
+      {launchChoice && !launchChoice.saveFirst && (
+        <LaunchCard copy={launchChoice} title={game?.title || 'Game'} sheetRef={launchDialogRef}
+          coverSrc={game?.coverUrl ? resolveMediaUrl(game.coverUrl) : null}
+          personSrc={cannotSaveHere ? null : nowPlaying?.avatarSrc ?? null}
+          onPick={id => launchPickRef.current?.(id)} onExit={typeof onExit === 'function' ? requestExit : null} />
       )}
       {checkpointKey && progress?.canPlay && progress.behindSince != null && (
         <div className="emulator-save-behind" role="status" aria-label="Saving will catch up">Saving…</div>
@@ -1527,15 +1625,12 @@ export function EmulatorConsole({
       {error && (
         <div className="emulator-error-overlay" role="alertdialog" aria-label="Emulator error">
           <div className="emulator-error-card" ref={errorDialogRef}>
-            <p className="emulator-error-message">
-              {error.kind === 'no-frames'
-                ? 'The game booted but never appeared.'
-                : 'The game failed to load.'}
-            </p>
+            <h2>{gameStartFailure(error.code).title}</h2>
+            <p className="emulator-error-message">{gameStartFailure(error.code).detail}</p>
             <div className="emulator-error-actions">
-              <button type="button" className="emulator-error-retry" onClick={retryBoot}>Retry</button>
+              {error.code !== 'SAVE_UNREADABLE' && <button type="button" className="emulator-error-retry" onClick={retryBoot}>Try again</button>}
               {typeof onExit === 'function' && (
-                <button type="button" className="emulator-error-exit" onClick={requestExit}>Exit</button>
+                <button type="button" className="emulator-error-exit" onClick={requestExit}>Exit game</button>
               )}
             </div>
           </div>
@@ -1624,7 +1719,7 @@ export function EmulatorConsole({
             {bluetooth ? (
               <button type="button" className="emulator-settings-modal__bluetooth" onClick={() => openBluetooth('menu')}>Bluetooth</button>
             ) : null}
-            {checkpointKey && <button type="button" onClick={inspectRecovery}>Recover progress</button>}
+            {checkpointKey && <button type="button" className="emulator-settings-modal__recover" onClick={inspectRecovery}>Recover progress</button>}
             {typeof onExit === 'function' && (
               <button type="button" className="emulator-settings-modal__exit" onClick={requestExit}>
                 Exit game

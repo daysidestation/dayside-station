@@ -88,6 +88,29 @@ export function clearReloadGuard() {
   }
 }
 
+/** How long a reload waits for the page to save. */
+export const SAVE_LIMIT_MS = 5000;
+const beforeReload = new Set();
+
+/**
+ * Have `save` called before a reload that the app itself starts. The reload waits for what it returns, for a while.
+ * @param {() => unknown} save
+ * @returns {() => void} stop
+ */
+export function onAppReload(save) {
+  beforeReload.add(save);
+  return () => { beforeReload.delete(save); };
+}
+
+/** Reload once the page has saved. With nothing to save it reloads at once. */
+export async function reloadPage() {
+  if (beforeReload.size) {
+    const saves = Array.from(beforeReload, async (save) => save());
+    await Promise.race([Promise.allSettled(saves), new Promise((resolve) => { setTimeout(resolve, SAVE_LIMIT_MS); })]);
+  }
+  window.location.reload();
+}
+
 /**
  * Perform a guarded reload with rate limiting.
  *
@@ -106,7 +129,7 @@ export function guardedReload({ fallbackAction, reason = 'unknown' } = {}) {
       windowMs: WINDOW_MS,
       reason
     });
-    window.location.reload();
+    void reloadPage();
   } else {
     logger.error('reload_guard.blocked', {
       count: getReloadCount(),

@@ -36,6 +36,7 @@
 import { lazy } from 'react';
 import { flushLogs } from './logging/Logger.js';
 import { getChildLogger } from './logging/singleton.js';
+import { reloadPage } from './reloadGuard.js';
 
 const RELOAD_GUARD_KEY = 'dayside.chunkReload.attempted';
 
@@ -131,7 +132,7 @@ async function leavePage() {
     try { fn(); } catch (error) { logger().warn('chunk-reload.keep-failed', { error: error?.message }); }
   }
   try { await flushLogs({ timeoutMs: 500 }); }
-  finally { leaving = false; window.location.reload(); }
+  finally { await reloadPage(); leaving = false; }
 }
 
 /** How often to ask whether an unreachable server is back. */

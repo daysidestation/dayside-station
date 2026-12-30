@@ -1,3 +1,4 @@
+import { gameFileFailure } from './gameFile.js';
 import { nativeExport, nativeExportName } from './nativeExport.js';
 import { checkpointDigest, ownCheckpointBytes, validProvenance } from './checkpointClient.js';
 
@@ -33,7 +34,7 @@ export async function prepareProtectedAssets({ provenance, romUrl, pathtodata,
   });
   const read = async (url, expected) => {
     const response = await Promise.race([fetchImpl(url, { cache: 'no-store', signal: controller.signal }), deadline]);
-    if (!response?.ok) throw fail('Could not verify game assets');
+    if (!response?.ok) throw Object.assign(fail('Could not verify game assets'), { startFailure: url === romUrl ? gameFileFailure(response?.status) : undefined });
     const bytes = new Uint8Array(await Promise.race([response.arrayBuffer(), deadline]));
     if (!bytes.length || await checkpointDigest(bytes, cryptoImpl) !== expected) throw fail('Game or core bytes changed; hash does not match');
     return bytes;

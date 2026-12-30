@@ -6,6 +6,11 @@ export class IEmulatorSaveRepository {
   getStateResource(_key) { throw new Error('IEmulatorSaveRepository.getStateResource not implemented'); }
   storeStateArtifact(_key, _artifact) { throw new Error('IEmulatorSaveRepository.storeStateArtifact not implemented'); }
   deleteState(_key) { throw new Error('IEmulatorSaveRepository.deleteState not implemented'); }
+  /**
+   * The files from before saves had versions: `{ snapshot, battery }`, each `{ bytes, writtenAt }` or null.
+   * They stay where they are once a save was taken over from them.
+   */
+  describeUnversioned(_key) { throw new Error('IEmulatorSaveRepository.describeUnversioned not implemented'); }
   listUsers(_system, _gameId) { throw new Error('IEmulatorSaveRepository.listUsers not implemented'); }
 }
 
@@ -17,6 +22,7 @@ export function isEmulatorSaveRepository(candidate) {
     && typeof candidate.getStateResource === 'function'
     && typeof candidate.storeStateArtifact === 'function'
     && typeof candidate.deleteState === 'function'
+    && typeof candidate.describeUnversioned === 'function'
     && typeof candidate.listUsers === 'function';
 }
 

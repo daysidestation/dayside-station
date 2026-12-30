@@ -19,14 +19,14 @@ describe('EventBusDeviceTransportGateway', () => {
       broadcast: vi.fn((topic, command) => {
         expect(subscription.predicate('device-ack:tv')).toBe(true);
         subscription.handler({ commandId: 'other', ok: true });
-        subscription.handler({ commandId: command.commandId, ok: true, appliedAt: 'now' });
+        subscription.handler({ commandId: command.commandId, ok: true, appliedAt: 'now', note: 'Still there' });
       }),
     };
     const gateway = new EventBusDeviceTransportGateway({ eventBus });
     const command = gateway.buildCommand({ targetDevice: 'tv', command: 'transport', commandId: 'cmd-1', params: { action: 'pause' } });
 
     await expect(gateway.sendCommand('tv', command)).resolves.toEqual({
-      ok: true, commandId: 'cmd-1', appliedAt: 'now',
+      ok: true, commandId: 'cmd-1', appliedAt: 'now', note: 'Still there',
     });
     expect(eventBus.subscribePattern.mock.invocationCallOrder[0])
       .toBeLessThan(eventBus.broadcast.mock.invocationCallOrder[0]);

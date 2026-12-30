@@ -33,6 +33,7 @@ import {
   IconRefresh, IconAlertCircle, IconX, IconDeviceLaptop, IconRotate,
 } from '@tabler/icons-react';
 import { useFleetContext } from "../fleet/useFleetContext.js";
+import { endsItself } from "../../../../../frontend/src/lib/deviceActivity/activityActions.js";
 import { useDevice } from "../fleet/useDevice.js";
 import { PeekContext } from "../peek/PeekContext.js";
 import { useIntent } from "../peek/useIntent.js";
@@ -42,11 +43,13 @@ import { DispatchContext } from "../cast/DispatchProvider.jsx";
 import { LocalSessionContext } from "../session/LocalSessionContext.js";
 import { useCastTarget } from "../cast/useCastTarget.js";
 import { deviceName } from "../fleet/deviceDisplay.js";
-import { deviceKind, friendlyStepLabel, failureReason } from "../cast/castCopy.js";
+import { deviceKind, startStepLabel, failureReason } from "../cast/castCopy.js";
+import { refusedForGood } from "../cast/refusedSends.js";
 import { executeItemAction } from "../actions/itemAction.js";
 import { UndoAction } from "../cast/DispatchProgressTray.jsx";
 import { verbsOf } from "../shared/itemVerbs.js";
 import { useNav } from "./NavProvider.jsx";
+import { isGame } from "../cast/gameTargets.js";
 import { itemName } from "../../../../../shared/contracts/media/itemName.mjs";
 import { readableTitle } from "../household/householdModel.js";
 import { pickHandleScreen, pickHandlePlay, handlePlayView } from "./screenHandleModel.js";
@@ -112,8 +115,9 @@ function useStopContradicted(deviceId, stopPhase, stops) {
   }, [deviceId, stopPhase, stops]);
 }
 
-/** pause / next / stop on the screen's own session controller. */
+/** pause / next / stop on the screen's own session controller. None for a game: its page has "Save and stop". */
 function SessionButtons({ deviceId, name, snapshot, controller, onStopped, view }) {
+  const activities = useFleetContext()?.activities?.get(deviceId)?.activities;
   const shown = view?.state ?? snapshot?.state;
   const playing = !shown || playStateOf(shown) === 'playing';
   const intentPhase = showsIntent(view?.phase) ? view.phase : undefined;
@@ -130,6 +134,7 @@ function SessionButtons({ deviceId, name, snapshot, controller, onStopped, view 
   // is never disabled (the controller steps from the open intent).
   const hasNext = hasNextIn(snapshot, view?.item);
   const itemPhase = showsIntent(view?.item?.state) ? view.item.state : undefined;
+  if (endsItself(activities, snapshot?.sessionId)) return null;
   return (
     <>
       <PlainButton
@@ -259,7 +264,7 @@ function PlayBar({ record }) {
   const hubSpeaker = isHubSpeaker(deviceId, device);
   if (view.status === 'starting') {
     const last = record.steps?.[record.steps.length - 1];
-    const step = hubSpeaker ? speakerLinkStep(snapshot) : (last ? friendlyStepLabel(last.step, deviceKind(device)) : null);
+    const step = hubSpeaker ? speakerLinkStep(snapshot) : (last ? startStepLabel(last, deviceKind(device)) : null);
     return (
       <Bar deviceId={deviceId} status="starting" title={title} name={name} onOpen={open}
         stateLine={`Starting on ${name}…${step ? ` ${step}` : ''}`} told=""
@@ -286,12 +291,20 @@ function PlayBar({ record }) {
       <Bar deviceId={deviceId} status={view.status} title={title} name={name} onOpen={open}
         stateLine={why ? `${headline} · ${why}` : headline} told={view.status === 'preempted' ? headline : ''}
         icon={<span className="mini-player-problem" aria-hidden><IconAlertCircle size={18} /></span>}>
-        <PlainButton className="screen-handle-action" data-testid="screen-handle-retry" onClick={retry}>
-          <IconRefresh size={16} aria-hidden /> Retry
-        </PlainButton>
-        <PlainButton className="screen-handle-action" data-testid="screen-handle-play-here" onClick={playHere}>
-          <IconDeviceLaptop size={16} aria-hidden /> {verbsOf(record.item).verb} here
-        </PlainButton>
+        {record.code === 'SCREEN_BUSY' ? (
+          <PlainButton className="screen-handle-action" data-testid="screen-handle-replace" onClick={() => outcomes?.replace?.(attemptId)}>
+            <IconPlayerPlayFilled size={16} aria-hidden /> Replace it
+          </PlainButton>
+        ) : !refusedForGood(record.code) && (
+          <PlainButton className="screen-handle-action" data-testid="screen-handle-retry" onClick={retry}>
+            <IconRefresh size={16} aria-hidden /> Retry
+          </PlainButton>
+        )}
+        {!isGame(record.item) && (
+          <PlainButton className="screen-handle-action" data-testid="screen-handle-play-here" onClick={playHere}>
+            <IconDeviceLaptop size={16} aria-hidden /> {verbsOf(record.item).verb} here
+          </PlainButton>
+        )}
         <PlainButton className="np-icon-btn" data-testid="screen-handle-dismiss" aria-label="Dismiss" onClick={dismiss}>
           <IconX size={16} />
         </PlainButton>

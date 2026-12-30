@@ -9,6 +9,16 @@ const entries = {
 };
 const entryFor = (id) => entries[id] ?? null;
 
+describe('a game the screen reports by its own id', () => {
+  const record = { kind: 'play', phase: 'confirmed', targetId: 'tv', item: { contentId: 'retroarch:gb/sample-game' } };
+  const entry = (contentId) => ({ snapshot: { state: 'paused', currentItem: { contentId } } });
+  it('is ours, and not something else that took the screen', () => {
+    expect(handlePlayView({ record, entry: entry('arcade:gb/sample-game') })).toMatchObject({ status: 'paused' });
+    expect(handlePlayView({ record: { ...record, phase: 'unconfirmed' }, entry: entry('arcade:gb/sample-game') })).toMatchObject({ status: 'paused' });
+    expect(handlePlayView({ record, entry: entry('plex:1') })).toMatchObject({ status: 'preempted' });
+  });
+});
+
 describe('pickHandleScreen (STEER.1a/AC4)', () => {
   it('prefers the screen most recently steered while it is playing or paused', () => {
     expect(pickHandleScreen({ lastSteeredId: 'kitchen', aimIds: ['tv'], entryFor })).toEqual({ deviceId: 'kitchen', why: 'steered' });

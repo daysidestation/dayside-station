@@ -53,6 +53,7 @@ describe('standaloneGameHost defaults', () => {
   it('names a person by id, with the photo by id', () => {
     expect(defaultPersonCard(null)).toBeNull();
     expect(defaultPersonCard('user_5')).toEqual({ userId: 'user_5', name: 'user_5', avatarSrc: '/media/static/img/users/user_5' });
+    expect(defaultPersonCard('child-a', { viewer: { names: { 'Child-A': 'Child A' } } }).name).toBe('Child A');
   });
 
   it('full-bleed chrome; leaving goes back in history', () => {
@@ -75,6 +76,12 @@ describe('resolveGameHost', () => {
     expect(host.createEffects).toBe(createEffects);
     expect(host.deviceId).toBe('garage-tv');
     expect(typeof host.chrome.fullscreenClass).toBe('function');
+  });
+
+  it('follows the screen volume, and plays an unsavable game as nobody, only where a host asks for it', () => {
+    expect(resolveGameHost({ deviceId: null })).toMatchObject({ followsScreenVolume: false, unsavable: null });
+    expect(resolveGameHost({ deviceId: null, followsScreenVolume: true, unsavable: 'anyone', startLevel: 0 }))
+      .toMatchObject({ followsScreenVolume: true, unsavable: 'anyone', startLevel: 0 });
   });
 
   it('a missing host is the standalone host', () => {

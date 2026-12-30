@@ -12,7 +12,7 @@ import { DaysideMediaPath } from "../../../../../../frontend/src/lib/api.mjs";
 import getLogger from "../../../../../../frontend/src/lib/logging/Logger.js";
 import { isKioskEnv } from '@/lib/kioskEnv.js';
 import { createEffectClient } from "../../../../../games/emulator/browser/core/effectClient.js";
-import { fleetRequestDevice } from "../../../../../games/emulator/browser/player/gameHost.js";
+import { FITNESS_ARCADE, fleetRequestDevice } from "../../../../../games/emulator/browser/player/gameHost.js";
 import { buildFitnessGameGate } from "./fitnessGameGate.js";
 import { useIdentity } from "../../identity/useIdentity.js";
 import UnlockPrompt from "../../player/overlays/UnlockPrompt.jsx";
@@ -176,6 +176,7 @@ export function useFitnessGameHost({ fitnessContext, deviceId = null, config, on
     logNamespace: FITNESS_LOG_NAMESPACE,
     identity,
     admission,
+    playHours: FITNESS_ARCADE,
     createGate,
     useBluetooth: useBluetoothScreenBluetooth,
     btInventory,
@@ -188,6 +189,9 @@ export function useFitnessGameHost({ fitnessContext, deviceId = null, config, on
     onLaunchEnded,
     onStopRequest,
     sessionTimer,
+    // With no level saved the garage has always started mute. Kept until the game follows the audio mix.
+    startLevel: 0,
+    startCard: 'save-first',
     // The game plays on the screen's audio mix (Games channel, game:<id> trim).
     soundAssetFor: soundAssetForGame,
   }), [meterDeviceId, requestDevice, logger, identity, admission, createGate, btInventory, renderPrompt, chrome, onPlayState, onLaunchEnded, onStopRequest, sessionTimer?.text, sessionTimer?.urgency]);

@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
-import { afterEach, beforeEach } from 'vitest';
+import { afterEach, beforeEach, vi } from 'vitest';
 import {
   CORE_LOAD_CALL,
   FilesystemEmulatorAssetRepository,
@@ -11,6 +11,8 @@ import {
 } from "./FilesystemEmulatorAssetRepository.mjs";
 import { FilesystemEmulatorSaveRepository } from "./FilesystemEmulatorSaveRepository.mjs";
 import { FilesystemEmulatorConfigRepository } from "./FilesystemEmulatorConfigRepository.mjs";
+import { FilesystemEmulatorSentGamesRepository } from "./FilesystemEmulatorSentGamesRepository.mjs";
+import { IEmulatorSentGamesRepository } from "../application/ports/IEmulatorSentGamesRepository.mjs";
 import { IEmulatorAssetRepository } from "../application/ports/IEmulatorAssetRepository.mjs";
 import { IEmulatorSaveRepository } from "../application/ports/IEmulatorSaveRepository.mjs";
 import { IEmulatorConfigRepository } from "../application/ports/IEmulatorConfigRepository.mjs";
@@ -47,6 +49,16 @@ describe('filesystem emulator repositories', () => {
   });
 
   afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  test('sent games adapter implements its port, keeps the order, and says when its file is damaged', () => {
+    const repository = new FilesystemEmulatorSentGamesRepository({ emulationDir });
+    expect(repository).toBeInstanceOf(IEmulatorSentGamesRepository);
+    expect(repository.read()).toEqual([]);
+    repository.write([{ sendId: 'send-2' }, { sendId: 'send-1' }]);
+    expect(new FilesystemEmulatorSentGamesRepository({ emulationDir }).read()).toEqual([{ sendId: 'send-2' }, { sendId: 'send-1' }]);
+    fs.writeFileSync(path.join(emulationDir, '_state', 'sent-games.json'), '[{');
+    expect(() => repository.read()).toThrow();
+  });
 
   test('asset adapter implements its port and returns path-free range resources', async () => {
     const repository = new FilesystemEmulatorAssetRepository({ emulationDir, engineDir, loadCatalog: () => config });
@@ -155,6 +167,24 @@ describe('filesystem emulator repositories', () => {
     expect(repository.readInputConfig()).toBeNull();
     const absent = new FilesystemEmulatorConfigRepository({ emulationDir: path.join(root, 'absent') });
     expect(absent.readManifests()).toEqual([]);
+  });
+
+  test('a broken file is named in one warning, without its content, and again only after it was mended', () => {
+    const file = path.join(emulationDir, 'gb', 'manifest.yml');
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const warn = vi.fn();
+    const repository = new FilesystemEmulatorConfigRepository({ emulationDir, logger: { warn } });
+    fs.writeFileSync(file, 'system: gb\ngames: [private-title');
+    expect(repository.readManifests()).toEqual([]);
+    repository.readManifests();
+    expect(warn.mock.calls).toEqual([['emulator.config.file_unreadable', { file: 'gb/manifest.yml', line: expect.any(Number) }]]);
+    fs.writeFileSync(file, 'system: gb\n');
+    expect(repository.readManifests()).toHaveLength(1);
+    fs.writeFileSync(file, 'games: [');
+    repository.readManifests();
+    expect(warn).toHaveBeenCalledTimes(2);
+    repository.readInputConfig(); // no such file: nothing to say
+    expect(warn).toHaveBeenCalledTimes(2);
   });
 
   test('reads a game sidecar inside its system folder and nothing outside it', () => {

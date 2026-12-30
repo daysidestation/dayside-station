@@ -57,6 +57,7 @@ import { useCastTarget } from "../cast/useCastTarget.js";
 import { useSessionController } from "../controller/useSessionController.js";
 import { isContainer } from "../../../../../__capabilities/content-catalog/browser/combobox-state.mjs";
 import { contentIdToBrowsePath } from "../browse/browsePath.js";
+import { isGame } from "../cast/gameTargets.js";
 import { resultToQueueInput } from "./resultToQueueInput.js";
 import { PeekContext } from "../peek/PeekContext.js";
 import { executeItemAction, createOperationId } from "../actions/itemAction.js";
@@ -183,6 +184,8 @@ export function useContentDispatch() {
   }, [dispatchToTarget]);
 
   const runAction = useCallback((kind, id, item, opts = {}) => {
+    // A game is never played here or queued. Which screen, and whose game, is asked first, every time.
+    if (isGame({ ...item, id })) return 'ask';
     let input = resultToQueueInput({ ...item, id }) ?? { contentId: id, title: item?.title };
     input = { ...input, ...quality?.getOverrides(id) };
     // PLAY.4a: `startAt` is an explicit start the person chose (a screen's
@@ -368,7 +371,7 @@ export function useContentDispatch() {
       });
       return dest.targetIds.length > 0 ? 'cast' : 'local';
     }
-    if (controller || Object.keys(quality?.getOverrides(id) ?? {}).length || !['playNow', 'add'].includes(kind)) return runAction(kind, id, item, opts);
+    if (isGame({ ...item, id }) || controller || Object.keys(quality?.getOverrides(id) ?? {}).length || !['playNow', 'add'].includes(kind)) return runAction(kind, id, item, opts);
     const title = item?.title ?? null;
     const dest = Array.isArray(opts.targetIds) ? { targetIds: opts.targetIds, source: 'chosen' } : destinationFor(item);
     if (mustAsk(dest, kind)) return 'ask';

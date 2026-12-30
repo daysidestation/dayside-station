@@ -1,16 +1,24 @@
-import { ownCheckpointBytes, sameProvenance } from './checkpointClient.js';
+import { faultOf as failure, ownCheckpointBytes, sameProvenance } from './checkpointClient.js';
 import { checkpointGameKey } from './checkpointJournal.js';
-import { resumeChoices, resumeSource } from './resumeSource.js';
+import { isOneCapture, resumeChoices, resumeSource, saveFirstChoices } from './resumeSource.js';
 
 // Reopening in the same page must wait for an old console's asynchronous exit.
 const inPageWrites = new Map();
 // If IndexedDB fails before teardown, retain the owned bytes in-page for retry.
 const volatileCopies = new Map();
+// The games open in this page: each sends its own captures.
+const open = new Map();
+// The last capture the server took from this page for each game, and the revision it became.
+const taken = new Map();
+export const isOpenHere = key => open.has(checkpointGameKey(key));
+export const revisionAfter = (key, captureId) => {
+  const last = taken.get(checkpointGameKey(key));
+  return last && last.captureId === captureId ? last.revision : null;
+};
 const issue = (message, code) => Object.assign(new Error(message), { code });
-function failure(reason) {
-  return { status: 'error', code: reason?.code || 'ECHECKPOINTUNAVAILABLE',
-    error: reason?.error || reason?.message || 'Could not read or save progress', httpStatus: reason?.httpStatus ?? null };
-}
+/** What the emulator loads. A moment brings the in-game save of its capture along: the state of some cores leaves it out. */
+const resumeOf = ({ kind, artifact }, record) => ({ kind, data: ownCheckpointBytes(record[artifact]),
+  ...(kind === 'state' && isOneCapture(record) && record.battery ? { battery: ownCheckpointBytes(record.battery) } : {}) });
 // The save server was briefly unreachable (a restart's 502 page, a timeout, a
 // 5xx). The capture stays in the journal and uploads on the next save; it is
 // not a fault, so play goes on. A 4xx (conflict, invalid) is a real fault.
@@ -27,6 +35,12 @@ function track(gameKey, promise) {
   promise.then(remove, remove);
   return promise;
 }
+/** Writes a game's captures after every write already under way for it here; opening the game waits for this one. */
+export function afterWritesHere(key, work) {
+  const gameKey = checkpointGameKey(key);
+  const before = [...(inPageWrites.get(gameKey) ?? [])];
+  return track(gameKey, Promise.allSettled(before).then(work));
+}
 function forgetVolatile(gameKey, captureId) {
   const copies = volatileCopies.get(gameKey);
   copies?.delete(captureId);
@@ -39,12 +53,18 @@ function matchesCapture(record, head) {
       && record.artifacts[name]?.bytes === head.artifacts[name]?.bytes);
 }
 
-/** Ordered progress lifecycle. Engine restoration must be acknowledged before writes. */
-export function createCheckpointSession({ key, saveMode, client, journal,
+/**
+ * Ordered progress lifecycle. Engine restoration must be acknowledged before writes.
+ * `sendId` is the send this sitting was opened by, on a screen a game was sent to; every write names it.
+ */
+export function createCheckpointSession({ key, saveMode, client, journal, sendId = null, startCard = null,
   makeId = () => globalThis.crypto.randomUUID(), now = () => Date.now(), onStateChange } = {}) {
   const gameKey = checkpointGameKey(key);
+  const choicesOf = record => (startCard === 'save-first' ? saveFirstChoices : resumeChoices)(saveMode, record);
   key = { system: key.system, gameId: key.gameId, user: key.user.toLowerCase() };
   const sessionId = makeId();
+  open.set(gameKey, (open.get(gameKey) ?? 0) + 1);
+  const writer = () => ({ sessionId, sequence: ++sequence, ...(sendId ? { sendId } : {}) });
   let sequence = 0, phase = 'idle', head = null, description = null, fault = null;
   let restored = false, disposed = false, retrying = false, lastCaptureId = null;
   // Set while uploads are failing transiently: when the first one failed.
@@ -67,18 +87,16 @@ export function createCheckpointSession({ key, saveMode, client, journal,
     phase = 'recovery'; recoveryReason = reason; pendingRecovery = pending; publish();
     return { status: 'recovery', reason, description, pending };
   };
-  // The player's pick on the launch card; the in-game save unless they chose otherwise.
+  // The player's pick on the launch card. With no card asked (a Restart), a battery game starts from its in-game save.
   let resumeChoice = 'continue';
   function chosenSource(record) {
-    const picked = resumeChoice !== 'continue' && resumeChoices(saveMode, record).find(choice => choice.id === resumeChoice);
+    const picked = resumeChoice !== 'continue' && choicesOf(record).find(choice => choice.id === resumeChoice);
     return picked ? { kind: picked.kind, artifact: picked.artifact } : resumeSource(saveMode, record);
   }
   function resumePoint() {
     const source = chosenSource(head);
     if (source.kind === 'fresh') return { kind: 'fresh', data: null, intentionalReset: head?.kind === 'reset' };
-    // A moment brings the in-game save of its capture along: the state of some cores leaves it out.
-    const inGame = source.kind === 'state' && head.kind === 'save' ? head.battery : null;
-    return { kind: source.kind, data: head[source.artifact], ...(inGame ? { battery: inGame } : {}) };
+    return resumeOf(source, head);
   }
   const restoredHash = record => {
     const { artifact } = chosenSource(record);
@@ -127,19 +145,52 @@ export function createCheckpointSession({ key, saveMode, client, journal,
         head = result.data.head;
         await journal.acknowledge(key, record.captureId, record.fingerprint);
       }
+      if (chain.length) {
+        // Where it was played and the way back moved with these saves. The card can do without; the game must open.
+        const again = await client.getCheckpoint(key, { variant });
+        const { lastDevice = null, restorePoint = null, lastPlayedAt = head.capturedAt ?? null } = again.status === 'ok' ? again.data : {};
+        description = { ...description, lastDevice, restorePoint, lastPlayedAt };
+      }
       pendingRecovery = []; description = { ...description, head };
       lastCaptureId = head?.captureId ?? null; phase = 'restoring'; publish();
       const resume = resumePoint();
       const artifactHash = restoredHash(head);
-      return { status: 'ready', head, provenance: description.provenance, saveMode, resume, artifactHash, choices: resumeChoices(saveMode, head) };
+      const { lastPlayedAt = null, lastDevice = null, restorePoint = null } = description;
+      return { status: 'ready', head, provenance: description.provenance, saveMode, resume, artifactHash, choices: choicesOf(head),
+        lastPlayedAt, lastDevice, restorePoint };
     } catch (reason) { return markFailure(reason); }
   }
+  /**
+   * Puts the player at the beginning, and answers as `prepare`. What they had stays in the history, with what the
+   * last sitting kept on this device, which goes out first. `captureId` names this new game: when a reset by that
+   * name already leads, the answer to it was lost, and it is not sent again.
+   */
+  async function prepareNew({ variant = 'wasm', captureId } = {}) {
+    for (let attempt = 0; ; attempt += 1) {
+      const point = await prepare({ variant });
+      if (disposed) return { status: 'skipped' };
+      if (point.status === 'ready' && head?.captureId === captureId) return point;
+      let result;
+      if (point.status === 'ready') {
+        result = await track(gameKey, Promise.resolve(client.resetCheckpoint(key, { expectedRevision: head?.revision ?? null,
+          captureId, ...writer(), provenance: description.provenance })).catch(failure));
+        if (result.status !== 'ok') result = markFailure(result);
+      } else if (point.status === 'recovery' || point.code === 'ECHECKPOINTCORRUPT') {
+        // Copies that a person would have to choose between do not matter to a new game: they are kept, all of them.
+        const copies = await inspectRecovery({ variant });
+        if (copies.status !== 'ok') return copies;
+        result = await resetFromRecovery({ captureId });
+      } else return point;
+      // One save may have landed between the look and the reset. It is in the history now; look again, once.
+      if (result.status !== 'ok' && !(result.code === 'ECHECKPOINTCONFLICT' && attempt === 0)) return result;
+    }
+  }
   function chooseResume(id) {
-    if (phase !== 'restoring' || selection || !resumeChoices(saveMode, head).some(choice => choice.id === id)) {
+    if (phase !== 'restoring' || selection || !choicesOf(head).some(choice => choice.id === id)) {
       return failure(issue('That saved game is not available', 'ECHECKPOINTINVALID'));
     }
     resumeChoice = id;
-    return { status: 'ready', head, provenance: description.provenance, saveMode, resume: resumePoint(), artifactHash: restoredHash(head), choices: resumeChoices(saveMode, head) };
+    return { status: 'ready', head, provenance: description.provenance, saveMode, resume: resumePoint(), artifactHash: restoredHash(head), choices: choicesOf(head) };
   }
   function confirmRestored(result) {
     let expectedHash;
@@ -155,7 +206,7 @@ export function createCheckpointSession({ key, saveMode, client, journal,
     const battery = saveMode === 'battery' ? ownCheckpointBytes(captured?.battery) : null;
     if (!snapshot || (saveMode === 'battery' && !battery)) throw issue('Required game progress was not captured', 'ECHECKPOINTINVALID');
     const input = { key, saveMode, snapshot, battery, expectedRevision: head?.revision ?? null,
-      previousCaptureId: lastCaptureId, sessionId, sequence: ++sequence, captureId: makeId(),
+      previousCaptureId: lastCaptureId, ...writer(), captureId: makeId(),
       createdAt: now(), provenance: description.provenance };
     const copies = volatileCopies.get(gameKey) ?? new Map();
     if (copies.has(input.captureId)) throw issue('A recovery capture identity was reused', 'ECHECKPOINTJOURNALCONFLICT');
@@ -196,6 +247,7 @@ export function createCheckpointSession({ key, saveMode, client, journal,
       publish(); return { ...failure(result), status: 'deferred' };
     }
     head = result.data.head; behindSince = null;
+    taken.set(gameKey, { captureId: head.captureId, revision: head.revision });
     await journal.acknowledge(key, entry.record.captureId, entry.record.fingerprint);
     entries.splice(entries.indexOf(entry), 1);
     if (!fault && !retrying && !disposed) phase = entries.length ? 'saving' : 'ready';
@@ -276,6 +328,7 @@ export function createCheckpointSession({ key, saveMode, client, journal,
       return { status: 'ok', inspection: recoveryInspection, pending, archived };
     } catch (reason) { restored = wasRestored; return markFailure(reason); }
   }
+  /** `choice.resume: 'moment'` opens the exact moment of a server copy, which only the core that made it can load. */
   async function selectRecovery(choice) {
     if (disposed) return { status: 'skipped' };
     if (!recoveryInspection) return markFailure(issue('Inspect recovery copies first', 'ECHECKPOINTINVALID'));
@@ -294,15 +347,20 @@ export function createCheckpointSession({ key, saveMode, client, journal,
       if (source.provenance.romHash !== recoveryInspection.provenance.romHash) throw issue('This recovery copy belongs to a different game', 'ECHECKPOINTCOMPAT');
       source = { ...source, snapshot: ownCheckpointBytes(source.snapshot), battery: ownCheckpointBytes(source.battery) };
       let picked;
-      try { picked = resumeSource(saveMode, source); }
-      catch { throw issue('That recovery copy has no saved progress', 'ECHECKPOINTCORRUPT'); }
+      if (choice.resume === 'moment') {
+        if (!source.snapshot || !sameProvenance(source.provenance, recoveryInspection.provenance)) throw issue('This exact moment was saved by another version of the game', 'ECHECKPOINTCOMPAT');
+        picked = { kind: 'state', artifact: 'snapshot' };
+      } else {
+        try { picked = resumeSource(saveMode, source); }
+        catch { throw issue('That recovery copy has no saved progress', 'ECHECKPOINTCORRUPT'); }
+      }
       const { kind, artifact } = picked;
       const artifactHash = artifact ? source.artifacts[artifact].hash : null;
       restored = false;
       selection = { choice: { ...choice }, source, artifactHash, inspection: recoveryInspection, pending: [...pendingRecovery] };
       phase = 'restoring'; publish();
       return { status: 'ready', recovery: true, provenance: recoveryInspection.provenance, saveMode, artifactHash,
-        resume: { kind, data: artifact ? ownCheckpointBytes(source[artifact]) : null, intentionalReset: kind === 'fresh' } };
+        resume: artifact ? resumeOf(picked, source) : { kind, data: null, intentionalReset: true } };
     } catch (reason) { return markFailure(reason); }
   }
   function confirmRecoveryRestored(proof) {
@@ -321,8 +379,8 @@ export function createCheckpointSession({ key, saveMode, client, journal,
           expectedHeadToken: selected.inspection.headToken,
           sourceRevision: selected.choice.type === 'server' ? selected.source.revision : null,
           intent: selected.choice.type === 'local' ? 'import' : 'recover',
-          captureId: makeId(), sessionId, sequence: ++sequence, provenance: selected.inspection.provenance,
-          snapshot: selected.source.snapshot, battery: selected.source.battery,
+          captureId: makeId(), ...writer(), provenance: selected.inspection.provenance,
+          snapshot: selected.source.snapshot, battery: selected.source.battery, capturedAt: selected.source.capturedAt ?? selected.source.createdAt,
         };
         if (!selected.acknowledgedHead) {
           const operation = selected.inspection.requiresRepair ? 'repairCheckpoint'
@@ -363,8 +421,8 @@ export function createCheckpointSession({ key, saveMode, client, journal,
           record = existing;
         } else {
           const input = { key, saveMode, snapshot, battery, expectedRevision: copies.inspection.currentRevision,
-            previousCaptureId: copies.inspection.head?.captureId ?? null, captureId: claimId || makeId(), sessionId,
-            sequence: ++sequence, createdAt: now(), provenance: copies.inspection.provenance, requiresRestoreVerification: true };
+            previousCaptureId: copies.inspection.head?.captureId ?? null, captureId: claimId || makeId(), ...writer(),
+            createdAt: now(), provenance: copies.inspection.provenance, requiresRestoreVerification: true };
           const volatile = volatileCopies.get(gameKey) ?? new Map();
           volatile.set(input.captureId, input); volatileCopies.set(gameKey, volatile);
           record = await journal.put(input); forgetVolatile(gameKey, input.captureId);
@@ -378,14 +436,14 @@ export function createCheckpointSession({ key, saveMode, client, journal,
     };
     return track(gameKey, work());
   }
-  function resetFromRecovery() {
+  function resetFromRecovery({ captureId = makeId() } = {}) {
     if (disposed) return Promise.resolve({ status: 'skipped' });
     if (!recoveryInspection) return Promise.resolve(markFailure(issue('Inspect recovery copies before starting fresh', 'ECHECKPOINTINVALID')));
     if (!recoveryReset) recoveryReset = {
       inspection: recoveryInspection, pending: [...pendingRecovery],
       payload: { expectedRevision: recoveryInspection.currentRevision, expectedHeadToken: recoveryInspection.headToken,
         sourceRevision: null, intent: 'reset', snapshot: null, battery: null,
-        captureId: makeId(), sessionId, sequence: ++sequence, provenance: recoveryInspection.provenance },
+        captureId, ...writer(), provenance: recoveryInspection.provenance },
     };
     const wasRestored = restored;
     const resetFailure = reason => { restored = wasRestored; return markFailure(reason); };
@@ -420,7 +478,7 @@ export function createCheckpointSession({ key, saveMode, client, journal,
       if (result.status !== 'ok') return resetFailure(result);
       try {
         const reset = await client.resetCheckpoint(key, { expectedRevision: head?.revision ?? null,
-          captureId: makeId(), sessionId, sequence: ++sequence, provenance: description.provenance });
+          captureId: makeId(), ...writer(), provenance: description.provenance });
         if (reset.status !== 'ok') return resetFailure(reset);
         head = reset.data.head; description = { ...description, head }; lastCaptureId = head.captureId;
         phase = 'idle'; fault = null; publish(); return reset;
@@ -428,9 +486,15 @@ export function createCheckpointSession({ key, saveMode, client, journal,
     };
     return track(gameKey, work());
   }
-  return { prepare, chooseResume, confirmRestored, save, retry, getState, inspectRecovery, selectRecovery, confirmRecoveryRestored, resetProgress, resetFromRecovery, prepareClaim,
+  return { prepare, prepareNew, chooseResume, confirmRestored, save, retry, getState, inspectRecovery, selectRecovery, confirmRecoveryRestored, resetProgress, resetFromRecovery, prepareClaim,
+    /** Whether every capture still waiting for the server is on this device's disk. */
+    kept: async () => { await localTail; return entries.every(entry => entry.record); },
     flush: captured => captured ? save(captured) : uploadTail.then(result => fault || result),
     getRecovery: () => ({ description, pending: pendingRecovery }),
-    dispose() { disposed = true; phase = 'disposed'; },
+    dispose() {
+      if (disposed) return;
+      disposed = true; phase = 'disposed';
+      if (open.get(gameKey) > 1) open.set(gameKey, open.get(gameKey) - 1); else open.delete(gameKey);
+    },
   };
 }

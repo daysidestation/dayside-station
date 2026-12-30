@@ -67,6 +67,14 @@ describe('previewSource (what may play inside the art)', () => {
 });
 
 describe('InfoPreview', () => {
+  it('an item without a picture shows the sign of its kind in the same place', () => {
+    const { rerender } = wrap(<InfoPreview item={{ id: 'retroarch:gb/sample-game', title: 'Sample Game', type: 'game' }} />);
+    expect(document.querySelector('.detail-poster.art-frame .art-frame__sign svg')).toHaveClass('tabler-icon-device-gamepad-2');
+    rerender(<MantineProvider><InfoPreview item={{ ...FILM, thumbnail: null }} /></MantineProvider>);
+    expect(document.querySelector('.detail-poster.art-frame .art-frame__sign svg')).not.toBeNull();
+    expect(screen.getByTestId('detail-preview')).toBeInTheDocument();
+  });
+
   it('offers nothing for audio, and nothing plays until Preview is pressed', () => {
     const { rerender } = wrap(<InfoPreview item={{ ...FILM, type: 'track', mediaType: 'audio', mediaUrl: '/a.mp3' }} />);
     expect(screen.queryByTestId('detail-preview')).toBeNull();

@@ -20,9 +20,23 @@
  *                  (library, saves, effects), e.g. `fleet:garage-tv`; null = the
  *                  page's default. The server admits a declared fleet screen.
  *   logger         child logger; logNamespace prefixes every player event
- *   identity       { current({ viewer }), canVerify, verify, cancel, resolvePerson }
+ *   identity       { current({ viewer, game }), canVerify, verify, cancel, resolvePerson(userId, { viewer }) }
  *                  `viewer` is what the server said about this request in the
- *                  library: { userId, screen, admitted }.
+ *                  library: { userId, screen, admitted, sent, names }; `game` is the one being opened.
+ *   sent           null | ({ viewer, game }) -> { sendId, start, startedBy } | null: the send that opened this
+ *                  game. Every save names it, so a late one never lands on a newer send.
+ *   closing        null | () -> why | null, asked when a launch ends: why the game was closed (gameCloseReasons.mjs),
+ *                  which ends its send; null = it was not, as at a reload
+ *   leaveWhenKept  true = the game may close once its last save is on this device, when the
+ *                  server cannot be reached; false = it waits for the server
+ *   escapeOpensMenu  true = Escape on a keyboard opens the game's menu
+ *   followsScreenVolume  true = the screen's master volume and mute sit over the game
+ *   startCard      'save-first' = the garage arcade's own start card: the in-game save first, two plain lines and no
+ *                  more (SaveFirstCard); null = the newest progress first (LaunchCard)
+ *   startLevel     the game's own volume level (0..100) while the browser has none saved
+ *   unsavable      how a game that cannot be saved here opens: 'anyone' = for anyone, whoever it belongs to;
+ *                  'owner' = one kept for a person opens for them alone; null = like any other. Both say on the
+ *                  start card that nothing is kept. Whoever is known to play (`identity.current`) still plays it.
  *   admission      null | { admit(game) -> Promise<{ matched }> }
  *   createGate     (game, { userId, subscribeBudget }) -> governance gate for EmulatorConsole
  *   useBluetooth   React hook -> the Bluetooth screen object, or null
@@ -37,6 +51,14 @@
  *   admission.admit(game, { settings }) may resolve { matched, perLaunch, notice }:
  *                  perLaunch = admit every launch (never unlock the arcade);
  *                  notice = what to tell the player when refused
+ *   playHours      'fitness-arcade' = the server is not asked whether the game may start now: the garage arcade has its
+ *                  own check of who is there, an admin's finger, and its own Sunday rule
+ *                  (fitness/sunday-game-access.md). Counts only with an `admission`. Any other value is asked about.
+ *   onStartRefused ({ title, detail }) -> void: the server does not let this page start the game now (play hours);
+ *                  null = GamePlayer shows the words itself for a few seconds
+ *   onLaunched     ({ game, contentId, consoleLabel, userId }) -> void, when a game is on the page
+ *   activityBy     () -> 'screen' | null, asked with every report: 'screen' = the page shows its own device activity for
+ *                  the game (its controls), so the server adds none
  *   onPlayState    (state: 'playing'|'paused') -> void, on every console change
  *   onLaunchEnded  (reason: 'ended'|'expired'|'unmounted') -> void
  *   onStopRequest  (stop(reason, message)) -> unsubscribe; the host calls stop
@@ -54,6 +76,8 @@ import { DaysideMediaPath } from "../../../../../frontend/src/lib/api.mjs";
 import { createOpenGate } from "../adapters/GovernanceGate.js";
 import { createServerMeteredGate } from "./serverMeteredGate.js";
 
+/** The one host that is not bound by the play hours (`playHours`). */
+export const FITNESS_ARCADE = 'fitness-arcade';
 export const DEFAULT_SURFACE = 'browser-emulator';
 export const STANDALONE_LOG_NAMESPACE = 'game-player';
 
@@ -73,10 +97,11 @@ export function deviceIdFromLocation(location = globalThis.location) {
   }
 }
 
-/** A person card from the user id alone: the id is the name, the photo is by id. */
-export function defaultPersonCard(userId) {
+/** A person card with the name the server gave with the library (`viewer.names`), else the id. The photo is by id. */
+export function defaultPersonCard(userId, { viewer } = {}) {
   if (!userId) return null;
-  return { userId, name: String(userId), avatarSrc: DaysideMediaPath(`/static/img/users/${userId}`) };
+  const known = Object.entries(viewer?.names ?? {}).find(([id]) => id.toLowerCase() === String(userId).toLowerCase());
+  return { userId, name: known?.[1] ?? String(userId), avatarSrc: DaysideMediaPath(`/static/img/users/${userId}`) };
 }
 
 /** Free play: always playable, with the no-op tick EmulatorConsole may call. */
@@ -146,8 +171,20 @@ export function standaloneGameHost(overrides = {}) {
     btInventory: o.btInventory ?? null,
     overlayData: o.overlayData,
     createEffects: o.createEffects ?? null,
+    sent: o.sent ?? null,
+    closing: o.closing ?? null,
+    leaveWhenKept: o.leaveWhenKept === true,
+    escapeOpensMenu: o.escapeOpensMenu === true,
+    followsScreenVolume: o.followsScreenVolume === true,
+    startCard: o.startCard ?? null,
+    startLevel: o.startLevel,
+    unsavable: o.unsavable ?? null,
     renderPrompt: o.renderPrompt ?? null,
     chrome: { ...defaultChrome(), ...(o.chrome || {}) },
+    playHours: o.playHours === FITNESS_ARCADE && o.admission ? FITNESS_ARCADE : null,
+    onStartRefused: o.onStartRefused ?? null,
+    onLaunched: o.onLaunched ?? null,
+    activityBy: o.activityBy ?? null,
     onPlayState: o.onPlayState ?? null,
     onLaunchEnded: o.onLaunchEnded ?? null,
     onStopRequest: o.onStopRequest ?? null,

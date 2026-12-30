@@ -37,7 +37,9 @@ visibility**, or no one can pull it without signing in.
 
 ## Cut a beta
 
-1. Check that `main` is green, then tag the commit:
+1. Check that `main` is green, and run the
+   [saved games check on the real emulator cores](../reference/gaming/emulator-progress.md#check-on-the-real-cores).
+   No automatic run does it. All six tests must pass. Then tag the commit:
 
    ```sh
    git tag -a v2027.1.0-beta.1 -m "Dayside Station 2027.1.0 beta 1"
@@ -52,7 +54,8 @@ visibility**, or no one can pull it without signing in.
 
 ## Promote to stable
 
-Tag the same commit (or a later one) with the stable version and push the tag.
+Tag the same commit (or a later one, after the same checks as for a beta) with the stable
+version and push the tag.
 The workflow drafts the stable GitHub Release; write the notes and publish it.
 
 ```sh
@@ -62,7 +65,7 @@ git push origin v2027.1.0
 
 ## Patch a stable release
 
-Fix the bug on `main` first. If `main` has moved on with changes that should
+Fix the bug on `main` first, and make the same checks as for a beta. If `main` has moved on with changes that should
 not ship yet, branch from the release tag, cherry-pick the fix, tag the patch,
 and delete the branch once the tag is pushed:
 

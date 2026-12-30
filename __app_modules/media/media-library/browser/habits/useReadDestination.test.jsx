@@ -50,7 +50,7 @@ describe('where Read opens something', () => {
     const result = use();
     expect(result.current.label).toBe('Read on your Mac');
     await act(() => result.current.send(article, 'Kaziranga'));
-    expect(dispatchToTarget).toHaveBeenCalledWith({ targetIds: ['study-mac'], document: article, mode: 'fork', title: 'Kaziranga' });
+    expect(dispatchToTarget).toHaveBeenCalledWith({ targetIds: ['study-mac'], show: article, mode: 'fork', title: 'Kaziranga' });
   });
 
   it.each([['could not be read, or are late', []], ['came without it', [DEVICES[2]]]])('asks where when the devices %s, and never reads on the usual one instead', (_, devices) => {
@@ -74,7 +74,7 @@ describe('where Read opens something', () => {
     const { result } = renderHook(() => useReadDestination(), { wrapper });
     expect(result.current.label).toBe('Read on Wall tablet');
     await act(() => result.current.send(article));
-    expect(dispatchToTarget).toHaveBeenCalledWith({ targetIds: ['browser:new'], document: article, mode: 'fork' });
+    expect(dispatchToTarget).toHaveBeenCalledWith({ targetIds: ['browser:new'], show: article, mode: 'fork' });
     expect(clear).toHaveBeenCalledOnce();
   });
 

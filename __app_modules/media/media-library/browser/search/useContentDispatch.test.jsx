@@ -99,6 +99,24 @@ describe('useContentDispatch', () => {
     expect(result.current.addContainerToQueue).toBe(first.addContainerToQueue);
   });
 
+  describe('a game is sent to a screen, and that is asked first', () => {
+    const game = { id: 'retroarch:gb/sample-game', title: 'Sample Game', type: 'game', itemType: 'leaf' };
+    it('no verb plays it here, queues it or sends it as a video, whatever is aimed', () => {
+      for (const targetIds of [[], ['office-tv']]) {
+        castTargetState = { targetIds, mode: 'fork' };
+        const hook = setup();
+        act(() => {
+          for (const verb of ['playNow', 'shuffle', 'playNext', 'upNext', 'add']) expect(hook.dispatchLeafVerb(verb, game.id, game, { targetIds: ['office-tv'] })).toBe('ask');
+          expect(hook.dispatchLeafVerb('playNow', game.id, game, { targetIds: [] })).toBe('ask');
+          expect(hook.getCurrent().playItemsAsQueue([game])).toBe('ask');
+        });
+      }
+      expect(dispatchToTarget).not.toHaveBeenCalled();
+      expect(playNow).not.toHaveBeenCalled();
+      expect(queueAdd).not.toHaveBeenCalled();
+    });
+  });
+
   describe('FIND.8b/AC3 cameras and single photos show on this device', () => {
     it('a photo tap shows here even with another screen aimed; an ordinary leaf tap opens it', () => {
       castTargetState = { targetIds: ['livingroom-tv'], mode: 'fork' };

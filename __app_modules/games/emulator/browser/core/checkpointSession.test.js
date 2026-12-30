@@ -170,13 +170,51 @@ describe('checkpoint lifecycle against real server persistence', () => {
   it('lets the player choose where they stopped instead of their in-game save', async () => {
     const head = await seed(); const session = makeSession();
     const prepared = await session.prepare();
-    expect(prepared.choices.map(choice => choice.id)).toEqual(['continue', 'where-stopped']);
+    expect(prepared.choices.map(choice => choice.id)).toEqual(['where-stopped', 'continue']);
     const point = session.chooseResume('where-stopped');
     expect(point.status).toBe('ready'); expect(point.resume.kind).toBe('state');
-    expect(Buffer.from(point.resume.data).toString()).toBe('state-seed');
     expect(Buffer.from(point.resume.battery).toString()).toBe('battery-seed');
+    expect(Buffer.from(point.resume.data).toString()).toBe('state-seed');
     expect(point.artifactHash).toBe(head.artifacts.snapshot.hash);
     expect(session.confirmRestored({ status: 'ok', verified: true, provenance: point.provenance, artifactHash: head.artifacts.snapshot.hash }).status).toBe('ok');
+  });
+  it('says when and where the game was last played, and the way back', async () => {
+    await seed();
+    const point = await makeSession().prepare();
+    expect(point).toMatchObject({ lastPlayedAt: (await env.repository.read(env.key)).capturedAt, lastDevice: null, restorePoint: null });
+  });
+  it('gives the time of play, not of the late upload, to a save this device kept', async () => {
+    const first = makeSession({ now: () => Date.parse('2020-01-02T03:04:05.000Z'),
+      client: { ...client, putCheckpoint: async () => ({ status: 'error', code: 'ECHECKPOINTUNAVAILABLE' }) } });
+    await ready(first); await first.save(captured('kept'));
+    const point = await makeSession().prepare();
+    expect(point.lastPlayedAt).toBe('2020-01-02T03:04:05.000Z');
+    expect(point.choices.find(choice => choice.id === 'where-stopped').at).toBe('2020-01-02T03:04:05.000Z');
+    expect(await env.repository.read(env.key)).toMatchObject({ capturedAt: '2020-01-02T03:04:05.000Z' });
+  });
+  it('shows none of the browser\'s own words for a fault', async () => {
+    const session = makeSession({ client: { ...client, getCheckpoint: async () => { throw new TypeError("Cannot read properties of undefined (reading 'x')"); } } });
+    expect(await session.prepare()).toMatchObject({ status: 'error', code: 'ECHECKPOINTUNAVAILABLE', error: 'Could not read or save progress' });
+  });
+  it('goes back to a whole capture, its exact moment and its in-game save, only when that moment is asked for and loads here', async () => {
+    const own = await seed(); const session = makeSession(); await ready(session); await session.inspectRecovery({ captured: captured('now') });
+    const plain = await session.selectRecovery({ type: 'server', revision: own.revision });
+    expect(Buffer.from(plain.resume.data).toString()).toBe('battery-seed');
+    const point = await session.selectRecovery({ type: 'server', revision: own.revision, resume: 'moment' });
+    expect(point).toMatchObject({ status: 'ready', artifactHash: own.artifacts.snapshot.hash, resume: { kind: 'state' } });
+    expect(Buffer.from(point.resume.data).toString()).toBe('state-seed');
+    expect(Buffer.from(point.resume.battery).toString()).toBe('battery-seed');
+    const other = makeSession({ client: { ...client, getRecoveryRevision: async (...args) => { const answer = await client.getRecoveryRevision(...args);
+      answer.data.head.provenance.core.bundleHash = 'b'.repeat(64); return answer; } } });
+    await other.prepare(); await other.inspectRecovery();
+    expect(await other.selectRecovery({ type: 'server', revision: own.revision, resume: 'moment' })).toMatchObject({ status: 'error', code: 'ECHECKPOINTCOMPAT' });
+  });
+  it('still opens when the look after such an upload fails', async () => {
+    const first = makeSession({ client: { ...client, putCheckpoint: async () => ({ status: 'error', code: 'ECHECKPOINTUNAVAILABLE' }) } });
+    await ready(first); await first.save(captured('kept'));
+    let looks = 0;
+    const point = await makeSession({ client: { ...client, getCheckpoint: async (...args) => (++looks === 1 ? client.getCheckpoint(...args) : { status: 'error', code: 'ECHECKPOINTUNAVAILABLE' }) } }).prepare();
+    expect(point).toMatchObject({ status: 'ready', lastDevice: null, restorePoint: null });
   });
   it('refuses a resume choice the head does not offer', async () => {
     await seed(); const session = makeSession(); await session.prepare();
@@ -340,5 +378,95 @@ describe('explicit checkpoint recovery choices', () => {
     expect(session.getState().canPlay).toBe(false);
     expect((await env.repository.read(env.key)).snapshot.toString()).toBe('state-latest');
     expect((await env.repository.readRecoveryRevision(env.key, first.revision)).snapshot.toString()).toBe('state-seed');
+  });
+});
+
+describe('a session of a game that was sent to the screen', () => {
+  const recording = () => { const sent = []; return { sent, client: { ...client,
+    putCheckpoint: (key, capture) => { sent.push(['save', capture.sendId]); return client.putCheckpoint(key, capture); },
+    resetCheckpoint: (key, capture) => { sent.push(['reset', capture.sendId]); return client.resetCheckpoint(key, capture); } } }; };
+  it('names its send with every write, and a save the page never sent still names its own after a newer send', async () => {
+    const first = recording();
+    const played = makeSession({ client: first.client, sendId: 'send-1' }); await ready(played);
+    await played.save(captured('one')); await played.resetProgress(captured('two'));
+    expect(first.sent).toEqual([['save', 'send-1'], ['save', 'send-1'], ['reset', 'send-1']]);
+    const cut = makeSession({ client: { ...client, putCheckpoint: async () => ({ status: 'error', code: 'ECHECKPOINTUNAVAILABLE', httpStatus: null }) }, sendId: 'send-1' });
+    await ready(cut); expect((await cut.save(captured('kept'))).status).toBe('deferred');
+    expect((await journal.list(env.key))[0]).toMatchObject({ sendId: 'send-1' });
+    const next = recording();
+    await ready(makeSession({ client: next.client, sendId: 'send-2' }));
+    expect(next.sent).toEqual([['save', 'send-1']]);
+    expect((await env.repository.read(env.key)).snapshot.toString()).toBe('state-kept');
+  });
+  it('says nothing about a send when there was none, so records from before keep their seal', async () => {
+    const plain = makeSession({ client: { ...client, putCheckpoint: async () => ({ status: 'error', code: 'ECHECKPOINTUNAVAILABLE', httpStatus: null }) } });
+    await ready(plain); await plain.save(captured('plain'));
+    expect(Object.keys((await journal.list(env.key))[0])).not.toContain('sendId');
+  });
+});
+
+describe('a new game asked for from elsewhere', () => {
+  const asked = randomUUID();
+  const kinds = async () => (await env.repository.history(env.key)).map(head => head.kind);
+  it('puts the player at the beginning and keeps the older progress in the history', async () => {
+    const first = await seed(); const session = makeSession({ sendId: 'send-1' });
+    const point = await session.prepareNew({ captureId: asked });
+    expect(point).toMatchObject({ status: 'ready', resume: { kind: 'fresh', data: null }, artifactHash: null, choices: [] });
+    session.confirmRestored({ status: 'ok', verified: true, provenance: point.provenance, artifactHash: null });
+    await session.save(captured('new game'));
+    expect(await kinds()).toEqual(expect.arrayContaining(['reset', 'save']));
+    expect((await env.repository.readRecoveryRevision(env.key, first.revision)).battery.toString()).toBe('battery-seed');
+    const next = await makeSession().prepare();
+    expect(Buffer.from(next.resume.data).toString()).toBe('battery-new game');
+  });
+  it('asks the server even when nothing was saved, or the screen would start anew at every reload', async () => {
+    expect((await makeSession().prepareNew({ captureId: asked })).status).toBe('ready');
+    expect((await env.repository.read(env.key))).toMatchObject({ kind: 'reset', captureId: asked });
+  });
+  it('first sends what the last sitting kept here, so it is in the history too', async () => {
+    const cut = makeSession({ client: { ...client, putCheckpoint: async () => ({ status: 'error', code: 'ECHECKPOINTUNAVAILABLE', httpStatus: null }) } });
+    await ready(cut); await cut.save(captured('kept'));
+    expect((await makeSession().prepareNew({ captureId: asked })).status).toBe('ready');
+    const history = await env.repository.history(env.key);
+    expect(history.map(head => head.kind).sort()).toEqual(['reset', 'save']);
+    expect(await journal.list(env.key)).toHaveLength(0);
+  });
+  it('does not reset twice when the answer to the first reset was lost', async () => {
+    await seed(); let lose = true;
+    const flaky = { ...client, resetCheckpoint: async (...args) => { const result = await client.resetCheckpoint(...args); return lose ? { status: 'error', code: 'ECHECKPOINTUNAVAILABLE' } : result; } };
+    expect((await makeSession({ client: flaky }).prepareNew({ captureId: asked })).status).toBe('error');
+    lose = false;
+    expect((await makeSession({ client: flaky }).prepareNew({ captureId: asked })).status).toBe('ready');
+    expect((await kinds()).filter(kind => kind === 'reset')).toHaveLength(1);
+  });
+  it('leaves the older progress alone when the reset is refused', async () => {
+    const first = await seed();
+    const session = makeSession({ client: { ...client, resetCheckpoint: async () => ({ status: 'error', code: 'game_not_sent', httpStatus: 409 }) } });
+    expect((await session.prepareNew({ captureId: asked })).status).toBe('error');
+    expect(session.getState().canPlay).toBe(false);
+    expect((await env.repository.read(env.key)).revision).toBe(first.revision);
+  });
+  it('starts over a save that came in between, once', async () => {
+    await seed(); let moved = false;
+    const raced = { ...client, resetCheckpoint: async (...args) => {
+      if (!moved) { moved = true; const other = makeSession(); await ready(other); await other.save(captured('late')); }
+      return client.resetCheckpoint(...args);
+    } };
+    expect((await makeSession({ client: raced }).prepareNew({ captureId: asked })).status).toBe('ready');
+    expect((await env.repository.read(env.key)).captureId).toBe(asked);
+    expect((await kinds()).filter(kind => kind === 'save')).toHaveLength(2);
+  });
+  it('starts anew over a damaged save, or one of another branch, and keeps the copies', async () => {
+    const first = await seed();
+    fs.writeFileSync(path.join(env.root, '_checkpoints', env.key.system, env.key.user, env.key.gameId, 'head.json'), 'damaged');
+    expect((await makeSession().prepareNew({ captureId: asked })).status).toBe('ready');
+    expect((await env.repository.read(env.key))).toMatchObject({ kind: 'reset', captureId: asked });
+    expect((await env.repository.readRecoveryRevision(env.key, first.revision)).snapshot.toString()).toBe('state-seed');
+
+    const description = (await client.getCheckpoint(env.key)).data;
+    await journal.put({ key: env.key, saveMode: 'battery', snapshot: captured('branch').state, battery: captured('branch').battery, expectedRevision: null,
+      previousCaptureId: 'unknown', captureId: 'branch', sessionId: 'elsewhere', sequence: 1, createdAt: Date.now(), provenance: description.provenance });
+    expect((await makeSession().prepareNew({ captureId: randomUUID() })).status).toBe('ready');
+    expect((await journal.listArchived(env.key)).map(record => record.captureId)).toEqual(['branch']);
   });
 });

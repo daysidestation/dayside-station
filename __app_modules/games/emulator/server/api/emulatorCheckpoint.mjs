@@ -24,10 +24,12 @@ function encode(checkpoint) {
 /**
  * Protected progress transport. Bodies are bounded, artifacts remain opaque.
  *
- * `resolveUser(req, res)` decides whose progress this is (the emulator access
- * policy): it returns `{ caller, user }`, or answers the refusal itself and
- * returns null. The `?user=` the page sends is only the question it asks.
+ * `resolveUser(req, res, { system, gameId })` decides whose progress this is (the
+ * emulator access policy): it returns `{ caller, user, grant, playedBy }`, or answers the refusal itself
+ * and returns null. A write's `sendId` in the body names the send it was played under, for that decision. The `?user=` the page sends is only the question it asks. `playedBy` goes on
+ * the save's record; nothing in the body can set it.
  * Without one, the query parameter is used as given (tests of the transport alone).
+ * `notePlay(who, { reset })` hears of each accepted write, with that same answer.
  */
 export function createEmulatorCheckpointRouter({ service, logger, resolveUser = null, notePlay = () => {} }) {
   const router = express.Router();
@@ -39,18 +41,16 @@ export function createEmulatorCheckpointRouter({ service, logger, resolveUser = 
       system = safeSegment(req.params.system);
       gameId = safeSegment(req.params.gameId);
     } catch { return res.status(400).json({ error: 'Invalid game or player', code: 'ECHECKPOINTINVALID' }); }
-    let user;
-    let caller = null;
+    let who;
     if (resolveUser) {
-      const who = resolveUser(req, res);
+      who = resolveUser(req, res, { system, gameId });
       if (!who) return undefined; // refused (already answered)
-      ({ user, caller } = who);
     } else {
-      try { user = safeSegment(String(req.query.user ?? '')); }
+      try { who = { user: safeSegment(String(req.query.user ?? '')) }; }
       catch { return res.status(400).json({ error: 'Invalid game or player', code: 'ECHECKPOINTINVALID' }); }
     }
-    req.checkpointKey = { system, gameId, user: String(user).toLowerCase() };
-    req.checkpointCaller = caller;
+    req.checkpointKey = { system, gameId, user: String(who.user).toLowerCase() };
+    req.checkpointWho = who;
     return next();
   }));
   const route = (operation) => async (req, res) => {
@@ -58,7 +58,9 @@ export function createEmulatorCheckpointRouter({ service, logger, resolveUser = 
     catch (err) {
       const status = STATUS[err.code] ?? 500;
       logger[status >= 500 ? 'error' : 'warn']('emulator.checkpoint.failed', { ...req.checkpointKey, code: err.code, error: err.message });
-      res.status(status).json({ error: status >= 500 ? 'Could not read or save progress' : err.message,
+      // The file system's own words hold paths of this server.
+      const isFileSystem = err.syscall !== undefined || err.path !== undefined;
+      res.status(status).json({ error: status >= 500 ? 'Could not read or save progress' : isFileSystem ? 'A file of this game is missing on the server' : err.message,
         code: status >= 500 ? 'ECHECKPOINTUNAVAILABLE' : err.code });
     }
   };
@@ -85,13 +87,14 @@ export function createEmulatorCheckpointRouter({ service, logger, resolveUser = 
       return res.status(400).json({ error: 'Checkpoint metadata is required', code: 'ECHECKPOINTINVALID' });
     }
     const payload = { expectedRevision: body.expectedRevision, captureId: body.captureId,
-      sessionId: body.sessionId, sequence: body.sequence, provenance: body.provenance,
+      sessionId: body.sessionId, sequence: body.sequence, provenance: body.provenance, capturedAt: body.capturedAt,
+      playedBy: req.checkpointWho.playedBy,
       ...(['recover', 'repair'].includes(operation) ? { sourceRevision: body.sourceRevision } : {}),
       ...(operation === 'repair' ? { expectedHeadToken: body.expectedHeadToken, intent: body.intent } : {}),
       ...(includeBytes ? { snapshot: decode(body.snapshot), battery: decode(body.battery) } : {}),
     };
     const head = await service[operation](req.checkpointKey, payload);
-    notePlay(req.checkpointCaller, req.checkpointKey.user);
+    notePlay(req.checkpointWho, { reset: head.kind === 'reset' });
     logger.info('emulator.checkpoint.committed', { ...req.checkpointKey, revision: head.revision,
       captureId: head.captureId, kind: head.kind, snapshotHash: head.artifacts.snapshot?.hash ?? null });
     res.json({ head: encode(head) });

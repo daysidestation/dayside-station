@@ -1,9 +1,30 @@
 import { describe, expect, it } from 'vitest';
-import { checkSchedule } from './scheduleCheck.mjs';
+import { checkSchedule, opensAgain } from './scheduleCheck.mjs';
 
 const schedule = { monday: [{ start: '15:00', end: '17:00' }], tuesday: [{ start: '20:00', end: '24:00' }] };
 // Monday 22:30 UTC is Monday 15:30 in Los Angeles.
 const now = new Date('2026-06-01T22:30:00Z');
+
+describe('opensAgain', () => {
+  const say = (day, start, timezone = 'UTC') => opensAgain({ day, start }, { timezone, now });
+  it('names today, tomorrow or the day, and the time as people say it', () => {
+    expect(say('monday', '23:00')).toBe('today at 11:00 PM');
+    expect(say('tuesday', '9:05')).toBe('tomorrow at 9:05 AM');
+    expect(say('friday', '12:00')).toBe('on Friday at 12:00 PM');
+    expect(say('sunday', '00:00')).toBe('on Sunday at 12:00 AM');
+  });
+  it('names the day when it is this day next week', () => {
+    expect(say('monday', '15:00')).toBe('on Monday at 3:00 PM');
+  });
+  it('goes by the household\'s day', () => {
+    // Tuesday 01:30 in Nairobi.
+    expect(say('tuesday', '15:00', 'Africa/Nairobi')).toBe('today at 3:00 PM');
+  });
+  it('says nothing when nobody can say', () => {
+    expect(opensAgain(null, { timezone: 'UTC', now })).toBeNull();
+    expect(say('monday', '15:00', 'Nowhere/None')).toBeNull();
+  });
+});
 
 describe('checkSchedule', () => {
   it('uses the household time zone, not the server clock', () => {

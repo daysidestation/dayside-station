@@ -1,7 +1,7 @@
 // @vitest-environment dayside-dom
 // How soon a change is reported. On its own: players other tests leave behind have clocks too.
 import { it, expect, vi } from 'vitest';
-import { registerActivity, publishActivities } from '../../../__capabilities/screen-host/browser/publishers/activityStore.js';
+import { activitiesTakenAs, registerActivity, publishActivities } from '../../../__capabilities/screen-host/browser/publishers/activityStore.js';
 
 it('sends a change within half a second while a clock ticks, and leaves the clock alone to the heartbeat',async()=>{
   vi.useFakeTimers();
@@ -18,6 +18,7 @@ it('sends a change within half a second while a clock ticks, and leaves the cloc
   const book = registerActivity(page(91));
   const timer = registerActivity(clock(0));
   const stop = publishActivities('tv');
+  expect(activitiesTakenAs('tv')).toBe(false);
   const tick = async (ms,from) => {
     for (let t = 0; t < ms; t += 400) { timer.update(clock((from+t)/1000)); await vi.advanceTimersByTimeAsync(400); }
   };
@@ -27,6 +28,7 @@ it('sends a change within half a second while a clock ticks, and leaves the cloc
     const start = Date.now();
     await tick(4800,0);
     expect(sent).toHaveLength(1);
+    expect([activitiesTakenAs('tv'),activitiesTakenAs('other')]).toEqual([true,false]);
     await tick(1200,4800);
     expect(sent.map(({at})=>at-start)).toEqual([0,5000]);
     const turned = Date.now();

@@ -7,6 +7,7 @@ import { CastTargetContext } from "../cast/CastTargetProvider.jsx";
 import { FleetContext } from "../fleet/FleetProvider.jsx";
 import { habitsStore, itemKind, screenWeights } from "./mediaHabits.js";
 import { AIM_UNKNOWN, resolvePlayDestination, destinationLabels } from "./playDestination.js";
+import { gameFacts } from "../cast/gameTargets.js";
 import { usePickFor } from "../search/pickFor.js";
 import mediaLog from "../logging/mediaLog.js";
 
@@ -47,6 +48,7 @@ export function usePlayDestination({ aimIds: aimOverride, here: hereOverride } =
     if (aimUnconfirmed) return AIM_UNKNOWN;
     return resolvePlayDestination({
       aimIds, here, learnedIds: kind ? store.screenFor(kind) : null, devices, localId, kind, screens,
+      system: gameFacts(item)?.library?.system ?? null,
     });
   // snapshot: re-resolve when something new is learned.
   // eslint-disable-next-line react-hooks/exhaustive-deps

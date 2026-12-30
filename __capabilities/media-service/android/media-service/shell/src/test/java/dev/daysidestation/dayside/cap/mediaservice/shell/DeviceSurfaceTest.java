@@ -431,6 +431,16 @@ public class DeviceSurfaceTest {
         assertTrue(DeviceSurface.AppControl.decode("").isEmpty() && DeviceSurface.AppControl.decode("{").isEmpty());
     }
 
+    @Test public void aControlSaysWhatIsLostAndWaitsForASave() {
+        java.util.List<DeviceSurface.AppControl> rows = DeviceSurface.AppControl.decode("{\"activityId\":\"a\",\"items\":["
+                + "{\"id\":\"stop\",\"label\":\"Stop\",\"confirm\":true,\"warning\":\"This game does not keep progress.\"},"
+                + "{\"id\":\"save\",\"label\":\"Save and stop\",\"confirm\":true,\"saves\":true}]}");
+        assertEquals("Stop on Den TV? This game does not keep progress.", rows.get(0).question("Den TV"));
+        assertEquals("Save and stop on Den TV?", rows.get(1).question("Den TV"));
+        assertEquals("one that answers at once", 4000, rows.get(0).waitMs());
+        assertTrue("home itself waits 12 seconds for a save", rows.get(1).waitMs() > 12_000);
+    }
+
     @Test public void aSessionWithReadingSelectsTheReadingFace() throws Exception {
         DeviceSurface.Reading open = reading(READING_SNAP);
         assertEquals(126, open.page);

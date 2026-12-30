@@ -1,5 +1,8 @@
 import { ValidationError, EntityNotFoundError } from '#domains/core/errors/index.mjs';
-import { checkSchedule } from "./scheduleCheck.mjs";
+import { checkSchedule, opensAgain } from "./scheduleCheck.mjs";
+
+/** A request that cannot be carried out as asked: 400 on every route. */
+const badRequest = (message, context) => Object.assign(new ValidationError(message, context), { status: 400 });
 
 /**
  * Orchestrates content launch on target devices.
@@ -9,26 +12,36 @@ export class LaunchService {
   #contentCatalog;
   #deviceLauncher;
   #loadSchedule;
-  #findDeviceByConstraint;
+  #householdTimezone;
+  #isParent;
+  #launchOrders;
+  #scheduleUnreadable = false;
   #prepareLaunch;
   #logger;
   #supervision;
   #launchGate;
+  #recordStart;
 
   /**
    * @param {Object} config
    * @param {Object} config.contentCatalog
    * @param {Object} config.deviceLauncher
-   * @param {Function} [config.loadSchedule]
-   * @param {Function} [config.findDeviceByConstraint]
+   * @param {Function} [config.loadSchedule] - () => the play hours by weekday, or null for no limit.
+   *   When it throws, the hours are unknown and everyone but a parent is refused.
+   * @param {Function} [config.householdTimezone] - () => the timezone the play hours are read in
+   * @param {Function} [config.isParent] - (senderId) => boolean. Play hours bind children, not
+   *   parents. Without it, or when it fails, the sender is bound; it is asked again on every start.
+   * @param {Object} [config.launchOrders] - LaunchOrders: who sent a launch to a screen that starts it itself
    * @param {Function} [config.prepareLaunch] - async (item) => void; best-effort device
    *   prep before a launch or intent hand-off (e.g. RetroArch per-game overrides).
    *   Must not throw; errors are logged and the launch proceeds.
-   * @param {Function} [config.launchGate] - async ({contentId, deviceId, item}) →
-   *   {allowed, reasons} | null: may play start there? (the arcade's eligibility,
+   * @param {Function} [config.launchGate] - async ({contentId, deviceId, userId}) →
+   *   {allowed, reasons} | null: may this person start play there? (the arcade's eligibility,
    *   which includes paid game time on an enforced device). A refusal throws
-   *   403 PLAY_TIME_NEEDED (no paid time) or NOT_ELIGIBLE, before anything is
+   *   409 PLAY_TIME_NEEDED (no paid time) or NOT_ELIGIBLE, before anything is
    *   prepared or launched. null / allowed: launch proceeds.
+   * @param {Function} [config.recordStart] - ({contentId, deviceId, senderId}) => void: told of each start that was
+   *   allowed and carried out or handed over; senderId is null when nobody is known.
    * @param {Object} [config.logger]
   */
   constructor(config) {
@@ -44,10 +57,41 @@ export class LaunchService {
     this.#contentCatalog = config.contentCatalog;
     this.#deviceLauncher = config.deviceLauncher;
     this.#loadSchedule = config.loadSchedule || (() => null);
-    this.#findDeviceByConstraint = config.findDeviceByConstraint || (() => null);
+    this.#householdTimezone = config.householdTimezone || (() => undefined);
+    this.#isParent = config.isParent || (() => false);
+    this.#launchOrders = config.launchOrders ?? null;
     this.#prepareLaunch = typeof config.prepareLaunch === 'function' ? config.prepareLaunch : null;
     this.#launchGate = typeof config.launchGate === 'function' ? config.launchGate : null;
+    this.#recordStart = config.recordStart || (() => {});
     this.#logger = config.logger || console;
+  }
+
+  /**
+   * May this person start this content on this device now? Every path that starts a game asks here.
+   * Asked in order: supervision, the play hours, the launch gate. The first refusal is thrown, with its
+   * code and status; it resolves when play may start.
+   * @param {Object} input
+   * @param {string} input.contentId
+   * @param {string} input.deviceId - the device that will show it
+   * @param {string|null} [input.senderId] - the signed-in member who asks; null when nobody is known
+   * @param {Object|null} [input.accessContext] - the supervised kiosk's context, for the same device
+   */
+  async authorizeStart({ contentId, deviceId, senderId = null, accessContext = null }) {
+    if (!deviceId) throw badRequest('No target device specified', { code: 'NO_TARGET_DEVICE' });
+    await this.#supervise({ contentId, deviceId, accessContext });
+    await this.#checkPlayHours({ contentId, senderId });
+    await this.#gate({ contentId, deviceId, senderId });
+  }
+
+  /**
+   * May this game be opened by hand, on the page that asks? The play hours alone decide: the page's own app is
+   * supervised where it opens, and the launch gate is for games a console starts.
+   * @param {Object} input
+   * @param {string} input.contentId
+   * @param {string|null} [input.senderId] - the member who asks; null on a shared screen, whoever is signed in there
+   */
+  async authorizeOpened({ contentId, senderId = null }) {
+    await this.#checkPlayHours({ contentId, senderId });
   }
 
   /**
@@ -55,10 +99,10 @@ export class LaunchService {
    * @param {Object} input
    * @param {string} input.contentId - Compound ID (e.g. 'retroarch:n64/mario-kart-64')
    * @param {string} input.targetDeviceId - Device to launch on
+   * @param {string|null} [input.senderId] - the signed-in member who asks
    * @returns {Promise<{ success: boolean, contentId: string, targetDeviceId: string, title: string }>}
    */
-  async launch({ contentId, targetDeviceId, accessContext }) {
-    if (this.#supervision && !accessContext) await this.#supervision.authorize(accessContext);
+  async launch({ contentId, targetDeviceId, senderId = null, accessContext }) {
     this.#logger.info?.('launch.service.requested', { contentId, targetDeviceId });
 
     // 1. Resolve content
@@ -82,54 +126,27 @@ export class LaunchService {
 
     this.#logger.debug?.('launch.service.contentResolved', { contentId, title: item.title });
 
-    // 1.5. Check content schedule
-    this.#checkContentSchedule(contentId);
-
-    // 2. Resolve target device
-    let resolvedDeviceId = targetDeviceId;
-    if (!resolvedDeviceId && item.deviceConstraint) {
-      resolvedDeviceId = this.#findDeviceByConstraint(item.deviceConstraint);
-      if (!resolvedDeviceId) {
-        throw new ValidationError('No device matches constraint', {
-          code: 'NO_MATCHING_DEVICE',
-          field: 'deviceConstraint',
-          value: item.deviceConstraint
-        });
-      }
-      this.#logger.info?.('launch.service.deviceAutoResolved', { constraint: item.deviceConstraint, deviceId: resolvedDeviceId });
-    }
-
-    if (!resolvedDeviceId) {
-      throw new ValidationError('No target device specified and content has no device constraint', {
-        code: 'NO_TARGET_DEVICE'
-      });
-    }
-
-    if(this.#supervision && accessContext.deviceId!==resolvedDeviceId)throw Object.assign(new Error('KIOSK_TARGET_NOT_AUTHORIZED'),{code:'KIOSK_TARGET_NOT_AUTHORIZED',status:403});
-
-    // 3. Validate device
-    const canLaunch = await this.#deviceLauncher.canLaunch(resolvedDeviceId);
+    // 2. May play start there, and can the device show it?
+    await this.authorizeStart({ contentId, deviceId: targetDeviceId, senderId, accessContext });
+    const canLaunch = await this.#deviceLauncher.canLaunch(targetDeviceId);
     if (!canLaunch) {
       throw new ValidationError('Target device does not support launch', {
         code: 'DEVICE_NOT_CAPABLE',
         field: 'targetDeviceId',
-        value: resolvedDeviceId
+        value: targetDeviceId
       });
     }
 
-    // 4. May play start there?
-    await this.#gate({ contentId, deviceId: resolvedDeviceId, item });
-
-    // 5. Execute
-    if (this.#supervision) await this.#supervision.authorize({...accessContext, deviceId:resolvedDeviceId, activityId:contentId});
+    // 3. Execute
     await this.#prepare(item, contentId);
-    const context = {...accessContext, deviceId:resolvedDeviceId, activityId:contentId};
-    if (this.#supervision) await this.#supervision.runAuthorized(context, () => this.#deviceLauncher.launch(resolvedDeviceId, item.launchIntent));
-    else await this.#deviceLauncher.launch(resolvedDeviceId, item.launchIntent);
+    const context = {...accessContext, deviceId:targetDeviceId, activityId:contentId};
+    if (this.#supervision) await this.#supervision.runAuthorized(context, () => this.#deviceLauncher.launch(targetDeviceId, item.launchIntent));
+    else await this.#deviceLauncher.launch(targetDeviceId, item.launchIntent);
 
-    this.#logger.info?.('launch.service.success', { contentId, targetDeviceId: resolvedDeviceId, title: item.title });
+    this.#recordStart({ contentId, deviceId: targetDeviceId, senderId });
+    this.#logger.info?.('launch.service.success', { contentId, targetDeviceId, title: item.title });
 
-    return { success: true, contentId, targetDeviceId: resolvedDeviceId, title: item.title };
+    return { success: true, contentId, targetDeviceId, title: item.title };
   }
 
   /**
@@ -140,36 +157,96 @@ export class LaunchService {
    * @param {Object} [accessContext]
    * @param {Object} [options]
    * @param {string} [options.deviceId] - the device that will start the intent
-   *   (the calling kiosk); falls back to the content's device constraint.
+   *   (the calling kiosk)
+   * @param {string|null} [options.senderId] - the signed-in member who asks
+   * @param {string|null} [options.orderId] - the order this device was sent; its sender counts instead
    * @returns {Promise<{ target: string, params: Object } | null>}
    */
-  async resolveIntent(contentId, accessContext, { deviceId = null } = {}) {
-    if (this.#supervision && !accessContext) await this.#supervision.authorize(accessContext);
+  async resolveIntent(contentId, accessContext, { deviceId = null, senderId = null, orderId = null } = {}) {
     const resolved = this.#contentCatalog.resolve(contentId);
     if (!resolved) return null;
 
     const item = await this.#contentCatalog.getItem(resolved);
     if (!item?.launchIntent) return null;
 
-    if (this.#supervision) await this.#supervision.authorize({...accessContext, activityId:contentId});
-    // The kiosk starts this intent itself, so the gate runs here: without paid
-    // time the intent is never handed over.
-    const gateDevice = accessContext?.deviceId || deviceId || (item.deviceConstraint ? this.#findDeviceByConstraint(item.deviceConstraint) : null);
-    await this.#gate({ contentId, deviceId: gateDevice, item });
+    // The kiosk starts this intent itself, so the question is asked here: after a
+    // refusal the intent is never handed over.
+    const startsOn = accessContext?.deviceId || deviceId;
+    let sender = null;
+    if (startsOn || this.#supervision) {
+      sender = orderId ? this.#launchOrders?.redeem({ id: orderId, deviceId: startsOn, contentId }) ?? null : senderId;
+      await this.authorizeStart({ contentId, deviceId: startsOn, senderId: sender, accessContext });
+    } else await this.#authorizeUnnamed(contentId);
     await this.#prepare(item, contentId);
     if (this.#supervision) await this.#supervision.authorize({...accessContext, activityId:contentId});
+    if (startsOn) this.#recordStart({ contentId, deviceId: startsOn, senderId: sender });
     return item.launchIntent;
   }
 
-  async #gate({ contentId, deviceId, item }) {
-    if (!this.#launchGate || !deviceId) return;
-    const verdict = await this.#launchGate({ contentId, deviceId, item });
+  /**
+   * A page loaded before it named its device asks for an intent. It is bound like anyone unknown: by the play
+   * hours, and by the gate, which cannot judge paid time without a device.
+   */
+  async #authorizeUnnamed(contentId) {
+    this.#logger.warn?.('launch.service.unknownDevice', { contentId });
+    await this.#checkPlayHours({ contentId, senderId: null });
+    await this.#gate({ contentId, deviceId: null, senderId: null });
+  }
+
+  async #supervise({ contentId, deviceId, accessContext }) {
+    if (!this.#supervision) return;
+    // It decides about the screen that will show the game. What another screen was approved for counts for nothing.
+    const own = accessContext?.deviceId === deviceId ? accessContext : null;
+    await this.#supervision.authorize({ ...own, deviceId, activityId: contentId });
+  }
+
+  async #checkPlayHours({ contentId, senderId }) {
+    const schedule = this.#readSchedule();
+    const timezone = this.#householdTimezone();
+    const { available, nextWindow } = schedule.unreadable
+      ? { available: false } : checkSchedule(schedule.value, { timezone });
+    if (available || (senderId && this.#senderIsParent(senderId))) return;
+    const code = schedule.unreadable ? 'SCHEDULE_UNREADABLE' : 'OUTSIDE_SCHEDULE';
+    this.#logger.info?.('launch.service.refused', { contentId, code, senderKnown: Boolean(senderId) });
+    throw Object.assign(schedule.unreadable
+      ? new ValidationError('The play hours could not be read', { code })
+      : new ValidationError('Games are not available right now', { code, details: { nextWindow, opensAgain: opensAgain(nextWindow, { timezone }) } }), { status: 409 });
+  }
+
+  /** Logged once until it can be read again. A parser's message quotes the file, so it is left out. */
+  #readSchedule() {
+    try {
+      const value = this.#loadSchedule();
+      this.#scheduleUnreadable = false;
+      return { value };
+    } catch (error) {
+      if (!this.#scheduleUnreadable) {
+        const line = error?.mark?.line;
+        this.#logger.error?.('launch.service.scheduleUnreadable', {
+          cause: error?.code ?? error?.name, ...(Number.isInteger(line) && { line: line + 1 }),
+        });
+      }
+      this.#scheduleUnreadable = true;
+      return { unreadable: true };
+    }
+  }
+
+  #senderIsParent(senderId) {
+    try { return this.#isParent(senderId) === true; } catch (error) {
+      this.#logger.warn?.('launch.service.parentLookupFailed', { senderId, error: error.message });
+      return false;
+    }
+  }
+
+  async #gate({ contentId, deviceId, senderId }) {
+    if (!this.#launchGate) return;
+    const verdict = await this.#launchGate({ contentId, deviceId, userId: senderId });
     if (!verdict || verdict.allowed !== false) return;
     const reasons = verdict.reasons || [];
     const code = reasons.includes('no_play_time') ? 'PLAY_TIME_NEEDED' : 'NOT_ELIGIBLE';
     this.#logger.info?.('launch.service.refused', { contentId, deviceId, code, reasons });
     const message = code === 'PLAY_TIME_NEEDED' ? 'No game time on this screen yet' : 'Games are not allowed right now';
-    throw Object.assign(new ValidationError(message, { code, details: { reasons, deviceId } }), { status: 403 });
+    throw Object.assign(new ValidationError(message, { code, details: { reasons, deviceId } }), { status: 409 });
   }
 
   async #prepare(item, contentId) {
@@ -180,18 +257,6 @@ export class LaunchService {
       this.#logger.warn?.('launch.service.prepareFailed', { contentId, error: error?.message });
     }
   }
-
-  #checkContentSchedule(contentId) {
-    const { available, nextWindow } = checkSchedule(this.#loadSchedule());
-
-    if (!available) {
-      throw new ValidationError('Games are not available right now', {
-        code: 'OUTSIDE_SCHEDULE',
-        details: { nextWindow }
-      });
-    }
-  }
-
 }
 
 export default LaunchService;

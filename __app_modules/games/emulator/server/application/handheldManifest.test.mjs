@@ -91,7 +91,7 @@ describe('EmulatorResourceService.getHandheldManifest', () => {
     };
     const saveRepository = {
       getSaveResource: vi.fn(), storeSaveArtifact: vi.fn(), deleteSave: vi.fn(),
-      getStateResource: vi.fn(), storeStateArtifact: vi.fn(), deleteState: vi.fn(), listUsers: vi.fn(),
+      getStateResource: vi.fn(), storeStateArtifact: vi.fn(), deleteState: vi.fn(), describeUnversioned: vi.fn(), listUsers: vi.fn(),
     };
     const svc = new EmulatorResourceService({
       assetRepository, saveRepository, loadConfig: () => ({}), resolveGameRules: () => null,
@@ -156,7 +156,7 @@ describe('handheld presentation', () => {
     };
     const saveRepository = {
       getSaveResource: vi.fn(), storeSaveArtifact: vi.fn(), deleteSave: vi.fn(),
-      getStateResource: vi.fn(), storeStateArtifact: vi.fn(), deleteState: vi.fn(), listUsers: vi.fn(),
+      getStateResource: vi.fn(), storeStateArtifact: vi.fn(), deleteState: vi.fn(), describeUnversioned: vi.fn(), listUsers: vi.fn(),
     };
     const rect = { x: 21.51, y: 12.963, width: 56.979, height: 71.111 };
     const svc = new EmulatorResourceService({
@@ -198,7 +198,7 @@ describe('handheld presentation', () => {
     };
     const saveRepository = {
       getSaveResource: vi.fn(), storeSaveArtifact: vi.fn(), deleteSave: vi.fn(),
-      getStateResource: vi.fn(), storeStateArtifact: vi.fn(), deleteState: vi.fn(), listUsers: vi.fn(),
+      getStateResource: vi.fn(), storeStateArtifact: vi.fn(), deleteState: vi.fn(), describeUnversioned: vi.fn(), listUsers: vi.fn(),
     };
     const svc = new EmulatorResourceService({
       assetRepository, saveRepository, resolveGameRules: () => null, logger: logger(),

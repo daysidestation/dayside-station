@@ -97,6 +97,27 @@ function warnOnRegionsOverScreen(systemId, presentation, logger) {
   }
 }
 
+/** A game's place in the household catalog: `<console>/<game>`, without the catalog's `retroarch:` prefix. */
+const CATALOG_ID = /^[^\s/:]+\/[^\s/:]+$/;
+
+/**
+ * The catalog id a manifest game claims, or null. One catalog game has one library copy: the first game to claim
+ * an id keeps it. `claimed` maps each id taken so far to the game that has it, and is added to.
+ */
+function claimCatalogId({ catalogId, system, game, claimed, logger }) {
+  if (catalogId == null) return null;
+  if (typeof catalogId !== 'string' || !CATALOG_ID.test(catalogId)) {
+    logger.warn('emulator.config.catalog_id_invalid', { system, game, catalogId });
+    return null;
+  }
+  if (claimed.has(catalogId)) {
+    logger.warn('emulator.config.catalog_id_duplicate', { system, game, catalogId, keptBy: claimed.get(catalogId) });
+    return null;
+  }
+  claimed.set(catalogId, `${system}/${game}`);
+  return catalogId;
+}
+
 /**
  * Load + normalize per-system emulator manifests into the in-memory `cfg`
  * shape consumed by buildCatalog/resolveGameRules.
@@ -125,6 +146,7 @@ export function loadEmulatorConfig({
 }) {
   const systems = {};
   const games = [];
+  const claimed = new Map();
 
   const entries = (typeof readManifests === 'function' ? readManifests() : null) ?? [];
 
@@ -200,6 +222,8 @@ export function loadEmulatorConfig({
         // the system's core. EmulatorJS treats this as a system id and resolves
         // it to the actual libretro core (e.g. 'gba' → mgba).
         core: game.core ?? null,
+        // The same game in the household catalog (the RetroArch list), as `catalog_id: <console>/<game>`.
+        catalogId: claimCatalogId({ catalogId: game.catalog_id, system: systemId, game: game.id, claimed, logger }),
         boxart: game.cover,
         // The bezel is a SYSTEM-level asset (the DMG chrome shared by every GB/
         // GBC/GBA title in this category), so default it — games shouldn't each

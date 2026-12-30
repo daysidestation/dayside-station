@@ -44,7 +44,9 @@ import { EnforceArcadeGameBudget } from "../application/usecases/EnforceArcadeGa
 import { YamlArcadeGameSessionDatastore } from "../adapters/persistence/YamlArcadeGameSessionDatastore.mjs";
 import { YamlArcadeGameSessionIntentDatastore } from "../adapters/persistence/YamlArcadeGameSessionIntentDatastore.mjs";
 import { NodeApplicationScheduler } from '#adapters/scheduling/NodeApplicationScheduler.mjs';
+import { LaunchedGames } from "../application/services/LaunchedGames.mjs";
 import { RecordArcadeGameObservation } from "../application/usecases/RecordArcadeGameObservation.mjs";
+import { createWasPlaying } from "../application/usecases/wasPlaying.mjs";
 import { ReconcileOpenArcadeGameSessions } from "../application/usecases/ReconcileOpenArcadeGameSessions.mjs";
 import { ReconcileArcadeGameSessions } from "../application/usecases/ReconcileArcadeGameSessions.mjs";
 import { ArcadeGameObservationWatchdog } from "../application/runtime/ArcadeGameObservationWatchdog.mjs";
@@ -128,6 +130,11 @@ export function buildBezelTable(gamesConfig = null, logger = console) {
  * @param {Object} config.configService
  * @param {Object} config.eventBus
  * @param {Object} config.httpClient
+ * @param {Function} [config.isParent]   (userId) => boolean. A parent's play has no limit and no play windows.
+ * @param {Function} [config.sendFor]    ({deviceId, contentId}) => {startedBy, player} | null: who sent this game there.
+ * @param {Function} [config.onStartFailed] ({deviceId, contentId, code}) => void: a game did not start on that device.
+ * @param {Function} [config.onClosed]   ({deviceId, sendId, why}) => void: a game that was sent there was closed.
+ * @param {Function} [config.onSeen]     ({deviceId, contentId, at}) => void: that screen shows this game.
  * @param {Function} [config.createAdbAdapter] `(target, deps) => adbAdapter`; defaults to AdbAdapter.
  * @returns {{ trackers: ArcadeGameSessionTracker[], sessions, intents, start(): Promise<void>, stop(): void,
  *   deviceReconciliation: Promise<void> }}
@@ -147,6 +154,7 @@ export function createArcadeGameSessionTracking(config) {
     devicesConfig, gamesConfig, gamesCatalog = null, arcadeOverlayConfig = null, configService, eventBus, httpClient,
     daysideHost = null, overlayPath = '/arcade-film.html',
     grants = null, haGateway = null, sendPush = null, profileFor = null, assertionsFor = null,
+    timezoneFor = null, isParent = null, sendFor = () => null, onStartFailed = () => {}, onClosed = () => {}, onSeen = () => {},
     intervalMs = DEFAULT_INTERVAL_MS,
     scheduler = new NodeApplicationScheduler(),
     now = () => new Date().toISOString(),
@@ -223,7 +231,7 @@ export function createArcadeGameSessionTracking(config) {
   // household deliberately selects `arcade_sessions.mode: enabled`.
   const grantLedger = configService ? new YamlArcadeGameGrantLedger({ configService, logger }) : null;
   const isAdmin = profileFor
-    ? async (userId) => rolesAllow(profileRoles(await profileFor(userId)), 'arcade.play-unlimited')
+    ? async (userId) => isParent?.(userId) === true || rolesAllow(profileRoles(await profileFor(userId)), 'arcade.play-unlimited')
     : null;
   const playGrants = (grantLedger && isAdmin)
     ? new LedgerArcadeGameTimeGrants({ ledger: grantLedger, isAdmin, logger })
@@ -342,11 +350,17 @@ export function createArcadeGameSessionTracking(config) {
     logger,
   });
 
+  const launched = new LaunchedGames({ clock: () => Date.parse(now()) });
   const meter = new RecordArcadeGameObservation({
     sessions,
     announcer,
     newSessionId: newSessionId || (() => `ps_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`),
     trustedGapMs: Math.round(intervalMs * TRUSTED_GAP_FACTOR),
+    // A page on the same device can play the same game, so each surface has its own record.
+    startFor: ({ surface, ...asked }) => (surface === CONSOLE_SURFACE ? launched.find(asked) : sendFor(asked)),
+    onStartFailed,
+    onClosed,
+    onSeen,
     logger,
   });
 
@@ -464,6 +478,8 @@ export function createArcadeGameSessionTracking(config) {
   const checkEligibility = new CheckArcadeGameEligibility({
     policyFor: () => gamesConfig?.arcade_session_policy || {},
     assertionsFor,
+    timezoneFor,
+    isParent,
     isBlocked: (deviceId) => watchdog.isBlocked(deviceId),
     controllersFor: async (deviceId) => {
       const probe = controllerProbes.get(deviceId);
@@ -483,6 +499,7 @@ export function createArcadeGameSessionTracking(config) {
     trackers,
     sessions,
     checkEligibility,
+    wasPlaying: createWasPlaying({ sessions, now: () => Date.parse(now()) }),
     /**
      * Overlay geometry per emulated system, already validated.
      *
@@ -503,6 +520,8 @@ export function createArcadeGameSessionTracking(config) {
     // Exposed so the HTTP surface can feed self-reporting play surfaces into the
     // same use case the polled source uses.
     recordObservation,
+    /** Note who a launch on a console was for: ({deviceId, contentId, startedBy}). */
+    recordLaunch: (launch) => launched.record(launch),
     watchdog,
     sessionMonitor,
     grantLedger,

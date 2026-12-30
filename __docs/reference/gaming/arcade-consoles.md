@@ -61,10 +61,44 @@ box art is not square. Cover tiles are square by default because Game Boy
 cartridge labels are; a Genesis box is a tall rectangle and a square tile crops
 half of it away.
 
+## The same game in the household catalog: `catalog_id`
+
+There are two lists of games. The **catalog** (`retroarch:<console>/<game>`) is what the
+household's search and Library show, and it starts a game in RetroArch on a TV box or
+tablet. The **web library** is the manifests here: system and game id, played in a
+browser. A game in both has a different id in each, so its manifest entry names the
+catalog game:
+
+```yaml
+  - id: sample-game
+    title: Sample Game
+    rom: roms/sample-game.gb
+    save_mode: battery
+    catalog_id: gb/sample-game-usa      # retroarch:gb/sample-game-usa, without the prefix
+```
+
+With the link, the catalog game says the web can run it too (see
+[RetroArch](../integrations/retroarch.md#what-a-game-says-of-itself)). The field is optional. A value that is not
+`<console>/<game>` is dropped with the warning `emulator.config.catalog_id_invalid`. When two games name one
+catalog game the first keeps it and the other logs `emulator.config.catalog_id_duplicate`. An edit needs no
+restart; the catalog sees it within five seconds.
+
+To find the ids, `node tools/cli/propose-catalog-links.cli.mjs --base <address>` compares the two lists by title and
+prints a proposal for each game with the lines to paste. It only reads. `--library <file> --catalog <file>` compares
+saved lists instead. Check each line before pasting it, above all those marked `CHECK`: the only match or
+the exact title is on another system, the catalog title has extra words (a sequel does), or two catalog games fit
+equally well. The ROM files are not compared.
+
+`GET /api/v1/emulator/library` gives each game's `catalogId` (or `null`) and `savesHere`: whether progress can be
+saved from the web player. It is false for `save_mode: none` and for a system whose core has no protected save
+contract, whatever its `save_mode` says. Today the Game Boy, Game Boy Color (`ejs_core: gb`), Game Boy Advance,
+Genesis and Game Gear cores have one; the NES and SNES cores do not.
+
 ## Saves: shared games and one person's games
 
 A game keeps progress only when its manifest entry sets `save_mode: battery`
-(the cartridge's `.srm`) or `save_mode: state`. Progress is per person and game.
+(the cartridge's `.srm`) or `save_mode: state`, and its core can save (`savesHere`, above).
+Progress is per person and game.
 Legacy battery files at `{system}/saves/{user}/{game}.srm` and states under
 `{system}/states/{user}/{game}/` remain as baseline recovery sources; current
 progress uses the protected checkpoint store described below.
@@ -87,7 +121,7 @@ and the button still held from launching the game is ignored). While a
 fingerprint prompt from the menu is up the game stays paused; a cancelled scan,
 a "that's not you", or an overwrite question reopens the menu rather than
 dropping the kid into an unsaved game. Off the kiosk there is no fingerprint reader, so the menu does not
-open at launch and its Player section reads "Saving works at the garage".
+open at launch and its Player section reads "Nobody is chosen, so this game is not saved".
 
 **One person's game: `save_owner: <user>`.** For a save that must only ever be
 one child's (a long RPG one child is playing through):
@@ -114,7 +148,9 @@ The server retains immutable artifacts and revision history under
 `_checkpoints/{system}/{user}/{game}/`; a durable current pointer selects the resume
 point. Reads verify hashes and report damaged data instead of silently selecting
 an older version. Reset, import and recovery create new revisions and retain the
-previous progress.
+previous progress. Each revision says who started the play and where, and a restore
+point leads back to before someone else played: see
+[Who played, and the way back](./emulator-progress.md#who-played-and-the-way-back).
 
 On first use, existing per-user files are preserved and imported as a baseline.
 After protection begins, unconditional legacy writes and deletes are refused;
@@ -291,4 +327,7 @@ The admin game list publishes `kiosk.launch` with an `attemptId`; the kiosk
 pending launch only on a result carrying the current attempt's id, so a late reply to an
 earlier timed-out launch of the same title is ignored. A result with no `attemptId` (an older
 kiosk build) is accepted only on a (deviceId, contentId) match while the attempt has had no
-reply. The event-bus relay forwards payloads whole, so no relay change is involved.
+reply. A start the server refuses comes back as `outside_schedule`, `schedule_unreadable`,
+`play_time_needed` or `not_eligible`, and the list says which. The event-bus relay forwards payloads whole,
+except `order`, which the server writes itself: it tells the server who pressed Launch
+([who is asking](arcade-game-sessions.md#who-is-asking)).
