@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { createAccessModel } from '../../__capabilities/iam/server/public.mjs';
-import { adminOperations, publishedHttp } from '#composition/access/catalogEvidence.mjs';
+import { ActionCatalog } from '#apps/auth/ActionCatalog.mjs';
+import { adminOperations, publishedHttp, publishedNonHttp } from '#composition/access/catalogEvidence.mjs';
 import { joinAssemblies, withAssemblies } from './preflight/assemblies.mjs';
 import { reconcile } from './reconcile-inventory.mjs';
 
@@ -29,7 +30,13 @@ function fixture() {
       const entry = item[method.toLowerCase()] ??= { operationId: row.operationId, 'x-dayside-iam': { variants: {} } };
       entry['x-dayside-iam'].variants[row.variant ?? ''] = row;
     }
-    return structuredClone({ mounted, opaque: [], revision, capturedAt: '2026-01-01T00:00:00Z', admin: single ? undefined : admin,
+    const catalog = new ActionCatalog();
+    const primary = contracts.filter(row => row.channel !== 'http');
+    catalog.installContracts({ actions: [], operations: contracts, legacy: [], permissions: [
+      { id: 'use', operations: primary },
+      { id: 'extra', operations: primary.map(row => ({ ...row, conditional: true })) },
+    ] });
+    return structuredClone({ mounted, publishedNonHttp: publishedNonHttp(catalog), opaque: [], revision, capturedAt: '2026-01-01T00:00:00Z', admin: single ? undefined : admin,
       published: publishedHttp({ paths }), registrations: { surfaces: [], contracts, actions: [] } });
   }
   const captures = Object.fromEntries(['disabled', 'starter', 'reviewed', 'configured', 'single'].map(name => [name, capture(name)]));
@@ -54,6 +61,11 @@ it('preserves aliases, both selectors and HEAD, separating conditional installat
 });
 
 it.each([
+  ['missing-required-mount', input => input.captures.disabled.mounted[0].variants.shift()],
+  ['missing-publication', input => input.captures.starter.publishedNonHttp.shift()],
+  ['undeclared-publication', input => input.captures.reviewed.publishedNonHttp.push({ channel: 'cli', operation: 'extra' })],
+  ['publication-mismatch', input => { input.captures.configured.publishedNonHttp[0].operationId = 'wrong'; }],
+  ['incomplete-capture', input => { delete input.captures.reviewed.publishedNonHttp; }],
   ['invalid-manifest', input => { input.manifests[0].invalid = true; }],
   ['opaque', input => input.captures.starter.opaque.push({ channel: 'http' })],
   ['incomplete-capture', input => { delete input.captures.reviewed; }],
@@ -79,4 +91,40 @@ it.each([
   const report = reconcile(input);
   expect(report.complete).toBe(false);
   expect(report.differences).toContainEqual(expect.objectContaining({ cause, owner: expect.any(String), next: expect.any(String) }));
+});
+
+it('marks malformed rows invalid even if expansion did not mark the whole manifest', () => {
+  const input = fixture();
+  input.manifests[0].operations[0].access = 'unresolved';
+  expect(reconcile(input).rows[0].validity).toBe('invalid');
+});
+
+it('uses the dispatch lookup for views with no permission', () => {
+  const catalog = new ActionCatalog();
+  const operations = ['refused', 'public'].map(access => ({
+    channel: 'spa', operation: '/' + access, operationId: 'view.' + access, access, surfaceId: 'view',
+  }));
+  catalog.installContracts({ actions: [], operations, legacy: [], permissions: [] });
+  expect(publishedNonHttp(catalog)).toEqual(operations.map(row => ({ ...row, source: 'contractOperation' })));
+  catalog.contractOperation = () => null;
+  expect(publishedNonHttp(catalog)).toEqual([]);
+});
+
+it('requires the catalog route only when contracts are enabled', () => {
+  const input = fixture();
+  const owner = '__capabilities/iam';
+  const route = { owner, surfaceId: 'http.access', channel: 'http', operation: 'GET /api/v1/admin/access/catalog',
+    operationId: 'iam.catalog.list', access: 'protected', action: 'catalog.read' };
+  input.manifests.push({ owner, operations: [route] });
+  for (const [name, report] of Object.entries(input.captures)) {
+    if (name === 'single') continue;
+    report.admin.rows.push({ ...route, id: route.operationId });
+    if (name === 'disabled') continue;
+    report.mounted.push(route);
+    report.registrations.contracts.push(route);
+    report.published.push({ ...route, method: 'GET', path: '/api/v1/admin/access/catalog' });
+  }
+  expect(reconcile(input).differences).toEqual([]);
+  input.captures.disabled.mounted.push(route);
+  expect(reconcile(input).differences).toContainEqual(expect.objectContaining({ cause: 'unexpected-catalog-mount' }));
 });

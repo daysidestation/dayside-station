@@ -20,7 +20,7 @@ import { createRuntimeStartup } from './access/runtimeStartup.mjs';
 import { inventory } from './access/operationInventory.mjs';
 import { createWarningMode } from './access/accessWarningMode.mjs';
 import { captureExpressAssembly } from './access/httpSurfaceCapture.mjs';
-import { adminOperations, publishedHttp } from './access/catalogEvidence.mjs';
+import { adminOperations, publishedHttp, publishedNonHttp } from './access/catalogEvidence.mjs';
 import { inspectRuntimeSurfaces } from './access/surfaceCatalog.mjs';
 import { allowsWorkloadDispatch } from './access/workloadPolicies.mjs';
 import { configureLocalOperator } from './access/localOperatorListener.mjs';
@@ -287,6 +287,7 @@ export async function main() {
       ...(captureIds && { captureCatalogs: async () => ({
         admin: adminOperations(await accessModelSources.model()),
         published: publishedHttp(actionCatalog.openApi()),
+        publishedNonHttp: publishedNonHttp(actionCatalog),
       }) }),
       listenerListening: () => operatorServer?.listening === true,
       inventoryOptions: { logStoreUrl: process.env.DAYSIDE_LOGSTORE, evidencePath: process.env.DAYSIDE_ACCESS_EVIDENCE },

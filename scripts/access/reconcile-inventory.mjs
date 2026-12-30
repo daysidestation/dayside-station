@@ -9,6 +9,12 @@ import { contractTree, declarationsAt } from './contract-tree.mjs';
 import audit from './audit-owner-counts.json' with { type: 'json' };
 
 const names = ['disabled', 'starter', 'reviewed', 'configured', 'single'];
+// Only these HTTP routes depend on includeCatalog in app.mjs and mountAdministration.
+const catalogOnly = new Set([
+  'explorer.assumption.issue', 'explorer.assumption.revoke', 'explorer.catalog.list', 'explorer.catalog.head',
+  'explorer.operation.explain', 'iam.catalog.list', 'iam.catalog.head', 'iam.targets.list', 'iam.targets.head',
+  'iam.effective.explain',
+]);
 const channels = ['http', 'ws', 'job', 'cli', 'spa'];
 const idOf = row => row.operationId + (row.variant ? '~' + row.variant : '');
 const identity = ({ owner, surfaceId, channel, operation, operationId, variant = '', selector, access, action,
@@ -58,9 +64,10 @@ export function reconcile({ revision, captures, manifests, previous, baseline = 
         add('all', 'duplicate-declaration', row);
         continue;
       }
-      if (!row.operationId || !row.surfaceId || !row.operation || !channels.includes(row.channel)
-          || !['public', 'protected', 'refused'].includes(row.access)) add('all', 'invalid-declaration', row);
-      const record = { ...row, id, validity: invalid ? 'invalid' : 'valid', assemblies: {} };
+      const malformed = !row.operationId || !row.surfaceId || !row.operation || !channels.includes(row.channel)
+          || !['public', 'protected', 'refused'].includes(row.access);
+      if (malformed) add('all', 'invalid-declaration', row);
+      const record = { ...row, id, validity: invalid || malformed ? 'invalid' : 'valid', assemblies: {} };
       rows.set(key, record);
       ids.set(id, record);
       owners.get(owner).declared++;
@@ -69,11 +76,12 @@ export function reconcile({ revision, captures, manifests, previous, baseline = 
   const assemblies = {};
   for (const name of names) {
     const report = captures?.[name];
-    const { capturedAt, registrations, admin, published } = report ?? {};
+    const { capturedAt, registrations, admin, published, publishedNonHttp } = report ?? {};
     const valid = report?.revision === revision && /^[0-9a-f]{40}$/.test(revision)
       && typeof capturedAt === 'string' && capturedAt.endsWith('Z') && Number.isFinite(Date.parse(capturedAt))
       && Array.isArray(report.mounted) && report.mounted.length && Array.isArray(report.opaque) && Array.isArray(registrations?.surfaces)
-      && Array.isArray(published) && (name === 'disabled' && registrations.contracts == null || Array.isArray(registrations.contracts))
+      && Array.isArray(published) && Array.isArray(publishedNonHttp)
+      && (name === 'disabled' && registrations.contracts == null || Array.isArray(registrations.contracts))
       && (name === 'single' || (Array.isArray(admin?.rows) && admin.surveyed === true));
     assemblies[name] = { revision: report?.revision, capturedAt, status: valid ? 'surveyed' : 'unknown' };
     if (!valid) {
@@ -103,6 +111,7 @@ export function reconcile({ revision, captures, manifests, previous, baseline = 
     const bindings = index(registrations.contracts ?? [], operationKey, 'binding');
     const model = index(admin?.rows ?? [], item => item.id, 'admin');
     const openApi = index(published, idOf, 'publication');
+    const catalog = index(publishedNonHttp, operationKey, 'publication');
     for (const [key, row] of rows) {
       const observed = mounts.get(key);
       const bound = bindings.get(key);
@@ -135,15 +144,25 @@ export function reconcile({ revision, captures, manifests, previous, baseline = 
           }
           openApi.delete(idOf(entry));
         }
-      } else if (row.channel !== 'http' && bound) {
-        // The installed catalog publishes non-HTTP bindings directly.
-        state.published.push(idOf(bound));
-        counts.published++;
+        state.publicationSource = 'openApi';
+      } else if (row.channel !== 'http' && expected) {
+        const actual = catalog.get(key);
+        const source = row.access === 'protected' ? 'permissions' : 'contractOperation';
+        state.publicationSource = source;
+        if (!actual) add(name, 'missing-publication', row);
+        else {
+          if (idOf(actual) !== row.id || actual.source !== source || actual.access !== row.access
+              || (actual.action ?? null) !== row.action) add(name, 'publication-mismatch', row);
+          state.published.push(idOf(actual));
+          counts.published++;
+        }
+        catalog.delete(key);
       }
       mounts.delete(key);
       bindings.delete(key);
       model.delete(row.id);
     }
+    for (const value of catalog.values()) add(name, 'undeclared-publication', value);
     for (const [kind, leftovers] of Object.entries({ mount: mounts, binding: bindings, admin: model, publication: openApi })) {
       for (const value of leftovers.values()) add(name, 'undeclared-' + kind, value);
     }
@@ -152,7 +171,10 @@ export function reconcile({ revision, captures, manifests, previous, baseline = 
     if (!['configured', 'single'].some(name => row.assemblies[name].installation === 'mounted')) add('union', 'uncaptured-declaration', row);
     // Losing a mount and its registration together must still be visible.
     if (!row.conditional && row.assemblies.single.installation !== 'mounted') {
-      for (const name of ['starter', 'reviewed']) {
+      const requiresCatalog = row.channel === 'http' && row.owner === '__capabilities/iam' && catalogOnly.has(row.id);
+      if (requiresCatalog && row.assemblies.disabled.installation === 'mounted') add('disabled', 'unexpected-catalog-mount', row);
+      for (const name of ['disabled', 'starter', 'reviewed']) {
+        if (name === 'disabled' && requiresCatalog) continue;
         if (row.assemblies[name].installation === 'absent') add(name, 'missing-required-mount', row);
       }
     }
