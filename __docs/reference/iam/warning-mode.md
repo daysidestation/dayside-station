@@ -24,13 +24,16 @@ What is still refused there, in every mode:
 |---|---|
 | Admin, Finance, Instruct, the sessions list, invitations | The [live browser policy](browser-policy.md), a switch of its own |
 | A caller outside the house without a sign-in, for the apps behind the outside door | They are not at home |
-| Another site's page, a wrong key or code, a bad path | Not about who is asking |
+| Another site's page, pairing a screen over plain HTTP, a wrong key or code, a bad path | Not about who is asking |
 | Actions a route keeps for one person, a grown-up or an administrator | Listed for review in `access-refusals.json` |
 
 **A route has no 401 or 403 of its own.** Declare the permission and let the access layer
 decide. `npm run audit:refusals` compares every line outside that layer that names a 401
 or 403 with the reviewed lines in `tools/scripts/access-refusals.json`, before each push and in CI.
 A new or changed one fails. It reads text, so it does not see a status computed elsewhere.
+
+A check that has to run before that layer follows the mode itself: see
+[Writing a check that follows the mode](access-mode.md#writing-a-check-that-follows-the-mode).
 
 For HTTP requests the warning system observes, responses of 400 or higher
 count as **Already refused by a route**. This includes other errors, such as
