@@ -7,8 +7,8 @@ import { describe, expect, it } from 'vitest';
 import { wordsOfReason } from '../cast/castCopy.js';
 
 const BROWSER = join(dirname(fileURLToPath(import.meta.url)), '..');
-// The filter editor, the TV's menu and the screen's surround have sizes of their own.
-const OTHER = /^(?:content-filter|menu|surround|provenance|admin)\//;
+// Linked packages are not ours. The filter editor, the TV's menu and the screen's surround have sizes of their own.
+const OTHER = /^(?:node_modules|content-filter|menu|surround|provenance|admin)\//;
 const styles = readdirSync(BROWSER, { recursive: true }).filter((name) => name.endsWith('.scss') && !OTHER.test(name));
 
 describe('reader settings', () => {
