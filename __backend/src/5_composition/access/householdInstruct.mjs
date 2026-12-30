@@ -35,7 +35,7 @@ const isRead = id => /\.(?:read|enter)$/.test(id);
  * It stands in for the scoped runtime while the household has no scoped sign-in.
  * Every answer rereads the session, the roster and the profile.
  */
-export function createHouseholdInstruct({ policy, clock = Date.now, logger, householdId, tokenOptions, fromHome = arrivesFromHome }) {
+export function createHouseholdInstruct({ policy, clock = Date.now, logger, householdId, tokenOptions, homeSocket = req => arrivesFromHome(req) }) {
   const catalog = createFoundationActionCatalog();
   // Instruct's own manifest registers the rest. The lesson connection's two belong to the station's, and their
   // authority is what puts directing on record.
@@ -86,10 +86,13 @@ export function createHouseholdInstruct({ policy, clock = Date.now, logger, hous
     },
     active: identity => identity.evidence[0].expiresAt > clock() && policy.isCurrent(identity),
   };
-  /** A page open at home. It has no account; the lesson connection learns the picked profile from it. */
+  /**
+   * A page open at home. It has no account; the lesson connection learns the picked profile from it.
+   * `homeSocket` reads the connection itself: it never passes the HTTP step that sets `req.openAtHome`.
+   */
   const house = {
     async connect(req) {
-      if (!req.headers.origin || !policy.enabled() || !fromHome(req)) return null;
+      if (!req.headers.origin || !policy.enabled() || !await homeSocket(req)) return null;
       const id = 'screen:' + randomUUID();
       return { house: true, householdId, actor: { kind: 'screen', id }, session: { id }, membership: { householdId, roles: [] }, evidence: [] };
     },

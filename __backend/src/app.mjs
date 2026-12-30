@@ -1101,7 +1101,8 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     const logger = rootLogger.child({ module: 'live-browser-access' });
     const policy = createLiveBrowserPolicy({ dataService, configService, sessionStore: authSessionStore, logger, clock: installationClock.epoch });
     householdInstruct = createHouseholdInstruct({ policy, clock: installationClock.epoch, logger,
-      householdId: configService.getDefaultHouseholdId(), fromHome, tokenOptions: { jwtSecret, jwtConfig, sessionStore: authSessionStore } });
+      householdId: configService.getDefaultHouseholdId(), tokenOptions: { jwtSecret, jwtConfig, sessionStore: authSessionStore },
+      homeSocket: pairAhead?.homeSocket ?? (req => arrivesFromHome(req, { gateways })) });
     app.use('/api/v1', liveBrowserAccess({
       policy, instruct: true,
       appRoutes: authConfig?.app_routes, logger, fromHome,

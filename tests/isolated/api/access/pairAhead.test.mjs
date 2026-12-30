@@ -7,6 +7,7 @@ import express from 'express';
 import request from 'supertest';
 import { beforeEach, expect, it, onTestFinished } from 'vitest';
 import { createPairAhead } from '#composition/access/pairAhead.mjs';
+import { arrivesFromHome } from '#system/http/homeArrival.mjs';
 import { createPianoRouter } from '../../../../__app_modules/learning/piano/server/api/piano.mjs';
 import { buildPianoAttemptEvidence } from '../../../../__app_modules/learning/piano/browser/performance/attemptEvidence.js';
 import { pianoCoachFixture } from '../../../_lib/pianoCoachFixture.mjs';
@@ -286,4 +287,23 @@ it('saves a take from any page at home before enforcement, whatever it calls its
   home = false;
   await write('outside', { 'X-Dayside-Device': 'fleet:den' }).expect(403);
   expect(saved).toEqual(['named', 'browser', 'unnamed', 'signed-in']);
+});
+
+it('says who is at home for a live connection too: by address, or by the screen’s own key from anywhere', async () => {
+  const at = restarted('the station secret', { fromHome: req => arrivesFromHome(req, { gateways: ['172.18.0.1'] }) });
+  const den = newScreen();
+  await manage('pair', { screenId: 'den', code: (await den.ask()).code, areas: [{ id: 'home', act: false }] }).expect(200);
+  const { credentialId } = (await den.ask()).paired;
+  const { body: { credential } } = await (await den.open(credentialId));
+  const ask = (headers, remoteAddress = '172.18.0.109') => at.homeSocket({ headers, socket: { remoteAddress } });
+  const page = { host: 'station.example', origin, 'x-forwarded-proto': 'https' };
+  expect(await ask({ ...page, 'x-forwarded-for': '192.168.1.20' })).toBe(true);
+  expect(await ask(page, '192.168.1.20')).toBe(false); // A proxy that names nobody.
+  expect(await ask({ host: 'station.example', origin }, '192.168.1.20')).toBe(true);
+  expect(await ask({ ...page, 'x-forwarded-for': '172.18.0.1' })).toBe(false);
+  const outside = { ...page, 'x-forwarded-for': '203.0.113.9', 'cf-connecting-ip': '203.0.113.9' };
+  expect(await ask(outside)).toBe(false);
+  expect(await ask({ ...outside, cookie: '__Host-dayside_station=' + credential })).toBe(true);
+  expect(await ask({ ...outside, cookie: '__Host-dayside_station=made-up' })).toBe(false);
+  expect(await ask({ ...outside, origin: 'https://elsewhere.example', cookie: '__Host-dayside_station=' + credential })).toBe(false);
 });
