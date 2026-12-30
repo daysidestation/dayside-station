@@ -7,6 +7,22 @@
   background: var(--ds-skeleton-base);
 }
 
+// A line box from the surrounding font, with the bar at letter height inside it.
+.ds-skeleton-line {
+  position: relative;
+  display: block;
+  width: 100%;
+}
+
+.ds-skeleton-line__bar {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  height: 0.7em;
+  border-radius: 0.25em;
+  transform: translateY(-50%);
+}
+
 // The sweep is a pseudo-element so the base block keeps whatever size and
 // radius the caller set, and the animation never touches layout.
 .ds-skeleton--animate::after {

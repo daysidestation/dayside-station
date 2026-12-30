@@ -23,7 +23,7 @@
  * @property {{ playNow, playNext, addUpNext, add, remove, reorder, jump, clear }} queue
  * @property {{ setShuffle, setRepeat, setShader, setVolume }} config
  * @property {{ setOverrides: (request: {contentId: string, queueItemId?: string, sessionId?: string, quality: Object}) => Promise<Object>|Object }} [quality] target-bound video quality replacement
- * @property {{ turn, zoom, fit, layout, pan, close }} [reading] works the document open on a screen (screens only; its place is the reading activity's)
+ * @property {{ turn, goTo, zoom, fit, layout, pan, view, close }} [reading] works the document open on a screen (screens only; its place is the reading activity's)
  * @property {{ reset, adoptSnapshot }} lifecycle
  * @property {{ snapshotForHandoff, receiveClaim }} portability   (local only)
  * @property {{ seekable: boolean, live: boolean, reason: string|null, acked: boolean }} capabilities

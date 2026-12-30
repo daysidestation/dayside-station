@@ -4,6 +4,7 @@ import {
   isChunkLoadError,
   recoverFromChunkError,
   importWithReload,
+  onChunkReload,
   clearChunkReloadGuard,
   RELOAD_GUARD_TTL_MS,
   SERVER_POLL_MS,
@@ -13,6 +14,11 @@ import {
 vi.mock('./logging/singleton.js', () => ({
   getChildLogger: () => ({ warn() {}, error() {}, info() {}, debug() {} }),
 }));
+
+const flushLogs = vi.hoisted(() => vi.fn(async () => true));
+vi.mock('./logging/Logger.js', () => ({ flushLogs }));
+/** The page leaves once its last log lines are sent. */
+const left = async () => { for (let i = 0; i < 5; i++) await Promise.resolve(); };
 
 // The custom happy-dom test env doesn't expose sessionStorage; provide an
 // in-memory stand-in and a reload stub so the guard logic is exercised.
@@ -85,14 +91,18 @@ describe('recoverFromChunkError', () => {
     clearChunkReloadGuard();
   });
 
-  it('reloads once on a chunk error', () => {
+  it('reloads once on a chunk error, after its log line is sent', async () => {
     const triggered = recoverFromChunkError(new Error('Failed to fetch dynamically imported module'));
     expect(triggered).toBe(true);
+    expect(reload).not.toHaveBeenCalled();
+    await left();
+    expect(flushLogs).toHaveBeenCalled();
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
-  it('does NOT reload twice in the same session (no loop)', () => {
+  it('does NOT reload twice in the same session (no loop)', async () => {
     recoverFromChunkError(new Error('Failed to fetch dynamically imported module'));
+    await left();
     const second = recoverFromChunkError(new Error('Failed to fetch dynamically imported module'));
     expect(second).toBe(false);
     expect(reload).toHaveBeenCalledTimes(1);
@@ -104,12 +114,26 @@ describe('recoverFromChunkError', () => {
     expect(reload).not.toHaveBeenCalled();
   });
 
-  it('clearing the guard re-arms recovery (future deploy)', () => {
+  it('clearing the guard re-arms recovery (future deploy)', async () => {
     recoverFromChunkError(new Error('Failed to fetch dynamically imported module'));
+    await left();
     clearChunkReloadGuard();
     const again = recoverFromChunkError(new Error('Failed to fetch dynamically imported module'));
     expect(again).toBe(true);
+    await left();
     expect(reload).toHaveBeenCalledTimes(2);
+  });
+
+  it('lets the page keep something first, and a failure there does not stop the reload', async () => {
+    const keep = vi.fn();
+    const stop = [onChunkReload(() => { throw new Error('full'); }), onChunkReload(keep)];
+    recoverFromChunkError(new Error('Failed to fetch dynamically imported module'));
+    // A second file of the same game fails in the same moment: the page is already leaving.
+    expect(recoverFromChunkError(new Error('Unable to preload CSS for /assets/a.css'))).toBe(true);
+    await left();
+    expect(keep).toHaveBeenCalledTimes(1);
+    expect(reload).toHaveBeenCalledTimes(1);
+    stop.forEach(fn => fn());
   });
 });
 
@@ -136,6 +160,11 @@ describe('importWithReload', () => {
     ]);
     expect(settled).toBe('pending');
     expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('hangs too when Vite hands back nothing for a claimed preload error', async () => {
+    const p = importWithReload(() => Promise.resolve(undefined));
+    expect(await Promise.race([p.then(() => 'resolved'), new Promise((r) => setTimeout(() => r('pending'), 30))])).toBe('pending');
   });
 
   it('rethrows a non-chunk error', async () => {
@@ -171,26 +200,29 @@ describe('reload guard expiry (a cooldown, not a one-shot)', () => {
 
   const stale = () => new Error('Failed to fetch dynamically imported module: /assets/PianoChessGame-B0J4XdeD.js');
 
-  it('a failure LONG after the last reload is a new deploy, and recovers', () => {
+  it('a failure LONG after the last reload is a new deploy, and recovers', async () => {
     vi.useFakeTimers();
     try {
       expect(recoverFromChunkError(stale())).toBe(true);
+    await left();
       expect(reload).toHaveBeenCalledTimes(1);
 
       // Hours later — a new build rotates the hashes again.
       vi.advanceTimersByTime(4 * 60 * 60 * 1000);
 
       expect(recoverFromChunkError(stale())).toBe(true);
+    await left();
       expect(reload).toHaveBeenCalledTimes(2);
     } finally {
       vi.useRealTimers();
     }
   });
 
-  it('a failure moments after a reload is a REAL fault, and does not loop', () => {
+  it('a failure moments after a reload is a REAL fault, and does not loop', async () => {
     vi.useFakeTimers();
     try {
       expect(recoverFromChunkError(stale())).toBe(true);
+    await left();
       vi.advanceTimersByTime(RELOAD_GUARD_TTL_MS - 1000);
       expect(recoverFromChunkError(stale())).toBe(false);
       expect(reload).toHaveBeenCalledTimes(1);
@@ -199,15 +231,17 @@ describe('reload guard expiry (a cooldown, not a one-shot)', () => {
     }
   });
 
-  it('a stamp from the future (clock stepped back) expires rather than latching', () => {
+  it('a stamp from the future (clock stepped back) expires rather than latching', async () => {
     window.sessionStorage.setItem('dayside.chunkReload.attempted', String(Date.now() + 60 * 60 * 1000));
     expect(recoverFromChunkError(stale())).toBe(true);
+    await left();
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
-  it('an unparseable stamp fails toward recovery, not toward a dead kiosk', () => {
+  it('an unparseable stamp fails toward recovery, not toward a dead kiosk', async () => {
     window.sessionStorage.setItem('dayside.chunkReload.attempted', 'true');
     expect(recoverFromChunkError(stale())).toBe(true);
+    await left();
     expect(reload).toHaveBeenCalledTimes(1);
   });
 });
@@ -234,6 +268,7 @@ describe('a second failure while the server cannot be reached', () => {
     let up = false;
     vi.stubGlobal('fetch', vi.fn(() => (up ? Promise.resolve({ ok: true }) : Promise.reject(new TypeError('Failed to fetch')))));
     recoverFromChunkError(failed());
+    await left();
     // The preload and the route's own import both report the same failure.
     recoverFromChunkError(failed());
     recoverFromChunkError(failed());
@@ -248,6 +283,7 @@ describe('a second failure while the server cannot be reached', () => {
   it('leaves a chunk alone when the server answers, even with an error', async () => {
     vi.stubGlobal('fetch', vi.fn(() => Promise.resolve({ ok: false, status: 502 })));
     recoverFromChunkError(failed());
+    await left();
     recoverFromChunkError(failed());
     await vi.advanceTimersByTimeAsync(SERVER_POLL_MS * 10);
     expect(reload).toHaveBeenCalledTimes(1);

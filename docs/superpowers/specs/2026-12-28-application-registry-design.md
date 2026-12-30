@@ -106,7 +106,7 @@ The selected direction covers WebApps, StationApps, Applets, Widgets and feature
 
 ## Ownership
 
-Discover only exact `__app_modules/<category>/<app>/manifest.mjs` paths and a fixed location for shell-owned declarations under `frontend/src/composition/`. Use the latter for the root launcher, Admin and legacy shell-owned screen tools such as Key Test. Keep genuinely shared feature definitions with their composition owner under `__backend/src/5_composition/`. No catch-all file for module-owned registrations. Discover owners from the repository, with no separate enrollment list.
+Discover only exact `__app_modules/<category>/<app>/manifest.yaml` paths and a fixed location for shell-owned declarations under `frontend/src/composition/`. Use the latter for the root launcher, Admin and legacy shell-owned screen tools such as Key Test. Keep genuinely shared feature definitions with their composition owner under `__backend/src/5_composition/`. No catch-all file for module-owned registrations. Discover owners from the repository, with no separate enrollment list.
 
 Use a literal default export, parsed as data without executing module code. Reject unknown fields, expressions, spreads and imports. Each record carries a stable owner ID and a collection of experiences and optional feature declarations. Ownership, app IDs and feature IDs are separate concepts. A module may supply several apps or only a feature. Preserve persisted identifiers even when names differ. Cross-owner references use stable IDs and never import another module's internals.
 

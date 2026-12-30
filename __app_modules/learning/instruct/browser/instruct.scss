@@ -1,3 +1,6 @@
+// The first heading's margin stays inside, with or without a placeholder around it.
+.instruct-overview, .instruct-tools { display: flow-root; }
+
 .instruct-overview {
   --piano-accent: var(--ds-surface-alt);
   --piano-accent-ink: var(--ds-text-high);
@@ -69,7 +72,8 @@
     flex-wrap: nowrap; margin-bottom: .25rem;
     strong { display: block; font-size: 1.125rem; }
   }
-  .instruct-cover { aspect-ratio: 2 / 3; object-fit: cover; border-radius: var(--ds-space-sm); }
+  .instruct-cover { aspect-ratio: 2 / 3; object-fit: cover; border-radius: var(--ds-space-sm); background-color: var(--ds-surface-alt); }
+  .instruct-count--pending { visibility: hidden; }
   .instruct-cover--empty {
     display: grid; place-items: center; flex: none; box-sizing: border-box;
     color: var(--ds-text-mid); font-size: 1.25rem; font-weight: 400;
@@ -254,4 +258,16 @@
     video { max-height: 20dvh; }
   }
   .instruct-call { position: relative; }
+}
+
+// Shapes shown while a view's data is on its way (shapes.jsx). The view's own classes
+// give them their size; these only give a block of text a length to draw.
+.instruct-shape-name { width: 5em; }
+.instruct-shape-grow { flex: 1; min-width: 0; }
+.instruct-overview {
+  .instruct-shape-link { width: min(100%, 22em); }
+  .instruct-shape-action { width: 7em; }
+  .instruct-shape-select { display: none; width: 12em; height: var(--ds-control-touch-target); }
+  .instruct-shape-field { display: block; height: 44px; }
+  @media (max-width: 56rem) { .instruct-shape-select { display: block; } }
 }

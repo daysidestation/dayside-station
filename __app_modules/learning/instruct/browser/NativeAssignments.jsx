@@ -1,6 +1,8 @@
 import { MediaControls } from './MediaControls.jsx';
 import { useLayoutEffect, useRef, useState } from 'react';
-import { Button, ErrorState, LoadingState } from '@/lib/ui';
+import { Button, ErrorState } from '@/lib/ui';
+import { Waiting } from './SchoolRead.jsx';
+import { AssignmentsShape } from './shapes.jsx';
 import { subscribeToken } from '@/lib/auth.js';
 import { readAccessSession } from '@/modules/Auth/browserEnrollment.js';
 import { scopedSessionKey } from '@/modules/Auth/useAccessSession.js';
@@ -105,7 +107,7 @@ export function NativeAssignments({ host, api }) {
   if (view.failed) return <ErrorState title="Assignments unavailable"
     detail="Check your connection and sign in with your own authorized account."
     retryLabel="Try again" onRetry={() => retry(value => value + 1)} />;
-  if (!view.assignments) return <LoadingState label="My assignments" text="Checking assignments…" />;
+  if (!view.assignments) return <section className="instruct-overview"><Waiting label="my assignments" placeholder={AssignmentsShape} /></section>;
   return <section className="instruct-overview">
     <h3>{hosts[host]} assignments</h3>
     <p role="status">{view.message}</p>

@@ -5,6 +5,7 @@ experiences:
     feature: camera
     order: 12
     widget:
+      data: self
       key: camera
       entry:
         file: ./browser/overlay.mjs

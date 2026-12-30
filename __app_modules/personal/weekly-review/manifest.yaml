@@ -5,6 +5,7 @@ experiences:
     feature: weekly-review
     order: 11
     launch:
+      data: self
       key: weekly-review
       order: 10
       param: null
@@ -20,6 +21,7 @@ experiences:
       requires: []
       optional: []
     widget:
+      data: self
       key: weekly-review
       entry:
         file: ./browser/widget.mjs

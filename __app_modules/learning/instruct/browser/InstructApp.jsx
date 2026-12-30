@@ -1,7 +1,7 @@
 import { Suspense, useContext } from 'react';
 import { IconBooks, IconCalendar, IconUsers, IconTools, IconBroadcast } from '@tabler/icons-react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { AppChrome, AppThemeProvider, LoadingState } from '@/lib/ui';
+import { AppChrome, AppThemeProvider } from '@/lib/ui';
 import useDocumentTitle from '@/hooks/useDocumentTitle.js';
 import { AccessSessionContext, scopedSessionKey } from '@/modules/Auth/useAccessSession.js';
 import { AssignmentList } from './Enrollment.jsx';
@@ -11,7 +11,9 @@ import { Library } from './Library.jsx';
 import { Courses } from './Courses.jsx';
 import { Today } from './Today.jsx';
 import { People } from './People.jsx';
-import { Roster, SchoolRead } from './SchoolRead.jsx';
+import { Admission } from './Admission.jsx';
+import { Roster, Waiting } from './SchoolRead.jsx';
+import { TodayShape } from './shapes.jsx';
 import { instructLocation, teacherLink, teacherLocation } from './teacherLocation.js';
 import './instruct.scss';
 
@@ -28,7 +30,7 @@ function admissionKey(route, query) {
   return JSON.stringify([route.kind, route.section, learner, route.sessionId, route.courseId, route.lessonId]);
 }
 
-export function InstructApp({ api, SchoolWorkspace }) {
+export function InstructApp({ api, SchoolWorkspace, WorkspaceShape }) {
   const session = useContext(AccessSessionContext);
   const navigate = useNavigate();
   const location = useLocation();
@@ -61,11 +63,11 @@ export function InstructApp({ api, SchoolWorkspace }) {
     <AppChrome app="Instruct" width="standard" appearance activeTab={assigned ? 'courses' : view} tabs={assigned ? tabs.slice(0, 1) : tabs}
       account={{ currentId: session?.personId, currentName: session?.displayName || session?.personId, members: [], settings: assigned || session?.administrator ? undefined : () => navigate('/settings/sessions') }}>
       <div key={session && scopedSessionKey(session)} className={native && !assigned ? 'instruct-tools' : 'instruct-overview'}>
-        {assigned ? <Courses api={api} assigned /> : native ? <SchoolRead key={admissionKey(route, query)} load={api.checkAccess}>{(_, deny) =>
-          <Suspense fallback={<LoadingState label="School tools" />}><SchoolWorkspace onDenied={deny} renderAssignments={participantId => <AssignmentList key={participantId} {...{ api, participantId, deny }} />} /></Suspense>}
-        </SchoolRead> : view === 'people'
+        {assigned ? <Courses api={api} assigned /> : native ? <Admission record={admissionKey(route, query)} load={api.checkAccess} placeholder={WorkspaceShape}>{(deny, record) =>
+          <Suspense fallback={<Waiting label="School tools" placeholder={WorkspaceShape} />}><SchoolWorkspace panelKey={record} onDenied={deny} renderAssignments={participantId => <AssignmentList key={participantId} {...{ api, participantId, deny }} />} /></Suspense>}
+        </Admission> : view === 'people'
           ? <People api={api} participantId={participantId} studyDay={day} />
-          : view === 'today' ? <Roster api={api}>{(data, deny) => <Today {...data} api={api} deny={deny} />}</Roster>
+          : view === 'today' ? <Roster api={api} placeholder={TodayShape}>{(data, deny) => <Today {...data} api={api} deny={deny} />}</Roster>
             : view === 'live' ? <Live api={api} key={query.get('lesson') || query.get('liveAssignment')} />
             : schedule ? <Schedule api={api} /> : library ? <Library api={api} key={query.get('libraryId')} /> : <Courses api={api} />}
       </div>

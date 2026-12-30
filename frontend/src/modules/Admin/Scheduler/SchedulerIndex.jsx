@@ -3,7 +3,7 @@ import { FormDialog } from '@/lib/ui/FormDialog.jsx';
 import { SubmitButton } from '@/lib/ui/SubmitButton.jsx';
 import { useKeyedSubmission } from '@/lib/ui/useKeyedSubmission.js';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { useAdminNavigationType } from '../shared/heldRoute.js';
+import { useAdminNavigationType } from '../../Auth/heldRoute.jsx';
 import { Stack, Text, Table, Badge, Button, Group, TextInput, Center, Alert, Anchor }  from '@mantine/core';
 import { IconPlus, IconPlayerPlay, IconAlertCircle, IconClock } from '@tabler/icons-react';
 import { ADMIN_SCHEDULER_JOBS_PATH, useAdminScheduler } from '../../../hooks/admin/useAdminScheduler.js';

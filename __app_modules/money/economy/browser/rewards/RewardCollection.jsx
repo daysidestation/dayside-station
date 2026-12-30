@@ -31,6 +31,7 @@ function Collection({ view, context, period = 'current', sections, layout = 'ove
   const show = section => sections ? sections.includes(section) : layout !== 'competition' || section === 'contests';
   const wallet = person && show('wallet');
   const weekly = person && show('weekly');
+  const wallets = !person && show('wallet') ? learners.filter(row => 'available' in row) : [];
   const personal = person && !room && show('goals');
   const competition = show('contests');
   const awards = person && !room && show('achievements') && achievements
@@ -77,15 +78,16 @@ function Collection({ view, context, period = 'current', sections, layout = 'ove
         </nav>}
       </header>}
       <div className="ec-body">
-        {(wallet || weekly || personal || awards || (!person && show('wallet'))) && <div className="ec-personal">
+        {(wallet || weekly || personal || awards || wallets.length > 0 || (rings && competition && rings.standings.length > 0)) && <div className="ec-personal">
           {(wallet || weekly) && <div className="ec-panel ec-totals">
             {wallet && <WalletSummary view={view} />}{weekly && <WeeklySummary view={view} />}
           </div>}
-          {!person && show('wallet') && learners.filter(row => 'available' in row).map(row =>
-            <div key={row.learnerId} className="ec-panel ec-standing">
+          {wallets.length > 0 && <div className="ec-panel ec-wallets">
+            {wallets.map(row => <div key={row.learnerId} className="ec-standing">
               <Avatar id={row.learnerId} learners={learners} /><b>{row.name || row.learnerId}</b>
               <RewardAmount amount={row.available} unit="Silver" />
             </div>)}
+          </div>}
           {personal ? <PearlGoals goals={goals} onSelect={open && (g => open({ goal: g.ruleId }))}>{awards}</PearlGoals> : awards}
           {rings && competition && rings.standings.length > 0 && <ContestDetail compact contest={rings} learners={learners} />}
         </div>}

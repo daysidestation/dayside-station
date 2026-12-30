@@ -988,7 +988,7 @@ function CoachSession({ resumedDrill, score, title, plan, segment, coach, measur
 
   // For a screen that follows this one: the step under way, and the one the coach has lined up behind it.
   const following = next && task && next.key !== task.key ? next : null;
-  useScorePlace('step', task && { label: `${barsOf(segment)}, ${lowerStep(setName(rootOf(task)))}`,
+  useScorePlace('step', task && { label: `${barsOf(material?.segment ?? segment)}, ${lowerStep(setName(rootOf(task)))}`,
     ...(following && { next: nextName(following, segment, measures) }) });
 
   // The office menu draws the whole passage map (the passage picker beside Previous and Next).

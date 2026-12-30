@@ -3,7 +3,7 @@ import { Route, Navigate, Outlet } from 'react-router-dom';
 import { AppThemeProvider } from '../lib/ui/AppThemeProvider.jsx';
 import { ADMIN_PACK } from '../modules/Admin/adminTheme.js';
 import AdminSessionBoundary from '../modules/Admin/shared/AdminSessionBoundary.jsx';
-import { useHeldRoute } from '../modules/Admin/shared/heldRoute.js';
+import { useHeldRoute } from '../modules/Auth/heldRoute.jsx';
 import { LoadingState } from '../lib/ui/states.jsx';
 import { PublicAuthContext } from '../modules/Auth/PublicAuthContext.jsx';
 import getLogger from '../lib/logging/Logger.js';

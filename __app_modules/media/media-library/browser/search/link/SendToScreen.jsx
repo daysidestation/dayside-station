@@ -1,6 +1,6 @@
 import React, { Suspense, useContext, useEffect, useRef, useState } from 'react';
 import { Button, Group, Stack, Text, Title } from '@mantine/core';
-import { IconMovie, IconPlayerPlay, IconPlayerTrackNext, IconPlaylistAdd, IconVideo } from '@tabler/icons-react';
+import { IconPhoto, IconPlayerPlay, IconPlayerTrackNext, IconPlaylistAdd, IconVideo } from '@tabler/icons-react';
 import { Skeleton } from '@/lib/ui';
 import lazyWithReload from '@/lib/chunkReload.js';
 import { describeBusy, pickerRowState } from '../../cast/castCopy.js';
@@ -11,6 +11,7 @@ import { deviceLocation } from '../../fleet/deviceDisplay.js';
 import { deviceRowIcon } from '../../fleet/deviceIcon.js';
 import { FleetContext } from '../../fleet/FleetProvider.jsx';
 import { PlainButton } from '../../shared/PlainButton.jsx';
+import { stationPicture } from '../../shell/useScreenPages.js';
 import { problemOn, watchScreen } from './screenProblem.js';
 import { pagePlaysOn } from './sharedPage.js';
 import { itemOn, useScreenReports } from './screenReports.js';
@@ -27,11 +28,12 @@ const JOIN = [{ value: 'play', label: 'Join', Icon: IconVideo }];
  * A cover of any shape, whole: square for an album, wide for a video, tall for a book. Its box stands from the first
  * drawing to the last, and what the picture leaves free of it is filled with the picture itself, out of focus.
  */
-function Cover({ src }) {
+function Cover({ src: path }) {
+  const src = stationPicture(path);
   const [shown, setShown] = useState(null);
   const there = Boolean(src) && shown === src;
   return <span className="share-page__cover" data-there={there || undefined}>
-    {!there && <IconMovie size={28} stroke={1.5} aria-hidden />}
+    {!there && <IconPhoto size={28} stroke={1.5} aria-hidden />}
     {there && <span className="share-page__cover-fill" style={{ backgroundImage: `url(${JSON.stringify(src)})` }} />}
     {src && <img src={src} referrerPolicy="no-referrer" alt="" onLoad={() => setShown(src)} />}
   </span>;
@@ -139,8 +141,8 @@ export function SendToScreen({ url, sender: { state, offer, retry }, title, sent
     <Title order={2} size="h3">Which one?</Title>
     <Text c="dimmed" size="sm">{[offer.title || title, `${offer.choices.length} on this page`].filter(Boolean).join(' · ')}</Text>
     <div>{offer.choices.map(choice => <PlainButton key={choice.url} className="share-page__recent-open share-page__choice" onClick={() => onPick?.(choice)}>
-      {choice.cover ? <img className="share-page__recent-cover" src={choice.cover} referrerPolicy="no-referrer" alt="" />
-        : <span className="share-page__recent-cover"><IconMovie size={18} stroke={1.75} aria-hidden /></span>}
+      {choice.cover ? <img className="share-page__recent-cover" src={stationPicture(choice.cover)} referrerPolicy="no-referrer" alt="" />
+        : <span className="share-page__recent-cover"><IconPhoto size={18} stroke={1.75} aria-hidden /></span>}
       <span>{choice.title}</span>
     </PlainButton>)}</div>
   </Stack>;
@@ -163,11 +165,15 @@ export function SendToScreen({ url, sender: { state, offer, retry }, title, sent
   });
   const to = choices.find(({ id }) => id === picked) ?? offeredScreen(choices, chosen);
   const change = next => { setStatus(''); setAsking(null); next(); };
+  const name = offer.title || title || hostname;
+  const heading = <Item cover={offer.thumbnail} title={name} screen={only?.name} line={offer.subtitle || (offer.title ? '' : pathname)} />;
+  const steering = remotes.length > 0 && !again;
+  const elsewhere = remotes.length > 0 && others.length > 0 && <Group><Button variant="subtle" size="compact-sm" className="share-page__again" aria-expanded={again} onClick={() => setAgain(!again)}>{again ? 'Back to the controls' : 'Send to another screen'}</Button></Group>;
   return <Stack>
-    <Item cover={offer.thumbnail} title={offer.title || title || hostname} screen={only?.name}
-      line={offer.subtitle || (offer.title ? '' : pathname)} />
-    {remotes.length > 0 && !again && <Suspense fallback={<div className="share-page__remote" />}>
-      {remotes.map(({ deviceId, name }) => <ScreenRemote key={deviceId} deviceId={deviceId} name={name} named={!only} stale={reports.get(deviceId).isStale} />)}
+    {!(steering && only) && heading}
+    {steering && <Suspense fallback={<>{only && heading}<div className="share-page__remote" /></>}>
+      {remotes.map(one => <ScreenRemote key={one.deviceId} deviceId={one.deviceId} name={one.name} item={itemOn(reports, one.deviceId)} title={name} named={!only} stale={reports.get(one.deviceId).isStale}
+        heading={only && heading} more={only && elsewhere} />)}
     </Suspense>}
     {offering && to && <SplitPlay actions={actions} action={action} onAction={value => change(() => setAction(value))}
       label={offer.actions ? undefined : to.label} says={to.says} screens={choices} screen={to.id}
@@ -179,6 +185,6 @@ export function SendToScreen({ url, sender: { state, offer, retry }, title, sent
         {offering && to && !line && <Text size="sm" c="dimmed">{metaLine(to.status, hint)}</Text>}
       </div>}
     {sending?.cancellable && <Group><Button variant="subtle" onClick={() => running.current?.abort('cancel')}>Cancel</Button></Group>}
-    {remotes.length > 0 && others.length > 0 && <Group><Button variant="subtle" size="compact-sm" className="share-page__again" aria-expanded={again} onClick={() => setAgain(!again)}>{again ? 'Back to the controls' : 'Send to another screen'}</Button></Group>}
+    {!(steering && only) && elsewhere}
   </Stack>;
 }

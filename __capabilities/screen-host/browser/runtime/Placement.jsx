@@ -1,7 +1,8 @@
 import React, { createContext, useContext, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { decide } from '../../portable/runtime/admission.mjs';
 import { createScope } from '../../portable/runtime/scope.mjs';
-import { ScreenDataContext } from '../data/ScreenDataProvider.jsx';
+import { ScreenDataActionsContext, ScreenDataContext, ScreenDataFailuresContext } from '../data/ScreenDataProvider.jsx';
+import { DataSlot } from '../../../../frontend/src/lib/ui/DataSlot.jsx';
 import { offerBack } from './input.js';
 import { Presentation } from './Presentation.jsx';
 
@@ -31,11 +32,32 @@ export function WidgetPlacement({name, meta, host = {}, sole, dismiss, owner, ch
   const checks = host.checks ? host.checks(name, meta) : allowed;
   const placement = <Placement identity={name} decision={decide(needs, checks, available)}
     needs={needs} bindings={bindings} sources={sources} configured={configured} dismiss={dismiss} owner={owner}>
-    {children}
+    <Hydration name={meta.label ?? name} placeholder={meta.placeholder} waitsFor={configured.filter(key => (meta.waitsFor ?? sources).includes(key))}>
+      {children}
+    </Hydration>
   </Placement>;
   return host.RoomPlacement && meta.launchKey
     ? <host.RoomPlacement app={meta.launchKey}>{placement}</host.RoomPlacement>
     : placement;
+}
+
+/**
+ * Holds a widget's place with the shape it declares until every source it waits for
+ * has answered. A widget is not mounted before that, so it never draws a guess.
+ * No element is added around loaded content: panels style their direct children.
+ */
+function Hydration({name, placeholder: Placeholder, waitsFor, children}) {
+  const store = useContext(ScreenDataContext);
+  const failures = useContext(ScreenDataFailuresContext);
+  const { refetch } = useContext(ScreenDataActionsContext);
+  const missing = waitsFor.filter(key => store[key] == null);
+  if (!missing.length) return children;
+  // An answer of null is an answer: the space stays, with nothing in it.
+  const waiting = missing.some(key => !Object.hasOwn(store, key));
+  const outcome = missing.some(key => failures[key]) ? 'failed' : waiting ? 'loading' : 'empty';
+  if (outcome === 'loading' && Placeholder) return <Placeholder />;
+  return <DataSlot name={name} outcome={outcome} placeholder={Placeholder} empty="reserve"
+    onRetry={() => missing.forEach(key => refetch(key))} />;
 }
 
 export function Placement({identity, decision, ...props}) {

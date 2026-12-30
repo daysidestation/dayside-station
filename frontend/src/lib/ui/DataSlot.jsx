@@ -1,0 +1,80 @@
+import { useLayoutEffect, useState } from 'react';
+import { createAppLogger } from './createAppLogger.js';
+import { Button } from './Button.jsx';
+import { SkeletonText } from './Skeleton.jsx';
+import { useRetryRegion } from './useRetryRegion.js';
+import './DataSlot.scss';
+
+const log = createAppLogger('ui').child('data-slot');
+const reported = new Set();
+
+// One wait often passes through several slots: the access check, then the code, then the
+// data. Each takes over the fade where the last one was, so the shape appears once.
+const APPEAR_DELAY_MS = 140;
+const wait = { slots: 0, since: 0, ended: -Infinity };
+function useAppearDelay(loading) {
+  const [since, setSince] = useState(null);
+  if (loading && since === null) {
+    const now = performance.now();
+    if (!wait.slots && now - wait.ended > 100) wait.since = now;
+    setSince(now - wait.since);
+  } else if (!loading && since !== null) setSince(null);
+  useLayoutEffect(() => {
+    if (!loading) return undefined;
+    wait.slots += 1;
+    return () => { wait.slots -= 1; wait.ended = performance.now(); };
+  }, [loading]);
+  return { animationDelay: `${Math.round(APPEAR_DELAY_MS - (since ?? 0))}ms` };
+}
+
+/** Stands in for a component that has not declared its shape. Seeing it is a defect, so it is logged. */
+export function FallbackPlaceholder({ name = 'unknown' }) {
+  if (!reported.has(name)) {
+    reported.add(name);
+    log.warn('ui.placeholder.missing', { name });
+  }
+  return <div className="ds-slot__fallback"><SkeletonText width="40%" /><SkeletonText width="90%" /><SkeletonText width="70%" /></div>;
+}
+
+/**
+ * The space of a region that waits for data, in all four outcomes (see dataOutcome).
+ *
+ * `placeholder` is the component's own shape, drawn with the layout the real content
+ * uses and sized in proportions. It holds the space while loading and after a failure,
+ * so neither moves what is around it. `count` is passed on to it.
+ *
+ * `header` stays the same element throughout. `empty` is what a confirmed empty answer
+ * shows: a node, 'reserve' to keep the space blank, or nothing to give the space up.
+ * Give it up only where that cannot move something already seen.
+ */
+export function DataSlot({
+  name, outcome, placeholder: Placeholder, count, onRetry, refreshFailed = false,
+  header = null, empty = null, className = '', children, ...props
+}) {
+  const { regionProps, retry } = useRetryRegion(onRetry ?? noRetry, outcome === 'loading');
+  const appear = useAppearDelay(outcome === 'loading');
+  const shape = Placeholder ? <Placeholder count={count} /> : <FallbackPlaceholder name={name} />;
+  const retryButton = onRetry && <Button density="compact" variant="secondary" onClick={retry}>Retry</Button>;
+
+  return (
+    <div {...props} {...regionProps} className={`ds-slot ds-slot--${outcome} ${className}`.trim()}>
+      {header}
+      {outcome === 'loading' && <div className="ds-slot__body" style={appear} aria-hidden="true">{shape}</div>}
+      {outcome === 'failed' && (
+        <div className="ds-slot__body">
+          <div className="ds-slot__held" aria-hidden="true">{shape}</div>
+          <div className="ds-slot__failed" role="alert"><span>Couldn’t load {name}</span>{retryButton}</div>
+        </div>
+      )}
+      {outcome === 'empty' && (empty === 'reserve'
+        ? <div className="ds-slot__held" aria-hidden="true">{shape}</div>
+        : empty)}
+      {outcome === 'loaded' && children}
+      {refreshFailed && (outcome === 'loaded' || outcome === 'empty') && (
+        <div className="ds-slot__stale" role="status"><span>Couldn’t refresh {name}</span>{retryButton}</div>
+      )}
+    </div>
+  );
+}
+
+function noRetry() {}

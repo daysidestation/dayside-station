@@ -4,6 +4,7 @@ import { Button, EmptyState, FieldRow, Select, useKeyedSubmission } from '@/lib/
 import { MAX_OCCURRENCES, WEEKDAYS } from '../../../../__capabilities/series-planning/portable/planner.mjs';
 import { choices, forecast } from '../portable/term.mjs';
 import { ReadingPosition, SchoolRead } from './SchoolRead.jsx';
+import { ScheduleShape } from './shapes.jsx';
 import { instructLocation, teacherLink } from './teacherLocation.js';
 import { Enrollment } from './Enrollment.jsx';
 import { Status } from './Progress.jsx';
@@ -18,7 +19,7 @@ const heading = item => item.effectiveDate ?? 'Step ' + item.position;
 export function Schedule({ api }) {
   const location = useLocation();
   const load = useCallback(signal => api.library(signal), [api]);
-  return <SchoolRead load={load} label="Schedule">{({ programs, materials }, deny) => {
+  return <SchoolRead load={load} label="Schedule" placeholder={ScheduleShape}>{({ programs, materials }, deny) => {
     const published = programs.filter(row => !row.retired).flatMap(row =>
       row.versions.slice().reverse().map(value => ({ value, adopted: row.adoptedRevision === value.revision })));
     return <ReadingPosition>

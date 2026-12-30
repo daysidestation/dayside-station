@@ -5,6 +5,7 @@ import { subscribeToken } from '@/lib/auth.js';
 import { getDeviceId } from '@/lib/deviceIdentity.js';
 import { PublicAuthContext } from '@/modules/Auth/PublicAuthContext.jsx';
 import { AccessSessionContext, scopedSessionKey, useAccessSession } from '@/modules/Auth/useAccessSession.js';
+import { useOpenHousehold } from '@/modules/Auth/useOpenHousehold.js';
 import { isPublicDisplay } from '@/modules/Station/isPublicDisplay.js';
 import { stationUnavailable, watchStation } from '@/modules/Station/stationSession.js';
 import { wsService } from '@/services/WebSocketService.js';
@@ -25,8 +26,9 @@ function useIdentity() {
   const admitted = useContext(AccessSessionContext);
   const unavailable = useSyncExternalStore(watchStation, stationUnavailable);
   const display = isPublicDisplay();
-  const ready = auth?.data && !auth.pending && !auth.error;
-  const household = ready && auth.data.sessionMode === 'scoped' ? auth.data.householdId : null;
+  const open = useOpenHousehold();
+  const ready = open || (auth?.data && !auth.pending && !auth.error);
+  const household = ready && !open && auth.data.sessionMode === 'scoped' ? auth.data.householdId : null;
   // Embedded apps can be outside AuthGate.
   const embedded = !display && !admitted ? household : null;
   const checked = useAccessSession(embedded);
@@ -35,14 +37,18 @@ function useIdentity() {
   useEffect(() => {
     if (embedded) return subscribeToken(checked.refresh);
   }, [embedded, checked.refresh]);
-  if (auth?.pending) return undefined;
+  if (auth?.pending && !open) return undefined;
   if (auth && !ready) return null;
   const device = getDeviceId();
+  // Without scoped sign-in (access mode off or warn) nobody signs in to see rewards.
+  // The server still decides each request.
+  if (!display && open) return ['household', open.owner, device];
   if (display) {
     if (unavailable || !ready) return null;
-    const screen = window.dayside?.deviceId || window.__DAYSIDE_DEVICE_ID;
-    if (!screen || !(household || auth.owner)) return null;
-    return ['display', household, auth.owner, screen, device];
+    const screen = window.dayside?.deviceId || window.__DAYSIDE_DEVICE_ID || device;
+    const owner = open ? open.owner : auth.owner;
+    if (!screen || !(household || owner)) return null;
+    return ['display', household, owner, screen, device];
   }
   if (!admitted && !household) return null;
   const session = admitted ?? checked;

@@ -53,4 +53,17 @@ export default function Skeleton({
   );
 }
 
+/**
+ * One line of text that has not arrived. It takes the height of a real line in the
+ * font around it, so put it inside the same text element the content will use.
+ */
+export function SkeletonText({ width = '100%', animate = true, className = '' }) {
+  return (
+    <span className={`ds-skeleton-line ${className}`.trim()} aria-hidden="true">
+      {'\u200b'}
+      <span className={`ds-skeleton ds-skeleton-line__bar${animate ? ' ds-skeleton--animate' : ''}`} style={{ width }} />
+    </span>
+  );
+}
+
 export { Skeleton };

@@ -49,18 +49,19 @@ function WorkoutPayments({ options, sessionId, paused, refresh }) {
 
 const fitness = row => row.contexts?.includes('fitness');
 
-function usePersonalFitnessRewards(learnerId) {
+// `peers`: the roster this reader may also see, so a contest keeps its real leader and names.
+function usePersonalFitnessRewards(learnerId, peers = null) {
   const read = useRewards({ context: 'fitness', audience: 'personal', learnerId });
   const { view } = read;
   if (!learnerId || view?.learnerId !== learnerId || !view.actions?.includes('earnings.history')
       || view.actions.includes('room.view') || view.mode === 'off') return { ...read, view: null };
-  const own = row => row.learnerId === learnerId;
-  const selected = id => id === learnerId;
+  const own = row => peers || row.learnerId === learnerId;
+  const selected = id => peers || id === learnerId;
   const contests = view.contests.filter(fitness).map(row => ({
     ...row, standings: row.standings.filter(own), holderIds: row.holderIds.filter(selected),
     leaderIds: row.leaderIds.filter(selected), contenderIds: row.contenderIds.filter(selected),
   }));
-  return { ...read, view: { ...view, learners: view.learners.filter(own), goals: view.goals.filter(fitness), contests } };
+  return { ...read, view: { ...view, learners: peers ?? view.learners.filter(own), goals: view.goals.filter(fitness), contests } };
 }
 
 export default function WorkoutCoinCeremony({ sessionId, roster, paused, children }) {
@@ -68,8 +69,11 @@ export default function WorkoutCoinCeremony({ sessionId, roster, paused, childre
     .filter(p => p && !p.isGuest && p.isActive !== false)
     .map(p => p.profileId || p.id).filter(Boolean).map(String))].sort() : [], [sessionId, roster]);
   const options = { context: 'fitness', audience: 'participants', participants };
-  const room = isPublicDisplay();
-  const rosterRead = useRewards(options);
+  // Between workouts the home screen shows the whole household's week.
+  const idle = !sessionId;
+  const rosterRead = useRewards(idle ? { context: 'fitness', audience: 'household' } : options);
+  // A paired screen held to the rules answers for the room, never for one person.
+  const room = isPublicDisplay() && (!rosterRead.view || rosterRead.view.actions?.includes('room.view'));
   const scope = JSON.stringify([sessionId, participants, room]);
   const [boardOpen, setBoardOpen] = useState(false);
   const [selection, setSelection] = useState(null);
@@ -81,15 +85,16 @@ export default function WorkoutCoinCeremony({ sessionId, roster, paused, childre
   }, [scope, selection]);
   const single = !room && participants.length === 1;
   const candidate = single ? participants[0] : selected;
-  const learnerId = !room && participants.includes(candidate) ? candidate : null;
-  const personal = usePersonalFitnessRewards(learnerId);
+  const people = idle ? (rosterRead.view?.learners ?? []).map(row => row.learnerId) : participants;
+  const learnerId = !room && people.includes(candidate) ? candidate : null;
+  const personal = usePersonalFitnessRewards(learnerId, idle ? rosterRead.view?.learners : null);
   const self = personal.view;
   const { view, error, loading } = single && self ? personal : rosterRead;
   // Keep the identity and focus of the entry button stable during verification.
   const visible = view?.learners.length && view.mode !== 'off' ? {
     ...view, contests: view.contests.filter(fitness), goals: single && self ? self.goals : [],
   } : null;
-  const selectable = !room && participants.length > 1 && (visible || error?.status === 403) ? participants : [];
+  const selectable = !room && people.length > (idle ? 0 : 1) && (visible || error?.status === 403) ? people : [];
   // Opening a personal detail must not replace the workout's queued receipts.
   // Only a refused roster requires switching to the verified rider's stream.
   const personalFeed = !rosterRead.view && rosterRead.error?.status === 403 && Boolean(self);
@@ -99,7 +104,7 @@ export default function WorkoutCoinCeremony({ sessionId, roster, paused, childre
   return <FitnessRewardsContext.Provider value={{ view: visible, error, loading, scope, paused, selectable,
     personal, selectRider, setBoardOpen }}>
     {children}
-    {feedView?.mode !== 'off' && feedView?.learners.length > 0 && <WorkoutPayments key={JSON.stringify([scope, feed.learnerId])} sessionId={String(sessionId)}
+    {!idle && feedView?.mode !== 'off' && feedView?.learners.length > 0 && <WorkoutPayments key={JSON.stringify([scope, feed.learnerId])} sessionId={String(sessionId)}
       paused={paused || boardOpen} refresh={refresh}
       options={{ ...feed, mode: feedView.mode, learners: feedView.learners, rules: [...feedView.contests, ...feedView.goals].filter(fitness) }} />}
   </FitnessRewardsContext.Provider>;

@@ -62,12 +62,12 @@ function ScopedGate({ app, householdId, children, renderOffline, methods, asked 
   return <AccessSessionContext.Provider key={scopedSessionKey(session)} value={session}>{children}</AccessSessionContext.Provider>;
 }
 
-/** Whether this gate may keep its view while the next address is checked: its own sign-in form, or an
- * admitted Admin, which holds its last confirmed page (Admin/shared/heldRoute.js). Another app would mount
- * the next page at once. Never scoped mode, whose gate rereads the session by remounting. */
-function useHeldView({ data, pending } = {}, app, legacyApp) {
+/** Whether this gate may keep its view while the next address is checked: its own sign-in form, or an app
+ * that holds its last confirmed page (heldRoute.jsx): an admitted Admin, or Instruct (`holdsPage`). Another
+ * app would mount the next page at once. Never scoped mode, whose gate rereads the session by remounting. */
+function useHeldView({ data, pending } = {}, app, legacyApp, holdsPage) {
   const access = legacyApp && !data?.station && data?.sessionMode !== 'scoped' ? data?.browserAccess : null;
-  const view = !access ? null : !access.signedIn ? app + ':sign-in' : app === 'admin' && access.apps?.includes(app) ? app : null;
+  const view = holdsPage ? app + ':' + holdsPage : !access ? null : !access.signedIn ? app + ':sign-in' : app === 'admin' && access.apps?.includes(app) ? app : null;
   const [shown, setShown] = useState(null);
   const next = pending && view !== shown ? null : view;
   if (next !== shown) setShown(next);
@@ -100,7 +100,10 @@ function BrowserAuthGate({ app, children, renderOffline, scopedOnly = false, Leg
   const Substitute = useContext(WithoutScopedSignIn)[app];
   const administrator = useAdministratorSession(context ?? undefined, scopedOnly ? app : null);
   const legacyApp = app === 'auto' ? 'admin' : app;
-  const held = useHeldView(context ?? undefined, app, !scopedOnly && ['admin', 'finance'].includes(legacyApp) && legacyApp);
+  // Instruct and the School tools that stand in for it draw through HeldPage, as Admin does.
+  const open = context?.data && !context.data.station && context.data.sessionMode !== 'scoped';
+  const holdsPage = app === 'instruct' && open && (administrator ? 'administrator' : Substitute ? 'substitute' : null);
+  const held = useHeldView(context ?? undefined, app, !scopedOnly && ['admin', 'finance'].includes(legacyApp) && legacyApp, holdsPage);
   const waiting = !context?.data || (context.pending && !held);
   // In scoped mode a second check follows this one, and ScopedGate says how it ends.
   const more = context?.data?.sessionMode === 'scoped' && admitted?.householdId !== context.data.householdId;

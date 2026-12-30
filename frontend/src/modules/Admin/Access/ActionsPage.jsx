@@ -4,7 +4,7 @@ import { useHotkeys } from '@mantine/hooks';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { IconChevronDown, IconChevronRight, IconFilter, IconLayoutDashboard, IconSearch } from '@tabler/icons-react';
 import { PublicAuthContext } from '../../Auth/PublicAuthContext.jsx';
-import { useAdminNavigationType } from '../shared/heldRoute.js';
+import { useAdminNavigationType } from '../../Auth/heldRoute.jsx';
 import { useExplorerCatalog } from '../Explorer/useExplorerCatalog.js';
 import { inputCount } from '../../../lib/ui/keyboardModality.js';
 import { ACCESS_HOME, API_TYPES, NEW_ROLE_PATH } from './accessLinks.js';

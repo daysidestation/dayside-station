@@ -34,6 +34,7 @@
  * recovery. A successful import still clears it early.
  */
 import { lazy } from 'react';
+import { flushLogs } from './logging/Logger.js';
 import { getChildLogger } from './logging/singleton.js';
 
 const RELOAD_GUARD_KEY = 'dayside.chunkReload.attempted';
@@ -110,6 +111,29 @@ export function clearChunkReloadGuard() {
   }
 }
 
+const beforeReload = new Set();
+let leaving = false;
+
+/**
+ * Have `fn` called just before a recovery reload, for whatever the page must
+ * remember across it (the piano keeps the game somebody had just picked).
+ * @returns {() => void} stop
+ */
+export function onChunkReload(fn) {
+  beforeReload.add(fn);
+  return () => { beforeReload.delete(fn); };
+}
+
+/** Logs leave in batches, so a line written just before a reload is lost unless it is sent first. */
+async function leavePage() {
+  leaving = true;
+  for (const fn of beforeReload) {
+    try { fn(); } catch (error) { logger().warn('chunk-reload.keep-failed', { error: error?.message }); }
+  }
+  try { await flushLogs({ timeoutMs: 500 }); }
+  finally { leaving = false; window.location.reload(); }
+}
+
 /** How often to ask whether an unreachable server is back. */
 export const SERVER_POLL_MS = 1000;
 let waitingForServer = false;
@@ -143,7 +167,7 @@ async function reloadWhenServerReturns(context) {
     } while (!(await serverAnswers()));
     markReloaded();
     logger().warn('chunk-reload.server-returned', context);
-    window.location.reload();
+    await leavePage();
   } finally {
     waitingForServer = false;
   }
@@ -159,6 +183,7 @@ async function reloadWhenServerReturns(context) {
  */
 export function recoverFromChunkError(err, context = {}) {
   if (!isChunkLoadError(err)) return false;
+  if (leaving) return true;
   const message = (typeof err === 'string' ? err : err?.message) || String(err);
   if (alreadyReloaded()) {
     // Reloaded moments ago and the chunk STILL won't load — this is a real
@@ -174,7 +199,7 @@ export function recoverFromChunkError(err, context = {}) {
   logger().warn('chunk-reload.reloading', { ...context, message });
   // index.html is served no-cache, so a plain reload revalidates it and fetches
   // the current chunk hashes.
-  window.location.reload();
+  leavePage();
   return true;
 }
 
@@ -220,6 +245,8 @@ export function installChunkReloadHandler() {
 export function importWithReload(factory) {
   return factory().then(
     (mod) => {
+      // Vite answers a claimed `vite:preloadError` with no module at all: the page is on its way out.
+      if (mod === undefined) return new Promise(() => {});
       clearChunkReloadGuard();
       return mod;
     },

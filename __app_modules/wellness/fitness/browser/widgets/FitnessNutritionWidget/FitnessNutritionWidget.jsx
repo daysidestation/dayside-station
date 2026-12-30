@@ -26,7 +26,6 @@ function formatDateShort(dateStr) {
 
 export default function FitnessNutritionWidget() {
   const rawHealth = useScreenData('nutrition');
-  if (!rawHealth) return <DashboardCard title="Nutrition" className="dashboard-card--nutrition" />;
   const nutrition = parseNutritionHistory(rawHealth);
 
   if (!nutrition || nutrition.length === 0) {

@@ -9,13 +9,14 @@ const entry = { file: str, exported: str };
 const presentation = { entry, requires: strings, optional: strings };
 const launch = {
   ...presentation, key: str, order: num, 'browserOrder?': num, param: nullable({name: str, 'options?': str}),
-  modes: strings, appContainer: bool, 'participant?': entry, 'aliases?': strings,
+  modes: strings, appContainer: bool, data: str, 'placeholder?': entry, 'participant?': entry, 'aliases?': strings,
 };
 const route = {path: str, 'redirectTo?': str, 'activityId?': str, 'feature?': nullable(str)};
 const experience = {
   id: str, label: str, feature: nullable(str), 'description?': str, 'icon?': entry, 'order?': num,
   'home?': str, 'routes?': [route], 'kind?': str, 'entry?': entry, 'provides?': strings,
-  'configuration?': str, 'stationOrder?': num, 'launch?': launch, 'widget?': {...presentation, key: str, inputs: strings, 'dataSources?': strings},
+  'configuration?': str, 'stationOrder?': num, 'launch?': launch, 'widget?': {...presentation, key: str, inputs: strings, 'dataSources?': strings,
+    data: str, 'waitsFor?': strings, 'placeholder?': entry},
 };
 const feature = {
   id: str, title: str, group: str, description: str, order: num, 'api?': strings,

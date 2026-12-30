@@ -1,3 +1,4 @@
+import { DayShape } from './shapes.jsx';
 import { useSchoolApi } from '../../runtime/useSchoolApi.js';
 import { SchoolButton } from '../../portal/SchoolButton.jsx';
 /**
@@ -198,6 +199,7 @@ export default function LearnerDayView({ learnerId, learnerName, studyDay, onCha
       <PanelFrame
         title={`${learnerName ?? learnerId}’s work`}
         state={state}
+        placeholder={DayShape}
         retry={() => { agenda.retry(); day.retry(); }}
         emptyCopy="Nothing was planned or recorded for this day."
         unavailableCopy="The day record needs the school lifecycle, which isn’t enabled on this install."
