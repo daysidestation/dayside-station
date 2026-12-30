@@ -47,6 +47,8 @@ export function createStartForMember({ members, isMember, ageClassOf, rolesOf, i
   });
 
   return {
+    /** Whether this id is a member's. False too when the members cannot be read. */
+    isMember: id => orElse(false, () => isMember(id) === true),
     mayStartFor,
     isParent,
     /**
