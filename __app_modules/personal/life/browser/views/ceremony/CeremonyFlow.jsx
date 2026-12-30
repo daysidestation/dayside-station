@@ -94,7 +94,7 @@ export function CeremonyFlow({ type, username, onComplete }) {
     return region(
       <Paper p="xl" withBorder>
         <Stack align="center" gap="md">
-          <IconCheck size={48} color="green" />
+          <IconCheck size={48} color="var(--ds-success)" />
           <Title order={4}>Ceremony Complete</Title>
           <Text c="dimmed">
             {type.replace(/_/g, ' ')} recorded for period {content?.periodId}
@@ -139,7 +139,7 @@ export function CeremonyFlow({ type, username, onComplete }) {
       {/* Submit failures stay inline so the form (and the user's typed
           responses) remain mounted and Complete can simply be retried. */}
       {implemented && submitError && (
-        <Alert color="red" title="Couldn't save your responses — try again." icon={<IconAlertCircle size={16} />}>
+        <Alert color="var(--ds-danger)" title="Couldn't save your responses — try again." icon={<IconAlertCircle size={16} />}>
           {submitError.message}
         </Alert>
       )}

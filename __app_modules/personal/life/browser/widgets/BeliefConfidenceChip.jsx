@@ -7,12 +7,12 @@ export function BeliefConfidenceChip({ belief }) {
   const pct = Math.round(displayConf * 100);
 
   return (
-    <Group justify="space-between" wrap="nowrap" gap="md">
-      <Text size="sm">{condition ? `If ${condition}${outcome ? `, then ${outcome}` : ''}` : id}</Text>
+    <Group justify="space-between" wrap="nowrap" gap="var(--ds-space-md)">
+      <Text fz="var(--ds-type-detail)">{condition ? `If ${condition}${outcome ? `, then ${outcome}` : ''}` : id}</Text>
       <Tooltip label={`${state} (raw: ${Math.round(confidence * 100)}%)`}>
         <Badge
           color={beliefConfidenceColor(displayConf)}
-          variant={foundational ? 'filled' : 'light'}
+          variant={foundational ? 'outline' : 'light'}
           size="lg"
           style={{ flexShrink: 0 }}
         >

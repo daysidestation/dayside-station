@@ -10,12 +10,10 @@
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { createTi86AsmProgram, TI86_ASM_EXEC_RAM, TI86_VIDEO_RAM } from "./lib/ti86-program.mjs";
 import { Z80Emitter } from "./lib/z80-emitter.mjs";
 import { TI86_ROM, ti86VariableNameDescriptor } from "./lib/ti86-os-vars.mjs";
 
-const HERE = path.dirname(fileURLToPath(import.meta.url));
 const [output, ...requestedNames] = process.argv.slice(2);
 if (!output || requestedNames.length === 0) {
   throw new Error('usage: build-ti86-string-cleaner.mjs OUTPUT.86p NAME [NAME ...]');

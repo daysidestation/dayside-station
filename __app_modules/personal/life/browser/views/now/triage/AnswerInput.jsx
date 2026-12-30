@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ActionIcon, TextInput, Text, Loader } from '@mantine/core';
+import { Text, Loader } from '@mantine/core';
+import { Button } from '@/lib/ui';
 import { IconMicrophone, IconPlayerStopFilled, IconArrowUp } from '@tabler/icons-react';
 import { useMediaRecorderCapture } from "../../../../../../../frontend/src/modules/VoiceCapture/useMediaRecorderCapture.js";
 import { DaysideAPI } from "../../../../../../../frontend/src/lib/api.mjs";
@@ -82,42 +83,38 @@ export function AnswerInput({ value, onChange, onSubmit, placeholder = 'Or say w
   const inlineError = voiceError ?? (micError ? `${micError} Type it instead.` : null);
   return (
     <form className="life-triage__answer" onSubmit={submit}>
-      {prompt && <Text id="triage-answer-prompt" size="sm" fw={600} className="life-triage__prompt">{prompt}</Text>}
+      {prompt && <Text id="triage-answer-prompt" fz="var(--ds-type-detail)" fw={600} className="life-triage__prompt">{prompt}</Text>}
       <div className="life-triage__answer-row">
-        <TextInput
+        <input
           ref={inputRef}
-          className="life-triage__answer-input"
+          className="ds-input life-triage__answer-input"
           aria-label={label}
           aria-describedby={prompt ? 'triage-answer-prompt' : undefined}
           placeholder={placeholder}
           value={value}
           onChange={(e) => onChange(e.currentTarget.value)}
           disabled={disabled}
-          radius="md"
-          size="md"
         />
         {value.trim() ? (
-          <ActionIcon type="submit" size={42} className="ds-touch-target" radius="xl" variant="filled" aria-label="Send answer" disabled={disabled}>
-            <IconArrowUp size={20} />
-          </ActionIcon>
+          <Button type="submit" density="compact" aria-label="Send answer" disabled={disabled}>
+            <IconArrowUp size={18} aria-hidden />
+          </Button>
         ) : null}
-        <ActionIcon
-          type="button"
-          size={42}
-          className="ds-touch-target"
-          radius="xl"
-          variant={isRecording ? 'filled' : 'light'}
-          color={isRecording ? 'red' : undefined}
+        <Button
+          variant="plain"
+          density="compact"
+          tone={isRecording ? 'danger' : undefined}
           aria-label={transcribing ? 'Transcribing your answer' : isRecording ? 'Stop recording' : 'Speak your answer'}
           onClick={toggleMic}
-          disabled={disabled || transcribing}
+          busy={transcribing}
+          disabled={disabled}
         >
-          {transcribing ? <Loader size={16} /> : isRecording ? <IconPlayerStopFilled size={18} /> : <IconMicrophone size={20} />}
-        </ActionIcon>
+          {transcribing ? <Loader size="xs" /> : isRecording ? <IconPlayerStopFilled size={18} aria-hidden /> : <IconMicrophone size={18} aria-hidden />}
+        </Button>
       </div>
-      {isRecording && <Text size="xs" c="dimmed" mt={4}>Listening… tap stop when you&apos;re done.</Text>}
-      {transcribing && <Text size="xs" c="dimmed" mt={4} role="status">Transcribing your answer…</Text>}
-      {inlineError && <Text size="xs" c="red" mt={4} role="alert">{inlineError}</Text>}
+      {isRecording && <Text fz="var(--ds-type-label)" c="var(--ds-text-mid)" mt="var(--ds-space-sm)">Listening… tap stop when you&apos;re done.</Text>}
+      {transcribing && <Text fz="var(--ds-type-label)" c="var(--ds-text-mid)" mt="var(--ds-space-sm)" role="status">Transcribing your answer…</Text>}
+      {inlineError && <Text fz="var(--ds-type-label)" c="var(--ds-danger)" mt="var(--ds-space-sm)" role="alert">{inlineError}</Text>}
     </form>
   );
 }

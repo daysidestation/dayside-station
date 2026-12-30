@@ -614,6 +614,102 @@ permissions:
   callerKinds: [service]
   surfaces: [service]
   proof: [service]
+- id: cli.life.context
+  label: "Command line: read your life plan and today's priorities"
+  serviceId: life
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: cli.life.journal
+  label: "Command line: read your journal entries"
+  serviceId: life
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: cli.life.log
+  label: "Command line: read your dated life records and locations"
+  serviceId: life
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: cli.life.photos
+  label: "Command line: search photos available to you"
+  serviceId: life
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: cli.life.plan
+  label: "Command line: update your life plan and goal tracking"
+  serviceId: life
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read, write, execute]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: cli.life.record
+  label: "Command line: write to your journal"
+  serviceId: life
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read, write, execute]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: cli.life.reflect
+  label: "Command line: write your reviews, chapters and Volume Zero"
+  serviceId: life
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read, write, execute]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: cli.life.reviews
+  label: "Command line: read your private reviews"
+  serviceId: life
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
 - id: cli.memory.delete
   label: "Command line: erase one assistant memory"
   serviceId: concierge
@@ -1590,6 +1686,110 @@ operations:
     projectionId: cli.health.trajectory.result
     workloadAuthority: delegated-cli
     source: tools/cli/commands/health.mjs
+- operationId: cli.life.context
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli life context'
+  variant: ''
+  access: protected
+  action: cli.life.context
+  registeredDispatch:
+    owner: life
+    kind: data
+    projectionId: cli.life.context.result
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/life.mjs
+- operationId: cli.life.journal
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli life journal'
+  variant: ''
+  access: protected
+  action: cli.life.journal
+  registeredDispatch:
+    owner: life
+    kind: data
+    projectionId: cli.life.journal.result
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/life.mjs
+- operationId: cli.life.log
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli life log'
+  variant: ''
+  access: protected
+  action: cli.life.log
+  registeredDispatch:
+    owner: life
+    kind: data
+    projectionId: cli.life.log.result
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/life.mjs
+- operationId: cli.life.photos
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli life photos'
+  variant: ''
+  access: protected
+  action: cli.life.photos
+  registeredDispatch:
+    owner: life
+    kind: data
+    projectionId: cli.life.photos.result
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/life.mjs
+- operationId: cli.life.plan
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli life plan'
+  variant: ''
+  access: protected
+  action: cli.life.plan
+  registeredDispatch:
+    owner: life
+    kind: command
+    effectTarget: cli.life.plan
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/life.mjs
+- operationId: cli.life.record
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli life record'
+  variant: ''
+  access: protected
+  action: cli.life.record
+  registeredDispatch:
+    owner: life
+    kind: command
+    effectTarget: cli.life.record
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/life.mjs
+- operationId: cli.life.reflect
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli life reflect'
+  variant: ''
+  access: protected
+  action: cli.life.reflect
+  registeredDispatch:
+    owner: life
+    kind: command
+    effectTarget: cli.life.reflect
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/life.mjs
+- operationId: cli.life.reviews
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli life reviews'
+  variant: ''
+  access: protected
+  action: cli.life.reviews
+  registeredDispatch:
+    owner: life
+    kind: data
+    projectionId: cli.life.reviews.result
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/life.mjs
 - operationId: cli.memory.delete
   surfaceId: local-operator-cli
   channel: cli

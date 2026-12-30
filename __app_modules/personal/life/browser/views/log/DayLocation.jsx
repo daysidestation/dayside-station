@@ -52,10 +52,10 @@ function drawMap(canvas, routes, waypoints, locate) {
   const context = canvas.getContext('2d');
   if (!context) return;
   context.clearRect(0, 0, WIDTH, HEIGHT);
-  const colors = getComputedStyle(canvas);
-  const accent = colors.getPropertyValue('--ds-accent').trim() || 'steelblue';
-  const marker = colors.getPropertyValue('--ds-text-high').trim() || 'black';
-  const label = colors.getPropertyValue('--ds-surface').trim() || 'white';
+  const styles = getComputedStyle(canvas);
+  const accent = styles.getPropertyValue('--ds-chart-line').trim();
+  const marker = styles.getPropertyValue('--ds-text-high').trim();
+  const label = styles.getPropertyValue('--ds-surface').trim();
   context.strokeStyle = accent;
   context.fillStyle = accent;
   context.lineWidth = 4;
@@ -75,7 +75,7 @@ function drawMap(canvas, routes, waypoints, locate) {
     context.stroke();
   }
 
-  context.font = 'bold 12px system-ui';
+  context.font = 'bold ' + styles.fontSize + ' ' + styles.fontFamily;
   context.textAlign = 'center';
   context.textBaseline = 'middle';
   waypoints.forEach((point, index) => {
@@ -134,7 +134,7 @@ export function DayLocation({ date, username, standalone = false }) {
     return standalone ? <p role="status" className="life-muted">Location history is private. Choose your own profile with location history enabled.</p> : null;
   }
   if (loading) return <p role="status">Loading location history…</p>;
-  if (error) return <p>Location history unavailable. <Button density="compact" variant="secondary" onClick={reload}>Retry</Button></p>;
+  if (error) return <p>Location history unavailable. <Button variant="plain" density="compact" onClick={reload}>Retry</Button></p>;
   if (!data) return standalone ? <p role="status">No map available for this date.</p> : null;
 
   const { routes = [], waypoints = [], mapUnavailable, timezone } = data;
@@ -145,7 +145,7 @@ export function DayLocation({ date, username, standalone = false }) {
     <section className="life-day-location" aria-label="Location history">
       {!standalone && <h3>Movement</h3>}
       {hasMap && <MovementMap routes={routes} waypoints={waypoints} />}
-      {mapUnavailable && <p>Movement map unavailable <Button density="compact" variant="secondary" onClick={reload}>Retry</Button></p>}
+      {mapUnavailable && <p>Movement map unavailable <Button variant="plain" density="compact" onClick={reload}>Retry</Button></p>}
       {!mapUnavailable && !hasMap && <p className="life-muted">No movement recorded.{standalone && ' Choose a different date to see places and routes.'}</p>}
       {waypoints.length > 0 && (
         <>

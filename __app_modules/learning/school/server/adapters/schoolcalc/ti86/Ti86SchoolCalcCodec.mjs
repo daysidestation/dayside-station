@@ -3215,10 +3215,6 @@ function integerInRange(value, min, max, name) {
   return value;
 }
 
-function nonEmptyString(value) {
-  return typeof value === 'string' && value.trim().length > 0;
-}
-
 function sha256Hex(value) {
   return createHash('sha256').update(value).digest('hex');
 }

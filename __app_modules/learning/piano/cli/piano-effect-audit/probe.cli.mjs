@@ -22,7 +22,6 @@ const runId = process.argv[2];
 if (!runId) { console.error('usage: probe.cli.mjs <runId>'); process.exit(1); }
 if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(runId)) { console.error('bad runId'); process.exit(1); }
 
-const runRel = `media/logs/piano/effect-probe/${runId}`;
 const altRel = `media/logs/piano/effect-audit/${runId}`; // uploads land under effect-audit/
 
 function exec(cmd) { return execSync(cmd, { encoding: 'utf-8', maxBuffer: 256 * 1024 * 1024 }); }

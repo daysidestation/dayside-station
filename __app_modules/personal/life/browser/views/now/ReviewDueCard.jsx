@@ -1,4 +1,4 @@
-import { Button, Group, Text } from '@mantine/core';
+import { Group, Text } from '@mantine/core';
 import { Link } from 'react-router-dom';
 import { SectionCard } from "../../components/index.js";
 import { useLifeUsername } from "../../hooks/useLifeUser.js";
@@ -15,9 +15,9 @@ export function ReviewDueCard() {
   return (
     <section aria-label="Review follow-up">
       <SectionCard title="Review">
-        <Group justify="space-between" align="center" wrap="wrap" gap="sm">
+        <Group justify="space-between" align="center" wrap="wrap" gap="var(--ds-space-sm)">
           <Text>A review follow-up is ready.</Text>
-          <Button component={Link} to="/life/review" variant="default" aria-label="Open Review">Open</Button>
+          <Link className="life-action" to="/life/review" aria-label="Open Review">Open</Link>
         </Group>
       </SectionCard>
     </section>

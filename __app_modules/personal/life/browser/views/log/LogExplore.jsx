@@ -20,7 +20,7 @@ export function LogMap() {
     <section className="life-log">
       <div className="life-log-tools">
         <h2>Map</h2>
-        <input type="date" aria-label="Map date" value={date} onChange={e => e.target.value && setDate(e.target.value)} />
+        <input className="ds-input" type="date" aria-label="Map date" value={date} onChange={e => e.target.value && setDate(e.target.value)} />
         {enabled('timeline') && <Link className="life-action" to={'/life/log/' + date}>Open day</Link>}
       </div>
       <DayLocation key={owner + date} username={owner} date={date} standalone />
@@ -45,7 +45,7 @@ function Period({ title, children }) {
           <option value="season">90 days</option>
           <option value="year">365 days</option>
         </Select>
-        <label>Ending <input type="date" value={end} onChange={e => e.target.value && setEnd(e.target.value)} /></label>
+        <label>Ending <input className="ds-input" type="date" value={end} onChange={e => e.target.value && setEnd(e.target.value)} /></label>
       </div>
       <LogReadRegion read={read}>
         {!catalog.length ? <p className="life-muted">No records for this period. Try a different end date.</p>
@@ -65,7 +65,8 @@ function Records({ catalog, timeline, byArchive }) {
       <div>
         <h3>{byArchive ? 'Sources' : 'Recorded days'}</h3>
         {catalog.map(group => (
-          <Button bare key={group.source} className="life-log-source" aria-pressed={current === group}
+          <Button key={group.source} density="compact" variant={current === group ? 'secondary' : 'plain'}
+            wrapLabel={false} className="life-log-source" aria-pressed={current === group}
             onClick={() => { select(group.source); setFilter(''); }}>
             <span>{group.label}</span>
             <span>{byArchive ? humanize(group.category) : group.dates.length}</span>
@@ -75,9 +76,9 @@ function Records({ catalog, timeline, byArchive }) {
       <section>
         <div className="life-log-tools">
           <h3>{current.label}</h3>
-          <input type="search" value={filter} placeholder="Find in summaries" aria-label="Filter summaries" onChange={e => setFilter(e.target.value)} />
+          <input className="ds-input" type="search" value={filter} placeholder="Find in summaries" aria-label="Filter summaries" onChange={e => setFilter(e.target.value)} />
         </div>
-        {!records.length && <p role="status">No matches. <Button bare className="life-action" onClick={() => setFilter('')}>Clear</Button></p>}
+        {!records.length && <p role="status">No matches. <Button variant="plain" density="compact" onClick={() => setFilter('')}>Clear</Button></p>}
         {records.reverse().map(({ date, text, record }) => (
           <article key={date} className="life-record">
             {timeline ? <Link className="life-action" to={'/life/log/' + date}>{formatDate(date)}</Link> : <h4>{formatDate(date)}</h4>}
@@ -134,27 +135,27 @@ function TrendPlot({ days, catalog, timeline }) {
         <svg role="img" aria-label={metric.title + ', ' + formatDateRange(calendarStart, calendarEnd)}
           viewBox={'0 0 ' + span * 10 + ' 110'} width="100%" height="150" preserveAspectRatio="none">
           {[5, 55, 105].map(y => <line key={y} x1="0" x2={span * 10} y1={y} y2={y}
-            stroke="var(--life-line)" vectorEffect="non-scaling-stroke" />)}
+            stroke="var(--ds-border)" vectorEffect="non-scaling-stroke" />)}
           {Array.from({ length: span }, (_, index) => {
             const date = addCalendarDays(calendarStart, index);
             const v = byDate.get(date);
             const height = v == null ? 2 : Math.max(1, v / max * 100);
             const width = span < 15 ? 1.5 : 6;
-            return <rect key={date} fill={v == null ? 'var(--life-muted)' : 'var(--life-link)'}
+            return <rect key={date} fill={v == null ? 'var(--ds-text-mid)' : 'var(--ds-chart-line)'}
               x={index * 10 + (10 - width) / 2} y={105 - height} width={width} height={height}>
               <title>{formatDate(date)} · {v == null ? 'No record' : format(v)}</title>
             </rect>;
           })}
         </svg>
-        <figcaption>{formatDateRange(calendarStart, calendarEnd)} · Gray marks show missing days.</figcaption>
+        <figcaption>{formatDateRange(calendarStart, calendarEnd)} · Short dashes mark missing days.</figcaption>
       </figure>
       <h3>Recorded values</h3>
       {metric.values.slice(-limit).reverse().map(({ date, value }) => {
         const content = <><span>{formatDate(date)}</span><strong>{format(value)}</strong></>;
-        return timeline ? <Link key={date} className="life-log-source" to={'/life/log/' + date}>{content}</Link>
+        return timeline ? <Link key={date} className="life-action life-log-source" to={'/life/log/' + date}>{content}</Link>
           : <div key={date} className="life-log-source">{content}</div>;
       })}
-      {limit < amounts.length && <Button bare className="life-action" onClick={() => setLimit(limit + 30)}>Earlier values</Button>}
+      {limit < amounts.length && <Button variant="plain" density="compact" onClick={() => setLimit(limit + 30)}>Earlier values</Button>}
     </section>
   );
 }

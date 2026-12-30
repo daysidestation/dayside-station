@@ -982,12 +982,21 @@ suggestions (§2.9) and the picks (§2.9a). No build is kept.
 household, so they are read without anyone's content limits (`forHousehold`), and a
 person's limits never decide what another is told. Every answer is then checked for the
 caller by id (`permittedIds`): carry on, continue listening, recent, history, plays,
-favourites, `describeMany`, suggestions, picks, occasions, played here and played
-earlier. What the caller may not see is left out, not blanked; so is an item of an
-unknown source, or one whose source cannot say within 4 s. The day's picks are chosen
+favourites, `describeMany`, suggestions, picks, occasions, played here, played
+earlier and the removed list. What the caller may not see is left out, not blanked; so is an item of an
+unknown source, or one whose source cannot say within 4 s (recent, carry on, continue
+listening and history then answer `degraded: true`). Plays are left out before history groups
+them, so no count or time tells of them. Where leaving a row out would mislead, the row stays
+without the item: a started-by `playing` and a routine run's `played` have null id and title, a
+run's `what` and a routine target's `query` are empty, and a next episode's `after` is null.
+The household queue keeps the place of such an item as `{queueId, hidden: true}`, so indexes
+hold; the stored queue and the one sent to screens are whole, and a `PUT /queue` that sends
+the placeholder back keeps the stored item. The day's picks are chosen
 and stored for the household and checked on each read. A caller without limits is not
 checked. The check is `createCallerContent` (see
-[content sources](../content/content-sources.md)); Plex facts for it are kept 60 s.
+[content sources](../content/content-sources.md)); Plex facts for it are used
+up to 5 min (after 1 min they are read again behind the answer), so a changed rating or
+label holds within 5 min; a changed rule of a role holds at once.
 
 Lookups nobody waits for have lanes of their own (2 at once for the house, 2 for
 outside sites), so they never hold a place a request wants; waiting for a place

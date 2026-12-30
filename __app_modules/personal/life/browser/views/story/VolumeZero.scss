@@ -1,24 +1,20 @@
 .life-zero {
   &__sections {
-    margin-top: 1.25rem;
+    margin-top: var(--ds-space-xl);
     max-width: 26rem;
-    button { border-top: 1px solid var(--life-line); }
-    svg { color: var(--life-link); }
   }
-  &__filter { margin-block: 1rem; }
   &__group {
-    margin-block: 1.25rem;
-    h4 { padding-bottom: .5rem; border-bottom: 1px solid var(--life-line); }
-    small { color: var(--life-muted); margin-left: .4rem; font-weight: 400; }
-    .life-story__row { padding-inline: .25rem; flex-wrap: wrap; gap: 0 .5rem; }
+    margin-block: var(--ds-space-xl);
+    h4 {
+      padding-block-end: var(--ds-space-sm);
+      border-block-end: 1px solid var(--ds-border);
+    }
   }
   &__appearance {
-    padding: .25rem 0 .5rem;
-    + & { border-top: 1px solid var(--life-line); }
-    span { margin-left: .75rem; }
-    p { margin-top: 0; font-family: var(--life-serif); font-size: 1.05rem; }
+    padding-block: var(--ds-space-sm);
+    & + & { border-block-start: 1px solid var(--ds-border); }
+    span { margin-inline-start: var(--ds-space-md); }
+    p { margin-block-start: 0; }
   }
-  &__profile p { white-space: pre-wrap; font: 1.15rem/1.6 var(--life-serif); }
-  .life-story__reader > h3 { margin: .25rem 0 1rem; }
-  .life-story__writer .life-story__fields label:has(select) { flex: 0 1 auto; }
+  &__profile p { white-space: pre-wrap; }
 }

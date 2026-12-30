@@ -68,6 +68,12 @@ function serializeMediaQueue(queue, withArt) {
   };
 }
 
+/** A queue sent back by a caller who was not told of some items: those are kept as they are stored. */
+function withStoredItems(items, stored) {
+  const byId = new Map(stored.items.map((item) => [item.queueId, item]));
+  return items.map((item) => (item?.hidden === true ? byId.get(item.queueId) : item)).filter(Boolean);
+}
+
 /**
  * Factory function that returns an Express Router for media queue endpoints.
  *
@@ -96,6 +102,14 @@ export function createMediaRouter(config) {
 
   const router = express.Router();
   const serialize = (queue) => serializeMediaQueue(queue, withArt);
+  // An item the caller may not see keeps its place, so every index they send still means the
+  // same item; it says only `{queueId, hidden: true}`. The stored queue and the screens' are whole.
+  const shownItems = async (items) => {
+    const allowed = await householdMediaMemory?.permittedIds?.(items.map((item) => item?.contentId));
+    return items.map((item) => (!allowed || !item?.contentId || allowed.has(item.contentId)
+      ? withArt(item) : { queueId: item.queueId, hidden: true }));
+  };
+  const answer = async (queue) => ({ ...serialize(queue), items: await shownItems(queue.items) });
 
   router.use(async (req, res, next) => {
     if (!req.authorizePlayback) return next();
@@ -175,18 +189,21 @@ export function createMediaRouter(config) {
     const hid = resolveHid(req);
     const queue = await mediaQueueService.load(hid);
     await req.checkQueue?.(queue);
-    res.json(serialize(queue));
+    res.json(await answer(queue));
   }));
 
   // ── 2. PUT /queue ──────────────────────────────────────────────
 
   router.put('/queue', asyncHandler(async (req, res) => {
     const hid = resolveHid(req);
-    const { items, position, shuffle, repeat, volume, mutationId } = req.body;
+    const { position, shuffle, repeat, volume, mutationId } = req.body;
+    const sent = req.body.items;
+    const items = Array.isArray(sent) && sent.some((item) => item?.hidden === true)
+      ? withStoredItems(sent, await mediaQueueService.load(hid)) : sent;
     const queue = createMediaQueue({ items, position, shuffle, repeat, volume });
     await mediaQueueService.replace(queue, hid, ...queueGuard(req));
     broadcast(queue, mutationId);
-    res.json(serialize(queue));
+    res.json(await answer(queue));
   }));
 
   // ── 3. POST /queue/items ───────────────────────────────────────
@@ -203,7 +220,7 @@ export function createMediaRouter(config) {
     const queue = await mediaQueueService.load(hid);
     await req.checkQueue?.(queue);
     broadcast(queue, mutationId);
-    res.json({ added: added.map((item) => withArt(item)), queue: serialize(queue) });
+    res.json({ added: await shownItems(added), queue: await answer(queue) });
   }));
 
   // ── 4. DELETE /queue/items/:queueId ────────────────────────────
@@ -214,7 +231,7 @@ export function createMediaRouter(config) {
     const mutationId = req.body?.mutationId || req.query.mutationId;
     const queue = await mediaQueueService.removeItem(queueId, hid, ...queueGuard(req));
     broadcast(queue, mutationId);
-    res.json(serialize(queue));
+    res.json(await answer(queue));
   }));
 
   // ── 5. PATCH /queue/items/reorder ──────────────────────────────
@@ -224,7 +241,7 @@ export function createMediaRouter(config) {
     const { queueId, toIndex, mutationId } = req.body;
     const queue = await mediaQueueService.reorder(queueId, toIndex, hid, ...queueGuard(req));
     broadcast(queue, mutationId);
-    res.json(serialize(queue));
+    res.json(await answer(queue));
   }));
 
   // ── 6. POST /queue/advance ─────────────────────────────────────
@@ -241,7 +258,7 @@ export function createMediaRouter(config) {
 
     const queue = await mediaQueueService.advance(step, { auto }, hid, ...queueGuard(req));
     broadcast(queue, mutationId);
-    res.json(serialize(queue));
+    res.json(await answer(queue));
   }));
 
   // ── 7. PATCH /queue/position ───────────────────────────────────
@@ -258,7 +275,7 @@ export function createMediaRouter(config) {
 
     const queue = await mediaQueueService.setPosition(position, hid, ...queueGuard(req));
     broadcast(queue, mutationId);
-    res.json(serialize(queue));
+    res.json(await answer(queue));
   }));
 
   // ── 7. PATCH /queue/state ──────────────────────────────────────
@@ -275,7 +292,7 @@ export function createMediaRouter(config) {
 
     const queue = await mediaQueueService.updateState(state, hid, ...queueGuard(req));
     broadcast(queue, mutationId);
-    res.json(serialize(queue));
+    res.json(await answer(queue));
   }));
 
   // ── 8. DELETE /queue ───────────────────────────────────────────
@@ -285,7 +302,7 @@ export function createMediaRouter(config) {
     const mutationId = req.body?.mutationId || req.query.mutationId;
     const queue = await mediaQueueService.clear(hid, ...queueGuard(req));
     broadcast(queue, mutationId);
-    res.json(serialize(queue));
+    res.json(await answer(queue));
   }));
 
   // ── Household media memory ─────────────────────────────────────

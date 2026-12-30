@@ -20,6 +20,7 @@ function makeDeps(overrides = {}) {
     pending: [],
     readPrintLog: () => store.log,
     appendPrintLog: (e) => { store.log.push(e); return e; },
+    recordPrintOutcome: (id, patch) => Object.assign(store.log.find(row => row.attemptId === id), patch),
     readPrintPending: () => store.pending,
     savePrintPending: (l) => { store.pending = l; return l; },
   };
@@ -54,7 +55,7 @@ describe('PrintService.requestPrint — under quota', () => {
     const { deps, store, printed } = makeDeps();
     const svc = new PrintService(deps);
     const r = await svc.requestPrint({ userId: 'learner2', printableId: 'caps', copies: 1 });
-    expect(r.decision).toBe('printed');
+    expect(r.decision).toBe('sent');
     expect(printed).toHaveLength(1);
     expect(store.log).toHaveLength(1);
     expect(store.log[0]).toMatchObject({ userId: 'learner2', pages: 2, printableId: 'caps' });
@@ -113,7 +114,7 @@ describe('PrintService.approve / deny', () => {
     store.pending = [{ id: 'req1', userId: 'learner2', printableId: 'caps', copies: 1, pages: 2, status: 'pending', at: new Date(T0).toISOString() }];
     const svc = new PrintService(deps);
     const r = await svc.approve({ requestId: 'req1', approver: 'dad' });
-    expect(r.decision).toBe('printed');
+    expect(r.decision).toBe('sent');
     expect(printed).toHaveLength(1);
     // Kept as a `sent` record the child can see (2026-12-03 print redesign), no longer pending.
     expect(store.pending).toEqual([expect.objectContaining({ id: 'req1', status: 'sent', approvedBy: 'dad', sentAt: new Date(T0).toISOString() })]);
@@ -218,5 +219,29 @@ describe('PrintService.getQuota', () => {
     expect(q.pagesInWindow).toBe(3);
     expect(q.remaining).toBe(2);
     expect(q.pagesPerWindow).toBe(5);
+  });
+});
+
+describe('print attempts survive delivery uncertainty', () => {
+  it.each([['completed', 'confirmed'], ['failed', 'failed'], ['indeterminate', 'unknown']])(
+    'merges a delayed %s observation into one charge', async (outcome, delivery) => {
+      const { deps, store } = makeDeps();
+      const service = new PrintService(deps);
+      const result = await service.requestPrint({ userId: 'learner2', printableId: 'caps' });
+      const options = deps.printerAdapter.printPdf.mock.calls[0][1];
+      expect(store.log[0]).toMatchObject({ delivery: 'sent', jobId: 1, attemptId: result.attemptId });
+      options.onOutcome({ outcome, jobId: 1 });
+      expect(store.log).toHaveLength(1);
+      expect(store.log[0].delivery).toBe(delivery);
+    });
+  it('refuses a second approval after restart even when saving the queue failed', async () => {
+    const { deps, store, printed } = makeDeps();
+    store.pending.push({ id: 'req', userId: 'learner2', printableId: 'caps', copies: 1, pages: 2, status: 'pending' });
+    store.savePrintPending = () => { throw new Error('disk unavailable'); };
+    const input = { requestId: 'req', approver: 'dad' };
+    await new PrintService(deps).approve(input);
+    await expect(new PrintService(deps).approve(input)).rejects.toThrow();
+    expect(printed).toHaveLength(1);
+    expect(store.log).toHaveLength(1);
   });
 });

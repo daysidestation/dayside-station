@@ -22,7 +22,7 @@ import path from 'path';
 import { IPlaceRepository } from "../../application/ports/IPlaceRepository.mjs";
 import { Place, DEFAULT_RADIUS_M } from "../../domain/value-objects/Place.mjs";
 import { GeoFix } from "../../domain/value-objects/GeoFix.mjs";
-import { loadYamlSafe, saveYaml, ensureDir } from '#system/utils/FileIO.mjs';
+import { loadYamlSafe, loadYamlForUpdate, saveYaml, ensureDir } from '#system/utils/FileIO.mjs';
 import { InfrastructureError } from '#system/utils/errors/index.mjs';
 
 export class YamlPlaceDatastore extends IPlaceRepository {
@@ -72,21 +72,28 @@ export class YamlPlaceDatastore extends IPlaceRepository {
     return places;
   }
 
+  #forUpdate() {
+    const map = value => value && typeof value === 'object' && !Array.isArray(value);
+    return loadYamlForUpdate(this.#file, data => map(data) && map(data.places)
+      && Object.values(data.places).every(row => map(row) && GeoFix.fromRaw(row)));
+  }
+
   async savePlace(place) {
-    const data = loadYamlSafe(this.#file) || {};
+    const { file, value: data = {} } = this.#forUpdate();
     const places = data.places || {};
     const { id, ...rest } = dehydratePlace(place);
+    if (JSON.stringify(places[id]) === JSON.stringify(rest)) return place;
     places[id] = rest;
     ensureDir(path.dirname(this.#file));
-    saveYaml(this.#file, { ...data, places }, { noRefs: true });
+    saveYaml(file ?? this.#file, { ...data, places }, { noRefs: true });
     return place;
   }
 
   async deletePlace(placeId) {
-    const data = loadYamlSafe(this.#file);
+    const { file, value: data } = this.#forUpdate();
     if (!data?.places?.[placeId]) return false;
     delete data.places[placeId];
-    saveYaml(this.#file, data, { noRefs: true });
+    saveYaml(file ?? this.#file, data, { noRefs: true });
     return true;
   }
 }

@@ -1,8 +1,8 @@
 import { useContext } from 'react';
 import { LifePageScrollRef } from '../../components/LifePage.jsx';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { IconChevronRight, IconPencil, IconChevronLeft } from '@tabler/icons-react';
-import { Button } from '@/lib/ui';
+import { Progress } from '@mantine/core';
+import { Button, UiIcon } from '@/lib/ui';
 import { localDateKey, addCalendarDays } from '@/lib/calendarDay.js';
 import { useApiResource } from '@/lib/hooks/useApiResource.js';
 import { DaysideMediaPath } from '@/lib/api.mjs';
@@ -37,8 +37,8 @@ function Week() {
     <div className="life-row">
       <h3>{offset ? formatDateRange(start, end) : 'Past seven days'}</h3>
       <div>
-        <Button bare aria-label="Previous week" className="life-action" onClick={() => setOffset(offset - 7)}><IconChevronLeft size={19}/></Button>
-        <Button bare aria-label="Next week" className="life-action" disabled={!offset} onClick={() => setOffset(offset + 7)}><IconChevronRight size={19}/></Button>
+        <Button variant="plain" density="compact" aria-label="Previous week" onClick={() => setOffset(offset - 7)}><UiIcon name="back" /></Button>
+        <Button variant="plain" density="compact" aria-label="Next week" disabled={!offset} onClick={() => setOffset(offset + 7)}><UiIcon name="forward" /></Button>
       </div>
     </div>
     {read.loading ? <LoadingState label="recent days"/> : read.error
@@ -52,7 +52,7 @@ function Week() {
             <small>{date === today ? 'Today' : formatDate(date,{ weekday:'long' })}</small></time>
           <div><span>{summary || sources.join(', ')}</span>
             {summary && <small>{sources.join(', ')}</small>}</div>
-          <IconChevronRight size={17} aria-hidden/>
+          <UiIcon name="forward" />
         </Link>;
       })}
     <Link className="life-action" to="/life/log" state={{logView:{ owner, date:end }}}>Browse timeline</Link>
@@ -75,9 +75,10 @@ function FocusGoals() {
           <Link className="life-focus-goal" to={'/life/plan/goals/' + encodeURIComponent(goal.id)}>
             <span>{goal.name}</span>
             <small>{reading.label} · <span>{reading.detail}</span></small>
-            {Number.isFinite(reading.progress) && <span className="life-meter">
-              <progress aria-label={goal.name} value={reading.progress} max="1" />{Math.round(reading.progress * 100)}%
-            </span>}
+            {Number.isFinite(reading.progress) && <div className="life-meter">
+              <Progress aria-label={goal.name} size="sm" color="var(--ds-accent)" value={reading.progress * 100} />
+              {Math.round(reading.progress * 100)}%
+            </div>}
           </Link>
           <CheckIn goal={goal} today={today} updateTracking={updateTracking}/>
         </div>) : <p className="life-muted">{current.length ? 'You’ve met today’s targets.' :
@@ -112,22 +113,22 @@ export function Lately({ onCapture, onCustomize }) {
   return <div className="life-lately">
     <header className="life-row">
       <h2>{formatDate(now,{ weekday:'long', month:'long', day:'numeric' })}</h2>
-      {canCapture && <Button bare className="life-primary" onClick={onCapture}><IconPencil size={18}/>Capture</Button>}
+      {canCapture && <Button density="compact" wrapLabel={false} onClick={onCapture}><UiIcon name="edit" />Capture</Button>}
     </header>
     {!enabled('timeline') && !showFocus && !enabled('review') &&
       <section>
         <h3>Where would you like to start?</h3>
         {modules.filter(m => m.href && m.id !== 'lately').map(m =>
-          <Link className="life-shortcut" key={m.id} to={m.href}>{m.label}<IconChevronRight size={16}/></Link>)}
-        <Button bare className="life-action" onClick={onCustomize}>Customize Life</Button>
+          <Link className="life-action life-shortcut" key={m.id} to={m.href}>{m.label}<UiIcon name="forward" /></Link>)}
+        <Button variant="plain" density="compact" onClick={onCustomize}>Customize Life</Button>
       </section>}
     {enabled('review') && <ReviewDueCard/>}
     {(enabled('timeline') || showFocus || enabled('review')) && <div className="life-edition">
       {enabled('timeline') && <Week/>}
       <aside>
         {enabled('photos') && owner === getUser()?.sub && <RecentImages/>}
-        {recent && <Link to={recent.href} className="life-shortcut" onClick={recent.onSelect}>
-          <span><small>{recent.detail}</small>{recent.label}</span><IconChevronRight size={16}/></Link>}
+        {recent && <Link to={recent.href} className="life-action life-shortcut" onClick={recent.onSelect}>
+          <span><small>{recent.detail}</small>{recent.label}</span><UiIcon name="forward" /></Link>}
         {showFocus && <FocusGoals/>}
         {enabled('review') && <section className="life-reflect">
           <h3>Looking back</h3>
@@ -135,8 +136,8 @@ export function Lately({ onCapture, onCustomize }) {
           <Link className="life-action" to="/life/review" state={{period:{start:addCalendarDays(now,-6),end:addCalendarDays(now,1)},weekly:true}}>Reflect on this week</Link>
         </section>}
         <div>
-          {enabled('alignment') && <Link className="life-shortcut" to="/life/plan/alignment">Priorities and alignment<IconChevronRight size={16}/></Link>}
-          {enabled('ceremonies') && <Link className="life-shortcut" to="/life/ceremony/unit_intention">Set an intention<IconChevronRight size={16}/></Link>}
+          {enabled('alignment') && <Link className="life-action life-shortcut" to="/life/plan/alignment">Priorities and alignment<UiIcon name="forward" /></Link>}
+          {enabled('ceremonies') && <Link className="life-action life-shortcut" to="/life/ceremony/unit_intention">Set an intention<UiIcon name="forward" /></Link>}
         </div>
       </aside>
     </div>}

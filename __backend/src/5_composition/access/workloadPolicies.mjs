@@ -79,7 +79,9 @@ export async function checkCliDispatch({ dispatch, householdId, dataRoot, ready,
     || request.householdId !== householdId || !ready() || !dispatch) return false;
   const key = { surfaceId: policy.surfaceId, channel: 'cli', operation };
   if (catalog && !allowsWorkloadDispatch(catalog, key, 'delegated-cli')) return false;
+  const personal = ['health', 'life'].includes(policy.registeredDispatch.owner);
+  if (personal ? typeof personId !== 'string' || !personId.trim() : personId !== null) return false;
   return dispatch(policy.action, receipt =>
     receipt.operation === policy.action && receipt.ownerId === householdId &&
-    (policy.registeredDispatch.owner === 'health' ? Boolean(personId) && receipt.personId === personId : personId === null), key, 'delegated-cli');
+    (!personal || receipt.personId === personId), key, 'delegated-cli');
 }

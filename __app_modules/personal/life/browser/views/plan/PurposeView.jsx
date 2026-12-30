@@ -1,8 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Stack, Group, Button, Textarea, Alert } from '@mantine/core';
-import { IconCheck, IconX } from '@tabler/icons-react';
-import { Button as Action, SubmitButton, useSheetSubmission } from '@/lib/ui';
+import { Stack, Group, Textarea } from '@mantine/core';
+import { Button, Callout, SubmitButton, useSheetSubmission } from '@/lib/ui';
 import { useLifePlan } from "../../hooks/useLifePlan.js";
 import { LifePage, LoadingState, ErrorState } from "../../components/index.js";
 import { formatDate, humanize } from "../../lib/format.js";
@@ -65,10 +64,10 @@ export function PurposeView({ username }) {
   };
 
   const actions = !editVisit && (
-    <Action bare ref={editButton} className={purpose?.statement ? 'life-action' : 'life-primary'}
+    <Button ref={editButton} density="compact" variant={purpose?.statement ? 'plain' : 'primary'}
       aria-label="Edit purpose" data-testid="edit" onClick={startEdit}>
       {purpose?.statement ? 'Edit purpose' : 'Write a statement'}
-    </Action>
+    </Button>
   );
   const roots = [
     ...(enabled('beliefs') ? purpose?.grounded_in?.beliefs ?? [] : []),
@@ -80,7 +79,7 @@ export function PurposeView({ username }) {
         {editVisit ? (
           <Stack ref={editor} gap="sm">
             {saveError && (
-              <Alert color="red" title="Couldn't save your purpose">{saveError.message}</Alert>
+              <Callout tone="danger"><strong>Couldn't save your purpose</strong> {saveError.message}</Callout>
             )}
             <Textarea
               aria-label="Purpose statement"
@@ -95,11 +94,8 @@ export function PurposeView({ username }) {
             />
             <Group>
               <SubmitButton
-                as={Button}
                 type="button"
-                className="ds-touch-target"
-                size="xs"
-                leftSection={<IconCheck size={14} />}
+                density="compact"
                 disabled={!validDraft}
                 pending={pendingHere}
                 blocked={saving && !pendingHere}
@@ -107,7 +103,7 @@ export function PurposeView({ username }) {
               >
                 Save
               </SubmitButton>
-              <Button className="ds-touch-target" size="xs" variant="subtle" leftSection={<IconX size={14} />} onClick={cancelEdit}>
+              <Button variant="plain" density="compact" onClick={cancelEdit}>
                 Cancel
               </Button>
             </Group>
@@ -117,7 +113,7 @@ export function PurposeView({ username }) {
         ) : (
           <>
             <p className="life-muted">What do you want to devote your time to, and who would that help?</p>
-            {enabled('coach') && <Action bare className="life-action" onClick={() => navigate('/life/coach')}>Talk to your coach</Action>}
+            {enabled('coach') && <Button variant="plain" density="compact" onClick={() => navigate('/life/coach')}>Talk to your coach</Button>}
           </>
         )}
         {roots.length > 0 && <section className="life-plan__section">

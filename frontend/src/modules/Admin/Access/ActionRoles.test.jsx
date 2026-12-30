@@ -1,6 +1,6 @@
 import React from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { act, configure, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { BrowserRouter, Route } from 'react-router-dom';
 import { MantineProvider } from '@mantine/core';
 import { PublicAuthContext } from '../../Auth/PublicAuthContext.jsx';
@@ -31,7 +31,6 @@ const review = async () => {
 
 let fixture, policy;
 beforeEach(() => {
-  configure({ asyncUtilTimeout: 1500 });
   resetFixtures();
   fixture = actionFixture();
   policy = policyNow();
@@ -59,7 +58,6 @@ beforeEach(() => {
   vi.stubGlobal('confirm', vi.fn(() => false));
 });
 afterEach(() => {
-  configure({ asyncUtilTimeout: 15000 });
   cleanup();
   vi.unstubAllGlobals();
   read.mockReset();

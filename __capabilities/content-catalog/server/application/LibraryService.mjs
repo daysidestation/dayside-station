@@ -9,14 +9,23 @@
  * Covers (and counts) are kept per shelf for about ten minutes, a failure for
  * thirty seconds, so a dead source costs one deadline per half minute at most.
  *
+ * What is kept is the household's, read without anyone's content limits; what an
+ * answer takes from it is checked for the caller first (`callerContent`). A caller
+ * with limits is told no shelf count: it would say how much is hidden.
+ *
  * @module content-catalog/application/LibraryService
  */
 import {
-  OTHER_GROUP_TITLE, COVER_COUNT, LIBRARY_DISCOVERY, readLibraryConfig, shelvesOf, sourceAddress,
+  OTHER_GROUP_TITLE, LIBRARY_DISCOVERY, readLibraryConfig, shelvesOf, sourceAddress,
   recentAddress, panelAddresses, combinePanelEntries, shelfPanels, pickPanel, mediaLibraryKinds, librariesFromRoot, otherShelves, pickCovers, sortShelfItems,
   holdsOnlyLeaves, sourceAlbum, shelfPage, shelfItemKind,
 } from '../domain/library/library.mjs';
 import { libraryKindsMap } from '../domain/media/mediaKinds.mjs';
+
+// Covers kept per source: more than a tile shows, so a caller with limits still gets some.
+const COVERS_KEPT = 24;
+// No limits on anyone: every answer is the household's.
+const NO_LIMITS = Object.freeze({ factsOf: () => null, permitted: async (rows) => rows, limited: () => false, unrestricted: (fn) => fn() });
 
 const ART_ROUTE = '/api/v1/static/img/';
 
@@ -67,6 +76,7 @@ export class LibraryService {
   #clock;
   #logger;
   #timeouts;
+  #callerContent;
   #ttl;
   #probes = new Map();
   #roots = new Map();
@@ -83,13 +93,14 @@ export class LibraryService {
    * @param {{run: Function}} [deps.deadline] - promise-deadline port
    * @param {() => number} [deps.clock]
    * @param {Object} [deps.logger]
+   * @param {Object} [deps.callerContent] - createCallerContent: the current caller's content limits
    * @param {{sourceMs?: number, shelfMs?: number}} [deps.timeouts]
    * @param {{coversMs?: number, failedMs?: number, rootsMs?: number, shelfMs?: number}} [deps.ttl]
    */
   constructor({
     contentCatalog, listBrowse, readMediaConfig, artLocator = null,
     deadline = { run: (work) => work }, clock = () => Date.now(), logger = console,
-    timeouts = {}, ttl = {},
+    callerContent = NO_LIMITS, timeouts = {}, ttl = {},
   }) {
     if (!contentCatalog) throw new Error('LibraryService requires contentCatalog');
     if (!listBrowse) throw new Error('LibraryService requires listBrowse');
@@ -100,6 +111,7 @@ export class LibraryService {
     this.#deadline = deadline;
     this.#clock = clock;
     this.#logger = logger;
+    this.#callerContent = callerContent;
     this.#timeouts = { sourceMs: 2500, shelfMs: 8000, ...timeouts };
     this.#ttl = { coversMs: 10 * 60_000, failedMs: 30_000, rootsMs: 10 * 60_000, shelfMs: 60_000, ...ttl };
   }
@@ -121,13 +133,23 @@ export class LibraryService {
     return this.#deadline.run(Promise.resolve().then(work), { timeoutMs: ms, message: `${label} timeout after ${ms}ms` });
   }
 
-  /** A cached value, the one in flight, or a fresh read kept for ttl (ok) or failedMs (failed). */
+  /** The items the current caller may see. */
+  async #allowed(items) {
+    if (!this.#callerContent.limited()) return items;
+    const rows = items.map((item) => ({ id: item?.id, facts: this.#callerContent.factsOf(item), item }));
+    return (await this.#callerContent.permitted(rows)).map(({ item }) => item);
+  }
+
+  /**
+   * A cached value, the one in flight, or a fresh read kept for ttl (ok) or failedMs (failed). It is
+   * everyone's, so it is read without the caller's limits: pass what is taken from it through #allowed.
+   */
   async #cached(map, key, ttlMs, read) {
     const now = this.#clock();
     const hit = map.get(key);
     if (hit?.pending) return hit.pending;
     if (hit && now - hit.at < (hit.ok ? ttlMs : this.#ttl.failedMs)) return hit.value;
-    const pending = read().then(({ value, ok }) => {
+    const pending = this.#callerContent.unrestricted(read).then(({ value, ok }) => {
       map.set(key, { at: this.#clock(), value, ok });
       return value;
     });
@@ -152,8 +174,8 @@ export class LibraryService {
     const ref = `${source}:${localId}`;
     // A readable library can hold thousands: its first page has the covers and the count.
     if ((recent || localId.startsWith('lib:')) && typeof this.#catalog.getListPage === 'function') {
-      const page = await this.#catalog.getListPage(resolution, ref, { skip: 0, take: COVER_COUNT });
-      if (page) return { covers: page.items.map(thumbOf).filter(Boolean), count: Number.isInteger(page.total) ? page.total : null };
+      const page = await this.#catalog.getListPage(resolution, ref, { skip: 0, take: COVERS_KEPT });
+      if (page) return { items: page.items.filter(thumbOf), count: Number.isInteger(page.total) ? page.total : null };
     }
     const items = listItems(await this.#catalog.getList(resolution, ref));
     // Reuse the full cover probe. A directory of books opens the text browser
@@ -161,11 +183,18 @@ export class LibraryService {
     const books = id === 'readalong:poetry' && items.length > 0
       && items.every(item => item?.itemType === 'container' && poemBook(item.id));
     const opens = books ? (items.length === 1 ? poemBook(items[0].id) : 'text:poem') : null;
-    return { covers: items.map(thumbOf).filter(Boolean).slice(0, COVER_COUNT), count: items.length, opens };
+    return { items: items.filter(thumbOf).slice(0, COVERS_KEPT), only: books && items.length === 1 ? items[0] : null, count: items.length, opens };
   }
 
   /** A shelf's covers (newest first, taken in turn from each source) and its size. */
-  #probe(shelf) {
+  async #probe(shelf) {
+    const { items, count, opens, only } = await this.#probed(shelf);
+    const covers = pickCovers(await Promise.all(items.map(async (list) => (await this.#allowed(list)).map(thumbOf))));
+    if (!this.#callerContent.limited()) return { covers, count, opens };
+    return { covers, count: null, opens: only && !(await this.#allowed([only])).length ? null : opens };
+  }
+
+  #probed(shelf) {
     const key = `${shelf.key}\u0000${shelf.from.join(',')}`;
     return this.#cached(this.#probes, key, this.#ttl.coversMs, async () => {
       const results = await Promise.all(shelf.from.map(async (id) => {
@@ -177,11 +206,11 @@ export class LibraryService {
         }
       }));
       const ok = results.every(Boolean);
-      const covers = pickCovers(results.map((r) => r?.covers ?? []));
       const count = ok && results.every((r) => Number.isInteger(r.count))
         ? results.reduce((sum, r) => sum + r.count, 0) : null;
       const opens = results.length === 1 ? results[0]?.opens : null;
-      return { ok, value: { covers: ok ? covers : [], count, opens } };
+      const only = results.length === 1 ? results[0]?.only ?? null : null;
+      return { ok, value: { items: ok ? results.map((r) => r.items) : [], count, opens, only } };
     });
   }
 
@@ -204,6 +233,9 @@ export class LibraryService {
           this.#logger.warn?.('library.discovery_failed', { source, error: error?.message });
           return { ok: false, value: [] };
         }
+      }).then(async (libraries) => {
+        const allowed = new Set(await this.#allowed(libraries.map(({ item }) => item)));
+        return libraries.filter(({ item }) => allowed.has(item));
       });
     }));
     return lists.flat();
@@ -289,10 +321,10 @@ export class LibraryService {
    * section. A list that fails is logged and left empty; kept a minute.
    * @returns {Promise<{collections: Object[], genres: Object[], decades: Object[]}|null>}
    */
-  #panelLists(shelf, viewer) {
+  async #panelLists(shelf, viewer) {
     const sources = shelf.from.map(panelAddresses).filter(Boolean);
-    if (!sources.length) return Promise.resolve(null);
-    return this.#cached(this.#panels, `${shelf.key}\u0000${shelf.from.join(',')}`, this.#ttl.shelfMs, async () => {
+    if (!sources.length) return null;
+    const kept = await this.#cached(this.#panels, `${shelf.key}\u0000${shelf.from.join(',')}`, this.#ttl.shelfMs, async () => {
       let ok = true;
       const read = (address, panel) => this.#readPanelList(shelf, address.source, address[panel], viewer).catch((error) => {
         ok = false;
@@ -303,15 +335,15 @@ export class LibraryService {
         const [collections, genres, decades] = await Promise.all(['collections', 'genres', 'decades'].map((panel) => read(address, panel)));
         return { collections, genres, decades };
       }));
-      return {
-        ok,
-        value: {
-          collections: lists.flatMap((list) => list.collections.items),
-          genres: combinePanelEntries(lists.map((list) => list.genres), 'asc'),
-          decades: combinePanelEntries(lists.map((list) => list.decades), 'desc'),
-        },
-      };
+      return { ok, value: lists };
     });
+    const lists = await Promise.all(kept.map(async (list) => Object.fromEntries(await Promise.all(Object.entries(list)
+      .map(async ([panel, { items, sourceTitle }]) => [panel, { items: await this.#allowed(items), sourceTitle }])))));
+    return {
+      collections: lists.flatMap((list) => list.collections.items),
+      genres: combinePanelEntries(lists.map((list) => list.genres), 'asc'),
+      decades: combinePanelEntries(lists.map((list) => list.decades), 'desc'),
+    };
   }
 
   /**
@@ -379,19 +411,19 @@ export class LibraryService {
           return [];
         }
       }));
-      const answered = shelf.from.map((id, i) => ({ id, items: sourceLists[i] })).filter(({ id }) => !unavailable.includes(id));
       // Songbooks only: their sources become albums. Another shelf of single items (Books: each
       // source a library of books) lists the items; as albums it showed one entry named by its id.
-      const songbooks = shelf.from.every((id) => /^singalong:[^/:]+$/.test(id));
-      const items = songbooks && holdsOnlyLeaves(answered.map(({ items: list }) => list))
-        ? answered.filter(({ items: list }) => list.length).map(({ id, items: list }) => sourceAlbum(id, list))
-        : sortShelfItems(sourceLists.flat());
-      return { ok: unavailable.length === 0, value: { items, unavailable: shelf.from.filter((id) => unavailable.includes(id)) } };
+      const songbooks = shelf.from.every((id) => /^singalong:[^/:]+$/.test(id)) && holdsOnlyLeaves(sourceLists);
+      const lists = songbooks ? sourceLists : [sortShelfItems(sourceLists.flat())];
+      return { ok: unavailable.length === 0, value: { songbooks, lists, unavailable: shelf.from.filter((id) => unavailable.includes(id)) } };
     });
+    const allowed = await Promise.all(merged.lists.map((list) => this.#allowed(list)));
+    const items = merged.songbooks
+      ? shelf.from.flatMap((id, i) => (allowed[i].length ? [sourceAlbum(id, allowed[i])] : [])) : allowed[0];
     return {
       mode: 'merged', shelf,
-      items: merged.items.slice(page.skip, page.skip + page.take),
-      total: merged.items.length, page, unavailable: merged.unavailable, ...panelled,
+      items: items.slice(page.skip, page.skip + page.take),
+      total: items.length, page, unavailable: merged.unavailable, ...panelled,
     };
   }
 }

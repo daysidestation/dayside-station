@@ -177,7 +177,7 @@ export class ScreenPlaybackService {
    * `context.audience` (household user ids), or []; `audiencePeople` the ones
    * this household's directory names, with their names (others left out). `surface` is the app that started the current play
    * (its recorded `context.surface`: media, piano, fitness, school, ...), or null.
-   * @returns {Promise<{deviceId, playing:{contentId,title}|null, startedBy:{kind,id,name}|null, at:string|null,
+   * @returns {Promise<{deviceId, playing:{contentId,title}|null (both null: an item the caller may not see), startedBy:{kind,id,name}|null, at:string|null,
    *   source:'snapshot'|'ledger'|null, runStartedAt:string|null, audience:string[],
    *   audiencePeople:Array<{id,name}>, surface:string|null}>}
    */
@@ -234,13 +234,14 @@ export class ScreenPlaybackService {
       source = 'ledger';
     }
     const mayName = currentId ? (await this.#shown([{ contentId: currentId }])).length > 0 : false;
-    const playingTitle = mayName ? currentRow?.title ?? snapshot?.currentItem?.title ?? null : null;
+    // Something is on, but not what: the caller may not see the item.
+    const playing = mayName ? { contentId: currentId, title: currentRow?.title ?? snapshot?.currentItem?.title ?? null } : { contentId: null, title: null };
     const audience = Array.isArray(currentRow?.context?.audience)
       ? currentRow.context.audience.filter((id) => typeof id === 'string' && id)
       : [];
     return {
       deviceId: screenId,
-      playing: currentId ? { contentId: currentId, title: playingTitle } : null,
+      playing: currentId ? playing : null,
       startedBy: await this.#named(startedBy, householdId),
       at,
       source,

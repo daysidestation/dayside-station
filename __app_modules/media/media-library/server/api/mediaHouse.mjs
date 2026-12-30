@@ -259,7 +259,7 @@ export function createMediaHouseRouter({ screenRegistry = null, routineCatalog =
   const history = requireService(routineHistory, 'Routine history');
 
   router.get('/routines', catalog, guarded(async (req, res) => {
-    res.json(await routineCatalog.list({ householdId: hid(req) }));
+    res.json(await routineCatalog.listForCaller({ householdId: hid(req) }));
   }));
 
   router.put('/routines/catalog', catalog, guarded(async (req, res) => {

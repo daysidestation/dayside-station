@@ -44,7 +44,7 @@ export function FollowUpForm({ onSubmit, busy = false, error = null }) {
         onChange={(event) => set({ worthItNote: event.currentTarget.value })} />
       <Checkbox label="I tried a different question after an inconclusive first review"
         checked={Boolean(answers.repeat)} onChange={event => set({ repeat: event.currentTarget.checked })} />
-      {error && <Text role="alert" size="sm" c="red">{error}</Text>}
+      {error && <Text role="alert" size="sm" c="var(--ds-danger)">{error}</Text>}
       <Group><Button disabled={busy || !answers.worthIt} onClick={submit}>Save follow-up</Button></Group>
     </Stack>
   );

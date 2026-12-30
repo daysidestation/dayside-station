@@ -1,4 +1,4 @@
-import { Button, Select } from '@/lib/ui';
+import { Button, FieldRow, Select } from '@/lib/ui';
 import { IconArrowLeft, IconDownload, IconPlus } from '@tabler/icons-react';
 import { referenceKey, referenceTypes, mentionsOf } from './archive.mjs';
 import './VolumeZero.scss';
@@ -31,20 +31,20 @@ function ProfileEditor({ editor, atlas, change, save, busy }) {
   }
   return <form className="life-story__writer" onSubmit={submit}>
     <h3>{editor.key ? name : 'New profile'}</h3>
-    {!editor.key && <div className="life-story__fields">
+    {!editor.key && <FieldRow>
       <label>Section<Select density="compact" value={type} onChange={event => update({ type: event.target.value })}>
         {referenceTypes.map(value => <option key={value} value={value}>{category(value)}</option>)}
       </Select></label>
-      <label>Name<input autoComplete="off" required maxLength={160} value={name}
+      <label>Name<input className="ds-input" autoComplete="off" required maxLength={160} value={name}
         onChange={event => update({ name: event.target.value })} /></label>
-    </div>}
+    </FieldRow>}
     {duplicate && <p role="status">This profile is already open. Choose another name or cancel to return to the list.</p>}
-    <label>{prompts[type]}<textarea rows={5} required value={body} onChange={event => update({ body: event.target.value })} /></label>
+    <label>{prompts[type]}<textarea className="ds-input" rows={5} required value={body} onChange={event => update({ body: event.target.value })} /></label>
     <div className="life-story__actions">
-      <Button bare type="submit" className="life-primary" disabled={busy || duplicate || !key || !body.trim() || !name.trim()}>
+      <Button density="compact" wrapLabel={false} type="submit" disabled={busy || duplicate || !key || !body.trim() || !name.trim()}>
         <IconDownload size={18} aria-hidden />Download profile
       </Button>
-      <Button bare className="life-action" onClick={() => change({ editor: null })}>Cancel</Button>
+      <Button variant="plain" density="compact" onClick={() => change({ editor: null })}>Cancel</Button>
     </div>
     <p className="life-muted">Keep the Markdown file with your archive. Open it with your chapters to see their connections.</p>
   </form>;
@@ -57,7 +57,7 @@ function Directory({ atlas, state, change }) {
   return <>
     <div className="life-story__actions">
       <h3>Volume Zero</h3>
-      <Button bare className="life-action" onClick={() => change({ editor: { type: type || 'People', name: '', body: '' } })}>
+      <Button variant="plain" density="compact" wrapLabel={false} onClick={() => change({ editor: { type: type || 'People', name: '', body: '' } })}>
         <IconPlus size={17} aria-hidden />New profile
       </Button>
     </div>
@@ -65,39 +65,39 @@ function Directory({ atlas, state, change }) {
       <p>Keep the people, places and main arcs of your story together across chapters.</p>
       <p className="life-muted">Open a Volume Zero folder or any chapter index to start. You can also create a profile here.</p>
       <div className="life-zero__sections">
-        {referenceTypes.map(value => <Button bare className="life-story__row" key={value}
+        {referenceTypes.map(value => <Button variant="plain" density="compact" wrapLabel={false} className="life-story__row" key={value}
           onClick={() => change({ editor: { type: value, name: '', body: '' } })}>
           {category(value)}<IconPlus size={16} aria-hidden />
         </Button>)}
       </div>
     </> : <>
-      <div className="life-story__actions life-zero__filter">
-        <input type="search" aria-label="Search Volume Zero" placeholder="Find a subject" value={query}
+      <FieldRow className="life-story__filters">
+        <input className="ds-input" type="search" aria-label="Search Volume Zero" placeholder="Find a subject" value={query}
           onChange={event => change({ query: event.target.value })} />
         <Select density="compact" aria-label="Volume Zero section" value={type} onChange={event => change({ type: event.target.value })}>
           <option value="">All sections</option>
           {referenceTypes.map(value => <option key={value} value={value}>{category(value)}</option>)}
         </Select>
-      </div>
-      {!matches.length && <p role="status">No matches. <Button bare className="life-action"
+      </FieldRow>
+      {!matches.length && <p role="status">No matches. <Button variant="plain" density="compact"
         onClick={() => change({ query: '', type: '' })}>Show all</Button></p>}
       {referenceTypes.map(value => {
         const group = matches.filter(item => item.type === value);
         if (!group.length) return null;
         return <section className="life-zero__group" key={value}>
-          <h4>{category(value)} <small>{group.length}</small></h4>
+          <h4>{category(value)} <small className="life-muted">{group.length}</small></h4>
           <div className="life-story__list">
             {(type ? group : group.slice(0, 8)).map(item => {
               const profiles = profilesFor(item);
               const chapters = item.stories.filter(story => !story.reference).length;
-              return <Button bare key={item.key} className="life-story__row" onClick={() => change({ key: item.key })}>
+              return <Button variant="plain" density="compact" wrapLabel={false} key={item.key} className="life-story__row" onClick={() => change({ key: item.key })}>
                 {item.name}
-                <span>{[profiles.length ? 'Profile' : '', chapters ? chapters + (chapters === 1 ? ' chapter' : ' chapters') : '']
+                <span className="life-muted">{[profiles.length ? 'Profile' : '', chapters ? chapters + (chapters === 1 ? ' chapter' : ' chapters') : '']
                   .filter(Boolean).join(' · ') || 'Mention'}</span>
               </Button>;
             })}
           </div>
-          {!type && group.length > 8 && <Button bare className="life-action"
+          {!type && group.length > 8 && <Button variant="plain" density="compact"
             onClick={() => change({ type: value })}>Show all {group.length} {category(value).toLowerCase()}</Button>}
         </section>;
       })}
@@ -110,7 +110,7 @@ function Profile({ subject, change, openStory, linked, link }) {
   const material = subject.stories.filter(story => !profiles.includes(story));
   const { key, name, type } = subject;
   return <>
-    <Button bare className="life-action" onClick={() => change({ key: '' })}>
+    <Button variant="plain" density="compact" wrapLabel={false} onClick={() => change({ key: '' })}>
       <IconArrowLeft size={18} aria-hidden />All profiles
     </Button>
     <article className="life-story__reader">
@@ -119,14 +119,14 @@ function Profile({ subject, change, openStory, linked, link }) {
       {profiles.map(item => <section key={item.path} className="life-zero__profile">
         {item.subtitle && <p>{item.subtitle}</p>}
         {item.markdown && <p>{item.markdown}</p>}
-        <Button bare className="life-action" onClick={() => openStory(item.path)}>
+        <Button variant="plain" density="compact" onClick={() => openStory(item.path)}>
           {item.dates ? 'Open profile · ' + item.dates : 'Open profile'}
         </Button>
       </section>)}
       <div className="life-story__actions">
         {linked ? <span role="status" className="life-muted">Linked to current chapter</span>
-          : <Button bare className="life-action" onClick={() => link({ key, name, type })}>Link to current chapter</Button>}
-        {!profiles.length && <Button bare className="life-action" onClick={() => change({ editor: { key, type, name, body: '' } })}>
+          : <Button variant="plain" density="compact" onClick={() => link({ key, name, type })}>Link to current chapter</Button>}
+        {!profiles.length && <Button variant="plain" density="compact" onClick={() => change({ editor: { key, type, name, body: '' } })}>
           Create profile
         </Button>}
       </div>
@@ -139,7 +139,7 @@ function Profile({ subject, change, openStory, linked, link }) {
           const other = mentions.filter(mention => mention !== first);
           const passage = mention => [mention.title !== name && mention.title, mention.text].filter(Boolean).join(' · ');
           return <div className="life-zero__appearance" key={story.path}>
-            <Button bare className="life-action" onClick={() => openStory(story.path, primary ? type : '')}>{story.title}</Button>
+            <Button variant="plain" density="compact" onClick={() => openStory(story.path, primary ? type : '')}>{story.title}</Button>
             {story.dates && <span className="life-muted">{story.dates}</span>}
             {first && passage(first) && <p>{passage(first)}</p>}
             {!!other.length && <details>

@@ -30,12 +30,6 @@ import { createQRCodeRenderer } from '#rendering/qrcode/QRCodeRenderer.mjs';
  */
 const esc = (s) => String(s ?? '').replace(/[<>&]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c]));
 
-/** An SVG's intrinsic box, so a composite can lay children out in the same units. */
-function readViewBox(svg) {
-  const m = /viewBox="\s*([\d.-]+)[ ,]+([\d.-]+)[ ,]+([\d.-]+)[ ,]+([\d.-]+)\s*"/.exec(svg || '');
-  return m ? { w: Number(m[3]), h: Number(m[4]) } : null;
-}
-
 /**
  * A nested `<svg>` must not carry an XML declaration or a DOCTYPE, and the
  * generator comments these files ship with are noise inside a composite.
