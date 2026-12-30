@@ -9,6 +9,9 @@
  *      place is only a short look, a play goes on from the newest of these.
  *   3. With places on more than one device the page asks which; without an answer the first of the list is taken.
  *   4. With none, and after a finish, the item starts at its beginning.
+ *
+ * Carry on is another question: it keeps an item while any device has it unfinished, also after a finish on another.
+ * Its row then stands for that device's place, and pressing it plays that very place (householdMediaList.mjs).
  */
 
 /**

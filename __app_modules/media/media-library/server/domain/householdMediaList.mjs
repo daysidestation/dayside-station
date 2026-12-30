@@ -23,6 +23,8 @@ import {
   fleetIdOf,
   hasSpotHistory,
   isFromBeforeFinish,
+  placesOf,
+  atPlace,
   timestampEpoch,
   compareTimestamps,
   newestFirst,
@@ -125,7 +127,8 @@ function spotView(record, deviceId, spot) {
     duration: Number(spot?.duration) || 0,
     percent: spotPercent(spot),
     lastPlayed: spot?.lastPlayed ?? null,
-    open: isSpotOpen(spot) && !isFromBeforeFinish(record, spot),
+    open: isSpotOpen(spot),
+    ...(isFromBeforeFinish(record, spot) ? { beforeFinish: true } : {}),
   };
 }
 
@@ -162,8 +165,8 @@ function latestPerContent(records) {
       }
     }
     // Finished in one of them is finished.
-    const completedAt = newestFirst(group, (record) => record.completedAt)[0].completedAt ?? null;
-    out.push(Object.keys(spots).length ? { ...newest, spots, completedAt } : newest);
+    const lastCompletedAt = newestFirst(group.flatMap((record) => [record.completedAt, record.lastCompletedAt]), (at) => at)[0] ?? undefined;
+    out.push(Object.keys(spots).length ? { ...newest, spots, lastCompletedAt } : newest);
   }
   return out;
 }
@@ -258,9 +261,9 @@ export function buildCarryOn(records, { removed = {}, nowPlaying = [], limit = 2
     }
     if (!open.length) continue;
     items.push({
-      ...baseEntry(record),
+      ...carriedEntry(record, open[0]),
       reason: 'unfinished',
-      spots: open.map((s) => ({ ...s, kind: spotDeviceKind(s.deviceId), screenId: fleetIdOf(s.deviceId), open: true })),
+      spots: open.map((s) => spotView(record, s.deviceId, s)),
       _sortKey: open[0].lastPlayed ?? record.lastPlayed,
     });
   }
@@ -268,6 +271,21 @@ export function buildCarryOn(records, { removed = {}, nowPlaying = [], limit = 2
     items: newestFirst(items, (item) => item._sortKey).slice(0, Math.max(0, limit)).map(({ _sortKey, ...rest }) => rest),
     nowOn,
   };
+}
+
+/**
+ * An unfinished item's row, standing at the place its press plays: the one a play takes or, when nothing counts any
+ * more because the item was finished since, the newest device's still unfinished one. The row then says so, and how the
+ * item itself stands (`lastPlace`): its own page and a plain play go by that.
+ */
+function carriedEntry(record, newestOpen) {
+  const entry = baseEntry(record);
+  const [first] = placesOf(record);
+  const over = !first && isFromBeforeFinish(record, newestOpen);
+  const place = first ?? (over ? newestOpen : null);
+  if (!place || place.deviceId === (record.lastDevice ?? null)) return entry;
+  const { playhead, duration, percent, finished, lastPlayed, playedOn } = entry;
+  return { ...baseEntry(atPlace(record, place)), ...(over ? { lastPlace: { playhead, duration, percent, finished, lastPlayed, playedOn } } : {}) };
 }
 
 /**

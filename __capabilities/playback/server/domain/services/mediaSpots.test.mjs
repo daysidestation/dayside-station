@@ -77,21 +77,20 @@ describe('openSpotsOf', () => {
       spots: {
         'fleet:livingroom-tv': { playhead: 4800, duration: 7200, lastPlayed: '2026-10-01 21:00:00' },
         'browser:kid': { playhead: 720, duration: 7200, lastPlayed: '2026-10-02 08:00:00' },
-        'fleet:office-tv': { playhead: 7000, duration: 7200, lastPlayed: '2026-09-30 09:00:00' },
+        'fleet:office-tv': { playhead: 7000, duration: 7200, lastPlayed: '2026-10-02 09:00:00' },
       },
     };
     expect(openSpotsOf(record).map((s) => s.deviceId)).toEqual(['browser:kid', 'fleet:livingroom-tv']);
   });
-  it('an item finished on one screen is open where another went on since, not where it was left before', () => {
-    const left = (at) => ({
+  it('an item finished on one screen is still open while another screen holds a spot', () => {
+    const record = {
       playhead: 7100, duration: 7200, completedAt: '2026-10-02 09:00:00', lastDevice: 'fleet:office-tv',
       spots: {
         'fleet:office-tv': { playhead: 7100, duration: 7200, lastPlayed: '2026-10-02 09:00:00' },
-        'fleet:livingroom-tv': { playhead: 4800, duration: 7200, lastPlayed: at },
+        'fleet:livingroom-tv': { playhead: 4800, duration: 7200, lastPlayed: '2026-10-01 21:00:00' },
       },
-    });
-    expect(openSpotsOf(left('2026-10-02 21:00:00')).map((s) => s.deviceId)).toEqual(['fleet:livingroom-tv']);
-    expect(openSpotsOf(left('2026-10-01 21:00:00'))).toEqual([]);
+    };
+    expect(openSpotsOf(record).map((s) => s.deviceId)).toEqual(['fleet:livingroom-tv']);
   });
   it('a legacy record (no spots, no device) yields one anonymous spot when unfinished', () => {
     const spots = openSpotsOf({ playhead: 1200, duration: 3600, lastPlayed: '2026-09-01 10:00:00' });

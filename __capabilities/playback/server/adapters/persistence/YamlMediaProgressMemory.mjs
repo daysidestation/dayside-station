@@ -27,6 +27,7 @@ function dehydrateMediaProgress(state) {
     watchTime: state.watchTime
   };
   if (state.completedAt) record.completedAt = state.completedAt;
+  if (state.lastCompletedAt) record.lastCompletedAt = state.lastCompletedAt;
   if (state.skipped) {
     record.skipped = true;
     if (state.skippedAt) record.skippedAt = state.skippedAt;
@@ -202,6 +203,7 @@ export class YamlMediaProgressMemory extends IMediaProgressMemory {
       lastPlayed: lastPlayed ?? null,
       watchTime: data.watchTime ?? 0,
       completedAt: data.completedAt ?? null,
+      lastCompletedAt: data.lastCompletedAt ?? undefined,
       skipped: data.skipped === true,
       skippedAt: data.skippedAt ?? null,
       bookmark: data.bookmark ?? null,
@@ -290,6 +292,7 @@ export class YamlMediaProgressMemory extends IMediaProgressMemory {
     }
     if (rest.spots === undefined && previous?.spots !== undefined) rest.spots = previous.spots;
     if (state.lastDevice === undefined && previous?.lastDevice) rest.lastDevice = previous.lastDevice;
+    if (state.lastCompletedAt === undefined && previous?.lastCompletedAt) rest.lastCompletedAt = previous.lastCompletedAt;
     // Listened time is owned by play/log; any other writer (a mark, a skip) keeps it.
     if (rest.listenedSec === undefined && Number.isFinite(previous?.listenedSec)) rest.listenedSec = previous.listenedSec;
     if (rest.listenRun === undefined && previous?.listenRun) rest.listenRun = previous.listenRun;

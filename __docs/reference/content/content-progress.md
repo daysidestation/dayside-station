@@ -34,7 +34,8 @@ Each interaction with playable content produces a progress record:
 | `lastPlayed` | ISO timestamp | When the content was last accessed |
 | `playCount` | number | How many times the content has been played |
 | `watchTime` | number (seconds) | Time spent playing it |
-| `completedAt` | ISO timestamp | When it was finished, or `null` |
+| `completedAt` | ISO timestamp | When it was first finished, or `null` |
+| `lastCompletedAt` | ISO timestamp | When it was last finished; absent on records from before 2026-12-30 |
 
 ### Per-screen spots
 
@@ -100,7 +101,7 @@ are next saved.
 `MarkContentWatched` (`POST /api/v1/media/household/watched`) writes the same
 completion state playback writes: watched = playhead at duration, percent
 100, `completedAt` kept or stamped; unwatched = playhead 0, percent 0,
-`completedAt` cleared (the one deliberate exception to "never cleared").
+`completedAt` and `lastCompletedAt` cleared (the one deliberate exception to "never cleared").
 Both close every screen's spot and clear `lastDevice`. Every namespace holding
 the item is updated; remote-synced sources receive the mark at once. An id
 whose source the catalog cannot resolve is refused. Fitness reads the same

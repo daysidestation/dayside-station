@@ -83,6 +83,20 @@ describe('DetailView PLAY names the resume point (owner-approved 2026-11-27)', (
     pickMore('detail-from-start');
     expect(dispatchLeafVerb).toHaveBeenCalledWith('playNow', 'plex:55854', expect.objectContaining({ id: 'plex:55854' }), { entry: { point: 'details' }, startAt: 0 });
   });
+  it('a place from before a finish is never PLAY’s; More offers it by its device', async () => {
+    contentState.info = { title: 'Arrival', type: 'movie', duration: 6000 };
+    const spot = { deviceId: 'fleet:den-tv', playhead: 2400, duration: 6000, lastPlayed: '2026-11-01 20:00:00', open: true, beforeFinish: true };
+    const lastPlace = { playhead: 5950, percent: 99, finished: true, lastPlayed: '2026-11-02 20:00:00', playedOn: { deviceId: 'fleet:attic-tv' } };
+    apiMock.mockImplementation((url) => Promise.resolve(String(url).includes('carry-on')
+      ? { items: [{ contentId: 'plex:55854', playhead: 2400, duration: 6000, finished: false, playedOn: { deviceId: 'fleet:den-tv' }, spots: [spot], lastPlace }] }
+      : { items: [] }));
+    render(<MantineProvider><DetailView contentId="plex:55854" /></MantineProvider>);
+    openMore();
+    await waitFor(() => expect(screen.getByTestId('detail-from-earlier')).toHaveTextContent(/^From 40:00 on /));
+    expect(screen.getByTestId('detail-play-now')).toHaveTextContent('Play here');
+    fireEvent.click(screen.getByTestId('detail-from-earlier'));
+    expect(dispatchLeafVerb).toHaveBeenCalledWith('playNow', 'plex:55854', expect.objectContaining({ id: 'plex:55854' }), { entry: { point: 'details' }, startAt: 2400 });
+  });
   it('without a saved spot PLAY says Play and More has no From the start', () => {
     contentState.info = { title: 'Arrival', type: 'movie', duration: 6000 };
     render(<MantineProvider><DetailView contentId="plex:55854" /></MantineProvider>);

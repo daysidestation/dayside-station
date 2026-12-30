@@ -105,6 +105,22 @@ describe('carry on (FIND.10a, PLAY.4a)', () => {
     expect(items[0].title).toBe('Film');
   });
 
+  it('keeps an item one screen has halfway after it was finished on another, at that screen\'s place', async () => {
+    const film = (playhead, lastPlayed) => P('plex:film', {
+      playhead, duration: 7200, lastPlayed, lastDevice: 'browser:kid', completedAt: '2026-10-02 08:00:00',
+      spots: { ...tvSpot, 'browser:kid': { playhead, duration: 7200, lastPlayed } },
+    });
+    // At its end, and begun again for 20 s.
+    for (const record of [film(7150, '2026-10-02 08:00:00'), film(20, '2026-10-02 09:00:00')]) {
+      const { service } = build({ records: [record] });
+      expect((await service.carryOn({})).items).toEqual([expect.objectContaining({
+        contentId: 'plex:film', reason: 'unfinished', playhead: 4800, finished: false,
+        playedOn: { deviceId: 'fleet:livingroom-tv', kind: 'screen', screenId: 'livingroom-tv' },
+        lastPlace: expect.objectContaining({ playhead: record.progress.playhead }),
+      })]);
+    }
+  });
+
   it('offers the next episode of a series, across a season boundary', async () => {
     const { service } = build({ records: [
       P('plex:11', { playhead: 1400, duration: 1400, lastPlayed: '2026-10-01 18:00:00', completedAt: '2026-10-01 18:00:00' }),

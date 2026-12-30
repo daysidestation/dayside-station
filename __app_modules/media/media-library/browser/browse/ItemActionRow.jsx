@@ -17,7 +17,8 @@ import { useItemVerbs } from "../household/useItemVerbs.jsx";
 import { usePutOnDisplay } from './PutOnDisplay.jsx';
 import { useFavourites } from "../household/useHousehold.js";
 import { itemMenuEntries, menuItemKind, MENU_LABELS, resumeLabel } from "../actions/itemMenuTable.js";
-import { resumePlan } from "../household/householdModel.js";
+import { earlierPlace, resumePlan, spotLine } from "../household/householdModel.js";
+import { formatTime } from "../shell/formatTime.js";
 import { useCollectionContinue } from "../household/collectionContinue.js";
 import { usePlaybackQuality } from "../quality/PlaybackQualityProvider.jsx";
 import { supportsQualityOverrides } from "../quality/PlaybackQualityButtons.jsx";
@@ -37,12 +38,12 @@ import { offersShuffle } from "../../../../../__capabilities/content-catalog/bro
 // More ⋯ entries keep the test ids their buttons had before the owner's
 // 2026-11-26 ruling moved them here.
 const MORE_TEST_ID = {
-  fromStart: 'detail-from-start', shuffle: 'detail-shuffle', playNext: 'detail-play-next', playFirst: 'detail-up-next', add: 'detail-add',
+  fromStart: 'detail-from-start', fromEarlier: 'detail-from-earlier', shuffle: 'detail-shuffle', playNext: 'detail-play-next', playFirst: 'detail-up-next', add: 'detail-add',
   addOn: 'detail-add-on', showBrieflyOn: 'detail-show-briefly', quality: 'detail-quality',
   favourite: 'detail-favourite', unfavourite: 'detail-favourite', putOnDisplay: 'detail-put-on-display', watched: 'detail-watched', unwatched: 'detail-unwatched',
 };
 const MORE_ICON = {
-  fromStart: IconPlayerSkipBack, shuffle: IconArrowsShuffle, playNext: IconPlayerTrackNext, playFirst: IconRowInsertTop, add: IconPlaylistAdd,
+  fromStart: IconPlayerSkipBack, fromEarlier: IconPlayerPlayFilled, shuffle: IconArrowsShuffle, playNext: IconPlayerTrackNext, playFirst: IconRowInsertTop, add: IconPlaylistAdd,
   addOn: IconPlaylist, showBrieflyOn: IconPhoto, quality: IconAdjustments,
   favourite: IconHeart, unfavourite: IconHeartFilled, putOnDisplay: IconCarouselHorizontal, watched: IconEye, unwatched: IconEyeOff,
 };
@@ -162,7 +163,7 @@ function PlayActionRow({
     if (!playContainerAsQueue) return dispatchLeafVerb(shuffle ? 'shuffle' : 'playNow', contentId, item, from);
     return shuffle ? playContainerAsQueue(contentId, item, { ...from, shuffle: true }) : playContainerAsQueue(contentId, item, from);
   };
-  const { run, overlays } = useItemVerbs();
+  const { run, overlays, nameFor } = useItemVerbs();
   const putOnDisplay = usePutOnDisplay();
   const phoneKeeps = usePhoneKeeps();
   const { destinationFor, labelsFor } = usePlayDestination();
@@ -206,6 +207,7 @@ function PlayActionRow({
   const { continueFor } = useCollectionContinue();
   const cont = collection && !on ? continueFor(item) : null;
   const plan = !collection && !on ? resumePlan(entry, item) : { kind: 'start' };
+  const earlier = !collection && !on ? earlierPlace(entry) : null;
   const resumeAt = plan.kind === 'continue' ? plan.spot.playhead : null;
   const resumable = !!cont || plan.kind !== 'start';
   const sentence = labelsFor(item).sentence;
@@ -343,6 +345,7 @@ function PlayActionRow({
             quality: !!quality && supportsQualityOverrides(item),
             keep: keep.entries,
             resumable,
+            earlier: earlier && spotLine(earlier, nameFor, formatTime),
             displayable: putOnDisplay.offers(item),
           })}
           qualitySummary={qualitySummary(quality, item)}
@@ -353,6 +356,12 @@ function PlayActionRow({
             if (kind === 'favourite' || kind === 'unfavourite' || kind === 'watched' || kind === 'unwatched' || kind === 'putOnDisplay') { run(kind, item); return; }
             stopPreview();
             if (kind === 'addOn' || kind === 'showBrieflyOn') { setOneShot({ kind, item, ...from }); return; }
+            if (kind === 'fromEarlier') {
+              mediaLog.spotChosen({ contentId, startAt: earlier.playhead, deviceId: earlier.deviceId });
+              const there = { ...from, startAt: earlier.playhead };
+              if (dispatchLeafVerb('playNow', contentId, item, there) === 'ask') setOneShot({ kind: 'playOn', item, ...there });
+              return;
+            }
             if (kind === 'fromStart') {
               mediaLog.playFromStart({ contentId, surface });
               const route = collection ? playWhole() : dispatchLeafVerb('playNow', contentId, item, { ...from, startAt: 0 });

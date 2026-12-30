@@ -640,8 +640,10 @@ server's `placeToResume` and by the Media pages' `resumePlan`):
    of the list is taken.
 4. With none, and after a finish, the item starts at its beginning.
 
-"Finished" is `completedAt` (stamped the first time only) or a place at the end, whichever
-is later. Every case is a row of
+"Finished" is the last time it was (`lastCompletedAt`); a record from before that was
+stamped has `completedAt`, its first finish, and the places that stand at the end. Carry on
+keeps an item one device has unfinished also after a finish on another, and its row plays
+that device's place. Continue listening shows the place a play takes. Every case is a row of
 `__app_modules/media/media-library/browser/household/resumeRule.test.js`.
 
 ### Start position URL params (`goto` / `start`)

@@ -685,8 +685,8 @@ the library's completion rule — default **90%**, read as "the credits have
 started" (`watch_completion` in the household media config; Fitness overrides
 it, see `__docs/reference/content/content-progress.md`). Spots and
 `MediaProgress.isWatched` use the default. An
-item leaves carry on only when no screen holds an open spot; a spot from before the item was
-finished, on any screen, is no longer open. A same-item
+item leaves carry on only when no screen holds an open spot, also after a finish
+on another screen. A same-item
 report after **15 quiet minutes** on a screen is a new ledger start; a
 terminal report (`naturalEnd`, or `status` `completed`/`stopped`/`ended`)
 ends that screen's session and is never a start.
@@ -731,7 +731,12 @@ library's) are merged: newest record's fields, every screen's newest spot.
 - `kind` is `screen` (`fleet:`), `browser`, or `unknown`; `screenId` is the
   `devices.yml` key for screens, null otherwise. The UI names the screen.
 - `spots` in **recent** lists every screen's spot (`open` says whether it
-  still counts as unfinished); in **carry on** only open spots, newest first.
+  still counts as unfinished, `beforeFinish` that the item was finished since); in **carry on** only
+  open spots, newest first.
+- A **carry on** row stands at the place its press plays: `playhead`, `lastPlayed` and `playedOn` are that
+  place's. When it is one from before a finish on another screen, `lastPlace` holds how the item itself
+  stands; its own page and a plain play go by that, and the page offers the older place in More
+  ("From 40:00 on Den TV").
   Records written before spots existed have `spots: []` in recent and one
   spot with `deviceId: null` in carry on.
 - Display fields come from the content catalog: cached 5 min when found,
@@ -821,7 +826,8 @@ audio (the web's Continue). Rules in `domain/continueListening.mjs`.
   middle never qualifies.
 - **One row per book or series:** parts of a books/talks item collapse into their parent
   (`contentId`); the row shows the most recently played unfinished part
-  (`playContentId`, `partTitle`, `partIndex` of `partCount`, its `playhead`/`duration`)
+  (`playContentId`, `partTitle`, `partIndex` of `partCount`, its `playhead`/`duration` at the place a play
+  goes on from: [Which saved spots resume](../content/content-playback.md#which-saved-spots-resume))
   and `remainingSec` in the whole book (the part's rest plus the later parts). A
   standalone item is its own row (`partTitle`/`partIndex`/`partCount` null).
 - **Leaves** when finished (every part finished, or the book id marked finished after

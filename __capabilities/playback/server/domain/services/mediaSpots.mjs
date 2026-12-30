@@ -160,7 +160,7 @@ export function retireLegacySpot(spots, playhead) {
 }
 
 /**
- * Open (unfinished) spots of a progress record, newest first. One from before the item was finished is not open.
+ * Open (unfinished) spots of a progress record, newest first.
  * A legacy record without spot history contributes its single playhead as one
  * anonymous spot (`deviceId: null`) so carry-on keeps working across the
  * change.
@@ -187,48 +187,60 @@ export function openSpotsOf(record, policy = policyOf(record)) {
       percent: spotPercent(spot),
       lastPlayed: spot?.lastPlayed ?? null,
     }))
-    .filter((spot) => isSpotOpen(spot, policy) && !isFromBeforeFinish(record, spot))
+    .filter((spot) => isSpotOpen(spot, policy))
     .sort((a, b) => compareTimestamps(b.lastPlayed, a.lastPlayed));
 }
 
 /**
- * When an item was last finished, as epoch ms, or NaN. `completedAt` is stamped the first time only, so a place at the
- * end tells of a later one.
+ * When an item was last finished, as epoch ms, or NaN. `lastCompletedAt` says it; a record from before that was
+ * stamped has only its first finish (`completedAt`) and the places that stand at the end.
  */
 function finishedAt(record) {
   const ends = [record, ...Object.values(record.spots || {})].filter((place) => isSpotFinished(place, policyOf(record)));
-  const known = [record.completedAt, ...ends.map(({ lastPlayed }) => lastPlayed)].map(timestampEpoch).filter(Number.isFinite);
+  const known = [record.lastCompletedAt, record.completedAt, ...ends.map(({ lastPlayed }) => lastPlayed)]
+    .map(timestampEpoch).filter(Number.isFinite);
   return known.length ? Math.max(...known) : NaN;
 }
 
-/** Whether a spot was left before the item was finished (on any device): that viewing is over. */
+/** Whether a spot was left before the item was finished (on any device). */
 export function isFromBeforeFinish(record, spot) {
   const end = finishedAt(record);
   return Number.isFinite(end) && !(timestampEpoch(spot?.lastPlayed) > end);
 }
 
 /**
- * The record at the place a play goes on from. The rule, in words, is at the top of
- * shared/contracts/media/resumePlaces.mjs: the last place, unless it is only a short look; then the newest place left
- * open on another device since the item was last finished. The Media pages offer the same.
- * @template {Object|null} T
- * @param {T} record
+ * The places a play can go on from, the one it takes first. The rule, in words, is at the top of
+ * shared/contracts/media/resumePlaces.mjs; the Media pages offer the same.
+ * @param {Object} record
  * @param {string|null} [mediaType] what plays: listening counts from 30 s in
- * @returns {T|Object} the record itself, or a copy at the spot
  */
-export function placeToResume(record, mediaType = null) {
-  if (!record || !hasSpotHistory(record)) return record;
+export function placesOf(record, mediaType = null) {
   const last = {
     deviceId: record.lastDevice ?? null,
     playhead: Number(record.playhead) || 0,
     duration: Number(record.duration) || 0,
+    percent: spotPercent(record),
+    lastPlayed: record.lastPlayed ?? null,
   };
-  const [first = last] = resumePlaces({
-    last, others: openSpotsOf(record), finished: isSpotFinished(record), watchTime: record.watchTime,
-  }, mediaType);
-  if (first === last) return record;
-  const { playhead, duration, percent, lastPlayed } = first;
-  return { ...record, playhead, duration, percent, lastPlayed };
+  const others = hasSpotHistory(record) ? openSpotsOf(record).filter((spot) => !isFromBeforeFinish(record, spot)) : [];
+  return resumePlaces({ last, others, finished: isSpotFinished(record), watchTime: record.watchTime }, mediaType);
+}
+
+/** A record standing at one of its places. */
+export function atPlace(record, { deviceId, playhead, duration, percent, lastPlayed }) {
+  return { ...record, playhead, duration, percent, lastPlayed, lastDevice: deviceId };
+}
+
+/**
+ * The record at the place a play goes on from: itself, or a copy at another device's place.
+ * @template {Object|null} T
+ * @param {T} record
+ * @param {string|null} [mediaType]
+ * @returns {T|Object}
+ */
+export function placeToResume(record, mediaType = null) {
+  const first = record ? placesOf(record, mediaType)[0] : null;
+  return !first || first.deviceId === (record.lastDevice ?? null) ? record : atPlace(record, first);
 }
 
 // Reading a local time is slow (the zone's rules), and a household list reads the

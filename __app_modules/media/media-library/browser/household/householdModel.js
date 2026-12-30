@@ -90,9 +90,10 @@ function spotTime(spot) {
   return Number.isFinite(t) ? t : 0;
 }
 
-function openSpots(entry) {
+/** `entry.lastPlace`: a row of Carry on that stands for places from before a finish; anywhere else those are over. */
+function openSpots(entry, { over = Boolean(entry?.lastPlace) } = {}) {
   return (Array.isArray(entry?.spots) ? entry.spots : [])
-    .filter(spot => spot && spot.open !== false && Number.isFinite(spot.playhead) && spot.playhead > 0)
+    .filter(spot => spot && Boolean(spot.beforeFinish) === over && spot.open !== false && Number.isFinite(spot.playhead) && spot.playhead > 0)
     .sort((a, b) => spotTime(b) - spotTime(a));
 }
 
@@ -109,12 +110,16 @@ function apart(spots) {
 /** Open spots that differ from each other, newest first. */
 export const differingSpots = (entry) => apart(openSpots(entry));
 
-/** Find an item in priority order, waiting for a higher-priority cold read. */
+/** The newest place left open from before the item was finished: a second choice, never where a play goes by itself. */
+export const earlierPlace = (entry) => openSpots(entry, { over: true })[0] ?? null;
+
+/** Find an item in priority order, waiting for a higher-priority cold read. It comes back as it stands, not as its row does. */
 export function resolveHouseholdEntry(contentId, ...resources) {
   if (contentId) {
     for (const { data, loading = false } of resources) {
       const items = data?.items;
       const entry = Array.isArray(items) ? items.find(item => item?.contentId === contentId) : null;
+      if (entry?.lastPlace) return { entry: { ...entry, ...entry.lastPlace, lastPlace: undefined }, pending: false };
       if (entry || loading) return { entry: entry ?? null, pending: !entry };
     }
   }
@@ -130,8 +135,8 @@ export function resolveHouseholdEntry(contentId, ...resources) {
 export function resumePlan(entry, item = entry) {
   if (!entry) return { kind: 'start' };
   if (entry.chosen) return { kind: 'continue', spot: entry.chosen };
-  const { playedOn, playhead, duration, finished = false, watchTime } = entry;
-  const last = { deviceId: (typeof playedOn === 'string' ? playedOn : playedOn?.deviceId) ?? null, playhead, duration };
+  const { playedOn, playhead, duration, lastPlayed, finished = false, watchTime } = entry;
+  const last = { deviceId: (typeof playedOn === 'string' ? playedOn : playedOn?.deviceId) ?? null, playhead, duration, lastPlayed };
   const places = apart(resumePlaces({ last, others: openSpots(entry), finished, watchTime }, itemKind(item) ?? itemKind(entry)));
   if (places.length > 1) return { kind: 'choose', spots: places };
   return places.length ? { kind: 'continue', spot: places[0] } : { kind: 'start' };
