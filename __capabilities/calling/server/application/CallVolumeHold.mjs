@@ -37,7 +37,9 @@ export const HOMELINE_VOLUME_HEARTBEAT_LOSS_MS = 60_000;
 
 // Writes come from here, not the deprecated HTTP route: no route warning.
 const IN_PROCESS = Object.freeze({ viaLegacyRoute: false });
-const nearDuck = level => Number.isFinite(level) && Math.abs(level - HOMELINE_DUCK_LEVEL) <= HOMELINE_VOLUME_TOLERANCE;
+// A tablet with 18 steps reads back up to 5.6 away from what was written.
+const toleranceOf = state => Math.max(HOMELINE_VOLUME_TOLERANCE, Number(state?.result?.maxIndex) > 0 ? 100 / Number(state.result.maxIndex) : 0);
+const nearDuck = (level, tolerance) => Number.isFinite(level) && Math.abs(level - HOMELINE_DUCK_LEVEL) <= tolerance;
 
 export class CallVolumeHold {
   #volume; #logger; #clock; #scheduler; #store;
@@ -161,7 +163,7 @@ export class CallVolumeHold {
     const inherited = previous && previous.confirmed !== true && previous.state !== 'unsupported'
       ? previous.preCallVolume : null;
 
-    let reading = null; let source = 'read';
+    let reading = null; let source = 'read'; let tolerance = HOMELINE_VOLUME_TOLERANCE;
     try {
       const state = await this.#volume.volumeState(deviceId);
       if (state?.kind === 'unsupported' || state?.kind === 'not_found') {
@@ -169,6 +171,7 @@ export class CallVolumeHold {
         this.#logger.debug?.('homeline.volume.unsupported', { deviceId, callId, kind: state.kind });
         return;
       }
+      tolerance = toleranceOf(state);
       const level = Number(state?.result?.level);
       if (Number.isFinite(level)) reading = level;
       else this.#logger.warn?.('homeline.volume.read_failed', { deviceId, callId, error: 'no level in reading' });
@@ -177,7 +180,7 @@ export class CallVolumeHold {
     }
     // Never take the ducked 5 as the pre-call level: an earlier call's restore
     // that did not land (or a hold that was never released) left it there.
-    if (inherited !== null && (reading === null || nearDuck(reading))) {
+    if (inherited !== null && (reading === null || nearDuck(reading, tolerance))) {
       reading = inherited; source = 'inherited';
     }
     record.preCallVolume = reading;
@@ -224,7 +227,7 @@ export class CallVolumeHold {
         const state = await this.#volume.volumeState(deviceId);
         readLevel = Number(state?.result?.level);
         if (!Number.isFinite(readLevel)) { readLevel = null; error = 'no level in confirming read'; }
-        else if (Math.abs(readLevel - to) > HOMELINE_VOLUME_TOLERANCE) error = 'confirming read disagrees';
+        else if (Math.abs(readLevel - to) > toleranceOf(state)) error = 'confirming read disagrees';
       } catch (thrown) { error = `confirming read failed: ${thrown.message}`; }
     }
 

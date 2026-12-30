@@ -5,10 +5,12 @@ export const VISIT_ANSWERS = Object.freeze(['ask', 'drop-in']);
 
 /**
  * A visit opens its own page on the screen, and the screen gets its content back afterwards. The page rings there with
- * the camera and microphone off, so the camera is not checked before it opens: whoever is there may say no.
+ * the camera and microphone off, so the camera is not checked before it opens: whoever is there may say no. The screen
+ * opens at its everyday volume and is not held at the 5 of a Home Line call: the instructor has no control for it, and 5
+ * is no sound at all on a tablet with few steps, neither for the ring nor for the voice.
  */
 export const visitCallKind = Object.freeze({
-  view: deviceId => ({ open: `visit/${deviceId}` }), holdsVolume: true, keepsVolume: false, camera: false,
+  view: deviceId => ({ open: `visit/${deviceId}` }), holdsVolume: false, keepsVolume: false, camera: false,
 });
 
 /** A visit to a screen whose own page stays open, such as the gym's: the page is told, and shows the visit over itself. */

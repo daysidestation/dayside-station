@@ -259,7 +259,8 @@ cannot continue into preparation or content loading.
 The server holds the TV's volume around a call
 (`server/application/CallVolumeHold.mjs`, wired into `CallLeaseService`). The
 TV page does no volume work, so a page that dies mid-call cannot leave the TV
-ducked.
+ducked. Only kinds with `holdsVolume` do this: a visit from Instruct
+plays at the screen's everyday volume.
 
 - **Hold.** When the lease goes `active` (both sides `media-verified`) the
   server reads the TV's level through the device fleet volume service (the one
@@ -271,7 +272,7 @@ ducked.
 - **Restore.** On lease end (hang-up, `participant_stale`) or when the TV has
   sent no heartbeat for 60 s (`tv_heartbeat_lost`), it writes the pre-call level
   back (50 only when the pre-call read failed) and reads again to confirm within
-  2. Logged as `homeline.volume.restored` `{ from, to, readLevel, confirmed,
+  2, or within one step on a device with fewer steps. Logged as `homeline.volume.restored` `{ from, to, readLevel, confirmed,
   reason }`; a write or confirming read that fails logs
   `homeline.volume.restore_failed` `{ to, readLevel, reason, error }`. A
   pre-call level above the everyday cap (a boost that lapsed mid-call) comes
