@@ -65,7 +65,7 @@ export function createArcadeGameSessionReporter({
     }
   };
 
-  const send = (state, { loaded = true } = {}) => {
+  const send = (state, { loaded = true, failure = null } = {}) => {
     if (!current) return;
     let controllers = null;
     try {
@@ -81,6 +81,7 @@ export function createArcadeGameSessionReporter({
         state,
         loaded,
         opened: current.opened,
+        ...(failure ? { failure } : {}),
         loadId: current.loadId,
         loadedAt: current.loadedAt,
         observedAt: new Date().toISOString(),
@@ -141,6 +142,21 @@ export function createArcadeGameSessionReporter({
       if (!current || current.userId === userId) return;
       current.userId = userId;
       send(current.state);
+    },
+
+    /**
+     * The game did not start. Said once: a game that never opened needs no beats. Playing after all, on a Retry, is
+     * reported as ever.
+     * @param {string} code  one of `gameStartFailures.mjs`
+     * @param {{ content?: object }} [options]  the game, when none was started
+     */
+    startFailed(code, { content = null } = {}) {
+      stopHeartbeat();
+      const before = current;
+      current ??= { userId: null, content, loadId: null, loadedAt: null, state: 'paused', opened: false };
+      current.opened = false;
+      send('paused', { loaded: false, failure: { code } });
+      current = before;
     },
 
     /**

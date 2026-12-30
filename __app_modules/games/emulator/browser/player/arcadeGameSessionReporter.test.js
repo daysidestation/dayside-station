@@ -43,6 +43,27 @@ describe('arcadeGameSessionReporter', () => {
     expect(posted[0].observation.confidenceMs).toBe(0);
   });
 
+  it('says once why a game did not start, and beats no more until it plays', () => {
+    const reporter = build();
+    reporter.started({ content: CONTENT, loadId: 'l1', state: 'paused' });
+    reporter.startFailed('CORE_FAILED');
+    expect(posted.at(-1).observation).toMatchObject({ state: 'paused', loaded: false, opened: false, content: CONTENT, failure: { code: 'CORE_FAILED' } });
+    const said = posted.length;
+    timers.tick();
+    expect(posted).toHaveLength(said);
+    reporter.resumed();
+    expect(posted.at(-1).observation).toMatchObject({ state: 'playing', loaded: true });
+    expect(posted.at(-1).observation.failure).toBeUndefined();
+  });
+
+  it('can say it of a game that was never opened here', () => {
+    const reporter = build();
+    reporter.startFailed('NO_COPY', { content: { contentId: 'arcade:gb/gone' } });
+    expect(posted).toHaveLength(1);
+    expect(posted[0].observation).toMatchObject({ loaded: false, content: { contentId: 'arcade:gb/gone' }, failure: { code: 'NO_COPY' } });
+    expect(reporter.isReporting).toBe(false);
+  });
+
   it('heartbeats while playing, because time accrues BETWEEN observations', () => {
     // A surface that said "playing" once and went quiet would accrue nothing.
     build().started({ content: CONTENT });

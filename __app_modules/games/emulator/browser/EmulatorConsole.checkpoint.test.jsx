@@ -365,7 +365,7 @@ describe('the start card on a screen a game was sent to', () => {
     expect(view.engines[0].boot).not.toHaveBeenCalled();
     fireEvent.click(view.getByRole('button', { name: 'Play' }));
     await waitFor(() => expect(view.engines[0].boot).toHaveBeenCalled());
-    fireEvent.click(await view.findByRole('button', { name: 'Retry' }));
+    fireEvent.click(await view.findByRole('button', { name: 'Try again' }));
     await waitFor(() => expect(view.engines.at(-1).boot).toHaveBeenCalled()); expect(view.engines).toHaveLength(2);
     expect(view.queryByRole('button', { name: 'Play' })).toBeNull();
   });

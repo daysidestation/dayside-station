@@ -21,6 +21,9 @@ export function selectCheckpointVariant({ win = globalThis.window, preferred } =
   return context ? 'wasm' : 'legacy-wasm';
 }
 
+// What a refused game file means for the start (codes of `gameStartFailures.mjs`); any other answer has no code here.
+const ROM_FAILURES = Object.freeze({ 401: 'ROM_REFUSED', 403: 'ROM_REFUSED', 404: 'NO_COPY' });
+
 /** Own and hash the actual boot inputs; EJS caches must never substitute them. */
 export async function prepareProtectedAssets({ provenance, romUrl, pathtodata,
   fetchImpl = (...args) => globalThis.fetch(...args), cryptoImpl = globalThis.crypto,
@@ -33,7 +36,7 @@ export async function prepareProtectedAssets({ provenance, romUrl, pathtodata,
   });
   const read = async (url, expected) => {
     const response = await Promise.race([fetchImpl(url, { cache: 'no-store', signal: controller.signal }), deadline]);
-    if (!response?.ok) throw fail('Could not verify game assets');
+    if (!response?.ok) throw Object.assign(fail('Could not verify game assets'), { startFailure: url === romUrl ? ROM_FAILURES[response?.status] : undefined });
     const bytes = new Uint8Array(await Promise.race([response.arrayBuffer(), deadline]));
     if (!bytes.length || await checkpointDigest(bytes, cryptoImpl) !== expected) throw fail('Game or core bytes changed; hash does not match');
     return bytes;

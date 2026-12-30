@@ -85,6 +85,17 @@ describe('GamePlayer with the standalone host', () => {
     expect(onPlayState).not.toHaveBeenCalled();
   });
 
+  it('reports a game that did not start by its code, with the game it was', async () => {
+    api.mockImplementation((path) => (path === 'api/v1/emulator/library' ? Promise.resolve(library('none')) : Promise.resolve({})));
+    render(<GamePlayer host={{ deviceId: 'den-tv' }} renderShell={shell} />);
+    fireEvent.click(await screen.findByText('Example Quest'));
+    await screen.findByTestId('console');
+    const reports = () => api.mock.calls.filter(([p]) => p.endsWith('/observations')).map(([, body]) => body.observation);
+    await act(async () => { consoleProps.last.onStartFailed('CORE_FAILED'); });
+    await waitFor(() => expect(reports()).toHaveLength(2));
+    expect(reports()[1]).toMatchObject({ loaded: false, failure: { code: 'CORE_FAILED' }, content: reports()[0].content });
+  });
+
   it('a library re-read that answers after a launch does not close and reopen the game', async () => {
     const intervals = vi.spyOn(globalThis, 'setInterval');
     let answer;

@@ -65,6 +65,18 @@ describe('actual boot asset verification', () => {
     expect(fetchImpl).toHaveBeenCalledWith('/engine/cores/gambatte-wasm.protected-v1.data', expect.objectContaining({ cache: 'no-store' }));
     assets.dispose(); expect(revokeObjectURL).toHaveBeenCalledWith('blob:verified');
   });
+  it.each([
+    ['a missing game file', '/rom', 404, 'NO_COPY'],
+    ['a game file this caller may not read', '/rom', 401, 'ROM_REFUSED'],
+    ['a game file refused by the server', '/rom', 403, 'ROM_REFUSED'],
+    ['a missing core', '/engine/cores/gambatte-wasm.protected-v1.data', 404, undefined],
+    ['a server error', '/rom', 500, undefined],
+  ])('says why for %s', async (_what, broken, status, startFailure) => {
+    const error = await prepareProtectedAssets({ provenance: await provenance(), romUrl: '/rom', pathtodata: '/engine/', cryptoImpl: webcrypto,
+      fetchImpl: async (url) => (url === broken ? { ok: false, status } : { ok: true, arrayBuffer: async () => bytes.slice().buffer }) }).catch((thrown) => thrown);
+    expect(error).toBeInstanceOf(Error);
+    expect(error.startFailure).toBe(startFailure);
+  });
   it('rejects changed/cached bytes without issuing boot assets', async () => {
     await expect(prepareProtectedAssets({ provenance: await provenance(), romUrl: '/rom', pathtodata: '/engine/', cryptoImpl: webcrypto,
       fetchImpl: async () => ({ ok: true, arrayBuffer: async () => new Uint8Array([9]).buffer }) })).rejects.toThrow(/changed|hash|match/i);

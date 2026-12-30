@@ -44,6 +44,15 @@ launch key), so switching two unidentified games still produces a real end and
 start. The load time is retained separately from `startedAt`; billing begins
 only with the first confirmed playing observation.
 
+A page whose game did not start says so once, with `loaded: false` and
+`failure: { code }`. The codes and their words are one list,
+`shared/contracts/media/gameStartFailures.mjs`: `NO_COPY` (the game file is not
+here), `ROM_REFUSED` (this screen may not read it) and `CORE_FAILED` (anything
+else that kept the first picture away). The page sends the code only; the route
+refuses an unknown one and drops any words. Such a report opens no session and
+bills nothing. It is logged as `arcade.game.start_failed` and handed to
+`onStartFailed({ deviceId, contentId, code })`.
+
 ## What is published
 
 Sessions are announced on both `arcade-session:<deviceId>` and the house-wide

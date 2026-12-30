@@ -40,6 +40,42 @@ beforeEach(() => {
   });
 });
 
+describe('RecordArcadeGameObservation — a game that did not start', () => {
+  const failing = (onStartFailed, logger = { warn: vi.fn(), info: vi.fn() }) => new RecordArcadeGameObservation({
+    sessions, announcer, newSessionId: () => `ps_${++n}`, trustedGapMs: 25_000, onStartFailed, logger,
+  });
+  const report = { deviceId: 'office-tv', surface: 'browser-emulator', userId: 'child-a',
+    observation: { state: 'paused', loaded: false, observedAt: at(0), content: GAME_A, failure: { code: 'NO_COPY' } } };
+
+  it('is told on, opens no session and bills nothing', async () => {
+    const onStartFailed = vi.fn();
+    const r = await failing(onStartFailed).execute(report);
+    expect(onStartFailed.mock.calls).toEqual([[{ deviceId: 'office-tv', contentId: 'game:a', code: 'NO_COPY' }]]);
+    expect(r).toMatchObject({ session: null, started: false });
+    expect(sessions.saved).toEqual([]);
+    expect(announcer.calls).toEqual([]);
+  });
+
+  it('opens none either when the report says it is playing', async () => {
+    const r = await failing(vi.fn()).execute({ ...report, observation: { ...report.observation, state: 'playing' } });
+    expect(r.session).toBeNull();
+    expect(sessions.saved).toEqual([]);
+  });
+
+  it('is answered as usual when nobody can be told', async () => {
+    const logger = { warn: vi.fn(), info: vi.fn() };
+    const r = await failing(async () => { throw new Error('nobody there'); }, logger).execute(report);
+    expect(r.session).toBeNull();
+    expect(logger.warn).toHaveBeenCalledWith('arcade.game.start_failed_unheard', expect.objectContaining({ error: 'nobody there' }));
+  });
+
+  it('is not made of a game that simply ended', async () => {
+    const onStartFailed = vi.fn();
+    await failing(onStartFailed).execute({ ...report, observation: { ...report.observation, failure: null } });
+    expect(onStartFailed).not.toHaveBeenCalled();
+  });
+});
+
 describe('RecordArcadeGameObservation — opening', () => {
   it('opens nothing while the device is not playing', async () => {
     const r = await observe(ArcadeGameSessionState.PAUSED, 0);

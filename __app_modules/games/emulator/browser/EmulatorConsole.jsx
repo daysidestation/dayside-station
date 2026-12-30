@@ -12,6 +12,7 @@
 
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import getLogger from '@/lib/logging/Logger.js';
+import { gameStartFailure } from '@shared-contracts/media/gameStartFailures.mjs';
 import { selectCheckpointVariant } from "./core/nativeCheckpoint.js";
 import { createCheckpointConsoleLifecycle, captureCheckpoint } from "./core/checkpointConsoleLifecycle.js";
 import { recoveryChoices } from "./core/recoveryChoices.js";
@@ -197,6 +198,7 @@ export function EmulatorConsole({
   onArcadeGameSessionStateChange = null,
   // Called when there is something to look at: the start card, the recovery question, or the first picture.
   onArcadeGameOpened = null,
+  onStartFailed = null, // (code) => void: this game did not start, a code of gameStartFailures.mjs
 }) {
   const fns = useMemo(() => ({ ...DEFAULT_FACTORIES, ...(factories || {}) }), [factories]);
   // Per-mount correlation id: stamped on every console/session/engine/mixer event
@@ -247,6 +249,12 @@ export function EmulatorConsole({
   // Boot error state — now actually RENDERED (was previously discarded, making
   // setError a no-op). `bootNonce` re-runs the boot effect for a clean retry.
   const [error, setError] = useState(null);
+  const onStartFailedRef = useRef(onStartFailed);
+  onStartFailedRef.current = onStartFailed;
+  const failStart = useCallback((kind, code = 'CORE_FAILED') => {
+    setError({ kind, code });
+    onStartFailedRef.current?.(code);
+  }, []);
   const [bootNonce, setBootNonce] = useState(0);
   const retryBoot = useCallback(() => {
     logger.info('emulator.console.retry', { fromError: error?.kind || null });
@@ -1282,7 +1290,7 @@ export function EmulatorConsole({
         if (rendered === false) {
           logger.error('emulator.console.no-frames', { game: game?.id });
           checkpoint?.abortBoot?.();
-          setError({ kind: 'no-frames', message: 'The game booted but never appeared.' });
+          failStart('no-frames');
           return;
         }
         // Apply the picture shader AGAIN now that a frame has been presented.
@@ -1323,7 +1331,7 @@ export function EmulatorConsole({
         if (cancelled) return;
         checkpoint?.abortBoot?.();
         logger.error('emulator.console.start-error', { error: err && err.message });
-        if (!checkpoint || checkpoint.getState().phase !== 'error') setError({ kind: 'start-error', message: err && err.message, error: err });
+        if (!checkpoint || checkpoint.getState().phase !== 'error') failStart('start-error', err?.startFailure);
       });
 
     // Seed + subscribe + poll governance status.
@@ -1597,15 +1605,12 @@ export function EmulatorConsole({
       {error && (
         <div className="emulator-error-overlay" role="alertdialog" aria-label="Emulator error">
           <div className="emulator-error-card" ref={errorDialogRef}>
-            <p className="emulator-error-message">
-              {error.kind === 'no-frames'
-                ? 'The game booted but never appeared.'
-                : 'The game failed to load.'}
-            </p>
+            <h2>{gameStartFailure(error.code).title}</h2>
+            <p className="emulator-error-message">{gameStartFailure(error.code).detail}</p>
             <div className="emulator-error-actions">
-              <button type="button" className="emulator-error-retry" onClick={retryBoot}>Retry</button>
+              <button type="button" className="emulator-error-retry" onClick={retryBoot}>Try again</button>
               {typeof onExit === 'function' && (
-                <button type="button" className="emulator-error-exit" onClick={requestExit}>Exit</button>
+                <button type="button" className="emulator-error-exit" onClick={requestExit}>Exit game</button>
               )}
             </div>
           </div>

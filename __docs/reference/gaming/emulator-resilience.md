@@ -138,6 +138,15 @@ never shows the arcade grid.
   here, nobody plays and nothing is saved.
 - **Opening.** Library, player, saved progress (captures kept on the device are sent
   first), launch card if there is a choice, core, first frame.
+- **Not starting.** The screen says why, in the words of
+  `shared/contracts/media/gameStartFailures.mjs`, and reports the code to the play meter
+  ([failed starts](./arcade-game-sessions.md)). A game that is not in the library, or a
+  screen the server does not admit, gets a page that closes after 8 seconds. A game
+  file that is missing or refused, a core that fails, and a missing first frame get
+  the console's own message, with "Try again" and "Exit game", on every host. Only a
+  game with protected saves can tell a missing file from a failed core. A game kept for
+  one person, an unreadable library and saved progress that cannot be read say so on
+  the screen and report no code.
 - **Closing.** The host's guard runs the console's close check. The app leaves after
   `ok` (saved), `skipped` (nothing to save) or `deferred` (kept on the device: no
   network, no answer in 8 seconds, or a send that has ended). Any other save

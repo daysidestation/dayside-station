@@ -373,3 +373,30 @@ for (const [name, { seed, ...options }] of Object.entries(CARDS)) {
     }
   });
 }
+
+const FAILURES = {
+  NO_COPY: { address: '/app/game/gb/no-such-game', title: 'This game is not on this server', close: 'Close' },
+  ROM_REFUSED: { gate: ['/emulator/rom/', 403], title: 'This screen is not allowed to open this game', close: 'Exit game' },
+  CORE_FAILED: { gate: ['/emulator/engine/cores/', 500], title: 'The game did not start', close: 'Exit game' },
+};
+for (const [code, { address = ADDRESS, gate, title, close }] of Object.entries(FAILURES)) {
+  test(`a game that does not start says why, reports ${code} without words, and can be closed`, async ({ page }, info) => {
+    fixture = await screenGame(page, { sent: { startedBy: 'child-a' } });
+    if (gate) fixture.gates.set(gate[0], () => gate[1]);
+    for (const [width, height] of [[1920, 1080], [1280, 720]]) {
+      await page.setViewportSize({ width, height });
+      await page.goto('/');
+      fixture.reports.length = 0;
+      await page.goto(address);
+      await expect(page.getByRole('heading', { name: title })).toBeVisible();
+      await expect.poll(() => fixture.reports.filter(({ observation }) => observation.failure).map(({ observation }) => [observation.loaded, observation.failure, observation.content.contentId]))
+        .toEqual([[false, { code }, `arcade:${address.replace('/app/game/', '')}`]]);
+      await page.screenshot({ path: info.outputPath(`failed-${code}-${width}x${height}.png`) });
+    }
+    const button = page.getByRole('button', { name: close, exact: true });
+    for (let press = 0; press < 3 && !await button.evaluate((node) => node === document.activeElement); press += 1) await page.keyboard.press('ArrowRight');
+    await expect(button).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect.poll(() => new URL(page.url()).pathname).toBe('/');
+  });
+}

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { usePresentation } from '../../../../../__capabilities/screen-host/browser/runtime.mjs';
+import { gameStartFailure } from '@shared-contracts/media/gameStartFailures.mjs';
 import { DaysideMediaPath } from '../../../../../frontend/src/lib/api.mjs';
 import GamePlayer from '../player/GamePlayer.jsx';
 import { closeCheck, playerOf, screenGameHost } from './screenGameHost.js';
@@ -9,21 +10,21 @@ import './ScreenGame.scss';
 export const MESSAGE_MS = 8000;
 
 const MESSAGES = {
-  missing: { title: 'This game is not on this server', detail: 'It may have been moved or taken out of the games folder.' },
-  refused: { title: 'This screen cannot open games yet', detail: 'Sign in here, or send the game to a household screen.' },
   owned: { title: 'This game belongs to one person', detail: 'Its saved game is theirs. Send it with them as the player.' },
   failed: { title: 'The games could not be read', detail: 'The server did not answer. Send the game again in a moment.' },
 };
 
+/** @param {{ kind: string }} props  a code of gameStartFailures.mjs, or a kind above, which only this screen says */
 function Message({ kind, leave }) {
+  const { title, detail } = gameStartFailure(kind) ?? MESSAGES[kind];
   useEffect(() => {
     const id = setTimeout(leave, MESSAGE_MS);
     return () => clearTimeout(id);
   }, [leave]);
   return (
     <div className="screen-game__message" role="alert">
-      <h1>{MESSAGES[kind].title}</h1>
-      <p>{MESSAGES[kind].detail}</p>
+      <h1>{title}</h1>
+      <p>{detail}</p>
       <button type="button" autoFocus onClick={leave}>Close</button>
     </div>
   );
@@ -32,22 +33,23 @@ function Message({ kind, leave }) {
 const same = (a, b) => String(a ?? '').toLowerCase() === String(b ?? '').toLowerCase();
 
 function problemWith(game, viewer) {
-  if (!game) return 'missing';
-  if (viewer?.admitted === false) return 'refused';
+  if (!game) return 'NO_COPY';
+  if (viewer?.admitted === false) return 'ROM_REFUSED';
   if (game.saveOwner && !same(game.saveOwner, playerOf({ viewer, game }))) return 'owned';
   return null;
 }
 
 /** In place of the arcade: the one game, opened once, or the reason it does not open. */
-function OneGame({ catalogId, library, viewer, onSelectGame, leave }) {
+function OneGame({ catalogId, library, viewer, onSelectGame, onStartFailed, leave }) {
   const game = library.games.find((entry) => entry.catalogId === catalogId) ?? null;
   const problem = problemWith(game, viewer);
   const opened = useRef(false);
   useEffect(() => {
-    if (problem || opened.current) return;
+    if (opened.current) return;
     opened.current = true;
-    onSelectGame(game);
-  }, [problem, game, onSelectGame]);
+    if (!problem) onSelectGame(game);
+    else if (gameStartFailure(problem)) onStartFailed(problem, { catalogId, title: game?.title });
+  }, [problem, game, catalogId, onSelectGame, onStartFailed]);
   if (problem) return <Message kind={problem} leave={leave} />;
   return (
     <div className="screen-game__opening">
@@ -77,8 +79,8 @@ export function ScreenGame({ game: catalogId }) {
   // The id is read once: this page is one screen.
   const host = useMemo(() => screenGameHost({ leave: () => { setEnded(true); leave(); } }), [leave]);
   const onRead = useCallback((result) => { if (result?.failed) setFailed(true); }, []);
-  const renderShell = useCallback(({ library, viewer, onSelectGame }) => (ended ? null : (
-    <OneGame catalogId={catalogId} library={library} viewer={viewer} onSelectGame={onSelectGame} leave={leave} />
+  const renderShell = useCallback(({ library, viewer, onSelectGame, onStartFailed }) => (ended ? null : (
+    <OneGame catalogId={catalogId} library={library} viewer={viewer} onSelectGame={onSelectGame} onStartFailed={onStartFailed} leave={leave} />
   )), [catalogId, ended, leave]);
   return (
     <div className="screen-game">

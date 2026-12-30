@@ -1,5 +1,6 @@
 import express from 'express';
 import { sendInternalError } from '#api/utils/internalError.mjs';
+import { gameStartFailure } from '#shared/contracts/media/gameStartFailures.mjs';
 
 /**
  * HTTP surface for play sessions.
@@ -41,6 +42,10 @@ export function createArcadeGameSessionsRouter({ authorizeKioskAction = null, re
     if (observation.opened !== undefined && typeof observation.opened !== 'boolean') {
       return res.status(400).json({ error: 'observation.opened must be true or false' });
     }
+    const failure = observation.failure ?? null;
+    if (failure && (loaded !== false || !gameStartFailure(failure.code))) {
+      return res.status(400).json({ error: 'observation.failure needs a known code, and loaded: false' });
+    }
     if (observation.loaded === undefined && !legacyShapeWarned) {
       legacyShapeWarned = true;
       logger.warn?.('play.observation.legacy_shape', { surface });
@@ -57,6 +62,8 @@ export function createArcadeGameSessionsRouter({ authorizeKioskAction = null, re
           confidenceMs: Number(observation.confidenceMs ?? 0),
           loaded,
           opened: observation.opened === true,
+          // Only the code: the words for it are the server's.
+          ...(failure ? { failure: { code: failure.code } } : {}),
           loadId: observation.loadId ?? null,
           loadedAt: observation.loadedAt ?? null,
           content: observation.content ?? null,

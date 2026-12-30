@@ -51,7 +51,7 @@ function HostedConsole({ useBluetooth, ...props }) {
  * @param {{system:string, game:string|null}|null} [props.directLaunch]  launch once, past admission
  * @param {Function} [props.onMount]  called once the library has loaded, or with { failed: true }
  * @param {Function} [props.registerCloseGuard]  receives the running game's save barrier
- * @param {Function} [props.renderShell]  ({ library, viewer, onSelectGame, inputEnabled, onExit }) => the browse UI
+ * @param {Function} [props.renderShell]  ({ library, viewer, onSelectGame, inputEnabled, onExit, onStartFailed }) => the browse UI
  */
 export default function GamePlayer({ host: hostProp, directLaunch = null, onMount, registerCloseGuard, renderShell = null }) {
   const host = useMemo(() => resolveGameHost(hostProp), [hostProp]);
@@ -249,6 +249,10 @@ export default function GamePlayer({ host: hostProp, directLaunch = null, onMoun
   }, []);
 
   const handleArcadeGameOpened = useCallback(() => { reporterRef.current?.opened(); }, []);
+  // The shell names the game when it never got as far as a launch.
+  const handleStartFailed = useCallback((code, game = null) => {
+    reporterRef.current?.startFailed(code, { content: game && { contentId: playedGameId(game), title: game.title ?? null } });
+  }, []);
 
   // Idle re-lock: while sitting at the unlocked grid, re-lock after N minutes.
   useEffect(() => {
@@ -695,7 +699,7 @@ export default function GamePlayer({ host: hostProp, directLaunch = null, onMoun
         btInventory={host.btInventory}
         controllers={library.input?.controllers || []}
       />
-      {renderShell?.({ library, viewer, onSelectGame: handleSelectGame, inputEnabled: view === 'arcade', onExit: chrome.onExit })}
+      {renderShell?.({ library, viewer, onSelectGame: handleSelectGame, inputEnabled: view === 'arcade', onExit: chrome.onExit, onStartFailed: handleStartFailed })}
       {notice && createPortal(
         <div className="fitness-emulator-notice" role="status">{notice}</div>,
         document.body,
@@ -726,6 +730,7 @@ export default function GamePlayer({ host: hostProp, directLaunch = null, onMoun
             showInputActivity={settings.inputActivityLed !== false}
             onArcadeGameSessionStateChange={handleArcadeGameSessionStateChange}
             onArcadeGameOpened={handleArcadeGameOpened}
+            onStartFailed={handleStartFailed}
             onExit={handleExitGame}
             onExitGuardReady={setGameExitGuard}
             menuSection={menuSection}

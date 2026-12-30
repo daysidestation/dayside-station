@@ -78,6 +78,8 @@ export async function screenGame(page, { sent = {}, game = {}, settings = { auto
   const gates = new Map();
   let savedAt = null;
   const saves = [];
+  /** What the page told the play meter. */
+  const reports = [];
   await page.addInitScript(() => {
     window.__DAYSIDE_DEVICE_ID = 'office-tv';
     window.__pads = [];
@@ -103,12 +105,13 @@ export async function screenGame(page, { sent = {}, game = {}, settings = { auto
       if (request.method() !== 'GET') saves.push({ path, status: answer.status, body: request.postDataJSON() });
       return route.fulfill({ status: answer.status, json: await answer.json() });
     }
+    if (path.endsWith('/arcade-game-sessions/observations')) reports.push(request.postDataJSON());
     if (path === '/api/v1/screens/office-tv') return route.fulfill({ json: { screen: 'office-tv', layout: { children: [{ widget: 'clock', grow: 1 }] }, input: { type: 'keyboard' }, websocket: { commands: true, guardrails: { device: 'office-tv' } } } });
     if (isShellRead(path)) return route.fulfill({ json: shellAnswer(path) });
     return route.fulfill({ json: {} });
   });
   return {
-    ...server, send, sentGames, gates, saves,
+    ...server, send, sentGames, gates, saves, reports,
     /** A command from the server to the screen, such as a press on the phone's remote or another item. */
     command: (command, params) => {
       const envelope = JSON.stringify({ topic: SCREEN_COMMAND_TOPIC('office-tv'), ...buildCommandEnvelope({ targetDevice: 'office-tv', command, params, commandId: randomUUID() }) });

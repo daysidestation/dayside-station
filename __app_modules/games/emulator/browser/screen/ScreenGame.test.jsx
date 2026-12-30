@@ -62,7 +62,7 @@ describe('ScreenGame', () => {
 
   it.each([
     ['a game that is not here', library(), 'gb/no-such-game', /not on this server/],
-    ['a screen the server does not know', library({ admitted: false, sent: null }), 'gb/sample-game-usa', /cannot open games/],
+    ['a screen the server does not know', library({ admitted: false, sent: null }), 'gb/sample-game-usa', /not allowed to open this game/],
     ['a game that belongs to someone else', library({}, { saveOwner: 'child-b' }), 'gb/sample-game-usa', /belongs to one person/],
     ['a server that does not answer', new Error('down'), 'gb/sample-game-usa', /could not be read/],
   ])('says so and closes for %s', async (_what, answer, game, words) => {
@@ -74,6 +74,17 @@ describe('ScreenGame', () => {
     expect(closed).not.toHaveBeenCalled();
     await act(async () => { await vi.advanceTimersByTimeAsync(MESSAGE_MS); });
     expect(closed).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['a game that is not here', library(), 'gb/no-such-game', 'NO_COPY'],
+    ['a screen the server does not know', library({ admitted: false, sent: null }), 'gb/sample-game-usa', 'ROM_REFUSED'],
+  ])('reports %s once, under the id it was sent by', async (_what, answer, game, code) => {
+    open(answer, game);
+    await screen.findByRole('alert');
+    const reports = () => api.mock.calls.filter(([path]) => path.endsWith('/observations')).map(([, body]) => body);
+    await waitFor(() => expect(reports()).toHaveLength(1));
+    expect(reports()[0]).toMatchObject({ deviceId: 'office-tv', observation: { loaded: false, failure: { code }, content: { contentId: `arcade:${game}` } } });
   });
 
   it('opens a game that belongs to the player it was sent for', async () => {

@@ -572,6 +572,21 @@ describe('EmulatorConsole', () => {
       expect(h.container.querySelector('.emulator-error-retry')).toBeTruthy();
     });
 
+    it.each([
+      ['no first frame', (h) => h.engine.confirmFirstFrame.mockResolvedValue(false), 'CORE_FAILED', 'The game did not start'],
+      ['a core that throws', (h) => h.session.start.mockRejectedValue(new Error('abort(12)')), 'CORE_FAILED', 'The game did not start'],
+      ['a game file that is gone', (h) => h.session.start.mockRejectedValue(Object.assign(new Error('x'), { startFailure: 'NO_COPY' })), 'NO_COPY', 'This game is not on this server'],
+      ['a game file that is refused', (h) => h.session.start.mockRejectedValue(Object.assign(new Error('x'), { startFailure: 'ROM_REFUSED' })), 'ROM_REFUSED', 'This screen is not allowed to open this game'],
+    ])('%s is told to the host by its code, and said in words', async (_what, breakIt, code, title) => {
+      const onStartFailed = vi.fn();
+      const h = renderConsole({ props: { onStartFailed } });
+      breakIt(h);
+      await act(async () => {});
+      expect(onStartFailed.mock.calls).toEqual([[code]]);
+      expect(h.container.querySelector('.emulator-error-overlay').textContent).toContain(title);
+      expect(h.container.querySelector('.emulator-error-overlay').textContent).not.toContain('abort');
+    });
+
     it('Retry clears the error and re-boots the session', async () => {
       const h = renderConsole();
       h.engine.confirmFirstFrame.mockResolvedValue(false);
