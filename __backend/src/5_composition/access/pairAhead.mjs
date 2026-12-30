@@ -83,6 +83,9 @@ export function createPairAhead({ dataService, householdId, clock, logger, roles
     home: () => markHttpMiddleware((req, _res, next) => {
       openAtHome(req).then(open => { req.openAtHome = open; next(); }, next);
     }),
+    /** The same answer for a live connection being opened. It passes no middleware, so nobody has set `req.openAtHome`. */
+    homeSocket: ({ headers, socket }) => openAtHome({ headers, socket, householdId, method: 'GET',
+      secure: headers['x-forwarded-proto'] === 'https' || socket?.encrypted === true, get: name => headers[name.toLowerCase()] }),
     /**
      * What the installed dispatcher gives the activity routes once the rules are enforced. Until then there is no
      * household policy to ask: anybody at home reads what the household may see, and a screen reports for itself.
