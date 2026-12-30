@@ -8,7 +8,7 @@ import request from 'supertest';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createAuthRouter } from '#api/v1/routers/auth.mjs';
 import { createAdminRouter } from '#api/v1/routers/admin/index.mjs';
-import { createAdminDirectorRouter } from '#api/v1/routers/admin/director.mjs';
+import { createAdminDirectorRouter, createDemoResetRouter } from '#api/v1/routers/admin/director.mjs';
 import { DemoDirector } from '#apps/admin/DemoDirector.mjs';
 import { createDemoDirectorRouter } from '#composition/demoDirector.mjs';
 import { createAdminRecheck } from '#composition/starterLibrary.mjs';
@@ -32,7 +32,15 @@ const plain = (checkAuthority) => request(express().use(express.json(), router(c
 const start = (body = { moment: RIDE.id }) => call => call.send(body);
 
 it('answers an administrator with the grants as declared, and nobody else', async () => {
-  const area = await backendArea({ paths: [at], count: 5, mount: app => { app.use(at, router()); } });
+  const reset = vi.fn(() => true);
+  const demoReset = { checkAuthority: allowed, request: reset };
+  const confirm = call => call.send({ challenge: 'sample', confirmation: 'RESET DEMO' });
+  const area = await backendArea({ paths: [at], count: 6, mount: app => {
+    app.use(at, router(), createDemoResetRouter({ demoReset }));
+  } });
+  await area.guard('admin.director.write', client => confirm(client.post(at + '/reset')), { account: 'admin', spies: [reset], without: ['admin.director.read'] });
+  await area.allowed('admin', 'post', at + '/reset', { build: confirm, status: 202 });
+  expect(reset).toHaveBeenCalledTimes(1);
   await area.guard('admin.director.read', client => client.get(at + '/moments'), { account: 'admin', spies: [moments.list], without: ['admin.director.write'] });
   await area.guard('admin.director.write', client => start()(client.post(at + '/start')), { account: 'admin', spies: [moments.start], without: ['admin.director.read'] });
   expect((await area.allowed('admin', 'get', at + '/moments')).body.moments).toEqual([{ ...RIDE, who: { id: 'popeye', name: 'Popeye' } }]);
@@ -97,14 +105,16 @@ it('does not exist in an ordinary household', async () => {
     schedulerAdminService: {}, integrationsQueryService: {}, householdAdminService: {}, adminImageService: {}, adminArtService: { listWorks() {}, patchWork() {} } })));
   const answers = async () => {
     const http = admin();
-    return Promise.all([http.get(at + '/moments'), http.get(at + '/status'), http.post(at + '/start').send({ moment: RIDE.id })].map(async call => (await call).status));
+    return Promise.all([http.get(at + '/moments'), http.get(at + '/status'), http.post(at + '/start').send({ moment: RIDE.id }), http.post(at + '/reset')].map(async call => (await call).status));
   };
   expect(make()).toBeNull();
-  expect(await answers()).toEqual([404, 404, 404]);
+  expect(await answers()).toEqual([404, 404, 404, 404]);
   writeFileSync(join(dataDir, 'demo-seed.marker'), 'something else\n');
   expect(make()).toBeNull();
   writeFileSync(join(dataDir, 'demo-seed.marker'), 'dayside-demo-seed-v1\n');
-  expect((await answers()).slice(0, 2)).toEqual([200, 200]);
+  const enabled = await answers();
+  expect(enabled.slice(0, 2)).toEqual([200, 200]);
+  expect(enabled[3]).toBe(404);
 });
 
 it('tells the page that this is the demo, and says nothing about it elsewhere', async () => {
