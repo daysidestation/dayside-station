@@ -1,0 +1,134 @@
+// @vitest-environment node
+import { expect, test, vi } from 'vitest';
+import express from 'express';
+import request from 'supertest';
+import { accessModelAuthority, createAccessModelSources, readContractManifests, readContractCoverage } from '#composition/access/accessModelSources.mjs';
+import { unscopedHousehold } from '../../../tests/isolated/api/access/_unscopedHousehold.mjs';
+import { createAccessModelRouter } from '../../../__capabilities/iam/server/public.mjs';
+import { assess, verifyEvidence, editorialQueue } from './compliance.mjs';
+
+const id = 'nfc.household~map';
+const owner = '__capabilities/device-dispatch';
+const revision = 'a'.repeat(40);
+const now = '2026-12-30T00:00:00Z';
+const waiver = { owner, id, dimension: 'sandbox', approver: 'independent', rationale: 'No adapter',
+  followUp: 'Test on a disposable worker', expires: '2027-01-01T00:00:00Z' };
+const manifest = readContractManifests().find(m => m.owner === owner);
+const map = manifest.operations.find(o => o.operationId === 'nfc.household' && o.variant === 'map');
+const rows = [{ ...map, owner, id, publication: { visibility: 'published' }, stability: 'experimental',
+  documentation: { guide: 'guide.assign-tag' }, sandbox: { support: 'example-only' } }];
+const checks = { registration: 'confirmed', implementation: 'confirmed', identity: 'confirmed', IAM: 'confirmed',
+  documentation: 'confirmed', publication: 'confirmed', validation: 'confirmed', sandbox: 'missing',
+  discoverability: 'confirmed', compatibility: 'confirmed', editorial: 'confirmed' };
+const evidence = { revision, byId: { [id]: checks } };
+
+test("reopens a variant at the expiry instant", async () => {
+  expect(assess(rows, evidence, [waiver], waiver.expires).blockedIds).toContain('nfc.household~map')
+})
+
+test('requires an exact reviewed exemption and never exempts safety or examples', () => {
+  expect(assess(rows, evidence, [waiver], now).blockedIds).toEqual([]);
+  for (const patch of [{ id: 'nfc.household~read' }, { owner: 'tools' }, { approver: '' }, { expires: '2027-02-30T00:00:00Z' }]) {
+    expect(assess(rows, evidence, [{ ...waiver, ...patch }], now).blockedIds).toContain(id);
+  }
+  for (const dimension of Object.keys(checks).filter(d => d !== 'sandbox')) {
+    const broken = { byId: { [id]: { ...checks, [dimension]: 'missing' } } };
+    expect(assess(rows, broken, [waiver, { ...waiver, dimension }], now).blockedIds).toContain(id);
+  }
+  expect(editorialQueue(rows)[0]).toMatchObject({ id, owner, topics: ['jargon', 'placeholders', 'examples', 'recovery'] });
+});
+
+test('rejects missing selectors, stale proof and contradictory IAM decisions', () => {
+  const sources = Object.fromEntries(['links', 'matrix', 'coverage', 'reconciliation', 'parity', 'http']
+    .map(key => [key, { revision, status: 'passing' }]));
+  const proof = { revision, exitCode: 0, issues: [], sources, owners: { [owner]: { operations: [] } } };
+  expect(() => verifyEvidence(rows, proof, revision)).toThrow(/missing/i);
+  expect(() => verifyEvidence(rows, proof, 'b'.repeat(40))).toThrow(/revision/i);
+  proof.owners[owner].operations.push({ ...rows[0], evidence: [{ testId: id + '/decision', source: 'parity',
+    expected: 'deny', actual: 'allow', status: 'passing' }] });
+  expect(() => verifyEvidence(rows, proof, revision)).toThrow(/contradictory/i);
+});
+
+test('shows only same-revision operation coverage behind the Admin authority', async ({ onTestFinished }) => {
+  const report = assess(rows, evidence, [waiver], now);
+  const house = unscopedHousehold();
+  onTestFinished(() => { vi.unstubAllEnvs(); house.remove(); });
+  vi.stubEnv('DAYSIDE_SOURCE_SHA', revision);
+  house.dataService.system.writeAtomic('auth/contract-coverage', report);
+  expect(readContractCoverage(house.dataService, 'b'.repeat(40))).toBeNull();
+  const sources = createAccessModelSources(house);
+  const app = express();
+  app.use((req, res, next) => {
+    req.user = req.get('account');
+    req.householdId = 'fixture';
+    next();
+  });
+  app.use(createAccessModelRouter({ model: sources.model, authorize: accessModelAuthority({ householdId: 'fixture',
+    checkAuthority: req => ({ allowed: req.user === 'admin', status: 403 }) }) }));
+  const url = '/operations/' + id;
+  await request(app).get(url).expect(401);
+  await request(app).get(url).set('account', 'member').expect(403);
+  const result = await request(app).get(url).set('account', 'admin').expect(200);
+  expect(result.body.contractCoverage.byId[id]).toMatchObject({ owner, dimensions: { sandbox: 'exempt' } });
+  expect(result.text).not.toContain('independent');
+  expect((await sources.model()).operations().items.some(item => item.contractCoverage)).toBe(false);
+});
+
+test('keeps the monthly review queue separate and the public upload success-only', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { load } = await import('js-yaml');
+  const workflow = load(readFileSync('.github/workflows/architecture.yml', 'utf8'));
+  expect(workflow.on.schedule).toHaveLength(1);
+  const { steps } = workflow.jobs['api-contracts'];
+  const gate = steps.findIndex(step => step.run?.includes('--docs-evidence'));
+  const pack = steps.findIndex(step => step.run?.includes('npm run docs:bundle -- --out "$RUNNER_TEMP/docs"'));
+  expect(gate).toBeGreaterThan(steps.findIndex(step => step.run?.includes('operation-evidence.mjs /tmp')));
+  expect(pack).toBeGreaterThan(gate);
+  expect(steps[pack].if).toContain("github.ref == 'refs/heads/main'");
+  expect(steps[pack].if).toContain("github.event_name == 'push'");
+  const upload = steps.find(step => step.with?.name === 'docs-${{ github.sha }}-${{ github.run_attempt }}');
+  expect(upload.with.path).toBe('${{ runner.temp }}/docs/public/');
+  expect(upload.if).toContain('success()');
+  const privateUpload = steps.find(step => step.with?.name === 'api-contract-coverage');
+  expect(privateUpload.if).toBe('always()');
+  expect(privateUpload.with.path).toContain('/tmp/api-editorial-queue.json');
+  expect(privateUpload.with.path).not.toContain('/public/');
+});
+
+test('rejects a published request without a verified request example and an expired review', async () => {
+  const { statuses, independentReview } = await import('./compliance.mjs');
+  const { mkdtempSync, writeFileSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { sha256 } = await import('./bundle.mjs');
+  const payload = { operations: [{ id }], search: [{ id }], examples: [{ id, location: '200' }] };
+  const review = { beforeSha: 'b'.repeat(40), sourceSha: revision, approvals: [],
+    editorial: [{ owner, id, reviewer: 'reviewer', acknowledgedAt: now, expires: waiver.expires }] };
+  const path = mkdtempSync(tmpdir() + '/docs-review-') + '/review.json';
+  writeFileSync(path, JSON.stringify(review));
+  const env = { DOCS_REVIEW: path, DOCS_REVIEW_SHA256: sha256(JSON.stringify(review)) };
+  expect(() => independentReview(env, revision, review.beforeSha, waiver.expires)).toThrow(/expired/);
+  expect(() => independentReview({ ...env, DOCS_REVIEW_SHA256: '' }, revision, review.beforeSha, now)).toThrow(/untrusted/i);
+  const result = () => assess(rows, { revision, byId: { [id]: statuses(rows[0], {
+    payload, review, residuals: new Set(), blocked: new Set() }) } }, [waiver], now);
+  expect(result().blockedIds).toEqual([id]);
+  expect(result().byId[id].dimensions.validation).toBe('missing');
+  payload.examples.push({ id, location: 'request' });
+  expect(result().blockedIds).toEqual([]);
+});
+
+test('missing evidence cannot inherit an allowance without a measured omission', () => {
+  const unclassified = { ...rows[0], publication: undefined };
+  const baseline = [{ id, owner, dimension: 'publication' }];
+  const proof = { ...evidence, baseline, byId: { [id]: { ...checks, sandbox: 'inapplicable', publication: 'missing' } } };
+  expect(assess([unclassified], proof, [], now).blockedIds).toEqual([]);
+  const hidden = { ...unclassified, publication: { visibility: 'internal', reason: 'Only on the station' } };
+  expect(assess([hidden], proof, [], now).blockedIds).toEqual([id]);
+});
+
+test('publication cannot substitute catalog membership for a checked example', async () => {
+  const { statuses } = await import('./compliance.mjs');
+  const options = { payload: { operations: [{ id }], search: [{ id }], examples: [] }, residuals: new Set(), blocked: new Set() };
+  for (const channel of ['cli', 'job', 'ws', 'http']) {
+    expect(statuses({ ...rows[0], channel }, options).validation).toBe('missing');
+  }
+});

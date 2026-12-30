@@ -450,6 +450,27 @@ function runIntegrationTests(operations) {
 }
 
 if (existsSync(process.argv[1] ?? '') && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
+  if (process.argv[2] === '--docs-evidence') {
+    const directory = process.argv[3];
+    if (!directory || process.argv.length !== 4) throw new Error('Expected one evidence directory');
+    // The existing HTTP evidence producer imports compileInventory from
+    // this module. Let it finish linking before loading the evidence gate.
+    process.exitCode = 1;
+    import('./docs/compliance.mjs').then(({ runCompliance }) => runCompliance(directory)).then(digest => {
+      if (digest && process.env.GITHUB_OUTPUT) {
+        writeFileSync(process.env.GITHUB_OUTPUT, 'digest=' + digest + '\n', { flag: 'a' });
+      }
+      process.exitCode = 0;
+    }).catch(error => {
+      writeFileSync(join(directory, 'api-docs-failure.json'), JSON.stringify({ revision: process.env.GITHUB_SHA, error: error.message }));
+      console.error(error.message);
+    });
+  } else {
+    runContracts();
+  }
+}
+
+function runContracts() {
   let outputPath;
   try {
     const { values } = parseArgs({ options: { mode: { type: 'string', default: 'local' }, inventory: { type: 'string', default: '/tmp/api-inventory.json' }, out: { type: 'string' } } });

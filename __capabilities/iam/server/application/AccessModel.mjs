@@ -1,3 +1,4 @@
+import { contractCoverageFor } from './contractCoverage.mjs';
 import { isAccessIdentifier } from '#domains/access/value-objects/Membership.mjs';
 import { decideAccess } from '#domains/access/services/AccessPolicy.mjs';
 import { resolveGrants } from '../domain/resolveGrants.mjs';
@@ -48,7 +49,7 @@ function memo(compute) {
 export function createAccessModel({
   manifests = [], policy = null, roster = null, screens = null, services = [], mode = 'off', live = 'on', liveState = 'open',
   policySaved = false, rosterSaved = false, installation = null, unchecked = null, alsoNeeds = () => [], reasons = {},
-  profileRoles = null,
+  profileRoles = null, contractCoverage = null,
 }) {
   const householdId = policy?.householdId ?? roster?.householdId ?? null;
   const members = (roster?.members ?? []).filter(member => member?.active !== false);
@@ -732,6 +733,7 @@ export function createAccessModel({
       const permission = permissions.get(row.action);
       return {
         ...row, ...placed.get(id),
+        ...(!row.invalid && contractCoverage && { contractCoverage: contractCoverageFor(contractCoverage, id, placed.get(id).owner) }),
         permission: permission ? { id: permission.id, path: pathOf(permission.id), serviceId: permission.serviceId, sensitive: permission.sensitive } : null,
         alsoNeeds: row.alsoNeeds ?? prerequisites.get(row.id) ?? [],
         callers: callers(row),

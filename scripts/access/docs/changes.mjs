@@ -6,6 +6,36 @@ const auth = new Set(['access', 'action', 'additionalActions', 'additionalAction
 const prose = new Set(['summary', 'description', 'examples', 'example', 'title', 'reason', 'sandbox']);
 const breaks = new Set(['removal', 'required-input', 'auth', 'effects', 'defaults', 'narrowing', 'contract']);
 
+// Resolve only direct, owner-local response objects on comparison copies.
+// Keep raw snapshots in the approval digest and out of the projection.
+function comparable(row) {
+  if (!row.responseRefs) return row;
+  const { responseRefs, ...copy } = structuredClone(row);
+  for (const [code, response] of Object.entries(copy.http.responses)) {
+    if (Object.keys(response).length === 1 && Object.hasOwn(responseRefs, response.$ref)) {
+      copy.http.responses[code] = responseRefs[response.$ref];
+    }
+  }
+  return copy;
+}
+
+function extendsOpenObjects(old, next) {
+  if (!Array.isArray(old) || !Array.isArray(next) || old.length !== next.length) return false;
+  const names = new Set(old.flatMap(s => [...Object.keys(s?.properties ?? {}), ...s?.required ?? []]));
+  return old.every((schema, i) => {
+    if (schema?.type !== 'object' || !schema.properties || !next[i]?.properties ||
+        Object.keys(schema).some(key => !['type', 'properties', 'required', 'description'].includes(key))) return false;
+    const { properties, ...rest } = schema;
+    const { properties: updated, ...current } = next[i];
+    for (const name of Object.keys(updated)) {
+      if (!Object.hasOwn(properties, name) && names.has(name)) return false;
+      names.add(name);
+    }
+    return canonical(rest) === canonical(current) && Object.keys(properties).every(name =>
+      Object.hasOwn(updated, name) && canonical(properties[name]) === canonical(updated[name]));
+  });
+}
+
 function classify(before, after) {
   if (!before) return ['addition'];
   if (!after) return ['removal'];
@@ -14,6 +44,8 @@ function classify(before, after) {
 
   function visit(old, next, key, parent, response = false, additional) {
     if (canonical(old) === canonical(next)) return;
+    if (response && key === 'schema' && old?.allOf && next?.allOf && Object.keys(old).length === 1 &&
+        Object.keys(next).length === 1 && extendsOpenObjects(old.allOf, next.allOf)) return add('addition');
     // These dictionaries contain user-chosen names, including names like
     // "title" that would otherwise be mistaken for editorial annotations.
     if (['properties', '$defs', 'definitions', 'responses', 'content'].includes(key)) {
@@ -84,7 +116,7 @@ function classify(before, after) {
       'additionalProperties', 'format'].includes(key) || /^(min|max|exclusive)/.test(key)) return add('narrowing');
     add(next === undefined ? 'removal' : 'contract');
   }
-  visit(before, after, 'row');
+  visit(comparable(before), comparable(after), 'row');
   return [...kinds].sort();
 }
 

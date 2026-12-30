@@ -22,7 +22,14 @@ export function normalize(manifests) {
       if (ids.has(id)) throw new Error('Duplicate operation ' + id);
       ids.add(id);
       // YAML aliases may share objects across differently classified variants.
-      return { ...structuredClone(operation), owner: declaration.owner, id };
+      const row = { ...structuredClone(operation), owner: declaration.owner, id };
+      for (const response of Object.values(operation.http?.responses ?? {})) {
+        const name = /^#\/components\/responses\/([^/]+)$/.exec(response?.$ref)?.[1];
+        if (name && Object.hasOwn(manifest.components?.responses ?? {}, name)) {
+          (row.responseRefs ??= {})[response.$ref] = structuredClone(manifest.components.responses[name]);
+        }
+      }
+      return row;
     });
   });
 }

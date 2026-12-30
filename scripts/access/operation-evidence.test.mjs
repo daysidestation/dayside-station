@@ -255,3 +255,14 @@ it.each([
   mutate(input.reports.parity.comparisons[0]);
   expect(evidenceIndex(input)).toMatchObject({ complete: false, exitCode: 1 });
 });
+
+it('feeds the documentation gate with the real serialized operation evidence index', async () => {
+  const { verifyEvidence } = await import('./docs/compliance.mjs');
+  const input = fixture();
+  const [{ owner, operations: [op] }] = input.manifests;
+  const rows = [{ ...op, owner, id: 'sample~read' }];
+  const proof = () => JSON.parse(JSON.stringify(evidenceIndex(input)));
+  expect(verifyEvidence(rows, proof(), input.revision).links['sample~read']).toContain('sample~read/decision/member');
+  input.reports.parity.results[0].actual = 'allow';
+  expect(() => verifyEvidence(rows, proof(), input.revision)).toThrow(/failed/i);
+});

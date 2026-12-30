@@ -49,6 +49,11 @@ function fixture(ids = [read]) {
 }
 
 const mixedNfc = fixture();
+test('keeps private response comparison definitions out of projection', () => {
+  const input = fixture();
+  for (const row of input) row.responseRefs = { private: 'HIDDEN_DEFINITION' };
+  expect(JSON.stringify(project(input, [read]))).not.toContain('HIDDEN_DEFINITION');
+});
 test('requires explicit exclusions and rejects inconsistent ownership on shared responses', () => {
   const input = fixture();
   const conflict = input[1].http.responses[409];

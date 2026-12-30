@@ -12,6 +12,15 @@ function check(ok, message) {
 
 // Reconcile before reading. Never open a path supplied by a Markdown link.
 export function registeredGuides(paths, read, rows) {
+  return checkSources(paths, read, rows, false);
+}
+
+// Check the unpublished draft graph without returning a selection.
+export function checkWithheldGuides(paths, read, rows) {
+  checkSources(paths, read, rows, true);
+}
+
+function checkSources(paths, read, rows, withheld) {
   const registry = yaml.load(read(registryPath));
   const owners = new Set(registryEntries(registry).map(entry => entry.owner));
   const expected = new Map();
@@ -32,7 +41,7 @@ export function registeredGuides(paths, read, rows) {
     files[path] = read(path);
   }
   for (const path of expected.keys()) check(files[path], 'Missing guide ' + path);
-  return resolveGuides(files, rows, expected);
+  return resolve(files, rows, expected, withheld);
 }
 
 function inspectMarkdown(id, body) {
@@ -56,7 +65,7 @@ function inspectMarkdown(id, body) {
   return { anchors, links };
 }
 
-function parse(path, source, expected) {
+function parse(path, source, expected, withheld) {
   const match = /^---\n([\s\S]*?)\n---\n([\s\S]+)$/.exec(source.replaceAll('\r\n', '\n'));
   check(match && match[2].trim(), 'Missing guide metadata or body ' + path);
   const meta = yaml.load(match[1], { schema: yaml.JSON_SCHEMA });
@@ -67,7 +76,7 @@ function parse(path, source, expected) {
     (!expected.has(path) || expected.get(path) === id), 'Invalid guide ID ' + path);
   const prefix = note ? owner + '/api.docs/' : path.startsWith(shared) ? shared : 'guides/';
   check((!note || isContractOwnerPath(owner)) && path.startsWith(prefix) && filename.test(path.slice(prefix.length)), 'Invalid guide path ' + path);
-  check(audience === 'self-hoster' && publication === 'published', id + ' requires public review');
+  check(audience === 'self-hoster' && publication === (withheld ? 'withheld' : 'published'), id + ' requires public review');
   for (const list of [operations, related]) {
     check(Array.isArray(list) && list.every(item => typeof item === 'string') &&
       list.length === new Set(list).size, id + ' invalid dependencies');
@@ -80,16 +89,20 @@ function parse(path, source, expected) {
 }
 
 export function resolveGuides(files, rows, expected = new Map()) {
+  return resolve(files, rows, expected, false);
+}
+
+function resolve(files, rows, expected, withheld) {
   const docs = new Map();
   const operations = new Map(rows.map(row => [row.id, row]));
   for (const [path, source] of Object.entries(files)) {
-    const doc = parse(path, source, expected);
+    const doc = parse(path, source, expected, withheld);
     const { id } = doc.guide;
     check(!docs.has(id), 'Duplicate guide ' + id);
     docs.set(id, doc);
     for (const key of doc.guide.operations) {
       const row = operations.get(key);
-      check(row?.publication?.visibility === 'published', id + ' unavailable operation ' + key);
+      check(row && (withheld || row.publication?.visibility === 'published'), id + ' unavailable operation ' + key);
       check(!doc.note || row.owner === doc.owner, id + ' wrong owner for ' + key);
     }
   }
@@ -114,7 +127,7 @@ export function resolveGuides(files, rows, expected = new Map()) {
       check(!visiting.has(key), id + ' operation cycle at ' + key);
       visiting.add(key);
       const row = operations.get(key);
-      check(row?.publication?.visibility === 'published', id + ' unavailable operation ' + key);
+      check(row && (withheld || row.publication?.visibility === 'published'), id + ' unavailable operation ' + key);
       for (const dependency of row.documentation?.related ?? []) visitOperation(dependency);
       visiting.delete(key);
       closure.add(key);
@@ -158,6 +171,7 @@ export function resolveGuides(files, rows, expected = new Map()) {
     return result;
   }
 
+  if (withheld) for (const id of expected.values()) visit(id);
   for (const row of rows) {
     const id = row.documentation?.guide;
     if (row.publication?.visibility !== 'published' || !id) continue;

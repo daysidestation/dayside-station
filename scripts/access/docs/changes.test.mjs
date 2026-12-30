@@ -237,3 +237,45 @@ test('includes a reviewed IAM-only migration without exposing IAM facts or hidde
   candidate[0].iam.scope = 'person';
   expect(compareDocs(base, candidate, 'beta', records, selection).blocked).toBe(true);
 });
+
+test('compares referenced response bodies without granting request compatibility', () => {
+  const source = yaml.load(readFileSync('__capabilities/iam/api.contract.yml', 'utf8'));
+  const pick = () => normalize([source]).find(r => r.id === 'explorer.assumption.issue');
+  const after = pick();
+  const prior = structuredClone(after);
+  delete prior.responseRefs;
+  prior.http.responses[403] = { description: 'Refused' };
+  expect(compareDocs([prior], [after], 'beta').blocked).toBe(false);
+  source.components.responses.IamStatus403.content['application/json'].schema.properties.status.const = 401;
+  expect(compareDocs([after], [pick()], 'beta').blocked).toBe(true);
+  const unresolved = structuredClone(after);
+  delete unresolved.responseRefs;
+  expect(compareDocs([prior], [unresolved], 'beta').blocked).toBe(true);
+});
+
+test('accepts additional properties only on otherwise unchanged open response allOf', () => {
+  const shape = { type: 'object', properties: { id: { type: 'string' } } };
+  const list = (schema, request) => {
+    const body = { content: { 'application/json': { schema } } };
+    return [{ id, http: request ? { requestBody: body } : { responses: { 200: body } } }];
+  };
+  for (const [patch, request, blocked] of [[{}, false, false], [{ additionalProperties: false }, false, true], [{}, true, true]]) {
+    const schema = { allOf: [{ ...shape, ...patch }] };
+    const next = structuredClone(schema);
+    next.allOf[0].properties.variant = { type: 'string' };
+    expect(compareDocs(list(schema, request), list(next, request), 'beta').blocked).toBe(blocked);
+  }
+});
+
+test('does not widen a closed response or constrain a name declared by another allOf branch', () => {
+  const old = { type: 'object', properties: { id: { type: 'string' } } };
+  const list = schema => [{ id, http: { responses: { 200: { content: { 'application/json': { schema } } } } } }];
+  for (const schema of [
+    { allOf: [old], unevaluatedProperties: false },
+    { allOf: [old, { type: 'object', properties: { variant: { type: 'string' } } }] },
+  ]) {
+    const next = structuredClone(schema);
+    next.allOf[0].properties.variant = { type: 'integer' };
+    expect(compareDocs(list(schema), list(next), 'beta').blocked).toBe(true);
+  }
+});

@@ -1,6 +1,8 @@
 name: Architecture
 
 on:
+  schedule:
+    - cron: '17 9 1 * *'
   pull_request:
   push:
     # Throwaway probe branches (a deliberate "this must be rejected" push) are
@@ -78,6 +80,11 @@ jobs:
 
   api-contracts:
     if: vars.DAYSIDE_IAM_CONTRACTS != '0'
+    permissions:
+      contents: read
+      actions: read
+    env:
+      DOCS_CAPTURE: /tmp/api-reconciliation.json
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -121,6 +128,8 @@ jobs:
           frontend/src/modules/Admin/Access/ActionsPage.test.jsx
           frontend/src/modules/Admin/Access/ActionsRouting.test.jsx
           frontend/src/modules/Admin/Explorer/ApiExplorer.test.jsx
+      - name: Verify documentation checks and authorized operation detail
+        run: npm run test:file -- scripts/access/docs/ frontend/src/modules/Admin/Access/ContractCoverage.test.jsx
       - name: Capture disposable installed operations
         run: |
           node scripts/access/rehearse-installed.mjs --capture-only /tmp/api-contract-capture.json
@@ -181,12 +190,60 @@ jobs:
           assert.equal(owner.reason, 'host_required');
           assert.equal(owner.enforcing, 403);
           NODE
+      # The independent reviewer pins an exact run and byte digest. No
+      # candidate checkout supplies reviews or receives a publisher token.
+      - name: Read the independently approved private snapshot
+        if: github.ref == 'refs/heads/main' && vars.DOCS_REVIEW_SOURCE_SHA == github.sha
+        uses: actions/download-artifact@v4
+        with:
+          name: docs-review-${{ github.sha }}
+          path: ${{ runner.temp }}/review
+          run-id: ${{ vars.DOCS_REVIEW_RUN_ID }}
+          github-token: ${{ github.token }}
+      - name: Select trusted history and record the UTC build instant
+        if: always()
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          REVIEW_DIGEST: ${{ vars.DOCS_REVIEW_SOURCE_SHA == github.sha && vars.DOCS_REVIEW_SHA256 || '' }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
+            BASE_SHA=$(git rev-parse HEAD^1)
+          elif [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" != refs/heads/main ]]; then
+            BASE_SHA=$(git merge-base HEAD origin/main)
+          fi
+          echo "DOCS_BASE_SHA=$BASE_SHA" >> "$GITHUB_ENV"
+          echo "DOCS_BUILD_UTC=$(date -u +%FT%TZ)" >> "$GITHUB_ENV"
+          if [[ "$GITHUB_REF" == refs/heads/main && -n "$REVIEW_DIGEST" ]]; then
+            echo "DOCS_REVIEW=$RUNNER_TEMP/review/review.json" >> "$GITHUB_ENV"
+            echo "DOCS_REVIEW_SHA256=$REVIEW_DIGEST" >> "$GITHUB_ENV"
+          fi
+      - name: Gate documentation for the complete inventory
+        id: coverage
+        if: always()
+        run: node scripts/access/check-api-contracts.mjs --docs-evidence /tmp
+      - name: Package the approved selection
+        id: package
+        if: success() && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.coverage.outputs.digest != ''
+        env:
+          EXPECTED: ${{ steps.coverage.outputs.digest }}
+        run: |
+          npm run docs:bundle -- --out "$RUNNER_TEMP/docs"
+          echo "$EXPECTED  $RUNNER_TEMP/docs/public/manifest.json" | sha256sum --check
+      - uses: actions/upload-artifact@v4
+        if: success() && steps.package.outcome == 'success'
+        with:
+          name: docs-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/docs/public/
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: api-contract-coverage
           path: |
             /tmp/api-evidence.json
+            /tmp/api-docs-*.json
+            /tmp/api-editorial-queue.json
+            ${{ runner.temp }}/docs/private/audit.json
             /tmp/api-http-review.json
             /tmp/api-permission-matrix.json
             /tmp/api-decision-parity.json

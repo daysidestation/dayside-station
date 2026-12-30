@@ -245,6 +245,13 @@ export function createAccessActivity({ householdId, clock }) {
   };
 }
 
+// The build supplies its full revision independently of the private CI report.
+export function readContractCoverage(dataService, revision = process.env.DAYSIDE_SOURCE_SHA) {
+  if (!/^[a-f0-9]{40}$/.test(revision)) return null;
+  const { found, value } = dataService.system.readStrictEntry('auth/contract-coverage');
+  return found && value?.revision === revision ? value : null;
+}
+
 export function createAccessModelSources({
   configService, dataService, clock = Date.now, stations = null, readMode = () => ({ mode: 'off', live: 'on' }), liveEnforced = () => false,
   appRoutes = {}, logger = null, keepMs = 5000, activity = null,
@@ -315,6 +322,7 @@ export function createAccessModelSources({
     const installationPolicy = attempt('installation_policy', 'installation', () => runtime.policies.read(null));
     return {
       manifests, policy, roster, unchecked, reasons,
+      contractCoverage: attempt('contract_coverage', 'contractCoverage', () => readContractCoverage(dataService)),
       services: services.map(row => ({ ...row, lastCalledAt: activity?.lastCalledAt(primary, row.id) ?? null })),
       profileRoles: roster ? attempt('profile', 'profileRoles', () => profileRolesOf(runtime, roster)) : null,
       screens: await pairedScreens(primary, reasons),

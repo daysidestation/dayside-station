@@ -1,3 +1,4 @@
+import ContractCoverage from './ContractCoverage.jsx';
 import React, { useLayoutEffect, useMemo, useRef } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { inputCount } from '../../../lib/ui/keyboardModality.js';
@@ -96,6 +97,7 @@ export function OperationView({ data, model }) {
         <TryIt row={data} />
       </ul>
     </Section>
+    <ContractCoverage report={data.contractCoverage} id={data.id} owner={data.owner} />
     <OperationRecords data={data} model={model} />
   </>;
 }
