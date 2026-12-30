@@ -20,6 +20,24 @@ http.createServer((_request, response) => response.end(label)).listen(0, functio
 `;
 let app; let supervisor; let env;
 
+function recordingGrant(state) {
+  const id = `grant-${state}`;
+  const sourceId = `strap-${state}`;
+  const receiverIds = [`receiver-${state}`];
+  const grant = {
+    id, takeId: `take-${state}`, instanceId: 'demo', generation: 'generation', participantId: 'popeye',
+    roomId: 'room', programId: 'program', screenId: `screen-${state}`, controllerId: `controller-${state}`,
+    sourceIds: [sourceId], receiverIds, routes: [{ sourceId, receiverIds }],
+    state, expiresAt: 1000,
+  };
+  if (state === 'interrupted') grant.interruption = { reason: 'expired', at: 1000 };
+  if (state === 'ended') {
+    grant.end = { reason: 'operator-ended', at: 900 };
+    grant.acquisition = { grantId: id, status: 'blocked', topologyDigest: null, sourceKeys: null };
+  }
+  return grant;
+}
+
 const url = () => `http://127.0.0.1:${readText(app, 'port')}/`;
 const answer = () => fetch(url()).then((reply) => reply.text(), () => null);
 const starts = () => (fs.existsSync(path.join(app, 'starts')) ? readText(app, 'starts').trim().split('\n') : []);
@@ -186,12 +204,14 @@ describe('what is refused leaves the demo running as it was', () => {
     put(app, { 'data/system/config/system-local.docker.yml': { recording: { root } } });
     const ledger = path.join(root, 'reservations.json');
     for (const state of ['preparing', 'armed', 'recording', 'interrupted']) {
-      fs.writeFileSync(ledger, JSON.stringify({ version: 1, grants: [{ state: 'ended' }, { state }] }));
+      fs.writeFileSync(ledger, JSON.stringify({ version: 1, grants: [recordingGrant('ended'), recordingGrant(state)] }));
       await untouched(run('start', 'new-household'), new RegExp(`take is ${state}`));
     }
     fs.writeFileSync(ledger, '{');
     await untouched(run('start', 'new-household'), /cannot be read/);
     fs.writeFileSync(ledger, JSON.stringify({ version: 1, grants: [{ state: 'ended' }] }));
+    await untouched(run('start', 'new-household'), /cannot be read/);
+    fs.writeFileSync(ledger, JSON.stringify({ version: 1, grants: [recordingGrant('ended')] }));
     const { child, ended } = command('start', 'new-household');
     await expect.poll(starts, { timeout: 40_000 }).toEqual(['old', 'new']);
     expect(read(app, 'data/system/config/system-local.docker.yml')).toEqual({ recording: { root } });
@@ -228,7 +248,7 @@ it('changes nothing during a recording take, and catches up after it', async () 
   fs.mkdirSync(root, { mode: 0o700 });
   provisionRecordingGrantFile(root);
   put(app, { 'data/system/config/system-local.docker.yml': { recording: { root } } });
-  const take = (state) => fs.writeFileSync(path.join(root, 'reservations.json'), JSON.stringify({ version: 1, grants: [{ state }] }));
+  const take = (state) => fs.writeFileSync(path.join(root, 'reservations.json'), JSON.stringify({ version: 1, grants: [recordingGrant(state)] }));
   const written = () => fs.existsSync(path.join(app, 'data/household/fitness/log'));
   for (const state of ['armed', 'recording', 'interrupted']) {
     take(state);
