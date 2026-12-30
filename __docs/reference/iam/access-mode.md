@@ -40,7 +40,8 @@ for the running build every request is answered 503.
 | Where to see what was refused | [`iam-rollout.mjs report`](warning-mode.md#the-report) or Admin's Access view | [Decision observability](../../runbooks/iam-observability.md) |
 
 These refuse in both, because they are not about who is asking: a page of another website, plain
-HTTP where screens pair, a wrong key or code, and a caller outside the house with no sign-in.
+HTTP where screens pair, a wrong key or code, and a caller outside the house with no sign-in, for
+the apps behind the outside door.
 
 ## Writing a check that follows the mode
 
