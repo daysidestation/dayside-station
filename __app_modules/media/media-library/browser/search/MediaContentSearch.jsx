@@ -309,7 +309,8 @@ export function MediaContentSearch({ inputRef: suppliedInputRef }) {
           resultExtraActions={extraActions}
           resultRowLabels={rowLabels}
           renderArt={(item, Icon) => <ArtFrame item={item.thumbnail || !item.imageUrl ? item : { ...item, thumbnail: item.imageUrl }} icon={Icon} iconSize={16} />}
-          renderArtSet={(items, rows) => <ArtCollection items={items} className="media-search-art">{rows}</ArtCollection>}
+          // Always square: a source that answers later must not resize the rows on screen.
+          renderArtSet={(items, rows) => <ArtCollection frame="square" items={items} className="media-search-art">{rows}</ArtCollection>}
           // The box names the scope it searches while one other than All is on.
           placeholder={wholeCatalog || !currentScope?.label ? 'Search the library…' : `Search ${currentScope.label}…`}
           selectContainers

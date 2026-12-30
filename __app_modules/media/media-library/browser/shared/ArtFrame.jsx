@@ -1,7 +1,7 @@
 // shared/ArtFrame.jsx
 // The one component that draws a library item's cover. Its frame comes from the
 // set it stands in (ArtCollection.jsx), or from the item's own shape when it is
-// `alone` or in a strip. The frame has its final size and a neutral fill from
+// `alone`. The frame has its final size and a neutral fill from
 // the first paint; the sign for the item's kind stands in it until the picture
 // arrives, and stays when there is none or it fails to load.
 //
@@ -36,13 +36,21 @@ const whenIdle = (run) => {
 /**
  * The shape an item's cover has on its own, held for as long as that item stays:
  * a later answer never moves the page under someone's finger.
+ *
+ * A shape can arrive after its picture. Until then the cover counts as square. The
+ * shape is taken when it comes only if the box keeps its size: it is square too, or
+ * the box is the set's (`boxed`). A cover alone would grow or shrink, so it stays
+ * square until the item changes.
+ * @param {Object|null} item
+ * @param {boolean} [boxed] - the box has its size from the set, not from this shape
  */
-export function useHeldShape(item) {
+export function useHeldShape(item, boxed = false) {
   const key = `${item?.id ?? item?.contentId ?? ''}|${artUrlOf(item) ? 1 : 0}`;
-  const said = artShapeOf(item) ?? 'square';
+  const said = artShapeOf(item);
   const [held, setHeld] = useState({ key, shape: said });
-  if (held.key !== key) setHeld({ key, shape: said });
-  return held.key === key ? held.shape : said;
+  const fresh = held.key !== key || (held.shape === null && said !== null && (boxed || said === 'square'));
+  if (fresh) setHeld({ key, shape: said });
+  return (fresh ? said : held.shape) ?? 'square';
 }
 
 function drawBackdrop(img, canvas) {
@@ -77,9 +85,9 @@ export function ArtFrame({
   item, alone = false, icon = null, iconSize = 20, className = '', testId, imgTestId, onFailed = null, children = null,
 }) {
   const set = useContext(ArtContext);
-  const own = useHeldShape(item);
-  const treatment = alone || !set ? 'alone' : set.treatment;
-  const shape = treatment === 'frame' ? set.frame : own;
+  const boxed = !alone && !!set;
+  const own = useHeldShape(item, boxed);
+  const shape = boxed ? set.frame : own;
 
   const url = artUrlOf(item);
   const [seen, setSeen] = useState({ url: null, state: null });
@@ -117,7 +125,7 @@ export function ArtFrame({
       className={`art-frame${className ? ` ${className}` : ''}`}
       data-testid={testId}
       data-art-frame={shape}
-      data-art-treatment={treatment}
+      data-art-alone={boxed ? undefined : ''}
     >
       {backdrop && <canvas ref={canvasRef} className="art-frame__backdrop" data-art-backdrop="" aria-hidden />}
       {state !== 'loaded' && (

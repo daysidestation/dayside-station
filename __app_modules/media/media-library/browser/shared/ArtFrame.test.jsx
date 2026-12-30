@@ -21,12 +21,12 @@ const shapeOf = (id) => screen.getByTestId(`f-${id}`).getAttribute('data-art-fra
 afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); });
 
 describe('ArtCollection', () => {
-  it('declares its mix, its commonest shape and its treatment', () => {
+  it('declares its mix, its commonest shape and its frame', () => {
     render(set([film, album, film]));
     const el = screen.getByTestId('set');
     expect(el).toHaveAttribute('data-art-mix', 'mixed');
     expect(el).toHaveAttribute('data-art-shape', 'tall');
-    expect(el).toHaveAttribute('data-art-treatment', 'frame');
+    expect(el).toHaveAttribute('data-art-frame', 'square');
   });
 
   it('with no picture at all it says none and names no shape', () => {
@@ -62,17 +62,20 @@ describe('ArtFrame: the frame', () => {
     expect(['film', 'album', 'episode'].map(shapeOf)).toEqual(['square', 'square', 'square']);
   });
 
-  it('a strip: each frame takes its own item\'s shape', () => {
-    render(set([film, album, episode], { treatment: 'strip' }));
-    expect(['film', 'album', 'episode'].map(shapeOf)).toEqual(['tall', 'square', 'landscape']);
-    expect(screen.getByTestId('f-film')).toHaveAttribute('data-art-treatment', 'strip');
+  it('a set told its frame keeps it whatever joins, and still says what it holds', () => {
+    const { rerender } = render(set([film], { frame: 'square' }));
+    expect(screen.getByTestId('set')).toHaveAttribute('data-art-mix', 'uniform');
+    expect(shapeOf('film')).toBe('square');
+    rerender(set([film, album], { frame: 'square' }));
+    expect(screen.getByTestId('set')).toHaveAttribute('data-art-mix', 'mixed');
+    expect(['film', 'album'].map(shapeOf)).toEqual(['square', 'square']);
   });
 
   it('one cover alone: its own shape, inside a set or out of one', () => {
     render(<><ArtFrame item={film} testId="out" /><ArtCollection items={[film, album]}><ArtFrame alone item={episode} testId="in" /></ArtCollection></>);
     expect(screen.getByTestId('out')).toHaveAttribute('data-art-frame', 'tall');
     expect(screen.getByTestId('in')).toHaveAttribute('data-art-frame', 'landscape');
-    expect(screen.getByTestId('in')).toHaveAttribute('data-art-treatment', 'alone');
+    expect(screen.getByTestId('in')).toHaveAttribute('data-art-alone');
   });
 
   it('alone, it keeps its shape while the item stays, and takes the next item\'s', () => {
@@ -81,6 +84,42 @@ describe('ArtFrame: the frame', () => {
     expect(screen.getByTestId('one')).toHaveAttribute('data-art-frame', 'tall');
     rerender(<ArtFrame item={album} testId="one" />);
     expect(screen.getByTestId('one')).toHaveAttribute('data-art-frame', 'square');
+  });
+});
+
+describe('ArtFrame: a shape said after the picture', () => {
+  // The picture is known, its shape is not yet.
+  const unsaid = { ...film, art: undefined };
+  const frame = () => screen.getByTestId('f').getAttribute('data-art-frame');
+  const inSet = (it) => <ArtCollection items={[album]}><ArtFrame item={it} testId="f" /></ArtCollection>;
+  const alone = (it) => <ArtCollection items={[album]}><ArtFrame alone item={it} testId="f" /></ArtCollection>;
+
+  it('is taken while the box is its set\'s: standing alone later, the cover has it', () => {
+    const { rerender } = render(inSet(unsaid));
+    rerender(inSet(film));
+    expect(frame()).toBe('square');
+    rerender(alone(film));
+    expect(frame()).toBe('tall');
+  });
+
+  it('is not taken by a cover alone, whose box it would resize', () => {
+    const { rerender } = render(alone(unsaid));
+    rerender(alone(film));
+    expect(frame()).toBe('square');
+  });
+
+  it('once said, no other replaces it', () => {
+    const { rerender } = render(inSet(unsaid));
+    rerender(inSet(film));
+    rerender(inSet({ ...film, art: episode.art }));
+    rerender(alone({ ...film, art: episode.art }));
+    expect(frame()).toBe('tall');
+    // One that agrees with the frame it already has is said too.
+    rerender(alone({ ...film, id: 'other', art: undefined }));
+    rerender(alone({ ...film, id: 'other', art: album.art }));
+    rerender(inSet({ ...film, id: 'other' }));
+    rerender(alone({ ...film, id: 'other' }));
+    expect(frame()).toBe('square');
   });
 });
 

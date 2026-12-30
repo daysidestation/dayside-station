@@ -1918,17 +1918,17 @@ and between two that are equally common the one that comes first in the list;
 an item with no art is counted in `missing` and changes nothing else. The
 list's container is an `ArtCollection` (`shared/ArtCollection.jsx`), which
 says the state on the page (`data-art-mix`, `data-art-shape`,
-`data-art-treatment`), and every cover in it is an `ArtFrame`
+`data-art-frame`), and every cover in it is an `ArtFrame`
 (`shared/ArtFrame.jsx`), the only component that draws a library item's
 cover.
 
-The **layout in use at that width** picks the treatment, never the section:
+The **layout in use at that width** picks the frame, never the section:
 
-| Layout | Treatment | Frame |
-|---|---|---|
-| Stacked in a column, or a grid | `frame` | One size for all. A uniform set takes its frame from its one shape; a mixed set, or one with no art, is square. |
-| Side by side in one row only | `strip` | One height; each width from the item's own shape. No list of the Library uses it today. |
-| One large cover alone (a lead, a header, an item's page, what is playing) | alone | Its own shape, in a box of a set height. |
+| Layout | Frame |
+|---|---|
+| Shown together, in a column or a grid | One size for all. A uniform set takes its frame from its one shape; a mixed set, or one with no art, is square. |
+| Search results | Always square: sources answer one after another, and a later one never resizes the covers already drawn. |
+| One large cover alone (a lead, a header, an item's page, what is playing) | Its own shape, in a box of a set height (`alone`). A shape that arrives after the picture is not taken if it would resize the box. |
 
 In every frame:
 
@@ -2037,7 +2037,7 @@ what that finds.
 | A4 | A waiting control says what it waits for: the item page's Play and search results. |
 | B1 | One screen-state rule (unknown, on, in use, unsure, off, each with an age) for the Plays-on list, Devices and Screens. |
 | B3 | A "not found" from a content source answers 404; a shelf that cannot be summarised still has one row that says so. |
-| C1 | Every collection knows its art mix (none, uniform, mixed) and declares a treatment for mixed; one component draws every cover. Done for Art shape ("Covers shown together"); still open where another column names it. |
+| C1 | Every collection knows its art mix (none, uniform, mixed) and gives a mixed one a square frame; one component draws every cover. Done for Art shape ("Covers shown together"); still open where another column names it. |
 | C2 | Names, lengths and counts: no repeated name, no raw id or missing state word, long titles fit, long lists have a cap. |
 | C3 | The verb and the progress unit come from the kind of item (play, listen, read, view). |
 | D2 | A target that cannot take the item, or no longer exists, is never offered or used without saying so. |
