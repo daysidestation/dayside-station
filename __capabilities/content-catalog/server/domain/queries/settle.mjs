@@ -4,7 +4,9 @@
  *   settle(gathered, moment, person) -> Result
  *
  *   Gathered { query, parts: Part[], until? }
- *   Part     { entry, nodes, failed, missing, until?, ordered?, gathered? }   gathered: of a query or group in it
+ *   Part     { entry, nodes, failed, missing, asked?, dependsOn?, until?, ordered?, gathered? }
+ *            asked: the ids its line names, in order; dependsOn: facts its source goes by itself;
+ *            gathered: of a query or group in it
  *   person   { id?, may?(title) -> true | false | null, facts?(ask) -> Fact }  null: nobody could say in time
  *   Ask      { fact, subject, by: person | household }     Fact { known, at?, count?, done? }
  *   Result   { query, nodes, ordered, audio?, failed, missing, pending, because, until?, dependsOn }
@@ -38,20 +40,23 @@ export function asksOf(gathered, registers = REGISTERS) {
   const asks = new Map();
   const add = (ask) => asks.set(keyOf(ask), ask);
   const walk = ({ parts }) => {
-    for (const { entry, nodes, gathered: inner } of parts) {
+    for (const { entry, nodes, asked, gathered: inner } of parts) {
       for (const condition of entry.when ?? []) if (knows(registers.conditions, condition)) registers.conditions.needs(condition).forEach(add);
       if (inner) walk(inner);
       const wanted = entry.rule ? registers.titles.needs(entry.rule) : [];
       if (!wanted.length) continue;
-      const titles = inner ? inner.parts.flatMap(titlesOfPart) : titlesIn(nodes);
+      const titles = inner ? inner.parts.flatMap(idsOfPart) : idsOfPart({ nodes, asked });
       // `title` stands for each title the rule is for.
-      for (const ask of wanted) (ask.subject === 'title' ? titles.map(({ id }) => ({ ...ask, subject: id })) : [ask]).forEach(add);
+      for (const ask of wanted) (ask.subject === 'title' ? titles.map((id) => ({ ...ask, subject: id })) : [ask]).forEach(add);
     }
   };
   walk(gathered);
   return [...asks.values()];
 }
-const titlesOfPart = ({ nodes, gathered }) => (gathered ? gathered.parts.flatMap(titlesOfPart) : titlesIn(nodes));
+// An id its source does not have may be filled in from another row (`joined`), so it counts.
+const idsOfPart = ({ nodes, asked = [], gathered }) => (gathered ? gathered.parts.flatMap(idsOfPart) : [...titlesIn(nodes).map(({ id }) => id), ...asked]);
+
+const sourcesRestOn = ({ parts }) => parts.flatMap(({ dependsOn = [], gathered }) => [...dependsOn, ...(gathered ? sourcesRestOn(gathered) : [])]);
 
 /** Whether an entry stands today: `{holds, because, until}`. */
 function conditionsOf(entry, { moment, person, registers }) {
@@ -67,6 +72,47 @@ function conditionsOf(entry, { moment, person, registers }) {
     else holds = false;
   }
   return { holds, because, until: soonest(untils) };
+}
+
+/** The parts a query answers with: of the entries that stand, or of the one it chooses. */
+function partsChosen({ query, parts }, given) {
+  if (query.choose !== 'first') return parts.filter(({ entry }) => conditionsOf(entry, given).holds);
+  const { chosen } = firstOf(parts.map((part) => settleEntry(part, query, given)).filter(({ holds }) => holds));
+  return parts.filter(({ entry }) => chosen.some((one) => one.entry === entry));
+}
+const rowsOf = (parts, given) => parts.flatMap((part) => (part.gathered ? rowsOf(partsChosen(part.gathered, given), given) : titlesIn(part.nodes)));
+
+/**
+ * One title out of its rows, before limits and rules: each row of it gets the words (title,
+ * parent title, picture) of the first that has a list's own, and an id that only another row
+ * knows is filled in from that row. Facts stay each row's own, so a limit asks what it asked.
+ */
+function joinRows(parts, rows) {
+  const known = new Map();
+  for (const row of rows) if (!known.has(row.id) || (row.own && !known.get(row.id).own)) known.set(row.id, row);
+  const worded = (nodes) => nodes.map((node) => {
+    if (isGroup(node)) return { ...node, nodes: worded(node.nodes) };
+    const row = isCard(node) ? null : known.get(node.id);
+    if (!row?.own || row === node) return node;
+    return { ...node, title: row.title, parentTitle: row.parentTitle, art: row.art, own: true };
+  });
+  return parts.map((part) => {
+    if (part.gathered) return { ...part, gathered: { ...part.gathered, parts: joinRows(part.gathered.parts, rows) } };
+    const held = new Map(titlesIn(part.nodes).map((node) => [node.id, node]));
+    const filled = new Set((part.asked ?? []).filter((id) => !held.has(id) && known.has(id)));
+    if (!filled.size) return { ...part, nodes: worded(part.nodes) };
+    return {
+      ...part,
+      nodes: worded(part.asked.flatMap((id) => held.get(id) ?? known.get(id) ?? [])),
+      missing: part.missing.filter((id) => !filled.has(id)),
+    };
+  });
+}
+
+/** The parts with their rows joined. A query that shows one entry alone joins within each. */
+function joined({ query, parts }, given) {
+  const alone = query.choose === 'first' ? parts.map((part) => [part]) : [parts];
+  return alone.flatMap((some) => joinRows(some, rowsOf(partsChosen({ query: { ...query, choose: 'all' }, parts: some }, given), given)));
 }
 
 /** The first of each title, over groups and all. A group that loses its last title goes with its cards. */
@@ -157,7 +203,8 @@ function firstOf(settled) {
   return { chosen: [], looked };
 }
 
-function settleQuery({ query, parts, until }, given) {
+function settleQuery({ query, parts: read, until }, given) {
+  const parts = query.once ? joined({ query, parts: read }, given) : read;
   const settled = parts.map((part) => settleEntry(part, query, given));
   const standing = settled.filter(({ holds }) => holds);
   const { chosen, looked } = query.choose === 'first' ? firstOf(standing) : { chosen: standing, looked: standing };
@@ -187,6 +234,6 @@ export function settle(gathered, moment, person, registers = REGISTERS) {
   const { may = () => true, facts = factsBook() } = person ?? {};
   return {
     ...settleQuery(gathered, { moment, person: { may, facts }, registers }),
-    dependsOn: [...new Set(asksOf(gathered, registers).map(({ fact }) => fact))].sort(),
+    dependsOn: [...new Set([...asksOf(gathered, registers).map(({ fact }) => fact), ...sourcesRestOn(gathered)])].sort(),
   };
 }

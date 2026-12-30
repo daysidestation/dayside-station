@@ -1,11 +1,12 @@
 /**
  * What a query answers with. Every answer is a list of these, whoever asked:
  *
- *   Title { id, title, type, parentTitle, art, facts, of?, part?, play? }
+ *   Title { id, title, type, parentTitle, art, facts, own?, of?, part?, play? }
  *   Card  { id, role: opening | divider | closing, content, play? }
  *   Group { id, nodes, audio? }
  *
  * `facts`: what a content limit reads of a title, for the server alone.
+ * `own`: its words are a list's own, such as a menu's name for it.
  * `of`, `part`: a timed piece of a recording, `{start, end, ...}` in its seconds.
  * `play`: what the player needs of it. A query carries it and never reads it; a title
  * without it is opened by its id.
@@ -16,8 +17,8 @@ export const CARD_ROLES = Object.freeze(['opening', 'divider', 'closing']);
 
 const given = (words) => Object.fromEntries(Object.entries(words).filter(([, value]) => value !== undefined));
 
-export function titleNode({ id, title = null, type = null, parentTitle = null, art, facts = {}, of, part, play }) {
-  return { id, title, type, parentTitle, art, facts, ...given({ of, part, play }) };
+export function titleNode({ id, title = null, type = null, parentTitle = null, art, facts = {}, own, of, part, play }) {
+  return { id, title, type, parentTitle, art, facts, ...given({ own, of, part, play }) };
 }
 
 export const cardNode = ({ id, role = 'opening', content, play }) => ({ id, role, content, ...given({ play }) });

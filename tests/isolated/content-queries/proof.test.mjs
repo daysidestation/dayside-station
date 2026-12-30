@@ -58,17 +58,15 @@ it.each(['mixed', 'mixed-in-years', 'songs', 'hello', 'show'])('"%s" with any ch
   }
 });
 
-// What the model cannot say: today a pin that the query also holds is shown as the query has it.
-it('a pin the query names in its own way is shown by its source\'s name, or not as a pin when only the list knows it', async () => {
+it.each([
+  ['named by the list in its own way', { pins: ['films:1'] }],
+  ['that only the list knows', { pins: ['app:clock', 'films:1'] }],
+  ['that only the list knows, and that is left out of the rest', { pins: ['app:clock'], leaveOut: ['app:clock'] }],
+  ['that nobody has', { pins: ['films:9', 'app:clock'] }],
+])('a pin %s', async (_what, more) => {
   const date = DAYS.Wednesday;
-  const differences = async (pin) => (await compareDisplay({
-    display: { id: 'pinned', query: 'a-list', pins: [pin] }, ...both(date, fixed), moment: momentOf(date), date,
-  })).differences;
-  expect(await differences('films:1')).toEqual([expect.objectContaining({ what: 'words', id: 'films:1', today: expect.objectContaining({ title: 'Our name for it' }) })]);
-  expect(await differences('app:clock')).toEqual([
-    expect.objectContaining({ what: 'ids', place: 0, today: 'app:clock', model: 'films:1' }),
-    expect.objectContaining({ what: 'missing', today: ['films:9'], model: ['app:clock', 'films:9'] }),
-  ]);
+  const display = { id: 'pinned', query: 'a-list', ...more };
+  expect((await compareDisplay({ display, ...both(date, fixed), moment: momentOf(date), date })).differences).toEqual([]);
 });
 
 describe('the invented files are no empty proof', () => {

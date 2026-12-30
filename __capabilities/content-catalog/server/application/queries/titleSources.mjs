@@ -2,9 +2,10 @@
  * The sources of titles to look at: `titles`, `list`, `newest` and `films`
  * (domain/titleLines.mjs), over the content catalog.
  *
- * A source of the register is `{ find(entry, moment, { limit?, read }), ordered? }` and answers
- * `{ nodes, failed, missing, until? }`. `read` is the build's (SourceReads). `limit`: how many
+ * A source of the register is `{ find(entry, moment, { limit?, read }), ordered?, dependsOn? }` and answers
+ * `{ nodes, failed, missing, asked?, until? }`; `asked`: the ids a line names, in order. `read` is the build's (SourceReads). `limit`: how many
  * titles are wanted; a source may give more. `ordered`: its order is its own, not to be shuffled.
+ * It may also say `dependsOn`, the facts it goes by itself.
  *
  * @module content-catalog/application/queries/titleSources
  */
@@ -44,6 +45,8 @@ function drawn(id, own, item = null) {
  */
 export function createTitleSources({ contentCatalog, films = null, factsOf }) {
   const titleOf = (id, own, item = null) => titleNode({ ...drawn(id, own, item), facts: factsOf(item ?? own) });
+  /** The same, in the words of a list that does not say what its row is: a menu's. */
+  const named = (id, row, item) => ({ ...titleOf(id, row, item), own: true });
   const resolve = (id) => contentCatalog.resolveSource(sourceOf(id), id);
 
   /** One entry being read: what it found missing and failed, and the ways to read. */
@@ -66,14 +69,14 @@ export function createTitleSources({ contentCatalog, films = null, factsOf }) {
     const described = async (id, row = null) => {
       const resolution = resolve(id);
       // An entry that opens an app or a screen names no source: the list's own words are all there is.
-      if (!resolution && row) return titleOf(id, row);
+      if (!resolution && row) return named(id, row);
       const looked = resolution
         ? await attempt(sourceOf(id), id, () => contentCatalog.findItem(resolution, id, { contents: false }))
         : { presence: 'missing' };
-      if (looked?.presence === 'found') return titleOf(id, row, looked.item);
+      if (looked?.presence === 'found') return row ? named(id, row, looked.item) : titleOf(id, null, looked.item);
       if (looked?.presence === 'missing') { missing.push(id); return null; }
       if (looked) fail(id, sourceOf(id), 'unreachable');
-      return row ? titleOf(id, row) : null;
+      return row ? named(id, row) : null;
     };
 
     /** The titles `work` finds in a container. `work` answers null for one its source does not have. */
@@ -107,7 +110,10 @@ export function createTitleSources({ contentCatalog, films = null, factsOf }) {
 
   const source = (find) => Object.freeze({ find: (entry, _moment, { read }) => find(entry.line, entryOf(entry, read)) });
   return {
-    titles: source(async (line, { described, answer }) => answer((await Promise.all(idsOf(line.ids).map((id) => described(id)))).filter(Boolean))),
+    titles: source(async (line, { described, answer }) => {
+      const asked = idsOf(line.ids);
+      return { ...answer((await Promise.all(asked.map((id) => described(id)))).filter(Boolean)), asked };
+    }),
     list: source(async (line, { held, answer }) => answer((await Promise.all(idsOf(line.id).map((id) => held(id, () => list(id))))).flat())),
     newest: source(async (line, { held, answer }) => answer((await Promise.all(idsOf(line.ids).map((id) => held(id, () => newest(id))))).flat())),
     films: source(async (line, { attempt, fail, answer }) => {

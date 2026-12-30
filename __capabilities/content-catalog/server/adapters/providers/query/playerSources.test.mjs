@@ -43,6 +43,12 @@ describe('the sources of what plays', () => {
     const sources = createPlayerSources({ kinds: {} });
     expect(Object.keys(sources).filter((kind) => sources[kind].ordered)).toEqual(['reviewed-rotation', 'surround-segments']);
   });
+
+  it('fresh videos go by what was watched, and say so', () => {
+    const sources = createPlayerSources({ kinds: {} });
+    expect(Object.keys(sources).filter((kind) => sources[kind].dependsOn)).toEqual(['freshvideo']);
+    expect(sources.freshvideo.dependsOn).toEqual(['played']);
+  });
 });
 
 describe('what was played, for queries', () => {

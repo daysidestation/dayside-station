@@ -50,6 +50,8 @@ export class SavedQueryService {
       // Menu-tile image for the query as a whole. Not `image`, which a flat
       // titlecard query already uses for the card's own picture.
       ...(raw.cover != null && { cover: raw.cover }),
+      ...(raw.choose != null && { choose: raw.choose }),
+      ...(raw.once != null && { once: raw.once }),
     };
 
     // Composite query — items array provided

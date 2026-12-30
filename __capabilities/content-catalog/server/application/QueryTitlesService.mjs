@@ -139,7 +139,8 @@ export class QueryTitlesService {
     const titles = new Map();
     for (const title of parts.flatMap(({ nodes }) => nodes)) if (!titles.has(title.id)) titles.set(title.id, title);
     const answer = {
-      titles: [...titles.values()],
+      // Whose words a title has is the query model's to know (`once`).
+      titles: [...titles.values()].map(({ own: _own, ...title }) => title),
       lines: parts.map(({ entry, nodes }) => ({ type: entry.kind, count: nodes.length, ids: nodes.map(({ id }) => id) })),
       missing: [...new Set(parts.flatMap((part) => part.missing))],
       failed: parts.flatMap((part) => part.failed),

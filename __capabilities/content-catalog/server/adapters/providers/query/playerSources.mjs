@@ -8,6 +8,8 @@ import { cardNode, titleNode } from '../../../domain/queries/nodes.mjs';
 
 const KINDS = ['freshvideo', 'immich', 'plex', 'reviewed-rotation', 'surround-segments'];
 const OWN_ORDER = ['reviewed-rotation', 'surround-segments'];
+// It leaves out what was watched, or puts it last, by itself.
+const GOES_BY = { freshvideo: ['played'] };
 
 function titleOf(item, factsOf) {
   const part = item.segment;
@@ -31,6 +33,7 @@ function titleOf(item, factsOf) {
 export function createPlayerSources({ kinds, factsOf = () => ({}) }) {
   const playing = (kind) => ({
     ordered: OWN_ORDER.includes(kind),
+    ...(GOES_BY[kind] && { dependsOn: GOES_BY[kind] }),
     async find({ line }, { now }, { read, limit }) {
       const failed = [];
       const fail = (source, id, reason = 'unreachable') => { failed.push({ type: kind, id, source, reason }); };

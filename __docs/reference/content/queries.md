@@ -140,11 +140,15 @@ the displays do, everything above holds.
 
 - A query **chooses among its entries**: all that stand today, or (`choose: first`) the first by `priority` that has
   something. An entry whose source failed is not passed over.
+- With `once: true` a title that several entries hold is there **once, where it was found first**. Its rows are joined: a
+  name or picture that a list gives it wins over its source's, and an id that only another entry knows (a menu's `app:`)
+  is filled in from there. So a pinned title keeps its place and the menu's words.
 - An entry stands while all its **conditions** hold (`when`). `days:` is one of them.
 - An entry's **rule** is for its own titles: filters (`keep`), one `order`, how long a choice stays (`per: ask`, `day`,
   `week` or `month`) and how many (`take`). Limits come before it, so a cut is of what the person may see.
 - The answer is titles, cards and groups. A **card** opens, divides or closes; a query in a query is a **group**. `because`
-  and `until` say which conditions held and when the answer may change, and `dependsOn` what it rests on (`played`).
+  and `until` say which conditions held and when the answer may change, and `dependsOn` what it rests on (`played`),
+  also when a source goes by it itself, as fresh videos do.
 - A person's limits are applied in `settle`. `failed`, `missing` and a title's `facts` stay on the server.
 
 What it is made of is found by name. To add one, write its handler; nothing else changes.

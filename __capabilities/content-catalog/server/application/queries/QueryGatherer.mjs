@@ -27,7 +27,7 @@ export class QueryGatherer {
 
   /**
    * @param {Object} deps
-   * @param {Object<string, {find: Function, ordered?: boolean}>} deps.sources - the register of sources, by kind (titleSources.mjs)
+   * @param {Object<string, {find: Function, ordered?: boolean, dependsOn?: string[]}>} deps.sources - the register of sources, by kind (titleSources.mjs)
    * @param {{getQuery: (name: string) => Object|null}} deps.savedQueries - SavedQueryService
    * @param {{run: Function}} deps.deadline - promise-deadline port
    * @param {() => number} [deps.clock]
@@ -115,12 +115,12 @@ export class QueryGatherer {
   async #source(entry, { moment, read, limit }) {
     const source = this.#sources.get(entry.kind);
     if (!source) return nothing(entry, { failed: [failure(entry.kind, null, null, 'unsupported')] });
-    const ordered = source.ordered === true;
+    const says = { ordered: source.ordered === true, ...(source.dependsOn && { dependsOn: source.dependsOn }) };
     try {
-      return { entry, ordered, ...(await source.find(entry, moment, { limit, read })) };
+      return { entry, ...says, ...(await source.find(entry, moment, { limit, read })) };
     } catch (error) {
       this.#logger.warn?.('content.query.source_failed', { entry: entry.id, kind: entry.kind, error: error?.message });
-      return nothing(entry, { ordered, failed: [failure(entry.kind, null, null, 'unreachable')] });
+      return nothing(entry, { ...says, failed: [failure(entry.kind, null, null, 'unreachable')] });
     }
   }
 }

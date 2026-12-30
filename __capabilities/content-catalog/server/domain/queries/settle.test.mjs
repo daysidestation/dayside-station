@@ -159,7 +159,51 @@ describe('settle: queries in queries, groups, cards and music', () => {
   });
 });
 
+describe('settle: a title found twice, with once', () => {
+  const pins = (nodes, more) => part({ id: 'q:pins' }, nodes, more);
+  const named = (id, more) => t(id, { title: 'Our name', parentTitle: 'Our shelf', art: { url: '/ours', shape: 'tall' }, own: true, ...more });
+  const only = (result) => result.nodes.map(({ id, title }) => [id, title]);
+
+  it('stands where it was found first, in the words a list has of its own; its facts stay', () => {
+    const result = run([pins([t('a', { facts: { rating: 'G' } })]), part({ id: 'q:1' }, [t('b'), named('a')])], { once: true });
+    expect(result.nodes).toEqual([
+      t('a', { title: 'Our name', parentTitle: 'Our shelf', art: { url: '/ours', shape: 'tall' }, own: true, facts: { rating: 'G' } }),
+      t('b'),
+    ]);
+    expect(only(run([pins([t('a')]), part({ id: 'q:1' }, [named('a')])]))).toEqual([['a', 'Title a'], ['a', 'Our name']]);
+  });
+
+  it('an id only another row knows is filled in from it, in its place, also when a rule keeps that row out', () => {
+    const lost = { asked: ['x', 'a', 'gone'], missing: ['x', 'gone'] };
+    const rest = part({ id: 'q:1', rule: { keep: [{ type: 'out', ids: ['x'] }] } }, [t('b'), named('x')]);
+    const result = run([pins([t('a')], lost), rest], { once: true });
+    expect(only(result)).toEqual([['x', 'Our name'], ['a', 'Title a'], ['b', 'Title b']]);
+    expect(result.missing).toEqual(['gone']);
+    expect(run([pins([t('a')], lost), rest]).missing).toEqual(['x', 'gone']);
+  });
+
+  it('is no way round a limit', () => {
+    const parts = [pins([], { asked: ['x'], missing: ['x'] }), part({ id: 'q:1' }, [named('x'), t('b')])];
+    expect(ids(run(parts, { once: true }, { may: ({ id }) => id !== 'x' }))).toEqual(['b']);
+  });
+
+  it('takes nothing from an entry that does not stand, or that a query in it did not choose', () => {
+    const pinned = pins([t('a')], { asked: ['x', 'a'], missing: ['x'] });
+    const away = [named('a'), named('x')];
+    expect(only(run([pinned, part({ id: 'q:1', when: [{ type: 'no' }] }, away)], { once: true }))).toEqual([['a', 'Title a']]);
+    const first = gathered([part({ id: 'in:0', priority: 'high' }, [t('b')]), part({ id: 'in:1' }, away)], { id: 'in', choose: 'first' });
+    expect(ids(run([pinned, part({ id: 'q:1', kind: 'query' }, [], { gathered: first })], { once: true }))).toEqual(['a', 'b']);
+    // Nor does one that the query itself may pass over.
+    expect(ids(run([pins([], { asked: ['x'], missing: ['x'] }), part({ id: 'q:1' }, away)], { once: true, choose: 'first' }))).toEqual(['a', 'x']);
+  });
+});
+
 describe('settle: what it rests on', () => {
+  it('names what a source itself goes by, also in a query in it', () => {
+    const inner = gathered([part({ id: 'in:0' }, [t('a')], { dependsOn: ['played'] })], { id: 'in' });
+    expect(run([part({ kind: 'query' }, [], { gathered: inner })]).dependsOn).toEqual(['played']);
+  });
+
   const parts = () => [
     part({ id: 'q:0', when: [{ type: 'fact' }] }, [t('cake')]),
     part({ id: 'q:1', rule: { keep: [{ type: 'watched' }] } }, [t('a'), t('b')]),
