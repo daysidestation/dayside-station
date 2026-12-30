@@ -9,7 +9,7 @@ A learner can win the weekly chess contest, meet a personal piano goal and certi
 | Gem | One competition, one prize for the week | A sole winner gets one whole Gem. An unresolved tie records one shared win. A live lead pays nothing. |
 | Pearl | A learner meets an individual goal | A goal may pay a fraction of a Pearl. The default is one white Pearl worth one Gold. |
 | Medallion | A piano passage certification | Bronze, Silver or Gold tier. These are counts, separate from the coin balances. |
-| Trophy | A recorded milestone, such as a personal best | Distinct achievements. No wallet value. |
+| Trophy | A recorded milestone, such as a personal best | Recorded only. Trophies have not been introduced to the children, so no screen or pop-up shows them. No wallet value. |
 
 ## When a payment arrives
 
@@ -18,6 +18,14 @@ A learner can win the weekly chess contest, meet a personal piano goal and certi
 - Until then the screens show it as on the way (`learners[].onTheWay { amount, at }`): the Silver the finished workouts would add, and when the last of them becomes final.
 - A check shortly after the server starts, and then hourly, pays anything an event missed, for this week and, until Wednesday, for last week.
 - A lower correction never takes coins back by itself.
+
+## The School rewards window
+
+One learner's week (`layout="paged"`) never scrolls. Overview shows Silver, the
+week's totals, the four Pearl goals nearest to done and six contests, the
+learner's own leads first (`portable/rewardHighlights.mjs`). Pearls and Gems show
+the whole lists. A list longer than one screen turns pages. The type scales with
+the window, so each page always fits.
 
 ## Where to edit prices
 

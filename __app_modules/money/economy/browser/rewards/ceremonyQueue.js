@@ -1,5 +1,5 @@
 const payment = new Set(['silver.earned','pearl.earned','gold.received','week.settled']);
-const results = new Set(['gem.leading','gem.won','gem.shared','pearl.progressed','medallion.earned','trophy.unlocked']);
+const results = new Set(['gem.leading','gem.won','gem.shared','pearl.progressed','medallion.earned']);
 const progress = new Set(['pearl.progressed','gem.leading']);
 const compatible = new Set(['silver.earned','pearl.earned','pearl.progressed']);
 

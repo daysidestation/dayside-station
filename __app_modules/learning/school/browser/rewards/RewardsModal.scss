@@ -20,14 +20,23 @@
     overscroll-behavior: contain;
     padding: .35rem;
   }
+  // The rewards fill a window of one size, whichever page is open, and never scroll.
+  &:has(.economy-collection) { height: min(calc(100% - 1rem), 52rem); }
+  &__body:has(> .economy-collection) {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+    container-type: size;
+    > .economy-collection { flex: 1; }
+  }
   .economy-collection {
     padding: .65em;
-    .ec-weekly { flex: 1 1 14em; }
     .ec-heading { margin-bottom: .55em; }
     .ec-panel { padding: .75em; }
-    .ec-body, .ec-personal, .ec-goals, .ec-contests { gap: .6em; }
-    .ec-grid[data-density="dense"] { --size: 3.5em; gap: .3em; }
   }
+  footer { flex: none; }
   footer {
     display: flex;
     align-items: center;
@@ -53,4 +62,5 @@
   display: flex;
   width: min(100%, 80rem);
   max-height: min(100%, 52rem);
+  &:has(.economy-collection) { height: min(100%, 52rem); }
 }
