@@ -20,3 +20,7 @@ export function refuseDevice(req, res, logger, deviceLost = null) {
 
 /** A program that keeps its own sign-in asks for it in the answer. A page gets only the cookie. */
 export const wantsToken = req => req.body?.token === true;
+
+/** `?device=<id>` on the public context: whether that device belongs to somebody. Never to whom. */
+export const ownedAnswer = (req, deviceOwned) => (deviceOwned && typeof req.query.device === 'string' && req.query.device
+  ? { deviceOwned: Boolean(deviceOwned(req.query.device)) } : {});

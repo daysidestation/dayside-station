@@ -5908,6 +5908,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
       tokenAccepted: ownedDeviceTokenCheck, isLost: isLostDevice, pairings,
       verifyStation: (credential, home) => (pairAhead?.registry ?? workloads).verifyStation(credential, home),
     }),
+    deviceOwned: deviceId => Boolean(configService.getDeviceConfig?.(deviceId)?.owner),
     deviceLost: ({ deviceId, token }) => ownedDeviceTokenCheck(deviceId, token) === 'device_lost',
     authService,
     jwtSecret,

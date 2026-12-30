@@ -15,14 +15,20 @@ A page whose session ends while it is open stays as it is (`frontend/src/lib/pho
 
 - A refused read waits while the page asks home, eight times in 95 seconds, whether the app has signed the phone in again.
   The app renews at most once a minute. All refused reads share that one effort. Then they are asked once more, with no reload.
-  A refused change is not sent twice; what was typed stays.
+  A refused change is not sent twice; what was typed stays. A change made while the phone is not signed in looks first
+  who it is by now.
 - If nobody is signed in by then, a notice beside the page says "Couldn’t sign this phone in", with **Retry**. Coming
   back to the page tries again too. Closing the app and opening it again asks for a new session with the phone's own
   credential. If home refuses that credential, an administrator pairs the phone again from a trusted computer
   ([Android](../android/README.md#local-provisioning)) or installs a build with a new one.
 - The page cannot ask the app to renew now: the bridge has no call for it.
-- **Sign in** is in the notice only where somebody had typed a sign-in on that phone. A phone app without an owner signs in
-  from the start page.
+- **Sign in** is in the notice only where somebody had typed a sign-in on that phone, or where the phone has no owner. The
+  page asks that once (`GET /api/v1/auth/context?device=<id>` answers `deviceOwned`, never whose). Without an owner it does
+  not wait: the notice says "Nobody is signed in on this phone."
+- A sign-in somebody typed is kept while it works. When it ran out or was ended, the phone's own takes its place: for the
+  same person the page goes on; for another person it starts over, and nothing typed in it is sent.
+- A refusal under a session that is good is not about signing in. `DaysideAPI` reports it as a 403, so the page says
+  "not allowed", with no notice.
 
 ## How an owned device signs in
 
@@ -32,8 +38,8 @@ A page whose session ends while it is open stays as it is (`frontend/src/lib/pho
    `POST /api/v1/auth/device-session` with `X-Dayside-Device: fleet:<id>`, over HTTPS only.
 3. The server checks the token for that device and reads `owner:`. It answers with an ordinary session
    cookie for the owner. The name in the build is never trusted: only `devices.yml` decides.
-4. Pages learn who that is from `user` in `GET /api/v1/auth/context`, so `getUser()` answers with no
-   token in the page.
+4. Pages learn who that is from `user` in `GET /api/v1/auth/context`, also with scoped sign-in, so `getUser()` answers
+   with no token in the page.
 
 The first page waits up to 5 seconds for the answer, and only when the app holds no session. A session
 that still works is kept. One that was ended is replaced at the next app start.

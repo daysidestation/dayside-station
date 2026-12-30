@@ -4,7 +4,7 @@ import {readRequestContextHeaders} from './requestContextHeaders.mjs';
 import getLogger from './logging/Logger.js';
 import { getDeviceId } from './deviceIdentity.js';
 import { inPhoneApp } from './daysideKiosk.js';
-import { signPhoneIn } from './phoneSignIn.js';
+import { askedBeforeSignIn, beforePhoneChange, phoneSessionIsGood, phoneSignInState, signPhoneIn } from './phoneSignIn.js';
 import { isRestartFailure, noteFailure, noteSuccess } from './backendAvailability.mjs';
 
 /**
@@ -68,15 +68,29 @@ function prepareApiRequest(path, { method = 'GET', data, body, contentType, sign
     return { url, options };
 }
 
+const aboutSignIn = path => path.replace(/^\/+/, '').startsWith('api/v1/auth/');
+
 /** On a page of the phone app a 401 has the phone signed in again. Null anywhere else, and for the sign-in's own requests. */
-const phoneSignedIn = (status, path) => (status === 401 && inPhoneApp() && !path.replace(/^\/+/, '').startsWith('api/v1/auth/')
-    ? signPhoneIn() : null);
+const phoneSignedIn = (status, path, askedAt) => {
+    if (status !== 401 || !inPhoneApp() || aboutSignIn(path)) return null;
+    // Sent before the phone was signed in again, answered after.
+    return askedBeforeSignIn(askedAt) ? Promise.resolve(true) : signPhoneIn();
+};
+
+/** Whether this may go out. In the phone app nothing does once somebody else is signed in, until the page starts over. */
+async function maySend(path, method = 'GET') {
+    if (!inPhoneApp()) return true;
+    if (method !== 'GET' && !aboutSignIn(path)) await beforePhoneChange();
+    return !phoneSignInState().over;
+}
 
 /** Same-origin request with JSON, FormData or an explicit raw body for consumers that interpret status and body together. */
 export async function daysideApiResponse(path, init, fetcher = fetch) {
+    if (inPhoneApp() && !await maySend(path, init?.method)) return new Response('', { status: 401 });
     const { url, options } = prepareApiRequest(path, init);
+    const askedAt = Date.now();
     const response = await fetcher(url, options);
-    void phoneSignedIn(response?.status, path);
+    void phoneSignedIn(response?.status, path, askedAt);
     return response;
 }
 
@@ -98,7 +112,11 @@ export const DaysideAPI = async (path, data = {}, method = 'GET', requestOptions
         method = 'POST';
     }
     
+    if (inPhoneApp() && !await orAborted(maySend(path, method), requestOptions.signal)) {
+        throw Object.assign(new Error('HTTP 401: somebody else is signed in'), { status: 401 });
+    }
     const requestPage = window.location.pathname;
+    const askedAt = Date.now();
     const token = requestToken();
     const requestPath = path.replace(/^\/+|\/+$/g, '');
     const episodePath = requestPath.split('?')[0]; // groups the episode's top paths
@@ -128,11 +146,14 @@ export const DaysideAPI = async (path, data = {}, method = 'GET', requestOptions
         });
         // A page somebody left, or a sign-in that changed meanwhile, says nothing about the one here now.
         const signedIn = requestPage === window.location.pathname && token === requestToken()
-            ? phoneSignedIn(response.status, path) : null;
+            ? phoneSignedIn(response.status, path, askedAt) : null;
         // A read waits for it and is asked once more. A change is not sent twice.
         if (signedIn && method === 'GET' && !requestOptions.askedAgain && await orAborted(signedIn, requestOptions.signal)) {
             return DaysideAPI(path, data, method, { ...requestOptions, askedAgain: true });
         }
+        // Refused with a good session: this person may not. Said as that, and not as a missing sign-in.
+        const status = response.status === 401 && inPhoneApp() && !aboutSignIn(path) && phoneSessionIsGood()
+            && !askedBeforeSignIn(askedAt) ? 403 : response.status;
         // A restarting server (the proxy's HTML page, or nothing) is logged
         // once per episode. A 502/503/504 the app answered itself is a failed
         // upstream: logged per call, and like any other refusal it says nothing
@@ -147,8 +168,8 @@ export const DaysideAPI = async (path, data = {}, method = 'GET', requestOptions
         // help) from a transient 5xx/network failure without parsing prose.
         // The body stays in the message (callers parse its JSON after " - "),
         // except a proxy's HTML page, which is noise on screen.
-        const error = new Error(`HTTP ${response.status}: ${response.statusText}${detail ? ` - ${detail}` : ''}`);
-        error.status = response.status;
+        const error = new Error(`HTTP ${status}: ${response.statusText}${detail ? ` - ${detail}` : ''}`);
+        error.status = status;
         error.transient = transient;
         error.restart = restart;
         // The parsed body as well, so a caller reading a refusal's fields

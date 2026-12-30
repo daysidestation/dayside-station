@@ -7336,6 +7336,7 @@ operations:
   reason: "The sign-in page asks this before anyone signs in. It carries no personal records."
   http:
     description: "Show what the sign-in page needs before anyone signs in."
+    parameters: [{"name": "device", "in": "query", "required": false, "schema": {"type": "string"}, "example": "phone", "description": "A device id. The answer then says in deviceOwned whether it belongs to a person."}]
     responses: {"200": {"description": "The household's public details.", "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {"needsSetup": false}}}}}}, "404": {"description": "This address has no household.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "unknown_household"}}}}}}}
 - surfaceId: http.platform
   channel: http
