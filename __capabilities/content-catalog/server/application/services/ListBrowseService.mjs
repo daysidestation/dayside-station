@@ -29,8 +29,9 @@ export class ListBrowseService {
    * @param {string|null} [args.sort] - the order asked (`?sort=`: year, newest, title, added, rating). A
    *   collection reads by year when none is asked (listOrderFor); an ordered list is read
    *   whole and ordered here, whatever its source. The answer says the order it used.
+   * @param {number} [args.withinMs] - how long the caller waits for titles of a query to be opened (`playable`)
    */
-  async browse({ source, localId, modifiers, page = null, viewer = null, participantLaunchVersion = null, sort = null }) {
+  async browse({ source, localId, modifiers, page = null, viewer = null, participantLaunchVersion = null, sort = null, withinMs }) {
     const resolved = this.contentIdResolver.resolve(`${source}:${localId}`);
     const resolvedLocalId = resolved?.localId ?? localId;
     const resolvedSource = resolved?.source ?? source;
@@ -84,7 +85,7 @@ export class ListBrowseService {
       items = await this.contentCatalog.resolveLaunchables(resolved, compoundId);
       if (items === null) return { kind: 'unsupported_launchable' };
     } else if (modifiers.playable) {
-      items = await this.contentCatalog.resolvePlayables(resolved, compoundId);
+      items = await this.contentCatalog.resolvePlayables(resolved, compoundId, { opened: true, withinMs });
       if (items === null) return { kind: 'unsupported_playable' };
     } else {
       const result = await this.contentCatalog.getList(resolved, compoundId, {viewer, participantLaunchVersion});

@@ -197,6 +197,7 @@ export function createPlaybackReadOperations({ contentCatalog, contentIdResolver
     logger,
   });
 
+  contentCatalog.opensTitlesWith?.(openTitles);
   return { playbackReadService, openTitles };
 }
 

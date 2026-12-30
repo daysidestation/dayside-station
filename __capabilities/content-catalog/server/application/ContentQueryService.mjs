@@ -1271,9 +1271,10 @@ export class ContentQueryService extends IContentQueryPort {
    * except for a caller with content limits, whose counts are read each time;
    * an id that cannot be read is left out.
    * @param {string[]} contentIds
+   * @param {{withinMs?: number}} [how] - how long the caller waits for the titles of a query to be opened
    * @returns {Promise<Record<string, {unwatched: number, total: number}>>}
    */
-  async unwatchedCounts(contentIds) {
+  async unwatchedCounts(contentIds, { withinMs } = {}) {
     const UNWATCHED_TTL_MS = 60_000;
     const ids = [...new Set((contentIds ?? []).filter((id) => /^[\w-]+:.+/.test(String(id ?? ''))))].slice(0, 40);
     const now = this.#clock();
@@ -1292,8 +1293,9 @@ export class ContentQueryService extends IContentQueryPort {
       try {
         const resolution = this.#contentCatalog.resolveSource(source, localId);
         if (!resolution) return;
-        const leaves = await this.#contentCatalog.resolvePlayables(resolution, localId);
-        if (!Array.isArray(leaves)) return;
+        const leaves = await this.#contentCatalog.resolvePlayables(resolution, localId, { opened: true, withinMs });
+        // A count that lacks some is no count.
+        if (!Array.isArray(leaves) || leaves.incomplete) return;
         const enriched = await this.#enrichWithWatchState(leaves, source, id);
         const value = { unwatched: enriched.filter((leaf) => !leaf.watched).length, total: enriched.length };
         if (shared) {

@@ -36,7 +36,7 @@ export class AmbienceService {
   async #playables(ref) {
     const catalog = this.#ports.contentCatalog;
     const resolution = await catalog.resolve(ref);
-    return resolution ? await catalog.resolvePlayables(resolution, ref) : [];
+    return resolution ? await catalog.resolvePlayables(resolution, ref, { opened: true }) : [];
   }
   async #choice(choice, occasion, row, fixed = false) {
     const { artService, ambianceService, savedQueryService } = this.#ports;

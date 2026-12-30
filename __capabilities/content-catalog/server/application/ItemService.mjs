@@ -26,7 +26,8 @@ export class ItemService {
     this.logger = logger;
   }
 
-  async get({ source, localId, modifiers, selectStrategy }) {
+  /** @param {number} [args.withinMs] - how long the caller waits for titles of a query to be opened (`playable`) */
+  async get({ source, localId, modifiers, selectStrategy, withinMs }) {
     const resolution = this.contentCatalog.resolveSource(source, localId);
     if (!resolution) return { kind: 'unknown_source', source };
     const compoundId = `${source}:${localId}`;
@@ -71,7 +72,7 @@ export class ItemService {
 
     let items;
     if (modifiers.playable) {
-      items = await this.contentCatalog.resolvePlayables(resolution, compoundId);
+      items = await this.contentCatalog.resolvePlayables(resolution, compoundId, { opened: true, withinMs });
       if (items === null) return { kind: 'playable_unsupported' };
     } else {
       const list = await this.contentCatalog.getList(resolution, compoundId);

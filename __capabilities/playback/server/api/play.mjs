@@ -5,6 +5,7 @@ import { parseActionRouteId } from "#api/v1/utils/actionRouteParser.mjs";
 import { splatPath } from '#api/utils/wildcard.mjs';
 import { presentPublicResources } from "#api/v1/presenters/publicResourceRefs.mjs";
 import { normalizePlaybackQuality } from '#shared/contracts/media/playbackQuality.mjs';
+import { OPEN_WITHIN_MS } from '#shared/contracts/media/openedTitle.mjs';
 
 /**
  * Read the opaque client session off the query string.
@@ -61,8 +62,6 @@ function readReportedScope(req) {
  */
 /** It could be read, and nothing in it plays: a player that opens titles on their turn goes on to the next. */
 const PLAYS_NOTHING = 'plays-nothing';
-/** How long a play waits for titles of a query to be opened: a person looks at a dark screen meanwhile. */
-const OPEN_WITHIN_MS = 9000;
 
 export function createPlayRouter(config) {
   const { recordPlaybackProgress, playbackReadService, logger = console } = config;

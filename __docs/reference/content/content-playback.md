@@ -213,6 +213,11 @@ counts, and may be asked for again. The log has them in `queue.resolve` and `que
 Screens' Player and the web media app send `opens=titles`. The phone, the speaker hub, background music and the piano's
 music do not, since they need the address of a stream beforehand.
 
+On the server, whoever wants what plays and cannot open a title on its turn asks the content catalog for
+`resolvePlayables(…, { opened: true })`. It opens each by the rule of a play, leaves out what could not be opened and
+counts that in `incomplete`. The playable lists and items, the counts of what is not finished and a scene's music do so. A
+count that would lack some is left out.
+
 `/play` tells these apart, for a container and for a title of a query:
 
 | Answer | Meaning | The Player, on a title of a query |

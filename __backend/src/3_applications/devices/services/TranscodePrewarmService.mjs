@@ -1,7 +1,7 @@
 // __backend/src/3_applications/devices/services/TranscodePrewarmService.mjs
 
-/** How long a load waits to know what the first title of a query opens into. */
-const OPEN_WITHIN_MS = 9000;
+import { OPEN_WITHIN_MS } from '#shared-contracts/media/openedTitle.mjs';
+
 const TOKEN_TTL_MS = 60_000;
 // How long an info-view prepare (startTranscoder: false) is kept for PLAY to
 // reuse. Short on purpose: the decided URL carries the resume offset of the

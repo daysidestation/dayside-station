@@ -1,4 +1,6 @@
 import { resolveFormat } from "../domain/utils/resolveFormat.mjs";
+import { isUnopened } from "../domain/queries/unopened.mjs";
+import { withMore } from "../domain/queries/incomplete.mjs";
 import { IContentCatalogGateway, assertContentCatalogGateway } from "../application/ports/IContentCatalogGateway.mjs";
 
 // Bound on parallel direct-id lookups when several adapters' patterns match.
@@ -78,6 +80,8 @@ async function unlessGone(read, gone) {
 }
 
 export class RegistryContentCatalogGateway extends IContentCatalogGateway {
+  #openTitles = null;
+
   constructor({ registry, isSearchable = null, prefixAliases = {}, logger = console }) {
     super();
     if (!registry) throw new Error('RegistryContentCatalogGateway requires registry');
@@ -302,8 +306,27 @@ export class RegistryContentCatalogGateway extends IContentCatalogGateway {
    * @param {{strict?: boolean}} [options] - `strict`: for a caller that must not take "could not be read" for "nothing
    *   plays". It throws when nothing could be read; what is only a part has `incomplete`. A source that declares
    *   `reportsListFailure` is asked with it, any other answers as always
+   * @param {boolean} [options.opened] - for a caller that cannot open a title of a query on its turn: each is opened to
+   *   the part that plays, by the rule of a play. What could not be is left out and counted in `incomplete`
+   * @param {number} [options.withinMs] - with `opened`: how long the caller waits; none said: as long as it takes
    */
-  async resolvePlayables(resolution, contentRef = null, { strict = false } = {}) {
+  async resolvePlayables(resolution, contentRef = null, { strict = false, opened = false, withinMs } = {}) {
+    const since = this.#openTitles?.now();
+    const playables = await this.#playables(resolution, contentRef, strict);
+    if (!opened || !Array.isArray(playables) || !playables.some(isUnopened)) return playables;
+    const { items, left, failed } = this.#openTitles
+      ? await this.#openTitles.open(playables, { since, withinMs, opening: [`${resolution.source}:${resolution.localId}`] })
+      : { items: playables.filter((item) => !isUnopened(item)), left: 0, failed: playables.filter(isUnopened).length };
+    // What a source says of its list as a whole is on the list itself.
+    const said = Object.fromEntries(Object.entries(playables).filter(([key]) => !/^\d+$/.test(key)));
+    const incomplete = withMore(said.incomplete, { late: left, failed });
+    return Object.assign([...items], said, incomplete && { incomplete });
+  }
+
+  /** Who opens the titles of a query for `opened`: it plays from this catalog, so it is made after it. */
+  opensTitlesWith(openTitles) { this.#openTitles = openTitles; }
+
+  async #playables(resolution, contentRef, strict) {
     const source = this.#source(resolution);
     if (typeof source?.resolvePlayables !== 'function') return null;
     const ref = contentRef ?? resolution.localId;

@@ -8,6 +8,10 @@
  */
 import { EPISODE_CONTEXT_FIELDS } from './episodeContext.mjs';
 
+/** How long a request waits for titles to be opened: a person looks at a dark screen meanwhile, and the
+ * browser's Player gives a queue up after 10 seconds. */
+export const OPEN_WITHIN_MS = 9000;
+
 const isStr = (value) => typeof value === 'string' && value.length > 0;
 
 /** What an entry takes over of the part it was opened to. Not its address, which is asked for when it plays. */

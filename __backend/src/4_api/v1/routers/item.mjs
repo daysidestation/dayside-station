@@ -4,6 +4,7 @@ import { asyncHandler } from '#system/http/middleware/index.mjs';
 import { toListItem } from "../../../../../__capabilities/content-catalog/server/api/list.mjs";
 import { parseModifiers } from '../utils/modifierParser.mjs';
 import { splatPath } from '#api/utils/wildcard.mjs';
+import { OPEN_WITHIN_MS } from '#shared/contracts/media/openedTitle.mjs';
 
 /**
  * Create unified item API router
@@ -37,7 +38,7 @@ export function createItemRouter(options = {}) {
       const { source } = req.params;
       const rawPath = splatPath(req);
       const { modifiers, localId } = parseModifiers(rawPath);
-      const outcome = await itemService.get({ source, localId, modifiers, selectStrategy: req.query.select });
+      const outcome = await itemService.get({ source, localId, modifiers, selectStrategy: req.query.select, withinMs: OPEN_WITHIN_MS });
       if (outcome.kind === 'unknown_source') return res.status(404).json({ error: `Unknown source: ${source}` });
       if (outcome.kind === 'selection_empty') return res.status(404).json({
         error: 'No items available after selection', source, localId, strategy: outcome.strategy,

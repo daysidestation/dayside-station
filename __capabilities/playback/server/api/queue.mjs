@@ -7,10 +7,7 @@ import { presentPublicResources } from "#api/v1/presenters/publicResourceRefs.mj
 import { episodeContextOf } from '#shared/contracts/media/episodeContext.mjs';
 import { seriesOf } from '#shared/contracts/media/series.mjs';
 import { libraryOf } from '#shared/contracts/media/itemMedia.mjs';
-import { titleFields } from '#shared/contracts/media/openedTitle.mjs';
-
-/** How long a queue waits for titles of a query to be opened: the browser's player gives it up after 10 seconds. */
-const OPEN_WITHIN_MS = 9000;
+import { OPEN_WITHIN_MS, titleFields } from '#shared/contracts/media/openedTitle.mjs';
 
 // Same rule as content-catalog's listConfigCodec isPlainObject; kept local so the
 // playback API does not import another capability's domain.

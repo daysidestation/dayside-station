@@ -7,6 +7,7 @@ import { stripEmpty } from '#api/v1/utils/stripEmpty.mjs';
 import { splatPath } from '#api/utils/wildcard.mjs';
 import { parseActionRouteId } from "#api/v1/utils/actionRouteParser.mjs";
 import { presentPublicResources } from "#api/v1/presenters/publicResourceRefs.mjs";
+import { OPEN_WITHIN_MS } from '#shared/contracts/media/openedTitle.mjs';
 
 /**
  * Create content API router
@@ -229,7 +230,7 @@ export function createContentRouter(options = {}) {
     if (!contentQueryService?.unwatchedCounts) return res.status(501).json({ error: 'Unwatched counts not configured' });
     const ids = String(req.query.ids ?? '').split(',').map((id) => id.trim()).filter(Boolean);
     if (!ids.length) return res.status(400).json({ error: 'ids is required' });
-    res.json({ counts: await contentQueryService.unwatchedCounts(ids) });
+    res.json({ counts: await contentQueryService.unwatchedCounts(ids, { withinMs: OPEN_WITHIN_MS }) });
   }));
 
   router.get('/query/search', asyncHandler(async (req, res) => {

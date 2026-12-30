@@ -28,7 +28,14 @@ export class IContentCatalogGateway {
    * cannot.
    */
   async getContainerLeaves() { return null; }
+  /**
+   * resolvePlayables(resolution, contentRef, { strict, opened, withinMs }?): what plays, in order; null when the source
+   * plays nothing. A query leaves its titles for their turn (`unopened: true`, without a media address): a caller that
+   * cannot open them itself says `opened: true`. `withinMs` is how long it waits for that.
+   */
   resolvePlayables() { throw new Error('resolvePlayables must be implemented'); }
+  /** Who opens those titles, given once it is made. */
+  opensTitlesWith() {}
   /**
    * plays(resolution, type?): whether a source has anything to play in an item of this type, known without
    * reading it. False for a comic; true says only that there may be.
