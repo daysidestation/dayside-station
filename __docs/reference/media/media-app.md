@@ -2085,15 +2085,15 @@ the work in the legend.
 | Today · Find | n/a | ok | ok | ok | A2 | n/a | ok | n/a | E4 |
 | Today · Favourites | ok | A3 | ok | ok | A2 | C3 | ok | ok | E4 |
 | Today · a section opened whole (See all) | ok | A3 | ok | C2 | A2 | C3 | ok | ok | E4 |
-| Catalog · root | n/a | ok | ok | ok | ok | ok | D3 | ok | E4 |
-| Catalog · library listing | ok | ok | ok | ok | ok | ok | D3 | ok | E4 |
-| Catalog · Recently added | ok | ok | ok | ok | A2 | ok | D3 | ok | E4 |
+| Catalog · root | n/a | ok | ok | ok | ok | ok | ok | ok | E4 |
+| Catalog · library listing | ok | ok | ok | ok | ok | ok | ok | ok | E4 |
+| Catalog · Recently added | ok | ok | ok | ok | A2 | ok | ok | ok | E4 |
 | Catalog · look column | ok | ok | ok | n/a | ok | n/a | ok | n/a | n/a |
 | Item page (Play row and contents list) | ok | ok | ok | ok | A4 | ok | ok | ok | E4 |
 | Search results (desktop) | ok | ok | ok | ok | ok | ok | ok | ok | E4 |
 | Search sheet (phone) | ok | ok | ok | ok | ok | ok | ok | ok | E4 |
 | History | ok | ok | ok | C2 | ok | C3 | ok | ok | E4 |
-| Devices list | ok | ok | ok | ok | ok | ok | D3 | ok | ok |
+| Devices list | ok | ok | ok | ok | ok | ok | ok | ok | ok |
 | Plays-on list | n/a | B1 | ok | ok | B1 | ok | ok | ok | E4 |
 | Play-on picker | n/a | B1 | ok | ok | B1 | ok | ok | ok | E4 |
 | Remote · queue | n/a | ok | ok | ok | ok | n/a | ok | ok | E4 |
@@ -2207,7 +2207,7 @@ Paths are under `B/` unless they start elsewhere.
 - Outcome: loading holds the page itself (`CatalogShape` in `browse/ShelfIndex.jsx`): the same groups, columns and row classes, with a bar for each name, count and line of titles, and Books and magazines and Other sources where they end up. The libraries, then each row's count, take their places inside it. A failure keeps that space with Retry; when only the featured libraries fail, the books beside them stay open. Empty has its own words.
 - Later visits: the browser keeps the last answer (`keepShelves` in `browse/shelfSummaries.js`, `localStorage`) and draws it at once while it reads again. A failed refresh leaves it with "Couldn't refresh the catalog" and Retry; it belongs to the person who was signed in, so a sign-out, another person, or a 401 or 403 removes it before anything is drawn.
 - Kind: a shelf's count is worded by what it holds (`browse/shelfModel.js:186`); a source is entered, not played (`:613-614`).
-- Input, D3: a shelf row's controls show under a pointer or focus and are removed on touch (`Browse.scss:423-427`).
+- Input: a shelf row's controls show under a pointer or focus. On touch a tap opens the shelf, whose page has Play, Shuffle and More.
 - Target ability: playing a shelf follows the aim, checked as any play is.
 - Viewer, E4: the list route answers 401 or 403 for a viewer (`__capabilities/content-catalog/server/api/list.mjs:639`); the page says "Couldn't load the catalog".
 
@@ -2218,11 +2218,11 @@ Paths are under `B/` unless they start elsewhere.
 - Count: empty (`:759-760`); more rows load as the end nears (`:415-425,890`); a letter index for long lists (`:570-577`); a short list is laid out as few rows (`:162`).
 - Outcome: its own shape while loading and after a failure with Retry (`ListingShape`), empty, and "More titles couldn't be loaded" with Retry (`:753-760,882-888`).
 - Kind: something to read has no ▶ and offers "Read on…" (`:268-270`).
-- Input, D3: ▶ and ⋮ appear under a pointer or focus; on touch they are not drawn and a long press opens the menu (`Browse.scss:179-215`).
+- Input: ▶ and ⋮ appear under a pointer or focus; on touch a tap opens the item's page, which has them all, and a long press opens the menu.
 - Target ability; Viewer, E4: as the root.
 
 **Catalog · Recently added** (`browse/BrowseView.jsx:522-527,840-855`)
-- The same rows as the listing: Art shape, Presence, Length, Kind, Input (D3), Target ability, Viewer (E4).
+- The same rows as the listing: Art shape, Presence, Length, Kind, Input, Target ability, Viewer (E4).
 - Count: none, no section (`:840`); capped (`:83,525`).
 - Outcome, A2: a separate read with no loading or failed state, inserted above a list already shown.
 
