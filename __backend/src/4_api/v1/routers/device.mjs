@@ -1223,32 +1223,21 @@ export function createDeviceRouter({ meetings, activityService, logger = console
     return mapCommand(result, res);
   }));
 
+  // The settings that are one checked value: `valueOf(body)` answers it, or undefined to refuse with `needs`.
+  const putSetting = (setting, valueOf, needs) => router.put(`/:deviceId/session/${setting}`, asyncHandler(async (req, res) => {
+    if (!requireSessions(sessionService, res)) return;
+    const body = req.body || {};
+    if (!nonEmpty(body.commandId)) return res.status(400).json(buildErrorBody({ error: 'commandId required (non-empty string)' }));
+    const value = valueOf(body);
+    if (value === undefined) return res.status(400).json(buildErrorBody({ error: needs }));
+    return mapCommand(await sessionService.config(req.params.deviceId, { setting, value, commandId: body.commandId }), res);
+  }));
   // How the picture meets the screen: fit (letterbox), zoom (crop to fill), fill (stretch).
-  router.put('/:deviceId/session/fit', asyncHandler(async (req, res) => {
-    if (!requireSessions(sessionService, res)) return;
-    const { mode, commandId } = req.body || {};
-    if (!nonEmpty(commandId)) return res.status(400).json(buildErrorBody({ error: 'commandId required (non-empty string)' }));
-    if (!isFitMode(mode)) return res.status(400).json(buildErrorBody({ error: `mode must be one of: ${FIT_MODES.join(', ')}` }));
-    return mapCommand(await sessionService.config(req.params.deviceId, { setting: 'fit', value: mode, commandId }), res);
-  }));
-
+  putSetting('fit', ({ mode }) => (isFitMode(mode) ? mode : undefined), `mode must be one of: ${FIT_MODES.join(', ')}`);
   // The part of the film that is shown: how close, and what is in the middle.
-  router.put('/:deviceId/session/picture', asyncHandler(async (req, res) => {
-    if (!requireSessions(sessionService, res)) return;
-    const { zoom, x, y, commandId } = req.body || {};
-    if (!nonEmpty(commandId)) return res.status(400).json(buildErrorBody({ error: 'commandId required (non-empty string)' }));
-    if (!isPictureView({ zoom, x, y })) return res.status(400).json(buildErrorBody({ error: 'zoom (1..4), x and y (0..1) are required' }));
-    return mapCommand(await sessionService.config(req.params.deviceId, { setting: 'picture', value: { zoom, x, y }, commandId }), res);
-  }));
-
+  putSetting('picture', ({ zoom, x, y }) => (isPictureView({ zoom, x, y }) ? { zoom, x, y } : undefined), 'zoom (1..4), x and y (0..1) are required');
   // The player's own fullscreen (no sidebar or footer), on a screen whose app has one.
-  router.put('/:deviceId/session/fullscreen', asyncHandler(async (req, res) => {
-    if (!requireSessions(sessionService, res)) return;
-    const { on, commandId } = req.body || {};
-    if (!nonEmpty(commandId)) return res.status(400).json(buildErrorBody({ error: 'commandId required (non-empty string)' }));
-    if (typeof on !== 'boolean') return res.status(400).json(buildErrorBody({ error: 'on must be a boolean' }));
-    return mapCommand(await sessionService.config(req.params.deviceId, { setting: 'fullscreen', value: on, commandId }), res);
-  }));
+  putSetting('fullscreen', ({ on }) => (typeof on === 'boolean' ? on : undefined), 'on must be a boolean');
 
   // Playback speed on a screen (the peek / remote speed control).
   router.put('/:deviceId/session/rate', asyncHandler(async (req, res) => {
