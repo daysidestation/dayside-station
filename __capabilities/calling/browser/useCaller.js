@@ -17,9 +17,11 @@ const stop = stream => stream?.getTracks().forEach(track => track.stop());
  * @param {{start: Function, ring: Function, end: Function}} caller.calls answer null when access has ended
  * @param {Array} caller.channels what this end offers (see useCallLine)
  * @param {boolean} [caller.camera] open the camera as the call is placed
+ * @param {(opened: MediaStream) => Promise<MediaStream>} [caller.shapeMicrophone] what to send in place of the microphone as it
+ *   was opened. This hook goes on owning the opened one; whoever shapes it lets go of what it added
  * @param {number} [caller.connectWithinMs] how long the two pages have to find each other once the place answered
  */
-export function useCaller({ place, calls, channels, camera: cameraFirst = false, connectWithinMs = 25_000, onMessage, onDone, onDenied }) {
+export function useCaller({ place, calls, channels, camera: cameraFirst = false, connectWithinMs = 25_000, shapeMicrophone, onMessage, onDone, onDenied }) {
   const logger = useMemo(() => getLogger().child({ component: 'useCaller', deviceId: place.id }), [place.id]);
   const [session, setSession] = useState(null);
   const [answered, setAnswered] = useState(false);
@@ -29,7 +31,7 @@ export function useCaller({ place, calls, channels, camera: cameraFirst = false,
   const [problem, setProblem] = useState('');
   const run = useRef(null); // what this call holds, so that it can always be let go
   const lineRef = useRef(null);
-  const latest = useRef({}); latest.current = { calls, onDone, onDenied, cameraFirst };
+  const latest = useRef({}); latest.current = { calls, onDone, onDenied, cameraFirst, shapeMicrophone };
 
   const finish = useCallback(reason => {
     const current = run.current;
@@ -75,8 +77,9 @@ export function useCaller({ place, calls, channels, camera: cameraFirst = false,
       const mineStill = () => run.current === current;
       try {
         current.microphone = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const sent = await latest.current.shapeMicrophone?.(current.microphone) ?? current.microphone;
         if (!mineStill()) { stop(current.microphone); return; }
-        setMicrophone(current.microphone);
+        setMicrophone(sent);
       } catch (error) {
         // The visit still works without it, and the person sees why they are not heard.
         logger.warn('caller.microphone-failed', { reason: error.name });

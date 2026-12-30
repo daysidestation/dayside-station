@@ -9,6 +9,7 @@ import { lessonSound } from '../teacher/lessonInput.mjs';
 import { Keys, Player } from './CallParts.jsx';
 import { createKeyBoard } from './keyBoard.js';
 import { StudentView } from './StudentView.jsx';
+import { createTeacherMicrophone } from './teacherMicrophone.js';
 import { useMidiKeyboards } from './useMidiKeyboards.js';
 import './pianoTutor.scss';
 
@@ -40,12 +41,13 @@ export function PianoTutor({ place, calls, onDone, onDenied }) {
   const [mine] = useState(createKeyBoard);
   const [theirs] = useState(createKeyBoard);
   const [speaker] = useState(lessonSound);
+  const [voice] = useState(createTeacherMicrophone);
   const count = useRef({ sent: 0, heard: 0, views: 0, scores: 0 });
 
-  const caller = useCaller({ place, calls, channels: CHANNELS, onDenied,
+  const caller = useCaller({ place, calls, channels: CHANNELS, onDenied, shapeMicrophone: voice.shape,
     onDone: reason => {
       const { sent, heard, views, scores } = count.current;
-      logger.info('piano-tutor.ended', { callId: caller.callId, notesSent: sent, notesHeard: heard, views, scores, ...levels.current });
+      logger.info('piano-tutor.ended', { callId: caller.callId, notesSent: sent, notesHeard: heard, views, scores, ...voice.counts(), ...levels.current });
       onDone(reason?.error ?? endings[reason] ?? (reason === 'left' ? '' : endings.failed));
     },
     onMessage: useCallback(raw => {
@@ -69,7 +71,15 @@ export function PianoTutor({ place, calls, onDone, onDenied }) {
     }
     sendMessage(played.type === 'note' && played.velocity ? { ...played, velocity: Math.max(1, Math.round(played.velocity * touch / 100)) } : played);
   }, [here, mine, sendMessage, speaker, touch]);
-  const midi = useMidiKeyboards(useCallback(data => play(fromMidi(data)), [play]));
+  // A MIDI keyboard makes its own sound in this room, which the microphone would send as well.
+  const midi = useMidiKeyboards(useCallback(data => {
+    const played = fromMidi(data);
+    if (played?.type === 'note') voice.note(played.note, played.velocity);
+    if (played?.type === 'pedal') voice.pedal(played.value);
+    play(played);
+  }, [play, voice]));
+  useEffect(() => voice.follow(sounding), [sounding, voice]);
+  useEffect(() => () => voice.close(), [voice]);
 
   const voiceThere = moved ?? student.voice ?? null;
   const levels = useRef({}); levels.current = { hear, touch, voiceThere, speakerThere: student.speaker ?? null };
