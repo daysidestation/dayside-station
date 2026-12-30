@@ -3,10 +3,12 @@
 // It shows the page that is on the screen, whole, with a frame around the part the screen shows. The frame is dragged
 // to move around; a press goes closer at that spot; the pages below jump to any page. The screen follows
 // (useScreenPlace.js). Commands: shared/contracts/media/reading.mjs, `goTo` and `view`.
-import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useContext, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { IconArrowAutofitWidth, IconArrowsMaximize, IconChevronLeft, IconChevronRight, IconPlayerPauseFilled, IconPlayerPlayFilled, IconX, IconZoomIn, IconZoomOut } from '@tabler/icons-react';
 import { Text, Title } from '@mantine/core';
+import { Button } from '@/lib/ui/Button.jsx';
 import { DataSlot } from '@/lib/ui/DataSlot.jsx';
+import { useRetryRegion } from '@/lib/ui/useRetryRegion.js';
 import { Skeleton, SkeletonText } from '@/lib/ui/Skeleton.jsx';
 import { useHotkey } from '@/lib/hooks/useHotkey.js';
 import { aspectOf, columnsFor, groupOf, groupPages } from '../../../../../__capabilities/playback/browser/page-layout.mjs';
@@ -148,11 +150,20 @@ export function PagesShape() {
 export default function PageRemote({ deviceId, name, title, stale, hotkeys, children, otherwise }) {
   const { controller, snapshot, transport } = useSessionController({ deviceId });
   const item = snapshot?.currentItem ?? null;
-  const found = useScreenPages(item?.contentId ?? '', item?.format);
+  const [attempt, again] = useReducer((n) => n + 1, 0);
+  const found = useScreenPages(item?.contentId ?? '', item?.format, attempt);
+  const { regionProps, retry } = useRetryRegion(again, found === undefined);
   // The words a screen takes, where it says them. One that takes no exact view has the buttons.
   const words = useContext(FleetContext)?.registry?.byId?.get?.(screenIdFor(deviceId))?.capabilities?.reading ?? null;
   const able = Boolean(controller?.reading?.view) && (!words || (words.includes('view') && words.includes('goTo')));
-  if (!item || found === null || !able) return otherwise;
-  if (!found) return <DataSlot name="the pages" outcome="loading" placeholder={PagesShape} data-testid="pages-loading" />;
+  if (!item || found === false || !able) return otherwise;
+  // Pages that could not be read leave the ordinary remote, which works without them.
+  if (!found) return <>
+    <div {...regionProps} className="page-remote-wait">
+      {found === undefined ? <DataSlot name="the pages" outcome="loading" placeholder={PagesShape} data-testid="pages-loading" />
+        : <div className="ds-slot__stale" role="alert"><span>Couldn’t load the pages</span><Button density="compact" variant="secondary" onClick={retry}>Retry</Button></div>}
+    </div>
+    {found === null && otherwise}
+  </>;
   return <OpenPages key={`${deviceId} ${item.contentId}`} deviceId={deviceId} name={name} title={title || item.title} item={item} found={found} snapshot={snapshot} commands={controller.reading} transport={transport} hotkeys={hotkeys} disabled={Boolean(stale)}>{children}</OpenPages>;
 }

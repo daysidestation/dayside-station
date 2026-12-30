@@ -80,3 +80,29 @@ it('a read that never answers fails, and lets the shelves behind it be read', as
   await settle();
   expect(result.current[0].items).toHaveLength(1);
 });
+
+it('an answer after the time is up replaces the failure, but never a newer answer', async () => {
+  vi.useFakeTimers();
+  const answers = [];
+  apiMock.mockImplementation(() => new Promise((resolve) => { answers.push(resolve); }));
+  const { result } = renderHook(() => useShelfRows(URL));
+  await settle();
+  await act(async () => { vi.advanceTimersByTime(READ_WAIT_MS); });
+  await settle();
+  expect(result.current.error).toBe(true);
+  answers[0](rows('late'));
+  await settle();
+  expect(result.current).toMatchObject({ settled: true, items: [expect.objectContaining({ title: 'late' })] });
+
+  const other = renderHook(() => useShelfRows(`${URL}&n=1`));
+  await settle();
+  await act(async () => { vi.advanceTimersByTime(READ_WAIT_MS); });
+  await settle();
+  act(() => other.result.current.reload());
+  await settle();
+  answers[2](rows('new'));
+  await settle();
+  answers[1](rows('old'));
+  await settle();
+  expect(other.result.current.items[0].title).toBe('new');
+});

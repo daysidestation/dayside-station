@@ -25,6 +25,7 @@ const cache = new Map(); // url -> { at, value }
 const listeners = new Map(); // url -> Set<fn>
 const queue = [];
 const queued = new Set();
+const latest = new Map(); // url -> its newest read: an older one that answers late is not taken in
 let running = 0;
 let era = 0; // one per person: an answer asked for in another era is not taken in
 
@@ -125,18 +126,21 @@ function pump() {
   while (running < AT_ONCE && queue.length) {
     const url = queue.shift();
     const asked = era;
+    const mine = {};
+    latest.set(url, mine);
+    const current = () => asked === era && latest.get(url) === mine;
     running += 1;
-    Promise.resolve()
-      .then(() => inTime(DaysideAPI(url)))
-      .then((response) => {
-        if (asked !== era) return;
-        const value = summaryOf(response);
-        cache.set(url, { at: Date.now(), value });
-        saveSoon(url);
-        publish(url, value);
-      })
+    // Taken in whenever it comes, also after its time was up and it counted as failed.
+    const answer = Promise.resolve().then(() => DaysideAPI(url)).then((response) => {
+      if (!current()) return;
+      const value = summaryOf(response);
+      cache.set(url, { at: Date.now(), value });
+      saveSoon(url);
+      publish(url, value);
+    });
+    inTime(answer)
       .catch((error) => {
-        if (asked !== era) return;
+        if (!current()) return;
         mediaLog.shelfSummaryFailed({ url, error: error?.message ?? String(error) });
         // Not kept: the next reader asks again. Whoever waits hears that nothing came.
         const known = cache.get(url)?.value;

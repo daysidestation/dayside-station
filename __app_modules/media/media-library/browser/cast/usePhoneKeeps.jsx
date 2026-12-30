@@ -8,6 +8,8 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import { useDevices } from "../fleet/useDevices.js";
+import { LIST_WAIT_MS } from "../fleet/useConnection.js";
+import { inTime } from "../shared/waits.jsx";
 import { deviceKind } from "./castCopy.js";
 import { DispatchContext } from "./DispatchProvider.jsx";
 import mediaLog from "../logging/mediaLog.js";
@@ -43,42 +45,43 @@ export function PhoneKeepsProvider({ children }) {
   // Phones whose last read failed. What an earlier read said stays in `views`.
   const [failures, setFailures] = useState({});
   const [watchers, setWatchers] = useState(0);
-  const reading = useRef(null); // the read under way; a newer one takes its place
+  const reading = useRef(false);
+  const latest = useRef({}); // phone id -> its newest read: an older one that answers late is not taken in
   const alive = useRef(true);
   useEffect(() => () => { alive.current = false; }, []);
 
-  const readPhones = useCallback(async (asked) => {
+  // One phone. It has its time like the house's other devices; an answer after that still counts.
+  const readPhone = useCallback(async (phone) => {
     const mine = {};
-    reading.current = mine;
-    const current = () => alive.current && reading.current === mine;
+    latest.current[phone.id] = mine;
+    const current = () => alive.current && latest.current[phone.id] === mine;
+    const answer = DaysideAPI(`api/v1/device/${encodeURIComponent(phone.id)}/keeps`).then((view) => {
+      if (!current()) return;
+      setViews((prev) => ({ ...prev, [phone.id]: view }));
+      setFailures((prev) => ({ ...prev, [phone.id]: null }));
+      mediaLog.phoneKeepsRead({ deviceId: phone.id, installs: view?.installs?.length ?? 0, waiting: view?.waiting?.length ?? 0 });
+    });
     try {
-      for (const phone of asked) {
-        try {
-          const view = await DaysideAPI(`api/v1/device/${encodeURIComponent(phone.id)}/keeps`);
-          if (!current()) return;
-          setViews((prev) => ({ ...prev, [phone.id]: view }));
-          setFailures((prev) => ({ ...prev, [phone.id]: null }));
-          mediaLog.phoneKeepsRead({ deviceId: phone.id, installs: view?.installs?.length ?? 0, waiting: view?.waiting?.length ?? 0 });
-        } catch (err) {
-          if (!current()) return;
-          setFailures((prev) => ({ ...prev, [phone.id]: err }));
-          mediaLog.phoneKeepsReadFailed({ deviceId: phone.id, error: err?.message });
-        }
-      }
-    } finally {
-      if (reading.current === mine) reading.current = null;
+      await inTime(answer, LIST_WAIT_MS);
+    } catch (err) {
+      if (!current()) return;
+      setFailures((prev) => ({ ...prev, [phone.id]: err }));
+      mediaLog.phoneKeepsReadFailed({ deviceId: phone.id, error: err?.message });
     }
   }, []);
   const read = useCallback(async () => {
-    if (!reading.current && phones.length) await readPhones(phones);
-  }, [phones, readPhones]);
+    if (reading.current) return;
+    reading.current = true;
+    for (const phone of phones) if (alive.current) await readPhone(phone);
+    reading.current = false;
+  }, [phones, readPhone]);
   // Asked for by a person: this phone now, whatever read is under way. Without it among the
   // devices, the list of devices is what to read again.
   const refresh = useCallback(async (deviceId) => {
     const phone = phones.find((p) => p.id === deviceId);
-    if (phone) await readPhones([phone]);
+    if (phone) await readPhone(phone);
     else await refreshList();
-  }, [phones, readPhones, refreshList]);
+  }, [phones, readPhone, refreshList]);
 
   // Read while anything keepable is shown and the page is visible; never otherwise.
   useEffect(() => {

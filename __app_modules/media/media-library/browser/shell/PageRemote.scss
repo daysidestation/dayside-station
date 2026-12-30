@@ -1,5 +1,7 @@
 // One frame for whatever is on a screen: its name, the picture as large as there is room for with its tools down the
 // side, and what turns it. The height is set by where it stands, never by which page is open.
+.page-remote-wait { min-width: 0; outline: none; } // focused by script after Retry, never by Tab
+
 .page-remote {
   display: flex;
   flex-direction: column;

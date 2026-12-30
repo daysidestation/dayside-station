@@ -141,5 +141,25 @@ it('pages that never answer leave the ordinary remote', async () => {
     await act(async () => { vi.advanceTimersByTime(READ_WAIT_MS); });
     await act(async () => {});
     expect(screen.getByText('Play and stop')).toBeTruthy();
+    expect(screen.getByText('Couldn’t load the pages')).toBeTruthy();
+    // Retry asks again and shows it.
+    let answer;
+    DaysideAPI.mockImplementation(() => new Promise((resolve) => { answer = resolve; }));
+    press('Retry');
+    expect(screen.getByTestId('pages-loading')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+    // Pages that come after the time is up still take their place.
+    await act(async () => { vi.advanceTimersByTime(READ_WAIT_MS); });
+    await act(async () => {});
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy();
+    await act(async () => { answer(manifest); });
+    expect(screen.getByText('1 of 5')).toBeTruthy();
   } finally { vi.useRealTimers(); }
+});
+
+it('something with no pages to show has the ordinary remote and no Retry', async () => {
+  DaysideAPI.mockResolvedValue({});
+  mount(photo);
+  await screen.findByText('Play and stop');
+  expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
 });

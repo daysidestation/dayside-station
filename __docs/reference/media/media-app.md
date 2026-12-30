@@ -2339,8 +2339,9 @@ fails adds one line, "Couldn’t refresh …", with **Retry**. A read that never
 answers is a failure too: after five seconds for the house's devices and what they
 say, after fifteen for the catalog (`useOverdue` in `fleet/useConnection.js`,
 `useEnded` and `WaitSlot` in `shared/waits.jsx`). An answer that comes later still
-takes its place. Extra words, such as a header's facts or what last played, are
-left out instead, and Play stops waiting for the saved place. When another person
+takes its place. Extra words, such as a header's facts, an occasion's line or what
+last played, are left out instead; pages that could not be read say so with
+**Retry** over the ordinary remote; Play stops waiting for the saved place. When another person
 signs in, the shelves on the page go and are read again. An empty answer has
 its own words or gives its room up; a failure never reads as empty. The shapes
 are named, and stand beside what they stand for: `CatalogShape`,

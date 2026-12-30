@@ -77,10 +77,10 @@ export function useScreenSender(url, sent = null, tabTitle = null) {
       url, sent, tabTitle, signal, devices: live.current.devices, readers: live.current.readers,
       own: ownComputer(live.current.devices, getUser()?.username ?? getUser()?.sub)?.id ?? null, nameOf: device => deviceName(device),
       controllerFor,
-    })).then(offer => {
+    }).then(offer => {
       settle({ state: offer ? 'ready' : 'none', offer });
       offer?.later?.then(more => more && settle({ state: 'ready', offer: { ...offer, ...more } }), () => {});
-    }, () => {
+    })).catch(() => {
       if (signal.aborted) return;
       if (!tries++) { timer = setTimeout(look, AGAIN_MS); return; }
       const retry = () => { setFound({}); setAsked(count => count + 1); };

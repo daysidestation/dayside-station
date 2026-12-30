@@ -22,7 +22,10 @@ export function WaitSlot({ outcome, onRetry, of, limit, ...props }) {
   return <DataSlot {...props} outcome={ended.outcome} onRetry={ended.retry} />;
 }
 
-/** The answer of `promise`, or a failure when it takes longer than `limit`. */
+/**
+ * The answer of `promise`, or a failure when it takes longer than `limit`. What must also happen for
+ * an answer that comes later belongs in `promise` itself.
+ */
 export function inTime(promise, limit = READ_WAIT_MS) {
   let timer;
   const late = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('No answer in time')), limit); });
