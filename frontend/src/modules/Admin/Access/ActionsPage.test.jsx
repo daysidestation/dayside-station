@@ -1362,3 +1362,14 @@ it.each([['ws', 'live'], ['cli', 'command'], ['job', 'job']])(
     expect(detail.getByText(/Only when configured/)).toBeVisible();
     expect(detail.queryByRole('link', { name: /Explorer/ })).toBeNull();
   });
+
+it('closes the review when an additional survey page refuses access', async () => {
+  fixture.model.unchecked = { discrepancyCount: 1, routes: 1, withoutRule: 0, undeclared: 1 };
+  read.mockImplementation(async path => {
+    if (path.includes('survey=1')) throw Object.assign(new Error('refused'), { status: 403 });
+    return fixture.read(path);
+  });
+  await open();
+  fireEvent.click(button(/Review domains/));
+  await waitFor(() => expect(document.querySelector('.access-catalog-review')).toBeNull());
+});

@@ -69,6 +69,7 @@ function fixture() {
     walk: { revision, capturedAt, build: 'b'.repeat(64), assembly: 'serve.mjs', dirty: false, partial: false,
       adminNavigation: true, restrictedDenied: true, invalid: 0, total: rows.length, catalog: rows, observations,
       reads: { admin: 200, resident: 403, anonymous: 401 }, policyRevision: 1, afterRevision: 1,
+      surveyReads: { admin: 200, resident: 403, anonymous: 401 }, discrepancyCount: 0, discrepancies: [], rendered: [],
       survey: { routes: 0, undeclared: 0, withoutRule: 0 } } };
 }
 
@@ -135,4 +136,20 @@ it('compares installation outcomes even when asserted expectations were also rep
   const test = data.index.owners.example.operations[0].evidence.find(t => t.testId.endsWith('/starter'));
   test.expected = test.actual = 'absent';
   expect(releaseReview(data).traces['iam.policy.inspect'].disposition).toBe('open');
+});
+
+it('keeps complete unbound prefixes open and rejects substitutions and duplicate identities', () => {
+  const data = fixture();
+  const rows = Array.from({ length: 374 }, (_, i) => ({ operation: 'GET /sample/' + i, id: null, channel: 'http',
+    surfaceId: 'unattributed-http', owner: 'fixture', variant: '', causes: ['undeclared', 'unboundTerminal'] }));
+  data.walk.survey.undeclared = rows.length;
+  Object.assign(data.walk, { discrepancyCount: rows.length, discrepancies: rows,
+    rendered: rows.map(row => JSON.stringify([row.surfaceId, row.channel, row.operation, row.variant])) });
+  const result = releaseReview(data);
+  expect(result.synthetic.surveyDetails.undeclared).toMatchObject({ reported: 374, unknown: 0, disposition: 'open' });
+  expect(result.issues.map(i => i.testId)).toEqual(['walk/survey', 'walk/selector-open']);
+  rows[373] = { ...rows[0], owner: null };
+  expect(releaseReview(data).issues.map(i => i.testId)).toEqual(expect.arrayContaining([
+    'walk/selector-unique', 'walk/selector-navigation', 'walk/selector-owners', 'walk/undeclared/complete',
+  ]));
 });

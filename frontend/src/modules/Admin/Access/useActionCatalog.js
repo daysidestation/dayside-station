@@ -136,7 +136,7 @@ function failedReview(answer) {
 
 // One mounted reader per partition. Its answer belongs to this outline and
 // visit. No hook runs in a loop and no group click asks for another batch.
-function Partition({ part, generation, paused, receive }) {
+export function Partition({ part, generation, paused, receive }) {
   const { data, error, loading } = useAccessRead(part.path, LOG_NAME.list, {
     generation, paused, follows: false, reopens: false,
   });

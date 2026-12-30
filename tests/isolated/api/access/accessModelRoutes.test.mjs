@@ -5,7 +5,7 @@ import express from 'express';
 import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
 import { createLiveBrowserPolicy } from '#composition/access/liveBrowserPolicy.mjs';
-import { accessModelAuthority, readContractManifests } from '#composition/access/accessModelSources.mjs';
+import { accessModelAuthority, readContractManifests, uncheckedRoutes } from '#composition/access/accessModelSources.mjs';
 import { createRefusalsReader } from '#composition/access/accessWarningReport.mjs';
 import { createAdminRecheck } from '#composition/starterLibrary.mjs';
 import { liveBrowserAccess } from '#api/middleware/liveBrowserAccess.mjs';
@@ -541,4 +541,31 @@ describe('the access model routes', () => {
     expect(await authorize({ householdId: 'home', authIdentity: { householdId: 'home', actor: { kind: 'device', id: 'screen-a' }, session: { id: 's' } } }))
       .toMatchObject({ allowed: false, status: 401 });
   });
+});
+
+it('guards each survey page and enumerates routes and selectors beyond both summary caps', async () => {
+  const prefix = { surfaceId: 'unattributed-http', channel: 'http', owner: 'fixture', unboundTerminal: true };
+  const mounted = Array.from({ length: 103 }, (_, i) => ({ ...prefix, operation: 'POST /prefix/' + i }));
+  mounted[0].variants = Array.from({ length: 102 }, (_, i) => 'v' + i);
+  const unchecked = uncheckedRoutes({ mounted, opaque: [], routes: new Map() }, null, []);
+  const { client, administrator, member } = fixture({ enabled: true }, { modelInputs: { ...inputs, unchecked } });
+  const get = path => client.get('/admin/access/' + path).set('Cookie', administrator).expect(200);
+  const summary = (await get('model')).body;
+  expect(validModel(summary)).toBe(true);
+  expect(summary.unchecked).toMatchObject({ undeclared: 103, discrepancyCount: 204 });
+  expect(summary.unchecked.undeclaredRoutes).toHaveLength(100);
+  expect(summary.unchecked.undeclaredRoutes[0].selectors).toHaveLength(100);
+  const path = 'operation-tree?survey=1&offset=';
+  await client.get('/admin/access/' + path + 100).set('Cookie', member).expect(403);
+  await client.get('/admin/access/' + path + 100).expect(401);
+  const validate = responseSchema('iam.model.operationTree');
+  const rows = [];
+  for (const offset of [0, 100, 200]) {
+    const { body } = await get(path + offset);
+    expect(validate(body)).toBe(true);
+    expect(body).toMatchObject({ total: 204, offset });
+    rows.push(...body.discrepancies);
+  }
+  expect(new Set(rows.map(row => row.operation + '~' + row.variant)).size).toBe(204);
+  expect(rows.every(row => !row.id && row.causes.includes('unboundTerminal'))).toBe(true);
 });

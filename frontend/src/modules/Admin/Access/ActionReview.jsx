@@ -1,4 +1,7 @@
-import React from 'react';
+import React, { useState } from 'react';
+import { surveyKey, surveyPageSize, validSurveyPage } from '../../../../../shared/contracts/accessSurvey.mjs';
+import { ACCESS_API } from './accessLinks.js';
+import { Partition } from './useActionCatalog.js';
 import { NativeSelect, UnstyledButton } from '@mantine/core';
 import { useSearchParams } from 'react-router-dom';
 import { CATALOG_REVIEW, COMMON, capital } from './words.js';
@@ -6,7 +9,7 @@ import { CATALOG_REVIEW, COMMON, capital } from './words.js';
 const pageSize = 100;
 const keys = ['review', 'domain', 'resourceScope', 'channel', 'issues', 'page'];
 
-function reviewRows(catalog, model) {
+function reviewRows(catalog, model, details) {
   const survey = model.unchecked;
   const rows = catalog.operations.map(entry => {
     const scope = entry.invalid ? 'unknown' : entry.access === 'public' || entry.access === 'refused' ? 'none'
@@ -27,22 +30,43 @@ function reviewRows(catalog, model) {
     partial = true;
     orphaned.set(contract.owner, { owner: contract.owner, group: 'unknown', scope: 'unknown', channel: 'unknown', issues: ['invalid'] });
   }
-  for (const cause of ['undeclared', 'withoutRule']) {
-    const reports = survey?.[cause + 'Routes'] ?? [];
-    if (survey?.[cause] !== reports.length) partial = true;
-    for (const report of reports) {
-      const operation = report.method + ' ' + report.path;
-      const selectors = report.selectors?.length ? report.selectors : [report];
-      if (!report.selectorCount || report.selectorCount !== selectors.length) partial = true;
-      for (const selector of selectors) {
-        const key = JSON.stringify([operation, selector.surfaceId, selector.variant, selector.id]);
-        const known = indexed.get(selector.id);
-        if (!known || !selector.surfaceId || known.operation !== operation) partial = true;
-        const row = known ?? orphaned.get(key) ?? {
-          ...selector, operation, group: 'unknown', scope: 'unknown', channel: 'http', issues: [],
-        };
-        if (!row.issues.includes(cause)) row.issues.push(cause);
-        if (!known) orphaned.set(key, row);
+  if (details) {
+    const seen = new Set();
+    partial ||= !details.complete;
+    for (const selector of details.items) {
+      const key = surveyKey(selector);
+      const known = indexed.get(selector.id);
+      const exact = known && surveyKey(known) === key && !known.invalid;
+      if (seen.has(key) || !exact || !selector.owner || !selector.surfaceId) partial = true;
+      seen.add(key);
+      const row = exact ? known : { ...selector, id: null, group: 'unknown', scope: 'unknown', issues: [] };
+      row.surveyKey = key;
+      row.issues.push(...selector.causes);
+      if (!exact) orphaned.set(key, row);
+    }
+    for (const cause of ['undeclared', 'withoutRule']) {
+      const affected = details.items.filter(row => row.causes.includes(cause));
+      if (new Set(affected.map(row => row.operation)).size !== survey[cause]) partial = true;
+    }
+  } else {
+    // An older server supplies only the bounded Warnings sample.
+    for (const cause of ['undeclared', 'withoutRule']) {
+      const reports = survey?.[cause + 'Routes'] ?? [];
+      if (survey?.[cause] !== reports.length) partial = true;
+      for (const report of reports) {
+        const operation = report.method + ' ' + report.path;
+        const selectors = report.selectors?.length ? report.selectors : [report];
+        if (!report.selectorCount || report.selectorCount !== selectors.length) partial = true;
+        for (const selector of selectors) {
+          const key = JSON.stringify([operation, selector.surfaceId, selector.variant, selector.id]);
+          const known = indexed.get(selector.id);
+          if (!known || !selector.surfaceId || known.operation !== operation) partial = true;
+          const row = known ?? orphaned.get(key) ?? {
+            ...selector, operation, group: 'unknown', scope: 'unknown', channel: 'http', issues: [],
+          };
+          if (!row.issues.includes(cause)) row.issues.push(cause);
+          if (!known) orphaned.set(key, row);
+        }
       }
     }
   }
@@ -60,7 +84,21 @@ function Filter({ label, value, options, rows, field, choose }) {
 }
 
 function ReviewList({ catalog, model, params, update, retry }) {
-  const { rows, orphaned, partial } = reviewRows(catalog, model);
+  const [received, receive] = useState(new Map());
+  const total = model.unchecked?.discrepancyCount;
+  const readers = [];
+  const details = Number.isSafeInteger(total) && total >= 0 ? { items: [], complete: true } : null;
+  let pending = false;
+  for (let offset = 0; details && offset < total; offset += surveyPageSize) {
+    const path = ACCESS_API + '/operation-tree?survey=1&offset=' + offset;
+    readers.push(<Partition key={path} part={{ path }} generation={model} receive={receive} />);
+    const read = received.get(path);
+    if (read?.generation !== model || read.loading) pending = true;
+    else if (!read.error && validSurveyPage(read.data, offset, total)) details.items.push(...read.data.discrepancies);
+    else details.complete = false;
+  }
+  if (pending) return <>{readers}<p role="status">{CATALOG_REVIEW.loading}</p></>;
+  const { rows, orphaned, partial } = reviewRows(catalog, model, details);
   const domain = params.get('domain') || '';
   const scope = params.get('resourceScope') || '';
   const channel = params.get('channel') ?? 'http';
@@ -77,6 +115,7 @@ function ReviewList({ catalog, model, params, update, retry }) {
   const page = Math.max(1, Math.min(Math.ceil(matches.length / pageSize), Math.floor(Number(params.get('page'))) || 1));
   const start = (page - 1) * pageSize;
   return <>
+    {readers}
     <p>{CATALOG_REVIEW.note}</p>
     {partial && <div role="status">{CATALOG_REVIEW.survey} <UnstyledButton unstyled onClick={retry}>{COMMON.retry}</UnstyledButton></div>}
     <div className="access-catalog-review__filters">
@@ -92,12 +131,12 @@ function ReviewList({ catalog, model, params, update, retry }) {
     {!matches.length ? <p role="status">{CATALOG_REVIEW.empty}</p> : <>
       <div className="access-catalog-review__filters">
         <UnstyledButton unstyled disabled={!start} onClick={() => update({ page: page - 1 })}>{CATALOG_REVIEW.previous}</UnstyledButton>
-        <span role="status">{CATALOG_REVIEW.position(start + 1, Math.min(start + pageSize, matches.length), matches.length)}</span>
+        <span role="status" data-review-page={page}>{CATALOG_REVIEW.position(start + 1, Math.min(start + pageSize, matches.length), matches.length)}</span>
         <UnstyledButton unstyled disabled={start + pageSize >= matches.length} onClick={() => update({ page: page + 1 })}>{CATALOG_REVIEW.next}</UnstyledButton>
       </div>
-      {matches.slice(start, start + pageSize).map((row, index) => <article key={start + index} data-variant={row.id}>
+      {matches.slice(start, start + pageSize).map((row, index) => <article key={start + index} data-variant={row.id} data-survey={row.surveyKey}>
         <div><strong>{CATALOG_REVIEW.variant}</strong> <code>{row.id || CATALOG_REVIEW.unknown}{row.surfaceId && ' · ' + row.surfaceId}{row.variant && '~' + row.variant}</code><br /><code>{row.operation}</code></div>
-        <div>{domains[row.group]} · {CATALOG_REVIEW.scopes[row.scope]} · {row.access}<br />
+        <div>{CATALOG_REVIEW.channels[row.channel]} · {domains[row.group]} · {CATALOG_REVIEW.scopes[row.scope]} · {row.access}<br />
           {CATALOG_REVIEW.owner} <code>{row.owner || CATALOG_REVIEW.unknown}</code></div>
         {row.issues.map(cause => <div className="access-catalog-review__issue" key={cause}>
           <strong>{CATALOG_REVIEW.status}</strong> {cause === 'unchecked' ? CATALOG_REVIEW.check : CATALOG_REVIEW.pending} · <strong>{CATALOG_REVIEW.cause}</strong> {CATALOG_REVIEW[cause][0]}

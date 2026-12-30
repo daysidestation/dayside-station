@@ -149,6 +149,7 @@ permission `access.policy.read`.
 | `operations?query=&channel=&limit=&offset=` | `{ total, items: [OperationRow] }`. `query` is words that must all appear; `limit` is at most 500 and 100 by default |
 | `operations/:id` | `OperationRow & { permission, alsoNeeds, callers: Callers }` |
 | `permission-tree` | Every permission once, for browsing as a tree, [below](#trees) |
+| `operation-tree?survey=1&offset=0` | An administrator page of up to 100 observed HTTP discrepancies, described below |
 | `operation-tree?channel=&query=&group=&service=&rows=&offset=` | The operations of one channel as an outline, or with `rows=1` the operations themselves, [below](#trees) |
 | `coverage/:kind/:id?targetType=&targetId=` | Every permission for one person, screen or service, [below](#looking-at-one-person-screen-or-service) |
 | `permissions/:id` | `{ id, label, path, serviceId, effects, scope, sensitive, defaultRoles, conditions, operations: [OperationRow & { alsoNeeds? }], alsoNeededFor: [OperationRow], roles: [{ id, how, pattern?, from? }], holders: Callers }` |
@@ -262,8 +263,20 @@ to see how many rows are omitted.
 For surveyed routes, `selectorCount` counts affected inventory identities.
 The `selectors` array lists up to 100 of them, each with `surfaceId`, `variant`,
 `owner` and the matching Admin `id` when available. A route with several
-affected selectors has no single top-level ID. Actions reports a partial
-review when identities are unresolved or either list is incomplete.
+affected selectors has no single top-level ID. Warnings uses this sample.
+
+Open Actions → Review domains, scopes and discrepancies → Discrepancies
+to inspect the full survey. The protected operation tree accepts `survey=1`
+and a zero-based `offset`. Catalog filters do not apply to these reads.
+The response contains `total`, `offset` and `discrepancies`. Advance by 100
+until the number of unique identities equals `unchecked.discrepancyCount`.
+Each identity includes `surfaceId`, `channel`, mounted `operation` and `variant`.
+Each row also gives the known owner, matching declaration ID or null, and
+all applicable causes (`undeclared`, `withoutRule`, `ambiguous` or
+`unboundTerminal`). A single route can span pages. Unbound terminals and
+ambiguous observations have no resolved ID, including when a declaration
+shares the path. Actions flags unresolved identities, unknown counts and
+incomplete pages for review. Retry reads the survey again.
 
 The declaration check matches surface, channel, mounted operation and selector
 variant using the same inventory as the [contract check](api-contracts.md).

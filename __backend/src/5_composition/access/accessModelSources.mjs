@@ -50,17 +50,19 @@ export const liveState = ({ record, liveEnforced = false }) => (
 
 // Keep the route counts used by Warnings, but retain the inventory identities
 // behind each route so Actions can distinguish selectors on the same mount.
+function selectorOf(row, declared) {
+  const entry = declared.get(operationKey(row));
+  const id = entry?.operationId && entry.operationId + (entry.variant ? '~' + entry.variant : '');
+  return { surfaceId: row.surfaceId ?? null, variant: row.variant, owner: row.owner,
+    id: row.ambiguous || row.unboundTerminal ? null : httpApi(row.operation, id).id };
+}
+
 function routeReports(observed, declared, fallback) {
   return [...(fallback ?? observed).keys()].sort().slice(0, API_LIST_LIMIT).map(operation => {
     const api = httpApi(operation, fallback?.get(operation));
     const matches = observed.get(operation);
     if (!api || !matches?.length) return api;
-    const selectors = matches.slice(0, API_LIST_LIMIT).map(row => {
-      const entry = declared.get(operationKey(row));
-      const id = entry?.operationId && entry.operationId + (entry.variant ? '~' + entry.variant : '');
-      return { surfaceId: row.surfaceId ?? null, variant: row.variant, owner: row.owner,
-        id: row.ambiguous ? null : httpApi(operation, id).id };
-    });
+    const selectors = matches.slice(0, API_LIST_LIMIT).map(row => selectorOf(row, declared));
     return { ...api, id: matches.length === 1 ? selectors[0].id : null, selectorCount: matches.length, selectors };
   }).filter(Boolean);
 }
@@ -68,13 +70,15 @@ function routeReports(observed, declared, fallback) {
 function surveyDetails(survey, manifests, surfaces, declared, withoutRule) {
   const missing = new Map();
   const unruled = new Map();
+  const discrepancies = [];
   const result = undeclaredReason => ({
+    discrepancies,
     withoutRuleRoutes: routeReports(unruled, declared, withoutRule),
     ...(undeclaredReason ? { undeclared: null, undeclaredRoutes: null, undeclaredReason }
       : { undeclared: missing.size, undeclaredRoutes: routeReports(missing, declared) }),
   });
   if (!survey.mounted?.length) return result('incomplete_route_survey');
-  if (!manifests || manifests.some(row => row.invalid)) return result('contracts_unavailable');
+  const contractsAvailable = manifests && !manifests.some(row => row.invalid);
   const { rows, issues } = assemblyInventory({ mounted: survey.mounted, registrations: { surfaces, contracts: [...declared.values()] } });
   const add = (map, row) => {
     if (!map.has(row.operation)) map.set(row.operation, []);
@@ -82,9 +86,22 @@ function surveyDetails(survey, manifests, surfaces, declared, withoutRule) {
   };
   for (const row of rows) {
     if (row.channel !== 'http' || !row.observed) continue;
-    if (!declared.has(operationKey(row))) add(missing, row);
-    if (row.surfaceId === 'unattributed-http' && withoutRule.has(row.operation)) add(unruled, row);
+    const causes = [];
+    if (contractsAvailable && !declared.has(operationKey(row))) {
+      add(missing, row);
+      causes.push('undeclared');
+    }
+    if (row.surfaceId === 'unattributed-http' && withoutRule.has(row.operation)) {
+      add(unruled, row);
+      causes.push('withoutRule');
+    }
+    if (row.unboundTerminal) causes.push('unboundTerminal');
+    if (row.ambiguous) causes.push('ambiguous');
+    if (causes.length && httpApi(row.operation)) {
+      discrepancies.push({ channel: row.channel, operation: row.operation, ...selectorOf(row, declared), causes });
+    }
   }
+  if (!contractsAvailable) return result('contracts_unavailable');
   return result(survey.opaque?.length !== 0 || issues.some(issue => issue.code === 'opaque') ? 'incomplete_route_survey' : null);
 }
 

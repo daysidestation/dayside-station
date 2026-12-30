@@ -693,3 +693,12 @@ describe('what the judge cannot speak for', () => {
     expect(uncheckedRoutes(survey, null, [{ operations: mounted }])).toMatchObject({ undeclared: 0, undeclaredRoutes: [] });
   });
 });
+
+it('never links ambiguous or unbound observations to a matching refused declaration', () => {
+  const prefix = { surfaceId: 'unattributed-http', channel: 'http', operation: 'POST /prefix', owner: 'fixture' };
+  const operations = [{ ...prefix, operationId: 'test.prefix', access: 'refused' }];
+  for (const [mounted, cause] of [[[prefix, prefix], 'ambiguous'], [[{ ...prefix, unboundTerminal: true }], 'unboundTerminal']]) {
+    const unchecked = uncheckedRoutes({ mounted, opaque: [], routes: new Map() }, null, [{ operations }]);
+    expect(model({ unchecked }).surveyPage(0)).toMatchObject({ total: 1, discrepancies: [{ id: null, causes: [cause] }] });
+  }
+});

@@ -489,6 +489,7 @@ export function createAccessModel({
       },
       reasons: { ...peopleWhy, ...screensWhy, ...rolesWhy },
       unchecked: {
+        discrepancyCount: unchecked?.discrepancies?.length ?? null,
         routes: unchecked?.routes ?? null, withoutRule: unchecked?.withoutRule ?? null, undeclared: unchecked?.undeclared ?? null,
         withoutRuleRoutes: unchecked?.withoutRuleRoutes ?? null, undeclaredRoutes: unchecked?.undeclaredRoutes ?? null,
         live: liveState === 'open',
@@ -708,6 +709,11 @@ export function createAccessModel({
 
   return {
     summary,
+    surveyPage(offset) {
+      const rows = unchecked?.discrepancies ?? [];
+      const start = Number.isSafeInteger(offset) && offset >= 0 ? offset : 0;
+      return { total: rows.length, offset: start, discrepancies: rows.slice(start, start + 100) };
+    },
     coverageSubject,
     coverage,
     permissionTree,

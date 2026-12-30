@@ -64,6 +64,10 @@ proxy can answer on four webhook prefixes and media passthroughs can mount
 without scoped dispatch bindings. The survey expands each terminal across
 Node request methods except CONNECT. An unbound prefix has no proved
 equivalence to a scoped declaration, even when their paths look similar.
-Admin returns at most 100 route details per list. Keep the full reported total
-and require investigation of the omitted rows. Never infer their IDs from the
-first page or mark a prefix cleared by the scoped assembly.
+Warnings returns a sample of up to 100 routes per list. The release walk
+reads every protected selector page and visits every HTTP discrepancy page
+in Actions. Compare the rendered identities with the authorized survey,
+including unknown owners and unresolved selectors. Check distinct route
+counts separately for each cause. Missing pages, duplicate identities,
+ambiguous bindings and all outstanding discrepancies block approval. Never
+infer IDs from the first page or mark a prefix cleared by the scoped assembly.

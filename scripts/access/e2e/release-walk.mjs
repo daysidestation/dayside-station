@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { surveyKey, surveyPageSize, validSurveyPage } from '../../../shared/contracts/accessSurvey.mjs';
 import { installedBuild } from '../../../__backend/src/1_adapters/auth/InstalledBuild.mjs';
 import { ask, openBrowser, ORIGIN, readState, sessionFor } from './browser.mjs';
 
@@ -62,7 +63,20 @@ async function filters(page) {
     } while (true);
     observations.push({ channel, domain, scope, ids });
   }
-  return { observations, partial: await review.getByText(/Partial review/).count() > 0 };
+  await review.getByRole('button', { name: 'Reset review' }).click();
+  await page.waitForFunction(() => document.querySelector('.access-catalog-review select')?.value === 'http');
+  await review.getByRole('button', { name: /^Discrepancies/ }).click();
+  await review.locator('button[aria-pressed="true"]').waitFor();
+  const rendered = [];
+  let currentPage = 1;
+  while (await review.locator('article').count()) {
+    rendered.push(...await review.locator('[data-survey]').evaluateAll(nodes => nodes.map(node => node.dataset.survey)));
+    if (await next.isDisabled()) break;
+    await next.click();
+    currentPage++;
+    await review.locator('[data-review-page="' + currentPage + '"]').waitFor();
+  }
+  return { rendered, observations, partial: await review.getByText(/Partial review/).count() > 0 };
 }
 
 try {
@@ -73,6 +87,14 @@ try {
     return result.value;
   };
   const { policyRevision, unchecked, invalid, counts } = await get('model');
+  const discrepancies = [];
+  for (let offset = 0; offset < unchecked.discrepancyCount; offset += surveyPageSize) {
+    const result = await get('operation-tree?survey=1&offset=' + offset);
+    assert.ok(validSurveyPage(result, offset, unchecked.discrepancyCount), 'Incomplete selector page');
+    discrepancies.push(...result.discrepancies);
+  }
+  const identities = discrepancies.map(surveyKey);
+  assert.equal(new Set(identities).size, unchecked.discrepancyCount, 'Incomplete or duplicate survey');
   const { permissions } = await get('permission-tree');
   const scopes = new Map(permissions.map(p => [p.id, p.scope]));
   const catalog = [];
@@ -93,11 +115,14 @@ try {
   await navigation(page).waitFor();
   const adminNavigation = await navigation(page).isVisible();
   const view = await filters(page);
+  assert.deepEqual([...view.rendered].sort(), identities.sort(), 'Actions survey differs from the administrator read');
   const restricted = await signIn('resident');
   await restricted.getByRole('alert').filter({ hasText: 'Access denied' }).waitFor();
   await shot(restricted, 'restricted');
   const reads = {};
+  const surveyReads = {};
   for (const [name, headers] of [['admin', admin], ['resident', await sessionFor(state, 'resident')], ['anonymous', null]]) {
+    surveyReads[name] = (await ask(state, headers, 'GET', 'admin/access/operation-tree?survey=1&offset=0')).status;
     reads[name] = (await ask(state, headers, 'GET', 'admin/access')).status;
   }
   const after = await get('model');
@@ -108,7 +133,7 @@ try {
     adminNavigation,
     restrictedDenied: !await navigation(restricted).count() && !await restricted.locator('.access-catalog-review').count(),
     policyRevision, afterRevision: after.policyRevision, invalid, total: counts.apis + counts.views,
-    undeclaredRoutes: unchecked.undeclaredRoutes, withoutRuleRoutes: unchecked.withoutRuleRoutes,
+    surveyReads, discrepancies, discrepancyCount: unchecked.discrepancyCount,
     survey: { routes: unchecked.routes, undeclared: unchecked.undeclared, withoutRule: unchecked.withoutRule } };
   writeFileSync(out, JSON.stringify(report) + '\n');
   console.log(JSON.stringify({ revision, reads, survey: report.survey, counts: view.observations.map(o => o.ids.length) }));

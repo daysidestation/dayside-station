@@ -73,7 +73,7 @@ export function createAccessModelRouter({ model, authorize, refusals = null, cov
   })));
   router.get('/operations/:id', answer((view, { params }) => view.operation(params.id)));
   router.get('/permission-tree', answer(view => view.permissionTree()));
-  router.get('/operation-tree', answer((view, { query }) => view.operationTree({
+  router.get('/operation-tree', answer((view, { query }) => query.survey === '1' ? view.surveyPage(Number(word(query.offset))) : view.operationTree({
     channel: word(query.channel) || 'http', query: word(query.query), group: word(query.group) || null, service: word(query.service) || null,
     rows: query.rows === '1', offset: Number(word(query.offset)),
   })));

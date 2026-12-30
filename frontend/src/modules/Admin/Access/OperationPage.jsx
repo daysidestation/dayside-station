@@ -28,8 +28,8 @@ export function operationHead(data) {
 
 /** The way to try a request, where this station has the API catalog. Nothing is said where it has not. */
 export function TryIt({ row }) {
-  const { catalog, loading } = useExplorerCatalog();
-  return loading ? null : <ExplorerLink row={row} catalog={catalog} />;
+  const { catalog, loading, viewer } = useExplorerCatalog();
+  return loading || !viewer ? null : <ExplorerLink row={row} catalog={catalog} />;
 }
 
 export function ExplorerLink({ row, catalog }) {
