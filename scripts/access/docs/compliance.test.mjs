@@ -1,11 +1,13 @@
 // @vitest-environment node
+import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { expect, test, vi } from 'vitest';
 import express from 'express';
 import request from 'supertest';
 import { accessModelAuthority, createAccessModelSources, readContractManifests, readContractCoverage } from '#composition/access/accessModelSources.mjs';
 import { unscopedHousehold } from '../../../tests/isolated/api/access/_unscopedHousehold.mjs';
 import { createAccessModelRouter } from '../../../__capabilities/iam/server/public.mjs';
-import { assess, verifyEvidence, editorialQueue } from './compliance.mjs';
+import { assess, assessBuild, verifyEvidence, editorialQueue } from './compliance.mjs';
 
 const id = 'nfc.household~map';
 const owner = '__capabilities/device-dispatch';
@@ -77,7 +79,6 @@ test('shows only same-revision operation coverage behind the Admin authority', a
 });
 
 test('keeps the monthly review queue separate and the public upload success-only', async () => {
-  const { readFileSync } = await import('node:fs');
   const { load } = await import('js-yaml');
   const workflow = load(readFileSync('.github/workflows/architecture.yml', 'utf8'));
   expect(workflow.on.schedule).toHaveLength(1);
@@ -166,10 +167,7 @@ test('keeps request and parameter evidence separate from NFC outcomes and their 
   expect(check(mounted(200, key))).toBe('missing');
 });
 
-test('a dangling private guide blocks its operation while an unrelated row still passes', async () => {
-  const { assessBuild } = await import('./compliance.mjs');
-  const { readFileSync } = await import('node:fs');
-  const { execFileSync } = await import('node:child_process');
+function draftFixture() {
   const paths = execFileSync('git', ['ls-files', '-z', '*/api.docs/*.md', '__docs/reference/api/guides/*.md'],
     { encoding: 'utf8' }).split('\0');
   const rows = manifest.operations.filter(row => row.operationId === 'nfc.household').map(row => ({
@@ -182,6 +180,11 @@ test('a dangling private guide blocks its operation while an unrelated row still
   const capture = { revision, complete: true, differences: [], rows: rows.map(row => ({
     ...row, assemblies: { configured: { installation: 'mounted' } },
   })) };
+  return { candidate, capture, rows };
+}
+
+test('a dangling private guide blocks its operation while an unrelated row still passes', async () => {
+  const { candidate, capture, rows } = draftFixture();
   const { report } = await assessBuild(candidate, { rows }, capture, null, 'b'.repeat(40), now, { byId: {}, issues: [] });
   expect(report.issues).toContain('Unknown guide guide.misspelled');
   expect(report.blockedIds).toEqual([id]);
@@ -191,4 +194,29 @@ test('a dangling private guide blocks its operation while an unrelated row still
   });
   const missing = await assessBuild(candidate, { rows }, null, null, 'b'.repeat(40), now, { byId: {}, issues: [] });
   expect(missing.report.byId[id].dimensions.identity).toBe('missing');
+});
+
+test('collects both broken private references and checks a valid reference after them', async () => {
+  const { candidate, capture, rows } = draftFixture();
+  const remove = 'nfc.household~remove';
+  const read = 'nfc.household~read';
+  rows.find(row => row.id === remove).documentation.guide = 'guide.another-typo';
+  rows.find(row => row.id === read).documentation.guide = 'guide.inspect-tags';
+  rows.sort((a, b) => Number(a.id === read) - Number(b.id === read));
+  const { report } = await assessBuild(candidate, { rows }, capture, null, 'b'.repeat(40), now, { byId: {}, issues: [] });
+  expect(report.blockedIds).toEqual([id, remove]);
+  expect(report.issues).toEqual(expect.arrayContaining(['Unknown guide guide.misspelled', 'Unknown guide guide.another-typo']));
+  for (const key of [id, remove]) {
+    expect(report.byId[key].dimensions).toMatchObject({ documentation: 'failing', discoverability: 'failing' });
+  }
+  expect(report.byId[read].dimensions).toMatchObject({ documentation: 'confirmed', discoverability: 'confirmed' });
+});
+
+test('an unreadable draft registry leaves unchecked references missing', async () => {
+  const { candidate, capture, rows } = draftFixture();
+  candidate.read = () => { throw new Error('Unreadable registry'); };
+  const { report } = await assessBuild(candidate, { rows }, capture, null, 'b'.repeat(40), now, { byId: {}, issues: [] });
+  expect(report.issues).toContain('Unreadable registry');
+  expect(report.byId[id].dimensions).toMatchObject({ documentation: 'missing', discoverability: 'missing' });
+  expect(report.byId['nfc.household~remove'].dimensions).toMatchObject({ documentation: 'confirmed', discoverability: 'confirmed' });
 });

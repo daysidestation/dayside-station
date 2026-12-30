@@ -8,7 +8,7 @@ import { applicableScenarios } from '../operation-evidence.mjs';
 import { buildRelease, checkout } from './build.mjs';
 import { sha256 } from './bundle.mjs';
 import { compareDocs } from './changes.mjs';
-import { checkWithheldGuides } from './guides.mjs';
+import { checkWithheldGuides, GuideReferenceErrors } from './guides.mjs';
 import { expandBaseline, normalize, registeredRows, regressions, verifyBaseline, verifyMounted } from './model.mjs';
 
 const dimensions = ['registration', 'implementation', 'identity', 'IAM', 'documentation', 'publication',
@@ -271,6 +271,7 @@ export async function assessBuild(candidate, trusted, capture, review, base, now
   const issues = [...measured.issues];
   const release = rows.some(published) || trusted.rows.some(published);
   let changes, payload, digest;
+  let referencesChecked = false;
   const failures = new Map();
   function affected(ids, dimensions) {
     for (const id of ids ?? []) {
@@ -287,6 +288,7 @@ export async function assessBuild(candidate, trusted, capture, review, base, now
     if (capture?.revision === revision) affected(capture.differences?.map(item => item.id), ['identity']);
   }
   const compared = result => {
+    referencesChecked = true;
     changes = result.changes;
     payload = result.payload;
   };
@@ -305,10 +307,15 @@ export async function assessBuild(candidate, trusted, capture, review, base, now
       affected(error.operationIds, ['documentation', 'discoverability']);
     }
   } else {
-    try { checkWithheldGuides(paths, source, rows); }
-    catch (error) {
-      issues.push(error.message);
-      affected(error.operationIds, ['documentation', 'discoverability']);
+    try {
+      checkWithheldGuides(paths, source, rows);
+      referencesChecked = true;
+    } catch (error) {
+      referencesChecked = error instanceof GuideReferenceErrors;
+      for (const failure of referencesChecked ? error.errors : [error]) {
+        issues.push(failure.message);
+        affected(failure.operationIds, ['documentation', 'discoverability']);
+      }
     }
     try { changes = compareDocs(trusted.rows, rows, 'beta', review?.approvals); }
     catch (error) { issues.push(error.message); }
@@ -317,6 +324,11 @@ export async function assessBuild(candidate, trusted, capture, review, base, now
   const byId = Object.fromEntries(rows.map(row => {
     const checks = statuses(row, { payload, review, blocked, ...measured.byId[row.id] });
     if (!mounted && checks.identity === 'confirmed') checks.identity = 'missing';
+    if (!referencesChecked && (row.documentation?.guide || row.documentation?.related?.length)) {
+      for (const key of ['documentation', 'discoverability']) {
+        if (checks[key] === 'confirmed') checks[key] = 'missing';
+      }
+    }
     return [row.id, { ...checks, ...failures.get(row.id) }];
   }));
   const result = assess(rows, { revision, ...measured, byId }, review?.exemptions ?? [], now);

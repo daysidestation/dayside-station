@@ -25,6 +25,8 @@ export function registeredGuides(paths, read, rows) {
   return checkSources(paths, read, rows, false);
 }
 
+export class GuideReferenceErrors extends AggregateError {}
+
 // Check the unpublished draft graph without returning a selection.
 export function checkWithheldGuides(paths, read, rows) {
   checkSources(paths, read, rows, true);
@@ -191,14 +193,22 @@ function resolve(files, rows, expected, withheld) {
   }
 
   if (withheld) for (const id of expected.values()) visit(id);
+  // All draft guides have resolved at this point. Their reverse references
+  // are independent, so check every row before reporting any failures.
+  const failures = [];
   for (const row of rows) {
     const id = row.documentation?.guide;
-    for (const dependency of row.documentation?.related ?? []) {
-      check(operations.has(dependency), (id ?? row.id) + ' unavailable operation ' + dependency, [row.id]);
+    try {
+      for (const dependency of row.documentation?.related ?? []) {
+        check(operations.has(dependency), (id ?? row.id) + ' unavailable operation ' + dependency, [row.id]);
+      }
+      if (id) checking([row.id], () => check(visit(id).operations.includes(row.id), id + ' missing operation ' + row.id));
+    } catch (error) {
+      if (!withheld) throw error;
+      failures.push(error);
     }
-    if (!id) continue;
-    checking([row.id], () => check(visit(id).operations.includes(row.id), id + ' missing operation ' + row.id));
   }
+  if (failures.length) throw new GuideReferenceErrors(failures, failures.map(error => error.message).join('\n'));
   for (const doc of docs.values()) {
     check(doc.note ? usedNotes.has(doc) : resolved.has(doc.guide.id), 'Unreachable ' + doc.guide.id, doc.guide.operations);
   }
