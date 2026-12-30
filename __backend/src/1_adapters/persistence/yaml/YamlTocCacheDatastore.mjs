@@ -22,15 +22,33 @@ export class YamlTocCacheDatastore extends ITocCacheDatastore {
     this.#configService = configService;
   }
 
+  #cachePath(bookId) {
+    if (!/^[a-zA-Z0-9_-]+$/.test(bookId)) throw new Error('Invalid book id');
+    const source = /^cbz-[a-f0-9]{64}$/.test(bookId) ? 'files' : 'komga';
+    return source + '/toc/' + bookId + '.yml';
+  }
+
   readCache(bookId) {
-    return this.#dataService.content.read(`komga/toc/${bookId}.yml`);
+    return this.#dataService.content.read(this.#cachePath(bookId));
   }
 
   writeCache(bookId, tocData) {
-    this.#dataService.content.write(`komga/toc/${bookId}.yml`, tocData);
+    this.#dataService.content.write(this.#cachePath(bookId), tocData);
+  }
+
+  localSeries() {
+    const configured = this.#dataService.content.read('lists/queries/cbz')?.params?.series;
+    return Array.isArray(configured) ? configured.filter(s => typeof s?.id === 'string' && s.id.startsWith('files:')) : [];
   }
 
   readQueryConfig() {
+    const local = this.localSeries();
+    const remote = this.#remoteQuery();
+    if (!local.length) return remote;
+    return { ...remote, params: { ...remote?.params, series: [...(remote?.params?.series ?? []), ...local] } };
+  }
+
+  #remoteQuery() {
     const username = this.#configService?.getHeadOfHousehold?.();
     if (username) {
       const userConfig = this.#dataService.user.read('config/queries/komga', username);

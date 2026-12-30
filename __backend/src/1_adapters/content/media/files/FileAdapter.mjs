@@ -4,7 +4,8 @@ import crypto from 'crypto';
 import { parseFile } from 'music-metadata';
 import { resolveFileAudioSource } from './FileAudioRendition.mjs';
 import { ListableItem } from "../../../../../../__capabilities/content-catalog/server/items.mjs";
-import { PlayableItem } from "../../../../../../__capabilities/content-catalog/server/items.mjs";
+import { CbzLibrary, cbzPageUrl } from './CbzLibrary.mjs';
+import { ReadableItem, PlayableItem } from "../../../../../../__capabilities/content-catalog/server/items.mjs";
 import { ItemSelectionService } from "../../../../../../__capabilities/content-catalog/server/domain/services/ItemSelectionService.mjs";
 import { wholeMediaTimeline } from "../../../../../../__capabilities/content-catalog/server/items.mjs";
 import { isPrivateMediaPath } from '#system/utils/privateMediaPath.mjs';
@@ -75,7 +76,7 @@ const IMAGE_EXTS = ['.jpg', '.jpeg', '.png', '.gif', '.svg', '.webp'];
 // streamed by the same generic file machinery as A/V — they just carry a
 // non-playable mediaType so the frontend picks the right viewer.
 const NOTATION_EXTS = ['.musicxml', '.mxl'];
-const DOC_EXTS = ['.pdf'];
+const DOC_EXTS = ['.pdf', '.cbz'];
 // Image extensions honored as a same-basename sidecar poster for a notation/document
 // file (e.g. fur-elise.jpg next to fur-elise.musicxml). Order = preference: a
 // curated raster scan wins over a generated `.svg` poster (the sheet music admin
@@ -126,6 +127,7 @@ export class FileAdapter extends IContentSource {
       });
     }
     this.mediaBasePath = config.mediaBasePath;
+    this.comics = new CbzLibrary(this.mediaBasePath);
     this.mediaProgressMemory = config.mediaProgressMemory || null;
     this.configService = config.configService || null;
     this.dataPath = config.dataPath || null;
@@ -570,6 +572,15 @@ export class FileAdapter extends IContentSource {
     return { roots: [this.mediaBasePath], paths: paths.filter(candidate => !isPrivateMediaPath(candidate)) };
   }
 
+  async getPageManifest(id) {
+    const key = id.replace(/^(files|media|local):/, '');
+    return /\.cbz$/i.test(key) ? this.comics.manifest(key) : null;
+  }
+
+  async readPage(id, number, thumbnail) {
+    return this.comics.page(id.replace(/^(files|media|local):/, ''), number, thumbnail);
+  }
+
   async _readItem(id) {
     // Strip source prefix if present (supports media: and local:)
     const localId = id.replace(/^(files|media|local):/, '');
@@ -671,6 +682,16 @@ export class FileAdapter extends IContentSource {
       }
 
       const ext = path.extname(resolved.path).toLowerCase();
+      if (ext === '.cbz') {
+        const { title, totalPages, cover } = await this.comics.describe(localId);
+        return new ReadableItem({
+          id: 'files:' + localId, source: 'files', title, totalPages, thumbnail: cover,
+          contentType: 'paged', format: 'cbz', mediaType: 'document', resumable: true,
+          manifestUrl: '/api/v1/content/manifest/files/' + localId.split('/').map(encodeURIComponent).join('/'),
+          _getPageUrl: offset => cbzPageUrl(localId, offset + 1),
+          metadata: { contentFormat: 'readable_paged', type: 'document' },
+        });
+      }
       const mediaType = this.getMediaType(ext);
 
       // Load media progress for resume position (canonical format after P0 migration)
