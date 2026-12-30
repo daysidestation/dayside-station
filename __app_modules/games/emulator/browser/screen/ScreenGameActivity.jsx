@@ -2,10 +2,14 @@ import { useMemo, useRef, useState } from 'react';
 import { mountId, useDeviceActivity } from '../../../../../__capabilities/screen-host/browser/activity.mjs';
 import { staysHere } from '../../../../../shared/contracts/device-activity/moving.mjs';
 
+const SAVED = { id: 'save-and-stop', label: 'Save and stop', confirm: true, saves: true };
+const NOT_SAVED = { id: 'stop', label: 'Stop', confirm: true, warning: 'This game does not keep progress.' };
+
 /**
  * The game on this screen as every remote sees it, with the way to stop it. The words are ours; no viewer knows them.
  * @param {object} props
  * @param {{ game: object, contentId: string, consoleLabel: string|null, userId: string|null }} props.launch
+ *   `userId`: whose saved game it is, or null when nothing is saved
  * @param {'playing'|'paused'} props.phase
  * @param {() => Promise<object|undefined>} props.stop  answers after the save, with `{ ok: false }` when it is refused
  */
@@ -36,7 +40,7 @@ export function ScreenGameActivity({ launch, phase, stop }) {
     };
     const sample = (sampledAt) => ({ ...entry, progress: [{ key: 'played', kind: 'elapsed', unit: 'seconds', direction: 'up',
       current: Math.floor((ms + (playing ? Date.now() - since : 0)) / 1000), sampledAt, advancing: playing, rate: playing ? 1 : 0 }] });
-    return { ...entry, sample, controls: [{ id: 'save-and-stop', label: 'Save and stop', confirm: true, saves: true, run: stop }] };
+    return { ...entry, sample, controls: [{ ...(userId ? SAVED : NOT_SAVED), run: stop }] };
   }, [id, game, contentId, consoleLabel, userId, phase, stop]));
   return null;
 }

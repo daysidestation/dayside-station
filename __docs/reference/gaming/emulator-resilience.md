@@ -158,14 +158,18 @@ never shows the arcade grid.
   the screen and report no code.
 - **Closing.** The host's guard runs the console's close check. The app leaves after
   `ok` (saved), `skipped` (nothing to save) or `deferred` (kept on the device: no
-  network, no answer in 8 seconds, or a send that has ended). Any other save
+  network, no answer in 8 seconds, or a send that has ended). A kept save goes to the
+  server later ([emulator-progress.md](./emulator-progress.md#saves-kept-on-a-screen)). Any other save
   error keeps the game on the screen with its message, and another item sent to the
   screen is then refused. Exit game in the menu takes the same road.
   Closing ends the send ([emulator-progress.md](./emulator-progress.md#closing-ends-the-send));
   the page says why through the host's `closing()`.
 - **Save and stop.** `ScreenGameActivity` publishes the `game.session` activity with one
   [control](../devices/device-snapshot.md#giving-an-activity-controls), "Save and stop", so a
-  phone or another remote can close the game. It ends the send as `sender`.
+  phone or another remote can close the game. It ends the send as `sender`. After a `deferred`
+  save the remote is told that the save is still on that screen and goes to the server later. When
+  nothing is saved (nobody plays by name, or the console's games cannot be saved here) the control
+  is "Stop", and its question says "This game does not keep progress."
 - **Reloads.** A reload that the app itself starts (`reloadPage` in
   `frontend/src/lib/reloadGuard.js`: a new build, a missing chunk, the `reload` command, Home's
   last resort, a socket that stays down) waits up to 5 seconds for the running game to save. A

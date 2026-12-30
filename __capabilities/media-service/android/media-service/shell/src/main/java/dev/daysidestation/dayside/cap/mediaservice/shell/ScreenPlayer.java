@@ -1070,7 +1070,8 @@ final class ScreenPlayer extends SimpleBasePlayer {
         // The backend's own sentence for a person (sentence(): a message, or a hub speaker's refusal), when it gave one.
         String said = sentence(reply);
         if (!reply.optBoolean("ok", false)) return said.isEmpty() ? "Could not send that to " + screen : said;
-        if (reply.optBoolean("accepted", false)) return "";
+        // Done, with what the screen says of it, if anything.
+        if (reply.optBoolean("accepted", false)) return clean(reply.optString("note", ""));
         if ("no_answer".equals(code)) return screen + " did not answer in time; it may still happen";
         int status = reply.optInt("status", 0);
         if (status == 409 && "IDEMPOTENCY_CONFLICT".equals(code)) return "";

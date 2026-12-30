@@ -7995,7 +7995,7 @@ public class NowPlayingActivity extends Activity {
     private void confirmControl(DeviceSurface.AppControl c) {
         final String device = target;
         new AlertDialog.Builder(this, DaysideTheme.alert())
-                .setMessage(c.label + " on " + targetName + "?")
+                .setMessage(c.question(targetName))
                 .setPositiveButton(c.label, (d, w) -> { if (device.equals(target)) control(c, true); })
                 .setNegativeButton("Cancel", null)
                 .show();
@@ -8003,7 +8003,7 @@ public class NowPlayingActivity extends Activity {
 
     private void control(DeviceSurface.AppControl c, boolean confirmed) {
         try {
-            sendWith("activity", c.id, new JSONObject().put("activityId", c.activityId).put("confirmed", confirmed), c.id);
+            sendWith("activity", c.id, new JSONObject().put("activityId", c.activityId).put("confirmed", confirmed), c.id, c.waitMs());
         } catch (org.json.JSONException impossible) { throw new IllegalStateException(impossible); }
     }
 
@@ -8591,12 +8591,12 @@ public class NowPlayingActivity extends Activity {
         try {
             JSONObject more = new JSONObject();
             if (value != null) more.put(key, value);
-            sendWith(command, action, more, value);
+            sendWith(command, action, more, value, 4000);
         } catch (org.json.JSONException impossible) { throw new IllegalStateException(impossible); }
     }
 
     /** {@code more}: what the action takes besides its name. {@code said}: the same for the log, null for nothing. */
-    private void sendWith(String command, String action, JSONObject more, String said) {
+    private void sendWith(String command, String action, JSONObject more, String said, long waitMs) {
         if (!remote()) return;
         final String device = target, name = targetName;
         final long queuedAt = SystemClock.elapsedRealtime();
@@ -8612,7 +8612,7 @@ public class NowPlayingActivity extends Activity {
                 JSONObject request = new JSONObject().put("op", "screen-command").put("device", device)
                         .put("command", command).put("action", action);
                 for (java.util.Iterator<String> keys = more.keys(); keys.hasNext();) { String key = keys.next(); request.put(key, more.get(key)); }
-                reply = new JSONObject(media.screenCommand(request, 4000));
+                reply = new JSONObject(media.screenCommand(request, waitMs));
             } catch (Exception unreachable) {
                 reply = null;
             }

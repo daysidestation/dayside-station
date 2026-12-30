@@ -4,7 +4,8 @@ import { act, cleanup, render } from '@testing-library/react';
 
 vi.mock('../../services/WebSocketService.js', () => ({ wsService: { send: vi.fn() } }));
 const gameRuntimes = vi.fn();
-vi.mock('../../../../__app_modules/games/emulator/browser/runtimes.mjs', () => ({ gameRuntimes: () => gameRuntimes() }));
+const sendKeptSaves = vi.fn();
+vi.mock('../../../../__app_modules/games/emulator/browser/runtimes.mjs', () => ({ gameRuntimes: () => gameRuntimes(), sendKeptSaves: () => sendKeptSaves() }));
 
 import { wsService } from '../../services/WebSocketService.js';
 import { SCREEN_COMMAND_CAPABILITIES } from '../../../../__capabilities/screen-host/browser/commands/screenCapabilities.js';
@@ -15,7 +16,7 @@ const wsConfig = { commands: true, guardrails: { device: 'den-tv' } };
 const beats = () => wsService.send.mock.calls.map(([frame]) => frame).filter((frame) => frame.topic === 'command-handler-presence:den-tv');
 const settled = () => act(async () => { await new Promise((resolve) => { setTimeout(resolve, 20); }); });
 
-beforeEach(() => { wsService.send.mockClear(); gameRuntimes.mockReset(); });
+beforeEach(() => { wsService.send.mockClear(); gameRuntimes.mockReset(); sendKeptSaves.mockReset(); });
 afterEach(cleanup);
 
 describe('the games a screen says it runs', () => {
@@ -32,6 +33,8 @@ describe('the games a screen says it runs', () => {
     expect(beats().map(({ online, capabilities }) => [online, capabilities.games])).toEqual([[true, []], [true, ['gb:web', 'gbc:web']]]);
     expect(beats()[1].capabilities).toEqual({ ...SCREEN_COMMAND_CAPABILITIES, games: ['gb:web', 'gbc:web'] });
     expect(gameRuntimes).toHaveBeenCalledTimes(1);
+    // Saves this screen could not hand over before its page was loaded again.
+    expect(sendKeptSaves).toHaveBeenCalledTimes(1);
   });
 
   it('answers a command that was under way when the words came', async () => {

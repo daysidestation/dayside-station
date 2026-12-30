@@ -122,10 +122,10 @@ export class DeviceCommandService {
 
   async #doInApp({ deviceId, activityId, control, confirmed, by }) {
     if (!control || control.available === false) return { state: 'failed', error: 'What is on does not offer that now' };
-    if (control.confirm && !confirmed) return { state: 'failed', error: `"${control.label}" has to be confirmed` };
+    if (control.confirm && !confirmed) return { state: 'failed', error: `"${control.label}" has to be confirmed${control.warning ? `. ${control.warning}` : ''}` };
     const answer = await this.#app.run(deviceId, { activityId, action: control.id, by, ...(control.saves && { saves: true }) });
     this.#logger?.[answer?.ok ? 'info' : 'warn']?.('device.command.app', { deviceId, control: control.id, by, ok: answer?.ok === true, code: answer?.code ?? null });
-    return answer?.ok ? { state: 'done', result: { done: control.id } } : { state: 'failed', error: answer?.error ?? 'The screen did not do it' };
+    return answer?.ok ? { state: 'done', result: { done: control.id, ...(answer.note && { note: answer.note }) } } : { state: 'failed', error: answer?.error ?? 'The screen did not do it' };
   }
 
   async #onRemote(deviceId, action, by) {

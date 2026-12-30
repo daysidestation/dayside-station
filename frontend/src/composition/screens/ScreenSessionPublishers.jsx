@@ -6,7 +6,11 @@ import { CommandAckPublisher, SCREEN_COMMAND_CAPABILITIES } from "../../../../__
 import { SessionStatePublisher, useActivityPublisher, useDeviceActivity } from '../../../../__capabilities/screen-host/browser/publishers.mjs';
 
 // Loaded on demand: a page that takes no commands never asks which games it runs.
-const askGames = () => import('../../../../__app_modules/games/emulator/browser/runtimes.mjs').then(({ gameRuntimes }) => gameRuntimes());
+const askGames = () => import('../../../../__app_modules/games/emulator/browser/runtimes.mjs').then(({ gameRuntimes, sendKeptSaves }) => {
+  // Saves of a game that was closed here while the server was away, and the page loaded again since.
+  void sendKeptSaves();
+  return gameRuntimes();
+});
 
 /** What the framework takes, with the games this browser runs once they are known. The same object until then. */
 function useScreenCapabilities(asking) {

@@ -127,6 +127,8 @@ it('lists what the app that is on offers, and does one of those only', async () 
   app.run.mockResolvedValue({ ok: false, error: 'It is over' });
   expect(await act({ control: 'cut', confirmed: true })).toEqual({ state: 'failed', error: 'It is over' });
   expect(app.run).toHaveBeenLastCalledWith('den-tv', { activityId: 'a1', action: 'cut', by: 'service:keys', saves: true });
+  app.run.mockResolvedValue({ ok: true, note: 'It is in the tree' });
+  expect(await act({ control: 'reel' })).toEqual({ state: 'done', result: { done: 'reel', note: 'It is in the tree' } });
   app.controls = () => null;
   expect((await run('controls')).result).toEqual({ on: null, controls: [] });
 });

@@ -62,6 +62,7 @@ export function createMemoryCheckpointJournal() {
       records.set(key, structuredClone(sealed));
       return structuredClone(sealed);
     },
+    async keys() { return [...new Map([...records.values()].map(r => [r.gameKey, r.key])).values()]; },
     async list(key) {
       return [...records.values()].filter(r => r.key.system === key.system && r.key.gameId === key.gameId && r.key.user === key.user).map(r => structuredClone(r));
     },

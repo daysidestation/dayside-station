@@ -24,7 +24,8 @@ const after = ms => new Promise(resolve => { setTimeout(resolve, ms); });
  *
  * `leaveWhenKept`: `exit()` may end as `deferred`, once the last save is on this device's disk and the server cannot
  * be reached, does not answer within `closeLimitMs`, or no longer takes saves under this send (`game_not_sent`). The
- * next opening of this game for this player on this device sends it. Without it, leaving waits for the server.
+ * page sends it later by itself (keptSaves.js), or the next opening of this game for this player on this device does.
+ * Without it, leaving waits for the server.
  */
 export function createCheckpointConsoleLifecycle({ engine: initialEngine, key, saveMode,
   client, journal, sendId, makeId, logger, onStateChange, isHeld = () => false,

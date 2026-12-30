@@ -181,7 +181,8 @@ final class ActivityRows {
         if (items == null || items.length() == 0) return false;
         for (int i=0; i<items.length(); i++) {
             JSONObject c = items.optJSONObject(i);
-            if (c == null || !text(c,"id","label") || !optional(c,"confirm available","boolean")) return false;
+            if (c == null || !text(c,"id","label") || !optional(c,"confirm available saves","boolean")
+                    || !optional(c,"warning","text")) return false;
         }
         return true;
     }

@@ -272,13 +272,22 @@ its final save, so a blip at exit shows **Retry saving**.
 On a screen a game was sent to (`leaveWhenKept`), exit waits for the save too, but a
 server that cannot be reached does not hold the TV: once the last capture is in the
 on-device journal the game may close. Closing waits 8 seconds for a server that does not
-answer (`CLOSE_LIMIT_MS`): whoever sent another item gives up after 15. The capture is
-sent the next time that player's game opens on that screen, before anything is resumed.
+answer (`CLOSE_LIMIT_MS`): whoever sent another item gives up after 15.
 
 When the send itself has ended (`game_not_sent`, at most 12 hours after it), the game
 stops and says that it is kept on this screen until it is sent here again. It may then
 close; if the last save is the first to be refused, the words stay for 3 seconds. Any
 other refusal, such as a conflict, keeps the game open with the refusal's words.
+
+### Saves kept on a screen
+
+The page itself sends them later (`core/keptSaves.js`), after such a close and again when a screen's page starts:
+the captures of one game and player in the order they were played, each under its own send, every 30 seconds until
+the server answers. It only writes: by then the send is closed and may read nothing, but its captures are taken for
+as long as it would have lasted. A game that is open in the page sends its own, and one that is opened meanwhile
+waits. The sender leaves a capture alone when the server refuses it, or when a person has to choose between
+branches. It then goes out, or is asked about, the next time that player's game opens on that screen, before
+anything is resumed.
 
 ## Who played, and the way back
 

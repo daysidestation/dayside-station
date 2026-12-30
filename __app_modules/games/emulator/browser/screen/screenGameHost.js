@@ -8,7 +8,7 @@ import { activitiesTakenAs } from '../../../../../__capabilities/screen-host/bro
 import { createMeteredStandaloneGate } from '../player/gameHost.js';
 import { getDeviceId } from '../../../../../frontend/src/lib/deviceIdentity.js';
 
-/** How a save may end when the screen is asked to close. `deferred`: it is on this device and goes out next time. */
+/** How a save may end when the screen is asked to close. `deferred`: it is on this device and goes out later. */
 const MAY_LEAVE = new Set(['ok', 'skipped', 'deferred']);
 
 /** The send that opened this game here, or null. */

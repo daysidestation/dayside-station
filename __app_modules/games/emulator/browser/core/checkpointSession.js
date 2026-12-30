@@ -6,6 +6,15 @@ import { isOneCapture, resumeChoices, resumeSource } from './resumeSource.js';
 const inPageWrites = new Map();
 // If IndexedDB fails before teardown, retain the owned bytes in-page for retry.
 const volatileCopies = new Map();
+// The games open in this page: each sends its own captures.
+const open = new Map();
+// The last capture the server took from this page for each game, and the revision it became.
+const taken = new Map();
+export const isOpenHere = key => open.has(checkpointGameKey(key));
+export const revisionAfter = (key, captureId) => {
+  const last = taken.get(checkpointGameKey(key));
+  return last && last.captureId === captureId ? last.revision : null;
+};
 const issue = (message, code) => Object.assign(new Error(message), { code });
 /** What the emulator loads. A moment brings the in-game save of its capture along: the state of some cores leaves it out. */
 const resumeOf = ({ kind, artifact }, record) => ({ kind, data: ownCheckpointBytes(record[artifact]),
@@ -25,6 +34,12 @@ function track(gameKey, promise) {
   const remove = () => { pending.delete(promise); if (!pending.size) inPageWrites.delete(gameKey); };
   promise.then(remove, remove);
   return promise;
+}
+/** Writes a game's captures after every write already under way for it here; opening the game waits for this one. */
+export function afterWritesHere(key, work) {
+  const gameKey = checkpointGameKey(key);
+  const before = [...(inPageWrites.get(gameKey) ?? [])];
+  return track(gameKey, Promise.allSettled(before).then(work));
 }
 function forgetVolatile(gameKey, captureId) {
   const copies = volatileCopies.get(gameKey);
@@ -47,6 +62,7 @@ export function createCheckpointSession({ key, saveMode, client, journal, sendId
   const gameKey = checkpointGameKey(key);
   key = { system: key.system, gameId: key.gameId, user: key.user.toLowerCase() };
   const sessionId = makeId();
+  open.set(gameKey, (open.get(gameKey) ?? 0) + 1);
   const writer = () => ({ sessionId, sequence: ++sequence, ...(sendId ? { sendId } : {}) });
   let sequence = 0, phase = 'idle', head = null, description = null, fault = null;
   let restored = false, disposed = false, retrying = false, lastCaptureId = null;
@@ -230,6 +246,7 @@ export function createCheckpointSession({ key, saveMode, client, journal, sendId
       publish(); return { ...failure(result), status: 'deferred' };
     }
     head = result.data.head; behindSince = null;
+    taken.set(gameKey, { captureId: head.captureId, revision: head.revision });
     await journal.acknowledge(key, entry.record.captureId, entry.record.fingerprint);
     entries.splice(entries.indexOf(entry), 1);
     if (!fault && !retrying && !disposed) phase = entries.length ? 'saving' : 'ready';
@@ -473,6 +490,10 @@ export function createCheckpointSession({ key, saveMode, client, journal, sendId
     kept: async () => { await localTail; return entries.every(entry => entry.record); },
     flush: captured => captured ? save(captured) : uploadTail.then(result => fault || result),
     getRecovery: () => ({ description, pending: pendingRecovery }),
-    dispose() { disposed = true; phase = 'disposed'; },
+    dispose() {
+      if (disposed) return;
+      disposed = true; phase = 'disposed';
+      if (open.get(gameKey) > 1) open.set(gameKey, open.get(gameKey) - 1); else open.delete(gameKey);
+    },
   };
 }

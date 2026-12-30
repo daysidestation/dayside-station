@@ -374,6 +374,7 @@ export function buildCommandAck({
   handoff,
   appliedAs,
   requestedOp,
+  note,
 } = {}) {
   const ack = {
     topic: 'device-ack',
@@ -389,6 +390,8 @@ export function buildCommandAck({
   // asked — e.g. Add only turns a `play-now` into an `add` (RQ-PLAY-10).
   if (appliedAs !== undefined) ack.appliedAs = appliedAs;
   if (requestedOp !== undefined) ack.requestedOp = requestedOp;
+  // Done, with words for the person who asked.
+  if (note !== undefined) ack.note = note;
   return ack;
 }
 
@@ -410,6 +413,7 @@ export function validateCommandAck(ack) {
   if (ack.error !== undefined && typeof ack.error !== 'string') {
     errors.push('error: must be string when present');
   }
+  if (ack.note !== undefined && typeof ack.note !== 'string') errors.push('note: must be string when present');
   if (ack.code !== undefined && typeof ack.code !== 'string') {
     errors.push('code: must be string when present');
   }

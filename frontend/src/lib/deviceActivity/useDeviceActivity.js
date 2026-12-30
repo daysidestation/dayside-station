@@ -44,16 +44,16 @@ export function registerActivity(entry) {
 }
 
 const controlsContext = (activityId,offered) => ({schema:'controls',version:1,payload:{activityId,
-  items:offered.map(({id,label,confirm,available,saves}) => ({id,label,...(confirm && {confirm}),...(available === false && {available}),...(saves && {saves}) }))}});
+  items:offered.map(({id,label,confirm,available,saves,warning}) => ({id,label,...(confirm && {confirm}),...(available === false && {available}),...(saves && {saves}),...(warning && {warning}) }))}});
 
-/** Does one of the controls an activity on this page offers now. A control's `run` may answer `{ ok: false, code, error }`. */
+/** Does one of the controls an activity on this page offers now. A control's `run` may answer `{ ok: false, code, error }`, or `{ ok: true, note }`: words for whoever asked. */
 export async function runActivityControl({activityId,action}) {
   const owner = entries.get(activityId);
   if (!owner) return {ok:false,code:'ACTIVITY_ENDED',error:'That is no longer on this screen'};
   const control = owner.controls.find(c => c.id === action);
   if (!control || control.available === false) return {ok:false,code:'CONTROL_UNAVAILABLE',error:'That cannot be done now'};
   const result = await control.run();
-  return result?.ok === false ? result : {ok:true};
+  return result?.ok === false ? result : {ok:true,...(typeof result?.note === 'string' && {note:result.note})};
 }
 
 export const ActivityParent = createContext(null);

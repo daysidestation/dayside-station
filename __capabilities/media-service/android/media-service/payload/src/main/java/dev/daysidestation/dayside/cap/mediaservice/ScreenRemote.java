@@ -963,6 +963,8 @@ final class ScreenRemote {
         JSONObject reply = Replies.ok().put("status", r.status).put("commandId", commandId).put("accepted", r.ok());
         // A mix change answers what it landed on ({channel, level, muted, revision}), so the phone can say it.
         if (r.ok() && kind.equals("mix") && answer.optJSONObject("appliedAs") != null) reply.put("appliedAs", answer.getJSONObject("appliedAs"));
+        // What the screen says of a control it did ("The save is still on that screen…").
+        if (r.ok() && kind.equals("activity") && !answer.optString("note", "").isEmpty()) reply.put("note", capped(answer.getString("note")));
         if (!r.ok()) {
             reply.put("code", answer.optString("code", ""));
             reply.put("error", capped(answer.optString("error", "")));

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import { usePresentation } from '../../../../../__capabilities/screen-host/browser/runtime.mjs';
 import { gameStartFailure } from '@shared-contracts/media/gameStartFailures.mjs';
 import { DaysideMediaPath } from '../../../../../frontend/src/lib/api.mjs';
+import { sendKeptSaves } from '../core/keptSaves.js';
 import GamePlayer from '../player/GamePlayer.jsx';
 import { closeCheck, playerOf, screenGameHost } from './screenGameHost.js';
 import { ScreenGameActivity } from './ScreenGameActivity.jsx';
@@ -35,6 +36,10 @@ function Message({ kind, words = gameStartFailure(kind) ?? MESSAGES[kind], leave
     </div>
   );
 }
+
+/** Said to whoever stopped the game from elsewhere, when its save did not reach the server. */
+const KEPT = 'The save is still on that screen. It goes to the server later, by itself.';
+const KEPT_UNTIL_SENT = 'The save is still on that screen. Send the game there again to save it on the server.';
 
 const same = (a, b) => String(a ?? '').toLowerCase() === String(b ?? '').toLowerCase();
 
@@ -83,6 +88,7 @@ export function ScreenGame({ game: catalogId }) {
   const [launch, setLaunch] = useState(null);
   const [phase, setPhase] = useState('paused');
   const why = useRef(null);
+  const lastSave = useRef(null);
   // A close that is refused, for a save, leaves the game open: the next one has its own reason.
   const closeFor = useCallback(async (reason) => {
     why.current = reason;
@@ -90,11 +96,22 @@ export function ScreenGame({ game: catalogId }) {
     if (result === 'blocked') why.current = null;
     return result;
   }, [lifecycle]);
-  const stop = useCallback(async () => (await closeFor('sender') === 'blocked'
-    ? { ok: false, code: 'SAVE_FAILED', error: 'The game could not be saved, so it is still open' } : undefined), [closeFor]);
+  const stop = useCallback(async () => {
+    if (await closeFor('sender') === 'blocked') {
+      return { ok: false, code: 'SAVE_FAILED', error: 'The game could not be saved, so it is still open' };
+    }
+    const { status, code } = lastSave.current ?? {};
+    return status === 'deferred' ? { ok: true, note: code === 'game_not_sent' ? KEPT_UNTIL_SENT : KEPT } : undefined;
+  }, [closeFor]);
   const leave = useCallback(() => { void lifecycle.close(); }, [lifecycle]);
   useLayoutEffect(() => lifecycle.guard(closeCheck(() => barrier.current)), [lifecycle]);
-  const holdUntilSaved = useCallback((save) => { barrier.current = save; }, []);
+  const holdUntilSaved = useCallback((save) => {
+    barrier.current = save && (async () => {
+      lastSave.current = await save();
+      if (lastSave.current?.status === 'deferred') void sendKeptSaves();
+      return lastSave.current;
+    });
+  }, []);
   // The id is read once: this page is one screen.
   const host = useMemo(() => screenGameHost({
     leave: () => { setEnded(true); void closeFor('player'); },

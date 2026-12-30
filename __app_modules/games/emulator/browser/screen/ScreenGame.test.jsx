@@ -8,6 +8,9 @@ vi.mock('../../../../../frontend/src/lib/logging/Logger.js', () => ({ default: (
 vi.mock('../../../../../frontend/src/services/WebSocketService.js', () => ({ wsService: { subscribe: vi.fn(() => () => {}) } }));
 vi.mock('../core/saveClient.js', () => ({ createSaveClient: () => ({ journal: {} }) }));
 
+const sendKeptSaves = vi.hoisted(() => vi.fn());
+vi.mock('../core/keptSaves.js', () => ({ sendKeptSaves }));
+
 const save = vi.hoisted(() => ({ guard: null, props: null, mounts: 0 }));
 vi.mock('../EmulatorConsole.jsx', async () => {
   const { useEffect } = await import('react');
@@ -46,7 +49,7 @@ function open(answer = library(), game = 'gb/sample-game-usa', start = { allowed
   return { ...view, scope, closed };
 }
 
-beforeEach(() => { api.mockReset(); save.guard = async () => ({ status: 'ok' }); save.props = null; save.mounts = 0; window.__DAYSIDE_DEVICE_ID = 'office-tv'; });
+beforeEach(() => { api.mockReset(); sendKeptSaves.mockReset(); save.guard = async () => ({ status: 'ok' }); save.props = null; save.mounts = 0; window.__DAYSIDE_DEVICE_ID = 'office-tv'; });
 afterEach(() => { cleanup(); vi.useRealTimers(); delete window.__DAYSIDE_DEVICE_ID; });
 
 const shown = () => [...entries.values()].map(({ value }) => value).filter(({ schema }) => schema === 'game.session');
@@ -55,6 +58,7 @@ describe('ScreenGame', () => {
   it('shows what is played, by whom, and how long, counting only while it is played', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     open(); await screen.findByTestId('console');
+    await waitFor(() => expect(shown()).toHaveLength(1));
     const now = () => { const entry = shown()[0]; const { sample, ...rest } = entry; const at = { ...rest, ...sample(1000) }; expect(validate(at)).toBe(true); return at; };
     expect(now()).toMatchObject({ label: 'Sample Game', focused: true,
       payload: { gameId: 'arcade:gb/sample-game-usa', title: 'Sample Game', phase: 'paused', systemId: 'gb', systemLabel: 'Game Boy' },
@@ -174,6 +178,7 @@ describe('ScreenGame', () => {
       const view = open(...args);
       view.closed.mockImplementation(() => view.unmount());
       await screen.findByTestId('console');
+      await waitFor(() => expect(shown()).toHaveLength(1));
       return view;
     };
 
@@ -204,8 +209,43 @@ describe('ScreenGame', () => {
       expect([result, closed.mock.calls.length]).toEqual([null, 0]);
       await act(async () => { answer({ status: 'ok' }); });
       await waitFor(() => expect(result).toEqual({ ok: true }));
+      expect(sendKeptSaves).not.toHaveBeenCalled();
       expect(shown()).toEqual([]);
       await waitFor(() => expect(closes()).toEqual([{ sendId: 'send-1', why: 'sender' }]));
+    });
+
+    it.each([
+      ['the server is down or slow', 'ECHECKPOINTSLOW', 'The save is still on that screen. It goes to the server later, by itself.'],
+      ['its send has ended', 'game_not_sent', 'The save is still on that screen. Send the game there again to save it on the server.'],
+    ])('Save and stop says where the save is when %s, and it is sent later', async (_what, code, note) => {
+      save.guard = async () => ({ status: 'deferred', code });
+      const { closed } = await hosted();
+      let result;
+      await act(async () => { result = await runActivityControl({ activityId: shown()[0].id, action: 'save-and-stop' }); });
+      expect(result).toEqual({ ok: true, note });
+      expect(closed).toHaveBeenCalledTimes(1);
+      expect(sendKeptSaves).toHaveBeenCalledTimes(1);
+    });
+
+    it('a save kept here is sent later after any other close too', async () => {
+      save.guard = async () => ({ status: 'deferred', code: 'ECHECKPOINTUNAVAILABLE' });
+      const { scope } = await hosted();
+      await act(async () => { await scope.close(); });
+      expect(sendKeptSaves).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ['a console whose games cannot be saved', library({}, { savesHere: false })],
+      ['a game that keeps nothing', library({}, { saveMode: 'none', savesHere: false })],
+      ['a game nobody plays by name', library({ sent: { ...sent, player: null } })],
+    ])('says Stop, and what is lost, for %s', async (_what, answer) => {
+      const { closed } = await hosted(answer);
+      const [entry] = shown();
+      expect(controlsOf(entry)).toEqual([{ id: 'stop', label: 'Stop', confirm: true, warning: 'This game does not keep progress.' }]);
+      let result;
+      await act(async () => { result = await runActivityControl({ activityId: entry.id, action: 'stop' }); });
+      expect(result).toEqual({ ok: true });
+      expect(closed).toHaveBeenCalledTimes(1);
     });
 
     it('Save and stop says so when the save is refused, and the game stays', async () => {

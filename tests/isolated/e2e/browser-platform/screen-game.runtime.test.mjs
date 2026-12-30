@@ -164,6 +164,24 @@ test('closing with no network keeps the last save here; the next opening sends i
   expect((await fixture.repository.read(fixture.key)).origin.actor).toBe('adult-a');
 });
 
+test('a save kept on a screen goes to the server by itself, with no game opened again', async ({ page }) => {
+  fixture = await screenGame(page, { sent: { sendId: 'send-1' } });
+  await page.goto(`/screen/office-tv?display=app:game/${CATALOG_ID}`);
+  await running(page);
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(() => steps(page)).toBe(1);
+  fixture.gates.set('PUT /api/v1/emulator/checkpoint', () => 'cut');
+  await page.evaluate(() => history.back());
+  await expect(playing(page)).toHaveCount(0);
+  await expect.poll(() => fixture.sentGames.read('send-1').closed).toBeTruthy();
+  expect(await fixture.repository.read(fixture.key)).toBeNull();
+  fixture.gates.clear();
+  await page.goto('/screen/office-tv');
+  await expect.poll(async () => (await fixture.repository.read(fixture.key))?.origin.actor).toBe('adult-a');
+  expect(stepsIn((await fixture.repository.read(fixture.key)).snapshot)).toBe(1);
+  expect(fixture.saves.map((save) => save.body.sendId)).toEqual(['send-1']);
+});
+
 test('a refused save keeps the game on the screen, also when another item is sent', async ({ page }) => {
   fixture = await screenGame(page);
   await page.goto(`/screen/office-tv?display=app:game/${CATALOG_ID}`);

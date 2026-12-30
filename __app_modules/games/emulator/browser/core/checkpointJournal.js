@@ -116,6 +116,17 @@ export function createCheckpointJournal({ indexedDB: databaseApi = globalThis.in
         };
       }, [STORE, ARCHIVE]);
     },
+    /** The games and players that have a capture waiting here. */
+    async keys() {
+      const records = await execute('readonly', (store, { done }) => {
+        const request = store.index('game').getAllKeys();
+        request.onsuccess = () => done(request.result);
+      });
+      return [...new Set(records.map(([gameKey]) => gameKey))].map(gameKey => {
+        const [system, gameId, user] = JSON.parse(gameKey);
+        return { system, gameId, user };
+      });
+    },
     list: key => readRecords(key, STORE),
     listArchived: key => readRecords(key, ARCHIVE),
     async archive(key, records) {

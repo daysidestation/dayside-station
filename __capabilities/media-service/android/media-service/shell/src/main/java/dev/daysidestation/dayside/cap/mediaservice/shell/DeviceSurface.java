@@ -473,9 +473,22 @@ final class DeviceSurface {
     static final class AppControl {
         final String activityId, id, label;
         final boolean confirm;
-        private AppControl(String activityId, String id, String label, boolean confirm) {
-            this.activityId = activityId; this.id = id; this.label = label; this.confirm = confirm;
+        private final boolean saves;
+        private final String warning;
+        private AppControl(String activityId, org.json.JSONObject c) throws org.json.JSONException {
+            this.activityId = activityId;
+            id = c.getString("id");
+            label = c.getString("label");
+            confirm = c.optBoolean("confirm");
+            saves = c.optBoolean("saves");
+            warning = c.optString("warning", "");
         }
+
+        /** What a control that asks first asks, with what is lost, in the app's words. */
+        String question(String screen) { return label + " on " + screen + "?" + (warning.isEmpty() ? "" : " " + warning); }
+
+        /** How long its answer may take: home waits 12 seconds for one that saves first. */
+        long waitMs() { return saves ? 15_000 : 4_000; }
 
         /** What can be done now, in the app's order; what it says cannot be done now is left out. */
         static List<AppControl> decode(String words) {
@@ -486,7 +499,7 @@ final class DeviceSurface {
                 org.json.JSONArray items = o.getJSONArray("items");
                 for (int i = 0; i < items.length(); i++) {
                     org.json.JSONObject c = items.getJSONObject(i);
-                    if (c.optBoolean("available", true)) out.add(new AppControl(o.getString("activityId"), c.getString("id"), c.getString("label"), c.optBoolean("confirm")));
+                    if (c.optBoolean("available", true)) out.add(new AppControl(o.getString("activityId"), c));
                 }
             } catch (org.json.JSONException unreadable) { out.clear(); }
             return out;

@@ -50,7 +50,7 @@ function playback(p,detail,principal) {
 /** What the app offers to have done to this activity, for a reader who may work the screen. */
 function offered(e,principal) {
   const items = principal.canControl?.(e.payload.sessionId ?? e.id) === true ? controlsOf(e) : [];
-  return items.length ? {schema:'controls',version:1,payload:{activityId:e.id,items:items.map(i => pick(i,['id','label','confirm','available']))}} : null;
+  return items.length ? {schema:'controls',version:1,payload:{activityId:e.id,items:items.map(i => pick(i,['id','label','confirm','available','saves','warning']))}} : null;
 }
 
 // A workout grant covers only the base activity. Never derive visibility of
