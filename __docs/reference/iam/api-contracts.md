@@ -59,8 +59,9 @@ A signed-in parent needs `supervision.parent.read` or `supervision.parent.write`
 
 Any POST, PUT, PATCH or DELETE under `/api/v1` accepts `X-Dayside-Person`, the URI-encoded `sub` of the person the page
 was opened for. When another person's session comes with the request, the answer is 409 with `code: other_person`, before
-any handler or permission check. The header grants nothing and is not proof. Without it, or without a signed-in person,
-nothing changes. The phone app's pages send it ([ownership](../devices/ownership.md)). The compiled document describes it
+any handler or permission check. The header grants nothing and is not proof. With nobody signed in the
+answer is 401 with `code: signed_out`, unless the header names the head of household, for whom such requests are taken,
+or the path is under `/api/v1/auth`. Without the header nothing changes. The phone app's pages send it ([ownership](../devices/ownership.md)). The compiled document describes it
 once, in `info.description`, and not at each operation.
 
 ## Weekly rewards

@@ -194,7 +194,7 @@ function baseDocument() {
     openapi: '3.2.0',
     info: { title: 'Dayside Station API', version: '1',
       description: 'Every POST, PUT, PATCH and DELETE accepts the header X-Dayside-Person: the URI-encoded id of the person the page was opened for. '
-        + 'When somebody else is signed in, nothing is done and the answer is 409 with code other_person. The header grants nothing.' },
+        + 'When somebody else is signed in, nothing is done and the answer is 409 with code other_person. When nobody is signed in and the person is not the head of household, it is 401 with code signed_out, except under /api/v1/auth. The header grants nothing.' },
     paths: {},
     components: { securitySchemes: {
       session: { type: 'http', scheme: 'bearer' },

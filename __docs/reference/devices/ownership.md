@@ -21,7 +21,9 @@ A page whose session ends while it is open stays as it is (`frontend/src/lib/pho
   else is signed in by then (the app renewed as the owner after a visitor's session ended), home refuses a POST, PUT,
   PATCH or DELETE before anything is done: 409, code `other_person`
   (`__backend/src/4_api/middleware/statedPerson.mjs`). The page starts over and sends nothing more. The header only
-  refuses: it signs nobody in and gives no right. Requests without it, and requests nobody is signed in for, are decided as before.
+  refuses: it signs nobody in and gives no right. A request without it is decided as before.
+  With nobody signed in, routes that need a person take the head of household. So the same change is then refused
+  with 401, code `signed_out`, unless the page is the head's own (or the request is one of `/api/v1/auth/*`).
 - If nobody is signed in by then, a notice beside the page says "Couldn’t sign this phone in", with **Retry**. Coming
   back to the page tries again too. Closing the app and opening it again asks for a new session with the phone's own
   credential. If home refuses that credential, an administrator pairs the phone again from a trusted computer

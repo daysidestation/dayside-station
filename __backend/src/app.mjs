@@ -1007,7 +1007,9 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     jwtSecret, jwtConfig, sessionStore: authSessionStore, scopedSessions: scopedAuthRuntime?.tokenOptions,
   });
   app.use('/api/v1', markHttpMiddleware(resolveToken));
-  app.use('/api/v1', markHttpMiddleware(statedPerson({ logger: rootLogger.child({ module: 'auth' }) })));
+  app.use('/api/v1', markHttpMiddleware(statedPerson({
+    headOfHousehold: () => configService.getHeadOfHousehold(), logger: rootLogger.child({ module: 'auth' }),
+  })));
   app.use('/api/v1', markHttpMiddleware(restrictedInstructionSession));
 
   // Who is at home is said once, by the access layer. Every check after this asks it.

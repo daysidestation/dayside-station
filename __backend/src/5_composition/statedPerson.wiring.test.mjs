@@ -21,9 +21,9 @@ it('refuses a changing route it has never heard of, with the lines app.mjs mount
   const jwtSecret = 'test-secret', jwtConfig = { issuer: 'dayside', algorithm: 'HS256' };
   const app = express(), handled = vi.fn();
   new Function('app', 'tokenResolver', 'statedPerson', 'markHttpMiddleware', 'rootLogger', 'jwtSecret', 'jwtConfig',
-    'authSessionStore', 'scopedAuthRuntime', source.slice(from, to))(app, tokenResolver, statedPerson,
-    handler => handler, { child: () => ({ warn() {} }) }, jwtSecret, jwtConfig, null, null);
-  app.all('/api/v1/new/:thing', (req, res) => { handled(req.user.sub); res.json({}); });
+    'authSessionStore', 'scopedAuthRuntime', 'configService', source.slice(from, to))(app, tokenResolver, statedPerson,
+    handler => handler, { child: () => ({ warn() {} }) }, jwtSecret, jwtConfig, null, null, { getHeadOfHousehold: () => 'owner' });
+  app.all('/api/v1/new/:thing', (req, res) => { handled(req.user?.sub ?? null); res.json({}); });
   const cookie = `dayside_session=${signToken({ sub: 'owner', roles: [] }, jwtSecret, { ...jwtConfig, expiresIn: '1h' })}`;
   const send = (method, person) => request(app)[method]('/api/v1/new/thing').set({ Cookie: cookie, 'X-Dayside-Person': person });
   for (const method of ['post', 'put', 'patch', 'delete']) {
@@ -32,7 +32,13 @@ it('refuses a changing route it has never heard of, with the lines app.mjs mount
   }
   expect(handled).not.toHaveBeenCalled();
   expect((await send('post', 'owner')).status).toBe(200);
-  expect(handled).toHaveBeenCalledWith('owner');
+  expect(handled).toHaveBeenLastCalledWith('owner');
+  const signedOut = person => request(app).post('/api/v1/new/thing').set('X-Dayside-Person', person);
+  expect((await signedOut('visitor')).status).toBe(401);
+  expect(handled).toHaveBeenCalledOnce();
+  // At home in Warn the head's own page goes on without a session.
+  expect((await signedOut('owner')).status).toBe(200);
+  expect(handled).toHaveBeenLastCalledWith(null);
 });
 
 it('only routes with a device credential of their own stand ahead of it', () => {

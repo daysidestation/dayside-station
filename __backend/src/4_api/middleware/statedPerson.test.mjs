@@ -3,17 +3,18 @@ import request from 'supertest';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { statedPerson } from './statedPerson.mjs';
 
-let who, done, app;
+let who, head, done, app;
 beforeEach(() => {
   who = 'owner';
+  head = 'owner';
   done = vi.fn();
   app = express();
   app.use((req, _res, next) => { if (who) req.user = { sub: who, roles: [] }; next(); });
-  app.use(statedPerson({ logger: { warn() {} } }));
-  app.all('/any', (req, res) => { done(req.method, req.user?.sub ?? null); res.json({}); });
+  app.use(statedPerson({ headOfHousehold: () => head, logger: { warn() {} } }));
+  app.all(['/any', '/auth/session'], (req, res) => { done(req.method, req.user?.sub ?? null); res.json({}); });
 });
-const send = (method, person) => {
-  const call = request(app)[method]('/any');
+const send = (method, person, path = '/any') => {
+  const call = request(app)[method](path);
   return person === undefined ? call : call.set('X-Dayside-Person', person);
 };
 
@@ -40,10 +41,25 @@ it('a value that cannot be read is nobody\'s name', async () => {
   expect((await send('post', '%E0%A4%A')).status).toBe(409);
 });
 
-it('nobody is signed in: the route decides as before, and the name gives nothing', async () => {
+it('nobody is signed in, and the page is the head of household\'s: the route decides as before, and the name gives nothing', async () => {
   who = null;
   expect((await send('post', 'owner')).status).toBe(200);
   expect(done).toHaveBeenCalledWith('POST', null);
+});
+
+it.each([['the head stands in', 'owner'], ['the house has no head', null]])('nobody is signed in, and the page is somebody else\'s: refused before it is saved as another\'s (%s)', async (_what, named) => {
+  who = null;
+  head = named;
+  const res = await send('post', 'visitor');
+  expect([res.status, res.body.code]).toEqual([401, 'signed_out']);
+  expect(done).not.toHaveBeenCalled();
+});
+
+it('nobody is signed in: signing in, reading, and a request that names nobody go on as before', async () => {
+  who = null;
+  expect((await send('post', 'visitor', '/auth/session')).status).toBe(200);
+  expect((await send('get', 'visitor')).status).toBe(200);
+  expect((await send('post')).status).toBe(200);
 });
 
 it('a read is not a change', async () => {
