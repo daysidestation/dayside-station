@@ -4708,11 +4708,12 @@ A collection declares its art with `data-art-mix="uniform"` or
   so it does not fail this way;
 - its boxes differ in shape and it does not declare `mixed`;
 - a picture is cropped or stretched by more than 8% of either dimension,
-  whatever the collection declares;
-- it declares `uniform` and holds more than one natural shape.
+  whatever the collection declares.
 
-`mixed` excuses differing natural shapes and differing boxes, nothing else:
-every picture in front is still judged for crop and stretch. The one exemption
+A picture of another shape than its collection's is no failure while it stands
+whole in the same box: a shape is said by what the item is, never measured.
+`mixed` excuses differing boxes, nothing else: every picture in front is still
+judged for crop and stretch. The one exemption
 is a picture marked `data-art-backdrop` on its `img`: the filled copy drawn
 behind a framed picture. A backdrop is counted (the table prints how many per
 load) and otherwise left out of every rule, so the picture in front of it must

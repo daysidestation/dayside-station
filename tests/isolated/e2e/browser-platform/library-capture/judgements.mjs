@@ -54,8 +54,10 @@ function countShapes(boxes) {
  * picture marked as a backdrop (`data-art-backdrop`: the filled copy behind a
  * framed picture) is counted and otherwise left out; it is the only exemption,
  * and only with a `partner`: the picture in front of it in the same tile.
- * Declaring `mixed` excuses differing natural shapes and differing boxes. It
- * does not excuse a crop or a stretch: every picture in front is still judged.
+ * A shape is said by what an item is, not measured, so a picture of another
+ * shape standing whole in its box is right, `uniform` or not. Declaring `mixed`
+ * excuses differing boxes. Nothing excuses a crop or a stretch: every picture
+ * in front is judged.
  * @param {{mix?: string|null, images: Array<object>}} collection
  */
 export function judgeCollection({ mix: declared, images }) {
@@ -77,7 +79,6 @@ export function judgeCollection({ mix: declared, images }) {
   }
   if (loaded.length >= 2) {
     if (boxShapes > 1 && mix !== 'mixed') failures.push({ code: 'boxes-differ-undeclared', boxShapes });
-    if (mix === 'uniform' && naturalShapes > 1) failures.push({ code: 'uniform-holds-mixed', naturalShapes });
     for (const image of loaded) {
       const { cropped, stretched } = distortion(image);
       if (cropped > ART_TOLERANCE || stretched > ART_TOLERANCE) {
