@@ -3687,6 +3687,10 @@ one table of them, both ways, and the only place an address is written:
 - **The station answers every path under `/library` with the app**, also one that ends in
   a file name (`CONTENT_PAGE` in `platformHttp.mjs`), so a reload works everywhere. Parental supervision
   takes all of them for one activity (`frontend/src/lib/supervisedPath.js`).
+- **An address that leads nowhere says so** (`shell/NotFoundView.jsx`): "That isn't in the
+  Library", what was asked for, and Catalog and Search. So does a page whose item, source or
+  device the house does not have. Only an answer counts: a 404, or a device list
+  that was read and has none by that id. A failed read keeps its Retry.
 
 Rules of the navigation model:
 
@@ -3724,8 +3728,9 @@ Rules of the navigation model:
   that root's route identity, and are dropped: the root shows its top.
 - The path says which page it is; the playback parameters (`play`, `queue`, `shuffle`,
   `shader`, `volume`) say what to do there. Neither writes over the other.
-- Deep-link playback parameters are processed **once** — a dedupe token makes
-  refreshes idempotent. Unknown parameters are ignored and logged.
+- A play in an address runs **once** and leaves the address, so a reload, Back or
+  the address passed on never plays it again; following the link again does. One that cannot
+  run says so in the outcome tray. Unknown parameters are ignored and logged, and stay.
 - Remote-dispatch parameters (e.g. `device=`) are deliberately **not** part of
   the URL contract; external remote dispatch uses the Device API.
 - `/media/channels/*` belongs to the separate livestream-admin app.

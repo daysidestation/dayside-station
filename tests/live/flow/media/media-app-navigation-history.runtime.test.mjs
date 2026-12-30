@@ -143,7 +143,7 @@ for (const [surface, viewport] of surfaces.filter(([surface]) => surface !== 'ph
 }
 
 for (const [surface, viewport] of surfaces) {
-  test(`[RELY.10a] ${surface}: a page opened by its link goes back to its own menu page, and an unknown one shows Today`, async ({ page }) => {
+  test(`[RELY.10a] ${surface}: a page opened by its link goes back to its own menu page, and an unknown one says so`, async ({ page }) => {
     await page.addInitScript(() => { try { (() => { const k = 'media-app.first-use-done'; const v = localStorage.getItem(k); localStorage.clear(); if (v) localStorage.setItem(k, v); })(); } catch {} });
     await page.setViewportSize(viewport);
     await page.goto('/library/item/plex:55854');
@@ -154,7 +154,7 @@ for (const [surface, viewport] of surfaces) {
     await expect(page).toHaveURL(/\/library\/catalog$/);
 
     await page.goto('/library?view=nope');
-    await expect(page.getByTestId('home-view')).toBeVisible();
-    await expect(page).toHaveURL(/\/library$/);
+    await expect(page.getByTestId('not-found')).toContainText('/library?view=nope');
+    await expect(page).toHaveURL(/\/library\?view=nope$/);
   });
 }

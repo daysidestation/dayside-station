@@ -62,6 +62,7 @@ import { ActionMenu } from "@/lib/ui/ActionMenu.jsx";
 import { useHouseholdResultActions } from "../household/useHouseholdResultActions.js";
 import { usePlayDestination } from "../habits/usePlayDestination.js";
 import { useContentInfo } from "./useContentInfo.js";
+import { NotFoundView } from "../shell/NotFoundView.jsx";
 import { BrowseHeader } from "./BrowseHeader.jsx";
 import { BrowseLook } from "./BrowseLook.jsx";
 import { ArtCollection } from "../shared/ArtCollection.jsx";
@@ -236,7 +237,7 @@ function BrowsePage({
   const pageId = contentIdFromPath(path);
   // The page's own info: the header's words, and the breadcrumb of a page
   // opened by its address. Read ahead by prefetchBrowse on hover.
-  const { info: pageInfo, loading: pageInfoLoading } = useContentInfo(pageId);
+  const { info: pageInfo, loading: pageInfoLoading, error: pageInfoError } = useContentInfo(pageId);
   // A show with exactly one season lists that season (one tap fewer).
   const [soleSeason, setSoleSeason] = useState(null);
   const soleSeasonPath = soleSeason?.forPath === path ? soleSeason.path : null;
@@ -711,6 +712,9 @@ function BrowsePage({
               </Tag>
             );
   };
+
+  // A source nobody has, or nothing by this id in one. An item that lists nothing is there, and says so itself.
+  if (!isRoot && (error?.status === 404 || (answered && items.length === 0 && pageInfoError?.status === 404))) return <NotFoundView />;
 
   return (
     <Stack role="region" aria-label="Browse results" {...regionProps} data-testid="browse-view" className="browse-view" gap="md">

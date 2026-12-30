@@ -4,6 +4,7 @@ import { FleetProvider } from "./fleet/FleetProvider.jsx";
 import { PeekProvider } from "./peek/PeekProvider.jsx";
 import { CastTargetProvider } from "./cast/CastTargetProvider.jsx";
 import { DispatchProvider } from "./cast/DispatchProvider.jsx";
+import { UrlCommand } from "./externalControl/UrlCommand.jsx";
 import { PhoneKeepsProvider } from "./cast/usePhoneKeeps.jsx";
 import { PlaybackQualityProvider } from "./quality/PlaybackQualityProvider.jsx";
 
@@ -19,6 +20,7 @@ export function MediaPlaybackProvider({ children, embedded = false, activity }) 
             <PeekProvider>
               <CastTargetProvider>
                 <DispatchProvider>
+                  {!embedded && <UrlCommand />}
                   <PhoneKeepsProvider>{children}</PhoneKeepsProvider>
                 </DispatchProvider>
               </CastTargetProvider>

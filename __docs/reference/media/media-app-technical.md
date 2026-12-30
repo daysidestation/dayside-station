@@ -3899,9 +3899,13 @@ Remote-dispatch parameters (e.g., `device=<id>`) MUST NOT be honored (C8.2).
 **Precedence.** If both `play` and `queue` are supplied, `play` wins;
 `queue` is appended after the played item (after the whole list, when `play` is shuffled).
 
-**Idempotency.** URL-command processing MUST be idempotent across refreshes.
-The app persists `media-app.url-command-token` in `localStorage` and dedupes
-by it.
+**Once.** `externalControl/useUrlCommand.js` takes these parameters (and the
+quality ones) out of the address with `replaceState` as it runs them; the rest of
+the address and `history.state` stay. A reload or Back therefore finds no command.
+An entry that already carries `mediaNavStack` was opened before commands left
+the address: its command is removed and not run. A command whose quality cannot
+be read is not run: it records a failed `play` or `add` through `recordLocal`, and
+its Retry runs it without the quality.
 
 ---
 
@@ -4586,7 +4590,6 @@ Two related traps:
 | `media-app.client-id` | Stable per-browser identity. | UUID v4 string. |
 | `media-app.display-name` | Human-readable client label. | string. |
 | `media-app.session` | Persisted local session. | `PersistedSession` — §11.2 |
-| `media-app.url-command-token` | Dedup token for URL-command processing. | string. |
 | `media-app.cast-target` | The sticky destination (`cast/aimState.js`). | Record with `mode`, `targetIds`, `here`. |
 | `media-app.recent-searches` | Words a result was opened or played from. | Up to 20, each with its scope. |
 | `media-app.habits` | What this browser learned from deliberate acts (media-app.md "Looking and watching"): which result was picked for which words, which screen the last play of each kind went to. Read by search ranking and every ▶ label. | `{ v: 1, picks: { "<normalized words>": { at, items: [{ id, title, item: { id, title, thumbnail, source, type, mediaType, itemType, metadata: { type } }, count, at }] } }, screens: { video\|audio: { choices: [{ targetIds: string[], count, at }] } } }` — at most 200 word sets × 6 items and 6 screen choices per kind; both fade by half every 30 days; the strongest choice names the ▶ (the first release's `{ targetIds, at }` reads as one choice). Unreadable or other-version values are ignored. |
@@ -4632,8 +4635,7 @@ Two related traps:
   (`habits/playDestination.js`).
 - **Reset / Start over (RELY.8a):** `lifecycle.reset({ keep: { playing,
   queue, spot } })` clears whatever is not kept. Clearing everything starts a new
-  session and removes `media-app.session` and `media-app.url-command-token`
-  (other keys preserved). Keeping the queue but not what's playing removes the
+  session and removes `media-app.session` (other keys preserved). Keeping the queue but not what's playing removes the
   current entry and stops; keeping what's playing but not the queue leaves only
   the current entry; a spot is kept only with what's playing, otherwise the
   position returns to 0. The aim is cleared by the dialog through

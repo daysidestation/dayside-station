@@ -48,6 +48,7 @@ import { GoToLinks, ClampedSummary } from "./HeaderParts.jsx";
 import { goToOf, pathFor, placeLine } from "./browseHeaderModel.js";
 import { DetailContents, DetailFacts } from "./DetailAside.jsx";
 import { detailFacts } from "./detailFacts.js";
+import { NotFoundView } from "../shell/NotFoundView.jsx";
 import "./Browse.scss";
 
 trackKeyboardModality();
@@ -110,6 +111,9 @@ export function DetailView({ contentId, focusPlay = false }) {
         <Skeleton height={44} radius="sm" />
       </>
     );
+  } else if (error?.status === 404) {
+    surface = 'detail-missing';
+    body = <NotFoundView />;
   } else if (error) {
     surface = 'detail-error-state';
     body = <LoadErrorLine kind="item" testId="detail-error" onRetry={retry} />;

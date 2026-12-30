@@ -29,7 +29,7 @@ vi.mock("../controller/useSessionController.js", () => ({
 let readOn;
 vi.mock("../habits/useReadDestination.js", () => ({ useReadDestination: () => readOn }));
 vi.mock("../cast/CastButton.jsx", () => ({ CastButton: () => null }));
-vi.mock("../shell/NavProvider.jsx", () => ({ useNav: () => ({ pop, push: navPush, backDestination, nameEntry }) }));
+vi.mock("../shell/NavProvider.jsx", () => ({ useNav: () => ({ view: 'item', params: { contentId: 'plex:404' }, pop, push: navPush, backDestination, nameEntry }) }));
 vi.mock("../logging/mediaLog.js", () => {
   const stub = new Proxy({}, { get: (target, key) => { if (!(key in target)) target[key] = vi.fn(); return target[key]; } });
   return { default: stub, mediaLog: stub };
@@ -384,6 +384,18 @@ describe('DetailView Play Now', () => {
     expect(screen.getByTestId('detail-back')).toHaveTextContent('Catalog');
     fireEvent.click(screen.getByTestId('detail-back'));
     expect(pop).toHaveBeenCalledTimes(1);
+  });
+
+  it('an item the library does not have says so; a failed read keeps its Retry', () => {
+    contentState = { info: null, loading: false, error: Object.assign(new Error('HTTP 404'), { status: 404 }) };
+    const { unmount } = render(<MantineProvider><DetailView contentId="plex:404" /></MantineProvider>);
+    expect(screen.getByTestId('not-found')).toHaveTextContent('/library/item/plex:404');
+    expect(screen.queryByTestId('detail-error')).toBeNull();
+    unmount();
+    contentState = { info: null, loading: false, error: Object.assign(new Error('HTTP 503'), { status: 503 }) };
+    render(<MantineProvider><DetailView contentId="plex:404" /></MantineProvider>);
+    expect(screen.getByTestId('detail-error')).toBeInTheDocument();
+    expect(screen.queryByTestId('not-found')).toBeNull();
   });
 
   it('routes the loaded detail item through the current destination dispatcher', async () => {

@@ -13,7 +13,7 @@ const push = vi.fn();
 const replace = vi.fn();
 const pop = vi.fn();
 vi.mock("../shell/NavProvider.jsx", () => ({
-  useNav: () => ({ push, replace, pop, depth: 3, backDestination: 'Catalog' }),
+  useNav: () => ({ view: 'catalog', params: { path: 'plex/season-2' }, push, replace, pop, depth: 3, backDestination: 'Catalog' }),
 }));
 vi.mock("../search/useContentDispatch.js", () => ({
   useContentDispatch: () => ({
@@ -155,6 +155,17 @@ describe('BrowseView lifecycle', () => {
     );
 
     expect(screen.getByTestId('scroll-host').scrollTop).toBe(88);
+  });
+
+  it('a source nobody has says so; a failed read keeps its Retry', () => {
+    browseState = { ...browseState, items: [], total: 0, error: Object.assign(new Error('HTTP 404'), { status: 404 }) };
+    const { unmount } = renderBrowse();
+    expect(screen.getByTestId('not-found')).toBeInTheDocument();
+    unmount();
+    browseState = { ...browseState, error: Object.assign(new Error('HTTP 503'), { status: 503 }) };
+    renderBrowse();
+    expect(screen.queryByTestId('not-found')).toBeNull();
+    expect(screen.getByTestId('browse-view-error')).toBeInTheDocument();
   });
 
   it('stores path, scrollTop, and focusedId before drilling and restores them on return', () => {

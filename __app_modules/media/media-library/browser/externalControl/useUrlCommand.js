@@ -1,35 +1,15 @@
-import { normalizePlaybackQuality, PLAYBACK_QUALITY_KEYS } from '@shared-contracts/media/playbackQuality.mjs';
+import { normalizePlaybackQuality } from '@shared-contracts/media/playbackQuality.mjs';
 // frontend/src/modules/Media/externalControl/useUrlCommand.js
 // URL deep-link protocol (C8.1, §8): ?play= autoplays, ?queue= appends, plus
-// shuffle/shader/volume modifiers. Processing is idempotent across refreshes
-// via a persisted dedupe token. Which page an address is, is not its business
-// (lib/routes.js), also not in a saved ?view= link.
+// shuffle/shader/volume modifiers. A command runs once and leaves the address,
+// so a reload, Back or a shared address never plays it again. Which page an
+// address is, is not its business (lib/routes.js), also not in a saved ?view= link.
 import { useEffect, useRef } from 'react';
-import { browserPreference } from "@/lib/browserPreference.js";
-import { STORAGE_KEYS } from "../constants.js";
 import { savedParamsRemoved } from "../lib/routes.js";
-import { PLAYBACK_PARAM_KEYS, readPlaybackParams } from "../lib/urlParams.js";
+import { PLAYBACK_PARAM_KEYS, playbackParamsRemoved } from "../lib/urlParams.js";
 import mediaLog from "../logging/mediaLog.js";
 import { mediaPlayContext } from "../lib/mediaPlayContext.js";
 import { executeItemAction } from "../actions/itemAction.js";
-
-export const URL_TOKEN_KEY = STORAGE_KEYS.URL_COMMAND_TOKEN;
-const lastCommand = browserPreference(URL_TOKEN_KEY, null);
-
-export function clearUrlCommandToken() {
-  lastCommand.clear();
-}
-
-// The dedupe token covers ONLY the playback parameters: the rest of the address
-// may change without this being a new command (§8 idempotency).
-export function tokenFor(search) {
-  const p = readPlaybackParams(search);
-  // Missing new fields must retain the stored v2 token from older bundles;
-  // otherwise a refresh after upgrading would replay an unchanged Play URL.
-  const qualityKeys = [...PLAYBACK_QUALITY_KEYS, 'maxVideoResolution'];
-  const keys = PLAYBACK_PARAM_KEYS.filter(key => !qualityKeys.includes(key) || p[key] != null);
-  return `v2:${keys.map((k) => `${k}=${p[k] ?? ''}`).join('&')}`;
-}
 
 function parse(search) {
   if (!search) return null;
@@ -73,28 +53,42 @@ async function playShuffled(controller, input) {
   controller.queue.playNow(input, { clearRest: true });
 }
 
-export function useUrlCommand(controller, searchString = typeof window !== 'undefined' ? window.location.search : '') {
+/** Takes the command out of the address. The rest of it, and what the entry remembers, stays. */
+function leaveAddress() {
+  const { pathname, search, hash } = window.location;
+  window.history.replaceState(window.history.state, '', pathname + playbackParamsRemoved(search) + hash);
+}
+
+/** @param {{recordLocal?: Function}} outcomes where a command that could not run says so */
+export function useUrlCommand(controller, { recordLocal } = {}) {
   const appliedRef = useRef(false);
 
   useEffect(() => {
     if (appliedRef.current || !controller) return;
-    let cmd;
-    try { cmd = parse(searchString); } catch (error) {
-      mediaLog.urlCommandIgnored({ reason: 'invalid-quality', error: error.message });
-      appliedRef.current = true;
-      return;
-    }
-    if (!cmd) return;
-
-    const token = tokenFor(searchString);
-    const last = lastCommand.read();
-    if (last === token) {
-      mediaLog.urlCommandIgnored({ reason: 'dedupe', token });
-      appliedRef.current = true;
-      return;
-    }
-
     appliedRef.current = true;
+    const { search } = window.location;
+    let cmd;
+    let refused = null;
+    try { cmd = parse(search); } catch (error) { refused = error; }
+    if (!cmd && !refused) return;
+    leaveAddress();
+    // An entry the Library has already stood at is a reload or Back to a link from before commands left the address.
+    if (window.history.state?.mediaNavStack) {
+      mediaLog.urlCommandIgnored({ reason: 'already-run' });
+      return;
+    }
+    if (refused) {
+      mediaLog.urlCommandIgnored({ reason: 'invalid-quality', error: refused.message });
+      const params = new URLSearchParams(search);
+      const contentId = params.get('play') ?? params.get('queue');
+      if (!contentId) return;
+      const kind = params.get('play') ? 'play' : 'add';
+      const item = { contentId, title: null };
+      // Retry runs it without the quality nobody could read.
+      recordLocal?.({ kind, phase: 'failed', item, command: { kind: kind === 'play' ? 'playNow' : 'add', item },
+        reason: 'The link asks for a picture quality that does not exist.' });
+      return;
+    }
     for (const k of cmd.unknownKeys) {
       mediaLog.urlCommandIgnored({ reason: 'unknown-key', key: k });
     }
@@ -121,9 +115,7 @@ export function useUrlCommand(controller, searchString = typeof window !== 'unde
       else append();
       mediaLog.urlCommandProcessed({ param: 'queue', value: cmd.queue });
     }
-
-    lastCommand.write(token);
-  }, [controller, searchString]);
+  }, [controller, recordLocal]);
 }
 
 export default useUrlCommand;

@@ -71,3 +71,5 @@ body:has(.media-app) {
   overscroll-behavior-y: none;
 }
 
+// What was asked for can be one long id.
+.media-app .not-found .ds-state__detail { overflow-wrap: anywhere; }

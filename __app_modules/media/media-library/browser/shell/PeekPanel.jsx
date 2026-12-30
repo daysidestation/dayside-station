@@ -16,6 +16,8 @@ import { useMediaQuery } from '@mantine/hooks';
 import { UiIcon } from '@/lib/ui/UiIcon.jsx';
 import { useSessionController } from "../controller/useSessionController.js";
 import { usePeek } from "../peek/usePeek.js";
+import { useDeviceMissing } from "../fleet/useDeviceMissing.js";
+import { NotFoundView } from "./NotFoundView.jsx";
 import { useDevice } from "../fleet/useDevice.js";
 import { FleetContext } from "../fleet/FleetProvider.jsx";
 import mediaLog from "../logging/mediaLog.js";
@@ -73,7 +75,12 @@ function PeekZoom({ deviceId, name }) {
   );
 }
 
+/** One device's page. A device the house does not have says so. */
 export function PeekPanel({ deviceId }) {
+  return useDeviceMissing(deviceId) ? <NotFoundView /> : <DevicePage deviceId={deviceId} />;
+}
+
+function DevicePage({ deviceId }) {
   const { enterPeek, exitPeek } = usePeek();
   useEffect(() => {
     enterPeek(deviceId);

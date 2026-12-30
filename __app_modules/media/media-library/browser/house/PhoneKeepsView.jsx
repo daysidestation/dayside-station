@@ -20,6 +20,8 @@ import { Callout } from '@/lib/ui/Callout.jsx';
 import { useApiResource } from '@/lib/hooks/useApiResource.js';
 import { usePhoneKeeps, useWatchPhoneKeeps } from "../cast/usePhoneKeeps.jsx";
 import { phonePage, formatBytes, KEEP_PROBLEM_STATES } from "../cast/phoneKeeps.js";
+import { useDeviceMissing } from '../fleet/useDeviceMissing.js';
+import { NotFoundView } from '../shell/NotFoundView.jsx';
 import { useNav } from "../shell/NavProvider.jsx";
 import { SearchLauncherContext } from "../shell/SearchLauncherContext.js";
 import { findAreas } from "../browse/findAreas.js";
@@ -120,7 +122,12 @@ function LibraryAreas() {
 
 const dayOf = (iso) => (iso ? clockTime(iso).replace(/,? \d{1,2}:\d{2}.*$/, '') : null);
 
+/** What one phone keeps. A phone the house does not have says so. */
 export function PhoneKeepsView({ deviceId }) {
+  return useDeviceMissing(deviceId) ? <NotFoundView /> : <PhonePage deviceId={deviceId} />;
+}
+
+function PhonePage({ deviceId }) {
   const { phones, views, run, refresh } = usePhoneKeeps();
   useWatchPhoneKeeps(null, { always: true });
   const { pop, push, backDestination, nameEntry } = useNav();

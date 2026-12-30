@@ -13,10 +13,7 @@ test.describe('LibraryApp — P1 foundation', () => {
     // takes the pointer from the Start over dialog beneath it: answer it.
     await markFirstUseDone(context);
     await page.goto('/library');
-    await page.evaluate(() => {
-      localStorage.removeItem('media-app.session');
-      localStorage.removeItem('media-app.url-command-token');
-    });
+    await page.evaluate(() => localStorage.removeItem('media-app.session'));
   });
 
   test('renders an idle shell at /library', async ({ page }) => {

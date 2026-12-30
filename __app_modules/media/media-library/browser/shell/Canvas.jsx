@@ -12,6 +12,7 @@ import { ReadView } from "../browse/ReadView.jsx";
 import { NowPlayingView } from "./NowPlayingView.jsx";
 import { FleetView } from "./FleetView.jsx";
 import { PeekPanel } from "./PeekPanel.jsx";
+import { NotFoundView } from "./NotFoundView.jsx";
 import { ScreenAdminView } from "../house/ScreenAdminView.jsx";
 import { RoutineHistoryView } from "../house/RoutineHistoryView.jsx";
 import { PhoneKeepsView } from "../house/PhoneKeepsView.jsx";
@@ -27,7 +28,8 @@ function renderView(view, params, destinationControlRef) {
     case 'favourites': return <HomeView key="favourites" section="favourites" />;
     case 'displays': return <DisplaysView tab={params.tab ?? null} />;
     case 'display': return <DisplayView key={params.display} display={params.display} label={params.label ?? null} />;
-    case 'catalog': return <BrowseView path={params.path ?? ''} label={params.label} containerItem={params.containerItem ?? null}
+    // One name after /catalog is a shelf's, and there are no shelf pages.
+    case 'catalog': return params.shelf ? <NotFoundView /> : <BrowseView path={params.path ?? ''} label={params.label} containerItem={params.containerItem ?? null}
       breadcrumbs={params.breadcrumbs ?? []} scrollTop={params.scrollTop ?? 0} focusedId={params.focusedId ?? null}
       loadedCount={params.loadedCount ?? 0} />;
     case 'item': return <DetailView key={params.contentId} contentId={params.contentId} focusPlay={params.focusPlay === true} />;
@@ -38,7 +40,7 @@ function renderView(view, params, destinationControlRef) {
     case 'house-devices': return <ScreenAdminView />;
     case 'started-by-itself': return <RoutineHistoryView />;
     case 'kept': return <PhoneKeepsView key={params.deviceId} deviceId={params.deviceId} />;
-    default: return <HomeView />;
+    default: return <NotFoundView />;
   }
 }
 

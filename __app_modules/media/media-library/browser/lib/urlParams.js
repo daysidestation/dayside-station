@@ -4,6 +4,12 @@ import { PLAYBACK_QUALITY_KEYS } from '@shared-contracts/media/playbackQuality.m
 
 export const PLAYBACK_PARAM_KEYS = ['play', 'queue', 'shuffle', 'shader', 'volume', ...PLAYBACK_QUALITY_KEYS, 'maxVideoResolution'];
 
+/** A query without the parameters of a play. */
+export function playbackParamsRemoved(search) {
+  const kept = String(search ?? '').replace(/^\?/, '').split('&').filter((pair) => pair && !PLAYBACK_PARAM_KEYS.includes(pair.split('=')[0]));
+  return kept.length ? `?${kept.join('&')}` : '';
+}
+
 /** Extract only the playback deep-link params from a search string. */
 export function readPlaybackParams(search) {
   const sp = new URLSearchParams(search || '');

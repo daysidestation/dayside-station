@@ -2,7 +2,8 @@
 // its top, and Back puts a page where it was left.
 import React from 'react';
 import { beforeEach, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MantineProvider } from '@mantine/core';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 const { page } = vi.hoisted(() => ({ page: (name) => () => <div data-testid={`page-${name}`} /> }));
 vi.mock("../browse/HomeView.jsx", () => ({ HomeView: page('home') }));
@@ -40,6 +41,13 @@ it('opens a page at its top, and Back returns to where the page before was left'
   act(() => nav.pop());
   await waitFor(() => expect(screen.getByTestId('page-home')).toBeInTheDocument());
   expect(canvas().scrollTop).toBe(300);
+});
+
+it.each(['/library/nowhere', '/library/catalog/shelf-name', '/library/on-display/arrange', '/library?view=nope'])('%s is a page that says so', (address) => {
+  window.history.replaceState(null, '', address);
+  cleanup();
+  render(<MantineProvider><NavProvider><Canvas /></NavProvider></MantineProvider>);
+  expect(screen.getByTestId('not-found')).toHaveTextContent(address);
 });
 
 it('pressing the lit entry again goes to the top of its page', () => {

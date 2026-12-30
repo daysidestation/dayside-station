@@ -83,42 +83,45 @@ test.describe('Feed mini player coarse-pointer controls', () => {
   });
 });
 
-test('Media Start over forgets a Play URL only after a full reset', async ({ page }) => {
+test('A Play link plays once: a reload, Back and a full Start over do not play it again', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 850 });
   await page.routeWebSocket('**/ws', () => {});
-  const playUrl = '/library?play=plex%3A42';
-  const token = () => page.evaluate(() => localStorage.getItem('media-app.url-command-token'));
-  await page.goto(playUrl);
+  await page.goto('/library/catalog?play=plex%3A42&from=phone');
   await originalClock(page);
-  const originalToken = await token();
-  expect(originalToken).toBe('v2:play=plex:42&queue=&shuffle=&shader=&volume=');
-  const dialog = page.getByRole('dialog', { name: 'Start over in this browser?' });
-  const openReset = async () => {
-    await page.getByRole('button', { name: 'Settings', exact: true }).click();
-    await page.getByTestId('settings-reset-session').click();
-    await expect(dialog).toBeVisible();
-  };
-  const confirm = dialog.getByRole('button', { name: 'Start over', exact: true });
+  await expect(page).toHaveURL(/\/library\/catalog\?from=phone$/);
+  const sounding = () => page.evaluate(() => [...document.querySelectorAll('audio,video')].some(media => !media.paused));
 
-  await openReset();
-  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
-  await expect(dialog).toBeHidden();
-  expect(await token()).toBe(originalToken);
-
-  await openReset();
-  await dialog.getByTestId('start-fresh-playing').uncheck();
-  await confirm.click();
-  await expect(dialog).toBeHidden();
-  expect(await token()).toBe(originalToken);
-
-  await openReset();
-  await confirm.click();
-  await expect(dialog).toBeHidden();
-  expect(await token()).toBeNull();
-  await expect(page).toHaveURL(playUrl);
+  // The session comes back held, as after any reload: nothing starts it.
   await page.reload();
-  await originalClock(page);
-  expect(await token()).toBe(originalToken);
+  await expect(page.getByTestId('mini-player-open-nowplaying')).toBeVisible();
+  await page.waitForTimeout(1000);
+  expect(await sounding()).toBe(false);
+
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByTestId('settings-reset-session').click();
+  const dialog = page.getByRole('dialog', { name: 'Start over in this browser?' });
+  await dialog.getByRole('button', { name: 'Start over', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await page.getByTestId('app-nav-history').click();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/library\/catalog\?from=phone$/);
+  await page.reload();
+  await expect(page.getByTestId('browse-view')).toBeVisible();
+  await expect(page.getByTestId('mini-player-open-nowplaying')).toHaveCount(0);
+});
+
+test('An address that leads nowhere says so on a hard load and offers the Catalog', async ({ page }) => {
+  await page.routeWebSocket('**/ws', () => {});
+  const asked = `/library/nowhere/${'at-all'.repeat(12)}.html`;
+  for (const width of [360, 1440]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto(asked);
+    const said = page.getByTestId('not-found');
+    await expect(said).toContainText(asked);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await said.getByRole('button', { name: 'Catalog' }).click();
+    await expect(page).toHaveURL(/\/library\/catalog$/);
+  }
 });
 
 test('Media keeps its audio and saves fresh progress after a refused background write', async ({ page }) => {
