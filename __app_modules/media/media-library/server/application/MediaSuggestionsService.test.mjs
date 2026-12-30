@@ -9,7 +9,7 @@ function build({ rows = [], favourites = [], carry = [], nowPlaying = [], remove
   const memory = {
     listFavourites: vi.fn(async () => ({ items: favourites })),
     carryOnBuild: vi.fn(async () => ({
-      candidates: carry, nowOn: [], nowPlayingKnown: true, degraded: false, builtAt: NOW - 1000,
+      candidates: carry, nowOn: [], nowPlayingKnown: true, degraded: false,
       reading: { latestRow: new Map(rows.map((row) => [row.contentId, row])) },
     })),
     rankCarryOnBuild: vi.fn(async (built) => ({ items: built.candidates, nowOn: [], nowPlayingKnown: true, degraded: built.degraded === true })),
@@ -62,12 +62,12 @@ describe('MediaSuggestionsService', () => {
     expect(memory.listFavourites).toHaveBeenCalledTimes(3);
   });
 
-  it('takes the household\'s shared build and ranks it for the asking screen', async () => {
+  it('takes carry on\'s build and ranks it for the asking screen', async () => {
     const { service, memory } = build({ rows: blueyRows('fleet:livingroom-tv') });
     const first = await service.suggest({ deviceId: 'fleet:livingroom-tv' });
     await service.suggest({ deviceId: 'fleet:office-tv' });
     await service.suggest({ deviceId: 'browser:a' });
-    expect(first.generatedAt).toBe(new Date(NOW - 1000).toISOString());
+    expect(first.generatedAt).toBe(new Date(NOW).toISOString());
     expect(memory.carryOnBuild).toHaveBeenCalledWith(expect.objectContaining({ limit: 12 }));
     // Ranking is cheap (no catalog lookups) and ranks the asking screen's own spots a little higher.
     expect(memory.rankCarryOnBuild.mock.calls.map(([, q]) => q.deviceId)).toEqual(['fleet:livingroom-tv', 'fleet:office-tv', 'browser:a']);

@@ -218,7 +218,7 @@ export function createMediaHouseholdFixture({ catalog, livenessService = null, s
     fs.rmSync(oldDir, { recursive: true, force: true });
     resetAt = Date.now();
     seeded = nextSeeded;
-    memory.forgetCarryOn();
+    memory.forgetLastReads();
     picks.invalidateAll();
     return seeded;
   }

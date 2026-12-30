@@ -1,10 +1,11 @@
 /**
- * Carry on's shared build: one per household, held in memory, never an old
- * answer to a person's own change, never an unread source shown as empty.
+ * How carry on is built: progress and the ledger as they are now, titles from
+ * memory, a slow or failing source never hiding or ageing what a person did.
  */
 import { describe, it, expect, vi } from 'vitest';
 import { HouseholdMediaMemoryService } from './HouseholdMediaMemoryService.mjs';
-import { MediaSuggestionsService } from './MediaSuggestionsService.mjs';
+import { selectPlays } from '../domain/playLedger.mjs';
+import { resolveHouseholdEntry, resumePlan } from '../../browser/household/householdModel.js';
 
 const row = (contentId, day, over = {}) => ({
   namespaceId: 'plex/1_films',
@@ -13,9 +14,10 @@ const row = (contentId, day, over = {}) => ({
 const film = (id) => ({ id, title: `Film ${id}`, thumbnail: `/t/${id}`, metadata: { type: 'movie' } });
 const ids = (answer) => answer.items.map((item) => item.contentId);
 const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
+const never = () => new Promise(() => {});
 
 /** Real timers for deadlines; the service's clock is moved by hand. */
-function build({ records = [row('plex:a', 2), row('plex:b', 1)], getItem = async (_r, id) => film(id), getList = async () => [], plays = null } = {}) {
+function build({ records = [row('plex:a', 2), row('plex:b', 1)], getItem = async (_r, id) => film(id), getList = async () => [], plays = null, over = {} } = {}) {
   let now = Date.parse('2026-10-03T03:00:00Z');
   const removed = new Map();
   const state = { records, playing: [] };
@@ -33,139 +35,161 @@ function build({ records = [row('plex:a', 2), row('plex:b', 1)], getItem = async
     clock: { now: () => now },
     runtime: { withDeadline: (work, ms, message) => Promise.race([work, new Promise((_, reject) => { setTimeout(() => reject(new Error(message)), ms); })]) },
     logger: { info: vi.fn(), warn: vi.fn(), debug: vi.fn() },
-    defaultHouseholdId: () => 'home',
     outsideSources: ['video-site'],
     ...(plays ? { playLedger: { plays } } : {}),
+    ...over,
   };
   return { service: new HouseholdMediaMemoryService(deps), deps, state, advance: (ms) => { now += ms; } };
 }
 
-describe('one build for everyone', () => {
-  it('callers at the same moment share it, and a young one answers without building', async () => {
-    const { service, deps } = build();
-    const suggestions = new MediaSuggestionsService({ memory: service, logger: deps.logger });
-    const [first, second, suggested] = await Promise.all([
-      service.carryOn({ limit: 12 }), service.carryOn({ householdId: 'home' }), suggestions.suggest({ deviceId: 'browser:a' }),
-    ]);
-    expect(ids(first)).toEqual(['plex:a', 'plex:b']);
-    expect(ids(second)).toEqual(ids(first));
-    expect(suggested.rows[0].items.map((item) => item.id)).toEqual(ids(first));
-    await service.carryOn({ limit: 5 });
-    expect(deps.progressMemory.listAllProgress).toHaveBeenCalledTimes(1);
+describe('progress as it is now, titles from memory', () => {
+  it('a film stopped while its lookup is slow is in the next answer at its new position, and its page resumes there', async () => {
+    const { service, deps, state } = build({ plays: async () => [{ contentId: 'plex:c', title: 'New film', kind: 'movie', startedAt: '2026-10-03T03:00:00Z' }] });
+    await service.carryOn({});
+    deps.contentCatalog.getItem.mockImplementation(never);
+    const stopped = (playhead) => row('plex:c', 2, {
+      playhead, lastPlayed: '2026-10-02 20:30:00', lastDevice: 'fleet:tv',
+      spots: { 'fleet:tv': { playhead, duration: 7200, lastPlayed: '2026-10-02 20:30:00' } },
+    });
+    for (const playhead of [1200, 3000]) {
+      state.records = [stopped(playhead), row('plex:a', 2), row('plex:b', 1)];
+      const started = Date.now();
+      const answer = await service.carryOn({});
+      expect(Date.now() - started).toBeLessThan(1000);
+      expect(answer.degraded).toBe(true);
+      expect(answer.items.find((item) => item.contentId === 'plex:c')).toMatchObject({ playhead, title: 'New film', type: 'movie' });
+      const { entry } = resolveHouseholdEntry('plex:c', { data: answer });
+      expect(resumePlan(entry)).toMatchObject({ kind: 'continue', spot: { playhead } });
+    }
+  });
+
+  it('a known film moves to its new position at once', async () => {
+    const { service, deps, state } = build();
+    await service.carryOn({});
+    state.records = [row('plex:a', 2, { playhead: 5000 }), row('plex:b', 1)];
+    const answer = await service.carryOn({});
+    expect(answer).toMatchObject({ degraded: false, items: [{ contentId: 'plex:a', playhead: 5000, title: 'Film plex:a' }, { contentId: 'plex:b' }] });
     expect(deps.contentCatalog.getItem).toHaveBeenCalledTimes(2);
-  });
-
-  it('another household has its own', async () => {
-    const { service, deps } = build();
-    await service.carryOn({});
-    await service.carryOn({ householdId: 'other' });
-    expect(deps.progressMemory.listAllProgress).toHaveBeenCalledTimes(2);
-  });
-
-  it('an older build is made again and the new play is in the same answer', async () => {
-    const { service, state, advance } = build();
-    await service.carryOn({});
-    state.records = [row('plex:c', 2, { lastPlayed: '2026-10-02 20:30:00' }), ...state.records];
-    advance(60 * 60_000);
-    expect(ids(await service.carryOn({}))).toEqual(['plex:c', 'plex:a', 'plex:b']);
   });
 
   it('known items are not waited for: an hour later they are asked for again behind the answer', async () => {
     const { service, deps, advance } = build();
     await service.carryOn({});
     advance(60 * 60_000);
-    deps.contentCatalog.getItem.mockImplementation(() => new Promise(() => {}));
-    const later = await service.carryOn({});
-    expect(later).toMatchObject({ degraded: false, items: [{ title: 'Film plex:a' }, { title: 'Film plex:b' }] });
+    deps.contentCatalog.getItem.mockImplementation(never);
+    expect(await service.carryOn({})).toMatchObject({ degraded: false, items: [{ title: 'Film plex:a' }, { title: 'Film plex:b' }] });
+    await settle();
     expect(deps.contentCatalog.getItem).toHaveBeenCalledTimes(4);
   });
 
-  it('when a new item holds the build up, the last list answers, says it is not complete, and the new one follows', async () => {
-    const { service, deps, state, advance } = build();
-    await service.carryOn({});
-    let arrive;
-    deps.contentCatalog.getItem.mockImplementation((_r, id) => new Promise((resolve) => { arrive = () => resolve(film(id)); }));
-    state.records = [row('plex:c', 2, { lastPlayed: '2026-10-02 20:30:00' }), ...state.records];
-    advance(60_000);
-    const meanwhile = await service.carryOn({});
-    expect(ids(meanwhile)).toEqual(['plex:a', 'plex:b']);
-    expect(meanwhile.degraded).toBe(true);
-    arrive();
-    await settle();
-    expect(await service.carryOn({})).toMatchObject({ degraded: false, items: [{ title: 'Film plex:c' }, {}, {}] });
+  it('callers at the same moment share the lookups', async () => {
+    const { service, deps } = build();
+    const [first, second] = await Promise.all([service.carryOn({}), service.carryOn({ limit: 5 })]);
+    expect(ids(first)).toEqual(['plex:a', 'plex:b']);
+    expect(ids(second)).toEqual(ids(first));
+    expect(deps.contentCatalog.getItem).toHaveBeenCalledTimes(2);
   });
-});
 
-describe('a person\'s own change', () => {
   it('a removal, its undo and a watched mark show in the next answer', async () => {
     const { service, state } = build();
     await service.carryOn({});
     await service.removeFromList('home', 'plex:a');
-    expect(ids(await service.carryOn({}))).toEqual(['plex:b']);
+    expect(ids(await service.carryOn({ householdId: 'home' }))).toEqual(['plex:b']);
     await service.restoreToList('home', 'plex:a');
-    expect(ids(await service.carryOn({}))).toEqual(['plex:a', 'plex:b']);
+    expect(ids(await service.carryOn({ householdId: 'home' }))).toEqual(['plex:a', 'plex:b']);
     state.records = [row('plex:a', 2)];
     await service.markWatched('plex:b', true);
     expect(ids(await service.carryOn({}))).toEqual(['plex:a']);
   });
+});
 
-  it('a build under way when the change came is not kept', async () => {
-    const { service, deps } = build();
-    let read;
-    deps.progressMemory.listAllProgress.mockImplementationOnce(() => new Promise((resolve) => { read = resolve; }));
-    const before = service.carryOn({});
-    await settle();
-    await service.removeFromList('home', 'plex:a');
-    const after = service.carryOn({});
-    read([row('plex:a', 2), row('plex:b', 1)]);
-    expect(ids(await before)).toEqual(['plex:b']);
-    expect(ids(await after)).toEqual(['plex:b']);
-    expect(ids(await service.carryOn({}))).toEqual(['plex:b']);
+describe('a catalog that hangs', () => {
+  it('carry on, recent, history and continue all answer within their deadline, also after one another', async () => {
+    const records = Array.from({ length: 60 }, (_, i) => row(`plex:m${i}`, 2));
+    const plays = async () => records.slice(0, 20).map(({ progress }, i) => ({
+      contentId: progress.contentId, deviceId: `fleet:tv${i}`, startedAt: '2026-10-03T03:00:00Z', localTime: '2026-10-02 20:00:00',
+    }));
+    const { service } = build({
+      records, plays, getItem: never, over: { clock: { now: () => Date.now() }, describeTimeoutMs: 100, carryOnDeadlineMs: 300 },
+    });
+    vi.useFakeTimers({ now: Date.parse('2026-10-03T03:00:00Z') });
+    try {
+      const timed = async (read) => {
+        const started = Date.now();
+        let took = null;
+        const answer = read().then((value) => { took = Date.now() - started; return value; });
+        await vi.advanceTimersByTimeAsync(20_000);
+        expect(took).not.toBeNull();
+        expect(took).toBeLessThanOrEqual(310);
+        return answer;
+      };
+      // All at once, then again while what the first ones left behind is still queued.
+      for (let round = 0; round < 2; round++) {
+        const started = Date.now();
+        const took = [];
+        const reads = [service.carryOn({}), service.recent({}), service.history({}), service.continueListening({})];
+        reads.forEach((read) => read.then((value) => took.push([Date.now() - started, value.degraded])));
+        await vi.advanceTimersByTimeAsync(320);
+        expect(took).toHaveLength(4);
+        for (const [ms, degraded] of took) { expect(ms).toBeLessThanOrEqual(310); expect(degraded).toBe(true); }
+      }
+      await timed(() => service.recent({}));
+    } finally { vi.useRealTimers(); }
   });
 
-  it('shows even when the build after it fails', async () => {
-    const { service, deps } = build();
-    await service.carryOn({});
-    deps.progressMemory.listAllProgress.mockRejectedValue(new Error('disk'));
-    await service.markWatched('plex:b', true);
-    expect(ids(await service.carryOn({}))).toEqual(['plex:a']);
-    await service.removeFromList('home', 'plex:a');
-    expect(await service.carryOn({})).toMatchObject({ items: [], degraded: true });
+  it('an item that never answers is asked again in time, with no change by a person', async () => {
+    const { service, deps, advance } = build({ records: [row('plex:a', 2)], getItem: never, over: { describeTimeoutMs: 20, carryOnDeadlineMs: 40 } });
+    expect((await service.carryOn({})).degraded).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    advance(2 * 60_000);
+    deps.contentCatalog.getItem.mockImplementation(async (_r, id) => film(id));
+    expect(await service.carryOn({})).toMatchObject({ degraded: false, items: [{ title: 'Film plex:a' }] });
   });
 });
 
 describe('a source that cannot be read', () => {
-  it('keeps the last list, whether the read fails or comes back empty, and says to ask again', async () => {
-    const { service, deps, state, advance } = build();
+  it('keeps what it last said, whether the read fails or comes back empty, and says to ask again', async () => {
+    const { service, deps, state } = build();
     await service.carryOn({});
-    advance(60_000);
+    const last = { degraded: true, items: [{ contentId: 'plex:a' }, { contentId: 'plex:b' }] };
     deps.progressMemory.listAllProgress.mockRejectedValueOnce(new Error('disk'));
-    expect(await service.carryOn({})).toMatchObject({ degraded: true, items: [{ contentId: 'plex:a' }, { contentId: 'plex:b' }] });
+    expect(await service.carryOn({})).toMatchObject(last);
     state.records = [];
-    expect(await service.carryOn({})).toMatchObject({ degraded: true, items: [{ contentId: 'plex:a' }, { contentId: 'plex:b' }] });
+    expect(await service.carryOn({})).toMatchObject(last);
+    // A removal made meanwhile still counts.
+    await service.removeFromList(undefined, 'plex:a');
+    expect(ids(await service.carryOn({}))).toEqual(['plex:b']);
   });
 
-  it('with nothing to stand on, the failure is the answer', async () => {
+  it('with nothing said yet, the failure is the answer', async () => {
     const { service, deps } = build();
     deps.progressMemory.listAllProgress.mockRejectedValueOnce(new Error('disk'));
     await expect(service.carryOn({})).rejects.toThrow('disk');
     expect(ids(await service.carryOn({}))).toEqual(['plex:a', 'plex:b']);
   });
 
-  it('a ledger that cannot be read keeps what it said last', async () => {
+  it('a ledger that cannot be read keeps what it last said', async () => {
     const plays = vi.fn(async () => [{
       contentId: 'plex:a', deviceId: 'fleet:tv', startedAt: '2026-10-03T03:00:00Z', localTime: '2026-10-02 20:00:00', context: { surface: 'fitness' },
     }]);
-    const { service, advance } = build({ plays });
+    const { service } = build({ plays });
     expect(ids(await service.carryOn({}))).toEqual(['plex:b']);
-    advance(60_000);
     plays.mockRejectedValue(new Error('disk'));
+    expect(await service.carryOn({})).toMatchObject({ degraded: true, items: [{ contentId: 'plex:b' }] });
+  });
+});
+
+describe('the ledger window', () => {
+  it('an app\'s play counts however many plays came after it', async () => {
+    const app = { contentId: 'plex:a', deviceId: 'fleet:tv', startedAt: '2026-09-13T03:00:00Z', localTime: '2026-09-12 20:00:00', context: { surface: 'fitness' } };
+    const later = Array.from({ length: 6000 }, (_, i) => ({ contentId: `plex:song${i}`, deviceId: 'fleet:tv', startedAt: '2026-10-01T03:00:00Z', localTime: '2026-09-30 20:00:00' }));
+    const { service } = build({ plays: async (query) => selectPlays([app, ...later], query) });
     expect(ids(await service.carryOn({}))).toEqual(['plex:b']);
   });
 });
 
 describe('what is on now', () => {
-  it('is read on every request, also while the build is young', async () => {
+  it('is read on every request', async () => {
     const { service, deps, state } = build();
     expect((await service.carryOn({})).nowOn).toEqual([]);
     state.playing = [{ deviceId: 'fleet:tv', screenId: 'tv', contentId: 'plex:a', state: 'playing' }];
@@ -193,7 +217,8 @@ describe('a cold start', () => {
     expect(answer.items.find((item) => item.contentId === 'plex:a')).toMatchObject({ title: 'Film plex:a' });
     // What its play was recorded as, until the site answers.
     expect(answer.items.find((item) => item.contentId === 'video-site:v0')).toMatchObject({ title: 'A named video' });
-    expect(deps.contentCatalog.getItem.mock.calls.filter(([, id]) => id.startsWith('video-site:'))).toHaveLength(4);
+    // Four that were waited for, two behind the answer.
+    expect(deps.contentCatalog.getItem.mock.calls.filter(([, id]) => id.startsWith('video-site:'))).toHaveLength(6);
   });
 
   it('finished items are looked up together, not one after another', async () => {
@@ -208,14 +233,14 @@ describe('a cold start', () => {
     expect(most).toBe(4);
   });
 
-  it('warming never throws, and leaves the build for the first visit', async () => {
+  it('warming never throws, and the first visit after it finds every title', async () => {
     const { service, deps } = build();
     deps.progressMemory.listAllProgress.mockRejectedValueOnce(new Error('disk'));
     await expect(service.warmCarryOn()).resolves.toBeUndefined();
     await service.warmCarryOn();
-    deps.progressMemory.listAllProgress.mockClear();
-    expect(ids(await service.carryOn({}))).toEqual(['plex:a', 'plex:b']);
-    expect(deps.progressMemory.listAllProgress).not.toHaveBeenCalled();
+    deps.contentCatalog.getItem.mockClear();
+    expect(await service.carryOn({})).toMatchObject({ degraded: false, items: [{ title: 'Film plex:a' }, { title: 'Film plex:b' }] });
+    expect(deps.contentCatalog.getItem).not.toHaveBeenCalled();
   });
 });
 

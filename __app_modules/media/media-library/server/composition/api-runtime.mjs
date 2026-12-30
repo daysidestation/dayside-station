@@ -78,7 +78,6 @@ export async function createMediaApiRuntime({ configService, mediaProgressMemory
       // The zone progress `lastPlayed` stamps are written in (nowTs24 writes DEFAULT_TIMEZONE, and
       // playback reads them in it): recent rows carry `lastPlayedAt` with that offset.
       progressTimeZone: DEFAULT_TIMEZONE,
-      defaultHouseholdId: () => configService.getDefaultHouseholdId?.() ?? null,
       // Shared videos and links: each is described by asking its site.
       outsideSources: ['youtube', 'url'],
       logger: rootLogger.child({ module: 'household-media-memory' }),

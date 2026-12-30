@@ -4,13 +4,11 @@
  * #domains/media/mediaSuggestions.mjs. ("Usually at this time" and "New" were
  * removed 2026-12-01; picks for now are MediaPicksService.)
  *
- * Nothing is cached here. The expensive part, carry on's build, is held by the
- * household memory and shared with every other reader of carry on
- * (HouseholdMediaMemoryService.carryOnBuild); ranking it is cheap and runs per
- * request, for the asking screen (its own spots rank a little higher).
- * Favourites, anything playing anywhere right now and anything removed from the
- * household list (left out) are read on every request too; then rows are cut to
- * 12 each / 24 in all.
+ * Nothing is held between requests: carry on is built from progress and the
+ * ledger as they are now (HouseholdMediaMemoryService.carryOnBuild) and ranked for
+ * the asking screen (its own spots rank a little higher). Favourites, anything
+ * playing anywhere right now and anything removed from the household list (left
+ * out) are read on every request too; then rows are cut to 12 each / 24 in all.
  */
 import { assembleSuggestions } from "../domain/mediaSuggestions.mjs";
 import { withArt } from "../../../../../__capabilities/content-catalog/server/media-terms.mjs";
@@ -61,7 +59,7 @@ export class MediaSuggestionsService {
     for (const row of rows) row.items = row.items.map((item) => withArt(item));
     // `degraded`: carry on is missing or not complete, so ask again shortly.
     return {
-      deviceId, generatedAt: new Date(build?.builtAt ?? this.#clock.now()).toISOString(), rows, empty, degraded: build?.degraded !== false,
+      deviceId, generatedAt: new Date(this.#clock.now()).toISOString(), rows, empty, degraded: build?.degraded !== false,
     };
   }
 

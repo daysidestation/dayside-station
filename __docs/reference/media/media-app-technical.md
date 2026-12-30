@@ -735,11 +735,11 @@ library's) are merged: newest record's fields, every screen's newest spot.
   spot with `deviceId: null` in carry on.
 - Display fields come from the content catalog: cached 5 min when found,
   10 s when the catalog has no such item, **never** after a failed lookup;
-  at most 4 lookups in flight; each bounded at 4 s and the whole
+  at most 4 lookups that a request waits for in flight; each bounded at 4 s and the whole
   recent/carry-on request at 8 s. On a miss the fields are `null` and the
   entry is still returned. The slow sites outside the house (`youtube:`,
   `url:`) have 4 lookup slots of their own. Carry on waits for lookups
-  differently: see "The shared build" below.
+  differently: see "What is read when" below.
 
 Item details use a carry-on match first and fall back to recent after the
 preferred read settles. Play Now waits for an unresolved cold lookup. A
@@ -955,31 +955,29 @@ A bad decision, a missing id, or `all` with `keep` answers 400. Log events:
   `state: "playing"`, `position: null`). `nowPlayingKnown: false` means no
   source could be read.
 
-**The shared build.** `carryOnBuild` holds one build per household in memory,
-shared by this route, suggestions (§2.9) and the picks (§2.9a); a request that
-names the default household and one that names none share it too.
+**What is read when.** `carryOnBuild` runs for every request, for this route,
+suggestions (§2.9) and the picks (§2.9a). No build is kept.
 
-- A build under 10 s old (5 s when `degraded`) answers at once. An older one is
-  built again, one at a time for all callers. The request waits up to 75 ms for
-  it, then answers with the last build and `degraded: true`, so the page reads
-  again shortly. The new build is kept for the next request.
-- A removal, restore, watched mark or review decision (`onListChanged`) always
-  waits for a build made after it. If that build fails, the last one answers
-  without the item.
-- What is on now (`nowOn`, and what it takes out of `items`), removals and the
-  ranking per screen are read on every request, never held.
-- Display fields, a season's episodes and a book's parts known from before are
-  used at once and asked for again behind the answer. Only an item never seen is
-  waited for: up to the 8 s request budget, an outside site 1.5 s for all of
-  them together. Until the catalog names an item, the title its play was recorded
-  with is used. A failed lookup is not asked again for 60 s.
-- A progress store that throws, or reads empty after it held records, leaves the
-  last build standing (`degraded: true`); with no build yet the request fails. A
-  ledger that cannot be read keeps its last reading.
-- Built once 45 s after the media runtime is composed (`warmCarryOn`).
+- Progress records, the ledger, removals, review decisions and what is on now are
+  read fresh, so a play just stopped is in the next answer at its position.
+- Only display fields, a season's episodes and a book's parts are remembered. Known
+  ones are used at once, however old, and asked for again behind the answer.
+- An item never described is waited for: 75 ms for all of them together, or the
+  request's 8 s for the first carry on after a start (outside sites 1.5 s). Until
+  the catalog answers, the title, type and parents its play was recorded with are
+  used and the answer says `degraded: true`. A lookup that failed is not asked
+  again for 60 s.
+- A source that throws, or progress that reads empty after it held records, keeps
+  what it last said (`degraded: true`); with nothing said yet the request fails.
+- One build 45 s after the media runtime is composed (`warmCarryOn`) has the
+  catalog's answers ready.
+
+Lookups nobody waits for have lanes of their own (2 at once for the house, 2 for
+outside sites), so they never hold a place a request wants; waiting for a place
+counts against the request's deadline.
 
 Log events: `media.carry-on.built {ms, candidates, degraded}` (info from 1 s,
-otherwise sampled), `media.carry-on.build_failed {keptLast}` and
+otherwise sampled), `media.carry-on.source_kept_last {source}` and
 `media.carry-on.warm_failed` (warn).
 
 #### `GET /household/plays?deviceId=&from=&to=&limit=100`
@@ -1136,8 +1134,8 @@ A removal hides what was played **up to** `removedAt` from recent and carry
 on; playing the item again brings it back. Server-side suggestions (§2.9)
 leave removed ids out. The 10 s undo window is a client concern: undo is
 `DELETE`. A removal, a restore, a watched mark and a review decision notify `onListChanged`
-listeners; the shared carry-on build is one of them (all households for a mark), so the
-change shows in the next answer to every screen.
+listeners (the day's picks). Carry on is built per request, so the change shows in the next
+answer to every screen.
 
 #### `POST /household/watched`
 
@@ -1564,10 +1562,9 @@ favourite the household is partway through stays in Carry on (with its spot or
 next part) and is not repeated under Favourites;
 anything **playing on any screen now** (and its show/album) and anything
 **removed from the household list** is left out. Nothing at all →
-`{ rows: [], empty: true }`. Nothing is cached here: carry on is the shared
-build (§2.4, "The shared build"), ranked for the asking screen on every request
-(`rankCarryOnBuild`, no catalog lookups); favourites, now-playing and removals
-are read on every request. `generatedAt` is when that build was made;
+`{ rows: [], empty: true }`. Nothing is held between requests: carry on is built
+(§2.4, "What is read when") and ranked for the asking screen each time; favourites, now-playing and removals
+are read on every request. `generatedAt` is the time of the answer;
 `degraded: true` says carry on is incomplete or could not be read. A failing
 section is logged and left empty.
 
