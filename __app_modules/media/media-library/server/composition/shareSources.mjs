@@ -11,12 +11,13 @@ import { YouTubeSharedVideoSource } from '#adapters/content/media/youtube/YouTub
 import { ArchiveSharedVideoSource } from '#adapters/content/media/archive/ArchiveSharedVideoSource.mjs';
 import { ContentIdSharedSource } from '#adapters/content/media/share/ContentIdSharedSource.mjs';
 import { WebSharedSource } from '#adapters/content/media/share/WebSharedSource.mjs';
-import { ImmichSharedSource } from '#adapters/content/media/share/ImmichSharedSource.mjs';
+import { LibrarySharedSource } from '#adapters/content/media/share/LibrarySharedSource.mjs';
 
 const SITES = [
   { site: 'youtube', create: ({ fetcher, probeImage, metadata, logger }) => new YouTubeSharedVideoSource({ fetcher, probeImage, metadata, logger }) },
   { site: 'archive', create: ({ archive, logger }) => new ArchiveSharedVideoSource({ videos: archive, logger }) },
-  { site: 'immich', create: ({ immichWebUrl, resolveItem, logger }) => new ImmichSharedSource({ webUrl: immichWebUrl, resolveItem, logger }) },
+  // A page of the household's own Immich, Komga or Plex (shared/contracts/media/selfHosted.mjs).
+  { site: 'library', create: ({ resolveItem, plexServer, logger }) => new LibrarySharedSource({ resolveItem, plexServer, logger }) },
   // Not a site: something shared by its content id.
   { site: 'content', create: ({ resolveItem, web, logger }) => new ContentIdSharedSource({ resolveItem, rememberAfter: web && ((id, details) => web.rememberAfter(id, details)), logger }) },
   // Any other address. It takes them all, so it stays last.

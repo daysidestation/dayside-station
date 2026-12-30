@@ -1,5 +1,6 @@
 {
   "entry": "share.js",
   "files": ["bookmarklet.js", "known-sites.js", "page-media.js", "page-text.js", "site-mapping.js", "site-settings.js"],
+  "shared": ["contracts/media/selfHosted.mjs"],
   "manifest": { "permissions": ["scripting"] }
 }

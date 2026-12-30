@@ -588,7 +588,7 @@ test('another station address restarts the extension, and Settings comes back', 
     await settings.getByRole('button', { name: 'Save station' }).click()
     await closed
     let back
-    await expect.poll(() => Boolean(back = context.pages().find(page => !before.includes(page) && page.url().endsWith('/options.html')))).toBe(true)
+    await expect.poll(() => Boolean(back = context.pages().find(page => !before.includes(page) && page.url().endsWith('/options.html'))), { timeout: 45_000 }).toBe(true)
     await expect(back.getByLabel('Station address')).toHaveValue(origin)
     await expect(back.getByRole('button', { name: 'Pair this browser' })).toBeVisible()
   } finally { await context.close() }

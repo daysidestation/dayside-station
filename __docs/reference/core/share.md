@@ -333,11 +333,19 @@ and those a site mapping read; the phone app and Media's search ask about any.
 |---|---|---|
 | YouTube | videos, playlists, channels | the fetched file, or its stream (below) |
 | Internet Archive | `archive.org/details/<item>[/<file>]`, `/embed/`, `/download/` | `archive:<item>`, streamed from archive.org through the stream proxy; nothing is fetched, so the job goes to `streaming` at once. An item with no mp4 (a concert, a book) has no preview and is a note |
-| The household's Immich | `<web address>/…/photos/<asset>` (`webUrl` under `immich` in `adapters.yml`) | `immich:<asset>`, the id Media plays. Albums are not taken yet |
+| The household's own Immich, Komga or Plex | a photo or clip, a book, or a film, episode, show or album, on its page in that app (below) | the id Media plays: `immich:`, `komga:` or `plex:`. Immich albums and Komga series are not taken yet |
 | Any other web address | a media file, or a page with one | `url:<address>`, below |
 
 To add a site, write an `ISharedMediaSource` and add one line to the list, above the last one, and its
 addresses to `known-sites.js`. A site that the last source already plays needs only the second.
+
+### Self-hosted libraries
+
+`shared/contracts/media/selfHosted.mjs` knows a page of these apps by the shape of its address, so no household has to say
+where it keeps them, and a link that is pasted or shared from a phone counts as well. `LibrarySharedSource` then plays it only
+when the household's own library has the item. Plex only numbers its items, so its address must also name the household's own
+server (`/identity`); a film on somebody else's is not played as whatever has that number here. To add an app that the
+station already has a content source for, add its row to that file.
 
 ### Any other web address
 

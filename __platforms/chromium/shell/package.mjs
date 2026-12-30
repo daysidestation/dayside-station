@@ -29,6 +29,8 @@ const shell = () => ({
   background: { service_worker: 'shell-worker.js' },
   options_page: 'options.html',
 })
+/** A file of shared/ that a feature uses, by its name in the flat package: contracts/media/selfHosted.mjs is shared-self-hosted.js. */
+const sharedName = path => 'shared-' + path.match(/([\w-]+)\.mjs$/)[1].replace(/[A-Z]/g, letter => '-' + letter.toLowerCase()) + '.js'
 const additions = new Set(['permissions', 'optional_permissions', 'content_scripts'])
 
 export function chromiumPackage(registration, read) {
@@ -38,6 +40,7 @@ export function chromiumPackage(registration, read) {
   const result = new Map([...shellFiles, ...assets].map(path => [path, read(home + path)]))
   const features = []
   const entries = new Map()
+  const shared = new Map()
   for (const { entry } of registration.modules) {
     if (!entry.endsWith('/index.js')) throw new Error('Invalid Chromium entry')
     const base = entry.slice(0, -'index.js'.length)
@@ -51,6 +54,15 @@ export function chromiumPackage(registration, read) {
       const bytes = read(path === part.entry ? entry : base + path)
       if (!bytes) throw new Error('Missing Chromium input')
       result.set(path, bytes)
+    }
+    for (const path of part.shared ?? []) {
+      if (!/^contracts\/(?:[\w-]+\/)*[\w-]+\.mjs$/.test(path)) throw new Error('Invalid shared Chromium input')
+      const name = sharedName(path)
+      if (reserved.has(name) || (shared.get(name) ?? path) !== path || (!shared.has(name) && result.has(name))) throw new Error('Invalid or duplicate Chromium input')
+      const bytes = read('shared/' + path)
+      if (!bytes) throw new Error('Missing Chromium input')
+      shared.set(name, path)
+      result.set(name, bytes)
     }
     features.push({ entry, path: feature })
     for (const [key, value] of Object.entries(part.manifest ?? {})) {
@@ -72,6 +84,13 @@ export function chromiumPackage(registration, read) {
       return 'from ' + quote + './' + name + quote
     })
     result.set(path, Buffer.from(linked))
+  }
+  // The same for shared/: only the files that a feature named.
+  for (const [name, bytes] of result) if (name.endsWith('.js') && /from (['"])(?:\.\.\/)+shared\//.test(bytes)) {
+    result.set(name, Buffer.from(bytes.toString().replace(/from (['"])(?:\.\.\/)+shared\/([\w/-]+\.mjs)\1/g, (_, quote, path) => {
+      if (shared.get(sharedName(path)) !== path) throw new Error('Unselected Chromium dependency')
+      return 'from ' + quote + './' + sharedName(path) + quote
+    })))
   }
   result.set('features.js', featureList(features.map(f => f.path)))
   result.set('manifest.json', Buffer.from(JSON.stringify(manifest, null, 2) + '\n'))
