@@ -1,4 +1,5 @@
 import { it, expect } from 'vitest';
+import { captureProvenance, inventoryRevision } from './preflight/provenance.mjs';
 import express from 'express';
 import { captureUnscoped } from './preflight/unscoped.mjs';
 import { METHODS } from 'node:http';
@@ -453,4 +454,31 @@ it('keeps what a household configured and what its callers sent out of every gen
     expect(text, name).not.toContain(canary);
   }
   expect(scaffold.writes).toEqual([]);
+});
+
+it('retains only verified assembly revisions for CI and leaves legacy inventories local', () => {
+  const revision = 'a'.repeat(40);
+  const stale = 'b'.repeat(40);
+  const names = ['disabled', 'starter', 'reviewed', 'configured', 'single'];
+  const capture = {
+    revision,
+    captures: Object.fromEntries(names.map(name => [name, { revision, privateData: 'withheld' }])),
+    assemblies: Object.fromEntries(names.map(name => [name, ['key']])),
+  };
+  const inventory = captureProvenance(capture);
+  expect(inventory).toEqual({ revision, assemblyRevisions: Object.fromEntries(names.map(name => [name, revision])) });
+  expect(inventoryRevision(inventory, revision)).toBe(revision);
+  expect(() => inventoryRevision(inventory, stale)).toThrow(/five inventory captures/);
+  expect(captureProvenance({})).toEqual({});
+  expect(() => inventoryRevision({ revision }, revision)).toThrow(/five inventory captures/);
+  for (const name of names) {
+    const mixed = structuredClone(capture);
+    mixed.captures[name].revision = stale;
+    expect(() => captureProvenance(mixed)).toThrow(/five inventory captures/);
+    delete mixed.captures[name];
+    expect(() => captureProvenance(mixed)).toThrow(/five inventory captures/);
+    const partial = structuredClone(inventory);
+    delete partial.assemblyRevisions[name];
+    expect(() => inventoryRevision(partial, revision)).toThrow(/five inventory captures/);
+  }
 });

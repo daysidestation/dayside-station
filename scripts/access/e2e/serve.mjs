@@ -14,6 +14,7 @@ import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, 
 import { setPriority, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
+import { installationIdentity, verifyInstallation } from './startup.mjs';
 import { createInstallation, withInstallation } from '../differential/run.mjs';
 
 const { values } = parseArgs({ options: { state: { type: 'string' }, keep: { type: 'boolean', default: false } } });
@@ -22,6 +23,7 @@ if (existsSync('.env') || process.platform !== 'linux') throw new Error('Require
 if (!existsSync('frontend/dist/index.html')) throw new Error('Build the frontend first: frontend/dist is missing');
 try { setPriority(15); } catch { /* not permitted to change it */ }
 
+const startup = installationIdentity();
 const root = mkdtempSync(join(tmpdir(), 'dayside-access-e2e-'));
 let server = null;
 let stop;
@@ -51,11 +53,12 @@ try {
   try {
     await withInstallation(installation, async child => {
       server = child;
+      verifyInstallation(startup);
       mkdirSync(dirname(values.state), { recursive: true });
       // Written new, so the mode holds: it names the invented callers' passwords and keys.
       rmSync(values.state, { force: true });
       writeFileSync(values.state, JSON.stringify({
-        pid: process.pid, serverPid: child.pid, root, port, data, log, events, logStoreSwitch: env.DAYSIDE_E2E_LOGSTORE_SWITCH,
+        ...startup, pid: process.pid, serverPid: child.pid, root, port, data, log, events, logStoreSwitch: env.DAYSIDE_E2E_LOGSTORE_SWITCH,
         host: 'default.test', env, passwords: secrets.passwords, services: secrets.services,
         screens: Object.fromEntries(Object.entries(secrets.screens).map(([id, { credentialId, privateKey }]) =>
           [id, { credentialId, privateKey: privateKey.export({ type: 'pkcs8', format: 'pem' }) }])),

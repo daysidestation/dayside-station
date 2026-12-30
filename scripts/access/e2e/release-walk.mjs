@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { surveyKey, surveyPageSize, validSurveyPage } from '../../../shared/contracts/accessSurvey.mjs';
-import { installedBuild } from '../../../__backend/src/1_adapters/auth/InstalledBuild.mjs';
+import { verifyInstallation } from './startup.mjs';
 import { ask, openBrowser, ORIGIN, readState, sessionFor } from './browser.mjs';
 
 const [, , file, out, shots] = process.argv;
@@ -12,8 +12,7 @@ if (!out || process.platform !== 'linux') throw Error('Linux usage: release-walk
 const state = readState(file);
 assert.equal(state.host, 'default.test');
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim();
-const revision = git('rev-parse', 'HEAD');
-const build = installedBuild();
+const { revision, build } = verifyInstallation(state);
 const browser = await openBrowser(state);
 const shot = async (page, name) => {
   if (shots) await page.screenshot({ path: join(shots, name + '.png') });
@@ -126,8 +125,7 @@ try {
     reads[name] = (await ask(state, headers, 'GET', 'admin/access')).status;
   }
   const after = await get('model');
-  assert.equal(git('rev-parse', 'HEAD'), revision);
-  assert.equal(installedBuild(), build);
+  verifyInstallation(state);
   const report = { revision, build, dirty: !!git('status', '--porcelain', '--untracked-files=no'),
     assembly: 'serve.mjs', capturedAt: new Date().toISOString(), catalog, ...view, reads,
     adminNavigation,

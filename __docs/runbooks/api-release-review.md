@@ -4,7 +4,9 @@ Prepare a fresh private directory on a clean Linux checkout of the candidate SHA
 Rebuild the frontend there. Use the API contract CI producers and
 `node scripts/access/operation-evidence.mjs "$reports"` at that same revision.
 Retain their inputs and outputs. The index can have missing mounted observations
-even when its process exits successfully.
+even when its process exits successfully. Negative fixtures can log invalid
+input or unavailable stores. Check the test results and recorded outcomes
+before treating those messages as expected.
 
 Run the following separately from differential tests, with Playwright Chromium
 installed. The shell variable `reports` points to the private report directory.
@@ -16,6 +18,9 @@ node scripts/access/e2e/serve.mjs --state "$reports/state.json"
 
 Wait for the ready message. In a second shell, with the same directory variable,
 run the walk. The final argument is an optional private screenshot directory.
+The server records its revision and installed build before boot and checks
+them again at readiness. The walk checks both before signing in and before
+writing evidence. Restart the server after a checkout change or rebuild.
 Stop the server with Ctrl-C when the walk finishes.
 
 ```sh

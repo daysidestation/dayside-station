@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { verifyInstallation } from './e2e/startup.mjs';
 import { releaseReview } from './release-review.mjs';
 
 function fixture() {
@@ -175,4 +176,18 @@ it('retains withheld route counts without promoting a survey position to a path'
   const result = releaseReview({ ...rest, walk });
   expect(result.synthetic.surveyDetails.undeclared).toMatchObject({ reported: 2, prefixes: [], disposition: 'open' });
   expect(result.issues.map(i => i.testId)).toEqual(['walk/survey', 'walk/selector-open']);
+});
+
+it('rejects boot or walk drift without disclosing the private state', () => {
+  const startup = { revision: 'a'.repeat(40), build: 'b'.repeat(64) };
+  const state = { ...startup, passwords: { fixture: 'withheld' } };
+  expect(verifyInstallation(state, startup)).toEqual(startup);
+  for (const key of ['revision', 'build']) {
+    const changed = { ...startup, [key]: 'c'.repeat(startup[key].length) };
+    expect(() => verifyInstallation(startup, changed)).toThrow(/revision or build changed/);
+    expect(() => verifyInstallation(state, changed)).toThrow(/revision or build changed/);
+    const partial = { ...state };
+    delete partial[key];
+    expect(() => verifyInstallation(partial, startup)).toThrow(/revision or build changed/);
+  }
 });

@@ -1,5 +1,6 @@
 // Exercise the same Admin read model, link selection and example loader as the UI.
 // This union check never grants access or asserts visibility for a specific viewer.
+import { inventoryRevision } from './preflight/provenance.mjs';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
@@ -143,11 +144,12 @@ export function referenceLinks(inventory, compiled, manifests) {
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const inventory = JSON.parse(readFileSync(process.argv[2], 'utf8'));
+  inventoryRevision(inventory);
   if (!inventory.rows?.length || inventory.issues?.length) throw Error('Expected complete installed inventory');
   const compiled = compileInventory(inventory);
   if (!compiled.openApi || compiled.issues.length) throw Error(JSON.stringify(compiled.issues.slice(0, 5)));
   const report = referenceLinks(inventory, compiled, readContractManifests());
-  console.log(JSON.stringify({ revision: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
+  console.log(JSON.stringify({ revision: inventoryRevision(inventory),
     dirty: Boolean(execFileSync('git', ['status', '--porcelain'], { encoding: 'utf8' }).trim()),
     generatedAt: new Date().toISOString(), assembly: 'inventory union, unfiltered', ...report }, null, 2));
   if (!report.complete) process.exitCode = 1;

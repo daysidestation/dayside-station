@@ -703,6 +703,21 @@ it('never links ambiguous or unbound observations to a matching refused declarat
   }
 });
 
+it('keeps a single selector unresolved when two declarations or two surfaces claim it', () => {
+  const mount = { surfaceId: 'http.fixture', channel: 'http', operation: 'POST /prefix', variant: 'read', owner: 'fixture' };
+  const claim = { ...mount, operationId: 'test.prefix', access: 'refused' };
+  const survey = { mounted: [mount], opaque: [], routes: new Map() };
+  for (const [manifests, surfaces] of [
+    [[{ operations: [claim] }, { operations: [{ ...claim, operationId: 'other.prefix' }] }], []],
+    [[], [mount, mount]],
+  ]) {
+    const unchecked = uncheckedRoutes(survey, null, manifests, surfaces);
+    expect(model({ unchecked }).surveyPage(0)).toMatchObject({ total: 1, discrepancies: [
+      { variant: 'read', id: null, causes: expect.arrayContaining(['ambiguous']) },
+    ] });
+  }
+});
+
 it('enumerates long patterns and keeps unsafe operations unresolved without disclosing labels', () => {
   const route = { surfaceId: 'http.fixture', owner: 'fixture', channel: 'http', unboundTerminal: true };
   const long = { ...route, operation: 'POST /' + 'a'.repeat(520) };

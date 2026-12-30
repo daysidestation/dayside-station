@@ -67,7 +67,7 @@ function routeReports(observed, declared, fallback) {
   }).filter(Boolean);
 }
 
-function surveyDetails(survey, manifests, surfaces, declared, withoutRule) {
+function surveyDetails(survey, manifests, surfaces, contracts, declared, withoutRule) {
   const missing = new Map();
   const unruled = new Map();
   const discrepancies = [];
@@ -80,7 +80,7 @@ function surveyDetails(survey, manifests, surfaces, declared, withoutRule) {
   });
   if (!survey.mounted?.length) return result('incomplete_route_survey');
   const contractsAvailable = manifests && !manifests.some(row => row.invalid);
-  const { rows, issues } = assemblyInventory({ mounted: survey.mounted, registrations: { surfaces, contracts: [...declared.values()] } });
+  const { rows, issues } = assemblyInventory({ mounted: survey.mounted, registrations: { surfaces, contracts } });
   const add = (map, row) => {
     if (!map.has(row.operation)) map.set(row.operation, []);
     map.get(row.operation).push(row);
@@ -113,10 +113,16 @@ function surveyDetails(survey, manifests, surfaces, declared, withoutRule) {
 /** The routes warning mode marks unchecked, and those with no rule or declaration. */
 export function uncheckedRoutes(survey, nativeWarningFor, manifests = null, surfaces = []) {
   if (!survey) return { routes: null, withoutRule: null, operations: [], reason: 'routes_not_surveyed' };
+  const contracts = [];
   const declared = new Map();
   for (const manifest of manifests ?? []) {
     if (manifest.invalid) continue;
-    for (const row of manifest.operations ?? []) if (row.channel === 'http') declared.set(operationKey(row), row);
+    for (const row of manifest.operations ?? []) {
+      if (row.channel !== 'http') continue;
+      contracts.push(row);
+      const identity = operationKey(row);
+      declared.set(identity, declared.has(identity) ? null : row);
+    }
   }
   const operations = [];
   const withoutRule = new Map();
@@ -136,7 +142,7 @@ export function uncheckedRoutes(survey, nativeWarningFor, manifests = null, surf
   const unique = [...new Set(operations)].sort();
   return {
     routes: unique.length, operations: unique, withoutRule: withoutRule.size,
-    ...surveyDetails(survey, manifests, surfaces, declared, withoutRule),
+    ...surveyDetails(survey, manifests, surfaces, contracts, declared, withoutRule),
   };
 }
 

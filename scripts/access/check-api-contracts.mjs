@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { inventoryRevision } from './preflight/provenance.mjs';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -454,6 +455,7 @@ if (existsSync(process.argv[1] ?? '') && import.meta.url === pathToFileURL(realp
     const { values } = parseArgs({ options: { mode: { type: 'string', default: 'local' }, inventory: { type: 'string', default: '/tmp/api-inventory.json' }, out: { type: 'string' } } });
     outputPath = values.out;
     const inventory = JSON.parse(readFileSync(values.inventory, 'utf8'));
+    if (values.mode === 'ci') inventoryRevision(inventory);
     if (!inventory.rows?.length || !Array.isArray(inventory.bindings) || !Array.isArray(inventory.actions)) throw new Error('Missing or empty installed API inventory');
     const baseline = readBaseline();
     const ref = process.env.API_CONTRACT_BASELINE_REF;
@@ -465,7 +467,7 @@ if (existsSync(process.argv[1] ?? '') && import.meta.url === pathToFileURL(realp
     const compiled = compileInventory(inventory);
     const result = checkApiContracts({ inventory, compiled, baseline, ...previous, mode: values.mode, inventoryPath: values.inventory === '/tmp/api-inventory.json' ? null : values.inventory, tests: runIntegrationTests(compiled.operations ?? []) });
     if (values.out) writeFileSync(values.out, JSON.stringify({
-      revision: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
+      revision: values.mode === 'ci' ? inventoryRevision(inventory) : null,
       assembly: 'inventory union', ...result,
     }, null, 2) + '\n');
     for (const issue of result.issues) process.stderr.write(`${issue.severity} ${issue.code} ${issue.owner ?? '(unknown)'} ${issue.operation ?? ''} ${issue.variant}${issue.action ? ` [${issue.action}]` : ''} ${issue.location} — ${issue.remediation}\n${(issue.detail?.failures ?? []).map(line => `  failed: ${line}\n`).join('')}`);

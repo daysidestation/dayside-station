@@ -1,5 +1,6 @@
 // Review the historical omissions against the installed compiler's rendered document.
 // Only operation metadata is emitted. Keep the capture and payloads private.
+import { inventoryRevision } from './preflight/provenance.mjs';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
@@ -181,6 +182,7 @@ export function reviewHttp(document, flagged) {
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const inventory = JSON.parse(readFileSync(process.argv[2], 'utf8'));
+  inventoryRevision(inventory);
   if (!inventory.rows?.length || !Array.isArray(inventory.actions)) throw Error('Missing installed inventory');
   const compiled = compileInventory(inventory);
   if (!compiled.openApi || compiled.issues.length) throw Error(JSON.stringify(compiled.issues.slice(0, 5)));
@@ -189,7 +191,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const report = reviewHttp(compiled.openApi, flagged);
   report.issues.push(...verifyHistoricalFlags(report.rows, flagged));
   report.complete = !report.issues.length;
-  console.log(JSON.stringify({ revision: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
+  console.log(JSON.stringify({ revision: inventoryRevision(inventory),
     dirty: Boolean(execFileSync('git', ['status', '--porcelain'], { encoding: 'utf8' }).trim()),
     generatedAt: new Date().toISOString(), assembly: 'inventory union', inventoryRows: inventory.rows.length, ...report }, null, 2));
   if (!report.complete) process.exitCode = 1;

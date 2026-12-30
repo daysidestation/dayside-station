@@ -241,9 +241,10 @@ inspect: {summary: Inspect the tags, value: {op: inspect}}
 
 Recapture the completed assembly and inspect the scaffold proposals and collisions. Save the completed manifest copies. Remove the alias declarations and the inspect operation and permission only. Keep the captured inventory, registered actions and selectors fixed. Run both checks from section 5. Record the owner and `missing-declaration` remedy. Local mode warns. CI must exit nonzero for these omissions. Track any `missing-example` advisories separately.
 
-Restore the declarations and run the focused tests and checks again. Review source and permission changes, including the two alias methods, inspect and its required read permission. Check the effective role changes and pure reads. Leave gap allowances alone. Commit the reviewed exercise and metadata locally in the disposable checkout. Regenerate the inventory from the same capture and compare with the starting revision.
+Restore the declarations and run the focused tests and checks again. Review source and permission changes, including the two alias methods, inspect and its required read permission. Check the effective role changes and pure reads. Leave gap allowances alone. Commit the reviewed exercise and metadata locally in the disposable checkout. Recapture all five assemblies at the new commit and compare with the starting revision. CI rejects inventories with missing, mixed or stale assembly revisions.
 
 ```sh
+node scripts/access/rehearse-installed.mjs --capture-only "$work/capture.json"
 npm run api:inventory -- --capture "$work/capture.json" --out "$work/inventory.json"
 API_CONTRACT_BASELINE_REF="$base_revision" npm run api:contracts:ci -- --inventory "$work/inventory.json"
 ```

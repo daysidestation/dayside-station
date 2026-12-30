@@ -28,15 +28,17 @@ export function inventory(capture) {
     variant: row.variant ?? '', action: row.action ?? row.inheritedPolicy?.action ?? null, ...(row.reason ? { reason: row.reason } : {}) });
   const registered = new Map();
   const surfaces = new Map();
+  const duplicates = new Set();
   for (const row of registrations) {
-    if (registered.has(key(row))) report('duplicate', row);
-    else {
+    if (registered.has(key(row))) {
+      report('duplicate', row);
+      duplicates.add(key(row));
+    } else {
       registered.set(key(row), row);
       surfaces.set(key(row), row);
     }
   }
   const contracts = new Set();
-  const duplicates = new Set();
   for (const row of capture.registrations.contracts ?? []) {
     const identity = key(row);
     if (contracts.has(identity) || registered.has(identity) && !matchesRegisteredDispatch(row, surfaces.get(identity)) && !matchesBrowserRegistration(row, surfaces.get(identity))) {

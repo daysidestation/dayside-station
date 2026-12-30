@@ -6,7 +6,8 @@ import { checkDeviceReview, joinAssemblies } from './preflight/assemblies.mjs';
 import { configureEverything } from './preflight/configured.mjs';
 import { prepareStations } from './preflight/stations.mjs';
 import { prepareScoped, exerciseScoped } from './preflight/scoped.mjs';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { checkoutRevision } from './preflight/provenance.mjs';
+import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -46,8 +47,8 @@ async function captureInstalled(out) {
   if (existsSync('.env') || process.platform !== 'linux' || !existsSync('frontend/dist/index.html')) {
     throw new Error('Capture requires a clean Linux checkout and built frontend');
   }
+  const revision = checkoutRevision();
   const env = await install(root, { ownerPassword: randomBytes(32).toString('hex') });
-  const revision = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
   env.DAYSIDE_TEST_CAPTURE_IDS = '1';
   configureMeal(env);
   const cli = (...args) => command(env, 'tools/cli/identity-access.cli.mjs', ...args);
@@ -82,6 +83,7 @@ async function captureInstalled(out) {
   const configured = await capture();
   const single = { ...await captureUnscoped(), revision, capturedAt: new Date().toISOString() };
   const joined = joinAssemblies({ disabled, starter, reviewed, configured, single });
+  if (checkoutRevision() !== revision) throw Error('Revision changed during installed capture');
   writeFileSync(out, JSON.stringify(joined, null, 2) + '\n');
   process.stdout.write(JSON.stringify({ deviceBindings, starter: owners(starter), reviewed: owners(reviewed), configured: owners(joined),
     mounted: joined.mounted.length, singleHousehold: single.mounted.length, onlyWhenConfigured: configured.mounted.length - reviewed.mounted.length }) + '\n');
