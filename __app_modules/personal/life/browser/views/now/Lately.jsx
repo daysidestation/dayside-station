@@ -40,7 +40,7 @@ function useLookback(owner) {
   return { today, days, start, end, period, select, latest, weekly, label, question };
 }
 
-function LookbackControls({ range, review }) {
+function LookbackControls({ range, review, timeline, owner }) {
   const { start, end, days, today, period, select, latest, weekly, label, question } = range;
   return <div className="life-row life-lookback">
     <h3 aria-live="polite">{formatDateRange(start, end)}</h3>
@@ -56,9 +56,13 @@ function LookbackControls({ range, review }) {
         disabled={latest} onClick={() => select(addCalendarDays(end, days))}><UiIcon name="forward" /></Button>
       {!latest && <Button variant="plain" density="compact" onClick={() => select(today)}>Latest</Button>}
     </div>
-    {review && <Link className="life-action" to="/life/review" state={{ period, weekly, question }}>
-      Reflect on {label}
-    </Link>}
+    {(timeline || review) && <div className="life-lookback-links">
+      {timeline && <Link className="life-action" to="/life/log"
+        state={{ logView: { owner, date: end, scope: weekly ? 'week' : 'month' } }}>Browse timeline</Link>}
+      {review && <Link className="life-action" to="/life/review" state={{ period, weekly, question }}>
+        Reflect on {label}
+      </Link>}
+    </div>}
   </div>;
 }
 
@@ -73,7 +77,7 @@ function ReflectionPrompts({ range }) {
   </section>;
 }
 
-function RecentDays({ range, owner }) {
+function RecentDays({ range }) {
   const { start, end, days, today } = range;
   const read = useLogActivity({ start, end });
   const ready = useContext(LifePageScrollRef);
@@ -88,8 +92,6 @@ function RecentDays({ range, owner }) {
       empty={<p className="life-muted">No records for these dates. Try an earlier period.</p>}>
       <DailyRows days={read.days} fromLife="Lately" today={today} />
     </DataSlot>
-    <Link className="life-action" to="/life/log"
-      state={{ logView: { owner, date: end, scope: days === 7 ? 'week' : 'month' } }}>Browse timeline</Link>
   </section>;
 }
 
@@ -142,9 +144,9 @@ export function Lately({ onCapture, onCustomize, section = 'overview' }) {
           <Link className="life-action life-shortcut" key={m.id} to={m.href}>{m.label}<UiIcon name="forward" /></Link>)}
         <Button variant="plain" density="compact" onClick={onCustomize}>Customize Life</Button>
       </section>}
-    {hasLookback && <LookbackControls range={range} review={overview && showReview} />}
+    {hasLookback && <LookbackControls range={range} review={overview && showReview} timeline={showDays} owner={owner} />}
     {hasLookback && <div className="life-edition">
-      {showDays && <RecentDays range={range} owner={owner} />}
+      {showDays && <RecentDays range={range} />}
       {!overview && showPhotos && <RecentImages key={owner} period={range.period} gallery />}
       {!overview && showReview && <ReflectionPrompts range={range} />}
       {!overview && showReview && <ReviewDueCard />}

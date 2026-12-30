@@ -15,7 +15,9 @@
 }
 
 .life-goal-item {
-  @include bp.mobile-only {
+  // A progress bar can leave less space for the reading on a wider screen.
+  .life-plan__note { container-type: inline-size; }
+  @container (max-width: 30ch) {
     .life-reading-shape { min-height: 2lh; }
   }
   display: flex;

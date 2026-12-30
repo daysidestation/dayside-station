@@ -95,6 +95,7 @@ export function RecentImagesShape({ count = 4 }) {
 
 export function LatelyShape({ section = 'overview', days = 7, timeline = true, photos = true, capture = true, review = true }) {
   const overview = section === 'overview';
+  const showDays = timeline && (overview || section === 'days');
   return <div className="life-lately" aria-hidden="true">
     <HeaderShape title={LATELY_TITLES[section]} capture={capture} />
     <div className="life-row life-lookback">
@@ -104,10 +105,13 @@ export function LatelyShape({ section = 'overview', days = 7, timeline = true, p
         <Skeleton height={compact} width={touch} />
         <Skeleton height={compact} width={touch} />
       </div>
-      {overview && review && <div className="life-action"><SkeletonText width="16ch" /></div>}
+      {(showDays || (overview && review)) && <div className="life-lookback-links">
+        {showDays && <div className="life-action"><SkeletonText width="13ch" /></div>}
+        {overview && review && <div className="life-action"><SkeletonText width="16ch" /></div>}
+      </div>}
     </div>
     <div className="life-edition">
-      {timeline && (overview || section === 'days') && <section className="life-recent-days">
+      {showDays && <section className="life-recent-days">
         <DailyRowsShape count={days} />
       </section>}
       {photos && overview && <aside><section>

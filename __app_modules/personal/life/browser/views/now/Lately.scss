@@ -20,9 +20,11 @@
 .life-row.life-lookback {
   justify-content: flex-start;
   margin-bottom: var(--ds-space-sm);
-  .life-action { margin-inline-start: auto; }
-  @include bp.mobile-only {
-    .life-action { margin-inline-start: 0; }
+  .life-lookback-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--ds-space-sm) var(--ds-space-lg);
+    @include bp.tablet-up { margin-inline-start: auto; }
   }
 }
 .life-lookback-controls {

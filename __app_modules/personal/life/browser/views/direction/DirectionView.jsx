@@ -255,8 +255,8 @@ function Workbook({ moduleId, state, patch }) {
             {row.subject} <small className="life-muted">{row.stage || formatDate(row.date)}</small>
           </Button>)}
         </section>}
-        {sources.length > 0 && <PlanContext sources={sources} moduleId={moduleId} />}
         {enabled('review') && <Link className="life-action" to="/life/review">Start a reflection</Link>}
+        {sources.length > 0 && <PlanContext sources={sources} moduleId={moduleId} />}
       </aside>}
     </div>
   </div>;

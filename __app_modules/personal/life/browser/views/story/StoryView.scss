@@ -119,7 +119,10 @@
     small { margin-inline-start: var(--ds-space-sm); }
     img, .life-story__thumbnail { width: 4rem; height: 4rem; object-fit: cover; }
   }
-  [aria-hidden="true"] &__row { min-height: var(--ds-control-touch-target); }
+  [aria-hidden="true"] &__row {
+    min-height: var(--ds-control-compact-height);
+    @media (pointer: coarse) { min-height: var(--ds-control-touch-target); }
+  }
   &__excerpt {
     display: block;
     margin-top: var(--ds-space-sm);
