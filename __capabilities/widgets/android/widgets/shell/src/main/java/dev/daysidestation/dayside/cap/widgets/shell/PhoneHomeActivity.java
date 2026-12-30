@@ -2471,7 +2471,7 @@ public class PhoneHomeActivity extends Activity {
         sheet.row(dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_play, "Resume on this phone",
                 () -> resumeOnPhone(item, () -> playVideoHere(item, WatchingRows.resumeAtMs(item))));
         if (!item.optBoolean("upNext")) sheet.row(dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_replay, "Play from the start", () -> playVideoHere(item, 0));
-        else sheet.row(dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_play, "Play", () -> playVideoHere(item, -1));
+        else sheet.row(dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_play, "Play", () -> playVideoHere(item, WatchingRows.resumeAtMs(item)));
         sheet.row(dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_cast, "Play on…", () -> {
             try {
                 startActivity(new Intent().setClassName(this, BROWSE).putExtra("mode", "level").putExtra("parent", item.optString("id"))

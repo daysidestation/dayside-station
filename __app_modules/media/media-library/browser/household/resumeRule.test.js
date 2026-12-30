@@ -108,18 +108,19 @@ describe('every row shows the place it plays', () => {
     const listening = [judged('plex:1'), judged('plex:book', parts)].filter(Boolean).map((row) => ({ ...row, playedOn: null, spots: [] }));
     return [...buildCarryOn([record]).items.map((row) => [row, 'video']), ...listening.map((row) => [row, 'audio'])];
   };
-  const playedFrom = (row, media, record) => {
-    const plan = resumePlan(row, { mediaType: media });
-    if (plan.kind === 'choose') return plan.spots[0].playhead;
-    return plan.kind === 'continue' ? plan.spot.playhead : player.startPositionFor(item(media, record.duration), record);
-  };
+  // What the server plays of the same record. A row with `lastPlace` stands at another device's place, which only its
+  // own press asks for: that one is held against what the page sends.
+  const playedFrom = (row, media, record) => (row.lastPlace
+    ? pageOf(row, media)
+    : player.startPositionFor(item(media, record.duration), record));
   it.each(CASES)('%s', (_name, made) => {
     const record = { ...recordOf(made), listenedSec: min(30) };
-    for (const [row, media] of rowsOf(record)) expect([media, row.playhead]).toEqual([media, playedFrom(row, media, record)]);
+    for (const [row, media] of rowsOf(record)) expect([media, row.playhead]).toEqual([media, [playedFrom(row, media, record)].flat()[0]]);
   });
   it('and there are rows to judge', () => {
     const rows = CASES.flatMap(([, made]) => rowsOf({ ...recordOf(made), listenedSec: min(30) }));
-    expect(rows.filter(([, media]) => media === 'video').length).toBeGreaterThan(8);
+    expect(rows.filter(([row, media]) => media === 'video' && !row.lastPlace).length).toBeGreaterThan(5);
+    expect(rows.filter(([row]) => row.lastPlace).length).toBeGreaterThan(3);
     expect(rows.filter(([, media]) => media === 'audio').length).toBeGreaterThan(8);
   });
 });

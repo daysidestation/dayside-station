@@ -92,11 +92,11 @@ final class WatchingRows {
 
     /**
      * Where a tap starts, in ms: the place carry-on holds ({@code playhead}, seconds) for a row begun,
-     * so the place never depends on the queue item carrying one; -1 (where home says) for an "Up next"
-     * offer or a row with none.
+     * so the place never depends on the queue item carrying one; 0 for an "Up next" offer, since a next
+     * episode starts at its beginning whatever old place home holds; -1 (where home says) for a row with none.
      */
     static long resumeAtMs(JSONObject row) {
-        if (row.optBoolean("upNext", false)) return -1;
+        if (row.optBoolean("upNext", false)) return 0;
         long seconds = row.optLong("playhead", 0);
         return seconds > 0 ? seconds * 1000 : -1;
     }

@@ -27,7 +27,7 @@
   padding: 0 10px;
   border-radius: var(--mantine-radius-sm);
   color: var(--mantine-color-dark-1);
-  font-size: 14px;
+  font-size: 0.875rem;
 
   &:hover { background: var(--mantine-color-dark-5); color: var(--mantine-color-dark-0); }
   @include np-focus-ring;
@@ -185,7 +185,7 @@
 
   .now-playing-title {
     margin: 0;
-    font-size: clamp(20px, 2.2vw, 26px);
+    font-size: clamp(1.25rem, 2.2vw, 1.625rem);
     line-height: 1.25;
     font-weight: 700;
     color: var(--mantine-color-dark-0);
@@ -193,7 +193,7 @@
   }
 
   .np-subtitle {
-    font-size: 15px;
+    font-size: 0.9375rem;
     color: var(--media-muted, var(--mantine-color-dark-1));
     overflow: hidden;
     text-overflow: ellipsis;
@@ -201,7 +201,7 @@
   }
 
   .np-where {
-    font-size: 13px;
+    font-size: 0.8125rem;
     color: var(--mantine-color-dark-1);
   }
 
@@ -306,9 +306,9 @@
     // the one place a finger can read a name the bar cut short.
     // Title on its own line; the subtitle (shortened if need be) and where it plays share the next.
     .np-titles { display: grid; grid-template-columns: minmax(0, max-content) auto; justify-content: start; align-items: baseline; }
-    .now-playing-title { grid-column: 1 / -1; font-size: 18px; }
-    .np-subtitle { min-width: 0; font-size: 13px; }
-    .np-where { font-size: 13px; white-space: nowrap; }
+    .now-playing-title { grid-column: 1 / -1; font-size: 1.125rem; }
+    .np-subtitle { min-width: 0; font-size: 0.8125rem; }
+    .np-where { font-size: 0.8125rem; white-space: nowrap; }
     .np-where:first-child, .now-playing-title + .np-where { grid-column: 1 / -1; }
     .np-subtitle + .np-where::before { content: '\00a0·\00a0'; color: var(--mantine-color-dark-2); }
     // Beside a cover there is height for a third line: the subtitle, whose place in the
@@ -337,7 +337,7 @@
   .np-seek-time {
     min-width: 48px;
     text-align: center;
-    font-size: 12px;
+    font-size: 0.75rem;
     color: var(--mantine-color-dark-1);
     font-variant-numeric: tabular-nums;
   }
@@ -428,7 +428,7 @@
   background: color-mix(in srgb, var(--ds-danger) 15%, transparent);
   border: 1px solid color-mix(in srgb, var(--ds-danger) 40%, transparent);
   color: var(--mantine-color-red-4);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 700;
 }
 
@@ -444,7 +444,7 @@
   border: 1px solid var(--media-control-line);
   border-radius: 22px;
   color: var(--mantine-color-dark-0);
-  font-size: 14px;
+  font-size: 0.875rem;
   cursor: pointer;
   @include np-focus-ring;
 
@@ -501,8 +501,8 @@
     max-width: 100%;
     overflow: hidden;
 
-    .now-playing-title { font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .np-subtitle { font-size: 13px; }
+    .now-playing-title { font-size: 1.0625rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .np-subtitle { font-size: 0.8125rem; }
     .np-where { display: none; }
   }
 }
@@ -545,7 +545,7 @@
   // Touch has steps, not a slider to read the level from, so it is written out.
   .np-volume-group--steps {
     .np-volume-icon { display: none; }
-    .media-sr-only { position: static; width: auto; min-width: 2.5rem; height: auto; margin: 0; clip: auto; text-align: center; font-size: 13px; font-variant-numeric: tabular-nums; }
+    .media-sr-only { position: static; width: auto; min-width: 2.5rem; height: auto; margin: 0; clip: auto; text-align: center; font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
   }
 
   @media (min-width: 368px) and (pointer: fine) {
@@ -560,7 +560,7 @@
 .np-command-feedback,
 .np-queue-kept {
   color: var(--mantine-color-dark-1);
-  font-size: 13px;
+  font-size: 0.8125rem;
   text-align: left;
 }
 
@@ -677,14 +677,14 @@
   border: 1px solid var(--media-control-line);
   border-radius: 999px;
   color: var(--mantine-color-dark-0);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
 .np-menu-aside {
   color: var(--mantine-color-dark-2);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-variant-numeric: tabular-nums;
 }
 
@@ -709,7 +709,7 @@
   border: 1px solid var(--media-control-line);
   border-radius: 999px;
   color: var(--mantine-color-dark-0);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 600;
   cursor: pointer;
 
@@ -768,7 +768,7 @@
   }
 
   .np-more-explain {
-    font-size: 12px;
+    font-size: 0.75rem;
     line-height: 1.35;
     color: var(--mantine-color-dark-2);
     white-space: normal;
@@ -908,11 +908,11 @@
   flex-wrap: wrap;
   align-items: baseline;
   gap: 0 6px;
-  font-size: 14px;
+  font-size: 0.875rem;
   color: var(--mantine-color-dark-1);
 }
 .peek-last-title { color: var(--mantine-color-dark-0); }
-.peek-last-when { color: var(--mantine-color-dark-2); font-size: 13px; }
+.peek-last-when { color: var(--mantine-color-dark-2); font-size: 0.8125rem; }
 
 // ---- A screen's Remote (Peek) --------------------------------------------
 // The screen named once at the top; then, on a wide screen, two columns: what
@@ -962,7 +962,7 @@
 
   .peek-location {
     padding-top: 3px; // sits on the name's baseline beside its larger letters
-    font-size: 15px;
+    font-size: 0.9375rem;
     color: var(--mantine-color-dark-1);
   }
 
@@ -971,7 +971,7 @@
     padding: 1px 8px;
     border: 1px solid var(--media-control-line);
     border-radius: 999px;
-    font-size: 12px;
+    font-size: 0.75rem;
     color: var(--mantine-color-dark-1);
   }
 
@@ -1048,20 +1048,20 @@
 
   .peek-item-title {
     margin: 0;
-    font-size: 20px;
+    font-size: 1.25rem;
     line-height: 1.25;
     font-weight: 700;
     color: var(--mantine-color-dark-0);
     overflow-wrap: anywhere;
   }
 
-  .np-subtitle { font-size: 14px; color: var(--media-muted, var(--mantine-color-dark-1)); }
+  .np-subtitle { font-size: 0.875rem; color: var(--media-muted, var(--mantine-color-dark-1)); }
 
   // The state is a word under the title; alone (nothing playing) it is the
   // column's heading.
   .peek-status { color: var(--mantine-color-dark-1); font-weight: 400; }
   .np-head--bare .peek-status {
-    font-size: 20px;
+    font-size: 1.25rem;
     line-height: 1.25;
     font-weight: 700;
     color: var(--mantine-color-dark-0);
@@ -1130,11 +1130,11 @@
     .peek-layout { gap: var(--mantine-spacing-sm); }
     .peek-queue { gap: 2px; }
     &.peek-panel--noqueue .peek-layout { gap: var(--mantine-spacing-xs); }
-    &.peek-panel--noqueue .peek-item-title { font-size: 17px; }
+    &.peek-panel--noqueue .peek-item-title { font-size: 1.0625rem; }
     .peek-heading { margin-bottom: 0; }
     .np-art--remote { --art-size: 72px; }
-    .peek-item-title { font-size: 18px; }
-    .peek-switch .mantine-Button-label { font-size: 14px; }
+    .peek-item-title { font-size: 1.125rem; }
+    .peek-switch .mantine-Button-label { font-size: 0.875rem; }
   }
 }
 

@@ -349,7 +349,7 @@ export function NowPlayingView({ destinationControlRef = null }) {
         </section>
 
         {!expanded && (
-          <section className="np-queue" aria-label={shown ? 'Up next' : 'Played earlier'}>
+          <section className="np-queue" aria-label={shown ? 'Up next' : undefined}>
             {shown ? (
               <SessionControlFrame targetKind="local">
                 <QueuePanel target="local" showPlayedEarlier={false} />

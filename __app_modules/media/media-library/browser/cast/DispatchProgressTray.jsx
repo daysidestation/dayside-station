@@ -21,7 +21,7 @@ import { useDevice } from "../fleet/useDevice.js";
 import { useFleetContext } from "../fleet/useFleetContext.js";
 import { deviceName } from "../fleet/deviceDisplay.js";
 import { useNav } from "../shell/NavProvider.jsx";
-import { friendlyStepLabel, friendlyStepPhrase, deviceKind, notSentReason, heldForFileRepair, speakerRefusal } from "./castCopy.js";
+import { friendlyStepLabel, friendlyStepPhrase, deviceKind, notSentReason, heldForFileRepair, speakerRefusal, wordsOfReason } from "./castCopy.js";
 import { pickHandlePlay } from "../shell/screenHandleModel.js";
 import { rowPhase } from "./dispatchRowPhase.js";
 import mediaLog from "../logging/mediaLog.js";
@@ -136,7 +136,7 @@ function localCopy(d, phase, name) {
   const at = d.distance === 'here' ? 'here' : `on ${d.targetName ?? name}`;
   if (HOUSEHOLD_COPY[d.kind]) {
     const copy = HOUSEHOLD_COPY[d.kind];
-    if (phase === 'failed') return { primary: copy.failed(title, at, d), secondary: d.reason ?? null };
+    if (phase === 'failed') return { primary: copy.failed(title, at, d), secondary: wordsOfReason(d.reason) };
     if (phase === 'running' && copy.running) return { primary: copy.running(title, at, d), secondary: null };
     return { primary: copy.done(title, at, d), secondary: null };
   }
@@ -181,7 +181,7 @@ function localCopy(d, phase, name) {
   if (phase === 'failed') {
     return {
       primary: `Couldn't ${LOCAL_FAILED_VERB[d.kind] ?? 'do that for'} ${title} ${d.kind === 'move' && at !== 'here' ? at.replace(/^on /, 'to ') : at}`,
-      secondary: d.reason ?? null,
+      secondary: wordsOfReason(d.reason),
     };
   }
   if (d.kind === 'move' && (phase === 'running' || phase === 'sent')) {

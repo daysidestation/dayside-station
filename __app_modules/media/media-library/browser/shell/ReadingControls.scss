@@ -54,14 +54,14 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   overflow: hidden;
-  font-size: 18px;
+  font-size: 1.125rem;
   line-height: 1.25;
   font-weight: 700;
   color: var(--mantine-color-dark-0);
 }
 
 .reading-controls__of {
-  font-size: 13px;
+  font-size: 0.8125rem;
   color: var(--mantine-color-dark-1);
 }
 
@@ -85,7 +85,7 @@
 .reading-controls__zoom {
   min-width: 48px;
   text-align: center;
-  font-size: 14px;
+  font-size: 0.875rem;
   font-variant-numeric: tabular-nums;
   color: var(--mantine-color-dark-0);
 }
