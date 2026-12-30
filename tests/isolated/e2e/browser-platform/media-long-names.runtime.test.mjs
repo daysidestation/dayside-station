@@ -3,7 +3,7 @@
 import { expect, test } from '@playwright/test';
 import { judgeRightEdges } from './library-capture/judgements.mjs';
 import { measureRightEdges } from './library-capture/pageProbes.mjs';
-import { LONG_DEVICE_NAME, serveHousehold } from './library-capture/worstCaseHousehold.fixture.mjs';
+import { answerFor, CASES, LONG_DEVICE_NAME, serveHousehold } from './library-capture/worstCaseHousehold.fixture.mjs';
 
 test.use({ serviceWorkers: 'block' });
 
@@ -149,5 +149,86 @@ for (const [width, largeText] of [[360, false], [390, false], [360, true], [390,
       await page.getByTestId('search-mode-close').click();
       await expect(page.getByTestId('media-dock').getByTestId('search-destination-chip')).toHaveText('Plays on Kitchen');
     });
+  }
+}
+
+// The first tile on an ordinary phone: Up next opens with one film in each shape of cover.
+const NEAR_NAME = 'Living Room TV';
+async function openLead(page, baseURL, { width, shape, away, resume }) {
+  const conditions = { signedIn: true, playing: false, longNames: away };
+  const { art, thumbnail } = CASES.find((entry) => entry.art?.shape === shape);
+  const film = { contentId: 'plex:101', title: 'The Paper Kite', type: 'movie', duration: 5400, art, thumbnail,
+    ...(resume ? { reason: 'unfinished', playhead: 600, percent: 11, finished: false } : { reason: 'next-episode' }) };
+  const said = (path, change = (body) => body) => {
+    const [, body] = answerFor(`/api/v1/${path}`, '', conditions);
+    return page.route((url) => url.pathname === `/api/v1/${path}`, (route) => route.fulfill({ json: JSON.parse(JSON.stringify(change(body)).replaceAll(LONG_DEVICE_NAME, NEAR_NAME)) }));
+  };
+  await page.setViewportSize({ width, height: 780 });
+  await serveHousehold(page, new URL(baseURL).origin, { ...conditions, firstUseCard: false });
+  await said('media/screens');
+  await said('device/config');
+  await said('media/household/carry-on', (body) => ({ ...body, items: resume ? [{ ...film, lastPlayed: new Date().toISOString() }] : [] }));
+  await said('media/suggestions', (body) => ({ ...body, rows: body.rows.map((row) => (row.id === 'carry-on' ? { ...row, items: [{ ...film, id: film.contentId, kind: 'item' }, ...row.items.slice(1)] } : row)) }));
+  await page.goto('/library');
+  await expect(page.getByTestId('home-tile-carry-on-plex:101')).toHaveAttribute('data-shape', shape);
+}
+
+/** The words of the button that can be seen, a line each, and whether any is drawn only in part. */
+const wordsSeen = (button) => button.evaluate((element) => {
+  const box = element.getBoundingClientRect();
+  const lines = new Map();
+  let cut = false;
+  const walk = document.createTreeWalker(element.querySelector('.home-tile-play-words'), NodeFilter.SHOW_TEXT);
+  for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+    for (const { 0: word, index } of node.data.matchAll(/\S+/g)) {
+      const range = document.createRange();
+      range.setStart(node, index);
+      range.setEnd(node, index + word.length);
+      const at = range.getBoundingClientRect();
+      let [left, top, right, bottom] = [box.left, box.top, box.right, box.bottom];
+      for (let around = node.parentElement; around !== element; around = around.parentElement) {
+        if (getComputedStyle(around).overflow === 'visible') continue;
+        const edge = around.getBoundingClientRect();
+        [left, top, right, bottom] = [Math.max(left, edge.left), Math.max(top, edge.top), Math.min(right, edge.right), Math.min(bottom, edge.bottom)];
+      }
+      const wide = Math.min(right, at.right) - Math.max(left, at.left);
+      const high = Math.min(bottom, at.bottom) - Math.max(top, at.top);
+      if (wide <= 0 || high <= 2) continue; // left out whole
+      if (wide < at.width - 1 || high < at.height - 4) cut = true;
+      lines.set(Math.round(at.top), [...(lines.get(Math.round(at.top)) ?? []), word]);
+    }
+  }
+  return { lines: [...lines.values()].map((words) => words.join(' ')), cut };
+});
+
+for (const width of [320, 360, 390]) {
+  for (const shape of ['tall', 'landscape', 'square']) {
+    for (const [words, away, resume] of [['Resume here', false, true], [`Resume on ${NEAR_NAME}`, true, true], ['Play here', false, false]]) {
+      test(`Home at ${width}px, a ${shape} cover: "${words}" is never cut`, async ({ page, baseURL }) => {
+        await openLead(page, baseURL, { width, shape, away, resume });
+        const play = homePlay(page);
+        const [verb, ...where] = words.split(' ');
+        await expect(play).toHaveAccessibleName(`${verb} The Paper Kite ${where.join(' ')}`);
+        await play.evaluate(() => document.fonts.ready);
+        const { lines, cut } = await wordsSeen(play);
+        if (process.env.LEAD_SHOTS) await page.screenshot({ path: `${process.env.LEAD_SHOTS}/lead-${width}-${shape}-${verb}-${away ? 'device' : 'here'}.png` });
+        expect({ lines, cut }).toEqual({ lines: expect.any(Array), cut: false });
+        if (away) {
+          expect(lines.length).toBeLessThanOrEqual(2);
+          expect(lines.join(' ')).toBe(words);
+        } else {
+          expect(lines).toHaveLength(1);
+          expect([words, verb]).toContain(lines[0]);
+        }
+        expect(await pastTheirEdge(page)).toEqual([]);
+        // While it starts, its sign turns in the words' place and nothing moves.
+        const before = await play.boundingBox();
+        await play.evaluate((button) => { button.dataset.busy = 'true'; });
+        const after = await play.boundingBox();
+        for (const side of ['x', 'y', 'width', 'height']) expect(after[side], side).toBeCloseTo(before[side], 0);
+        const sign = await play.locator('.home-tile-play-sign > *').boundingBox();
+        expect(sign.x + sign.width / 2).toBeCloseTo(after.x + after.width / 2, 0);
+      });
+    }
   }
 }

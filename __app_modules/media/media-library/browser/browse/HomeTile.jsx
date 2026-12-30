@@ -33,6 +33,11 @@ import { PlayChoice, DISC_HOLD_MS } from "../search/PlayChoice.jsx";
 // How long the disc is held before it asks where to play instead of playing.
 export { DISC_HOLD_MS };
 
+/** The lead's button in words. "here" stands apart: a phone's narrow column leaves it out whole (Today.scss). */
+function LeadWords({ short, sentence }) {
+  if (sentence !== `${short} here`) return <span className="home-tile-play-words">{sentence}</span>;
+  return <span className="home-tile-play-words home-tile-play-words--here">{short} <span className="home-tile-play-here"><span>here</span></span></span>;
+}
 
 export function HomeTile({
   item, title: titleOverride = null, meta = null, chapter = null, size = 'normal', onPicture, pictureLabel,
@@ -104,12 +109,12 @@ export function HomeTile({
         title={discLabel}
         onClick={onDiscClick}
       >
-        {starting
+        <span className="home-tile-play-sign" style={lead ? { minWidth: playElsewhere && !on ? glyph + 2 : glyph } : undefined}>{starting
           ? <Loader size={18} color={lead ? 'dark.9' : 'gray'} aria-hidden />
           : on
             ? !on.pauses ? <IconDeviceRemote size={glyph} aria-hidden /> : (on.paused ? <IconPlayerPlayFilled size={glyph} aria-hidden /> : <IconPlayerPauseFilled size={glyph} aria-hidden />)
-            : playElsewhere ? <IconCast size={glyph + 2} aria-hidden /> : <IconPlayerPlayFilled size={glyph} aria-hidden />}
-        {lead && <span className="home-tile-play-words">{on ? wordsOn(on, title).text : playWords ?? itemLabels(item, null).sentence}</span>}
+            : playElsewhere ? <IconCast size={glyph + 2} aria-hidden /> : <IconPlayerPlayFilled size={glyph} aria-hidden />}</span>
+        {lead && (on ? <span className="home-tile-play-words">{wordsOn(on, title).text}</span> : <LeadWords {...(playWords ?? itemLabels(item, null))} />)}
       </PlainButton>
     </PlayChoice>
   );

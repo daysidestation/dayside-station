@@ -1038,7 +1038,10 @@ the number of rows it was first drawn with until the next visit: a late section 
 page is open keeps its heading and says so.
 
 The page has **one filled button**: the lead of Up next, which says where it
-plays ("Play here", "Play on Living Room TV", "Play on…"). Every other play is
+plays ("Play here", "Play on Living Room TV", "Play on…"). On a phone its words
+are not cut to one line: where they do not fit, the sign goes first, then "here",
+and a device's name takes a second line; only a name too long for two lines is
+cut. Its accessible name stays whole. Every other play is
 a plain ▶ at the end of its row. A row's name is in the text tone and its support lines in the
 muted one. An item with no picture shows the sign for its kind, never a letter. In order:
 
