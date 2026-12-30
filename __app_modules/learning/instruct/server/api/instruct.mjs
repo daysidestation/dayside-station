@@ -260,7 +260,7 @@ export function instructRouter({ oversight, assigned, scores, readCourses, readT
     return { runId, revision, action, reason };
   }, decisionFields));
   router.get('/calls', operation(calls, async (service, _, head) => ({
-    pianos: (await service.pianos(head)).map(({ id, name, location, answer, busy }) => ({ id, name, location, answer, busy })),
+    places: (await service.places(head)).map(({ id, name, location, answer, kind, busy }) => ({ id, name, location, answer, kind, busy })),
   })));
   router.post('/calls', operation(calls, async (service, input) => {
     const { callId, attemptId, topic, peerId, credential } = await service.start(input);

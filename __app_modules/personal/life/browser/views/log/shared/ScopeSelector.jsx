@@ -11,12 +11,9 @@ const SCOPES = [
 
 export function ScopeSelector({ value, onChange }) {
   return (
-    <SegmentedControl
-      data={SCOPES}
-      value={value}
-      onChange={onChange}
-      size="sm"
-      aria-label="Log time range"
-    />
+    <div className="life-log-scopes">
+      <SegmentedControl aria-label="Log time range" name="life-log-scope" size="xs"
+        value={value} onChange={onChange} data={SCOPES} />
+    </div>
   );
 }

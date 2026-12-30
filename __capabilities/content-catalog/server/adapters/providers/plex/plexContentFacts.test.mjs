@@ -30,3 +30,29 @@ it('asks again after a failed read', async () => {
   await expect(facts.forItems([{ id: 'plex:3' }])).rejects.toThrow('unreachable');
   expect((await facts.forItems([{ id: 'plex:3' }])).size).toBe(1);
 });
+
+it('uses a record up to five minutes old while it is read again behind, then waits', async () => {
+  let now = 0, rating = 'G';
+  const read = vi.fn(async () => ({ MediaContainer: { Metadata: [{ ratingKey: '3', type: 'movie', contentRating: rating }] } }));
+  const facts = new PlexContentFacts({ read, clock: () => now });
+  const ask = async () => { const item = { id: 'plex:3' }; return (await facts.forItems([item])).get(item).rating; };
+  expect(await ask()).toBe('G');
+  rating = 'R';
+  now = 61_000;
+  expect([await ask(), await ask()]).toEqual(['G', 'R']);
+  expect(read).toHaveBeenCalledTimes(2);
+  rating = 'PG';
+  now += 5 * 60_000;
+  expect(await ask()).toBe('PG');
+});
+
+it('a server that stays down leaves nothing usable after five minutes', async () => {
+  let now = 0;
+  const read = reader(), facts = new PlexContentFacts({ read, clock: () => now });
+  await facts.forItems([{ id: 'plex:3' }]);
+  read.mockRejectedValue(new Error('unreachable'));
+  now = 4 * 60_000;
+  expect((await facts.forItems([{ id: 'plex:3' }])).size).toBe(1);
+  now = 5 * 60_000;
+  await expect(facts.forItems([{ id: 'plex:3' }])).rejects.toThrow('unreachable');
+});

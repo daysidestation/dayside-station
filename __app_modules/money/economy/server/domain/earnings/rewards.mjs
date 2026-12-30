@@ -34,7 +34,6 @@ function contestEntry(line) {
   const e = (line.evidence ?? []).find((x) => Number.isFinite(x.score));
   if (!e) return null;
   if (Number.isFinite(e.value) && e.unit) return { raw: e.score, value: e.value, unit: e.unit, course: e.course ?? null };
-  if (line.match?.activity === 'ring-improved') return { raw: e.score, value: Math.round(e.score), unit: 'rings-vs-usual', course: null };
   return { raw: e.score, value: e.score, unit: 'points', course: null };
 }
 
@@ -142,7 +141,8 @@ export function buildRewardsBoard({ ruleset, week, wallets = {}, mode = 'live' }
   };
 }
 
-// Host filters describe where an activity is relevant. Authorization is
+// Host filters describe where an activity is relevant, its home area first
+// (the screens group by it). Authorization is
 // checked separately against the admitted operation and current roster.
 export function rewardContexts(activity, group) {
   if (['glider-score', 'invaders-score', 'reflex-streak', 'glider-act', 'glider-bells'].includes(activity)) {
@@ -203,4 +203,20 @@ export function rewardDetails(board, roster, ruleset, terms) {
     };
   });
   return { goals, contests };
+}
+
+/**
+ * One contest in a log line's words: its scores, who leads, and why nobody
+ * does (`no-scores`, `nobody-gained`, `not-eligible`, `unreadable`; null when
+ * somebody leads or has won).
+ */
+export function contestReading({ status, unit, standings, leaderIds, holderIds, contenderIds }) {
+  const leaders = holderIds.length ? holderIds : contenderIds;
+  const best = Math.max(...standings.map(s => s.value));
+  const why = leaders.length ? null
+    : status === 'unknown' ? 'unreadable'
+    : !standings.length ? 'no-scores'
+    : best <= 0 ? (unit === 'percent-vs-last-week' ? 'nobody-gained' : 'no-scores')
+    : 'not-eligible';
+  return { scores: Object.fromEntries(standings.map(s => [s.learnerId, s.value])), leaders, best: leaderIds, why };
 }

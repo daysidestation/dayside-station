@@ -1,6 +1,8 @@
 import { expect, it } from 'vitest';
 import { lifeFixture, date, lifeOwner } from '../../../tests/_lib/api-contract/lifeFixture.mjs';
 import { validateApiPayload } from '#composition/access/openApiValidation.mjs';
+import { foundationGrants } from '#apps/auth/ActionCatalog.mjs';
+import { GOAL_SOURCES } from './portable/goalSources.mjs';
 
 const base = '/api/v1/life';
 const plan = base + '/plan';
@@ -37,7 +39,31 @@ it('projects only the authorized Life subject and persists plan, ceremony and dr
   expect(f.snapshot()).toEqual(before);
   await write('POST', plan, undefined, plan, 201);
   await write('POST', plan, undefined, plan, 409);
-  const goal = (await write('POST', plan + '/goals', { name: 'Fixture goal', why: 'Practice', milestone: 'First lesson' }, plan + '/goals', 201)).body;
+  const tracking = { source: 'manual', focus: 'pending', days: [0, 2, 6] };
+  expect(f.compiled.openApi.components.schemas.LifeGoalTracking.properties.source.enum.slice().sort())
+    .toEqual(Object.keys(GOAL_SOURCES).sort());
+  const trackingSchema = f.compiled.openApi.paths[plan + '/{section}'].patch.requestBody.content['application/json'].schema;
+  for (const input of [{ date, done: 'true' }, { tracking: { ...tracking, checkIns: [date] } }, { tracking, date, done: true }]) {
+    expect(validateApiPayload(trackingSchema, { goalId: 'fixture-goal', ...input }, f.compiled.openApi)).not.toEqual([]);
+  }
+  await write('POST', plan + '/goals', { name: 'Invalid', tracking: { ...tracking, checkIns: [date] } }, plan + '/goals', 400);
+  const goal = (await write('POST', plan + '/goals', { name: 'Fixture goal', why: 'Practice', milestone: 'First lesson', tracking }, plan + '/goals', 201)).body;
+  expect(goal.tracking).toEqual({ ...tracking, checkIns: [] });
+  const patchGoal = (payload, status = 200) =>
+    write('PATCH', plan + '/goalTracking?username=reader', { goalId: goal.id, ...payload }, plan + '/{section}', status);
+  await patchGoal({ goalId: 'missing', tracking }, 404);
+  await patchGoal({ date, done: 'true' }, 400);
+  await patchGoal({ date, done: true });
+  await patchGoal({ date, done: true });
+  expect(f.plans.load('reader').goals[0].tracking.checkIns).toEqual([date]);
+  await patchGoal({ tracking: { ...tracking, source: 'school', sourceId: 'math' } });
+  expect(f.plans.load('reader').goals[0].tracking).toEqual({ ...tracking, source: 'school', sourceId: 'math', checkIns: [date] });
+  const exercise = { source: 'exercise', target: 30, focus: 'always', days: [1, 3] };
+  await patchGoal({ tracking: exercise });
+  await patchGoal({ date, done: false }, 400);
+  const saved = { ...exercise, checkIns: [date] };
+  expect((await read(plan + '/goals')).body.goals[0].tracking).toEqual(saved);
+  expect((await read(plan + '/goals/' + goal.id, plan + '/goals/{goalId}')).body.tracking).toEqual(saved);
   const value = (await write('POST', plan + '/values', { name: 'Learning', description: 'Fixture value' }, plan + '/values', 201)).body;
   const second = (await write('POST', plan + '/values', { name: 'Health' }, plan + '/values', 201)).body;
   await write('POST', plan + '/values/reorder', { valueId: second.id, neighborId: value.id, direction: 'up' });
@@ -59,6 +85,7 @@ it('projects only the authorized Life subject and persists plan, ceremony and dr
   expect(f.metrics.getHistory('reader')).toHaveLength(1);
   expect(refreshed.body).toEqual(f.metrics.getLatest('reader'));
   expect(f.plans.load('reader').purpose.statement).toBe('Fixture purpose');
+  expect((await read(plan)).body.goals[0].tracking).toEqual(saved);
   expect(f.plans.load('reader').values.map(v => v.id)).toEqual([second.id, value.id]);
   expect(f.ceremonyStore.getRecords('reader')).toHaveLength(1);
   const cases = [
@@ -130,6 +157,7 @@ it('projects only the authorized Life subject and persists plan, ceremony and dr
   const boundary = f.reads.length;
   await f.send('GET', log + '/other/' + date + '?personId=child').expect(403);
   await f.send('POST', plan + '/purpose?personId=child', { statement: 'Denied guardian write' }).expect(403);
+  await f.send('PATCH', plan + '/goalTracking?personId=child', { goalId: goal.id, tracking }).expect(403);
   f.member.roles = ['member'];
   await f.send('GET', plan + '?personId=child').expect(403);
   f.state.live = false;
@@ -167,6 +195,8 @@ it('keeps a Life review with the person it belongs to, from draft to follow-up',
   await f.send('POST', reviews + '?personId=child', { question: 'Denied', period }).expect(403);
   await f.send('GET', reviews).set('test-home', 'foreign').expect(403);
   f.allowGuardianHistory();
+  await f.invoke('GET', reviews + '?personId=child', reviews, undefined, 403);
+  f.allowGuardianHistory('life.reviews.read');
   await f.invoke('GET', reviews + '?personId=child', reviews, undefined, 404);
   expect(f.snapshot()).toEqual(before);
   expect(await list()).toEqual([]);
@@ -188,7 +218,8 @@ it('keeps a Life review with the person it belongs to, from draft to follow-up',
   expect(f.reads.filter(([kind]) => kind === 'review')).toEqual([['review', 'reader']]);
   expect((await post('/load', { id: review.id })).body.review).toEqual(review);
   await step('/followup', { saw: 'Denied' }, 409);
-  await step('/save', { decisions: [{ kind: 'keep', text: 'Walk more' }], letter: { text: 'Keep walking.' } });
+  const decision = { kind: 'keep', text: 'Walk more', goalId: 'walk-daily' };
+  await step('/save', { decisions: [decision], letter: { text: 'Keep walking.' } });
   await step('/seal');
   await step('/save', { letter: { text: 'Too late' } }, 409);
   expect((await list())[0]).toMatchObject({ id: review.id, status: 'sealed' });
@@ -196,13 +227,47 @@ it('keeps a Life review with the person it belongs to, from draft to follow-up',
   f.state.reviewAt = Date.parse('2026-03-01T12:00:00.000Z');
   expect((await f.invoke('GET', reviews + '/due')).body).toEqual({ due: true });
   await step('/followup', { saw: 'The walks helped.', affectedDay: 'Yes', worthIt: 'yes', specific: true, repeat: false });
-  expect((await post('/load', { id: review.id })).body.review.followUp).toMatchObject({ specific: true, repeat: false });
+  const reopened = (await post('/load', { id: review.id })).body.review;
+  expect(reopened.decisions).toMatchObject([decision]);
+  expect(reopened.followUp).toMatchObject({ specific: true, repeat: false });
   for (const path of [reviews, reviews + '/due']) await f.invoke('HEAD', path);
-  const [grant] = f.grants.splice(f.grants.findIndex(row => row.action === 'life.write'), 1);
+  const [grant] = f.grants.splice(f.grants.findIndex(row => row.action === 'life.reviews.write'), 1);
   const stored = f.snapshot();
   await post('', { question: 'Denied', period }, 403);
   f.grants.push(grant);
   f.state.live = false;
   await f.invoke('GET', reviews, reviews, undefined, 401);
   expect(f.snapshot()).toEqual(stored);
+});
+
+it('separates private review reads, including POST load, from changes and general Life access', journeyOptions, async ({ onTestFinished }) => {
+  const f = await lifeFixture(onTestFinished);
+  expect(foundationGrants().some(grant => grant.action.startsWith('life.reviews.'))).toBe(false);
+  const reviews = base + '/reviews';
+  const post = (step, payload, status = 200) => f.invoke('POST', reviews + step, reviews + step, payload, status);
+  const period = { start: '2025-01-01', end: '2026-01-01', zone: 'UTC' };
+  const input = { question: 'A private question', period };
+  const { review } = (await post('', input, 201)).body;
+  const stored = f.snapshot();
+  const { id, revision } = review;
+  const [read] = f.grants.splice(f.grants.findIndex(row => row.action === 'life.reviews.read'), 1);
+  for (const path of [reviews, reviews + '/due']) {
+    await f.invoke('GET', path, path, undefined, 403);
+    await f.invoke('HEAD', path, path, undefined, 403);
+  }
+  expect((await post('/load', { id }, 403)).text).not.toContain(input.question);
+  const [write] = f.grants.splice(f.grants.findIndex(row => row.action === 'life.reviews.write'), 1);
+  await post('', input, 403);
+  await post('/load', { id }, 403);
+  await f.invoke('GET', plan);
+  f.grants.splice(0, f.grants.length, read);
+  expect((await post('/load', { id })).body.review).toEqual(review);
+  expect((await f.invoke('GET', reviews)).body.reviews[0].id).toBe(id);
+  for (const path of ['', '/save', '/moments', '/seal', '/followup']) {
+    await post(path, path ? { id, revision, question: 'Refused' } : input, 403);
+  }
+  await f.invoke('GET', plan, plan, undefined, 403);
+  expect(f.snapshot()).toEqual(stored);
+  f.grants.push(write);
+  expect((await post('/save', { id, revision, question: 'Updated' })).body.review.question).toBe('Updated');
 });

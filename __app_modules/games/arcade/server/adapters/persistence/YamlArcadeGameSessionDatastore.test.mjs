@@ -56,3 +56,28 @@ describe('YamlArcadeGameSessionDatastore open-session index', () => {
     ]);
   });
 });
+
+it('preserves the active session when history is damaged and replays an interrupted close once', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'arcade-history-'));
+  roots.push(root);
+  const session = ArcadeGameSession.open({ id: 'ps_game', deviceId: 'screen', surface: 'browser-emulator', trustedGapMs: 25000 });
+  session.observe({ state: ArcadeGameSessionState.PLAYING, observedAt: '2026-09-12T19:00:00.000Z' });
+  await storeAt(root).save(session);
+  const base = path.join(root, 'gaming/arcade-game-sessions');
+  const current = path.join(base, 'current/screen.yml');
+  const before = fs.readFileSync(current);
+  const history = path.join(base, 'history/2026-09-12.yaml');
+  fs.mkdirSync(path.dirname(history));
+  fs.writeFileSync(history, 'broken: [');
+  session.end({ endedAt: '2026-09-12T19:10:00.000Z', reason: 'quit' });
+  await expect(storeAt(root).save(session)).rejects.toThrow();
+  expect(fs.readFileSync(current)).toEqual(before);
+  expect(fs.readFileSync(history, 'utf8')).toBe('broken: [');
+  fs.writeFileSync(history, '[]');
+  await storeAt(root).save(session);
+  const copied = fs.readFileSync(history);
+  fs.writeFileSync(current, before);
+  await storeAt(root).save(session);
+  expect(fs.readFileSync(history)).toEqual(copied);
+  expect(await storeAt(root).findOpenForDevice('screen')).toBeNull();
+});

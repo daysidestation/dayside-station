@@ -1,4 +1,5 @@
-import { Chip, Group } from '@mantine/core';
+import { Button } from '@/lib/ui';
+import { Chip } from '@mantine/core';
 
 const CATEGORIES = [
   { value: 'health', label: 'Health' },
@@ -8,18 +9,18 @@ const CATEGORIES = [
   { value: 'social', label: 'Social' },
   { value: 'journal', label: 'Journal' },
   { value: 'finance', label: 'Finance' },
+  { value: 'music', label: 'Music' },
 ];
 
-export function CategoryFilter({ selected = [], onChange }) {
+export function CategoryFilter({ selected = [], journal = true, onChange }) {
   return (
-    <Chip.Group multiple value={selected} onChange={onChange}>
-      <Group gap="xs" role="group" aria-label="Filter log by category">
-        {CATEGORIES.map(cat => (
-          <Chip key={cat.value} value={cat.value} size="xs" variant="outline">
-            {cat.label}
-          </Chip>
+    <div role="group" aria-label="Filter log by category" className="life-log-filters">
+      <Chip.Group multiple value={selected} onChange={onChange}>
+        {CATEGORIES.filter(c => journal || c.value !== 'journal').map(({ value, label }) => (
+          <Chip key={value} value={value}>{label}</Chip>
         ))}
-      </Group>
-    </Chip.Group>
+      </Chip.Group>
+      {selected.length > 0 && <Button variant="plain" density="compact" onClick={() => onChange([])}>Clear filters</Button>}
+    </div>
   );
 }

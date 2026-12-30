@@ -345,24 +345,28 @@ export class SessionService {
    * - Same media.primary.contentId
    * - Ended less than maxGapMs ago
    *
-   * @param {string} contentId - Media content ID (e.g., "plex:674227")
+   * With `options.sessionId` the content does not matter: that workout itself is
+   * resumable, for a screen that reloaded while showing it.
+   *
+   * @param {string|null} contentId - Media content ID (e.g., "plex:674227")
    * @param {string} householdId - Household ID
    * @param {Object} [options]
+   * @param {string|null} [options.sessionId] - the workout to carry on
    * @param {number} [options.maxGapMs] - Max gap in ms (defaults to the shared
    *   SESSION_RESUME_MERGE_WINDOW_MS — the same window the recap defers on)
    * @returns {Promise<{resumable: boolean, session?: Object, finalized?: boolean}>}
    */
-  async findResumable(contentId, householdId, { maxGapMs = SESSION_RESUME_MERGE_WINDOW_MS } = {}) {
-    if (!contentId) return { resumable: false };
+  async findResumable(contentId, householdId, { sessionId: wantedId = null, maxGapMs = SESSION_RESUME_MERGE_WINDOW_MS } = {}) {
+    if (!contentId && !wantedId) return { resumable: false };
+    const bareId = (id) => String(id ?? '').replace(/^fs_/, '');
 
     // Defensive normalization: callers (especially the frontend pre-2026-05-06)
     // may send a bare local id like '664042' instead of 'plex:664042'. The
     // session YAML always stores the prefixed form, so a bare id would never
     // match. Prefix bare numeric/string ids with 'plex:' as the fitness app
     // default.
-    const normalizedContentId = String(contentId).includes(':')
-      ? String(contentId)
-      : `plex:${contentId}`;
+    const normalizedContentId = !contentId ? null
+      : String(contentId).includes(':') ? String(contentId) : `plex:${contentId}`;
 
     const hid = this.resolveHouseholdId(householdId);
     // Use local date (not UTC) since session dates are stored in local time
@@ -390,7 +394,7 @@ export class SessionService {
       const mediaId = s.media?.primary?.contentId
         || s.contentId
         || null;
-      if (mediaId !== normalizedContentId) return false;
+      if (wantedId ? bareId(s.sessionId || s.session?.id) !== bareId(wantedId) : mediaId !== normalizedContentId) return false;
 
       // Must have an endTime (session is over, not active)
       const endTime = typeof s.endTime === 'number' ? s.endTime

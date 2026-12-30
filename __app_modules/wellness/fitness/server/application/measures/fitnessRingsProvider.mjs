@@ -12,7 +12,7 @@
  * `kckern` is a fitness participant but not a school learner, which is fine:
  * this is asked per learner, so a non-learner is simply never asked about.
  */
-import { evaluateRecapReadiness } from "../sessionConsolidationPolicy.mjs";
+import { evaluateRecapReadiness, finalAtMs } from "../sessionConsolidationPolicy.mjs";
 
 /** A contest waits this long, at most, for a session that never says it ended or a file nobody can read. */
 export const SETTLE_LIMIT_MS = 6 * 3_600_000;
@@ -73,7 +73,8 @@ export function createFitnessRingsProvider({ sessions, timezone = 'UTC', studyDa
      * primary media's (null when nothing played). `final` is the consolidation
      * policy's "settled" (finalized, or ended longer ago than the resume
      * window): until then the workout can still grow or be merged, so the
-     * economy pays its rings only once it is final.
+     * economy pays its rings only once it is final. A session still waiting
+     * carries `finalAtMs`, when that will be if nothing more happens to it.
      * `settled` is false while any of the learner's sessions in the window is
      * not final, one with no rings yet included: the total can still grow. A
      * session that never says it ended counts as settled `SETTLE_LIMIT_MS`
@@ -105,7 +106,8 @@ export function createFitnessRingsProvider({ sessions, timezone = 'UTC', studyDa
           const rings = session.participants?.[id]?.rings;
           if (!Number.isFinite(rings)) continue;
           totals.set(id, totals.get(id) + rings);
-          if (rings > 0) mine.get(id).push({ sessionId: String(session.sessionId ?? ''), startMs: start, endMs, rings, title, final });
+          if (rings > 0) mine.get(id).push({ sessionId: String(session.sessionId ?? ''), startMs: start, endMs, rings, title, final,
+            ...(!final && endMs != null ? { finalAtMs: finalAtMs(endMs) } : {}) });
         }
       }
       let unread = false;

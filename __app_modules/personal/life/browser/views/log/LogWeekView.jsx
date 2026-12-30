@@ -1,53 +1,62 @@
-import { Stack, Text, Paper, Group, Badge } from '@mantine/core';
+import { Link } from 'react-router-dom';
+import { UiIcon } from '@/lib/ui';
 import { useLogActivity } from './shared/useLogActivity.js';
-import { ActivityHeatmap } from "./shared/ActivityHeatmap.jsx";
-import { LabeledSource } from "./shared/SourceIcon.jsx";
-import { EmptyState, LifePage } from "../../components/index.js";
+import { sourceLabel } from './shared/SourceIcon.jsx';
+import { LifePage } from '../../components/index.js';
 import { LogReadRegion } from './shared/LogReadRegion.jsx';
 import { formatLogRangeTitle } from './shared/formatLogRangeTitle.js';
-import { formatDate } from "../../lib/format.js";
+import { formatDate } from '../../lib/format.js';
+import './Log.scss';
 
-/**
- * Week view showing a heatmap and per-day summary cards.
- */
-export function LogWeekView({ username, at, categories }) {
-  const read = useLogActivity({ scope: 'week', username, at, categories });
-  if (read.loading || read.error) return <LogReadRegion read={read} />;
-  const { days } = read;
+export function DailyRows({ days, allSummaries = false }) {
+  return Object.keys(days).sort().reverse().map(date => {
+    const day = days[date];
+    const sources = Object.keys(day.sources ?? {});
+    if (!sources.length) return null;
+    const summaries = day.summaries?.filter(s => s.text) ?? [];
+    return (
+      <Link className="life-action life-day-link" state={{ fromLife: 'timeline' }} key={date} to={'/life/log/' + date}>
+        <time dateTime={date}>{formatDate(date, { weekday: 'short', month: 'short', day: 'numeric' })}</time>
+        <div>
+          <strong>{sources.map(sourceLabel).join(', ')}</strong>
+          {(allSummaries ? summaries : summaries.slice(0, 1)).map((s, index) => <p key={index}>{s.text}</p>)}
+        </div>
+        <UiIcon name="forward" />
+      </Link>
+    );
+  });
+}
 
-  const sortedDates = Object.keys(days).sort().reverse();
-  const activeDays = sortedDates.map(date => ({ date, sources: Object.keys(days[date].sources || {}) }))
-    .filter(day => day.sources.length > 0);
-
-  const content = (
-    <LifePage title={formatLogRangeTitle('Week', read)}>
-      <ActivityHeatmap days={days} />
-
-      <Stack gap="sm">
-        {activeDays.length === 0 ? (
-          <EmptyState title={categories?.length
-            ? 'No activity matches the selected categories this week.'
-            : 'No activity recorded this week.'}
-          />
-        ) : activeDays.map(({ date, sources }) => {
-          const day = days[date];
-
-          return (
-            <Paper key={date} p="sm" withBorder>
-              <Group justify="space-between" mb="xs">
-                <Text size="sm" fw={500}>{formatDate(date)}</Text>
-                <Badge size="sm" variant="light">{sources.length} sources</Badge>
-              </Group>
-              <Group gap="xs">
-                {sources.map(s => (
-                  <LabeledSource key={s} source={s} size="sm" />
-                ))}
-              </Group>
-            </Paper>
-          );
-        })}
-      </Stack>
-    </LifePage>
+export function LogWeekView({ username, at, end, categories }) {
+  const read = useLogActivity({ scope: 'week', username, at, end, categories });
+  const dates = Object.keys(read.days).sort();
+  const hasRecords = dates.some(date => Object.keys(read.days[date].sources ?? {}).length);
+  return (
+    <LogReadRegion read={read}>
+      <LifePage title={formatLogRangeTitle('Week', read)}>
+        {dates.length > 0 && (
+          <div className="life-week-strip">
+            {dates.map(date => {
+              const count = Object.keys(read.days[date].sources ?? {}).length;
+              return (
+                <Link className="life-action" state={{ fromLife: 'timeline' }} to={'/life/log/' + date} key={date} aria-label={formatDate(date) + ', ' + count + ' sources'}>
+                  <time dateTime={date}>{formatDate(date, { weekday: 'short' })}</time>
+                  <strong>{Number(date.slice(-2))}</strong>
+                  <svg width="36" height="4" aria-hidden>
+                    <title>{date + ': ' + count + ' sources'}</title>
+                    <rect width={Math.min(36, count * 4)} height="4" rx="2" fill="currentColor" />
+                  </svg>
+                </Link>
+              );
+            })}
+          </div>
+        )}
+        {hasRecords ? <div><DailyRows days={read.days} /></div> : (
+          <p className="life-muted">{categories?.length
+            ? 'No activity matches the selected categories this week. Try clearing a filter.'
+            : 'No activity recorded this week. Choose a different end date.'}</p>
+        )}
+      </LifePage>
+    </LogReadRegion>
   );
-  return <LogReadRegion read={read}>{content}</LogReadRegion>;
 }

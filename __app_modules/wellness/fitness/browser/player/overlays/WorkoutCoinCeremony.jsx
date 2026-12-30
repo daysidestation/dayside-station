@@ -64,48 +64,64 @@ function usePersonalFitnessRewards(learnerId, peers = null) {
   return { ...read, view: { ...view, learners: peers ?? view.learners.filter(own), goals: view.goals.filter(fitness), contests } };
 }
 
+// A first read that fails (the server is restarting) is asked again: nothing else would.
+const RETRY_MS = 15_000;
+
 export default function WorkoutCoinCeremony({ sessionId, roster, paused, children }) {
   const participants = React.useMemo(() => sessionId ? [...new Set((roster ?? [])
     .filter(p => p && !p.isGuest && p.isActive !== false)
     .map(p => p.profileId || p.id).filter(Boolean).map(String))].sort() : [], [sessionId, roster]);
-  const options = { context: 'fitness', audience: 'participants', participants };
-  // Between workouts the home screen shows the whole household's week.
-  const idle = !sessionId;
-  const rosterRead = useRewards(idle ? { context: 'fitness', audience: 'household' } : options);
+  // The whole family's week, during a workout too: a strap that drops out must
+  // not take anybody's Silver off the screen, or the contests' leaders with it.
+  const household = useRewards({ context: 'fitness', audience: 'household' });
+  const { refresh } = household;
+  const refused = !household.view && household.error?.status === 403;
+  const unread = !household.view && !refused && Boolean(household.error);
+  useEffect(() => {
+    if (!unread) return undefined;
+    const timer = setInterval(refresh, RETRY_MS);
+    return () => clearInterval(timer);
+  }, [unread, refresh]);
   // A paired screen held to the rules answers for the room, never for one person.
-  const room = isPublicDisplay() && (!rosterRead.view || rosterRead.view.actions?.includes('room.view'));
-  const scope = JSON.stringify([sessionId, participants, room]);
+  const room = isPublicDisplay() && (!household.view || household.view.actions?.includes('room.view'));
+  // Only a personal screen that may not read the family falls back to the riders.
+  const scope = JSON.stringify(refused ? [room, sessionId, participants] : [room]);
   const [boardOpen, setBoardOpen] = useState(false);
   const [selection, setSelection] = useState(null);
   // Keep the selected rider's verified feed alive when the dialog closes.
-  // A change of workout or membership invalidates it in the same render.
+  // A change of audience invalidates it in the same render.
   const selected = selection?.scope === scope ? selection.learnerId : null;
   useEffect(() => {
     if (selection && selection.scope !== scope) setSelection(null);
   }, [scope, selection]);
-  const single = !room && participants.length === 1;
+  const people = refused ? participants : (household.view?.learners ?? []).map(row => row.learnerId);
+  const single = refused && !room && participants.length === 1;
   const candidate = single ? participants[0] : selected;
-  const people = idle ? (rosterRead.view?.learners ?? []).map(row => row.learnerId) : participants;
   const learnerId = !room && people.includes(candidate) ? candidate : null;
-  const personal = usePersonalFitnessRewards(learnerId, idle ? rosterRead.view?.learners : null);
+  const personal = usePersonalFitnessRewards(learnerId, household.view?.learners);
   const self = personal.view;
-  const { view, error, loading } = single && self ? personal : rosterRead;
+  const { view, error, loading } = single && self ? personal : household;
   // Keep the identity and focus of the entry button stable during verification.
   const visible = view?.learners.length && view.mode !== 'off' ? {
     ...view, contests: view.contests.filter(fitness), goals: single && self ? self.goals : [],
   } : null;
-  const selectable = !room && people.length > (idle ? 0 : 1) && (visible || error?.status === 403) ? people : [];
-  // Opening a personal detail must not replace the workout's queued receipts.
-  // Only a refused roster requires switching to the verified rider's stream.
-  const personalFeed = !rosterRead.view && rosterRead.error?.status === 403 && Boolean(self);
-  const { view: feedView, refresh } = personalFeed ? personal : rosterRead;
-  const feed = personalFeed ? { context: 'fitness', audience: 'personal', learnerId } : options;
+  const selectable = !room && people.length > (refused ? 1 : 0) ? people : [];
+
+  // Payments belong to the riders alone. Opening a personal detail must not
+  // replace the workout's queued receipts; only a refused family read switches
+  // to the verified rider's stream.
+  const personalFeed = refused && Boolean(self);
+  const source = personalFeed ? personal : household;
+  const feed = personalFeed ? { context: 'fitness', audience: 'personal', learnerId }
+    : { context: 'fitness', audience: 'participants', participants };
+  const riders = personalFeed ? source.view.learners : (source.view?.learners ?? []).filter(row => participants.includes(row.learnerId));
   const selectRider = id => setSelection(id ? { scope, learnerId: id } : null);
   return <FitnessRewardsContext.Provider value={{ view: visible, error, loading, scope, paused, selectable,
     personal, selectRider, setBoardOpen }}>
     {children}
-    {!idle && feedView?.mode !== 'off' && feedView?.learners.length > 0 && <WorkoutPayments key={JSON.stringify([scope, feed.learnerId])} sessionId={String(sessionId)}
-      paused={paused || boardOpen} refresh={refresh}
-      options={{ ...feed, mode: feedView.mode, learners: feedView.learners, rules: [...feedView.contests, ...feedView.goals].filter(fitness) }} />}
+    {sessionId && source.view && source.view.mode !== 'off' && riders.length > 0 && <WorkoutPayments
+      key={JSON.stringify([sessionId, participants, feed.learnerId])} sessionId={String(sessionId)}
+      paused={paused || boardOpen} refresh={source.refresh}
+      options={{ ...feed, mode: source.view.mode, learners: riders, rules: [...source.view.contests, ...source.view.goals].filter(fitness) }} />}
   </FitnessRewardsContext.Provider>;
 }

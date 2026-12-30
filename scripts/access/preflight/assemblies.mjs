@@ -8,6 +8,39 @@ import { isDeepStrictEqual } from 'node:util';
 export const operationKey = row => JSON.stringify([row.channel, row.operation, row.variant ?? '']);
 const keysOf = report => [...new Set(report.mounted.map(operationKey))].sort();
 
+// The native routes are mounted in all three boots. A receipt changes which
+// contracts are registered for them. Compare before the union loses selectors.
+export function checkDeviceReview({ disabled, starter, reviewed }, manifest) {
+  const owner = '__capabilities/device-dispatch';
+  if (manifest?.owner !== owner || manifest.invalid) throw new Error('Invalid device contract');
+  const declared = manifest.operations.filter(row => row.channel === 'http');
+  const zoom = declared.filter(row => row.operation.endsWith('/meetings/zoom'));
+  if (!zoom.length || zoom.length === declared.length) throw new Error('Incomplete device contract');
+  const operations = new Set(declared.map(row => row.operation));
+  const mountKey = ({ surfaceId, operation, variant }) => JSON.stringify([surfaceId, operation, variant ?? '']);
+  const expectedMounts = declared.map(mountKey).sort();
+  const binding = row => [mountKey(row), row.owner, row.channel, row.operationId, row.access, row.action, row.selector ?? null];
+  const byKey = ([a], [b]) => a.localeCompare(b, 'en');
+  function check(name, capture, expected) {
+    const mounts = capture.mounted.flatMap(row => {
+      const operation = row.mountedOperation ?? row.operation;
+      if (row.channel !== 'http') return [];
+      if (!operations.has(operation) && row.sourceOwner !== owner && row.owner !== owner) return [];
+      return (row.variants ?? [row.variant]).map(variant => mountKey({ ...row, operation, variant }));
+    });
+    if (!isDeepStrictEqual(mounts.sort(), expectedMounts)) throw new Error(name + ' device contract mounts differ');
+    const registered = (capture.registrations.contracts ?? [])
+      .filter(row => row.owner === owner || operations.has(row.operation));
+    const bindings = expected.map(row => binding({ ...row, owner })).sort(byKey);
+    if (!isDeepStrictEqual(registered.map(binding).sort(byKey), bindings)) {
+      throw new Error(name + ' device contract registrations differ');
+    }
+    return registered.length;
+  }
+  return { disabled: check('disabled', disabled, []), starter: check('starter', starter, zoom),
+    reviewed: check('reviewed', reviewed, declared) };
+}
+
 /**
  * Joins the one-household routers to the configured capture and records what each server mounted.
  * @param {{ disabled: object, starter: object, reviewed: object, configured: object, single: object }} captures

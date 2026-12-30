@@ -36,9 +36,9 @@ export async function guardLocalWorkload(operation, env, fetchImpl, parsed, boot
   const householdId = cfg.getDefaultHouseholdId();
   if (!householdId || cfg.getDataDir() !== dataRoot) throw new Error('Scoped CLI data root mismatch');
   let personId = null;
-  if (parsed.subcommand === 'health') {
-    personId = parsed.flags.user || env.DSCLI_USER_ID;
-    if (typeof personId !== 'string' || !personId) throw new Error('Scoped CLI requires an explicit user');
+  if (['health', 'life'].includes(parsed.subcommand)) {
+    personId = parsed.flags.user ?? env.DSCLI_USER_ID;
+    if (typeof personId !== 'string' || !personId.trim()) throw new Error('Scoped CLI requires an explicit user');
     parsed.flags.user = personId;
   }
   const reply = await request('authorize-cli', { operation, householdId, dataRoot, personId });

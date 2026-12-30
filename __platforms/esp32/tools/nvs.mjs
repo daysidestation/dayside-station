@@ -1,6 +1,5 @@
 import { crc32 } from 'node:zlib'
 
-const PAGE = 4096
 const ENTRY = 32
 const crc = (...parts) => crc32(Buffer.concat(parts), 0xffffffff)
 

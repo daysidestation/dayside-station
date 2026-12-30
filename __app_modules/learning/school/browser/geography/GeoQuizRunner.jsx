@@ -50,7 +50,7 @@ function GeoQuizContent({ bank, onExit }) {
   const total = bank.items.length;
   const card = queue[0];
   useLearningActivity({
-    run: active && sessionId, courseId: bank.id, learnerId,
+    activity: 'geography-drill', run: active && sessionId, courseId: bank.id, learnerId,
     phase: done ? 'complete' : 'drill',
     current: done ? total : total - queue.length + Number(Boolean(verdict?.correct)), total,
   });

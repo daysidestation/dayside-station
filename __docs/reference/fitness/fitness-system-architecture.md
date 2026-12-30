@@ -1325,10 +1325,14 @@ at the name's size); the four week bars with their counts and dates, which
 take all remaining height; then the **rail** at the foot. The home layout puts
 this panel under the suggestions, so the rail is the lowest thing on the touch
 screen and a child can reach it. The rail holds the **bank silver**: the coin over
-the balance. The data is the rewards view of the riders on screen
-(`FitnessRewardsContext`, filled by `WorkoutCoinCeremony.jsx`), so a rider who is
-not in the running session has no silver there. On a personal screen that may not
-read the group's rewards, the rail is a gem that opens that rider's own. A person
+the balance, with `+N` beside it for silver on the way. The data is the whole
+family's rewards view (`FitnessRewardsContext`, filled by
+`WorkoutCoinCeremony.jsx`), workout or not, so a strap dropping out changes no
+number, and a refresh or a failed read keeps the last one. A failed first read is
+retried every 15 s. On a personal screen that may not read the family's rewards,
+the rail is a coin that opens that rider's own. `momentum.silver` logs what the
+rail showed whenever it changes. Back and Close sit at the bottom right of every
+rewards page, where a child can reach them. A person
 without a wallet gets no rail at all: the card (`is-walletless`) spans only the
 first three rows, so its panel ends at its bars, and the bars and dates stay on
 the shared baseline. With the economy off, or the read failing, there are no

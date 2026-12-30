@@ -27,7 +27,7 @@ const QUESTION = 'What best describes `thing`, given `evidence`?';
 
 export class OccasionsService {
   #lists; #playLedger; #store; #decisions; #appScreens; #screens; #nowLocal; #clock; #logger; #windowDays;
-  #timeoutMs; #running = null;
+  #timeoutMs; #permittedIds; #running = null;
 
   /**
    * @param {Object} deps
@@ -38,10 +38,12 @@ export class OccasionsService {
    * @param {() => Object<string,string>} [deps.appScreens] - play_reading.app_screens
    * @param {{nameOf?(id, hid): Promise<string|null>, resolve?(id, hid): Promise<string|null>,
    *   typeOf?(id, hid): Promise<string|null>|string|null}|null} [deps.screens] - `typeOf`: the device's devices.yml type
+   * @param {(ids: string[]) => Promise<Set<string>>} [deps.permittedIds] - which of these the current caller may see
    * @param {() => string} deps.nowLocal - household-local `YYYY-MM-DD HH:mm:ss`
    */
   constructor({ lists, playLedger, store, decisions = null, appScreens = () => ({}), screens = null, nowLocal,
-    clock = () => Date.now(), logger = console, windowDays = WINDOW_DAYS, timeoutMs = 30000 } = {}) {
+    clock = () => Date.now(), logger = console, windowDays = WINDOW_DAYS, timeoutMs = 30000,
+    permittedIds = async (ids) => new Set(ids) } = {}) {
     if (!lists?.lists || !store?.load || typeof nowLocal !== 'function') throw new TypeError('OccasionsService requires lists, store and nowLocal');
     this.#lists = lists;
     this.#playLedger = playLedger ?? null;
@@ -54,6 +56,7 @@ export class OccasionsService {
     this.#logger = logger;
     this.#windowDays = windowDays;
     this.#timeoutMs = timeoutMs;
+    this.#permittedIds = permittedIds;
   }
 
   #readAppScreens() {
@@ -202,7 +205,10 @@ export class OccasionsService {
       } catch { /* an unknown screen keeps its own id */ }
     }
     // Nothing to start or open, or Start with no screen to start it on: no tile.
-    const showable = stored.occasions.filter((o) => o?.target && (o.mode === 'pick' || o.usualScreen));
+    const startable = stored.occasions.filter((o) => o?.target && (o.mode === 'pick' || o.usualScreen));
+    // The stored names are the household's: one that opens what the caller may not see is left out.
+    const allowed = await this.#permittedIds(startable.map((o) => o.target));
+    const showable = startable.filter((o) => allowed.has(o.target));
     const ranked = rankOccasions(showable, { now: now ?? this.#nowLocal(), screens });
     return {
       builtAt: stored.builtAt,

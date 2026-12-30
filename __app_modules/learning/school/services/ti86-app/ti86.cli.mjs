@@ -27,7 +27,6 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { createTi86MameArguments, inspectTi86Rom, sha256 } from "./tools/lib/ti86-mame.mjs";
 import { renderTi86FramebufferAscii } from "./tools/lib/ti86-mame-scenario.mjs";
 import {
@@ -42,10 +41,8 @@ import {
   inspectTi86AdaptiveResultQueue,
 } from "./tools/lib/ti86-adaptive-result.mjs";
 
-const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_ROM = '/private/tmp/schoolcalc-ti86a.rom';
 const DEFAULT_GRAPH_LINK = '/private/tmp/ti86-graph-link-next';
-const LCD_ADDRESS = 0xFC00;
 const LCD_BYTES = 1024;
 
 // These are MAME's TI-86 input fields, verified against MAME's ti85.cpp;

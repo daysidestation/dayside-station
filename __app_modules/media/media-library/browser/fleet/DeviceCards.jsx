@@ -34,6 +34,7 @@ import { DeviceIcon } from './DeviceIcon.jsx';
 import { deviceStatus } from './deviceStatus.js';
 import { FindButton } from './FindButton.jsx';
 import { holdsDocument, playingItem, shownActivities } from './houseNow.js';
+import { sessionActivity } from './sessionActivity.js';
 import { thisPage } from './thisPage.js';
 import { useDevice } from './useDevice.js';
 
@@ -53,8 +54,17 @@ export function shownName(device) {
   return device.isLocal && name === 'A browser' ? thisPage().name : name;
 }
 
+/** What a device has on, as its activities. Before they were read, its player's own session stands as the one it is. */
+function toldActivity({ entry, activity }) {
+  const unread = !activity || activity.revision === 0 || activity.contactOnly === true;
+  return unread && !activity?.activities.length ? sessionActivity(entry?.snapshot) ?? activity : activity;
+}
+
 /** What a device's card pictures, or null. */
-export const coverOf = ({ entry, activity }) => activityPicture(activity) ?? playingItem(entry?.snapshot, activity);
+export const coverOf = ({ entry, activity }) => {
+  const told = toldActivity({ entry, activity });
+  return activityPicture(told) ?? playingItem(entry?.snapshot, told);
+};
 
 /** The name that opens the device, with what it is doing under it. */
 function NameButton({ device, name, status, className, last = null, opensPlayer = false, children }) {
@@ -156,10 +166,12 @@ export function PlayingCard({ device, state: reportedState, now, activity, match
   const moveHere = useMoveHere();
   const name = shownName(device);
   const snap = entry?.snapshot;
-  const rows = shownActivities(activity);
-  const item = playingItem(snap, activity);
-  const position = useDevicePosition(item ? sourceId : null, {
-    entry, playing: snap?.state === 'playing', remote: !device.isLocal,
+  const told = toldActivity({ entry, activity });
+  const rows = shownActivities(told);
+  const item = playingItem(snap, told);
+  // This page's own player has no remote clock: its last report is carried forward.
+  const position = useDevicePosition(item && !device.isLocal ? sourceId : null, {
+    entry, playing: !!item && snap?.state === 'playing',
   }) ?? snap?.position ?? 0;
 
   // The asked play state while its intent is open (every surface shows it).
@@ -202,7 +214,7 @@ export function PlayingCard({ device, state: reportedState, now, activity, match
       <div className="fleet-card-body">
         {match && <strong className="fleet-match">Shared match</strong>}
         {plain ? item && <PlayingItem item={item} position={position} name={name} moving={active} />
-          : <div className="fleet-activity"><ActivityView snapshot={activity} pictured={false} /></div>}
+          : <div className="fleet-activity"><ActivityView snapshot={told} pictured={false} /></div>}
         {words && <p className="fleet-intent" data-testid={`fleet-intent-${deviceId}`} role="status" aria-live="polite">{words}</p>}
         <StartLine device={device} name={name} status={startStatus} />
         {!activity && <AudienceRow audience={snap?.audience} deviceId={deviceId} />}

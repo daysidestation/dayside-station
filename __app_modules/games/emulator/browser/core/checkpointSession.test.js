@@ -174,6 +174,7 @@ describe('checkpoint lifecycle against real server persistence', () => {
     const point = session.chooseResume('where-stopped');
     expect(point.status).toBe('ready'); expect(point.resume.kind).toBe('state');
     expect(Buffer.from(point.resume.data).toString()).toBe('state-seed');
+    expect(Buffer.from(point.resume.battery).toString()).toBe('battery-seed');
     expect(point.artifactHash).toBe(head.artifacts.snapshot.hash);
     expect(session.confirmRestored({ status: 'ok', verified: true, provenance: point.provenance, artifactHash: head.artifacts.snapshot.hash }).status).toBe('ok');
   });

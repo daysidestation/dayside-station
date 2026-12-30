@@ -1,40 +1,20 @@
-// Beside each other in a small window, the page on the left. Its height never depends on which page is open.
+// One frame for whatever is on a screen: its name, the picture as large as there is room for with its tools down the
+// side, and what turns it. The height is set by where it stands, never by which page is open.
 .page-remote {
-  --page-height: 12.5rem;
-  display: grid;
-  grid-template: 'stage side' var(--page-height) / minmax(0, 1fr) minmax(0, 13rem);
-  gap: .5rem .75rem;
-  height: 16.5rem;
-  &:not([data-rail]) { --page-height: 16.5rem; }
-  &[data-rail] { grid-template: 'stage side' var(--page-height) 'rail rail' 3.5rem / minmax(0, 1fr) minmax(0, 13rem); }
-  // The /share page on its own, in a window with room for a larger page.
-  @media (min-width: 40rem) and (min-height: 45rem) {
-    --page-height: 26rem;
-    height: auto;
-    &:not([data-rail]) { --page-height: 30rem; }
-  }
+  display: flex;
+  flex-direction: column;
+  gap: .375rem;
+  height: var(--remote-height, 29rem);
+  &[data-photo] { height: min(var(--remote-height, 29rem), 24rem); @media (max-width: 26.9rem) { height: 21.5rem; } }
+  &--film { height: var(--film-height, 20rem); }
 
-  // A phone: the page above its controls.
-  @media (max-width: 26.9rem) {
-    height: auto;
-    &, &:not([data-rail]) { --page-height: 22rem; }
-    &, &[data-rail] { grid-template: 'stage' var(--page-height) 'side' auto 'rail' auto / minmax(0, 1fr); }
-  }
-
-  // One wide photo stands above its controls, where it is larger than beside them.
-  &[data-wide]:not([data-rail]) {
-    --page-height: 10.5rem;
-    height: auto;
-    grid-template: 'stage' var(--page-height) 'side' auto / minmax(0, 1fr);
-    .page-remote__side { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: .75rem; }
-    .page-remote__zoom { grid-column: 1 / -1; justify-self: center; max-width: 20rem; }
-    @media (min-width: 40rem) and (min-height: 45rem) { --page-height: 26rem; }
-    @media (max-width: 26.9rem) { --page-height: 16rem; }
-  }
-  // In the Library's narrower column a wide photo is no taller than this.
-  .peek-main &[data-wide]:not([data-rail]) { --page-height: 16rem; }
-
-  &__stage { grid-area: stage; container-type: size; display: grid; place-items: center; overflow: hidden; border-radius: var(--mantine-radius-sm); background: var(--mantine-color-dark-8); }
+  &__head { display: flex; align-items: center; gap: .75rem; min-height: 2.75rem; }
+  &__name { flex: 1; min-width: 0; }
+  &__where { flex: none; max-width: 50%; }
+  &__place { font-variant-numeric: tabular-nums; }
+  &__said { color: var(--mantine-color-text); }
+  &__body { flex: 1; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr) 2.5rem; gap: .5rem; }
+  &__stage { container-type: size; display: grid; place-items: start center; overflow: hidden; border-radius: var(--mantine-radius-sm); }
   // As large as fits, whichever side it meets first.
   &__pages {
     position: relative;
@@ -51,19 +31,16 @@
   // What the screen does not show is darker.
   &__frame { position: absolute; box-sizing: border-box; border: 2px solid var(--mantine-color-blue-4); border-radius: 2px; box-shadow: 0 0 0 100rem rgb(0 0 0 / 55%); pointer-events: none; }
 
-  &__side { grid-area: side; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; }
-  &__name { flex: 1; min-height: 0; }
-  // From here down everything stands on the page's lower edge, so no title or message moves it.
-  &__where { max-width: 100%; margin-bottom: .25rem; }
-  &__turns { display: flex; align-items: center; justify-content: space-between; width: 100%; }
-  &__place { font-variant-numeric: tabular-nums; }
+
+  // Their icons end on the page's edge, like everything above and below them.
+  &__tools { display: flex; flex-direction: column; margin-right: -.5rem; [aria-pressed='true'] { color: var(--mantine-color-blue-4); } }
   .mantine-ActionIcon-root[data-disabled] { background: none; opacity: .4; }
-  &__zoom { display: flex; justify-content: space-between; width: 100%; [aria-pressed='true'] { color: var(--mantine-color-blue-4); } }
-  &__turns, &__zoom { margin-inline: -.5rem; width: calc(100% + 1rem); }
+  &__foot { flex: none; display: flex; align-items: center; justify-content: center; gap: .25rem; margin-inline: -.5rem; > button { flex: none; } }
 
   &__rail {
-    grid-area: rail;
     position: relative;
+    flex: 1;
+    min-width: 0;
     display: flex;
     gap: .375rem;
     overflow-x: auto;
@@ -73,14 +50,4 @@
     button[aria-current] { border-color: var(--mantine-color-blue-4); opacity: 1; }
     img { display: block; height: 100%; background: var(--mantine-color-dark-6); }
   }
-}
-
-// A film's cover, as wide as the screen is for its height, with its name and the picture's controls beside it.
-.film-picture {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 11rem;
-  gap: .75rem;
-  .page-remote__stage { grid-area: auto; aspect-ratio: 16 / 9; align-self: start; img { object-fit: contain; } }
-  &__side { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; gap: .25rem; }
-  &__zoom { display: flex; [aria-pressed='true'] { color: var(--mantine-color-blue-4); } [data-disabled] { background: none; opacity: .4; } }
 }

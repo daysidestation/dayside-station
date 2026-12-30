@@ -269,6 +269,16 @@ describe('a held seek on a paused screen (review fix 5)', () => {
     await act(async () => { ctl.transport.seekAbs(100); });
     expect(screen.getByTestId('fleet-card-office')).toHaveTextContent('1:40');
   });
+
+  it('Home shows a new held spot at once', async () => {
+    report('office', 'paused', 42, T0);
+    const entries = [{ deviceId: 'office', contentId: 'plex:1', title: 'Bluey' }];
+    render(<Providers><PlayingNow entries={entries} nameFor={() => 'Office'} run={() => {}} favourites={new Set()} /></Providers>);
+    const bar = () => screen.getByTestId('home-now-office').querySelector('[role="progressbar"]');
+    expect(bar()).toHaveAttribute('aria-valuenow', String((100 * 42) / 600));
+    await act(async () => { ctl.transport.seekAbs(100); });
+    expect(bar()).toHaveAttribute('aria-valuenow', String((100 * 100) / 600));
+  });
 });
 
 describe('position unsubscribers (review fix 6)', () => {

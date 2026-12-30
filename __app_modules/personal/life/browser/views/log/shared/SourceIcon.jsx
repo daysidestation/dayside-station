@@ -7,20 +7,20 @@ import {
 import { humanize } from '../../../lib/format.js';
 
 const SOURCE_MAP = {
-  strava: { label: 'Strava', icon: IconRun, color: 'orange' },
-  fitness: { label: 'Fitness', icon: IconRun, color: 'orange' },
-  calendar: { label: 'Calendar', icon: IconCalendar, color: 'blue' },
-  weight: { label: 'Weight', icon: IconScale, color: 'green' },
-  github: { label: 'GitHub', icon: IconBrandGithub, color: 'dark' },
-  gmail: { label: 'Gmail', icon: IconMail, color: 'red' },
-  lastfm: { label: 'Last.fm', icon: IconMusic, color: 'grape' },
-  reddit: { label: 'Reddit', icon: IconBrandReddit, color: 'orange' },
-  shopping: { label: 'Shopping', icon: IconShoppingCart, color: 'teal' },
-  todoist: { label: 'Todoist', icon: IconChecklist, color: 'red' },
-  clickup: { label: 'ClickUp', icon: IconChecklist, color: 'violet' },
-  journalist: { label: 'Journalist', icon: IconNotebook, color: 'yellow' },
-  nutrition: { label: 'Nutrition', icon: IconApple, color: 'lime' },
-  checkins: { label: 'Check-ins', icon: IconMapPin, color: 'cyan' },
+  strava: { label: 'Strava', icon: IconRun },
+  fitness: { label: 'Fitness', icon: IconRun },
+  calendar: { label: 'Calendar', icon: IconCalendar },
+  weight: { label: 'Weight', icon: IconScale },
+  github: { label: 'GitHub', icon: IconBrandGithub },
+  gmail: { label: 'Gmail', icon: IconMail },
+  lastfm: { label: 'Last.fm', icon: IconMusic },
+  reddit: { label: 'Reddit', icon: IconBrandReddit },
+  shopping: { label: 'Shopping', icon: IconShoppingCart },
+  todoist: { label: 'Todoist', icon: IconChecklist },
+  clickup: { label: 'ClickUp', icon: IconChecklist },
+  journalist: { label: 'Journal', icon: IconNotebook },
+  nutrition: { label: 'Nutrition', icon: IconApple },
+  checkins: { label: 'Check-ins', icon: IconMapPin },
 };
 
 export function sourceLabel(source) {
@@ -28,21 +28,21 @@ export function sourceLabel(source) {
 }
 
 export function SourceIcon({ source, size = 'md', decorative = false }) {
-  const config = SOURCE_MAP[source] || { icon: IconChecklist, color: 'gray' };
+  const config = SOURCE_MAP[source] || { icon: IconChecklist };
   const Icon = config.icon;
 
   return (
-    <ThemeIcon color={config.color} variant="light" size={size} aria-hidden={decorative || undefined}>
+    <ThemeIcon color="var(--ds-accent)" variant="transparent" size={size} aria-hidden={decorative || undefined}>
       <Icon size={16} />
     </ThemeIcon>
   );
 }
 
-export function LabeledSource({ source, size = 'md', textSize = 'xs' }) {
+export function LabeledSource({ source, size = 'md', textSize = 'var(--ds-type-detail)' }) {
   return (
-    <Group gap={4} wrap="nowrap">
+    <Group gap="var(--ds-space-sm)" wrap="nowrap">
       <SourceIcon source={source} size={size} decorative />
-      <Text size={textSize}>{sourceLabel(source)}</Text>
+      <Text fz={textSize}>{sourceLabel(source)}</Text>
     </Group>
   );
 }

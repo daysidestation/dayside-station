@@ -1,8 +1,8 @@
 import { useState, useCallback, useMemo, useRef } from 'react';
-import {
-  Stack, Paper, Text, Group, Badge, ActionIcon,
-  Button, TextInput, Alert,
-} from '@mantine/core';
+import { TextInput } from '@mantine/core';
+import { Button, Callout } from '@/lib/ui';
+import { useLifeFeatures } from '../../hooks/useLifeFeatures.js';
+import './Plan.scss';
 import { IconArrowUp, IconArrowDown } from '@tabler/icons-react';
 import { useLifePlan } from "../../hooks/useLifePlan.js";
 import { LifePage, LoadingState, ErrorState } from "../../components/index.js";
@@ -10,7 +10,7 @@ import { humanize } from "../../lib/format.js";
 import { PlanCreateSheet } from "./PlanCreateSheet.jsx";
 import { useLifeUsername } from "../../hooks/useLifeUser.js";
 import { useLifePlanSubmission } from "../../hooks/LifePlanSubmissionContext.jsx";
-import { driftStatusColor } from "../../theme/semantics.js";
+
 
 function ValueCreateSheet({ onClose, createValue, getFallbackFocusTarget }) {
   const [name, setName] = useState('');
@@ -29,6 +29,7 @@ function ValueCreateSheet({ onClose, createValue, getFallbackFocusTarget }) {
 }
 
 export function ValuesView({ username }) {
+  const { enabled } = useLifeFeatures();
   const headingRef = useRef(null);
   const contextUsername = useLifeUsername();
   const { plan, loading, error, readError, refetch, reorderValue, createValue } = useLifePlan(username);
@@ -58,90 +59,42 @@ export function ValuesView({ username }) {
   }, [values, reorderValue]);
 
   const actions = (!loading && !readError) || opened
-    ? <Button disabled={valuesPending} onClick={() => setOpened(true)}>Add value</Button> : undefined;
+    ? <Button density="compact" disabled={valuesPending} onClick={() => setOpened(true)}>Add value</Button> : undefined;
   let content;
   if (loading) content = <LoadingState />;
   else if (readError) content = <ErrorState label="Values" error={readError} onRetry={refetch} />;
   else content = (
-    <>
-      {error && <Alert color="red" title="Couldn’t reorder values">{error}</Alert>}
-      {valuesPending && <Text size="sm" role="status">Saving value changes…</Text>}
-      {values.length === 0 && (
-        <Text size="sm" c="dimmed">No values defined yet — add one to rank what matters most.</Text>
-      )}
-
-      <Stack gap="sm">
-        {values.map((v, i) => (
-          <Paper key={v.id} p="sm" withBorder>
-            <Group justify="space-between">
-              <Group gap="sm">
-                <Badge circle size="lg" variant="filled" color="blue">
-                  {v.rank || i + 1}
-                </Badge>
-                <Stack gap={2}>
-                  <Text size="sm" fw={500}>{v.name}</Text>
-                  {v.description && (
-                    <Text size="xs" c="dimmed">{v.description}</Text>
-                  )}
-                </Stack>
-              </Group>
-
-              <Group gap="xs">
-                {v.alignment && (
-                  <Badge
-                    color={driftStatusColor(v.alignment)}
-                    variant="light"
-                    size="sm"
-                  >
-                    {v.alignment}
-                  </Badge>
-                )}
-                <ActionIcon
-                  className="ds-touch-target"
-                  variant="subtle"
-                  size="sm"
-                  aria-label={`Move ${v.name} up`}
-                  disabled={valuesPending || i === 0}
-                  onClick={() => run(submissionKey, () => moveValue(i, -1))}
-                >
-                  <IconArrowUp size={14} />
-                </ActionIcon>
-                <ActionIcon
-                  className="ds-touch-target"
-                  variant="subtle"
-                  size="sm"
-                  aria-label={`Move ${v.name} down`}
-                  disabled={valuesPending || i === values.length - 1}
-                  onClick={() => run(submissionKey, () => moveValue(i, 1))}
-                >
-                  <IconArrowDown size={14} />
-                </ActionIcon>
-              </Group>
-            </Group>
-
-            {v.justified_by?.length > 0 && (
-              <Group gap="xs" mt="xs">
-                <Text size="xs" c="dimmed">Justified by:</Text>
-                {v.justified_by.map((ref, j) => (
-                  <Badge key={j} variant="light" size="xs">
-                    {humanize(typeof ref === 'string' ? ref : ref?.belief)}
-                  </Badge>
-                ))}
-              </Group>
+    <div className="life-plan">
+      {error && <Callout tone="danger"><strong>Couldn’t reorder values</strong> {error}</Callout>}
+      {valuesPending && <p role="status">Saving value changes…</p>}
+      {!values.length && <p className="life-muted">No values defined yet. Which principle guides your hardest decisions?</p>}
+      {values.map((v, i) => (
+        <section key={v.id} className="life-plan__entry life-plan__row">
+          <span className="life-plan__rank">{v.rank || i + 1}</span>
+          <div className="life-plan__name">
+            <strong>{v.name}</strong> {v.alignment && <small className="life-muted">{v.alignment}</small>}
+            {v.description && <p>{v.description}</p>}
+            {enabled('beliefs') && v.justified_by?.length > 0 && (
+              <p className="life-plan__note">Supported by {v.justified_by.map(ref =>
+                humanize(typeof ref === 'string' ? ref : ref?.belief)).join(' · ')}</p>
             )}
-
             {v.conflicts_with?.length > 0 && (
-              <Group gap="xs" mt="xs">
-                <Text size="xs" c="red">Conflicts:</Text>
-                {v.conflicts_with.map((c, j) => (
-                  <Badge key={j} variant="light" size="xs" color="red">{humanize(c)}</Badge>
-                ))}
-              </Group>
+              <p className="life-plan__note">Conflicts with {v.conflicts_with.map(humanize).join(' · ')}</p>
             )}
-          </Paper>
-        ))}
-      </Stack>
-    </>
+          </div>
+          <div className="life-plan__tools">
+            <Button variant="plain" density="compact" aria-label={`Move ${v.name} up`}
+              disabled={valuesPending || i === 0} onClick={() => run(submissionKey, () => moveValue(i, -1))}>
+              <IconArrowUp size={18} />
+            </Button>
+            <Button variant="plain" density="compact" aria-label={`Move ${v.name} down`}
+              disabled={valuesPending || i === values.length - 1} onClick={() => run(submissionKey, () => moveValue(i, 1))}>
+              <IconArrowDown size={18} />
+            </Button>
+          </div>
+        </section>
+      ))}
+    </div>
   );
 
   return (

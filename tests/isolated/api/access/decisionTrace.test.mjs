@@ -8,8 +8,10 @@ import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import yaml from 'js-yaml';
 import { readContractManifests } from '#composition/access/accessModelSources.mjs';
-import { checkHistoryExamples, listedDocuments, registeredDocuments } from './explorerProof.mjs';
+import { checkDocuments, checkHistoryExamples, listedDocuments, registeredDocuments } from './explorerProof.mjs';
 import { afterAll, beforeAll, expect, it } from 'vitest';
+import { reviewEmptyFleet } from '../../../_lib/emptyFleetReview.mjs';
+import { accessCallerKinds } from '../../../../shared/contracts/access.mjs';
 import { harnessHousehold } from '../../../../scripts/harness/household.mjs';
 import { createInstallation, enforceAccess, mintRunToken, removeInstallation, withInstallation } from '../../../../scripts/harness/installations.mjs';
 
@@ -30,14 +32,28 @@ function health(events) {
   return { exit: status, ...JSON.parse(stdout) };
 }
 
-function expectedDocuments(house, effectiveSubjects) {
+async function ownerCatalog(house, client, token) {
+  const catalog = await client.app(explorer + '/catalog', { token });
+  expect(catalog.status).toBe(200);
+  const paths = catalog.body.openApi.paths;
+  checkHistoryExamples(paths);
+  const accessReview = await client.app(access, { token });
+  expect(accessReview.status).toBe(200);
+  const { revision, effectiveSubjects } = accessReview.body;
   const { status, stdout } = spawnSync(process.execPath, ['tools/cli/identity-access.cli.mjs', 'surface-inventory'],
     { env: house.env, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
   if (status !== 0) throw new Error('Could not read the trace installation inventory');
   const { contracts, actions } = JSON.parse(stdout).registrations;
   const policy = yaml.load(readFileSync(join(house.dataDir, 'household/auth/access.yml'), 'utf8'));
   const { members } = yaml.load(readFileSync(join(house.dataDir, 'household/auth/memberships.yml'), 'utf8'));
-  return registeredDocuments({ contracts, actions, manifests: readContractManifests(), policy, members, effectiveSubjects });
+  const manifests = readContractManifests();
+  const expected = registeredDocuments({ contracts, actions, manifests, policy, members, effectiveSubjects });
+  const listed = listedDocuments(paths);
+  const device = manifests.find(row => row.owner === '__capabilities/device-dispatch');
+  const registered = contracts.filter(row => row.owner === device.owner && row.channel === 'http');
+  const deviceIds = new Set(device.operations.map(row => row.operationId));
+  const eligible = expected.filter(row => deviceIds.has(row[3]));
+  return { paths, revision, effectiveSubjects, expected, listed, device, registered, eligible };
 }
 
 beforeAll(async () => {
@@ -55,17 +71,13 @@ beforeAll(async () => {
     };
     const change = async candidate => send(access + '/activate', await prepare(candidate));
     await change({ kind: 'saveRole', role: { id: 'mechanic', name: 'Mechanic', direct: ['automotive.read'], parents: [] } });
-    const catalog = await client.app(explorer + '/catalog', { token: admin });
-    expect(catalog.status).toBe(200);
-    checkHistoryExamples(catalog.body.openApi.paths);
-    seen.listedDocuments = listedDocuments(catalog.body.openApi.paths);
-    const operation = catalog.body.openApi.paths[vehicles].get;
+    const { paths, revision, effectiveSubjects, ...coverage } = await ownerCatalog(house, client, admin);
+    seen.starter = coverage;
+    const operation = paths[vehicles].get;
     seen.operationId = operation['x-dayside-iam'].registeredOperationId ?? operation.operationId;
     const step = (name, response) => record(run, name, response);
     // Use the very same signed-in owner for all three observations. A different
     // person's proof, or an assumed role, would describe a different request.
-    const { revision, effectiveSubjects } = (await client.app(access, { token: admin })).body;
-    seen.expectedDocuments = expectedDocuments(house, effectiveSubjects);
     const target = { subject: { kind: 'person', id: 'admin' }, action: 'automotive.read', revision,
       resource: { type: 'router', id: 'automotive', householdId: 'default' } };
     seen.choices = effectiveSubjects.find(row => row.kind === target.subject.kind && row.id === target.subject.id)
@@ -79,7 +91,7 @@ beforeAll(async () => {
     await step('denied', denied);
     seen.foreign = await send(access + '/effective', { ...target, resource: { ...target.resource, householdId: 'elsewhere' } });
     await step('simulated', await send(explorer + '/explain', { operationId: seen.operationId, variant: '', params: {}, roleId: 'mechanic' }));
-    const [, one] = Object.entries(catalog.body.openApi.paths).find(([path, item]) => path.startsWith('/api/v1/automotive/') && path.includes('{') && item.delete);
+    const [, one] = Object.entries(paths).find(([path, item]) => path.startsWith('/api/v1/automotive/') && path.includes('{') && item.delete);
     seen.named = await send(explorer + '/explain', { operationId: one.delete['x-dayside-iam'].registeredOperationId ?? one.delete.operationId, variant: '', params: {} });
     // A mandatory limit stands above the owner's role and above a personal exception. Only this
     // installation's disposable copy names it, and it is taken out again.
@@ -165,17 +177,115 @@ it('refuses the same denied owner in Admin, Explorer and dispatch', () => {
   expect(seen.mandatoryLifted.response.status).toBe(200);
 });
 
-it('lists for the owner every running HTTP operation their household role covers, and nothing else', () => {
-  const { expectedDocuments, listedDocuments } = seen;
-  for (const rows of [expectedDocuments, listedDocuments]) {
-    const addresses = rows.map(row => JSON.stringify(row.slice(0, 3)));
-    expect(new Set(addresses).size).toBe(addresses.length);
+function checkOwnerCatalog(state, { expected, listed, eligible }) {
+  checkDocuments(expected, listed);
+  const health = [['/healthz', 'platform.health.root'], ['/api/v1/health/live', 'platform.health.live']];
+  for (const [path, id] of health) {
+    expect(listed).toContainEqual(['*', path, '', id, null, 'public', null]);
   }
-  const expected = new Set(expectedDocuments.map(row => JSON.stringify(row)));
-  const listed = new Set(listedDocuments.map(row => JSON.stringify(row)));
-  expect([...expected].filter(row => !listed.has(row)), 'missing Explorer documents').toEqual([]);
-  expect([...listed].filter(row => !expected.has(row)), 'unexpected Explorer documents').toEqual([]);
+  if (process.env.DAYSIDE_EXPLORER_COUNTS === '1') {
+    const counts = rows => new Set(rows.map(row => JSON.stringify(row.slice(0, 2)))).size + '/' + rows.length;
+    const publicHealth = listed.filter(row => health.some(([path, id]) => row[1] === path && row[3] === id));
+    console.info(`Explorer ${state} documents/variants eligible ${counts(expected)} listed ${counts(listed)} health ${counts(publicHealth)} device ${counts(eligible)}`);
+  }
+}
+
+it('lists for the owner every running HTTP operation their household role covers, and nothing else', () => {
+  checkOwnerCatalog('starter', seen.starter);
+  expect(seen.starter.eligible).toEqual([]);
 });
+
+async function checkPermissionCallers(client, token) {
+  const catalog = await client.app(access + '/catalog', { token });
+  const tree = await client.app(access + '/permission-tree', { token });
+  const invalid = new Set();
+  function index(response, callers) {
+    expect(response.status).toBe(200);
+    const rows = response.body?.permissions;
+    expect(Array.isArray(rows) && rows.length > 0).toBe(true);
+    const byId = new Map();
+    for (const row of rows) {
+      const id = row?.id;
+      if (typeof id !== 'string' || !id.trim()) throw new Error('Permission without an ID');
+      const kinds = callers(row);
+      if (byId.has(id) || !Array.isArray(kinds) || !kinds.length
+          || new Set(kinds).size !== kinds.length || !kinds.every(kind => accessCallerKinds.includes(kind))) {
+        invalid.add(id);
+        continue;
+      }
+      byId.set(id, [...kinds].sort().join(','));
+    }
+    return byId;
+  }
+  const listed = index(catalog, row => row.callerKinds);
+  const conditions = index(tree, row => row.conditions?.callerKinds);
+  for (const [id, kinds] of listed) {
+    if (conditions.get(id) !== kinds) invalid.add(id);
+  }
+  expect([...invalid].sort(), 'Permission IDs with missing, duplicate or inconsistent caller kinds').toEqual([]);
+}
+
+async function checkPhoneTemplates(client, token, { device, eligible }) {
+  const visible = new Set(eligible.map(row => row[5] === 'protected' ? row[6] : null));
+  const permissions = device.permissions.filter(permission => permission.resourceType === 'device');
+  const phone = permissions.filter(permission => permission.relationship === 'device-owner'
+    && permission.scope === 'household' && permission.defaultRoles.includes('owner')
+    && permission.callerKinds.includes('account') && permission.surfaces.includes('browser'));
+  expect(phone.map(row => row.id).sort()).toEqual(['nfc.tags.map', 'nfc.tags.read', 'nfc.tags.remove', 'nfc.taps.submit']);
+  const meeting = permissions.filter(row => row.resolver === 'meeting.device');
+  expect(meeting.map(row => row.id).sort()).toEqual(['device.meetings.join', 'device.meetings.read']);
+  for (const row of meeting) {
+    expect(row.defaultRoles).not.toContain('owner');
+    expect(visible.has(row.id)).toBe(false);
+  }
+  for (const id of ['tablet.escape.request', 'otp.cards.enroll']) {
+    expect(permissions.find(row => row.id === id)?.callerKinds).toEqual(['device']);
+    expect(visible.has(id)).toBe(false);
+  }
+
+  const templates = device.operations.filter(row => phone.some(permission => permission.id === row.action));
+  expect(templates).toHaveLength(4);
+  for (const { action, operationId, variant } of templates) {
+    expect(visible.has(action)).toBe(true);
+    const explain = params => client.app(explorer + '/explain', {
+      method: 'POST', token, body: { operationId, variant, params },
+    });
+    const missing = await explain({});
+    expect(missing.status).toBe(200);
+    expect(missing.body).toMatchObject({ mode: 'simulation', conditional: true, effect: 'deny',
+      unmetConditions: expect.arrayContaining(['device', 'verified_resource']) });
+    expect(missing.body).not.toHaveProperty('resource');
+    const named = await explain({ deviceId: 'absent-phone' });
+    expect(named.status).toBe(404);
+    expect(named.body).toEqual({ status: 404 });
+  }
+}
+
+it('lists exactly the eligible owner documents and variants after empty-fleet device review', async () => {
+  const reviewed = await createInstallation({ name: 'trace-reviewed', configure: async fixture => {
+    await harnessHousehold(fixture);
+    reviewEmptyFleet(fixture);
+  } });
+  try {
+    await enforceAccess(reviewed);
+    const coverage = await withInstallation(reviewed, async client => {
+      const run = client.run(mintRunToken(reviewed, { roles: ['opusDei'], principal: 'suite' }).token);
+      const { token } = (await run.persona('admin', { strong: true })).body;
+      const result = await ownerCatalog(reviewed, client, token);
+      checkOwnerCatalog('reviewed', result);
+      await checkPhoneTemplates(client, token, result);
+      await checkPermissionCallers(client, token);
+      return result;
+    });
+    const { device, registered, eligible } = coverage;
+    const keys = rows => rows.map(row => JSON.stringify([row.operation, row.variant, row.operationId, row.access, row.action])).sort();
+    expect(keys(registered)).toEqual(keys(device.operations.filter(row => row.channel === 'http')));
+    expect(registered.length).toBeGreaterThan(seen.starter.registered.length);
+    expect(eligible.some(row => row[5] === 'public')).toBe(true);
+    expect(eligible.some(row => row[5] === 'protected' && row[2])).toBe(true);
+    expect(eligible.length).toBeLessThan(registered.length);
+  } finally { removeInstallation(reviewed); }
+}, 420_000);
 
 it('keeps opposite decisions separate when the same operation is requested concurrently', () => {
   expect(seen.denied.response.headers['x-request-id']).not.toBe(seen.dispatched.response.headers['x-request-id']);

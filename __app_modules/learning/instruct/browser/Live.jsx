@@ -8,7 +8,8 @@ import { ClipPlayer, PrivatePreview } from './ClipPlayer.jsx';
 import { controls, modes, wholeClip } from '../portable/activity.mjs';
 import { Identity, Status } from './Progress.jsx';
 import { ReadingPosition, SchoolRead, Waiting } from './SchoolRead.jsx';
-import { AssignmentsShape, LessonShape, LiveShape, PianosShape } from './shapes.jsx';
+import { AssignmentsShape, LessonShape, LiveShape } from './shapes.jsx';
+import { Places } from './visit/Places.jsx';
 import { instructLocation } from './teacherLocation.js';
 
 const requestsDirection = action => action === 'acquire' || action === 'takeover';
@@ -71,13 +72,15 @@ export function Live({ api }) {
   const query = new URLSearchParams(location.search);
   const lesson = query.get('lesson');
   const assignmentId = query.get('liveAssignment');
+  const [visiting, setVisiting] = useState(false);
   return <ReadingPosition>
     <header>
       <h2 tabIndex={-1}>Lessons</h2>
       {lesson || assignmentId ? <Link state={location.state} to={open(location)}>All lessons</Link>
         : <Link state={location.state} to={instructLocation(location, { view: 'schedule' })}>Choose a scheduled lesson</Link>}
     </header>
-    {api.calls && !lesson && !assignmentId && <PianoCalls calls={api.calls} />}
+    {api.calls && !lesson && !assignmentId && <Places calls={api.calls} books={api.books} onVisiting={setVisiting} />}
+    <div className="visit-rest" hidden={visiting}>
     {lesson ? <Room key={lesson} api={api} sessionId={lesson} /> :
       <SchoolRead load={api.sessions} label="Live lessons" placeholder={LiveShape}>{({ sessions }, deny) =>
         <>
@@ -98,24 +101,8 @@ export function Live({ api }) {
           </li>)}</ul> : <p>No lessons in progress.</p>}
         </section>
       </>}</SchoolRead>}
+    </div>
   </ReadingPosition>;
-}
-
-function PianoCalls({ calls }) {
-  const [version, setVersion] = useState(0);
-  const refresh = useCallback(() => setVersion(value => value + 1), []);
-  const { Tutor } = calls;
-  // The list stays mounted through a call, so a refresh of it never drops the line.
-  const [pianos, setPianos] = useState(null);
-  const load = useCallback(signal => calls.pianos(signal), [calls]);
-  useEffect(() => {
-    if (!version) return undefined;
-    const controller = new AbortController();
-    load(controller.signal).then(data => data && setPianos(data.pianos)).catch(() => {});
-    return () => controller.abort();
-  }, [load, version]);
-  return <SchoolRead load={load} label="Pianos" placeholder={PianosShape}>{(data, deny) =>
-    <Suspense fallback={<Waiting label="Pianos" placeholder={PianosShape} />}><Tutor pianos={pianos ?? data.pianos} calls={calls} onDenied={deny} onChanged={refresh} /></Suspense>}</SchoolRead>;
 }
 
 function Prepare({ api, assignment, learner, deny }) {

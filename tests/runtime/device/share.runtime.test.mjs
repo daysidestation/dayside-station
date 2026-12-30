@@ -147,7 +147,7 @@ async function browse(folder) {
   /** The popout's own page in a tab, opened with what `ds` or a menu would have left for it. */
   const open = async (hash, at = origin) => {
     const page = await context.newPage()
-    await page.setViewportSize({ width: 440, height: 420 })
+    await page.setViewportSize({ width: 440, height: 500 })
     await worker.evaluate(([station, hash]) => Promise.all([chrome.storage.local.set({ station }), chrome.storage.session.set({ popout: station + '/share' + hash })]), [at, hash])
     await page.goto(base + 'popup.html')
     return page
@@ -250,7 +250,7 @@ test('one extension carries every feature, and the build decides which', async (
     await expect(typed.getByText('Two eggs and toast')).toBeVisible()
     await expect(typed.getByRole('link', { name: 'Open Notes' })).toHaveAttribute('href', origin + '/notes')
     expect(kept.map(({ body }) => body)).toEqual(['Two eggs and toast'])
-    await typed.setViewportSize({ width: 440, height: 420 })
+    await typed.setViewportSize({ width: 440, height: 500 })
     await typed.screenshot({ path: info.outputPath('typed.png') })
     await typed.close()
     // With nowhere to send it, what was typed stays on screen.
@@ -305,7 +305,7 @@ test('opens and saves with the station away, and delivers it once when the stati
     const page = await open('#text=Fix+the+tap&to=note')
     await expect(note(page)).toHaveValue('Fix the tap')
     // One size, whatever is in it.
-    expect(await page.evaluate(() => [document.body.offsetWidth, document.body.offsetHeight])).toEqual([440, 420])
+    expect(await page.evaluate(() => [document.body.offsetWidth, document.body.offsetHeight])).toEqual([440, 500])
     await save(page).click()
     await expect(page.getByText('Kept in the outbox. It goes to your station by itself once it answers.')).toBeVisible()
     await page.getByRole('button', { name: 'Outbox, 1 not sent' }).click()
@@ -410,7 +410,7 @@ test('the button keeps the page as its article, and selected words as a note fro
     const press = async () => {
       const tab = await worker.evaluate(async url => { const [{ id, title }] = await chrome.tabs.query({ url }); return { id, title, url } }, address)
       const page = await context.newPage()
-      await page.setViewportSize({ width: 440, height: 420 })
+      await page.setViewportSize({ width: 440, height: 500 })
       await page.addInitScript(tab => { if (globalThis.chrome?.tabs) chrome.tabs.query = async () => [tab] }, tab)
       await page.goto(base + 'popup.html')
       return page
@@ -499,8 +499,8 @@ test('a magazine or a photo on a screen is worked by its pages, and a film by it
       return route.fulfill({ json: { kind: 'video', title: items[url].title, contentId: items[url].contentId, format: items[url].format, thumbnail: '/api/v1/proxy/komga/cover' } })
     })
     const fits = async popout => {
-      // The words and buttons beside the page do not run into the pages below it.
-      expect(await popout.evaluate(() => { const side = document.querySelector('.page-remote__side'); return side.scrollHeight - side.clientHeight })).toBeLessThanOrEqual(0)
+      // The page and its tools do not run into the pages below them.
+      expect(await popout.evaluate(() => { const body = document.querySelector('.page-remote__body'); return body.scrollHeight - body.clientHeight })).toBeLessThanOrEqual(0)
       expect(await popout.evaluate(() => { const page = document.querySelector('.share-page'); return page.scrollHeight - page.clientHeight })).toBeLessThanOrEqual(0)
     }
     const show = async url => {
@@ -525,6 +525,9 @@ test('a magazine or a photo on a screen is worked by its pages, and a film by it
     // A wide screen shows two pages side by side after the cover.
     await magazine.getByRole('button', { name: 'Next page' }).click()
     await expect(magazine.getByText('2–3 of 5')).toBeVisible()
+    // Two open pages are as wide as the popout leaves beside their tools.
+    expect((await magazine.locator('.page-remote__pages').boundingBox()).width).toBeGreaterThan(340)
+    await magazine.screenshot({ path: info.outputPath('spread.png') })
     await expect.poll(() => told).toEqual([{ action: 'goTo', page: 2 }])
     await magazine.getByRole('button', { name: 'Pages 4 and 5' }).click()
     await expect.poll(() => told.at(-1)).toEqual({ action: 'goTo', page: 4 })

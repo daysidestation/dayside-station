@@ -69,7 +69,7 @@ button.ec-chest {
   --mint: #7fdfce;
   color: var(--ds-text-high, #edf2fa);
   background: #0e141a;
-  container-type: inline-size;
+  container: rewards / inline-size;
   box-sizing: border-box;
   padding: 1.25em;
   font: 500 clamp(16px, min(1.48vw, 2.35vh), 32px)/1.18 "Roboto Condensed", sans-serif;
@@ -286,6 +286,23 @@ button.ec-chest {
     gap: .3em;
     min-width: 4.4em;
   }
+  .ec-onway { display: inline-flex; align-items: center; gap: .25em; color: var(--mint); white-space: nowrap; svg { width: 1.1em; height: 1.1em; } }
+  b > .ec-onway { display: flex; }
+  .ec-wallet { display: flex; flex-wrap: wrap; align-items: center; gap: .3em 1em; }
+  // Always on screen, whatever scrolls behind it.
+  .ec-exits {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: .75em;
+    margin-top: .7em;
+    pointer-events: none;
+    button { pointer-events: auto; min-height: 3.4em; padding-inline: 1.4em; border-radius: 2em; background: #26323d; box-shadow: 0 .15em .6em #0009; }
+    .ec-close { width: 3.4em; padding: 0; border-radius: 50%; svg { width: 1.7em; height: 1.7em; } }
+  }
   .ec-loading { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); }
   // Same boxes, unreadable text: a bar stands where each value will be.
   &[data-loading] {
@@ -356,14 +373,24 @@ button.ec-chest {
   .ec-detail {
     max-width: 62em;
     margin: auto;
-    > button { justify-self: start; }
     // On a wall screen the page sits in the middle, not at the top of an empty half.
-    &:has(.ec-feature) { min-height: min(100cqh, calc(100dvh - 3em)); grid-template-rows: auto 1fr; .ec-feature { align-self: center; padding-bottom: 4em; } }
+    &:has(.ec-feature) { grid-template-rows: 1fr; .ec-feature { align-self: center; } }
   }
   .ec-history {
     margin-top: 1.25em;
     button { justify-content: space-between; text-align: left; }
     small { display: block; }
+  }
+  // A whole wall screen: the page fills it, so the way out is always in its bottom right corner.
+  &[data-layout="competition"] {
+    display: flex;
+    flex-direction: column;
+    min-height: 100dvh;
+    padding-block: 1em;
+    font-size: clamp(16px, min(1.35vw, 2.1vh), 32px);
+    .ec-heading { margin-bottom: .8em; }
+    .ec-body, .ec-detail { flex: 1; }
+    .ec-detail { width: 100%; margin-block: 0; }
   }
   &[data-layout="competition"] .ec-grid:not([data-density="sparse"]) { --cols: 5; }
   &[data-layout="inline"], &[data-layout="compact"] {
@@ -372,20 +399,74 @@ button.ec-chest {
     .ec-panel { padding: .65em; }
     .ec-grid { --size: 3.4em; }
   }
-  @container (max-width: 960px) {
+  // Exactly as tall as its host, which is a size container: the type scales so that every page fits, and nothing scrolls.
+  &[data-layout="paged"] {
+    container: none;
+    container-type: normal;
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+    font-size: clamp(9px, min(1.46cqw, 2.55cqh), 32px);
+    .ec-heading { flex-wrap: nowrap; }
+    .ec-page, .ec-pair { display: grid; gap: .7em; min-width: 0; min-height: 0; }
+    .ec-page { flex: 1; grid-template-rows: minmax(0, 1fr); }
+    .ec-page:has(> :nth-child(2)) { grid-template-rows: auto minmax(0, 1fr); }
+    .ec-pair { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .ec-goals, .ec-contests { display: grid; gap: .7em; grid-template-rows: auto minmax(0, 1fr); }
+    .ec-panel > header { justify-content: flex-start; min-height: 2.6em; > :nth-child(2) { margin-left: auto; } }
+    .ec-totals { padding-inline: 1.2em; }
+    .ec-achievements { border: 0; padding: 0; span { gap: .25em; } }
+    .ec-weekly { flex: 0 1 auto; strong + strong { margin-left: .4em; } }
+    .ec-goals-list { grid-auto-rows: minmax(0, 1fr); align-content: stretch; }
+    .ec-goal { min-height: 0; .ec-symbol { width: 2.6em; } }
+    .ec-pair .ec-goals-list { grid-template-columns: minmax(0, 1fr); }
+    .ec-grid { --size: 5.4em; font-size: 1em; gap: .5em; grid-auto-rows: minmax(0, 1fr); }
+    .ec-areas { display: flex; flex-direction: column; gap: .5em; min-height: 0; > .ec-pager { align-self: flex-end; } }
+    .ec-bands { flex: 1; display: grid; gap: .7em; min-height: 0; }
+    .ec-band {
+      display: grid;
+      grid-template-columns: 6.5em minmax(0, 1fr);
+      gap: .8em;
+      align-items: center;
+      min-height: 0;
+      > h3 { flex-direction: column; font-size: 1.2em; .ec-symbol { font-size: 1.2em; } }
+      > div { height: 100%; min-height: 0; }
+      .ec-goals-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .ec-grid { grid-auto-rows: minmax(0, 13em); align-content: center; }
+      .ec-goal:only-child { grid-column: 1 / -1; }
+    }
+    .ec-badge { padding-block: 0; }
+    .ec-pair .ec-grid { --cols: 3; --size: 5em; }
+    .ec-detail { flex: 1; min-height: 0; width: 100%; margin-block: 0; }
+  }
+  .ec-tabs {
+    display: flex;
+    gap: .3em;
+    margin-inline: auto;
+    padding: .25em;
+    border: 1px solid var(--border);
+    border-radius: 1em;
+    background: #141b22;
+    button { border-color: transparent; background: transparent; color: var(--muted); font-weight: 700; padding-inline: .9em; svg { font-size: 1.25em; width: 1em; height: 1em; } }
+    button[aria-pressed="true"] { color: var(--ds-text-high, #edf2fa); background: #324551; }
+  }
+  .ec-all { padding-right: .5em; svg { width: 1.2em; height: 1.2em; } }
+  .ec-pager { display: inline-flex; align-items: center; gap: .5em; button { padding: .3em .7em; } button:disabled { opacity: .35; cursor: default; } }
+  @container rewards (max-width: 960px) {
     .ec-body:has(> :nth-child(2)) { grid-template-columns: 1fr; }
   }
-  @container (max-width: 700px) {
+  @container rewards (max-width: 700px) {
     .ec-feature, .ec-feature[data-empty] { grid-template-columns: minmax(0, 1fr); gap: 1em; .ec-prize { width: auto; } }
     .ec-prize { --size: 6.5em; padding: .5em; }
-    .ec-detail:has(.ec-feature) { min-height: 0; .ec-feature { padding-bottom: 0; } }
+    .ec-detail:has(.ec-feature) { min-height: 0; }
     .ec-goals-list { grid-template-columns: 1fr; }
     .ec-body .ec-grid:not([data-density="sparse"]) { --cols: 3; }
     .ec-weekly { justify-content: flex-start; small { text-align: left; } }
     .ec-heading nav { margin: 0; gap: .25em; }
     .ec-heading button { padding-inline: .45em; }
   }
-  @container (max-width: 480px) {
+  @container rewards (max-width: 480px) {
     .ec-body .ec-contests .ec-grid[data-density] { --cols: 2; --size: 3.5em; }
     .ec-body .ec-standing, header { flex-wrap: wrap; }
     .ec-standing .ec-track { display: none; }

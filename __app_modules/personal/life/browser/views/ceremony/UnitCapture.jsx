@@ -1,7 +1,9 @@
+import { useLifeFeatures } from '../../hooks/useLifeFeatures.js';
 import { useId } from 'react';
 import { Stack, Text, Textarea, Group, Badge, Paper, Chip } from '@mantine/core';
 
 export function UnitCapture({ step, content, responses, setResponse }) {
+  const { enabled } = useLifeFeatures();
   const moodLabelId = useId();
   if (step === 0) {
     // Completion records may nest the POST body ({responses: {...}}) inside the
@@ -23,9 +25,9 @@ export function UnitCapture({ step, content, responses, setResponse }) {
         )}
         <Text size="sm" fw={500}>Review: How did this unit go?</Text>
         <Text size="xs" c="dimmed">
-          Think about your active goals and whether you followed your rules.
+          Think about a moment you would like to remember.
         </Text>
-        {(content?.activeGoals || []).map(g => (
+        {enabled('goals') && (content?.activeGoals || []).map(g => (
           <Group key={g.id} gap="xs">
             <Badge size="xs" variant="light">{g.state}</Badge>
             <Text size="sm">{g.name}</Text>

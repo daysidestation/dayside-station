@@ -206,3 +206,23 @@ it.each(['/life/plan/beliefs', '/life/log'])('opens Log from %s through the pale
   expect(location.pathname).toBe('/life/log');
   expect(location.state).toEqual(pathname === '/life/log' ? state : null);
 });
+
+it('keeps Notes outside Life and suppresses disabled journal category reads', async () => {
+  localStorage.setItem('life.modules.v1.local', JSON.stringify(['timeline', 'notes', 'capture']));
+  const member = { username: 'reader', displayName: 'Reader' };
+  DaysideAPI.mockImplementation(async path => {
+    if (path === 'api/v1/life/users') return { users: [member] };
+    if (path === 'api/v1/life/user') return member;
+    return { days: {} };
+  });
+  render(<MemoryRouter initialEntries={['/life/log/category/journal']}>
+    <Routes><Route path="/life/*" element={<LifeApp />} /></Routes>
+  </MemoryRouter>);
+  expect(await screen.findByLabelText('Ending')).toBeVisible();
+  expect(DaysideAPI.mock.calls.some(([path]) => path.includes('/category/journal'))).toBe(false);
+  expect(screen.queryByRole('link', { name: /Notes/ })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Life tools' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Capture' }));
+  expect(screen.getByRole('link', { name: /Open Notes/ })).toHaveAttribute('href', '/notes');
+  expect(screen.queryByRole('link', { name: /New journal entry/ })).toBeNull();
+});

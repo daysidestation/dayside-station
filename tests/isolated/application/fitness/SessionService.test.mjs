@@ -488,6 +488,24 @@ describe('SessionService', () => {
     });
   });
 
+  describe('findResumable — by session', () => {
+    test('finds the workout a reload interrupted, whatever it was playing, and no other', async () => {
+      const now = Date.now();
+      const row = (sessionId, over) => ({ sessionId, startTime: now - 600_000, endTime: now - 10_000, durationMs: 590_000,
+        finalized: false, timeline: { series: {}, events: [] }, ...over });
+      const mine = row('20260111120000');
+      mockStore.findByDate.mockResolvedValue([mine, row('20260111121500', { media: { primary: { contentId: 'plex:123' } } })]);
+      mockStore.findById.mockResolvedValue(mine);
+      const found = await service.findResumable(null, 'test-hid', { sessionId: 'fs_20260111120000' });
+      expect(found.resumable).toBe(true);
+      expect(mockStore.findById.mock.calls.at(-1)[0]).toBe('20260111120000');
+
+      mockStore.findByDate.mockResolvedValue([{ ...mine, finalized: true }]);
+      expect((await service.findResumable(null, 'test-hid', { sessionId: 'fs_20260111120000' })).resumable).toBe(false);
+      expect(await service.findResumable(null, 'test-hid')).toEqual({ resumable: false });
+    });
+  });
+
   describe('findResumable — bare contentId tolerance', () => {
     test('matches when caller sends bare plex localId but storage has prefixed contentId', async () => {
       const now = Date.now();

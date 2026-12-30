@@ -1,0 +1,29 @@
+@use '../../../../../../frontend/src/styles/breakpoints' as bp;
+
+.life-schedule {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+  legend { font-size: var(--ds-type-detail); }
+  > div {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--ds-space-sm);
+    margin-top: var(--ds-space-sm);
+  }
+}
+
+.life-goal-item {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--ds-space-sm) var(--ds-space-md);
+  border-bottom: 1px solid var(--ds-border);
+  padding-block: var(--ds-space-sm);
+
+  .life-plan__goal {
+    flex: 1 1 15rem;
+    @include bp.mobile-only { flex-basis: 100%; padding-block-end: 0; }
+  }
+}

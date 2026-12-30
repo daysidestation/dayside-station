@@ -128,7 +128,7 @@ export class PrintService {
 
   /** A user's rolling-window usage (for the quota banner). */
   getQuota(userId) {
-    const jobs = this.#ds.readPrintLog().filter((j) => j.userId === userId);
+    const jobs = this.#ds.readPrintLog().filter((j) => j.userId === userId && j.delivery !== 'failed');
     const policy = this.#policy;
     const cutoff = this.#now() - policy.windowMinutes * 60000;
     const pagesInWindow = jobs.reduce((s, j) => {
@@ -147,15 +147,62 @@ export class PrintService {
     return this.#userService.getHouseholdRoster().find((r) => r.id === userId)?.name ?? null;
   }
 
-  async #print(pdf, { jobName, user, copies }) {
-    return this.#printer.printPdf(pdf, { jobName, user, copies });
+  // The log is the durable attempt ledger. Reserve quota before sending.
+  // A restart after reservation must never send an approval a second time.
+  async #dispatch(pdf, options, entry) {
+    const { attemptId, requestId } = entry;
+    this.#ds.appendPrintLog({ ...entry, delivery: 'unknown' });
+    const record = (delivery, jobId = null) => {
+      try {
+        this.#ds.recordPrintOutcome?.(attemptId, { delivery, jobId });
+        if (requestId) {
+          const pending = this.#ds.readPrintPending();
+          this.#ds.savePrintPending(pending.map(row => row.id === requestId
+            ? { ...row, attemptId, status: delivery === 'confirmed' ? 'sent' : delivery,
+              delivery, sentAt: entry.at, approvedBy: entry.approvedBy } : row));
+        }
+      } catch (error) {
+        this.#logger.warn?.('school.print.outcome-write-failed', { attemptId, delivery, code: error.code });
+      }
+      this.#logger.info?.('school.print.delivery', { attemptId, requestId, jobId, delivery });
+    };
+    let receipt;
+    let observed;
+    try {
+      receipt = await this.#printer.printPdf(pdf, { ...options, onOutcome: ({ outcome, jobId }) => {
+        if (observed === 'confirmed' || observed === 'failed') return;
+        observed = outcome === 'completed' ? 'confirmed' : outcome === 'failed' ? 'failed' : 'unknown';
+        record(observed, jobId);
+      } });
+    } catch (error) {
+      // A broken connection may follow transmission. Only a definite
+      // preflight refusal releases the reservation immediately.
+      const refused = ['INVALID_DOCUMENT', 'PRINT_FORMAT_UNSUPPORTED', 'PRINT_VALIDATE_FAILED'].includes(error?.code)
+        || error?.code?.startsWith('RASTERIZE_');
+      this.#logger.warn?.('school.print.dispatch-error', { attemptId, code: error?.code });
+      receipt = refused ? { ok: false } : null;
+    }
+    const delivery = receipt?.ok === false ? 'failed' : receipt?.ok === true ? 'sent' : 'unknown';
+    if (!observed) record(delivery, receipt?.jobId ?? null);
+    return { decision: observed ?? delivery, attemptId, pages: entry.pages };
+  }
+
+  #requests() {
+    const rows = this.#ds.readPrintPending();
+    const attempts = new Map(this.#ds.readPrintLog().filter(job => job.requestId).map(job => [job.requestId, job]));
+    return rows.map(row => {
+      const job = attempts.get(row.id);
+      if (!job) return row;
+      const delivery = job.delivery ?? 'unknown';
+      return { ...row, delivery, status: delivery === 'confirmed' ? 'sent' : delivery };
+    });
   }
 
   /**
    * Request a print. Under quota → prints and logs; over quota → files a
    * pending approval request; oversized → denied. Guests cannot print.
    *
-   * @returns {Promise<{decision:'printed'|'approval'|'deny', pages:number, remaining?:number, requestId?:string, reason?:string}>}
+   * @returns {Promise<{decision:'confirmed'|'sent'|'failed'|'unknown'|'approval'|'deny', pages:number, remaining?:number, requestId?:string, reason?:string}>}
    */
   async requestPrint({ userId = null, printableId, copies = 1 }) {
     if (!userId) throw new GuestForbiddenError('Sign in to print');
@@ -166,7 +213,7 @@ export class PrintService {
     const { pdf, pageCount } = await this.#resolve(def, { studentName: this.#studentName(userId) });
     const pages = pageCount * nCopies;
 
-    const recentJobs = this.#ds.readPrintLog().filter((j) => j.userId === userId);
+    const recentJobs = this.#ds.readPrintLog().filter((j) => j.userId === userId && j.delivery !== 'failed');
     const verdict = evaluatePrintQuota({ recentJobs, pages, now: this.#now(), policy: this.#policy });
 
     if (verdict.decision === 'deny') {
@@ -187,22 +234,23 @@ export class PrintService {
       return { decision: 'approval', pages, requestId: req.id, reason: verdict.reason };
     }
 
-    await this.#print(pdf, { jobName: `${def.label} — ${this.#studentName(userId) || userId}`, user: userId, copies: nCopies });
-    this.#ds.appendPrintLog({ at: new Date(this.#now()).toISOString(), userId, printableId, pages, label: def.label });
-    this.#logger.info?.('school.print.printed', { learnerId: userId, printableId, pages });
-    return { decision: 'printed', pages, remaining: Math.max(0, this.#policy.pagesPerWindow - verdict.pagesInWindow - pages) };
+    this.#ds.readPrintPending();
+    const result = await this.#dispatch(pdf, {
+      jobName: `${def.label} — ${this.#studentName(userId) || userId}`, user: userId, copies: nCopies,
+    }, { attemptId: shortId(24), at: new Date(this.#now()).toISOString(), userId, printableId, pages, label: def.label });
+    return { ...result, remaining: Math.max(0, this.#policy.pagesPerWindow - verdict.pagesInWindow - (result.decision === 'failed' ? 0 : pages)) };
   }
 
   /** Pending approval requests (for the parent surface). */
   listPending() {
-    return this.#ds.readPrintPending().filter((r) => r.status === 'pending');
+    return this.#requests().filter((r) => r.status === 'pending');
   }
 
   /** A grown-up approves a request and the learner receives a sent status. */
   async approve({ requestId, approver }) {
     if (this.#teacherGate) this.#teacherGate.assert({ userId: approver, action: 'print.approve', context: { requestId } });
     else if (!this.#isAdult(approver)) throw new GuestForbiddenError('Only a grown-up can approve a print');
-    const req = this.#ds.readPrintPending().find((r) => r.id === requestId && r.status === 'pending');
+    const req = this.#requests().find((r) => r.id === requestId && r.status === 'pending');
     if (!req) throw new EntityNotFoundError('print-request', requestId);
     if (this.#approving.has(requestId)) throw new ValidationError('This print request is already being approved.');
     this.#approving.add(requestId);
@@ -210,14 +258,14 @@ export class PrintService {
       const def = this.#findPrintable(req.printableId);
       if (!def) throw new EntityNotFoundError('printable', req.printableId);
       const { pdf } = await this.#resolve(def, { studentName: this.#studentName(req.userId) });
-      await this.#print(pdf, { jobName: `${def.label} — ${this.#studentName(req.userId) || req.userId} (approved)`, user: req.userId, copies: req.copies });
-
-      const sentAt = new Date(this.#now()).toISOString();
-      this.#ds.savePrintPending(this.#ds.readPrintPending().map(r => r.id === requestId
-        ? { ...r, status: 'sent', sentAt, approvedBy: approver } : r));
-      this.#ds.appendPrintLog({ at: sentAt, userId: req.userId, printableId: req.printableId, pages: req.pages, label: def.label, approvedBy: approver });
-      this.#logger.info?.('school.print.approved', { requestId, approver, learnerId: req.userId, pages: req.pages });
-      return { decision: 'printed', pages: req.pages };
+      if (!this.#requests().some(row => row.id === requestId && row.status === 'pending')) {
+        throw new EntityNotFoundError('print-request', requestId);
+      }
+      return await this.#dispatch(pdf, {
+        jobName: `${def.label} — ${this.#studentName(req.userId) || req.userId} (approved)`,
+        user: req.userId, copies: req.copies,
+      }, { attemptId: `approval-${requestId}`, requestId, at: new Date(this.#now()).toISOString(),
+        userId: req.userId, printableId: req.printableId, pages: req.pages, label: def.label, approvedBy: approver });
     } finally {
       this.#approving.delete(requestId);
     }
@@ -233,7 +281,7 @@ export class PrintService {
     if (this.#teacherGate) this.#teacherGate.assert({ userId: approver, action: 'print.deny', context: { requestId } });
     else if (!this.#isAdult(approver)) throw new GuestForbiddenError('Only a grown-up can deny a print');
     if (this.#approving.has(requestId)) throw new ValidationError('This print request is already being approved.');
-    const pending = this.#ds.readPrintPending();
+    const pending = this.#requests();
     const req = pending.find((r) => r.id === requestId && r.status === 'pending');
     if (!req) throw new EntityNotFoundError('print-request', requestId);
     const deniedAt = new Date(this.#now()).toISOString();
@@ -251,7 +299,7 @@ export class PrintService {
    * child's Print Center can answer "what happened to my ask?".
    */
   listRequestsFor(userId) {
-    return this.#ds.readPrintPending()
+    return this.#requests()
       .filter((r) => r.userId === userId)
       .sort((a, b) => String(b.at ?? '').localeCompare(String(a.at ?? '')));
   }

@@ -3,8 +3,9 @@ import { SimpleGrid, Stack, Text, Title } from '@mantine/core';
 import { SectionCard } from "../../components/index.js";
 import { CoverageList } from "./CoverageList.jsx";
 import { FollowUpForm } from "./FollowUpForm.jsx";
+import { DecisionGoal } from "./DecisionGoal.jsx";
 import { MomentCard } from "./MomentCard.jsx";
-import { DECISION_KINDS, FOLLOW_UP_QUESTIONS, WORTH_IT, refId, reviewOutcome } from "./reviewText.js";
+import { reviewDates, DECISION_KINDS, FOLLOW_UP_QUESTIONS, WORTH_IT, refId, reviewOutcome } from "./reviewText.js";
 
 const textsOf = (review, basis) => (review.responses ?? []).filter((response) => response.basis === basis);
 const labelOf = (options, value) => options.find((option) => option.value === value)?.label ?? value;
@@ -57,7 +58,7 @@ export function SealedReview({ api, opened, onSignedOut }) {
   return (
     <Stack gap="md">
       <Title order={3}>{review.question}</Title>
-      <Text size="sm" c="dimmed">{review.period?.start} up to {review.period?.end}, exclusive ({review.period?.zone}). Sealed.</Text>
+      <Text size="sm" c="dimmed">{reviewDates(review.period)}. Sealed.</Text>
 
       <SimpleGrid cols={{ base: 1, sm: 2 }}>
         <Answers title="From memory" items={textsOf(review, 'memory').map((response) => response.text)} />
@@ -83,7 +84,9 @@ export function SealedReview({ api, opened, onSignedOut }) {
       <Answers title="Moments you added" items={textsOf(review, 'added').map((response) => (
         response.occurredOn ? `${response.text} (${response.occurredOn})` : response.text
       ))} />
-      <Answers title="Decisions" items={(review.decisions ?? []).map((decision) => `${labelOf(DECISION_KINDS, decision.kind)}: ${decision.text}`)} />
+      <Answers title="Decisions" items={(review.decisions ?? []).map((decision) => (
+        <>{labelOf(DECISION_KINDS, decision.kind)}: {decision.text}{decision.goalId && <> <DecisionGoal goalId={decision.goalId} /></>}</>
+      ))} />
       {Number.isFinite(Date.parse(review.letter?.writtenAt)) && (
         <Text size="sm">Written {new Date(review.letter.writtenAt).toLocaleDateString(undefined, { timeZone: review.period.zone, dateStyle: 'long' })}</Text>
       )}
@@ -91,7 +94,7 @@ export function SealedReview({ api, opened, onSignedOut }) {
 
       <SectionCard title="Follow-up">
         {outcome && <Text fw={600} mb="sm">{outcome}</Text>}
-        {notice && <Text role="alert" size="sm" c="red" mb="xs">{notice}</Text>}
+        {notice && <Text role="alert" size="sm" c="var(--ds-danger)" mb="xs">{notice}</Text>}
         {review.followUpState === 'complete' ? (
           <Stack gap="xs">
             <Text size="sm" c="dimmed">{FOLLOW_UP_QUESTIONS.saw}</Text>

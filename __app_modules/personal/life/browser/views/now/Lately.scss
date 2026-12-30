@@ -1,0 +1,85 @@
+@use '../../../../../../frontend/src/styles/breakpoints' as bp;
+
+.life-lately {
+  > header {
+    margin-bottom: var(--ds-space-xxl);
+    @include bp.mobile-only {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      h2 { text-wrap: balance; }
+    }
+  }
+  small { display: block; font-size: var(--ds-type-detail); color: var(--ds-text-mid); }
+  :is(.life-day, .life-focus-goal) {
+    color: var(--ds-text-high);
+    text-decoration: none;
+    &:hover { color: var(--ds-accent); }
+  }
+  .life-shortcut {
+    display: flex;
+    justify-content: space-between;
+    border-top: 1px solid var(--ds-border);
+    min-height: var(--ds-control-touch-target);
+  }
+}
+.life-edition {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ds-space-xxl);
+  padding-block-start: var(--ds-space-sm);
+  aside { display: grid; align-content: start; gap: var(--ds-space-xxl); }
+  .life-row { margin-bottom: var(--ds-space-sm); }
+  @include bp.tablet-up {
+    &:has(.life-week):has(aside > :not(:empty)) {
+      grid-template-columns: minmax(0, 1.7fr) minmax(16rem, 1fr);
+    }
+  }
+}
+.life-day {
+  display: grid;
+  grid-template-columns: 6.5rem minmax(0, 1fr) auto;
+  gap: var(--ds-space-lg);
+  align-items: center;
+  padding-block: var(--ds-space-lg);
+  border-top: 1px solid var(--ds-border);
+  time > span { font-weight: 600; }
+  div span, small { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  small { -webkit-line-clamp: 1; }
+  svg { color: var(--ds-text-mid); }
+  @include bp.mobile-only {
+    grid-template-columns: 5.5rem minmax(0, 1fr) auto;
+    gap: var(--ds-space-sm);
+  }
+}
+.life-focus-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-sm);
+  border-top: 1px solid var(--ds-border);
+}
+.life-focus-goal {
+  min-width: 0;
+  flex: 1 1 10rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ds-space-sm);
+  padding-block: var(--ds-space-lg);
+  > span:first-child { font-weight: 500; }
+}
+.life-meter {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--ds-space-md);
+  font-variant-numeric: tabular-nums;
+  color: var(--ds-text-mid);
+  font-size: var(--ds-type-detail);
+}
+.life-reflect p { margin: var(--ds-space-md) 0 0; text-wrap: balance; }
+.life-negative-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--ds-space-sm);
+  img { width: 100%; display: block; aspect-ratio: 1; object-fit: cover; }
+}

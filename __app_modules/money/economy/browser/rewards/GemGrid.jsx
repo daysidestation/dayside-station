@@ -24,7 +24,7 @@ function result({ status, holderIds, contenderIds, tied }) {
   return { state: status === 'unclaimed' ? status : 'unavailable', ids: [] };
 }
 
-function ContestBadge({ contest, learners, onSelect }) {
+export function ContestBadge({ contest, learners, onSelect }) {
   const { label, stone, color, value, activity } = contest;
   const { state, ids } = result(contest);
   const Tag = onSelect ? 'button' : 'div';
@@ -46,11 +46,12 @@ function ContestBadge({ contest, learners, onSelect }) {
   </Tag>;
 }
 
-export function GemGrid({ contests, learners = [], onSelect, title = 'Weekly contests' }) {
+export function GemGrid({ contests, learners = [], onSelect, actions, title = 'Weekly contests' }) {
   const cap = contests[0]?.eligibility.maxPerUser;
   return <section className="ec-panel ec-contests" aria-label={title}>
     <header><h3><RewardIcon type="gems" color="#19dff5" />{title}</h3>
       {cap > 0 && <small>Up to {cap} {cap === 1 ? 'win' : 'wins'} each</small>}
+      {actions}
     </header>
     {!contests.length ? <small>No contests this week</small> :
       <div className="ec-grid" data-density={contests.length > 9 ? "dense" : contests.length <= 6 ? "sparse" : "normal"}>
@@ -60,7 +61,7 @@ export function GemGrid({ contests, learners = [], onSelect, title = 'Weekly con
 }
 
 const scoring = { seconds: 'Fastest time wins', metres: 'Longest distance wins', rings: 'Most rings wins',
-  'rings-vs-usual': 'Beat your own usual by the most', 'in-a-row': 'Longest streak wins' };
+  'percent-vs-last-week': 'Beat your own last week by the most', 'in-a-row': 'Longest streak wins' };
 
 function Score({ score, unit }) {
   const words = formatMeasure(score, unit);
@@ -70,8 +71,8 @@ function Score({ score, unit }) {
     : <span className="ec-score">{words}</span>;
 }
 
-// A shorter time is better, and a change from usual can be below zero: neither is a bar.
-const barred = unit => !['seconds', 'rings-vs-usual'].includes(unit);
+// A shorter time is better, and a change from last week can be below zero: neither is a bar.
+const barred = unit => !['seconds', 'percent-vs-last-week'].includes(unit);
 
 function Standings({ contest, learners, compact }) {
   const { standings, unit } = contest;
@@ -114,7 +115,7 @@ export function ContestDetail({ contest, learners = [], compact = false }) {
   </section>;
   const names = ids.map(id => nameOf(learners, id)).join(' & ');
   const status = { leading: `${names} leads`, tied: `${names} are tied`, won: `${names} won`,
-    shared: `${names} won together and split the Gold`, empty: 'No scores yet this week. Be the first!',
+    shared: `${names} won together and split the Gold`, empty: standings.length ? 'Nobody has beaten last week yet' : 'No scores yet this week. Be the first!',
     unclaimed: 'Nobody won this week', unavailable: 'Scores unavailable' }[state];
   return <article className="ec-feature" data-empty={standings.length === 0 || undefined}>
     <Prize {...{ stone: stone || 'Gem', color: color || '#8193a8', value, activity }} />
@@ -123,7 +124,7 @@ export function ContestDetail({ contest, learners = [], compact = false }) {
       {state !== 'unavailable' && <div className="ec-board"><Standings {...{ contest, learners }} /></div>}
       <ul className="ec-rules">
         <li><IconTrophy aria-hidden="true" />{scoring[unit] || 'Highest score wins'}</li>
-        {contest.status === 'pending' && <li><IconCalendar aria-hidden="true" />Ends Sunday</li>}
+        {contest.status === 'pending' && <li><IconCalendar aria-hidden="true" />{['rings', 'ring-improved'].includes(activity) ? 'Ends Saturday at noon' : 'Ends Sunday'}</li>}
         {cooldownWeeks > 0 && <li><IconHourglassHigh aria-hidden="true" />{cooldownWeeks === 1 ? 'The winner sits out next week' : `The winner sits out ${cooldownWeeks} weeks`}</li>}
         {maxPerUser > 0 && <li><IconTrophy aria-hidden="true" />Up to {maxPerUser} {maxPerUser === 1 ? 'win' : 'wins'} each</li>}
         {requireTwo && <li><IconUsers aria-hidden="true" />Needs two players</li>}

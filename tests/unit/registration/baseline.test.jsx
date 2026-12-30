@@ -7,6 +7,6 @@ it('captures shipped behavior', async () => {
   const seen = await observe()
   expect(seen).toEqual(baseline)
   expect(seen.features).toHaveLength(23)
-  expect(Object.keys(seen.definitions)).toHaveLength(16)
-  expect(seen.routes).toHaveLength(170)
+  expect(Object.keys(seen.definitions)).toHaveLength(17)
+  expect(seen.routes).toHaveLength(171)
 })

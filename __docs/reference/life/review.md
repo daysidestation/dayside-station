@@ -8,7 +8,7 @@ later a follow-up asks whether looking at the records helped.
 It lives in `__app_modules/personal/life/`: `server/domain/review/` (rules),
 `server/application/review/` (use cases), `server/adapters/` (the file store and
 the Notes reader), `server/api/life/reviews.mjs` (routes) and
-`browser/views/review/` (the Review tab).
+`browser/views/review/` (Tools → Reflect).
 
 ## The steps
 
@@ -19,15 +19,23 @@ the Notes reader), `server/api/life/reviews.mjs` (routes) and
    is missing, and say what mattered. From the first moment shown, the memory
    answer, the question and the period can no longer change.
 3. **Decide.** Any number of decisions, each one of keep, change, release or
-   remember. None is a valid outcome.
+   remember. You can also continue without making a decision. To revisit an
+   existing goal, write a decision, choose a goal and confirm **Link goal**.
+   Remove the link at any time before sealing.
 4. **Letter.** Optional. Sealing happens here and makes the review read-only.
 5. **Follow-up.** Opens 30 days after sealing. Three answers, saved together,
    once.
 
 Choose a calendar year in the selected time zone or enter custom dates. The
-end date is exclusive. A draft saves on every step change and resumes at the
+**Through** field includes the selected day. The API stores the next day as its exclusive end date. A draft saves on every step change and resumes at the
 saved step on any device. Use **Save and close** before switching tabs.
 Reloading with unsaved edits triggers the browser's leave warning.
+
+Only the private decision stores the goal reference. The plan, its history
+and the task list stay unchanged. The goal picker and follow-up link appear
+only when Goals is enabled and the selected member is the signed-in account.
+The link shows the current name from that person's plan. A missing goal
+leaves the decision readable. Hiding Goals preserves existing links.
 
 ## Who can see a review
 
@@ -47,7 +55,26 @@ Only the signed-in account that wrote it.
 - Review code logs counts, the id of the model that ranked, and reason codes.
   It does not log a question, a caption, a review id or an error message.
 
-With scoped sessions enabled, a guardian acting for a child gets 404.
+### Review permissions
+
+When scoped access is enforced, the signed-in account also needs the
+corresponding permission for its own person.
+
+| Permission | Operations under `/api/v1/life/reviews` |
+| --- | --- |
+| `life.reviews.read` | `GET` and `HEAD` on `/` and `/due`, plus `POST /load` |
+| `life.reviews.write` | `POST` on `/`, `/save`, `/moments`, `/seal` and `/followup` |
+
+Opening a review leaves it unchanged. Asking for moments saves the selection
+and advances the revision. A write returns the updated review. The full
+workflow needs both permissions.
+
+Neither permission has default grants. Existing `life.history` and `life.write`
+grants still cover the log and plan as applicable. **Before enforcing the
+split**, [review each existing member's access](../../runbooks/life-review-access.md).
+An account missing a required grant gets 403. A guardian acting for a child
+gets 403 at the permission gate or, if explicitly allowed through on a read,
+404 at the review owner check. The child's reviews stay private.
 
 An account is an owner only when the profile listing has an entry of exactly
 that name. A session whose account name has no such entry gets 404 and no
@@ -58,7 +85,8 @@ directory is made for it.
 A sign-in names an account by the `username` field of its profile, and Life
 keys a person's files by the profile's directory name. Review treats the two as
 one value. At startup it compares them for every profile. If any differ, review
-routes are not mounted, every review path answers 404, and one line is logged:
+routes are not mounted. Requests that pass the permission gate get 404.
+The server logs one line.
 
 ```
 life.review.not-mounted { reason: 'profile_identity_mismatch', count, directories }
@@ -69,7 +97,7 @@ line is written with `reason: 'no_profile_listing'` when the host passes no way
 to list profiles, and with `reason: 'profile_listing_failed'` when listing them
 throws.
 
-The Review tab then reads "Review is not available on this install." Fix the
+Reflect then reads "Review is not available on this install." Fix the
 profile (or its directory name) and restart.
 
 When review routes are not mounted, the 404 comes from the Life username
@@ -94,13 +122,18 @@ All under `/api/v1/life/reviews`. Responses carry `Cache-Control: private, no-st
 Save sections, each optional, each replacing that section: `cursor` (1 to 4),
 `question`, `period`, `memory` (list of texts), `materials`
 (`[{ ref, kept, correction }]`), `evidence` (`[{ text, materialRef? }]`),
-`added` (`[{ text, occurredOn? }]`), `decisions` (`[{ kind, text }]`), `letter`
+`added` (`[{ text, occurredOn? }]`), `decisions` (`[{ kind, text, goalId? }]`), `letter`
 (`{ text }` or `null`).
 
-Refusals: 401 `login_required`; 404 `not_found`; 400 `invalid`; 409
-`stale_revision`, `sealed`, `frozen`, `baseline_required`, `not_sealed`,
-`followup_done`, `not_due`, `load_limit`, `review_limit`, `exists`; 500
-`save_failed`.
+| Status | Reason |
+| --- | --- |
+| 400 | `invalid` |
+| 401 | Session missing or expired (`login_required` at the owner check) |
+| 403 | The permission gate refused access |
+| 404 | `not_found` |
+| 409 | `stale_revision`, `sealed`, `frozen`, `baseline_required`, `not_sealed`, `followup_done`, `not_due`, `load_limit`, `review_limit`, `exists` |
+| 500 | `save_failed` |
+| 503 | Access policy unavailable |
 
 - `invalid` covers a field that fails its check and a `revision` that is
   missing or not a whole number. `stale_revision` is for a whole number that
@@ -197,7 +230,7 @@ fetched from `GET /reviews/due`, and only when the member shown is the
 signed-in account. Nothing is pushed and nobody is asked.
 
 Before that date the follow-up cannot be answered: the server refuses it with
-`not_due`, compared on the local date in the review's zone, and the Review tab
+`not_due`, compared on the local date in the review's zone, and Tools → Reflect
 shows the date it opens in place of the form. The worth-it choice is required.
 The two text answers may be left empty.
 

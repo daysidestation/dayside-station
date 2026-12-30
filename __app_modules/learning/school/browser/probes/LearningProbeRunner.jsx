@@ -93,7 +93,7 @@ function LearningProbeContent({ module, learning = {}, onExit }) {
 
   const total = bank?.items?.length ?? 0;
   useLearningActivity({
-    run: !sessionLost && !abandoned.current && pinnedIdentity.current === identity && sessionId,
+    activity: 'learning-probe', run: !sessionLost && !abandoned.current && pinnedIdentity.current === identity && sessionId,
     courseId: learning?.courseId ?? bank?.id, contentId: bank?.id,
     learnerId: isGuest ? null : currentUser?.id, phase: done ? 'complete' : 'probe',
     current: done ? total : Math.min(total, index + Number(Boolean(verdict && !verdict.unrecorded))),

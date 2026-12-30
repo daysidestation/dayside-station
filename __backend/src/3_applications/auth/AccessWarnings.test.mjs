@@ -10,6 +10,25 @@ function setup(options) {
   return { logger, warnings: new AccessWarnings({ logger, clock: () => ++now, ...options }) };
 }
 
+it('counts only the HTTP answers in this warning window without emitting a line for each request', () => {
+  const { warnings, logger } = setup();
+  const empty = { alreadyRefused401: 0, alreadyRefused403: 0, alreadyRefused409: 0, alreadyRefusedOther4xx: 0, alreadyRefused5xx: 0 };
+  for (const status of [401, 403, 409, 409, 400, 404, 499, 500, 599]) warnings.skipped(refusal.route, status);
+  expect(logger.info).not.toHaveBeenCalled();
+  warnings.summarize();
+  warnings.summarize();
+  warnings.skipped(refusal.route, 403);
+  warnings.summarize();
+  const summaries = logger.info.mock.calls.map(([, data]) => data);
+  expect(summaries).toMatchObject([
+    { alreadyRefused: 9, alreadyRefused401: 1, alreadyRefused403: 1, alreadyRefused409: 2, alreadyRefusedOther4xx: 3, alreadyRefused5xx: 2 },
+    { ...empty, alreadyRefused: 0 },
+    { ...empty, alreadyRefused: 1, alreadyRefused403: 1 },
+  ]);
+  expect(JSON.parse(summaries[0].alreadyRefusedRoutes)[0].count).toBe(9);
+  expect(logger.warn).not.toHaveBeenCalled();
+});
+
 it('logs the first of a kind at once and counts the rest', () => {
   const { logger, warnings } = setup();
   for (let i = 0; i < 5; i += 1) warnings.record(refusal);
@@ -31,7 +50,9 @@ it('reports that it looked even when nothing would be refused', () => {
   warnings.summarize();
   expect(logger.warn).not.toHaveBeenCalled();
   expect(logger.info).toHaveBeenCalledWith('iam.warning.summary',
-    { checked: 3, wouldRefuse: 0, unchecked: 1, failed: 1, alreadyRefused: 0, kinds: 0, listIsFull: false, live: null, policyRevision: null, catalogVersion: null });
+    { checked: 3, wouldRefuse: 0, unchecked: 1, failed: 1, alreadyRefused: 0,
+      alreadyRefused401: 0, alreadyRefused403: 0, alreadyRefused409: 0, alreadyRefusedOther4xx: 0, alreadyRefused5xx: 0,
+      kinds: 0, listIsFull: false, live: null, policyRevision: null, catalogVersion: null });
 });
 
 it('drops labels that could carry anything else, and says when its list is full', () => {

@@ -1,8 +1,9 @@
+import { useLifeFeatures } from '../../hooks/useLifeFeatures.js';
 import { useState } from 'react';
 import { browserPreference } from '@/lib/browserPreference.js';
 import { localDateKey } from '@/lib/calendarDay.js';
-import { UiIcon } from '@/lib/ui/UiIcon.jsx';
-import { Stack, Paper, Group, Text, Badge, ThemeIcon, ActionIcon } from '@mantine/core';
+import { Button, UiIcon } from '@/lib/ui';
+import { Stack, Group, Text, Badge } from '@mantine/core';
 import { Link } from 'react-router-dom';
 import { priorityTypeMeta } from "../../theme/semantics.js";
 import { useLifeUsername } from "../../hooks/useLifeUser.js";
@@ -38,6 +39,7 @@ function routeFor(item) {
 }
 
 export function PriorityList({ priorities = [] }) {
+  const { enabled } = useLifeFeatures();
   const username = useLifeUsername();
   const today = localDateKey();
   const keyOf = (item) => `${username || 'anon'}:${today}:${item.type}:${item.title}`;
@@ -53,33 +55,37 @@ export function PriorityList({ priorities = [] }) {
     dismissalPreference.write(JSON.stringify([...next]));
   };
 
-  const visible = priorities.filter((p) => !dismissed.has(keyOf(p))).slice(0, 5);
+  const sections = { goal_deadline: 'goals', ceremony_due: 'ceremonies', drift_alert: 'values', dormant_belief: 'beliefs', anti_goal_warning: 'goals' };
+  const visible = priorities.filter(item => {
+    const target = item.type === 'plan_gap' ? (['goals', 'purpose', 'values'].includes(item.gap) ? item.gap : 'coach') : sections[item.type];
+    return (!target || enabled(target)) && !dismissed.has(keyOf(item));
+  }).slice(0, 5);
   if (visible.length === 0) {
-    return <Text size="sm" c="dimmed">You&apos;re all caught up — nothing needs your attention right now.</Text>;
+    return <Text fz="var(--ds-type-detail)" c="var(--ds-text-mid)">You&apos;re all caught up — nothing needs your attention right now.</Text>;
   }
 
   return (
-    <Stack gap="sm">
+    <Stack gap="var(--ds-space-sm)">
       {visible.map((item, i) => {
         const meta = priorityTypeMeta[item.type] || priorityTypeMeta.goal_deadline;
         const Icon = meta.icon;
         const route = routeFor(item);
-        const titleLink = route ? { component: Link, to: route, className: 'life-dashboard-link life-priority__link' } : {};
+        const titleLink = route ? { component: Link, to: route, className: 'life-action life-priority__link' } : {};
         return (
-          <Paper key={keyOf(item) + i} p="sm" withBorder className="life-priority">
-            <Group wrap="nowrap">
-              <ThemeIcon color={meta.color} variant="light" size="lg"><Icon size={18} /></ThemeIcon>
-              <Stack gap={2} style={{ flex: 1 }}>
-                <Text size="sm" fw={500} {...titleLink}>{item.title}</Text>
-                <Text size="xs" c="dimmed">{item.reason}</Text>
-              </Stack>
-              <Badge color={meta.color} variant="light" size="sm">{meta.label}</Badge>
-              <ActionIcon variant="subtle" color="gray" aria-label={`Dismiss ${item.title}`}
-                className="life-priority__dismiss ds-touch-target" onClick={() => dismiss(item)}>
-                <UiIcon name="close" size={14} />
-              </ActionIcon>
-            </Group>
-          </Paper>
+          <Group key={keyOf(item) + i} gap="var(--ds-space-sm)" wrap="nowrap" className="life-priority">
+            <Icon color={meta.color} size={18} aria-hidden />
+            <Stack gap={0} style={{ flex: 1, minWidth: 0 }}>
+              <Text fz="var(--ds-type-detail)" fw={500} {...titleLink}>{
+                item.title.replace(/deadline in -(\d+) days?$/, 'overdue by $1 days')
+              }</Text>
+              <Text fz="var(--ds-type-label)" c="var(--ds-text-mid)">{item.reason}</Text>
+            </Stack>
+            <Badge color={meta.color} variant="light" size="sm">{meta.label}</Badge>
+            <Button variant="plain" density="compact" tone="muted" aria-label={`Dismiss ${item.title}`}
+              className="life-priority__dismiss" onClick={() => dismiss(item)}>
+              <UiIcon name="close" />
+            </Button>
+          </Group>
         );
       })}
     </Stack>

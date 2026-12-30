@@ -18,18 +18,22 @@
     @media (min-width: 40rem) { padding-top: 4rem; }
   }
   &__head { min-height: 2.75rem; }
+  // The rest of the window under the tabs, so a page is as large as it can be without scrolling.
+  --remote-height: clamp(17rem, 100dvh - 8.5rem, 40rem);
+  @media (min-width: 40rem) { --remote-height: clamp(17rem, 100dvh - 11.75rem, 40rem); }
+  --film-height: clamp(12rem, var(--remote-height) - 8.5rem, 23rem);
   // What a button shows ends on the page's right edge, not its padding.
   &__edge { margin-right: -.75rem; &.mantine-Button-root { margin-right: calc(var(--button-padding-x) * -1); } }
   .mantine-ActionIcon-root { color: var(--mantine-color-dimmed); }
-  &__item { min-height: 7rem; }
+  &__item { min-height: 15rem; &[data-bare] { min-height: 7rem; .share-page__cover { width: 8.5rem; height: 7rem; } } }
   &__about { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: .25rem; .split-play__alone { margin-top: .25rem; } }
   &__cover {
     flex: none;
     display: grid;
     place-items: center;
     position: relative;
-    width: 8.5rem;
-    height: 7rem;
+    width: min(47%, 12rem);
+    height: 15rem;
     overflow: hidden;
     color: var(--mantine-color-dimmed);
     background: var(--mantine-color-dark-5);

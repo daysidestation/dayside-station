@@ -41,7 +41,7 @@ const SUNDAY_START = 42;
 const GRACE = 5000;
 const WINDOW = 30 * 60 * 1000 + GRACE;
 
-function setup({ mode = 'live', settle = async () => ({}), settleAll = async () => ({}), now = WEDNESDAY, enabled = true } = {}) {
+function setup({ mode = 'live', settle = async () => ({}), settleAll = async () => ({}), now = WEDNESDAY, enabled = true, startupMs = null } = {}) {
   const state = { mode, today: now };
   const clock = fakeTimers();
   const bus = fakeBus();
@@ -51,7 +51,7 @@ function setup({ mode = 'live', settle = async () => ({}), settleAll = async () 
   const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() };
   const wiring = startEconomyPayouts({
     payoutService, config: { catalog: () => ({ mode: state.mode }) }, eventBus: bus, scheduler, logger, enabled,
-    debounceMs: 30_000, timers: clock.timers, now: () => T0,
+    debounceMs: 30_000, startupMs, timers: clock.timers, now: () => T0,
   });
   return { state, clock, bus, tasks, scheduler, payoutService, logger, wiring };
 }
@@ -226,6 +226,31 @@ describe('startEconomyPayouts', () => {
     expect(payoutService.settleAll.mock.calls.map(([a]) => a)).toEqual([{ week: null }, { week: '2026-09-21' }]);
   });
 
+  it('catches up once after a start, and again when a workout still open then becomes final', async () => {
+    const settleAll = async () => ({ learners: [
+      { learnerId: 'learner-a', minted: ['x'], held: 2, failed: 0, waiting: [T0 + 10 * 60_000] },
+      { learnerId: 'learner-b', minted: [], held: 1, failed: 0, waiting: [] }] });
+    const { clock, payoutService, logger } = setup({ now: FRIDAY, startupMs: 45_000, settleAll });
+    expect(payoutService.settleAll).not.toHaveBeenCalled();
+    await clock.advance(45_000);
+    expect(payoutService.settleAll.mock.calls).toEqual([[{ week: null }]]);
+    expect(logger.info).toHaveBeenCalledWith('economy.payout.reconcile',
+      { reason: 'startup', learners: 2, minted: 1, held: 3, failed: 0, waiting: 1, failedWeeks: 0, ms: 0 });
+    expect(payoutService.settle).not.toHaveBeenCalled();
+    await clock.advance(10 * 60_000 + GRACE);
+    expect(payoutService.settle.mock.calls).toEqual([[{ learnerId: 'learner-a', week: null, fresh: true }]]);
+  });
+
+  it('says why an hourly run did nothing, and when a finished workout will be paid', async () => {
+    const { bus, tasks, logger, state } = setup();
+    bus.emit('fitness.session.ended', { sessionId: 'w', learnerIds: ['learner-a'], endMs: T0, finalized: false, eligibleAtMs: T0 + 60_000 });
+    expect(logger.info).toHaveBeenCalledWith('economy.payout.workout-waiting',
+      { sessionId: 'w', learners: ['learner-a'], payAt: new Date(T0 + 60_000 + GRACE).toISOString() });
+    state.mode = 'off';
+    await tasks.get('economy:payout-reconcile').fn();
+    expect(logger.info).toHaveBeenCalledWith('economy.payout.reconcile-skipped', { reason: 'hourly', why: 'payouts are off' });
+  });
+
   it('the reconcile settles only the current week from Thursday on', async () => {
     const { tasks, payoutService } = setup({ now: FRIDAY });
     await tasks.get('economy:payout-reconcile').fn();
@@ -386,7 +411,7 @@ describe('one bus, one settlement per household (IF13.5)', () => {
       config: { catalog: () => ({ mode: state.mode }) }, logger,
     });
     const settle = vi.spyOn(payout, 'settle');
-    const start = () => startEconomyPayouts({ payoutService: payout, config: { catalog: () => ({ mode: state.mode }) }, householdId, eventBus, logger, timers: clock.timers, now: () => T0 });
+    const start = () => startEconomyPayouts({ payoutService: payout, config: { catalog: () => ({ mode: state.mode }) }, householdId, eventBus, logger, startupMs: null, timers: clock.timers, now: () => T0 });
     return { clock, state, writes, settle, start };
   }
   const ride = (over = {}) => ({ sessionId: 's1', learnerIds: ['test-learner'], startMs: T0 - 1000, endMs: T0, finalized: true, ...over });

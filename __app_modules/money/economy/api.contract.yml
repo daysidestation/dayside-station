@@ -84,6 +84,14 @@ components:
               learnerId: {type: string}
               name: {type: string}
               available: {type: [number, "null"]}
+              onTheWay:
+                type: object
+                description: Silver from workouts that are not final yet, and when it is paid.
+                required: [amount, at]
+                properties:
+                  amount: {type: number}
+                  at: {type: string, format: date-time}
+                additionalProperties: false
             additionalProperties: false
         wallet:
           type: object

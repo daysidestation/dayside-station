@@ -1,0 +1,162 @@
+@use '../../../../../../frontend/src/styles/breakpoints' as bp;
+
+.life-story {
+  min-width: 0;
+  overflow-wrap: anywhere;
+
+  > header, &__actions, &__tabs, &__date, &__citation {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--ds-space-sm) var(--ds-space-md);
+  }
+
+  > header {
+    justify-content: space-between;
+    margin-bottom: var(--ds-space-lg);
+  }
+
+  p { margin-block: var(--ds-space-sm); max-width: 68ch; }
+  pre { white-space: pre-wrap; font-size: var(--ds-type-detail); }
+  small { font-size: var(--ds-type-detail); }
+  summary {
+    min-block-size: var(--ds-control-touch-target);
+    padding-block: var(--ds-space-sm);
+    cursor: pointer;
+  }
+
+  &__workspace, &__layout, &__writer, &__gather {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    gap: var(--ds-space-lg);
+    > * { min-width: 0; }
+  }
+
+  &__layout > aside {
+    border-block-start: 1px solid var(--ds-border);
+    padding-block-start: var(--ds-space-lg);
+  }
+
+  &__rail { display: none; }
+  &__rail h4 { margin-block: var(--ds-space-xl) var(--ds-space-sm); }
+  &__content { scroll-margin-block-start: var(--ds-space-lg); }
+  &__intro { max-width: 52ch; }
+  &__reader, &__writer { max-width: 72ch; }
+  &__shelf { margin-bottom: var(--ds-space-xxl); }
+  &__shelf h3 { margin-bottom: var(--ds-space-sm); }
+  &__atlas { margin-top: var(--ds-space-lg); }
+  &__list { max-height: min(28rem, 50vh); overflow-y: auto; }
+  &__atlas &__list { max-height: 12rem; }
+  &__row {
+    width: 100%;
+    justify-content: space-between;
+    text-align: start;
+    flex-wrap: wrap;
+    row-gap: var(--ds-space-sm);
+  }
+
+  label {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--ds-space-sm);
+    min-width: 0;
+  }
+
+  &__period {
+    max-width: 28rem;
+    > label:only-child { max-width: 14rem; }
+  }
+
+  &__filters {
+    max-width: 36rem;
+    margin-block: var(--ds-space-lg);
+    align-items: center;
+  }
+
+  label.life-story__search {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+  }
+
+  &__entry {
+    border-block-start: 1px solid var(--ds-border);
+    padding-block: var(--ds-space-lg);
+    blockquote {
+      border-inline-start: 1px solid var(--ds-border);
+      margin: var(--ds-space-lg) 0;
+      padding-inline-start: var(--ds-space-lg);
+    }
+  }
+
+  &__prose p { margin-block: var(--ds-space-lg); }
+  &__mentions {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    li {
+      margin-block: var(--ds-space-md);
+      padding-inline-start: var(--ds-space-lg);
+      border-inline-start: 1px solid var(--ds-border);
+    }
+  }
+
+  &__nearby { padding-top: var(--ds-space-sm); }
+  &__suggestions {
+    max-height: min(34vh, 24rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border-block-end: 1px solid var(--ds-border);
+  }
+  label.life-story__choice {
+    display: flex;
+    align-items: center;
+    min-block-size: var(--ds-control-touch-target);
+    padding-block: var(--ds-space-md);
+    border-block-start: 1px solid var(--ds-border);
+    gap: var(--ds-space-md);
+    cursor: pointer;
+
+    small { margin-inline-start: var(--ds-space-sm); }
+    img { width: 4rem; height: 4rem; object-fit: cover; }
+  }
+  &__excerpt {
+    display: block;
+    margin-top: var(--ds-space-sm);
+    white-space: pre-wrap;
+  }
+  &__selected {
+    border-block: 1px solid var(--ds-border);
+    padding-block: var(--ds-space-lg);
+  }
+  &__citation {
+    p { white-space: pre-wrap; }
+    details[open] { flex-basis: 100%; }
+  }
+  &__writer > &__actions, &__gather > &__actions { align-items: baseline; }
+  &__gather > &__actions > div { min-width: 0; }
+
+  @include bp.tablet-up {
+    &__layout {
+      grid-template-columns: minmax(0, 2fr) minmax(15rem, 1fr);
+      gap: var(--ds-space-xxl);
+    }
+    &__layout > aside {
+      border-block-start: 0;
+      padding-block-start: 0;
+      border-inline-start: 1px solid var(--ds-border);
+      padding-inline-start: var(--ds-space-lg);
+    }
+    &__atlas { grid-template-columns: minmax(14rem, 1fr) minmax(0, 2fr); }
+    &__atlas &__list { max-height: min(28rem, 50vh); }
+  }
+
+  @include bp.desktop-up {
+    &__workspace {
+      grid-template-columns: 11rem minmax(0, 1fr);
+      gap: var(--ds-space-xxl);
+    }
+    &__picker { display: none; }
+    &__rail { display: block; }
+  }
+}

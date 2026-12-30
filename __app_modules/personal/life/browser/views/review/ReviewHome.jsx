@@ -1,7 +1,11 @@
+import { addCalendarDays } from '@/lib/calendarDay.js';
 import { useState } from 'react';
+import { Link, useLocation } from 'react-router-dom';
+import { getUser } from '@/lib/auth.js';
+import { useLifeFeatures } from '../../hooks/useLifeFeatures.js';
 import { Button, Group, Stack, Text, TextInput, Title } from '@mantine/core';
 import LoginScreen from "../../../../../../frontend/src/modules/Auth/LoginScreen.jsx";
-import { ErrorState, LoadingState, SectionCard } from "../../components/index.js";
+import { ErrorState, LoadingState } from "../../components/index.js";
 import { useReviews } from "../../hooks/useReviews.js";
 import { ReviewFlow } from "./ReviewFlow.jsx";
 import { SealedReview } from "./SealedReview.jsx";
@@ -24,7 +28,15 @@ export function ReviewHome() {
   const { status, reviews, refresh, api } = useReviews();
   const [opened, setOpened] = useState(null);
   const [signedOut, setSignedOut] = useState(false);
-  const [form, setForm] = useState(() => ({ question: '', start: '', end: '', zone: browserZone() }));
+  const { state } = useLocation();
+  const account = getUser()?.sub;
+  const { enabled } = useLifeFeatures();
+  const [form, setForm] = useState(() => ({
+    question: state?.weekly ? 'What do I want to remember about this week?' : '',
+    start: state?.period?.start ?? '',
+    through: state?.period?.end ? addCalendarDays(state.period.end, -1) : '',
+    zone: browserZone(),
+  }));
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(null);
 
@@ -37,7 +49,7 @@ export function ReviewHome() {
       if (error?.kind === 'signin') setSignedOut(true);
       else if (error?.kind === 'missing') setFailed('That review could not be found.');
       else if (error?.code === 'review_limit') setFailed('This account has 200 reviews, which is the limit. No new review was started.');
-      else if (error?.kind === 'refused') setFailed('Check the question and the dates. The end date must be after the start date.');
+      else if (error?.kind === 'refused') setFailed('Check the question and the dates. Choose a period of at most 1,830 days.');
       else setFailed('Something went wrong. Try again.');
     } finally {
       setBusy(false);
@@ -45,9 +57,9 @@ export function ReviewHome() {
   };
   const open = (id) => act(async () => setOpened(await api.load(id)));
   const start = () => act(async () => {
-    const made = await api.create(form.question.trim(), { start: form.start, end: form.end, zone: form.zone.trim() });
+    const made = await api.create(form.question.trim(), { start: form.start, end: addCalendarDays(form.through, 1), zone: form.zone.trim() });
     setOpened({ review: made.review, unavailable: [], notes: null });
-    setForm({ question: '', start: '', end: '', zone: form.zone });
+    setForm({ question: '', start: '', through: '', zone: form.zone });
   });
   const close = () => { setOpened(null); refresh(); };
   const onLogin = () => { setSignedOut(false); refresh(); };
@@ -86,58 +98,65 @@ export function ReviewHome() {
   } catch {
     // The zone may be incomplete while editing.
   }
-  const ready = Boolean(form.question.trim() && form.start && form.end && form.start < form.end && year);
+  // The person selects the last day to include. The API stores an exclusive boundary.
+  const dateError = form.start && form.through && (
+    form.start > form.through ? 'Choose the first date or a later day.' :
+    form.through > addCalendarDays(form.start, 1829) ? 'Choose at most 1,830 days.' : null);
+  const ready = Boolean(form.question.trim() && form.start && form.through && !dateError && year);
   return (
-    <Stack gap="lg">
-      <Title order={3}>Review</Title>
-      <Text size="sm" c="dimmed">Reviews belong to the signed-in account. Nobody else can open them.</Text>
-      {failed && <Text role="alert" size="sm" c="red">{failed}</Text>}
-
-      <SectionCard title="Your reviews">
-        {reviews.length === 0 ? <Text size="sm" c="dimmed">No reviews yet.</Text> : (
+    <div className="life-review">
+      <h2>Reflect</h2>
+      <p className="life-muted">{account ? 'These reviews are private to ' + account + '.' : 'Only the signed-in account can open these reviews.'}</p>
+      {failed && <Text role="alert" size="sm" c="var(--ds-danger)">{failed}</Text>}
+      <div className="life-review-layout">
+        <section>
+          <h3>Start a review</h3>
           <Stack gap="sm">
-            {reviews.map((row) => (
-              <Group key={row.id} justify="space-between" wrap="wrap">
-                <Stack gap={0}>
-                  <Text>{row.question}</Text>
-                  <Text size="sm" c="dimmed">{rowStatus(row)}</Text>
-                </Stack>
-                <Button variant="default" disabled={busy} aria-label={`Open: ${row.question}`} onClick={() => open(row.id)}>Open</Button>
-              </Group>
-            ))}
-          </Stack>
-        )}
-      </SectionCard>
-
-      <SectionCard title="Start a review">
-        <Stack gap="sm">
-          <Text size="sm">Start with what you remember. Then compare it with moments from your records. You can save at any step and return later.</Text>
-          <TextInput label="Question" maxLength={500} placeholder="One question about a stretch of your life" value={form.question}
-            onChange={(event) => setForm({ ...form, question: event.currentTarget.value })} />
-          <Group gap="xs">
-            {!form.question.trim() && <Button variant="subtle" disabled={busy}
-              onClick={() => setForm({ ...form, question: 'When did I feel most connected to my family?' })}>
-              Try a question about family
-            </Button>}
-            {year && [year - 1, year].map(y => (
-              <Button key={y} variant="default" disabled={busy}
-                onClick={() => setForm({ ...form, start: y + '-01-01', end: (y + 1) + '-01-01' })}>
-                Review {y}
+            <Text size="sm">Write from memory first. Then compare your recollection with your records. Save at any step.</Text>
+            <TextInput label="Question" maxLength={500} placeholder="One question about a stretch of your life" value={form.question}
+              onChange={(event) => setForm({ ...form, question: event.currentTarget.value })} />
+            <Group gap="xs">
+              <Button variant="subtle" disabled={busy || Boolean(form.question.trim())}
+                onClick={() => setForm({ ...form, question: 'When did I feel most connected to my family?' })}>
+                Try a question about family
               </Button>
-            ))}
-          </Group>
-          <Group grow>
-            <TextInput type="date" label="From" value={form.start}
-              onChange={(event) => setForm({ ...form, start: event.currentTarget.value })} />
-            <TextInput type="date" label="Up to (not included)"
-              error={form.end && form.start >= form.end ? 'Choose a date after the start.' : undefined} value={form.end}
-              onChange={(event) => setForm({ ...form, end: event.currentTarget.value })} />
-          </Group>
-          <TextInput label="Time zone" error={!year ? 'Enter a time zone such as America/Denver.' : undefined} description="Dates in this review are read in this zone." value={form.zone}
-            onChange={(event) => setForm({ ...form, zone: event.currentTarget.value })} />
-          <Group><Button disabled={busy || !ready} onClick={start}>Start</Button></Group>
-        </Stack>
-      </SectionCard>
-    </Stack>
+              {year && [year - 1, year].map(y => (
+                <Button key={y} variant="default" disabled={busy}
+                  onClick={() => setForm({ ...form, start: y + '-01-01', through: y + '-12-31' })}>
+                  Review {y}
+                </Button>
+              ))}
+            </Group>
+            <Group align="start">
+              <TextInput type="date" label="From" value={form.start}
+                onChange={(event) => setForm({ ...form, start: event.currentTarget.value })} />
+              <TextInput type="date" label="Through"
+                error={dateError || undefined} value={form.through}
+                onChange={(event) => setForm({ ...form, through: event.currentTarget.value })} />
+            </Group>
+            <TextInput maw="21rem" label="Time zone" error={!year ? 'Enter a time zone such as America/Denver.' : undefined} description="Dates in this review are read in this zone." value={form.zone}
+              onChange={(event) => setForm({ ...form, zone: event.currentTarget.value })} />
+            <Group><Button disabled={busy || !ready} onClick={start}>Start</Button></Group>
+          </Stack>
+        </section>
+        <aside>
+          <h3>Your reviews</h3>
+          {reviews.length === 0 ? <Text size="sm" c="dimmed">No reviews yet.</Text> : (
+            <Stack gap="sm">
+              {reviews.map((row) => (
+                <Group key={row.id} justify="space-between" wrap="wrap">
+                  <Stack gap={0}>
+                    <Text>{row.question}</Text>
+                    <Text size="sm" c="dimmed">{rowStatus(row)}</Text>
+                  </Stack>
+                  <Button variant="default" disabled={busy} aria-label={`Open: ${row.question}`} onClick={() => open(row.id)}>Open</Button>
+                </Group>
+              ))}
+            </Stack>
+          )}
+          {enabled('notes') && <Link className="life-action" to="/notes" target="_blank" rel="noopener noreferrer">Open Notes in a new tab</Link>}
+        </aside>
+      </div>
+    </div>
   );
 }

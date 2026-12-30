@@ -397,6 +397,7 @@ It is the report the `iam-rollout.mjs report` command prints.
   callers: [{ callerKind, callerId, count, kinds }],
   routes:  [{ route, operationId, permission, count, kinds }],
   notJudged: { checked, unchecked, failed, alreadyRefused, live, policyRevision, listWasFull,
+               alreadyRefusedByStatus: { http401, http403, http409, other4xx, http5xx } | null,
                uncheckedRoutes: [{ route, operationId, reason, count }],
                alreadyRefusedRoutes: [{ id, method, path, count }], alreadyRefusedUnlisted,
                failedRoutes: [{ id, method, path, count }], failedUnlisted,
@@ -429,6 +430,15 @@ up to 100 HTTP patterns with the largest recorded counts first. The matching
 without API details, live failures and overflow. It is null if no summary
 counted that outcome. A refusal before a route is reached remains outside
 these figures. See [warning mode](warning-mode.md).
+
+`alreadyRefusedByStatus` describes HTTP responses from matched routes before
+Warn could compare the request. Only an unfiltered household report can
+supply the breakdown. Each summary must record five nonnegative integer
+counts that add up to its own `alreadyRefused` total. The breakdown is
+`null` if the report has no summaries, gaps, truncated data, missing or
+inconsistent counts, or totals outside the safe integer range. A filter
+for a person, service, role, group, operation or permission also yields
+`null`. The Warnings page reads the household figures separately.
 
 `notJudged` always covers the whole house for the period, whatever is kept. Its counts are
 summed over the period's summaries; `live` and `policyRevision` are the latest summary's.

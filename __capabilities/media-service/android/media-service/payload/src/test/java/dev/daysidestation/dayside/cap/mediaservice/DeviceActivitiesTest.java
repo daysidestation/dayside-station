@@ -326,13 +326,35 @@ public class DeviceActivitiesTest {
             @Override public Reply get(String path, Map<String,String> headers) { return get(path); }
             @Override public Reply get(String path) {
                 try {
-                    return new Reply(200,new JSONObject().put("devices",path.endsWith("/playing") ? new JSONArray() : pages).toString());
+                    return new Reply(200,new JSONObject().put("devices",pages).toString());
                 } catch (Exception bad) { throw new AssertionError(bad); }
             }
         };
         JSONObject labels = new ScreenRemote(wire,s -> s,() -> "").withActivities(() -> "mobile").playing().getJSONObject("activities");
         assertTrue(labels.has("tv"));
         assertFalse(labels.has("office"));
+    }
+
+    @Test public void whatPlaysIsCountedFromTheSameReadAsTheCards() throws Exception {
+        JSONArray pages = new JSONArray();
+        for (String[] screen : new String[][] {{"tv","playing",""},{"den","buffering",""},{"hall","paused",""},{"attic","playing","stale"},{"mobile","playing",""}}) {
+            JSONObject song = entry("media.playback");
+            song.getJSONObject("payload").put("state",screen[1]);
+            pages.put(new JSONObject().put("deviceId",screen[0]).put("version",1).put("stale",!screen[2].isEmpty()).put("activities",new JSONArray().put(song)));
+        }
+        pages.put(new JSONObject().put("deviceId","tablet").put("version",1).put("activities",new JSONArray().put(entry("game.session"))));
+        java.util.List<String> asked = new java.util.ArrayList<>();
+        Wire wire = new Wire() {
+            @Override public Reply get(String path) {
+                asked.add(path);
+                try { return new Reply(200,new JSONObject().put("devices",pages).toString()); }
+                catch (Exception bad) { throw new AssertionError(bad); }
+            }
+        };
+        JSONObject reply = new ScreenRemote(wire,s -> s,() -> "").withActivities(() -> "mobile").playing();
+        assertEquals("[\"tv\",\"den\"]",reply.getJSONArray("devices").toString());
+        assertTrue(reply.getJSONObject("activities").has("tablet") && reply.getJSONObject("cards").has("hall"));
+        assertEquals(java.util.Collections.singletonList("/api/v1/device/activities?version=1"),asked);
     }
 
     @Test public void isolateMalformedRowsAndRecoverPrimary() throws Exception {
@@ -445,7 +467,6 @@ public class DeviceActivitiesTest {
                 throw new AssertionError("the owner's session goes with it, never a header of its own");
             }
             @Override public Reply get(String path) {
-                if (path.endsWith("/playing")) return new Reply(reads == 0 ? 403 : 200,"{\"devices\":[]}");
                 try {
                     JSONObject app = entry("app.running");
                     JSONObject page = new JSONObject().put("deviceId","tv").put("version",1).put("revision",3)
@@ -473,7 +494,7 @@ public class DeviceActivitiesTest {
         String detail = remote.detail("tv").getString("lines");
         assertTrue(detail.contains("Running") && detail.contains("song"));
         assertFalse(remote.detail("tv").has("lines"));
-        assertFalse(remote.playing().has("activities"));
+        try { remote.playing(); fail("home said no"); } catch (MediaApi.Refused no) { assertEquals(404,no.status); }
     }
 
     @Test public void aScreenThatChangesBetweenTheTwoReadsIsReadInOneTry() throws Exception {

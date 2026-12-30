@@ -1,8 +1,9 @@
+import { useLifeFeatures } from '../../../hooks/useLifeFeatures.js';
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Group, Text, Title } from '@mantine/core';
+import { Group, Text } from '@mantine/core';
 import { Link } from 'react-router-dom';
 import { IconAlertCircle, IconCircleCheck } from '@tabler/icons-react';
-import { useRetryRegion } from '@/lib/ui';
+import { Button, useRetryRegion } from '@/lib/ui';
 import { useTriage } from "../../../hooks/useTriage.js";
 import { LifeUserContext } from "../../../hooks/useLifeUser.js";
 import { LoadingState } from "../../../components/index.js";
@@ -24,6 +25,7 @@ const FAILED_REASONS = {
  * the recap with its action log and undo, and the owner's resolve for in-doubt cards.
  */
 export function TriageSessionView() {
+  const { home } = useLifeFeatures();
   const logger = useMemo(() => getLogger().child({ component: 'triage-session' }), []);
   const t = useTriage({ withSession: true });
   const { session, summary, needsLogin, signInReason } = t;
@@ -140,7 +142,7 @@ export function TriageSessionView() {
     const ownerName = selectedMember?.displayName || selectedMember?.username;
     return (
       <SessionLayout regionProps={regionProps}>
-        <Text size="sm" c="dimmed" ta="center" role="status">
+        <Text fz="var(--ds-type-detail)" c="var(--ds-text-mid)" ta="center" role="status">
           {signInReason === 'session_user_mismatch' && ownerName
             ? `Sign in as ${ownerName} to answer their triage cards.`
             : 'Sign in to answer triage cards.'}
@@ -154,12 +156,12 @@ export function TriageSessionView() {
     return (
       <SessionLayout regionProps={regionProps}>
         {summary && summary.enrolled !== true ? (
-          <Text c="dimmed">Triage isn&apos;t set up for this person.</Text>
+          <Text c="var(--ds-text-mid)">Triage isn&apos;t set up for this person.</Text>
         ) : (
-          <Group gap="xs" role="status">
+          <Group gap="var(--ds-space-sm)" role="status">
             <IconAlertCircle size={16} color="var(--ds-text-mid)" />
-            <Text size="sm" c="dimmed">Triage unavailable</Text>
-            <Button variant="subtle" size="compact-sm" onClick={retry}>retry</Button>
+            <Text fz="var(--ds-type-detail)" c="var(--ds-text-mid)">Triage unavailable</Text>
+            <Button variant="plain" density="compact" onClick={retry}>retry</Button>
           </Group>
         )}
       </SessionLayout>
@@ -191,12 +193,12 @@ export function TriageSessionView() {
 
   return (
     <SessionLayout regionProps={regionProps}>
-      {summary?.mode === 'dryRun' && !hasRecap && <Text size="xs" c="dimmed">{DRY_RUN_NOTE}</Text>}
+      {summary?.mode === 'dryRun' && !hasRecap && <Text fz="var(--ds-type-label)" c="var(--ds-text-mid)">{DRY_RUN_NOTE}</Text>}
       <StepStrip steps={steps} currentStep={card ? stepId : null} stepPos={stepPos} position={card ? position : total} total={total} />
       {notice && (
-        <Group gap="xs" justify="space-between" wrap="nowrap" className={`life-triage__notice${notice.tone === 'error' ? ' life-triage__notice--error' : ''}`} role="status">
-          <Text size="sm">{notice.text}</Text>
-          {notice.retry && <Button size="compact-sm" variant="light" className="life-triage__retry" onClick={notice.retry} disabled={busy}>Try again</Button>}
+        <Group gap="var(--ds-space-sm)" justify="space-between" wrap="nowrap" className={`life-triage__notice${notice.tone === 'error' ? ' life-triage__notice--error' : ''}`} role="status">
+          <Text fz="var(--ds-type-detail)">{notice.text}</Text>
+          {notice.retry && <Button variant="plain" density="compact" className="life-triage__retry" onClick={notice.retry} disabled={busy}>Try again</Button>}
         </Group>
       )}
       {card ? (
@@ -222,12 +224,12 @@ export function TriageSessionView() {
         />
       ) : (
         <article className="life-triage__card life-triage__card--end">
-          <Group gap="xs"><IconCircleCheck size={20} color="var(--ds-success)" /><Text fw={600}>All done for now.</Text></Group>
-          <Text size="sm" c="dimmed">
+          <Group gap="var(--ds-space-sm)"><IconCircleCheck size={20} color="var(--ds-success)" /><Text fw={600}>All done for now.</Text></Group>
+          <Text fz="var(--ds-type-detail)" c="var(--ds-text-mid)">
             {tally.answered} answered{tally.skipped ? ` · ${tally.skipped} skipped for later` : ''}
           </Text>
-          <Button component={Link} to="/life/now" size="sm"
-            className="life-triage__end-action ds-touch-target">Back to Now</Button>
+          <Link to={home === '/life/now/triage' ? '/' : home}
+            className="life-action life-triage__end-action ds-touch-target">{home === '/life/now' ? 'Back to Lately' : home === '/life/now/triage' ? 'Done' : 'Back to Life'}</Link>
         </article>
       )}
     </SessionLayout>
@@ -244,15 +246,15 @@ function SessionLayout({ regionProps, children }) {
 }
 
 function SessionHeader() {
+  const { home } = useLifeFeatures();
   const day = new Date().toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
   return (
     <Group justify="space-between" align="center" wrap="nowrap">
       <div>
-        <Title order={3}>Triage</Title>
-        <Text size="xs" c="dimmed">{day}</Text>
+        <h2>Triage</h2>
+        <Text fz="var(--ds-type-label)" c="var(--ds-text-mid)">{day}</Text>
       </div>
-      <Button component={Link} to="/life/now" variant="subtle" size="compact-sm" color="gray"
-        className="ds-touch-target">Stop for now</Button>
+      <Link to={home === '/life/now/triage' ? '/' : home} className="life-action ds-touch-target">Stop for now</Link>
     </Group>
   );
 }
