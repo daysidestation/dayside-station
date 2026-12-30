@@ -3590,8 +3590,8 @@ and a **canvas** that shows exactly one view at a time:
   ("Playing on …") opens the one destination picker
   in Search Mode, on Catalog and Detail, and on **Now Playing**. A machine name
   ("Browser 4778f429") is never shown: an unnamed browser reads "This browser" in this
-  control, on Devices and in the lists of devices, still "this device" in the bottom bar and the outcome
-  tray, and "A browser" to everyone else (ruling of 2026-12-29: "This browser" everywhere). An
+  control, on Devices, in the lists of devices, in the bottom bar and in what is said of a play, and
+  "A browser" to everyone else (ruling of 2026-12-29). An
   aim is sticky: nothing expires it, so the destination chosen stays until
   changed. Opening or leaving
   a screen's **Remote** never changes the aim,

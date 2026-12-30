@@ -419,8 +419,7 @@ These replace what this document and [`media-app.md`](./media-app.md) said befor
 | Games | A type of their own. Who may send one, load a save and stop it. | §2, RQ-PLACE-15 to 18, RQ-STEER-23 |
 
 Not built yet: a display for one person. The displays are the household's, and a person sees those that their content
-limits leave something of. The bottom bar and the outcome tray still say "this device" for a browser without a name,
-where the ruling says "This browser".
+limits leave something of.
 
 ### 10.2 Decided by the builders, not yet confirmed by the owner
 

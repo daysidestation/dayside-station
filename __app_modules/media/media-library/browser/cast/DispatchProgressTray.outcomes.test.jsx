@@ -104,12 +104,12 @@ describe('DispatchProgressTray outcomes', () => {
     }
   });
 
-  it('a local skip names the failed item, this device and what plays instead', () => {
+  it('a local skip names the failed item, this browser and what plays instead', () => {
     outcomes.set('s1', record({ attemptId: 's1', dispatchId: 's1', targetId: 'local', deviceId: 'local', distance: 'here', kind: 'playback', phase: 'skipped', reason: 'stalled', item: { contentId: 'plex:1', title: 'Arrival' }, title: 'Arrival', replacement: { contentId: 'plex:2', title: 'Nova' } }));
     render(<MantineProvider><DispatchProgressTray /></MantineProvider>);
     const row = screen.getByTestId('dispatch-row-s1');
     expect(row).toHaveTextContent('Arrival');
-    expect(row).toHaveTextContent('this device');
+    expect(row).toHaveTextContent('stopped making progress in this browser');
     expect(row).toHaveTextContent('Now playing Nova');
     expect(row).not.toHaveClass('cast-tray-row--quiet');
     expect(screen.getByTestId('dispatch-retry-s1')).toBeInTheDocument();
@@ -223,6 +223,17 @@ describe('DispatchProgressTray outcomes', () => {
     outcomes.set('w4', record({ attemptId: 'w4', dispatchId: 'w4', targetId: 'local', deviceId: 'local', distance: 'here', kind: 'playback', phase: 'waiting', reason: 'source-unavailable-gave-up', item: { contentId: 'plex:1', title: 'Arrival' }, title: 'Arrival', command: { kind: 'retry', item: { contentId: 'plex:1', title: 'Arrival' } } }));
     render(<MantineProvider><DispatchProgressTray /></MantineProvider>);
     expect(screen.getByTestId('dispatch-row-w4')).toHaveTextContent('Waiting for Arrival — the file is being repaired');
+  });
+
+  it('the words for a held video are the phone\'s own in the phone app', () => {
+    window.dayside = { deviceId: 'phone' };
+    try {
+      outcomes.set('w5', record({ attemptId: 'w5', dispatchId: 'w5', targetId: 'local', deviceId: 'local', distance: 'here', kind: 'playback', phase: 'waiting', reason: 'source-unavailable', item: { contentId: 'plex:1', title: 'Arrival' }, title: 'Arrival' }));
+      render(<MantineProvider><DispatchProgressTray /></MantineProvider>);
+      expect(screen.getByTestId('dispatch-row-w5')).toHaveTextContent('On this phone');
+    } finally {
+      delete window.dayside;
+    }
   });
 
   it('a remote screen\'s held video names that screen, never "this device"', () => {
