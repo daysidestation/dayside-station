@@ -14,7 +14,7 @@ import { ArrangeButton } from './DisplayTabs.jsx';
 import { CoverRows, CoverRowsShape, howMany } from './CoverShelf.jsx';
 import { useDisplaysVisit } from './DisplaysProvider.jsx';
 import { useDisplayTitles } from './useDisplays.js';
-import { useOpenTitle } from './useOpenTitle.js';
+import { useOpenTitle, ShelfPlayback } from './useOpenTitle.js';
 
 // The next page is asked for this far before the end comes into sight.
 const AHEAD_PX = 800;
@@ -45,7 +45,7 @@ function MoreTitles({ more, onNear }) {
 function Opened({ visit, mayArrange, id }) {
   const { pop, push, backDestination, nameEntry, goToArea } = useNav();
   const { shelf, titles, outcome, error, gone, refreshFailed, retry, hasMore, more, loadMore } = useDisplayTitles(visit, id);
-  const openTitle = useOpenTitle();
+  const { openTitle, playTitle, overlays } = useOpenTitle();
   const name = shelf?.name ?? visit.nameOf(id);
   useEffect(() => {
     if (!shelf?.name) return;
@@ -70,7 +70,10 @@ function Opened({ visit, mayArrange, id }) {
           <p className="display-view__about">{shelf ? aboutShelf(shelf) : <SkeletonText width="24ch" />}</p>
           <ReadSlot name={name ?? 'this shelf'} outcome={outcome} error={error} placeholder={CoverRowsShape} onRetry={retry} refreshFailed={refreshFailed}>
             {titles && (
-              <CoverRows titles={titles} more={hasMore} onTitle={(title, position) => openTitle(title, { display: id, position })} />
+              <ShelfPlayback.Provider value={playTitle}>
+                <CoverRows titles={titles} more={hasMore} onTitle={(title, position) => openTitle(title, { display: id, position })} />
+                {overlays}
+              </ShelfPlayback.Provider>
             )}
             {titles && hasMore && <MoreTitles key={titles.length} more={more} onNear={loadMore} />}
           </ReadSlot>

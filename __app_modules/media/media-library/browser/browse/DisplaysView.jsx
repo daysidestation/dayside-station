@@ -15,7 +15,7 @@ import { DisplayShelves, ShelvesShape, coversAtOnce, frameCodes } from './CoverS
 import { DisplayTabs } from './DisplayTabs.jsx';
 import { useDisplaysVisit } from './DisplaysProvider.jsx';
 import { useDisplayTab, useTabsAhead } from './useDisplays.js';
-import { useOpenTitle } from './useOpenTitle.js';
+import { useOpenTitle, ShelfPlayback } from './useOpenTitle.js';
 
 // A tab never seen on this device: as many shelves as fill a screen, of the most usual cover.
 const USUAL_SHAPES = Object.freeze(Array(4).fill('t'.repeat(12)));
@@ -61,7 +61,7 @@ function Page({ tab: addressed }) {
   const shapes = visit.shapesOf(asked) ?? USUAL_SHAPES;
   const shapeKey = shapes.join('|');
   const Shape = useMemo(() => () => <ShelvesShape shapes={shapeKey.split('|')} />, [shapeKey]);
-  const openTitle = useOpenTitle();
+  const { openTitle, playTitle, overlays } = useOpenTitle();
   const pick = (id) => {
     if (!id || id === open) return;
     mediaLog.displaysTabPicked({ from: open, to: id });
@@ -80,9 +80,12 @@ function Page({ tab: addressed }) {
             </StateMessage>
           )}>
           {page?.tab && (
-            <DisplayShelves key={page.tab} shelves={page.displays}
-              onShelf={({ id, name: label }) => { mediaLog.displayOpened({ display: id, tab: page.tab }); visit.keepName(id, label); push('display', { display: id }); }}
-              onTitle={(title, position, shelf) => openTitle(title, { display: shelf.id, tab: page.tab, position })} />
+            <ShelfPlayback.Provider value={playTitle}>
+              <DisplayShelves key={page.tab} shelves={page.displays}
+                onShelf={({ id, name: label }) => { mediaLog.displayOpened({ display: id, tab: page.tab }); visit.keepName(id, label); push('display', { display: id }); }}
+                onTitle={(title, position, shelf) => openTitle(title, { display: shelf.id, tab: page.tab, position })} />
+              {overlays}
+            </ShelfPlayback.Provider>
           )}
         </ReadSlot>
       </Panel>
