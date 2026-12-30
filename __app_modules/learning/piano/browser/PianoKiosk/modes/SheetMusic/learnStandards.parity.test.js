@@ -34,17 +34,17 @@ const states = {
 };
 
 const next = (task) => (task ? { skill: task.skill, rhythm: Boolean(task.rhythm), depth: task.depth ?? 0 } : null);
-function deskNext(userId, state) {
+async function deskNext(userId, state) {
   const record = { fingerprint: { contentSha256: 'c' }, updatedAt: '2026-11-01T00:00:00Z', learn: { segments: { 'm0-3': {} } },
     learnCoach: { ...state, summary: { baseBpm: 90 } } };
   const desk = new GetPianoDesk({ datastore: { listPractice: () => [{ scoreKey: practiceKeyOfScore(SCORE), record }], listSheetMusicIds: () => [SCORE] },
     configProjection: { roster: () => [userId], profile: () => null, raw: () => ({ sheetmusic: { learners } }) },
     clock: () => new Date(`${DAY}T20:00:00Z`), timezone: 'UTC' });
-  return desk.execute().players[0].piece.next;
+  return (await desk.execute()).players[0].piece.next;
 }
 
 describe('rhythm step off: kiosk, server and desk agree', () => {
-  it.each(Object.keys(states))('%s', (name) => {
+  it.each(Object.keys(states))('%s', async (name) => {
     const state = states[name]();
     const plan = kioskPlan('learner1');
     const recipe = JSON.parse(JSON.stringify(serializeCoachPlan(plan)));
@@ -54,16 +54,16 @@ describe('rhythm step off: kiosk, server and desk agree', () => {
     expect(next(kiosk)).not.toBeNull();
     expect(kiosk.rhythm).not.toBe(true);
     expect(server.key).toBe(kiosk.key);
-    const desk = deskNext('learner1', state);
+    const desk = await deskNext('learner1', state);
     expect(desk).toMatchObject({ skill: kiosk.skill, label: kiosk.label, passageId: kiosk.passageId });
   });
 
-  it('a learner without the block keeps the rhythm step, on all three', () => {
+  it('a learner without the block keeps the rhythm step, on all three', async () => {
     const state = states['at the rhythm step']();
     const plan = kioskPlan('learner2');
     expect(projectCoach({ plan, state, dayKey: DAY }).recommended.skill).toBe('rhythm');
     expect(projectCoach({ plan: createCoachPlan(serializeCoachPlan(plan)), state, dayKey: DAY }).recommended.skill).toBe('rhythm');
-    expect(deskNext('learner2', state).skill).toBe('rhythm');
+    expect((await deskNext('learner2', state)).skill).toBe('rhythm');
   });
 
   it('warns about a malformed value and keeps the rhythm step', () => {

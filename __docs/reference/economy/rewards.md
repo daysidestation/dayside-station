@@ -50,18 +50,18 @@ previous document. Market settings use the Admin draft and publish workflow.
 ## Competitions and settlement
 
 The initial roster includes most rings, most improved rings, cycle race, Skyline Glider,
-Skyline Invaders, Reflex Ball, Chess, Checkers, Connect Four, 2048 and three
+Skyline Invaders, Reflex Ball, Chess, Checkers, Connect Four, 2048, Tetris and three
 Medallion contests, one for each tier. The number of available Gems follows
 the enabled contests. Winners use the contest's own scoring and tie breakers.
 
-| Stone | Color | Default Gold | Count with 13 contests |
+| Stone | Color | Default Gold | Count with 14 contests |
 | --- | --- | ---: | ---: |
 | Diamond | Cyan | 6 | 1 |
 | Ruby | Red | 5 | 1 |
 | Sapphire | Blue | 4 | 2 |
 | Emerald | Green | 3 | 2 |
 | Amethyst | Purple | 2 | 3 |
-| Amber | Yellow | 1 | 4 |
+| Amber | Yellow | 1 | 5 |
 
 The most recent `gemLimits` entry effective on the study Monday controls that week.
 This example gives Chess three times the Diamond weight of a normal contest.
@@ -87,8 +87,8 @@ For a nonempty field, draw one Diamond first, then repeat the configured
 cycle until each contest has one stone. Pick without replacement from sorted
 contest identities. The Monday seed makes the outcome repeatable. Disabling
 rotation fixes the seed. A weight affects which contest receives a stone.
-It cannot change a player's score. With 13 contests and the example weights,
-Chess has 3 chances in 15 for Diamond. Each other contest has 1 in 15.
+It cannot change a player's score. With 14 contests and the example weights,
+Chess has 3 chances in 16 for Diamond. Each other contest has 1 in 16.
 
 The default one-week cooldown skips the previous week's winners of the same
 contest. Zero disables it. The optional cap counts each joint holder once.
@@ -154,7 +154,7 @@ redemption token. The parent checks it before paying cash. See
 
 ## Shipped settings and previews
 
-The built-in defaults have 13 contests, 10 goals, a one-week
+The built-in defaults have 14 contests, 10 goals, a one-week
 cooldown, unlimited wins and no second-competitor requirement. Nine active
 contests, a cap of two, a Pearl for five certifications and freezing terms on
 Monday are optional and off until the household sets them.

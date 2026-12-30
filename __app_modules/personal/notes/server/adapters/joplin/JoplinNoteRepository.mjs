@@ -1,5 +1,5 @@
 import { INoteRepository } from '../../application/ports/INoteRepository.mjs'
-import { NoteNotFound, toNote, toNoteSummary, toNotebook } from '../../domain/Note.mjs'
+import { NoteNotFound, PictureNotFound, toNote, toNoteSummary, toNotebook } from '../../domain/Note.mjs'
 
 const SUMMARY_FIELDS = 'id,parent_id,title,created_time,updated_time'
 const NOTE_FIELDS = `${SUMMARY_FIELDS},body`
@@ -29,7 +29,7 @@ export class JoplinNoteRepository extends INoteRepository {
     this.#fetch = fetch
   }
 
-  async #request(path, { query = {}, body, method = body === undefined ? 'GET' : 'POST' } = {}) {
+  async #request(path, { query = {}, body, method = body === undefined ? 'GET' : 'POST', bytes = false } = {}) {
     const url = new URL(path, this.#baseUrl)
     for (const [key, value] of Object.entries(query)) {
       url.searchParams.set(key, value)
@@ -40,8 +40,9 @@ export class JoplinNoteRepository extends INoteRepository {
     try {
       response = await this.#fetch(url, {
         method,
-        headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
-        body: body === undefined ? undefined : JSON.stringify(body),
+        // A form names its own type, with the boundary in it.
+        headers: body === undefined || body instanceof FormData ? undefined : { 'Content-Type': 'application/json' },
+        body: body === undefined || body instanceof FormData ? body : JSON.stringify(body),
         redirect: 'error',
         signal: AbortSignal.timeout(15_000),
       })
@@ -52,9 +53,9 @@ export class JoplinNoteRepository extends INoteRepository {
     if (!response.ok) throw Object.assign(new Error(`Joplin Data API returned HTTP ${response.status}`), { status: response.status })
     if (method === 'DELETE') return
     try {
-      return await response.json()
+      return bytes ? Buffer.from(await response.arrayBuffer()) : await response.json()
     } catch {
-      throw new Error('Joplin Data API returned invalid JSON')
+      throw new Error(`Joplin Data API returned ${bytes ? 'an unreadable file' : 'invalid JSON'}`)
     }
   }
 
@@ -128,6 +129,28 @@ export class JoplinNoteRepository extends INoteRepository {
 
   async trashNote(id) {
     await this.#request(this.#notePath(id), { method: 'DELETE' })
+  }
+
+  /** A picture is a Joplin resource. A note's body names one as `:/<id>`, which is our own form too. */
+  async #resource(id) {
+    const missing = error => { if (error instanceof NoteNotFound) return null; throw error }
+    return this.#request(`resources/${encodeURIComponent(id)}`, { query: { fields: 'id,mime' } }).catch(missing)
+  }
+
+  async savePicture({ id, type, data }) {
+    if (await this.#resource(id)) return
+    const name = `picture.${type.split('/')[1]}`
+    const form = new FormData()
+    form.set('data', new Blob([data], { type }), name)
+    form.set('props', JSON.stringify({ id, title: name, mime: type }))
+    const made = await this.#request('resources', { body: form })
+    if (made.id !== id) throw new Error('Joplin Data API kept the picture under another ID')
+  }
+
+  async readPicture(id) {
+    const resource = await this.#resource(id)
+    if (!resource) throw new PictureNotFound()
+    return { type: resource.mime, data: await this.#request(`resources/${encodeURIComponent(id)}/file`, { bytes: true }) }
   }
 
   async createNote(draft) {

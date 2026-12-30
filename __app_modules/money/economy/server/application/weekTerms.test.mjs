@@ -262,7 +262,7 @@ it('rejects repeated contests or invalid stone amounts in stored terms before al
   }
 });
 
-it.each([1, 13])('publishes one selection across an in-flight approval and a rules edit to %i slots', async slots => {
+it.each([1, 14])('publishes one selection across an in-flight approval and a rules edit to %i slots', async slots => {
   const { createWeekTerms } = await import('./weekTerms.mjs');
   const { WeekTermsStore } = await import('../adapters/persistence/WeekTermsStore.mjs');
   const { config, dir } = fixture();
@@ -282,7 +282,7 @@ it.each([1, 13])('publishes one selection across an in-flight approval and a rul
   }
   const rules = count => ({
     ...DEFAULT_RULESET, revision: count,
-    gemLimits: [{ from: week, draw: { ...DEFAULT_RULESET.gemLimits[0].draw, ...(count === 13 ? {} : { slots: count }) } }],
+    gemLimits: [{ from: week, draw: { ...DEFAULT_RULESET.gemLimits[0].draw, ...(count === 14 ? {} : { slots: count }) } }],
   });
   let current = rules(9);
   const terms = createWeekTerms({

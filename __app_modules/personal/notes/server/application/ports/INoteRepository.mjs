@@ -27,6 +27,10 @@ export class INoteRepository {
   /** `{ id?, title, body, notebookId, sourceUrl? }` in, the saved note out. An `id` is new and is kept. */
   async createNote(_draft) { throw new Error('INoteRepository.createNote not implemented'); }
   async updateNote(_id, _draft) { throw new Error('INoteRepository.updateNote not implemented'); }
+  /** Keeps `{ id, type, data }`, a picture for a note's body. The same `id` again changes nothing. */
+  async savePicture(_picture) { throw new Error('INoteRepository.savePicture not implemented'); }
+  /** `{ type, data }`. PictureNotFound when there is none. */
+  async readPicture(_id) { throw new Error('INoteRepository.readPicture not implemented'); }
   /** Moves a note to the trash. It is never destroyed here. */
   async trashNote(_id) { throw new Error('INoteRepository.trashNote not implemented'); }
 }

@@ -3,7 +3,7 @@
 Dayside Dispatch is the station's extension for Chrome and other Chromium browsers. From any page it can:
 
 - put what you are looking at on a household screen, and then work that screen;
-- keep an article, or the words you selected, in Notes;
+- keep an article, a picture, or the words you selected, in Notes;
 - write a journal entry or log food;
 - share the computer's own screen to a household one;
 - record browsing for the [computer activity log](../core/computer-activity.md), if you turn that on.
@@ -47,7 +47,7 @@ You need Node, zip and unzip, and the web app's packages (`npm ci --prefix front
 | --- | --- |
 | `share/share` | The toolbar button, `ds` in the address bar, **Share to Dayside** on right-click, your sites and the bookmarklet |
 | `share/youtube` | All of that, and the Dayside item in YouTube's own share panel |
-| `notes/capture` | The right-click items that save an article or selected text |
+| `notes/capture` | The right-click items that save an article, a picture or selected text |
 | `computer-activity/browser` | The activity log's settings. It records nothing until a source is turned on there |
 
 A feature that is left out leaves no code, menu item or permission behind.
@@ -84,6 +84,7 @@ again; until then a station that [enforces sign-in](../iam/access-mode.md) refus
 | Select words, then press the button | It opens with those words, and keeps the page as their source |
 | Type `ds`, a space and some words in the address bar | They are saved as a note at once. Dispatch opens to say so, with a link to Notes |
 | Type `ds`, a space and a link | It opens for that link |
+| Right-click a picture | **Save picture as note** opens it with a title, a comment and the notebook |
 | Right-click a page, a link or selected words | The items you ticked in Settings. Chrome puts two or more in a submenu |
 
 Apart from words typed after `ds`, nothing is sent or saved until you press the button for it.
@@ -124,6 +125,10 @@ When the screen has it, the tab turns into its remote, and does so again wheneve
 - **Note** on a page is a web clipper. It shows the article as it will be saved, with its title, the notebook and a comment. **Bookmark**
   keeps the link, picture and summary instead. The article is read from the open tab, so a page behind a sign-in works too.
 - **Note** with words saves them, with the page as their source.
+- **Save picture as note** keeps the picture itself in the note, with the page as its source. A link to it would often be of no use: in a chat,
+  a picture's address works in that one tab only. Dispatch copies the picture out of the page. Where another site keeps the page from reading it,
+  Dispatch asks that site for it, without your sign-in there, and at last takes it as it is shown. It says so then, because that can be smaller.
+  A page that draws something over its pictures gets no such item, as Chrome does not see a picture there.
 - **Journal** and **Food** save what you write as an entry of that kind.
 
 ### Share your screen
@@ -149,7 +154,7 @@ Dispatch's screens are part of the extension. They open without the station, and
 | Chrome's permission | What for |
 | --- | --- |
 | Your station's address | The only address it exchanges data with. You allow it when you save it |
-| `activeTab`, `scripting` | Reading the page you press the button on: its words, its video's position and what a site mapping asks for |
+| `activeTab`, `scripting` | Reading the page you press the button on or right-click: its words, the picture you point at, its video's position and what a site mapping asks for |
 | `storage`, `alarms` | Settings, the outbox, and trying again every minute |
 | `contextMenus` | The right-click items |
 | YouTube's two sites | The item in YouTube's share panel. Only with `share/youtube` |
@@ -164,6 +169,7 @@ It does not run in incognito windows. It keeps the station's address, your choic
 | --- | --- |
 | It asks to allow the station's address | Press the button it shows, and allow it. Chrome forgets this when the extension is removed |
 | No Screen tab | The address is not one that can play. [Teach it the site](../../guides/teach-dispatch-a-site.md) if it is yours |
+| **This picture could not be taken from its page** | Scroll until all of it is in view and try again. Failing that, save it to a file |
 | **Nothing at this link plays on a screen** | The station looked and found no video, sound or picture there |
 | A number on the button | That many entries wait for the station. Open the outbox to see why |
 | The Dayside item is missing in YouTube's share panel | Reload the tab. If YouTube changed its page, use the toolbar button |

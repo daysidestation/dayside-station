@@ -35,6 +35,8 @@
  *                                    more than `MAX_GEM_HINTS` hints.
  *   tiles-2048-score (contest)       the week's best score in a finished game
  *                                    (2048 reached, or no move left).
+ *   tetris-score (contest)           the week's best score in a finished game
+ *                                    (the stack reached the top).
  *   game-variety     (played)        every game above finished, win or lose,
  *                                    per study day. Unknown for a player while
  *                                    a file that may be theirs cannot be read,
@@ -67,7 +69,7 @@
  * it is written only when one saved take finishes the piece, so legacy credit
  * and re-derived certification are never milestones.
  */
-export const PIANO_ACHIEVEMENT_ACTIVITIES = Object.freeze(['board-game-level', 'piano-practice', 'piano-rung', 'piano-piece', 'piano-polish-gem', 'piano-polish-diamond', 'piano-whole-piece', 'medallions-bronze', 'medallions-silver', 'medallions-gold', 'piano-certifications', 'chess-level', 'checkers-level', 'connect-four-level', 'tiles-2048-score', 'game-variety']);
+export const PIANO_ACHIEVEMENT_ACTIVITIES = Object.freeze(['board-game-level', 'piano-practice', 'piano-rung', 'piano-piece', 'piano-polish-gem', 'piano-polish-diamond', 'piano-whole-piece', 'medallions-bronze', 'medallions-silver', 'medallions-gold', 'piano-certifications', 'chess-level', 'checkers-level', 'connect-four-level', 'tiles-2048-score', 'tetris-score', 'game-variety']);
 
 /** The medallion contests, by the metal each counts. */
 const MEDALLION_CONTESTS = Object.freeze({ bronze: 'medallions-bronze', silver: 'medallions-silver', gold: 'medallions-gold' });
@@ -88,6 +90,7 @@ const LEVEL_CONTESTS = Object.freeze({
 /** Contests for the best score of a finished game: a game is one line (and its activity above). */
 const SCORE_CONTESTS = Object.freeze({
   'tiles-2048': 'tiles-2048-score',
+  tetris: 'tetris-score',
 });
 
 /** The canonical ids of the games this provider reports as `played`. */

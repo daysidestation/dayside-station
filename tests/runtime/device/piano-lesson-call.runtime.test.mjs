@@ -219,6 +219,47 @@ test('a teacher drops in: voice both ways, both keyboards shown, and their notes
   expect(lease.hasActive('den-tablet')).toBe(false)
 })
 
+test('the teacher\'s own piano stays out of their microphone, and their voice comes through', async () => {
+  // A room with a sound in it, in place of the teacher's microphone: `room(level)` says how loud.
+  await context.addInitScript(() => {
+    if (location.pathname !== '/teacher') return
+    navigator.mediaDevices.getUserMedia = async () => {
+      const audio = new AudioContext(), tone = audio.createOscillator(), level = audio.createGain(), out = audio.createMediaStreamDestination()
+      level.gain.value = 0
+      tone.connect(level).connect(out)
+      tone.start()
+      window.room = value => { level.gain.value = value }
+      return out.stream
+    }
+  })
+  const { tablet, teacher } = await open()
+  await call(teacher)
+  await expect(teacher.getByText('On the line', { exact: true })).toBeVisible({ timeout: 20000 })
+  await expect.poll(() => hears(tablet), { timeout: 10000 }).toBe(true)
+  await tablet.evaluate(async () => {
+    const audio = new AudioContext(), meter = audio.createAnalyser(), wave = new Float32Array(meter.fftSize)
+    await audio.resume()
+    audio.createMediaStreamSource(document.querySelector('audio').srcObject).connect(meter)
+    window.level = () => { meter.getFloatTimeDomainData(wave); return Math.sqrt(wave.reduce((sum, value) => sum + value * value, 0) / wave.length) }
+  })
+  const level = () => tablet.evaluate(() => window.level())
+  const strike = () => teacher.evaluate(() => { window.press([0x90, 60, 90]); window.room(0.2) })
+  const letGo = () => teacher.evaluate(() => { window.press([0x80, 60, 0]); window.room(0) })
+
+  await strike()
+  await teacher.waitForTimeout(600)
+  for (let look = 0; look < 5; look += 1) { expect(await level()).toBeLessThan(0.02); await teacher.waitForTimeout(100) }
+  // They speak over the note they hold.
+  await teacher.evaluate(() => window.room(0.6))
+  await expect.poll(level, { timeout: 5000 }).toBeGreaterThan(0.1)
+  await letGo()
+  await teacher.waitForTimeout(1500)
+  // With their keys only lighting the learner's, the microphone is how they are heard.
+  await teacher.getByRole('button', { name: 'Sounds on their piano' }).click()
+  await strike()
+  await expect.poll(level, { timeout: 5000 }).toBeGreaterThan(0.05)
+})
+
 test('the teacher follows what the learner has open, drawn from its data', async ({}, info) => {
   const { tablet, teacher } = await open()
   await call(teacher)

@@ -1,6 +1,6 @@
 import { Router } from 'express';
 
-const STATUS = { invalid_note: 400, note_not_found: 404, notebooks_unavailable: 409, note_id_taken: 409, page_unreadable: 422 };
+const STATUS = { invalid_note: 400, note_not_found: 404, notebooks_unavailable: 409, note_id_taken: 409, page_unreadable: 422, invalid_picture: 415, picture_not_found: 404 };
 
 /**
  * `notesFor(username)` answers `{ service }` for that person's notes, or
@@ -34,6 +34,11 @@ export function createNotesRouter({ notesFor }) {
     res.status(made.created ? 201 : 200).json(made);
   }));
   router.post('/page', handle(async (req, res) => res.json(await req.notes.page(req.body?.url))));
+  router.post('/pictures', handle(async (req, res) => res.status(201).json(await req.notes.addPicture(req.body ?? {}))));
+  router.get('/pictures/:id', handle(async (req, res) => {
+    const { type, data } = await req.notes.picture(req.params.id);
+    res.set({ 'Content-Type': type, 'X-Content-Type-Options': 'nosniff' }).send(data);
+  }));
   router.get('/:id', handle(async (req, res) => res.json(await req.notes.read(req.params.id))));
   router.post('/', handle(async (req, res) => res.status(201).json(await req.notes.create(req.body ?? {}))));
   router.put('/:id', handle(async (req, res) => res.json(await req.notes.update(req.params.id, req.body ?? {}))));

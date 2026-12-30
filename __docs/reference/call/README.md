@@ -92,6 +92,13 @@ The tablet's microphone is opened without echo cancellation, noise suppression o
 Android in phone-call sound, which moves the page's sound from the Bluetooth speaker to the tablet's own. Instead the
 microphone is turned down while the teacher's voice is heard (`roomMicrophone.js`).
 
+The teacher's own piano is in the room with the teacher's microphone, and the learner's piano already plays those keys, so
+each note would be heard twice. The teacher's page knows when a key of a MIDI keyboard goes down and holds its microphone
+back while those keys sound (`teacherMicrophone.js`). A sound louder than the keys explain is taken for talking and opens it
+([`voiceOverKeys.mjs`](../../../__app_modules/learning/piano/portable/lesson-call/voiceOverKeys.mjs)). Talking at about the
+level of the playing, or under it, is not told apart and is held back with it. With **Only lights their keys** the microphone stays open,
+because then it is how the learner hears the playing. `piano-tutor.ended` counts both: `keysHeldBack`, `voiceOverKeys`.
+
 #### What a lesson call records
 
 | Event | Says |

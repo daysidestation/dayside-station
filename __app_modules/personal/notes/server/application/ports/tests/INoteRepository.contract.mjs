@@ -141,6 +141,17 @@ export const noteRepositoryContract = {
     await missing(notes.trashNote('nothing-here'));
   },
 
+  'a picture comes back byte for byte, and the same ID again changes nothing': async (make) => {
+    const notes = make();
+    const id = 'c'.repeat(32), data = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 255, 10, 13]);
+    await notes.savePicture({ id, type: 'image/png', data });
+    await notes.savePicture({ id, type: 'image/png', data: Buffer.from('other') });
+    const kept = await notes.readPicture(id);
+    assert.equal(kept.type, 'image/png');
+    assert.ok(Buffer.isBuffer(kept.data) && kept.data.equals(data));
+    await assert.rejects(notes.readPicture('d'.repeat(32)), (error) => error.code === 'picture_not_found');
+  },
+
   'notebooks, where there are any, are listed in our field names': async (make) => {
     const notes = make();
     if (!notes.describe().notebooks) return;

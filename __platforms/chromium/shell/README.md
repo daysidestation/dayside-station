@@ -20,13 +20,13 @@ In the owning app or capability, add `device-profiles/chromium/<id>.yml` with `c
 | --- | --- |
 | `typed(text, context)` | What `ds text` in the address bar does. One feature in a build has it. Answer false when the text went nowhere: a page then opens with it, so it is not lost |
 | `button(tab, context)` | What the toolbar button does with the current page (`id`, `title`, `url`). One feature in a build has it; without one, the button opens Settings |
-| `menus: [{ id, label, contexts, run(item, context) }]` | A right-click item, offered in Settings for each place in `contexts` (`page`, `selection`, `link`). Each place starts with one item, because Chromium nests two or more in a submenu. `item` has `title`, `url`, `link`, `selection` and `tab`, the tab's id |
+| `menus: [{ id, label, contexts, run(item, context) }]` | A right-click item, offered in Settings for each place in `contexts` (`page`, `selection`, `link`, `image`). Each place starts with one item, because Chromium nests two or more in a submenu. `item` has `title`, `url`, `link`, `selection` and `tab`, the tab's id; on a picture also `picture`, its address, `frame` and `window` |
 | `position(tabId, context)` | How far the page being shared has played: `{ seconds, length }`, or null |
 | `playing(tabId, context)` | A screen now plays what that page shows |
 | `onMessage(message, sender, context)` | Messages from the feature's own page script. Check `sender.url` |
 | `settings(root, browser)` | A section of the settings page |
 
-`context.browser` is Chrome's API, for the access the feature's `index.json` names. `context.open(path)` opens a path on the person's station in a tab. With `{ panel: true }` the popout opens with it, for an address of the share page. If the entry is itself a page script, name the feature's file in `worker`, as `share/chromium/youtube` does.
+`context.browser` is Chrome's API, for the access the feature's `index.json` names. `context.open(path)` opens a path on the person's station in a tab. With `{ panel: true }` the popout opens with it, for an address of the share page. `carry` beside `panel` goes along for what an address cannot hold, at most 9 MB; the page asks for it with `carriedAlong()`. If the entry is itself a page script, name the feature's file in `worker`, as `share/chromium/youtube` does.
 
 Ids must be unique across features. `tests/unit/device/chromium.test.mjs` checks this.
 

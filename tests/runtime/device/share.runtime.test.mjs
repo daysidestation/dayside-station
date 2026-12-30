@@ -16,7 +16,7 @@ const video = 'https://youtu.be/amlOe66kYTw?t=62&x=a%2Bb#part'
 
 // Each step opens a real extension tab, which can pass 5 s on a busy machine.
 const expect = assert.configure({ timeout: 15000 })
-let server, origin, sent = [], kept = [], asked = []
+let server, origin, sent = [], kept = [], asked = [], pictures = []
 // `down`: the station does not answer. `cookie`: whether the browser is signed in to it. `stationKey`: the paired client's.
 let down = false, cookie = true, stationKey = null
 const signedIn = req => cookie || req.headers.authorization === 'Bearer owner-token'
@@ -76,6 +76,7 @@ test.beforeAll(async () => {
           ? json(200, { user: 'pat', renewed: true, token: 'owner-token' }) : json(401, {})
         if (req.url.endsWith('/auth/context')) return json(200, { user: signedIn(req) ? { sub: 'pat' } : null })
         if (!signedIn(req)) return json(401, {})
+        if (req.url === '/api/v1/notes/pictures') { pictures.push(data); return json(201, { id: data.id, type: 'image/png' }) }
         if (req.url === '/api/v1/notes') { if (!kept.some(({ id }) => id === data.id)) kept.push(data); return json(201, { id: data.id }) }
         return json(200, answers[req.url] ?? { sessions: [] })
       })
@@ -449,6 +450,89 @@ test('the button keeps the page as its article, and selected words as a note fro
   } finally {
     await context.close()
     paper.close()
+  }
+})
+
+test('a picture that was right-clicked is kept in a note, whatever its page does to hold on to it', async ({}, info) => {
+  const { folder } = await unpack(['share/share', 'notes/capture'], info)
+  // A right-click gives access to its tab, which no test can press: this has the same access from the start.
+  const manifest = JSON.parse(readFileSync(folder + '/manifest.json'))
+  writeFileSync(folder + '/manifest.json', JSON.stringify({ ...manifest, host_permissions: ['https://127.0.0.1/*', '<all_urls>'] }))
+  const drawing = '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="420"><rect width="300" height="420" fill="#1d4e5f"/><text x="30" y="80" fill="#fff" font-size="28">Open house</text></svg>'
+  const site = createServer({ key: server.key, cert: server.cert }, (req, res) => {
+    if (req.url === '/guarded.svg' && req.headers['sec-fetch-dest'] !== 'image') { res.writeHead(403); return res.end() }
+    if (req.url.endsWith('.svg')) { res.writeHead(200, { 'Content-Type': 'image/svg+xml' }); return res.end(drawing) }
+    res.writeHead(200, { 'Content-Type': 'text/html', 'Content-Security-Policy': "default-src 'self' 'unsafe-inline'; img-src 'self' https://localhost:* blob: data:" })
+    // As a chat does: its address is given up as soon as the picture is there, and is of use to nobody else.
+    res.end(`<!doctype html><title>Messages</title><body style="margin:20px"><div id="host"></div><img id="plain" src="/drawing.svg" alt="Image"><script>
+      const image = new Image(); image.id = 'chat'; image.alt = 'You are invited to an open house'
+      host.attachShadow({ mode: 'open' }).append(image)
+      const canvas = document.createElement('canvas'); canvas.width = 300; canvas.height = 420
+      const brush = canvas.getContext('2d'); brush.fillStyle = '#c5cdd0'; brush.fillRect(0, 0, 300, 420); brush.fillStyle = '#0b3d4a'; brush.font = '28px sans-serif'; brush.fillText('OPEN HOUSE', 50, 120); brush.fillText('8 JAN', 100, 240)
+      canvas.toBlob(blob => { image.onload = () => { URL.revokeObjectURL(image.src); document.body.dataset.ready = 1 }; image.src = URL.createObjectURL(blob) })
+    </script>`)
+  })
+  await new Promise(done => site.listen(0, '127.0.0.1', done))
+  const address = 'https://127.0.0.1:' + site.address().port + '/chat'
+  const { context, worker, base } = await browse(folder)
+  try {
+    kept = []; pictures = []; down = false; cookie = true
+    await worker.evaluate(station => chrome.storage.local.set({ station, surface: 'window' }), origin)
+    const page = await context.newPage()
+    await page.goto(address)
+    await page.locator('body[data-ready]').waitFor()
+    const press = async (srcUrl, more = {}) => {
+      const opened = context.waitForEvent('page', { predicate: one => one.url().startsWith(base + 'popup.html') })
+      await worker.evaluate(async ([address, srcUrl, more]) => {
+        const [tab] = await chrome.tabs.query({ url: address })
+        await chrome.windows.update(tab.windowId, { focused: true })
+        chrome.contextMenus.onClicked.dispatch({ menuItemId: 'notes/picture', mediaType: 'image', srcUrl, pageUrl: address, frameId: 0, ...more }, tab)
+      }, [address, srcUrl, more])
+      const popout = await opened
+      await popout.setViewportSize({ width: 440, height: 500 })
+      return popout
+    }
+    const title = popout => popout.getByRole('textbox', { name: 'Title' })
+    const chat = await press(await page.evaluate(() => host.shadowRoot.querySelector('img').src))
+    await expect(title(chat)).toHaveValue('You are invited to an open house')
+    await expect.poll(() => chat.getByRole('img', { name: 'You are invited' }).evaluate(image => [image.naturalWidth, image.naturalHeight])).toEqual([300, 420])
+    // Only a note takes a picture, so there is nothing to choose between.
+    await expect(chat.getByRole('tab')).toHaveCount(1)
+    await chat.getByRole('textbox', { name: 'Comment' }).fill('RSVP by Friday')
+    await chat.screenshot({ path: info.outputPath('popout-picture.png') })
+    expect(await chat.evaluate(() => { const page = document.querySelector('.share-page'); return page.scrollHeight - page.clientHeight })).toBeLessThanOrEqual(0)
+    expect(pictures).toEqual([])
+    await save(chat).click()
+    await expect(chat.getByText('Saved to your notes.')).toBeVisible()
+    const [{ id, data }] = pictures
+    expect(Buffer.from(data, 'base64').subarray(1, 4).toString()).toBe('PNG')
+    expect(kept).toEqual([{ id: assert.any(String), title: 'You are invited to an open house', notebookId: 'inbox', sourceUrl: address, body: `![You are invited to an open house](:/${id})\n\nRSVP by Friday` }])
+    await chat.close()
+
+    // A drawing is kept as pixels. One word says nothing, so the page names it.
+    const drawn = await press(address.replace('chat', 'drawing.svg'))
+    await expect(title(drawn)).toHaveValue('Messages')
+    await save(drawn).click()
+    await expect(drawn.getByText('Saved to your notes.')).toBeVisible()
+    expect(Buffer.from(pictures[1].data, 'base64').subarray(1, 4).toString()).toBe('PNG')
+    await drawn.close()
+
+    // One that is nowhere to be found.
+    const gone = await press('blob:https://chat.example/gone')
+    await expect(gone.getByRole('alert')).toContainText('could not be taken')
+    await gone.close()
+
+    // Another site's picture, which that site gives to nothing but a page that shows it: it is taken as it is shown.
+    await page.bringToFront()
+    const guarded = address.replace('127.0.0.1', 'localhost').replace('chat', 'guarded.svg')
+    await page.evaluate(src => new Promise(done => { const next = new Image(); next.id = 'plain'; next.onload = done; next.src = src; document.querySelector('#plain').replaceWith(next) }), guarded)
+    const shown = await press(guarded)
+    await expect(shown.getByText('saved as it was shown')).toBeVisible()
+    expect(await shown.getByRole('img', { name: 'The picture to save' }).evaluate(image => image.naturalWidth / image.naturalHeight)).toBeCloseTo(300 / 420, 1)
+    await shown.screenshot({ path: info.outputPath('popout-picture-shown.png') })
+  } finally {
+    await context.close()
+    site.close()
   }
 })
 
