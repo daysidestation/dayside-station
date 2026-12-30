@@ -61,7 +61,8 @@ for (const conditions of CONDITION_SETS) {
         // the view's wrapper is there for a loading state and an error as well.
         const view = page.getByTestId(target.ready);
         await expect(view).toBeVisible();
-        for (const text of target.shows) await expect(view, `${target.name} must show "${text}"`).toContainText(text);
+        const must = conditions.playing && viewport.width < PHONE_BELOW && target.onPhoneWhilePlaying ? target.onPhoneWhilePlaying : target;
+        for (const text of must.shows) await expect(view, `${target.name} must show "${text}"`).toContainText(text);
 
         // Only a phone's header is held to one row; the control it must hold is named, so the long name was there to be cut.
         const header = viewport.width < PHONE_BELOW ? judgePhoneHeader(await page.evaluate(measurePhoneHeader)) : null;
@@ -88,7 +89,7 @@ for (const conditions of CONDITION_SETS) {
         for (const src of pictures.broken.filter((broken) => !inCollections.has(broken))) {
           failures.push({ container: '(page)', mix: null, code: 'picture-not-loaded', detail: `${src}: did not load` });
         }
-        expect(pictures.covers, `${target.name} must load at least ${target.covers} cover pictures`).toBeGreaterThanOrEqual(target.covers);
+        expect(pictures.covers, `${target.name} must load at least ${must.covers} cover pictures`).toBeGreaterThanOrEqual(must.covers);
 
         // Last, since it changes the page: the list of devices, with a long title playing on one of them.
         let edges = null;

@@ -383,7 +383,8 @@ export async function serveHousehold(page, origin, conditions) {
 /**
  * The pages measured. `shows` is text the page must have drawn before it
  * counts as measured (a loading or error state has none of it); `covers` is
- * how many cover pictures it must have loaded.
+ * how many cover pictures it must have loaded. `onPhoneWhilePlaying` replaces
+ * both at a phone's width while a screen plays, for a page that folds then.
  */
 export const PAGES = Object.freeze([
   { id: 'devices', name: 'Devices', url: '/media?view=fleet', ready: 'fleet-view', shows: SCREENS.map((screen) => screen.name), covers: 0 },
@@ -391,6 +392,8 @@ export const PAGES = Object.freeze([
   { id: 'browse-root', name: 'Browse root', url: '/media?view=browse', ready: 'browse-view', shows: ['Library', 'Movies', 'TV Shows', 'Music'], covers: 0 },
   { id: 'browse-library', name: 'Browse > a library', url: `/media?view=browse&path=${encodeURIComponent(LIBRARY_PATH)}`, ready: 'browse-view', shows: ['Movies', FILM.title, 'A Wide Picture Among Posters', NO_ART.title, 'Sample Film 7'], covers: 11 },
   { id: 'item', name: 'Item page', url: `/media?view=detail&contentId=${encodeURIComponent(FILM.contentId)}`, ready: 'detail-view', shows: [FILM.title, 'A made-up film about a kite'], covers: 1 },
-  { id: 'screen', name: 'A device', url: '/media?view=peek&deviceId=den-tv', ready: 'peek-panel', shows: ['Den TV', 'Played earlier', FILM.title, PROGRAM.title, 'Sample Film 2'], covers: 5 },
+  { id: 'screen', name: 'A device', url: '/media?view=peek&deviceId=den-tv', ready: 'peek-panel', shows: ['Den TV', 'Played earlier', FILM.title, PROGRAM.title, 'Sample Film 2'], covers: 5,
+    // On a phone the list is folded while something plays: only what plays has a picture.
+    onPhoneWhilePlaying: { shows: ['Den TV', 'Played earlier', FILM.title], covers: 1 } },
   { id: 'history', name: 'History', url: '/media?view=history', ready: 'history-view', shows: ['History', 'Evening in the den', 'Songs for a Slow Morning'], covers: 3 },
 ]);
