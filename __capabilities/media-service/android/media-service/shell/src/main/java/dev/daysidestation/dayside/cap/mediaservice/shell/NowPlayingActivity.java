@@ -3035,7 +3035,7 @@ public class NowPlayingActivity extends Activity {
         if (s != null && s.faceKnown) return s.longFace();
         // Before the player connects, the first frame's entry says it (phone 375: a poem's first frame was music's).
         if (c == null || c.getMediaItemCount() == 0) return frame != null && frame.longForm(remote());
-        long d = c.getDuration();
+        long d = NodeItems.lengthMs(c.getCurrentMediaItem(), c.getDuration());
         if (remote() && d == C.TIME_UNSET) return !NodeItems.isComingSong(c.getCurrentMediaItem());
         // A video is never long-form audio: it is the third kind (see kind()). Home's text kind
         // decides before the list and length rule, as the session does (a hymn is music).
@@ -4180,7 +4180,8 @@ public class NowPlayingActivity extends Activity {
         enable(prev, hasItem && canSkipPrevious());
         // A chaptered book: Next goes to the next chapter (the last chapter falls back to the queue's rule).
         MediaController cc = controller;
-        boolean chapterNext = !chapters.isEmpty() && cc != null && chapters.nextStart(cc.getCurrentPosition()) >= 0;
+        boolean chapterNext = !chapters.isEmpty() && cc != null && !NodeItems.placeUnread(cc.getCurrentMediaItem())
+                && chapters.nextStart(cc.getCurrentPosition()) >= 0;
         boolean hasNext = canSkipNext() || chapterNext;
         // Nothing after it in the queue: Next is dimmed, never a hole (phone 371): the transport stays symmetric.
         // Previous stays: it restarts the item.
@@ -5053,7 +5054,7 @@ public class NowPlayingActivity extends Activity {
             long at = frame.positionAt(now), d = frame.entry.durationMs;
             wave.setEnabled(false);
             wave.setDurationMs(d > 0 ? d : 0);
-            wave.setFraction(Math.max(0f, f), clock(at) + (d > 0 ? " of " + clock(d) : ""));
+            wave.setFraction(Math.max(0f, f), at < 0 ? PlayTimes.of(at, d, 1f).spoken() : clock(at) + (d > 0 ? " of " + clock(d) : ""));
             showTimes(PlayTimes.of(at, d, 1f));
             if (frame.why == FirstFrame.Why.CONNECTING && frame.entry.playing) main.postDelayed(ticker, 200);
             return;
@@ -5064,7 +5065,7 @@ public class NowPlayingActivity extends Activity {
             if (sleep.isEmpty()) renderLoop.postRender();
             else if (!sleep.contentEquals(status.getText())) { status.setText(sleep); status.setContentDescription(sleep); }
         }
-        long duration = c == null ? C.TIME_UNSET : c.getDuration();
+        long duration = c == null ? C.TIME_UNSET : NodeItems.lengthMs(c.getCurrentMediaItem(), c.getDuration());
         boolean known = duration != C.TIME_UNSET && duration > 0;
         boolean any = c != null && c.getMediaItemCount() > 0;
         String item = any && c.getCurrentMediaItem() != null ? c.getCurrentMediaItem().mediaId : "";
@@ -5081,12 +5082,16 @@ public class NowPlayingActivity extends Activity {
             if (localSeek.isOpen()) position = localSeek.intent();
         }
         if (known) position = Math.min(position, duration);
+        // A screen that has not said where it is: a dash, never 0:00 counting on. The bar takes no press until it has.
+        boolean placed = !any || !NodeItems.placeUnread(c.getCurrentMediaItem());
         wave.setEnabled(known && can(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM));
         wave.setDurationMs(known ? duration : 0);
         wave.setVisibility(any ? View.VISIBLE : View.INVISIBLE);
         if (!wave.scrubbing()) {
-            wave.setFraction(known ? position / (float) duration : 0f, clock(position) + (known ? " of " + clock(duration) : ""));
+            wave.setFraction(known && placed ? position / (float) duration : 0f, !placed ? PlayTimes.of(-1, 0, 1f).spoken()
+                    : clock(position) + (known ? " of " + clock(duration) : ""));
             if (!any) { elapsed.setText(""); remaining.setText(""); }
+            else if (!placed) showTimes(PlayTimes.of(-1, known ? duration : 0, 1f));
             else if (!known) showTimes(PlayTimes.of(position, 0, 1f));
             else setTimes(position, duration, actualRate());
         }
@@ -5099,10 +5104,10 @@ public class NowPlayingActivity extends Activity {
         pausedAtMs = ReadingLifecycle.pausedAt(wasPlaying, playingNow, pausedAtMs, now);
         wasPlaying = playingNow;
         updateKeepScreenOn();
-        if (stage == Stage.TEXT) textStage.transport().setProgress(position, known ? duration : 0, any ? clock(position) : "",
-                any && known ? timeDisplay.right(position, duration, c.getPlaybackParameters().speed) : "");
-        renderChapters(position, known ? duration : 0, c == null ? 1f : c.getPlaybackParameters().speed);
-        renderStrip(position, known ? duration : 0);
+        if (stage == Stage.TEXT) textStage.transport().setProgress(placed ? position : 0, known ? duration : 0, !any ? "" : placed ? clock(position) : PlayTimes.NO_PLACE,
+                any && known && placed ? timeDisplay.right(position, duration, c.getPlaybackParameters().speed) : "");
+        renderChapters(placed ? position : -1, known ? duration : 0, c == null ? 1f : c.getPlaybackParameters().speed);
+        renderStrip(placed ? position : 0, known ? duration : 0);
         if (c != null && c.isPlaying()) main.postDelayed(ticker, stage == Stage.LYRICS || stage == Stage.TEXT ? 100 : 200);
         else if (c != null) main.postDelayed(ticker, 1000);
     }
@@ -5165,7 +5170,7 @@ public class NowPlayingActivity extends Activity {
         final String forId = id;
         final long started = SystemClock.elapsedRealtime();
         MediaController mc0 = controller;
-        long knownMs = NodeItems.durationMs(item, mc0 == null ? C.TIME_UNSET : mc0.getDuration());
+        long knownMs = NodeItems.durationMs(item, mc0 == null ? C.TIME_UNSET : NodeItems.lengthMs(item, mc0.getDuration()));
         boolean askChapters = asksChapters && !(knownMs > 0 && knownMs < FirstTap.LONG_MS);
         chaptersPending = askChapters && asksDetail;
         if (!asksDetail) { wave.setSamples(null); return; }
@@ -5963,7 +5968,7 @@ public class NowPlayingActivity extends Activity {
     /** Next / Previous by chapter for a chaptered book; false when there is no chapter to go to. */
     private boolean chapterSkip(boolean forward) {
         MediaController c = controller;
-        if (chapters.isEmpty() || c == null || !can(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)) return false;
+        if (chapters.isEmpty() || c == null || !can(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM) || NodeItems.placeUnread(c.getCurrentMediaItem())) return false;
         long pos = c.getCurrentPosition();
         long target = forward ? chapters.nextStart(pos) : chapters.previousTarget(pos);
         if (target < 0) return false;
@@ -6002,7 +6007,7 @@ public class NowPlayingActivity extends Activity {
     /** The chapter line and the seek bar's ticks; the line is reserved while the chapters are asked for. */
     private void renderChapters(long position, long durationMs, float speed) {
         if (chapterLine == null) return;
-        if (chapters.isEmpty()) {
+        if (chapters.isEmpty() || position < 0) {
             railFor(false, -1);
             if (!chapterName.isEmpty()) { chapterName = ""; renderNames(); }
             chapterLine.setText("");
@@ -7348,13 +7353,13 @@ public class NowPlayingActivity extends Activity {
                 String title = m.title == null ? "" : m.title.toString();
                 String art = m.artworkUri == null ? "" : m.artworkUri.toString();
                 long at = c.getCurrentPosition();
-                long duration = c.getDuration() == C.TIME_UNSET ? 0 : Math.max(0, c.getDuration());
+                long duration = Math.max(0, NodeItems.lengthMs(c.getCurrentMediaItem(), c.getDuration()));
                 float rate = actualRate();
                 boolean paused = !c.getPlayWhenReady();
                 boolean longItem = longForm();
                 String from = target, fromName = targetName;
                 String moveId = MoveState.newId();
-                carriedVolume = c.getDeviceVolume();
+                carriedVolume = NodeItems.volumeUnread(own) ? -1 : c.getDeviceVolume();
                 note("move.tap", "moveId", moveId, "act", "relay");
                 // The view goes to the target at once, in this same turn: the header never shows the source again.
                 switchTo(id, label, snapshot);
@@ -7399,8 +7404,8 @@ public class NowPlayingActivity extends Activity {
         String kind = NodeItems.textKind(item);
         String playIdHere = TextStage.Rules.handBackId(item == null ? null : item.mediaId, kind);
         if (playIdHere == null) return null;
-        long duration = c.getDuration() == C.TIME_UNSET ? 0 : c.getDuration();
-        final long at = TextStage.Rules.handBackAt(c.getCurrentPosition(), duration);
+        long duration = Math.max(0, NodeItems.lengthMs(item, c.getDuration()));
+        final long at = NodeItems.placeUnread(item) ? -1 : TextStage.Rules.handBackAt(c.getCurrentPosition(), duration);
         final boolean screenPlays = c.getPlayWhenReady();
         final boolean canPause = can(Player.COMMAND_PLAY_PAUSE);
         final String device = target, name = targetName;
@@ -7493,7 +7498,7 @@ public class NowPlayingActivity extends Activity {
         Uri artUri = meta == null ? null : meta.artworkUri;
         screenPlace = new ScreenOff.Place(target, own.mediaId, name == null ? "" : name.toString(),
                 artUri == null ? "" : artUri.toString(), NodeItems.isVideo(own), longForm(), NodeItems.textKind(own),
-                c.getCurrentPosition());
+                NodeItems.placeUnread(own) ? -1 : c.getCurrentPosition());
         placeMeta = meta;
         placeSeries = NodeItems.series(own);
         placeMedia = NodeItems.media(own);
@@ -8029,7 +8034,8 @@ public class NowPlayingActivity extends Activity {
     @Override public boolean onKeyDown(int keyCode, KeyEvent event) {
         boolean up = keyCode == KeyEvent.KEYCODE_VOLUME_UP, down = keyCode == KeyEvent.KEYCODE_VOLUME_DOWN;
         if ((up || down) && remote()) {
-            switch (DeviceSurface.keyVolumePath(deviceKind(), homeVolume(target), mixAdvertOf(target))) {
+            boolean unread = controller != null && NodeItems.volumeUnread(controller.getCurrentMediaItem());
+            switch (DeviceSurface.keyVolumePath(deviceKind(), homeVolume(target), mixAdvertOf(target), unread)) {
                 case HOME_STEP:
                 case MIX_MASTER:
                     // volumeTapped follows zoneControls(), whose path is the same for these two.

@@ -50,7 +50,7 @@ public final class MiniPlayerState {
      * never a file's own tags (a film's file names its cast as its artist; phone 387).
      */
     public static String videoLine(String context, long positionMs, long durationMs) {
-        String left = durationMs > 0 ? TimeLeft.words((durationMs - Math.max(0, positionMs)) / 1000) : "";
+        String left = durationMs > 0 && positionMs >= 0 ? TimeLeft.words((durationMs - positionMs) / 1000) : "";
         String c = context == null ? "" : context.trim();
         if (c.isEmpty()) return left;
         return left.isEmpty() ? c : c + " · " + left;

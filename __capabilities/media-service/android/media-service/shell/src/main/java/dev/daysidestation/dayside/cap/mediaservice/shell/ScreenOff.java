@@ -20,6 +20,7 @@ final class ScreenOff {
     static final class Place {
         final String target, contentId, title, art, textKind;
         final boolean video, longForm;
+        /** -1 when the screen never said: the item resumes at its saved place. */
         final long positionMs;
 
         Place(String target, String contentId, String title, String art, boolean video, boolean longForm, String textKind,
@@ -31,7 +32,7 @@ final class ScreenOff {
             this.video = video;
             this.longForm = longForm;
             this.textKind = textKind == null ? "" : textKind;
-            this.positionMs = Math.max(0, positionMs);
+            this.positionMs = Math.max(-1, positionMs);
         }
 
         /** The play request for this phone: the item's own (a text item under its canonical leaf, as the hand-back). */

@@ -18,6 +18,7 @@ export const CANONICAL_FIELDS = Object.freeze([
   'lastPlayed',
   'watchTime',
   'completedAt',
+  'lastCompletedAt',
   'skipped',
   'skippedAt',
   'bookmark',

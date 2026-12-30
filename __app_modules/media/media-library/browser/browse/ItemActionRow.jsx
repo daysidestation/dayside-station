@@ -7,8 +7,8 @@ import { ChapterList, useChapters } from '../../../../../__capabilities/playback
 // "Resume on … · 42:10") and whose ▾ opens the destination list
 // (search/DestinationList.jsx) for this one play; the header's destination
 // stays. "Play here" and "Play on…" are rows of that list, not buttons.
-import React, { useRef, useState } from 'react';
-import { Text, Button, Group, Menu, Switch } from '@mantine/core';
+import React, { useEffect, useRef, useState } from 'react';
+import { Text, Button, Group, Loader, Menu, Switch } from '@mantine/core';
 import { IconCarouselHorizontal, IconChevronDown, IconPlayerSkipBack, IconPlayerPlayFilled, IconPlayerTrackNext, IconRowInsertTop, IconPlaylistAdd, IconCast, IconRotate, IconDots, IconArrowsShuffle, IconPlaylist, IconPhoto, IconAdjustments, IconHeart, IconHeartFilled, IconEye, IconEyeOff } from '@tabler/icons-react';
 import { ActionMenu } from '@/lib/ui/ActionMenu.jsx';
 import { askKind, useContentDispatch } from "../search/useContentDispatch.js";
@@ -17,7 +17,8 @@ import { useItemVerbs } from "../household/useItemVerbs.jsx";
 import { usePutOnDisplay } from './PutOnDisplay.jsx';
 import { useFavourites } from "../household/useHousehold.js";
 import { itemMenuEntries, menuItemKind, MENU_LABELS, resumeLabel } from "../actions/itemMenuTable.js";
-import { resumePlan } from "../household/householdModel.js";
+import { earlierPlace, resumePlan, spotLine } from "../household/householdModel.js";
+import { formatTime } from "../shell/formatTime.js";
 import { useCollectionContinue } from "../household/collectionContinue.js";
 import { usePlaybackQuality } from "../quality/PlaybackQualityProvider.jsx";
 import { supportsQualityOverrides } from "../quality/PlaybackQualityButtons.jsx";
@@ -37,12 +38,12 @@ import { offersShuffle } from "../../../../../__capabilities/content-catalog/bro
 // More ⋯ entries keep the test ids their buttons had before the owner's
 // 2026-11-26 ruling moved them here.
 const MORE_TEST_ID = {
-  fromStart: 'detail-from-start', shuffle: 'detail-shuffle', playNext: 'detail-play-next', playFirst: 'detail-up-next', add: 'detail-add',
+  fromStart: 'detail-from-start', fromEarlier: 'detail-from-earlier', shuffle: 'detail-shuffle', playNext: 'detail-play-next', playFirst: 'detail-up-next', add: 'detail-add',
   addOn: 'detail-add-on', showBrieflyOn: 'detail-show-briefly', quality: 'detail-quality',
   favourite: 'detail-favourite', unfavourite: 'detail-favourite', putOnDisplay: 'detail-put-on-display', watched: 'detail-watched', unwatched: 'detail-unwatched',
 };
 const MORE_ICON = {
-  fromStart: IconPlayerSkipBack, shuffle: IconArrowsShuffle, playNext: IconPlayerTrackNext, playFirst: IconRowInsertTop, add: IconPlaylistAdd,
+  fromStart: IconPlayerSkipBack, fromEarlier: IconPlayerPlayFilled, shuffle: IconArrowsShuffle, playNext: IconPlayerTrackNext, playFirst: IconRowInsertTop, add: IconPlaylistAdd,
   addOn: IconPlaylist, showBrieflyOn: IconPhoto, quality: IconAdjustments,
   favourite: IconHeart, unfavourite: IconHeartFilled, putOnDisplay: IconCarouselHorizontal, watched: IconEye, unwatched: IconEyeOff,
 };
@@ -162,14 +163,17 @@ function PlayActionRow({
     if (!playContainerAsQueue) return dispatchLeafVerb(shuffle ? 'shuffle' : 'playNow', contentId, item, from);
     return shuffle ? playContainerAsQueue(contentId, item, { ...from, shuffle: true }) : playContainerAsQueue(contentId, item, from);
   };
-  const { run, overlays } = useItemVerbs();
+  const { run, overlays, nameFor } = useItemVerbs();
   const putOnDisplay = usePutOnDisplay();
   const phoneKeeps = usePhoneKeeps();
   const { destinationFor, labelsFor } = usePlayDestination();
   const favourites = useFavourites();
   const quality = usePlaybackQuality();
   const { isStarting } = useStartingOn();
-  const starting = isStarting(contentId);
+  // A press before the saved place is read is taken at once and shown as starting. It starts when the
+  // place comes (or is overdue, useHouseholdEntry), or when the page is left; without one the playback resolver decides.
+  const [pressed, setPressed] = useState(null);
+  const starting = isStarting(contentId) || pressed !== null;
   const { playingOnFor, startOver: startOverOn } = usePlayingOn();
   const on = playingOnFor(contentId);
   const playNextHold = usePressHoldOffer({ onOffered: () => mediaLog.playNextHoldOffered({ surface }) });
@@ -179,12 +183,31 @@ function PlayActionRow({
   const whereName = elsewhere ? labelsFor(item).short : null;
   const keep = phoneKeeps.forItem(item);
   const favourite = favourites.has(contentId);
+  const startPressed = useRef(null);
+  startPressed.current = pressed && ((saved) => {
+    const { of, targetIds } = pressed;
+    return run('playNow', of, { entry: saved, entryPoint: from.entry, ...(targetIds ? { targetIds } : {}) });
+  });
+  const placeRead = pressed !== null && (!pendingResume || pressed.contentId !== contentId);
+  useEffect(() => {
+    if (!placeRead) return;
+    const start = startPressed.current;
+    startPressed.current = null;
+    setPressed(null);
+    start?.(pressed.contentId === contentId ? entry : null);
+  }, [placeRead, pressed, contentId, entry]);
+  useEffect(() => () => { startPressed.current?.(null); }, []);
+  const playItem = (targetIds = null) => {
+    if (pendingResume) { setPressed({ of: item, contentId, targetIds }); return null; }
+    return run('playNow', item, { entry, entryPoint: from.entry, ...(targetIds ? { targetIds } : {}) });
+  };
   // PLAY names the resume point (owner-approved 2026-11-27): a leaf with a
   // saved spot reads "Resume on X · 42:10"; a show under way reads
   // "Continue S3E7 on X". From the start moves to More.
   const { continueFor } = useCollectionContinue();
   const cont = collection && !on ? continueFor(item) : null;
-  const plan = !collection && !on ? resumePlan(entry) : { kind: 'start' };
+  const plan = !collection && !on ? resumePlan(entry, item) : { kind: 'start' };
+  const earlier = !collection && !on ? earlierPlace(entry) : null;
   const resumeAt = plan.kind === 'continue' ? plan.spot.playhead : null;
   const resumable = !!cont || plan.kind !== 'start';
   const sentence = labelsFor(item).sentence;
@@ -206,7 +229,7 @@ function PlayActionRow({
   // The Shuffle switch flips the label; the other one is laid in the same
   // cell, unseen, so the control keeps the wider width and nothing beside it
   // moves (owner, 2026-12-01).
-  // A saved place read after the row is drawn turns Play into Resume with its time: the same
+  // The place, read after the row is drawn, turns Play into Resume with its time: the same
   // cell holds that width from the start, and keeps it whichever way the answer goes.
   const [waitedFor, setWaitedFor] = useState(null);
   if (!collection && pendingResume && waitedFor !== contentId) setWaitedFor(contentId);
@@ -233,7 +256,7 @@ function PlayActionRow({
     }
     if (cont) { playContinue(targetIds); return; }
     if (collection) { playContainerAsQueue(contentId, item, { ...from, targetIds }); return; }
-    run('playNow', item, { entry, entryPoint: from.entry, targetIds });
+    playItem(targetIds);
   };
   const title = item?.title ? String(item.title) : null;
   return (
@@ -245,8 +268,8 @@ function PlayActionRow({
             className="detail-play-primary"
             ref={playRef}
             onKeyDown={(e) => { if (e.key === 'Enter' && e.repeat) e.preventDefault(); }}
-            leftSection={on ? <IconRotate size={18} /> : elsewhere ? <IconCast size={18} /> : <IconPlayerPlayFilled size={18} />}
-            loading={(!collection && pendingResume) || starting}
+            leftSection={starting ? <Loader size={18} /> : on ? <IconRotate size={18} /> : elsewhere ? <IconCast size={18} /> : <IconPlayerPlayFilled size={18} />}
+            disabled={starting}
             data-busy={starting || undefined}
             onClick={() => {
               stopPreview();
@@ -254,7 +277,7 @@ function PlayActionRow({
               if (on) { startOverOn(on, contentId); return; }
               if (shuffled) { if (playWhole(true) === 'ask') setChooseOpen(true); return; }
               if (cont) { playContinue(); return; }
-              const route = collection ? playWhole() : run('playNow', item, { entry, entryPoint: from.entry });
+              const route = collection ? playWhole() : playItem();
               if (route === 'ask') setChooseOpen(true);
             }}
           >
@@ -322,6 +345,7 @@ function PlayActionRow({
             quality: !!quality && supportsQualityOverrides(item),
             keep: keep.entries,
             resumable,
+            earlier: earlier && spotLine(earlier, nameFor, formatTime),
             displayable: putOnDisplay.offers(item),
           })}
           qualitySummary={qualitySummary(quality, item)}
@@ -332,6 +356,12 @@ function PlayActionRow({
             if (kind === 'favourite' || kind === 'unfavourite' || kind === 'watched' || kind === 'unwatched' || kind === 'putOnDisplay') { run(kind, item); return; }
             stopPreview();
             if (kind === 'addOn' || kind === 'showBrieflyOn') { setOneShot({ kind, item, ...from }); return; }
+            if (kind === 'fromEarlier') {
+              mediaLog.spotChosen({ contentId, startAt: earlier.playhead, deviceId: earlier.deviceId });
+              const there = { ...from, startAt: earlier.playhead };
+              if (dispatchLeafVerb('playNow', contentId, item, there) === 'ask') setOneShot({ kind: 'playOn', item, ...there });
+              return;
+            }
             if (kind === 'fromStart') {
               mediaLog.playFromStart({ contentId, surface });
               const route = collection ? playWhole() : dispatchLeafVerb('playNow', contentId, item, { ...from, startAt: 0 });

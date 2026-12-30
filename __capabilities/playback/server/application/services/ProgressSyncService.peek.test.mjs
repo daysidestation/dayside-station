@@ -40,4 +40,16 @@ describe('ProgressSyncService.peekOnPlay', () => {
     expect(peeked?.playhead ?? null).toBe(reconciled?.playhead ?? null);
     real.svc.dispose();
   });
+
+  it('keeps what each device knows when the media server answers with a newer place', async () => {
+    const spots = { 'fleet:den-tv': { playhead: 2400, duration: 6000, lastPlayed: '2026-11-01T12:00:00Z' } };
+    const localState = Object.assign(local(), { spots, completedAt: '2026-10-01 12:00:00', lastCompletedAt: '2026-10-20 12:00:00', lastDevice: 'fleet:den-tv' });
+    const remote = { currentTime: 20, isFinished: false, lastUpdate: Date.parse('2026-11-20T00:00:00Z') / 1000, duration: 6000 };
+    const { svc } = service({ localState, remote });
+    expect((await svc.peekOnPlay('plex:1', 'plex', '1')).spots).toEqual(spots);
+    const known = { spots, completedAt: '2026-10-01 12:00:00', lastCompletedAt: '2026-10-20 12:00:00' };
+    expect(await svc.peekOnPlay('plex:1', 'plex', '1')).toMatchObject(known);
+    expect(await svc.reconcileOnPlay('plex:1', 'plex', '1')).toMatchObject(known);
+    svc.dispose();
+  });
 });

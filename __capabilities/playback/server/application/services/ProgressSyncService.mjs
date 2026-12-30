@@ -14,6 +14,11 @@ import { isProgressCommittable } from "../../domain/services/isProgressCommittab
 const DEBOUNCE_MS = 30_000; // 30 seconds
 const LARGE_JUMP_THRESHOLD = 300; // 5 minutes in seconds
 
+/** What only this house knows, beside a place the media server has: each device's own and the finishes. */
+const placesKnown = (local) => ({
+  spots: local?.spots, completedAt: local?.completedAt ?? null, lastCompletedAt: local?.lastCompletedAt,
+});
+
 export class ProgressSyncService {
   /**
    * @param {Object} deps
@@ -119,6 +124,8 @@ export class ProgressSyncService {
         now: this.#clock.epoch(),
       });
       await this.#mediaProgressMemory.saveProgress(updated, namespaceId);
+      // Saved without them, so the store keeps its own; the play still needs each device's place and the last finish.
+      Object.assign(updated, placesKnown(local));
       return updated;
     }
 
@@ -164,6 +171,7 @@ export class ProgressSyncService {
         duration: resolution.duration,
         lastPlayed: Number.isFinite(remoteAt) && remoteAt > 0 ? this.#stamp(new Date(remoteAt * 1000)) : null,
         watchTime: local?.watchTime ?? 0,
+        ...placesKnown(local),
         now: this.#clock.epoch(),
       });
     }

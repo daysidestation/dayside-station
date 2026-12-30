@@ -1524,7 +1524,7 @@ describe('useContentCombobox', () => {
       expect(MockEventSource.instances).toHaveLength(2);
     });
 
-    it('2026-08-21 case: an errored source is retried in scope first, then the empty scope is offered (never stranded)', async () => {
+    it('2026-08-21 case: an errored source is retried in scope first, and still down it is a failure, not an empty scope', async () => {
       vi.stubGlobal('EventSource', MockEventSource);
       vi.useFakeTimers();
       const { result } = offer({ searchParams: 'source=plex&plex.libraryId=21', scopeKey: 'music-ambient', scopeLabel: 'Ambient' });
@@ -1544,7 +1544,14 @@ describe('useContentCombobox', () => {
         MockEventSource.instances[1].simulateMessage({ event: 'complete' });
       });
       expect(MockEventSource.instances).toHaveLength(2); // still no silent widening
-      expect(result.current.scopeEmpty).toBe(true); // explained, with the action to widen
+      expect(result.current.scopeEmpty).toBe(false); // nobody looked: the surfaces say so, with Retry
+      expect(mockLog.info).not.toHaveBeenCalledWith('search.scope-empty', expect.anything());
+
+      act(() => { result.current.retrySource('plex'); });
+      act(() => {
+        MockEventSource.instances.at(-1).simulateMessage({ event: 'complete' });
+      });
+      expect(result.current.scopeEmpty).toBe(true); // it answered now, with nothing
     });
 
     it('new words clear scopeEmpty', async () => {

@@ -7,6 +7,23 @@ import { mkdtempSync, rmSync, mkdirSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { YamlMediaProgressMemory } from './YamlMediaProgressMemory.mjs';
+import { MediaProgress } from '../../../../content-catalog/server/domain/entities/MediaProgress.mjs';
+
+describe('YamlMediaProgressMemory: the last finish', () => {
+  test('is kept, also by a writer that does not know it; a mark can clear it', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'progress-last-finish-'));
+    const memory = new YamlMediaProgressMemory({ basePath: dir });
+    const state = (more) => new MediaProgress({ contentId: 'plex:1', playhead: 20, duration: 6000, now: 0, ...more });
+    const kept = async () => (await memory.findProgress('plex:1', 'plex')).lastCompletedAt;
+    await memory.saveProgress(state({ completedAt: '2026-10-01 20:00:00', lastCompletedAt: '2026-11-01 20:00:00' }), 'plex');
+    expect(await kept()).toBe('2026-11-01 20:00:00');
+    await memory.saveProgress(state(), 'plex');
+    expect(await kept()).toBe('2026-11-01 20:00:00');
+    await memory.saveProgress(state({ lastCompletedAt: null }), 'plex');
+    expect(await kept()).toBeUndefined();
+    rmSync(dir, { recursive: true, force: true });
+  });
+});
 
 describe('YamlMediaProgressMemory.listSourceProgress', () => {
   let dir;

@@ -137,7 +137,7 @@ public final class ScreenSnapshot {
      */
     public static boolean sameReport(ScreenSnapshot before, ScreenSnapshot answer) {
         if (before == null || answer == null || answer.updatedAt.isEmpty() || !answer.updatedAt.equals(before.updatedAt)) return false;
-        if (answer.positionMs != before.positionMs || !answer.state.equals(before.state)) return false;
+        if (answer.positionMs != before.positionMs || answer.positionGiven != before.positionGiven || !answer.state.equals(before.state)) return false;
         Entry a = before.currentEntry(), b = answer.currentEntry();
         return a == null ? b == null : b != null && a.queueItemId.equals(b.queueItemId);
     }
@@ -154,7 +154,7 @@ public final class ScreenSnapshot {
 
     /** The snapshot named its state (a missing one reads as "idle" in {@link #state}). */
     public boolean stateGiven;
-    /** The snapshot said where playback is ({@code position} a number). */
+    /** The snapshot said where playback is ({@code position} a number that was read); else {@link #positionMs} is no place. */
     public boolean positionGiven;
     /** The page of the document open there ({@code reading.page}); 0 when none is. */
     public int page;
@@ -268,7 +268,8 @@ public final class ScreenSnapshot {
         }
 
         JSONObject config = snap.optJSONObject("config");
-        int volume = config == null ? -1 : config.optInt("volume", -1);
+        // 50 beside volumeKnown false stands in for a level that was not read (shared/contracts/media/reported.mjs).
+        int volume = config == null || Boolean.FALSE.equals(config.opt("volumeKnown")) ? -1 : config.optInt("volume", -1);
         ScreenSnapshot parsed = new ScreenSnapshot(reach, snap.optString("state", "idle"), entries, currentIndex,
                 Math.max(0, Math.round(snap.optDouble("position", 0) * 1000)),
                 config != null && config.optBoolean("shuffle", false),
@@ -311,8 +312,8 @@ public final class ScreenSnapshot {
         parsed.songs = Collections.unmodifiableList(songs);
         parsed.updatedAt = meta == null ? "" : meta.optString("updatedAt", "");
         parsed.stateGiven = !snap.optString("state", "").isEmpty();
-        // An older hub sends a null position: no bar then, never one at 0 (DeviceTileModel).
-        parsed.positionGiven = snap.opt("position") instanceof Number;
+        // An older hub sends a null position, a newer one 0 beside positionKnown false: no bar then, never one at 0 (DeviceTileModel).
+        parsed.positionGiven = snap.opt("position") instanceof Number && !Boolean.FALSE.equals(snap.opt("positionKnown"));
         JSONObject reading = snap.optJSONObject("reading");
         parsed.page = reading == null ? 0 : Math.max(0, reading.optInt("page", 0));
         parsed.rate = rate > 0 && !Double.isNaN(rate) && !Double.isInfinite(rate) ? (float) rate : -1f;

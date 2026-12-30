@@ -107,4 +107,12 @@ public class DeviceStateTest {
         assertEquals("first check", DeviceState.UNKNOWN, DeviceState.after(null, DeviceState.UNKNOWN));
         assertEquals("a real answer always lands", DeviceState.OFF, DeviceState.after(DeviceState.READY, DeviceState.OFF));
     }
+
+    @Test public void aPlaceNotReadDrawsNoBarAndNoTime() throws Exception {
+        JSONObject snapshot = snap("playing",true).put("position",0).put("positionKnown",false);
+        snapshot.getJSONObject("currentItem").put("duration",60);
+        dev.daysidestation.dayside.shellkit.DeviceTileModel tile = new DeviceState.Card("TV",false)
+                .render(new JSONObject().put("status",200).put("snapshot",snapshot),"",null,100);
+        assertEquals(-1L,tile.now.positionMs);
+    }
 }

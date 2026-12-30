@@ -560,6 +560,16 @@ describe('SearchMode', () => {
       expect(widenSearch).toHaveBeenCalledWith('tap');
     });
 
+    it('a picked scope whose source is down says it could not be searched, with Retry', async () => {
+      comboState = { search: 'nephi', results: [] };
+      comboExtra = { sourceErrors: [{ source: 'plex', error: 'timeout' }] };
+      render(<Harness />);
+      fireEvent.click(await screen.findByTestId('scope-chip-ambient'));
+      expect(screen.getByTestId('stream-status-line')).toHaveTextContent('Ambient couldn’t be searched');
+      expect(screen.getByRole('button', { name: 'Retry' })).toBeVisible();
+      expect(screen.queryByText(/Nothing for/)).toBeNull();
+    });
+
     it('renders no notice when the search never widened', async () => {
       await renderWidened({
         results: [{ id: 'plex:685088', title: 'Bluey', type: 'episode', thumbnail: null }],

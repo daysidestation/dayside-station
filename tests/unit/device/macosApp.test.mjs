@@ -164,7 +164,8 @@ it.runIf(mac)('passes the Swift checks for sign-in, capture, retry, reminders an
       path: "Tests/DesktopCoreTests", exclude: ["reminders.json"])
 ])`))
   const env = { ...process.env, CLANG_MODULE_CACHE_PATH: join(dir, '.clang') }
-  run('swift', ['build', '--disable-sandbox', '--cache-path', join(dir, '.cache'), '--product', 'Checks'], { cwd: dir, env })
+  try { run('swift', ['build', '--disable-sandbox', '--cache-path', join(dir, '.cache'), '--product', 'Checks'], { cwd: dir, env }) }
+  catch (error) { throw new Error(`Swift build failed:\n${(error.stdout || '').split('\n').filter(line => line.includes(': error: ')).join('\n') || error.message}`) }
   const checks = join(dir, '.build/debug/Checks')
   // Prove the stand-ins are linked before running anything that saves a session.
   expect(run('nm', [checks])).not.toMatch(/ U _SecItem(Update|Add)$/m)
