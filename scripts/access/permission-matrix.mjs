@@ -40,6 +40,7 @@ function selections(p) {
 export function permissionMatrix(manifests, catalog = createFoundationActionCatalog()) {
   const issues = [];
   const definitions = new Map();
+  const declaredIds = new Set();
   const permissions = [];
   const operations = [];
   const seen = new Set();
@@ -52,11 +53,11 @@ export function permissionMatrix(manifests, catalog = createFoundationActionCata
   }).map(({ owner, permissions: declared, operations }) => ({
     owner, operations, permissions: declared.flatMap(p => {
       const { id, resourceType, serviceId, sensitive, effects, defaultRoles } = p;
-      if (definitions.has(id)) {
+      if (declaredIds.has(id)) {
         issue('duplicate-permission', owner, id);
         return [];
       }
-      definitions.set(id, { ...p, owner, operations: [] });
+      declaredIds.add(id);
       const foundation = catalog.action(id);
       let action;
       try { action = matchingAction(catalog, p); } catch { /* Invalid declarations stay unresolved. */ }
@@ -64,6 +65,8 @@ export function permissionMatrix(manifests, catalog = createFoundationActionCata
         issue('conflicting-or-invalid-constraints', owner, id);
         return [];
       }
+      // Only resolved definitions can satisfy primary, secondary or Admin references.
+      definitions.set(id, { ...p, owner, operations: [] });
       const provenance = Object.fromEntries(fields.map(key => [key, Object.hasOwn(p, key)
         ? foundation ? 'manifest+catalog' : 'manifest' : foundation ? 'catalog' : 'implicit']));
       const permission = { ...p, ...action };
