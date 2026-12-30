@@ -484,3 +484,86 @@ describe('BankApp round three', () => {
     expect(container.querySelector('.bank-door__arrow.is-poked')).not.toBeNull();
   });
 });
+
+describe('Peer score checks', () => {
+  async function showReviews() {
+    fireEvent.click(await screen.findByText('Check scores'));
+    fireEvent.click(screen.getByText('Scan to see scores'));
+    await screen.findByTestId('bank-waiting');
+    expect(api.openIntent).toHaveBeenCalledWith({ owner: 'kid1', action: 'review-list', details: { context: 'earnings' } });
+    expect(screen.queryByText(/Jump rope/)).toBeNull();
+    await act(async () => finishWait({ state: 'done', intent: { result: { reviews: [
+      { id: 'self', learner: 'kid1', activity: 'Pushups', score: 10 },
+      { id: 'other', learner: 'kid2', activity: 'Jump rope', score: 20, unit: 'jumps' },
+    ] } } }));
+    expect(screen.getByText('Kid2 · Jump rope · 20 jumps')).toBeInTheDocument();
+    expect(screen.queryByText(/Pushups/)).toBeNull();
+  }
+
+  it.each([
+    ['Vouch', 'Yes, I trust it', 'vouch'],
+    ['Ask a parent', 'Yes, ask a grown-up', 'challenge'],
+  ])('requires another scan for %s', async (label, confirmation, action) => {
+    render(<BankApp initialPerson="kid1" />);
+    await showReviews();
+    fireEvent.click(screen.getByText(label));
+    expect(api.openIntent).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByText(confirmation));
+    await screen.findByTestId('bank-waiting');
+    expect(api.openIntent).toHaveBeenLastCalledWith({
+      owner: 'kid1', action: 'review-result', details: { id: 'other', context: 'earnings', action },
+    });
+    expect(screen.queryByText(/Jump rope/)).toBeNull();
+    if (action === 'challenge') {
+      await act(async () => finishWait({ state: 'failed', intent: { error: { message: 'Already checked.' } } }));
+      expect(screen.getByText('Already checked.')).toBeInTheDocument();
+      fireEvent.click(screen.getByText('Back'));
+    } else {
+      await act(async () => finishWait({ state: 'done', intent: { result: { state: 'approved' } } }));
+      expect(screen.getByText('Review saved')).toBeInTheDocument();
+      fireEvent.click(screen.getByText('Back to my bank'));
+    }
+    expect(screen.queryByText(/Jump rope/)).toBeNull();
+    expect(screen.getByText('Check scores')).toBeInTheDocument();
+  });
+
+  it('clears the list before another child opens the bank', async () => {
+    render(<BankApp initialPerson="kid1" config={{ idleMs: 1500 }} />);
+    await showReviews();
+    vi.useFakeTimers();
+    try {
+      fireEvent.pointerDown(screen.getByText(/Jump rope/));
+      act(() => vi.advanceTimersByTime(1600));
+      expect(screen.queryByText(/Jump rope/)).toBeNull();
+    } finally { vi.useRealTimers(); }
+    api.bank.mockResolvedValue({ ok: true, value: makeBank({ person: 'kid2', name: 'Kid Two' }) });
+    await act(async () => { identity.door({ matched: true, userId: 'kid2' }); });
+    expect(await screen.findByText(/Kid Two/)).toBeInTheDocument();
+    expect(screen.queryByText(/Jump rope/)).toBeNull();
+  });
+
+  it('lets the child return to the bank after another prompt replaces a scan', async () => {
+    render(<BankApp initialPerson="kid1" />);
+    fireEvent.click(await screen.findByText('Check scores'));
+    fireEvent.click(screen.getByText('Scan to see scores'));
+    await screen.findByTestId('bank-waiting');
+    await act(async () => finishWait({ state: 'cancelled', intent: { state: 'cancelled' } }));
+    fireEvent.click(screen.getByText('Back'));
+    expect(screen.getByText('Check scores')).toBeInTheDocument();
+  });
+
+  it('cancels a pending review scan at idle', async () => {
+    render(<BankApp initialPerson="kid1" config={{ idleMs: 1500 }} />);
+    await showReviews();
+    vi.useFakeTimers();
+    try {
+      fireEvent.pointerDown(screen.getByText('Vouch'));
+      fireEvent.click(screen.getByText('Vouch'));
+      await act(async () => fireEvent.click(screen.getByText('Yes, I trust it')));
+      act(() => vi.advanceTimersByTime(1600));
+      expect(api.cancelIntent).toHaveBeenCalledWith('i1');
+      expect(screen.getByText('Your bank: put your finger on the scanner')).toBeInTheDocument();
+      expect(screen.queryByText(/Jump rope/)).toBeNull();
+    } finally { vi.useRealTimers(); }
+  });
+});

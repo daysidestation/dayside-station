@@ -1,5 +1,6 @@
 import { readRewardScope } from './rewardScope.mjs';
 import express from 'express';
+import { requireSignedMember } from '#system/http/middleware/requireSignedMember.mjs';
 import { asyncHandler, errorHandlerMiddleware } from '#system/http/middleware/index.mjs';
 
 /**
@@ -53,9 +54,37 @@ const refusingRoute = (statuses) => (fn) => asyncHandler(async (req, res, next) 
 const passRoute = refusingRoute(PASS_STATUS);
 const adjustRoute = refusingRoute(ADJUST_STATUS);
 
-export function createEconomyRouter({ economyService, bankService = null, bankSettlement = null, rewardEvents = null, displayLearners = () => [], logger = console }) {
+export function createEconomyRouter({ economyService, reviews = null, bankService = null, bankSettlement = null, rewardEvents = null, displayLearners = () => [], logger = console }) {
   if (!economyService) throw new Error('createEconomyRouter requires economyService');
   const router = express.Router();
+
+  // Even in Warn mode a home address, selected learner or paired screen cannot sign a result.
+  const reviewRoute = asyncHandler(async (req, res) => {
+    const { actor, membership } = req.authIdentity;
+    const write = req.method === 'POST';
+    const { context, action } = (write ? req.body : req.query) ?? {};
+    if (!['earnings', 'fitness', 'school', 'piano', 'arcade'].includes(context)
+        || Object.keys(req.query).some(key => write || key !== 'context')
+        || Object.keys(req.body ?? {}).some(key => !write || !['context', 'action'].includes(key))) {
+      return res.sendStatus(400);
+    }
+    if (!reviews) return res.sendStatus(503);
+    const reviewer = { actor: actor.id, person: membership.storageKey, context };
+    try {
+      if (write) {
+        const { state } = await reviews.peer(req.params.id, { ...reviewer, action });
+        return res.json({ state });
+      }
+      const rows = await reviews.forPeer(reviewer);
+      res.json({ ...(req.canDecideResult === false && { readOnly: true }), reviews: rows.map(({ id, activity, learner, score, unit }) => ({ id, activity, learner, score, unit })) });
+    } catch (error) {
+      const status = { FORBIDDEN: 403, STALE_PREVIEW: 409, BAD_REQUEST: 400 }[error.code];
+      if (!status) throw error;
+      res.sendStatus(status);
+    }
+  });
+  router.get('/reviews', requireSignedMember, reviewRoute);
+  router.post('/reviews/:id', requireSignedMember, reviewRoute);
 
   router.get('/events', asyncHandler(async (req, res) => {
     res.set('Cache-Control', 'private, no-store');

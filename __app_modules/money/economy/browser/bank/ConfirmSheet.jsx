@@ -43,10 +43,10 @@ function CoinBurst({ currency = 'gold', flow = 'spend', count = 9 }) {
 export default function ConfirmSheet({
   request, title, lines = [], confirmLabel = 'Yes, do it', nameOf, renderResult, onDone, onCancel, onBusyChange,
   doneTitle = 'Done!', picture = null, flow = 'spend', coin = null, coins = 9, onSettled = null, nextStep = null, sound = COIN_SOUND,
-  renderAfter = null, bank = null, scannerAt = 'below',
+  privateReview = false, renderAfter = null, bank = null, scannerAt = 'below',
 }) {
   const logger = useMemo(() => getLogger().child({ component: 'economy-bank-confirm' }), []);
-  const { start, cancel, phase, intent, error, result, waitingFor } = useMarketIntent();
+  const { start, cancel, phase, intent, error, result, waitingFor } = useMarketIntent({ cancelOnUnmount: privateReview });
   const identity = useBankIdentity();
   const reported = useRef(null);
 
@@ -67,12 +67,12 @@ export default function ConfirmSheet({
   }, [phase]);
 
   useEffect(() => {
-    if (!['done', 'failed', 'refused', 'expired'].includes(phase) || reported.current === phase) return;
+    if (!['done', 'failed', 'refused', 'expired', 'cancelled'].includes(phase) || reported.current === phase) return;
     reported.current = phase;
     const data = { action: request.action, owner: request.owner, phase, code: error?.code || null };
     if (phase === 'done') {
       logger.info('bank.intent.done', data);
-      if (sound) playCoinCue({ sound });
+      if (!privateReview && sound) playCoinCue({ sound });
       onSettled?.(result);
     } else logger.warn('bank.intent.not-done', data);
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -84,14 +84,14 @@ export default function ConfirmSheet({
   const parties = intent?.parties || [request.owner];
   const second = waitingFor && parties.length > 1 && waitingFor !== parties[0];
   const who = waitingFor || request.owner;
-  const failed = phase === 'failed' || phase === 'refused' || phase === 'expired';
+  const failed = phase === 'failed' || phase === 'refused' || phase === 'expired' || phase === 'cancelled';
   const heading = phase === 'done' ? doneTitle : failed ? 'Nothing changed' : title;
   const next = failed && phase !== 'expired' && nextStep ? nextStep(error) : null;
 
   return (
     <div className={`bank-sheet bank-sheet--${phase}`} role="dialog" aria-label={heading}>
       <div className="bank-sheet__card">
-        {phase === 'done' && <CoinBurst currency={coin || request.currency || 'gold'} flow={flow} count={coins} />}
+        {phase === 'done' && !privateReview && <CoinBurst currency={coin || request.currency || 'gold'} flow={flow} count={coins} />}
         <h2 className="bank-sheet__title">{heading}</h2>
         {picture && phase !== 'waiting' && !failed && <div className={`bank-sheet__pic${phase === 'done' ? ' is-done' : ''}`}>{picture}</div>}
 
@@ -139,12 +139,13 @@ export default function ConfirmSheet({
         {failed && (
           <div className="bank-sheet__failed" data-testid="bank-failed">
             <p className="bank-sheet__big">
-              {phase === 'expired' ? 'Time ran out before a finger reached the scanner.' : (error?.message || 'That did not work.')}
+              {phase === 'cancelled' ? 'This request was cancelled.'
+                : phase === 'expired' ? 'This request expired.' : (error?.message || 'That did not work.')}
             </p>
             {next?.text && <p className="bank-sheet__line">{next.text}</p>}
             <div className="bank-sheet__actions">
               <Button variant="secondary" onClick={() => onCancel?.()}>Back</Button>
-              {phase === 'expired' && <Button variant="primary" onClick={go}>Try again</Button>}
+              {phase === 'expired' && request.action !== 'review-result' && <Button variant="primary" onClick={go}>Try again</Button>}
               {next?.label && next.run && <Button variant="primary" onClick={next.run}>{next.label}</Button>}
             </div>
           </div>

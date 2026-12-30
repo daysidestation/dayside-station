@@ -20,14 +20,15 @@ const headers = { 'X-Forwarded-Proto': 'https', Cookie: '__Host-dayside_station=
 const board = { week: '2026-12-28', mode: 'live', learners: [{ learnerId: 'kid', name: 'Kid' }, { learnerId: 'gone', name: 'Gone' }],
   rewards: { gems: [{ holders: ['gone'] }], personal: { kid: { silver: 4, gold: 8, trophies: ['private'] }, gone: { silver: 5 } } } };
 
-async function fixture(who, rewardsBoard = { view: ({ scope }) => scopedRewards(board, scope) }, history = true) {
+async function fixture(who, rewardsBoard = { view: ({ scope }) => scopedRewards(board, scope) }, history = true, reviews = null, canReview = true) {
   const catalog = createFoundationActionCatalog();
   const members = ['kid', 'admin', 'teacher', 'delegate'].map(id => ({ householdId: 'home', personId: 'p-' + id,
     storageKey: id, accountId: 'a-' + id, ageClass: id === 'kid' ? 'child' : 'adult', active: true,
     roles: id === 'admin' ? ['admin'] : id === 'delegate' ? ['member', 'guardian.p-kid'] : ['member'] }));
   const directory = new MembershipDirectory({ memberships: { read: () => ({ members }) } });
   const member = members.find(m => m.storageKey === who);
-  const grants = member ? ['earnings.history', 'earnings.roster.rewards.read', 'economy.history', 'economy.market.parent.redeem.write']
+  const grants = member ? ['economy.reviews.read', 'economy.reviews.write', 'earnings.history', 'earnings.roster.rewards.read', 'economy.history', 'economy.market.parent.redeem.write']
+    .filter(action => canReview || action !== 'economy.reviews.write')
     .filter(action => history || action !== 'earnings.history')
     .map(action => ({ id: action, action, effect: 'allow', grantee: { kind: 'account', id: member.accountId },
       scope: action.endsWith('.history') ? 'self' : 'household' })) : [];
@@ -56,7 +57,7 @@ async function fixture(who, rewardsBoard = { view: ({ scope }) => scopedRewards(
         earningsPreview: { displayLearners, preview: ({ learnerId }) => ({ learnerId }), roster() {} }, rewardsBoard,
         workoutEarnings: { paid: () => ({ sessionId: 's', mode: 'live', learners: [{ learnerId: 'kid', learnerName: 'Kid',
           wallet: { silver: 4, gold: 8 }, entries: [{ txnId: 't', at: 'now', silver: 2, note: 'private' }] }] }) } }));
-      app.use('/api/v1/economy', createEconomyRouter({ displayLearners, economyService: {}, bankService: { bank: () => ({
+      app.use('/api/v1/economy', createEconomyRouter({ reviews, displayLearners, economyService: {}, bankService: { bank: () => ({
         balances: { silver: 4, gold: 8 }, history: ['private'] }) } }));
       app.use('/api/v1/economy/market', createMarketRouter({ approverCheck: async () => who, money: { redeem: () => ({}) } }));
       return app;
@@ -226,4 +227,70 @@ it('gives Piano only its game pass and offers for a roster learner', async () =>
   await piano.get('/economy/users/stranger/bank?pass=piano.games').expect(403);
   const gym = withoutEnforcement(false, { screen: 'gym', areas: ['fitness'] }).api;
   await gym.get(path + '?pass=piano.games').expect(403);
+});
+
+const reviewsPath = '/api/v1/economy/reviews';
+const result = { id: 'result-test', activity: 'Reflex Ball', learner: 'other', score: 17, unit: 'hits' };
+const decision = { action: 'vouch', context: 'fitness' };
+const reviews = {
+  forPeer(identity) {
+    expect(identity).toEqual({ actor: 'a-kid', person: 'kid', context: 'fitness' });
+    return [{ ...result, note: 'private', key: 'private' }];
+  },
+  peer(id, args) {
+    expect(args).toEqual({ actor: 'a-kid', person: 'kid', ...decision });
+    if (id === 'own') throw Object.assign(new Error(), { code: 'FORBIDDEN' });
+    return { state: 'approved', note: 'private' };
+  },
+};
+
+it('scopes reviews to a signed account and strips evidence and notes', async () => {
+  const kid = await fixture('kid', undefined, true, reviews);
+  await kid.get(reviewsPath + '?context=fitness').expect('Cache-Control', /no-store/).expect(200, { reviews: [result] });
+  await kid.head(reviewsPath + '?context=fitness').expect(200);
+  await kid.get(reviewsPath + '?context=fitness&household=other').expect(403);
+  await kid.get(reviewsPath + '?context=unknown').expect(400);
+  await kid.post(reviewsPath + '/own').send(decision).expect(403);
+  await kid.post(reviewsPath + '/result-test').send({ ...decision, person: 'other' }).expect(400);
+  await kid.post(reviewsPath + '/result-test').send(decision).expect(200, { state: 'approved' });
+  const panel = await fixture('fitness', undefined, true, reviews);
+  await panel.get(reviewsPath + '?context=fitness').set(headers).expect(403);
+  await panel.post(reviewsPath + '/result-test').set(headers).send(decision).expect(403);
+});
+
+it('home access and tapped names cannot review in Warn mode', async () => {
+  const app = express();
+  app.use(express.json(), (req, res, next) => {
+    req.householdId = 'home';
+    req.accessEnforced = false;
+    req.rewardReader = () => ({ home: true });
+    next();
+  }, createEconomyRouter({ economyService: {}, reviews }));
+  await request(app).post('/reviews/result-test').send({ ...decision, actor: 'a-kid' }).expect(401);
+  await request(app).get('/reviews?context=fitness').expect(401);
+});
+
+it('checks live household membership and the request origin even in Warn mode', async () => {
+  const app = express();
+  const membership = { householdId: 'home', active: true, accountId: 'a-kid', storageKey: 'kid' };
+  app.use(express.json(), (req, res, next) => {
+    req.householdId = 'home';
+    req.accessEnforced = false;
+    req.authIdentity = { householdId: 'home', actor: { kind: 'account', id: 'a-kid' }, session: { id: 'sid' }, membership };
+    next();
+  }, createEconomyRouter({ economyService: {}, reviews }));
+  const post = () => request(app).post('/reviews/result-test').send(decision);
+  await post().expect(200, { state: 'approved' });
+  await post().set('Sec-Fetch-Site', 'cross-site').expect(403);
+  membership.householdId = 'other';
+  await post().expect(403);
+  membership.householdId = 'home';
+  membership.active = false;
+  await post().expect(403);
+});
+
+it('marks the review list read-only when the write grant is absent', async () => {
+  const reader = await fixture('kid', undefined, true, reviews, false);
+  await reader.get(reviewsPath + '?context=fitness').expect(200, { reviews: [result], readOnly: true });
+  await reader.post(reviewsPath + '/result-test').send({ context: 'fitness', action: 'vouch' }).expect(403);
 });

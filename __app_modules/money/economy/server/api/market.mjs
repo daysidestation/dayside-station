@@ -1,4 +1,5 @@
 import express from 'express';
+import { isReviewAction } from '../../portable/reviewActions.mjs';
 import { asyncHandler, errorHandlerMiddleware } from '#system/http/middleware/index.mjs';
 
 /**
@@ -85,7 +86,7 @@ const route = (fn) => asyncHandler(async (req, res) => {
   }
 });
 
-export function createMarketRouter({ market, money, savings, intents, bank, ledger, jobs, getMigration = () => null, approverCheck, chores = null, logger = console }) {
+export function createMarketRouter({ market, money, savings, intents, bank, ledger, jobs, getMigration = () => null, approverCheck, chores = null, reviewMember = () => false, logger = console }) {
   const router = express.Router();
 
   // Scoped activity routes are already bound to this verified storage key.
@@ -97,9 +98,22 @@ export function createMarketRouter({ market, money, savings, intents, bank, ledg
   const visibleGrant = (req, grant) => !req.authIdentity?.membership ||
     (grant?.participants?.length === 1 && owns(req, grant.participants[0].person) &&
       owns(req, grant.host) && !Object.keys(grant.covers ?? {}).length);
+  const reviewScope = req => {
+    const terminal = req.screen?.id ? ['screen', req.screen.id]
+      : req.authIdentity?.session?.id ? ['session', req.authIdentity.session.id] : ['ip', req.ip];
+    return terminal[1] && JSON.stringify([req.householdId, ...terminal]);
+  };
+  const canReview = (req, owner) => {
+    const { householdId, authIdentity, screen } = req;
+    return householdId && owns(req, owner) && reviewMember(householdId, owner)
+      && (!screen || screen.householdId === householdId)
+      && (!authIdentity || (authIdentity.householdId === householdId && authIdentity.membership.active
+        && authIdentity.membership.householdId === householdId))
+      && !['cross-site', 'same-site'].includes(req.get('Sec-Fetch-Site'));
+  };
   const ownedIntent = req => {
-    const intent = intents.get(req.params.id);
-    if (!intent || !owns(req, intent.owner)) throw new HttpRefusal('NO_INTENT', 'nothing waiting');
+    const intent = intents.get(req.params.id, reviewScope(req));
+    if (!intent || !owns(req, intent.owner) || (isReviewAction(intent.action) && !canReview(req, intent.owner))) throw new HttpRefusal('NO_INTENT', 'nothing waiting');
     return intent;
   };
   const requireParent = async (req) => {
@@ -136,9 +150,22 @@ export function createMarketRouter({ market, money, savings, intents, bank, ledg
     return market.quote(person, offer, currency);
   }));
 
+  router.use('/intents', (_req, res, next) => {
+    res.set('Cache-Control', 'private, no-store');
+    next();
+  });
+
   router.post('/intents', route(async (req) => {
     const { owner, action, details = {}, offer = null, currency = null } = req.body || {};
     if (!owner || !action) throw new HttpRefusal('BAD_REQUEST', 'owner and action are required');
+    if (isReviewAction(action)) {
+      if (offer !== null || currency !== null
+          || Object.keys(req.body).some(key => !['owner', 'action', 'details', 'offer', 'currency'].includes(key))) {
+        throw new HttpRefusal('BAD_REQUEST', 'Only one reviewer may confirm.');
+      }
+      if (!canReview(req, owner)) throw new HttpRefusal('NOT_YOURS', 'Choose your own wallet.');
+      return intents.create({ owner, action, details, scope: reviewScope(req) });
+    }
     if (!CHILD_ACTIONS.has(action)) throw new HttpRefusal('BAD_REQUEST', `${action} cannot be opened here`);
     if (req.authIdentity && !req.authIdentity.membership) throw new HttpRefusal('NOT_YOURS', 'Choose your own wallet.');
     const shown = details?.arcadeQuote;
@@ -175,8 +202,8 @@ export function createMarketRouter({ market, money, savings, intents, bank, ledg
 
   router.get('/intents/:id', route(ownedIntent));
   router.delete('/intents/:id', route(req => {
-    if (req.authIdentity?.membership) ownedIntent(req);
-    return intents.cancel(req.params.id);
+    if (req.authIdentity?.membership || req.params.id.startsWith('review_')) ownedIntent(req);
+    return intents.cancel(req.params.id, reviewScope(req));
   }));
 
   router.get('/transfers/preview', route((req) => money.previewTransfer({ from: req.query.from, to: req.query.to, currency: req.query.currency, amount: Number(req.query.amount) })));

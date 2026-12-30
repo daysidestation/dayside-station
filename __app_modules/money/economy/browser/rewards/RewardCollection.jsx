@@ -3,11 +3,75 @@ import getLogger from '@/lib/logging/Logger.js';
 import { loadingView, rememberShape } from './loadingView.js';
 import { IconArrowLeft, IconHistory, IconX } from '@tabler/icons-react';
 import RewardIcon from './RewardIcon.jsx';
-import { useRewards } from './useRewards.js';
+import { DaysideAPI } from '@/lib/api.mjs';
+import { useRewardIdentity, useRewards } from './useRewards.js';
 import { Avatar, ContestDetail, GemGrid } from './GemGrid.jsx';
 import { RewardPage, RewardTabs } from './RewardPages.jsx';
 import { GoalDetail, PearlGoals, AchievementCollection, metalsOf } from './PearlGoals.jsx';
 import { WalletSummary, WeeklySummary, RewardAmount, OnTheWay, SettlementPreview, TransactionHistory, TransactionDetail, some } from './WalletSummary.jsx';
+
+function ResultReviews({ context, view }) {
+  const identity = useRewardIdentity();
+  if (identity?.[0] !== 'account') return null;
+  const self = view.actions.includes('earnings.history') ? view.learnerId : null;
+  return <ReviewList key={JSON.stringify([identity, context, view.week, self])}
+    context={context} learners={view.learners} self={self} />;
+}
+
+function ReviewList({ context, learners, self }) {
+  const [reviews, setReviews] = useState([]);
+  const [readOnly, setReadOnly] = useState(false);
+  const [revision, setRevision] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    DaysideAPI('api/v1/economy/reviews?context=' + encodeURIComponent(context), {}, 'GET', { signal })
+      .then(({ reviews, readOnly }) => {
+        if (signal.aborted) return;
+        setReadOnly(readOnly === true);
+        setReviews(reviews.filter(row => row.learner !== self));
+      }).catch(error => {
+        if (!signal.aborted && ![401, 403].includes(error.status)) setMessage('Reviews unavailable');
+      });
+    return () => controller.abort();
+  }, [context, revision, self]);
+
+  const decide = async (id, action) => {
+    setBusy(true);
+    setMessage('');
+    try {
+      await DaysideAPI('api/v1/economy/reviews/' + encodeURIComponent(id), { context, action }, 'POST');
+      setReviews(rows => rows.filter(row => row.id !== id));
+    } catch (error) {
+      if (error.status === 403) {
+        setReadOnly(true);
+        setMessage('You can only view these results.');
+        return;
+      }
+      setReviews([]);
+      setMessage(error.status === 409 || error.body?.code === 'STALE_PREVIEW'
+        ? 'That result changed. Check the latest scores.' : 'Could not confirm your decision.');
+      setRevision(n => n + 1);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (!message && !reviews.length) return null;
+  return <section className="ec-panel ec-reviews" aria-label="Results to review">
+    {message && <small role="status">{message}</small>}
+    {reviews.map(({ id, learner, activity, score, unit }) => <div className="ec-totals" key={id}>
+      <Avatar id={learner} learners={learners} />
+      <b>{learners.find(row => row.learnerId === learner)?.name || learner} · {activity} · {score} {unit}</b>
+      {!readOnly && <nav>
+        <button type="button" disabled={busy} onClick={() => decide(id, 'vouch')}>Vouch</button>
+        <button type="button" disabled={busy} onClick={() => decide(id, 'challenge')}>Ask a parent</button>
+      </nav>}
+    </div>)}
+  </section>;
+}
 
 function ConnectedCollection({ options, ...props }) {
   const period = props.period ?? options.period ?? 'current';
@@ -100,6 +164,8 @@ function Collection({ view, context, period = 'current', sections, layout = 'ove
             <IconHistory />{history || !privateAccess ? 'Coin history' : 'Wallet details'}</button>}
         </nav>}
       </header>}
+      {!display && !room && !loading && !error && period === 'current' && view.actions?.length > 0 &&
+        <ResultReviews context={!context || context === 'all' ? 'earnings' : context} view={view} />}
       {layout === 'paged' && learnerId ? <div className="ec-page" data-tab={tab ?? 'room'} aria-hidden={loading || undefined}>
         <RewardPage {...{ view, tab, title }} onTab={setTab} onGoal={open && (g => open({ goal: g.ruleId }))}
           onContest={open && (c => open({ contest: c.contestId }))} />
