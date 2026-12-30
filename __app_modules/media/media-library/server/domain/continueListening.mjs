@@ -32,7 +32,7 @@
  * @module domains/media/continueListening
  */
 
-import { isSpotFinished, timestampEpoch, compareTimestamps, newestFirst } from "../../../../../__capabilities/playback/server/spot-history.mjs";
+import { isSpotFinished, timestampEpoch, compareTimestamps, newestFirst, placeToResume } from "../../../../../__capabilities/playback/server/spot-history.mjs";
 import { isHiddenByRemoval } from "./householdMediaList.mjs";
 import { isInOrderKind } from "../../../../../__capabilities/content-catalog/server/media-terms.mjs";
 import { isEphemeralContentId } from "../../../../../__capabilities/playback/server/ephemeral-content.mjs";
@@ -85,7 +85,8 @@ export function isLegacyRecord(record) {
 
 /**
  * Unfinished records played within `unplayedDays`, not removed by their own id,
- * newest first: the candidates for a Continue row (one per record id).
+ * newest first: the candidates for a Continue row (one per record id), each at the place a play goes on from
+ * (shared/contracts/media/resumePlaces.mjs): a short look on one device does not hide the place on another.
  * @param {Array<Object>} records
  * @param {{removed?: Object, nowEpoch: number, unplayedDays?: number}} opts
  */
@@ -103,7 +104,8 @@ export function continueCandidates(records, { removed = {}, nowEpoch, unplayedDa
       return Number.isFinite(at) && at >= since;
     })
     .filter((r) => !isSpotFinished(r) && (Number(r.playhead) || 0) > 0)
-    .filter((r) => !isHiddenByRemoval(removed, r.contentId, r.lastPlayed)));
+    .filter((r) => !isHiddenByRemoval(removed, r.contentId, r.lastPlayed)))
+    .map((r) => placeToResume(r, 'audio'));
 }
 
 /**

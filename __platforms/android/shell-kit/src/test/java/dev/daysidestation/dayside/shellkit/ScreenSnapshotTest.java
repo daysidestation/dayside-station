@@ -277,4 +277,24 @@ public class ScreenSnapshotTest {
             assertSame(media, MediaFacts.NONE, playing("{\"contentId\":\"plex:1\"" + media + "}", "").currentEntry().media);
         }
     }
+
+    /** The numbers beside volumeKnown and positionKnown false stand in for what was not read (reported.mjs). */
+    @Test public void aStandInNumberIsNeitherAVolumeNorAPlace() throws Exception {
+        ScreenSnapshot s = ScreenSnapshot.parse(new JSONObject(LIVE.replace("\"position\":7.5", "\"position\":0,\"positionKnown\":false")
+                .replace("\"volume\":100", "\"volume\":50,\"volumeKnown\":false")));
+        assertEquals(-1, s.volume);
+        assertFalse(s.positionGiven);
+        ScreenSnapshot read = ScreenSnapshot.parse(new JSONObject(LIVE.replace("\"position\":7.5", "\"position\":0,\"positionKnown\":true")
+                .replace("\"volume\":100", "\"volume\":50,\"volumeKnown\":true")));
+        assertEquals(50, read.volume);
+        assertTrue(read.positionGiven);
+    }
+
+    @Test public void aPlaceSaidAfterNoneIsNews() throws Exception {
+        String stamped = LIVE.replace("\"position\":7.5", "\"position\":0,\"meta\":{\"updatedAt\":\"t1\"}");
+        ScreenSnapshot unread = ScreenSnapshot.parse(new JSONObject(stamped.replace("\"position\":0", "\"position\":0,\"positionKnown\":false")));
+        ScreenSnapshot read = ScreenSnapshot.parse(new JSONObject(stamped));
+        assertTrue(ScreenSnapshot.sameReport(read, read));
+        assertFalse(ScreenSnapshot.sameReport(unread, read));
+    }
 }

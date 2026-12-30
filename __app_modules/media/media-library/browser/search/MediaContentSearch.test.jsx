@@ -327,6 +327,11 @@ describe('MediaContentSearch', () => {
     expect(frames(container)).toEqual(['square', 'square', 'square']);
   });
 
+  it('says nothing was found, naming the words and where it looked', () => {
+    render(<MediaContentSearch />);
+    expect(comboboxProps.emptyMessage('kites')).toBe('Nothing for “kites” in the library');
+  });
+
   it('D5: falls back to an empty-string fallbackSearchParams when scopes[0] carries no params key', () => {
     searchContext = {
       scopes: [{ key: 'all', label: 'All' }], // no `params` key at all

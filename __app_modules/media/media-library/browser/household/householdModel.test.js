@@ -56,8 +56,8 @@ describe('spots', () => {
   });
   it('treats spots within 30 s of each other as the same spot', () => {
     const same = { spots: [
-      { deviceId: 'a', playhead: 100, open: true, lastPlayed: '2026-10-01 10:00:00' },
-      { deviceId: 'b', playhead: 120, open: true, lastPlayed: '2026-10-01 11:00:00' },
+      { deviceId: 'a', playhead: 100, duration: 900, open: true, lastPlayed: '2026-10-01 10:00:00' },
+      { deviceId: 'b', playhead: 120, duration: 900, open: true, lastPlayed: '2026-10-01 11:00:00' },
     ] };
     expect(differingSpots(same)).toHaveLength(1);
     expect(resumePlan(same)).toEqual({ kind: 'continue', spot: expect.objectContaining({ deviceId: 'b' }) });

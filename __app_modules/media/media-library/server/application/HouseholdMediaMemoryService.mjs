@@ -970,6 +970,8 @@ export class HouseholdMediaMemoryService {
       percent: progress.duration ? undefined : progress.percent,
       lastPlayed: progress.lastPlayed,
       completedAt: progress.completedAt,
+      lastCompletedAt: progress.lastCompletedAt,
+      watchTime: progress.watchTime,
       spots: progress.spots,
       lastDevice: progress.lastDevice,
       listenedSec: progress.listenedSec,

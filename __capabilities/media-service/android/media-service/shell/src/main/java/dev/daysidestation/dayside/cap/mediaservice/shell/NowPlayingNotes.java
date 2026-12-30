@@ -18,15 +18,15 @@ final class NowPlayingNotes {
         MediaMetadata m = any ? p.getMediaMetadata() : MediaMetadata.EMPTY;
         boolean playing = p.getPlayWhenReady()
                 && (p.getPlaybackState() == Player.STATE_READY || p.getPlaybackState() == Player.STATE_BUFFERING);
-        long duration = p.getDuration();
         // A screen's player names the screen as its artist; the strip says where on its own.
         String artist = "local".equals(target) && m.artist != null ? m.artist.toString() : "";
         MediaItem item = any ? p.getCurrentMediaItem() : null;
+        long duration = NodeItems.lengthMs(item, p.getDuration());
         return new NowPlayingNote.Entry(target, targetName,
                 m.title == null ? "" : m.title.toString(), artist,
                 m.artworkUri == null ? "" : m.artworkUri.toString(),
                 playing, p.isCommandAvailable(Player.COMMAND_SEEK_TO_NEXT) && p.hasNextMediaItem() || nextSong(p),
-                Math.max(0, p.getCurrentPosition()), duration == C.TIME_UNSET ? -1 : duration,
+                NodeItems.placeUnread(item) ? -1 : Math.max(0, p.getCurrentPosition()), duration == C.TIME_UNSET ? -1 : duration,
                 SystemClock.elapsedRealtime(), new NowPlayingNote.Transport() {
                     @Override public void playPause() {
                         if (p.getPlayWhenReady() && p.getPlaybackState() != Player.STATE_ENDED) { p.pause(); return; }

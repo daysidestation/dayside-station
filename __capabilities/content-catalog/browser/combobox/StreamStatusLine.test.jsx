@@ -147,3 +147,22 @@ describe('source failures by scope (owner 2026-11-27: "Photos did not answer" on
     expect(screen.queryByTestId('search-failure-note')).toBeNull();
   });
 });
+
+describe('a scope that could not be searched', () => {
+  const state = (sources) => ({ sources, failedSources: Object.keys(sources).filter((key) => sources[key] === 'failed') });
+  it('says so in one line, and Retry asks every failed source again', () => {
+    const onRetry = vi.fn();
+    renderM(<StreamStatusLine state={state({ plex: 'failed', abs: 'failed' })} scopeParams="source=media" unsearched="Family" onRetry={onRetry} />);
+    expect(screen.getByTestId('stream-status-line')).toHaveTextContent('Family couldn’t be searched');
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(onRetry.mock.calls).toEqual([['plex'], ['abs']]);
+  });
+  it('says so of a part when another source answered', () => {
+    renderM(<StreamStatusLine state={state({ plex: 'failed', abs: 'complete' })} unsearched="Family" onRetry={vi.fn()} />);
+    expect(screen.getByTestId('stream-status-line')).toHaveTextContent('Part of Family couldn’t be searched');
+  });
+  it('waits while a source is still answering', () => {
+    renderM(<StreamStatusLine state={state({ plex: 'failed', abs: 'pending' })} unsearched="Family" onRetry={vi.fn()} />);
+    expect(screen.queryByText(/couldn’t be searched/)).toBeNull();
+  });
+});

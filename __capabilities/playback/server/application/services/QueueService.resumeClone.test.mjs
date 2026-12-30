@@ -63,3 +63,16 @@ describe('QueueService._withResumePosition', () => {
     expect('lastPlayedAt' in svc._withResumePosition(talk({ resumable: false }), at(404))).toBe(false);
   });
 });
+
+describe('a queue starts an item where its page says', () => {
+  it.each([['an ordered work', { ordered: true }], ['begun at the item', { ordered: false, start: 'talk:ldsgc/ldsgc202510/12' }], ['a plain list', { ordered: false }]])('%s: a moment on another device does not lose the place', async (_label, how) => {
+    const record = new MediaProgress({
+      contentId: 'talk:ldsgc/ldsgc202510/12', playhead: 5, duration: 900, watchTime: 405, lastPlayed: '2026-11-26 21:15:00',
+      spots: { 'fleet:den-tv': { playhead: 404, duration: 900, lastPlayed: '2026-11-25 21:15:00' }, 'browser:b1': { playhead: 5, duration: 900, lastPlayed: '2026-11-26 21:15:00' } },
+    });
+    const svc = new QueueService({ mediaProgressMemory: { listSourceProgress: async () => [record] }, timeZone: LA });
+    const [first] = await svc.resolveQueue([talk()], 'talk', how);
+    expect(first.resumePosition).toBe(404);
+    expect(first.lastPlayedAt).toBe('2026-11-25T21:15:00-08:00');
+  });
+});

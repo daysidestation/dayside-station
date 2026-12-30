@@ -59,7 +59,7 @@ test.describe('LibraryApp — design screenshots', () => {
     });
     await searchBox.click();
     await searchBox.fill('zzzqqq-nonsense-1234');
-    await page.getByRole('listbox').getByText('No results').waitFor({ timeout: 10000 });
+    await page.getByRole('listbox').getByText('Nothing for “zzzqqq-nonsense-1234” in the library').waitFor({ timeout: 10000 });
     // deliberate: screenshot settle — let the empty-state row finish its entry transition
     await page.waitForTimeout(200);
     await snap(page, '05-search-empty');

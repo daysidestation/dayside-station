@@ -102,6 +102,7 @@ final class ScreenPlayer extends SimpleBasePlayer {
     private boolean stalled;
     /** A screen that reports position 0 for what it plays is carried forward, not frozen (RemoteProgress). */
     private RemoteProgress progress = new RemoteProgress();
+    private final RemotePlace spot = new RemotePlace();
     /** A seek sent to the screen that it has not finished: the bar stays at the target meanwhile (PendingSeek). */
     private PendingSeek pendingSeek = new PendingSeek();
     /** The other controls' intents against what the screen reports (Intent; the UI shows the intent, the screen owns the outcome). */
@@ -296,7 +297,7 @@ final class ScreenPlayer extends SimpleBasePlayer {
             boolean keep = misses < MISS_LIMIT || SystemClock.elapsedRealtime() - firstMissAt < MISS_KEEP_MS;
             if (keep && !snap.failed() && snap.reach != ScreenSnapshot.Reach.NOT_ON && device != null) {
                 // Keep showing what the screen last said; commands wait until it answers again.
-                pendingSeek.onSnapshot(snap.positionMs, snap.state, SystemClock.elapsedRealtime(), false);
+                pendingSeek.onSnapshot(spot.ms(), snap.state, SystemClock.elapsedRealtime(), false);
                 Log.w(TAG, "remote read failed " + misses + "/" + MISS_LIMIT + ", keeping the last answer");
                 invalidateState();
                 publishStatus();
@@ -317,9 +318,11 @@ final class ScreenPlayer extends SimpleBasePlayer {
             samples.advance();
             pendingSeek = new PendingSeek();
             progress = new RemoteProgress();
+            spot.newItem();
             repeat = false;
         }
         long nowMs = SystemClock.elapsedRealtime();
+        if (!repeat) spot.onAnswer(answer.positionGiven, answer.positionMs, progress.positionAt(nowMs, spot.ms(), snapAt, before == null ? 0 : before.durationMs));
         snap = answer;
         document = read.document;
         screens = read.screens;
@@ -328,10 +331,10 @@ final class ScreenPlayer extends SimpleBasePlayer {
         if (!repeat) snapAt = nowMs;
         reportIntents(answer, nowMs, false);
         if (!repeat) {
-            progress.onAnswer(now == null ? "" : now.queueItemId, "playing".equals(answer.state) && answer.online(), answer.positionMs, snapAt);
+            progress.onAnswer(now == null ? "" : now.queueItemId, "playing".equals(answer.state) && answer.online(), spot.ms(), snapAt);
             stalled = "playing".equals(answer.state) && !progress.moving();
         }
-        pendingSeek.onSnapshot(answer.positionMs, answer.state, nowMs, moving());
+        pendingSeek.onSnapshot(spot.ms(), answer.state, nowMs, moving());
         invalidateState();
         publishStatus();
     }
@@ -504,6 +507,7 @@ final class ScreenPlayer extends SimpleBasePlayer {
                 .setRepeatMode(ScreenCommands.repeatMode(snap.repeat))
                 .setSeekBackIncrementMs(CarControls.SEEK_STEP_MS)
                 .setSeekForwardIncrementMs(CarControls.SEEK_STEP_MS)
+                .setMaxSeekToPreviousPositionMs(previousWithinMs(placeRead()))
                 .setPlayWhenReady(playIntent.shown(ScreenCommands.playWhenReady(snap)), Player.PLAY_WHEN_READY_CHANGE_REASON_REMOTE)
                 .setPlaybackState(ScreenCommands.playbackState(snap));
         if ("error".equals(snap.state) && snap.online()) {
@@ -544,11 +548,19 @@ final class ScreenPlayer extends SimpleBasePlayer {
         said.put(MoveSource.DISPATCH, dispatchId);
         said.put(MoveSource.OCCURRENCE, e.queueItemId);
         if (e == askedSong) said.put(NodeItems.EXTRA_COMING_SONG, true);
+        if (e == snap.currentEntry()) {
+            if (!placeRead()) {
+                said.put(NodeItems.EXTRA_PLACE_UNREAD, true);
+                if (e.durationMs > 0) said.put(NodeItems.EXTRA_UNPLACED_LENGTH_MS, e.durationMs);
+            }
+            if (snap.volume < 0) said.put(NodeItems.EXTRA_VOLUME_UNREAD, true);
+        }
         if (!said.isEmpty()) {
             android.os.Bundle extras = new android.os.Bundle();
             for (java.util.Map.Entry<String, Object> x : said.entrySet()) {
                 Object v = x.getValue();
                 if (v instanceof Boolean) extras.putBoolean(x.getKey(), (Boolean) v);
+                else if (v instanceof Long) extras.putLong(x.getKey(), (Long) v);
                 else if (v instanceof Integer) extras.putInt(x.getKey(), (Integer) v);
                 else if (v instanceof Float) extras.putFloat(x.getKey(), (Float) v);
                 else extras.putString(x.getKey(), String.valueOf(v));
@@ -559,10 +571,12 @@ final class ScreenPlayer extends SimpleBasePlayer {
         String art = ScreenShareHint.art(e);
         if (art.startsWith("https://")) meta.setArtworkUri(Uri.parse(art));
         MediaItem media = new MediaItem.Builder().setMediaId(e.mediaId()).setMediaMetadata(meta.build()).build();
+        // No length while the place is not read: the system's card would draw a bar from 0:00.
+        boolean timed = e.durationMs > 0 && (e != snap.currentEntry() || placeRead());
         return new MediaItemData.Builder(e.queueItemId)
                 .setMediaItem(media)
-                .setDurationUs(e.durationMs > 0 ? e.durationMs * 1000 : C.TIME_UNSET)
-                .setIsSeekable(e.durationMs > 0)
+                .setDurationUs(timed ? e.durationMs * 1000 : C.TIME_UNSET)
+                .setIsSeekable(timed)
                 .build();
     }
 
@@ -646,6 +660,20 @@ final class ScreenPlayer extends SimpleBasePlayer {
         return misses == 0 && "playing".equals(snap.state) && snap.online() && !stalled;
     }
 
+    /** Whether where the item is is known: said by the screen, or asked for here a moment ago. */
+    private boolean placeRead() { return spot.known() || pendingSeek.held(SystemClock.elapsedRealtime()); }
+
+    /** Previous goes to the item before up to this far in, else it starts this one again: always, when the place is not read. Pure. */
+    static long previousWithinMs(boolean placeRead) { return placeRead ? C.DEFAULT_MAX_SEEK_TO_PREVIOUS_POSITION_MS : -1; }
+
+    /** What may be asked now: no place on the bar while the item's own is not read. Pure. */
+    static java.util.Set<Integer> offeredAt(java.util.Set<Integer> commands, boolean placeRead) {
+        if (placeRead) return commands;
+        java.util.Set<Integer> c = new java.util.LinkedHashSet<>(commands);
+        c.remove(COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM);
+        return c;
+    }
+
     private PositionSupplier position() {
         // Carried forward only while the screen's own reports move (or it says 0 while playing); a screen
         // stuck at one position is shown stuck, not ticking up and snapping back at every answer.
@@ -653,13 +681,13 @@ final class ScreenPlayer extends SimpleBasePlayer {
         ScreenSnapshot.Entry current = snap.currentEntry();
         long nowMs = SystemClock.elapsedRealtime();
         if (pendingSeek.held(nowMs)) {
-            long at = pendingSeek.shown(snap.positionMs, nowMs);
+            long at = pendingSeek.shown(spot.ms(), nowMs);
             // Arrived without proof (the screen's clock is not trusted): the target, then on from it while it plays.
             return pendingSeek.unconfirmed(nowMs) && moving
                     ? PositionSupplier.getExtrapolating(at, 1f) : PositionSupplier.getConstant(at);
         }
-        long at = progress.positionAt(nowMs, snap.positionMs, snapAt, current == null ? 0 : current.durationMs);
-        return moving ? PositionSupplier.getExtrapolating(at, 1f) : PositionSupplier.getConstant(at);
+        long at = progress.positionAt(nowMs, spot.ms(), snapAt, current == null ? 0 : current.durationMs);
+        return moving && spot.known() ? PositionSupplier.getExtrapolating(at, 1f) : PositionSupplier.getConstant(at);
     }
 
     /** What this target's command handler advertised (home's screen list, kept by Now playing); null when it said none. */
@@ -671,7 +699,7 @@ final class ScreenPlayer extends SimpleBasePlayer {
     private Commands commands() {
         // While reads are failing, the last answer is shown but nothing is offered to send.
         Commands.Builder c = new Commands.Builder();
-        for (int command : commandsFor(snap, device != null && misses == 0 && !unconfirmed, capabilities())) c.add(command);
+        for (int command : offeredAt(commandsFor(snap, device != null && misses == 0 && !unconfirmed, capabilities()), placeRead())) c.add(command);
         return c.build();
     }
 

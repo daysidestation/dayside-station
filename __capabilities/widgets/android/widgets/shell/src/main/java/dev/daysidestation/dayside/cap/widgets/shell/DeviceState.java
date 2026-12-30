@@ -100,7 +100,8 @@ enum DeviceState {
         private DeviceTileModel playback(JSONObject snapshot, long receivedAt) {
             JSONObject item = snapshot.optJSONObject("currentItem");
             Object pos = snapshot.opt("position"), dur = item.opt("duration");
-            long positionMs = pos instanceof Number ? Math.round(((Number) pos).doubleValue() * 1000) : -1;
+            boolean placed = pos instanceof Number && !Boolean.FALSE.equals(snapshot.opt("positionKnown"));
+            long positionMs = placed ? Math.round(((Number) pos).doubleValue() * 1000) : -1;
             long durationMs = dur instanceof Number && ((Number) dur).doubleValue() > 0 ? Math.round(((Number) dur).doubleValue() * 1000) : -1;
             JSONObject config = snapshot.optJSONObject("config");
             JSONObject reading = snapshot.optJSONObject("reading");

@@ -282,7 +282,7 @@ import Foundation
         return ["topic": "device-state", "deviceId": identity.id, "reason": reason, "ts": now, "snapshot": [
             "sessionId": identity.token, "state": "idle", "currentItem": NSNull(), "position": 0,
             "queue": ["items": [Any](), "currentIndex": -1, "upNextCount": 0] as [String: Any],
-            "config": ["shuffle": false, "repeat": "off", "shader": NSNull(), "volume": 50, "playbackRate": 1.0] as [String: Any],
+            "config": ["shuffle": false, "repeat": "off", "shader": NSNull(), "volume": 50, "volumeKnown": false, "playbackRate": 1.0] as [String: Any],
             "meta": ["ownerId": identity.id, "updatedAt": now],
         ] as [String: Any]]
     }

@@ -29,6 +29,7 @@ import { classifyZoom } from '../../../../../__capabilities/device-dispatch/shar
 import { usePastedInvite } from './link/usePastedInvite.jsx';
 import { useWatchPhoneKeeps } from "../cast/usePhoneKeeps.jsx";
 import { isKeepable } from "../cast/phoneKeeps.js";
+import { nothingFound } from "./nothingFound.js";
 import { LoadErrorLine } from "../shared/LoadErrorLine.jsx";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActionIcon, Button } from '@mantine/core';
@@ -516,10 +517,8 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
   const showEmpty = !showScopeEmpty && !link.item && results.length === 0 && !isSearching && !awaitingResults && !streamError && !hasUnresolvedSourceFailures && searchText.trim().length >= 2 && !fellBackToAll;
   // Nothing to show because the search, or one of its sources, failed: a line says so and offers it again.
   const showHeld = results.length === 0 && !isSearching && !awaitingResults && !showScopeEmpty && !link.item && searchText.trim().length >= 2 && (!!streamError || hasUnresolvedSourceFailures);
-  const emptyMessage = showScopeEmpty
-    ? `Nothing for “${searchText}” in ${currentScope?.label || 'this scope'}`
-    : pick ? `Nothing called “${searchText}” that ${pick.said} can take.`
-      : `No results for “${searchText}”. Try a different word or change the scope.`;
+  const unsearched = showHeld && !streamError && !wholeCatalog && !fellBackToAll ? currentScope?.label || 'this scope' : null;
+  const emptyMessage = nothingFound(searchText, { pick, scope: showScopeEmpty ? currentScope?.label || 'this scope' : null });
   // D5 widening notice (Finding 2 of the final review). The hook widens a
   // scope that settled empty and ContentCombobox says so on desktop — but this
   // surface, the one the whole remediation exists for, rendered nothing: the
@@ -615,6 +614,7 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
           : null}
         onRetry={handleStreamRetry}
         scopeParams={currentScope?.params ?? ''}
+        unsearched={unsearched}
         keepRoom={rows.length > 0}
       />
 
@@ -712,7 +712,7 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
             <DataSlot name="search results" outcome="loading" placeholder={ResultsShape} />
           </li>
         )}
-        {showHeld && (
+        {showHeld && crossItems.length === 0 && (
           <li className="search-mode-skeleton" data-testid="search-mode-held">
             <DataSlot name="search results" outcome="empty" empty="reserve" placeholder={ResultsShape} />
           </li>
@@ -783,7 +783,7 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
         {crossItems.length > 0 && (
           <li className="search-mode-cross-scope" data-testid="search-mode-cross-scope">
             <div className="search-mode-recents-head" role="heading" aria-level={2} data-testid="search-mode-cross-scope-heading">
-              {crossScopeHeading({ from: currentScope?.label, groups: crossScope.groups ?? [], scopedCount: results.length })}
+              {crossScopeHeading({ from: currentScope?.label, groups: crossScope.groups ?? [], scopedCount: results.length, unsearched: hasUnresolvedSourceFailures })}
             </div>
             <ul className="search-mode-recents-list">
               {crossItems.map((item) => (
@@ -814,7 +814,7 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
         <LeftOutNote pick={pick} as="li" />
         {/* Everything-search failures: one quiet line after the results,
             never a row per source above them (failurePlacement). */}
-        {!isSearching && sourceErrors.length > 0 && (
+        {!isSearching && !unsearched && sourceErrors.length > 0 && (
           <li className="search-mode-failure-note">
             <SourceFailureNote
               failedSources={sourceErrors.map(({ source }) => source)}

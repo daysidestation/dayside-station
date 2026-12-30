@@ -1,6 +1,6 @@
 // What was stopped before its end, with the device it was on, and what each device last played: read from the household's
 // carry-on and recent lists. Pure.
-import { differingSpots, formatLeft, parseWhen, readableTitle } from './householdModel.js';
+import { formatLeft, parseWhen, readableTitle, resumePlan } from './householdModel.js';
 
 const clock = (date) => date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 const EVENING = 17;
@@ -27,16 +27,17 @@ export function whenWords(value, now = new Date()) {
 const named = (row) => typeof row?.title === 'string' && row.title.trim() !== '' && !readableTitle(row).startsWith('Untitled');
 const idOf = (playedOn) => (typeof playedOn === 'string' ? playedOn : playedOn?.deviceId ?? null);
 
-/** Where an entry really stopped: a book's own place, else its newest open spot. Null without a known device or length. */
+/** Where an entry really stopped: a book's own place, else the one a play takes. Null without a known device or length. */
 function placeOf(entry) {
   if (entry.continueListening) {
     const left = formatLeft(0, entry.remainingSec);
     return left ? { deviceId: idOf(entry.playedOn), left, at: entry.lastPlayed, resume: entry } : null;
   }
-  const spot = differingSpots(entry)[0];
+  const plan = resumePlan(entry);
+  const spot = plan.spot ?? plan.spots?.[0];
   const left = spot && formatLeft(spot.playhead, spot.duration ?? entry.duration);
   if (!left || left === 'almost done') return null;
-  return { deviceId: spot.deviceId, left, at: spot.lastPlayed ?? entry.lastPlayed, resume: { ...entry, spots: [spot] } };
+  return { deviceId: spot.deviceId, left, at: spot.lastPlayed ?? entry.lastPlayed, resume: { ...entry, chosen: spot } };
 }
 
 /**

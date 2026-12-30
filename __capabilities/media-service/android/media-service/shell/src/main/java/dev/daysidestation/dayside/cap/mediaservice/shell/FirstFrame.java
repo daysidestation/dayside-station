@@ -45,7 +45,7 @@ final class FirstFrame {
         boolean playing = "playing".equals(snap.state);
         String art = now.thumbnail.startsWith("https://") ? now.thumbnail : "";
         return new FirstFrame(new NowPlayingNote.Entry(device, "", now.title.trim(), "", art, playing, false,
-                snap.positionMs, now.durationMs > 0 ? now.durationMs : -1, at, null), Why.CHECKING);
+                snap.positionGiven ? snap.positionMs : -1, now.durationMs > 0 ? now.durationMs : -1, at, null), Why.CHECKING);
     }
 
     /**
@@ -77,14 +77,15 @@ final class FirstFrame {
         }
     }
 
-    /** Where the frame's track is at {@code now}: carried forward only while connecting to what played. */
+    /** Where the frame's track is at {@code now}: carried forward only while connecting to what played; -1 when not known. */
     long positionAt(long now) {
+        if (entry.positionMs < 0) return -1;
         return why == Why.CONNECTING ? entry.positionAt(now) : Math.max(0, Math.min(entry.positionMs,
                 entry.durationMs > 0 ? entry.durationMs : Long.MAX_VALUE));
     }
 
-    /** 0..1 through the track, or -1 when its length is unknown. */
+    /** 0..1 through the track, or -1 when its length or its place is unknown. */
     float fractionAt(long now) {
-        return entry.durationMs > 0 ? positionAt(now) / (float) entry.durationMs : -1f;
+        return entry.durationMs > 0 && entry.positionMs >= 0 ? positionAt(now) / (float) entry.durationMs : -1f;
     }
 }

@@ -83,6 +83,20 @@ describe('DetailView PLAY names the resume point (owner-approved 2026-11-27)', (
     pickMore('detail-from-start');
     expect(dispatchLeafVerb).toHaveBeenCalledWith('playNow', 'plex:55854', expect.objectContaining({ id: 'plex:55854' }), { entry: { point: 'details' }, startAt: 0 });
   });
+  it('a place from before a finish is never PLAY’s; More offers it by its device', async () => {
+    contentState.info = { title: 'Arrival', type: 'movie', duration: 6000 };
+    const spot = { deviceId: 'fleet:den-tv', playhead: 2400, duration: 6000, lastPlayed: '2026-11-01 20:00:00', open: true, beforeFinish: true };
+    const lastPlace = { playhead: 5950, percent: 99, finished: true, lastPlayed: '2026-11-02 20:00:00', playedOn: { deviceId: 'fleet:attic-tv' } };
+    apiMock.mockImplementation((url) => Promise.resolve(String(url).includes('carry-on')
+      ? { items: [{ contentId: 'plex:55854', playhead: 2400, duration: 6000, finished: false, playedOn: { deviceId: 'fleet:den-tv' }, spots: [spot], lastPlace }] }
+      : { items: [] }));
+    render(<MantineProvider><DetailView contentId="plex:55854" /></MantineProvider>);
+    openMore();
+    await waitFor(() => expect(screen.getByTestId('detail-from-earlier')).toHaveTextContent(/^From 40:00 on /));
+    expect(screen.getByTestId('detail-play-now')).toHaveTextContent('Play here');
+    fireEvent.click(screen.getByTestId('detail-from-earlier'));
+    expect(dispatchLeafVerb).toHaveBeenCalledWith('playNow', 'plex:55854', expect.objectContaining({ id: 'plex:55854' }), { entry: { point: 'details' }, startAt: 2400 });
+  });
   it('without a saved spot PLAY says Play and More has no From the start', () => {
     contentState.info = { title: 'Arrival', type: 'movie', duration: 6000 };
     render(<MantineProvider><DetailView contentId="plex:55854" /></MantineProvider>);
@@ -234,35 +248,108 @@ describe('DetailView facts (FIND.8a/AC2)', () => {
 });
 
 describe('DetailView Play Now', () => {
-  it.each([
-    ['recent fallback', [], 1440, '36 min left'],
-    ['carry-on precedence', [{ contentId: 'plex:55854', playhead: 2460, duration: 3600 }], 2460, '19 min left'],
-  ])('waits for the preferred resume source on a cold item link with %s', async (_case, carryOn, startAt, progress) => {
-    contentState.info = { title: 'Arrival', type: 'movie', duration: 3600 };
-    let finishCarryOn;
-    const pending = new Promise(resolve => { finishCarryOn = resolve; });
-    apiMock.mockImplementation(path => {
-      if (path === 'api/v1/media/household/carry-on?limit=12') return pending;
-      if (path === 'api/v1/media/household/recent?limit=24') {
-        return Promise.resolve({ items: [{ contentId: 'plex:55854', playhead: 1440, duration: 3600 }] });
-      }
+  const film = 'plex:55854';
+  const householdReads = ({ carryOn = [], recent = [] }) => {
+    const finish = {};
+    const read = (name, items) => (items ? Promise.resolve({ items }) : new Promise((resolve) => { finish[name] = (late) => resolve({ items: late }); }));
+    const carry = read('carryOn', carryOn); const latest = read('recent', recent);
+    apiMock.mockImplementation((path) => {
+      if (path === 'api/v1/media/household/carry-on?limit=12') return carry;
+      if (path === 'api/v1/media/household/recent?limit=24') return latest;
       return Promise.resolve({ items: [] });
     });
-    render(<MantineProvider><DetailView contentId="plex:55854" /></MantineProvider>);
+    contentState.info = { title: 'Arrival', type: 'movie', duration: 3600 };
+    return finish;
+  };
+  const spot = (playhead) => [{ contentId: film, playhead, duration: 3600 }];
+  const words = (button) => { const seen = button.cloneNode(true); seen.querySelectorAll('[aria-hidden="true"]').forEach((n) => n.remove()); return seen.textContent; };
+
+  it('Play is enabled and labelled before the household reads answer', async () => {
+    householdReads({ carryOn: null, recent: null });
+    render(<MantineProvider><DetailView contentId={film} /></MantineProvider>);
     const play = screen.getByTestId('detail-play-now');
+    expect(play).toBeEnabled();
+    expect(play).not.toHaveAttribute('data-loading');
+    expect(words(play)).toBe('Play here');
     await act(async () => {});
-    expect(apiMock).toHaveBeenCalledWith('api/v1/media/household/carry-on?limit=12', {}, 'GET', { signal: expect.any(AbortSignal) });
-    expect(apiMock).toHaveBeenCalledWith('api/v1/media/household/recent?limit=24', {}, 'GET', { signal: expect.any(AbortSignal) });
-    expect(play).toBeDisabled();
-    expect(screen.queryByTestId('detail-progress')).toBeNull();
+  });
+
+  it('a press before the saved place is known shows as starting at once, and starts there when it comes', async () => {
+    const finish = householdReads({ carryOn: null, recent: null });
+    render(<MantineProvider><DetailView contentId={film} /></MantineProvider>);
+    const play = screen.getByTestId('detail-play-now');
+    fireEvent.click(play);
+    expect(play).toHaveAttribute('data-busy');
     fireEvent.click(play);
     expect(dispatchLeafVerb).not.toHaveBeenCalled();
+    await act(async () => { finish.carryOn(spot(2400)); finish.recent([]); });
+    expect(dispatchLeafVerb.mock.calls).toEqual([['playNow', film, expect.any(Object), { entry: { point: 'details' }, startAt: 2400 }]]);
+    expect(play).not.toHaveAttribute('data-busy');
+  });
 
-    await act(async () => { finishCarryOn({ items: carryOn }); });
+  it('two devices with places of their own: an early press asks which', async () => {
+    const finish = householdReads({ carryOn: null, recent: [] });
+    render(<MantineProvider><DetailView contentId={film} /></MantineProvider>);
+    fireEvent.click(screen.getByTestId('detail-play-now'));
+    const open = (deviceId, playhead, lastPlayed) => ({ deviceId, playhead, duration: 3600, lastPlayed, open: true });
+    await act(async () => {
+      finish.carryOn([{ contentId: film, playhead: 600, duration: 3600, spots: [open('fleet:den-tv', 2400, '2026-11-20 20:00:00'), open('fleet:attic-tv', 600, '2026-11-21 20:00:00')] }]);
+    });
+    expect(dispatchLeafVerb).not.toHaveBeenCalled();
+    expect(mediaLog.spotChoiceShown).toHaveBeenCalledWith({ contentId: film, spots: 2 });
+  });
+
+  it('waits 1.5 s at most, then the playback resolver decides', async () => {
+    vi.useFakeTimers();
+    try {
+      householdReads({ carryOn: null, recent: null });
+      render(<MantineProvider><DetailView contentId={film} /></MantineProvider>);
+      fireEvent.click(screen.getByTestId('detail-play-now'));
+      await act(async () => { await vi.advanceTimersByTimeAsync(1400); });
+      expect(dispatchLeafVerb).not.toHaveBeenCalled();
+      await act(async () => { await vi.advanceTimersByTimeAsync(200); });
+      // No place named, and not the beginning either: that would be startAt 0.
+      expect(dispatchLeafVerb.mock.calls).toEqual([['playNow', film, expect.any(Object), { entry: { point: 'details' } }]]);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('a press is not lost when the page is left before the place is known', async () => {
+    householdReads({ carryOn: null, recent: null });
+    const { unmount } = render(<MantineProvider><DetailView contentId={film} /></MantineProvider>);
+    fireEvent.click(screen.getByTestId('detail-play-now'));
+    unmount();
+    expect(dispatchLeafVerb.mock.calls).toEqual([['playNow', film, expect.any(Object), { entry: { point: 'details' } }]]);
+  });
+
+  it.each([
+    ['the recent list', [], 1440, '36 min left', '24:00'],
+    ['the carry-on list first', spot(2460), 2460, '19 min left', '41:00'],
+  ])('the label becomes Resume in place when the spot arrives, from %s', async (_case, carryOn, startAt, progress, time) => {
+    const finish = householdReads({ carryOn: null, recent: spot(1440) });
+    render(<MantineProvider><DetailView contentId={film} /></MantineProvider>);
+    const play = screen.getByTestId('detail-play-now');
+    await act(async () => {});
+    expect(words(play)).toBe('Play here');
+    expect(screen.queryByTestId('detail-progress')).toBeNull();
+    await act(async () => { finish.carryOn(carryOn); });
+    expect(screen.getByTestId('detail-play-now')).toBe(play);
+    expect(words(play)).toBe(`Resume here · ${time}`);
     expect(screen.getByTestId('detail-progress')).toHaveTextContent(progress);
-    expect(play).toBeEnabled();
     fireEvent.click(play);
-    expect(dispatchLeafVerb).toHaveBeenCalledWith('playNow', 'plex:55854', expect.any(Object), { entry: { point: 'details' }, startAt });
+    expect(dispatchLeafVerb).toHaveBeenCalledWith('playNow', film, expect.any(Object), { entry: { point: 'details' }, startAt });
+  });
+
+  it('a list that takes longer than 1.5 s no longer holds back the place the other one knows', async () => {
+    vi.useFakeTimers();
+    try {
+      householdReads({ carryOn: null, recent: spot(1440) });
+      render(<MantineProvider><DetailView contentId={film} /></MantineProvider>);
+      const play = screen.getByTestId('detail-play-now');
+      await act(async () => { await vi.advanceTimersByTimeAsync(1400); });
+      expect(words(play)).toBe('Play here');
+      await act(async () => { await vi.advanceTimersByTimeAsync(200); });
+      expect(words(play)).toBe('Resume here · 24:00');
+    } finally { vi.useRealTimers(); }
   });
 
   it('lets the playback resolver start the item when both household reads fail', async () => {
@@ -339,13 +426,13 @@ describe('DetailView Play Now', () => {
     expect(screen.getByTestId('detail-up-next')).toHaveTextContent(/^Play First$/);
     expect(screen.getByTestId('detail-add')).toHaveTextContent(/^Add to Queue$/);
   });
-  it('plays on the screen this browser learned for films; its ▾ offers This device for this one play', () => {
+  it('plays on the screen this browser learned for films; its ▾ offers This device for this one play', async () => {
     habitsStore().recordScreen('video', ['office-tv']);
     const fleet = { devices: [{ id: 'office-tv', name: 'Office Screen', type: 'linux-pc', content_control: { type: 'websocket' } }], identity: { deviceId: 'browser:me' } };
     render(<MantineProvider><FleetContext.Provider value={fleet}><DetailView contentId="plex:685088" /></FleetContext.Provider></MantineProvider>);
     expect(screen.getByTestId('detail-play-now')).toHaveTextContent('Play on Office Screen');
     pickDestination('local');
-    expect(dispatchLeafVerb).toHaveBeenLastCalledWith('playNow', 'plex:685088', expect.objectContaining({ id: 'plex:685088' }), { entry: { point: 'details' }, targetIds: [] });
+    await waitFor(() => expect(dispatchLeafVerb).toHaveBeenLastCalledWith('playNow', 'plex:685088', expect.objectContaining({ id: 'plex:685088' }), { entry: { point: 'details' }, targetIds: [] }));
   });
   it('offers explicit Shuffle for a collection, under More', () => {
     contentState.info = { title: 'Album', type: 'album' };
@@ -579,7 +666,7 @@ describe('DetailView: already playing is shown; only PLAY spins (addendum 5, 6)'
     mount();
     expect(screen.getByTestId('detail-play-now')).toHaveTextContent('Start over on Office Screen');
     pickDestination('local');
-    expect(dispatchLeafVerb).toHaveBeenLastCalledWith('playNow', 'plex:266151', expect.objectContaining({ id: 'plex:266151' }), { entry: { point: 'details' }, targetIds: [] });
+    await waitFor(() => expect(dispatchLeafVerb).toHaveBeenLastCalledWith('playNow', 'plex:266151', expect.objectContaining({ id: 'plex:266151' }), { entry: { point: 'details' }, targetIds: [] }));
     expect(transport.restartCurrent).not.toHaveBeenCalled();
   });
 
@@ -596,6 +683,9 @@ describe('DetailView: already playing is shown; only PLAY spins (addendum 5, 6)'
     mount(outcomes);
     expect(screen.getByTestId('detail-play-now')).toHaveAttribute('data-busy', 'true');
     expect(screen.getByTestId('detail-play-now')).toBeDisabled();
+    // Beside the words, never over them.
+    expect(screen.getByTestId('detail-play-now')).not.toHaveAttribute('data-loading');
+    expect(screen.getByTestId('detail-play-now').querySelectorAll('.mantine-Loader-root')).toHaveLength(1);
     expect(screen.getByTestId('detail-play-choose')).not.toBeDisabled();
     expect(screen.getByTestId('detail-more')).not.toBeDisabled();
   });
