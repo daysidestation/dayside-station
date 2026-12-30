@@ -43,7 +43,8 @@ export function localDay(now, timeZone) {
   };
 }
 
-// The season containing `today`, as { season, start } — or null. A season that
+// The season containing `today`, as { season, start, end, startYear } — or null
+// (start and end are day numbers, both days included). A season that
 // begins in year Y may end in Y+1 (Thanksgiving → Epiphany), so check both.
 export function activeSeason(seasons, today) {
   for (const season of seasons) {
@@ -51,7 +52,7 @@ export function activeSeason(seasons, today) {
       const start = anchorDay(season.from, startYear);
       let end = anchorDay(season.to, startYear);
       if (end < start) end = anchorDay(season.to, startYear + 1);
-      if (today.num >= start && today.num <= end) return { season, start, startYear };
+      if (today.num >= start && today.num <= end) return { season, start, end, startYear };
     }
   }
   return null;

@@ -1782,6 +1782,30 @@ calls made, the error), `.rebuild-skipped` (no gateway), `.fresh` (debug),
 `server/composition/occasions-job.test.mjs`, `server/api/media.occasions.test.mjs`,
 `browser/browse/OccasionTiles.test.jsx`, `browser/browse/HomeView.test.jsx`.
 
+
+### 2.9c On display: the rules
+
+**Rules only** (2026-12-29); no route or page uses them yet. Shelves of titles
+facing out. A *display* is a saved query plus how it is shown; a *tab* is a
+named, ordered list of displays, and each tab is a page of its own.
+`__app_modules/media/media-library/server/domain/displays.mjs` is pure: it is
+handed one page's displays, their titles and the local date.
+
+| Rule | How |
+|---|---|
+| Up or not | `up: {from, to}` in `seasonCalendar` anchors (`11-15`, `epiphany`), both days included, across New Year too; without it, always. A display whose dates cannot be read is left out and named in `problems` |
+| Page order | displays with dates first, soonest to end at the top; the rest in the order given |
+| Order on a shelf | `pins`, held by the query or not; then the rest without `leaveOut`. A pin wins over `leaveOut` |
+| `turn` | `never` keeps the query's order; `daily` and `weekly` (from Monday) reorder it. Each title's place comes from the display, the period and its own id, so every screen agrees, and a title that comes or goes during the week moves no other |
+| Facing out | at most **12** a shelf; a title faces out once per page, on the upper shelf. On another tab it can face out again |
+| Empty | a shelf with nothing to face out is left out |
+| Note | the display's `note`, else "Until 6 January", else "Changes every Monday" or "Changes every day" |
+
+`arrangePage` leaves titles out of a lower shelf only for that page. Keep a
+display's whole `shelfOrder` and arrange each tab from it, not the twelve.
+
+**Verified by:** `__app_modules/media/media-library/server/domain/displays.test.mjs`.
+
 ### 2.10 Client use — start page, item verbs, Played earlier
 
 How the Media frontend consumes §2.4–2.9 (`__app_modules/media/media-library/browser/household/`):
