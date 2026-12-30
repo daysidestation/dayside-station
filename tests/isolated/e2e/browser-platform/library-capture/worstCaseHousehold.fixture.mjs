@@ -301,7 +301,7 @@ export function answerFor(pathname, search, { signedIn, playing, inUse = false, 
   const displays = /^media\/displays(?:\/([^/]+))?$/.exec(path);
   if (displays) return ['displays', ...displaysAnswer(displays[1], search, { onDisplay })];
   if (path === 'media/occasions') return ['occasions', { occasions: fullToday ? OCCASIONS : [] }];
-  if (path === 'queue/program/sample-mornings') return ['list', { items: [row(ALBUM, { duration: 900 }), row(EPISODE)], totalDuration: 2400 }];
+  if (path === 'queue/program/sample-mornings') return ['list', { items: [row(ALBUM, { duration: 900 })], totalDuration: 900, whole: { count: 2, totalDuration: 2400, thumbnail: null } }];
   if (path === 'list/menu/sample-films') return ['list', { title: 'Family film night', items: [row(LONG), row(FILM)], total: 2 }];
   if (path === 'list/agenda/sample-evening') return ['list', { title: 'Sunday evening', items: [row(EPISODE)], total: 1 }];
   if (path === 'media/started-by') return ['other', { screens: [] }];

@@ -7,13 +7,14 @@
 // Genesis 12 · 3 items · 22 min", ▶ Play on Office TV); a menu or a weekly list opens
 // ("Living Room TV · Pick from 33").
 //
-// An occasion is offered only once its list resolves to at least one item, and the section
-// is drawn when every list has answered.
+// The rows are drawn as soon as the occasions are known, each in its place and at its full height.
+// What a row would do is read for it alone: it fills when its own list answers, and one that is
+// slow, empty or cannot be read holds up no other and moves nothing.
 import { contentIdPath } from '../../../../../frontend/src/lib/contentIdPath.js';
 import { SkeletonText } from '@/lib/ui/Skeleton.jsx';
-import React, { useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Title } from '@mantine/core';
-import { Facts } from "../shared/Facts.jsx";
+import { Button } from '@/lib/ui/Button.jsx';
 import { PlainButton } from "../shared/PlainButton.jsx";
 import { IconPlayerPlayFilled, IconChevronRight } from '@tabler/icons-react';
 import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
@@ -23,6 +24,7 @@ import { inTime } from "../shared/waits.jsx";
 import { CoverArtSet } from "../shared/CoverArtSet.jsx";
 import { CoverArt, CoverArtShape } from "../shared/CoverArt.jsx";
 import { ArtMosaic } from "../shared/ArtMosaic.jsx";
+import { Facts } from "../shared/Facts.jsx";
 import { artUrlOf } from "../browse/artShape.js";
 import { posterSrc } from "../surround/modules/posterImage.js";
 import { FleetContext } from "../fleet/FleetProvider.jsx";
@@ -57,77 +59,96 @@ function minutes(seconds) {
   return mins > 180 ? `${Math.round(mins / 60)} h` : `${mins} min`;
 }
 
-/** What starting it would do, in one line, from its resolved queue or list. */
-export function occasionLine(occasion, preview) {
-  if (!preview) return null;
+/**
+ * What starting it would do, in up to two lines: what comes first, then how much it holds.
+ * @param {{title: string|null, count: number, next?: Object|null, totalDuration?: number|null}|null} preview
+ * @param {string|null} [device] - the name of its usual device, when it is picked from there
+ */
+export function occasionLines(occasion, preview, device = null) {
   if (occasion.mode === 'start') {
-    const first = preview.items[0];
-    const total = Number.isFinite(preview.totalDuration) ? preview.totalDuration
-      : preview.items.reduce((sum, item) => sum + (Number.isFinite(item?.duration) ? item.duration : 0), 0);
-    return [first?.title ? `Next: ${first.title}` : null,
-      `${preview.items.length} item${preview.items.length === 1 ? '' : 's'}`, minutes(total)].filter(Boolean).join(' · ');
+    if (!preview) return [];
+    return [preview.next?.title ? `Next: ${preview.next.title}` : null,
+      [`${preview.count} item${preview.count === 1 ? '' : 's'}`, minutes(preview.totalDuration)].filter(Boolean).join(' · ')].filter(Boolean);
   }
-  if (occasion.kind === 'agenda') return "This week's list";
-  return `Pick from ${preview.items.length}`;
+  return [device, !preview ? null : occasion.kind === 'agenda' ? "This week's list" : `Pick from ${preview.count}`].filter(Boolean);
 }
 
 async function resolvePreview(occasion) {
   const path = contentIdPath(occasion.target);
   if (occasion.mode === 'start') {
-    const body = await DaysideAPI(`api/v1/queue/${path}`);
-    return { title: null, items: Array.isArray(body?.items) ? body.items : [], totalDuration: body?.totalDuration ?? null };
+    // The item it would start at, and what the whole queue holds: never the queue itself.
+    const { items: [next = null] = [], whole } = await DaysideAPI(`api/v1/queue/${path}?limit=1`);
+    return { title: null, count: whole.count, totalDuration: whole.totalDuration, next, picture: whole.thumbnail };
   }
   const body = await DaysideAPI(`api/v1/list/${path}`);
   let items = Array.isArray(body?.items) ? body.items : [];
   if (occasion.kind === 'agenda') {
     // A week that is not published answers a notice and only the link to the
     // published weeks: nothing to pick from this week.
-    if (body?.notice) return { title: null, items: [], totalDuration: null };
+    if (body?.notice) return { title: null, count: 0, items: [] };
     items = items.filter((item) => !String(item?.id ?? item?.contentId ?? '').endsWith('/weeks'));
   }
-  return { title: body?.title ?? null, items, totalDuration: null };
+  return { title: body?.title ?? null, count: items.length, items };
 }
 
+const keyOf = (occasion) => `${occasion.id}|${occasion.mode}|${occasion.target}`;
+
 /**
- * The occasions that can be offered: those whose list holds something, each with it
- * (`{occasion, preview}`), in the order given. `offers` is null until every list has answered; a new
- * set of occasions keeps the last answer until its own is there. A list that could not be read is left
- * out while there is something to offer; with nothing else to offer that is the `error`.
+ * A row for each occasion, in the order given, with what its own list answered: `preview` (null until then) or `error`.
+ * `offers` is null while the occasions are not known. When every list has answered and none holds anything there are no
+ * offers, or an `error` when one could not be read. An answer is kept while its occasion stays in the set.
  * @param {Object[]|null} occasions - null while they are not known
- * @returns {{offers: Object[]|null, loading: boolean, error: Error|null, reload: () => void}}
+ * @returns {{offers: {occasion: Object, preview: Object|null, error: Error|null, retry: () => void}[]|null,
+ *   loading: boolean, error: Error|null, reload: () => void}}
  */
 export function useOccasionOffers(occasions, deviceId = null) {
   const list = useMemo(() => (occasions ? occasions.filter((o) => o?.id && o?.target) : null), [occasions]);
-  const [read, setRead] = useState(null);
-  const [attempt, setAttempt] = useState(0);
-  const key = list?.map((o) => `${o.id}|${o.mode}|${o.target}`).sort().join(',') ?? null;
-  useEffect(() => {
-    // Not known (any more: they were somebody else's): nothing of them is kept.
-    if (!list) setRead(null);
-    if (!list?.length) return undefined;
-    let live = true;
-    let error = null;
-    Promise.all(list.map((occasion) => inTime(resolvePreview(occasion))
-      .then((preview) => [occasion.id, preview.items.length ? preview : null])
-      .catch((failed) => {
-        // One that Retry could still bring is the one to tell of.
-        if (!error || refusalOf(error)) error = failed;
-        mediaLog.homeOccasionUnresolved({ id: occasion.id, target: occasion.target, error: failed?.message ?? String(failed) });
-        return [occasion.id, null];
-      }))).then((answers) => {
-      if (!live) return;
-      const ids = answers.filter(([, preview]) => preview).map(([id]) => id);
-      mediaLog.homeOccasionsShown({ deviceId, offered: list.length, shown: ids.length, ids });
-      setRead({ previews: new Map(answers), error: ids.length ? null : error });
+  const [answers, setAnswers] = useState(() => new Map());
+  // The newest read of each list: an older one that answers late says nothing.
+  const reads = useRef(new Map());
+  const put = useCallback((key, answer) => setAnswers((all) => {
+    const next = new Map(all);
+    if (answer) next.set(key, answer); else next.delete(key);
+    return next;
+  }), []);
+  const ask = useCallback((occasion) => {
+    const key = keyOf(occasion);
+    const read = {};
+    reads.current.set(key, read);
+    const answered = (answer) => { if (reads.current.get(key) === read) put(key, answer); };
+    inTime(resolvePreview(occasion)).then((preview) => answered({ preview, error: null }), (error) => {
+      mediaLog.homeOccasionUnresolved({ id: occasion.id, target: occasion.target, error: error?.message ?? String(error) });
+      answered({ preview: null, error });
     });
-    return () => { live = false; };
-  }, [key, attempt]); // eslint-disable-line react-hooks/exhaustive-deps
-  const reload = useCallback(() => { setRead(null); setAttempt((n) => n + 1); }, []);
-  if (list && !list.length) return { offers: list, loading: false, error: null, reload };
-  if (!list || !read || read.error) return { offers: null, loading: !read?.error, error: read?.error ?? null, reload };
-  return { offers: list.map((occasion) => ({ occasion, preview: read.previews.get(occasion.id) })).filter((offer) => offer.preview), loading: false, error: null, reload };
-}
+  }, [put]);
+  const retry = useCallback((occasion) => { put(keyOf(occasion), null); ask(occasion); }, [ask, put]);
 
+  const key = list?.map(keyOf).sort().join(',') ?? null;
+  useEffect(() => {
+    const wanted = new Map((list ?? []).map((occasion) => [keyOf(occasion), occasion]));
+    // Not in the set any more (they may have been somebody else's): nothing of them is kept.
+    for (const gone of [...reads.current.keys()].filter((id) => !wanted.has(id))) { reads.current.delete(gone); put(gone, null); }
+    for (const [id, occasion] of wanted) if (!reads.current.has(id)) ask(occasion);
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Unmounted, no read has anything to say.
+  useEffect(() => () => reads.current.clear(), []);
+
+  const offers = useMemo(() => list?.map((occasion) => ({
+    occasion, preview: null, error: null, ...answers.get(keyOf(occasion)), retry: () => retry(occasion),
+  })) ?? null, [list, answers, retry]);
+  const all = Boolean(offers?.length) && offers.every((offer) => offer.preview || offer.error);
+  const holding = offers?.filter((offer) => offer.preview?.count > 0) ?? [];
+  useEffect(() => {
+    if (all) mediaLog.homeOccasionsShown({ deviceId, offered: offers.length, shown: holding.length, ids: holding.map((offer) => offer.occasion.id) });
+  }, [key, all]); // eslint-disable-line react-hooks/exhaustive-deps
+  const reload = useCallback(() => { for (const occasion of list ?? []) retry(occasion); }, [list, retry]);
+  if (!offers) return { offers: null, loading: true, error: null, reload };
+  if (!all || holding.length) return { offers, loading: false, error: null, reload };
+  // One that Retry could still bring is the one to tell of.
+  const failed = offers.filter((offer) => offer.error).map((offer) => offer.error);
+  const error = failed.find((one) => !refusalOf(one)) ?? failed[0] ?? null;
+  return { offers: error ? null : [], loading: false, error, reload };
+}
 
 const kindOf = (occasion) => (occasion.kind && occasion.kind !== 'history' ? occasion.kind : undefined);
 
@@ -137,17 +158,23 @@ const COVER_SIZE = Object.freeze({ w: 240, h: 240 });
 /** A menu's rows are links and come without a picture. Plex has one for its own; the display route draws a card of words for others. */
 const coverOf = (row) => artUrlOf(row) ?? (/^plex:\d+$/.test(String(row?.id ?? '')) ? posterSrc(row.id, COVER_SIZE) : null);
 
-/** The occasion with its covers: of a list to pick from, those of what is in it; else of the first it would play that has one. */
+/** The occasion with its covers: of a list to pick from, those of what is in it; else of what it would play next, or the first that has one. */
 const covered = ({ occasion, preview }) => {
-  const pick = occasion.mode !== 'start';
-  const urls = pick ? [...new Set(preview.items.map(coverOf).filter(Boolean))].slice(0, COVERS_TRIED) : [];
-  const first = preview.items.find(pick ? coverOf : artUrlOf);
-  return { id: occasion.target, type: kindOf(occasion), thumbnail: urls[0] ?? artUrlOf(first), art: first?.art, urls };
+  const own = { id: occasion.target, type: kindOf(occasion) };
+  if (occasion.mode === 'start') return { ...own, thumbnail: artUrlOf(preview?.next) ?? preview?.picture ?? null, art: preview?.next?.art };
+  const items = preview?.items ?? [];
+  const urls = [...new Set(items.map(coverOf).filter(Boolean))].slice(0, COVERS_TRIED);
+  return { ...own, thumbnail: urls[0] ?? null, art: items.find(coverOf)?.art, urls };
 };
 
+/** Why a row has nothing to say of its list. */
+const unreadWords = (error) => cannotSee(refusalOf(error), 'what is in it') ?? 'Couldn’t load what is in it';
+
 function OccasionTile({ offer, cover, position, nameFor, run }) {
-  const { occasion, preview } = offer;
-  const name = occasion.name ?? preview.title ?? 'Occasion';
+  const { occasion, preview, error, retry } = offer;
+  const reading = !preview && !error;
+  const empty = preview?.count === 0;
+  const name = occasion.name ?? preview?.title ?? (reading ? null : 'Occasion');
   const device = occasion.usualScreen ? (nameFor?.(occasion.usualScreen) ?? null) : null;
   const kind = kindOf(occasion);
   const item = { id: occasion.target, title: name, type: kind, itemType: 'container' };
@@ -155,11 +182,11 @@ function OccasionTile({ offer, cover, position, nameFor, run }) {
   const fleet = useContext(FleetContext);
   const fleetId = dispatchIdOf(occasion.usualScreen);
   const place = fleetId ? findPlace(fleet?.devices, fleetId) : null;
-  // Pressed before the devices are known: it starts when they are.
+  // Pressed before the devices are known, or before its list has answered: it starts when they are.
   const [waiting, setWaiting] = useState(false);
-  const reading = !!fleetId && !place && fleet?.loading === true && !fleet.unread?.list;
+  const early = reading || (!!fleetId && !place && fleet?.loading === true && !fleet.unread?.list);
   const start = () => {
-    if (reading) { setWaiting(true); return; }
+    if (early) { setWaiting(true); return; }
     setWaiting(false);
     const targetIds = fleetId ? [fleetId] : undefined;
     mediaLog.homeOccasionStarted({ id: occasion.id, target: occasion.target, screen: occasion.usualScreen, position });
@@ -173,29 +200,39 @@ function OccasionTile({ offer, cover, position, nameFor, run }) {
     }
     run('playNow', item, { entryPoint, targetIds, launchedFrom });
   };
-  useEffect(() => { if (waiting && !reading) start(); }); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!waiting || early) return;
+    if (error || empty) setWaiting(false); else start();
+  }); // eslint-disable-line react-hooks/exhaustive-deps
   const pick = () => {
     mediaLog.homeOccasionPicked({ id: occasion.id, target: occasion.target, position });
     run('open', item, { via: 'occasion' });
   };
   const isStart = occasion.mode === 'start';
-  const line = occasionLine(occasion, preview);
+  const said = error ? [unreadWords(error)] : empty ? ['Nothing in it now'] : occasionLines(occasion, preview, isStart ? null : device);
+  const line = said.length ? said.join(' · ') : null;
   return (
     <li className="occasion-tile" data-testid={`home-occasion-${occasion.id}`}>
-      {isStart ? <CoverArt item={cover} /> : <ArtMosaic item={cover} urls={cover.urls} />}
-      <div className="occasion-tile-words">
-        <Title order={3} className="occasion-tile-name">{name}</Title>
-        <span className="occasion-tile-line"><Facts line={isStart || !device ? line : `${device} · ${line}`} /></span>
+      {reading ? <CoverArtShape /> : isStart ? <CoverArt item={cover} /> : <ArtMosaic item={cover} urls={cover.urls} />}
+      <div className="occasion-tile-words" aria-busy={reading || undefined}>
+        <Title order={3} className="occasion-tile-name">{name ?? <SkeletonText width="9em" />}</Title>
+        {/* One line of facts, which has its height before the words are known. */}
+        <span className="occasion-tile-line" title={line ?? undefined}>
+          {line ? <Facts line={line} /> : reading ? <SkeletonText width={isStart ? '14em' : '8em'} /> : null}
+        </span>
       </div>
-      <PlainButton
-        className={`occasion-tile-action occasion-tile-action--${isStart ? 'start' : 'pick'}`}
-        aria-label={isStart ? (device ? `${whereHeading(item, name)} ${device}` : itemLabels(item, null, { title: name }).sentence) : `Pick from ${name}`}
-        aria-busy={waiting || undefined}
-        onClick={isStart ? start : pick}
-      >
-        {isStart ? <IconPlayerPlayFilled size={16} aria-hidden /> : <IconChevronRight size={18} stroke={1.6} aria-hidden />}
-        {isStart && <span className="occasion-tile-where">{device ? <>{whereHeading(item)}<strong>{device}</strong></> : itemLabels(item, null).short}</span>}
-      </PlainButton>
+      {error && !refusalOf(error) && <Button variant="subtle" density="compact" aria-label={`Retry ${name}`} onClick={retry}>Retry</Button>}
+      {!error && !empty && (
+        <PlainButton
+          className={`occasion-tile-action occasion-tile-action--${isStart ? 'start' : 'pick'}`}
+          aria-label={isStart ? (device ? `${whereHeading(item, name ?? '')} ${device}` : itemLabels(item, null, { title: name }).sentence) : `Pick from ${name ?? 'this list'}`}
+          aria-busy={waiting || undefined}
+          onClick={isStart ? start : pick}
+        >
+          {isStart ? <IconPlayerPlayFilled size={16} aria-hidden /> : <IconChevronRight size={18} stroke={1.6} aria-hidden />}
+          {isStart && <span className="occasion-tile-where">{device ? <>{whereHeading(item)}<strong>{device}</strong></> : itemLabels(item, null).short}</span>}
+        </PlainButton>
+      )}
     </li>
   );
 }
@@ -210,6 +247,7 @@ export function OccasionsShape() {
           <div className="occasion-tile-words">
             <span className="occasion-tile-name"><SkeletonText width="9em" /></span>
             <span className="occasion-tile-line"><SkeletonText width="14em" /></span>
+            <span className="occasion-tile-line"><SkeletonText width="8em" /></span>
           </div>
         </li>
       ))}
@@ -218,7 +256,7 @@ export function OccasionsShape() {
 }
 
 /**
- * @param {{offers: {occasion: Object, preview: Object}[], nameFor?: (deviceId: string) => string|null, run: Function}} props
+ * @param {{offers: {occasion: Object, preview: Object|null, error: Error|null, retry: () => void}[], nameFor?: (deviceId: string) => string|null, run: Function}} props
  */
 export function OccasionTiles({ offers, nameFor = null, run }) {
   const covers = useMemo(() => offers.map(covered), [offers]);

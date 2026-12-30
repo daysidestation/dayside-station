@@ -297,12 +297,13 @@ for (const width of [360, 1440]) {
     });
 
     test('Today keeps still while its sections arrive one after the other', async ({ page }) => {
-      const held = Object.fromEntries(['suggestions', 'picks', 'occasions'].map((id) => [id, Promise.withResolvers()]));
+      const held = Object.fromEntries(['suggestions', 'picks', 'occasions', 'mornings'].map((id) => [id, Promise.withResolvers()]));
       const probe = await openHeld(page, {
         name: 'today', width, url: '/library', saved: visited,
         answer: ({ pathname }) => {
           const id = Object.keys(held).find((key) => pathname.endsWith(`/media/${key}`));
           if (id) return held[id].promise;
+          if (pathname.endsWith('/queue/program/mornings')) return held.mornings.promise;
           if (pathname.endsWith('/household/carry-on')) return { nowOn: [], items: [] };
           if (pathname.includes('/list/agenda/')) return { items: [{ id: 'plex:1', title: 'Sample film', type: 'movie' }] };
           return undefined;
@@ -319,11 +320,21 @@ for (const width of [360, 1440]) {
       await probe.settle();
       probe.expectStill(at, await probe.places(marks));
       held.picks.resolve({ date: '2026-12-01', items: films.map((film, i) => ({ ...film, id: `plex:${70 + i}`, reason: { code: 'unwatched', text: 'Not watched yet' } })) });
-      held.occasions.resolve({ occasions: [['early', 'agenda:early'], ['middle', 'agenda:middle'], ['late', 'agenda:late']].map(([id, target]) => ({ id, name: id, mode: 'pick', kind: 'agenda', target })) });
+      held.occasions.resolve({ occasions: [{ id: 'mornings', name: 'Mornings', mode: 'start', kind: 'program', target: 'program:mornings', usualScreen: 'fleet:den' },
+        ...[['middle', 'agenda:middle'], ['late', 'agenda:late']].map(([id, target]) => ({ id, name: id, mode: 'pick', kind: 'agenda', target }))] });
       await expect(page.getByTestId('home-row-picks')).toBeVisible();
+      // The first list is slow: its row stands, the others are filled.
+      await expect(page.getByTestId('home-occasion-late')).toContainText('This week');
       await probe.settle();
-      await probe.shoot('2-loaded');
+      await probe.shoot('2-one-slow');
       probe.expectStill(at, await probe.places(marks));
+      marks.push('[data-testid="home-occasion-mornings"]', '[data-testid="home-occasion-middle"]', '[data-testid="home-occasion-late"]', '[data-testid="home-occasion-mornings"] button');
+      const rows = await probe.places(marks);
+      held.mornings.resolve({ items: [{ id: 'plex:9', title: 'A chapter with a title far longer than the row it is shown in, on any width of window', thumbnail: poster }], whole: { count: 1400, totalDuration: 3_260_000, thumbnail: poster } });
+      await expect(page.getByTestId('home-occasion-mornings')).toContainText('1400 items');
+      await probe.settle();
+      await probe.shoot('3-loaded');
+      probe.expectStill(rows, await probe.places(marks));
       await probe.expectNoShift();
     });
 

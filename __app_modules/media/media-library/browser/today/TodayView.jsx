@@ -95,7 +95,7 @@ export function TodayView({ section = null }) {
   }, [occasions.data, occasionsTarget]);
   const usual = useOccasionOffers(occasionItems, deviceId);
   const { offers } = usual;
-  // Known once its lists have answered; Retry asks for what did not.
+  // Known with its rows: each reads its own list. Retry asks for them all when none could be read.
   const usualRead = {
     ...occasions, data: occasions.data ? offers : null, loading: occasions.loading || (Boolean(occasions.data) && usual.loading),
     error: usual.error ?? occasions.error, reload: usual.error ? usual.reload : occasions.reload,

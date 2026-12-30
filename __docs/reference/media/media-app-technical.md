@@ -1833,14 +1833,13 @@ target screen +1), then by days; at most 6. Before the first rebuild it is
 `{builtAt: null, occasions: []}`. The store keeps the parsed file per
 household and reads it again only when its modification time changes.
 
-**Client** (`today/OccasionTiles.jsx`, read by `TodayView`): `useOccasionOffers` resolves
-each list first, Play through `GET /api/v1/queue/<source>/<id>`
-("Next: <first title> · N items · M min"), Pick through
+**Client** (`today/OccasionTiles.jsx`, read by `TodayView`): `useOccasionOffers` reads
+each list by itself, Play through `GET /api/v1/queue/<source>/<id>?limit=1`
+("Next: <the title it starts at>", "N items · M min" from the answer's `whole`), Pick through
 `GET /api/v1/list/<source>/<id>` ("Pick from N"; an Agenda series reads
 "This week's list"; a week that is not published, answering a `notice` and
-only the link to the published weeks, has nothing to pick); a list that fails
-or holds nothing has no row, and the
-section is drawn once every list has answered. **Play**
+only the link to the published weeks, has nothing to pick). The rows are drawn at once and each
+fills when its list answers; a list that fails or holds nothing keeps its row and says so. **Play**
 is `run('playNow', {id: target, type: kind, itemType: 'container'},
 {targetIds: [usual fleet screen] (a `browser:` id is refused), launchedFrom: {kind, id: target, name},
 entryPoint: {point: 'home', section: 'occasions', position}})`; **Pick** is

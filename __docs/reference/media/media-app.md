@@ -1070,12 +1070,15 @@ muted one. An item with no picture shows the sign for its kind, never a letter. 
    They are habits, so none has a clock time. Each has a cover from its own list, its name, and what it holds. The
    cover of a list to pick from is four of the covers in it in one frame, each whole (`shared/ArtMosaic.jsx`), or the
    first alone when it has fewer than four; with none it is the sign for a list. A
-   programme or a watchlist ends in **▶ Play on <its usual device>** ("Next: Genesis 12 · 3 items · 22 min"); a menu
+   programme or a watchlist ends in **▶ Play on <its usual device>** ("Next: Genesis 12 · 3 items · 22 min"): "Next" is
+   where it would start, a series heard partway included; a menu
    or a weekly list says its device and opens ("Living Room TV · Pick from 17"). A length
-   over three hours reads in hours. The section is drawn once every list has answered or failed. A list that
-   could not be read is left out; when that leaves nothing, the section says so, with **Retry**. When its
+   over three hours reads in hours. The rows stand in their places, with names and buttons, as soon as the occasions
+   are known. Each fills when its own list answers, so a slow one holds up no other and nothing moves. A list that
+   holds nothing says "Nothing in it now", and one that could not be read says so, with **Retry**; neither offers a play.
+   When no list could be read, or none holds anything, the section says that instead. When its
    device is not among the devices or cannot take it, Play opens the list of devices with the reason on it; pressed
-   before the devices are known, it waits for them and then starts there. The occasions of
+   before the devices or its list are known, it waits for them and then starts there. The occasions of
    the screen films go to, chosen or by habit, come first, also with This browser chosen for the next play.
 3. **Something for now** (job 5): today's picks from the household's own
    library (`GET /picks`, technical §2.9a), at most five, chosen once for the
@@ -2298,10 +2301,10 @@ Paths are under `B/` unless they start elsewhere.
 
 **Today · Usual for today** (`today/OccasionTiles.jsx`)
 - Art shape: an `CoverArtSet`, each cover the first its list has.
-- Presence: the name falls back to the list's title, then "Occasion"; the device is left out when none is usual; a row exists only when its list resolves to at least one item (`useOccasionOffers`).
+- Presence: the name falls back to the list's title, then "Occasion"; the device is left out when none is usual; an empty list keeps its row and offers nothing (`useOccasionOffers`).
 - Length: the line wraps between facts, and a line never begins or ends with a separator (`shared/Facts.jsx`).
 - Count, C2: none, no section; every occasion the server sends is drawn, with no cap or See all.
-- Outcome: as Up next; it is drawn when every list has answered, and is a failure when none could be offered and one was not read.
+- Outcome: as Up next, and each row has its own: loading, held, empty, or not read. The section is a failure when none could be offered and one was not read.
 - Kind: `occasion.mode` chooses Play or Pick and its line.
 - Input: one visible button per row.
 - Target ability: Play asks where, with the reason, when the usual device is not among the devices or cannot take the list.
