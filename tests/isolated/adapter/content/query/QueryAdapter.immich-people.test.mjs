@@ -2,7 +2,7 @@
 // People-mode Immich entries (`params.personIds`) and the `instance` field that
 // routes an entry to a second Immich server.
 import { describe, it, expect, vi } from 'vitest';
-import { QueryAdapter } from "../../../../../__capabilities/content-catalog/server/adapters/providers/query/QueryAdapter.mjs";
+import { queryAdapter } from '../../../../_lib/savedQueries.mjs';
 
 const asset = (prefix, id, localDateTime, mediaType = 'image') => ({
   id: `${prefix}:${id}`,
@@ -12,7 +12,7 @@ const asset = (prefix, id, localDateTime, mediaType = 'image') => ({
 
 function makeAdapter({ entry, galleries }) {
   const registry = { get: (name) => galleries[name] || null };
-  return new QueryAdapter({
+  return queryAdapter({
     registry,
     savedQueryService: { getQuery: (name) => (name === 'q' ? { title: 'Q', items: [entry] } : null) },
   });

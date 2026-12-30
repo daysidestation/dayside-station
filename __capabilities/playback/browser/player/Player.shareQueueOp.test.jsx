@@ -12,7 +12,7 @@ vi.mock('./components/SinglePlayer.jsx', () => ({
 
 vi.mock('../../../../frontend/src/lib/api.mjs', () => ({
   DaysideAPI: vi.fn(async (path) => {
-    if (path === 'api/v1/queue/youtube:list/PLshared') {
+    if (path === 'api/v1/queue/youtube:list/PLshared?opens=titles') {
       return { items: ['a', 'b', 'c'].map((n) => ({ id: `youtube:${n}`, contentId: `youtube:${n}`, mediaType: 'video' })) };
     }
     const contentId = String(path).replace(/^api\/v1\/(play|queue)\//, '').split('?')[0];

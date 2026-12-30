@@ -1209,11 +1209,12 @@ export function createDispatchIdempotencyService(config = {}) {
  * @param {Object} config.mediaProgressMemory - For QueueService watch-state enrichment
  * @param {string} config.appBaseUrl - Local app URL for MPD fetch (e.g., "http://localhost:3111")
  * @param {() => Object|null} [config.libraryKinds] - media config `play_on_demand.library_kinds`
+ * @param {Object} [config.openTitles] - opens a query's titles as a play does (createPlaybackReadOperations)
  * @param {Object} [config.logger]
  * @returns {{ prewarmService: TranscodePrewarmService }}
  */
 export function createTranscodePrewarmService(config) {
-  const { contentIdResolver, contentCatalog, mediaProgressMemory, appBaseUrl, libraryKinds = null, logger = console } = config;
+  const { contentIdResolver, contentCatalog, mediaProgressMemory, appBaseUrl, libraryKinds = null, openTitles = null, logger = console } = config;
 
   // libraryKinds: the same library kinds as the queue route, so a book prewarms the part it starts at.
   const queueService = new QueueService({ mediaProgressMemory, random: Math.random, libraryKinds, timeZone: DEFAULT_TIMEZONE });
@@ -1223,7 +1224,7 @@ export function createTranscodePrewarmService(config) {
   const httpClient = new PrewarmHttpStatusClient({ baseUrl: appBaseUrl, logger });
 
   const prewarmService = new TranscodePrewarmService({
-    contentIdResolver, contentCatalog, queueService, httpClient,
+    contentIdResolver, contentCatalog, queueService, httpClient, openTitles,
     clock: { now: () => Date.now() },
     createToken: () => crypto.randomUUID().replaceAll('-', '').slice(0, 16),
     scheduler: new NodeApplicationScheduler(),

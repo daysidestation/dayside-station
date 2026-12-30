@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { QueryAdapter } from './QueryAdapter.mjs';
+import { queryAdapter } from '../../../../../../tests/_lib/savedQueries.mjs';
 
 const saved = (defs) => ({
   listQueries: () => Object.keys(defs),
@@ -7,7 +7,7 @@ const saved = (defs) => ({
 });
 
 describe('QueryAdapter.search: saved queries are household lists', () => {
-  const adapter = new QueryAdapter({ savedQueryService: saved({
+  const adapter = queryAdapter({ savedQueryService: saved({
     dailynews: { title: 'Daily News', items: [{ source: 'freshvideo' }] },
     'scripture-bom': { items: [{ source: 'readalong' }] },
   }) });
@@ -26,7 +26,7 @@ describe('QueryAdapter.search: saved queries are household lists', () => {
   });
 
   it('leaves out a query that holds only titles to look at: there is nothing in it to play', async () => {
-    const mixed = new QueryAdapter({ savedQueryService: saved({
+    const mixed = queryAdapter({ savedQueryService: saved({
       'shelf-one': { title: 'Shelf one', items: [{ type: 'titles', ids: ['plex:1'] }, { type: 'list', id: 'plex:2' }, { type: 'newest', ids: [] }, { type: 'films', library: 6 }] },
       'shelf-two': { title: 'Shelf two', items: [{ type: 'list', id: 'plex:2' }, { type: 'plex', contentId: 'plex:3' }] },
       'shelf-three': { title: 'Shelf three', items: [] },

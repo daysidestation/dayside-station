@@ -1,6 +1,10 @@
 import { decideStartRung, scopeKeyFor } from '../../domain/playback/decideStartRung.mjs';
 import { admissionApplies, decideAdmission } from '../../domain/playback/decideAdmission.mjs';
 
+function shuffled(items, random) {
+  return items.map((item) => [random(), item]).sort(([a], [b]) => a - b).map(([, item]) => item);
+}
+
 /** Resolve playback reads and build their public DTO without exposing adapters to HTTP. */
 export class PlaybackReadService {
   /**
@@ -21,8 +25,10 @@ export class PlaybackReadService {
    *   settings (normalizeAdmission) }`. Absent = never consulted.
    * @param {(contentId: string) => Promise<string|null>} [deps.choiceAfter] - the content id to play when this one
    *   would not: a share can send several choices. Absent = the item itself is asked again.
+   * @param {Object} [deps.openTitles] - OpenTitles with `nextOf` as its rule: opens the titles a query leaves for
+   *   their turn. Absent = a query of titles plays nothing.
    */
-  constructor({ contentIdResolver, contentCatalog, contentQueryService = null, playResponseService, isOrderedWork = null, pickOrderedStart = null, riskMemory = null, admission = null, choiceAfter = null, random = Math.random, now = () => new Date(), nowMs = () => Date.now(), logger = console }) {
+  constructor({ contentIdResolver, contentCatalog, contentQueryService = null, playResponseService, isOrderedWork = null, pickOrderedStart = null, riskMemory = null, admission = null, choiceAfter = null, openTitles = null, random = Math.random, now = () => new Date(), nowMs = () => Date.now(), logger = console }) {
     this.contentIdResolver = contentIdResolver;
     this.contentCatalog = contentCatalog;
     this.contentQueryService = contentQueryService;
@@ -32,6 +38,7 @@ export class PlaybackReadService {
     this.riskMemory = riskMemory?.repository && riskMemory?.environmentVersion ? riskMemory : null;
     this.admission = typeof admission?.probe?.read === 'function' && admission?.policy ? admission : null;
     this.choiceAfter = typeof choiceAfter === 'function' ? choiceAfter : null;
+    this.openTitles = openTitles;
     this.random = random;
     this.now = now;
     this.nowMs = nowMs;
@@ -75,7 +82,14 @@ export class PlaybackReadService {
         if (!Array.isArray(parts) || !parts.length) return { kind: 'no_playables' };
         selectedItem = parts[Math.floor(this.random() * parts.length)];
       }
-      return { kind: 'found', body: await this.#response(selectedItem, resolved, { resume, session, quality, reported }) };
+      let from = resolved;
+      if (this.openTitles?.needed([selectedItem])) {
+        const others = shuffled((await list.looked()).filter(({ id }) => id !== selectedItem.id), this.random);
+        selectedItem = (await this.openTitles.first([selectedItem, ...others], { opening: [`${source}:${localId}`] }))?.item;
+        if (!selectedItem) return { kind: 'no_playables' };
+        from = this.#ownerOf(selectedItem, resolved);
+      }
+      return { kind: 'found', body: await this.#response(selectedItem, from, { resume, session, quality, reported }) };
     }
 
     // A source with more than one file for an item gives another when the last one would not play.
@@ -97,7 +111,7 @@ export class PlaybackReadService {
       if (start.ordered) this.logger.debug?.('play.ordered_work.start', { compoundId, itemId: start.item.id, restarted: start.restarted });
       return {
         kind: 'found',
-        body: await this.#response(start.item, resolved, {
+        body: await this.#response(start.item, start.of ? this.#ownerOf(start.item, resolved) : resolved, {
           // A finished work starts again from the top: part 1's recorded place (near
           // its end) is not where it starts. Otherwise the part's own watch state and
           // the play's resume floor decide, as for any play.
@@ -106,7 +120,7 @@ export class PlaybackReadService {
           quality,
           reported,
           containerId,
-          launchedFrom: launchedFrom(start.item, start.parts),
+          launchedFrom: launchedFrom(start.of ?? start.item, start.parts),
         }),
       };
     }
@@ -125,12 +139,17 @@ export class PlaybackReadService {
    * the rule of a play (begun before new). Null when there is none. A program's slot has another
    * rule: `nextOf` of the list source.
    * @param {string} contentId
+   * @param {{opening?: string[]}} [how] - lists being opened already: one of them holds itself, and gives null
    * @returns {Promise<Object|null>}
    */
-  async nextOf(contentId) {
+  async nextOf(contentId, { opening = [] } = {}) {
     const resolved = this.contentIdResolver.resolve(contentId);
-    return resolved ? (await this.#startIn(resolved, this.#playablesOf(resolved))).item : null;
+    if (!resolved || opening.includes(`${resolved.source}:${resolved.localId}`)) return null;
+    return (await this.#startIn(resolved, this.#playablesOf(resolved), opening)).item;
   }
+
+  /** The source that plays an opened title: its own, not that of the query it was in. */
+  #ownerOf(item, resolved) { return this.contentIdResolver.resolve(item.id) ?? resolved; }
 
   /**
    * A container's playables, resolved at most once per play: the ordered-work check, the ordered
@@ -147,12 +166,19 @@ export class PlaybackReadService {
     return { read, looked, again: () => { once = null; return read(); } };
   }
 
-  /** Where a play of a container starts: `{item, parts, ordered, restarted}`; `item` null when it holds nothing. */
-  async #startIn({ source, localId }, list) {
+  /**
+   * Where a play of a container starts: `{item, parts, ordered, restarted}`; `item` null when it holds nothing.
+   * `of`: the title among `parts` that was opened into `item`.
+   */
+  async #startIn({ source, localId }, list, opening = []) {
     // A book starts where its queue would: the part heard last at its place, and a
     // finished book from part 1 at 0. The watchlist pick below would take the part
     // furthest along and replay a finished book's part 1 at its old place.
     const parts = await list.looked();
+    if (this.openTitles?.needed(parts)) {
+      const found = await this.openTitles.first(parts, { opening: [...opening, `${source}:${localId}`] });
+      return { item: found?.item ?? null, ...(found && found.of !== found.item && { of: found.of }), parts, ordered: false, restarted: false };
+    }
     const ordered = await this.#orderedStart(parts, source);
     if (ordered) return { ...ordered, parts, ordered: true };
     let picked;

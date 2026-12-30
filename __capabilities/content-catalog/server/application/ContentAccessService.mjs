@@ -1,4 +1,5 @@
 import { sequenceQueue } from '../domain/utils/stationSequence.mjs';
+import { isUnopened } from '../domain/queries/unopened.mjs';
 import { libraryKindsMap, audioFamilyOf } from '../domain/media/mediaKinds.mjs';
 
 /** How often one text collection's failure is logged. */
@@ -42,14 +43,17 @@ export class ContentAccessService {
    * @param {Object} deps
    * @param {Object} [deps.sequenceStore] - ISequenceStore; station sequences apply only when present
    * @param {() => number} [deps.random] - Injected entropy for station-ID spacing; required with sequenceStore
+   * @param {Object} [deps.openTitles] - OpenTitles by the rule of a play: opens the titles a query leaves for
+   *   their turn. Absent = they are left out, but for a caller that opens them itself
    * @param {Object} [deps.logger]
    */
-  constructor({ contentIdResolver, contentCatalog, queueService = null, audioListConfig = () => null, sequenceStore = null, random = null, logger = null }) {
+  constructor({ contentIdResolver, contentCatalog, queueService = null, audioListConfig = () => null, sequenceStore = null, random = null, openTitles = null, logger = null }) {
     if (!contentIdResolver?.resolve) throw new Error('ContentAccessService requires contentIdResolver');
     if (!contentCatalog?.getItem) throw new Error('ContentAccessService requires contentCatalog');
     this.resolver = contentIdResolver; this.catalog = contentCatalog; this.queueService = queueService;
     if (sequenceStore && typeof random !== 'function') throw new Error('ContentAccessService: sequenceStore requires an injected random');
     this.audioListConfig = audioListConfig;
+    this.openTitles = openTitles;
     this.sequenceStore = sequenceStore; this.random = random; this.logger = logger;
   }
 
@@ -195,7 +199,7 @@ export class ContentAccessService {
           try { sequenced = this.sequenceStore?.lookup(ref); } catch { sequenced = true; }
           if (!sequenced) {
             const sample = await this.catalog.findAudioListItem?.(resolution, ref,
-              async item => (await this.#projectAudio([item]))[0]);
+              async item => (await this.#opened([item], ref, { limit: 1, profile: 'audio-only' })).items[0]);
             if (sample !== undefined) {
               return sample ? {
                 id: candidate.id, title: candidate.title,
@@ -204,7 +208,7 @@ export class ContentAccessService {
             }
           }
         }
-        const queue = await this.queue({ compoundId: candidate.id, profile: 'audio-only' });
+        const queue = await this.queue({ compoundId: candidate.id, profile: 'audio-only', limit: 1 });
         if (!queue.items?.length) return null;
         return {
           id: candidate.id,
@@ -224,8 +228,14 @@ export class ContentAccessService {
   /**
    * @param {string|null} [args.start] - a content id to begin at (QueueService.resolveQueue
    *   `start`): a show restarted at an episode plays on in the show's order from there.
+   * @param {number|null} [args.limit] - how many of the queue the caller wants, from its start: no more titles
+   *   are opened than that. The answer still holds what comes after
+   * @param {boolean} [args.opens] - the caller opens a title of a query itself when its turn comes: only what it
+   *   starts with is opened, and nothing is left out. Else as many as there is time for, and those that play
+   * @returns {Promise<Object>} `left`: how many titles there was no time for
    */
-  async queue({ compoundId, parsedSource, localId, shuffle, profile, start = null }) {
+  async queue({ compoundId, parsedSource, localId, shuffle, profile, start = null, limit = null, opens = false }) {
+    const since = this.openTitles?.now();
     let resolved = this.resolver.resolve(compoundId);
     if (!resolved && !localId && parsedSource) resolved = this.resolver.resolve(parsedSource);
     if (!resolved && !localId && parsedSource) resolved = this.resolver.resolve(`query:${parsedSource}`);
@@ -241,26 +251,50 @@ export class ContentAccessService {
     const playables = await this.catalog.resolvePlayables(resolved, finalId);
     if (playables === null) return { kind: 'unsupported', source };
     const container = await containerRead;
-    const items = await this.#orderQueue(playables, source, finalId, shuffle, start);
-    // An ordered work (a book), or a queue asked to begin at an item, names its start; carried by id so
-    // the audio projection and the presentation (limit, surround) can keep it.
-    const startId = Number.isInteger(items?.startIndex) ? items[items.startIndex]?.id ?? null : null;
+    const { items, startId, left } = await this.#opened(await this.#orderQueue(playables, source, finalId, shuffle, start), finalId, { since, limit, opens, profile });
     return {
       kind: 'found', source, finalId, audio: playables.audio || null,
       thumbnail: playables.thumbnail || null,
       container: container ?? null,
-      items: profile === 'audio-only' ? await this.#projectAudio(items) : await this.#withQualityOptions(items),
+      items: profile === 'audio-only' ? items : await this.#withQualityOptions(items),
       ...(startId ? { startId } : {}),
+      ...(left ? { left } : {}),
     };
   }
 
   /**
+   * An ordered queue as the caller can play it (see `queue`): titles opened, each at its saved
+   * place, and for `audio-only` as sound. `startId`: what an ordered or started queue begins at,
+   * by id, so that the audio projection and the presentation (limit, surround) can keep it.
+   */
+  async #opened(ordered, finalId, { since, limit = null, opens = false, profile }) {
+    const audio = profile === 'audio-only';
+    const from = Number.isInteger(ordered?.startIndex) ? ordered.startIndex : null;
+    const startIdOf = (item) => (from === null ? null : item?.id ?? null);
+    if (!ordered?.some(isUnopened)) return { items: audio ? await this.#projectAudio(ordered) : ordered, startId: startIdOf(ordered?.[from]), left: 0 };
+    const keep = opens && !audio;
+    const use = async (item) => (audio ? (await this.#projectAudio([item]))[0] ?? null : keep || item.mediaUrl ? item : null);
+    const open = async (items, how) => (this.openTitles ? this.openTitles.open(items, { since, use, keep, opening: [finalId], ...how })
+      : { items: items.filter((item) => keep || !isUnopened(item)), rest: [], opened: [], left: 0 });
+    // What the caller starts with comes first in time too.
+    const after = await open(ordered.slice(from ?? 0), { want: keep ? 1 : limit ?? Infinity });
+    const earlier = ordered.slice(0, from ?? 0);
+    const before = keep || limit !== null ? { items: earlier, opened: [], left: 0 } : await open(earlier);
+    if (!after.items.length && limit !== null) return { items: [], startId: null, left: after.left };
+    const opened = [...before.opened, ...after.opened];
+    const placed = await this.queueService.resolveQueue(Object.assign([...opened], { preserveOrder: true }), finalId.split(':')[0]);
+    const atPlace = new Map(opened.map((item, i) => [item, placed[i]]));
+    const items = [...before.items, ...after.items, ...after.rest].map((item) => atPlace.get(item) ?? item);
+    return { items: audio ? await this.#projectAudio(items) : items, startId: startIdOf(after.items[0]), left: before.left + after.left };
+  }
+
+  /**
    * Each video item with the qualities it announces (spec S5), a few sources at a time.
-   * The array keeps its own properties (startIndex). A failing source leaves its item as is.
+   * A failing source leaves its item as is.
    */
   async #withQualityOptions(items) {
     if (typeof this.catalog.qualityOptions !== 'function' || !Array.isArray(items)) return items;
-    const out = Object.assign([...items], Number.isInteger(items.startIndex) ? { startIndex: items.startIndex } : {});
+    const out = [...items];
     const videos = out.map((item, index) => [item, index])
       .filter(([item]) => VIDEO_TYPES.has(item?.mediaType) && typeof item?.id === 'string');
     let next = 0;
@@ -332,7 +366,7 @@ export class ContentAccessService {
         random: this.random,
         // The songs keep the container's own flags (a program's preserveOrder).
         orderRest: (rest) => this.queueService.resolveQueue(
-          Object.assign(rest, playables.preserveOrder ? { preserveOrder: true } : {}), source, { shuffle }),
+          Object.assign(rest, playables.preserveOrder ? { preserveOrder: true } : {}, playables.inOrder ? { inOrder: true } : {}), source, { shuffle }),
         resolveIds: (ids) => this.#resolveIds(ids),
       });
       const { unresolved, ...counts } = stats;

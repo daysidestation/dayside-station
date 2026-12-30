@@ -10,7 +10,7 @@
  *
  * @module content-catalog/application/queries/QueryGatherer
  */
-import { queryOf } from '../../domain/queries/query.mjs';
+import { nameInLog, queryOf } from '../../domain/queries/query.mjs';
 import { conditions, problemsIn } from '../../domain/queries/registers.mjs';
 import { SourceReads } from './SourceReads.mjs';
 
@@ -45,15 +45,18 @@ export class QueryGatherer {
    * @param {string|Object} query - the name of a saved query, or one as `queryOf` makes it
    * @param {{now: Date, timeZone: string, household?: string}} moment
    * @param {{limit?: number, limits?: {buildMs?: number, readMs?: number}}} [options] - `limit`: how many titles of an
-   *   entry are wanted; none said: all. `limits`: how long whoever asks can wait
+   *   entry are wanted; none said: all, as for an entry whose rule chooses among them. `limits`: how long whoever asks can wait
    * @returns {Promise<Object|null>} null when there is no query of this name
    */
   async gather(query, moment, { limit, limits } = {}) {
-    const asked = typeof query === 'string' ? this.#saved(query) : query;
+    const asked = this.queryNamed(query);
     if (!asked) return null;
     this.#say(asked);
     return this.#query(asked, { moment, limit, read: this.#reads.begin(limits), path: [asked.id] });
   }
+
+  /** A query as `gather` takes it; null when there is none of this name. */
+  queryNamed(query) { return typeof query === 'string' ? this.#saved(query) : query; }
 
   /** The parts of entries that name a source, in their order, in one build. */
   async readEntries(entries, moment = null) {
@@ -80,11 +83,12 @@ export class QueryGatherer {
       const key = JSON.stringify([query.id, problem]);
       if (this.#said.has(key)) continue;
       this.#said.add(key);
-      this.#logger.warn?.('content.query.problem', { query: query.id, ...problem });
+      this.#logger.warn?.('content.query.problem', { query: nameInLog(query.id), ...problem, entry: nameInLog(problem.entry) });
     }
   }
 
-  async #entry(entry, build) {
+  async #entry(entry, asked) {
+    const build = entry.rule ? { ...asked, limit: undefined } : asked;
     const ordered = this.#sources.get(entry.kind)?.ordered === true;
     const ends = this.#standsNot(entry, build.moment);
     if (ends) return nothing(entry, { ...ends, ordered });
@@ -120,7 +124,7 @@ export class QueryGatherer {
     try {
       return { entry, ...says, ...(await source.find(entry, moment, { limit, read })) };
     } catch (error) {
-      this.#logger.warn?.('content.query.source_failed', { entry: entry.id, kind: entry.kind, error: error?.message });
+      this.#logger.warn?.('content.query.source_failed', { entry: nameInLog(entry.id), kind: entry.kind, error: error?.code ?? error?.name });
       return nothing(entry, { ...says, failed: [failure(entry.kind, null, null, 'unreachable')] });
     }
   }

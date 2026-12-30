@@ -7,7 +7,7 @@ import { ContentQueryService } from '../../../../../__capabilities/content-catal
 import { ItemSelectionService } from '../../../../../__capabilities/content-catalog/server/domain/services/ItemSelectionService.mjs';
 import { createCatalogSources } from '../../../../../__capabilities/content-catalog/server/composition/installation.mjs';
 import { ListAdapter } from '../../../../../__capabilities/content-catalog/server/adapters/providers/list/ListAdapter.mjs';
-import { QueryAdapter } from '../../../../../__capabilities/content-catalog/server/adapters/providers/query/QueryAdapter.mjs';
+import { queryAdapter } from '../../../../_lib/savedQueries.mjs';
 
 // In Kiritimati it is Monday from 10:00 UTC on Sunday; in Honolulu Sunday lasts until 10:00 UTC on Monday.
 const now = new Date('2027-01-03T12:00:00Z');
@@ -26,7 +26,7 @@ describe.each(zones)('in %s', (zone, today, other) => {
 
   it('an entry of a query', async () => {
     const card = (days) => ({ type: 'titlecard', text: { title: days }, days });
-    const adapter = new QueryAdapter({
+    const adapter = queryAdapter({
       savedQueryService: { getQuery: () => ({ title: 'Q', items: [card(today), card(other)] }) }, now: () => now, timeZone: () => zone,
     });
     expect((await adapter.resolvePlayables('query:q')).map(({ title }) => title)).toEqual([today]);
@@ -60,8 +60,8 @@ describe.each(zones)('in %s', (zone, today, other) => {
 });
 
 it('a day nobody knows in an entry of a query is said once', async () => {
-  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-  const adapter = new QueryAdapter({ savedQueryService: { getQuery: () => ({ title: 'Q', items: [{ type: 'titlecard', text: { title: 'A' }, days: ['Sun', 'Someday'] }] }) }, now: () => now, timeZone: () => 'UTC' });
+  const logger = { debug() {}, warn: vi.fn() };
+  const adapter = queryAdapter({ savedQueryService: { getQuery: () => ({ title: 'Q', items: [{ type: 'titlecard', text: { title: 'A' }, days: ['Sun', 'Someday'] }] }) }, now: () => now, timeZone: () => 'UTC', logger });
   for (let i = 0; i < 2; i += 1) expect(await adapter.resolvePlayables('query:q')).toHaveLength(1);
-  expect(warn.mock.calls.map(([said]) => said)).toEqual([expect.stringContaining('"Someday"')]);
+  expect(logger.warn.mock.calls).toEqual([['content.query.problem', expect.objectContaining({ message: expect.stringContaining('"Someday"') })]]);
 });

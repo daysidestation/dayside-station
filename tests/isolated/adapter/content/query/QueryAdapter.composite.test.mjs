@@ -1,11 +1,11 @@
 // tests/isolated/adapter/content/query/QueryAdapter.composite.test.mjs
 import { describe, it, expect, vi } from 'vitest';
-import { QueryAdapter } from "../../../../../__capabilities/content-catalog/server/adapters/providers/query/QueryAdapter.mjs";
+import { queryAdapter } from '../../../../_lib/savedQueries.mjs';
 
 describe('QueryAdapter composite queries', () => {
   describe('titlecard entries', () => {
     it('resolves a titlecard entry to a synthetic PlayableItem', async () => {
-      const adapter = new QueryAdapter({
+      const adapter = queryAdapter({
         savedQueryService: {
           getQuery: (name) => name === 'welcome'
             ? {
@@ -35,7 +35,7 @@ describe('QueryAdapter composite queries', () => {
     });
 
     it('resolves titlecard with slideshow effect config', async () => {
-      const adapter = new QueryAdapter({
+      const adapter = queryAdapter({
         savedQueryService: {
           getQuery: (name) => name === 'fancy'
             ? {
@@ -66,7 +66,7 @@ describe('QueryAdapter composite queries', () => {
     });
 
     it('resolves titlecard image contentId to proxy URL', async () => {
-      const adapter = new QueryAdapter({
+      const adapter = queryAdapter({
         savedQueryService: {
           getQuery: (name) => name === 'photo'
             ? {
@@ -87,7 +87,7 @@ describe('QueryAdapter composite queries', () => {
     });
 
     it('uses defaults for missing titlecard fields', async () => {
-      const adapter = new QueryAdapter({
+      const adapter = queryAdapter({
         savedQueryService: {
           getQuery: (name) => name === 'minimal'
             ? {
@@ -117,7 +117,7 @@ describe('QueryAdapter composite queries', () => {
       const birthday = { id: 'immich:birthday', mediaType: 'image', metadata: { localDateTime: '2025-10-08T12:00:00' } };
       const tagged = { id: 'immich:tagged', mediaType: 'image', metadata: { localDateTime: '2018-09-01T12:00:00' } };
       const search = vi.fn(async query => ({ items: query.tags ? [birthday, tagged] : [birthday] }));
-      const adapter = new QueryAdapter({
+      const adapter = queryAdapter({
         registry: { get: () => ({ search }) },
         savedQueryService: { getQuery: () => ({ items: [{
           type: 'immich', params: { month: 10, day: 8, yearFrom: 2025, yearTo: 2025, includeTags: ['MiloBirthday'] },
@@ -153,7 +153,7 @@ describe('QueryAdapter composite queries', () => {
           ],
         })),
       };
-      const adapter = new QueryAdapter({
+      const adapter = queryAdapter({
         savedQueryService: {
           getQuery: () => ({
             items: [{
@@ -185,7 +185,7 @@ describe('QueryAdapter composite queries', () => {
         })),
       };
 
-      const adapter = new QueryAdapter({
+      const adapter = queryAdapter({
         savedQueryService: {
           getQuery: (name) => name === 'memories'
             ? {
@@ -221,7 +221,7 @@ describe('QueryAdapter composite queries', () => {
     });
 
     it('applies a videoRules shader only to video items', async () => {
-      const adapter = new QueryAdapter({
+      const adapter = queryAdapter({
         savedQueryService: {
           getQuery: () => ({
             items: [{
@@ -248,7 +248,7 @@ describe('QueryAdapter composite queries', () => {
     });
 
     it('attaches audio config after all items are resolved', async () => {
-      const adapter = new QueryAdapter({
+      const adapter = queryAdapter({
         savedQueryService: {
           getQuery: (name) => name === 'withmusic'
             ? {
@@ -268,7 +268,7 @@ describe('QueryAdapter composite queries', () => {
     });
 
     it('carries an explicit query cover alongside a titlecard-first playlist', async () => {
-      const adapter = new QueryAdapter({
+      const adapter = queryAdapter({
         savedQueryService: {
           getQuery: () => ({
             title: 'Birthday Memories',
@@ -305,7 +305,7 @@ describe('QueryAdapter composite queries', () => {
         },
       };
 
-      const adapter = new QueryAdapter({
+      const adapter = queryAdapter({
         savedQueryService: {
           getQuery: (name) => queries[name] || null,
         },
@@ -320,7 +320,7 @@ describe('QueryAdapter composite queries', () => {
     });
 
     it('handles missing sub-query gracefully', async () => {
-      const adapter = new QueryAdapter({
+      const adapter = queryAdapter({
         savedQueryService: {
           getQuery: (name) => name === 'parent'
             ? {

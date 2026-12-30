@@ -2,16 +2,19 @@ import { describe, it, expect, vi } from 'vitest';
 import { NodePromiseDeadline } from '#adapters/scheduling/NodePromiseDeadline.mjs';
 import { PLAY_MS, QueryPlay } from './QueryPlay.mjs';
 import { createTitleSources } from './titleSources.mjs';
+import { isUnopened } from '../../domain/queries/unopened.mjs';
 import { cardNode, groupNode, titleNode } from '../../domain/queries/nodes.mjs';
 
 const moment = { now: new Date('2026-12-30T20:00:00Z'), timeZone: 'America/Los_Angeles' };
 const t = (id, more = {}) => titleNode({ id, art: { url: null, shape: 'wide' }, ...more });
+/** One that stands for all it holds. */
+const all = (id) => t(id, { whole: true });
 const deadline = { run: (work) => work };
 const EPISODES = { 'plex:3': ['plex:31', 'plex:32'], 'plex:1': ['plex:1'], 'plex:down': [] };
 const contentCatalog = {
+  plays: ({ source }, type) => source !== 'books' && type !== 'comic',
   resolveSource: (source, localId) => (source === 'app' ? null : { source, localId }),
   resolvePlayables: vi.fn(async ({ source, localId }) => {
-    if (source === 'books') return null;
     if (localId === 'broken') throw new Error('down');
     if (localId === 'slow') return new Promise(() => {});
     return EPISODES[`${source}:${localId}`].map((id) => ({ id }));
@@ -25,33 +28,44 @@ const playing = (answered, more = {}) => {
 const ids = ({ items }) => items.map(({ id }) => id);
 
 describe('a query for a player', () => {
-  it('opens titles in their places, shows cards as slides, and lays groups flat', async () => {
+  it('shows cards as slides, lays groups flat, and opens what stands for all it holds', async () => {
     const photo = { id: 'photos:1' };
     const slide = { id: 'titlecard:q:0' };
     const { play } = playing(result([
-      cardNode({ id: slide.id, role: 'opening', content: {}, play: slide }), t('plex:3'), groupNode({ id: 'g', nodes: [t('photos:1', { play: photo }), t('plex:1')] }),
+      cardNode({ id: slide.id, role: 'opening', content: {}, play: slide }), all('plex:3'), groupNode({ id: 'g', nodes: [t('photos:1', { play: photo }), all('plex:1')] }),
     ], { audio: { queue: ['plex:9'] }, ordered: true }));
-    const opened = await play.play('q', moment);
-    expect(opened).toEqual({
+    const played = await play.play('q', moment);
+    expect(played).toEqual({
       query: { id: 'q', title: 'Q' }, items: [slide, { id: 'plex:31' }, { id: 'plex:32' }, photo, { id: 'plex:1' }],
-      audio: { queue: ['plex:9'] }, ordered: true, pending: false, failed: [], unplayable: [],
+      audio: { queue: ['plex:9'] }, ordered: true, inOrder: false, pending: false, failed: [], unplayable: [],
     });
-    expect(opened.items[3]).toBe(photo);
+    expect(played.items[3]).toBe(photo);
   });
 
-  it('with a rule, one part of each title, and nothing else of it is opened', async () => {
-    const { play } = playing(result([t('plex:3'), t('plex:1'), t('plex:none')]));
-    const next = vi.fn(async (id) => (id === 'plex:none' ? null : { id: `${id}-next` }));
+  it('leaves any other title for its turn, with what a content limit reads of it', async () => {
+    const facts = { contentRating: 'PG', parentId: 'plex:8', metadata: { seriesId: 's' } };
+    const { play } = playing(result([t('plex:3', { title: 'A series', type: 'show', parentTitle: 'Of', art: { url: '/3.jpg', shape: 'tall' }, facts }), t('plex:1')]));
     contentCatalog.resolvePlayables.mockClear();
-    const opened = await play.play('q', moment, { next });
-    expect(ids(opened)).toEqual(['plex:3-next', 'plex:1-next']);
-    expect(opened.failed).toEqual([{ type: 'open', id: 'plex:none', source: 'plex', reason: 'empty' }]);
+    const { items, inOrder } = await play.play('q', moment);
+    expect(items[0]).toEqual({
+      id: 'plex:3', localId: '3', source: 'plex', title: 'A series', thumbnail: '/3.jpg', unopened: true,
+      metadata: { contentRating: 'PG', parentId: 'plex:8', seriesId: 's', type: 'show', parentTitle: 'Of' },
+    });
+    expect(items.map(isUnopened)).toEqual([true, true]);
+    expect(inOrder).toBe(true);
     expect(contentCatalog.resolvePlayables).not.toHaveBeenCalled();
+  });
+
+  it('knows by the type what plays nothing, and calls that no failure', async () => {
+    const warn = vi.fn();
+    const { play } = playing(result([t('plex:4', { type: 'comic' }), t('books:1')]), { logger: { warn } });
+    expect(await play.play('q', moment)).toMatchObject({ items: [], inOrder: false, failed: [], unplayable: ['plex:4', 'books:1'] });
+    expect(warn).not.toHaveBeenCalled();
   });
 
   it('names what could not be read or opened, what opened to nothing, and what plays nothing', async () => {
     const before = { type: 'list', id: 'menu:x', source: 'list', reason: 'timeout' };
-    const { play } = playing(result([t('plex:broken'), t('app:clock'), t('books:1'), t('plex:down'), t('plex:1')], { failed: [before], pending: true }));
+    const { play } = playing(result([all('plex:broken'), t('app:clock'), t('books:1'), all('plex:down'), all('plex:1')], { failed: [before], pending: true }));
     expect(await play.play('q', moment)).toMatchObject({
       items: [{ id: 'plex:1' }], unplayable: ['app:clock', 'books:1'], pending: true,
       failed: [before, { id: 'plex:broken', reason: 'unreachable' }, { id: 'plex:down', reason: 'empty' }],
@@ -65,8 +79,8 @@ describe('a query for a player', () => {
   it('has one time limit for reading, checking and opening', async () => {
     let time = 1000;
     const run = vi.fn((work) => work);
-    const { answers, play } = playing(result([t('plex:1')]), { clock: () => time, deadline: { run } });
-    answers.answer.mockImplementation(async () => { time += 7000; return result([t('plex:1')]); });
+    const { answers, play } = playing(result([all('plex:1')]), { clock: () => time, deadline: { run } });
+    answers.answer.mockImplementation(async () => { time += 7000; return result([all('plex:1')]); });
     await play.play('q', moment);
     expect(PLAY_MS).toBe(9000);
     expect(answers.answer.mock.calls[0][3]).toEqual({ limits: { buildMs: 6000, readMs: 6000, factsMs: 6000, until: 1000 + 7500 } });
@@ -76,21 +90,50 @@ describe('a query for a player', () => {
   });
 
   it('what is late is let go, and the rest plays', async () => {
-    const { play } = playing(result([t('plex:slow'), t('plex:1')]), { deadline: new NodePromiseDeadline() });
+    const { play } = playing(result([all('plex:slow'), all('plex:1')]), { deadline: new NodePromiseDeadline() });
     const opened = await play.play('q', moment, { withinMs: 60 });
     expect(ids(opened)).toEqual(['plex:1']);
     expect(opened.failed).toEqual([{ type: 'open', id: 'plex:slow', source: 'plex', reason: 'timeout' }]);
   });
 });
 
-it('a line that names one title of a source gives its title unopened', async () => {
+it('what is missing is logged by source and reason, with no title and not the name of a person\'s own', async () => {
+  const said = async (id) => {
+    const warn = vi.fn();
+    const { play } = playing({ ...result([all('plex:broken'), all('plex:down'), t('plex:1')]), query: { id, title: 'A title' } }, { logger: { warn } });
+    await play.play(id, moment);
+    return warn.mock.calls;
+  };
+  expect(await said('news')).toEqual([['content.query.play_incomplete', { query: 'news', items: 1, pending: false, failed: { 'plex:unreachable': 1, 'plex:empty': 1 } }]]);
+  expect((await said('~mine-1'))[0][1].query).toBe('own');
+});
+
+describe('the picture of a query', () => {
+  const picture = async (first, how) => {
+    const answers = { first: vi.fn(async () => first) };
+    return new QueryPlay({ answers, contentCatalog, deadline, logger: {} }).picture('q', moment, how);
+  };
+
+  it('is its cover, or that of the first thing that plays', async () => {
+    expect(await picture({ cover: 'photos:9', first: null })).toEqual({ cover: 'photos:9' });
+    expect(await picture({ first: t('photos:1', { play: { id: 'photos:1', thumbnail: '/1.jpg' }, art: { url: '/other.jpg' } }) })).toEqual({ url: '/1.jpg' });
+    expect(await picture({ first: t('plex:3', { art: { url: '/3.jpg' } }) })).toEqual({ url: '/3.jpg' });
+  });
+
+  it('is none for a card or an empty query', async () => {
+    expect(await picture({ first: cardNode({ id: 'c', role: 'opening', content: {}, play: { thumbnail: '/c.jpg' } }) })).toBeNull();
+    expect(await picture({ first: null })).toBeNull();
+  });
+});
+
+it('a line that names one title of a source gives that title, which stands for all it holds', async () => {
   const resolvePlayables = vi.fn();
   const findItem = vi.fn(async (_resolution, id) => (id === 'plex:3' ? { presence: 'found', item: { id, title: 'A series', metadata: { type: 'show' } } } : { presence: 'missing' }));
   const { named } = createTitleSources({ contentCatalog: { ...contentCatalog, findItem, resolvePlayables }, factsOf: () => ({}) });
   const read = async (_source, work) => ({ value: await work() });
   const find = (contentId) => named.find({ kind: 'plex', line: { contentId } }, moment, { read });
   const { nodes, until } = await find('plex:3');
-  expect(nodes).toMatchObject([{ id: 'plex:3', title: 'A series', type: 'show' }]);
+  expect(nodes).toMatchObject([{ id: 'plex:3', title: 'A series', type: 'show', whole: true }]);
   expect(nodes[0].play).toBeUndefined();
   expect(until).toBeUndefined();
   expect(resolvePlayables).not.toHaveBeenCalled();

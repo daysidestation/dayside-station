@@ -178,6 +178,25 @@ Who reads `startIndex`:
 | Phone (`Resolver`, `QueueMapper.startIndex`) | Starts at the start item, found by id among the audio tracks |
 | Reading-session adoption, ambient music, piano Music, party games | Do not need it: they look items up by id or play music |
 
+### Titles that wait for their turn
+
+A [saved query](queries.md#playing-titles-to-look-at) may hold titles to look at, a shelf of films and series. Each plays
+the one part of it that is next, and opening one takes time. So the caller says what it can do:
+
+| Request | Answer |
+|---|---|
+| `opens=titles`: the caller asks `/play/<contentId>` when an item's turn comes | Every title, in order. Only the one it starts with is opened; the others have `unopened: true`, a title and a picture, and no `mediaUrl` |
+| without it | Those that could be opened in 9 seconds, in order, and only what has a `mediaUrl`. With a `limit`, no more are opened than that. `left: n` when there was no time for `n` titles; the log has it too (`queue.resolve`, and `content.query.titles_not_opened`) |
+
+`left` cannot be fetched: the queue has no next page. `profile=audio-only` always opens. Queues of anything else are the
+same both ways.
+
+Screens' Player and the web media app send `opens=titles`. The phone, the speaker hub, background music and the piano's
+music do not, since they need the address of a stream beforehand.
+
+When `/play` finds nothing to play in a title or container it answers 404 with `reason: "plays-nothing"`, and the Player
+goes on from such a title of a query to the next. On any other refusal it stays where it is.
+
 Queues can contain items of **mixed formats**:
 ```json
 {

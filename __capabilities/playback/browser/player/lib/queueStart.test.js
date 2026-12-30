@@ -16,13 +16,13 @@ describe('queueStartIndex', () => {
 
 describe('queueRequestQuery', () => {
   it('asks the queue route to start at the handed-off item', () => {
-    expect(queueRequestQuery({ startItem: 'talk:ldsgc/ldsgc202510/25' })).toBe('?start=talk%3Aldsgc%2Fldsgc202510%2F25');
-    expect(queueRequestQuery({ shuffle: true, startItem: 'plex:9' })).toBe('?shuffle=true&start=plex%3A9');
+    expect(queueRequestQuery({ startItem: 'talk:ldsgc/ldsgc202510/25' })).toBe('?start=talk%3Aldsgc%2Fldsgc202510%2F25&opens=titles');
+    expect(queueRequestQuery({ shuffle: true, startItem: 'plex:9' })).toBe('?shuffle=true&start=plex%3A9&opens=titles');
   });
   it('is empty with nothing to say, and shuffle alone as before', () => {
-    expect(queueRequestQuery()).toBe('');
-    expect(queueRequestQuery({ startItem: '  ' })).toBe('');
-    expect(queueRequestQuery({ shuffle: true })).toBe('?shuffle=true');
+    expect(queueRequestQuery()).toBe('?opens=titles');
+    expect(queueRequestQuery({ startItem: '  ' })).toBe('?opens=titles');
+    expect(queueRequestQuery({ shuffle: true })).toBe('?shuffle=true&opens=titles');
   });
 });
 

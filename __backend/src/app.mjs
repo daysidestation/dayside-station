@@ -3789,6 +3789,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     mediaProgressMemory: mediaProgressMemory,
     appBaseUrl: `http://localhost:${appPort}`,
     libraryKinds: libraryKindsReader(configService),
+    openTitles: contentServices.openTitles,
     logger: rootLogger.child({ module: 'prewarm' })
   });
 

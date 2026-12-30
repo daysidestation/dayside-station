@@ -1,6 +1,6 @@
 // tests/isolated/adapter/content/query/QueryAdapter.surroundSegments.test.mjs
 import { describe, it, expect, vi } from 'vitest';
-import { QueryAdapter } from "../../../../../__capabilities/content-catalog/server/adapters/providers/query/QueryAdapter.mjs";
+import { queryAdapter } from '../../../../_lib/savedQueries.mjs';
 import { SavedQueryService } from "../../../../../__capabilities/content-catalog/server/application/SavedQueryService.mjs";
 
 const SIDECARS = [
@@ -45,7 +45,7 @@ function makeAdapter({ sidecars = SIDECARS, missing = [] } = {}) {
   };
   const surroundSegments = { read: vi.fn(() => sidecars) };
   const savedQueryService = new SavedQueryService({ readQuery: (name) => (name === 'winter-songs' ? QUERY : null) });
-  const adapter = new QueryAdapter({ savedQueryService, registry, surroundSegments, random: () => 0.5 });
+  const adapter = queryAdapter({ savedQueryService, registry, surroundSegments, random: () => 0.5 });
   return { adapter, plex, registry, surroundSegments };
 }
 
@@ -115,7 +115,7 @@ describe('QueryAdapter surround-segments source', () => {
 
   it('returns nothing without a reader', async () => {
     const savedQueryService = new SavedQueryService({ readQuery: () => QUERY });
-    const adapter = new QueryAdapter({ savedQueryService, registry: { resolve: () => null } });
+    const adapter = queryAdapter({ savedQueryService, registry: { resolve: () => null } });
     expect(await adapter.resolvePlayables('query:winter-songs')).toHaveLength(0);
   });
 });
@@ -164,7 +164,7 @@ describe('QueryAdapter nested queries', () => {
       'winter-songs': QUERY,
       evening: { title: 'Evening', items: [{ query: 'winter-songs' }] },
     };
-    const adapter = new QueryAdapter({
+    const adapter = queryAdapter({
       savedQueryService: new SavedQueryService({ readQuery: (n) => queries[n] ?? null }),
       registry, surroundSegments: { read: () => SIDECARS }, random: () => 0.5,
     });

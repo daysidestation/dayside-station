@@ -1,6 +1,6 @@
 // tests/isolated/adapter/content/query/QueryAdapter.test.mjs
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { QueryAdapter } from "../../../../../__capabilities/content-catalog/server/adapters/providers/query/QueryAdapter.mjs";
+import { queryAdapter } from '../../../../_lib/savedQueries.mjs';
 
 // Mock file adapter that returns video items
 function createMockFileAdapter(videos = []) {
@@ -28,14 +28,14 @@ function createMockProgress(watchedIds = []) {
 describe('QueryAdapter', () => {
   describe('IContentSource interface', () => {
     it('has source = "query"', () => {
-      const adapter = new QueryAdapter({
+      const adapter = queryAdapter({
         savedQueryService: { getQuery: () => null },
       });
       expect(adapter.source).toBe('query');
     });
 
     it('has prefix "query"', () => {
-      const adapter = new QueryAdapter({
+      const adapter = queryAdapter({
         savedQueryService: { getQuery: () => null },
       });
       expect(adapter.prefixes).toEqual([{ prefix: 'query' }]);
@@ -44,7 +44,7 @@ describe('QueryAdapter', () => {
 
   describe('getItem', () => {
     it('returns query definition as item', async () => {
-      const adapter = new QueryAdapter({
+      const adapter = queryAdapter({
         savedQueryService: {
           getQuery: (name) => name === 'dailynews'
             ? { title: 'Daily News', items: [{ source: 'freshvideo', filters: { sources: ['news/cnn'] } }] }
@@ -59,14 +59,14 @@ describe('QueryAdapter', () => {
     });
 
     it('returns null for unknown query', async () => {
-      const adapter = new QueryAdapter({
+      const adapter = queryAdapter({
         savedQueryService: { getQuery: () => null },
       });
       expect(await adapter.getItem('query:nonexistent')).toBeNull();
     });
 
     it('strips query: prefix from id', async () => {
-      const adapter = new QueryAdapter({
+      const adapter = queryAdapter({
         savedQueryService: {
           getQuery: (name) => name === 'dailynews'
             ? { title: 'Daily News', items: [{ source: 'freshvideo', filters: { sources: [] } }] }
@@ -82,7 +82,7 @@ describe('QueryAdapter', () => {
     // A query whose first item is a title card has no thumbnail of its own, so
     // its menu tile fell back to a placeholder. `cover:` names one explicitly.
     function adapterWithCover(cover) {
-      return new QueryAdapter({
+      return queryAdapter({
         savedQueryService: {
           getQuery: () => ({ title: 'Montage', cover, items: [{ type: 'titlecard', text: { title: 'Hi' } }] }),
         },
@@ -116,7 +116,7 @@ describe('QueryAdapter', () => {
         { localId: 'video/news/cnn/20260207.mp4', itemType: 'leaf', title: 'CNN Feb 7' },
       ];
 
-      const adapter = new QueryAdapter({
+      const adapter = queryAdapter({
         savedQueryService: {
           getQuery: () => ({
             title: 'Daily News',
@@ -139,7 +139,7 @@ describe('QueryAdapter', () => {
         { localId: 'video/news/cnn/20260207.mp4', itemType: 'leaf', title: 'CNN Feb 7' },
       ];
 
-      const adapter = new QueryAdapter({
+      const adapter = queryAdapter({
         savedQueryService: {
           getQuery: () => ({
             title: 'Daily News',
@@ -156,7 +156,7 @@ describe('QueryAdapter', () => {
     });
 
     it('returns empty array for unknown query', async () => {
-      const adapter = new QueryAdapter({
+      const adapter = queryAdapter({
         savedQueryService: { getQuery: () => null },
       });
       const playables = await adapter.resolvePlayables('query:nonexistent');
@@ -186,7 +186,7 @@ describe('QueryAdapter', () => {
         })),
       };
 
-      const adapter = new QueryAdapter({
+      const adapter = queryAdapter({
         savedQueryService: {
           getQuery: () => ({
             title: 'Daily News',
@@ -212,7 +212,7 @@ describe('QueryAdapter', () => {
         { localId: 'video/news/cnn/20260207.mp4', title: 'CNN Feb 7', id: 'files:video/news/cnn/20260207.mp4', source: 'files', mediaUrl: '/api/v1/proxy/media/stream/video%2Fnews%2Fcnn%2F20260207.mp4' },
       ];
 
-      const adapter = new QueryAdapter({
+      const adapter = queryAdapter({
         savedQueryService: {
           getQuery: () => ({
             title: 'Daily News',
@@ -244,7 +244,7 @@ describe('QueryAdapter', () => {
         { localId: 'video/news/cnn/20260208.mp4', title: 'CNN Feb 8', id: 'files:video/news/cnn/20260208.mp4', source: 'files', mediaUrl: '/api/v1/proxy/media/stream/video%2Fnews%2Fcnn%2F20260208.mp4' },
       ];
 
-      const adapter = new QueryAdapter({
+      const adapter = queryAdapter({
         savedQueryService: {
           getQuery: () => ({
             title: 'Daily News',
@@ -271,7 +271,7 @@ describe('QueryAdapter', () => {
 
   describe('getList', () => {
     it('returns query definition as list container', async () => {
-      const adapter = new QueryAdapter({
+      const adapter = queryAdapter({
         savedQueryService: {
           getQuery: () => ({
             title: 'Daily News',

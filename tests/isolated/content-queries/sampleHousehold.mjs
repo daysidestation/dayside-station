@@ -134,7 +134,8 @@ const contentCatalog = {
     const all = EPISODES[id]?.map((n) => ({ id: `shows:${n}`, title: `Part ${n}`, thumbnail: `/thumb/${n}`, metadata: { type: 'episode', parentTitle: id } }));
     return all ? { items: all.slice(skip, skip + take), total: all.length } : null;
   },
-  // A film to look at has nothing here that plays.
+  // Films to look at are not opened here.
+  plays: () => true,
   resolvePlayables: async ({ source }, localId) => (source === 'plex' ? plex.resolvePlayables(localId) : null),
   findItem: async (_, id) => (id.startsWith('plex:') ? { item: await plex.getItem(id.slice(5)), presence: 'found' } : found(id)),
   progressNamespace: async ({ source }) => source,

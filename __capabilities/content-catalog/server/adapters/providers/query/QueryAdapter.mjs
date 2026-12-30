@@ -1,55 +1,40 @@
-// __backend/src/1_adapters/content/query/QueryAdapter.mjs
-
-import { localDay } from '#shared/calendar/seasonCalendar.mjs';
 import { holdsOnlyTitleLines } from "../../../domain/titleLines.mjs";
-import { daysIn } from "../../../domain/services/dayWords.mjs";
-import { listItemMatchesDay } from "../../../domain/services/ListPlaybackPolicy.mjs";
-import { PlayerKinds, pickOne } from "./PlayerKinds.mjs";
+import { pickOne } from "./PlayerKinds.mjs";
 
 /**
- * Content adapter for saved queries (query:dailynews, etc.).
- *
- * Reads query definitions via SavedQueryService and executes them
- * by delegating to the appropriate content adapter (e.g., files adapter
- * for freshvideo queries).
- *
- * Implements IContentSource interface.
+ * Saved queries (`query:<name>`) as content: what one plays, its menu tile, its siblings and the
+ * search for them. What it holds is said by the query model, through QueryPlay.
  */
 export class QueryAdapter {
   #savedQueryService;
   #registry;
-  #kinds;
+  #player;
   #random;
   #now;
   #timeZone;
-  /** Entries whose `days:` has a word nobody knows, said once each. */
-  #oddDays = new Set();
+  #household;
 
   /**
    * @param {Object} deps
-   * @param {import('#apps/content/SavedQueryService.mjs').SavedQueryService} deps.savedQueryService
-   * @param {Object} [deps.fileAdapter] - FileAdapter for freshvideo queries
-   * @param {Object} [deps.mediaProgressMemory] - Progress memory for watch state
-   * @param {Object} [deps.registry] - ContentSourceRegistry for adapter lookup
-   * @param {{ read: (works: string) => Array }} [deps.surroundSegments] - Timed
-   *   segment reader for surround-segments queries (YamlSurroundSegmentReader)
-   * @param {() => number} [deps.random] - Uniform [0, 1) for query-owned shuffles
-   * @param {() => Date} [deps.now] - Clock for per-entry `days:` filtering
-   * @param {() => string|undefined} [deps.timeZone] - the household's, for the same; else the server's
+   * @param {import('../../../application/SavedQueryService.mjs').SavedQueryService} deps.savedQueryService
+   * @param {import('../../../application/queries/QueryPlay.mjs').QueryPlay} deps.player
+   * @param {Object} [deps.registry] - the content source registry, for a sibling's picture
+   * @param {() => number} [deps.random] - uniform [0, 1), for one cover of several
+   * @param {() => Date} [deps.now]
+   * @param {() => string|undefined} [deps.timeZone] - the household's; else the server's
+   * @param {string} [deps.household]
    */
-  constructor({ savedQueryService, fileAdapter, mediaProgressMemory, registry, surroundSegments, rotationStore, random, now, timeZone = () => undefined } = {}) {
+  constructor({ savedQueryService, player, registry = null, random = Math.random, now = () => new Date(), timeZone = () => undefined, household } = {}) {
     this.#savedQueryService = savedQueryService;
-    this.#registry = registry || null;
-    this.#random = typeof random === 'function' ? random : Math.random;
-    this.#now = typeof now === 'function' ? now : () => new Date();
+    this.#player = player;
+    this.#registry = registry;
+    this.#random = random;
+    this.#now = now;
     this.#timeZone = timeZone;
-    this.#kinds = new PlayerKinds({
-      savedQueryService, fileAdapter, mediaProgressMemory, registry, surroundSegments, rotationStore, random: this.#random,
-    });
+    this.#household = household;
   }
 
-  /** Today at home. */
-  #weekday() { return localDay(this.#now(), this.#timeZone()).weekday; }
+  #moment() { return { now: this.#now(), timeZone: this.#timeZone(), household: this.#household }; }
 
   get source() { return 'query'; }
   get prefixes() { return [{ prefix: 'query' }]; }
@@ -87,7 +72,7 @@ export class QueryAdapter {
     // is null when the query opens with a title card).
     const playables = contents ? await this.resolvePlayables(id) : null;
     const thumbnail = await this.getThumbnailUrl(name)
-      || (playables ? playables[0]?.thumbnail : await this.#firstPicture(query)) || null;
+      || (playables ? playables[0]?.thumbnail : await this.#firstPicture(name)) || null;
 
     // Derive query type from the first content entry (skip titlecards)
     const firstContent = (query.items || []).find(e => e.source && e.type !== 'titlecard');
@@ -112,13 +97,10 @@ export class QueryAdapter {
     };
   }
 
-  /** The first entry's picture that plays today, opening no more of the query than that takes. */
-  async #firstPicture(query) {
-    const today = this.#weekday();
-    const entry = query.items.find((candidate) => listItemMatchesDay(candidate, today));
-    if (!entry || entry.type === 'titlecard') return null;
-    if (entry.query) return (await this.getItem(entry.query, { contents: false }))?.thumbnail ?? null;
-    return (await this.#kinds.resolve(entry, { limit: 1, now: this.#now() }))[0]?.thumbnail ?? null;
+  /** Of the first thing in it, or the cover of the query that comes first in it. */
+  async #firstPicture(name) {
+    const picture = await this.#player.picture(name, this.#moment());
+    return picture?.cover ? this.#resolveCoverUrl(picture.cover) : picture?.url ?? null;
   }
 
   /**
@@ -131,70 +113,24 @@ export class QueryAdapter {
   }
 
   /**
-   * Resolve a saved query to playable items.
-   * Iterates the query's items array and dispatches each entry by type.
+   * What a saved query plays now. Its titles to look at are in it unopened
+   * (domain/queries/unopened.mjs), for whoever plays them to open.
    * @param {string} id - e.g. "query:dailynews"
-   * @returns {Promise<Array>}
+   * @returns {Promise<Array>} with `audio` (the music that goes with it), `preserveOrder` (never to be shuffled),
+   *   `inOrder` (in this order whatever was seen of it) and `thumbnail` (its cover: a query that opens
+   *   with a title card has no first picture), each when there is one
    */
   async resolvePlayables(id) {
     const name = this.#stripPrefix(id);
-    const query = this.#savedQueryService.getQuery(name);
-    if (!query) return [];
-
-    if (query.items.some(entry => (entry.source || entry.type) === 'reviewed-rotation') &&
-        (query.audio || query.items.some(entry => entry.audio))) return [];
-    const allItems = [];
-    // An entry may carry its own `audio:` (the music that goes with it); the
-    // first entry that plays today wins over the query's root `audio:`.
-    let entryAudio = null;
-    const today = this.#weekday();
-
-    for (let i = 0; i < query.items.length; i++) {
-      const entry = query.items[i];
-
-      // `days:` (same spelling as program items: Sunday, M, T•Th, weekdays...)
-      // keeps an entry out of every other day's queue.
-      const { unknown } = daysIn(entry.days);
-      const said = JSON.stringify([name, i, unknown]);
-      if (unknown.length && !this.#oddDays.has(said)) {
-        this.#oddDays.add(said);
-        console.warn(`[QueryAdapter] ${name}, entry ${i}: no such day: ${unknown.map((word) => JSON.stringify(word)).join(', ')}`);
-      }
-      if (!listItemMatchesDay(entry, today)) continue;
-      if (entry.audio && !entryAudio) entryAudio = entry.audio;
-
-      if (entry.type === 'titlecard') {
-        allItems.push(this.#kinds.titleCard(entry, `${name}:${i}`));
-        continue;
-      }
-
-      if (entry.query) {
-        const subItems = await this.resolvePlayables(`query:${entry.query}`);
-        allItems.push(...subItems);
-        if (subItems.audio && !entryAudio) entryAudio = subItems.audio;
-        // A sub-query that owns its order (surround-segments) keeps it here.
-        if (subItems.preserveOrder) allItems.preserveOrder = true;
-        continue;
-      }
-
-      // Content query — delegate to existing resolution
-      const contentItems = await this.#kinds.resolve(entry, { now: this.#now() });
-      allItems.push(...contentItems);
-    }
-
-    if (entryAudio || query.audio) allItems.audio = entryAudio || query.audio;
-    // A surround-segments entry shuffles its own clips (and keeps two of the
-    // same song apart); a second shuffle by the queue would undo that.
-    if (query.items.some((entry) => ['surround-segments', 'reviewed-rotation'].includes(entry.source || entry.type))) {
-      allItems.preserveOrder = true;
-    }
-    // Queue resolution returns an Array with collection-level properties (the
-    // existing audio contract uses the same mechanism). Preserve the explicit
-    // cover here because a titlecard-first query has no item thumbnail from
-    // which the queue API could reconstruct it.
-    if (query.cover) allItems.thumbnail = this.#resolveCoverUrl(query.cover);
-
-    return allItems;
+    const played = await this.#player.play(name, this.#moment());
+    if (!played) return [];
+    const { items, audio, ordered, inOrder, query } = played;
+    return Object.assign([...items], {
+      ...(audio && { audio }),
+      ...(ordered && { preserveOrder: true }),
+      ...(inOrder && { inOrder: true }),
+      ...(query.cover && { thumbnail: this.#resolveCoverUrl(query.cover) }),
+    });
   }
 
   /**

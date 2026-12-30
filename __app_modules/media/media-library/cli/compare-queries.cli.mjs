@@ -1,17 +1,21 @@
 #!/usr/bin/env node
 /**
- * Whether the query model answers for this household's own files as today's readers do:
- * each saved query's queue, and each display's shelf. See queryComparison.mjs.
+ * Whether this household's own files still answer the same. See queryComparison.mjs.
  *
  *   DAYSIDE_BASE_PATH=... node tools/cli/compare-queries.cli.mjs [--date YYYY-MM-DD] [--only <name>] [--json]
+ *     each display's shelf, by the query model and by the reader it is to replace
+ *   ... --save <file>      also each saved query's queue and menu tile, kept in a file
+ *   ... --against <file>   also those, compared with such a file of the same day
  *
+ * Keep a file with the code of before a change, and compare with the code of after it.
  * On a machine that is not the server, DAYSIDE_ENV names its addresses in services.yml.
  *
- * Reads only: the sources are asked with GET (and Immich's search), and nothing is written.
- * It starts no server. Feed queries (`tier:`) are left out. Both sides get the same clock and
- * the same numbers for chance, and the model has the time it will have in use. Exit 1 when anything differs.
+ * Reads only: the sources are asked with GET (and Immich's search), and nothing is written but
+ * that file. It starts no server. Feed queries (`tier:`) are left out. Both sides get the same
+ * clock and the same numbers for chance. Exit 1 when anything differs.
  */
 import axios from 'axios';
+import { readTextFromPath, writeFile } from '#system/utils/FileIO.mjs';
 import { formatLocalTimestamp } from '#system/utils/time.mjs';
 import { createContentRegistry, createMediaProgressMemory } from '#composition/bootstrap.mjs';
 import { ContentPrefixConfigSource } from '../../../../__capabilities/content-catalog/server/adapters/ContentPrefixConfigSource.mjs';
@@ -20,11 +24,12 @@ import { ReadalongRuntimePaths } from '../../../../__capabilities/playback/serve
 import { getConfigService, resolveDataDir } from '../../../../tools/cli/_bootstrap.mjs';
 import { YamlDisplaysDatastore } from '../server/adapters/persistence/YamlDisplaysDatastore.mjs';
 import { readableDisplays } from '../server/domain/displays.mjs';
-import { compareDisplay, compareQueue, isShelfQuery } from './queryComparison.mjs';
+import { answerOf, compareDisplay, unlikeAnswers } from './queryComparison.mjs';
 
 const option = (name) => { const at = process.argv.indexOf(`--${name}`); return at < 0 ? null : process.argv[at + 1] ?? null; };
 const asJson = process.argv.includes('--json');
 const only = option('only');
+const [save, against] = [option('save'), option('against')];
 
 /** Nothing is changed at a source: GET, and the one search that is a POST. */
 function readingOnly() {
@@ -75,12 +80,18 @@ async function main() {
     registry, savedQueryService, queryReading, prefixAliases: aliases, random: () => 0.37, now: () => now, logger,
   });
 
-  // A query of titles to look at plays nothing today, so only its shelf can be compared.
-  const names = savedQueryService.listQueries()
-    .filter((name) => !savedQueryService.isFeedQuery(name) && !isShelfQuery(savedQueryService.getQuery(name) ?? { items: [] }));
+  const kept = against ? JSON.parse(readTextFromPath(against)) : null;
+  if (kept && kept.date !== date) throw new Error(`--against: that file is of ${kept.date}, not ${date}`);
+  const saved = {};
+  const names = save || kept ? savedQueryService.listQueries().filter((name) => !savedQueryService.isFeedQuery(name)) : [];
+  const answer = async (name) => {
+    const now = saved[name] = await answerOf(readers.adapter, name);
+    const before = kept?.answers[name];
+    return { count: now.queue.items.length, ms: { before: before?.ms, now: now.ms }, differences: before ? unlikeAnswers(before, now) : [] };
+  };
   const { displays } = readableDisplays(await new YamlDisplaysDatastore({ configService }).load(householdId));
   const jobs = [
-    ...names.map((name) => ({ kind: 'queue', name, run: () => compareQueue({ name, ...readers, moment }) })),
+    ...names.map((name) => ({ kind: 'queue', name, run: () => answer(name) })),
     ...displays.map((display) => ({ kind: 'shelf', name: display.id, run: () => compareDisplay({ display, ...readers, moment, date }) })),
   ].filter(({ name }) => !only || name === only);
 
@@ -93,9 +104,10 @@ async function main() {
     report.push({ kind, name, ...found });
     if (asJson) continue;
     const { count, ms, differences } = found;
-    console.log(`${differences.length ? 'DIFFERS' : 'same   '}  ${kind}  ${name}  (${count})${ms ? `  ${ms.today} ms today, ${ms.model} ms by the model` : ''}`);
+    console.log(`${differences.length ? 'DIFFERS' : 'same   '}  ${kind}  ${name}  (${count})${ms ? `  ${ms.now} ms${ms.before === undefined ? '' : `, ${ms.before} ms before`}` : ''}`);
     for (const difference of differences) console.log(`         ${JSON.stringify(difference)}`);
   }
+  if (save) writeFile(save, JSON.stringify({ date, answers: saved }));
   const unlike = report.filter(({ differences }) => differences.length).length;
   if (asJson) console.log(JSON.stringify({ date, report }, null, 2));
   else console.log(`${date}: ${report.length - unlike} of ${report.length} the same`);

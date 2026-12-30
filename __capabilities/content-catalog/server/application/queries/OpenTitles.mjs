@@ -1,0 +1,100 @@
+/**
+ * Opens the titles of a queue that wait for their turn (domain/queries/unopened.mjs), by the
+ * rule of whoever plays them: `next(contentId)` is the part of a title that plays, or null.
+ * There are two such rules, each kept where it is used: a slot's (ListAdapter.nextOf) and a
+ * play's (PlaybackReadService.nextOf).
+ *
+ * @module content-catalog/application/queries/OpenTitles
+ */
+import { isUnopened } from '../../domain/queries/unopened.mjs';
+import { SourceReads } from './SourceReads.mjs';
+
+/** The browser's player gives a queue up after 10 seconds. */
+const OPEN_MS = 9000;
+
+/** What plays in a title's place. A list that wrote its name on the title has it on that too. */
+function inPlaceOf(title, item) {
+  const listId = title.metadata?.listId;
+  return listId ? Object.assign(Object.create(Object.getPrototypeOf(item)), item, { metadata: { ...item.metadata, listId } }) : item;
+}
+
+export class OpenTitles {
+  #next;
+  #deadline;
+  #clock;
+  #logger;
+
+  /**
+   * @param {Object} deps
+   * @param {(contentId: string, how: {opening: string[]}) => Promise<Object|null>} deps.next - `opening`: the lists
+   *   that are being opened, so that one that holds itself comes to an end
+   * @param {{run: Function}} deps.deadline - promise-deadline port
+   * @param {() => number} [deps.clock]
+   * @param {Object} [deps.logger]
+   */
+  constructor({ next, deadline, clock = () => Date.now(), logger = console }) {
+    this.#next = next;
+    this.#deadline = deadline;
+    this.#clock = clock;
+    this.#logger = logger;
+  }
+
+  now() { return this.#clock(); }
+
+  /** Whether any of these waits to be opened. */
+  needed(items) { return Array.isArray(items) && items.some(isUnopened); }
+
+  /**
+   * @param {Object[]} items - a queue, in its order
+   * @param {Object} [how]
+   * @param {number} [how.since] - when whoever asks began to wait, a time of `now()`
+   * @param {number} [how.withinMs]
+   * @param {number} [how.want] - how many that play are enough; none said: all
+   * @param {boolean} [how.keep] - for a player that opens titles itself: one that could not be opened stays in its place
+   * @param {(item: Object) => Promise<Object|null>|Object|null} [how.use] - what whoever asks can do with an opened
+   *   one; null: nothing
+   * @param {string[]} [how.opening]
+   * @returns {Promise<{items: Object[], rest: Object[], opened: Set<Object>, left: number}>} `rest`: what comes after
+   *   enough of them, as it was; `opened`: those of `items` that were opened now; `left`: how many titles there was
+   *   no time for. A title that plays nothing is left out
+   */
+  async open(items, { since = this.#clock(), withinMs = OPEN_MS, want = Infinity, keep = false, use = (item) => item, opening = [] } = {}) {
+    const opened = new Set();
+    const ms = Math.max(0, since + withinMs - this.#clock());
+    // Places of its own: a long queue that is being opened holds up nobody else's.
+    const read = new SourceReads({ deadline: this.#deadline, clock: this.#clock, logger: this.#logger }).begin({ buildMs: ms, readMs: ms });
+    const counts = { left: 0, failed: 0 };
+    const openOne = async (item) => {
+      if (!isUnopened(item)) return item;
+      const { value, reason } = await read(item.source, async () => {
+        const next = await this.#next(item.id, { opening });
+        return next ? use(inPlaceOf(item, next)) : null;
+      });
+      if (value) { opened.add(value); return value; }
+      if (!reason) return null;
+      counts[reason === 'timeout' ? 'left' : 'failed'] += 1;
+      return keep ? item : null;
+    };
+    const out = [];
+    let at = 0;
+    while (at < items.length && out.length < want) {
+      const some = items.slice(at, at + want - out.length);
+      at += some.length;
+      out.push(...(await Promise.all(some.map(openOne))).filter(Boolean));
+    }
+    if (counts.left || counts.failed) this.#logger.warn?.('content.query.titles_not_opened', { titles: items.length, opened: opened.size, ...counts });
+    return { items: out, rest: items.slice(at), opened, left: counts.left };
+  }
+
+  /** The first of these that plays, and the one of them that it was: `{item, of}`; null when none does. */
+  async first(items, { since = this.#clock(), ...how } = {}) {
+    for (const of of items) {
+      const { items: [item], left } = await this.open([of], { ...how, since });
+      if (item) return { item, of };
+      if (left) return null;
+    }
+    return null;
+  }
+}
+
+export default OpenTitles;

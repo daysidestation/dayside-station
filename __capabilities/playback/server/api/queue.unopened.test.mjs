@@ -1,0 +1,143 @@
+// A query of titles to look at, played. A caller that sends `opens=titles` opens each with /play
+// when its turn comes, so it gets the whole shelf at once. Any other gets those that there was
+// time to open, only what has a media address, and `left`: how many there was no time for.
+import express from 'express';
+import request from 'supertest';
+import { describe, expect, it, vi } from 'vitest';
+import { NodePromiseDeadline } from '#adapters/scheduling/NodePromiseDeadline.mjs';
+import { OpenTitles } from '../../../content-catalog/server/application/queries/OpenTitles.mjs';
+import { ContentAccessService } from '../../../content-catalog/server/application/ContentAccessService.mjs';
+import { unopened } from '../../../content-catalog/server/domain/queries/unopened.mjs';
+import { MediaProgress } from '../../../content-catalog/server/domain/entities/MediaProgress.mjs';
+import { nameInLog } from '../../../content-catalog/server/queue-policy.mjs';
+import { PlayableItem } from '../../../content-catalog/server/items.mjs';
+import { QueueService } from '../application/services/QueueService.mjs';
+import { QueuePresentationService } from '../application/QueuePresentationService.mjs';
+import { createQueueRouter } from './queue.mjs';
+
+const title = (n, facts = {}) => unopened({ id: `shows:${n}`, title: `Series ${n}`, type: 'show', art: { url: `/${n}.jpg` }, facts });
+const part = (n, more = {}) => new PlayableItem({
+  id: `shows:${n}-1`, localId: `${n}-1`, source: 'shows', title: `Part of ${n}`, mediaType: 'video', mediaUrl: `/stream/${n}-1`, duration: 100, resumable: true, metadata: {}, ...more,
+});
+const shelf = (items) => Object.assign(items, { inOrder: true });
+
+/** `opens`: by title id, what plays of it; else its first part. */
+function station(items, { opens = {}, withinMs } = {}) {
+  const next = vi.fn(async (id) => (id in opens ? opens[id] : part(id.split(':')[1])));
+  const openTitles = new OpenTitles({ next, deadline: new NodePromiseDeadline(), logger: {} });
+  if (withinMs) { const open = openTitles.open.bind(openTitles); openTitles.open = (list, how) => open(list, { ...how, withinMs }); }
+  const progress = [{ contentId: 'shows:1-1', playhead: 40, percent: 40, duration: 100, lastPlayed: '2026-12-01 20:00:00' }, { contentId: 'shows:5-1', playhead: 100, percent: 100, duration: 100 }].map((row) => new MediaProgress(row));
+  const contentAccessService = new ContentAccessService({
+    contentIdResolver: { resolve: (id) => { const at = id.indexOf(':'); return { source: id.slice(0, at), localId: id.slice(at + 1) }; } },
+    contentCatalog: { getItem: async () => null, resolvePlayables: async () => items },
+    queueService: new QueueService({ mediaProgressMemory: { listSourceProgress: async () => progress, listProgress: async () => [] }, random: () => 0, libraryKinds: () => ({ Heard: 'books' }) }),
+    openTitles,
+  });
+  const logger = { info: vi.fn(), warn: vi.fn() };
+  const app = express();
+  app.use('/api/v1/queue', createQueueRouter({
+    contentExpression: { fromQuery: (query) => ({ options: { ...query } }) },
+    contentAccessService, nameInLog, queuePresentationService: new QueuePresentationService(), logger,
+  }));
+  return { next, logger, get: async (query = '', name = 'shelf') => (await request(app).get(`/api/v1/queue/query:${name}${query}`).expect(200)).body };
+}
+const ids = ({ items }) => items.map(({ contentId }) => contentId);
+const never = () => new Promise(() => {});
+
+describe('a caller that opens titles on their turn', () => {
+  it('gets the whole shelf in its order, with only the first opened, at its place', async () => {
+    const { get, next } = station(shelf([title(1), title(2), title(3)]));
+    const body = await get('?opens=titles');
+    expect(ids(body)).toEqual(['shows:1-1', 'shows:2', 'shows:3']);
+    expect(body.items[0]).toMatchObject({ mediaUrl: '/stream/1-1', resumePosition: 40 });
+    expect(body.items[1]).toMatchObject({ unopened: true, title: 'Series 2', thumbnail: '/2.jpg' });
+    expect(body.items[1].mediaUrl).toBeUndefined();
+    expect(body.count).toBe(3);
+    expect(body).not.toHaveProperty('left');
+    expect(next).toHaveBeenCalledTimes(1);
+  });
+
+  it('begins at a title: that one is opened, and what stands before it is kept', async () => {
+    const { get, next } = station(shelf([title(1), title(2), title(3)]));
+    const body = await get('?opens=titles&start=shows:2');
+    expect(ids(body)).toEqual(['shows:1', 'shows:2-1', 'shows:3']);
+    expect(body.startIndex).toBe(1);
+    expect(next.mock.calls.map(([id]) => id)).toEqual(['shows:2']);
+  });
+
+  it('is told nothing is there when the first plays nothing and the rest neither', async () => {
+    expect(ids(await station(shelf([title(1), title(2)]), { opens: { 'shows:1': null, 'shows:2': null } }).get('?opens=titles'))).toEqual([]);
+  });
+});
+
+describe('any other caller', () => {
+  it('gets them opened, in their order, whatever was seen of them, each at its place', async () => {
+    const body = await station(shelf([title(1), title(2)])).get();
+    expect(ids(body)).toEqual(['shows:1-1', 'shows:2-1']);
+    expect(body.items.map(({ resumePosition }) => resumePosition ?? null)).toEqual([40, null]);
+    expect(body).not.toHaveProperty('left');
+  });
+
+  it('gets only what has a media address', async () => {
+    const body = await station(shelf([title(1), title(2)]), { opens: { 'shows:2': part(2, { mediaUrl: null }) } }).get();
+    expect(ids(body)).toEqual(['shows:1-1']);
+  });
+
+  it('is told how many there was no time for, and so is the log', async () => {
+    const { get, logger } = station(shelf([title(1), title(2), title(3)]), { opens: { 'shows:2': never() }, withinMs: 60 });
+    const body = await get();
+    expect(ids(body)).toEqual(['shows:1-1', 'shows:3-1']);
+    expect(body.left).toBe(1);
+    expect(logger.info).toHaveBeenCalledWith('queue.resolve', expect.objectContaining({ count: 2, left: 1 }));
+  });
+
+  it('with a limit no more are opened than that, from where it begins', async () => {
+    const { get, next } = station(shelf([1, 2, 3, 4].map((n) => title(n))), { opens: { 'shows:3': null } });
+    expect(ids(await get('?limit=2'))).toEqual(['shows:1-1', 'shows:2-1']);
+    expect(next).toHaveBeenCalledTimes(2);
+    expect(ids(await get('?limit=1&start=shows:3'))).toEqual(['shows:4-1']);
+  });
+
+  it('begins at a title by what that opens into', async () => {
+    const body = await station(shelf([title(1), title(2), title(3)]), { opens: { 'shows:1': null } }).get('?start=shows:2');
+    expect(ids(body)).toEqual(['shows:2-1', 'shows:3-1']);
+    expect(body.startIndex).toBe(0);
+  });
+
+  it('that wants sound gets the sound of them, whatever it can open', async () => {
+    const heard = part(1, { mediaType: 'audio' });
+    const { get } = station(shelf([title(1), title(2), title(3)]), { opens: { 'shows:1': heard, 'shows:3': part(3, { mediaType: 'audio' }) } });
+    expect(ids(await get('?profile=audio-only&opens=titles'))).toEqual(['shows:1-1', 'shows:3-1']);
+  });
+});
+
+it('what plays as it is keeps its place among titles, also when it was seen', async () => {
+  const seenAndTitle = () => shelf([part(5), title(2)]);
+  expect(ids(await station(seenAndTitle()).get('?opens=titles'))).toEqual(['shows:5-1', 'shows:2']);
+  expect(ids(await station(seenAndTitle()).get())).toEqual(['shows:5-1', 'shows:2-1']);
+});
+
+it('a shelf of books is no one book: shuffled when that is asked, in its order when not', async () => {
+  const books = () => shelf([1, 2, 3].map((n) => title(n, { librarySectionTitle: 'Heard' })));
+  expect((await station(books()).get('?opens=titles'))).not.toHaveProperty('startIndex');
+  expect(ids(await station(books()).get('?opens=titles&shuffle=1')).join()).not.toBe('shows:1-1,shows:2,shows:3');
+});
+
+it('a query that plays today is the same for both', async () => {
+  const card = { id: 'titlecard:q:0', title: 'Hello', source: 'query', mediaUrl: null, titlecard: {}, metadata: {} };
+  const items = () => Object.assign([card, part(2)], { preserveOrder: true });
+  const { get, next } = station(items());
+  const body = await get();
+  expect(ids(body)).toEqual(['titlecard:q:0', 'shows:2-1']);
+  expect(await get('?opens=titles')).toEqual(body);
+  expect(next).not.toHaveBeenCalled();
+});
+
+it("the log does not name a person's own query, only the household's", async () => {
+  const { get, logger } = station(shelf([title(1)]));
+  await get('?start=shows:9', '~mine-1');
+  expect(logger.info.mock.calls.map(([event]) => event)).toEqual(['queue.start.unknown', 'queue.resolve']);
+  expect(JSON.stringify(logger.info.mock.calls)).not.toContain('~mine');
+  await get('');
+  expect(JSON.stringify(logger.info.mock.calls)).toContain('shelf');
+});

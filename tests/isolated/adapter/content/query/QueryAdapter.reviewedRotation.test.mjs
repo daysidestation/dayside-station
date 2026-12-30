@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { QueryAdapter } from '../../../../../__capabilities/content-catalog/server/adapters/providers/query/QueryAdapter.mjs';
+import { queryAdapter } from '../../../../_lib/savedQueries.mjs';
 import { SavedQueryService } from '../../../../../__capabilities/content-catalog/server/application/SavedQueryService.mjs';
 const approved = {status:'approved', profiles:['sacred'], reviewer:'reviewer', reviewedAt:'2026-12-01', evidence:'watched performance'};
 const queries = {
@@ -21,7 +21,7 @@ const rotationStore = {read: name => ({
   cycle:{groups:[{source:'query:cycle',items:{'plex:7#3':approved}}]},
 }[name] ?? null)};
 const plex = {getItem: async id => ({id:`plex:${id}`,mediaType:'video',duration:100,metadata:{Media:[{Part:[{Stream:[{streamType:2}]}]}]},...(id === '8' ? {itemType:'container'} : {})}), resolvePlayables: async () => [{id:'plex:9',mediaType:'video'}]};
-const adapter = new QueryAdapter({savedQueryService:new SavedQueryService({readQuery:n=>queries[n]}), rotationStore,
+const adapter = queryAdapter({savedQueryService:new SavedQueryService({readQuery:n=>queries[n]}), rotationStore,
   registry:{resolve:id=>({adapter:plex,localId:id.slice(5)})}, now:()=>new Date('2026-12-01T12:00:00Z'),
   surroundSegments:{read:()=>[{contentId:'plex:7',title:'Concert',segments:[3,4,5,6].map((n,i)=>({n,name:`Clip ${n}`,start:10+i*10,end:20+i*10}))}]}});
 describe('reviewed rotation',()=>{
@@ -49,7 +49,7 @@ it('excludes silent and unknown recordings for both whole videos and clips', asy
   };
   const item = id => ({id:`plex:${id}`,mediaType:'video', metadata:{Media:media[id]}});
   const plex = {getItem:async id=>item(id),resolvePlayables:async id=>[item(id)]};
-  const instance = new QueryAdapter({
+  const instance = queryAdapter({
     savedQueryService:new SavedQueryService({readQuery:n=>n==='rotation'
       ? {type:'reviewed-rotation',params:{program:'test',profile:'sacred',timeZone:'UTC'}}
       : n==='clips' ? {type:'surround-segments',params:{works:'test'}} : null}),

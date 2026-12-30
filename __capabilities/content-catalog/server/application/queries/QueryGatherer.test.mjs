@@ -123,7 +123,7 @@ describe('what an answer has to know', () => {
   it('when reading fails the answer is pending', async () => {
     const { answers, logger } = setup({ files, readers: { played: { read: async () => { throw new Error('no'); } } } });
     expect((await answers.answer('q', moment)).pending).toBe(true);
-    expect(logger.warn).toHaveBeenCalledWith('content.query.facts_failed', { fact: 'played', error: 'no' });
+    expect(logger.warn).toHaveBeenCalledWith('content.query.facts_failed', { fact: 'played', error: 'Error' });
   });
 });
 
@@ -241,3 +241,48 @@ describe('whose limits hold where', () => {
   });
 });
 
+
+describe('the first thing in an answer', () => {
+  const files = {
+    two: { items: [{ type: 'ids', ids: [] }, { type: 'ids', ids: ['b', 'c'] }, { type: 'ids', ids: ['d'] }] },
+    covered: { cover: 'photos:1', items: [{ type: 'ids', ids: ['a'] }] },
+    outer: { items: [{ query: 'covered' }] },
+    turning: { items: [{ type: 'ids', ids: ['a', 'b'], rule: { order: 'title' } }] },
+  };
+
+  it('reads one entry after another until there is one, and no more of it than one', async () => {
+    const { answers, sources } = setup({ files });
+    expect((await answers.first('two', moment)).first.id).toBe('b');
+    expect(sources.ids.find).toHaveBeenCalledTimes(2);
+    expect(sources.ids.find.mock.calls[1][2].limit).toBe(1);
+  });
+
+  it('a cover needs no reading; that of a query in it is told too', async () => {
+    const { answers, sources } = setup({ files });
+    expect(await answers.first('covered', moment)).toEqual({ cover: 'photos:1', first: null });
+    expect(sources.ids.find).not.toHaveBeenCalled();
+    expect(await answers.first('outer', moment)).toMatchObject({ cover: 'photos:1' });
+    expect(await answers.first('gone', moment)).toEqual({ cover: undefined, first: null });
+  });
+
+  it('all are read where a rule chooses among them, or for a caller with limits', async () => {
+    const asked = async (options, name) => { const { answers, sources } = setup({ files, ...options }); const { first } = await answers.first(name, moment); return [first.id, sources.ids.find.mock.calls.at(-1)[2].limit]; };
+    expect((await asked({}, 'turning'))[1]).toBeUndefined();
+    const callerContent = { limited: () => true, permitted: async (rows) => rows.filter(({ id }) => id !== 'b'), unrestricted: (work) => work() };
+    expect(await asked({ callerContent }, 'two')).toEqual(['c', undefined]);
+  });
+});
+
+it('the log names no title and no error text of a source, and of a person\'s own query not its name', async () => {
+  const secret = 'Anna\'s surprise';
+  const { answers, logger } = setup({
+    files: { '~mine-1': { title: secret, items: [{ type: 'ids', ids: ['a'], days: 'Someday' }, { type: 'bad' }] } },
+    kinds: { bad: async () => { throw new Error(`no answer about ${secret}`); } },
+    readers: { played: { read: async () => { throw new Error(secret); } } },
+  });
+  await answers.answer('~mine-1', moment);
+  const said = JSON.stringify([logger.warn.mock.calls, logger.debug.mock.calls]);
+  expect(logger.warn.mock.calls.map(([event]) => event)).toEqual(expect.arrayContaining(['content.query.problem', 'content.query.source_failed']));
+  expect(said).not.toContain('surprise');
+  expect(said).not.toContain('~mine');
+});

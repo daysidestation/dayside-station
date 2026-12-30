@@ -19,6 +19,15 @@ describe('RegistryContentCatalogGateway prewarm compatibility', () => {
     )).resolves.toEqual({ kind: 'unsupported', reason: 'not plex' });
   });
 
+  it('knows by its type what plays; one that does not say plays all it has, one that resolves nothing none', () => {
+    const resolvePlayables = async () => [];
+    const books = { source: 'books', resolvePlayables, plays: (type) => type !== 'ebook' };
+    const registry = { get: (name) => ({ books, films: { resolvePlayables }, words: {} })[name] ?? null, list: () => [], getByProvider: () => [], getByCategory: () => [] };
+    const catalog = new RegistryContentCatalogGateway({ registry });
+    expect([catalog.plays({ source: 'books' }, 'ebook'), catalog.plays({ source: 'books' }, 'audiobook'), catalog.plays({ source: 'films' }, 'film'), catalog.plays({ source: 'words' })])
+      .toEqual([false, true, true, false]);
+  });
+
   it('answers from the source alone whether playback can be prepared', () => {
     const plex = { source: 'plex', loadMediaUrl: async () => ({ url: '/x.mpd' }) };
     const youtube = { source: 'youtube' };

@@ -1,5 +1,5 @@
 // Ordered neutral catalog installation phases. Product registration stays in installed composition.
-import { currentContentAccess } from '#system/runtime/contentAccess.mjs';
+import { currentContentAccess, runWithContentAccess } from '#system/runtime/contentAccess.mjs';
 import { ContentSourceRegistry } from "../adapters/ContentSourceRegistry.mjs";
 import { FileAdapter } from "#adapters/content/media/files/FileAdapter.mjs";
 import { PlexAdapter } from "../adapters/providers/plex/PlexAdapter.mjs";
@@ -25,13 +25,14 @@ import { mediaLibraryKinds } from "../domain/library/library.mjs";
 import { SavedQueryService } from "../application/SavedQueryService.mjs";
 import { QueryTitlesService } from "../application/QueryTitlesService.mjs";
 import { QueryAnswers } from "../application/queries/QueryAnswers.mjs";
+import { OpenTitles } from "../application/queries/OpenTitles.mjs";
 import { QueryPlay } from "../application/queries/QueryPlay.mjs";
 import { QueryGatherer } from "../application/queries/QueryGatherer.mjs";
 import { createTitleSources } from "../application/queries/titleSources.mjs";
 import { PlayerKinds } from "../adapters/providers/query/PlayerKinds.mjs";
 import { PlayedFacts } from "../adapters/providers/query/PlayedFacts.mjs";
 import { createPlayerSources } from "../adapters/providers/query/playerSources.mjs";
-import { limitFactsOf } from "../adapters/CallerContent.mjs";
+import { createCallerContent, limitFactsOf } from "../adapters/CallerContent.mjs";
 import { NodePromiseDeadline } from "#adapters/scheduling/NodePromiseDeadline.mjs";
 import { YamlSavedQueryDatastore } from "../adapters/persistence/YamlSavedQueryDatastore.mjs";
 import { YamlRotationStore } from "../adapters/persistence/YamlRotationStore.mjs";
@@ -115,6 +116,7 @@ export function createCatalogSources(config, deps = {}, { curriculumEnrichment }
     ? createStationSequenceStore(path.join(listDataPath, 'content', 'surround'), sequenceLogger)
     : null;
   if (listDataPath) {
+    const openTitles = createOpenTitles({ next: (id, how) => listAdapter.nextOf(id, how), logger: deps.logger || undefined });
     const listAdapter = new ListAdapter({
       dataPath: listDataPath,
       householdId: config.householdId || null,
@@ -124,6 +126,7 @@ export function createCatalogSources(config, deps = {}, { curriculumEnrichment }
       nomusicLabels: config.nomusicLabels || [],
       musicOverlayPlaylist: config.musicOverlayPlaylist || null,
       sequenceStore,
+      openTitles,
       logger: sequenceLogger
     });
     registry.register(listAdapter, {
@@ -165,8 +168,14 @@ export function createCatalogSources(config, deps = {}, { curriculumEnrichment }
       timeZone: () => deps.configService?.getHouseholdTimezone?.(config.householdId || null),
       rotationStore: new YamlRotationStore({ rootDir: path.join(listDataPath, 'content', 'lists', 'rotations'), logger: deps.logger?.child?.({ module: 'reviewed-rotations' }) || deps.logger || null }),
     };
+    const contentCatalog = new RegistryContentCatalogGateway({ registry, logger: deps.logger || undefined });
+    const callerContent = createCallerContent({ registry, current: currentContentAccess, run: runWithContentAccess, logger: deps.logger || undefined });
+    const answers = createQueryAnswers({ queryReading, contentCatalog, callerContent, logger: deps.logger || undefined });
     registry.register(
-      new QueryAdapter(queryReading),
+      new QueryAdapter({
+        savedQueryService, registry, timeZone: queryReading.timeZone, household: config.householdId || undefined,
+        player: createQueryPlay({ answers, contentCatalog, logger: deps.logger || undefined }),
+      }),
       { category: queryManifest.capability, provider: queryManifest.provider }
     );
   }
@@ -200,8 +209,8 @@ function filmsOf(registry) {
 }
 
 /**
- * A saved query's answer whoever asks, for a player or a shelf (domain/queries). Nothing in the
- * app asks it yet: `createQueryReaders` does, to compare. Null where there are no saved queries.
+ * A saved query's answer whoever asks, for a player or a shelf (domain/queries). QueryAdapter asks it
+ * for what plays; On display does not yet: `createQueryReaders` does, to compare. Null where there are no saved queries.
  * @param {Object} deps
  * @param {Object|null} deps.queryReading - createCatalogSources': what QueryAdapter reads with
  * @param {Object} deps.contentCatalog
@@ -236,7 +245,7 @@ export function createQueryAnswers({ queryReading, contentCatalog, callerContent
 }
 
 /**
- * Such answers for a player: its titles opened, in the time a player waits.
+ * Such answers for a player, in the time a player waits.
  * @param {{answers: Object, contentCatalog: Object, logger?: Object}} deps - `answers`: createQueryAnswers'
  */
 export function createQueryPlay({ answers, contentCatalog, logger = console }) {
@@ -244,23 +253,33 @@ export function createQueryPlay({ answers, contentCatalog, logger = console }) {
   return new QueryPlay({ answers, contentCatalog, deadline: new NodePromiseDeadline(), logger: log });
 }
 
+/**
+ * Opens the titles that a query leaves for their turn, by one player's rule.
+ * @param {{next: (contentId: string, how: Object) => Promise<Object|null>, logger?: Object}} deps
+ */
+export function createOpenTitles({ next, logger = console }) {
+  return new OpenTitles({ next, deadline: new NodePromiseDeadline(), logger: logger.child?.({ module: 'open-titles' }) ?? logger });
+}
+
 /** For a program that no caller asks: the comparison. */
 const NOBODYS_LIMITS = { limited: () => false, permitted: async (rows) => rows, unrestricted: (work) => work() };
 
 /**
- * Today's two readers of saved queries and the model that takes their place, over the same sources,
- * clock and chance, so that they can be compared. It goes with the two readers.
+ * Saved queries as a player and a menu get them (`adapter`), and the reader that On display has with
+ * the model that takes its place, all over the same sources, clock and chance, to be compared. It
+ * goes with that reader.
  */
 export function createQueryReaders({
   registry, savedQueryService, queryReading, prefixAliases = {}, random, now, logger = console,
   contentCatalog = new RegistryContentCatalogGateway({ registry, prefixAliases, logger }),
 }) {
   const answers = createQueryAnswers({ queryReading, contentCatalog, callerContent: NOBODYS_LIMITS, random, logger });
+  const play = createQueryPlay({ answers, contentCatalog, logger });
   return {
-    adapter: new QueryAdapter({ ...queryReading, random, now }),
+    adapter: new QueryAdapter({ savedQueryService, registry, player: play, random, now, timeZone: queryReading.timeZone }),
     queryTitles: createQueryTitles({ registry, savedQueryService, contentCatalog, logger }),
     answers,
-    play: createQueryPlay({ answers, contentCatalog, logger }),
+    play,
   };
 }
 

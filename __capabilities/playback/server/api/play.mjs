@@ -59,6 +59,9 @@ function readReportedScope(req) {
  * @param {Object} [config.logger] - Logger instance
  * @returns {express.Router}
  */
+/** It is there, and nothing in it plays: a player that opens titles on their turn goes on to the next. */
+const PLAYS_NOTHING = 'plays-nothing';
+
 export function createPlayRouter(config) {
   const { recordPlaybackProgress, playbackReadService, logger = console } = config;
   const router = express.Router();
@@ -193,8 +196,8 @@ export function createPlayRouter(config) {
         });
         return res.status(404).json({ error: 'Item not found', source: result.source, localId: result.localId });
       }
-      if (result.kind === 'no_playables') return res.status(404).json({ error: 'No playable items found' });
-      if (result.kind === 'empty_container') return res.status(404).json({ error: 'No playable items in container' });
+      if (result.kind === 'no_playables') return res.status(404).json({ error: 'No playable items found', reason: PLAYS_NOTHING });
+      if (result.kind === 'empty_container') return res.status(404).json({ error: 'No playable items in container', reason: PLAYS_NOTHING });
       res.json(presentPublicResources(result.body));
   }));
 
@@ -220,8 +223,8 @@ export function createPlayRouter(config) {
     if (result.kind === 'item_not_found') {
       return res.status(404).json({ error: 'Item not found', source: result.source, localId: result.localId });
     }
-    if (result.kind === 'no_playables') return res.status(404).json({ error: 'No playable items found' });
-    if (result.kind === 'empty_container') return res.status(404).json({ error: 'No playable items in container' });
+    if (result.kind === 'no_playables') return res.status(404).json({ error: 'No playable items found', reason: PLAYS_NOTHING });
+    if (result.kind === 'empty_container') return res.status(404).json({ error: 'No playable items in container', reason: PLAYS_NOTHING });
     res.json(presentPublicResources(result.body));
   }));
 

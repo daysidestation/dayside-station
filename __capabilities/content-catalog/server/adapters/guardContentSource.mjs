@@ -39,6 +39,12 @@ export function contentFacts(item, source) {
   };
 }
 
+/** What a list says of itself beside its rows (its music, its order), on the rows that are left of it. */
+function withItsOwn(list, kept) {
+  if (kept === list || !kept.length) return kept;
+  return Object.assign(kept, Object.fromEntries(Object.keys(list).filter((key) => !/^\d+$/.test(key)).map((key) => [key, list[key]])));
+}
+
 export function guardContentSource(adapter, { current, category, sourceFor = () => null }) {
   async function permitted(items, access) {
     // A menu row names a film or a photo that another source holds. Check it as
@@ -87,7 +93,7 @@ export function guardContentSource(adapter, { current, category, sourceFor = () 
     return guardList(result, access);
   }
   async function guardList(result, access) {
-    if (Array.isArray(result)) return permitted(result, access);
+    if (Array.isArray(result)) return withItsOwn(result, await permitted(result, access));
     for (const key of ['items', 'children']) {
       if (Array.isArray(result?.[key])) {
         const kept = await permitted(result[key], access);

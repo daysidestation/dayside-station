@@ -296,6 +296,12 @@ export class RegistryContentCatalogGateway extends IContentCatalogGateway {
     return source.resolvePlayables(contentRef ?? resolution.localId);
   }
 
+  /** A source that plays only some of its types, or none, says so itself: `plays(type)`. */
+  plays(resolution, type = null) {
+    const source = this.#source(resolution);
+    return typeof source?.resolvePlayables === 'function' && source.plays?.(type) !== false;
+  }
+
   audioListSources() {
     return this.sourceNames().flatMap(name => this.registry.get(name)?.audioListSources?.() ?? []);
   }

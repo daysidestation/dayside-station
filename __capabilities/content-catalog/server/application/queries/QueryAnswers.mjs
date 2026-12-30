@@ -5,7 +5,7 @@
  *
  * @module content-catalog/application/queries/QueryAnswers
  */
-import { titlesIn } from '../../domain/queries/nodes.mjs';
+import { flat, titlesIn } from '../../domain/queries/nodes.mjs';
 import { asksOf, factsBook, settle } from '../../domain/queries/settle.mjs';
 
 const FACTS_MS = 5000;
@@ -53,8 +53,32 @@ export class QueryAnswers {
    * @returns {Promise<Object|null>} the Result, or null when there is no such query
    */
   async answer(query, moment, person, { limits } = {}) {
+    return this.#answer(query, moment, person, { limits });
+  }
+
+  /**
+   * The first thing in a query's answer, reading its entries one after another until there is one.
+   * @returns {Promise<{cover?: string|string[], first: Object|null}>} `cover`: of the query, or of the one in it
+   *   that comes first
+   */
+  async first(query, moment, person, { limits } = {}) {
+    const asked = this.#gatherer.queryNamed(query);
+    if (!asked || asked.cover) return { cover: asked?.cover, first: null };
+    // Which entry comes first is known of these only when all are read.
+    const steps = asked.choose === 'first' ? [asked] : asked.entries.map((entry) => ({ ...asked, entries: [entry] }));
+    // A title the caller may not see is not the first, so theirs is looked for among all.
+    const limit = this.#callerContent.limited() ? undefined : 1;
+    for (const step of steps) {
+      const result = await this.#answer(step, moment, person, { limits, limit });
+      const [node] = result.nodes;
+      if (node) return { cover: node.cover, first: flat([node])[0] ?? null };
+    }
+    return { first: null };
+  }
+
+  async #answer(query, moment, person, { limits, limit }) {
     const { unrestricted } = this.#callerContent;
-    const gathered = await unrestricted(() => this.#gatherer.gather(query, moment, { limits }));
+    const gathered = await unrestricted(() => this.#gatherer.gather(query, moment, { limits, limit }));
     if (!gathered) return null;
     const { factsMs = FACTS_MS, until = Infinity } = limits ?? {};
     const timeoutMs = Math.max(0, Math.min(factsMs, until - this.#clock()));
@@ -75,7 +99,7 @@ export class QueryAnswers {
       held = await this.#deadline.run(check, { timeoutMs, message: 'no answer in time' });
     } catch (error) {
       unsure = true;
-      this.#logger.warn?.('content.query.limits_failed', { error: error?.message });
+      this.#logger.warn?.('content.query.limits_failed', { error: error?.code ?? error?.name });
     }
     const seen = new Set(held);
     // A check that got no answer does not say which titles it was for.
@@ -90,7 +114,7 @@ export class QueryAnswers {
       try {
         return await this.#deadline.run(this.#readers.get(fact).read(wanted, moment, person), { timeoutMs, message: 'no answer in time' });
       } catch (error) {
-        this.#logger.warn?.('content.query.facts_failed', { fact, error: error?.message });
+        this.#logger.warn?.('content.query.facts_failed', { fact, error: error?.code ?? error?.name });
         return wanted.map((ask) => [ask, { known: false, failed: true }]);
       }
     }));

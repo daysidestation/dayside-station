@@ -15,8 +15,8 @@ export const pickOne = (value, random) => (Array.isArray(value) ? value[Math.flo
 
 /**
  * The kinds of a saved query's entries that play: each entry becomes the items of
- * its kind, whole, with its own filters and order. QueryAdapter asks it for a queue,
- * and the sources of the query model (playerSources.mjs) ask it for a query's titles.
+ * its kind, whole, with its own filters and order. The sources of the query model
+ * (playerSources.mjs) ask it.
  */
 export class PlayerKinds {
   #savedQueryService;
@@ -27,7 +27,16 @@ export class PlayerKinds {
   #rotationStore;
   #random;
 
-  /** @param {Object} deps - as QueryAdapter's */
+  /**
+   * @param {Object} deps
+   * @param {import('../../../application/SavedQueryService.mjs').SavedQueryService} deps.savedQueryService
+   * @param {Object} [deps.fileAdapter] - FileAdapter, for freshvideo
+   * @param {Object} [deps.mediaProgressMemory] - what was watched
+   * @param {Object} [deps.registry] - the content source registry
+   * @param {{ read: (works: string) => Array }} [deps.surroundSegments] - YamlSurroundSegmentReader
+   * @param {{ read: (program: string) => Object|null }} [deps.rotationStore]
+   * @param {() => number} [deps.random] - uniform [0, 1)
+   */
   constructor({ savedQueryService, fileAdapter, mediaProgressMemory, registry, surroundSegments, rotationStore, random = Math.random } = {}) {
     this.#savedQueryService = savedQueryService;
     this.#fileAdapter = fileAdapter || null;
@@ -91,7 +100,7 @@ export class PlayerKinds {
 
   /**
    * Resolve a single content entry from the items array.
-   * Dispatches by source type (freshvideo, immich, plex, surround-segments).
+   * Dispatches by source type (freshvideo, immich, reviewed-rotation, surround-segments).
    * @param {Object} entry - Content entry with source, params, etc.
    * @param {{now: Date, limit?: number, fail?: Function}} options - `limit`: surround-segments
    *   only, the clips wanted. `fail(source, id)`: told of each part that could not be read;
@@ -116,10 +125,6 @@ export class PlayerKinds {
 
     if (src === 'surround-segments') {
       return this.#resolveSurroundSegments(entry, { limit, fail });
-    }
-
-    if (src === 'plex') {
-      return this.#resolvePlexEntry(entry, { fail });
     }
 
     console.warn(`[QueryAdapter] Unknown content source: ${src}`);
@@ -205,34 +210,6 @@ export class PlayerKinds {
   }
 
   /**
-   * Resolve one named Plex item (episode, movie, playlist, show) to its
-   * playables: `- type: plex, contentId: plex:663034`. Lets a saved list hold a
-   * single known video, e.g. a fireplace with the root-level `audio:` playing
-   * under it.
-   * @param {Object} entry - `{ type: 'plex', contentId }`
-   * @returns {Promise<Array>}
-   */
-  async #resolvePlexEntry(entry, { fail }) {
-    const contentId = entry.contentId;
-    if (typeof contentId !== 'string' || !/^plex:.+/.test(contentId)) {
-      console.warn(`[QueryAdapter] plex entry needs contentId "plex:<id>", got: ${contentId}`);
-      return [];
-    }
-    try {
-      const resolved = this.#registry?.resolve?.(contentId);
-      if (!resolved?.adapter?.resolvePlayables) {
-        console.warn(`[QueryAdapter] plex entry not resolvable: ${contentId}`);
-        return [];
-      }
-      return await resolved.adapter.resolvePlayables(resolved.localId) || [];
-    } catch (err) {
-      console.warn(`[QueryAdapter] plex entry failed: ${contentId}`, err.message);
-      fail('plex', contentId);
-      return [];
-    }
-  }
-
-  /**
    * Resolve a freshvideo query to a single playable item.
    * Lists videos from each source, adds sourcePriority and date,
    * enriches with watch state, then applies freshvideo strategy.
@@ -281,7 +258,7 @@ export class PlayerKinds {
           });
         }
       } catch (err) {
-        console.warn(`[QueryAdapter] Failed to list freshvideo source ${sourcePath}:`, err.message);
+        console.warn(`[QueryAdapter] Failed to list freshvideo source ${sourcePath}:`, err.code ?? err.name);
         fail('files', `files:${videoPath}`);
       }
     }
@@ -357,7 +334,7 @@ export class PlayerKinds {
         if (item) recordings.set(contentId, { item, contentTimeline: this.#recordingTimeline(resolved.adapter, item) });
         else console.warn(`[QueryAdapter] surround-segments recording not found: ${contentId}`);
       } catch (err) {
-        console.warn(`[QueryAdapter] surround-segments recording failed: ${contentId}`, err.message);
+        console.warn(`[QueryAdapter] surround-segments recording failed: ${contentId}`, err.code ?? err.name);
         fail('surround-segments', contentId);
       }
     }));
@@ -485,7 +462,7 @@ export class PlayerKinds {
     const searches = match === 'all' ? [personIds] : personIds.map(id => [id]);
     const results = await Promise.all(searches.map(ids =>
       adapter.search({ personIds: ids, mediaType: mediaType || undefined }).catch(err => {
-        console.warn(`[QueryAdapter] Immich people search failed for ${ids.join(',')}:`, err.message);
+        console.warn(`[QueryAdapter] Immich people search failed for ${ids.join(',')}:`, err.code ?? err.name);
         fail();
         return { items: [] };
       })
@@ -512,7 +489,7 @@ export class PlayerKinds {
     const { tags, mediaType, yearFrom, yearTo } = params;
     const results = await Promise.all(tags.map(tag =>
       adapter.search({ tags: [tag], mediaType: mediaType || undefined }).catch(err => {
-        console.warn(`[QueryAdapter] Immich tag search failed for ${tag}:`, err.message);
+        console.warn(`[QueryAdapter] Immich tag search failed for ${tag}:`, err.code ?? err.name);
         fail();
         return { items: [] };
       })
@@ -556,7 +533,7 @@ export class PlayerKinds {
           dateFrom: dayBefore.toISOString(),
           dateTo: dayAfter.toISOString(),
         }).catch(err => {
-          console.warn(`[QueryAdapter] Immich search failed for ${year}:`, err.message);
+          console.warn(`[QueryAdapter] Immich search failed for ${year}:`, err.code ?? err.name);
           fail();
           return { items: [] };
         })

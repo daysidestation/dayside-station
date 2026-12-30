@@ -3,7 +3,7 @@ import { isResumeWorthy } from "#shared/contracts/media/resumePlaces.mjs";
 import { placeToResume } from "../../domain/services/mediaSpots.mjs";
 import { stampIso } from "../../domain/stampEpoch.mjs";
 import { QueueService as QueuePolicy } from "../../../../content-catalog/server/queue-policy.mjs";
-import { orderWatchedByRecency, isOrderedWork, libraryKindMap } from "../../../../content-catalog/server/queue-policy.mjs";
+import { orderWatchedByRecency, isOrderedWork, isUnopened, libraryKindMap } from "../../../../content-catalog/server/queue-policy.mjs";
 
 /** Where `start` (a content id, or `source:localId`) is in the playables; -1 when absent. */
 function indexOfStart(playables, start) {
@@ -42,6 +42,8 @@ export class QueueService extends QueuePolicy {
   /** True when the source marked these playables `orderedWork`, or they are a book, talk series or course (see orderedWork.mjs). */
   isOrderedWork(playables) {
     if (playables?.orderedWork === true) return true;
+    // Titles of a query are works each of its own, books too.
+    if (Array.isArray(playables) && playables.some(isUnopened)) return false;
     let config = null;
     try { config = this.libraryKinds(); } catch { config = null; }
     return isOrderedWork(playables, libraryKindMap(config));
@@ -68,6 +70,7 @@ export class QueueService extends QueuePolicy {
    * Order a resolved container for playback.
    *
    * - `preserveOrder` (a program): the container's order, resume positions attached.
+   * - `inOrder` (a query of titles): the same, unless `shuffle` is asked.
    * - An ordered work (a book, a talk series, a course heard as audio; `ordered`, or
    *   isOrderedWork): the container's order, never reordered or shuffled (`shuffle` is
    *   ignored), and the returned array carries `startIndex`, where to start. See #ordered.
@@ -110,7 +113,7 @@ export class QueueService extends QueuePolicy {
   }
 
   async #watchOrdered(playables, source, shuffle) {
-    if (playables.preserveOrder) {
+    if (playables.preserveOrder || (playables.inOrder && !shuffle)) {
       if (!this.mediaProgressMemory) return [...playables];
       const itemSources = new Set(playables.map(p => p.source).filter(Boolean));
       if (!itemSources.size) itemSources.add(source);

@@ -29,6 +29,11 @@ export class IContentCatalogGateway {
    */
   async getContainerLeaves() { return null; }
   resolvePlayables() { throw new Error('resolvePlayables must be implemented'); }
+  /**
+   * plays(resolution, type?): whether a source has anything to play in an item of this type, known without
+   * reading it. False for a comic; true says only that there may be.
+   */
+  plays() { return true; }
   resolveLaunchables() { throw new Error('resolveLaunchables must be implemented'); }
   sourceNames() { throw new Error('sourceNames must be implemented'); }
   sourcesFor() { throw new Error('sourcesFor must be implemented'); }

@@ -549,6 +549,10 @@ export function SinglePlayer(props = {}) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clipBuffer, effectiveContentId, plex, media, open, shuffle, continuous, play?.maxVideoBitrate, play?.maxResolution, play?.transcode, play?.adaptive, play?.seconds, play?.resume, plexClientSession, remountDiagnostics, introHoldsRequest]);
 
+  const unopenedRef = useRef(false);
+  unopenedRef.current = play?.unopened === true;
+  const advanceRef = useRef(advance);
+  advanceRef.current = advance;
   const infoErrorRef = useRef(onMediaInfoError);
   infoErrorRef.current = onMediaInfoError;
   const { reload: fetchVideoInfo } = useRefreshableRead(readVideoInfo);
@@ -565,6 +569,12 @@ export function SinglePlayer(props = {}) {
       if (attempt && !retired) playbackLog('media-info-recovered', { attempts: attempt, waitedMs: Date.now() - startedAt }, { level: 'info' });
     }, (error) => {
       if (retired) return;
+      // A title of a query, opened now that its turn has come, and nothing in it plays.
+      if (unopenedRef.current && error?.body?.reason === 'plays-nothing') {
+        playbackLog('title-plays-nothing', { contentId: effectiveContentId }, { level: 'info' });
+        advanceRef.current?.();
+        return;
+      }
       // An interactive owner can offer an immediate retry before a renderer
       // exists; one that answers `false` leaves it to the Player.
       // Unattended screens still wait out transient server outages.
@@ -575,7 +585,7 @@ export function SinglePlayer(props = {}) {
     });
     void ask();
     return () => { retired = true; clearTimeout(timer); };
-  }, [fetchVideoInfo]);
+  }, [fetchVideoInfo, effectiveContentId]);
 
   useEffect(() => {
     if (!isReady || (!mediaInfo?.mediaType && !mediaInfo?.format)) {

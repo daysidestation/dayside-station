@@ -277,7 +277,7 @@ describe('useQueueController prewarm transport preservation', () => {
   ])('uses the redeemed %s transport without changing the owner queue entry', async (_label, redeemedUrl, originalFormat, expectedFormat) => {
     const { DaysideAPI } = await import('../../../../../frontend/src/lib/api.mjs');
     DaysideAPI.mockImplementation((path) => {
-      if (path === 'api/v1/queue/plex:prewarm') {
+      if (path === 'api/v1/queue/plex:prewarm?opens=titles') {
         return Promise.resolve({ items: [{ id: 'plex:movie', contentId: 'plex:movie', title: 'Movie', format: originalFormat }], audio: null });
       }
       if (path === 'api/v1/prewarm/token-1') return Promise.resolve({ url: redeemedUrl });

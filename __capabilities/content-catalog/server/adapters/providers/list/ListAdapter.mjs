@@ -176,6 +176,7 @@ export class ListAdapter {
    * @param {string[]} [config.nomusicLabels] - Array of Plex label strings for nomusic detection
    * @param {string} [config.musicOverlayPlaylist] - Plex ID for music overlay playlist
    * @param {() => Date} [config.now] - Clock for show_when visibility (default: new Date())
+   * @param {import('../../../application/queries/OpenTitles.mjs').OpenTitles} [config.openTitles] - opens a query's titles by `nextOf`
    */
   constructor(config) {
     if (!config.dataPath) {
@@ -195,6 +196,7 @@ export class ListAdapter {
     // expand a container — see YamlSequenceStore. Optional: absent, Queue
     // items expand exactly as before.
     this.sequenceStore = config.sequenceStore || null;
+    this.openTitles = config.openTitles || null;
     this.logger = config.logger || null;
 
     // Overlay config for nomusic items (ported from FolderAdapter)
@@ -677,12 +679,13 @@ export class ListAdapter {
    * that is next by the rule of a slot (of a series, new before begun). Null when there is none.
    * A play has another rule: PlaybackReadService.nextOf.
    * @param {string} contentId
+   * @param {{opening?: string[]}} [how] - lists being opened already: one of them holds itself, and gives null
    * @returns {Promise<Object|null>}
    */
-  async nextOf(contentId) {
+  async nextOf(contentId, { opening = [] } = {}) {
     const resolved = this.registry?.resolve(contentId);
-    if (!resolved?.adapter) return null;
-    return this._getNextPlayableFromChild({ id: contentId, source: contentId.split(':')[0] }, resolved);
+    if (!resolved?.adapter || opening.includes(`${resolved.adapter.source}:${resolved.localId}`)) return null;
+    return this._getNextPlayableFromChild({ id: contentId, source: contentId.split(':')[0] }, resolved, opening);
   }
 
   /**
@@ -694,7 +697,7 @@ export class ListAdapter {
    * @returns {Promise<Object|null>}
    * @private
    */
-  async _getNextPlayableFromChild(child, resolved) {
+  async _getNextPlayableFromChild(child, resolved, opening = []) {
     const { adapter } = resolved;
 
     // Build canonical ID from resolved info so legacy prefixes (e.g. "scriptures:")
@@ -721,6 +724,8 @@ export class ListAdapter {
     }
 
     if (!items || items.length === 0) return null;
+    // Titles of a query: the first that plays, each opened as a slot of its own would be.
+    if (this.openTitles?.needed(items)) return (await this.openTitles.first(items, { opening: [...opening, canonicalId] }))?.item ?? null;
     if (items.length === 1) return items[0];
 
     const storagePath = (adapter.getStoragePath ? await adapter.getStoragePath(canonicalId) : null) || child.source || 'files';
@@ -803,11 +808,15 @@ export class ListAdapter {
       });
     }
 
-    return ItemSelectionService.select(
+    const selected = ItemSelectionService.select(
       enriched,
       { now: this.now(), timeZone: this._timeZone() },
       { strategy: strategyName, allowFallback: true, random: Math.random }
     );
+    if (!this.openTitles?.needed(selected)) return selected;
+    // A picked title of a query may play nothing: then another, by the same strategy's order.
+    const found = await this.openTitles.first([...selected, ...enriched.filter((it) => !selected.includes(it))], { opening: [canonicalId] });
+    return found ? [found.item] : [];
   }
 
   // ─── List building ─────────────────────────────────────────────────

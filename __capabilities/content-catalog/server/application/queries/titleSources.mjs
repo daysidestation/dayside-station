@@ -1,8 +1,8 @@
 /**
  * The sources of titles to look at: `titles`, `list`, `newest` and `films`
  * (domain/titleLines.mjs), over the content catalog; and `named`, for a kind that is the
- * name of a source: one title of that source, there to play. It is given unopened: what it opens
- * into is for whoever plays it (QueryPlay.mjs).
+ * name of a source: one title of that source, there to play with all that it holds. None is opened
+ * here (QueryPlay.mjs).
  *
  * A source of the register is `{ find(entry, moment, { limit?, read }), ordered?, dependsOn? }` and answers
  * `{ nodes, failed, missing, asked?, until? }`; `asked`: the ids a line names, in order. `read` is the build's (SourceReads). `limit`: how many
@@ -115,7 +115,10 @@ export function createTitleSources({ contentCatalog, films = null, factsOf }) {
   const these = async (asked, { described, answer }) => ({ ...answer((await Promise.all(asked.map((id) => described(id)))).filter(Boolean)), asked });
   return {
     titles: source((line, entry) => these(idsOf(line.ids), entry)),
-    named: source((line, entry) => these(idsOf(line.contentId).filter((id) => sourceOf(id) === entry.kind), entry)),
+    named: source(async (line, entry) => {
+      const found = await these(idsOf(line.contentId).filter((id) => sourceOf(id) === entry.kind), entry);
+      return { ...found, nodes: found.nodes.map((node) => ({ ...node, whole: true })) };
+    }),
     list: source(async (line, { held, answer }) => answer((await Promise.all(idsOf(line.id).map((id) => held(id, () => list(id))))).flat())),
     newest: source(async (line, { held, answer }) => answer((await Promise.all(idsOf(line.ids).map((id) => held(id, () => newest(id))))).flat())),
     films: source(async (line, { attempt, fail, answer }) => {

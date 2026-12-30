@@ -111,7 +111,7 @@ export function createApiRouters(config) {
 
   const { contentDiscovery, listBrowse, itemService } = createContentBrowseOperations({ contentCatalog, logger, contentIdResolver, contentQueryService, menuMemory });
 
-  const { playbackReadService } = createPlaybackReadOperations({ contentCatalog, contentIdResolver, contentQueryService, playResponseService, mediaProgressMemory, configService, riskMemory: playbackRiskMemory?.riskMemory ?? null, admission: playbackRiskMemory?.admission ?? null, choiceAfter: async (id) => registry.get('url')?.choiceAfter?.(id) ?? null, logger });
+  const { playbackReadService, openTitles } = createPlaybackReadOperations({ contentCatalog, contentIdResolver, contentQueryService, playResponseService, mediaProgressMemory, configService, riskMemory: playbackRiskMemory?.riskMemory ?? null, admission: playbackRiskMemory?.admission ?? null, choiceAfter: async (id) => registry.get('url')?.choiceAfter?.(id) ?? null, logger });
 
   const { proxyLogger, proxyMediaService, mintPlaybackStream, releaseStreamSession, getSubtitleSidecar, compositeHeroService, pageRenditionService, dynamicStreamService, remoteThumbnailService } = createCatalogProxyServices({ logger, mediaBasePath, registry, proxyService, configService, retroarchProxy, releasedStreamSessions });
   const passthroughHandlers = createProxyPassthroughHandlers(proxyService);
@@ -147,7 +147,7 @@ export function createApiRouters(config) {
       library: libraryRouter,
       list: createListRouter({ browseCatalog, listBrowse, viewerForRequest, recordMenuSelection: itemService.recordMenuSelection.bind(itemService), mediaDescriber, logger }),
       siblings: createSiblingsRouter({ siblingsService, contentIdResolver, logger }),
-      queue: createPlaybackQueueRouter({ contentIdResolver, contentCatalog, mediaProgressMemory, surroundStore, surroundEnforceOrder, sequenceStore, dataPath, configService, mediaDescriber, logger }),
+      queue: createPlaybackQueueRouter({ contentIdResolver, contentCatalog, mediaProgressMemory, surroundStore, surroundEnforceOrder, sequenceStore, dataPath, configService, mediaDescriber, openTitles, logger }),
       local: createLocalMediaRouter({
         localMediaAdapter, installedSource: registry.get('starter'), starterAliases: config.starterAssetAliases?.local,
         getLocalMediaResource, getLocalMediaThumbnail, logger,
@@ -178,6 +178,8 @@ export function createApiRouters(config) {
       // Read-only: where a direct play would start (the provenance intro asks
       // before play whether a title starts from the top).
       peekPlaybackStart: (compoundId) => playbackReadService.peekStartPosition({ compoundId }),
+      // Opens the titles of a query as a play does.
+      openTitles,
     }
   };
 }

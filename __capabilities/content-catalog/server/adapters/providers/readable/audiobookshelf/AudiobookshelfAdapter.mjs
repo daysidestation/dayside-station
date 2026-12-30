@@ -302,6 +302,9 @@ export class AudiobookshelfAdapter {
     }
   }
 
+  /** An ebook is read. */
+  plays(type) { return type !== 'ebook'; }
+
   /**
    * Resolve to playable items
    * @param {string} id - Item ID

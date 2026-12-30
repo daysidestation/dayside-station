@@ -46,8 +46,9 @@ export class SourceReads {
       try {
         return { value: await this.#read(source, until, work, whole ? buildMs : readMs) };
       } catch (error) {
-        this.#logger.debug?.('content.query_titles.read_failed', { source, error: error?.message });
-        return { reason: error?.message === LATE ? 'timeout' : 'unreachable' };
+        const reason = error?.message === LATE ? 'timeout' : 'unreachable';
+        this.#logger.debug?.('content.query_titles.read_failed', { source, reason });
+        return { reason };
       }
     };
   }

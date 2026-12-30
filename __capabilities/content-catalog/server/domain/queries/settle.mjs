@@ -200,7 +200,7 @@ function settleEntry(part, query, given) {
   const audio = entry.audio ?? inner?.audio;
   const grouped = () => {
     const gone = !nodes.length || (entry.kind === 'group' && !titlesIn(nodes).length);
-    return gone ? [] : [groupNode({ id: entry.id, nodes, audio })];
+    return gone ? [] : [groupNode({ id: entry.id, nodes, audio, cover: inner.query.cover })];
   };
   return {
     entry,

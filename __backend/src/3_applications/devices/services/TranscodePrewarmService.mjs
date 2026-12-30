@@ -20,6 +20,7 @@ export class TranscodePrewarmService {
   #contentIdResolver;
   #contentCatalog;
   #queueService;
+  #openTitles;
   #httpClient;
   #logger;
   #clock;
@@ -36,7 +37,7 @@ export class TranscodePrewarmService {
    */
   #prepared = new Map();
 
-  constructor({ contentIdResolver, contentCatalog, queueService, httpClient, clock, createToken, scheduler, logger = console }) {
+  constructor({ contentIdResolver, contentCatalog, queueService, httpClient, clock, createToken, scheduler, openTitles = null, logger = console }) {
     if (!contentIdResolver?.resolve || !contentCatalog?.resolvePlayables
       || !contentCatalog?.preparePlayback || !queueService?.resolveQueue || !httpClient?.get) {
       throw new Error('TranscodePrewarmService requires contentIdResolver, contentCatalog, queueService, and httpClient');
@@ -47,6 +48,7 @@ export class TranscodePrewarmService {
     this.#contentIdResolver = contentIdResolver;
     this.#contentCatalog = contentCatalog;
     this.#queueService = queueService;
+    this.#openTitles = openTitles;
     this.#httpClient = httpClient;
     this.#logger = logger;
     this.#clock = clock;
@@ -159,7 +161,13 @@ export class TranscodePrewarmService {
       if (!resolved) return [];
       const start = typeof opts.start === 'string' && opts.start ? opts.start : null;
       const items = await this.#resolveQueue(resolved, opts.shuffle, start);
-      return items?.length ? queueIdsOf(items) : [];
+      if (!items?.length) return [];
+      const queued = queueIdsOf(items);
+      // The screen reports what a title of a query opens into, as it does with the first.
+      const from = items.slice(Number.isInteger(items.startIndex) ? items.startIndex : 0);
+      if (!this.#openTitles?.needed(from.slice(0, 1))) return queued;
+      const first = await this.#openTitles.first(from, { opening: [`${resolved.source}:${resolved.localId}`] });
+      return first ? [...new Set([first.item.id, ...queued])] : queued;
     } catch (err) {
       this.#logger.warn?.('prewarm.queue-ids.error', { contentRef, error: err.message });
       return [];

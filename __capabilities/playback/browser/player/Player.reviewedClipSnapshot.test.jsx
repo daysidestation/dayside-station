@@ -1,7 +1,7 @@
 import React, {createRef} from 'react';
 import {afterEach, expect, it, vi} from 'vitest';
 import {act, cleanup, render, waitFor} from '@testing-library/react';
-import {QueryAdapter} from '../../../content-catalog/server/adapters/providers/query/QueryAdapter.mjs';
+import {queryAdapter} from '../../../../tests/_lib/savedQueries.mjs';
 import {SavedQueryService} from '../../../content-catalog/server/application/SavedQueryService.mjs';
 import {toQueueItem} from '../../server/api/queue.mjs';
 import {createPlayerSessionBridge} from '../sessions/playerSessionBridge.js';
@@ -18,7 +18,7 @@ it('carries exact reviewed clip IDs and windows from query into Player and the s
     ? {type:'reviewed-rotation',params:{program:'winter',profile:'sacred',timeZone:'UTC'}}
     : name==='clips' ? {type:'surround-segments',params:{works:'winter'}} : null});
   const plex={getItem:async id=>({id:`plex:${id}`,source:'plex',localId:id,title:'Concert',mediaType:'video',mediaUrl:'/stream',duration:100,metadata:{Media:[{Part:[{Stream:[{streamType:2}]}]}]}})};
-  const query=new QueryAdapter({savedQueryService,rotationStore:{read:()=>({groups:[{source:'query:clips',items:{
+  const query=queryAdapter({savedQueryService,rotationStore:{read:()=>({groups:[{source:'query:clips',items:{
     'plex:7#3':{...review,segment:{start:10,end:20}},'plex:7#4':{...review,segment:{start:30,end:40}},
   }}]})},registry:{resolve:id=>({adapter:plex,localId:id.slice(5)})},
     surroundSegments:{read:()=>[{contentId:'plex:7',segments:[{n:3,name:'First',start:10,end:20},{n:4,name:'Second',start:30,end:40}]}]},now:()=>new Date('2026-12-01T12:00:00Z')});

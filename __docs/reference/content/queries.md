@@ -62,12 +62,12 @@ items:
 
 ## The kinds
 
-There are two families. They share the file, the folder and the service that reads it, but each is worked out by code of
-its own, and neither answers for the other.
+There are two families, in the same files and folder. For the player one model works out both
+([below](#the-model)). A display still asks a reader of its own, which knows only titles to look at.
 
 ### Items to play
 
-Worked out by `QueryAdapter`. The answer is ready for a queue: a show is already opened into its episodes.
+Ready for a queue: a show is already opened into its episodes.
 
 | `type` | Gives |
 |---|---|
@@ -86,8 +86,8 @@ gives nothing and writes a warning to the log.
 
 ### Titles to look at
 
-Worked out by `QueryTitlesService`. The answer is titles with their covers, and nothing is opened: a series stays a
-series. They go under `items:`.
+Titles with their covers, and nothing is opened: a series stays a series. They go under `items:`. How a player opens them
+is under [Playing titles to look at](#playing-titles-to-look-at).
 
 | `type` | Gives |
 |---|---|
@@ -119,11 +119,10 @@ own adapters. See [Feed query system](../feed/feed-query-system.md).
 
 ## Where the line is crossed
 
-The two families are a consequence of these, so keep them in mind when you add to either.
+Keep these in mind when you add a kind.
 
-1. **A query of titles plays nothing.** `query:<name>` opens and has no items, so a menu or program cannot use a shelf.
-   Search leaves such a query out.
-2. **A query of items cannot fill a display.** Photos and fresh videos cannot be put on a shelf.
+1. **A query of items cannot fill a display.** Photos and fresh videos cannot be put on a shelf yet.
+2. **Search leaves out a query of titles.** It can be played, but is not found by its name.
 3. **Some files hold a whole show.** `slideshow:`, `audio:`, `clips:` and a card's `duration:`, `effect:` and `zoom:` say how
    something is played, and stand beside the choice of photos.
 4. **Two kinds order themselves.** `surround-segments` shuffles and `reviewed-rotation` turns by the day inside the
@@ -131,10 +130,10 @@ The two families are a consequence of these, so keep them in mind when you add t
 
 Until that changes: put no setting of a shelf in a query, and add no new way of playing to one.
 
-## The model that takes their place
+## The model
 
-One way to ask a query, whoever asks. It is built and proved, and **nothing in the app asks it yet**: until the player and
-the displays do, everything above holds.
+One way to ask a query, whoever asks. **The player asks it**: `/queue`, `/play`, and the menus and programs that name a
+`query:`. The displays do not yet; until they do, `QueryTitlesService` answers them.
 
     gather(query, moment)             reads the sources, for the household
     settle(gathered, moment, person)  limits, rules and choice, for one person; reads nothing
@@ -152,10 +151,8 @@ the displays do, everything above holds.
   and `until` say which conditions held and when the answer may change, and `dependsOn` what it rests on (`played`),
   also when a source goes by it itself, as fresh videos do.
 - An order drawn for each ask (`random` without `per`) says with `until` that nobody may keep it.
-- A `plex` entry is its title, unopened. What it opens into is the player's (`application/queries/QueryPlay.mjs`):
-  everything that plays, or the one part that is next. Whoever asks gives the rule for "next", and there are two. A
-  program's or watchlist's slot takes a new part of a series before a begun one (`ListAdapter.nextOf`). A play takes a
-  begun one before a new one, and a book where it was heard last (`PlaybackReadService.nextOf`).
+- What a title opens into is the player's (`application/queries/QueryPlay.mjs`). A `plex` entry stands for all that it
+  holds (`whole`) and is opened into all of it. Any other title is left for its turn: see below.
 - `QueryAnswers` checks the caller's content limits for all titles at once, between the two steps. A check or a fact that
   could not be read makes the answer `pending`, which is not empty.
 - Whoever asks says how long it can wait. A shelf reads for 8 seconds. A player has 9 seconds for reading, checking and
@@ -164,7 +161,30 @@ the displays do, everything above holds.
   can look like an empty one.
 - A person's limits are applied in `settle`. `failed`, `missing` and a title's `facts` stay on the server.
 
-What it is made of is found by name. To add one, write its handler; nothing else changes.
+### Playing titles to look at
+
+A shelf is played as **its titles, in its order, each as the one part that is next**: a film, the next episode of a
+series, a book where it was heard last. They enter the queue unopened (`domain/queries/unopened.mjs`), because nobody
+waits for hundreds of titles to be opened when one starts, and because what is next should be asked when the turn comes.
+
+- `OpenTitles` opens them, by the rule of whoever plays. There are two. A program's or watchlist's slot takes a new part
+  of a series before a begun one (`ListAdapter.nextOf`). A play takes a begun one before a new one
+  (`PlaybackReadService.nextOf`).
+- A caller of `/queue` that can open a title itself says so with `opens=titles` and gets the whole shelf at once. Any
+  other gets as many as can be opened in 9 seconds, and is told how many were left. See
+  [Queue API](content-playback.md#titles-that-wait-for-their-turn).
+- `/play` of a shelf, and a slot that names one, take the first title that plays. With shuffle, or a slot's strategy, it
+  is the drawn one, or another when that plays nothing. The shelf keeps its order whatever was seen of it: to leave out
+  what was seen, the query needs a filter.
+- **What is not to be played is no part of the queue**: a comic, a magazine, a course book, a page of art. A source says
+  it of its types (`plays(type)`), so nothing is opened to find out. A shelf of them alone has an empty queue, which is no
+  failure.
+- The tile of a query in a menu has its `cover`, or else the picture of the first thing in it. Entries are read one after
+  another until there is one.
+
+### What it is made of
+
+It is found by name. To add one, write its handler; nothing else changes.
 
 | Register | There are | In |
 |---|---|---|
@@ -178,21 +198,25 @@ A handler says what it has to know (`played`, of the household or of one person)
 (`application/ports/IFactReader.mjs`) fetches all of it in one read. What nobody can say is *not known*, which is not
 "never": `watched` keeps such a title, `notPlayedFor` does not. A person's own plays are not known yet.
 
+The log names a query by its file's name, but one person's own (`~…`) only as `own`. No line of it has a title, or the text
+of a source's error.
+
 A word nobody knows is logged once (`content.query.problem`) and changes only its own entry: the condition does not hold,
 the source gives nothing, the filter keeps nothing, the order changes nothing. `hold`, `skipAfter`, `waitUntil` and `days`
 are for the lines of a list, so as filters of titles they are refused in the same way.
 
-`node tools/cli/compare-queries.cli.mjs` compares the model with today's readers for a household's own files, and only
-reads. `tests/isolated/content-queries/` does the same for invented files of every shape, and with what the
-readers answered before they shared code with the model (`todaysAnswers.json`, not to be recorded again).
+`node tools/cli/compare-queries.cli.mjs` checks a household's own files, and only reads: the shelves against the displays'
+reader, and queues and tiles against what was saved before a change. `tests/isolated/content-queries/` does the same for
+invented files of every shape, against what the old readers answered (`todaysAnswers.json` and `todaysTiles.json`, not to be
+recorded again).
 
 ## In the code
 
 | | |
 |---|---|
 | Reads, lists and writes the files | `YamlSavedQueryDatastore`, `SavedQueryService` |
-| Items to play, search, siblings | `adapters/providers/query/QueryAdapter.mjs`; its kinds: `PlayerKinds.mjs` |
-| Titles to look at | `application/QueryTitlesService.mjs`; what the kinds may hold: `domain/titleLines.mjs`; reading them: `application/queries/` |
+| A query as something that plays; search, siblings | `adapters/providers/query/QueryAdapter.mjs`, which asks `QueryPlay`; the kinds of items to play: `PlayerKinds.mjs` |
+| Titles to look at, for a display | `application/QueryTitlesService.mjs`; what the kinds may hold: `domain/titleLines.mjs`; reading them: `application/queries/` |
 | The model | `domain/queries/`, `application/queries/`; put together by `createQueryAnswers` and `createQueryPlay` |
 | Displays | [Media app technical reference](../media/media-app-technical.md), 2.9c |
 

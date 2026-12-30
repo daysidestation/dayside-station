@@ -1,11 +1,12 @@
 import { createQueueRouter } from "../api/queue.mjs";
+import { nameInLog } from "../../../content-catalog/server/queue-policy.mjs";
 import { ContentExpression } from "../../../content-catalog/server/domain/ContentExpression.mjs";
 import { ContentAccessService } from "../../../content-catalog/server/application/ContentAccessService.mjs";
 import { QueueService } from "../application/services/QueueService.mjs";
 import { QueuePresentationService } from "../application/QueuePresentationService.mjs";
 import { planSurroundQueue } from "../application/services/surroundQueuePlan.mjs";
 import { YamlSurroundStore } from "../adapters/surround/YamlSurroundStore.mjs";
-import { createStationSequenceStore } from "../../../content-catalog/server/composition/installation.mjs";
+import { createOpenTitles, createStationSequenceStore } from "../../../content-catalog/server/composition/installation.mjs";
 import { SurroundConfigProjection } from "../adapters/surround/SurroundConfigProjection.mjs";
 import { PlayResponseService } from "../application/services/PlayResponseService.mjs";
 import { MediaDescriber } from "../../../content-catalog/server/media-describer.mjs";
@@ -181,6 +182,7 @@ export function createPlaybackReadOperations({ contentCatalog, contentIdResolver
     mediaProgressMemory, timeZone: DEFAULT_TIMEZONE,
     libraryKinds: () => mediaLibraryKinds(configService?.getHouseholdAppConfig?.(null, 'media')),
   });
+  const openTitles = createOpenTitles({ next: (id, how) => playbackReadService.nextOf(id, how), logger });
   const playbackReadService = new PlaybackReadService({
     contentCatalog,
     contentIdResolver,
@@ -191,18 +193,20 @@ export function createPlaybackReadOperations({ contentCatalog, contentIdResolver
     riskMemory,
     admission,
     choiceAfter,
+    openTitles,
     logger,
   });
 
-  return { playbackReadService };
+  return { playbackReadService, openTitles };
 }
 
-export function createPlaybackQueueRouter({ contentIdResolver, contentCatalog, mediaProgressMemory, surroundStore, surroundEnforceOrder, sequenceStore = null, dataPath, configService, mediaDescriber = null, logger }) {
+export function createPlaybackQueueRouter({ contentIdResolver, contentCatalog, mediaProgressMemory, surroundStore, surroundEnforceOrder, sequenceStore = null, dataPath, configService, mediaDescriber = null, openTitles = null, logger }) {
   const sequenceLogger = logger?.child?.({ app: 'surround', module: 'station-sequence' }) ?? logger;
   const resolvedSequenceStore = sequenceStore ?? createStationSequenceStore(
     path.join(dataPath, 'content/surround'), sequenceLogger);
   return createQueueRouter({
         contentExpression: ContentExpression,
+        nameInLog,
         contentAccessService: new ContentAccessService({
           contentIdResolver,
           contentCatalog,
@@ -213,6 +217,7 @@ export function createPlaybackQueueRouter({ contentIdResolver, contentCatalog, m
           }),
           sequenceStore: resolvedSequenceStore,
           random: Math.random,
+          openTitles,
           logger: sequenceLogger,
         }),
         queuePresentationService: new QueuePresentationService({
