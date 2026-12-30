@@ -3050,7 +3050,9 @@ public final class BrowseActivity extends Activity {
         int inset = dp(ItemPage.insetDp(WindowClass.of(this).marginDp()));
         headerBox.setPaddingRelative(inset, 0, inset, dp(ItemPage.GAP_BETWEEN_GROUPS_DP));
         final boolean watched = pageWatched();
-        final long resume = VideoHeader.resumeSec(about, rowResumeSec, watched);
+        // Opened from an "Up next" card (EXTRA_ARM_NEXT): begun afresh, whatever old place it holds.
+        final boolean next = armNext && armActive();
+        final long resume = next ? 0 : VideoHeader.resumeSec(about, rowResumeSec, watched);
         final long duration = about == null ? 0 : about.optLong("durationSec", 0);
         final boolean episode = "episode".equals(kind);
         SeriesLine series = about == null ? null : SeriesLine.parse(about.optJSONObject("series"));
@@ -3092,11 +3094,11 @@ public final class BrowseActivity extends Activity {
 
         String target = inPlayerTarget();
         inPlayerShown = target;
-        ItemPage.Button spec = ItemPage.primary(!target.isEmpty(), watched, resume, duration, leafRate, title);
+        ItemPage.Button spec = ItemPage.primary(!target.isEmpty(), watched, resume, duration, leafRate, title, next);
         int glyph = spec.does == ItemPage.Primary.OPEN_PLAYER ? dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_open
                 : spec.does == ItemPage.Primary.PLAY_AGAIN ? dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_replay : R.drawable.dayside_np_play;
         boolean chip = spec.does != ItemPage.Primary.OPEN_PLAYER && leafSet.has(MediaKind.Action.PLAY_ON);
-        headerBox.addView(actionRow(glyph, spec, chip, false, (to, shuffle) -> primaryAction(spec.does, target, to)));
+        headerBox.addView(actionRow(glyph, spec, chip, false, (to, shuffle) -> primaryAction(spec, target, to)));
 
         if (spec.does != ItemPage.Primary.OPEN_PLAYER && leafSet.has(MediaKind.Action.PLAY_FROM_START)) headerBox.addView(startOver());
 
@@ -3668,15 +3670,16 @@ public final class BrowseActivity extends Activity {
 
     /** The speed note on the primary: its ink a step toward the fill. */
 
-    private void primaryAction(ItemPage.Primary does, String inPlayer, PlayButton.Target to) {
-        if (does == ItemPage.Primary.OPEN_PLAYER) {
+    private void primaryAction(ItemPage.Button spec, String inPlayer, PlayButton.Target to) {
+        if (spec.does == ItemPage.Primary.OPEN_PLAYER) {
             action("open_player");
             startActivity(new Intent(this, NowPlayingActivity.class).putExtra(NowPlayingActivity.EXTRA_TARGET, inPlayer)
                     .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP));
             return;
         }
-        // Watched: from the start (the explicit place makes home start it over). Resume: home's queue knows the place.
-        playTo(to, self(), title, subtitle, art, does == ItemPage.Primary.PLAY_AGAIN ? 0 : -1, false);
+        // Watched or up next: from the start (the explicit place makes home start it over). Resume: home's queue knows the place.
+        playTo(to, self(), title, subtitle, art, spec.startAtMs(), false);
+        armNext = false;
     }
 
     /**

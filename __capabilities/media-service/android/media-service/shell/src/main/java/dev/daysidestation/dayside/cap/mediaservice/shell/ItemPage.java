@@ -440,11 +440,23 @@ final class ItemPage {
     /** The primary button for an item: what it does and its words. */
     static final class Button extends Words {
         final Primary does;
+        /** A next episode: played for the first time, from its beginning. */
+        boolean next;
 
         Button(Primary does, String head, String time, String timeShort, String speed, String spoken) {
             super(head, time, timeShort, speed, spoken);
             this.does = does;
         }
+
+        /** Where its press starts, in ms: 0, or -1 (where home says). */
+        long startAtMs() { return next || does == Primary.PLAY_AGAIN ? 0 : -1; }
+    }
+
+    /** {@link #primary(boolean, boolean, long, long, float, String)}, for one opened from an "Up next" card when {@code next}: an old place of its own is not resumed. */
+    static Button primary(boolean inPlayer, boolean watched, long resumeSec, long durationSec, float rate, String title, boolean next) {
+        Button b = primary(inPlayer, watched, next ? 0 : resumeSec, durationSec, rate, title);
+        b.next = next;
+        return b;
     }
 
     /**

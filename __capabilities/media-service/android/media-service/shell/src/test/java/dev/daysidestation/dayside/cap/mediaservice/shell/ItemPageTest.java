@@ -126,6 +126,17 @@ public class ItemPageTest {
         assertEquals("Play Ep, 32 minutes", b.spoken);
     }
 
+    /** A next episode without a season opens its own page: the same rule as on a season's. */
+    @Test public void aNextEpisodeOnItsOwnPageStartsAtItsBeginning() {
+        ItemPage.Button next = ItemPage.primary(false, false, 1617, 1925, 1f, "Ep", true);
+        assertEquals("Play", next.head);
+        assertEquals("32 min", next.time);
+        assertEquals(0, next.startAtMs());
+        assertEquals("a resume starts where home says", -1, ItemPage.primary(false, false, 1617, 1925, 1f, "Ep", false).startAtMs());
+        assertEquals("one watched again starts at 0", 0, ItemPage.primary(false, true, 0, 1925, 1f, "Ep", false).startAtMs());
+        assertEquals("one the player holds is opened, not started", ItemPage.Primary.OPEN_PLAYER, ItemPage.primary(true, false, 1617, 1925, 1f, "Ep", true).does);
+    }
+
     @Test public void begunIsResumeWithWhatIsLeft() {
         ItemPage.Button b = ItemPage.primary(false, false, 1617, 1925, 1f, "Ep");
         assertEquals(ItemPage.Primary.RESUME, b.does);
