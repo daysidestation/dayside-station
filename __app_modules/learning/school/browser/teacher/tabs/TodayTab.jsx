@@ -1,3 +1,4 @@
+import { RosterShape } from '../panels/shapes.jsx';
 import { useSchoolApi } from '../../runtime/useSchoolApi.js';
 import { SchoolButton } from '../../portal/SchoolButton.jsx';
 /**
@@ -148,6 +149,8 @@ export default function TodayTab({ kids = [], onOpenQueue = null, backlog = null
       <PanelFrame
         title="Today"
         state={rosterState}
+        placeholder={RosterShape}
+        count={kids.length || undefined}
         retry={today.retry}
         emptyCopy="No learners on the roster."
         unavailableCopy="The daily digest isn't available on this install."

@@ -62,9 +62,7 @@ export default function FitnessLongitudinalWidget() {
     setLongitudinalSelection({ type: 'week', index, data: week });
   }, [rawData, setLongitudinalSelection]);
 
-  if (rawData === null) {
-    return <div className="longitudinal-skeleton"><div className="skeleton shimmer" style={{ height: '100%', borderRadius: 10 }} /></div>;
-  }
+  if (!rawData) return null;
 
   const dailyIdx = longitudinalSelection?.type === 'day' ? longitudinalSelection.index : null;
   const weeklyIdx = longitudinalSelection?.type === 'week' ? longitudinalSelection.index : null;

@@ -2,6 +2,7 @@ import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } f
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Button, ConfirmModal, EmptyState, FieldRow, Select, useKeyedSubmission } from '@/lib/ui';
 import { ReadingPosition, SchoolRead } from './SchoolRead.jsx';
+import { LibraryShape } from './shapes.jsx';
 import { useRouteLeaveGuard } from '@/lib/RouteLeaveGuard.jsx';
 import { instructLocation, teacherLink } from './teacherLocation.js';
 import { CueEditor, Order } from './CueEditor.jsx';
@@ -46,7 +47,7 @@ export function Library({ api }) {
     if (!Array.isArray(result?.programs) || !Array.isArray(result.materials)) throw new Error('Library unavailable');
     return result;
   }, [api]);
-  return <SchoolRead load={load} label="Library">{({ programs, materials }, deny) => {
+  return <SchoolRead load={load} label="Library" placeholder={LibraryShape}>{({ programs, materials }, deny) => {
     const row = programs.find(item => item.id === id);
     const target = (libraryId, libraryNew) => instructLocation(location, { libraryId, libraryNew });
     return <ReadingPosition>

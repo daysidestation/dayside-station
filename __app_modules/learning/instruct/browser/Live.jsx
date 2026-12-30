@@ -2,12 +2,13 @@ import { MediaControls } from './MediaControls.jsx';
 import { Suspense, useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Button, ConfirmModal, LoadingState, Select, Sheet, useKeyedSubmission } from '@/lib/ui';
+import { Button, ConfirmModal, Select, Sheet, useKeyedSubmission } from '@/lib/ui';
 import { PresentationControls, usePresentationPreview } from '../../../../__capabilities/presentation/browser/public.mjs';
 import { ClipPlayer, PrivatePreview } from './ClipPlayer.jsx';
 import { controls, modes, wholeClip } from '../portable/activity.mjs';
 import { Identity, Status } from './Progress.jsx';
-import { ReadingPosition, SchoolRead } from './SchoolRead.jsx';
+import { ReadingPosition, SchoolRead, Waiting } from './SchoolRead.jsx';
+import { AssignmentsShape, LessonShape, LiveShape } from './shapes.jsx';
 import { instructLocation } from './teacherLocation.js';
 
 const requestsDirection = action => action === 'acquire' || action === 'takeover';
@@ -46,7 +47,7 @@ export function ParticipantAssignments({ api, host }) {
     {lesson ? <>
       <Button density="compact" variant="secondary" onClick={() => setLesson(null)}>All assignments</Button>
       <Room api={api} {...lesson} />
-    </> : <SchoolRead load={load} label="My assignments">{({ assignments }, deny) => <>
+    </> : <SchoolRead load={load} label="My assignments" placeholder={AssignmentsShape}>{({ assignments }, deny) => <>
       <h3>{hosts[host]} assignments</h3>
       {assignments.length ? <ul>{assignments.map(item => {
         const live = item.continuation;
@@ -77,9 +78,9 @@ export function Live({ api }) {
         : <Link state={location.state} to={instructLocation(location, { view: 'schedule' })}>Choose a scheduled lesson</Link>}
     </header>
     {lesson ? <Room key={lesson} api={api} sessionId={lesson} /> :
-      <SchoolRead load={api.sessions} label="Live lessons">{({ sessions }, deny) =>
+      <SchoolRead load={api.sessions} label="Live lessons" placeholder={LiveShape}>{({ sessions }, deny) =>
         <>
-        {assignmentId && !sessions.some(row => row.assignmentId === assignmentId) ? <SchoolRead load={api.enrollments} onDenied={deny} label="Assignment">{({ runs, learners }) => {
+        {assignmentId && !sessions.some(row => row.assignmentId === assignmentId) ? <SchoolRead load={api.enrollments} onDenied={deny} label="Assignment" placeholder={AssignmentsShape}>{({ runs, learners }) => {
           const run = runs.find(row => row.entries.some(item => item.assignmentId === assignmentId));
           const entry = run?.entries.find(row => row.assignmentId === assignmentId);
           return entry && ['ready', 'launched'].includes(entry.state)
@@ -273,7 +274,7 @@ function Room({ api, sessionId, assignmentId }) {
   const offline = !snapshot && ([lost, closedHere].includes(status) ? <div>
     <p role="alert">{status}</p>
     <Button density="compact" onClick={retry}>Reconnect</Button>
-  </div> : <LoadingState label="Lesson" text={status + '…'} />);
+  </div> : <><p role="status">{status}…</p><Waiting label="lesson" placeholder={LessonShape} /></>);
   if (offline) return call ? <section className="instruct-library">{offline}<section>{call}</section></section> : offline;
   const { title, participantId, mode, state, instructions, cue, next, control, local, canDirect, pending } = snapshot;
   const provider = api.activities?.get(snapshot.provider);
@@ -334,7 +335,7 @@ function Activity({ snapshot, provider, send, busy, directing, setCueHost, voice
     return () => { provider.close(opened); handle.current = null; };
   }, [active, provider, send, sessionId, slotId]);
   if (!activity) return null;
-  return <Suspense fallback={<LoadingState label="Activity" text="Loading activity…" />}>
+  return <Suspense fallback={<Waiting label="activity" placeholder={LessonShape} />}>
     <provider.Lesson view={activity} name={name} busy={busy} presentationHost={setCueHost}
       paused={state === 'paused'} presenting={Boolean(snapshot.presentation)} narrating={voice}
       contribute={(input, { withdraw = false } = {}) => send.current?.('contribute', input, {

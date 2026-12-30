@@ -17,6 +17,7 @@ experiences:
       file: ./browser/kiosk.mjs
       exported: default
     widget:
+      data: none
       key: piano
       entry:
         file: "@shell/screens/widgets/OwnedPiano.jsx"

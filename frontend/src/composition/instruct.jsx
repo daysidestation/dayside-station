@@ -2,9 +2,11 @@ import { useInstructionMedia } from '../../../__app_modules/household/homeline/b
 import { createFitnessProvider } from '../../../__app_modules/wellness/fitness/browser/instruction.mjs';
 import { createPianoProvider } from '../../../__app_modules/learning/piano/browser/instruction.mjs';
 import { lazy, useContext } from 'react';
+import { HeldPage } from '../modules/Auth/heldRoute.jsx';
 import { AccessSessionContext } from '../modules/Auth/useAccessSession.js';
 import { createSchoolProvider } from '../../../__app_modules/learning/school/browser/instruction.mjs';
 import { InstructApp, activityProtocol, lessonProtocol, participantProtocol, mediaProtocol, NativeAssignments } from '../../../__app_modules/learning/instruct/browser/InstructApp.jsx';
+import WorkspaceShape from '../../../__app_modules/learning/school/browser/teacher-shape.mjs';
 
 const SchoolWorkspace = lazy(() => import('./school/teacher.jsx'));
 
@@ -70,7 +72,7 @@ const parentApi = { ...api, live: false, relationships: undefined, revoke: undef
 
 export default function Instruct() {
   const session = useContext(AccessSessionContext);
-  return <InstructApp api={session?.administrator ? parentApi : api} SchoolWorkspace={SchoolWorkspace} />;
+  return <HeldPage><InstructApp api={session?.administrator ? parentApi : api} SchoolWorkspace={SchoolWorkspace} WorkspaceShape={WorkspaceShape} /></HeldPage>;
 }
 
 export function Assignments({ host }) {

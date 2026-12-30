@@ -6,6 +6,7 @@ import { Identity, Progress, Status } from './Progress.jsx';
 import { Appointments, dateLabel, FollowUp, stateLabel } from './Today.jsx';
 import { Relationships } from './Relationships.jsx';
 import { ReadingPosition, Roster, SchoolRead } from './SchoolRead.jsx';
+import { LearnerShape, PeopleShape } from './shapes.jsx';
 
 const sections = [
   ['reading', 'Reading'], ['words', 'Cards'], ['sentences', 'Sentences'], ['debriefs', 'Debriefs'],
@@ -26,7 +27,7 @@ function History({ title, entries, empty }) {
 }
 
 export function People({ api, participantId, studyDay }) {
-  return <Roster api={api}>{(data, deny) => {
+  return <Roster api={api} placeholder={PeopleShape}>{(data, deny) => {
     if (!data.roster.length) return <>
       <h2>People</h2><EmptyState title="No learners enrolled." /><Link to="/admin/household/setup">Set up School</Link>
     </>;
@@ -46,6 +47,7 @@ function Learner({ api, participantId, roster, studyDay, today, onDenied }) {
     }
     return result;
   }, [api, participantId, studyDay]);
+  const shape = useCallback(() => <LearnerShape name={learner?.name} />, [learner?.name]);
   const navigation = <nav aria-label="Learners">
     {roster.map(({ id, name }) => <Link key={id} aria-current={id === participantId ? 'page' : undefined}
       to={instructLocation(location, { view: 'people', participantId: id, studyDay })}><Identity id={id} name={name} /></Link>)}
@@ -57,7 +59,7 @@ function Learner({ api, participantId, roster, studyDay, today, onDenied }) {
     </StateMessage>;
   }
   if (!learner) return <>{navigation}<StateMessage state="error" role="alert" title="Choose a learner on the current roster." /></>;
-  return <SchoolRead load={load} navigation={navigation} onDenied={onDenied}>
+  return <SchoolRead load={load} placeholder={shape} navigation={navigation} onDenied={onDenied}>
     {({ week, instructors, appointments, feedback, interventions }) =>
       <ReadingPosition>
         <header>

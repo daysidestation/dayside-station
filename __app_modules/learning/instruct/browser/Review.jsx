@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { Button, useKeyedSubmission } from '@/lib/ui';
 import { Identity, Status } from './Progress.jsx';
 import { SchoolRead } from './SchoolRead.jsx';
+import { ReviewShape } from './shapes.jsx';
 import { instructLocation, teacherLink } from './teacherLocation.js';
 
 const reasons = {
@@ -17,7 +18,7 @@ const actions = {
 };
 
 export function Review({ api, deny }) {
-  return <SchoolRead load={api.reviews} onDenied={deny} label="Activity reviews">{data =>
+  return <SchoolRead load={api.reviews} onDenied={deny} label="Activity reviews" placeholder={ReviewShape}>{data =>
     <Queue initial={data} api={api} deny={deny} />}</SchoolRead>;
 }
 

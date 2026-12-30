@@ -76,7 +76,8 @@ function launchEntries(launches) {
       '.consumer, outputSchema: ' + participant + '.outputSchema }' : '';
     // The station icon belongs to the standalone directory, not the embedded launch.
     const value = '{ label: ' + JSON.stringify(label) + ', icon: ' + namedImport(imports, kind === 'station' ? null : icon) +
-      ', param: ' + JSON.stringify(launch.param) + ', component: ' + loader(launch.entry) + contract + ' }';
+      ', param: ' + JSON.stringify(launch.param) + ', component: ' + loader(launch.entry) + contract +
+      (launch.placeholder ? ', placeholder: ' + namedImport(imports, launch.placeholder, 'Shape') : '') + ' }';
     for (const key of [launch.key, ...(launch.aliases ?? [])])
       rows.push('  ' + JSON.stringify(key) + ': ' + value + ',');
   }
@@ -85,17 +86,19 @@ function launchEntries(launches) {
 
 function widgetEntries(experiences) {
   const imports = [], rows = [];
-  for (const {widget, feature, launch} of experiences) {
+  const shapes = [];
+  for (const {label, widget, feature, launch} of experiences) {
     if (!widget || widget.entry.file === fitnessFacade) continue;
     const name = 'Widget' + imports.length;
     const entry = browserEntry(widget.entry);
     imports.push('import { ' + JSON.stringify(entry.exported) + ' as ' + name + ' } from ' +
       JSON.stringify(entry.file) + ';');
-    const {requires, optional, dataSources} = widget;
-    const meta = JSON.stringify({feature, requires, optional, dataSources, launchKey: launch?.key});
-    rows.push('  [' + JSON.stringify(widget.key) + ', ' + name + ', ' + meta + '],');
+    const {requires, optional, dataSources, waitsFor} = widget;
+    const meta = JSON.stringify({label, feature, requires, optional, dataSources, waitsFor, launchKey: launch?.key});
+    const shape = widget.placeholder ? '{...' + meta + ', placeholder: ' + namedImport(shapes, widget.placeholder, 'Shape') + '}' : meta;
+    rows.push('  [' + JSON.stringify(widget.key) + ', ' + name + ', ' + shape + '],');
   }
-  return [warning.trim(), ...imports,
+  return [warning.trim(), ...imports, ...shapes,
     "import { bindWidgets } from './widgetGroups.mjs';",
     "export { installWidgets } from './widgetGroups.mjs';",
     "bindWidgets('builtin', [", ...rows, ']);', ''].join('\n');
@@ -116,16 +119,20 @@ export function installWidgets(registry, group) {
 `;
 
 function fitnessEntries(experiences) {
-  const fitnessKeys = {}, aliases = {}, dashboard = {};
-  for (const {launch, widget} of experiences) {
+  const fitnessKeys = {}, aliases = {}, dashboard = {}, placeholders = {}, widgetLabels = {};
+  for (const {label, launch, widget} of experiences) {
     if (launch?.entry.file === fitnessFacade) {
       fitnessKeys[launch.key] = launch.entry.exported;
       for (const alias of launch.aliases ?? []) aliases[alias] = launch.key;
     }
-    if (widget?.entry.file === fitnessFacade) dashboard[widget.key] = widget.entry.exported;
+    if (widget?.entry.file === fitnessFacade) {
+      dashboard[widget.key] = widget.entry.exported;
+      widgetLabels[widget.key] = label;
+      if (widget.placeholder) placeholders[widget.key] = widget.placeholder.exported;
+    }
   }
   if (Object.keys(fitnessKeys).length || Object.keys(dashboard).length)
-    return data({fitnessKeys, aliases, dashboard});
+    return data({fitnessKeys, aliases, dashboard, placeholders, widgetLabels});
 }
 
 export function emit({experiences, features}, operations) {
@@ -142,7 +149,7 @@ export function emit({experiences, features}, operations) {
     if (launch || widget) capabilities[id] = {
       feature,
       launch: launch && {key: launch.key, requires: launch.requires, optional: launch.optional, modes: launch.modes},
-      widget: widget && {key: widget.key, requires: widget.requires, optional: widget.optional, inputs: widget.inputs},
+      widget: widget && {key: widget.key, requires: widget.requires, optional: widget.optional, inputs: widget.inputs, waitsFor: widget.waitsFor},
     };
     if (kind === 'station') stationTypes[id] = {
       id, label, feature, home, description, configuration, provides,

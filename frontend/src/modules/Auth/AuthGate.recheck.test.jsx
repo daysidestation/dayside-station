@@ -3,7 +3,8 @@ import { MantineProvider } from '@mantine/core';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import AuthGate from './AuthGate.jsx';
+import AuthGate, { WithoutScopedSignIn } from './AuthGate.jsx';
+import { HeldPage } from './heldRoute.jsx';
 import { SetupCheck } from './PublicAuthContext.jsx';
 
 const signedIn = (...apps) => ({ needsSetup: false, browserAccess: { signedIn: true, apps } });
@@ -310,6 +311,47 @@ it('mounts Admin afresh when the answer is for another person or household', asy
   await move('/admin/4');
   await answer(as('away', 'kim'));
   expect(mounts).toHaveLength(3);
+});
+
+describe('Instruct, which moves between two addresses', () => {
+  const as = (sub, ...apps) => ({ ...signedIn(...apps), householdId: 'home', user: { sub, hid: 'home' } });
+  const Tools = () => <HeldPage><Page name="Tools" /></HeldPage>;
+  const gate = <AuthGate app="instruct" scopedOnly><HeldPage><Page name="Instruct" /></HeldPage></AuthGate>;
+  const start = () => render(<MantineProvider><MemoryRouter initialEntries={['/instruct']}><Move />
+    <SetupCheck><WithoutScopedSignIn.Provider value={{ instruct: Tools }}><Routes>
+      <Route path="/instruct" element={gate} /><Route path="/school/teacher/*" element={gate} />
+    </Routes></WithoutScopedSignIn.Provider></SetupCheck>
+  </MemoryRouter></MantineProvider>);
+
+  it.each([['Instruct', as('sam', 'instruct')], ['Tools', as('sam')]])('keeps %s, out of use, until the next address is checked', async (name, access) => {
+    start();
+    await answer(access);
+    await move('/school/teacher/queue');
+    expect(screen.getByText(name + ' at /instruct').closest('[inert]')).not.toBeNull();
+    await answer(access);
+    expect(screen.getByText(name + ' at /school/teacher/queue').closest('[inert]')).toBeNull();
+    expect(mounts).toEqual([name]);
+  });
+
+  it('starts afresh for another person, and removes the page of one no longer admitted', async () => {
+    start();
+    await answer(as('sam', 'instruct'));
+    await move('/school/teacher/queue');
+    await answer(as('kim', 'instruct'));
+    expect(mounts).toEqual(['Instruct', 'Instruct']);
+    await move('/instruct');
+    await answer(as('kim'));
+    hides('Instruct at /instruct');
+    shows('Tools at /instruct');
+  });
+
+  it('removes the page when the check fails', async () => {
+    start();
+    await answer(as('sam', 'instruct'));
+    await move('/school/teacher/queue');
+    await answer({}, 500);
+    hides(/ at \//);
+  });
 });
 
 it('reads again after an invite page', async () => {
