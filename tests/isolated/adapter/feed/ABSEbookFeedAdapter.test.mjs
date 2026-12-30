@@ -497,6 +497,28 @@ describe('ABSEbookFeedAdapter', () => {
     // (it may have been called for prefetch of uncached books)
   });
 
+  test.each([true, false])('prefetchAll yields between books with second cached=%s', async secondCached => {
+    const results = ['first', 'second'].map(id => ({
+      id, media: { metadata: { title: id }, ebookFormat: 'epub' },
+    }));
+    writeCacheFile('first', { bookId: 'first', chapters: [] });
+    if (secondCached) writeCacheFile('second', { bookId: 'second', chapters: [] });
+    else mockFetchEpub(await buildMockEpub(['Chapter']));
+    mockAbsClient.getLibraryItems.mockResolvedValueOnce({ results, total: 2 });
+    const adapter = createAdapter();
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(0);
+    const turns = vi.spyOn(globalThis, 'setImmediate');
+    try {
+      clock.mockReturnValueOnce(0).mockReturnValueOnce(1).mockReturnValue(60);
+      const result = await adapter.prefetchAll({ params: { library: 'lib-abc' } });
+      expect(turns).toHaveBeenCalled();
+      expect(result).toEqual({ cached: secondCached ? 0 : 1, skipped: secondCached ? 2 : 1, failed: 0 });
+    } finally {
+      turns.mockRestore();
+      clock.mockRestore();
+    }
+  });
+
   test('prefetchAll caches all books in library', async () => {
     const epubBuffer1 = await buildMockEpub(['Ch1-A', 'Ch1-B']);
     const epubBuffer2 = await buildMockEpub(['Ch2-A', 'Ch2-B']);

@@ -279,7 +279,22 @@ export class StateGatesEngine {
     };
   }
 
+  // Never await another commit here or during delivery. Mutations do not commit and the bus does not await listeners.
+  #commits = new Map();
+
   async #commit(householdId, mutate, cause) {
+    const previous = this.#commits.get(householdId);
+    const pending = (previous ?? Promise.resolve()).then(() => this.#runCommit(householdId, mutate, cause));
+    const settled = pending.catch(() => {});
+    this.#commits.set(householdId, settled);
+    try {
+      return await pending;
+    } finally {
+      if (this.#commits.get(householdId) === settled) this.#commits.delete(householdId);
+    }
+  }
+
+  async #runCommit(householdId, mutate, cause) {
     // Changes arrive in runs (one per rider): after a long one, let the station answer others first.
     if (this.#lastCommitMs > LONG_COMMIT_MS) await this.#letOthersRun();
     const startedAt = performance.now();
@@ -289,7 +304,9 @@ export class StateGatesEngine {
 
   async #commitNow(householdId, mutate, cause) {
     for (let attempt = 0; attempt < 3; attempt += 1) {
+      const loadStarted = performance.now();
       const snapshot = await this.#load(householdId);
+      if (performance.now() - loadStarted > LONG_COMMIT_MS) await this.#letOthersRun();
       const context = await this.#context(householdId);
       const graph = buildGraph(snapshot, context);
       if (!graph) throw appError('State Gates policy is unavailable', 'POLICY_UNAVAILABLE', 503);
