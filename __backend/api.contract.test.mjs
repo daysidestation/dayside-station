@@ -20,6 +20,10 @@ import { PageRenditionService } from '../__capabilities/content-catalog/server/a
 import { RemoteThumbnailService } from '../__capabilities/content-catalog/server/application/proxy/RemoteThumbnailService.mjs';
 import { PlaybackAudiencePolicy } from '../__app_modules/media/media-library/server/application/PlaybackAudiencePolicy.mjs';
 
+// Each mounted contract can issue dozens of sequential HTTP requests. Use the
+// same wall-clock ceiling as the Director contract on shared build hosts.
+vi.setConfig({ testTimeout: 120_000 });
+
 const prefix = '/api/v1/proxy';
 const providers = ['abs', 'immich', 'komga', 'plex', 'plex-live', 'plex-live-art', 'reddit'];
 const content = 'fixture media';
@@ -668,8 +672,7 @@ import { AndroidExcursionGuard } from '#apps/devices/services/AndroidExcursionGu
 const deviceWrites = row => ['device.write', 'device.manage.write', 'device.inbox.write', 'device.offline.write'].includes(row.action)
   && !['/nfc/admin', '/nfc/taps', '/otp/enroll', '/tablet-escape'].some(path => row.operation.endsWith(path));
 
-// This case makes dozens of sequential HTTP requests through the installed policy.
-it('retains live device and admin dispatch for the mounted command, inbox, storage and offline routes', { timeout: 120_000 }, async ({ onTestFinished }) => {
+it('retains live device and admin dispatch for the mounted command, inbox, storage and offline routes', async ({ onTestFinished }) => {
   const now = Date.now();
   const effects = [];
   const record = (kind, ...args) => effects.push([kind, ...args]);
