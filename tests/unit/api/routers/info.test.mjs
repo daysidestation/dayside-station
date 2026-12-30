@@ -85,7 +85,8 @@ describe('Info Router', () => {
       const { body } = await request(describedApp).get('/info/plex/12345').expect(200);
       expect(body.terms.unit).toBe('episode');
       expect(body.relations).toEqual({ tree: [], credits: [] });
-      expect(body.art).toEqual({ url: '/image/plex/12345', shape: 'tall' });
+      // An episode's picture is a frame of it (mediaArt.mjs).
+      expect(body.art).toEqual({ url: '/image/plex/12345', shape: 'landscape' });
     });
 
     it('without a describer the answer is as before', async () => {
