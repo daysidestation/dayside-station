@@ -21,7 +21,7 @@ export function mediaSessionMetadata(snapshot) {
   const item = snapshot?.currentItem;
   if (!item) return null;
   const entry = snapshot.queue?.items?.[snapshot.queue?.currentIndex] ?? null;
-  const title = typeof item.title === 'string' && item.title !== item.contentId ? item.title : (entry?.title ?? 'Playing');
+  const title = typeof item.title === 'string' && item.title !== item.contentId ? item.title : 'Playing';
   const artist = entry?.artist ?? item.artist ?? entry?.containerTitle ?? item.containerTitle ?? '';
   const album = entry?.album ?? item.album ?? '';
   const art = absoluteUrl(item.thumbnail ?? entry?.thumbnail ?? null);

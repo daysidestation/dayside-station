@@ -66,7 +66,7 @@ import { RehearsalPanel } from "../content-filter/rehearsal/RehearsalPanel.jsx";
 
 import { ZoomJoinDialog } from '../meetings/ZoomJoinDialog.jsx';
 import { zoomAvailability } from '../meetings/zoomApi.js';
-import { readableTitle } from '../household/householdModel.js';
+import { ItemTitle, titleSaid } from '../household/ItemTitle.jsx';
 
 function PeekZoom({ deviceId, name }) {
   const [answer, setAnswer] = useState(null);
@@ -217,7 +217,7 @@ function DevicePage({ deviceId }) {
   const shownItem = asked
     ? (asked.queueItemId != null && heroEntry?.queueItemId === asked.queueItemId ? heroEntry : { contentId: asked.contentId, title: asked.title })
     : snap?.currentItem ?? null;
-  const itemTitle = shownItem ? readableTitle(shownItem) : null;
+  const itemTitle = titleSaid(shownItem);
   const heroSub = heroSubtitle(shownItem, heroEntry);
   // An asked item may come without its picture: the one that is on stays until it does.
   const heroPicture = [shownItem, heroEntry, asked ? snap?.currentItem : null].find((it) => it?.thumbnail) ?? null;
@@ -344,7 +344,7 @@ function DevicePage({ deviceId }) {
       )}
       {!heroArt && (lastLoading ? <PeekLastArtShape /> : <PeekLastOnArt row={lastOn} />)}
       <div className="np-titles">
-        {shownItem && <h2 className="now-playing-title peek-item-title" title={itemTitle} data-testid="peek-item-title" data-intent={itemPending ? itemIntent.state : undefined}>{itemTitle}</h2>}
+        {shownItem && <h2 className="now-playing-title peek-item-title" title={itemTitle ?? undefined} data-testid="peek-item-title" data-intent={itemPending ? itemIntent.state : undefined}><ItemTitle item={shownItem} /></h2>}
         {subLine && <div className="np-subtitle">{subLine}</div>}
         <Text
           size="sm"

@@ -42,6 +42,7 @@ import { SessionControlsPanel, SessionControlMenuItems } from "./SessionControls
 import { LineUpOffer } from "./LineUpOffer.jsx";
 import { AddToHomeScreenItem } from "./AddToHomeScreenButton.jsx";
 import { pinTarget } from "./homeScreenPin.js";
+import { SkeletonText } from '@/lib/ui/Skeleton.jsx';
 import { heroSubtitle, heroStateWord, wherePlayingLabel, seekKeyStep } from "./nowPlayingModel.js";
 import { QualityMenuItem } from "../quality/PlaybackQualityButtons.jsx";
 import mediaLog from "../logging/mediaLog.js";
@@ -221,8 +222,8 @@ export function NowPlayingView({ destinationControlRef = null }) {
       >
         {/* The page's heading; the words a screen reader hears first. */}
         <span className="media-sr-only">{item ? 'Now Playing: ' : (readyItem ? 'Ready to play: ' : '')}</span>
-        {/* No title yet (still loading its details): nothing rather than a raw id or "Untitled". */}
-        {shown ? title : 'Nothing playing'}
+        {/* No title: nothing rather than a raw id or "Untitled"; one still being read is drawn as loading. */}
+        {shown ? title ?? (shown.naming ? <SkeletonText width="9em" /> : null) : 'Nothing playing'}
       </h1>
       {subtitle && <div className="np-subtitle" data-testid="np-meta-context">{subtitle}</div>}
       {lastLoading ? <PeekLastLineShape /> : <PeekLastOnLine row={lastHere} label="Last here" />}

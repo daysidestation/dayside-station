@@ -4023,6 +4023,10 @@ one table of them, both ways, and the only place an address is written:
 | `/library?play=<contentId>&shuffle=1&shader=<s>&volume=<v>` | Deep-link autoplay (J9), on any page's address |
 | `/library?queue=<contentId>` | Deep-link queue append, no autostart |
 
+- **A play or queue link brings an id and no name.** The session reads the name at once (`attachNames`,
+  `session/attachments.js`), also of an item that waits in the queue. Until it is read the queue, the
+  mini player, Now playing and the device's card draw the title as loading (`household/ItemTitle.jsx`);
+  "Untitled" is said only when the read is over and gave no title.
 - **An id's source is a part of its own, and an id keeps its slashes**: `plex:12` is
   `/library/item/plex/12`. Each part is encoded alone, so no address shows `%2F`. The form
   with the colon (`/library/item/plex:12`) is read for ever and never written. An id with
