@@ -1,4 +1,5 @@
 // frontend/src/modules/Media/shell/screenHandleModel.js
+import { sameContent } from "../cast/gameTargets.js";
 import { isHubSpeaker } from "../cast/speakerStart.js";
 // STEER.1a/AC4 (RQ-STEER-01): besides this device's own playback, the handle
 // covers the screen the person most recently sent to or steered — so pausing
@@ -72,7 +73,7 @@ function preemptedBy(record, snapshot) {
   // Without session ids, only a single-item play can be told apart: a
   // collection or a move legitimately moves on to other items.
   const singleItem = record.kind === 'play' && !record.command?.shuffle && !record.snapshot;
-  if (!singleItem || !ours || item.contentId === ours) return null;
+  if (!singleItem || !ours || sameContent(item.contentId, ours)) return null;
   const queued = (snapshot.queue?.items ?? []).some((q) => q?.contentId === ours);
   return queued ? null : item;
 }
@@ -87,7 +88,7 @@ export function handlePlayView({ record, entry = null, seenActive = false }) {
   const snapshot = entry && !entry.offline ? entry.snapshot ?? null : null;
   const active = !!snapshot?.currentItem && HANDLE_ACTIVE_STATES.has(snapshot.state);
   const ours = record.item?.contentId ?? record.contentId ?? null;
-  const playingOurs = active && (snapshot.currentItem.contentId === ours
+  const playingOurs = active && (sameContent(snapshot.currentItem.contentId, ours)
     || (!!record.outcomeIdentity?.sessionId && snapshot.sessionId === record.outcomeIdentity.sessionId));
   const sessionState = snapshot?.state === 'paused' ? 'paused' : 'playing';
   if (phase === 'failed' || phase === 'not-sent') return { status: 'failed', phase };

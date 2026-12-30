@@ -16,7 +16,7 @@ import { pickerHeading } from "../actions/ItemDestinationPicker.jsx";
  */
 export function ReadOnDialog({ document, title = null, opened, onClose, onComplete }) {
   const source = useMemo(() => ({
-    document, title, item: { contentId: document.contentId, title, mediaType: 'document' },
+    show: document, title, item: { contentId: document.contentId, title, mediaType: 'document' },
   }), [document, title]);
   return (
     <FormDialog opened={opened} onClose={onClose} title={pickerHeading('Read', title)}>

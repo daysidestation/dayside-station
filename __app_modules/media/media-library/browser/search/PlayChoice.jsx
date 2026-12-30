@@ -8,6 +8,7 @@
 // both, never the browser's own menu, and the release that ends a hold is
 // not a play.
 import React, { cloneElement, useCallback, useEffect, useRef, useState } from 'react';
+import { isGame } from "../cast/gameTargets.js";
 import { DestinationMenu, currentRowId } from "./DestinationList.jsx";
 import { usePlayDestination } from "../habits/usePlayDestination.js";
 import { useDestinationInteraction } from "../cast/destinationInteraction.js";
@@ -110,7 +111,8 @@ export function PlayChoice({ item, children, onPlayOn, onChooseSeveral = null, e
     'aria-haspopup': enabled ? 'menu' : undefined,
     title: enabled && children.props.title ? `${children.props.title}. Right-click or hold to choose where` : children.props.title,
   });
-  if (!enabled) return children;
+  // A game's ▶ opens its own question (actions/ItemDestinationPicker.jsx): one screen, and whose game.
+  if (!enabled || isGame(item)) return children;
   return (
     <DestinationMenu
       opened={open}

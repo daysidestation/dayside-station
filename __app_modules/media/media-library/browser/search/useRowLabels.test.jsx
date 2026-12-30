@@ -49,4 +49,13 @@ describe('useRowLabels', () => {
     const names = labels().menu.filter((e) => !e.divider).map((e) => e.label);
     expect(names).toEqual(expect.arrayContaining(['Play on Office Screen', 'Play here', 'Play Next on Office Screen', 'Open detail', 'Add to favourites']));
   });
+  it('a game is sent in words, and a console only opens', () => {
+    const wrapper = ({ children }) => <FleetContext.Provider value={{ devices: [{ id: 'office-tv', name: 'Office Screen', content_control: {} }], registry: { byId: new Map([['fleet:office-tv', { capabilities: { games: ['gb:web'] } }]]) } }}>
+      <CastTargetContext.Provider value={{ targetIds: ['office-tv'], mode: 'fork' }}>{children}</CastTargetContext.Provider></FleetContext.Provider>;
+    const { rowLabelsFor } = renderHook(() => useRowLabels(), { wrapper }).result.current;
+    const game = rowLabelsFor({ id: 'retroarch:gb/sample-game', type: 'game', title: 'Sample Game', itemType: 'leaf' });
+    expect(game).toMatchObject({ playTitle: 'Play Sample Game on Office Screen', playChoice: false, playHere: null });
+    expect(game.menu.filter((e) => !e.divider).map((e) => e.kind)).toEqual(['playOn', 'details', 'favourite']);
+    expect(rowLabelsFor({ id: 'retroarch:gb', type: 'console', title: 'Sample Console', itemType: 'container' })).toMatchObject({ read: true });
+  });
 });

@@ -10,6 +10,8 @@
 //      reads "Play on…" and opens the screen list (This device included).
 //      One tap the first time; the choice is learned. A video never plays
 //      here by default — that default was the original complaint.
+//      A game asks as well, and is never opened here: only a screen that says it
+//      runs games takes one, and whose game it is is asked before it goes.
 //   4. otherwise (music, unknown kinds)              → this device
 //
 // The ▶ always says which, by name, so a play is never a surprise: learning
@@ -19,6 +21,7 @@ import { findDevice } from '../fleet/findDevice.js';
 import { deviceKind } from "../cast/castCopy.js";
 import { deviceName } from "../fleet/deviceDisplay.js";
 import { isAppScreen } from "../fleet/appScreens.js";
+import { takesGame } from "../cast/gameTargets.js";
 import { screenIdFor } from "../house/houseApi.js";
 
 /**
@@ -37,10 +40,12 @@ const onlyShowsPages = (words) => words?.reading?.length > 0
  * page has no receiver) takes nothing; browsers and content screens take all.
  * `kind` null means unknown: allow every device that takes content at all.
  * `words` is what the device says it takes (`deviceWords`): one that only shows
- * pages plays nothing; one that has said nothing is offered.
+ * pages plays nothing; one that has said nothing is offered. A game is the exception: it goes only to a device that
+ * says it runs games, of `system` when that is known.
  */
-export function canPlayOn(device, kind, words = null) {
+export function canPlayOn(device, kind, words = null, system = null) {
   if (!device?.id) return false;
+  if (kind === 'game') return takesGame(words, system);
   if (kind !== 'document' && onlyShowsPages(words)) return false;
   if (device.type === 'browser' || String(device.id).startsWith('browser:')) return true;
   // A speaker plays sound only; so does the phone app (its native player is audio).
@@ -91,24 +96,30 @@ export function ownComputer(devices, person) {
  */
 export const AIM_UNKNOWN = Object.freeze({ targetIds: Object.freeze([]), source: 'ask', aimUnknown: true, devices: Object.freeze([]) });
 
+const ASK = Object.freeze({ targetIds: Object.freeze([]), source: 'ask', devices: Object.freeze([]) });
+
 /**
  * Resolve the destination for a play of `kind`.
- * @param {{ aimIds: string[], here?: boolean, learnedIds: string[]|null, devices: object[], localId: string|null, kind: string|null, screens?: Map<string, object> }} input
+ * @param {{ aimIds: string[], here?: boolean, learnedIds: string[]|null, devices: object[], localId: string|null, kind: string|null, system?: string|null, screens?: Map<string, object> }} input
+ *   `system`: a game's, when known
  * @returns {{ targetIds: string[], source: 'aim'|'learned'|'here'|'ask', aimUnknown?: boolean, devices: object[] }}
  */
-export function resolvePlayDestination({ aimIds = [], here = false, learnedIds = null, devices = [], localId = null, kind = null, screens }) {
+export function resolvePlayDestination({ aimIds = [], here = false, learnedIds = null, devices = [], localId = null, kind = null, system = null, screens }) {
+  const takes = (device) => canPlayOn(device, kind, deviceWords(device, screens), system);
   if (aimIds.length > 0) {
     const aimed = aimIds.map(id => findDevice(devices, id));
     // The devices are still read, could not be, or came without this one: nothing is sent to a device nobody can name.
     if (!aimed.every(Boolean)) return AIM_UNKNOWN;
+    // A game opens on one screen, and only where it runs.
+    if (kind === 'game' && !(aimed.length === 1 && takes(aimed[0]))) return ASK;
     return { targetIds: aimIds, source: 'aim', devices: aimed };
   }
   // This device chosen on purpose (the search box's destination chip): here,
   // over anything learned, without asking.
-  if (here) return { targetIds: [], source: 'here', devices: [] };
+  if (here) return kind === 'game' ? ASK : { targetIds: [], source: 'here', devices: [] };
   // Chosen "this device" (or this browser's own id) is here, on purpose.
   if (Array.isArray(learnedIds) && learnedIds.filter(id => id !== localId).length === 0) {
-    return { targetIds: [], source: 'here', devices: [] };
+    return kind === 'game' ? ASK : { targetIds: [], source: 'here', devices: [] };
   }
   const learned = (learnedIds ?? []).filter(id => id !== localId);
   if (learned.length > 0) {
@@ -117,11 +128,11 @@ export function resolvePlayDestination({ aimIds = [], here = false, learnedIds =
     // thing; a half-valid set is not what the person chose, so fall back whole.
     // Another app's screen (a piano or Fitness kiosk) is never where a play
     // lands by habit: it is only ever picked.
-    if (found.every(device => device && canPlayOn(device, kind, deviceWords(device, screens)) && !isAppScreen(device))) {
+    if (found.every(device => device && takes(device) && !isAppScreen(device))) {
       return { targetIds: learned, source: 'learned', devices: found };
     }
   }
-  if (kind === 'video') return { targetIds: [], source: 'ask', devices: [] };
+  if (kind === 'video' || kind === 'game') return ASK;
   return { targetIds: [], source: 'here', devices: [] };
 }
 

@@ -26,6 +26,8 @@ import mediaLog from "../logging/mediaLog.js";
 import { usePlayDestination } from "../habits/usePlayDestination.js";
 import { usePlayingOn } from "../fleet/usePlayingOn.js";
 import { usePhoneKeeps } from "../cast/usePhoneKeeps.jsx";
+import { GameActionRow } from "./GameActionRow.jsx";
+import { holdsGames, isGame } from "../cast/gameTargets.js";
 import { ReadActionRow } from "./ReadActionRow.jsx";
 import { readingOf } from "../lib/reading.js";
 import { containerLaunch } from "../lib/mediaPlayContext.js";
@@ -118,7 +120,9 @@ const DEFAULT_TEST_IDS = Object.freeze({
 
 /** Row 1 of an item: its Play control and More, or for something to read its Read buttons (ReadActionRow). */
 export function ItemActionRow(props) {
-  return readingOf(props.item) ? <ReadActionRow {...props} /> : <PlayActionRow {...props} />;
+  if (isGame(props.item)) return <GameActionRow {...props} />;
+  // A console holds games and opens as their list, as a series of magazines does.
+  return readingOf(props.item) || holdsGames(props.item) ? <ReadActionRow {...props} /> : <PlayActionRow {...props} />;
 }
 
 /** "Resume here · 26:00": the time goes under the words where there is no room beside them. */

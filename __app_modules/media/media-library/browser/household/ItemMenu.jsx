@@ -35,6 +35,7 @@ import { usePressHoldOffer } from "../../../../../frontend/src/lib/ui/usePressHo
 import mediaLog from "../logging/mediaLog.js";
 import { usePlayDestination } from "../habits/usePlayDestination.js";
 import { itemMenuEntries, menuItemKind, MENU_LABELS, splitItemMenu } from "../actions/itemMenuTable.js";
+import { holdsGames, isGame } from "../cast/gameTargets.js";
 import { offersShuffle } from "../../../../../__capabilities/content-catalog/browser/kind-labels.mjs";
 import { TopMoreMenu } from '@/lib/ui/TopMore.jsx';
 import { usePhoneKeeps } from "../cast/usePhoneKeeps.jsx";
@@ -164,7 +165,7 @@ export function ItemMenu({
   // then the rest behind this menu's More.
   const entries = splitItemMenu(itemMenuEntries({
     surface: 'tile',
-    kind: menuItemKind({ collection, show: isShowItem(item), reading: readingOf(item) }),
+    kind: menuItemKind({ collection, show: isShowItem(item), reading: readingOf(item), game: isGame(item), games: holdsGames(item) }),
     shuffle: offersShuffle(item),
     where: { elsewhere, short: named.short, sentence: named.sentence },
     playingOn, continueLabel, favourite, watched, removable,

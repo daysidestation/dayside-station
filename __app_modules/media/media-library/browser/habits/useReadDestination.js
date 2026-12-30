@@ -51,8 +51,8 @@ export function useReadDestination() {
 
   const elsewhere = where.targetIds.length > 0;
   /** Sends it to the screen Read names. Resolves to the screens it was sent to. */
-  const send = useCallback(async (document, title = null) => {
-    await dispatchToTarget({ targetIds: where.targetIds, document, mode: 'fork', ...(title ? { title } : {}) });
+  const send = useCallback(async (show, title = null) => {
+    await dispatchToTarget({ targetIds: where.targetIds, show, mode: 'fork', ...(title ? { title } : {}) });
     recordPlay(DOCUMENT, where.targetIds);
     pick?.clear();
     return where.targetIds;

@@ -1205,6 +1205,21 @@ search, or going to any other page. ✕ ends it and keeps the words. "Plays on"
 is not changed, and the pick teaches no habit. The shell holds the device, in
 memory only. Logged as `pick-for.opened` and `pick-for.closed`.
 
+**A game goes to a screen.** A game is a kind of its own (`cast/gameTargets.js`),
+known by its id or type, and never a video, a queue item or something that opens
+on this page. Its ▶ on a row, a tile or its own page opens one dialog
+(`cast/GameSend.jsx` in `actions/ItemDestinationPicker.jsx`), and so does Play on….
+The dialog holds the same device list as every other send, with only the screens
+that say they run the game's system (`capabilities.games`, `gb:web`). Speakers,
+phones, screens that said nothing and this page are not in it, and it goes to one
+screen. A game with no copy for screens says so. The aim and the learned screen
+name the ▶ only when that screen can run it; otherwise it reads **Play on…**. A
+console opens as its list and has no ▶. "Pick for Den TV" keeps games when Den TV
+runs them, and says that they are left out when another screen does and this one
+does not. What is on a screen is asked about before it is replaced, in its row; when
+only the server knows of it, the tray asks with **Replace it**. A refusal, and why a
+game did not start, are said in the server's words.
+
 **A press always opens the list and never changes anything by itself.** The
 whole control is one target; a click, a tap or ↓ on it opens the destination
 list, and a second press closes it. **Tab is not captured**: the search box
@@ -2217,7 +2232,7 @@ Paths are under `B/` unless they start elsewhere.
 - Length: contents rows are cut with an ellipsis (`Browse.scss:830-831`); the title wraps.
 - Count: no contents, no section (`DetailAside.jsx:62`); the first rows, then "See all N" (`DetailAside.jsx:68-73`).
 - Outcome, A4: Play is a spinner over its label until the resume read answers (`ItemActionRow.jsx:228`). The page and its contents list hold their own shapes while they are read and after a failure, with Retry (`DetailShape`, `DetailContentsShape`).
-- Kind: something to read gets Read and "Read on…", and its place is "Page n of m" (`ItemActionRow.jsx:120-122`, `ReadActionRow.jsx`, `DetailView.jsx:122-124`).
+- Kind: something to read gets Read and "Read on…", and its place is "Page n of m" (`ItemActionRow.jsx`, `ReadActionRow.jsx`, `DetailView.jsx`). A game gets "Play on <screen>" or "Play on…" (`GameActionRow.jsx`).
 - Input: all buttons; ▾ also opens with the Down key (`ItemActionRow.jsx:268-272`).
 - Target ability, D2: the ▾ list leaves out screens that cannot take the item (`search/DestinationList.jsx:67`), but Play's main part follows the aim unchecked.
 - Viewer, E4: none.
@@ -2228,7 +2243,7 @@ Paths are under `B/` unless they start elsewhere.
 - Length: one line with an ellipsis (`shell/MediaShell.scss:772-796`).
 - Count: nothing found has its words, naming the scope when one is chosen (`SearchMode.jsx:475-479`); the first results, then "Show all N" (`lib/ui/TopMore.jsx`).
 - Outcome: results are shown as they arrive, and the leading rows go above them when they come. Skeleton rows while nothing is found yet; after a failure with nothing found, a line with Retry over the rows' room.
-- Kind: something to read has no ▶ (`search/useRowLabels.js:88-89`).
+- Kind: something to read has no ▶, nor has a console; a game's ▶ opens the dialog that asks where (`search/useRowLabels.js`).
 - Input: Up and Down move through results (`ContentCombobox.jsx:571-573`, `SearchMode.jsx:595`); row actions are buttons.
 - Target ability, D2; Viewer, E4: none.
 
@@ -2269,7 +2284,7 @@ Paths are under `B/` unless they start elsewhere.
 - Presence, B1; Outcome, B1: the same status words as the Plays-on list. A failed send has its note (`DispatchTargetPicker.jsx:460`).
 - Length: ellipsis on name and meta (`cast/Cast.scss:206,226`).
 - Count: "No screens are available." (`DispatchTargetPicker.jsx:369-371`); the first few, then More (`:377-384`); speakers fold under a counted line (`:318`).
-- Kind: a document goes only to screens that show pages (`useDispatchTargetPicker.js:61-62,134-141`).
+- Kind: a document goes only to screens that show pages, and a game only to one that runs its system (`useDispatchTargetPicker.js`).
 - Input: rows and the footer are buttons.
 - Target ability: `canPlayOn` per screen (`useDispatchTargetPicker.js:140-142`); speakers are disabled for a film (`DispatchTargetPicker.jsx:293-300`).
 - Viewer, E4: none.

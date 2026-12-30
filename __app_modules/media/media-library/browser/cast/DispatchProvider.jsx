@@ -1,3 +1,4 @@
+import { isGameId } from "@shared-contracts/media/itemFormat.mjs";
 import { splitInstallTarget } from "./phoneKeeps.js";
 import { usePlaybackQuality } from "../quality/PlaybackQualityProvider.jsx";
 // frontend/src/modules/Media/cast/DispatchProvider.jsx
@@ -17,6 +18,7 @@ import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import { subscribeTopic } from "../net/ws.js";
 import { HOMELINE_TOPIC } from '@shared-contracts/media/topics.mjs';
 import { reduceDispatch, initialDispatchState, outcomePhase } from "./dispatchReducer.js";
+import { sameContent } from "./gameTargets.js";
 import { buildDispatchUrl } from "./dispatchUrl.js";
 import { TIMING } from "../constants.js";
 import mediaLog from "../logging/mediaLog.js";
@@ -39,7 +41,7 @@ function snapshotForRetry(snapshot) {
   return snapshot == null ? snapshot : JSON.parse(JSON.stringify(snapshot));
 }
 
-function buildDedupKey({ targetIds, play, queue, document = null, mode, shader, volume, shuffle, snapshot, itemAction }) {
+function buildDedupKey({ targetIds, play, queue, show = null, replaceOk = false, mode, shader, volume, shuffle, snapshot, itemAction }) {
   const common = {
     targetIds: [...targetIds].sort(),
     mode: mode ?? 'transfer',
@@ -59,9 +61,9 @@ function buildDedupKey({ targetIds, play, queue, document = null, mode, shader, 
     ...common,
     request: {
       method: 'GET',
-      verb: document ? 'display' : play ? 'play' : 'queue',
-      contentId: document?.contentId ?? (play || queue),
-      ...(document ? { page: document.page ?? null, range: document.range ?? null } : {}),
+      verb: show ? 'display' : play ? 'play' : 'queue',
+      contentId: show?.contentId ?? (play || queue),
+      ...(show ? { show, replaceOk } : {}),
       shader: shader || null,
       volume: typeof volume === 'number' && Number.isFinite(volume) ? volume : null,
       shuffle: !!shuffle,
@@ -99,7 +101,7 @@ export function DispatchProvider({ children }) {
   const inFlightRef = useRef(new Map());
   const handleHomeline = useCallback((msg, topicDeviceId) => {
     const { dispatchId, step, status, elapsedMs, error, detail, operation, queueLength, ordinal, count,
-      sessionId, ownerId, ownerInstanceId, playbackRevision, queueRevision, appliedAs } = msg;
+      sessionId, ownerId, ownerInstanceId, playbackRevision, queueRevision, appliedAs, code } = msg;
     if (typeof dispatchId !== 'string' || !dispatchId) return;
     if (!step || !status) return;
     const attempt = attemptsRef.current.get(dispatchId);
@@ -125,7 +127,7 @@ export function DispatchProvider({ children }) {
     }
     dispatch({
       type: 'STEP', dispatchId, step, status, elapsedMs, error, detail, operation, queueLength, ordinal, count,
-      sessionId, ownerId, ownerInstanceId, playbackRevision, queueRevision,
+      sessionId, ownerId, ownerInstanceId, playbackRevision, queueRevision, code,
       ...(appliedAs ? { appliedAs } : {}),
       targetId: topicDeviceId,
     });
@@ -188,7 +190,7 @@ export function DispatchProvider({ children }) {
     });
   };
 
-  const dispatchToTarget = useCallback(async ({ targetIds, play, queue, document = null, mode, shader, volume, shuffle, snapshot, title, itemAction, startOver = false, resumedFrom = null, brief = false, onConfirmed = null }, { bypassDedupe = false } = {}) => {
+  const dispatchToTarget = useCallback(async ({ targetIds, play, queue, show = null, replaceOk = false, mode, shader, volume, shuffle, snapshot, title, itemAction, startOver = false, resumedFrom = null, brief = false, onConfirmed = null }, { bypassDedupe = false } = {}) => {
     if (!Array.isArray(targetIds) || targetIds.length === 0) return [];
     // Standalone Cast / one-shot pickers bypass useContentDispatch. Capture
     // selected intent here too; Retry must replay its original frozen command.
@@ -204,14 +206,14 @@ export function DispatchProvider({ children }) {
     if (mode === 'transfer') {
       mediaLog.dispatchFailed({
         deviceId: targetIds[0] ?? null,
-        contentId: document?.contentId ?? play ?? queue ?? snapshot?.currentItem?.contentId ?? null,
+        contentId: show?.contentId ?? play ?? queue ?? snapshot?.currentItem?.contentId ?? null,
         error: 'move-unsupported',
       });
       return [];
     }
 
     const key = buildDedupKey({
-      targetIds, play, queue, document, mode, shader, volume, shuffle, snapshot, itemAction,
+      targetIds, play, queue, show, replaceOk, mode, shader, volume, shuffle, snapshot, itemAction,
     }) + (brief ? '|brief' : '');
     const inFlight = inFlightRef.current.get(key);
     const cached = dedupCacheRef.current.get(key);
@@ -222,7 +224,7 @@ export function DispatchProvider({ children }) {
       const firstDispatchIds = inFlight?.size ? [...inFlight] : cached.dispatchIds;
       mediaLog.dispatchDeduplicated({
         targetIds,
-        contentId: document?.contentId ?? play ?? queue ?? 'adopt',
+        contentId: show?.contentId ?? play ?? queue ?? 'adopt',
         mode: mode ?? 'transfer',
         reason: inFlight?.size ? 'in-flight' : 'window',
         windowMs: TIMING.DISPATCH_DEDUPE_WINDOW_MS,
@@ -248,7 +250,9 @@ export function DispatchProvider({ children }) {
     } : null;
 
     const isAdopt = !!snapshot;
-    const contentId = document?.contentId ?? play ?? queue ?? (isAdopt ? (snapshot?.currentItem?.contentId ?? 'adopt-snapshot') : null);
+    // Pages are opened; a game is played.
+    const reads = !!show && !isGameId(show.contentId);
+    const contentId = show?.contentId ?? play ?? queue ?? (isAdopt ? (snapshot?.currentItem?.contentId ?? 'adopt-snapshot') : null);
     // Human content title for the tray (additive — callers that don't pass
     // one degrade to no title, never to a raw content id in the UI).
     const contentTitle = title ?? snapshot?.currentItem?.title ?? null;
@@ -272,25 +276,25 @@ export function DispatchProvider({ children }) {
       // CONFIRMS playing — never on the mere acceptance of the request.
       if (typeof onConfirmed === 'function') followUpsRef.current.set(dispatchId, { run: onConfirmed, deviceId });
       attemptsRef.current.set(dispatchId, {
-        targetIds: [targetId], play, queue, document, mode, shader, volume, shuffle, snapshot: retrySnapshot, title, itemAction,
+        targetIds: [targetId], play, queue, show, mode, shader, volume, shuffle, snapshot: retrySnapshot, title, itemAction,
         ...(brief ? { brief: true } : {}),
       });
       retainHomelineAttempt(dispatchId, deviceId);
       dispatch({
         type: 'INITIATED', dispatchId, deviceId, contentId, title: contentTitle,
         mode: mode ?? 'transfer', operation: queue ? 'add' : 'play-now',
-        ...(document ? { kind: 'read' } : {}),
-        command: { targetIds: [targetId], play, queue, document, mode, shader, volume, shuffle, snapshot: retrySnapshot, title, itemAction },
+        ...(reads ? { kind: 'read' } : {}),
+        command: { targetIds: [targetId], play, queue, show, mode, shader, volume, shuffle, snapshot: retrySnapshot, title, itemAction },
         snapshot: retrySnapshot,
         undo,
         ...(startOver ? { startOver: true, resumedFrom } : {}),
       });
       mediaLog.dispatchInitiated({ dispatchId, deviceId, contentId, mode });
-      mediaLog.outcomeRecorded({ attemptId: dispatchId, targetId: deviceId, kind: document ? 'read' : queue ? 'add' : (isAdopt ? 'move' : 'play'), phase: 'running', contentId });
+      mediaLog.outcomeRecorded({ attemptId: dispatchId, targetId: deviceId, kind: reads ? 'read' : queue ? 'add' : (isAdopt ? 'move' : 'play'), phase: 'running', contentId });
 
       const httpPromise = isAdopt
         ? DaysideAPI(`api/v1/device/${deviceId}/load`, { dispatchId, snapshot, mode: 'adopt' }, 'POST')
-        : DaysideAPI(buildDispatchUrl({ deviceId, play, queue, document, dispatchId, shader, volume, shuffle, itemAction, brief, title: brief ? contentTitle : null, manualRetryOnly: true, installId }));
+        : DaysideAPI(buildDispatchUrl({ deviceId, play, queue, show, replaceOk, dispatchId, shader, volume, shuffle, itemAction, brief, title: brief ? contentTitle : null, manualRetryOnly: true, installId }));
       httpPromise
         .then((res) => {
           settle(dispatchId);
@@ -313,8 +317,11 @@ export function DispatchProvider({ children }) {
         .catch((err) => {
           settle(dispatchId);
           dedupCacheRef.current.delete(key);
-          dispatch({ type: 'FAILED', dispatchId, error: err?.message ?? 'network-error', failedStep: null });
-          mediaLog.dispatchFailed({ dispatchId, error: err?.message });
+          // The load was refused, or asks first ("Replace it?"): its own words, and its code.
+          const { error: words, code, failedStep } = err?.body ?? {};
+          const refused = typeof words === 'string' && !!code && (failedStep === 'load' || code === 'SCREEN_BUSY');
+          dispatch({ type: 'FAILED', dispatchId, error: err?.message ?? 'network-error', failedStep: null, ...(refused ? { code, said: words } : {}) });
+          mediaLog.dispatchFailed({ dispatchId, error: err?.message, ...(refused ? { code } : {}) });
         });
     }
 
@@ -348,13 +355,25 @@ export function DispatchProvider({ children }) {
     }
     const attempt = attemptsRef.current.get(attemptId);
     if (!attempt) return [];
-    mediaLog.outcomeRetried({ attemptId, targetId: attempt.targetIds?.[0] ?? null, contentId: attempt.document?.contentId ?? attempt.play ?? attempt.queue ?? null });
+    mediaLog.outcomeRetried({ attemptId, targetId: attempt.targetIds?.[0] ?? null, contentId: attempt.show?.contentId ?? attempt.play ?? attempt.queue ?? null });
     const replay = dispatchToTarget(attempt, { bypassDedupe: true });
     // Retire the record Retry replayed once the new attempt is initiated.
     retireAttempt(attemptId);
     dispatch({ type: 'REMOVED', dispatchId: attemptId });
     return replay;
   }, [dispatchToTarget, localController, peek, retireAttempt]);
+
+  // The screen shows something, and the person said to replace it. That yes is for this one send: `attemptsRef` does not
+  // keep it, so a later Retry asks again.
+  const replace = useCallback((attemptId) => {
+    const attempt = attemptsRef.current.get(attemptId);
+    if (!attempt) return [];
+    mediaLog.outcomeRetried({ attemptId, targetId: attempt.targetIds?.[0] ?? null, contentId: attempt.show?.contentId ?? null, replaceOk: true });
+    const replay = dispatchToTarget({ ...attempt, replaceOk: true }, { bypassDedupe: true });
+    retireAttempt(attemptId);
+    dispatch({ type: 'REMOVED', dispatchId: attemptId });
+    return replay;
+  }, [dispatchToTarget, retireAttempt]);
 
   // RELY.6a/AC2: the same attempt, sent to another chosen screen instead.
   const sendElsewhere = useCallback((attemptId, targetId) => {
@@ -483,7 +502,7 @@ export function DispatchProvider({ children }) {
       const snapshot = entry?.snapshot;
       if (!snapshot || entry.offline || entry.isStale) continue;
       const contentId = snapshot.currentItem?.contentId ?? null;
-      if (snapshot.state !== 'playing' || !contentId || contentId !== record.item?.contentId) continue;
+      if (snapshot.state !== 'playing' || !sameContent(contentId, record.item?.contentId)) continue;
       mediaLog.outcomeCleared({ attemptId: record.attemptId, targetId: record.targetId, contentId, reason: 'screen-reported-playing' });
       dispatch({ type: 'SCREEN_STATE', targetId: record.targetId, state: snapshot.state, contentId });
     }
@@ -553,9 +572,9 @@ export function DispatchProvider({ children }) {
     () => ({
       dispatches: state.byId,
       outcomes: state.byId,
-      dispatchToTarget, retry, sendElsewhere, removeDispatch, recordLocal, resolveLocal, stopAttempt, skipLocal, startOver,
+      dispatchToTarget, retry, replace, sendElsewhere, removeDispatch, recordLocal, resolveLocal, stopAttempt, skipLocal, startOver,
     }),
-    [state.byId, dispatchToTarget, retry, sendElsewhere, removeDispatch, recordLocal, resolveLocal, stopAttempt, skipLocal, startOver]
+    [state.byId, dispatchToTarget, retry, replace, sendElsewhere, removeDispatch, recordLocal, resolveLocal, stopAttempt, skipLocal, startOver]
   );
 
   return <DispatchContext.Provider value={value}>{children}</DispatchContext.Provider>;

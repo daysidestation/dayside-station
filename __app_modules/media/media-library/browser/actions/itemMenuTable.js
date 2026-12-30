@@ -62,9 +62,12 @@ export function resumeLabel(sentence, seconds) {
 
 /**
  * The kinds the table knows: a playable leaf, a collection, a still to show, and what is read (lib/reading.js):
- * `pages`, or `unplayable` for an ebook or a series of issues.
+ * `pages`, or `unplayable` for an ebook or a series of issues. A `game` is only sent to a screen, and a console (`games`)
+ * only opens as a list.
  */
-export function menuItemKind({ collection = false, show = false, reading = null } = {}) {
+export function menuItemKind({ collection = false, show = false, reading = null, game = false, games = false } = {}) {
+  if (game) return 'game';
+  if (games) return 'unplayable';
   if (reading) return reading === 'pages' ? 'pages' : 'unplayable';
   if (show) return 'show';
   return collection ? 'collection' : 'leaf';
@@ -87,14 +90,14 @@ const SURFACES = Object.freeze({
   queue: ['jump', 'moveUp', 'moveDown', 'remove', '|', 'details'],
 });
 
-// Something to read is never played or queued, on any surface.
-const READING = Object.freeze(['openScreen', 'playOn', 'details', '|', 'favourite', 'hide']);
+// Something to read, and a game, is never played here or queued, on any surface.
+const ONLY_OPENED = Object.freeze(['openScreen', 'playOn', 'details', '|', 'favourite', 'hide']);
 
 /**
  * The entries of one item menu.
  * @param {object} p
  * @param {'row'|'tile'|'detail'|'queue'} p.surface
- * @param {'leaf'|'collection'|'show'|'pages'|'unplayable'} p.kind
+ * @param {'leaf'|'collection'|'show'|'pages'|'unplayable'|'game'} p.kind
  * @param {{ elsewhere?: boolean, short?: string|null, sentence?: string|null, ask?: boolean }} [p.where]
  *   where ▶ goes: `sentence` is the Play Now words when it goes to a screen
  * @param {{ name: string }|null} [p.playingOn] the screen this item is on right now (item 5)
@@ -116,8 +119,8 @@ export function itemMenuEntries({
   favourite = false, watched = null, removable = false, quality = false, household = true, keep = [], resumable = false,
   queue = null, shuffle = true,
 }) {
-  const readable = kind === 'pages' || kind === 'unplayable';
-  const order = readable ? READING : SURFACES[surface];
+  const onlyOpened = ['pages', 'unplayable', 'game'].includes(kind);
+  const order = onlyOpened ? ONLY_OPENED : SURFACES[surface];
   if (!order) throw new Error(`itemMenuEntries: unknown surface ${surface}`);
   const elsewhere = !!where.elsewhere && !!where.short;
   const on = elsewhere ? ` on ${where.short}` : '';
@@ -173,7 +176,7 @@ const MENU_TOP = Object.freeze([['continue', 'playNow'], ['playOn'], ['playNext'
  * The surface renders the flagged ones behind one "More (k)".
  */
 export function splitItemMenu(entries = []) {
-  // Something to read has few verbs: nothing to fold away.
+  // Something to read, or a game, has few verbs: nothing to fold away.
   if (!entries.some(({ kind }) => kind === 'playNow' || kind === 'continue')) return entries;
   const top = [];
   for (const choices of MENU_TOP) {

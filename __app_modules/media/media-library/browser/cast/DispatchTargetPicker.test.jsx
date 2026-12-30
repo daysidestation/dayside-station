@@ -711,7 +711,7 @@ describe('a document', () => {
       ['browser:0123456789abcdef', { capabilities: { display: ['content'], reading: ['turn', 'close'] } }],
       ['fleet:panel', { capabilities: { display: ['content'] } }],
     ]);
-    const source = { document: { contentId: 'komga:b1', page: 125, range: [125, 128] }, title: 'Kaziranga' };
+    const source = { show: { contentId: 'komga:b1', page: 125, range: [125, 128] }, title: 'Kaziranga' };
     renderView(<MantineProvider>
       <FleetContext.Provider value={{ devices: fleetDevices, store: fleetStore, registry: { ...fleetRegistry, byId }, identity: null }}>
         <DispatchTargetPicker source={source} verb="Read" />
@@ -724,7 +724,7 @@ describe('a document', () => {
     for (const name of ['Hall Panel', 'A laptop', 'Den Speaker']) expect(screen.queryByText(name)).toBeNull();
     fireEvent.click(screen.getByText('Office TV'));
     await waitFor(() => expect(dispatchToTarget).toHaveBeenCalled());
-    expect(dispatchToTarget.mock.lastCall[0]).toMatchObject({ targetIds: ['office-tv'], document: source.document, mode: 'fork', title: 'Kaziranga' });
+    expect(dispatchToTarget.mock.lastCall[0]).toMatchObject({ targetIds: ['office-tv'], show: source.show, mode: 'fork', title: 'Kaziranga' });
   });
 });
 

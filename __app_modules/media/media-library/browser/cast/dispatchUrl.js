@@ -1,11 +1,15 @@
 import { formatDisplayRange } from '@shared-contracts/media/commands.mjs';
+import { isGameId } from '@shared-contracts/media/itemFormat.mjs';
 
 export function buildDispatchUrl({
   deviceId,
   play,
   queue,
-  // A paged document to open: `{ contentId, page, range }`, the range being the article's first and last page.
-  document = null,
+  // Something to open: `{ contentId }`, with `page` and `range` for a document (the range being the article's first and
+  // last page), and with `player` (a member id, or `nobody`) and `start: 'new'` for a game.
+  show = null,
+  // The person said yes to replacing what the screen shows. Only a game asks (`ifBusy`).
+  replaceOk = false,
   dispatchId,
   shader,
   volume,
@@ -24,13 +28,19 @@ export function buildDispatchUrl({
 }) {
   if (!deviceId) throw new Error('buildDispatchUrl: deviceId is required');
   if (!dispatchId) throw new Error('buildDispatchUrl: dispatchId is required');
-  if (!play && !queue && !document?.contentId) throw new Error('buildDispatchUrl: play, queue or document is required');
+  if (!play && !queue && !show?.contentId) throw new Error('buildDispatchUrl: play, queue or show is required');
 
   const params = new URLSearchParams();
-  if (document?.contentId) {
-    params.set('display', document.contentId);
-    if (document.page) params.set('page', String(document.page));
-    if (document.range) params.set('range', formatDisplayRange(document.range));
+  if (show?.contentId) {
+    params.set('display', show.contentId);
+    if (show.page) params.set('page', String(show.page));
+    if (show.range) params.set('range', formatDisplayRange(show.range));
+    if (isGameId(show.contentId)) {
+      params.set('ifBusy', 'ask');
+      if (replaceOk) params.set('replaceOk', '1');
+      if (show.player) params.set('player', show.player);
+      if (show.start) params.set('start', show.start);
+    }
   } else if (play) params.set('play', play);
   else {
     params.set('queue', queue);

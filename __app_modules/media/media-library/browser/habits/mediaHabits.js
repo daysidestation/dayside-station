@@ -13,6 +13,7 @@
 // Only deliberate acts are recorded: a pick when a row is opened or played,
 // a screen when something is played on purpose. Typing, scrolling and looking
 // never write here. Plain module (no React) so tests and hooks share one copy.
+import { isGame } from "../cast/gameTargets.js";
 import { browserPreference, subscribeToStorageKey } from "../../../../../frontend/src/lib/browserPreference.js";
 
 export const HABITS_KEY = 'media-app.habits';
@@ -26,11 +27,13 @@ const HALF_LIFE_MS = 30 * DAY_MS;
 const MAX_SCREEN_CHOICES = 6;
 
 const VIDEO_TYPES = new Set(['movie', 'episode', 'show', 'season', 'series', 'clip', 'video', 'trailer', 'film', 'channel']);
+const PLACED_KINDS = new Set(['video', 'audio', 'document', 'game']);
 const AUDIO_TYPES = new Set(['track', 'album', 'artist', 'song', 'audiobook', 'book', 'podcast', 'audio', 'music']);
 
-/** 'video' | 'audio' | 'document' | null — what kind of thing an item is, for screens. */
+/** 'video' | 'audio' | 'document' | 'game' | null — what kind of thing an item is, for screens. */
 export function itemKind(item) {
   if (!item) return null;
+  if (isGame(item)) return 'game';
   // `format` is the queue input's name for the same fact (resultToQueueInput).
   const mediaType = String(item.mediaType ?? item.format ?? item.metadata?.mediaType ?? '').toLowerCase();
   // Player formats name the transport too: hls_video, dash_video.
@@ -187,7 +190,7 @@ export function createHabitsStore({ getStorage = () => localStorage, now = () =>
 
     /** A deliberate play of a `kind` item went to `targetIds` ([] = this device). */
     recordScreen(kind, targetIds) {
-      if (kind !== 'video' && kind !== 'audio' && kind !== 'document') return false;
+      if (!PLACED_KINDS.has(kind)) return false;
       current();
       const ids = Array.isArray(targetIds) ? [...new Set(targetIds.filter(id => typeof id === 'string' && id))].sort() : [];
       const key = ids.join(',');

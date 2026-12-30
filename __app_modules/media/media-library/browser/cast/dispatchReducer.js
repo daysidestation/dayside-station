@@ -26,6 +26,9 @@
 //   - one "may not have started" notice per screen: a newer one replaces it;
 //   - failures are never replaced — each keeps its own Retry.
 
+import { gameStartFailure } from "@shared-contracts/media/gameStartFailures.mjs";
+import { sameContent } from "./gameTargets.js";
+
 export const initialDispatchState = Object.freeze({ byId: new Map() });
 
 /**
@@ -56,6 +59,7 @@ export function isUndelivered({ error, failedStep } = {}) {
 export function outcomePhase(d) {
   if (!d) return null;
   if (d.distance === 'here' || d.distance === 'direct') return d.phase ?? 'confirmed';
+  if (d.said) return 'failed'; // refused, or not started, in words
   if (d.status === 'failed') return isUndelivered(d) ? 'not-sent' : 'failed';
   if (d.status !== 'success') return 'running';
   const outcome = d.outcome ?? d.playback;
@@ -110,7 +114,7 @@ function supersedeUnconfirmed(byId, { attemptId, targetId }) {
 // all), and a failure after `sent` is a later phase, not a regression.
 const PHASE_RANK = Object.freeze({ running: 0, sent: 1, unconfirmed: 2, failed: 3, 'not-sent': 3, confirmed: 4 });
 // The fields that decide the phase: kept from before when a patch would regress it.
-const RESOLUTION_FIELDS = ['status', 'outcome', 'playback', 'reason', 'error', 'failedStep', 'refusal', 'outcomeIdentity'];
+const RESOLUTION_FIELDS = ['status', 'outcome', 'playback', 'reason', 'error', 'failedStep', 'refusal', 'code', 'said', 'outcomeIdentity'];
 
 function holdPhase(prev, record) {
   const before = PHASE_RANK[prev.phase];
@@ -198,6 +202,10 @@ export function reduceDispatch(state, action) {
           // reported (and resolved by its queue step) as an add.
           ...(action.appliedAs === 'add' ? { kind: 'add', operation: 'add', appliedAs: 'add' } : {}),
           ...(resolution ? { playback: resolution } : {}),
+          // The screen said why a game did not start there.
+          ...(step === 'playback' && status === 'failed' && gameStartFailure(action.code) ? {
+            status: 'failed', code: action.code, error, reason: error, said: [error, detail].filter(Boolean).join('. '),
+          } : {}),
           ...(outcomeResolution ? {
             outcome: outcomeResolution,
             reason: outcomeResolution === 'timeout' ? 'playback-unconfirmed' : prev.reason,
@@ -228,6 +236,8 @@ export function reduceDispatch(state, action) {
         status: 'failed', error: error ?? 'unknown', failedStep: failedStep ?? null, reason: error ?? 'unknown',
         // A playback-hub speaker's refusal code (castCopy.speakerRefusal words it).
         ...(action.refusal ? { refusal: action.refusal } : {}),
+        // Why the server refused it, in words for the person who sent it.
+        ...(action.said ? { said: action.said, code: action.code } : {}),
       }));
     }
     case 'SCREEN_STATE': {
@@ -238,7 +248,7 @@ export function reduceDispatch(state, action) {
       let next = state;
       for (const record of state.byId.values()) {
         if (record.targetId !== targetId || record.phase !== 'unconfirmed') continue;
-        if (record.kind !== 'play' || record.item?.contentId !== contentId) continue;
+        if (record.kind !== 'play' || !sameContent(record.item?.contentId, contentId)) continue;
         next = update(next, record.attemptId, () => ({ outcome: 'confirmed', reason: 'screen-reported-playing' }));
       }
       return next;

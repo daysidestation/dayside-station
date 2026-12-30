@@ -227,6 +227,7 @@ export function speakerRefusal(d) {
 }
 
 export function failureReason(d, phase, kind) {
+  if (d?.said) return d.said;
   if (phase === 'failed' || phase === 'not-sent') {
     const refusal = speakerRefusal(d);
     if (refusal) return refusal;

@@ -19,6 +19,8 @@ import { LocalSessionContext } from "../session/LocalSessionContext.js";
 import { ClientIdentityContext } from "../identity/ClientIdentityProvider.jsx";
 import { describeBusy } from "./castCopy.js";
 import mediaLog from "../logging/mediaLog.js";
+import { isGameId } from "@shared-contracts/media/itemFormat.mjs";
+import { gameFacts } from "./gameTargets.js";
 import { itemKind } from "../habits/mediaHabits.js";
 import { canPlayOn, deviceWords, isAudioOnlyDevice, readsDocuments } from "../habits/playDestination.js";
 import { usePlayDestination } from "../habits/usePlayDestination.js";
@@ -60,8 +62,9 @@ export function useDispatchTargetPicker({ source, onComplete, intent = 'dispatch
   // a film never keeps a sound-only device selected (an aim set earlier for music).
   const sourceItem = source?.itemAction?.item ?? source?.item
     ?? (source?.getSnapshot ? null : source?.snapshot?.currentItem) ?? null;
-  const kind = source?.document ? 'document' : itemKind(sourceItem);
-  const audioOutputsDisabled = kind === 'video' || kind === 'document';
+  const kind = source?.show ? (isGameId(source.show.contentId) ? 'game' : 'document') : itemKind(sourceItem);
+  const game = kind === 'game';
+  const audioOutputsDisabled = kind === 'video' || kind === 'document' || game;
   const audioOnlyIds = useMemo(
     () => new Set((fleet.devices ?? []).filter(isAudioOnlyDevice).map((d) => d.id)),
     [fleet.devices],
@@ -72,9 +75,9 @@ export function useDispatchTargetPicker({ source, onComplete, intent = 'dispatch
     [audioOutputsDisabled, audioOnlyIds],
   );
   const [selectedRaw, setSelected] = useState(() => new Set(defaultTargets));
-  const [multi, setMulti] = useState(() => defaultTargets.length > 1);
-  // A play, queue or document source has no session to move, so it can only ever fork.
-  const noSnapshotSource = !!(source?.play || source?.queue || source?.document) && !(source?.getSnapshot || source?.snapshot);
+  const [multi, setMulti] = useState(() => defaultTargets.length > 1 && !game);
+  // A play, queue or show source has no session to move, so it can only ever fork.
+  const noSnapshotSource = !!(source?.play || source?.queue || source?.show) && !(source?.getSnapshot || source?.snapshot);
   const localPlaying = useLocalPlaybackActive(source);
   const localSnap = useControllerSnapshot(local);
   // What plays on this device, from its own session (the fleet's copy lags).
@@ -86,7 +89,7 @@ export function useDispatchTargetPicker({ source, onComplete, intent = 'dispatch
   // pre-set to the remembered choice. Brief shows and destination-only picks
   // never touch local playback, so they never ask.
   // Reading on a screen leaves what plays here alone too.
-  const asksKeepOrStop = noSnapshotSource && !source?.document && !source?.brief && intent !== 'destination' && localPlaying;
+  const asksKeepOrStop = noSnapshotSource && !source?.show && !source?.brief && intent !== 'destination' && localPlaying;
   const [mode, setModeState] = useState(
     asksKeepOrStop ? (defaultMode ?? 'transfer')
       : (source?.itemAction || source?.brief || noSnapshotSource ? 'fork' : (defaultMode ?? 'transfer'))
@@ -102,7 +105,7 @@ export function useDispatchTargetPicker({ source, onComplete, intent = 'dispatch
   // This only controls whether the picker can offer playback choices. A
   // getSnapshot source can disappear between render and submit, so it must
   // never be used as proof that submit has a payload to dispatch.
-  const hasPotentialContent = !!(source?.getSnapshot || source?.snapshot || source?.play || source?.queue || source?.document);
+  const hasPotentialContent = !!(source?.getSnapshot || source?.snapshot || source?.play || source?.queue || source?.show);
   const hasMoveSnapshot = !!(source?.getSnapshot || source?.snapshot);
   // Move needs exactly one screen. Judged on the screens actually being sent
   // to (a tap sends before React has re-rendered the selection).
@@ -126,10 +129,12 @@ export function useDispatchTargetPicker({ source, onComplete, intent = 'dispatch
   // Screens are what can play this and show a picture; sound-only devices
   // (speakers, headphones, the phone app) are their own list, offered after
   // the screens. For a film they are listed but cannot take it.
-  const canPlay = (device) => canPlayOn(device, kind, deviceWords(device, fleet.registry?.byId));
+  const canPlay = (device) => canPlayOn(device, kind, deviceWords(device, fleet.registry?.byId), gameFacts(sourceItem)?.library?.system ?? null);
   const playable = fleetDevices.filter(device => canPlay(device) && !isAudioOnlyDevice(device)
+    // A game always comes by this list, also when the search was opened for one device.
+    && (!game || !pick || device.id === pick.deviceId)
     && (kind !== 'document' || readsDocuments(device, fleet.registry?.byId)));
-  const soundOnly = kind === 'document' ? [] : fleetDevices.filter(device => isAudioOnlyDevice(device) && !isLocalDevice(device));
+  const soundOnly = kind === 'document' || game ? [] : fleetDevices.filter(device => isAudioOnlyDevice(device) && !isLocalDevice(device));
   const weights = screenWeightsFor(sourceItem);
   // Two live installs of a phone are two rows, by model; a play from one names it.
   const { views: phoneViews } = usePhoneKeeps();
@@ -167,7 +172,7 @@ export function useDispatchTargetPicker({ source, onComplete, intent = 'dispatch
   // what already plays here has nothing to do on this device).
   const here = intent === 'destination'
     ? { device: localDevice }
-    : (kind !== 'document' && !source?.brief && !hasMoveSnapshot && (canRunHere || (fleetLocal && fleetDevices.some(device => canPlay(device) && isLocalDevice(device)))))
+    : (kind !== 'document' && !game && !source?.brief && !hasMoveSnapshot && (canRunHere || (fleetLocal && fleetDevices.some(device => canPlay(device) && isLocalDevice(device)))))
       ? { device: localDevice }
       : null;
   const [pendingId, setPendingId] = useState(null);
@@ -218,7 +223,7 @@ export function useDispatchTargetPicker({ source, onComplete, intent = 'dispatch
   const confirmReplace = useCallback((id) => {
     setPendingId(null);
     if (id === HERE_ID) return hereRef.current?.({ confirmed: true });
-    return submitRef.current?.([id]);
+    return submitRef.current?.([id], { replaceOk: true });
   }, []);
   const cancelReplace = useCallback(() => setPendingId(null), []);
 
@@ -234,7 +239,7 @@ export function useDispatchTargetPicker({ source, onComplete, intent = 'dispatch
 
   const canSubmit = selected.size > 0;
 
-  const submit = useCallback(async (idsOverride) => {
+  const submit = useCallback(async (idsOverride, { replaceOk = false } = {}) => {
     // A film never goes to a sound-only device, whatever asked for it.
     const chosen = (Array.isArray(idsOverride) ? idsOverride : Array.from(selected)).filter((id) => !isBlockedId(id));
     if (chosen.length === 0) return;
@@ -252,7 +257,11 @@ export function useDispatchTargetPicker({ source, onComplete, intent = 'dispatch
       params.snapshot = snapshot;
       mediaLog.handoffInitiated({ deviceIds: targetIds, mode });
     }
-    else if (source?.document) params.document = source.document;
+    else if (source?.show) {
+      params.show = source.show;
+      // A game asks the server too, in case the screen shows something this page has not heard of.
+      if (game && replaceOk) params.replaceOk = true;
+    }
     else if (source?.play) params.play = source.play;
     else if (source?.queue) params.queue = source.queue;
     // Human title for the progress tray (never the raw content id).
@@ -262,7 +271,7 @@ export function useDispatchTargetPicker({ source, onComplete, intent = 'dispatch
     if (source?.brief) params.brief = true;
     // The UI can expose a source before it resolves. Re-check the payload at
     // submit time so stopped playback cannot become an invalid dispatch.
-    const hasDispatchContent = !!(params.snapshot || params.play || params.queue || params.document);
+    const hasDispatchContent = !!(params.snapshot || params.play || params.queue || params.show);
     if (hasPotentialContent && !hasDispatchContent) {
       setDispatchError('Playback is no longer available. Nothing was moved.');
       return { ok: false, error: 'content-unavailable' };
@@ -303,7 +312,7 @@ export function useDispatchTargetPicker({ source, onComplete, intent = 'dispatch
         }
         dispatchIds = await dispatchToTarget(params);
         // A play chosen on purpose teaches where this kind of thing is watched.
-        if (!params.brief && (params.play || params.snapshot || params.document)) {
+        if (!params.brief && (params.play || params.snapshot || params.show)) {
           recordPlay(sourceItem ?? snapshot?.currentItem ?? null, targetIds);
         }
       } catch {
@@ -319,7 +328,7 @@ export function useDispatchTargetPicker({ source, onComplete, intent = 'dispatch
     if (hasDispatchContent) pick?.clear();
     onComplete?.({ targetIds, mode });
     return { ok: true, dispatchIds };
-  }, [moveBlockedFor, hasMoveSnapshot, selected, mode, source, dispatchToTarget, handOff, onComplete, hasPotentialContent, asksKeepOrStop, local, recordPlay, sourceItem, pick]);
+  }, [moveBlockedFor, hasMoveSnapshot, selected, mode, source, dispatchToTarget, handOff, onComplete, hasPotentialContent, asksKeepOrStop, local, recordPlay, sourceItem, pick, game]);
 
   submitRef.current = submit;
 

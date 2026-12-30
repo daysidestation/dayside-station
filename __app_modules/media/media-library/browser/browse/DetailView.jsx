@@ -46,6 +46,7 @@ import { usePhoneKeeps, useWatchPhoneKeeps } from "../cast/usePhoneKeeps.jsx";
 import { KEEP_PROBLEM_STATES } from "../cast/phoneKeeps.js";
 import { ItemActionRow } from "./ItemActionRow.jsx";
 import mediaLog from "../logging/mediaLog.js";
+import { isGame } from "../cast/gameTargets.js";
 import { readingOf } from "../lib/reading.js";
 import { GoToLinks, ClampedSummary } from "./HeaderParts.jsx";
 import { goToOf, pathFor, placeLine } from "./browseHeaderModel.js";
@@ -88,8 +89,8 @@ export function DetailView({ contentId, focusPlay = false }) {
   const playReady = !!info;
   // Prepare on look: warm the start on the screen PLAY names (server-side
   // only — nothing reaches that screen until PLAY).
-  // A document has no start to prepare.
-  const lookedAt = playReady && !readingOf(info) ? { id: contentId, ...info } : null;
+  // A document has no start to prepare, nor has a game.
+  const lookedAt = playReady && !readingOf(info) && !isGame({ id: contentId, ...info }) ? { id: contentId, ...info } : null;
   usePrepareStart(lookedAt, lookedAt ? destinationFor(lookedAt).targetIds : []);
   useEffect(() => {
     if (!focusPlay || playFocusedRef.current || !playReady) return;

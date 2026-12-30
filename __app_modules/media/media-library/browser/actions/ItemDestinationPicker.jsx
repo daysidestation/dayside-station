@@ -2,6 +2,8 @@ import React from 'react';
 import { FormDialog } from '@/lib/ui/FormDialog.jsx';
 import { useOverlayFocusReturn } from '@/lib/ui/dismiss/useOverlayFocusReturn.js';
 import { DispatchTargetPicker } from "../cast/DispatchTargetPicker.jsx";
+import { GameSend } from "../cast/GameSend.jsx";
+import { isGame } from "../cast/gameTargets.js";
 import { resultToQueueInput } from "../search/resultToQueueInput.js";
 import { isContainerInput } from "../session/containerExpansion.js";
 import { isShowItem } from "../search/showOn.js";
@@ -25,9 +27,14 @@ export function ItemDestinationPicker({ action, onClose, returnFocusRef }) {
   if (!open) return null;
   const modalProps = { opened: true, onClose, returnFocus: !returnFocusRef, zIndex: PICKER_Z_INDEX };
   const item = resultToQueueInput(action.item);
+  if (isGame(action.item)) {
+    return <FormDialog {...modalProps} title={pickerHeading('Play', item.title)}>
+      <GameSend item={action.item} onComplete={onClose} />
+    </FormDialog>;
+  }
   if (readingOf(action.item)) {
     return <FormDialog {...modalProps} title={pickerHeading('Read', item.title)}>
-      <DispatchTargetPicker source={{ document: { contentId: item.contentId }, title: item.title, item: { contentId: item.contentId, title: item.title, mediaType: 'document' } }}
+      <DispatchTargetPicker source={{ show: { contentId: item.contentId }, title: item.title, item: { contentId: item.contentId, title: item.title, mediaType: 'document' } }}
         verb="Read" onComplete={onClose} />
     </FormDialog>;
   }

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { pickHandleScreen } from "./screenHandleModel.js";
+import { handlePlayView, pickHandleScreen } from "./screenHandleModel.js";
 
 const entries = {
   tv: { snapshot: { state: 'playing', currentItem: { title: 'Bluey' } } },
@@ -8,6 +8,16 @@ const entries = {
   off: { offline: true, snapshot: { state: 'playing', currentItem: { title: 'x' } } },
 };
 const entryFor = (id) => entries[id] ?? null;
+
+describe('a game the screen reports by its own id', () => {
+  const record = { kind: 'play', phase: 'confirmed', targetId: 'tv', item: { contentId: 'retroarch:gb/sample-game' } };
+  const entry = (contentId) => ({ snapshot: { state: 'paused', currentItem: { contentId } } });
+  it('is ours, and not something else that took the screen', () => {
+    expect(handlePlayView({ record, entry: entry('arcade:gb/sample-game') })).toMatchObject({ status: 'paused' });
+    expect(handlePlayView({ record: { ...record, phase: 'unconfirmed' }, entry: entry('arcade:gb/sample-game') })).toMatchObject({ status: 'paused' });
+    expect(handlePlayView({ record, entry: entry('plex:1') })).toMatchObject({ status: 'preempted' });
+  });
+});
 
 describe('pickHandleScreen (STEER.1a/AC4)', () => {
   it('prefers the screen most recently steered while it is playing or paused', () => {

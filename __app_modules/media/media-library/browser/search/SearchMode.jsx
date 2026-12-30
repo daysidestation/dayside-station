@@ -45,6 +45,8 @@ import { ResultRow } from "../../../../../__capabilities/content-catalog/browser
 import { useSearchContext } from "./useSearchContext.js";
 import { ScopeChips } from "./ScopeChips.jsx";
 import { DestinationControl } from "./DestinationControl.jsx";
+import { isGame } from "../cast/gameTargets.js";
+import { readingOf } from "../lib/reading.js";
 import { itemsForPick, usePickFor } from "./pickFor.js";
 import { LeftOutNote, PickForChip } from "./PickForChip.jsx";
 import { PlayChoice } from "./PlayChoice.jsx";
@@ -411,19 +413,21 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
   // catalog-wide scope only (see MediaContentSearch).
   const wholeCatalog = currentScopeKey == null || currentScopeKey === scopes[0]?.key;
   const top = searchState?.top ?? null;
+  // Adding to a screen's queue: what can't be in one is left out.
+  const offered = useCallback((items) => itemsForPick(items, pick).filter((item) => !addTo || !(isGame(item) || readingOf(item))), [pick, addTo]);
   const found = useMemo(() => {
     const scores = scoresFor(searchText);
     // Shown as soon as they are found; the leading rows go above them when they come.
-    const matches = itemsForPick(collapseResultEditions(orderByIntent(state.results, top)), pick);
+    const matches = offered(collapseResultEditions(orderByIntent(state.results, top)));
     const ranked = rankByHabits(matches, scores, wholeCatalog && isSearching ? rememberedFor(searchText) : null);
     return withSections(ranked, top, (id) => scores?.has?.(id));
-  }, [state.results, top, scoresFor, rememberedFor, searchText, wholeCatalog, isSearching, pick]);
+  }, [state.results, top, scoresFor, rememberedFor, searchText, wholeCatalog, isSearching, offered]);
   // Editions once, and what was picked for these words before first.
   const crossFound = useMemo(
     () => (crossScope?.active
-      ? rankByHabits(itemsForPick(collapseResultEditions(crossScope.items ?? []), pick), scoresFor(searchText), null).slice(0, SEARCH_RESULTS_SHOWN)
+      ? rankByHabits(offered(collapseResultEditions(crossScope.items ?? [])), scoresFor(searchText), null).slice(0, SEARCH_RESULTS_SHOWN)
       : []),
-    [crossScope, scoresFor, searchText, pick],
+    [crossScope, scoresFor, searchText, offered],
   );
   // Rows on screen don't move under a hand, and what comes later is in sight (useHeldRows.js): a link's
   // card, the results, the matches elsewhere.
@@ -474,7 +478,7 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
   }, [retrySource, searchText, log]);
 
   // The empty box: Continue, then recent searches, at once from cache.
-  const continueItems = useMemo(() => itemsForPick(recents.continueItems, pick), [recents.continueItems, pick]);
+  const continueItems = useMemo(() => offered(recents.continueItems), [recents.continueItems, offered]);
   const idleActive = !invite.result && !addTo && searchText === '' && (continueItems.length + recents.searches.length) > 0;
   const idleShownRef = useRef(false);
   useEffect(() => {

@@ -35,7 +35,7 @@ async function wallOf(url) {
 
 /** Opens a document on a screen that is no share target, such as a Mac: the way the Library's own Read does. */
 async function openOn(deviceId, contentId) {
-  const answer = await DaysideAPI(buildDispatchUrl({ deviceId, document: { contentId }, dispatchId: uuid(), manualRetryOnly: true })).catch(() => null);
+  const answer = await DaysideAPI(buildDispatchUrl({ deviceId, show: { contentId }, dispatchId: uuid(), manualRetryOnly: true })).catch(() => null);
   return { ok: Boolean(answer?.ok) };
 }
 

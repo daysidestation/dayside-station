@@ -131,7 +131,8 @@ describe('habits: screens (what kind of thing → where it was played)', () => {
     expect(itemKind({ format: 'dash_video' })).toBe('video');
     expect(itemKind({ format: 'hls_video' })).toBe('video');
     expect(itemKind({ metadata: { type: 'album' } })).toBe('audio');
-    expect(itemKind({ type: 'game' })).toBeNull();
+    expect(itemKind({ type: 'game' })).toBe('game');
+    expect(itemKind({ type: 'app' })).toBeNull();
   });
 });
 

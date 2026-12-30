@@ -1,6 +1,6 @@
 // Addendum item 7: one menu table, so labels never drift between menus.
 import { describe, it, expect } from 'vitest';
-import { itemMenuEntries, moveMenuEntries, MENU_LABELS, splitItemMenu, resumeLabel } from "./itemMenuTable.js";
+import { itemMenuEntries, moveMenuEntries, MENU_LABELS, menuItemKind, splitItemMenu, resumeLabel } from "./itemMenuTable.js";
 
 const labels = (entries) => entries.filter((e) => !e.divider).map((e) => e.label);
 const kinds = (entries) => entries.filter((e) => !e.divider).map((e) => e.kind);
@@ -50,6 +50,15 @@ describe('itemMenuEntries', () => {
     expect(entries.find((e) => e.kind === 'playNext').hold).toBe('playFirst');
     expect(entries[entries.length - 1].divider).toBeUndefined();
     expect(entries.some((e, i) => e.divider && entries[i + 1]?.divider)).toBe(false);
+  });
+
+  it('a game is sent to a screen: nothing queues it or plays it here, on any surface', () => {
+    for (const surface of ['row', 'tile']) {
+      const entries = itemMenuEntries({ surface, kind: menuItemKind({ game: true }), where: { elsewhere: true, short: 'Den TV', sentence: 'Play on Den TV' }, playingOn: { name: 'Den TV' }, removable: true, quality: true });
+      expect(kinds(entries)).toEqual(['openScreen', 'playOn', 'details', 'favourite', 'hide']);
+      expect(entries.find((e) => e.kind === 'playOn').label).toBe('Play on…');
+      expect(splitItemMenu(entries)).toEqual(entries);
+    }
   });
 
   it('Move to… starts with this page, by the name it is given', () => {

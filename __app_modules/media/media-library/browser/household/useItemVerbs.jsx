@@ -13,6 +13,7 @@ import { peekApiResource } from "../../../../../frontend/src/lib/hooks/useApiRes
 import { askKind, useContentDispatch } from "../search/useContentDispatch.js";
 import { useNav } from "../shell/NavProvider.jsx";
 import { isContainer } from "../../../../../__capabilities/content-catalog/browser/combobox-state.mjs";
+import { isGame } from "../cast/gameTargets.js";
 import { ItemDestinationPicker } from "../actions/ItemDestinationPicker.jsx";
 import mediaLog from "../logging/mediaLog.js";
 import { HOUSEHOLD_PATHS } from "./householdApi.js";
@@ -42,6 +43,8 @@ export function useItemVerbs() {
   const [choice, setChoice] = useState(null);
 
   const playLeaf = useCallback((item, entry, from) => {
+    // A game goes on from its own save, not from a spot in it.
+    if (isGame(item)) return 'ask';
     const record = entry === undefined ? householdEntryFor(item.id) : entry;
     const plan = resumePlan(record);
     // A TV episode plays in its show: the show begun at the episode, its later
@@ -94,10 +97,12 @@ export function useItemVerbs() {
       }
       // `ctx.items`: several leaf items played as one queue, in order (History's ▶).
       case 'playItems': {
-        const items = Array.isArray(ctx.items) && ctx.items.length ? ctx.items : [item];
+        // A game in the sitting is no part of a queue.
+        const items = (Array.isArray(ctx.items) && ctx.items.length ? ctx.items : [item]).filter((one) => !isGame(one));
+        if (!items.length) { setOneShot({ kind: 'playOn', item, ...from }); return 'picker'; }
         const at = Array.isArray(ctx.targetIds) ? { ...from, targetIds: ctx.targetIds } : from;
         const route = playItemsAsQueue?.(items, at);
-        if (route === 'ask') { setOneShot({ kind: 'playOn', item, items, ...from }); return 'picker'; }
+        if (route === 'ask') { setOneShot({ kind: 'playOn', item: items[0], items, ...from }); return 'picker'; }
         return route;
       }
       case 'playHere':

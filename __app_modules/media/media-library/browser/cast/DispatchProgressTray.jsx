@@ -255,7 +255,7 @@ function farCopy(d, phase, name, kind) {
         secondary: [title, hubRefusal(d) ?? notSentReason(d, kind)].filter(Boolean).join(' · '),
       };
     case 'failed': {
-      const refusal = hubRefusal(d);
+      const refusal = d.said ?? hubRefusal(d);
       if (refusal) {
         return { primary: isAdd ? `Couldn't add ${title ?? 'it'} to ${name}` : `Couldn't ${isRead ? 'open' : 'play'} ${title ?? 'it'} on ${name}`, secondary: refusal };
       }
@@ -372,7 +372,7 @@ function rowText(d, phase, name, kind) {
   return d.distance === 'here' || d.distance === 'direct' ? localCopy(d, phase, name) : farCopy(d, phase, name, kind);
 }
 
-function TrayRow({ d, retry, removeDispatch, sendElsewhere, recordLocal, stopAttempt, skipLocal, startOver }) {
+function TrayRow({ d, retry, replace, removeDispatch, sendElsewhere, recordLocal, stopAttempt, skipLocal, startOver }) {
   const isLocal = d.distance === 'here' || d.distance === 'direct';
   const targetId = d.targetId ?? d.deviceId;
   const { device } = useDevice(d.distance === 'here' ? null : targetId);
@@ -425,7 +425,8 @@ function TrayRow({ d, retry, removeDispatch, sendElsewhere, recordLocal, stopAtt
   const { primary, secondary } = rowText(d, phase, name, kind);
   const showRemote = !isLocal && (phase === 'confirmed' || phase === 'unconfirmed');
   const retryLabel = phase === 'unconfirmed' ? 'Try again' : 'Retry';
-  const showRetry = RETRYABLE_PHASES.has(phase) && !HOUSEHOLD_KINDS.has(d.kind)
+  const asksToReplace = d.code === 'SCREEN_BUSY';
+  const showRetry = RETRYABLE_PHASES.has(phase) && !asksToReplace && !HOUSEHOLD_KINDS.has(d.kind)
     && (isLocal ? !!(d.command?.item ?? d.item)?.contentId : true);
   // PLAY.4a: the confirmation of a play that continued from a saved spot.
   const showStartOver = d.startOver === true && typeof startOver === 'function'
@@ -476,7 +477,12 @@ function TrayRow({ d, retry, removeDispatch, sendElsewhere, recordLocal, stopAtt
             <IconRefresh size={14} aria-hidden /> {retryLabel}
           </PlainButton>
         )}
-        {showRetry && phase !== 'unconfirmed' && <SendElsewhere d={d} sendElsewhere={sendElsewhere} />}
+        {asksToReplace && (
+          <PlainButton data-testid={`dispatch-replace-${attemptId}`} onClick={() => replace(attemptId)} className="cast-tray-action">
+            <IconPlayerPlayFilled size={14} aria-hidden /> Replace it
+          </PlainButton>
+        )}
+        {(showRetry || asksToReplace) && phase !== 'unconfirmed' && <SendElsewhere d={d} sendElsewhere={sendElsewhere} />}
         {dismissible && (
           <PlainButton
             data-testid={`dispatch-dismiss-${attemptId}`}
@@ -525,7 +531,7 @@ function AnnouncedText({ d }) {
  *   region still announces it.
  */
 export function DispatchProgressTray({ handleOwnsPlays = false } = {}) {
-  const { dispatches, outcomes, retry, removeDispatch, sendElsewhere, recordLocal, stopAttempt, skipLocal, startOver } = useDispatch();
+  const { dispatches, outcomes, retry, replace, removeDispatch, sendElsewhere, recordLocal, stopAttempt, skipLocal, startOver } = useDispatch();
   const all = [...(outcomes ?? dispatches).values()];
   const owned = handleOwnsPlays ? pickHandlePlay(all) : null;
   const shown = owned ? all.filter((d) => d !== owned) : all;
@@ -540,6 +546,7 @@ export function DispatchProgressTray({ handleOwnsPlays = false } = {}) {
               key={d.attemptId ?? d.dispatchId}
               d={d}
               retry={retry}
+              replace={replace}
               removeDispatch={removeDispatch}
               sendElsewhere={sendElsewhere}
               recordLocal={recordLocal}

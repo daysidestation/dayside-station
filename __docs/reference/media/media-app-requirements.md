@@ -135,6 +135,7 @@ The redesign deliberately reversed or extended these rules of the earlier spec.
 | RQ-PLACE-12 | From the handle, Move to… MUST move this device's playback to a chosen screen at the same spot and queue, honouring the stop-or-keep choice. | P0 | PLACE.8a · H2 |
 | RQ-PLACE-13 | From another screen's controls, Move to… MUST move that screen's playback to any other screen, including this device. | P1 | PLACE.9a |
 | RQ-PLACE-14 | Video, audio and photo slideshows MUST move at the same spot. Live items MUST start fresh on the new screen. | P0 | PLACE.7a · Q5 |
+| RQ-PLACE-15 | A game MUST be offered only to screens that say they run it, one at a time, and MUST NOT play on this device or be queued. When it is refused, or does not start, the sender MUST be told why in words. | P1 | PLACE.3a |
 
 ### 5.4 STEER — control what's playing
 

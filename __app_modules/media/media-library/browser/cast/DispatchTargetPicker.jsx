@@ -283,7 +283,9 @@ export function DispatchTargetPicker({ source, onComplete, autoFocus = true, ver
   const showsStopSwitch = (hasMoveSnapshot || asksKeepOrStop) && pickable.length > 0 && !isDestination && !source?.brief;
   const moveNeedsOne = hasMoveSnapshot && multi && mode === 'transfer' && selectedDevices.length > 1;
   const ctaLabel = isDestination ? `Set destination: ${targetLabel}` : `${verbOn(verb)} ${targetLabel}`;
-  const hasFooter = pickable.length > 1 || multi;
+  // A game opens on one screen.
+  const offersSeveral = pickable.length > 1 && kind !== 'game';
+  const hasFooter = offersSeveral || multi;
   const usualOrChosen = new Set([...selected, ...aimIds, ...usualIds, ...(pendingId ? [pendingId] : [])]);
   const speakersAutoOpen = audioOutputs.some((d) => usualOrChosen.has(d.id) || usualOrChosen.has(d.fleetId));
 
@@ -292,7 +294,7 @@ export function DispatchTargetPicker({ source, onComplete, autoFocus = true, ver
       {heading && <div className="cast-picker__heading">{heading}</div>}
       {pickable.length === 0 && (
         <div data-testid="picker-no-devices" className="cast-picker__empty">
-          {isDestination ? 'No other screens are available.' : 'No screens are available.'}
+          {isDestination ? 'No other screens are available.' : kind === 'game' ? 'No screen here runs this game.' : 'No screens are available.'}
         </div>
       )}
       <div className="cast-picker__list" role="group" aria-label="Screens">
@@ -384,7 +386,7 @@ export function DispatchTargetPicker({ source, onComplete, autoFocus = true, ver
       {dispatchError && <Note testId="picker-dispatch-failed" tone="error">{dispatchError}</Note>}
       {hasFooter && (
         <div className="cast-picker__footer">
-          {pickable.length > 1 && (
+          {offersSeveral && (
             <PlainButton
               data-testid="picker-multi-toggle"
               className="cast-picker__multi"

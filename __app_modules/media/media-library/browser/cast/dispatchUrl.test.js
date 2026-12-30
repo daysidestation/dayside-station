@@ -46,11 +46,27 @@ describe('buildDispatchUrl installId (phone inbox)', () => {
 describe('buildDispatchUrl document', () => {
   it('opens a document at its page, with the article within it', () => {
     const url = new URL(buildDispatchUrl({
-      deviceId: 'office-tv', dispatchId: 'd', document: { contentId: 'komga:b1', page: 125, range: [125, 128] },
+      deviceId: 'office-tv', dispatchId: 'd', show: { contentId: 'komga:b1', page: 125, range: [125, 128] },
     }), 'http://x/');
     expect(Object.fromEntries(url.searchParams)).toEqual({ display: 'komga:b1', page: '125', range: '125-128', dispatchId: 'd' });
   });
   it('needs neither a page nor a range', () => {
-    expect(buildDispatchUrl({ deviceId: 'tv', dispatchId: 'd', document: { contentId: 'komga:b1' } })).not.toMatch(/[?&](page|range|play|queue)=/);
+    expect(buildDispatchUrl({ deviceId: 'tv', dispatchId: 'd', show: { contentId: 'komga:b1' } })).not.toMatch(/[?&](page|range|play|queue)=/);
+  });
+
+  describe('a game', () => {
+    const GAME = 'retroarch:gb/sample-game';
+    const of = (show, rest = {}) => new URLSearchParams(buildDispatchUrl({ deviceId: 'den-tv', dispatchId: 'd', show: { contentId: GAME, ...show }, ...rest }).split('?')[1]);
+    it('is shown on the screen, for whom it is sent, and asks before it replaces anything', () => {
+      const query = of({ player: 'child-a', start: 'new' });
+      expect(Object.fromEntries(query)).toEqual({ display: GAME, dispatchId: 'd', ifBusy: 'ask', player: 'child-a', start: 'new' });
+    });
+    it('names nobody when nobody is chosen, and says yes only after the person did', () => {
+      expect([...of({}).keys()]).toEqual(['display', 'ifBusy', 'dispatchId']);
+      expect(of({}, { replaceOk: true }).get('replaceOk')).toBe('1');
+    });
+    it('asks this for a game only', () => {
+      expect(buildDispatchUrl({ deviceId: 'den-tv', dispatchId: 'd', show: { contentId: 'komga:b1' } })).not.toMatch(/ifBusy/);
+    });
   });
 });

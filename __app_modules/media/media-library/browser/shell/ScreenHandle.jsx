@@ -46,6 +46,7 @@ import { deviceKind, startStepLabel, failureReason } from "../cast/castCopy.js";
 import { executeItemAction } from "../actions/itemAction.js";
 import { UndoAction } from "../cast/DispatchProgressTray.jsx";
 import { useNav } from "./NavProvider.jsx";
+import { isGame } from "../cast/gameTargets.js";
 import { presentTitle } from "../browse/tilePresentation.js";
 import { pickHandleScreen, pickHandlePlay, handlePlayView } from "./screenHandleModel.js";
 import { isHubSpeaker, speakerLinkStep, SPEAKER_DID_NOT_CONNECT } from "../cast/speakerStart.js";
@@ -256,12 +257,20 @@ function PlayBar({ record }) {
       <Bar deviceId={deviceId} status={view.status} title={title} name={name} onOpen={open}
         stateLine={why ? `${headline} · ${why}` : headline}
         icon={<span className="mini-player-problem" aria-hidden><IconAlertCircle size={18} /></span>}>
-        <PlainButton className="screen-handle-action" data-testid="screen-handle-retry" onClick={retry}>
-          <IconRefresh size={16} aria-hidden /> Retry
-        </PlainButton>
-        <PlainButton className="screen-handle-action" data-testid="screen-handle-play-here" onClick={playHere}>
-          <IconDeviceLaptop size={16} aria-hidden /> Play here
-        </PlainButton>
+        {record.code === 'SCREEN_BUSY' ? (
+          <PlainButton className="screen-handle-action" data-testid="screen-handle-replace" onClick={() => outcomes?.replace?.(attemptId)}>
+            <IconPlayerPlayFilled size={16} aria-hidden /> Replace it
+          </PlainButton>
+        ) : (
+          <PlainButton className="screen-handle-action" data-testid="screen-handle-retry" onClick={retry}>
+            <IconRefresh size={16} aria-hidden /> Retry
+          </PlainButton>
+        )}
+        {!isGame(record.item) && (
+          <PlainButton className="screen-handle-action" data-testid="screen-handle-play-here" onClick={playHere}>
+            <IconDeviceLaptop size={16} aria-hidden /> Play here
+          </PlainButton>
+        )}
         <PlainButton className="np-icon-btn" data-testid="screen-handle-dismiss" aria-label="Dismiss" onClick={dismiss}>
           <IconX size={16} />
         </PlainButton>
