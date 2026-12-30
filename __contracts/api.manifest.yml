@@ -1,0 +1,114 @@
+version: 1
+contracts:
+  - owner: __app_modules/games/arcade
+    source: __app_modules/games/arcade/api.contract.yml
+  - owner: __app_modules/games/chess
+    source: __app_modules/games/chess/api.contract.yml
+  - owner: __app_modules/games/emulator
+    source: __app_modules/games/emulator/api.contract.yml
+  - owner: __app_modules/games/party-games
+    source: __app_modules/games/party-games/api.contract.yml
+  - owner: __app_modules/household/agenda
+    source: __app_modules/household/agenda/api.contract.yml
+  - owner: __app_modules/household/auto
+    source: __app_modules/household/auto/api.contract.yml
+  - owner: __app_modules/household/camera
+    source: __app_modules/household/camera/api.contract.yml
+  - owner: __app_modules/household/donow
+    source: __app_modules/household/donow/api.contract.yml
+  - owner: __app_modules/household/home
+    source: __app_modules/household/home/api.contract.yml
+  - owner: __app_modules/household/homebot
+    source: __app_modules/household/homebot/api.contract.yml
+  - owner: __app_modules/household/homeline
+    source: __app_modules/household/homeline/api.contract.yml
+  - owner: __app_modules/household/screens
+    source: __app_modules/household/screens/api.contract.yml
+  - owner: __app_modules/household/share
+    source: __app_modules/household/share/api.contract.yml
+  - owner: __app_modules/household/showrunner
+    source: __app_modules/household/showrunner/api.contract.yml
+  - owner: __app_modules/household/supervision
+    source: __app_modules/household/supervision/api.contract.yml
+  - owner: __app_modules/learning/instruct
+    source: __app_modules/learning/instruct/api.contract.yml
+  - owner: __app_modules/learning/piano
+    source: __app_modules/learning/piano/api.contract.yml
+  - owner: __app_modules/learning/school
+    source: __app_modules/learning/school/api.contract.yml
+  - owner: __app_modules/media/art
+    source: __app_modules/media/art/api.contract.yml
+  - owner: __app_modules/media/feed
+    source: __app_modules/media/feed/api.contract.yml
+  - owner: __app_modules/media/livestream
+    source: __app_modules/media/livestream/api.contract.yml
+  - owner: __app_modules/media/media-library
+    source: __app_modules/media/media-library/api.contract.yml
+  - owner: __app_modules/media/newsreporter
+    source: __app_modules/media/newsreporter/api.contract.yml
+  - owner: __app_modules/money/economy
+    source: __app_modules/money/economy/api.contract.yml
+  - owner: __app_modules/money/finance
+    source: __app_modules/money/finance/api.contract.yml
+  - owner: __app_modules/personal/calendar
+    source: __app_modules/personal/calendar/api.contract.yml
+  - owner: __app_modules/personal/gratitude
+    source: __app_modules/personal/gratitude/api.contract.yml
+  - owner: __app_modules/personal/journalist
+    source: __app_modules/personal/journalist/api.contract.yml
+  - owner: __app_modules/personal/life
+    source: __app_modules/personal/life/api.contract.yml
+  - owner: __app_modules/personal/triage
+    source: __app_modules/personal/triage/api.contract.yml
+  - owner: __app_modules/personal/weekly-review
+    source: __app_modules/personal/weekly-review/api.contract.yml
+  - owner: __app_modules/wellness/fitness
+    source: __app_modules/wellness/fitness/api.contract.yml
+  - owner: __app_modules/wellness/health
+    source: __app_modules/wellness/health/api.contract.yml
+  - owner: __app_modules/wellness/nutribot
+    source: __app_modules/wellness/nutribot/api.contract.yml
+  - owner: __app_modules/wellness/recording
+    source: __app_modules/wellness/recording/api.contract.yml
+  - owner: __backend
+    source: __backend/api.contract.yml
+  - owner: __capabilities/agent-runtime
+    source: __capabilities/agent-runtime/api.contract.yml
+  - owner: __capabilities/approvals
+    source: __capabilities/approvals/api.contract.yml
+  - owner: __capabilities/audio-mix
+    source: __capabilities/audio-mix/api.contract.yml
+  - owner: __capabilities/book-catalog
+    source: __capabilities/book-catalog/api.contract.yml
+  - owner: __capabilities/content-catalog
+    source: __capabilities/content-catalog/api.contract.yml
+  - owner: __capabilities/device-dispatch
+    source: __capabilities/device-dispatch/api.contract.yml
+  - owner: __capabilities/device-trust
+    source: __capabilities/device-trust/api.contract.yml
+  - owner: __capabilities/home-assistant-bridge
+    source: __capabilities/home-assistant-bridge/api.contract.yml
+  - owner: __capabilities/household-identity
+    source: __capabilities/household-identity/api.contract.yml
+  - owner: __capabilities/iam
+    source: __capabilities/iam/api.contract.yml
+  - owner: __capabilities/learning
+    source: __capabilities/learning/api.contract.yml
+  - owner: __capabilities/lifelog
+    source: __capabilities/lifelog/api.contract.yml
+  - owner: __capabilities/location
+    source: __capabilities/location/api.contract.yml
+  - owner: __capabilities/playback
+    source: __capabilities/playback/api.contract.yml
+  - owner: __capabilities/printable-sheets
+    source: __capabilities/printable-sheets/api.contract.yml
+  - owner: __capabilities/speech
+    source: __capabilities/speech/api.contract.yml
+  - owner: __capabilities/starter-library
+    source: __capabilities/starter-library/api.contract.yml
+  - owner: __capabilities/state-gates
+    source: __capabilities/state-gates/api.contract.yml
+  - owner: frontend
+    source: frontend/api.contract.yml
+  - owner: tools
+    source: tools/api.contract.yml
