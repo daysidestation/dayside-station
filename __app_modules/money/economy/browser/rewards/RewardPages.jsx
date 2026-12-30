@@ -55,7 +55,7 @@ export function RewardPage({ view, tab, title, onTab, onGoal, onContest }) {
   const { goals, contests, learners, week, learnerId, achievements } = view;
   if (tab === 'pearls') return <Areas key="pearls" rows={goals} columns={3} lines={5} name="goals" className="ec-goals-list">{(goal, own) =>
     <Goal key={goal.ruleId} {...{ goal, week }} days={own.length === 1} onSelect={onGoal} />}</Areas>;
-  const gems = <Areas key="gems" rows={contests} columns={7} lines={3} name="contests" className="ec-grid">{contest =>
+  const gems = <Areas key="gems" rows={contests} columns={8} lines={3} name="contests" className="ec-grid">{contest =>
     <ContestBadge key={contest.contestId} {...{ contest, learners }} onSelect={onContest} />}</Areas>;
   if (tab === 'gems') return gems;
   // A room without personal progress shows Silver, then every contest.

@@ -153,13 +153,13 @@ test('chess answers move/config/ladder/games/history through the composed contai
   assert.equal(archived, true);
 });
 
-test('composition registers 2048 as a solo game', async () => {
+test.each(['tiles-2048', 'tetris'])('composition registers %s as a solo game', async (gameId) => {
   const module = createPianoGamesModule({
     dataService: fakeDataService(),
     configService: { getHouseholdAppConfig: () => ({}) },
     logger: null,
   });
-  const result = await module.container.recordGame('tiles-2048', 'kid', { result: 'loss', completed: true, moves: [] });
+  const result = await module.container.recordGame(gameId, 'kid', { result: 'loss', completed: true, moves: [] });
   assert.equal(result.saved, true);
   assert.equal(result.ladder, null);
   module.container.dispose();

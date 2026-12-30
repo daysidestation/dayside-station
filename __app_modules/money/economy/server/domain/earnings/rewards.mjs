@@ -148,9 +148,9 @@ export function rewardContexts(activity, group) {
   if (['glider-score', 'invaders-score', 'reflex-streak', 'glider-act', 'glider-bells'].includes(activity)) {
     return ['fitness', 'arcade', 'school'];
   }
-  if (['tetris-score', 'space-invaders-score', 'hero-score', 'side-scroller-score'].includes(activity)) return ['arcade', 'school'];
   if (group === 'games' || ['board-game-level', 'game-variety', 'chess-level', 'connect-four-level',
-    'checkers-level', 'tiles-2048-score'].includes(activity)) return ['piano', 'arcade', 'school'];
+    'checkers-level', 'tiles-2048-score', 'tetris-score', 'space-invaders-score', 'hero-score',
+    'side-scroller-score'].includes(activity)) return ['piano', 'arcade', 'school'];
   if (group === 'music' || activity?.startsWith('piano-') || activity?.startsWith('medallions-')) return ['piano', 'school'];
   if (['fitness', 'move'].includes(group) || ['rings', 'race', 'ring-improved', 'race-pb', 'rings-lifetime'].includes(activity)) return ['fitness'];
   return ['school'];

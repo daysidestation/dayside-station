@@ -2,6 +2,7 @@ import { useMemo, useEffect } from 'react';
 import { getChildLogger } from '../../../../../frontend/src/lib/logging/singleton.js';
 import PianoGameHost from '../game-platform/host/PianoGameHost.jsx';
 import { useTetrisGame } from './useTetrisGame.js';
+import { useTetrisRecord } from './useTetrisRecord.js';
 import { useAutoGameLifecycle } from '../useAutoGameLifecycle.js';
 import { TetrisBoard } from './components/TetrisBoard.jsx';
 import { ActionStaff } from '../game-platform/families/bound-action/ActionStaff.jsx';
@@ -38,16 +39,21 @@ export const TETRIS_ACTION_CHROME = {
  * @param {Object} props
  * @param {Map<number, {velocity: number, timestamp: number}>} props.activeNotes
  * @param {Object|null} props.gameConfig - from piano.yml { levels: [...], activation: {...} }
+ * @param {Object|null} props.addressingPolicy - says who is playing (`learnerId`), for the saved score
  * @param {function} props.onDeactivate - Called when game should exit
  */
-export function PianoTetris({ activeNotes, gameConfig, onDeactivate, onNoteOn, onNoteOff }) {
-  const logger = useMemo(() => getChildLogger({ component: 'piano-tetris-layout' }), []);
+export function PianoTetris({ activeNotes, gameConfig, addressingPolicy = null, onDeactivate, onNoteOn, onNoteOff }) {
+  const logger = useMemo(() => getChildLogger({ component: 'piano-tetris-layout', app: 'piano-tetris', sessionLog: true }), []);
 
   const game = useTetrisGame(activeNotes, gameConfig);
   usePianoRunSession({
     gameId: 'tetris', phase: game.phase, initialPhase: 'IDLE', score: game.score,
     metrics: { lines_cleared: game.linesCleared, level: game.level },
     activePhases: ['IDLE', 'STARTING', 'PLAYING'], terminalPhases: ['GAME_OVER'], logger,
+  });
+  useTetrisRecord({
+    phase: game.phase, score: game.score, linesCleared: game.linesCleared, level: game.level,
+    learnerId: addressingPolicy?.learnerId ?? null, logger,
   });
   useAutoGameLifecycle(game.phase, game.startGame, onDeactivate, logger, 'tetris');
   // A replay is a match boundary, so it goes through the host (D12) — this is

@@ -33,7 +33,7 @@ describe('piano achievement provider', () => {
   it('names itself and its activities', () => {
     const p = provider();
     expect(p.name).toBe('piano');
-    expect(p.activities).toEqual(['board-game-level', 'piano-practice', 'piano-rung', 'piano-piece', 'piano-polish-gem', 'piano-polish-diamond', 'piano-whole-piece', 'medallions-bronze', 'medallions-silver', 'medallions-gold', 'piano-certifications', 'chess-level', 'checkers-level', 'connect-four-level', 'tiles-2048-score', 'game-variety']);
+    expect(p.activities).toEqual(['board-game-level', 'piano-practice', 'piano-rung', 'piano-piece', 'piano-polish-gem', 'piano-polish-diamond', 'piano-whole-piece', 'medallions-bronze', 'medallions-silver', 'medallions-gold', 'piano-certifications', 'chess-level', 'checkers-level', 'connect-four-level', 'tiles-2048-score', 'tetris-score', 'game-variety']);
   });
 
   it('reports a first-ever win per level only when that first win is in the week', async () => {
@@ -218,6 +218,15 @@ describe('piano game contests', () => {
     expect((await p.week({ ...args, today: '2026-11-09' })).contests['tiles-2048-score'].closed).toBe(true);
   });
 
+  it('tetris-score: the best finished game of the week, apart from 2048', async () => {
+    const out = await provider({ games: {
+      tetris: [tiles('kidB', 1200, '2026-11-03T18:00:00Z'), tiles('kidB', 4800, '2026-11-04T18:00:00Z'), tiles('kidC', 300, '2026-11-04T18:00:00Z'), tiles('kidC', 9000, '2026-10-30T18:00:00Z')],
+      'tiles-2048': [tiles('kidC', 7000, '2026-11-04T18:00:00Z')],
+    } }).week({ ...args, today: '2026-11-08' });
+    expect(out.contests['tetris-score'].standings.map((s) => [s.learnerId, s.value, s.unit])).toEqual([['kidB', 4800, 'points'], ['kidC', 300, 'points']]);
+    expect(out.learners.kidB.played.map((p) => p.game)).toEqual(['tetris', 'tetris']);
+  });
+
   it('is not settled while a game file of its own game and week cannot be read, for six hours after the week', async () => {
     const settled = async (now) => {
       const { contests } = await provider({ unread: { checkers: ['torn'] }, now: () => now }).week({ ...args, today: '2026-11-09' });
@@ -288,6 +297,6 @@ describe('piano game contests', () => {
       gameHistory: { readGames: async (game, ids, window) => { calls.push(game); expect([ids, window]).toEqual([['kidB', 'kidC'], schoolMs]); return { games: [], unread: [] }; } },
       attemptStore: { listCreatedBetween: () => [] }, rungLog: { list: () => [] }, now: () => schoolMs.fromMs,
     }).week(args);
-    expect(calls).toEqual(['chess', 'checkers', 'connect-four', 'tiles-2048']);
+    expect(calls).toEqual(['chess', 'checkers', 'connect-four', 'tiles-2048', 'tetris']);
   });
 });

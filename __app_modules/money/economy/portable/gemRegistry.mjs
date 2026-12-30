@@ -28,6 +28,7 @@ const contests = [
   ['checkers', 'Checkers', 'checkers-level', 'games'],
   ['connect-four', 'Connect Four', 'connect-four-level', 'games'],
   ['tiles-2048', '2048', 'tiles-2048-score', 'games'],
+  ['tetris', 'Tetris', 'tetris-score', 'games'],
   ...['bronze', 'silver', 'gold'].map(m => ['most-' + m, 'Most ' + m + ' medallions', 'medallions-' + m, 'music']),
 ];
 
@@ -47,7 +48,7 @@ export function defaultGemRules(from) {
 
 export const gemSection = key => {
   if (key.startsWith('medallions-')) return 'Sheet music';
-  if (key.endsWith('-level') || key === 'tiles-2048-score') return 'Piano games';
+  if (key.endsWith('-level') || ['tiles-2048-score', 'tetris-score'].includes(key)) return 'Piano games';
   return 'Fitness';
 };
 

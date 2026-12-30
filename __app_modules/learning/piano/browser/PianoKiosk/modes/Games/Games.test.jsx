@@ -492,7 +492,8 @@ describe('Piano rewards', () => {
     expect(screen.getByLabelText('Available balance').textContent).toContain('24 Silver');
     expect(screen.getByText('Practice days')).toBeTruthy();
     expect(screen.getByText('Whole pieces')).toBeTruthy();
-    for (const tier of ['1 bronze', '2 silver', '0 gold']) expect(screen.getByText(tier)).toBeTruthy();
+    for (const tier of ['1 bronze', '2 silver']) expect(screen.getByText(tier)).toBeTruthy();
+    expect(screen.queryByText('0 gold')).toBeNull(); // only what is there
   });
 
   it('only shows certification Pearl progress when offered', async () => {
@@ -1223,7 +1224,7 @@ describe('Games mode — early pass', () => {
     daysideApi.mockImplementation(async (path, body, method) => {
       const p = String(path);
       if (p.startsWith('api/v1/entitlements')) return entitlementFor(p.includes('subjectId=kid-b'));
-      if (p.endsWith('/kid-a/bank')) {
+      if (p.endsWith('/kid-a/bank?pass=piano.games')) {
         return { pass: { 'piano.games': { passId: A_PASS, state: aState, capUsed: true } }, offers: { 'piano.games': [] } };
       }
       if (method === 'POST' && p.endsWith('/consume')) { aState = 'consumed'; return { duplicate: false }; }
