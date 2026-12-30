@@ -507,6 +507,7 @@ final class ScreenPlayer extends SimpleBasePlayer {
                 .setRepeatMode(ScreenCommands.repeatMode(snap.repeat))
                 .setSeekBackIncrementMs(CarControls.SEEK_STEP_MS)
                 .setSeekForwardIncrementMs(CarControls.SEEK_STEP_MS)
+                .setMaxSeekToPreviousPositionMs(previousWithinMs(placeRead()))
                 .setPlayWhenReady(playIntent.shown(ScreenCommands.playWhenReady(snap)), Player.PLAY_WHEN_READY_CHANGE_REASON_REMOTE)
                 .setPlaybackState(ScreenCommands.playbackState(snap));
         if ("error".equals(snap.state) && snap.online()) {
@@ -548,7 +549,10 @@ final class ScreenPlayer extends SimpleBasePlayer {
         said.put(MoveSource.OCCURRENCE, e.queueItemId);
         if (e == askedSong) said.put(NodeItems.EXTRA_COMING_SONG, true);
         if (e == snap.currentEntry()) {
-            if (!spot.known() && !pendingSeek.held(SystemClock.elapsedRealtime())) said.put(NodeItems.EXTRA_PLACE_UNREAD, true);
+            if (!placeRead()) {
+                said.put(NodeItems.EXTRA_PLACE_UNREAD, true);
+                if (e.durationMs > 0) said.put(NodeItems.EXTRA_UNPLACED_LENGTH_MS, e.durationMs);
+            }
             if (snap.volume < 0) said.put(NodeItems.EXTRA_VOLUME_UNREAD, true);
         }
         if (!said.isEmpty()) {
@@ -556,6 +560,7 @@ final class ScreenPlayer extends SimpleBasePlayer {
             for (java.util.Map.Entry<String, Object> x : said.entrySet()) {
                 Object v = x.getValue();
                 if (v instanceof Boolean) extras.putBoolean(x.getKey(), (Boolean) v);
+                else if (v instanceof Long) extras.putLong(x.getKey(), (Long) v);
                 else if (v instanceof Integer) extras.putInt(x.getKey(), (Integer) v);
                 else if (v instanceof Float) extras.putFloat(x.getKey(), (Float) v);
                 else extras.putString(x.getKey(), String.valueOf(v));
@@ -566,10 +571,12 @@ final class ScreenPlayer extends SimpleBasePlayer {
         String art = ScreenShareHint.art(e);
         if (art.startsWith("https://")) meta.setArtworkUri(Uri.parse(art));
         MediaItem media = new MediaItem.Builder().setMediaId(e.mediaId()).setMediaMetadata(meta.build()).build();
+        // No length while the place is not read: the system's card would draw a bar from 0:00.
+        boolean timed = e.durationMs > 0 && (e != snap.currentEntry() || placeRead());
         return new MediaItemData.Builder(e.queueItemId)
                 .setMediaItem(media)
-                .setDurationUs(e.durationMs > 0 ? e.durationMs * 1000 : C.TIME_UNSET)
-                .setIsSeekable(e.durationMs > 0)
+                .setDurationUs(timed ? e.durationMs * 1000 : C.TIME_UNSET)
+                .setIsSeekable(timed)
                 .build();
     }
 
@@ -653,6 +660,20 @@ final class ScreenPlayer extends SimpleBasePlayer {
         return misses == 0 && "playing".equals(snap.state) && snap.online() && !stalled;
     }
 
+    /** Whether where the item is is known: said by the screen, or asked for here a moment ago. */
+    private boolean placeRead() { return spot.known() || pendingSeek.held(SystemClock.elapsedRealtime()); }
+
+    /** Previous goes to the item before up to this far in, else it starts this one again: always, when the place is not read. Pure. */
+    static long previousWithinMs(boolean placeRead) { return placeRead ? C.DEFAULT_MAX_SEEK_TO_PREVIOUS_POSITION_MS : -1; }
+
+    /** What may be asked now: no place on the bar while the item's own is not read. Pure. */
+    static java.util.Set<Integer> offeredAt(java.util.Set<Integer> commands, boolean placeRead) {
+        if (placeRead) return commands;
+        java.util.Set<Integer> c = new java.util.LinkedHashSet<>(commands);
+        c.remove(COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM);
+        return c;
+    }
+
     private PositionSupplier position() {
         // Carried forward only while the screen's own reports move (or it says 0 while playing); a screen
         // stuck at one position is shown stuck, not ticking up and snapping back at every answer.
@@ -666,7 +687,7 @@ final class ScreenPlayer extends SimpleBasePlayer {
                     ? PositionSupplier.getExtrapolating(at, 1f) : PositionSupplier.getConstant(at);
         }
         long at = progress.positionAt(nowMs, spot.ms(), snapAt, current == null ? 0 : current.durationMs);
-        return moving ? PositionSupplier.getExtrapolating(at, 1f) : PositionSupplier.getConstant(at);
+        return moving && spot.known() ? PositionSupplier.getExtrapolating(at, 1f) : PositionSupplier.getConstant(at);
     }
 
     /** What this target's command handler advertised (home's screen list, kept by Now playing); null when it said none. */
@@ -678,7 +699,7 @@ final class ScreenPlayer extends SimpleBasePlayer {
     private Commands commands() {
         // While reads are failing, the last answer is shown but nothing is offered to send.
         Commands.Builder c = new Commands.Builder();
-        for (int command : commandsFor(snap, device != null && misses == 0 && !unconfirmed, capabilities())) c.add(command);
+        for (int command : offeredAt(commandsFor(snap, device != null && misses == 0 && !unconfirmed, capabilities()), placeRead())) c.add(command);
         return c.build();
     }
 

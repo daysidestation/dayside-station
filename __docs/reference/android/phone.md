@@ -1381,7 +1381,8 @@ the existing session command (`screen-command shuffle`: `PUT
 the row says there is nothing to shuffle. A speaker's snapshot read again between its heartbeats (the same
 `meta.updatedAt`, state, item and position) does not re-base the position (`ScreenSnapshot.sameReport`).
 An answer with `positionKnown: false` has no place in it: the bar goes on from the last one said (`RemotePlace`),
-and before any was said it shows a dash, "Place not known yet" to a screen reader. A Move, a hand-back and Resume on
+and before any was said it shows a dash, "Place not known yet" to a screen reader. Until then the phone's own media
+card gets no length and no seeking (it would count on from 0:00), and Previous starts the item again, never the one before. A Move, a hand-back and Resume on
 this phone then send no place, so the item resumes at the saved one. With `config.volumeKnown: false` the phone never
 works out a level: the volume keys use the screen's own hardware step where home has one, a speaker's buttons are off,
 and a Move carries no volume.

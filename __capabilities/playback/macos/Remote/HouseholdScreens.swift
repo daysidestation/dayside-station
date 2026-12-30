@@ -208,7 +208,7 @@ private struct Accepted: Decodable {}
         var action = action
         let session = playing.session
         // Previous goes back to the start first, as on the phone.
-        if action == .previous, playing.isSeekable, (session.place(at: .now) ?? 0) > 3 || playing.neighbour(-1) == nil { action = .seek(to: 0) }
+        if action == .previous, playing.isSeekable, (session.place(at: .now) ?? .infinity) > 3 || playing.neighbour(-1) == nil { action = .seek(to: 0) }
         switch action {
         case .play, .pause:
             let wanted = action == .play

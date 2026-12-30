@@ -116,6 +116,14 @@ final class NodeItems {
 
     /** On a screen's item when it has not said where it is, or how loud: its player's position and volume are then no reading. */
     static final String EXTRA_PLACE_UNREAD = "placeUnread", EXTRA_VOLUME_UNREAD = "volumeUnread";
+    /** Such an item's length, for our own pages: its player gives none, or the system's card would count on from 0:00. */
+    static final String EXTRA_UNPLACED_LENGTH_MS = "unplacedLengthMs";
+
+    /** The current item's length to show, the player's own or that of an item whose place is not read. */
+    static long lengthMs(MediaItem item, long playerDurationMs) {
+        return playerDurationMs > 0 || !placeUnread(item) ? playerDurationMs
+                : item.mediaMetadata.extras.getLong(EXTRA_UNPLACED_LENGTH_MS, playerDurationMs);
+    }
 
     static boolean placeUnread(MediaItem item) { return says(item, EXTRA_PLACE_UNREAD); }
     static boolean volumeUnread(MediaItem item) { return says(item, EXTRA_VOLUME_UNREAD); }

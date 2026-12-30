@@ -3035,7 +3035,7 @@ public class NowPlayingActivity extends Activity {
         if (s != null && s.faceKnown) return s.longFace();
         // Before the player connects, the first frame's entry says it (phone 375: a poem's first frame was music's).
         if (c == null || c.getMediaItemCount() == 0) return frame != null && frame.longForm(remote());
-        long d = c.getDuration();
+        long d = NodeItems.lengthMs(c.getCurrentMediaItem(), c.getDuration());
         if (remote() && d == C.TIME_UNSET) return !NodeItems.isComingSong(c.getCurrentMediaItem());
         // A video is never long-form audio: it is the third kind (see kind()). Home's text kind
         // decides before the list and length rule, as the session does (a hymn is music).
@@ -5065,7 +5065,7 @@ public class NowPlayingActivity extends Activity {
             if (sleep.isEmpty()) renderLoop.postRender();
             else if (!sleep.contentEquals(status.getText())) { status.setText(sleep); status.setContentDescription(sleep); }
         }
-        long duration = c == null ? C.TIME_UNSET : c.getDuration();
+        long duration = c == null ? C.TIME_UNSET : NodeItems.lengthMs(c.getCurrentMediaItem(), c.getDuration());
         boolean known = duration != C.TIME_UNSET && duration > 0;
         boolean any = c != null && c.getMediaItemCount() > 0;
         String item = any && c.getCurrentMediaItem() != null ? c.getCurrentMediaItem().mediaId : "";
@@ -5082,7 +5082,7 @@ public class NowPlayingActivity extends Activity {
             if (localSeek.isOpen()) position = localSeek.intent();
         }
         if (known) position = Math.min(position, duration);
-        // A screen that has not said where it is: a dash, never 0:00 counting on. A press on the bar still names a place.
+        // A screen that has not said where it is: a dash, never 0:00 counting on. The bar takes no press until it has.
         boolean placed = !any || !NodeItems.placeUnread(c.getCurrentMediaItem());
         wave.setEnabled(known && can(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM));
         wave.setDurationMs(known ? duration : 0);
@@ -5170,7 +5170,7 @@ public class NowPlayingActivity extends Activity {
         final String forId = id;
         final long started = SystemClock.elapsedRealtime();
         MediaController mc0 = controller;
-        long knownMs = NodeItems.durationMs(item, mc0 == null ? C.TIME_UNSET : mc0.getDuration());
+        long knownMs = NodeItems.durationMs(item, mc0 == null ? C.TIME_UNSET : NodeItems.lengthMs(item, mc0.getDuration()));
         boolean askChapters = asksChapters && !(knownMs > 0 && knownMs < FirstTap.LONG_MS);
         chaptersPending = askChapters && asksDetail;
         if (!asksDetail) { wave.setSamples(null); return; }
@@ -7353,7 +7353,7 @@ public class NowPlayingActivity extends Activity {
                 String title = m.title == null ? "" : m.title.toString();
                 String art = m.artworkUri == null ? "" : m.artworkUri.toString();
                 long at = c.getCurrentPosition();
-                long duration = c.getDuration() == C.TIME_UNSET ? 0 : Math.max(0, c.getDuration());
+                long duration = Math.max(0, NodeItems.lengthMs(c.getCurrentMediaItem(), c.getDuration()));
                 float rate = actualRate();
                 boolean paused = !c.getPlayWhenReady();
                 boolean longItem = longForm();
@@ -7404,7 +7404,7 @@ public class NowPlayingActivity extends Activity {
         String kind = NodeItems.textKind(item);
         String playIdHere = TextStage.Rules.handBackId(item == null ? null : item.mediaId, kind);
         if (playIdHere == null) return null;
-        long duration = c.getDuration() == C.TIME_UNSET ? 0 : c.getDuration();
+        long duration = Math.max(0, NodeItems.lengthMs(item, c.getDuration()));
         final long at = NodeItems.placeUnread(item) ? -1 : TextStage.Rules.handBackAt(c.getCurrentPosition(), duration);
         final boolean screenPlays = c.getPlayWhenReady();
         final boolean canPause = can(Player.COMMAND_PLAY_PAUSE);
@@ -9426,7 +9426,7 @@ public class NowPlayingActivity extends Activity {
                     c.seekTo(to);
                     resetPosition();
                     textStage.follow("seek");
-                    if (!NodeItems.placeUnread(c.getCurrentMediaItem())) offerJumpUndo(from, to, d);
+                    offerJumpUndo(from, to, d);
                 }
             }
             @Override public void onStep(int direction) {

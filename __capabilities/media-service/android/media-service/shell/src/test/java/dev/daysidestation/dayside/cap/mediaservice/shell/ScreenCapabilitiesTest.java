@@ -198,4 +198,18 @@ public class ScreenCapabilitiesTest {
         assertFalse(ScreenPlayer.isOn(ScreenPlayer.onScreen("office-tv-2", null), "office-tv"));
         assertFalse(ScreenPlayer.isOn(null, "office-tv"));
     }
+
+    /** The system's card counts on from 0 and Media3 takes 0 for the start: neither may be offered or believed. */
+    @Test public void aPlaceNotReadOffersNoSeekingAndPreviousStartsTheItemAgain() throws Exception {
+        Set<Integer> all = offered(null);
+        assertTrue(all.contains(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM));
+        assertEquals(all, ScreenPlayer.offeredAt(all, true));
+        Set<Integer> unread = ScreenPlayer.offeredAt(all, false);
+        assertFalse(unread.contains(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM));
+        assertTrue("a step from wherever it is", unread.contains(Player.COMMAND_SEEK_FORWARD));
+        assertTrue(unread.contains(Player.COMMAND_SEEK_TO_PREVIOUS));
+        // Media3 goes to the item before when position <= this; the position stands at 0.
+        assertTrue(0 > ScreenPlayer.previousWithinMs(false));
+        assertEquals(3000, ScreenPlayer.previousWithinMs(true));
+    }
 }

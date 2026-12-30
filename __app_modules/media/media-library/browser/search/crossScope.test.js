@@ -63,6 +63,10 @@ describe('crossScopeHeading', () => {
     })).toBe('Not in Music — found in Movies, Books and TV');
   });
 
+  it('does not say "not in" of a scope that could not be searched', () => {
+    expect(crossScopeHeading({ from: 'Music', groups: movies, scopedCount: 0, unsearched: true })).toBe('Found outside Music — in Movies');
+  });
+
   it('with a few results in the scope, says the rest are elsewhere', () => {
     expect(crossScopeHeading({ from: 'Music', groups: movies, scopedCount: 1 })).toBe('Also found outside Music — in Movies');
   });

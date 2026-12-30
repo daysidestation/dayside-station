@@ -150,6 +150,8 @@ enum PanelChecks {
         precondition(house.setVolume(55, on: lamp) == nil && on("Lamp").session.place(at: .now) == nil)
         await stepping?.value
         precondition(sent() == ["POST lamp/session/transport"] && Station.bodies[0]["value"] as? Double == 10, "The screen takes this step itself")
+        await house.press(.previous, on: on("Lamp"))?.value
+        precondition(Station.bodies.last!["action"] as? String == "seekAbs" && Station.bodies.last!["value"] as? Double == 0, "Previous starts it again, never the one before")
         await house.press(.seek(to: 90), on: on("Lamp"))?.value
         precondition(abs((on("Lamp").session.place(at: .now) ?? 0) - 90) < 2, "A place that was asked for is one")
 

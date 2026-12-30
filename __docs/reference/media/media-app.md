@@ -3648,7 +3648,9 @@ Arrow onto it or just press Enter; a button in Search Mode). A search of
 everything that finds nothing reads "Nothing for “words” in the library"
 (`search/nothingFound.js`). Only that action
 widens; the widened list then carries the "Not in ‹scope› — From everything"
-line. A source that errored is still retried in the scope first. Logs:
+line. A source that errored is still retried in the scope first; if it is still
+down, the line reads "‹scope› couldn’t be searched" ("Part of ‹scope› …" when
+another source answered) with **Retry**, never "Nothing for …". Logs:
 `search.scope-empty {scopeKey}` and `search.widened-by-user {scopeKey, via}`.
 The combobox's `widenOnEmpty: 'offer'` does this; the music picker behind a
 slideshow keeps `'auto'` (a scope the app chose, widened on its own).

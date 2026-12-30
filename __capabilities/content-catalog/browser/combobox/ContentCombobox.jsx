@@ -315,7 +315,7 @@ export function ContentCombobox({
   const crossPending = crossScope?.active && crossScope.searching ? (crossScope.pending ?? []) : [];
   const crossHeading = crossShown.length > 0
     ? (crossScopeTitle
-      ? crossScopeTitle({ groups: crossScope.groups ?? [], scopedCount: items.length, from: scopeLabel || 'this scope' })
+      ? crossScopeTitle({ groups: crossScope.groups ?? [], scopedCount: items.length, from: scopeLabel || 'this scope', unsearched: sourceErrors.length > 0 })
       : `Not in ${scopeLabel || 'this scope'} — found elsewhere`)
     : null;
   const expandResults = (via) => {
@@ -1200,6 +1200,7 @@ export function ContentCombobox({
               : null}
             onRetry={handleStreamRetry}
             scopeParams={searchParams}
+            unsearched={items.length === 0 && hasUnresolvedSourceFailures && !isSearching && !streamError && !fellBackToAll ? scopeLabel : null}
             keepRoom={items.length > 0}
           />
         )}
