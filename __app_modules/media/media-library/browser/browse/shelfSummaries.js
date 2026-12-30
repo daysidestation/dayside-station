@@ -2,7 +2,7 @@
 // (`GET /api/v1/list/<path>?take=3`: its total and its first three titles),
 // six at a time, kept five minutes. GET only; nothing is played or recorded.
 // A shelf whose read fails is treated as having nothing to show; it still opens.
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useReducer } from 'react';
 import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import mediaLog from "../logging/mediaLog.js";
 import { isShelfRow, summaryOf, summaryUrl } from "./shelfModel.js";
@@ -91,15 +91,19 @@ export function useShelfSummaries(rows) {
  * like the summaries: `{ items, total, settled }`.
  */
 export function useShelfRows(url) {
+  const [attempt, retry] = useReducer(n => n + 1, 0);
   const [state, setState] = useState(() => ({ url, value: url ? cache.get(url)?.value ?? null : null, settled: !url || cache.has(url) }));
   useEffect(() => {
     if (!url) return undefined;
     let live = true;
     const stop = watchShelf(url, (value) => { if (live) setState({ url, value, settled: true }); });
     return () => { live = false; stop(); };
-  }, [url]);
+  }, [url, attempt]);
   const current = state.url === url ? state : { value: url ? cache.get(url)?.value ?? null : null, settled: !url || cache.has(url) };
-  return { items: current.value?.items ?? null, total: current.value?.total ?? 0, settled: current.settled };
+  return { reload: () => {
+    setState({ url, value: null, settled: false });
+    retry();
+  }, error: current.value?.failed, data: current.value?.failed ? null : current.value, items: current.value?.items ?? null, total: current.value?.total ?? 0, settled: current.settled };
 }
 
 /** Tests only. */

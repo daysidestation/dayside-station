@@ -1,3 +1,4 @@
+import Skeleton from '@/lib/ui/Skeleton.jsx';
 // Tappable scope chips replacing the native scope select element (spec D5). A
 // 360px dock rendered the select at 96px/13px, and CSS hid it entirely
 // while the search field had focus — the one moment scope mattered. Chips
@@ -24,7 +25,7 @@ import getLogger from "../../../../../frontend/src/lib/logging/Logger.js";
 import { Button } from '@/lib/ui/Button.jsx';
 
 export function ScopeChips() {
-  const { scopes, currentScopeKey, scopeError, retryScopes, setScopeKey } = useSearchContext();
+  const { scopes, currentScopeKey, scopesLoading, scopeError, retryScopes, setScopeKey } = useSearchContext();
   const log = useMemo(() => getLogger().child({ component: 'scope-chips' }), []);
 
   // The child row auto-opens under whichever parent currently owns the
@@ -78,6 +79,7 @@ export function ScopeChips() {
   return (
     <div className="media-scope-chips" data-testid="scope-chips" ref={rootRef}>
       <div className="media-scope-chip-row" role="group" aria-label="Search scope">
+        {scopesLoading && !scopes.length && <Skeleton height={44} width="100%" />}
         {scopes.map((scope) => (
           <Button bare
             key={scope.key}

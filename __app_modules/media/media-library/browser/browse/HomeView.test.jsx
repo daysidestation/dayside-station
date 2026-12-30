@@ -154,7 +154,13 @@ beforeEach(() => {
 });
 
 describe('HomeView: sections by job', () => {
-  it('puts Occasions between Carry on and Something for now, and leaves it out quietly when the read fails', async () => {
+  it('reserves each job in order on the first render', () => {
+    renderHome();
+    expect([...document.querySelectorAll('[data-job][aria-busy="true"]')].map(el => el.dataset.job))
+      .toEqual(['Playing now', 'Carry on', 'Occasions', 'Something for now', 'Find', 'Favourites']);
+  });
+
+  it('puts Occasions between Carry on and Something for now, and offers a retry when the read fails', async () => {
     routes({
       'api/v1/media/occasions': { builtAt: '2026-12-01T03:20:00.000Z', occasions: [
         { id: 'agenda:evening', name: 'Family Evening', target: 'agenda:evening', kind: 'agenda', mode: 'pick', usualScreen: 'fleet:livingroom-tv' },
@@ -175,7 +181,7 @@ describe('HomeView: sections by job', () => {
     await screen.findByTestId('home-row-picks');
     await waitFor(() => expect(readCount('api/v1/media/occasions')).toBeGreaterThan(0));
     expect(screen.queryByTestId('home-row-occasions')).toBeNull();
-    expect(screen.queryByText(/occasions/i)).toBeNull();
+    expect(await screen.findByText(/couldn.t load occasions/i)).toBeInTheDocument();
   });
 
   it('renders the sections in job order: Playing now, Carry on, Something for now, Find, then History', async () => {

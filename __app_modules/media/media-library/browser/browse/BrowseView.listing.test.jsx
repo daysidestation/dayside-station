@@ -146,6 +146,13 @@ describe('Browse item listings', () => {
     expect(look).toHaveTextContent('StudioFox');
   });
 
+  it('reserves Recently added while it loads', async () => {
+    DaysideAPI.mockImplementation(async url => url.includes('recentlyAdded') ? new Promise(() => {}) : ANSWERS[url]);
+    show({ path: 'plex/library/sections/6/all', label: 'Movies' });
+    await screen.findByTestId('browse-row-plex:1');
+    expect(screen.getByLabelText('Recently added')).toHaveAttribute('aria-busy', 'true');
+  });
+
   it('a library opens with its latest arrivals, larger, then all of it under its count', async () => {
     show({ path: 'plex/library/sections/6/all', label: 'Movies' });
     const recent = await screen.findByTestId('browse-recent');

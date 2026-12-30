@@ -12,6 +12,7 @@
 // A tile is shown only once its list resolves to at least one item. A failed
 // or empty answer hides the whole section without a word: there is never an
 // empty Occasions section.
+import Skeleton from '@/lib/ui/Skeleton.jsx';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Title } from '@mantine/core';
 import { PlainButton } from "../shared/PlainButton.jsx";
@@ -82,8 +83,9 @@ async function resolvePreview(occasion) {
  * null when it failed or holds nothing, else `{title, items, totalDuration}`.
  */
 function useOccasionPreviews(occasions) {
-  const [previews, setPreviews] = useState({});
-  const key = occasions.map((o) => `${o.mode}|${o.target}`).join(',');
+  const [batch, setBatch] = useState(null);
+  const key = occasions.map((o) => `${o.id}|${o.mode}|${o.target}`).sort().join(',');
+  const previews = batch?.key === key ? batch.values : {};
   useEffect(() => {
     let live = true;
     for (const occasion of occasions) {
@@ -93,7 +95,9 @@ function useOccasionPreviews(occasions) {
           mediaLog.homeOccasionUnresolved({ id: occasion.id, target: occasion.target, error: error?.message ?? String(error) });
           return null;
         })
-        .then((preview) => { if (live) setPreviews((prev) => ({ ...prev, [occasion.id]: preview })); });
+        .then((preview) => { if (live) setBatch(prev => ({
+          key, values: { ...(prev?.key === key && prev.values), [occasion.id]: preview },
+        })); });
     }
     return () => { live = false; };
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -167,13 +171,13 @@ export function OccasionTiles({ occasions, nameFor = null, run, deviceId = null 
     loggedRef.current = key;
     mediaLog.homeOccasionsShown({ deviceId, offered: list.length, shown: shown.length, ids: shown.map((o) => o.id) });
   }, [settled, list, shown, deviceId]);
-  // Drawn once every list has answered, so the list never jumps.
-  if (!settled || !shown.length) return null;
+  if (settled && !shown.length) return null;
   return (
     <section className="home-row home-row--occasions" data-testid="home-row-occasions" aria-label="Occasions">
       <div className="home-row-head"><Title order={2} className="home-row-title">Occasions</Title></div>
       <ul className="occasion-line">
-        {shown.map((occasion, position) => (
+        {list.filter(o => previews[o.id] !== null).map((occasion, position) => previews[occasion.id] === undefined
+          ? <li key={occasion.id} className="occasion-tile" aria-busy="true"><Skeleton height={56} /></li> : (
           <OccasionTile key={occasion.id} occasion={occasion} preview={previews[occasion.id]}
             large={position === 0} position={position} nameFor={nameFor} run={run} />
         ))}

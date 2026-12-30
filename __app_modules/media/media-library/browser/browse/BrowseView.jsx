@@ -45,6 +45,7 @@ import { containerLaunch } from "../lib/mediaPlayContext.js";
 import { isContainer } from "../../../../../__capabilities/content-catalog/browser/combobox-state.mjs";
 import { LoadErrorLine } from "../shared/LoadErrorLine.jsx";
 import getLogger from "../../../../../frontend/src/lib/logging/Logger.js";
+import { SectionSlot } from '../shared/SectionSlot.jsx';
 import Skeleton from '@/lib/ui/Skeleton.jsx';
 import { Button } from '@/lib/ui/Button.jsx';
 import { UiIcon } from '@/lib/ui/UiIcon.jsx';
@@ -837,15 +838,18 @@ export function BrowseView({
           </ul>
         ));
         // A library: its latest arrivals lead, larger, then the whole of it under its count.
-        if (recentRows.length > 0 && !sections && !isIndex) {
+        if (recentPath && !few && !numbered && !sections && !isIndex) {
           listing = (
             <>
-              <section className="browse-recent" aria-label="Recently added" data-testid="browse-recent">
+              <SectionSlot resource={recent} name="Recently added" items={recentRows} rows={RECENT_SHOWN}
+                aria-label="Recently added" className="browse-recent">
+                <section data-testid="browse-recent">
                 <Text component="h2" className="browse-section-title">Recently added</Text>
                 <ul className="browse-list browse-list--items browse-list--few">
                   {recentRows.map((row) => renderRow(row))}
                 </ul>
-              </section>
+                </section>
+              </SectionSlot>
               <section className="browse-all" aria-label="All" data-testid="browse-all">
                 <Text component="h2" className="browse-section-title">{`All (${Number(total).toLocaleString('en-US')})`}</Text>
                 {!wide && letterIndex('lines')}
