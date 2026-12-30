@@ -419,6 +419,12 @@ $support: 0.82;
   // A library is a name, not a picture.
   .browse-row--library .media-result-thumb { display: none; }
 
+  // A count on its way: a short bar on the side the number will stand.
+  .browse-shape-row { list-style: none; }
+  .browse-row-count > .ds-skeleton-line { width: min-content; margin-left: auto; }
+  .browse-row--source .browse-row-count > .ds-skeleton-line { margin-left: 0; }
+  @media (min-width: 1001px) { .browse-row--lead .browse-row-count > .ds-skeleton-line { margin-left: 0; } }
+
   // A source leads with its icon, unboxed; its count is words ("704 channels").
   .browse-row--source.browse-row--source {
     .media-result-title { flex-basis: 164px; }
