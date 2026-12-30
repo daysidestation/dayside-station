@@ -33,6 +33,7 @@ function PersonalRewards({ learner, session, onClose, onOpenBank, idleMs = 45_00
   const bodyRef = useRef(null);
   const dialogRef = useRef(null);
   const closeButtonRef = useRef(null);
+  const backButtonRef = useRef(null);
   const detailTrigger = useRef(null);
   const changingWeek = useRef(false);
   useLayoutEffect(() => {
@@ -44,7 +45,7 @@ function PersonalRewards({ learner, session, onClose, onOpenBank, idleMs = 45_00
   }, [period, loading]);
   useLayoutEffect(() => {
     const body = bodyRef.current;
-    if (detail) body.querySelector('button')?.focus();
+    if (detail) backButtonRef.current?.focus();
     else if (detailTrigger.current) {
       const target = Array.from(body.querySelectorAll('button')).find(button =>
         button.dataset.goal === detailTrigger.current.goal && button.dataset.contest === detailTrigger.current.contest);
@@ -100,13 +101,14 @@ function PersonalRewards({ learner, session, onClose, onOpenBank, idleMs = 45_00
             detail={detail} onDetailChange={selection => {
               detailTrigger.current = selection;
               setDetail(selection);
-            }} onBack={() => setDetail(null)} />
+            }} />
         </> : canSignIn ? <SchoolButton onClick={() => setLogin(true)}>Sign in to see your rewards</SchoolButton>
             : <p role="status">Rewards unavailable. <SchoolButton onClick={refresh}>Retry</SchoolButton></p>}
     </div>
     <footer>
       {self && onOpenBank && <SchoolButton variant="secondary" onClick={() => onOpenBank(learner.id)}>Bank log</SchoolButton>}
       {view && !self && <span>Sign in as {learner.name} on a personal device for bank history.</span>}
+      {view && detail && <SchoolButton ref={backButtonRef} variant="secondary" type="button" onClick={() => setDetail(null)}>Back</SchoolButton>}
       <SchoolButton ref={closeButtonRef} variant="secondary" type="button" aria-label="Close rewards" onClick={onClose}>Close</SchoolButton>
     </footer>
   </>;

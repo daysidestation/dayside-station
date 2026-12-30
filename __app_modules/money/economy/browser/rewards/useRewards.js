@@ -2,6 +2,7 @@ import { visibleContest } from '../../portable/contestVisibility.mjs';
 import { useCallback, useContext, useEffect, useSyncExternalStore } from 'react';
 import { DaysideAPI } from '@/lib/api.mjs';
 import { subscribeToken } from '@/lib/auth.js';
+import getLogger from '@/lib/logging/Logger.js';
 import { getDeviceId } from '@/lib/deviceIdentity.js';
 import { PublicAuthContext } from '@/modules/Auth/PublicAuthContext.jsx';
 import { AccessSessionContext, scopedSessionKey, useAccessSession } from '@/modules/Auth/useAccessSession.js';
@@ -102,6 +103,13 @@ function createStore({ context, learnerId, participants, period }) {
   let state = { ...waiting, ...freshFeed(), refresh: () => read(true) };
   let viewRequest, streamRequest, cursor, queued, denied;
   let viewCount = 0, eventCount = 0;
+  let outcome = null;
+  // The first answer, and every change of outcome after it; a repeat says nothing new.
+  function note(next, level, data) {
+    if (outcome === next) return;
+    outcome = next;
+    getLogger()[level]('economy.rewards.read', { outcome: next, context, period, learnerId: learnerId ?? null, ...data });
+  }
   let unsubscribe, disconnect, stopAuth;
   function publish(patch) {
     state = { ...state, ...patch };
@@ -139,6 +147,7 @@ function createStore({ context, learnerId, participants, period }) {
     viewRequest = new AbortController();
     const { signal } = viewRequest;
     publish({ loading: true, error: null });
+    const startedAt = Date.now();
     try {
       const query = { ...params };
       if (fresh) query.fresh = '1';
@@ -155,8 +164,13 @@ function createStore({ context, learnerId, participants, period }) {
         throw new Error('Older rewards snapshot');
       }
       publish({ view: narrow(view, participants), loading: false });
+      note(view.mode === 'off' ? 'off' : view.learners?.length ? 'ready' : 'empty', 'info',
+        { learners: view.learners?.length ?? 0, contests: view.contests?.length ?? 0, ms: Date.now() - startedAt });
     } catch (error) {
-      if (signal.aborted || failed(error)) return;
+      if (signal.aborted) return;
+      note(error.status === 401 || error.status === 403 ? 'refused' : 'failed', 'warn',
+        { status: error.status ?? null, keptLast: Boolean(state.view), ms: Date.now() - startedAt });
+      if (failed(error)) return;
       const previous = state.view;
       const view = previous && { ...previous, freshness: { ...previous.freshness, fresh: false } };
       publish({ view, error, loading: false });

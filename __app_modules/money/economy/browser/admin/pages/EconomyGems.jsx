@@ -9,7 +9,7 @@ import { economyAdminApi } from '../economyAdminApi.js';
 import { formatDay, notifyOk, useLoad } from '../components.jsx';
 
 const measures = {
-  rings: 'Weekly ring total', 'ring-improved': 'Gain over the four-week average',
+  rings: 'Weekly ring total', 'ring-improved': 'Biggest percentage gain over last week',
   race: 'Best ride on the featured course', 'glider-score': 'Best completed flight',
   'invaders-score': 'Highest passing score', 'reflex-streak': 'Longest streak',
   'tiles-2048-score': 'Highest score',

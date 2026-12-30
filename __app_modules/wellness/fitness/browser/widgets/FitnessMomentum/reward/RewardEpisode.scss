@@ -51,7 +51,6 @@
 
   &__head {
     flex: none;
-    min-height: 64px; // the close button's height, so no step moves the heading
     display: flex;
     align-items: center;
     gap: 16px;
@@ -66,6 +65,7 @@
     line-height: 1.25;
     white-space: nowrap;
   }
+  &__exits { flex: none; min-height: 64px; display: flex; align-items: center; justify-content: flex-end; gap: 16px; }
   &__heading { font-size: 36px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
   &__back, &__close {
     flex: none;
@@ -77,14 +77,13 @@
     &:focus { outline: 3px solid #67e8f9; outline-offset: 2px; }
   }
   &__back {
-    margin-left: auto;
+    min-height: 64px;
     padding: 0.25em 0.9em;
     border-radius: 999px;
     font-size: 26px;
     font-weight: 700;
   }
   &__close {
-    margin-left: auto;
     width: 64px;
     height: 64px;
     border-radius: 50%;
@@ -93,7 +92,6 @@
     justify-content: center;
     svg { width: 36px; height: 36px; }
   }
-  &__back + &__close { margin-left: 0; }
 
   &__body {
     flex: 1 1 auto;
