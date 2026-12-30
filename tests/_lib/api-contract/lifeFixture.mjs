@@ -50,7 +50,7 @@ export async function lifeFixture(onTestFinished) {
   const root = mkdtempSync(join(tmpdir(), 'life-contract-'));
   onTestFinished(() => rmSync(root, { recursive: true, force: true }));
   const foundation = createFoundationActionCatalog();
-  const actions = ['life.history', 'life.write'];
+  const actions = ['life.history', 'life.write', 'life.reviews.read', 'life.reviews.write'];
   const catalog = new ActionCatalog(actions.map(id => foundation.action(id)));
   const actor = { kind: 'account', id: 'account-a' };
   const member = { householdId: 'home', personId: 'person-a', storageKey: 'reader', accountId: actor.id,
@@ -160,7 +160,7 @@ export async function lifeFixture(onTestFinished) {
   const compiled = compileContracts({ catalog, manifests, rows: observations.rows });
   expect(compiled.issues).toEqual([]);
   expect(compiled.operations).toHaveLength(72);
-  expect(compiled.permissions).toHaveLength(2);
+  expect(compiled.permissions.map(p => p.id).sort()).toEqual([...actions].sort());
   expect(compiled.permissions.every(p => p.scope === 'person' && p.sensitive && !p.defaultRoles.length)).toBe(true);
   expect(validateApiDocument(compiled.openApi)).toEqual([]);
   expect(checkSurfaceCoverage({ catalog, mounted: capture.mounted }).ok).toBe(true);
@@ -191,7 +191,7 @@ export async function lifeFixture(onTestFinished) {
   };
   const snapshot = () => Object.fromEntries(readdirSync(root, { recursive: true })
     .filter(name => name.endsWith('.yml')).sort().map(name => [name, readFileSync(join(root, name), 'utf8')]));
-  const allowGuardianHistory = () => grants.push({ id: 'guardian-history', action: 'life.history', scope: 'household',
+  const allowGuardianHistory = (action = 'life.history') => grants.push({ id: 'guardian-' + action, action, scope: 'household',
     grantee: { kind: 'person', id: member.personId }, resource: { type: 'person', id: child.personId }, effect: 'allow' });
   return { ...capture, compiled, catalog, state, reads, grants, members, member, child, plans, ceremonyStore, metrics,
     lifePlanOperations, send, invoke, validate, snapshot, allowGuardianHistory, lifeApi };

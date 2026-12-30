@@ -5,7 +5,7 @@ function Prompt({ field, question, responses, setResponse }) {
   return (
     <label className="life-ceremony__prompt">
       {question}
-      <textarea value={responses[field] || ''} rows={4} onChange={event => setResponse(field, event.target.value)} />
+      <textarea className="ds-input" value={responses[field] || ''} rows={4} onChange={event => setResponse(field, event.target.value)} />
     </label>
   );
 }

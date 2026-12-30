@@ -8,6 +8,7 @@ import { LogReadRegion } from './shared/LogReadRegion.jsx';
 import { LogTimeline } from "./LogTimeline.jsx";
 import { LifePage } from "../../components/index.js";
 import { formatDate } from "../../lib/format.js";
+import './Log.scss';
 
 /**
  * Full day detail view showing all sources as a timeline.
@@ -30,7 +31,7 @@ export function LogDayDetail({ date, username, categories }) {
       <LifePage title={formatDate(date)}>
         <div className="life-log-tools">
           {pathname !== '/life/log' && state?.fromLife &&
-            <Button bare className="life-action" onClick={() => navigate(-1)}>Back to {state.fromLife}</Button>}
+            <Button variant="plain" density="compact" onClick={() => navigate(-1)}>Back to {state.fromLife}</Button>}
           {enabled('photos') && <Link className="life-action" to="/life/log/photos" state={{ date }}>My photos from this day</Link>}
           {enabled('journal') && <Link className="life-action" to="/life/log/journal" state={{ date }}>Journal</Link>}
           {enabled('story') && <Link className="life-action" to="/life/story" state={{ compose: true, date }}>Write a memory</Link>}

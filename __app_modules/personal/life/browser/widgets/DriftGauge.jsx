@@ -1,23 +1,18 @@
 import { RingProgress, Text, Stack, Badge } from '@mantine/core';
-
-const STATUS_COLORS = {
-  aligned: 'green',
-  drifting: 'yellow',
-  reconsidering: 'red',
-};
+import { driftStatusColor } from '../theme/semantics.js';
 
 export function DriftGauge({ correlation = 0, status = 'aligned' }) {
   const pct = Math.round(correlation * 100);
-  const color = STATUS_COLORS[status] || 'gray';
+  const color = driftStatusColor(status);
 
   return (
-    <Stack align="center" gap="xs">
+    <Stack align="center" gap="var(--ds-space-sm)">
       <RingProgress
         size={120}
         thickness={10}
         sections={[{ value: pct, color }]}
         label={
-          <Text ta="center" size="lg" fw={700}>
+          <Text ta="center" fz="var(--ds-type-heading)" fw={700}>
             {pct}%
           </Text>
         }
@@ -25,7 +20,7 @@ export function DriftGauge({ correlation = 0, status = 'aligned' }) {
       <Badge color={color} variant="light" size="lg">
         {status}
       </Badge>
-      <Text size="xs" c="dimmed">Value Alignment</Text>
+      <Text fz="var(--ds-type-label)" c="var(--ds-text-mid)">Value Alignment</Text>
     </Stack>
   );
 }

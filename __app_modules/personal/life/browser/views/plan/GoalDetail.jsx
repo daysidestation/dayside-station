@@ -1,7 +1,7 @@
-import { Stack, Text, Group, Progress, Timeline, Button as MantineButton, Select, Alert } from '@mantine/core';
+import { Stack, Text, Group, Progress, Timeline, Select } from '@mantine/core';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { IconFlag, IconHistory } from '@tabler/icons-react';
-import { Button, SubmitButton } from '@/lib/ui';
+import { Button, Callout, SubmitButton } from '@/lib/ui';
 import { useGoalDetail } from "../../hooks/useLifePlan.js";
 import { Link, useInRouterContext } from 'react-router-dom';
 import { useLifeFeatures } from '../../hooks/useLifeFeatures.js';
@@ -29,7 +29,7 @@ function TrackingSummary({ goal, updateTracking }) {
     <p>{reading.detail}</p>
     <Group>
       <CheckIn goal={goal} today={today} updateTracking={updateTracking} />
-      <Button bare className="life-action" onClick={() => setEditing(true)}>Edit tracking</Button>
+      <Button variant="plain" density="compact" onClick={() => setEditing(true)}>Edit tracking</Button>
     </Group>
     {editing && <TrackingEditor goal={goal} updateTracking={updateTracking} close={() => setEditing(false)} />}
   </section>;
@@ -106,7 +106,7 @@ export function GoalDetail({ goalId, username }) {
                   <Progress
                     aria-label={m.name}
                     value={m.target > 0 ? Math.min((m.current / m.target) * 100, 100) : 0}
-                    color="blue"
+                    color="var(--ds-accent)"
                     size="xs"
                   />
                 </Stack>
@@ -125,7 +125,7 @@ export function GoalDetail({ goalId, username }) {
                   active={Boolean(m.completed)}
                   bullet={<IconFlag size={12} />}
                   title={m.name}
-                  color={m.completed ? 'green' : 'gray'}
+                  color={m.completed ? 'var(--ds-success)' : 'var(--ds-text-mid)'}
                 >
                   <Text size="sm" className="life-muted">
                     {m.completed ? `Completed: ${formatDate(m.completed_date) || 'yes'}` : formatDate(m.target_date) || 'No date'}
@@ -177,13 +177,13 @@ export function GoalDetail({ goalId, username }) {
                 onChange={setTransitionState}
                 size="md"
               />
-              <SubmitButton as={MantineButton} type="button" className="ds-touch-target" disabled={!canTransition} pending={submitting}
+              <SubmitButton density="compact" type="button" disabled={!canTransition} pending={submitting}
                 onFocus={() => { transitionFocused.current = true; }}
                 onBlur={() => { transitionFocused.current = false; }} onClick={handleTransition}>
                 Transition
               </SubmitButton>
             </Group>
-            {submitError && <Alert color="red" title="Transition failed">{submitError}</Alert>}
+            {submitError && <Callout tone="danger"><strong>Transition failed</strong> {submitError}</Callout>}
           </section>
         )}
 

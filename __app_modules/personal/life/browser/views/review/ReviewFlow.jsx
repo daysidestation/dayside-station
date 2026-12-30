@@ -155,7 +155,7 @@ export function ReviewFlow({ api, opened, onSealed, onClose, onSignedOut }) {
       <Text size="sm" c="dimmed">{reviewDates(review.period)}</Text>
       <Text fw={600}>{`Step ${step} of ${STEPS.length}: ${STEPS[step - 1]}`}</Text>
       {notice && <Text role="status" size="sm">{notice}</Text>}
-      {failed && <Text role="alert" size="sm" c="red">{failed}</Text>}
+      {failed && <Text role="alert" size="sm" c="var(--ds-danger)">{failed}</Text>}
 
       <fieldset disabled={busy} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}>
         {step === 1 && (

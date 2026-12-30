@@ -14,11 +14,19 @@ it('compiles all installed CLI operations and preserves the separate recovery au
   const { mounted } = registerWorkloadPolicies(catalog, installed, { scopedCli: true });
   const rows = inventory({ mounted, registrations: catalog.inventory() }).rows;
   const manifests = loadContractManifests(['tools']);
-  expect(rows).toHaveLength(77);
+  expect(rows).toHaveLength(85);
   const compile = (manifests, observations = rows) => compileContracts({ catalog, manifests, rows: observations });
   expect(compile(manifests).issues).toEqual([]);
   expect(catalog.permissions().every(permission => permission.defaultRoles.length === 0 && permission.scope === 'system')).toBe(true);
   expect(catalog.permissions().find(permission => permission.id === 'cli.health.periods').effects).toEqual(['read', 'write', 'execute']);
+  const reads = ['context', 'journal', 'log', 'photos', 'reviews'];
+  for (const name of [...reads, 'plan', 'record', 'reflect']) {
+    const id = 'cli.life.' + name;
+    expect(catalog.permissions().find(permission => permission.id === id)).toMatchObject({
+      serviceId: 'life', sensitive: true, effects: reads.includes(name) ? ['read'] : ['read', 'write', 'execute'],
+    });
+    expect(catalog.action(id)).toMatchObject({ callerKinds: ['service'], surfaces: ['service'], proof: ['service'] });
+  }
 
   const damaged = structuredClone(rows);
   damaged.find(row => row.operation === 'identity-access recover-factor').workloadAuthority = 'operator';

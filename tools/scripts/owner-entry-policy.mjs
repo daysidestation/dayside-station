@@ -478,6 +478,7 @@ export const OWNER_ENTRY_POLICY = Object.freeze({
   '__app_modules/wellness/health/browser/agent-dashboard.mjs': null,
   '__app_modules/wellness/health/browser/admin.mjs': null,
   '__app_modules/personal/life/browser/kiosk.mjs': null,
+  '__app_modules/personal/life/cli/life.mjs': null,
   '__capabilities/agent-runtime/server/composition.mjs': 'composition',
   '__app_modules/personal/life/server/composition.mjs': 'composition',
   '__app_modules/personal/life/server/agent-registration.mjs': 'composition',

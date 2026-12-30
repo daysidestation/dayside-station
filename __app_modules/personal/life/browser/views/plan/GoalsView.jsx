@@ -53,7 +53,7 @@ function GoalRow({ goal, closed, sources, today, updateTracking, edit }) {
       </Link>
       {!closed && <div className="life-row">
         <CheckIn goal={goal} today={today} updateTracking={updateTracking} />
-        <Button bare className="life-action" aria-label={'Tracking for ' + goal.name} onClick={() => edit(goal)}>Tracking</Button>
+        <Button variant="plain" density="compact" aria-label={'Tracking for ' + goal.name} onClick={() => edit(goal)}>Tracking</Button>
       </div>}
     </div>
   );
@@ -109,7 +109,7 @@ export function GoalsView({ username }) {
   const sources = useGoalReadings(goals, today);
   const [opened, setOpened] = useState(false);
   const close = () => setOpened(false);
-  const actions = (!loading || opened) && <Button bare className="life-primary" onClick={() => setOpened(true)}>Add goal</Button>;
+  const actions = (!loading || opened) && <Button density="compact" onClick={() => setOpened(true)}>Add goal</Button>;
   let content;
   if (loading) content = <LoadingState />;
   else if (error) content = <ErrorState label="Goals" error={error} onRetry={retry} />;

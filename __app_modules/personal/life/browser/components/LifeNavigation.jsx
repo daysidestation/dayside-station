@@ -31,7 +31,7 @@ export function SectionLinks({ items, current, label }) {
   const navigate = useNavigate();
   return <nav aria-label={label + ' sections'} className="life-sections">
     <label className="life-section-picker">{label}
-      <Select value={current} onChange={e => navigate(items.find(item => item.id === e.target.value).href)}>
+      <Select density="compact" value={current} onChange={e => navigate(items.find(item => item.id === e.target.value).href)}>
         {items.map(item => <option value={item.id} key={item.id}>{item.label}</option>)}
       </Select>
     </label>
@@ -58,20 +58,21 @@ function Preferences({ close }) {
   return <form onSubmit={submit} className="life-settings">
     <p>Choose what to show on this browser. Hiding a tool leaves its records and reminders in place.</p>
     <div className="life-presets">
-      <Button bare className="life-action" onClick={() => set(allowed.map(m => m.id))}>All features</Button>
+      <Button variant="plain" density="compact" onClick={() => set(allowed.map(m => m.id))}>All features</Button>
       {allowed.filter(m => ['journal','photos','goals'].includes(m.id)).map(item =>
-        <Button bare key={item.id} className="life-action" aria-pressed={selection.length === 1 && selection.includes(item.id)}
+        <Button variant="plain" density="compact" key={item.id} aria-pressed={selection.length === 1 && selection.includes(item.id)}
           onClick={() => set([item.id])}>{item.label} only</Button>)}
     </div>
     {lifeSections.map(section => {
       const choices = allowed.filter(m => m.group === section.id);
       const full = choices.every(item => selection.includes(item.id));
       return <fieldset key={section.id}>
-        <legend>{section.label}</legend>
-        {choices.length > 1 && <Button bare className="life-action" aria-label={(full ? 'Hide ' : 'Show ') + section.label}
-          onClick={() => set([...selection.filter(id => !choices.some(item => item.id === id)), ...(full ? [] : choices.map(item => item.id))])}>
-          {full ? 'Hide all' : 'Show all'}
-        </Button>}
+        <legend className="life-row">{section.label}
+          {choices.length > 1 && <Button variant="plain" density="compact" aria-label={(full ? 'Hide ' : 'Show ') + section.label}
+            onClick={() => set([...selection.filter(id => !choices.some(item => item.id === id)), ...(full ? [] : choices.map(item => item.id))])}>
+            {full ? 'Hide all' : 'Show all'}
+          </Button>}
+        </legend>
         <div>{choices.map(({id,label}) =>
           <label key={id}><input type="checkbox" checked={selection.includes(id)}
             disabled={section.id === 'story' && id !== 'story' && !selection.includes('story')}
@@ -80,7 +81,7 @@ function Preferences({ close }) {
     })}
     <div className="life-settings-save">
       <span role="status">{start ? 'Opens to ' + start.label : 'Choose a page to open.'}</span>
-      <Button bare className="life-primary" type="submit" disabled={!start}><IconCheck size={17} aria-hidden/>Save choices</Button>
+      <Button density="compact" wrapLabel={false} type="submit" disabled={!start}><IconCheck size={17} aria-hidden/>Save choices</Button>
     </div>
   </form>;
 }
@@ -119,7 +120,7 @@ function Search({ close }) {
   const matches = [...useStorySearch(term), ...useDirectionSearch(term)];
   const pages = modules.filter(m => m.href && m.label.toLowerCase().includes(term));
   return <div className="life-search">
-    <input data-autofocus aria-label="Search Life" type="search" value={query} onChange={e => set(e.target.value)}
+    <input className="ds-input" data-autofocus aria-label="Search Life" type="search" value={query} onChange={e => set(e.target.value)}
       placeholder="Search Life" />
     <Results items={pages} close={close}/>
     {term && <>
@@ -144,9 +145,9 @@ export function LifeTools({ panel, setPanel }) {
       {panel === 'search' && <Search close={close}/>}
       {panel === 'tools' && <>
         {enabled('capture') && (capture.length > 0 || enabled('notes')) &&
-          <Button bare className="life-result" onClick={() => setPanel('capture')}><IconPencil size={20}/>Capture</Button>}
+          <Button variant="plain" density="compact" className="life-result" wrapLabel={false} onClick={() => setPanel('capture')}><IconPencil size={20}/>Capture</Button>}
         <Results items={tools} close={close}/>
-        <Button bare className="life-result" onClick={() => setPanel('settings')}><IconAdjustmentsHorizontal size={20}/>Customize Life</Button>
+        <Button variant="plain" density="compact" className="life-result" wrapLabel={false} onClick={() => setPanel('settings')}><IconAdjustmentsHorizontal size={20}/>Customize Life</Button>
       </>}
       {panel === 'capture' && <>
         <Results items={capture} close={close}/>
@@ -159,7 +160,7 @@ export function LifeTools({ panel, setPanel }) {
 export function HeaderControls({ setPanel }) {
   const { enabled } = useLifeFeatures();
   return <>
-    {enabled('search') && <Button bare className="life-header-button" aria-label="Search Life" onClick={() => setPanel('search')}><IconSearch size={20}/></Button>}
-    <Button bare className="life-header-button" aria-label="Life tools" onClick={() => setPanel('tools')}>Tools<IconChevronDown size={15}/></Button>
+    {enabled('search') && <Button variant="plain" density="compact" wrapLabel={false} aria-label="Search Life" onClick={() => setPanel('search')}><IconSearch size={20}/></Button>}
+    <Button variant="plain" density="compact" wrapLabel={false} aria-label="Life tools" onClick={() => setPanel('tools')}>Tools<IconChevronDown size={15}/></Button>
   </>;
 }

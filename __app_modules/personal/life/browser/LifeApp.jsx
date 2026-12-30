@@ -244,7 +244,7 @@ function LifeWorkspace() {
 }
 
 const LifeApp = () => (
-  <AppThemeProvider pack="life" className="life-theme">
+  <AppThemeProvider pack="life">
     <DismissStackProvider>
       <LifeWorkspace />
     </DismissStackProvider>

@@ -38,7 +38,7 @@ export function StoryDistiller({ sources = [], kind, onUse }) {
 
   if (preview) return <DraftPreview preview={preview} excerpts={excerpts} onUse={onUse} close={() => setPreview(null)} />;
   return <div>
-    <Button bare className="life-primary" disabled={!!reason}
+    <Button density="compact" disabled={!!reason}
       onClick={() => setPreview({ account, kind, evidence })}>Draft with AI</Button>
     {reason && <p className="life-muted">{reason}</p>}
   </div>;
@@ -101,13 +101,13 @@ function DraftPreview({ preview: { account, kind, evidence }, excerpts, onUse, c
     </> : <p className="life-muted">Send these excerpts to your configured AI provider for a first-person draft. The provider may charge for this request. You can review the draft before using it.</p>}
     {error && <p role="alert">{error}</p>}
     <div className="life-story__actions">
-      {draft ? <Button bare className="life-action" onClick={() => {
+      {draft ? <Button variant="plain" density="compact" onClick={() => {
         if (accountName() === account) onUse(draft);
         close();
-      }}>Use draft</Button> : <Button bare className="life-action" busy={busy} onClick={send}>
+      }}>Use draft</Button> : <Button variant="plain" density="compact" busy={busy} onClick={send}>
         {busy ? 'Drafting…' : 'Send to AI'}
       </Button>}
-      <Button bare className="life-action" onClick={close}>{draft ? 'Discard draft' : 'Cancel'}</Button>
+      <Button variant="plain" density="compact" onClick={close}>{draft ? 'Discard draft' : 'Cancel'}</Button>
     </div>
   </div>;
 }

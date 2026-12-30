@@ -6,10 +6,10 @@ export function GoalProgressBar({ name, state, progress = 0, showName = true }) 
   const color = goalStateColor(state);
 
   return (
-    <Stack gap={4}>
+    <Stack gap="var(--ds-space-sm)">
       <Group justify="space-between">
-        {showName && <Text size="sm" fw={500}>{name}</Text>}
-        <Text size="xs" c="dimmed">{pct}%</Text>
+        {showName && <Text fz="var(--ds-type-detail)" fw={500}>{name}</Text>}
+        <Text fz="var(--ds-type-label)" c="var(--ds-text-mid)">{pct}%</Text>
       </Group>
       <Progress aria-label={`Progress toward ${name}`} value={pct} color={color} size="sm" />
     </Stack>

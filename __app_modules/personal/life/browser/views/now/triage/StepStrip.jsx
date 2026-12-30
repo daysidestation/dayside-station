@@ -1,4 +1,5 @@
-import { IconCheck } from '@tabler/icons-react';
+import { Progress } from '@mantine/core';
+import { UiIcon } from '@/lib/ui';
 
 const STEP_LABELS = { urgent: 'Urgent', recap: 'Recap', unsure: 'Unsure', reply: 'Replies', todo: 'Todos' };
 export const stepLabel = (id) => STEP_LABELS[id] ?? id;
@@ -28,16 +29,17 @@ export function StepStrip({ steps = [], currentStep = null, stepPos = 0, positio
               >
                 {stepLabel(s.id)}
                 {on && s.count > 1 && <span className="life-triage__step-pos"> {stepPos}/{s.count}</span>}
-                {done && <IconCheck size={11} aria-label="done" className="life-triage__step-check" />}
+                {done && <span role="img" aria-label="done"><UiIcon name="check" className="life-triage__step-check" /></span>}
               </li>
             );
           })}
         </ol>
       )}
       <div className="life-triage__bar-row">
-        <div className="life-triage__bar" role="progressbar" aria-label="Triage progress" aria-valuemin={0} aria-valuemax={total} aria-valuenow={completed}>
-          <i style={{ width: `${pct}%` }} />
-        </div>
+        <Progress.Root size="sm" className="life-triage__bar" role="progressbar" aria-label="Triage progress"
+          aria-valuemin={0} aria-valuemax={total} aria-valuenow={completed}>
+          <Progress.Section value={pct} withAria={false} color="var(--ds-accent)" />
+        </Progress.Root>
         {/* Remaining, not "n / N": beside the step's own "1/45" a second fraction read as a
             contradiction (2026-11-20, "why two different denominators?"). */}
         {!finished && <span className="life-triage__count">{total - position + 1} left</span>}

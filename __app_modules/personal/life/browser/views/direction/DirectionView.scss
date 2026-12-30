@@ -1,65 +1,60 @@
+@use '../../../../../../frontend/src/styles/breakpoints' as bp;
+
 .life-direction {
-  container-type: inline-size;
   min-width: 0;
   overflow-wrap: anywhere;
+
   > header, &__row {
     display: flex;
-    gap: 0.5rem 1.2rem;
+    gap: var(--ds-space-sm) var(--ds-space-lg);
     align-items: center;
     flex-wrap: wrap;
   }
-  > header { justify-content: space-between; margin-bottom: 1.4rem; }
-  &__row:empty { display: none; }
+  > header { justify-content: space-between; margin-bottom: var(--ds-space-xxl); }
   &__spread:not([data-aside]) { max-width: 43rem; }
   &__spread[data-aside] {
     display: grid;
     align-items: start;
-    gap: 2.2rem;
-    grid-template-columns: minmax(0, 1fr) minmax(13rem, 29%);
-    @container (max-width: 42rem) { grid-template-columns: minmax(0, 1fr); gap: 1.1rem; }
+    gap: var(--ds-space-xxl);
+    grid-template-columns: minmax(0, 1fr);
+    @include bp.tablet-up { grid-template-columns: minmax(0, 1fr) minmax(13rem, 29%); }
   }
   &__form {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: 1.1rem;
-    > .life-direction__row { align-items: end; }
-    label { display: grid; gap: 0.4rem; max-width: 100%; color: var(--life-ink); }
-    label span { font-size: 0.94rem; line-height: 1.5; }
-    input, select, textarea {
-      min-height: 44px;
-      min-width: 0;
-      max-width: 100%;
-      background: var(--ds-surface);
-      color: var(--life-ink);
-      font: inherit;
-      padding: 0.55rem 0.75rem;
-      border: 1px solid var(--life-line);
-      border-radius: var(--ds-control-compact-radius);
-      &:focus-visible { outline: 2px solid var(--life-link); outline-offset: 2px; }
-    }
-    textarea { resize: vertical; line-height: 1.6; }
-    input[type='date'] { width: 11rem; }
-    .ds-select { width: fit-content; min-height: 44px; }
+    gap: var(--ds-space-lg);
+    label { display: grid; gap: var(--ds-space-sm); min-width: 0; }
+    label span { font-size: var(--ds-type-detail); }
+    label:only-child { max-width: 12rem; }
+    textarea { resize: vertical; }
   }
-  &__help { font-size: 0.92rem; margin: 0.8rem 0; }
-  summary { cursor: pointer; min-height: 44px; line-height: 44px; color: var(--life-link); }
-  article { border-bottom: 1px solid var(--life-line); }
-  article p { white-space: pre-wrap; line-height: 1.65; }
+  &__help { font-size: var(--ds-type-detail); margin: var(--ds-space-md) 0; }
+  summary {
+    cursor: pointer;
+    min-height: var(--ds-control-touch-target);
+    padding-block: var(--ds-space-sm);
+    color: var(--ds-accent);
+  }
+  article { border-bottom: 1px solid var(--ds-border); }
+  article p { white-space: pre-wrap; }
+  &__entries {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--ds-space-sm);
+  }
   aside {
-    border-inline-start: 1px solid var(--life-line);
-    padding-inline-start: 1.4rem;
-    @container (max-width: 42rem) {
-      border-inline-start: none;
-      padding: 1rem 0;
-      border-top: 1px solid var(--life-line);
+    min-width: 0;
+    border-top: 1px solid var(--ds-border);
+    padding-block-start: var(--ds-space-lg);
+    @include bp.tablet-up {
+      border-top: none;
+      padding-block-start: 0;
+      border-inline-start: 1px solid var(--ds-border);
+      padding-inline-start: var(--ds-space-xl);
     }
-    section { margin-bottom: 1rem; }
-    p { margin: 0 0 0.35rem; color: var(--life-muted); line-height: 1.5; }
-    .life-direction__subject {
-      display: flex; align-items: baseline; justify-content: space-between; width: 100%;
-      padding-block: 0.6rem; text-align: start;
-      span { flex-shrink: 0; font-size: 0.88rem; }
-      &[aria-current] { color: var(--life-ink); font-weight: 600; }
-    }
+    section { margin-bottom: var(--ds-space-lg); }
+    p { margin: 0 0 var(--ds-space-sm); color: var(--ds-text-mid); }
+    small { font-size: var(--ds-type-detail); }
   }
 }

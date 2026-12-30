@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Badge, Button, Text } from '@mantine/core';
-import { LoadingState, useRetryRegion } from '@/lib/ui';
+import { Badge, Text } from '@mantine/core';
+import { Button, LoadingState, useRetryRegion } from '@/lib/ui';
 import getLogger from "../../../../../../../frontend/src/lib/logging/Logger.js";
 import { useRefreshableRead } from "../../../../../../../frontend/src/lib/hooks/useRefreshableRead.js";
 
@@ -80,12 +80,12 @@ export function ActionLog({ loadLog, onUndo }) {
   let content;
   if (loadError) content = (
     <div className="life-triage__log-state" role="status">
-      <Text size="sm" c="dimmed">{loadError}</Text>
-      <Button size="compact-sm" variant="light" onClick={retry}>Try again</Button>
+      <Text fz="var(--ds-type-detail)" c="var(--ds-text-mid)">{loadError}</Text>
+      <Button variant="plain" density="compact" onClick={retry}>Try again</Button>
     </div>
   );
   else if (!entries) content = <LoadingState label="what was done" rows={1} />;
-  else if (entries.length === 0) content = <Text size="sm" c="dimmed">Nothing in the last week.</Text>;
+  else if (entries.length === 0) content = <Text fz="var(--ds-type-detail)" c="var(--ds-text-mid)">Nothing in the last week.</Text>;
   else content = <ActionRows entries={entries} state={state} undo={undo} />;
 
   return <section aria-label="Triage action log" {...regionProps}>{content}</section>;
@@ -113,15 +113,15 @@ function ActionRows({ entries, state, undo }) {
           <li key={e.id} className="life-triage__log-row">
             <div className="life-triage__log-text">
               <div className="life-triage__log-meta">
-                <Badge size="xs" variant={owner ? 'light' : 'outline'} color={owner ? undefined : 'gray'}>{owner ? 'you' : 'auto'}</Badge>
-                <Text size="xs" c="dimmed" id={`triage-action-${e.id}`}>
+                <Badge size="xs" variant={owner ? 'light' : 'outline'} color={owner ? 'var(--ds-accent)' : 'var(--ds-text-mid)'}>{owner ? 'you' : 'auto'}</Badge>
+                <Text fz="var(--ds-type-label)" c="var(--ds-text-mid)" id={`triage-action-${e.id}`}>
                   {actionWord(e.action)}{e.dryRun ? ' (dry run — not done)' : ''}{e.uncertain ? ' (unconfirmed)' : ''}
                 </Text>
               </div>
-              <Text size="sm" className="life-triage__log-title" id={`triage-title-${e.id}`} td={undone ? 'line-through' : undefined}>{e.title || 'Untitled'}</Text>
+              <Text fz="var(--ds-type-detail)" className="life-triage__log-title" id={`triage-title-${e.id}`} td={undone ? 'line-through' : undefined}>{e.title || 'Untitled'}</Text>
             </div>
             {undone ? (
-              <Text size="xs" c="dimmed">Undone</Text>
+              <Text fz="var(--ds-type-label)" c="var(--ds-text-mid)">Undone</Text>
             ) : e.undoable || st.result ? (
               <div className="life-triage__log-actions">
                 {e.undoable && (!st.result || st.retryable) && (
@@ -131,16 +131,16 @@ function ActionRows({ entries, state, undo }) {
                       if (node) retryButtons.current.set(e.id, node);
                       else retryButtons.current.delete(e.id);
                     }}
-                    size="compact-sm"
-                    variant="default"
-                    loading={st.busy}
+                    variant="plain"
+                    density="compact"
+                    busy={st.busy}
                     aria-describedby={`triage-action-${e.id} triage-title-${e.id}`}
                     onClick={(event) => undo(e.id, event.currentTarget === document.activeElement)}
                   >
                     {st.retryable ? 'Retry undo' : 'Undo'}
                   </Button>
                 )}
-                {st.result && <Text key="result" size="xs" c="dimmed" role="status" className="life-triage__log-result">{st.result}</Text>}
+                {st.result && <Text key="result" fz="var(--ds-type-label)" c="var(--ds-text-mid)" role="status" className="life-triage__log-result">{st.result}</Text>}
               </div>
             ) : null}
           </li>

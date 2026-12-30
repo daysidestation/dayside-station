@@ -169,10 +169,13 @@ test('checks Actions against one member session through review, publication, rev
         await expect(page.getByRole('status').filter({ hasText: 'Published as revision ' + previous })).toBeVisible(refreshed);
         await expect(through).toBeVisible(refreshed);
         await expect(page.getByRole('button', { name: 'Edit', exact: true })).toBeVisible(refreshed);
-        const role = link(through, roleId);
+        const role = link(through, renamed);
         step = assigned ? 'verify the assigned role link' : 'verify the removed role link';
         if (assigned) await expect(role).toBeVisible(refreshed);
-        else await expect(role).toHaveCount(0, refreshed);
+        else {
+          await expect(role).toHaveCount(0, refreshed);
+          await expect(link(through, roleId)).toHaveCount(0, refreshed);
+        }
       };
       const checkMember = async (status, assigned) => {
         await tab('Actions');
@@ -191,17 +194,18 @@ test('checks Actions against one member session through review, publication, rev
         await expect(action.getByText(text, { exact: true })).toBeVisible(refreshed);
         expect(await member.read()).toBe(status);
         await action.press('Enter');
-        // The person view identifies custom roles by ID. The role editor and
-        // the review show the saved name.
-        const source = link(page, roleId);
+        // Actions shows the saved name. Its link must still target the original ID.
+        const source = link(page, renamed);
         await expect(source.locator('../..').getByText('By name or separate grant', { exact: true })).toBeVisible(refreshed);
         expect(new URL(await source.getAttribute('href'), ORIGIN).searchParams.get('who')).toBe('role:' + roleId);
         await page.getByRole('link', { name: 'GET ' + operation, exact: true }).press('Enter');
         const detail = page.getByRole('article').filter({ hasText: operation });
         await expect(detail.getByText(service, { exact: true })).toBeVisible();
         await expect(detail.getByText(text, { exact: true })).toBeVisible();
-        await link(detail, roleId).press('Enter');
+        await link(detail, renamed).press('Enter');
         const gives = page.getByRole('group', { name: /^Gives 1 of [\d,]+ actions$/ });
+        step = 'open the explanation of the saved role and verify its direct action';
+        await gives.locator('summary').filter({ hasText: /^Why this role gives each action$/ }).press('Enter');
         const granted = link(gives, permission);
         const named = gives.getByText('Named directly', { exact: true });
         await expect(granted).toBeVisible(refreshed);
@@ -211,7 +215,7 @@ test('checks Actions against one member session through review, publication, rev
         const holders = region('Who has it');
         if (assigned) {
           await expect(link(holders, 'parent')).toBeVisible(refreshed);
-          await expect(holders.getByText('given in the access policy')).toBeVisible();
+          await expect(holders.getByText('given to them here', { exact: true })).toBeVisible();
         } else {
           await expect(holders.getByText('Nobody has this role.')).toBeVisible(refreshed);
         }
