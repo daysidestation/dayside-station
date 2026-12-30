@@ -4,15 +4,11 @@
 // search experience adds on top: the inline "still searching" row, the
 // non-interactive result title, and the scope chip rows.
 
-// ---- Scope chips (spec D5) --------------------------------------------------
-// Replaces the native scope <select>, which rendered at 96px/13px on a 360px
-// dock and was CSS-hidden entirely while the search field had focus — the
-// one moment scope mattered (see MediaShell.scss's mobile-only block). Chips
-// scroll horizontally within their own row instead of being squeezed by a
-// fixed-width control or hidden outright.
 @use "../theme/ink" as *;
 @use "../theme/motion" as *;
+@use "../theme/header-room" as *;
 
+// ---- Scope chips: filters of the search ------------------------------------
 .media-scope-chips {
   display: flex;
   flex-direction: column;
@@ -22,7 +18,7 @@
 
 .media-scope-chip-row {
   display: flex;
-  gap: 0;
+  gap: 6px;
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scrollbar-width: none;
@@ -31,44 +27,65 @@
   &::-webkit-scrollbar { display: none; }
 }
 
-// Segmented control: plain text segments, the selected one in text colour at
-// a heavier weight with an accent underline. No filled shapes; 44 px tall (the
-// same as the search field).
+// Filter pills in the neutral tones: outlined, and filled when chosen. The
+// press area is 44 px tall; the pill inside it is 32 px.
 .media-scope-chip {
   position: relative;
+  z-index: 0;
   flex-shrink: 0;
-  min-height: 44px; // touch target floor
+  min-height: max(44px, 2rem); // touch target floor
   min-width: 44px;
-  padding: 0 12px;
+  padding: 0 14px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   background: transparent;
   color: var(--media-muted);
   border: 0;
-  border-radius: 0;
-  font-size: 0.9375rem;
-  font-weight: 400;
+  font-size: 0.875rem;
+  font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
   transition: color var(--ds-motion-fast) var(--ds-motion-easing);
 
+  &::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: 6px 0;
+    border: 1px solid var(--media-control-line);
+    border-radius: 999px;
+  }
+
   &:hover { color: var(--media-text); }
+
+  // A group that holds its own kinds. Open, its arrow turns over and the kinds
+  // are in the row below; it is never lit, since only a chosen filter is.
+  &[aria-expanded] { gap: 4px; padding-right: 10px; }
+  .media-scope-chip-caret { transition: transform var(--ds-motion-fast) var(--ds-motion-easing); }
+  &[aria-expanded='true'] .media-scope-chip-caret { transform: rotate(180deg); }
 
   &[aria-pressed='true'] {
     color: var(--media-text);
-    font-weight: 600;
-
-    &::after {
-      content: '';
-      position: absolute;
-      left: 12px;
-      right: 12px;
-      bottom: 4px;
-      height: 2px;
-      background: var(--media-accent);
-    }
+    &::before { background: chalk(0.16); border-color: var(--media-text); }
   }
+}
+
+// Whose kinds the row lists.
+.media-scope-chip-lead {
+  flex-shrink: 0;
+  align-self: center;
+  color: var(--media-muted);
+  font-size: 0.875rem;
+}
+
+// In the header search's list every filter is in sight: the rows wrap.
+.media-search-dropdown .media-scope-chips {
+  gap: 0;
+  padding: 2px 8px 4px;
+  border-bottom: 1px solid var(--media-line);
+
+  .media-scope-chip-row { flex-wrap: wrap; overflow: visible; row-gap: 0; }
 }
 
 .media-scope-retry {
@@ -121,10 +138,9 @@
 // (frontend/src/modules/Content/combobox/StreamStatusLine.jsx).
 
 // ---- Search Mode (spec D1-D2, Task 13) --------------------------------------
-// Full-screen mobile search surface, reachable only via the Dock launcher
-// (mobile-only there — see MediaShell.scss). Not itself breakpoint-gated:
-// it just never mounts at tablet-up widths in practice, since nothing in
-// that layout can open it.
+// Full-screen mobile search surface, opened by the bottom bar's Search and by "/". Not
+// itself breakpoint-gated: on a tablet and up the header's own box takes the
+// search instead, and nothing there opens it.
 .search-mode {
   position: fixed;
   inset: 0;
@@ -169,7 +185,7 @@
     border: 1px solid var(--media-control-line);
     border-radius: var(--mantine-radius-sm);
     color: var(--mantine-color-dark-0);
-    font-size: 16px; // >=16px prevents iOS auto-zoom on focus
+    font-size: max(16px, 1rem); // >=16px prevents iOS auto-zoom on focus
 
     &::placeholder { color: var(--mantine-color-dark-2); }
     &:focus-visible { outline: 2px solid var(--media-accent); outline-offset: 1px; }
@@ -291,12 +307,13 @@
 // a labelled ▶ (Continue S2E7) keeps 44 px of height and shows its icon only,
 // since the title needs the room — its spoken name still says it all.
 @media (max-width: 479px) {
+  // The theme sizes the button in text units; with large text that room is the title's.
   .search-mode .result-play-icon,
   .browse-row .result-play-icon {
-    width: 44px;
-    min-width: 44px;
-    height: 44px;
-    min-height: 44px;
+    width: 44px !important;
+    min-width: 44px !important;
+    height: 44px !important;
+    min-height: 44px !important;
   }
 
   .search-mode .result-play-label:not(.result-play-icon),
@@ -351,6 +368,7 @@
   &:focus-visible { outline: 2px solid var(--media-accent); outline-offset: 2px; }
   &[aria-expanded="true"] { background: chalk(0.08); }
 
+  svg { flex: none; }
   .media-destination-control-text {
     min-width: 0;
     overflow: hidden;
@@ -362,32 +380,75 @@
   .media-destination-control-caret { flex: 0 0 auto; color: var(--media-muted); }
 }
 
+// The phone's header: "Plays on" in small words over the name. No edge of its
+// own; the row is the header's.
+.media-destination-control[data-stacked] {
+  gap: 6px;
+  padding: 0 2px;
+  border-color: transparent;
+  background: transparent;
+  text-align: left;
+
+  &:hover { background: chalk(0.06); }
+  &[aria-expanded="true"] { background: chalk(0.08); }
+
+  .media-destination-control-text {
+    display: flex;
+    flex-direction: column;
+    line-height: 1.2;
+  }
+  .media-destination-control-lead { font-size: 0.75rem; }
+  .media-destination-control-name { font-size: 0.9375rem; font-weight: 500; }
+  :is(.media-destination-control-lead, .media-destination-control-name) {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
 // Narrower docks: the control gives way before the search box does.
-@media (max-width: 1099px) {
+@container (max-width: #{$header-wide}) {
   .media-dock > .media-destination-group,
   .media-dock .media-destination-anchor > .media-destination-group { max-width: 13rem; }
 }
 
-// Phone search surface: the compact control (icon, name, caret) rides the
-// input's row in a fixed slot, so the input keeps one width whatever the name.
-.search-mode-header .media-destination-group {
-  flex: 0 0 auto;
-  max-width: 9rem;
+// The phone's full-screen search: one line under the filters, without an edge
+// of its own, as in the phone's header. A long name is cut, so the line keeps
+// its height and the results stay where they are when the destination changes.
+.search-mode-destination {
+  flex-shrink: 0;
+  display: flex;
+  padding: 0 var(--mantine-spacing-sm) var(--mantine-spacing-xs);
+
+  .media-destination-group { max-width: 100%; }
+  .media-destination-control {
+    height: max(44px, 1.75rem);
+    padding: 0 4px;
+    border-color: transparent;
+    background: transparent;
+    &:hover { background: chalk(0.06); }
+    &[aria-expanded="true"] { background: chalk(0.08); }
+  }
 }
 
 // ---- Destination list (header control, a Play control's ▾, a ▶'s right-click) ----
 // Portaled out of the app root on desktop, so Mantine tokens, not --media-*.
 .media-dest-list {
-  min-width: 17rem;
-  max-width: min(22rem, calc(100vw - 32px));
+  min-width: min(17rem, calc(100vw - 32px));
+  // The placement writes the room there is as an inline style; the list is never this wide.
+  max-width: min(22rem, calc(100vw - 32px)) !important;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 
   .media-dest-list-row { min-height: 44px; }
+  // Mantine's label is as wide as its words unless told otherwise.
+  .mantine-Menu-itemLabel { min-width: 0; }
   .media-dest-list-row[data-current] { background: chalk(0.05); }
 
   .media-dest-list-row-text {
     display: flex;
     flex-direction: column;
     min-width: 0;
+    overflow: hidden; // hides the dot of a wrapped status
   }
 
   .media-dest-list-row-name {
@@ -403,18 +464,43 @@
     font-size: 0.8125rem;
   }
 
+  // "Playing <title> · will be replaced": the title is cut, and what the play
+  // does stays whole, on a line of its own when the text is large. The dot sits
+  // in the gap between the two, so at the start of a line it is out of sight.
   .media-dest-list-row-status {
+    display: flex;
+    flex-wrap: wrap;
+    margin-left: -1em;
     color: var(--mantine-color-dark-1);
     font-size: 0.75rem;
+    padding-left: 1em;
+
+    &[data-tone="active"] { color: var(--mantine-color-dark-0); }
+    &:has(> .media-dest-list-row-then) {
+      padding-left: 0;
+      > * { margin-left: 1em; }
+    }
+  }
+  .media-dest-list-row-now {
+    flex: 1 1 8em;
+    max-width: max-content;
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-
-    &[data-tone="active"] { color: var(--mantine-color-dark-0); }
+  }
+  .media-dest-list-row-then {
+    position: relative;
+    flex: none;
+    white-space: nowrap;
+  }
+  .media-dest-list-row-dot {
+    position: absolute;
+    left: -1em;
+    width: 1em;
+    text-align: center;
   }
 }
-
-.media-dest-list--compact { min-width: min(17rem, calc(100vw - 32px)); }
 
 // Everything-search failures: one quiet line after the results
 // (.search-failure-note lives in ContentCombobox.scss with the status line).

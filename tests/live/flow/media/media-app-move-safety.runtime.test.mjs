@@ -27,7 +27,7 @@ async function findArrivalOption(page) {
   // ContentCombobox exposes the real desktop TextInput through its placeholder
   // aria label. There is no source-owned `media-search-input` test id on that
   // input, so use the established journey locator rather than a stale alias.
-  const search = page.getByRole('textbox', { name: 'Search media…' });
+  const search = page.getByRole('textbox', { name: 'Search the library…' });
   await expect(search).toBeVisible({ timeout: 30000 });
   await search.fill(ARRIVAL);
   // Arrival also has non-movie catalog matches; this safety path must select

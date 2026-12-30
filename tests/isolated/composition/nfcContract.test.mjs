@@ -30,6 +30,9 @@ import { createDeviceTrustModule } from '../../../__capabilities/device-trust/se
 import { MemoryKeyStore } from '../../../__capabilities/device-trust/server/application/usecases/fixtures/testPorts.mjs';
 import { NOW, bioKey, build, signedAdminProof } from './phoneNfcFixtures.mjs';
 
+// Each case walks real files or compiles the contract: on a busy host that can exceed the default limit.
+vi.setConfig({ testTimeout: 120_000 });
+
 function observedWithSpa(capture) {
   return inventory({ ...capture, mounted: [...capture.mounted,
     { surfaceId: 'admin', channel: 'spa', operation: '/admin/household/access/:section' },

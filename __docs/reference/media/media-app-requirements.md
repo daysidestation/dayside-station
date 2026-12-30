@@ -166,7 +166,7 @@ The redesign deliberately reversed or extended these rules of the earlier spec.
 
 | ID | Requirement | Pri | Traces |
 |---|---|---|---|
-| RQ-HOUSE-01 | One house indicator MUST be visible, once, everywhere in the app at every device size. It shows how many screens are playing or paused and opens the house view in one step. | P0 | HOUSE.1a · F1 |
+| RQ-HOUSE-01 | The house's activity MUST be shown once, everywhere in the app, at every device size: in the header, or on a phone as a mark on the bottom bar's Devices, with the same words in its accessible name. It shows how many screens are playing or paused and opens the house view in one step. | P0 | HOUSE.1a · F1 |
 | RQ-HOUSE-02 | The house view MUST list every screen, including this device (marked as such) and other devices using the app. Each shows name, room and state; playing screens also show picture, title and progress. Playing screens are listed first. | P0 | HOUSE.2a, HOUSE.2b · F2 |
 | RQ-HOUSE-03 | Each house-view row MUST offer Pause, Stop and Move here directly. It MUST also open that screen's controls and offer Play on that screen. | P0 | HOUSE.2a · R22 |
 | RQ-HOUSE-04 | Each house-view row MUST show that screen's current start progress, or its last failure, to everyone. | P1 | HOUSE.2a · R36 |

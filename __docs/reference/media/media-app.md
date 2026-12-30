@@ -754,11 +754,12 @@ copy of the screen list, and a difference re-reads the list.
 
 **First use** (RQ-RELY-12): on a device that has never been named, a small
 popover opens once, anchored to the destination control ("Plays on …", beside
-the search box; on a phone, at the right end of the search launcher): "What should
+the search box; in a phone's header, where the popover docks above the bottom
+bar so it covers neither the header nor the first rows): "What should
 we call this device?", the name field prefilled with a default for the kind of
 device ("iPhone", "Android tablet", "Mac"), **Save** or **Not now**, and one
-sentence explaining where taps go ("Things you play go to the device shown
-here. Tap it to change."). Either answer is remembered
+sentence explaining where taps go ("Things you play go to the device named at
+the top of the page. Tap its name to change it."). Either answer is remembered
 (`media-app.first-use-done`) and the popover never returns on that device;
 Escape counts as Not now. It is an overlay, never page content — Home no longer
 carries a card.
@@ -781,7 +782,7 @@ boxes:
   own read, `shell/PeekLastOn.jsx`). On a wide window that sits beside its
   name; on a phone, under it.
 - **Every other screen is one line**: its kind icon, its name and, on a
-  phone, its room at the right end before the way-in mark. The name is the
+  phone, its state and room at the right end before the way-in mark. The name is the
   way in: it opens that screen's **Remote** (there is no separate Remote
   button).
 - **Play something…** is the page's one control for starting something. It
@@ -790,20 +791,53 @@ boxes:
   and opens the picker for that screen under the header. Each screen also
   keeps its own **Play…**, shown under a pointer or keyboard focus and while
   its picker is open; a touch screen, which has no pointer to show it under,
-  uses Play something…. A state the heading already says ("Idle" in a room
-  of screens that are on, "Off" / "Not reporting" under "Off or not heard
-  from") is kept for screen readers only; any other state is written beside
-  the name.
+  uses Play something…. Every line writes its state beside its name ("Idle",
+  "Off", "Not reporting"), whatever the other screens say, so a screen nobody
+  has heard from never looks like one that is off.
 - **Lines are grouped by room**, the rooms with the screens people watch
   first (TV, computer screen, tablet, phone, speaker, browser), a screen with
   no room under "Not in a room". On a wide window the room name sits in a
   gutter left of its lines with a hairline between rooms; on a phone the list
   is flat, each line names its room at its right end, and the hairlines stay.
-- **Off or not heard from**: on a wide window these screens are listed last
-  under that heading, dimmed, two to a line. On a phone they wait under **Off
-  or not heard from (k)**, which names them on the line below. When no screen
-  is on at all, every screen is listed, dimmed, after the one that leads, and
-  the line beside the title says "Every screen is off or not heard from".
+- **Off or not heard from**: while something plays, on a wide window these
+  screens are listed last under that heading, dimmed, two to a line. On a phone
+  they wait under **Off or not heard from (k)**, which names them on the line
+  below.
+- **While nothing plays, every screen is listed in its room**, after the one
+  that leads, whatever it says of itself; one that is off or not heard from is
+  dimmed. A screen that turns on, turns off or stops reporting changes its own
+  line, and no line moves. When none is on, the line beside the title says
+  "Every screen is off or not heard from".
+- **Before the screens have answered** the page shows its skeleton and claims
+  nothing. It is drawn once the list of screens, their names and rooms, every
+  screen's last report and its first activity read are in. The station says when it has sent all it
+  knows (`device-state:replay-complete`, technical doc §7.3); a station that
+  does not say so, and an activity read that is slow, are given 1.5 s from the
+  moment the screens are known and the link is open or lost. After that the skeleton never returns: a drop, a
+  reconnect or a re-read of the list changes lines in place
+  (`fleet/useConnection.js`, `fleet/useDevices.js`).
+- **"This device has lost touch with the house"** shows when a link that was
+  open drops, or when the first one has not opened within 3 s (the same time
+  as the "Reconnecting…" note). While the first link is being made there is no
+  warning: `connection` is `connecting`, `connected` or `lost`. The warning
+  stands first on the page, above the skeleton and above an error too.
+- **With no answer at all** (the link never opened) the line beside the title
+  says "Not known yet what is on" and a screen says "Not known", not "Not
+  reporting": nobody has asked it (`statesKnown`).
+- **A list that does not arrive** holds the page for 5 s at most
+  (`LIST_WAIT_MS`). Without the list of screens it says "Couldn’t read the list
+  of screens"; without the names and rooms it lists the screens under their
+  set-up names and says so. Both offer **Try again**, and an answer that comes
+  later is taken.
+- **A brief drop moves nothing**: what a screen was in use for stays, marked
+  "Out of date", until it is read again, for two minutes at most. A read that
+  hangs for 15 seconds has failed. A refused read takes it away at once.
+  The house indicator still counts it, muted, and says "Out of date": in
+  sight for a single activity, in the button's name for a count. "Playing" and
+  "paused" are said only of what was heard lately, over a link that is open
+  (`fleet/useFleetSummary.js`): a screen that has gone unheard counts as out of
+  date. What is fresh beside it keeps its look. On a phone the mark on the bottom bar's Devices
+  turns to a hollow ring, and its words say "out of date".
 - **Beside the title**: "Nothing is playing" while nothing is on (with
   something on, the screens say it themselves and the house indicator counts
   them); **Pause all** / **Stop all** / **Resume all** when they apply;
@@ -1035,18 +1069,16 @@ follow the lead. **Carry on** heads its rows by the day each was last on
 server's order within a day), and each row says when: the time alone under
 Today and Yesterday ("5:31 PM"), else the day or date with it; a next episode
 says when the one before ended. The lead keeps the whole line ("Last one Today
-5:00 PM"). Opened picks are as wide as one column and as tall as their own
-shape, and each says its kind in a small line over its name ("Film", "TV
+5:00 PM"). Each opened pick says its kind in a small line over its name ("Film", "TV
 Show", "Album"; the words search rows use), at every width; the lead's cover or
 poster is as large as the window's height allows with its button still in
 sight (a cover up to 540px wide), and the rows beside it are a size up. On a
 phone the lead's ⋯ sits at the end of its title line, in the column the rows'
-⋯ share, so the filled button stands alone. On a phone every opened pick, the
-lead included, has its picture in one box (56 by 80px, the cover or poster
-fitted whole on the neutral ground), so the pictures share a column, the
-words one edge and the rows one height; the lead is told by its larger name
-and the filled button, and a long name has three lines before it is cut. The
-empty Favourites page's picks use the same box and the same kind line.
+⋯ share, so the filled button stands alone. The rows under or beside the lead
+share one frame at every width ("Covers shown together"), so their pictures
+share a column and their words one edge; a long name has three lines before it
+is cut. The empty Favourites page's picks share a frame and use the same kind
+line.
 Something for now keeps Surprise me. A section with nothing in it says
 so: Carry on and Something for now with one line and **Browse the library**;
 **Favourites** with a note on how a favourite is made (⋯, Add to favourites)
@@ -1120,14 +1152,18 @@ never cycles: a control that changed on each click sent plays to screens
 nobody had chosen. Beside the search box,
 outside its border, one control reads as a statement: the screen's icon,
 **Plays on Office Screen**, a caret (`search/DestinationControl.jsx`, rendered
-by `shell/Dock.jsx`). On a phone the compact form (icon, name, caret) sits at
-the right end of the search launcher, and beside the box in the full-screen
-search. It names where a film's ▶ goes now: an aimed screen; **This device**
-(chosen, or where a browser with nothing stored starts); with nothing chosen,
+by `shell/Dock.jsx`). A phone's header has the same control, without a border,
+"Plays on" in small words over the name; the full-screen search has it on a
+line under the filters. A name too long for its place is cut
+with an ellipsis and is whole in the control's accessible name. It names where
+a film's ▶ goes now: an aimed screen; this page itself, as **This browser** on
+a web page and **This phone** in the phone app (`fleet/thisPage.js`, used by
+this control and its list; other places still say "This device") (chosen, or
+where a browser with nothing stored starts); with nothing chosen,
 the learned film screen, or **Choose where to play** (phone: **Choose**) when
 ▶ would ask. A screen that has left the fleet is never shown: once the fleet
 has answered without it the aim is let go (`search.destination-stale`) and the
-control falls back to This device; while the fleet is loading or unreachable
+control falls back to this page itself; while the fleet is loading or unreachable
 the aim is named as it stands (its name if known, else "Screen").
 
 **A press always opens the list and never changes anything by itself.** The
@@ -1147,8 +1183,11 @@ are not rows), ranked by `fleet/screenRanking.js` — the screen ▶ would use,
 then habit weight, then what is on now, then by name — the top three, then
 **More (k)** in place. Each row says what a play there would do: **Ready**,
 **Asleep · will wake**, **Playing <title> · will be replaced** (or "Paused on
-…", or "Playing this · will start over" for the item itself). The current
-choice carries a ✓. **This device** is always the row after the screens, one
+…", or "Playing this · will start over" for the item itself). A long title is
+cut; what the play does stays whole, on a line of its own when the text is
+large. The list is never taller than the room beside its control: a longer one
+scrolls. The current
+choice carries a ✓. **This browser** (or **This phone**) is always the row after the screens, one
 press away. A one-off list ends with a quieter **Choose several screens…**,
 which opens the several-screen picker (`cast/DispatchTargetPicker.jsx`).
 Opening the list only reads the fleet store: nothing is woken, powered or
@@ -1488,7 +1527,7 @@ on More opens it and moves focus to the first new row. One shared component
 | Item ⋯ menu (search and Browse rows, tiles, Played earlier, Now-on cards) | Play Now (or Continue <part>), Play on… / Show on…, Play Next, Add to Queue — always these | every other verb, with its dividers (`splitItemMenu`) |
 | Played earlier | the 10 most recent | **Show more**, 20 at a time |
 | Routine runs | the 10 most recent | older runs |
-| Devices page (phone width) | screens that are on; every screen when none is on | **Off or not heard from (k)**, with their names on the line below; a wide window lists them under that heading instead |
+| Devices page (phone width) | screens that are on; every screen while nothing plays | **Off or not heard from (k)**, with their names on the line below; a wide window lists them under that heading instead |
 | Start page sections (Carry on, Something for now, Favourites) | the lead and four rows (Favourites: three rows), never a cut item | **See all (k)**, which opens the section whole on a page of its own (`home-section` view); nothing scrolls sideways |
 
 Screens rank (`fleet/screenRanking.js`): the screen ▶ would use (aim or
@@ -1643,9 +1682,9 @@ remain generic filesystem media.
   page each open with Play, Shuffle and More for the whole shelf.
 - **An item listing is one column of rows** (a library's films, a season's
   episodes, an album's tracks, a folder's hymns; `BrowseView.renderRow`,
-  styles in `browse/Browse.scss`). A row is the item's picture in the shape
-  it has (a poster 2:3, an episode still 16:9, else a square), its name, and
-  under it one dimmer line: its facts and, wider than a phone, what it is
+  styles in `browse/Browse.scss`). A row is the item's picture in the
+  frame its list shares (a library of films has poster frames; a list of
+  several shapes, square ones), its name, and under it one dimmer line: its facts and, wider than a phone, what it is
   about, running on and cut at the row's end (`aboutLine`). Names share one
   edge. A watched item's name steps back to grey. Rows have no chevron: every
   row opens on a tap, a container as its page and an item as its info view.
@@ -1724,8 +1763,8 @@ remain generic filesystem media.
   whose info says only that it lists (a hymnbook opened by its address).
   A library has no picture (the server's stock drawing of its kind is not
   shown: `browseHeaderModel.headerArt`). Otherwise: picture
-  (round for an author or artist, square for an album or book, 2:3 for a show
-  or season, and then 160px wide above a phone's width, so it stands no
+  (round for an author or artist, else whole in the shape the server says,
+  `art.shape`; a tall one is 160px wide above a phone's width, so it stands no
   taller than the words and buttons beside it), the name, the parent as a linked chip with its picture (a book's
   author, an album's artist, a season's show) also when the breadcrumb above
   names the same parent, a chip for any other container the page is in only
@@ -1854,6 +1893,368 @@ browse-section-<kind>`, `browse-other-sources` when the Other sources line is fo
   entries for the same item after an error, stall or refused source
   (`playback.duplicate-skipped`).
 
+## Covers shown together
+
+**Covers shown together share one frame, and no cover is ever cropped.** The
+station says each item's picture and its shape by what the item is
+(`art: {url, shape}`: tall for a film, a series or a book; landscape for an
+episode or a video; square for an album, a playlist or a programme). No
+picture is measured. A picture that is not exactly its shape is still shown
+whole.
+
+A set of covers has one derived state, worked out once where the set is put
+together (`browse/artMix.js`): `artMix(items)` gives `{ mix, shape, shapes,
+missing }`. `mix` is `none`, `uniform` or `mixed`; `shape` is the commonest,
+and between two that are equally common the one that comes first in the list;
+an item with no art is counted in `missing` and changes nothing else. The
+list's container is an `ArtCollection` (`shared/ArtCollection.jsx`), which
+says the state on the page (`data-art-mix`, `data-art-shape`,
+`data-art-frame`), and every cover in it is an `ArtFrame`
+(`shared/ArtFrame.jsx`), the only component that draws a library item's
+cover.
+
+The **layout in use at that width** picks the frame, never the section:
+
+| Layout | Frame |
+|---|---|
+| Shown together, in a column or a grid | One size for all. A uniform set takes its frame from its one shape; a mixed set, or one with no art, is square. |
+| Search results | Always square: sources answer one after another, and a later one never resizes the covers already drawn. |
+| One large cover alone (a lead, a header, an item's page, what is playing) | Its own shape, in a box of a set height (`alone`). A shape that arrives after the picture is not taken if it would resize the box. |
+
+In every frame:
+
+- The picture is whole and centred. Where it leaves room in a frame larger
+  than 60px, that room holds a blurred, dimmed copy of the picture; at 60px or
+  less, a plain fill.
+- The box has its final size and a neutral fill from the first paint, with the
+  sign of the item's kind in it until the picture has loaded. No art, or art
+  that fails to load, leaves the sign there.
+- The blurred copy is no second request and no CSS filter. The loaded picture is
+  drawn once, when the page is idle, into a canvas at most 24px a side; the
+  browser stretches that small bitmap, and the stretching is the blur. A
+  picture that fills its frame has none.
+- A list sets one size, `--art-size`: the side of its square frame. A tall frame
+  is 0.83 of it wide and 1.25 of it high, a landscape one 1.5 by 0.84, so the
+  three weigh the same.
+
+People's faces, the TV menus (`menu/`), the player's side panels
+(`surround/`), the content filter's cards and shared web links have pictures of
+other kinds and their own designs.
+
+## What can vary here
+
+Every surface that shows more than one item assumes something about those
+items: that they share a cover shape, that each has a title, that there are a
+handful of them, that the read has answered, that each one plays, that a
+finger can reach what a pointer can, that the screen named can take it, that
+the viewer may see it. Where the code does not hold that fact as a state, the
+view draws its default as though it were true.
+
+**The standing question for any surface: what can vary here, and where is
+that represented?**
+
+**The rule.** A new multi-item surface gets a row in the table below, with
+every cell filled, before it is built. A change to a surface updates its row
+in the same change. A cell is one of:
+
+- **handled**: the variance is a named state in the code; the evidence list
+  says which state and where it lives.
+- **unhandled**: the view draws a default; the cell names the piece of work
+  that models it (legend below).
+- **cannot happen**: the surface cannot meet this variance; the evidence
+  list says why.
+
+The nine variances:
+
+| Variance | Question |
+|---|---|
+| Art shape | Can items here have different cover shapes? |
+| Presence | Can art, title, duration or progress be missing? |
+| Length | Longest title, name or label that fits? |
+| Count | What shows with 0, 1 and 500 items? |
+| Outcome | Loading, empty, failed, stale: each drawn? |
+| Kind | Do the verb and the progress unit vary per item? |
+| Input | Mouse, touch, D-pad, keyboard: is each action reachable? |
+| Target ability | Can every listed target take what is offered? |
+| Viewer | Signed out, not permitted, a child: what shows? |
+
+### The table
+
+Read from the code at `b15cdb254a`. `B/` is
+`__app_modules/media/media-library/browser/`. In the table, **ok** is
+handled, **n/a** is cannot happen, and a label (**C1**) is unhandled, naming
+the work in the legend.
+
+| Surface | Art shape | Presence | Length | Count | Outcome | Kind | Input | Target ability | Viewer |
+|---|---|---|---|---|---|---|---|---|---|
+| Home · Playing now | ok | C1 | ok | ok | A2 | C3 | ok | ok | E4 |
+| Home · Carry on | ok | A3 | ok | ok | A2 | C3 | ok | D2 | E4 |
+| Home · Occasions | n/a | ok | ok | C2 | A2 | ok | ok | D2 | E4 |
+| Home · Something for now | ok | A3 | ok | ok | A2 | C3 | ok | D2 | E4 |
+| Home · Find | n/a | ok | ok | ok | A2 | n/a | ok | n/a | E4 |
+| Home · Favourites | ok | A3 | ok | ok | A2 | C3 | ok | D2 | E4 |
+| Home · a section opened whole (See all) | ok | A3 | ok | C2 | A2 | C3 | ok | D2 | E4 |
+| Browse · root | n/a | B3 | ok | ok | ok | ok | D3 | D2 | E4 |
+| Browse · library listing | ok | ok | ok | ok | ok | ok | D3 | D2 | E4 |
+| Browse · Recently added | ok | ok | ok | ok | A2 | ok | D3 | D2 | E4 |
+| Browse · look column | ok | ok | ok | n/a | ok | n/a | ok | n/a | n/a |
+| Item page (Play row and contents list) | ok | C2 | ok | ok | A4 | ok | ok | D2 | E4 |
+| Search results (desktop) | ok | C2 | ok | ok | A4 | ok | ok | D2 | E4 |
+| Search sheet (phone) | ok | C2 | ok | ok | A4 | ok | ok | D2 | E4 |
+| History | ok | ok | ok | C2 | ok | C3 | ok | D2 | E4 |
+| Devices list | ok | C2 | ok | ok | ok | ok | D3 | D2 | E1 |
+| Plays-on list | n/a | B1 | ok | ok | B1 | ok | ok | ok | E4 |
+| Play-on picker | n/a | B1 | ok | ok | B1 | ok | ok | ok | E4 |
+| Remote · queue | n/a | C2 | ok | ok | ok | n/a | ok | ok | E4 |
+| Now Playing · queue | n/a | C2 | ok | ok | ok | n/a | ok | n/a | n/a |
+| Played earlier (in both queues) | ok | ok | ok | ok | ok | ok | ok | D2 | E4 |
+| Screens admin | n/a | B1 | ok | ok | A2 | n/a | ok | n/a | E4 |
+| Phone keeps | ok | ok | ok | ok | A2 | n/a | ok | ok | E4 |
+| Mini player | n/a | ok | ok | ok | ok | ok | ok | ok | n/a |
+
+**Input, read narrowly.** "ok" in the Input column means every action is a
+button that a pointer, a finger and the Tab key each reach. The Library has
+no separate model of a D-pad or a keypad: on a TV they move the same focus
+the keyboard does. Whether that focus order works at couch distance is
+checked on the devices themselves (H3), and this column is corrected from
+what that finds.
+
+### Legend: the work each label names
+
+| Label | The work |
+|---|---|
+| A2 | Every section has four drawn outcomes (loading, empty, failed, loaded) and a reserved slot. |
+| A3 | Carry on draws no provisional rows as final: no "Untitled", no nearly finished items, no rows that change between loads. |
+| A4 | A waiting control says what it waits for: the item page's Play and search results. |
+| B1 | One screen-state rule (unknown, on, in use, unsure, off, each with an age) for the Plays-on list, Devices and Screens. |
+| B3 | A "not found" from a content source answers 404; a shelf that cannot be summarised still has one row that says so. |
+| C1 | Every collection knows its art mix (none, uniform, mixed) and gives a mixed one a square frame; one component draws every cover. Done for Art shape ("Covers shown together"); still open where another column names it. |
+| C2 | Names, lengths and counts: no repeated name, no raw id or missing state word, long titles fit, long lists have a cap. |
+| C3 | The verb and the progress unit come from the kind of item (play, listen, read, view). |
+| D2 | A target that cannot take the item, or no longer exists, is never offered or used without saying so. |
+| D3 | Row actions are reachable by touch, keyboard and D-pad, never by hover alone. |
+| E1 | Devices when signed out or not permitted: one request, a visible state, no retries on a timer. |
+| E4 | Content surfaces, pickers, the Remote and Screens tell "signed out" and "not permitted" from "failed", and say what a child sees. (New: no earlier piece of work covers the viewer outside Devices.) |
+| H3 | Accessibility and physical touchpoints pass (D-pad, keypad, hardware volume, reader settings). |
+
+### Evidence, surface by surface
+
+Paths are under `B/` unless they start elsewhere.
+
+**Home · Playing now** (`browse/PlayingNow.jsx`)
+- Art shape: the list is an `ArtCollection`; what is on shares one frame, whole.
+- Presence, C1: an entry with no picture leaves an empty box, with no sign for its kind (`:129`). Title falls back to "Something" (`:83`); the bar is left out when position or duration is not known (`:102-104`, `:136`).
+- Length: two-line clamp, full title in `title` (`Home.scss:376-384`, `:132`).
+- Count: no rows, no section (`:218`); one row per screen with something on.
+- Outcome, A2: the read that feeds it (`browse/HomeView.jsx:175,196`) draws nothing while loading or when it fails.
+- Kind, C3: Pause, Resume, Stop and "time left" for every entry (`:104`, `:148-160`). Another app's play is named as its activity and has no controls (`appActivity`, `:61-65`, `:112`).
+- Input: every action is a visible button (`:148-179`).
+- Target ability: `canTransport`, `canRemote`, `canMove` decide which buttons exist (`:112-115`).
+- Viewer, E4: no state for a viewer who may not see or steer a screen.
+
+**Home · Carry on** (`browse/HomeView.jsx`, `browse/HomeTile.jsx`, `browse/TileLine.jsx`)
+- Art shape: the lead stands alone in its own shape; the rows are an `ArtCollection` and share one frame (`browse/TileLine.jsx`).
+- Presence, A3: a missing title prints "Untitled" (`HomeView.jsx:237`, `HomeTile.jsx:53`). Missing art shows the kind's icon (`HomeTile.jsx:152`); no progress, no bar (`tilePresentation.js:143-148`).
+- Length: two-line clamp with `title` (`Home.scss:638-647`, `HomeTile.jsx:170`).
+- Count: none, no section (`HomeView.jsx:377`); at most five, then "See all (k)" (`HomeView.jsx:75`, `TileLine.jsx:39-59`).
+- Outcome, A2: loading has a skeleton and a failed read has a line with Try again (`HomeView.jsx:374-376`), but empty draws nothing and a degraded answer swaps rows in place ten seconds later (`HomeView.jsx:181`).
+- Kind, C3: the lead's words are "Play" for every kind (`HomeView.jsx:231`) and the meta line counts time (`HomeView.jsx:98-111`).
+- Input: ▶ and ⋯ are always drawn; choosing a screen is a right-click or long press and also an entry in ⋯ (`HomeTile.jsx:100-106,184`).
+- Target ability, D2: ▶ goes where `destinationFor` says, and a remembered aim is returned unchecked (`habits/playDestination.js:57-59`).
+- Viewer, E4: none.
+
+**Home · Occasions** (`browse/OccasionTiles.jsx`)
+- Art shape: lines of words; no covers (`:130-150`).
+- Presence: the name falls back to the list's title, then "Occasion" (`:113`); the screen is left out when none is usual (`:114,135`); a tile exists only when its list resolves to at least one item (`:160`).
+- Length: the line wraps between facts (`Home.scss:798-802`).
+- Count, C2: none, no section (`:171`); every occasion the server sends is drawn, with no cap or See all.
+- Outcome, A2: nothing while loading, when empty or when failed (`HomeView.jsx:388-392`, `:171`).
+- Kind: `occasion.mode` chooses Start or Pick and its line (`:50-61`, `:128-148`).
+- Input: one visible button per line (`:139`).
+- Target ability, D2: Start sends to the usual screen without checking that it exists or can take the list (`:118-122`).
+- Viewer, E4: none.
+
+**Home · Something for now** (`browse/PicksLine.jsx`)
+- Art shape; Presence, A3; Length; Input: the same tile as Carry on.
+- Count: no picks, an empty slot hidden by CSS (`:39`, `Home.scss:28`); at most five.
+- Outcome, A2: a failed read has its line (`HomeView.jsx:397-398`); loading and empty draw nothing.
+- Kind, C3: "Play" and Surprise me for any kind (`HomeView.jsx:285-288`).
+- Target ability, D2: as Carry on; Surprise me also plays to the aim.
+- Viewer, E4: none.
+
+**Home · Find** (`browse/FindSection.jsx`)
+- Art shape: words and a sign per kind; no covers.
+- Presence: an unknown kind gets a folder sign and the name "Other" (`:52-55`).
+- Length: the areas wrap (`Home.scss:451-453`).
+- Count: with no areas the heading and "Browse everything" remain (`:66-74`).
+- Outcome, A2: the areas come from a read with no placeholder and no failed state (`HomeView.jsx:178,202`).
+- Kind, Target ability: an area is a place to open; nothing plays and nothing is sent (`:39-44`).
+- Input: each area is a button (`:58`).
+- Viewer, E4: the areas are the config's, whatever the viewer may open.
+
+**Home · Favourites** (inside Find, `HomeView.jsx:408-410`)
+- As Carry on for Art shape, Presence (A3), Length, Input, Target ability (D2), Viewer (E4).
+- Count: none, not drawn (`:408`); three rows, then See all (`:75`).
+- Outcome, A2: it rides the suggestions read and has no loading or failed state of its own.
+- Kind, C3: "Play" for every kind; a show adds "Next: <part>" (`:114`).
+
+**Home · a section opened whole** (`TileGrid` in `browse/TileLine.jsx:85-117`)
+- Art shape: as Carry on; the page's column widths follow the lead's shape (`browse/Home.scss`).
+- Presence, A3; Length (three lines on a phone, `Home.scss:770`); Input; Target ability (D2); Kind (C3); Viewer (E4): the same tile.
+- Count, C2: empty has its own words (`HomeView.jsx:297-331,355-361`), one item has a single-column grid (`TileLine.jsx:111`), the count sits by the title (`TileLine.jsx:106`); every item is drawn, with no paging.
+- Outcome, A2: a skeleton while loading (`HomeView.jsx:366`); a failed read shows the empty words ("Nothing to carry on").
+
+**Browse · root** (`browse/BrowseView.jsx`)
+- Art shape: a shelf row has an icon or nothing, never a cover (`:617`, `Browse.scss:428`).
+- Presence, B3: a shelf whose summary read fails has no count and no word about it (`browse/shelfSummaries.js:37-41,68`).
+- Length: names and sample titles are cut with an ellipsis (`Browse.scss:387-402`).
+- Count: empty shelves are grouped apart (`:783-787`); "Nothing here yet" and "No other sources" (`:759-760,793`).
+- Outcome: skeleton, a failed line with Try again, and empty (`:753-760`).
+- Kind: a shelf's count is worded by what it holds (`browse/shelfModel.js:186`); a source is entered, not played (`:613-614`).
+- Input, D3: a shelf row's controls show under a pointer or focus and are removed on touch (`Browse.scss:423-427`).
+- Target ability, D2: playing a shelf follows the aim unchecked.
+- Viewer, E4: the list route answers 401 or 403 for a viewer (`__capabilities/content-catalog/server/api/list.mjs:639`); the page says "Couldn't load this section" (`:758`).
+
+**Browse · library listing** (`browse/BrowseView.jsx`)
+- Art shape: each list is an `ArtCollection`, one frame for all its rows; a page that loads more keeps the frame it began with (`hold`).
+- Presence: a missing or failed picture shows the kind's icon (`:619,658-659`); a numbered list shows the number.
+- Length: ellipsis and a two-line clamp (`Browse.scss:98-105,162`).
+- Count: empty (`:759-760`); more rows load as the end nears (`:415-425,890`); a letter index for long lists (`:570-577`); a short list is laid out as few rows (`:162`).
+- Outcome: skeleton, failed with Try again, empty, and "More titles couldn't be loaded" with Retry (`:753-760,882-888`).
+- Kind: something to read has no ▶ and offers "Read on…" (`:268-270`).
+- Input, D3: ▶ and ⋮ appear under a pointer or focus; on touch they are not drawn and a long press opens the menu (`Browse.scss:179-215`).
+- Target ability, D2; Viewer, E4: as the root.
+
+**Browse · Recently added** (`browse/BrowseView.jsx:522-527,840-855`)
+- The same rows as the listing: Art shape, Presence, Length, Kind, Input (D3), Target ability (D2), Viewer (E4).
+- Count: none, no section (`:840`); capped (`:83,525`).
+- Outcome, A2: a separate read with no loading or failed state, inserted above a list already shown.
+
+**Browse · look column** (`browse/BrowseLook.jsx`)
+- Art shape: one picture at a time, so no mix; it stands whole in the frame of its `art.shape` (`browse/artShape.js`).
+- Presence: a picture that fails shows the kind's icon (`:56-58`); facts, about and details are each left out when absent.
+- Length: the title wraps; the about text clamps at eight lines (`Browse.scss:321`).
+- Count: it shows one row, and is absent when the list is empty (`BrowseView.jsx:541-544`).
+- Outcome: absent while the list loads or has failed (`BrowseView.jsx:541`).
+- Kind, Target ability: nothing here plays; one link opens the row (`:86-88`).
+- Input: drawn only for `(min-width: 1200px) and (hover: hover)` (`BrowseView.jsx:539`), and follows the pointer or keyboard focus (`BrowseView.jsx:627-628`); touch gets the item page.
+- Viewer: it shows a row the listing already holds.
+
+**Item page** (`browse/DetailView.jsx`, `browse/ItemActionRow.jsx`, `browse/DetailAside.jsx`)
+- Art shape: the page's own picture stands alone; the contents list is an `ArtCollection` with one frame.
+- Presence, C2: a page with no title prints the item's id (`DetailView.jsx:146`). A contents row with no picture shows its kind's icon (`DetailAside.jsx:82-84`); facts, progress and summary are each conditional.
+- Length: contents rows are cut with an ellipsis (`Browse.scss:830-831`); the title wraps.
+- Count: no contents, no section (`DetailAside.jsx:62`); the first rows, then "See all N" (`DetailAside.jsx:68-73`).
+- Outcome, A4: Play is a spinner over its label until the resume read answers (`ItemActionRow.jsx:228`). The page itself has a skeleton, a failed line and an empty state (`DetailView.jsx:103-114,213`).
+- Kind: something to read gets Read and "Read on…", and its place is "Page n of m" (`ItemActionRow.jsx:120-122`, `ReadActionRow.jsx`, `DetailView.jsx:122-124`).
+- Input: all buttons; ▾ also opens with the Down key (`ItemActionRow.jsx:268-272`).
+- Target ability, D2: the ▾ list leaves out screens that cannot take the item (`search/DestinationList.jsx:67`), but Play's main part follows the aim unchecked.
+- Viewer, E4: none.
+
+**Search results (desktop)** (`search/MediaContentSearch.jsx`) and **search sheet (phone)** (`search/SearchMode.jsx`); both draw `__capabilities/content-catalog/browser/combobox/ResultRow.jsx`
+- Art shape: all results shown are one `ArtCollection`, 44 px frames (36 px in the desktop list).
+- Presence, C2: a result with no title prints its id (`ResultRow.jsx:336`). No artwork shows the sign of its kind.
+- Length: one line with an ellipsis (`shell/MediaShell.scss:772-796`).
+- Count: nothing found has its words, naming the scope when one is chosen (`SearchMode.jsx:475-479`, `search/SearchEmptyState.jsx:30`); the first results, then "Show all N" (`lib/ui/TopMore.jsx`).
+- Outcome, A4: results that have arrived are hidden while the top answer is awaited (`MediaContentSearch.jsx:134`, `SearchMode.jsx:387`). Skeleton rows and a failed line exist (`SearchMode.jsx:582,663-665`).
+- Kind: something to read has no ▶ (`search/useRowLabels.js:88-89`).
+- Input: Up and Down move through results (`ContentCombobox.jsx:571-573`, `SearchMode.jsx:595`); row actions are buttons.
+- Target ability, D2; Viewer, E4: none.
+
+**History** (`browse/HistoryView.jsx`)
+- Art shape: the page's sittings are one `ArtCollection`, an opened sitting's items another; the pane's picture stands alone.
+- Presence: a missing or failed picture shows the kind's icon, and the image waits unseen until it has decoded (`:77-90,125`).
+- Length: two-line clamp; one line on a phone (`History.scss:202,318,510`).
+- Count, C2: none has its words (`:489-490`); every sitting the server sends is drawn, with no cap or paging.
+- Outcome: skeleton (`:486`), failed with Try again (`:487-488`), empty (`:489`), and a failed refresh over rows it still holds (`:495`).
+- Kind, C3: "Play again" for every sitting (`:130-131,300`).
+- Input: rows and ⋯ are buttons; the layout follows two width queries (`:438-439`).
+- Target ability, D2: Play again follows the aim.
+- Viewer, E4: the household's history, whoever looks.
+
+**Devices list** (`shell/FleetView.jsx`)
+- Art shape: what is on across the devices is one `ArtCollection` (`activityPicture`, `fleet/ActivityView.jsx`), each picture whole.
+- Presence, C2: a row's state word can be for screen readers only (`:232`), and a name can be printed beside a room of the same name (`:224,235`).
+- Length: names are cut with an ellipsis; an item's title clamps at two lines (`Fleet.scss:114,122`, `:262`).
+- Count: none has "No devices set up yet" (`:424-425`); rooms group the rest, and screens that are off fold under one line (`:440-452`).
+- Outcome: a skeleton until the screens have answered (`FleetSkeleton`, `fleet/useConnection.js`), then failed, empty, "Not reporting", "Out of date" and the lost-touch warning are each drawn for what they are.
+- Kind: the step buttons follow what is on, a player or a document (`:71-76`).
+- Input, D3: a row's "Play…" is removed on touch (`Fleet.scss:189-195`).
+- Target ability, D2: a row's play search lists every result, whatever that screen can take (`fleet/FleetPlayPicker.jsx:63`).
+- Viewer, E1: the signed-out set exists in the context and this page never reads it (`fleet/FleetProvider.jsx:254`).
+
+**Plays-on list** (`search/DestinationList.jsx`)
+- Art shape: rows are screens, with icons.
+- Presence, B1; Outcome, B1: a screen not heard from reads "Ready" (`cast/castCopy.js:117-125`), with no freshness check and no state for a device list still loading.
+- Length: the name and a playing title are cut with an ellipsis; what the play does is not (`search/Search.scss`, `.media-dest-list`).
+- Count: three screens and the current one, then "More (k)" (`:202,293-307`); with no other screen, This device alone (`:323`).
+- Kind: the list is built for the item's kind (`:67`).
+- Input: a menu, with arrow keys, and focus moves to the first new row after More (`:159-160,218-222,283`).
+- Target ability: screens that cannot take the kind are left out (`:67`); a phone whose app is not open is said so and disabled for a one-off (`:82-83`).
+- Viewer, E4: none.
+
+**Play-on picker** (`cast/DispatchTargetPicker.jsx`, `cast/useDispatchTargetPicker.js`)
+- Art shape: rows are screens.
+- Presence, B1; Outcome, B1: the same status words as the Plays-on list. A failed send has its note (`DispatchTargetPicker.jsx:460`).
+- Length: ellipsis on name and meta (`cast/Cast.scss:206,226`).
+- Count: "No screens are available." (`DispatchTargetPicker.jsx:369-371`); the first few, then More (`:377-384`); speakers fold under a counted line (`:318`).
+- Kind: a document goes only to screens that show pages (`useDispatchTargetPicker.js:61-62,134-141`).
+- Input: rows and the footer are buttons.
+- Target ability: `canPlayOn` per screen (`useDispatchTargetPicker.js:140-142`); speakers are disabled for a film (`DispatchTargetPicker.jsx:293-300`).
+- Viewer, E4: none.
+
+**Remote · queue** and **Now Playing · queue** (`shell/QueuePanel.jsx`)
+- Art shape: a row is its number and title; no cover (`:304-313`).
+- Presence, C2: a row with no title prints its content id (`:281`). A length is shown only when known (`:316-318`).
+- Length: one line with an ellipsis (`shell/MediaShell.scss:586-600`).
+- Count: empty has its words, different when one item plays alone (`:205-218`); a queue of only the current item lists nothing (`:233-244`); otherwise the current item and the next few, with earlier and later folded (`shell/nowPlayingModel.js:15`, `:423-448`) and "n items" (`:372`).
+- Outcome: the Remote says offline, out of date or unavailable and disables its controls (`shell/PeekPanel.jsx:165-168,248-249`, `:384-411`); the local queue has no read to wait for.
+- Kind: something to read is never queued (`browse/ReadActionRow.jsx:1-2`), so every row is a play with a clock length.
+- Input: each row's ⋯ holds Play now, Move up, Move down and Remove; nothing needs a drag (`:268-279,327`).
+- Target ability: the Remote's edits are off when the screen cannot be reached or its controls are locked (`:296,352`). The local queue plays here.
+- Viewer: E4 for the Remote (a refused command is not told apart from a failed one). The local queue is this browser's own session.
+
+**Played earlier** (`household/PlayedEarlier.jsx`)
+- Art shape: one `ArtCollection`, 48 px frames.
+- Presence: a readable title is worked out per row (`:75`); no picture, the kind's sign (`:89-91`).
+- Length: ellipsis (`PlayedEarlier.scss:62,70`).
+- Count: the ten most recent, then pages of twenty (`:8,22,105`); none has its words (`:69`).
+- Outcome: loading, failed with Retry, empty (`:67-69`).
+- Kind: the row's menu is built from the item's kind (`household/ItemMenu.jsx:167`).
+- Input: the row and its ⋯ are buttons.
+- Target ability, D2: Play Now from the menu follows the aim.
+- Viewer, E4: none.
+
+**Screens admin** (`house/ScreenAdminView.jsx`)
+- Art shape, Kind, Target ability: rows are screens to name, merge or retire; nothing has a cover, plays or is sent.
+- Presence, B1: "Online now", "Last seen …" or "Not seen yet" (`:36-40`) by a rule of its own, polled every 120 s (`house/useScreenRegistry.js:15`).
+- Length: names wrap (`house/House.scss:242`).
+- Count: grouped by kind with a count each (`:386-392`), a count line (`:400-404`), and folds for unnamed browsers, screens not seen lately and retired ones (`:180-236`).
+- Outcome, A2: before the first answer the page is its title and nothing else; a failed read shows "may be out of date" over whatever it holds, which can be nothing (`:369-376,407-411`).
+- Input: the whole row is the control; only its chevron waits for hover (`House.scss:229,236-239`).
+- Viewer, E4: no state for who may open the page; a refused action shows the server's error text.
+
+**Phone keeps** (`house/PhoneKeepsView.jsx`)
+- Art shape: one `ArtCollection`. A kept item comes with no shape, so its frame is square and its cover whole in it.
+- Presence: no cover, a music sign (`:43`); size shown only when known (`:330`); a phone never seen says so (`:227-230`).
+- Length: titles wrap (`House.scss:623`).
+- Count: "Nothing kept." (`:275-278`).
+- Outcome, A2: asking (`:176-178`), connected or not (`:221-224`), not seen for 30 days (`:303`) and each item's own state (`:329`) are drawn; a failed read is only logged, and the page keeps asking (`cast/usePhoneKeeps.jsx:58-60`).
+- Kind, Target ability: only sound is kept, and only on a phone (`cast/phoneKeeps.js:8-11`).
+- Input: buttons, 44 px high for a finger (`House.scss:293,327,355`).
+- Viewer, E4: none.
+
+**Mini player** (`shell/MiniPlayer.jsx`)
+- Art shape: one item, so no mix; its cover is whole.
+- Presence: no picture, none drawn (`:185`); an empty session draws nothing at all (`:123`).
+- Length: one line with an ellipsis (`MediaShell.scss:461-474`).
+- Count: "2/5" while playing, "5 queued" before (`:202`); Next is disabled at the end (`:232`).
+- Outcome: a stopped load is named (`:57`); hidden while the full controls show (`:149`).
+- Kind: video and sound are told apart by format (`:113-115`).
+- Input: buttons.
+- Target ability: it plays here; sending it elsewhere goes through the Play-on picker (`:248`).
+- Viewer: this browser's own session.
+
 ## Visual system
 
 The app's look is one small system, defined in the Media pack
@@ -1866,7 +2267,7 @@ surface: the art is the interface, the chrome stays out of its way.
 values, and the Media pack adds no palette and no typeface. `--media-ink` is the page, `surface` what is
 raised above it, `line` hairlines, `text` and `muted` the two text tones. The filled blue
 (`--mantine-primary-color-filled`, white on it) appears **only** on the one main action, such as Play or
-Resume. `--media-accent` marks the selected scope's underline, the rail's 3 px selected marker and focus
+Resume. `--media-accent` marks the rail's 3 px selected marker and focus
 rings. Never on per-tile bars, filled pills or progress. Body text is Roboto Condensed, page and row
 headings are Gabarito. Scale: row heading
 1.25 rem / 600, tile title 0.9375 rem / 600 / line-height 1.3, meta 0.8125 rem /
@@ -1883,10 +2284,11 @@ operable, hidden when the row fits) sit at the heading's right end.
 
 **Tiles** (`browse/HomeTile.jsx`, rules in `browse/tilePresentation.js`):
 
-- *Art first, aspect by kind*: video / episode / clip stills 16:9; film, show,
-  book and audiobook posters 2:3; album / playlist / track 1:1; unknown types
-  fall back to 16:9. An "album" whose art loads clearly portrait (an audiobook
-  cover) switches to the poster shape so its title is not cropped.
+- *Art first, always whole*: the lead stands in the shape the server says
+  (`art.shape`: landscape 16:9, square 1:1, tall 2:3; read by
+  `browse/artShape.js`) and keeps it from the first paint; the rows under it
+  share one frame ("Covers shown together"). No picture is the sign for the
+  item's kind.
 - *Title* wraps to two lines (never a single-line ellipsis); *one* muted meta
   line carries the most useful fact — "2 h 39 min left · Garage", "Next
   episode", "Recently added", "4 editions". When screens stopped in different places, a Carry on tile shows one short
@@ -1932,10 +2334,10 @@ sits on one baseline; the gear rides the header's right edge whether or not the
 house indicator shows; the Devices lines share one left edge for names and, on a phone, one right edge for rooms and way-in marks; Browse names a
 source by its human name ("Movies & TV", not `plex`) and shows a single Home
 crumb (an extra Back crumb appears only when Back would land somewhere other
-than Home); artwork-less rows show a quiet centred initial.
+than Home); a row without artwork shows the sign of its kind.
 
 **One destination, one title.** The header's destination control (beside the
-search box; the phone's search launcher and search sheet) is the only place the
+search box; in the phone's one-row header and its search sheet) is the only place the
 aim is shown; rows do not repeat it; Browse lists and Now Playing do not repeat "Playing on
 <name>" (a phone keeps one aim line inside Now Playing, after the queue, where
 the header is out of thumb reach). **Now Playing is one hero** (ruling
@@ -1965,11 +2367,22 @@ read the same are one row.
 
 **Header, scope and house indicator.** The destination is its own 44 px
 control after the search box ("Plays on Office Screen", at most 18rem, 13rem
-below 1100 px, a long name ellipsised); on a phone, the search launcher is
-drawn like that box with the compact control at its right end
-(`shell/Dock.jsx`), under the house indicator and the gear. Scope
-is one segmented control, the same 44 px height as the search field. The house
-indicator hides at 0, otherwise "N playing" with a small dot at the same height.
+below 1100 px, a long name ellipsised). The search box is as wide
+as the longest name leaves room for (56rem at most), so it is one width for every
+destination and never runs past the bar; with something playing it is shorter, 12rem at the
+least (24rem from 1100 px), and the house indicator's words are cut first; below
+900 px, with no room for a title, it says how many devices are on ("1 on"). The row counts its room in units of its
+own text, so large text on a wide page gives up the same things, and last the
+brand's words. The
+open list starts at the box's left edge, or after the rail where large text puts the box above it, so it covers neither the brand nor the rail. On a phone the header is one row,
+57 px: brand, destination, gear (`shell/Dock.jsx`). The
+search filters (All, Films, Music…) are not in the header: they are the first
+row of the open search, as outlined pills, the chosen one filled; a group
+has an arrow, which turns over when it is open; its kinds are a row that starts
+with its name ("Music:"), and it stays open while it holds the chosen one. Opening or
+closing the search, or choosing a filter, moves nothing in the header. The house
+indicator hides at 0, otherwise "N playing" with a small dot at the same height;
+on a phone the bottom bar's Devices has the mark instead.
 
 **Handle and rail.** The bottom handle names what is there — art, title, and
 the state in words ("Ready to play", "Paused", "Playing on <this browser>") —
@@ -2498,10 +2911,10 @@ contexts plays come from are the things the start page offers to start.
       that differs from the start's ("11:58 AM", "to 1:50 PM");
     - one picture, its first item's that has one, else an icon for its kind
       (a car, a note, a piano, a barbell, a school, a calendar, a list, a
-      film). The square holds that icon until the picture has decoded, so a
+      film). The frame holds that icon until the picture has decoded, so a
       slow cover is never a blank tile, and a picture that fails to load
       leaves the icon there. Music rows
-      have a smaller picture and a lighter name than a film, a show, a list
+      have a lighter name than a film, a show, a list
       or an app's sitting, so an evening's film stands out from the songs
       around it;
     - its name, then "<screen> · 7 songs". A sitting of one item reads
@@ -2636,7 +3049,8 @@ contexts plays come from are the things the start page offers to start.
 The header holds two jobs, and each gets its own control.
 
 **What** (job 4): "What do I want to see, play or explore?" This is the search
-box. Everything inside its border is about the query: the text and its scope.
+box. Everything inside its border is about the query: the text and,
+once one is chosen, the name of its scope. The scopes to choose from open with the search.
 
 **Where**: "Where will this play?" It has two parts, and the first is far more
 common than the second.
@@ -2659,8 +3073,8 @@ so it is a setting of the whole app and not a part of a search.
   destination by itself: a choice is made from options the person can see.
 - *Interface.* Its own control in the header, beside the search box and
   outside its border, reading as a statement ("Plays on Office Screen"). One
-  target, not a label and a separate arrow. **This device** is always in the
-  list and always one press away.
+  target, not a label and a separate arrow. **This browser** (**This phone** in
+  the phone app) is always in the list and always one press away.
 - *One play somewhere else.* Any ▶ can be asked where instead: a right-click
   or a long press on it, or the ▾ of a Play control, opens the same list for
   that one play, and the remembered destination stays as it was
@@ -2891,8 +3305,9 @@ and a **canvas** that shows exactly one view at a time:
 
 ```
 ┌────────────────────────────────────────────────────────────┐
-│ DOCK  [search…  All Video Music Books]  Plays on Mac ▾      │
-│                                   • 2 playing, 1 paused   ⚙ │
+│ DOCK  brand  [search…………………………………]   Plays on Mac ▾       │
+│                                   • 2 playing, 1 paused   ⚙│
+│ phone: brand · Plays on Mac ▾ · ⚙  (one row)               │
 ├──────┬─────────────────────────────────────────────────────┤
 │ NAV  │  CANVAS                                             │
 │ Home │    one of: Home · Browse · Detail · Now Playing ·   │
@@ -2908,8 +3323,8 @@ and a **canvas** that shows exactly one view at a time:
 
 **The dock is the app's constant.** It carries:
 
-- the **search bar** with the scope control (All / Video / Music / Books, a
-  text-weight and underline segmented control) — search is always
+- the **search bar**; its filters (All / Video / Music / Books) are
+  the first row of the open search, never in the header at rest — search is always
   one keystroke away (`/` focuses it on a laptop and opens it on a phone),
   never a destination page; results drop down inline, with what this person
   picked for these words before first. A row tap opens the item (its detail
@@ -2919,17 +3334,22 @@ and a **canvas** that shows exactly one view at a time:
   **Play on…**, Open detail, favourite and watched marks),
 - the **house indicator** — "N playing" (and "M paused"), an at-a-glance
   summary of the house that opens **Devices**; it is hidden when nothing is
-  playing or paused, and its words, not the small dot, carry the state,
+  playing or paused, and its words, not the small dot, carry the state. A
+  phone's header has no room for it: the bottom bar's **Devices** carries a
+  small mark (green while something plays, grey while something is paused or in
+  use, a hollow ring when all of it is out of date), with the words in the
+  button's name ("Devices (2 playing, 1 paused)"). The mark never changes the
+  bar's size (`houseMark` in `shell/PrimaryNav.jsx`),
 - the **destination control** — "Plays on <name>", beside the search box (on
-  a phone, compact, at the right end of the search launcher; see Looking and
-  watching): where a plain Play goes (This device, the named screen, or
+  a phone, between the brand and the gear; see Looking and
+  watching): where a plain Play goes (This browser or This phone, the named screen, or
   "Kitchen + Living Room" for a stored aim at several). A press opens the
   destination list; a pick changes it; Escape closes the list and keeps the
   choice. The same destination line
   ("Playing on …") opens the one destination picker
   in Search Mode, on Browse and Detail, and on **Now Playing**. A machine name
-  ("Browser 4778f429") is never shown: an unnamed browser reads "this device"
-  for its owner and "a browser" to everyone else. An
+  ("Browser 4778f429") is never shown: an unnamed browser reads "This browser" in this
+  control and "this device" elsewhere for its owner and "a browser" to everyone else. An
   aim is sticky: nothing expires it, so the destination chosen stays until
   changed. Opening or leaving
   a screen's **Remote** never changes the aim,
@@ -3024,11 +3444,11 @@ name; canonical `fleet:<id>` provenance and the roster's bare `<id>` identify
 the same configured device. Receiver ownership metadata is not sender
 provenance and is never presented as such.
 
-**On phones the dock cannot hold all of that at once.**
-At 360px there is ~336px to spend; a scope selector, a search input and the
-icons together leave the input about 50px wide. Under
-`mobile-only` the dock is a **launcher**: a full-width "Search media…"
-button plus the settings gear (`Dock.jsx`). Tapping the launcher mounts
+**On phones the header is one row**, 57 px with its line, at 360 px and wider:
+the brand, where it plays, the gear (`Dock.jsx`). It never wraps and no control
+has a row of its own; large text makes the row taller. There is one way into
+search on a phone, the **Search** button in the bottom bar. The `/` key opens
+the same search, and closing it puts focus on that button. It mounts
 **Search Mode** (`search/SearchMode.jsx`) — a full-screen overlay, not a
 route, rendered by the shell alongside the current canvas view (which stays
 mounted underneath, untouched) — giving search the whole screen instead of a
@@ -3037,8 +3457,8 @@ shared row:
 ```
 ┌────────────────────────────────────────┐
 │ ✕  [ search…                        ]   │
-│ ▶ Aim: This device                      │
 │ [All] [Video] [Music] [Books]           │
+│ ▢ Plays on This browser ▾               │
 │ results…                                │
 └────────────────────────────────────────┘
 ```
@@ -3048,8 +3468,8 @@ return from an info view it opened: `keepScope`), autofocuses
 the input, and reuses `useContentCombobox` (the same search state/transport
 machine `MediaContentSearch` uses) but renders its own plain results list
 rather than mounting the Mantine `Combobox` popover, which doesn't fit a
-full-screen surface. It mounts `ScopeChips` and `DestinationLine` unchanged —
-the same components the desktop dock and Now Playing use — so "where does a
+full-screen surface. It mounts `ScopeChips` and `DestinationControl` unchanged —
+the same components the header and its search use — so "where does a
 tap go" reads identically everywhere. A row tap dispatches through the same
 `useContentDispatch` path as the desktop search bar: it opens the item, so it
 closes search and replaces its history marker. A row's ▶, explicit container
@@ -3059,9 +3479,7 @@ on open, so repeated playback actions do not add extra Back presses. The
 result's ⋯ menu; the tap on a screen sends it (three taps: ⋯, Play on…, the
 screen), and the outcome row names where it went with Undo. A screen that is
 busy asks "Replace …?" in its own row first; several screens take a confirm
-button. The house indicator stays in the phone dock beside the
-launcher; the Devices tab carries the playing-count badge as well. The phone's
-bottom tab bar also carries **Search** (it opens this same Search Mode), so
+button. Search is in the phone's bottom bar, so
 the one-handed reach to search, play/pause and the aim does not depend on the
 top of the screen.
 
@@ -3099,9 +3517,9 @@ replaces them; with both empty the quiet placeholder stays. Code:
 prop. Logs: `search.recents-shown {continue, searches}`,
 `search.recent-picked {kind}`.
 
-At tablet-up widths the dock shows the persistent search bar (with inline
-scope chips), the aim line and the house indicator. On a laptop the aim label,
-chips and field get room to read in full (no clipped chip or truncated name).
+At tablet-up widths the dock shows the persistent search box, the aim line and
+the house indicator. On a laptop the aim label and field get room to read in
+full.
 The left search icon remains `pointer-events: none` — it is decoration, never
 a tap target.
 
@@ -3128,14 +3546,16 @@ NF-A11Y, NF-DEV):
   countdown's seconds) are `aria-hidden`; every state is also written in words
   (Playing, Paused, Off, Uncertain, …), never by colour alone.
 - **Large text.** At 200 % text nothing is clipped or overlapped: the dock
-  grows and wraps, the seek bar keeps its track and puts a reason on its own
+  grows taller (on a phone still one row, the brand and the device's name on
+  two lines each), the seek bar keeps its track and puts a reason on its own
   line, the handle's controls stay on screen.
 - **Reduced motion.** Under `prefers-reduced-motion` the shell, menus, dialogs
   and the search dropdown stop animating (spinners keep turning).
 - **Contrast** of text and confirmations is at least 4.5:1; the aim line is
   14 px or more. The edge of every control you press or type in (search field,
   destination control, secondary and transport buttons, scope chips) is at
-  least 3:1 against what is behind it. The edge uses `--media-control-line`
+  least 3:1 against what is behind it. The phone header's destination control
+  has no edge: its words and icon carry it. The edge uses `--media-control-line`
   (the ramp's dimmed grey, no new colour and no accent); the quiet `--media-line`
   hairlines between regions are unchanged.
 - **One thumb on a phone.** Search (tab bar), play/pause (handle) and the aim

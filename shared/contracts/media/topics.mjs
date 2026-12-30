@@ -15,6 +15,10 @@ export const ARCADE_SESSION_EVENTS = Object.freeze({
 });
 
 export const DEVICE_STATE_TOPIC   = (deviceId) => `device-state:${deviceId}`;
+// The `type` of the direct reply that ends a device-state replay
+// (`buildDeviceStateReplayComplete`). It is never a topic: `parseDeviceTopic`
+// would read it as a screen called "replay-complete".
+export const DEVICE_STATE_REPLAY_COMPLETE = 'device-state:replay-complete';
 // The server's Device Mix for a screen (audio mix capability). Kept apart from
 // `device-state`, which the screen itself publishes: a second writer there
 // would clobber its snapshot.

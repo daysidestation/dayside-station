@@ -66,11 +66,11 @@ async function openReceiver(context, request) {
 /** Type into whichever search this size has; the caller waits for what it needs to see. */
 async function typeSearch(page, text) {
   if (isPhone(page)) {
-    const box = page.getByRole('searchbox', { name: 'Search media', exact: true });
-    if (!(await box.isVisible().catch(() => false))) await page.getByTestId('media-search-launcher').click();
+    const box = page.getByRole('searchbox', { name: 'Search the library', exact: true });
+    if (!(await box.isVisible().catch(() => false))) await page.getByTestId('app-tab-search').click();
     await box.fill(text);
   } else {
-    const box = page.getByRole('textbox', { name: 'Search media…' });
+    const box = page.getByRole('textbox', { name: 'Search the library…' });
     await expect(box).toBeVisible({ timeout: 30000 });
     await box.fill('');
     await box.fill(text);
@@ -119,7 +119,7 @@ for (const { kind, query, id, title } of [
   page.on('request', (r) => { if (r.url().includes(`${base}/load`)) loads.push(r.url()); });
   await openMedia(page);
   await aimAtReceiver(page);
-  const search = page.getByRole('textbox', { name: 'Search media…' });
+  const search = page.getByRole('textbox', { name: 'Search the library…' });
   await search.fill(query);
   const option = page.getByTestId(`combobox-option-${id}`);
   await expect(option).toBeVisible({ timeout: 30000 });
@@ -185,7 +185,7 @@ test('[PLAY.5a/AC3] laptop: pressing and holding Play next offers "At the very f
   await page.setViewportSize(VIEWPORTS.laptop);
   await openMedia(page, '/library?play=fixture:live');
   await expect(page.getByTestId('mini-player-open-nowplaying')).toContainText('Acceptance live channel', { timeout: 40000 });
-  const search = page.getByRole('textbox', { name: 'Search media…' });
+  const search = page.getByRole('textbox', { name: 'Search the library…' });
 
   // A quick press is the ordinary Play next: the item goes right after what plays.
   await search.fill('arrival');

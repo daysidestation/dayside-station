@@ -30,6 +30,7 @@ import { presentPublicResources } from "#api/v1/presenters/publicResourceRefs.mj
  * @param {import('#apps/content/usecases/ComposePresentationUseCase.mjs').ComposePresentationUseCase} [options.composePresentationUseCase] - Use case for composing presentations
  * @param {import('#apps/content/ContentQueryService.mjs').ContentQueryService} [options.contentQueryService] - Content query service for unified search/list
  * @param {import('#apps/content/services/ContentQueryAliasResolver.mjs').ContentQueryAliasResolver} [options.aliasResolver] - Alias resolver for content queries
+ * @param {(item: Object) => Object} [options.withArt] - gives a result the shape of its picture (`art`)
  * @param {Object} [options.logger] - Logger instance
  * @returns {express.Router}
  */
@@ -43,6 +44,7 @@ export function createContentRouter(options = {}) {
     updateContentProgress = null,
     findContentAlternates = null,
     validateSearchQuery = () => {},
+    withArt = (item) => item,
     logger = console,
     // Hard ceiling on one search stream (a test passes a short one).
     searchStreamDeadlineMs = 30000,
@@ -275,7 +277,7 @@ export function createContentRouter(options = {}) {
       res.json({
         query,
         ...cleanResult,
-        items: (cleanResult.items || []).map(stripEmpty),
+        items: (cleanResult.items || []).map((item) => withArt(stripEmpty(item))),
         _perf: { ...(_perf || {}), requestMs: totalMs },
       });
     } catch (error) {
@@ -365,7 +367,8 @@ export function createContentRouter(options = {}) {
       while (true) {
         const { value: event, done } = await iterator.next();
         if (closed || done) break;
-        res.write(`data: ${JSON.stringify(event)}\n\n`);
+        const sent = Array.isArray(event.items) ? { ...event, items: event.items.map(withArt) } : event;
+        res.write(`data: ${JSON.stringify(sent)}\n\n`);
       }
     } catch (error) {
       if (!closed) {
@@ -424,7 +427,7 @@ export function createContentRouter(options = {}) {
       res.json({
         from: query.from,
         ...result,
-        items: (result.items || []).map(stripEmpty),
+        items: (result.items || []).map((item) => withArt(stripEmpty(item))),
       });
     } catch (error) {
       logger.error?.('content.query.list.error', { query, error: error.message });

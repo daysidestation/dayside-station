@@ -263,7 +263,7 @@ test('PLAY.10a/AC2 — with Add only on, Play from this device is added and says
   await gotoMedia(page);
   // Aim at the receiver with the ordinary chip, then Play a search result.
   await aimAt(page, A, { fork: true });
-  const search = page.getByRole('textbox', { name: 'Search media…' });
+  const search = page.getByRole('textbox', { name: 'Search the library…' });
   await search.fill('Keepy Uppy');
   // Not playResult: its evidence that a play started is the handle, and an
   // add never moves the handle (it keeps the screen's own session). Waiting
@@ -411,10 +411,10 @@ test('PLACE.4a — several screens: labelled, aim names both, same-room drift wa
   await gotoMedia(page);
   // An aim at both screens (no control aims at several — one destination,
   // shown where you type — but a stored aim can, and every surface reads it);
-  // the launcher's chip and the search sheet's chip then name both.
+  // the header's control and the search sheet's chip then name both.
   await seedAim(page, [A, B]);
-  await expect(page.getByTestId('media-search-launcher-row').getByTestId('search-destination-chip')).toContainText(`${A_NAME} + ${B_NAME}`);
-  await page.getByTestId('media-search-launcher').click();
+  await expect(page.getByTestId('media-dock').getByTestId('search-destination-chip')).toContainText(`${A_NAME} + ${B_NAME}`);
+  await page.getByTestId('app-tab-search').click();
   const searchMode = page.getByTestId('search-mode');
   await expect(searchMode.getByTestId('search-destination-chip')).toContainText(`${A_NAME} + ${B_NAME}`);
 
@@ -490,13 +490,13 @@ test('PLACE.4a — several screens: labelled, aim names both, same-room drift wa
     const isPhone = viewport.width < 768;
     const search = async (query, contentId) => {
       if (isPhone) {
-        await page.getByTestId('media-search-launcher').click();
+        await page.getByTestId('app-tab-search').click();
         await page.getByTestId('search-mode-input').fill(query);
         const row = page.getByTestId(`search-mode-result-${contentId}`);
         await expect(row).toBeVisible({ timeout: 30000 });
         return row;
       }
-      const input = page.getByRole('textbox', { name: 'Search media…' });
+      const input = page.getByRole('textbox', { name: 'Search the library…' });
       await input.fill(query);
       const row = page.getByTestId(`combobox-option-${contentId}`);
       await expect(row).toBeVisible({ timeout: 30000 });

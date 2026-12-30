@@ -190,7 +190,8 @@
     "audit:links": "node tools/scripts/audit-esm-links.mjs",
     "test:file": "vitest run --config tests/_infrastructure/config/vitest.config.mjs",
     "test:browser": "playwright test --config tests/_infrastructure/config/playwright.config.mjs",
-    "test:browser-platform": "playwright test --config tests/_infrastructure/config/playwright.browser-platform.config.mjs"
+    "test:browser-platform": "playwright test --config tests/_infrastructure/config/playwright.browser-platform.config.mjs",
+    "capture:library": "node tests/isolated/e2e/browser-platform/library-capture/run.mjs"
   },
   "overrides": {
     "form-data@^2.0.0": "^2.5.6",

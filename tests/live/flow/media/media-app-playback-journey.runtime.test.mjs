@@ -103,10 +103,10 @@ async function playMovie(page) {
   await test.step('Find and start the movie with ordinary user input', async () => {
     if (device === 'phone') {
       await aimHere(page);
-      await expect(page.getByTestId('media-search-launcher')).toBeVisible({ timeout: 30000 });
-      await page.getByTestId('media-search-launcher').click();
-      const search = page.getByRole('dialog', { name: 'Search media', exact: true });
-      await search.getByRole('searchbox', { name: 'Search media', exact: true }).fill(title);
+      await expect(page.getByTestId('app-tab-search')).toBeVisible({ timeout: 30000 });
+      await page.getByTestId('app-tab-search').click();
+      const search = page.getByRole('dialog', { name: 'Search the library', exact: true });
+      await search.getByRole('searchbox', { name: 'Search the library', exact: true }).fill(title);
       await search.getByRole('button', { name: 'Video', exact: true }).click();
       const result = search.getByTestId('search-mode-results').getByText(title, { exact: true });
       await expect(result).toHaveCount(1, { timeout: 15000 });
@@ -115,7 +115,7 @@ async function playMovie(page) {
       await page.getByTestId('mini-player-open-nowplaying').click();
       return;
     }
-    const search = page.getByRole('textbox', { name: 'Search media…' });
+    const search = page.getByRole('textbox', { name: 'Search the library…' });
     // Dev-module loading is separate from the interaction timeout; release
     // startup budgets are checked against the built app, not Vite transforms.
     await expect(search).toBeVisible({ timeout: 30000 });
@@ -358,14 +358,14 @@ test('[STEER.2a/AC3] expanded audio keeps its actual node while showing artwork 
   await page.goto('/library');
   if (device === 'phone') {
     await aimHere(page);
-    await page.getByTestId('media-search-launcher').click();
-    const search = page.getByRole('dialog', { name: 'Search media', exact: true });
-    await search.getByRole('searchbox', { name: 'Search media', exact: true }).fill(audioTitle);
+    await page.getByTestId('app-tab-search').click();
+    const search = page.getByRole('dialog', { name: 'Search the library', exact: true });
+    await search.getByRole('searchbox', { name: 'Search the library', exact: true }).fill(audioTitle);
     const result = search.getByTestId(`search-mode-result-${audioId}`);
     await expect(result).toBeVisible({ timeout: 15000 });
     await playResult(page, result);
   } else {
-    const search = page.getByRole('textbox', { name: 'Search media…' });
+    const search = page.getByRole('textbox', { name: 'Search the library…' });
     await expect(search).toBeVisible({ timeout: 30000 });
     await search.fill(audioTitle);
     const result = page.getByRole('option').filter({ has: page.getByTestId(`result-more-${audioId}`) });
@@ -494,7 +494,7 @@ test('[PLAY.1a] selecting another title does not restart the previously paused m
     return source;
   });
   const secondTitle = process.env.MEDIA_ACCEPTANCE_SECOND_TITLE || 'Arrival';
-  await page.getByRole('textbox', { name: 'Search media…' }).fill(secondTitle);
+  await page.getByRole('textbox', { name: 'Search the library…' }).fill(secondTitle);
   // The catalog ranks the film first; the title also names albums/tracks.
   // Actual new video playback below is required, not merely title selection.
   const second = page.getByRole('option').filter({ hasText: secondTitle }).first();

@@ -13,22 +13,25 @@
 // fleet/screenRanking.js — the screen ▶ would use, then habit weight, then
 // what is on now, then by name — the top three, then More (k) in place. Each
 // row says what a play there would do: "Ready", "Asleep · will wake",
-// "Playing <title> · will be replaced". Another app's screen
+// "Playing <title> · will be replaced" (a long title is cut; what the play does
+// never is). Another app's screen
 // (fleet/appScreens.js: a piano or Fitness kiosk) is always under More unless
-// it is the current choice. Then This device, always one press away, and,
-// for a one-off play, "Choose several screens…" (the multi-screen picker).
+// it is the current choice. Then this page (fleet/thisPage.js), always one press
+// away, and, for a one-off play, "Choose several screens…" (the multi-screen
+// picker).
 //
 // Opening the list only reads the fleet store: nothing is woken, powered or
 // contacted. Logged as `dest.list-opened {current, screens, via}` and, on a
 // pick, once, `dest.list-picked {from, to, via, rank, oneOff}`.
 import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Menu } from '@mantine/core';
-import { IconCheck, IconChevronDown, IconDeviceLaptop, IconDevicesPlus } from '@tabler/icons-react';
+import { IconCheck, IconChevronDown, IconDevicesPlus } from '@tabler/icons-react';
 import { useDismissLayer } from '@/lib/ui/dismiss/useDismissLayer.js';
 import { splitTopMore } from '@/lib/ui/splitTopMore.js';
 import { FleetContext } from "../fleet/FleetProvider.jsx";
 import { deviceName } from "../fleet/deviceDisplay.js";
 import { deviceRowIcon } from "../fleet/deviceIcon.js";
+import { thisPage } from "../fleet/thisPage.js";
 import { rankScreens, SCREEN_TOP_N, isBrowserDevice } from "../fleet/screenRanking.js";
 import { isAppScreen } from "../fleet/appScreens.js";
 import { pickerStatus, deviceKind } from "../cast/castCopy.js";
@@ -43,10 +46,19 @@ const FILM = Object.freeze({ type: 'movie' });
 export const HERE_ROW_ID = 'local';
 // Above the search results (Mantine popover layer, 300) and the item dialogs.
 const LIST_Z_INDEX = 600;
+const LIST_EDGE_PX = 5;
+const PLAYS_HERE = Object.freeze({ text: 'Plays here', tone: 'idle' });
+
+/** How far from each side the list stays: its usual gap, past any notch (the variables are in ds.scss). */
+function insideSafeArea() {
+  const page = getComputedStyle(document.documentElement);
+  const inset = (side) => (parseFloat(page.getPropertyValue(`--browser-safe-area-${side}`)) || 0) + LIST_EDGE_PX;
+  return { left: inset('left'), right: inset('right'), top: inset('top'), bottom: inset('bottom') };
+}
 
 /**
  * The screens a list offers for `item` (a film when null), ranked. Pure.
- * Browser tabs and this browser are left out (This device is its own row);
+ * Browser tabs and this browser are left out (this page is its own row);
  * another app's screen is never a preferred (top) screen.
  */
 export function destinationScreens({ devices = [], item = null, localId = null, usualIds = [], weights = null } = {}) {
@@ -56,9 +68,13 @@ export function destinationScreens({ devices = [], item = null, localId = null, 
   return rankScreens(screens, { preferredIds: preferred, weights });
 }
 
+/** Two parts of one line: how the screen is now, and what a play would do about it. */
+const consequence = (now, then, tone) => ({ text: `${now} · ${then}`, now, then, tone, disabled: false });
+
 /**
  * What a play on this screen would do, in words. Pure.
- * @returns {{ text: string, tone: 'idle'|'off'|'active', disabled: boolean }}
+ * @returns {{ text: string, now?: string, then?: string, tone: 'idle'|'off'|'active', disabled: boolean }}
+ *   `now` and `then`: the two parts of `text`, when it has two.
  */
 export function destinationConsequence({ entry = null, device = null, contentId = null, oneOff = false } = {}) {
   // A phone listens only while its app is open: a play would sit unheard.
@@ -66,20 +82,20 @@ export function destinationConsequence({ entry = null, device = null, contentId 
     return { text: 'Open the app on the phone first', tone: 'off', disabled: oneOff };
   }
   const plain = pickerStatus(entry, device);
-  if (plain.tone === 'off') return { text: 'Asleep · will wake', tone: 'off', disabled: false };
+  if (plain.tone === 'off') return consequence('Asleep', 'will wake', 'off');
   if (plain.tone === 'active') {
     const snap = entry?.snapshot;
     const title = snap?.currentItem?.title ?? '';
     const paused = snap?.state === 'paused';
     if (contentId && snap?.currentItem?.contentId === contentId) {
-      return { text: paused ? 'Paused on this · will start over' : 'Playing this · will start over', tone: 'active', disabled: false };
+      return consequence(paused ? 'Paused on this' : 'Playing this', 'will start over', 'active');
     }
-    return { text: `${paused ? 'Paused on' : 'Playing'} ${title} · will be replaced`, tone: 'active', disabled: false };
+    return consequence(`${paused ? 'Paused on' : 'Playing'} ${title}`, 'will be replaced', 'active');
   }
   return { text: 'Ready', tone: 'idle', disabled: false };
 }
 
-/** The checked row: an aim's key, This device ('local'), or null (▶ asks). */
+/** The checked row: an aim's key, this page ('local'), or null (▶ asks). */
 export function currentRowId(destination) {
   if (!destination) return null;
   if (destination.source === 'ask') return null;
@@ -100,11 +116,16 @@ function useLiveEntry(deviceId) {
   return useSyncExternalStore(subscribe, get, get);
 }
 
-function RowBody({ name, status, tone, testId }) {
+function RowBody({ name, state, testId }) {
   return (
     <span className="media-dest-list-row-text">
       <span className="media-dest-list-row-name">{name}</span>
-      {status && <span className="media-dest-list-row-status" data-tone={tone} data-testid={testId}>{status}</span>}
+      <span className="media-dest-list-row-status" data-tone={state.tone} data-testid={testId}>
+        {state.then ? <>
+          <span className="media-dest-list-row-now">{state.now}</span>
+          <span className="media-dest-list-row-then"><span className="media-dest-list-row-dot"> · </span><span>{state.then}</span></span>
+        </> : state.text}
+      </span>
     </span>
   );
 }
@@ -126,7 +147,7 @@ function ScreenRow({ device, checked, rank, onPick, testId, contentId, oneOff, m
       rightSection={checked ? <IconCheck size={16} stroke={2.2} aria-label="Current" /> : null}
       onClick={() => onPick([device.id], rank)}
     >
-      <RowBody name={deviceName(device)} status={state.text} tone={state.tone} testId={`${testId}-status-${device.id}`} />
+      <RowBody name={deviceName(device)} state={state} testId={`${testId}-status-${device.id}`} />
     </Menu.Item>
   );
 }
@@ -155,7 +176,7 @@ function focusCurrentRow(dropdown) {
  */
 export function DestinationMenu({
   opened, onOpenChange, target, item = null, checkedId = null, onPick, onChooseSeveral = null,
-  heading = 'Plays on', via, openOnTargetClick = true, returnFocusRef = null, compact = false,
+  heading = 'Plays on', via, openOnTargetClick = true, returnFocusRef = null,
   testId = 'dest-list', position = 'bottom-end',
 }) {
   const fleet = useContext(FleetContext);
@@ -231,6 +252,13 @@ export function DestinationMenu({
     }
   };
 
+  // Moved sideways off a notch or a rounded edge, as the header itself is, and
+  // no taller than the room beside its control: a longer list scrolls.
+  const middlewares = useMemo(() => {
+    const padding = opened ? insideSafeArea() : LIST_EDGE_PX;
+    return { flip: true, shift: { padding }, size: { padding } };
+  }, [opened]);
+  const here = thisPage();
   const ranked = [...split.top, ...split.more];
   const rankOf = (device) => ranked.indexOf(device) + 1;
   return (
@@ -244,6 +272,7 @@ export function DestinationMenu({
       offset={4}
       withinPortal
       zIndex={LIST_Z_INDEX}
+      middlewares={middlewares}
       closeOnEscape={false}
       trapFocus={false}
       returnFocus={false}
@@ -252,7 +281,7 @@ export function DestinationMenu({
       <Menu.Target>{target}</Menu.Target>
       <Menu.Dropdown
         data-testid={testId}
-        className={`media-dest-list${compact ? ' media-dest-list--compact' : ''}`}
+        className="media-dest-list"
         ref={attachDropdown}
         onKeyDownCapture={onDropdownKeys}
         // A press in the list is inside whatever surface opened it (an open search stays open).
@@ -292,11 +321,11 @@ export function DestinationMenu({
           className="media-dest-list-row"
           data-current={checkedId === HERE_ROW_ID || undefined}
           aria-current={checkedId === HERE_ROW_ID ? 'true' : undefined}
-          leftSection={<IconDeviceLaptop size={18} stroke={1.6} aria-hidden />}
+          leftSection={<here.Icon size={18} stroke={1.6} aria-hidden />}
           rightSection={checkedId === HERE_ROW_ID ? <IconCheck size={16} stroke={2.2} aria-label="Current" /> : null}
           onClick={() => pick(NO_IDS, ranked.length + 1)}
         >
-          <RowBody name="This device" status="Plays here" tone="idle" />
+          <RowBody name={here.name} state={PLAYS_HERE} />
         </Menu.Item>
         {onChooseSeveral && (
           <Menu.Item

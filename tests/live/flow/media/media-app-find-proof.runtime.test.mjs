@@ -70,7 +70,7 @@ for (const [label, vp] of Object.entries(VIEWPORTS)) {
       await page.locator('body').click({ position: { x: 5, y: 5 } }).catch(() => {});
       await page.keyboard.press('/');
       if (isPhone(vp)) await expect(page.getByTestId('search-mode-input')).toBeFocused();
-      else await expect(page.getByRole('textbox', { name: 'Search media…', exact: true })).toBeFocused();
+      else await expect(page.getByRole('textbox', { name: 'Search the library…', exact: true })).toBeFocused();
       await closeSearch(page, vp);
       expect(await whereAmI(page)).toEqual(before);
     }
@@ -88,7 +88,7 @@ test('[FIND.1a/AC3] search looks and behaves the same at every size, and while a
     await expect(resultRow(page, vp, ARRIVAL)).toBeVisible({ timeout: 30000 });
     await waitForSearchSettled(page);
     const surface = searchSurface(page, vp);
-    const chips = await surface.locator('[data-testid^="scope-chip-"]').evaluateAll((els) => els.map((e) => e.textContent.trim()));
+    const chips = await page.locator('[data-testid^="scope-chip-"]:visible').evaluateAll((els) => els.map((e) => e.textContent.trim()));
     const first = resultRows(page, vp).first();
     const shape = {
       chips,
@@ -140,14 +140,14 @@ async function retentionSetup(browser, request, vp) {
   await gotoMedia(page);
   const input = await openSearch(page, vp);
   const surface = searchSurface(page, vp);
-  await surface.getByTestId('scope-chip-video').click();
+  await page.getByTestId('scope-chip-video').click();
   await input.fill('Arrival');
   const row = resultRow(page, vp, ARRIVAL);
   await expect(row).toBeVisible({ timeout: 30000 });
   const retained = async (step) => {
     await expect(surface, `${step}: search stays open`).toBeVisible();
     await expect(input, `${step}: my words stay`).toHaveValue('Arrival');
-    await expect(surface.getByTestId('scope-chip-video'), `${step}: my narrowing stays`).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('scope-chip-video'), `${step}: my narrowing stays`).toHaveAttribute('aria-pressed', 'true');
     await expect(row, `${step}: my results stay`).toBeVisible();
   };
   const verb = async (name) => {
@@ -253,7 +253,7 @@ for (const [label, vp] of Object.entries(VIEWPORTS)) {
         s.send({ event: 'complete' });
         s.end();
       });
-      await surface.getByTestId('scope-chip-video').click();
+      await page.getByTestId('scope-chip-video').click();
 
       // AC1 (amended 2026-11-27, "A picked scope is honoured"): nothing in
       // Video says so and offers Search everything; it never widens unasked.

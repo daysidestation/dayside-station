@@ -163,7 +163,8 @@ it.each(['Health','Media','Feed'])('aligns %s without remounting', async app => 
     expect(desktop.compactHeight).toBeGreaterThanOrEqual(56)
   }
   const mobile = await customFrame(app,320)
-  expect(mobile).toMatchObject({overflow:0,left:16,rightInset:16})
+  // The Library's last control is its gear: the icon ends at the 16 px gutter, so its 44 px box goes 12 px past it.
+  expect(mobile).toMatchObject({overflow:0,left:16,rightInset:app === 'Media' ? 4 : 16})
   if (app === 'Health') {
     expect(desktop.headerWidth).toBe(1920)
     expect((await customFrame(app,1487)).headerWidth).toBe(1487)

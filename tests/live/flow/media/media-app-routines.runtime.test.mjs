@@ -174,7 +174,7 @@ test('[AUTO.1b/AC1-AC3] a routine can start playback on a named browser left ope
   const { context: tabletContext, page: tablet } = await newAppPage(browser, VIEWPORTS.laptop);
   await pinBrowserIdentity(tabletContext, { clientId: stableId, name: firstName });
   await gotoMedia(tablet);
-  await expect(tablet.getByRole('textbox', { name: 'Search media…' })).toBeVisible({ timeout: 40000 });
+  await expect(tablet.getByRole('textbox', { name: 'Search the library…' })).toBeVisible({ timeout: 40000 });
   const { context, page } = await newAppPage(browser, VIEWPORTS.laptop);
   await gotoMedia(page);
   await openHouse(page, VIEWPORTS.laptop);

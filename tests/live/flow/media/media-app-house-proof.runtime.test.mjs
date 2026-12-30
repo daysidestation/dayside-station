@@ -32,7 +32,7 @@ for (const [label, vp] of Object.entries({ phone: VIEWPORTS.phone, laptop: VIEWP
     await expect(card(A)).toContainText(A_NAME);
     await expect(card(A).locator('.fleet-card-location')).toHaveText(/\S/);
     await expect(page.getByTestId(`fleet-state-${A}`)).toHaveText('Playing');
-    await expect(card(A).locator('img.fleet-card-thumb')).toBeVisible();
+    await expect(card(A).locator('.fleet-card-thumb img')).toBeVisible();
     await expect(card(A)).toContainText('Hospital');
     await expect(card(A).locator('[role="progressbar"], .mantine-Progress-root').first()).toBeVisible();
     // Paused (speaker, with its room), idle (den TV), off (guest room TV: heard once, never again).

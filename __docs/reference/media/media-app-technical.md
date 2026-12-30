@@ -1018,7 +1018,7 @@ most 200), newest first.
     "localTime" (the first start, household-local),
     "count" (distinct items), "label",
     "audience": [{ "id", "name" }],
-    "items": [{ "contentId", "title", "thumbnail", "type", "startedAt", "localTime", "parentId", "grandparentId",
+    "items": [{ "contentId", "title", "thumbnail", "art", "type", "startedAt", "localTime", "parentId", "grandparentId",
                 "grandparentTitle"?, "parentTitle"? }]
   }],
   "tz": "<IANA zone>"|null,
@@ -1059,7 +1059,7 @@ A favourite with `deviceId` is a **pin**: it is stored with `device` in the same
 (suggestions, picks, the web list) never include pins, and the same item can be a
 household favourite and a pin at once (`householdMediaList.favouritesIn`).
 
-`Favourite`: `{ id, kind, title, thumbnail, type, addedAt }`. Adding an id
+`Favourite`: `{ id, kind, title, thumbnail, type, addedAt }`, with `art` when listed. Adding an id
 already present refreshes it (no duplicates). Missing `title`/`thumbnail` are
 filled from the catalog at add time. **400**: missing `id`, unknown `kind`.
 
@@ -1472,7 +1472,7 @@ client never shows an id as a title (`householdModel.readableTitle`).
 of the last 90 days grouped by what they belong to (an episode under its show, a
 track under its album, anything else itself; `ScreenPlaybackService.playGroupOf`),
 newest first, one entry per group:
-`{ deviceId, items: [{ id, kind: "collection"|"item", title, thumbnail, type,
+`{ deviceId, items: [{ id, kind: "collection"|"item", title, thumbnail, art, type,
 lastPlayedAt, lastContentId, lastTitle, plays }] }`. Title and cover are the
 group's (`describeMany`); a group with no title is left out. The phone shows it
 under the player's pins (four across, two rows).
@@ -1484,6 +1484,7 @@ under the player's pins (four across, two rows).
   "items": [ { "contentId": "plex:10003", "startedAt": "2026-10-02T07:50:00.000Z",
     "localTime": "2026-10-02 00:50:00", "title": "Bike",
     "thumbnail": "/api/v1/proxy/plex/library/metadata/10003/thumb/17", "type": "episode",
+    "art": { "url": "/api/v1/proxy/plex/library/metadata/10003/thumb/17", "shape": "landscape" },
     "parentTitle": "Season 1", "grandparentTitle": "Bluey (2018)",
     "parentId": "plex:10004", "grandparentId": "plex:10005",
     "playedOn": "fleet:livingroom-tv", "origin": null } ] }
@@ -1497,6 +1498,10 @@ the ledger title and a null picture. Merged duplicates are included
 (`playedOn` says which id).
 
 ### 2.9 Suggestions
+
+Every item here, in the picks (2.9a), the occasions (2.9b), the household lists, a screen's played
+earlier and played here (2.8), and the queue has `art: {url, shape}`. See "`art`" in
+`content-playback.md` for the table it comes from.
 
 **Exists.** The start page's Favourites and Carry on, built server-side
 (RQ-FIND-16, FIND.7a). Service:
@@ -3578,10 +3583,18 @@ and the journey `tests/live/flow/media/screen-tv-input.runtime.test.mjs`.
   (Loaders exempt).
 - **Search from anywhere.** `MediaAppShell` handles `/`: it focuses the dock's
   `.media-search-bar input` when laid out, otherwise opens Search Mode through
-  `SearchLauncherContext.openSearch()` (new; `openAddToQueue` is unchanged).
+  `SearchLauncherContext.openSearch()`.
 - **Phone tab bar.** `PrimaryNav` `TabBar` renders `app-tab-search` after the
   three destinations when the launcher context offers `openSearch`; it is an
-  action, not an area (`aria-current` never applies).
+  action, not an area (`aria-current` never applies). It is the phone's only
+  search button: `MediaAppShell` holds its ref (`searchButtonRef`) and returns
+  focus to it when search closes. `app-tab-fleet` carries the house's mark
+  (`houseMark`, from `useFleetSummary`).
+- **Phone header.** `Dock` renders one `DestinationControl` at every width:
+  `stacked` on a phone. `media-phone-header.runtime.test.mjs`
+  (browser-platform) holds the row to 57 px at 360 and 390 px, plain, with a
+  film playing and with a long device name, and to one row with large text; the
+  bottom bar grows with its words (`--media-tabbar-h`).
 - **Aim on Now Playing.** `NowPlayingView` renders `DestinationLine`
   (`surface: "now-playing"`) in place of the read-only aim label.
 
@@ -3630,6 +3643,12 @@ Unknown fields MUST be ignored.
 - Controller unsubscribes on app unload.
 - On reconnect after a drop, the controller MUST re-subscribe. The backend
   replays the last `device-state` snapshot per topic.
+- After the replay the backend sends that client one direct reply,
+  `device-state:replay-complete` (`buildDeviceStateReplayComplete`,
+  `shared/contracts/media/envelopes.mjs`), listing the `device-state` topics the
+  subscribe named. A screen in the list that got no replay has nothing known
+  about it. It has a `type` and no `topic`, so it is not in the table above; see
+  `__docs/reference/core/features/websocket-bus.md`.
 
 ### 7.4 Backend liveness synthesis
 
@@ -4617,3 +4636,182 @@ are stored per content ID in tab session storage (`media-app.quality-overrides.v
 and attached by `useContentDispatch`. The active command validates the captured
 content/visit/session identity at the receiving owner, then adopts a snapshot
 with updated quality fields while preserving hot position and pause intent.
+
+## 13. Library capture: layout shift, ragged art and the top bar
+
+A measuring run for the Library's pages. It is not a gate: no commit hook, unit
+gate or CI check runs it, because it reports faults that are still open.
+
+```bash
+npm run capture:library                 # build the frontend at this commit, measure, judge
+npm run capture:library -- --no-build   # measure the build already in frontend/dist
+```
+
+Before it measures, the run checks its own probes in a real page
+(`probes.capture.mjs`); a broken probe ends the run with exit 2.
+
+It serves the built frontend from the static server the browser-platform specs
+use (`tests/_infrastructure/harnesses/browser-platform-server.mjs`, on port
+4189) and answers every request from a sample household. It never starts a
+backend and never reads a real household's data. About seven minutes.
+
+### 13.1 What one run measures
+
+| Measurement | How |
+|---|---|
+| Layout shift | Devices, Home, Browse root, Browse > a library, the item page, a device's page and History, each at 1440, 900, 390 and 360 px, under each set of conditions. The score is every layout shift in the 16 s load added up, with the elements that moved. Limit: under 0.1. The browser's own figure (the worst burst) is printed beside it and not judged: see 13.5. |
+| Timed screenshots | The same loads at 0.15, 0.5, 1, 2, 4, 8 and 16 s after the page starts to load. |
+| Ragged art | Every collection on those pages: a container with two or more cover pictures. Each picture's natural size, its drawn box and its fit are recorded with the container's `data-art-mix`. A picture that did not load fails. |
+| Top bar | Home at every width from 1500 down to 340 px in steps of 10, signed in, signed out and with the long names. Fails where a child's right edge passes its parent's, anywhere inside the bar. Text cut with an ellipsis is inside its box; the box itself is judged. A search filter drawn in the bar at rest fails too. |
+| Phone header | Every load at 390 and 360 px. Fails when the header is over 57 px, when a control is on a second row, or when one of its three controls (brand, destination, gear) is missing. |
+| Right edges | Home, Browse root and the item page with the long names, at every width. Fails when a button or a label reaches past the right edge of a box around it or of the window. Measured on the page as it loaded, then with the list of devices open, where a title of 90 characters is playing. Text cut with an ellipsis ends where its box ends; what scrolls sideways is left out. |
+
+Every result row carries its conditions: commit, width, signed in or out,
+whether the first-use card was showing, whether something was playing, and
+whether the "lost touch with the house" warning was drawn and for how long.
+The conditions in a row are observed, not copied from the plan: signed in is
+the auth answer the page received; the card and playing are read from the
+page (playing from the header's indicator, or on a phone from the bottom bar's
+Devices). A row whose observed conditions differ from its
+planned ones breaks the run (exit 2).
+
+The sample household's socket never closes on a measured load, so a "lost
+touch" warning drawn on any of them is false. It is its own failure, beside the layout-shift score: the
+row's verdict says `lost touch`, and the summary and the done rule count it.
+
+| Condition set | Signed in | First-use card | Something playing |
+|---|---|---|---|
+| `signed-out` | no | answered | no |
+| `signed-in` | yes | answered | no |
+| `as-audited` | no | showing | no |
+| `screen-playing` | yes | answered | one screen plays a film |
+| `signed-out-reversed` | no | answered | no |
+| `signed-in-reversed` | yes | answered | no, but a lesson is open on one screen |
+| `long-names` | yes | answered | one screen plays the 90-character title |
+
+The two reversed sets load Devices, Home and Browse root only, with the data
+answers arriving in the opposite order (13.5). Their rows say `reversed` under
+"Answer order" and count in the done rule.
+
+`long-names` loads Home, Browse root and the item page, with a device whose name is 42
+characters as the destination. It is there for the header and the right edges.
+
+### 13.2 The ragged-art rules
+
+A collection declares its art with `data-art-mix="uniform"` or
+`data-art-mix="mixed"` on its container. No attribute, or any other value, is
+"not declared". A collection fails when:
+
+- a picture in it did not load (`picture-not-loaded`). This holds for any
+  picture on the page, in a collection or alone, and for one the page has since
+  swapped for a placeholder. The sample item with no art has no picture at all,
+  so it does not fail this way;
+- its boxes differ in shape and it does not declare `mixed`;
+- a picture is cropped or stretched by more than 8% of either dimension,
+  whatever the collection declares.
+
+A picture of another shape than its collection's is no failure while it stands
+whole in the same box: a shape is said by what the item is, never measured.
+`mixed` excuses differing boxes, nothing else: every picture in front is still
+judged for crop and stretch. The one exemption
+is a picture marked `data-art-backdrop` on its `img`: the filled copy drawn
+behind a framed picture. A backdrop is counted (the table prints how many per
+load) and otherwise left out of every rule, so the picture in front of it must
+still be whole. Backdrops never count when pictures are grouped into
+collections. A backdrop must sit behind exactly one picture in the same tile,
+and one picture takes one backdrop; a backdrop with no such picture fails
+(`backdrop-without-picture`).
+
+Two shapes are the same when their width-to-height ratios are within 8%.
+Pictures under 32 px, and pictures inside a `header`, a `nav` or
+`[data-art-exempt]`, are not covers. An undeclared picture belongs to the
+nearest ancestor that holds another cover, short of the page's own view.
+
+### 13.3 The sample household
+
+`worstCaseHousehold.fixture.mjs` holds the cases a page has to survive: a Carry
+on of poster, wide and square art, with a square programme and a tall saved query; a device's
+Played earlier of one square cover among four posters; an item with no art; an item with no title;
+a 90-character title; a screen whose name equals its room; a section with one
+item (Favourites) and one with none (today's picks); eight screens. Answers
+arrive after fixed, staggered delays, pictures after 600 ms, and the live socket
+opens 300 ms after the page first draws, as it does over a network. It answers a
+subscribe as the station does: the last report of each screen that has one, then
+`device-state:replay-complete`. A screen's activities are answered as the device
+router does: 401 signed out; signed in, the summary and then its rows, and a
+read that names the revision it has is held for five seconds. A request
+the fixture has no case for gets a 404, is listed in the results and breaks
+the run (exit 2): the fixture has to be taught the new read before anything is
+measured with it.
+
+Each page names what it must have drawn before it counts as measured (`shows`
+and `covers` in `PAGES`): the eight screens on Devices, the sample titles
+elsewhere, and a least number of loaded covers. A page still loading, or
+showing an error, breaks the run.
+
+### 13.4 Results and exit codes
+
+Results go to `tests/_artifacts/library-capture/<commit>/` (not in git, and
+apart from `test-results/`, which other browser suites clear;
+`<commit>-uncommitted` when tracked files have changes): `results.md` (the
+table), `results.json` (every row, with each picture and each shift) and
+`screenshots/<condition set>/`. With `--no-build` both result files say that the
+build was not made by the run and may not match the commit. A run that breaks leaves what it has in
+`<commit>.broken/` and keeps the last good results for that commit.
+
+| Exit | Meaning |
+|---|---|
+| 0 | Measured. Everything inside its limit. |
+| 1 | Measured. Something is over a limit; the table says what. |
+| 2 | The harness could not measure (build failed, a probe is broken, a page never drew its content, rows missing, a page did not meet its planned conditions, a request had no answer, a control did not trip). Trust nothing in the table. |
+
+The summary also gives the done rule apart from the rest: layout shift on
+Devices, Home and Browse, signed in and signed out, under both answer orders.
+
+### 13.5 Controls, and why two runs agree
+
+A check that cannot fail proves nothing when it passes, so each run ends with
+loads that must fail (`CONTROLS` in `plan.mjs`):
+
+| Control | What it breaks | What must happen |
+|---|---|---|
+| `socket-closed` | The sample household closes the live socket and refuses a new one | The "lost touch" warning comes up after the close (one drawn earlier does not count) |
+| `bar-overflow` | The top bar's last child is pushed past the bar | That child measures further past the bar than before the push |
+
+A control that does not trip, or does not run, is exit 2.
+
+Two runs of one build give the same scores, on an idle machine and a busy one.
+Two things made them differ before, and both are handled in the fixture and the
+rules:
+
+- On a busy machine several answers reached the page between two paints. The
+  page then never drew the state between them (a loading skeleton, say), and
+  the shift out of that state was never recorded. The fixture now delivers one
+  answer at a time, and each only after the page has painted.
+- The browser's own figure is the worst burst of shifts; a slow machine spreads
+  the same shifts into more bursts, and the figure drops. The capture judges
+  the sum of every shift in the load, which does not depend on timing.
+
+**Arrival order.** The fixed delays give one order of answers. The
+reversed sets mirror the data reads (`latencyFor`): the search
+scopes and the screens, first in the planned order, arrive last, and recently
+added and Occasions arrive first. The page's start, its pictures and its socket
+keep their time. Each screen's activities arrive after the screens' states in
+that order, which is when a page that did not wait for them would move the
+screen in use. So each done-rule page is measured with a given answer early
+and with it late.
+
+What this still cannot see: two orders are not every order, and because each
+answer waits for a paint, the capture never measures two answers landing in
+the same frame. A page that jumps only when two answers arrive together, or
+only under some third order, passes here.
+
+Screenshots are asked for at fixed times and can be late on a busy machine;
+the summary prints how late the latest one was, and each shot records when it
+was taken (`takenAt`).
+
+**Verified by:**
+- `tests/isolated/e2e/browser-platform/library-capture/judgements.test.mjs` — the art, top-bar, phone-header and layout-shift rules
+- `tests/isolated/e2e/browser-platform/library-capture/probes.capture.mjs` — how pictures and backdrops are grouped, a failed picture, a pushed bar child and a header that wraps, in a page (runs first in `npm run capture:library`)
+- `tests/isolated/e2e/browser-platform/library-capture/report.test.mjs` — the verdict, the exit codes and the table
+- `tests/isolated/e2e/browser-platform/library-capture/worstCaseHousehold.fixture.test.mjs` — the 90-character title, the cover shapes, paging, the unknown read and what each page must show

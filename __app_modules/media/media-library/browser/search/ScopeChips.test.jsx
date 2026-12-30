@@ -5,7 +5,6 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { useClickOutside } from '@mantine/hooks';
 
 const setScopeKey = vi.fn();
 const info = vi.fn();
@@ -54,26 +53,6 @@ vi.mock("../../../../../frontend/src/lib/logging/Logger.js", () => ({
 }));
 
 import { ScopeChips } from "./ScopeChips.jsx";
-import { Button } from '@/lib/ui/Button.jsx';
-
-// ContentCombobox registers Mantine's document-level outside listener for
-// the input and dropdown only. Keep the chips deliberately outside those
-// nodes here: this is the desktop pointer path that previously committed the
-// typed query as an outside dismissal before the scope click could rerun it.
-function DesktopScopeBoundary({ onOutside }) {
-  const [inputNode, setInputNode] = React.useState(null);
-  const [dropdownNode, setDropdownNode] = React.useState(null);
-  useClickOutside(onOutside, ['mousedown'], [inputNode, dropdownNode]);
-
-  return (
-    <>
-      <input ref={setInputNode} data-testid="desktop-query" defaultValue="Frozen" />
-      <div ref={setDropdownNode} data-testid="desktop-dropdown" />
-      <ScopeChips />
-      <Button bare type="button" data-testid="true-outside">Outside</Button>
-    </>
-  );
-}
 
 beforeEach(() => {
   scopes = baseScopes;
@@ -96,6 +75,8 @@ describe('ScopeChips', () => {
     // Music only groups (children, no params of its own): a disclosure, not a toggle.
     expect(screen.getByTestId('scope-chip-music')).not.toHaveAttribute('aria-pressed');
     expect(screen.getByTestId('scope-chip-music')).toHaveAttribute('aria-expanded', 'false');
+    // An arrow tells a group from a filter; the filters have none.
+    expect(document.querySelectorAll('.media-scope-chip-caret')).toHaveLength(document.querySelectorAll('.media-scope-chip[aria-expanded]').length);
     expect(screen.getByTestId('scope-chip-books')).toHaveAttribute('aria-pressed', 'false');
   });
 
@@ -116,29 +97,14 @@ describe('ScopeChips', () => {
     expect(setScopeKey).not.toHaveBeenCalled();
   });
 
-  it('keeps Frozen query open through Mantine outside-click handling for parent and child scopes', () => {
-    const onOutside = vi.fn();
-    render(<DesktopScopeBoundary onOutside={onOutside} />);
-
-    const parentDown = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
-    const parent = screen.getByTestId('scope-chip-music');
-    parent.dispatchEvent(parentDown);
-    expect(parentDown.defaultPrevented).toBe(true);
-    expect(onOutside).not.toHaveBeenCalled();
-    expect(screen.getByTestId('desktop-query')).toHaveValue('Frozen');
-
+  it('a press never takes the focus from the box, which would close the search', () => {
+    render(<ScopeChips />);
     fireEvent.click(screen.getByTestId('scope-chip-music'));
-    const childDown = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
-    const child = screen.getByTestId('scope-chip-music-hymns');
-    child.dispatchEvent(childDown);
-    expect(childDown.defaultPrevented).toBe(true);
-    expect(onOutside).not.toHaveBeenCalled();
-    expect(screen.getByTestId('desktop-query')).toHaveValue('Frozen');
-
-    // A real outside click must continue to close; scope chips are the only
-    // additional in-surface targets.
-    fireEvent.mouseDown(screen.getByTestId('true-outside'));
-    expect(onOutside).toHaveBeenCalledTimes(1);
+    for (const key of ['music', 'music-hymns']) {
+      const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+      screen.getByTestId(`scope-chip-${key}`).dispatchEvent(down);
+      expect(down.defaultPrevented).toBe(true);
+    }
   });
 
   it('tapping a chip calls setScopeKey with its key and logs the selection', () => {
@@ -162,6 +128,40 @@ describe('ScopeChips', () => {
 
     expect(screen.getByTestId('scope-chip-music-hymns')).toBeInTheDocument();
     expect(screen.getByTestId('scope-chip-music-hymns')).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('a group stays open while it holds the chosen filter', () => {
+    currentScopeKey = 'music-hymns';
+    render(<ScopeChips />);
+    fireEvent.click(screen.getByTestId('scope-chip-music'));
+    expect(screen.getByTestId('scope-chip-music-hymns')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('scope-chip-music')).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('a filter chosen elsewhere, by a recent search, opens its group', () => {
+    const view = render(<ScopeChips />);
+    expect(screen.queryByTestId('scope-chip-music-hymns')).toBeNull();
+    currentScopeKey = 'music-hymns';
+    view.rerender(<ScopeChips />);
+    expect(screen.getByTestId('scope-chip-music-hymns')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('scope-chip-music')).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('another group can be opened beside the one that holds the chosen filter', () => {
+    scopes = [...baseScopes, { key: 'reading', label: 'Reading', children: [{ key: 'comics', label: 'Comics', params: 'kind=comics' }] }];
+    currentScopeKey = 'music-hymns';
+    render(<ScopeChips />);
+    fireEvent.click(screen.getByTestId('scope-chip-reading'));
+    expect(screen.getByTestId('scope-chip-comics')).toBeInTheDocument();
+    expect(screen.getByTestId('scope-chip-music-hymns')).toBeInTheDocument();
+  });
+
+  it("a group's row starts with the group's name, which also names it", () => {
+    render(<ScopeChips />);
+    fireEvent.click(screen.getByTestId('scope-chip-music'));
+    const row = screen.getByRole('group', { name: 'Music:' });
+    expect(row).toContainElement(screen.getByTestId('scope-chip-music-hymns'));
+    expect(row.firstElementChild).toHaveTextContent(/^Music:$/);
   });
 
   it('tapping a parent that also carries its own params selects it AND reveals its children', () => {
@@ -199,8 +199,8 @@ describe('ScopeChips', () => {
   });
 });
 
-// 2026-12-02: the dock's chip row scrolls sideways, so the chosen chip could
-// sit out of sight beside the box. The chosen scope is brought into view.
+// 2026-12-02: the phone's row scrolls sideways, so the chosen chip could
+// sit out of sight. The chosen scope is brought into view.
 describe('ScopeChips keeps the chosen scope in view', () => {
   it('scrolls the pressed chip into view when the scope changes', () => {
     const scrolled = [];

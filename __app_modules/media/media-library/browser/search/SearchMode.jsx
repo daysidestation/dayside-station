@@ -4,12 +4,11 @@
 // cluster — the input landed at ~50px, too narrow to even show its own
 // placeholder, and a `:has(.media-search-bar:focus-within)` rule hid the
 // scope control and the icon cluster the instant the field got focus (the
-// one moment scope mattered). That rule is deleted. On mobile the dock is
-// now a launcher (Dock.jsx); tapping it mounts this component instead, which
-// gets the whole screen: ✕ + input (autofocus) + the compact destination
-// control (where ▶ plays; a tap opens the destination list —
-// DestinationControl.jsx),
-// ScopeChips, StreamStatusLine, then a results list filling the rest.
+// one moment scope mattered). That rule is deleted. On a phone the bottom
+// bar's Search button (PrimaryNav.jsx) mounts this component instead, which
+// gets the whole screen: ✕ + input (autofocus), ScopeChips, a line that says
+// where ▶ plays (the header's own control, DestinationControl.jsx: a tap opens
+// the destination list), StreamStatusLine, then a results list filling the rest.
 //
 // Rendered by the shell (MediaAppShell.jsx), not a route — it overlays
 // whatever view is current. Playback and queue actions keep it mounted so
@@ -38,6 +37,8 @@ import { UiIcon } from '@/lib/ui/UiIcon.jsx';
 import { ActionMenu } from '@/lib/ui/ActionMenu.jsx';
 import { useContentCombobox } from "../../../../../__capabilities/content-catalog/browser/picker-controller.mjs";
 import { StreamStatusLine, SourceFailureNote, SearchSkeletonRows } from "../../../../../__capabilities/content-catalog/browser/search-status.mjs";
+import { ArtCollection } from "../shared/ArtCollection.jsx";
+import { ArtFrame } from "../shared/ArtFrame.jsx";
 import { ResultRow } from "../../../../../__capabilities/content-catalog/browser/result-row.mjs";
 import { useSearchContext } from "./useSearchContext.js";
 import { ScopeChips } from "./ScopeChips.jsx";
@@ -80,7 +81,7 @@ function LinkResultRow({ link }) {
       item={link.item}
       title={link.item.title}
       subtitle={link.rowLabels.subtitle}
-      thumbnail={link.item.thumbnail}
+      art={<ArtFrame item={link.item} />}
       onTap={() => moreTriggerRef.current?.click()}
       onPlayAll={link.playPrimary}
       rowLabels={link.rowLabels}
@@ -537,14 +538,6 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
             if (e.key === 'ArrowDown' && idleActive) { if (moveInRecents(1)) e.preventDefault(); }
           }}
         />}
-        {!invite.result && !addTo && (
-          <DestinationControl
-            compact
-            open={destListOpen}
-            onOpenChange={setDestListOpen}
-            returnFocusRef={searchInputRef}
-          />
-        )}
       </div>
 
       {invite.result || <>
@@ -557,6 +550,12 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
       <div className="search-mode-scope">
         <ScopeChips />
       </div>
+
+      {!addTo && (
+        <div className="search-mode-destination">
+          <DestinationControl open={destListOpen} onOpenChange={setDestListOpen} returnFocusRef={searchInputRef} />
+        </div>
+      )}
 
       <StreamStatusLine
         state={searchState ?? {
@@ -585,7 +584,10 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
         <LoadErrorLine kind="search" error={streamError} testId="search-mode-stream-error" retryTestId="search-mode-stream-retry" onRetry={() => retrySource()} />
       )}
 
-      <ul className="search-mode-results media-search-results" data-testid="search-mode-results">
+      {/* Everything listed is one set of covers: one frame, one text edge. Always square: the
+          answers arrive one source at a time, and a later one must not resize the rows on screen. */}
+      <ArtCollection as="ul" frame="square" className="search-mode-results media-search-results" data-testid="search-mode-results"
+        items={[...(idleActive ? recents.continueItems : []), ...(link.item ? [link.item] : []), ...results, ...crossItems]}>
         {showHint && (
           <li className="search-mode-hint" data-testid="search-mode-hint">Type to search…</li>
         )}
@@ -613,7 +615,7 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
                         item={item}
                         title={displayTitle(item)}
                         subtitle={rowSubtitle(item, rowLabelsFor(item)?.subtitle)}
-                        thumbnail={item.thumbnail}
+                        art={<ArtFrame item={item} />}
                         onTap={() => { log.info('search.recent-picked', { kind: 'continue', contentId: item.id, via: 'tap' }); handleChange(item.id, item); }}
                         onPlayAll={() => handlePlayAll(item)}
                         rowLabels={rowLabelsWithChoice(item)}
@@ -714,7 +716,7 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
               item={item}
               title={displayTitle(item)}
               subtitle={rowSubtitle(item, rowLabelsFor(item)?.subtitle, item.line ?? resultSubtitle(item))}
-              thumbnail={item.thumbnail}
+              art={<ArtFrame item={item} />}
               // The shared combobox select() helper commits and closes its
               // editing machine after onChange. SearchMode is a retained work
               // surface, so Play invokes its dispatch boundary directly and
@@ -742,7 +744,7 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
                     item={item}
                     title={displayTitle(item)}
                     subtitle={rowSubtitle(item, rowLabelsFor(item)?.subtitle)}
-                    thumbnail={item.thumbnail}
+                    art={<ArtFrame item={item} />}
                     onTap={() => handleChange(item.id, item)}
                     onPlayAll={() => handlePlayAll(item)}
                     rowLabels={rowLabelsWithChoice(item)}
@@ -771,7 +773,7 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
             />
           </li>
         )}
-      </ul>
+      </ArtCollection>
       </>}
       <ItemDestinationPicker
         action={oneShotAction}

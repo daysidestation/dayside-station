@@ -81,6 +81,9 @@ describe('toItem', () => {
       .toEqual({ id: 'plex:1', title: 'A', thumbnail: '/t', type: 'movie' });
     expect(toItem({ id: 'plex:9', kind: 'collection', type: 'show', title: 'Bluey' }))
       .toEqual({ id: 'plex:9', title: 'Bluey', thumbnail: null, type: 'show', itemType: 'container' });
+    // The server's word on its picture goes with it.
+    expect(toItem({ contentId: 'plex:1', title: 'A', thumbnail: '/t', type: 'program', art: { url: '/t', shape: 'square' } }).art)
+      .toEqual({ url: '/t', shape: 'square' });
     expect(toItem({ id: 'plex:9', kind: 'item', type: 'episode', title: 'Bike' }).itemType).toBe('leaf');
   });
 });

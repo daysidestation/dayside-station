@@ -16,6 +16,7 @@ export const TIMING = {
   PLAYBACK_HEARTBEAT_MS: 5_000,         // C10.3 — playback_state heartbeat while playing
   BROWSER_HEARTBEAT_MS: 30_000,         // HOUSE.3a — open browsers report even while idle
   BROWSER_UNCERTAIN_AFTER_MS: 120_000,  // HOUSE.3a — silence becomes uncertain after 2m
+  ACTIVITY_READ_TIMEOUT_MS: 15_000,     // an activity read that hangs has failed; the server holds one for up to 5s
   // §7.4 — silence before a device is stale. Equal to the server's
   // DeviceLivenessService DEFAULT_UNSURE_AFTER_MS (25s): a 10s heartbeat gets
   // 2.5 missed beats before the client calls the device stale, so one stalled

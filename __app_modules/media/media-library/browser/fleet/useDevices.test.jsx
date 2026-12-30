@@ -68,6 +68,23 @@ describe('useDevices', () => {
     expect(result.current.devices[0]).toMatchObject({ id: 'lr', type: 'shield-tv', name: 'Living Room' });
   });
 
+  it('is loading only while it has no list: a refresh keeps the rows and says nothing', async () => {
+    let answer;
+    apiMock
+      .mockResolvedValueOnce({ devices: { 'a': { type: 'shield-tv', content_control: {} } } })
+      .mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
+    const { result } = renderHook(() => useDevices());
+    expect(result.current.loading).toBe(true);
+    await waitFor(() => expect(result.current.devices).toHaveLength(1));
+    // The tab was shown again, or the link to the house came back.
+    act(() => { result.current.refresh(); });
+    await waitFor(() => expect(answer).toBeTypeOf('function'));
+    expect(result.current.loading).toBe(false);
+    expect(result.current.devices).toHaveLength(1);
+    await act(async () => { answer({ devices: {} }); });
+    expect(result.current.devices).toHaveLength(0);
+  });
+
   it('refresh() re-fetches', async () => {
     apiMock
       .mockResolvedValueOnce({ devices: { 'a': { type: 'shield-tv', content_control: {} } } })

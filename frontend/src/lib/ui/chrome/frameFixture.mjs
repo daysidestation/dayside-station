@@ -79,7 +79,7 @@ export async function buildFrameFixture() {
             </AppChrome></div>;
           }
           const header = navigation === 'Media'
-            ? <PlaybackHeader app="Media" className="media-dock"><div className="media-dock-search" />{action}</PlaybackHeader>
+            ? <PlaybackHeader app="Media" className="media-dock"><span className="media-destination-anchor" />{action}</PlaybackHeader>
             : <PlaybackHeader app="Feed" as="nav" className="feed-tabs"><div className="feed-tabs__modes"><a>Home</a></div>
                 <span className="feed-tabs__spacer" />{action}</PlaybackHeader>;
           return <PlaybackFrame className={navigation.toLowerCase() + '-app'} header={header} player={<Player />}>

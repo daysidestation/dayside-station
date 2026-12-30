@@ -58,6 +58,16 @@ describe('keepTabInPanel (via the returned key handler)', () => {
     expect(document.activeElement).toBe(last);
   });
 
+  it('keeps Option-Tab in the panel on Apple devices, where Safari needs it to reach a button', () => {
+    const platform = vi.spyOn(window.navigator, 'platform', 'get').mockReturnValue('MacIntel');
+    render(<Dialog />);
+    const last = screen.getByText('last');
+    last.focus();
+    expect(tab(last, { altKey: true })).toBe(false);
+    expect(document.activeElement).toBe(screen.getByText('first'));
+    platform.mockRestore();
+  });
+
   it('Tab from the panel itself moves into the first stop', () => {
     render(<Dialog />);
     const panel = screen.getByTestId('panel');

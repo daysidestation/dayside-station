@@ -163,7 +163,7 @@ test('STEER.11a on the handle: Pause all / Resume all reaches this device and th
     expect((await call(request, 'GET', `${base}/load?play=${HOUSE_FIXTURE_TITLE.id}&dispatchId=${randomUUID()}`)).status).toBe(200);
     await expect.poll(async () => (await state(request))?.state, { timeout: 120000 }).toBe('playing');
     // And something playing here, so the handle is up.
-    await phone.page.getByTestId('media-search-launcher').click();
+    await phone.page.getByTestId('app-tab-search').click();
     await phone.page.getByTestId('search-mode-input').fill(HOUSE_FIXTURE_TITLE.query);
     // Here on purpose. The film is already on the screen, so its info view's
     // PLAY is "Start over on <screen>"; its ▾ list's This device plays it here.
@@ -206,7 +206,7 @@ test('RELY.14a + HOUSE.4a: first use asks for a name once; names are unique, per
     const card = a.getByTestId('first-use-card');
     await expect(card).toBeVisible({ timeout: 60000 });
     await expect(a.getByTestId('first-use-name')).toHaveValue(/\S/); // a sensible default
-    await expect(a.getByTestId('first-use-aim')).toContainText('Things you play go to the device shown here');
+    await expect(a.getByTestId('first-use-aim')).toContainText('Things you play go to the device named at the top of the page');
     await shot(a, 'first-use-phone');
     await a.getByTestId('first-use-name').fill(`Hall phone ${RUN}`);
     await a.getByTestId('first-use-save').click();
