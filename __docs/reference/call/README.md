@@ -45,6 +45,34 @@ rotates to its short-lived call credential. Anonymous `browser:`/`ephemeral:`
 tokens can never match. A refusal is logged as `homeline.join.denied` with the
 declared value.
 
+## The shared calling capability
+
+`__capabilities/calling` holds what every call uses: the lease, call signaling, the peer connection, media health
+and the volume hold. Each owner adds its own kinds of call when the station is composed (`createCallLease({ kinds })`):
+
+| Kind | Owner | What it does |
+| --- | --- | --- |
+| `call`, `screen` | Home Line | Opens a page on the screen and restores the screen afterwards (`view`) |
+| `lesson` | Piano | Rings a page that is already open and leaves it as it is (`ring`) |
+
+A kind with `ring` reads no prior state, loads nothing and restores nothing. `useCallLine` is one end of a call between
+two open pages: every channel is agreed at the start, so a microphone or camera can come and go, and small messages
+travel over the same connection.
+
+### A teacher's call to a piano
+
+1. Instruct reserves the piano (`POST /api/v1/instruct/calls`) and rings it (`/calls/ring`). Only Instruct can place this
+   kind; `POST /api/v1/homeline/calls` refuses it.
+2. The station lights the tablet's screen and repeats a `lesson-call` message on `homeline:<device>` every two seconds
+   until the page joins, someone refuses or the time runs out.
+3. The page joins through the same `join-active` route as a TV, naming `{ kind: 'lesson' }`. `rejoin: true` takes back
+   only a call this device already answered, and `decline: true` refuses it.
+4. Notes, the pedal and each side's state travel on the call's data channel
+   ([`messages.mjs`](../../../__app_modules/learning/piano/portable/lesson-call/messages.mjs)).
+
+The piano repeats every note it is given. `playGuestNote` records what it sends and drops that echo before a game, take
+or grade reads it. When the line ends, held notes and the pedal are released.
+
 ## Calls from the Mac app
 
 The app's own window opens `/call`. When the person already pressed a room in its panel, the app sets

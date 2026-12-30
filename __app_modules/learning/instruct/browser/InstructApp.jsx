@@ -1,7 +1,7 @@
 import { Suspense, useContext } from 'react';
 import { IconBooks, IconCalendar, IconUsers, IconTools, IconBroadcast } from '@tabler/icons-react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { AppChrome, AppThemeProvider, StateMessage } from '@/lib/ui';
+import { AppChrome, AppThemeProvider } from '@/lib/ui';
 import useDocumentTitle from '@/hooks/useDocumentTitle.js';
 import { AccessSessionContext, scopedSessionKey } from '@/modules/Auth/useAccessSession.js';
 import { AssignmentList } from './Enrollment.jsx';
@@ -19,7 +19,7 @@ import './instruct.scss';
 
 const destinations = [
   ['courses', 'Courses', IconBooks], ['people', 'People', IconUsers],
-  ['today', 'Today', IconCalendar], ['live', 'Live', IconBroadcast], ['tools', 'Tools', IconTools],
+  ['today', 'Today', IconCalendar], ['live', 'Lessons', IconBroadcast], ['tools', 'Tools', IconTools],
 ];
 
 // A learner record owns its day picker and open folds. Keep those drafts
@@ -53,8 +53,7 @@ export function InstructApp({ api, SchoolWorkspace, WorkspaceShape }) {
     ...(library && { libraryId: null, libraryNew: null }),
     ...(route?.learnerId && { participantId }), ...(route?.studyDay && { studyDay: day }),
   });
-  const live = api.live !== false;
-  const tabs = destinations.filter(([id]) => live || id !== 'live').map(([id, label, Icon]) => ({
+  const tabs = destinations.map(([id, label, Icon]) => ({
     id, label, state: location.state, icon: <Icon aria-hidden="true" size={20} />,
     href: id === 'tools' ? teacherLink(selected, { section: 'dashboard' })
       : instructLocation(selected, { view: id === 'courses' ? null : id }),
@@ -69,8 +68,6 @@ export function InstructApp({ api, SchoolWorkspace, WorkspaceShape }) {
         </Admission> : view === 'people'
           ? <People api={api} participantId={participantId} studyDay={day} />
           : view === 'today' ? <Roster api={api} placeholder={TodayShape}>{(data, deny) => <Today {...data} api={api} deny={deny} />}</Roster>
-            : view === 'live' && !live ? <StateMessage title="Live lessons are not available yet"
-              detail="A live lesson needs each learner to sign in, which this household has not set up." />
             : view === 'live' ? <Live api={api} key={query.get('lesson') || query.get('liveAssignment')} />
             : schedule ? <Schedule api={api} /> : library ? <Library api={api} key={query.get('libraryId')} /> : <Courses api={api} />}
       </div>

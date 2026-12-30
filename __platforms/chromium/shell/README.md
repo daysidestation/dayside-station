@@ -13,7 +13,7 @@ A feature left out leaves no code, menu item or permission behind.
 
 In the owning app or capability, add `device-profiles/chromium/<id>.yml` with `constraints: { target: extension }`, and `chromium/<module>/` holding:
 
-- `index.json`: `entry` (its unique file name in the package), other `files`, and optionally `manifest` with `permissions`, `optional_permissions` or `content_scripts`. Any other manifest key is refused.
+- `index.json`: `entry` (its unique file name in the package), other `files`, and optionally `manifest` with `permissions`, `optional_permissions` or `content_scripts`. Any other manifest key is refused. `shared` names files of `shared/contracts` that it imports; the package gets a copy of each beside the feature's own files.
 - `index.js`: a default export. Every field but `id` is optional.
 
 | Field | Adds |

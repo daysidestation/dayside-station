@@ -204,7 +204,7 @@ const attemptId = () => `attempt-${globalThis.crypto?.randomUUID?.() || `${Date.
  */
 export default function ScorePlayer({ score, onUnavailable }) {
   const [drillRunning, setDrillRunning] = useState(false);
-  // { bars: { from, to }, step: { label, next } }: what an open drill and the coach say of the place.
+  // { bars: { from, to }, playing: { bar }, step: { label, next } }: what an open drill and the coach say of the place.
   const [practicePlace, setPracticePlace] = useState({});
   const reportPlace = useCallback((kind, value) => setPracticePlace((now) => ({ ...now, [kind]: value })), []);
   return <ScoreRunContext.Provider value={setDrillRunning}><ScorePlaceContext.Provider value={reportPlace}>
@@ -2850,8 +2850,11 @@ function OpenScore({ score: scoreMeta, drillRunning, practicePlace, onUnavailabl
     ? { from: layout.measures[paging.shown.first]?.index, to: layout.measures[paging.shown.last]?.index } : null;
   const passageBars = mode === 'learn' && selectedPassage ? { from: selectedPassage.inMeasure, to: selectedPassage.outMeasure } : null;
   const barsOnScreen = practicePlace.bars ?? passageBars ?? pageBars;
+  const cursorMeasure = current ? (layout.steps?.[step]?.measure ?? null) : null;
+  // The bar being played: an open drill's own, else the cursor's while something moves it.
+  const playingBar = practicePlace.playing?.bar ?? (!practicePlace.bars && (running || performGuided) ? cursorMeasure : null);
   usePianoPractice(meta.title, drillRunning || performing,
-    barsOnScreen && { contentId: scoreMeta.id, count: meta.measures, ...barsOnScreen, ...practicePlace.step });
+    barsOnScreen && { contentId: scoreMeta.id, count: meta.measures, ...barsOnScreen, playing: playingBar, ...practicePlace.step }, scoreMeta.splashImage || null);
   const passageNumbers = useMemo(() => placePassageNumbers(paging.ink), [placePassageNumbers, paging.ink]);
   // What the page shows of the engraving: its cut, inside the window. A passage number is drawn whole here or not at all.
   const pageTop = paging.page?.top; const pageBottom = paging.page?.bottom; const pageShift = paging.page?.shift;
@@ -2863,7 +2866,6 @@ function OpenScore({ score: scoreMeta, drillRunning, practicePlace, onUnavailabl
   // systems are read before they are needed and the cursor never leaves the
   // screen. A page turned by hand stays until the cursor next moves. Skipped
   // while the reported layout is stale (mid re-engrave).
-  const cursorMeasure = current ? (layout.steps?.[step]?.measure ?? null) : null;
   const followAhead = running || followGate;
   const followMeasure = paging.followMeasure;
   useEffect(() => {

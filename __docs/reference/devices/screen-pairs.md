@@ -99,6 +99,12 @@ lets go on its way out. After a restart, or when a page vanishes without letting
 The station answers 409 when another page still holds the permission or the renewal came too late. That is not an
 access refusal, and the [access mode](../iam/access-mode.md) does not change it.
 
+## The score beside a lesson
+
+Beside sheet music the monitor shows the piece's cover, title, step and what comes next, where in the piece the TV's bars are,
+and two open pages with those bars lit. When the TV shows the whole piece, the bar being played is lit instead; with no bar
+known, nothing is.
+
 ## The scores of a game
 
 Beside a game that reports two or more `scores`, the monitor shows them all as Team 1, Team 2 and so on, with the leader's

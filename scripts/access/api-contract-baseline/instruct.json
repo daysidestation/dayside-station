@@ -82,6 +82,35 @@
     "authority": "admin"
   },
   {
+    "id": "instruct.calls.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.instruct","channel":"http","operation":"GET /api/v1/instruct/calls","variant":"","operationId":"instruct.calls.get"},
+      {"surfaceId":"http.instruct","channel":"http","operation":"HEAD /api/v1/instruct/calls","variant":"","operationId":"instruct.calls.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "instruct",
+    "authority": "admin"
+  },
+  {
+    "id": "instruct.calls.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.instruct","channel":"http","operation":"POST /api/v1/instruct/calls","variant":"","operationId":"instruct.calls.post"},
+      {"surfaceId":"http.instruct","channel":"http","operation":"POST /api/v1/instruct/calls/end","variant":"","operationId":"instruct.calls.end.post"},
+      {"surfaceId":"http.instruct","channel":"http","operation":"POST /api/v1/instruct/calls/ring","variant":"","operationId":"instruct.calls.ring.post"}
+    ],
+    "sensitive": true,
+    "effects": ["execute","read","write"],
+    "serviceId": "instruct",
+    "authority": "admin"
+  },
+  {
     "id": "instruct.consent.write",
     "resourceType": "router",
     "scope": "household",

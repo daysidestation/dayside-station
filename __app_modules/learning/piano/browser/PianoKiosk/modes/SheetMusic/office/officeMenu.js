@@ -5,7 +5,7 @@
 // and highest keys (useEdgeHold). While it is open the take is paused and every
 // key is navigation; closing it gives every key back to the music. So its
 // choices can sit on the white keys from middle C, where the eye and the hand
-// already are, one fixed key each: a choice that does nothing now keeps its key.
+// already are, one fixed key each: a choice that does nothing now leaves its key idle.
 
 import { SELECTION_NOTES } from '../../../../game-platform/input/useNoteSelection.js';
 import { noteName } from './officeKeys.js';

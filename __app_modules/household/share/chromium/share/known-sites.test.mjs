@@ -7,6 +7,7 @@ it.each([
   'https://www.facebook.com/watch/?v=1', 'https://www.facebook.com/a.page/videos/123/', 'https://fb.watch/abc/', 'https://www.instagram.com/reel/abc/',
   'https://www.tiktok.com/@someone/video/671', 'https://www.ted.com/talks/a_talk',
   'https://photos.example/photos/11111111-2222-4333-8444-555555555555', 'https://media.example/films/One.MP4?download=1',
+  'https://comics.example/book/0ABCDEFGHJKMN', `https://films.example/web/index.html#!/server/${'ab'.repeat(20)}/details?key=%2Flibrary%2Fmetadata%2F1234`,
 ])('plays on a screen: %s', url => expect(knownSite(url)).toBe(true));
 
 it.each([

@@ -1,5 +1,5 @@
 import { MediaControls } from './MediaControls.jsx';
-import { Suspense, useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Button, ConfirmModal, Select, Sheet, useKeyedSubmission } from '@/lib/ui';
@@ -73,11 +73,12 @@ export function Live({ api }) {
   const assignmentId = query.get('liveAssignment');
   return <ReadingPosition>
     <header>
-      <h2 tabIndex={-1}>Live</h2>
-      {lesson || assignmentId ? <Link state={location.state} to={open(location)}>All live lessons</Link>
+      <h2 tabIndex={-1}>Lessons</h2>
+      {lesson || assignmentId ? <Link state={location.state} to={open(location)}>All lessons</Link>
         : <Link state={location.state} to={instructLocation(location, { view: 'schedule' })}>Choose a scheduled lesson</Link>}
     </header>
-    {lesson ? <Room key={lesson} api={api} sessionId={lesson} /> :
+    {api.calls && !lesson && !assignmentId && <PianoCalls calls={api.calls} />}
+    {api.live === false ? null : lesson ? <Room key={lesson} api={api} sessionId={lesson} /> :
       <SchoolRead load={api.sessions} label="Live lessons" placeholder={LiveShape}>{({ sessions }, deny) =>
         <>
         {assignmentId && !sessions.some(row => row.assignmentId === assignmentId) ? <SchoolRead load={api.enrollments} onDenied={deny} label="Assignment" placeholder={AssignmentsShape}>{({ runs, learners }) => {
@@ -98,6 +99,23 @@ export function Live({ api }) {
         </section>
       </>}</SchoolRead>}
   </ReadingPosition>;
+}
+
+function PianoCalls({ calls }) {
+  const [version, setVersion] = useState(0);
+  const refresh = useCallback(() => setVersion(value => value + 1), []);
+  const { Tutor } = calls;
+  // The list stays mounted through a call, so a refresh of it never drops the line.
+  const [pianos, setPianos] = useState(null);
+  const load = useCallback(signal => calls.pianos(signal), [calls]);
+  useEffect(() => {
+    if (!version) return undefined;
+    const controller = new AbortController();
+    load(controller.signal).then(data => data && setPianos(data.pianos)).catch(() => {});
+    return () => controller.abort();
+  }, [load, version]);
+  return <SchoolRead load={load} label="Pianos">{(data, deny) =>
+    <Suspense fallback={<LoadingState label="Pianos" />}><Tutor pianos={pianos ?? data.pianos} calls={calls} onDenied={deny} onChanged={refresh} /></Suspense>}</SchoolRead>;
 }
 
 function Prepare({ api, assignment, learner, deny }) {

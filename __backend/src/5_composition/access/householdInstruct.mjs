@@ -10,6 +10,7 @@ export const parentPermissions = Object.freeze([
   'instruct.scores.read', 'instruct.scores.write',
   'instruct.enrollments.read', 'instruct.assignments.read', 'instruct.enroll.write', 'instruct.release.write',
   'instruct.edit.write', 'instruct.adjust.write', 'instruct.reviews.read', 'instruct.resolve.write',
+  'instruct.calls.read', 'instruct.calls.write',
 ]);
 
 const administrators = ['owner', 'admin'];

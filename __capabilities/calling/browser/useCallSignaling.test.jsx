@@ -12,9 +12,9 @@ const mocks = vi.hoisted(() => ({
     suppressAutoReload: vi.fn(() => vi.fn()),
   },
 }));
-vi.mock("../../../../../frontend/src/services/WebSocketService.js", () => ({ default: mocks.service }));
+vi.mock("../../../frontend/src/services/WebSocketService.js", () => ({ default: mocks.service }));
 const logs = vi.hoisted(() => ({ info: vi.fn(), warn: vi.fn(), sampled: vi.fn() }));
-vi.mock("../../../../../frontend/src/lib/logging/Logger.js", () => ({ default: () => ({ child: () => logs }) }));
+vi.mock("../../../frontend/src/lib/logging/Logger.js", () => ({ default: () => ({ child: () => logs }) }));
 
 import { useCallSignaling } from "./useCallSignaling.js";
 

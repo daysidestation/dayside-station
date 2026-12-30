@@ -122,7 +122,7 @@ export function ScreenCompanion({ pair, follow = null, live = null, onView = nul
   return (
     <div className="screen-companion" data-testid="screen-companion" data-view={view}>
       <Stage>
-        {view === 'follow' ? <follow.Component progress={activity.progress} />
+        {view === 'follow' ? <follow.Component progress={activity.progress} picture={activity.picture} />
           : view === 'live' ? <Live options={pair.companion?.[activity.name] ?? null} />
             : <UpNextView activity={activity} items={frame?.items ?? []} readAt={frame?.readAt ?? 0} />}
       </Stage>
