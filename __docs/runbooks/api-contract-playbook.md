@@ -22,11 +22,20 @@ Use a private folder for these files. Other work on the same machine may use the
 work=$(mktemp -d)
 node scripts/access/rehearse-installed.mjs --capture-only "$work/capture.json"
 npm run api:inventory -- --capture "$work/capture.json" --out "$work/inventory.json"
+node scripts/access/reconcile-inventory.mjs --capture "$work/capture.json" --out "$work/api-reconciliation.json"
 ```
 
 The harness starts the server four times: contracts disabled, starter, reviewed NFC, and once more with [every optional feature set up](../../scripts/access/preflight/configured.mjs) in the synthetic household, because many routes exist only when a feature is configured. It then adds the few routers that only a one-household server mounts, which it assembles without starting a server. The saved capture is this union, so a row alone does not prove that your kind of installation has the operation. `assemblies` names the servers that mounted each one: `disabled`, `starter`, `reviewed`, `configured` or `single`. The harness removes the installation afterward. When you add a feature that needs a setting before its routes appear, set it up in that file too. A capture takes about two minutes.
 
 Inspect the inventory's `rows`, `issues`, `coverage`, `ownerIndex` and `counts`. `counts.distinct` gives separate totals for operations, variants, owners and mounts, and for operations only a one-household server has. Each row identifies a surface, channel, literal operation, variant, action, source and owner. Use the registered owner root rather than deriving directory names from route labels. Review duplicate, opaque, unmounted and unmapped observations.
+
+### Reconcile the five assemblies
+
+Run the comparison at the capture revision with history through `ea7b0546fe`. The Architecture workflow includes `api-reconciliation.json` in the contract coverage artifact. Keep the original capture private. The report lists only operation metadata, owner totals, changes and differences. It excludes household data, request examples and grants.
+
+Each row pairs its Admin ID (including `~variant`) with surface, channel, literal operation and selector. Inspect `assemblies` for the revision and UTC capture time and each row’s assembly entry for actual installation, Admin status, binding and publication IDs. A conditional declaration can be absent or mounted. An unchecked route keeps its declared access. The disabled server publishes no compiled operations. Starter leaves phone dispatch pending review. The single-household supplement runs without an Admin server. Admin lists declarations even when a feature is absent. HTTP publication uses the compiler’s unfiltered OpenAPI document including optional path IDs. WebSocket, job, CLI and view publication uses the installed contract registry. Viewer-specific visibility requires a separate Explorer check.
+
+Review `changes` against the 56-owner audit and `differences` for open discrepancies. Missing history leaves the saved owner totals available but blocks completion. A missing assembly, invalid declaration, opaque survey or unmatched record also exits nonzero. Resolve the affected owner’s entries and recapture. An empty startup log cannot establish coverage.
 
 ## 2. Scaffold the owner
 

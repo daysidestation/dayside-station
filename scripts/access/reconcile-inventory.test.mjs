@@ -1,0 +1,82 @@
+import { expect, it } from 'vitest';
+import { createAccessModel } from '../../__capabilities/iam/server/public.mjs';
+import { adminOperations, publishedHttp } from '#composition/access/catalogEvidence.mjs';
+import { joinAssemblies, withAssemblies } from './preflight/assemblies.mjs';
+import { reconcile } from './reconcile-inventory.mjs';
+
+function fixture() {
+  const revision = 'a'.repeat(40);
+  const owner = '__backend';
+  const route = { channel: 'http', operation: 'POST /fixture', operationId: 'fixture', surfaceId: 'web', owner, access: 'protected' };
+  const operations = [
+    ...['read', 'map'].map(variant => ({ ...route, variant, action: 'fixture.' + variant, selector: { in: 'body', name: 'op', value: variant } })),
+    { ...route, operation: 'HEAD /alias', operationId: 'alias', access: 'public', installed: 'when-configured' },
+    { ...route, operation: 'GET /single', operationId: 'single', access: 'refused' },
+    ...['ws', 'job', 'cli', 'spa'].map(channel => ({ ...route, channel, operation: channel, operationId: channel, action: 'use' })),
+  ];
+  const manifests = [{ owner, operations }];
+  const admin = adminOperations(createAccessModel({ manifests, unchecked: { operations: ['POST /fixture'], routes: 1 } }));
+  function capture(name) {
+    const single = name === 'single';
+    const selected = operations.filter(row => single === (row.operationId === 'single') && (!row.installed || name === 'configured'));
+    const contracts = name === 'disabled' ? [] : selected;
+    const mounted = single ? selected : [{ ...route, operation: 'POST /relative', mountedOperation: route.operation, variants: ['read', 'map'] },
+      ...selected.filter(row => !row.variant)];
+    const paths = {};
+    for (const row of contracts.filter(row => row.channel === 'http')) {
+      const [method, path] = row.operation.split(' ');
+      const item = paths[path] ??= {};
+      const entry = item[method.toLowerCase()] ??= { operationId: row.operationId, 'x-dayside-iam': { variants: {} } };
+      entry['x-dayside-iam'].variants[row.variant ?? ''] = row;
+    }
+    return structuredClone({ mounted, opaque: [], revision, capturedAt: '2026-01-01T00:00:00Z', admin: single ? undefined : admin,
+      published: publishedHttp({ paths }), registrations: { surfaces: [], contracts, actions: [] } });
+  }
+  const captures = Object.fromEntries(['disabled', 'starter', 'reviewed', 'configured', 'single'].map(name => [name, capture(name)]));
+  return { revision, captures, manifests, previous: structuredClone(manifests), baseline: { revision: 'b'.repeat(40), counts: { [owner]: operations.length } } };
+}
+
+it('preserves aliases, both selectors and HEAD, separating conditional installation, unchecked routes and access', () => {
+  const input = fixture();
+  const { assemblies } = joinAssemblies(input.captures);
+  const result = reconcile(input);
+  expect(result.differences).toEqual([]);
+  expect(result.complete).toBe(true);
+  const rows = withAssemblies(input.manifests[0].operations, assemblies);
+  expect(rows.slice(0, 2).map(row => row.assemblies)).toEqual(Array(2).fill(['disabled', 'starter', 'reviewed', 'configured']));
+  expect(withAssemblies([{ ...rows[0], surfaceId: 'other' }], assemblies)[0].assemblies).toEqual([]);
+  expect(result.rows[0]).toMatchObject({ id: 'fixture~read', access: 'protected', assemblies: { starter: { admin: 'unchecked' } } });
+  expect(result.rows[1].id).toBe('fixture~map');
+  expect(result.rows[2]).toMatchObject({ access: 'public', conditional: true, assemblies: {
+    starter: { installation: 'absent' }, configured: { installation: 'mounted', published: ['alias'] },
+  } });
+  expect(result.rows[3]).toMatchObject({ access: 'refused', assemblies: { single: { installation: 'mounted' } } });
+});
+
+it.each([
+  ['invalid-manifest', input => { input.manifests[0].invalid = true; }],
+  ['opaque', input => input.captures.starter.opaque.push({ channel: 'http' })],
+  ['incomplete-capture', input => { delete input.captures.reviewed; }],
+  ['incomplete-capture', input => { input.captures.starter.revision = 'wrong'; }],
+  ['missing-publication', input => input.captures.configured.published.shift()],
+  ['undeclared-publication', input => input.captures.reviewed.published.push({ operationId: 'extra' })],
+  ['publication-mismatch', input => { input.captures.configured.published[0].selector.name = 'wrong'; }],
+  ['missing-admin', input => input.captures.disabled.admin.rows.pop()],
+  ['undeclared-admin', input => input.captures.starter.admin.rows.push({ id: 'unknown' })],
+  ['missing-binding', input => input.captures.configured.registrations.contracts.shift()],
+  ['undeclared-mount', input => input.captures.reviewed.mounted[0].variants.push('extra')],
+  ['uncaptured-declaration', input => { input.captures.configured.mounted.splice(1, 1); }],
+  ['missing-required-mount', input => {
+    const report = input.captures.starter;
+    report.mounted[0].variants.shift();
+    report.registrations.contracts.shift();
+    report.published.shift();
+  }],
+  ['unknown-history', input => { delete input.previous; }],
+])('fails incomplete comparisons with %s', (cause, corrupt) => {
+  const input = fixture();
+  corrupt(input);
+  const report = reconcile(input);
+  expect(report.complete).toBe(false);
+  expect(report.differences).toContainEqual(expect.objectContaining({ cause, owner: expect.any(String), next: expect.any(String) }));
+});

@@ -157,7 +157,7 @@ const standardHttpMethods = new Set(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DEL
 // can only answer everyone alike, so it must be public or refused.
 const anyMethod = 'x-dayside-any-method';
 
-function httpPath(operation, { refused, unprotected }) {
+export function httpPath(operation, { refused, unprotected }) {
   const match = /^(\*|[A-Z][A-Z0-9-]*) (\/[^\s?]+|\/)$/.exec(operation);
   if (!match || (match[1] === '*' ? !unprotected : !standardHttpMethods.has(match[1]) && !refused)) return null;
   const optional = /\{\/[:*]([A-Za-z_][\w]*)\}$/.exec(match[2]);

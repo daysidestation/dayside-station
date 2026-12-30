@@ -1,3 +1,4 @@
+import { publishedHttp } from '#composition/access/catalogEvidence.mjs';
 import express from 'express';
 import { ActionCatalog } from '#apps/auth/ActionCatalog.mjs';
 import { createHouseholdMembershipRoutes } from '#composition/access/householdMembership.mjs';
@@ -48,5 +49,5 @@ export async function captureUnscoped() {
   const manifests = loadContractManifests(['__capabilities/iam', '__capabilities/agent-runtime']);
   const compiled = compileContracts({ catalog, manifests, rows, absent: 'skip' });
   if (compiled.issues.length) throw new Error('Invalid single-household contracts: ' + JSON.stringify(compiled.issues));
-  return { mounted, opaque, registrations: catalog.inventory() };
+  return { mounted, opaque, registrations: catalog.inventory(), published: publishedHttp(catalog.openApi()) };
 }
