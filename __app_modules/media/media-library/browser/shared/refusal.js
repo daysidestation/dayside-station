@@ -1,4 +1,5 @@
 import { getUser } from '@/lib/auth.js';
+import { inPhoneApp } from '@/lib/daysideKiosk.js';
 import { getDeviceId } from '@/lib/deviceIdentity.js';
 import { thisPage } from '../fleet/thisPage.js';
 
@@ -20,7 +21,10 @@ export function deviceRefusal(access, deviceId) {
 /** Who was refused: the account, or this page itself where nobody is signed in. */
 const who = () => (getUser() ? 'This account' : thisPage().name);
 
-const saying = (verb) => (refusal, what) => ({ 'signed-out': `Sign in to ${verb} ${what}`, 'not-permitted': `${who()} can’t ${verb} ${what}` })[refusal] ?? null;
+// The phone app signs its owner in by itself (@/lib/phoneSignIn.js): nobody is told to.
+const signedOut = (verb, what) => (inPhoneApp() ? `Couldn’t ${verb === 'see' ? 'load' : verb} ${what}` : `Sign in to ${verb} ${what}`);
+
+const saying = (verb) => (refusal, what) => ({ 'signed-out': signedOut(verb, what), 'not-permitted': `${who()} can’t ${verb} ${what}` })[refusal] ?? null;
 
 /** `what` as it stands after "to see". Null without a refusal. */
 export const cannotSee = saying('see');

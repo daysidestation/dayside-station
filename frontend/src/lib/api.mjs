@@ -3,6 +3,8 @@ import { ownSignIn, stationOrigin } from './stationAddress.js';
 import {readRequestContextHeaders} from './requestContextHeaders.mjs';
 import getLogger from './logging/Logger.js';
 import { getDeviceId } from './deviceIdentity.js';
+import { inPhoneApp } from './daysideKiosk.js';
+import { signPhoneIn } from './phoneSignIn.js';
 import { isRestartFailure, noteFailure, noteSuccess } from './backendAvailability.mjs';
 
 /**
@@ -66,10 +68,27 @@ function prepareApiRequest(path, { method = 'GET', data, body, contentType, sign
     return { url, options };
 }
 
+/** On a page of the phone app a 401 has the phone signed in again. Null anywhere else, and for the sign-in's own requests. */
+const phoneSignedIn = (status, path) => (status === 401 && inPhoneApp() && !path.replace(/^\/+/, '').startsWith('api/v1/auth/')
+    ? signPhoneIn() : null);
+
 /** Same-origin request with JSON, FormData or an explicit raw body for consumers that interpret status and body together. */
 export async function daysideApiResponse(path, init, fetcher = fetch) {
     const { url, options } = prepareApiRequest(path, init);
-    return fetcher(url, options);
+    const response = await fetcher(url, options);
+    void phoneSignedIn(response?.status, path);
+    return response;
+}
+
+/** The answer of `promise`, or an AbortError as soon as the caller gives up. */
+function orAborted(promise, signal) {
+    if (!signal) return promise;
+    return new Promise((resolve, reject) => {
+        const stop = () => reject(signal.reason ?? new DOMException('Aborted', 'AbortError'));
+        if (signal.aborted) { stop(); return; }
+        signal.addEventListener('abort', stop, { once: true });
+        promise.then(resolve, reject).finally(() => signal.removeEventListener('abort', stop));
+    });
 }
 
 export const DaysideAPI = async (path, data = {}, method = 'GET', requestOptions = {}) => {
@@ -107,10 +126,12 @@ export const DaysideAPI = async (path, data = {}, method = 'GET', requestOptions
             if (error?.name === 'AbortError') throw error;
             return '';
         });
-        if (response.status === 401 && window.dayside?.deviceId === 'phone'
-            && requestPage === window.location.pathname && !requestPath.startsWith('api/v1/auth/')
-            && token === requestToken()) {
-            window.dispatchEvent(new Event('dayside:phone-sign-in-needed'));
+        // A page somebody left, or a sign-in that changed meanwhile, says nothing about the one here now.
+        const signedIn = requestPage === window.location.pathname && token === requestToken()
+            ? phoneSignedIn(response.status, path) : null;
+        // A read waits for it and is asked once more. A change is not sent twice.
+        if (signedIn && method === 'GET' && !requestOptions.askedAgain && await orAborted(signedIn, requestOptions.signal)) {
+            return DaysideAPI(path, data, method, { ...requestOptions, askedAgain: true });
         }
         // A restarting server (the proxy's HTML page, or nothing) is logged
         // once per episode. A 502/503/504 the app answered itself is a failed

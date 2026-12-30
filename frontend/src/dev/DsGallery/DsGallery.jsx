@@ -11,11 +11,13 @@ import {
   AppThemeProvider, AppChrome, Sheet, DismissStackProvider,
   LoadingState, ErrorState, EmptyState, StateMessage, SectionCard, StatCard, Callout, FieldRow,
   DateStepper, Button, Select, UiIcon, ConfirmModal, FormDialog, ActionMenu,
-  Toast, ToastRegion, Skeleton, TouchButton, SubmitButton, PlaybackFrame,
+  Toast, ToastRegion, Skeleton, SkeletonText, DataSlot, TouchButton, SubmitButton, PlaybackFrame,
   TopMoreList, TopMoreMenu, BootSurface, Kbd, ProportionBar, ContextMenu, ColorSchemeMenu,
   ActionRow, MainAction, PlaybackHeader,
 } from '../../lib/ui/index.js';
 import { PlayerHeldCard, heldRecoveryModel } from '../../../../__capabilities/playback/browser/public.mjs';
+
+const NotesShape = () => <div><SkeletonText width="40%" /><SkeletonText width="90%" /></div>;
 
 const tabs = [
   { id: 'controls', label: 'Controls', icon: <IconAdjustments aria-hidden="true" /> },
@@ -186,6 +188,14 @@ function FeedbackExamples() {
             <Skeleton height={14} width="60%" />
             <Skeleton height={14} />
             <Skeleton height={40} width={40} circle />
+          </Stack>
+        </SectionCard>
+      </Demo>
+      <Demo primitives="DataSlot SkeletonText">
+        <SectionCard title="A region that waits">
+          <Stack gap="var(--ds-space-md)">
+            <DataSlot name="the notes" outcome="loading" placeholder={NotesShape} />
+            <DataSlot name="the notes" outcome="failed" placeholder={NotesShape} onRetry={() => {}} />
           </Stack>
         </SectionCard>
       </Demo>

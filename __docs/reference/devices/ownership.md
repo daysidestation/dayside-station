@@ -10,6 +10,20 @@ Every device is one of two kinds. The household's `devices.yml` decides which, o
 An app page on an owned device should never show a sign-in form. If one does, it is a fault in the
 device's setup or in this page's subject, not a step for the person to do.
 
+A page whose session ends while it is open stays as it is (`frontend/src/lib/phoneSignIn.js`, for every page inside
+`PhoneServiceAuth`):
+
+- A refused read waits while the page asks home, eight times in 95 seconds, whether the app has signed the phone in again.
+  The app renews at most once a minute. All refused reads share that one effort. Then they are asked once more, with no reload.
+  A refused change is not sent twice; what was typed stays.
+- If nobody is signed in by then, a notice beside the page says "Couldn’t sign this phone in", with **Retry**. Coming
+  back to the page tries again too. Closing the app and opening it again asks for a new session with the phone's own
+  credential. If home refuses that credential, an administrator pairs the phone again from a trusted computer
+  ([Android](../android/README.md#local-provisioning)) or installs a build with a new one.
+- The page cannot ask the app to renew now: the bridge has no call for it.
+- **Sign in** is in the notice only where somebody had typed a sign-in on that phone. A phone app without an owner signs in
+  from the start page.
+
 ## How an owned device signs in
 
 1. The device's build names its person (`identity.user`, the `phone_user` placeholder) and carries the

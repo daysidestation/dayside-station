@@ -2,9 +2,10 @@
 // and neither has Retry. A sign-in reads again.
 import React from 'react';
 import { expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 import { notifySessionChange, setSessionUser } from '@/lib/auth.js';
+import { phonePage } from '@/lib/phoneSignIn.js';
 import { LoadErrorLine } from './LoadErrorLine.jsx';
 import { ReadSlot, SignInProvider } from './ReadSlot.jsx';
 import { SectionSlot } from './SectionSlot.jsx';
@@ -79,4 +80,19 @@ it('names the account only where somebody is signed in, and the page itself wher
   try { expect(words()).toBe('This account can’t use Office TV'); } finally { setSessionUser(null); }
   window.dayside = { deviceId: 'phone' };
   try { expect(words()).toBe('This phone can’t use Office TV'); } finally { delete window.dayside; }
+});
+
+it('in the phone app a refused read offers Retry and never the sign-in: the app signs in by itself', async () => {
+  window.dayside = { deviceId: 'phone' };
+  const leave = phonePage();
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ user: { sub: 'pat' } })));
+  const read = vi.fn();
+  try {
+    render(<MantineProvider env="test"><ReadSlot name="the catalog" outcome="failed" error={{ status: 401 }} onRetry={read} /></MantineProvider>);
+    expect(screen.getByText('Couldn’t load the catalog')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Sign in' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(read).toHaveBeenCalled());
+    expect(screen.queryByRole('dialog')).toBeNull();
+  } finally { leave(); vi.unstubAllGlobals(); setSessionUser(null); delete window.dayside; }
 });

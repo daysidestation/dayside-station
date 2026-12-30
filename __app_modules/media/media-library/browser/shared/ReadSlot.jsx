@@ -3,6 +3,8 @@ import React, { createContext, useCallback, useContext, useEffect, useRef, useSt
 import { DataSlot } from '@/lib/ui/DataSlot.jsx';
 import { Button } from '@/lib/ui/Button.jsx';
 import { subscribeToken } from '@/lib/auth.js';
+import { inPhoneApp } from '@/lib/daysideKiosk.js';
+import { signPhoneIn } from '@/lib/phoneSignIn.js';
 import { cannotSee, refusalOf } from './refusal.js';
 import { SignInModal } from './SignInModal.jsx';
 
@@ -22,8 +24,19 @@ export function SignInProvider({ children }) {
   );
 }
 
-/** The button that opens the sign-in. Without a SignInProvider above it, it holds the window itself. */
-export function SignInButton({ onClick, ...props }) {
+/** Where a sign-in would help: the button that opens it, or in the phone app, which signs in by itself, Retry. */
+export function SignInButton(props) {
+  return inPhoneApp() ? <PhoneRetry {...props} /> : <OpenSignIn {...props} />;
+}
+
+function PhoneRetry({ onClick: _closesMenu, ...props }) {
+  // A refused search stream has told nobody yet.
+  useEffect(() => { void signPhoneIn(); }, []);
+  return <Button density="compact" variant="secondary" {...props} onClick={() => signPhoneIn({ asked: true })}>Retry</Button>;
+}
+
+/** Without a SignInProvider above it, it holds the window itself. */
+function OpenSignIn({ onClick, ...props }) {
   const ask = useContext(SignInContext);
   const [open, setOpen] = useState(false);
   return (

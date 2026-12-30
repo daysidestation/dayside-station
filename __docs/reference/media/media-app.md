@@ -2449,7 +2449,9 @@ signs in, the shelves on the page go and are read again.
 | 403, not permitted | "This account can’t see …", no button | once somebody else signs in, or on coming back to the page |
 | anything else | "Couldn’t load …" with **Retry** | on Retry |
 
-Where nobody is signed in, the page itself is named: "This browser can’t see …", "This phone can’t see …".
+In the phone app a 401 never offers Sign in: the app signs its owner in by itself
+([ownership](../devices/ownership.md)), so the line says "Couldn’t load …" with **Retry**, and the read starts again
+once that is done. Where nobody is signed in, the page itself is named: "This browser can’t see …", "This phone can’t see …".
 A read that is asked by the clock (device names, what plays, phone keeps, the start page's shelves) stops
 the clock while it is refused, and one refusal does not end it: coming back to the page asks again (what plays: after a
 minute away from the refusal), and an answer starts the clock again. A household screen (`isStation`) has nobody to
