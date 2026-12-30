@@ -5,6 +5,7 @@ import { normalizePlaybackQuality } from '#shared/contracts/media/playbackQualit
 import { episodeContextOf } from '#shared/contracts/media/episodeContext.mjs';
 import { seriesOf } from '#shared/contracts/media/series.mjs';
 import { isResumeWorthy } from '../../domain/services/isResumeWorthy.mjs';
+import { placeToResume } from '../../domain/services/mediaSpots.mjs';
 import { stampIso } from '../../domain/stampEpoch.mjs';
 
 /**
@@ -285,7 +286,8 @@ export class PlayResponseService {
     return Number.isSafeInteger(page) && page >= 1 && total > 0 && page < total ? page : null;
   }
 
-  #resumeProgress(resumable, watchState, resume, mediaType = null) {
+  #resumeProgress(resumable, saved, resume, mediaType = null) {
+    const watchState = placeToResume(saved);
     if (resume === false || !resumable || !(watchState?.playhead > 0) || !(watchState?.duration > 0)) return null;
     const progress = new MediaProgress({ ...watchState, now: this.#now() });
     // A peek at the opening (a few seconds, then back out) starts from the top.

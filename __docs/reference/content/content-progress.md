@@ -61,7 +61,8 @@ plex:12345:
 - `watchTime`/`playCount` deltas are measured against the reporting screen's
   own spot.
 - Every existing reader keeps reading `playhead`/`percent`/`completedAt`; the
-  spot fields are additive.
+  spot fields are additive. A play's start also looks at the spots:
+  [Which saved spots resume](content-playback.md#which-saved-spots-resume).
 - Writers that do not know about spots (bookmarks, `UpdateContentProgress`,
   remote sync) rebuild the entity without them; `YamlMediaProgressMemory`
   carries the stored `spots`/`lastDevice` over (undefined = untouched). An

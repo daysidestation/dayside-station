@@ -250,7 +250,7 @@ describe('DetailView Play Now', () => {
   const spot = (playhead) => [{ contentId: film, playhead, duration: 3600 }];
   const words = (button) => { const seen = button.cloneNode(true); seen.querySelectorAll('[aria-hidden="true"]').forEach((n) => n.remove()); return seen.textContent; };
 
-  it('Play is enabled and labelled before the household reads answer, and a press is settled by the playback resolver', async () => {
+  it('Play is enabled and labelled before the household reads answer', async () => {
     householdReads({ carryOn: null, recent: null });
     render(<MantineProvider><DetailView contentId={film} /></MantineProvider>);
     const play = screen.getByTestId('detail-play-now');
@@ -258,8 +258,52 @@ describe('DetailView Play Now', () => {
     expect(play).not.toHaveAttribute('data-loading');
     expect(words(play)).toBe('Play here');
     await act(async () => {});
+  });
+
+  it('a press before the saved place is known shows as starting at once, and starts there when it comes', async () => {
+    const finish = householdReads({ carryOn: null, recent: null });
+    render(<MantineProvider><DetailView contentId={film} /></MantineProvider>);
+    const play = screen.getByTestId('detail-play-now');
     fireEvent.click(play);
-    // No place named, and not the beginning either: that would be startAt 0.
+    expect(play).toHaveAttribute('data-busy');
+    fireEvent.click(play);
+    expect(dispatchLeafVerb).not.toHaveBeenCalled();
+    await act(async () => { finish.carryOn(spot(2400)); finish.recent([]); });
+    expect(dispatchLeafVerb.mock.calls).toEqual([['playNow', film, expect.any(Object), { entry: { point: 'details' }, startAt: 2400 }]]);
+    expect(play).not.toHaveAttribute('data-busy');
+  });
+
+  it('two devices with places of their own: an early press asks which', async () => {
+    const finish = householdReads({ carryOn: null, recent: [] });
+    render(<MantineProvider><DetailView contentId={film} /></MantineProvider>);
+    fireEvent.click(screen.getByTestId('detail-play-now'));
+    const open = (deviceId, playhead, lastPlayed) => ({ deviceId, playhead, duration: 3600, lastPlayed, open: true });
+    await act(async () => {
+      finish.carryOn([{ contentId: film, playhead: 600, duration: 3600, spots: [open('fleet:den-tv', 2400, '2026-11-20 20:00:00'), open('fleet:attic-tv', 600, '2026-11-21 20:00:00')] }]);
+    });
+    expect(dispatchLeafVerb).not.toHaveBeenCalled();
+    expect(mediaLog.spotChoiceShown).toHaveBeenCalledWith({ contentId: film, spots: 2 });
+  });
+
+  it('waits 1.5 s at most, then the playback resolver decides', async () => {
+    vi.useFakeTimers();
+    try {
+      householdReads({ carryOn: null, recent: null });
+      render(<MantineProvider><DetailView contentId={film} /></MantineProvider>);
+      fireEvent.click(screen.getByTestId('detail-play-now'));
+      await act(async () => { await vi.advanceTimersByTimeAsync(1400); });
+      expect(dispatchLeafVerb).not.toHaveBeenCalled();
+      await act(async () => { await vi.advanceTimersByTimeAsync(200); });
+      // No place named, and not the beginning either: that would be startAt 0.
+      expect(dispatchLeafVerb.mock.calls).toEqual([['playNow', film, expect.any(Object), { entry: { point: 'details' } }]]);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('a press is not lost when the page is left before the place is known', async () => {
+    householdReads({ carryOn: null, recent: null });
+    const { unmount } = render(<MantineProvider><DetailView contentId={film} /></MantineProvider>);
+    fireEvent.click(screen.getByTestId('detail-play-now'));
+    unmount();
     expect(dispatchLeafVerb.mock.calls).toEqual([['playNow', film, expect.any(Object), { entry: { point: 'details' } }]]);
   });
 
@@ -368,13 +412,13 @@ describe('DetailView Play Now', () => {
     expect(screen.getByTestId('detail-up-next')).toHaveTextContent(/^Play First$/);
     expect(screen.getByTestId('detail-add')).toHaveTextContent(/^Add to Queue$/);
   });
-  it('plays on the screen this browser learned for films; its ▾ offers This device for this one play', () => {
+  it('plays on the screen this browser learned for films; its ▾ offers This device for this one play', async () => {
     habitsStore().recordScreen('video', ['office-tv']);
     const fleet = { devices: [{ id: 'office-tv', name: 'Office Screen', type: 'linux-pc', content_control: { type: 'websocket' } }], identity: { deviceId: 'browser:me' } };
     render(<MantineProvider><FleetContext.Provider value={fleet}><DetailView contentId="plex:685088" /></FleetContext.Provider></MantineProvider>);
     expect(screen.getByTestId('detail-play-now')).toHaveTextContent('Play on Office Screen');
     pickDestination('local');
-    expect(dispatchLeafVerb).toHaveBeenLastCalledWith('playNow', 'plex:685088', expect.objectContaining({ id: 'plex:685088' }), { entry: { point: 'details' }, targetIds: [] });
+    await waitFor(() => expect(dispatchLeafVerb).toHaveBeenLastCalledWith('playNow', 'plex:685088', expect.objectContaining({ id: 'plex:685088' }), { entry: { point: 'details' }, targetIds: [] }));
   });
   it('offers explicit Shuffle for a collection, under More', () => {
     contentState.info = { title: 'Album', type: 'album' };
@@ -597,7 +641,7 @@ describe('DetailView: already playing is shown; only PLAY spins (addendum 5, 6)'
     mount();
     expect(screen.getByTestId('detail-play-now')).toHaveTextContent('Start over on Office Screen');
     pickDestination('local');
-    expect(dispatchLeafVerb).toHaveBeenLastCalledWith('playNow', 'plex:266151', expect.objectContaining({ id: 'plex:266151' }), { entry: { point: 'details' }, targetIds: [] });
+    await waitFor(() => expect(dispatchLeafVerb).toHaveBeenLastCalledWith('playNow', 'plex:266151', expect.objectContaining({ id: 'plex:266151' }), { entry: { point: 'details' }, targetIds: [] }));
     expect(transport.restartCurrent).not.toHaveBeenCalled();
   });
 

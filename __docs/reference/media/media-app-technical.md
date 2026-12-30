@@ -742,9 +742,10 @@ library's) are merged: newest record's fields, every screen's newest spot.
   differently: see "What is read when" below.
 
 Item details use a carry-on match first and fall back to recent after the
-preferred read settles, or after 1.5 s without it. Play Now never waits for a lookup: pressed
-before the place is known, and after a settled miss or failure, it names no place, which lets the normal playback resolver check the item's
-saved position. The spot chooser belongs to the current detail item and
+preferred read settles, or after 1.5 s without it. Play Now takes a press at once: pressed
+before the place is known it shows as starting, and starts (or asks which place) when the place
+comes. After 1.5 s, after a settled miss or failure, or when the page is left, it names no place
+and the playback resolver decides, by the same rule (`mediaSpots.mjs` `placeToResume`). The spot chooser belongs to the current detail item and
 closes when the item changes.
 
 `PlayLedgerRow`:
@@ -2124,8 +2125,7 @@ How the Media frontend consumes §2.4–2.9 (`__app_modules/media/media-library/
 - **Spots** (`householdModel.resumePlan`): open spots with playheads ≥ 30 s apart are different;
   two or more → the person chooses; one (or an unfinished entry with only a shared playhead) →
   continue from that spot. Either way the play carries `seconds: <spot>` + `resume: false` (§9.4) —
-  never the server's resume, which is the record's single last-written playhead and may be another
-  screen's — and marks the outcome `startOver: true, resumedFrom`; none → plain play. The outcome
+  the place the page shows — and marks the outcome `startOver: true, resumedFrom`; none → plain play. The outcome
   claims "Continuing from …" and offers Start over only when every target applies a start position
   (this device, a `browser:` screen, or a `websocket` content-control screen); other screens load by
   URL and ignore `seconds`. A spot with no screen (`deviceId: null` or `legacy`, written before

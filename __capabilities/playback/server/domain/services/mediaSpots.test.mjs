@@ -8,8 +8,7 @@ import {
   openSpotsOf,
   spotDeviceKind,
   foldSpot,
-  unfoldSpot,
-} from "./mediaSpots.mjs";
+  unfoldSpot, placeToResume } from "./mediaSpots.mjs";
 
 describe('normalizeSpotDeviceId', () => {
   it('keeps fleet: and browser: ids as they are', () => {
@@ -134,5 +133,26 @@ describe('foldSpot / unfoldSpot (merging a duplicate screen)', () => {
     const later = { ...newer, playhead: 80, lastPlayed: '2026-10-05 10:00:00' };
     expect(unfoldSpot({ spots: { 'browser:a': later }, lastDevice: 'browser:a' }, 'browser:dup', 'browser:a', { move: 'moved', lastPlayed: newer.lastPlayed }))
       .toBeNull();
+  });
+});
+
+describe('placeToResume', () => {
+  const at = (playhead, lastPlayed) => ({ playhead, duration: 6000, lastPlayed });
+  const spots = { 'fleet:den-tv': at(2400, '2026-11-20 20:00:00'), 'fleet:attic-tv': at(900, '2026-11-19 20:00:00') };
+  it('is the newest open spot when the last place is only a moment in', () => {
+    const record = { contentId: 'plex:1', watchTime: 9, ...at(20, '2026-11-21 08:00:00'), spots };
+    expect(placeToResume(record)).toMatchObject({ contentId: 'plex:1', watchTime: 9, playhead: 2400, percent: 40, lastPlayed: '2026-11-20 20:00:00' });
+  });
+  it.each([
+    ['a last place that is open itself', at(1200, '2026-11-21 08:00:00')],
+    ['an item finished since', at(5990, '2026-11-21 08:00:00')],
+  ])('leaves %s as it is', (_label, last) => {
+    const record = { ...last, spots };
+    expect(placeToResume(record)).toBe(record);
+  });
+  it('leaves a record without another open spot as it is', () => {
+    const record = at(20, '2026-11-21 08:00:00');
+    expect(placeToResume(record)).toBe(record);
+    expect(placeToResume(null)).toBeNull();
   });
 });

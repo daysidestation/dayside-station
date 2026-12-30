@@ -1,5 +1,6 @@
 import { DefaultMediaProgressClassifier } from "../../domain/services/DefaultMediaProgressClassifier.mjs";
 import { isResumeWorthy } from "../../domain/services/isResumeWorthy.mjs";
+import { placeToResume } from "../../domain/services/mediaSpots.mjs";
 import { stampIso } from "../../domain/stampEpoch.mjs";
 import { QueueService as QueuePolicy } from "../../../../content-catalog/server/queue-policy.mjs";
 import { orderWatchedByRecency, isOrderedWork, libraryKindMap } from "../../../../content-catalog/server/queue-policy.mjs";
@@ -118,12 +119,7 @@ export class QueueService extends QueuePolicy {
         const progress = await this.mediaProgressMemory.listSourceProgress(src);
         for (const p of progress) progressMap.set(p.contentId, p);
       }
-      return playables.map(item => {
-        const progress = progressMap.get(item.id);
-        return progress && item.resumable && progress.playhead && isResumeWorthy({ ...progress, duration: progress.duration || item.duration })
-          ? this._withResumePosition(item, progress)
-          : item;
-      });
+      return playables.map(item => this.#atPlace(item, progressMap.get(item.id)));
     }
 
     if (!this.mediaProgressMemory) {
@@ -236,12 +232,15 @@ export class QueueService extends QueuePolicy {
   }
 
   #enrich(playables, progressMap) {
-    return playables.map(item => {
-      const progress = progressMap.get(item.id);
-      return progress && item.resumable && progress.playhead && isResumeWorthy({ ...progress, duration: progress.duration || item.duration })
-        ? this._withResumePosition(item, progress)
-        : item;
-    });
+    return playables.map(item => this.#atPlace(item, progressMap.get(item.id)));
+  }
+
+  /** The item at the place a play of it goes on from; the item itself without one. */
+  #atPlace(item, record) {
+    const progress = placeToResume(record);
+    return progress && item.resumable && progress.playhead && isResumeWorthy({ ...progress, duration: progress.duration || item.duration })
+      ? this._withResumePosition(item, progress)
+      : item;
   }
 
   /**

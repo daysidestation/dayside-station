@@ -56,8 +56,8 @@ export function useItemVerbs() {
       setChoice({ item, spots: plan.spots, from });
       return 'choose';
     }
-    // Continue from the named spot itself: the server's resume is the
-    // record's last-written playhead, which may be another screen's.
+    // Continue from the named spot itself, the one the page shows; the server
+    // decides again when it plays (mediaSpots.mjs `placeToResume`).
     return plan.kind === 'continue'
       ? dispatchLeafVerb('playNow', item.id, item, { ...from, startAt: plan.spot.playhead })
       : dispatchLeafVerb('playNow', item.id, item, from);

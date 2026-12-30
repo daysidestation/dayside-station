@@ -190,6 +190,22 @@ export function openSpotsOf(record, policy = policyOf(record)) {
     .sort((a, b) => compareTimestamps(b.lastPlayed, a.lastPlayed));
 }
 
+/**
+ * The record at the place a play goes on from. That is its last place, unless this is only a moment in (someone
+ * looked at the opening on another device) while a device still holds an open spot: then the newest of those. An
+ * item finished since starts again. The Media pages offer the same place (householdModel.js `resumePlan`).
+ * @template {Object|null} T
+ * @param {T} record
+ * @returns {T|Object} the record itself, or a copy at the spot
+ */
+export function placeToResume(record) {
+  if (!record || isSpotFinished(record) || isSpotOpen(record)) return record;
+  const spot = openSpotsOf(record)[0];
+  if (!spot) return record;
+  const { playhead, duration, percent, lastPlayed } = spot;
+  return { ...record, playhead, duration, percent, lastPlayed };
+}
+
 // Reading a local time is slow (the zone's rules), and a household list reads the
 // same few thousand stamps several times over on every build.
 const PARSED_STAMPS_KEPT = 50_000;

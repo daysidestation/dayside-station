@@ -629,6 +629,11 @@ checked only when the record has it. The rule is
 `PlayResponseService` (direct plays, and the provenance scene's `startSec`) and
 `QueueService` (queue items).
 
+The place itself is the record's last one. When that is only a moment in and another
+device still holds an open spot (40 minutes on one screen, then 20 seconds on a second),
+it is the newest open spot, as the item's page offers it. An item finished since its open
+spot starts again (`placeToResume` in `domain/services/mediaSpots.mjs`).
+
 ### Start position URL params (`goto` / `start`)
 
 ```

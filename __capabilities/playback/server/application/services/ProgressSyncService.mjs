@@ -119,6 +119,8 @@ export class ProgressSyncService {
         now: this.#clock.epoch(),
       });
       await this.#mediaProgressMemory.saveProgress(updated, namespaceId);
+      // Saved without them, so the store keeps its own; the play still needs each device's place.
+      updated.spots = local?.spots;
       return updated;
     }
 
@@ -164,6 +166,7 @@ export class ProgressSyncService {
         duration: resolution.duration,
         lastPlayed: Number.isFinite(remoteAt) && remoteAt > 0 ? this.#stamp(new Date(remoteAt * 1000)) : null,
         watchTime: local?.watchTime ?? 0,
+        spots: local?.spots,
         now: this.#clock.epoch(),
       });
     }

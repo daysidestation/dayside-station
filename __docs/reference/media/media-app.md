@@ -1938,7 +1938,7 @@ browse-section-<kind>`, `browse-other-sources` when the Other sources line is fo
   art, title, facts, row 1, summary, Details) under the way back, and an
   album's or a season's first rows hold theirs (`DetailContentsShape`). The
   saved place is a second read: until it answers, the progress line keeps its
-  room and Play works as Play (the playback resolver knows the place), already as
+  room and Play works as Play (a press shows as starting and waits for the place, 1.5 s at most), already as
   wide and as high as "Resume here · 1:40:00", so nothing moves when it becomes that. A failed read keeps the space with "Couldn’t load
   this item" and **Retry**.
 - **The summary** is clamped to six lines with **Show more**. A summary that

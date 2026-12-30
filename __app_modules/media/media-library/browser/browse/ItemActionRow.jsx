@@ -7,7 +7,7 @@ import { ChapterList, useChapters } from '../../../../../__capabilities/playback
 // "Resume on … · 42:10") and whose ▾ opens the destination list
 // (search/DestinationList.jsx) for this one play; the header's destination
 // stays. "Play here" and "Play on…" are rows of that list, not buttons.
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Text, Button, Group, Loader, Menu, Switch } from '@mantine/core';
 import { IconCarouselHorizontal, IconChevronDown, IconPlayerSkipBack, IconPlayerPlayFilled, IconPlayerTrackNext, IconRowInsertTop, IconPlaylistAdd, IconCast, IconRotate, IconDots, IconArrowsShuffle, IconPlaylist, IconPhoto, IconAdjustments, IconHeart, IconHeartFilled, IconEye, IconEyeOff } from '@tabler/icons-react';
 import { ActionMenu } from '@/lib/ui/ActionMenu.jsx';
@@ -169,7 +169,10 @@ function PlayActionRow({
   const favourites = useFavourites();
   const quality = usePlaybackQuality();
   const { isStarting } = useStartingOn();
-  const starting = isStarting(contentId);
+  // A press before the saved place is read is taken at once and shown as starting. It starts when the
+  // place comes (or is overdue, useHouseholdEntry), or when the page is left; without one the playback resolver decides.
+  const [pressed, setPressed] = useState(null);
+  const starting = isStarting(contentId) || pressed !== null;
   const { playingOnFor, startOver: startOverOn } = usePlayingOn();
   const on = playingOnFor(contentId);
   const playNextHold = usePressHoldOffer({ onOffered: () => mediaLog.playNextHoldOffered({ surface }) });
@@ -179,6 +182,24 @@ function PlayActionRow({
   const whereName = elsewhere ? labelsFor(item).short : null;
   const keep = phoneKeeps.forItem(item);
   const favourite = favourites.has(contentId);
+  const startPressed = useRef(null);
+  startPressed.current = pressed && ((saved) => {
+    const { of, targetIds } = pressed;
+    return run('playNow', of, { entry: saved, entryPoint: from.entry, ...(targetIds ? { targetIds } : {}) });
+  });
+  const placeRead = pressed !== null && (!pendingResume || pressed.contentId !== contentId);
+  useEffect(() => {
+    if (!placeRead) return;
+    const start = startPressed.current;
+    startPressed.current = null;
+    setPressed(null);
+    start?.(pressed.contentId === contentId ? entry : null);
+  }, [placeRead, pressed, contentId, entry]);
+  useEffect(() => () => { startPressed.current?.(null); }, []);
+  const playItem = (targetIds = null) => {
+    if (pendingResume) { setPressed({ of: item, contentId, targetIds }); return null; }
+    return run('playNow', item, { entry, entryPoint: from.entry, ...(targetIds ? { targetIds } : {}) });
+  };
   // PLAY names the resume point (owner-approved 2026-11-27): a leaf with a
   // saved spot reads "Resume on X · 42:10"; a show under way reads
   // "Continue S3E7 on X". From the start moves to More.
@@ -206,7 +227,6 @@ function PlayActionRow({
   // The Shuffle switch flips the label; the other one is laid in the same
   // cell, unseen, so the control keeps the wider width and nothing beside it
   // moves (owner, 2026-12-01).
-  // Play works at once; a press before the saved place is read is settled by the playback resolver.
   // The place, read after the row is drawn, turns Play into Resume with its time: the same
   // cell holds that width from the start, and keeps it whichever way the answer goes.
   const [waitedFor, setWaitedFor] = useState(null);
@@ -234,7 +254,7 @@ function PlayActionRow({
     }
     if (cont) { playContinue(targetIds); return; }
     if (collection) { playContainerAsQueue(contentId, item, { ...from, targetIds }); return; }
-    run('playNow', item, { entry, entryPoint: from.entry, targetIds });
+    playItem(targetIds);
   };
   const title = item?.title ? String(item.title) : null;
   return (
@@ -255,7 +275,7 @@ function PlayActionRow({
               if (on) { startOverOn(on, contentId); return; }
               if (shuffled) { if (playWhole(true) === 'ask') setChooseOpen(true); return; }
               if (cont) { playContinue(); return; }
-              const route = collection ? playWhole() : run('playNow', item, { entry, entryPoint: from.entry });
+              const route = collection ? playWhole() : playItem();
               if (route === 'ask') setChooseOpen(true);
             }}
           >

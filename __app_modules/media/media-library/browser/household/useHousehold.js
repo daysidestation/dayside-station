@@ -48,8 +48,8 @@ export function useFavourites() {
 }
 
 /**
- * Play does not wait for the saved place: a press before it goes to the playback resolver. A list
- * that takes longer than this no longer holds back what the other one knows.
+ * How long the saved place is waited for: a press on Play before it shows as starting and starts when it
+ * comes, or after this by the playback resolver, which goes by the same rule. A list that takes longer than this no longer holds back what the other one knows.
  */
 const PLACE_WAIT_MS = 1_500;
 
