@@ -1,0 +1,97 @@
+// browse/DisplaysView.jsx
+// On display: shelves of covers facing out, on tabs the household named
+// (media-app-technical.md §2.9c). Which tab is open is in the address; a switch
+// replaces the address, so Back leaves the page and never walks through tabs. The
+// tab row stays in place while a tab loads.
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Tabs } from '@mantine/core';
+import { Button } from '@/lib/ui/Button.jsx';
+import { DataSlot } from '@/lib/ui/DataSlot.jsx';
+import { StateMessage } from '@/lib/ui/states.jsx';
+import { useNav } from '../shell/NavProvider.jsx';
+import mediaLog from '../logging/mediaLog.js';
+import { DisplayShelves, ShelvesShape, coversAtOnce, frameCodes } from './CoverShelf.jsx';
+import { DisplayTabs } from './DisplayTabs.jsx';
+import { useDisplaysVisit } from './DisplaysProvider.jsx';
+import { useDisplayTab, useTabsAhead } from './useDisplays.js';
+import { useOpenTitle } from './useOpenTitle.js';
+
+// A tab never seen on this device: as many shelves as fill a screen, of the most usual cover.
+const USUAL_SHAPES = Object.freeze(Array(4).fill('t'.repeat(12)));
+const NO_TABS = Object.freeze([]);
+
+function Page({ tab: addressed }) {
+  const { visit } = useDisplaysVisit();
+  const { push, replace, nameEntry, goToArea } = useNav();
+  // From the menu the address names no tab: the last one of today, else the first.
+  const [remembered] = useState(() => visit.tab());
+  const asked = addressed ?? remembered;
+  const { page, outcome, refreshFailed, retry } = useDisplayTab(visit, asked);
+  const [tabs, setTabs] = useState(NO_TABS);
+  if (page && !page.pending && page.tabs !== tabs) setTabs(page.tabs);
+  else if (page?.tabs.length > tabs.length) setTabs(page.tabs);
+  const open = page?.tab ?? asked;
+  const name = tabs.length > 1 ? tabs.find(({ id }) => id === open)?.name : null;
+
+  // The Back button of a page opened from here names the tab.
+  useEffect(() => { if (name) nameEntry?.(name); }, [name, nameEntry, addressed]);
+  useEffect(() => {
+    if (!page?.tab) return;
+    visit.keepTab(page.tab);
+    if (page.pending) return;
+    visit.keepShapes(page.tab, page.displays.map(({ titles }) => frameCodes(titles)), page.tabs.map(({ id }) => id));
+  }, [page, visit]);
+  const shownTab = page?.tab ?? null;
+  useEffect(() => { if (shownTab) mediaLog.displaysShown({ tab: shownTab }); }, [shownTab]);
+  useEffect(() => { if (outcome === 'failed') mediaLog.displaysFailed({ tab: asked }); }, [asked, outcome]);
+
+  const panel = useRef(null);
+  const coversOf = useCallback((other) => coversAtOnce(other.displays, panel.current?.clientWidth), []);
+  const ids = useMemo(() => tabs.map(({ id }) => id), [tabs]);
+  const reach = useTabsAhead({ visit, ids, open: outcome === 'loaded' ? shownTab : null, rootRef: panel, coversOf });
+
+  const shapes = visit.shapesOf(asked) ?? USUAL_SHAPES;
+  const shapeKey = shapes.join('|');
+  const Shape = useMemo(() => () => <ShelvesShape shapes={shapeKey.split('|')} />, [shapeKey]);
+  const openTitle = useOpenTitle();
+  const pick = (id) => {
+    if (!id || id === open) return;
+    mediaLog.displaysTabPicked({ from: open, to: id });
+    replace('displays', { tab: id });
+  };
+
+  return (
+    <Tabs className="displays-view" data-testid="displays-view" unstyled keepMounted={false} value={open} onChange={pick}>
+      <DisplayTabs tabs={tabs} open={open} expected={visit.tabCount()} onReach={reach} />
+      <Panel value={open} tabbed={tabs.length > 1} panelRef={panel}>
+        <DataSlot name="what is on display" outcome={outcome} placeholder={Shape} onRetry={retry} refreshFailed={refreshFailed}
+          empty={(
+            <StateMessage state="empty" data-testid="displays-empty" title="Nothing is on display" detail="Shelves the household puts out stand here.">
+              <Button density="compact" variant="secondary" onClick={() => goToArea('catalog')}>Browse the catalog</Button>
+            </StateMessage>
+          )}>
+          {page?.tab && (
+            <DisplayShelves key={page.tab} shelves={page.displays}
+              onShelf={({ id, name: label }) => { mediaLog.displayOpened({ display: id, tab: page.tab }); push('display', { display: id, label }); }}
+              onTitle={(title, position, shelf) => openTitle(title, { display: shelf.id, tab: page.tab, position })} />
+          )}
+        </DataSlot>
+      </Panel>
+    </Tabs>
+  );
+}
+
+/** What a tab holds; with one tab there is no row, so nothing is a tab's panel. */
+function Panel({ value, tabbed, panelRef, children }) {
+  return tabbed && value
+    ? <Tabs.Panel value={value} ref={panelRef} className="displays-panel">{children}</Tabs.Panel>
+    : <div ref={panelRef} className="displays-panel">{children}</div>;
+}
+
+/** @param {{tab?: string|null}} props - the tab in the address */
+export function DisplaysView({ tab = null }) {
+  const { visit } = useDisplaysVisit();
+  return <Page key={`${visit.key} ${visit.person}`} tab={tab} />;
+}
+
+export default DisplaysView;

@@ -5,7 +5,9 @@ import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 import wsService from '../../../../../frontend/src/services/WebSocketService.js';
 
 const JoinedVisit = lazy(() => import('./VisitPlace.jsx').then(module => ({ default: module.JoinedVisit })));
-const join = (deviceId, body) => DaysideAPI(`api/v1/homeline/devices/${encodeURIComponent(deviceId)}/join-active`, { kind: 'page-visit', ...body }, 'POST');
+const join = (deviceId, body) => DaysideAPI(`api/v1/homeline/devices/${encodeURIComponent(deviceId)}/join-active`, { kind: 'page-visit', ...body }, 'POST',
+  // This page has no screen name of its own in its requests, and only the called screen may join.
+  { headers: { 'X-Dayside-Device': 'fleet:' + deviceId } });
 
 /**
  * Lets an instructor visit a page that is always open, such as the gym's. The visit shows over the page, which goes on

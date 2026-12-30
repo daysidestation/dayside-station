@@ -78,3 +78,16 @@ it('leaves hymns and menus alone, and checks a menu row as the source that holds
     expect(await registry.get('share').getList('')).toEqual([]);
   });
 });
+
+it('limits the films a rule finds as it limits a list', async () => {
+  const source = {
+    source: 'films', prefixes: [{ prefix: 'films' }],
+    getItem: async () => null, getList: async () => [],
+    getFilms: async () => ({ items: [{ id: 'films:1', metadata: { contentRating: 'G' } }, { id: 'films:2', metadata: { contentRating: 'R' } }] }),
+  };
+  const registry = new ContentSourceRegistry({ currentAccess: currentContentAccess });
+  registry.register(source, { category: 'media', provider: 'films' });
+  const family = { labels: [], decide: facts => ({ effect: facts.rating === 'G' ? 'allow' : 'deny' }) };
+  expect((await registry.get('films').getFilms({})).items).toHaveLength(2);
+  expect(ids((await runWithContentAccess(family, () => registry.get('films').getFilms({}))).items)).toEqual(['films:1']);
+});

@@ -1,3 +1,4 @@
+import express from 'express';
 import request from 'supertest';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -7,6 +8,7 @@ import { expect, it, vi } from 'vitest';
 import { InfrastructureError } from '#system/utils/errors/InfrastructureError.mjs';
 import { routerFixture } from '../../../tests/_lib/api-contract/routerFixture.mjs';
 import { createIntakeRouter } from './server/api/intake.mjs';
+import { createMediaHouseRouter } from './server/api/mediaHouse.mjs';
 import { createPlaybackHubRouter } from './server/api/playbackHub.mjs';
 import { YamlHubConfigDatastore } from './server/adapters/playback-hub/YamlHubConfigDatastore.mjs';
 import { contentAgendaFixture } from '../../../tests/_lib/api-contract/contentAgendaFixture.mjs';
@@ -94,9 +96,9 @@ it('reconciles Media routes and checks mounted queue, filter worker, media sourc
   if (detailOperation.responses['404']) validate('get', 'media/screens/{id}', null, unknown);
   const invalidName = await auth(call.patch('/api/v1/media/screens/browser:den')).send({ name: '' }).expect(400);
   validate('patch', 'media/screens/{id}', { name: '' }, invalidName);
-  for (const path of ['media/screens/browser:den/played-earlier', 'media/suggestions', 'media/picks', 'media/routines', 'media/routines/history', 'media/routines/flags', 'media/household/history', 'media/occasions']) {
+  for (const path of ['media/screens/browser:den/played-earlier', 'media/suggestions', 'media/picks', 'media/displays', 'media/displays/winter', 'media/routines', 'media/routines/history', 'media/routines/flags', 'media/household/history', 'media/occasions']) {
     const unavailable = await auth(call.get('/api/v1/' + path)).expect(501);
-    const template = path.replace('browser:den', '{id}');
+    const template = path.replace('browser:den', '{id}').replace('displays/winter', 'displays/{id}');
     const op = compiled.openApi.paths['/api/v1/' + template].get;
     expect.soft(op.responses['501']).toBeDefined();
     if (op.responses['501']) validate('get', template, null, unavailable);
@@ -269,6 +271,34 @@ scheduled:
     [502, { applied: [], skipped: [{ color: 'red', reason: 'unreachable' }] }], [502, new InfrastructureError('down', { code: 'HUB_UNREACHABLE' })],
     [504, new InfrastructureError('slow', { code: 'HUB_TIMEOUT' })], [400, named('ValidationError', 'INVALID_COMMAND')]]);
   await answers(operations.updateDeviceConfig, ['patch', base + '/devices/red', {}], [[404, named('EntityNotFoundError')], [422, named('DomainInvariantError')]]);
+});
+
+it('shows what is on display only to a caller who may read media, as declared', async () => {
+  const title = { id: 'plex:42', title: 'Morning', type: 'movie', parentTitle: null, art: { url: null, shape: 'tall' } };
+  const shelf = { id: 'winter', name: 'Winter', note: null, total: 1, titles: [title] };
+  const displays = {
+    page: vi.fn(async () => ({ date: '2026-01-01', pending: false, tab: 'main', tabs: [{ id: 'main', name: 'Main' }], displays: [shelf] })),
+    display: vi.fn(async () => ({ ...shelf, date: '2026-01-01', pending: false, order: 'm1x9.4', filledWith: ['Chosen titles'], skip: 0, take: 60 })),
+  };
+  const base = '/api/v1/media/displays';
+  const f = await routerFixture({ owner, partial: true, count: 4, owned: row => row.operation.includes(' ' + base),
+    mount: app => { const all = createMediaHouseRouter({ displays, householdExists: id => id === 'home', logger: quiet });
+      const only = express.Router();
+      only.stack = all.stack.filter(layer => !layer.route || layer.route.path.startsWith('/displays'));
+      app.use('/api/v1/media', only); } });
+  await refuses(f, [['media.read', 'get', base], ['media.read', 'get', base + '/winter']], [{ execute: displays.page }, { execute: displays.display }]);
+  f.grant('media.read');
+  f.valid('get', base, await f.as('member').get(base + '?tab=main').expect(200));
+  f.valid('get', base + '/{id}', await f.as('member').get(base + '/winter').expect(200));
+  f.valid('get', base + '/{id}', await f.as('member').get(base + '/winter?take=0').expect(400));
+  displays.page.mockResolvedValueOnce({ date: '2026-01-01', pending: true, tab: null, tabs: [], displays: [] });
+  f.valid('get', base, await f.as('member').get(base).expect(200));
+  displays.display.mockResolvedValueOnce({ date: '2026-01-01', id: 'winter', pending: true });
+  f.valid('get', base + '/{id}', await f.as('member').get(base + '/winter').expect(200));
+  displays.display.mockRejectedValueOnce(Object.assign(new Error('changed'), { code: 'ORDER_CHANGED' }));
+  f.valid('get', base + '/{id}', await f.as('member').get(base + '/winter?skip=60&order=m1x9.3').expect(409));
+  displays.display.mockResolvedValueOnce(null);
+  f.valid('get', base + '/{id}', await f.as('member').get(base + '/gone').expect(404));
 });
 
 it('lets a person follow a phone’s sound without letting them move or stop it', async () => {

@@ -24,4 +24,15 @@ describe('QueryAdapter.search: saved queries are household lists', () => {
     expect(items.map(i => i.id)).toEqual(['query:scripture-bom']);
     expect(items[0].metadata.match.kind).toBe('listKeyword');
   });
+
+  it('leaves out a query that holds only titles to look at: there is nothing in it to play', async () => {
+    const mixed = new QueryAdapter({ savedQueryService: saved({
+      'shelf-one': { title: 'Shelf one', items: [{ type: 'titles', ids: ['plex:1'] }, { type: 'list', id: 'plex:2' }, { type: 'newest', ids: [] }, { type: 'films', library: 6 }] },
+      'shelf-two': { title: 'Shelf two', items: [{ type: 'list', id: 'plex:2' }, { type: 'plex', contentId: 'plex:3' }] },
+      'shelf-three': { title: 'Shelf three', items: [] },
+    }) });
+    const { items, total } = await mixed.search({ text: 'shelf' });
+    expect(items.map(i => i.id)).toEqual(['query:shelf-two', 'query:shelf-three']);
+    expect(total).toBe(2);
+  });
 });

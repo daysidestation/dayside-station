@@ -24,7 +24,7 @@
 | Term | Meaning |
 |---|---|
 | **Screen** | Anything that can play: a TV, a speaker, a kiosk tablet, or a phone, tablet or laptop using the app. |
-| **Today, Catalog, Devices, History** | The app's four pages, in the menu's order. Today is what to do now, Catalog is everything the household holds, Devices is the house view, History is what played. Search is a button beside them, not a page of the menu. |
+| **Today, On display, Catalog, Devices, History** | The app's pages, in the menu's order. Today is what to do now, On display is shelves the household chose (in the menu only while there are some), Catalog is everything the household holds, Devices is the house view, History is what played. Search is a button beside them, not a page of the menu. |
 | **This device** | The device the person is holding or using right now. |
 | **Aim** | Where new content plays when the person says "play": this device, one screen, or several screens. Each device has its own aim. |
 | **Queue** | What a screen is playing now, plus what comes next. |

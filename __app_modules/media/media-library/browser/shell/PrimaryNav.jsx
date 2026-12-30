@@ -1,19 +1,20 @@
 // frontend/src/modules/Media/shell/PrimaryNav.jsx
 // Primary navigation. Mobile: bottom tab bar. Tablet+: left rail (icons,
-// labels at desktop width). Both are the same four destinations; ownership
+// labels at desktop width). Both are the same destinations; ownership
 // comes from NavProvider so nested controls never lose their primary area.
 import { UiIcon } from '../../../../../frontend/src/lib/ui/UiIcon.jsx';
 import React from 'react';
 import { PlainButton } from "../shared/PlainButton.jsx";
-import { IconBooks, IconDevices, IconHistory, IconSun } from '@tabler/icons-react';
+import { IconBooks, IconCarouselHorizontal, IconDevices, IconHistory, IconSun } from '@tabler/icons-react';
 import { useNav } from "./NavProvider.jsx";
 import { AREA_LABEL } from "./navContext.js";
+import { useDisplaysVisit } from "../browse/DisplaysProvider.jsx";
 import { useSearchLauncher } from "./SearchLauncherContext.js";
 import { useFleetSummary } from "../fleet/useFleetSummary.js";
 import { houseWords, UNKNOWN_WORDS } from "../fleet/houseNow.js";
 import "../shared/SrOnly.scss";
 
-const ICONS = Object.freeze({ today: IconSun, catalog: IconBooks, devices: IconDevices, history: IconHistory });
+const ICONS = Object.freeze({ today: IconSun, display: IconCarouselHorizontal, catalog: IconBooks, devices: IconDevices, history: IconHistory });
 
 /**
  * The mark on the phone's Devices button: a phone's header has no house indicator, so this says what is on, from the same
@@ -25,8 +26,8 @@ export function houseMark(house) {
   return house.unknown === 'lost' ? { state: 'unknown', words: UNKNOWN_WORDS.toLowerCase() } : null;
 }
 
-function navItems(area, goToArea, idPrefix, mark = null) {
-  return Object.entries(ICONS).map(([itemArea, Icon]) => (
+function navItems(area, goToArea, idPrefix, { onDisplay, mark = null }) {
+  return Object.entries(ICONS).filter(([itemArea]) => itemArea !== 'display' || onDisplay).map(([itemArea, Icon]) => (
     <PlainButton
       key={itemArea}
       data-testid={`${idPrefix}-${itemArea}`}
@@ -46,20 +47,22 @@ function navItems(area, goToArea, idPrefix, mark = null) {
 
 export function NavRail() {
   const { area, goToArea } = useNav();
+  const { shown: onDisplay } = useDisplaysVisit();
   return (
     <nav className="media-nav-rail" data-testid="app-nav" aria-label="Primary">
-      {navItems(area, goToArea, 'app-nav')}
+      {navItems(area, goToArea, 'app-nav', { onDisplay })}
     </nav>
   );
 }
 
 export function TabBar({ searchButtonRef = null }) {
   const { area, goToArea } = useNav();
+  const { shown: onDisplay } = useDisplaysVisit();
   const launcher = useSearchLauncher();
   const mark = houseMark(useFleetSummary());
   return (
     <nav className="media-tabbar" data-testid="app-tabbar" aria-label="Primary">
-      {navItems(area, goToArea, 'app-tab', mark)}
+      {navItems(area, goToArea, 'app-tab', { onDisplay, mark })}
       {/* A phone's one way into search, in reach of the thumb (RELY.12a). Not a destination. */}
       {launcher?.openSearch && (
         <PlainButton ref={searchButtonRef} data-testid="app-tab-search" className="media-nav-item media-nav-item--search" aria-haspopup="dialog" aria-expanded={launcher.searchOpen === true} onClick={() => launcher.openSearch()}>

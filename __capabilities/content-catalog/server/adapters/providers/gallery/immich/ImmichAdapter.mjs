@@ -42,6 +42,8 @@ const SEARCH_LISTS_TTL_MS = 10 * 60 * 1000;
 const TAG_READS_TTL_MS = 60_000;
 
 export class ImmichAdapter {
+  /** getList(id, { strict: true }) throws where it otherwise answers [] for a failure. */
+  reportsListFailure = true;
   #client;
   #tagReads = new Map();
   #source;
@@ -309,9 +311,10 @@ export class ImmichAdapter {
   /**
    * Get list of items
    * @param {string|Object} input - ID string or query object with 'from' field
+   * @param {{strict?: boolean}} [opts] - `strict`: throw a failure in place of []
    * @returns {Promise<ListableItem[]>}
    */
-  async getList(input) {
+  async getList(input, { strict = false } = {}) {
     try {
       // Normalize input - support both string ID and query object
       const localId = typeof input === 'string'
@@ -394,6 +397,7 @@ export class ImmichAdapter {
       return [];
     } catch (err) {
       console.error('[ImmichAdapter] getList error:', err.message);
+      if (strict) throw err;
       return [];
     }
   }

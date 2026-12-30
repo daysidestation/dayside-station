@@ -60,6 +60,25 @@ for (const width of [360, 390]) {
   });
 }
 
+test('six buttons stand side by side at 360px, each at least 44px, their words on one line', async ({ page, baseURL }) => {
+  await open(page, baseURL, { width: 360, height: 780 }, { ...IDLE, playing: true, onDisplay: true });
+  const bar = page.getByTestId('app-tabbar');
+  await expect(bar.getByRole('button')).toHaveText(['Today', 'On display', 'Catalog', /^Devices/, 'History', 'Search']);
+  const measure = () => bar.evaluate((nav) => [...nav.querySelectorAll('button')].map((button) => {
+    const label = button.querySelector('.media-nav-label');
+    const words = document.createRange();
+    words.selectNodeContents(label.firstChild);
+    const { left, right, width, height } = button.getBoundingClientRect();
+    const text = words.getBoundingClientRect();
+    return { width, height, inside: text.left >= left && text.right <= right, lines: words.getClientRects().length };
+  }));
+  for (const text of ['100%', '200%']) {
+    await page.addStyleTag({ content: `html { font-size: ${text} !important; }` });
+    const buttons = await measure();
+    expect(buttons.filter(({ width, height, inside, lines }) => width < 44 || height < 44 || !inside || lines !== 1)).toEqual([]);
+  }
+});
+
 test('the destination list and the naming card open inside a 360px screen', async ({ page, baseURL }) => {
   await open(page, baseURL, { width: 360, height: 780 }, { ...IDLE, firstUseCard: true });
   const inside = async (locator) => {
