@@ -275,9 +275,9 @@ it('puts reasons and times in plain words', () => {
 });
 
 it('distinguishes a pending device review from a missing rule in short and full explanations', () => {
-  expect(shortReason('device_review_pending')).toMatch(/device.*review/i);
+  expect(shortReason('device_review_pending')).toMatch(/screen.*review/i);
   expect(shortReason('device_review_pending')).not.toBe('device review pending');
-  expect(refusalReason({ reason: 'device_review_pending' })).toContain('The device contract is waiting for its review.');
+  expect(refusalReason({ reason: 'device_review_pending' })).toContain('The screen contract is waiting for its review.');
   expect(shortReason('no_rule_for_route')).toMatch(/rule/i);
   expect(refusalReason({ reason: 'no_rule_for_route' })).toMatch(/no active rule/i);
   for (const reason of ['no_rule_for_route', null, undefined]) {
@@ -298,8 +298,8 @@ it('shows the recorded reason and next step for each route in Warnings', () => {
   const forRoute = route => rows.filter(row => row.textContent.includes(route)).map(row => row.textContent);
   const deviceRows = forRoute(device.route);
   expect(deviceRows).toHaveLength(2);
-  expect(deviceRows.filter(text => text.includes('The device contract is waiting for its review.'))).toHaveLength(1);
-  expect(deviceRows.find(text => text.includes(pending.nextStep))).toContain('The device contract is waiting for its review.');
+  expect(deviceRows.filter(text => text.includes('The screen contract is waiting for its review.'))).toHaveLength(1);
+  expect(deviceRows.find(text => text.includes(pending.nextStep))).toContain('The screen contract is waiting for its review.');
   expect(deviceRows.find(text => text.includes('Reason not recorded.'))).not.toMatch(/waiting for.*review|pending/i);
   const [uncovered] = forRoute(missing.route);
   expect(uncovered).toContain(missing.nextStep);

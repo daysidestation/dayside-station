@@ -93,7 +93,7 @@ describe('MediaSuggestionsService', () => {
   });
 
   it('a failing section is logged and left empty; the others still come back', async () => {
-    const { service, memory } = build({ favourites: [{ id: 'plex:fav', kind: 'item' }] });
+    const { service, memory } = build({ favourites: [{ id: 'plex:fav', kind: 'item', title: 'Fav' }, { id: 'plex:none', kind: 'item', title: null }] });
     memory.carryOnBuild.mockRejectedValueOnce(new Error('plex down'));
     const result = await service.suggest({});
     expect(result.rows.map((r) => r.id)).toEqual(['favourites']);

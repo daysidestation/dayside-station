@@ -4,6 +4,8 @@
 // play plan they imply (RQ-PLAY-08/09), and the mapping from a household
 // entry / suggestion to the item shape every verb already understands.
 // No React, no fetch.
+import { containerName, ownTitle } from "../../../../../shared/contracts/media/itemName.mjs";
+import { kindLabel, untitled } from "../../../../../__capabilities/content-catalog/browser/kind-labels.mjs";
 import { deviceName, displayDeviceName } from "../fleet/deviceDisplay.js";
 
 /** `fleet:livingroom-tv` → `livingroom-tv` (the fleet/peek device key). */
@@ -149,8 +151,6 @@ export function toItem(entry) {
   return item;
 }
 
-const KIND_WORD = { track: 'track', episode: 'episode', movie: 'film', chapter: 'chapter', audiobook: 'book', video: 'video' };
-
 export const FILE_VIDEO = /\.(mp4|mov|m4v|mkv|webm|avi)$/i;
 export const FILE_AUDIO = /\.(mp3|m4a|flac|ogg|wav)$/i;
 const FILE_STAMP = /^(\d{4})-?(\d\d)-?(\d\d)(?:[ _T-]+(\d\d)[.:-]?(\d\d)(?:[.:-]?\d\d)?)?(?=$|[ _-])[ _-]*/;
@@ -188,20 +188,12 @@ function fromFileName(title) {
  * @param {{ saidParent?: boolean }} [options] the programme is said beside the title: the date is enough
  */
 export function readableTitle(row, { saidParent = false } = {}) {
-  const raw = typeof row?.title === 'string' ? row.title.trim() : '';
-  const id = typeof row?.contentId === 'string' ? row.contentId : '';
-  const local = id.includes(':') ? id.slice(id.indexOf(':') + 1) : id;
-  const isId = !raw || raw === id || raw === local || /^(\w+:)?\d+#\d+$/.test(raw);
-  const kind = KIND_WORD[row?.type];
-  const parent = [row?.parentTitle, row?.grandparentTitle, row?.containerTitle].find((t) => typeof t === 'string' && t.trim())?.trim();
-  if (!isId) {
-    const { name, date } = fromFileName(raw);
-    if (!date) return name;
-    const of = parent ?? (kind && kind[0].toUpperCase() + kind.slice(1));
-    return saidParent || !of ? date : `${of}, ${date}`;
-  }
-  if (parent) return parent;
-  return kind ? `Untitled ${kind}` : 'Untitled';
+  const title = ownTitle(row);
+  if (!title) return containerName(row) ?? untitled(row);
+  const { name, date } = fromFileName(title);
+  if (!date) return name;
+  const of = containerName(row) ?? kindLabel(row);
+  return saidParent || !of ? date : `${of}, ${date}`;
 }
 
 /** The screen an entry last played on, by name. */

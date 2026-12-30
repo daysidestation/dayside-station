@@ -114,6 +114,27 @@ describe('carry on (FIND.10a, PLAY.4a)', () => {
     expect(items).toEqual([expect.objectContaining({ contentId: 'plex:21', reason: 'next-episode', after: 'plex:12', title: 'S2E1', grandparentTitle: 'Bluey' })]);
   });
 
+  it('offers the next episode when the library itself counts the last one as finished, and until then the episode', async () => {
+    const at = (minPercent, playhead) => {
+      const { deps } = build({ records: [P('plex:11', { playhead, duration: 1400, lastPlayed: '2026-10-02 18:00:00' })] });
+      const completionRules = { ruleFor: vi.fn(() => ({ minPercent, maxRemainingSeconds: null })) };
+      return { completionRules, service: new HouseholdMediaMemoryService({ ...deps, completionRules }) };
+    };
+    const ids = async (service) => (await service.carryOn({})).items.map((i) => [i.contentId, i.reason]);
+    const loose = at(60, 900); // 64%
+    expect(await ids(loose.service)).toEqual([['plex:12', 'next-episode']]);
+    expect(loose.completionRules.ruleFor).toHaveBeenCalledWith('plex/8_tv-shows', 1400);
+    expect(await ids(at(98, 1330).service)).toEqual([['plex:11', 'unfinished']]); // 95%
+  });
+
+  it('an answered item with no title of its own goes by its show; one with no name at all is not offered', async () => {
+    const { service, deps } = build({ records: ['plex:x', 'plex:y'].map((id) => P(id, { playhead: 700, duration: 1400, lastPlayed: '2026-10-02 18:00:00' })) });
+    deps.contentCatalog.getItem = vi.fn(async (_r, id) => ({ id, title: null, type: 'episode', metadata: { type: 'episode', ...(id === 'plex:x' ? { parentTitle: 'Season 1', grandparentTitle: 'Harbor Lane' } : {}) } }));
+    const answer = await service.carryOn({});
+    expect(answer.items.map((i) => i.contentId)).toEqual(['plex:x']);
+    expect(answer.unresolved ?? 0).toBe(0);
+  });
+
   it('does not offer a next episode that was already watched', async () => {
     const { service } = build({ records: [
       P('plex:11', { playhead: 1400, duration: 1400, lastPlayed: '2026-10-02 18:00:00', completedAt: 'x' }),
@@ -522,7 +543,7 @@ describe('continue listening: text follow-ups (Section N, no legacy, carry-on)',
     const { deps } = build({ records });
     deps.contentCatalog.getItem = vi.fn(async (_r, id) => (id.startsWith('text:')
       ? { id, title: id === 'text:scripture/dc/doctrine-and-covenants' ? 'Doctrine and Covenants' : 'Alma', type: 'book' }
-      : { id, title: id, metadata: { type: 'readalong' } }));
+      : { id, title: 'A chapter', metadata: { type: 'readalong' } }));
     deps.contentCatalog.getList = vi.fn(async (_r, ref) => ({
       items: ref.startsWith('scripture/dc')
         ? [{ id: 'readalong:scripture/dc/rex/38000', durationSec: 600, chapter: 4 }]

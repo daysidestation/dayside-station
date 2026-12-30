@@ -7,7 +7,7 @@ vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaysideAPI: (...args
 vi.mock("../logging/mediaLog.js", () => { const log = new Proxy({}, { get: (t, k) => (t[k] ??= vi.fn()) }); return { default: log, mediaLog: log }; });
 import { notifySessionChange } from '@/lib/auth.js';
 import { READ_WAIT_MS } from '../fleet/useConnection.js';
-import { resetShelfSummaries, useShelfRows, useShelfSummaries } from './shelfSummaries.js';
+import { openedShelf, resetShelfSummaries, useShelfRows, useShelfSummaries } from './shelfSummaries.js';
 
 const URL = 'api/v1/list/a/b?take=50';
 const rows = (title) => ({ items: [{ id: 'a:1', title }], total: 1 });
@@ -112,12 +112,43 @@ describe('a shelf whose read fails', () => {
   const pass = (ms) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
   beforeEach(() => { vi.useFakeTimers(); });
 
-  it('does not ask again after a 404', async () => {
+  it('believes a 404 for an hour, then asks again, also after a night in the background', async () => {
+    apiMock.mockRejectedValue(failure(404));
+    const { result } = renderHook(() => useShelfRows(URL));
+    await settle();
+    await pass(59 * 60_000);
+    expect(apiMock).toHaveBeenCalledTimes(1);
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+    await pass(24 * 60 * 60_000);
+    expect(apiMock).toHaveBeenCalledTimes(1);
+    apiMock.mockResolvedValue(rows('back'));
+    hidden.mockRestore();
+    act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+    await settle();
+    expect(result.current.items[0].title).toBe('back');
+  });
+
+  it('asks again after a 404 once the shelf was opened', async () => {
+    apiMock.mockRejectedValue(failure(404));
+    const first = renderHook(() => useShelfRows(URL));
+    await settle();
+    first.unmount();
+    openedShelf('api/v1/list/a/other');
+    renderHook(() => useShelfRows(URL)).unmount();
+    expect(apiMock).toHaveBeenCalledTimes(1);
+    openedShelf('api/v1/list/a/b?take=50&skip=0');
+    renderHook(() => useShelfRows(URL));
+    await settle();
+    expect(apiMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not ask again within the hour after a 404', async () => {
     apiMock.mockRejectedValue(failure(404));
     const first = renderHook(() => useShelfRows(URL));
     await settle();
     expect(first.result.current).toMatchObject({ settled: true, error: true });
-    await pass(60 * 60_000);
+    await pass(50 * 60_000);
     first.unmount();
     const { result } = renderHook(() => useShelfRows(URL));
     await settle();

@@ -4,7 +4,8 @@
 // A shelf whose read fails is marked `failed`; it still opens. A failure that
 // may pass (a server fault, no network) is asked again after a wait that grows,
 // while somebody is on the page. An answer of "no such thing" (or another
-// refusal) is remembered until the person changes or presses Retry.
+// refusal) is remembered for an hour, or until the person changes, presses Retry
+// or opens the shelf.
 // A shelf already known keeps what is known through a refresh that fails.
 //
 // The shelves of the Catalog's first page are also kept in this browser
@@ -28,8 +29,11 @@ const AT_ONCE = 6;
 // The waits before a failed read is made again; the last one repeats.
 const ASK_AGAIN_MS = [10_000, 30_000, 60_000, FRESH_MS];
 
+// How long a refusal is believed, by the clock: a page left open overnight asks again.
+const REFUSED_MS = 60 * 60_000;
+
 const cache = new Map(); // url -> { at, value }
-const failures = new Map(); // url -> { times, final, cancel }: `cancel` ends the wait, null once it is over
+const failures = new Map(); // url -> { times, final, until, cancel }: `cancel` ends the wait, null once it is over
 const listeners = new Map(); // url -> Set<fn>
 const queue = [];
 const queued = new Set();
@@ -99,14 +103,41 @@ function clearFailures() { for (const url of [...failures.keys()]) clearFailure(
 function noteFailure(url, status) {
   const times = (failures.get(url)?.times ?? 0) + 1;
   clearFailure(url);
-  const failure = { times, final: isFinal(status), cancel: null };
+  const failure = { times, final: isFinal(status), until: 0, cancel: null };
   failures.set(url, failure);
-  if (failure.final) { cache.delete(url); saveSoon(url); return; }
-  failure.cancel = afterSeen(() => {
+  const askAgain = () => {
     failure.cancel = null;
     // With nobody there, the next reader asks.
     if (listeners.get(url)?.size) { ask(url); pump(); }
-  }, ASK_AGAIN_MS[Math.min(times, ASK_AGAIN_MS.length) - 1]);
+  };
+  if (failure.final) {
+    cache.delete(url);
+    saveSoon(url);
+    failure.until = Date.now() + REFUSED_MS;
+    failure.cancel = onceSeenAt(askAgain, failure.until);
+    return;
+  }
+  failure.cancel = afterSeen(askAgain, ASK_AGAIN_MS[Math.min(times, ASK_AGAIN_MS.length) - 1]);
+}
+
+/** Runs `run` at a time of the clock, or when the page is next seen after it. Returns what calls it off. */
+function onceSeenAt(run, at) {
+  let timer;
+  const look = () => {
+    clearTimeout(timer);
+    if (document.hidden) return;
+    if (Date.now() >= at) { cancel(); run(); } else timer = setTimeout(look, at - Date.now());
+  };
+  const cancel = () => { clearTimeout(timer); document.removeEventListener('visibilitychange', look); };
+  document.addEventListener('visibilitychange', look);
+  look();
+  return cancel;
+}
+
+/** A shelf was opened: a refusal remembered for it is forgotten, so its row is asked for again. */
+export function openedShelf(url) {
+  const shelf = (of) => of.split('?')[0];
+  for (const [failed, failure] of [...failures]) if (failure.final && shelf(failed) === shelf(url)) clearFailure(failed);
 }
 
 /** What a reader hears of a shelf whose read failed. */
@@ -198,7 +229,7 @@ export function watchShelf(url, fn) {
   listeners.get(url).add(fn);
   const hit = cache.get(url);
   const failure = failures.get(url);
-  if (failure?.final || failure?.cancel) fn(failedValue(url));
+  if (failure?.cancel) fn(failedValue(url));
   else if (hit && Date.now() - hit.at < FRESH_MS) fn(hit.value);
   else {
     ask(url);

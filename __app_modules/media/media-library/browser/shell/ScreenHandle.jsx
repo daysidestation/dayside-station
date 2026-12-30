@@ -46,7 +46,8 @@ import { deviceKind, friendlyStepLabel, failureReason } from "../cast/castCopy.j
 import { executeItemAction } from "../actions/itemAction.js";
 import { UndoAction } from "../cast/DispatchProgressTray.jsx";
 import { useNav } from "./NavProvider.jsx";
-import { presentTitle } from "../browse/tilePresentation.js";
+import { itemName } from "../../../../../shared/contracts/media/itemName.mjs";
+import { readableTitle } from "../household/householdModel.js";
 import { pickHandleScreen, pickHandlePlay, handlePlayView } from "./screenHandleModel.js";
 import { isHubSpeaker, speakerLinkStep, SPEAKER_DID_NOT_CONNECT } from "../cast/speakerStart.js";
 import { playbackStateLabel } from "./stateCopy.js";
@@ -194,7 +195,7 @@ function PlayBar({ record }) {
   }
   const attemptId = record.attemptId ?? record.dispatchId;
   const name = deviceName(device, deviceId);
-  const title = record.item?.title ?? record.title ?? presentTitle(snapshot?.currentItem) ?? 'it';
+  const title = itemName(record.item) ?? itemName(record) ?? itemName(snapshot?.currentItem) ?? 'it';
 
   const lastStatus = useRef(null);
   useEffect(() => {
@@ -248,7 +249,7 @@ function PlayBar({ record }) {
   if (view.status === 'failed' || view.status === 'preempted') {
     const didNotConnect = hubSpeaker && view.phase === 'unconfirmed' && record.reason === SPEAKER_DID_NOT_CONNECT;
     const headline = view.status === 'preempted'
-      ? `${name} is now playing ${presentTitle(view.other) ?? view.other?.title ?? 'something else'}`
+      ? `${name} is now playing ${itemName(view.other) ?? 'something else'}`
       : didNotConnect ? "Didn't connect"
         : view.phase === 'unconfirmed' ? `${name} may not have started` : `${name} didn't start`;
     const why = view.status === 'failed' && !didNotConnect ? failureReason(record, view.phase, deviceKind(device)) : null;
@@ -326,7 +327,7 @@ function HandleBar({ deviceId, why }) {
   if (!item) return null;
   if (handleSuppressed(stops.get(deviceId), snapshot)) return null;
   // The item asked for (Next) shows at once, until the screen answers.
-  const title = playView.itemTitle ?? presentTitle(item) ?? item.contentId;
+  const title = playView.itemTitle ?? readableTitle(item);
   return (
     <Bar deviceId={deviceId} status={playView.state === 'paused' ? 'paused' : 'playing'} title={title} name={name}
       stateLine={playView.cue ?? playbackStateLabel(playView.state)} onOpen={() => push('peek', { deviceId })}>

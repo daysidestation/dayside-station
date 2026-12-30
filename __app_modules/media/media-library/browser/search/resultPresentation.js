@@ -5,33 +5,7 @@
 import { looksLikeMachineTitle } from "../../../../../frontend/src/hooks/useStreamingSearch.js";
 import { sourceLabel } from "../../../../../__capabilities/content-catalog/browser/source-labels.mjs";
 import { parseDateTitle, presentTitle } from "../browse/tilePresentation.js";
-import { isBook, kindLabel, unitWords, wordsOf } from "../../../../../__capabilities/content-catalog/browser/kind-labels.mjs";
-
-const TYPE_LABELS = {
-  movie: 'Movie',
-  show: 'TV Show',
-  series: 'TV Show',
-  season: 'Season',
-  episode: 'Episode',
-  album: 'Album',
-  artist: 'Artist',
-  track: 'Track',
-  audiobook: 'Audiobook',
-  book: 'Book',
-  photo: 'Photo',
-  video: 'Video',
-  watchlist: 'Watchlist',
-  program: 'Program',
-  menu: 'Menu',
-  audio: 'Audio',
-  game: 'Game',
-  playlist: 'Playlist',
-  collection: 'Collection',
-};
-
-const PLURAL_TYPE_LABELS = new Map(
-  [...new Set(Object.values(TYPE_LABELS))].map(label => [`${label.toLowerCase()}s`, label]),
-);
+import { isBook, kindLabel, kindNamed, kindWord, unitWords, wordsOf } from "../../../../../__capabilities/content-catalog/browser/kind-labels.mjs";
 
 const CHILD_NOUNS = {
   show: 'episode',
@@ -46,18 +20,6 @@ const CHILD_NOUNS = {
   program: 'item',
   menu: 'item',
 };
-
-// Normalize only plural labels we already use for media types; custom library
-// names such as "News" and "Series" must remain exactly as Plex supplied them.
-function singularize(label) {
-  const raw = String(label);
-  return PLURAL_TYPE_LABELS.get(raw.trim().toLowerCase()) || raw;
-}
-
-function capitalize(word) {
-  const w = String(word);
-  return w.charAt(0).toUpperCase() + w.slice(1);
-}
 
 function rawType(row) {
   const t = row?.type ?? row?.metadata?.type ?? row?.mediaType;
@@ -150,13 +112,13 @@ export function resultSubtitle(row, { context: withContext = true } = {}) {
   const parts = [];
   const type = rawType(row);
   let section = row?.metadata?.librarySectionTitle
-    ? singularize(row.metadata.librarySectionTitle)
+    ? kindNamed(row.metadata.librarySectionTitle) ?? String(row.metadata.librarySectionTitle)
     : null;
   // A film library's name says no more than the kind: "Film", once.
-  if (section && type === 'movie' && /^(movie|film)$/i.test(section)) section = null;
+  if (type === 'movie' && section === 'Film') section = null;
   // By library kind (2026-11-27): an audiobook is "Audiobook", a song "Song".
   const words = wordsOf(row);
-  let typeLabel = kindLabel(row) ?? (type ? (TYPE_LABELS[type] ?? capitalize(type)) : null);
+  let typeLabel = kindLabel(row);
 
   const says = section && words && typeLabel
     ? sectionSays(section, typeLabel, typeLabel.toLowerCase() === words.unit ? words.units : words.collections) : null;
@@ -174,7 +136,8 @@ export function resultSubtitle(row, { context: withContext = true } = {}) {
     );
     if (redundant) typeLabel = null;
   }
-  if (typeLabel) parts.push(typeLabel);
+  // An episode is told by its place, but where the page says that itself.
+  if (typeLabel) parts.push(withContext ? kindWord(row) : typeLabel);
 
   // For a music track, the artist/album is what actually distinguishes two
   // rows with the same title ("Hey Jude" the single vs the album cut). Show

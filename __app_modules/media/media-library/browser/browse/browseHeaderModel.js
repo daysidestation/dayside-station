@@ -37,11 +37,6 @@ function count(n, one, many = `${one}s`) {
   return `${value} ${value === 1 ? one : many}`;
 }
 
-/** The kind of page in one word: Author, Artist, Book, Album, TV Show, Season, … */
-export function headerKind(item) {
-  return kindLabel(item);
-}
-
 /**
  * Key facts, in reading order: kind, year, content rating, up to three
  * genres, countries (people), counts. `itemCount` is the listed total when
@@ -55,7 +50,7 @@ export function headerFacts(item, { itemCount = null, durationSeconds = null, un
   const m = item.metadata ?? {};
   const type = typeOf(item);
   const unit = unitWords(item);
-  const facts = [headerKind(item)];
+  const facts = [kindLabel(item)];
   if (m.year) facts.push(String(m.year));
   if (m.contentRating) facts.push(String(m.contentRating));
   if (type === 'artist' && Array.isArray(m.countries) && m.countries.length) facts.push(m.countries.slice(0, 2).join(', '));
@@ -302,11 +297,11 @@ function sharedPlural(rows, word) {
 
 const SECTION_ORDER = [
   ['album', (book, rows) => sharedPlural(rows, 'collections') ?? (book ? 'Books' : 'Albums')],
-  ['show', () => 'Shows'],
-  ['movie', () => 'Movies'],
+  ['show', () => 'TV Shows'],
+  ['movie', () => 'Films'],
   ['season', () => 'Seasons'],
   ['episode', () => 'Episodes'],
-  ['track', (book, rows) => sharedPlural(rows, 'units') ?? (book ? 'Chapters' : 'Tracks')],
+  ['track', (book, rows) => sharedPlural(rows, 'units') ?? (book ? 'Chapters' : 'Songs')],
 ];
 
 /**

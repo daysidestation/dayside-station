@@ -13,6 +13,7 @@
 import { assembleSuggestions } from "../domain/mediaSuggestions.mjs";
 import { withArt } from "../../../../../__capabilities/content-catalog/server/media-terms.mjs";
 import { isEphemeralContentId } from "../../../../../__capabilities/playback/server/ephemeral-content.mjs";
+import { itemName } from "#shared/contracts/media/itemName.mjs";
 const SCREEN_ID = /^(fleet|browser|screen):[A-Za-z0-9._-]{1,96}$/;
 const CANDIDATES_PER_ROW = 12;
 const NO_CARRY_ON = Object.freeze({ items: [], unresolved: 0 });
@@ -76,7 +77,7 @@ export class MediaSuggestionsService {
 
   async #favourites(householdId) {
     const { items } = await this.#memory.listFavourites(householdId);
-    return (items || []).filter((f) => !isEphemeralContentId(f?.id)).slice(0, CANDIDATES_PER_ROW).map((f) => ({
+    return (items || []).filter((f) => !isEphemeralContentId(f?.id) && itemName(f)).slice(0, CANDIDATES_PER_ROW).map((f) => ({
       id: f.id, kind: f.kind ?? 'item', type: f.type ?? null, title: f.title ?? null, thumbnail: f.thumbnail ?? null,
     }));
   }
@@ -87,7 +88,7 @@ export class MediaSuggestionsService {
     return { unresolved, items: (items || []).map((e) => ({
       id: e.contentId, kind: 'item', type: e.type ?? null, title: e.title ?? null, thumbnail: e.thumbnail ?? null, art: e.art ?? null,
       reason: e.reason ?? null, percent: e.percent ?? null, playhead: e.playhead ?? null, duration: e.duration ?? null,
-      playedOn: e.playedOn?.deviceId ?? null,
+      playedOn: e.playedOn?.deviceId ?? null, lastPlayed: e.lastPlayed ?? null,
       parentId: qualify(e.parentId, e.contentId),
       grandparentId: qualify(e.grandparentId, e.contentId),
       parentTitle: e.parentTitle ?? null, grandparentTitle: e.grandparentTitle ?? null,

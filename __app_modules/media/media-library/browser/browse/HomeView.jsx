@@ -37,7 +37,7 @@ import { AREA_LABEL } from "../shell/navContext.js";
 import mediaLog from "../logging/mediaLog.js";
 import { ArtCollection } from "../shared/ArtCollection.jsx";
 import { HomeTile } from "./HomeTile.jsx";
-import { collapseEditions, editionsLabel, presentTitle, progressPercent } from "./tilePresentation.js";
+import { collapseEditions, editionsLabel, progressPercent, tileName } from "./tilePresentation.js";
 import { TileLine, TileGrid, TileLineShape } from "./TileLine.jsx";
 import { PicksLine } from "./PicksLine.jsx";
 import { OccasionTiles, OccasionsShape, occasionsPath } from "./OccasionTiles.jsx";
@@ -117,6 +117,8 @@ export function tileMeta(rowId, item, entry, nameFor, { editionCount = 1 } = {})
 export function tileContext(item) {
   const line = [item?.grandparentTitle, item?.parentTitle]
     .filter((part) => typeof part === 'string' && part.trim())
+    // One that goes by its show does not say it twice.
+    .filter((part) => part.trim() !== tileName(item))
     .filter((part, i, all) => all.indexOf(part) === i)
     .join(' · ');
   return line || null;
@@ -175,7 +177,13 @@ export function HomeView({ section = null }) {
   const carryPending = useRetryDegradedResource(suggestions, deviceId);
   useRetryDegradedResource(carryOn, deviceId);
   const favourites = useFavourites();
-  const { run, overlays, nameFor } = useItemVerbs();
+  const { run: runVerb, overlays, nameFor } = useItemVerbs();
+  // What was started from this page, here or on a device: the reader's own plays.
+  const startedHere = useRef(new Set());
+  const run = (kind, item, from) => {
+    if (/^(play|continue)/.test(kind) && item?.id) startedHere.current.add(item.id);
+    return runVerb(kind, item, from);
+  };
   const { labelsFor, destinationFor } = usePlayDestination();
   // Occasions rank the screen this browser plays to (a film's destination) as well as its own.
   const aimId = destinationFor({ type: 'movie' })?.targetIds?.[0] ?? null;
@@ -202,7 +210,7 @@ export function HomeView({ section = null }) {
   const rowItems = (id) => rows.find(row => row.id === id)?.items ?? [];
   // Rows the server cannot name yet keep a place until the one more read has answered.
   const carryWaiting = carryPending ? suggestions.data?.unresolved ?? 0 : 0;
-  const carryItems = useFilledRows(rowItems('carry-on'), carryWaiting);
+  const carryItems = useFilledRows(rowItems('carry-on'), carryWaiting, (row) => row.playedOn === deviceId || startedHere.current.has(row.id));
   const favouriteItems = rowItems('favourites');
   const pickItems = Array.isArray(picks.data?.items) ? picks.data.items : [];
   const areas = useMemo(() => findAreas(config.data?.searchScopes), [config.data]);
@@ -240,7 +248,7 @@ export function HomeView({ section = null }) {
     if (!item) return null;
     // Where the tap was, for the play's context (media tech doc, "The item channel").
     const entryPoint = { point: 'home', section: rowId, position };
-    const title = presentTitle(raw) ?? item.title;
+    const title = tileName(raw);
     const spoken = title ?? 'this';
     const entry = carryById.get(item.id) ?? null;
     const favourite = favourites.has(item.id);

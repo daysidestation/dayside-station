@@ -7,6 +7,8 @@
 //     it reads "<where it came from> · <short date>".
 //   - Editions of one thing in a row ("Persuasion" ×4) collapse to one tile.
 
+import { containerName, itemName, ownTitle } from '../../../../../shared/contracts/media/itemName.mjs';
+
 const COMPACT_DATE = /^(\d{4})(\d{2})(\d{2})(?:[T_-]?\d{4,6})?$/;
 const ISO_DATE = /^(\d{4})[-._](\d{2})[-._](\d{2})(?:[T _-]\d{2}[:._]?\d{2}(?:[:._]?\d{2})?(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?)?$/;
 
@@ -30,15 +32,6 @@ export function shortDate(date, { locale, now = new Date() } = {}) {
   return date.toLocaleDateString(locale, sameYear ? { month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
-function usefulParent(raw) {
-  const parent = String(raw?.parentTitle ?? '').trim();
-  const grand = String(raw?.grandparentTitle ?? '').trim();
-  // "Season 1" names nothing: the show above it does.
-  const generic = !parent || /^(season|series|specials?|volume|vol\.?|disc|part)\s*\d*$/i.test(parent);
-  if (!generic) return parent;
-  return grand || '';
-}
-
 /**
  * The title to show. A date-named item reads "<show or source> · Oct 5" (the
  * date alone when nothing names its source); everything else is its title.
@@ -49,8 +42,13 @@ export function presentTitle(raw, options = {}) {
   const date = parseDateTitle(title);
   if (!date) return title ?? null;
   const when = shortDate(date, options);
-  const source = usefulParent(raw);
+  const source = containerName(raw);
   return source ? `${source} · ${when}` : when;
+}
+
+/** What a tile is called: its title, else the show or container it is in, else null: then nobody could tell what it is. */
+export function tileName(raw) {
+  return ownTitle(raw) ? presentTitle(raw) : itemName(raw);
 }
 
 /** Same thing, whatever its punctuation, accents or case ("Persuasion", "PERSUASION!"). */

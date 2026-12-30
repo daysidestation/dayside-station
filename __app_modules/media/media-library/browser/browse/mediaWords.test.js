@@ -107,7 +107,7 @@ describe('one row per kind: label, place, person, links', () => {
     ['episode', 'Episode', 'Harbor Lane · S1 E3', '', ['Season: Season 1', 'Show: Harbor Lane']],
     ['namedSeasonEpisode', 'Episode', 'The Lost Reels · S1 E3', '', ['Season: The Lost Reels', 'Show: Harbor Lane']],
     ['season', 'Season', null, '', ['Show: Harbor Lane']],
-    ['show', 'Show', null, '', []],
+    ['show', 'TV Show', null, '', []],
     ['lesson', 'Lesson', 'How to Listen · Lesson 2 of 31', '', ['Course: How to Listen', 'Show: Great Lessons']],
     ['sessionInSeason1', 'Session', 'Morning Stretch · Session 3 of 12', '', ['Season: Season 1', 'Show: Morning Stretch']],
     ['sessionInSeason2', 'Session', 'Morning Stretch · Season 2 · Session 3 of 12', '', ['Season: Season 2', 'Show: Morning Stretch']],
@@ -118,8 +118,8 @@ describe('one row per kind: label, place, person, links', () => {
     ['courseSeason', 'Course', null, '', ['Show: Great Lessons']],
     ['showOfCourses', 'Collection', null, '', []],
     // The album artist is the one maker: a link under the maker's label, no second line.
-    ['track', 'Track', 'Night Songs · Track 3 of 12', '', ['Album: Night Songs', 'Artist: Ada Quill']],
-    ['compilationTrack', 'Track', 'Winter Mix · Track 3 of 12', 'Ada Quill & Mara Fenwick', ['Album: Winter Mix', 'Album artist: Various Artists']],
+    ['track', 'Song', 'Night Songs · Track 3 of 12', '', ['Album: Night Songs', 'Artist: Ada Quill']],
+    ['compilationTrack', 'Song', 'Winter Mix · Track 3 of 12', 'Ada Quill & Mara Fenwick', ['Album: Winter Mix', 'Album artist: Various Artists']],
     ['album', 'Album', null, '', ['Artist: Ada Quill']],
     ['artist', 'Artist', null, '', []],
     ['audiobook', 'Book', null, '', ['Author: Tomas Reed']],
@@ -157,7 +157,7 @@ describe('one row per kind: label, place, person, links', () => {
 
 describe('headerFacts in the server\'s words', () => {
   it.each([
-    ['show', {}, ['Show', '2018', '4 seasons', '155 episodes']],
+    ['show', {}, ['TV Show', '2018', '4 seasons', '155 episodes']],
     ['season', {}, ['Season', '52 episodes']],
     ['courseSeason', {}, ['Course', '31 lessons']],
     ['sessionSeason', {}, ['Season', '12 sessions']],
@@ -328,7 +328,7 @@ describe('rows and result lines', () => {
     ['film', 'Film · 2 hr 16 min'],
     ['talk', 'Talk · 12 min'],
     ['chapter', 'Audiobook · Tomas Reed — The Salt Road · 3 min'],
-    ['episode', 'TV Show · Episode · 12 min'],
+    ['episode', 'TV Show · S1 E3 · 12 min'],
     ['hymn', 'Hymn · 3 min'],
   ])('%s says the library and the kind once', (name, line) => {
     expect(resultSubtitle(ITEMS[name])).toBe(line);

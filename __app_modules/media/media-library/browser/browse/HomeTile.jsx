@@ -17,6 +17,8 @@ import React, { useEffect } from 'react';
 import { Loader } from '@mantine/core';
 import { PlainButton } from "../shared/PlainButton.jsx";
 import { IconPlayerPlayFilled, IconPlayerPauseFilled, IconCast, IconCheck } from '@tabler/icons-react';
+import { untitled } from "../../../../../__capabilities/content-catalog/browser/kind-labels.mjs";
+import { tileName } from "./tilePresentation.js";
 import mediaLog from "../logging/mediaLog.js";
 import { useUnwatchedCount } from "./unwatchedCounts.js";
 import { ItemMenu } from "../household/ItemMenu.jsx";
@@ -46,9 +48,9 @@ export function HomeTile({
   onPlay = null, playLabel = null, playWords = 'Play', playElsewhere = false, onPlayOn = null, playAsks = false,
   layout = 'row', quick = null, context = null, when = null,
 }) {
-  const title = titleOverride ?? item?.title ?? 'Untitled';
+  const title = titleOverride ?? tileName(item) ?? untitled(item);
   // The server leaves out what it cannot name, so this is a fault worth finding.
-  const unnamed = !(titleOverride ?? item?.title);
+  const unnamed = !(titleOverride ?? tileName(item));
   const itemId = item?.id ?? null;
   useEffect(() => { if (unnamed) mediaLog.homeTileUntitled({ contentId: itemId }); }, [unnamed, itemId]);
   const pictureName = pictureLabel ?? title;

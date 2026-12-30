@@ -42,6 +42,16 @@ function build({ rows = [], favourites = [], candidates = [], ranked = [], added
 }
 
 describe('MediaPicksService', () => {
+  it('leaves out what nothing names, whatever it comes from, and a next part still asked for', async () => {
+    const store = memoryStore();
+    const { service } = build({ store,
+      candidates: [{ contentId: 'plex:n', reason: 'next-episode', title: null }, { contentId: 'plex:w', reason: 'next-episode', title: null, grandparentTitle: 'Harbor Lane', unresolved: true }],
+      favourites: [{ id: 'plex:f', kind: 'item', title: null }],
+      added: [{ id: 'plex:a', type: 'movie', title: ' ', addedAt: ago(1) }],
+      unwatched: [{ id: 'plex:u', type: 'movie', title: null }, { id: 'plex:s', type: 'episode', title: null, grandparentTitle: 'Harbor Lane' }] });
+    expect((await service.picks({})).items.map((p) => p.id)).toEqual(['plex:s']);
+  });
+
   it('picks from the household library with one reason each: next, quiet favourite, added this week, not watched', async () => {
     const { service } = build({
       candidates: [
@@ -91,7 +101,7 @@ describe('MediaPicksService', () => {
   });
 
   it('is the same all day, built once; a new day builds again', async () => {
-    const { service, library, setLocal } = build({ unwatched: Array.from({ length: 12 }, (_, i) => ({ id: `plex:u${i}`, type: 'movie' })) });
+    const { service, library, setLocal } = build({ unwatched: Array.from({ length: 12 }, (_, i) => ({ id: `plex:u${i}`, title: 'A movie', type: 'movie' })) });
     const morning = await service.picks({});
     setLocal('2026-12-01 21:00:00');
     expect(await service.picks({})).toEqual(morning);
@@ -103,7 +113,7 @@ describe('MediaPicksService', () => {
   });
 
   it('applies what is playing and what was removed on every read', async () => {
-    const { service, memory } = build({ unwatched: [{ id: 'plex:a', type: 'movie' }, { id: 'plex:b', type: 'movie' }] });
+    const { service, memory } = build({ unwatched: [{ id: 'plex:a', title: 'A movie', type: 'movie' }, { id: 'plex:b', title: 'A movie', type: 'movie' }] });
     expect((await service.picks({})).items).toHaveLength(2);
     memory.nowPlaying.mockResolvedValueOnce({ known: true, list: [{ contentId: 'plex:a' }] });
     memory.listRemoved.mockResolvedValueOnce({ items: [{ id: 'plex:b' }] });
@@ -111,7 +121,7 @@ describe('MediaPicksService', () => {
   });
 
   it('a failing source is logged and left out; the others still come back', async () => {
-    const { service, library, logger } = build({ unwatched: [{ id: 'plex:u', type: 'movie' }] });
+    const { service, library, logger } = build({ unwatched: [{ id: 'plex:u', title: 'A movie', type: 'movie' }] });
     library.recentlyAdded.mockRejectedValueOnce(new Error('plex down'));
     const { items } = await service.picks({});
     expect(items.map((p) => p.id)).toEqual(['plex:u']);
@@ -120,8 +130,8 @@ describe('MediaPicksService', () => {
 
   it('a day whose library failed is not kept: the next read chooses again, and only a whole day is stored', async () => {
     const store = memoryStore();
-    const { service, library } = build({ store, unwatched: [{ id: 'plex:u', type: 'movie' }],
-      added: [{ id: 'plex:new', type: 'movie', addedAt: ago(1) }] });
+    const { service, library } = build({ store, unwatched: [{ id: 'plex:u', title: 'A movie', type: 'movie' }],
+      added: [{ id: 'plex:new', title: 'A movie', type: 'movie', addedAt: ago(1) }] });
     // Plex answered for one library and failed another: not a day to hold until midnight.
     library.unwatched.mockResolvedValueOnce({ items: [], failed: ['6'] });
     expect((await service.picks({})).items.map((p) => p.id)).toEqual(['plex:new']);
@@ -136,7 +146,7 @@ describe('MediaPicksService', () => {
 
   it('a restart on the same day reads the same picks, even when the library changed meanwhile', async () => {
     const store = memoryStore();
-    const unwatched = Array.from({ length: 12 }, (_, i) => ({ id: `plex:u${i}`, type: 'movie' }));
+    const unwatched = Array.from({ length: 12 }, (_, i) => ({ id: `plex:u${i}`, title: 'A movie', type: 'movie' }));
     const first = build({ store, unwatched });
     const before = (await first.service.picks({})).items.map((p) => p.id);
     // A new process, later the same day, with a different library answer.
@@ -151,7 +161,7 @@ describe('MediaPicksService', () => {
 
   it('a watched mark filters the day\'s picks and never chooses them again, across a restart too', async () => {
     const store = memoryStore();
-    const unwatched = Array.from({ length: 12 }, (_, i) => ({ id: `plex:u${i}`, type: 'movie' }));
+    const unwatched = Array.from({ length: 12 }, (_, i) => ({ id: `plex:u${i}`, title: 'A movie', type: 'movie' }));
     const { service, library } = build({ store, unwatched });
     const before = (await service.picks({})).items.map((p) => p.id);
     await service.noteWatched(before[1], true);
@@ -167,7 +177,7 @@ describe('MediaPicksService', () => {
 
   it('a picked show leaves while one of its episodes is playing', async () => {
     const { service, memory } = build({
-      unwatched: [{ id: 'plex:show', type: 'show' }, { id: 'plex:film', type: 'movie' }],
+      unwatched: [{ id: 'plex:show', title: 'A show', type: 'show' }, { id: 'plex:film', title: 'A movie', type: 'movie' }],
       described: { 'plex:ep3': { parentId: '701', grandparentId: 'show' } },
     });
     memory.nowPlaying.mockResolvedValue({ known: true, list: [{ contentId: 'plex:ep3' }] });

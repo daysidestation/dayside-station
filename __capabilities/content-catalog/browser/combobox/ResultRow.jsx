@@ -30,6 +30,8 @@
 import React from 'react';
 import { ActionIcon, Button, Menu } from '@mantine/core';
 import { IconPlayerPlay, IconPlayerPause, IconCast, IconDotsVertical } from '@tabler/icons-react';
+import { itemName } from "../../../../shared/contracts/media/itemName.mjs";
+import { untitled } from "../lib/kindLabel.js";
 import { isContainer } from "./comboboxMachine.js";
 import { usePressHoldOffer } from "../../../../frontend/src/lib/ui/usePressHoldOffer.js";
 import { TopMoreMenu } from "../../../../frontend/src/lib/ui/TopMore.jsx";
@@ -333,7 +335,7 @@ export function ResultRow({ item, title, subtitle, art = null, leading = null, o
   const container = item ? isContainer(item) : false;
   const idPart = item?.id ?? 'row';
   const rowTestId = testId ?? `result-row-${idPart}`;
-  const displayTitle = title || item?.title || 'Untitled';
+  const displayTitle = title || itemName(item) || untitled(item);
 
   return (
     <>

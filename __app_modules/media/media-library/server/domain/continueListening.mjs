@@ -50,9 +50,6 @@ export const CONTINUE_DROPPED_KINDS = Object.freeze(new Set(['app', 'not-househo
 export const DEFAULT_UNPLAYED_DAYS = 90;
 /** Long audio with no library kind known (the phone's long-form line). */
 export const LONG_FORM_SECONDS = 20 * 60;
-
-/** With less than this left of it, an item is as good as finished: there is nothing to come back for. */
-export const NEARLY_DONE_SEC = 120;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const AUDIO_TYPES = new Set(['track', 'audiobook', 'podcast', 'audio']);
 /** Text kinds that are Continue listening's (a hymn is sung, not resumed). */
@@ -231,9 +228,6 @@ export function judgeContinueGroup({
   let remainingSec = Math.max(0, duration - playhead);
   if (partIndex >= 0) {
     for (const p of parts.slice(partIndex + 1)) remainingSec += Number(p.duration) || 0;
-  }
-  if (!textCollection && partIndex >= 0 && partIndex === parts.length - 1 && duration > 0 && remainingSec < NEARLY_DONE_SEC) {
-    return { status: 'out', reason: 'finished' };
   }
   const row = {
     contentId: groupId,

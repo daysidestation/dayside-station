@@ -77,7 +77,7 @@ import { TopMoreList } from '@/lib/ui/TopMore.jsx';
 import { FEATURED_SOURCE, OTHER_SOURCES_PATH, countLabel, featuredUrl, groupLibraries, groupSources, isEmptyShelf, isLibraryIndex, isPagesOnly, isReadingSource, isShelfRow, orderSources, recentPathOf, sampleLine, sourceOf, summaryUrl, wholeShelf } from "./shelfModel.js";
 import { readingOf } from "../lib/reading.js";
 import { rowHoldProps } from "./rowHold.js";
-import { claimShelves, forgetShelves, keepShelves, knownShelf, putShelf, useShelfRows, useShelfSummaries } from "./shelfSummaries.js";
+import { claimShelves, forgetShelves, keepShelves, knownShelf, openedShelf, putShelf, useShelfRows, useShelfSummaries } from "./shelfSummaries.js";
 import { browseListUrl } from "./browsePath.js";
 import { PublicAuthContext } from '../../../../../frontend/src/modules/Auth/PublicAuthContext.jsx';
 import { AccessSessionContext } from '../../../../../frontend/src/modules/Auth/useAccessSession.js';
@@ -274,6 +274,7 @@ function BrowsePage({
   const loading = list.loading;
   const error = refused ? list.refreshFailed : list.error;
   useEffect(() => { if (refused) forgetShelves(); }, [refused]);
+  useEffect(() => { if (!isRoot) openedShelf(browseListUrl(path)); }, [isRoot, path]);
   const items = useMemo(() => {
     const rows = dedupeSourceRows(naturalBrowseOrder(rawItems));
     return isRoot || isSources ? orderSources(rows) : rows;

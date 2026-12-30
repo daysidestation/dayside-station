@@ -704,8 +704,9 @@ describe('HomeView: the lead, the rows and what a part belongs to', () => {
   });
 
   it('tileContext and tileWhen', () => {
-    expect(tileContext({ grandparentTitle: 'Bluey', parentTitle: 'Season 1' })).toBe('Bluey · Season 1');
-    expect(tileContext({ parentTitle: 'Abbey Road' })).toBe('Abbey Road');
+    expect(tileContext({ title: 'Camping', grandparentTitle: 'Bluey', parentTitle: 'Season 1' })).toBe('Bluey · Season 1');
+    expect(tileContext({ title: 'Something', parentTitle: 'Abbey Road' })).toBe('Abbey Road');
+    expect(tileContext({ grandparentTitle: 'Bluey', parentTitle: 'Season 1' })).toBe('Season 1');
     expect(tileContext({ title: 'Arrival' })).toBeNull();
     expect(tileWhen(null)).toBeNull();
     expect(tileWhen({ lastPlayed: '2020-03-04 21:00:00' })).toMatch(/2020/);
@@ -726,6 +727,19 @@ describe('HomeView: covers shown together share one frame', () => {
     expect(rows[0].closest('[data-art-mix]')).toHaveAttribute('data-art-mix', 'mixed');
     expect(rows.map((f) => f.getAttribute('data-art-frame'))).toEqual(['square', 'square', 'square']);
     expect(frameOf('plex:lead')).toHaveAttribute('data-art-frame', 'tall');
+  });
+});
+
+describe('HomeView: something with no name', () => {
+  const nameless = (id, more = {}) => ({ id, kind: 'item', type: 'movie', title: null, reason: 'unfinished', playhead: 60, duration: 600, ...more });
+  const offering = (items) => ({ [SUGGESTIONS]: { deviceId: 'browser:me', generatedAt: 'g2', empty: false, rows: [{ id: 'carry-on', title: 'Carry on', items }] } });
+  const names = () => within(screen.getByTestId('home-row-carry-on')).getAllByRole('button', { name: /^Open / }).map((b) => b.getAttribute('aria-label'));
+
+  it('goes by its series where that has a name', async () => {
+    routes(offering([nameless('plex:a', { type: 'episode', grandparentTitle: 'Harbor Lane' })]));
+    renderHome();
+    await screen.findByTestId('home-row-carry-on');
+    expect(names()).toEqual(['Open Harbor Lane']);
   });
 });
 

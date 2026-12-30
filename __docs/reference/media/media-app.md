@@ -1047,7 +1047,9 @@ with no picture shows the sign for its kind, never a letter. From the top:
 2. **Carry on** (job 2), absent when empty (`GET
    /suggestions?deviceId=<this device>`, its `carry-on` row, already
    qualified and ranked by the server; see Carry on below). A favourite the
-   household is partway through is here, not under Favourites. The first item
+   household is partway through is here, not under Favourites. Something with no
+   name of its own goes by its show or container; with none of these it is not offered,
+   here or in any section, and the next one takes its row. The first item
    is the lead (large, with the filled button); each says how much is left and on which screen, a series' next
    episode, or, when screens hold different spots, both ("12 m on Kid's
    tablet · 1 h 20 m on Living Room TV"). Playing a TV episode from here (its
@@ -1902,7 +1904,9 @@ remain generic filesystem media.
 - **Kinds are named by library** (`content-catalog/browser/lib/kindLabel.js`,
   shared by the search rows, result subtitles and the headers): an audiobook
   library's track is an **Audiobook**, its album a **Book**, its artist an
-  **Author**; a music track is a **Song**; a movie a **Film**; never "Track".
+  **Author**; a music track is a **Song**; a movie a **Film**; never "Track". A row
+  tells an episode by its place, **S2 E4**. A kind with no word of its own has none:
+  nothing is printed. History counts and "Untitled …" use the same words.
 
 Logs: `browse.header-shown`, `browse.parent-opened`, `browse.crumb-opened`,
 `browse.sole-season`, `browse.summary-expanded`, `browse.prefetched` (debug),
@@ -2182,7 +2186,7 @@ Paths are under `B/` unless they start elsewhere.
 
 **Catalog · root** (`browse/BrowseView.jsx`)
 - Art shape: a shelf row has an icon or nothing, never a cover (`:617`, `Browse.scss:428`).
-- Presence: a shelf whose summary read fails says "Couldn’t read this shelf"; it never reads 0. One already known keeps its last count. A server fault or no network is asked again after 10 s, 30 s, 60 s, then every 5 minutes, while the page is open; a refusal such as "not found" is remembered until Retry or another person (`browse/shelfSummaries.js`).
+- Presence: a shelf whose summary read fails says "Couldn’t read this shelf"; it never reads 0. One already known keeps its last count. A server fault or no network is asked again after 10 s, 30 s, 60 s, then every 5 minutes, while the page is open; a refusal such as "not found" is remembered for an hour, or until Retry, another person or opening the shelf (`browse/shelfSummaries.js`).
 - Length: names and sample titles are cut with an ellipsis (`Browse.scss:387-402`).
 - Count: empty shelves are grouped apart (`:783-787`); "Nothing here yet" and "No other sources" (`:759-760,793`).
 - Outcome: loading holds the page itself (`CatalogShape` in `browse/ShelfIndex.jsx`): the same groups, columns and row classes, with a bar for each name, count and line of titles, and Books and magazines and Other sources where they end up. The libraries, then each row's count, take their places inside it. A failure keeps that space with Retry; when only the featured libraries fail, the books beside them stay open. Empty has its own words.
@@ -2853,7 +2857,7 @@ to carry on is correct, and leads with search and Catalog.
   video after a workout is not offered either. Then, in order, an entry is
   dropped as: `kind:<kind>` (any kind but media), `song` (type `track`),
   `finished`, `too-short` (under 5 minutes long), `barely-started` (under a
-  minute or under 3% in), `credits` (past 95%, or under two minutes left), `stale` (last played more than
+  minute or under 3% in), `stale` (last played more than
   30 days ago for a film, 21 for an episode, 14 for anything else; a next
   episode by when the one before it was finished). A Continue listening row
   (a book, a talk) has already been judged by
@@ -2862,16 +2866,26 @@ to carry on is correct, and leads with search and Catalog.
   which leave out a book whose newest play was an app's or a test's, for the
   phone's Continue and here alike. Ambient (the car, a phone), scheduled (a
   routine-started bedtime story) and occasion (a talk from a household list)
-  plays keep it: carry on's own kind rule would drop every book. A book with
-  under two minutes left of its last part counts as finished in both. Forty candidates are read before the cut so
+  plays keep it: carry on's own kind rule would drop every book. A book is
+  finished when every part of it is, never by its last part alone.
+  "Finished" is the library's own completion rule (`watch_completion`, by the
+  progress namespace and the length; 90% where the household set none), and
+  nothing else ends an item: the next episode is offered by the same rule, so
+  a series always has one or the other. Forty candidates are read before the cut so
   dropped ones do not starve the list.
 - *Never provisional.* An item is a row only once it has a name: from the
-  catalog, or as the play ledger wrote it down. One whose lookup has not
+  catalog, or as the play ledger wrote it down. The name is its own title (an
+  id is none), else the show, album or container it is in
+  (`shared/contracts/media/itemName.mjs`); the server applies this one rule to
+  Carry on, the next episodes, Favourites and Something for now, and the page
+  names what it draws by the same function. One whose lookup has not
   answered is left out and counted (`unresolved`, after the same rules and
   limit), and the answer is `degraded`. The page keeps that many places in
   skeleton after the rows; the one more read, ten seconds later, fills them
   without moving a row already drawn (`browse/useFilledRows.js`), and a place
-  nothing came for goes. One the library no longer holds is dropped as `gone`.
+  nothing came for goes. What the reader has just played themselves (on this
+  browser, or started from this page) does move: it leads at once. One nothing
+  names, or the library no longer holds, is dropped as `gone`.
   A tile that still comes without a name reads "Untitled" and logs
   `home.tile-untitled` with its id.
 - *Order.* How recently, how much time was put in, how much is left, whether a

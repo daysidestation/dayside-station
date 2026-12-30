@@ -74,6 +74,7 @@ function mediaFactsOf(item) {
   for (const key of MEDIA_FACT_KEYS) if (meta[key] != null) metadata[key] = meta[key];
   return { thumbnail: item?.thumbnail ?? item?.imageUrl ?? null, duration: item?.duration ?? null, metadata };
 }
+import { itemName } from "#shared/contracts/media/itemName.mjs";
 import { ValidationError } from '#domains/core/errors/index.mjs';
 
 const DEFAULT_DESCRIBE_TIMEOUT_MS = 4000;
@@ -255,6 +256,7 @@ export class HouseholdMediaMemoryService {
   // What carry on's sources last said, for when one cannot be read.
   #lastGood = new Map();
   #outsideSources;
+  #completionRules;
   #callerContent;
   #rememberedMax;
   /** @type {Map<string, {at:number, ttl:number, value:Object|null, facts:Object|null}>} `facts`: what a caller's limits read of it */
@@ -302,6 +304,9 @@ export class HouseholdMediaMemoryService {
     carryOnDeadlineMs = DEFAULT_REQUEST_DEADLINE_MS,
     // () => household media config `continue` ({minListenedMin, unplayedDays}).
     continueConfig = () => null,
+    // { ruleFor(namespace, duration) }: when each library counts something as finished
+    // (household media config `watch_completion`); absent = 90% for all.
+    completionRules = null,
     // () => household media config `play_on_demand.library_kinds` (books / talks / music).
     libraryKinds = () => null,
     // The text: source ({containerOf(id)}), or a function answering it: the book,
@@ -355,6 +360,7 @@ export class HouseholdMediaMemoryService {
     this.#playLedger = playLedger;
     this.#requestDeadlineMs = carryOnDeadlineMs;
     this.#continueConfig = typeof continueConfig === 'function' ? continueConfig : () => null;
+    this.#completionRules = completionRules;
     this.#libraryKinds = typeof libraryKinds === 'function' ? libraryKinds : () => null;
     this.#mediaDescriber = typeof mediaDescriber?.describe === 'function' ? mediaDescriber : null;
     this.#textCollections = typeof textCollections === 'function' ? textCollections : () => textCollections;
@@ -530,11 +536,11 @@ export class HouseholdMediaMemoryService {
     // Why each play happened (continuePolicy.mjs): an item left out keeps its
     // verdict (rankCarryOn drops it, saying why); a list it was queued from is
     // offered in its place, once.
-    // An item is a row only once it has a name: one still asked for is `unresolved` (counted, not
-    // shown), one the library no longer holds is `gone`.
+    // An item is a row only once it has a name (itemName): one still asked for is `unresolved`
+    // (counted, not shown), one nothing names is `gone`.
     const named = [...unfinished, ...listening, ...nextEpisodes].map(({ item, at }) => {
       if (budget.unanswered.has(item.playContentId ?? item.contentId)) return { item: { ...item, unresolved: true }, at };
-      return { item: item.title ? item : { ...item, gone: true }, at };
+      return { item: itemName(item) ? item : { ...item, gone: true }, at };
     });
     const judged = this.#judgeCandidates(named, reading.latestRow);
     const parents = (await this.#withDisplay(this.#parentEntries(judged, removed), budget))
@@ -950,6 +956,7 @@ export class HouseholdMediaMemoryService {
       lastDevice: progress.lastDevice,
       listenedSec: progress.listenedSec,
       listenLegacy: progress.listenLegacy === true,
+      completionRule: this.#completionRules?.ruleFor?.(namespaceId, progress.duration) ?? null,
     }));
   }
 

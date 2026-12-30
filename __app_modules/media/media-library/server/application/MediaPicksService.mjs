@@ -27,6 +27,7 @@
 import { choosePicks, PICKS_DEFAULTS } from "../domain/mediaPicks.mjs";
 import { withArt } from "../../../../../__capabilities/content-catalog/server/media-terms.mjs";
 import { isEphemeralContentId } from "../../../../../__capabilities/playback/server/ephemeral-content.mjs";
+import { itemName, ownTitle } from "#shared/contracts/media/itemName.mjs";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const LEDGER_DAYS = 120;
@@ -45,6 +46,8 @@ const display = (e) => ({
   kind: e.kind ?? (COLLECTION_TYPES.has(e.type) ? 'collection' : 'item'),
   type: e.type ?? null,
   title: e.title ?? null,
+  // With no title of its own it goes by what it is in.
+  ...(ownTitle(e) ? {} : { parentTitle: e.parentTitle ?? null, grandparentTitle: e.grandparentTitle ?? null }),
   thumbnail: e.thumbnail ?? null,
   // The shape its source said, kept with the day.
   ...(e.art ? { art: e.art } : {}),
@@ -97,7 +100,8 @@ export class MediaPicksService {
     const day = await forHousehold(() => this.#day(householdId, date));
     const exclude = await forHousehold(() => this.#excluded(householdId));
     for (const id of day.watched || []) exclude.add(id);
-    const items = day.items.filter((p) => ![p.id, p.parentId, p.grandparentId].some((k) => k && exclude.has(k)));
+    // A stored day may be older than the rule that nothing without a name is offered.
+    const items = day.items.filter((p) => itemName(p) && ![p.id, p.parentId, p.grandparentId].some((k) => k && exclude.has(k)));
     const allowed = await this.#memory.permittedIds?.(items.map((p) => p.id));
     // Said on every read: a stored day may be older than the table of shapes.
     return { date, items: items.filter((p) => !allowed || allowed.has(p.id)).map((item) => withArt(item)) };
@@ -212,7 +216,7 @@ export class MediaPicksService {
   async #source(code, fn) {
     try {
       const items = (await fn()) || [];
-      return { code, items: items.filter((e) => e?.id && !isEphemeralContentId(e.id)) };
+      return { code, items: items.filter((e) => e?.id && !isEphemeralContentId(e.id) && itemName(e)) };
     } catch (error) {
       this.#logger.warn?.('media.picks.source_failed', { source: code, error: error.message });
       return { code, items: [], failed: true };
@@ -250,10 +254,10 @@ export class MediaPicksService {
     // What Carry on shows is not offered again here.
     const shown = new Set(ranked.flatMap((e) => [e.contentId, qualify(e.parentId, e.contentId), qualify(e.grandparentId, e.contentId)]).filter(Boolean));
     return (build.candidates || [])
-      .filter((e) => e?.reason === 'next-episode' && e.contentId && !notMedia.has(e.contentId))
+      .filter((e) => e?.reason === 'next-episode' && e.contentId && !e.unresolved && !notMedia.has(e.contentId))
       .map((e) => ({
         ...display({
-          id: e.contentId, kind: 'item', type: e.type ?? 'episode', title: e.title, thumbnail: e.thumbnail,
+          id: e.contentId, kind: 'item', type: e.type ?? 'episode', title: e.title, thumbnail: e.thumbnail, parentTitle: e.parentTitle, grandparentTitle: e.grandparentTitle,
           parentId: qualify(e.parentId, e.contentId), grandparentId: qualify(e.grandparentId, e.contentId),
         }),
         seriesTitle: e.grandparentTitle ?? e.parentTitle ?? null,

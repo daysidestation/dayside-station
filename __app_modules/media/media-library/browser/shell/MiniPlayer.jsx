@@ -29,7 +29,7 @@ import { HandleHouseMenu } from "../house/HouseQuietControls.jsx";
 import { FlingButton } from "./FlingButton.jsx";
 import { ClientIdentityContext } from "../identity/ClientIdentityProvider.jsx";
 import { displayDeviceName } from "../fleet/deviceDisplay.js";
-import { presentTitle } from "../browse/tilePresentation.js";
+import { readableTitle } from "../household/householdModel.js";
 import { handleStateLabel } from "./stateCopy.js";
 import { heldForFileRepair } from "../cast/castCopy.js";
 import { miniBarVisible } from "./nowPlayingModel.js";
@@ -130,7 +130,7 @@ export function MiniPlayer() {
   const toggleLabel = isPlaying ? 'Pause' : endedItemCanReplay ? 'Play again' : item ? 'Resume' : 'Play';
   // The handle names what is there: the item, and in words what it is doing —
   // "Ready to play", "Paused", "Playing on <this browser>". Never a bare count.
-  const shownTitle = presentTitle(displayItem) ?? displayItem.contentId;
+  const shownTitle = readableTitle(displayItem);
   const stateLine = handleStateLabel(snapshot.state, {
     hasItem: !!item,
     where: displayDeviceName(identity?.displayName ?? identity?.name ?? null, { fallback: 'this device' }),
