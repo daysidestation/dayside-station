@@ -23,6 +23,7 @@ import { useLastPlayed, PeekLastOnLine } from "./PeekLastOn.jsx";
 import { IconArrowsMaximize, IconArrowsMinimize } from '@tabler/icons-react';
 import { UiIcon } from '@/lib/ui/UiIcon.jsx';
 import { useHotkey } from '@/lib/hooks/useHotkey.js';
+import { useDismissLayer } from '@/lib/ui/dismiss/useDismissLayer.js';
 import { useCompactViewport } from '@/lib/ui/useCompactViewport.js';
 import { useSessionController } from "../controller/useSessionController.js";
 import { useSessionControls, secondsUntil, formatClock } from "../controller/useSessionControls.js";
@@ -169,7 +170,7 @@ export function NowPlayingView({ destinationControlRef = null }) {
     });
   }, [isVideo]);
 
-  // ← / → seek 10 s while nothing is being typed; Esc leaves the expanded video.
+  // ← / → seek 10 s while nothing is being typed.
   const seekBy = (event) => {
     const step = seekKeyStep(event);
     if (step == null || !item || typeof transport?.seekRel !== 'function') return false;
@@ -179,11 +180,10 @@ export function NowPlayingView({ destinationControlRef = null }) {
   };
   useHotkey('arrowleft', seekBy, { allowRepeat: true });
   useHotkey('arrowright', seekBy, { allowRepeat: true });
-  useHotkey('escape', () => {
-    if (!expanded) return false;
+  // The expanded player covers the page, so Esc and Back shrink it before they leave.
+  useDismissLayer(expanded, (event) => {
     setExpanded(false);
-    mediaLog.nowPlayingExpanded({ expanded: false, kind: isVideo ? 'video' : 'audio', via: 'escape' });
-    return true;
+    mediaLog.nowPlayingExpanded({ expanded: false, kind: isVideo ? 'video' : 'audio', via: event?.type === 'popstate' ? 'back' : 'escape' });
   });
 
   const expandable = !!item && (isVideo || isAudio);

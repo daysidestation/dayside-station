@@ -63,7 +63,7 @@ export function RenameScreenDialog({
       <Stack component="form" gap="sm" data-testid={`${testid}-dialog`} onSubmit={handleSubmit}>
         <TextInput
           label={nameLabel}
-          description="Every screen in the house has its own name."
+          description="Every device in the house has its own name."
           value={name}
           onChange={event => {
             draftRef.current.nameEdited = true;
@@ -83,7 +83,7 @@ export function RenameScreenDialog({
         {answer?.code === 'NAME_TAKEN' && (
           <div data-testid={`${testid}-taken`} role="alert">
             <Text size="sm">
-              “{answer.name}” is already the name of {answer.heldBy ? nameOf(answer.heldBy) : 'another screen'}.
+              “{answer.name}” is already the name of {answer.heldBy ? nameOf(answer.heldBy) : 'another device'}.
             </Text>
             {answer.suggestion && (
               <Button
@@ -102,7 +102,7 @@ export function RenameScreenDialog({
         )}
         {answer?.code === 'ROUTINES_TARGET' && (
           <div data-testid={`${testid}-routines`} role="alert">
-            <Text size="sm">These routines start playback on this screen. They follow the screen, so they keep working after the rename:</Text>
+            <Text size="sm">These routines start playback on this device. They follow the device, so they keep working after the rename:</Text>
             <List size="sm" mt={4}>
               {(answer.routines ?? []).map((r) => <List.Item key={r.id}>{r.name}</List.Item>)}
             </List>

@@ -1,5 +1,5 @@
 // RELY.5a / RELY.7a / RELY.8a — paused restore, safe discard, local problems,
-// and itemised Start fresh at the local session owner.
+// and itemised Start over at the local session owner.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { createLocalSessionController } from "./LocalSessionController.js";
 import { readPersistedSession, PERSIST_KEY } from "./persistence.js";
@@ -136,7 +136,7 @@ describe('local playback problems (RELY.5a)', () => {
   });
 });
 
-describe('itemised Start fresh (RELY.8a)', () => {
+describe('itemised Start over (RELY.8a)', () => {
   it('clears everything into a new session when nothing is kept', () => {
     const clearPersisted = vi.fn();
     const { controller } = makeController({ persistedSnapshot: persisted({ state: 'paused' }), clearPersisted });

@@ -899,22 +899,22 @@ how many are online. Picking a row opens it in place (one row at a time) with
 its actions: **Name and room** for any screen; **Merge into…** folds a duplicate
 browser or added screen into its earlier self after a confirmation that names
 the routines on both (Undo on the outcome for 10 s, **Unmerge** on the opened
-screen afterwards, beside each duplicate it includes); **Retire** first lists
+screen afterwards, beside each duplicate it includes); **Remove** first lists
 the routines that point at the screen. Beside the list (after it on a phone):
-**Add a screen** (name, room; with no name yet, the button moves to the name
+**Add a device** (name, room; with no name yet, the button moves to the name
 field), the page's one filled button; **Rooms next to each other** (with two or
 more rooms), each room a plain word that opens its **Neighbours** and reads
 "Next to …" once it has some (a link is mutual; screens chosen together in
 neighbouring rooms get the same drift warning as screens in one room); and three
 folds, closed until opened: **Unnamed browsers** (browsers still called "Browser
 1a2b3c4d", whether or not they played anything), **Not seen lately** (silent for
-30 days) and **Retired** (most recently retired first, each with **Restore**).
+30 days) and **Removed** (most recently removed first, each with **Restore**).
 An opened fold is one line per screen, newest first: the day (said once per
 day), the name and the time. Browsers nobody named that share a day share one
 line ("13 unnamed browsers") that opens to show them, each still with its own
 actions. An opened fold shows the screens people named (the first ten) and the
 three newest days of unnamed browsers; what is older is one more line of the
-same shape, "Earlier · 76 unnamed browsers, back to Oct 6" ("12 screens" when
+same shape, "Earlier · 76 unnamed browsers, back to Oct 6" ("12 devices" when
 some have names), which opens in place to those lines. One older line is shown
 as it is. On a wide screen the count reads on from the title on its line, and
 the list is no wider than its names, rooms and times need (640px), so a room
@@ -2342,7 +2342,8 @@ aim is shown; rows do not repeat it; Catalog lists and Now Playing do not repeat
 <name>" (a phone keeps one aim line inside Now Playing, after the queue, where
 the header is out of thumb reach). **Now Playing is one hero** (ruling
 2026-11-27, `shell/NowPlayingView.jsx`, `shell/nowPlayingModel.js`): the video
-inline (Expand fills the view; Esc shrinks) or the art, the title once, a
+inline (Expand fills the view; Esc and Back shrink it
+before they leave the page) or the art, the title once, a
 subtitle (show · S1 E3, or artist · album) and where it plays ("on This
 device"); the state word only when it is not simply playing. A video shows its
 own poster until it plays. On a wide screen the queue sits beside the hero; on a
