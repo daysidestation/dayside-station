@@ -5,6 +5,7 @@ import { isPhone, goArea, openSearch, closeSearch, resultRows, resultRow, rowPic
 import { startSseServer, streamItem } from './lib/sseServer.mjs';
 import { aimAt } from './lib/aim.mjs';
 import { revealTile } from './lib/home.mjs';
+import { openShelfOf, shelvesOf } from './lib/catalog.mjs';
 
 // FIND — search, results states, browse, details. Real catalog (the acceptance
 // server's read-only Plex passthrough), real mounted receiver where a screen is
@@ -29,18 +30,16 @@ for (const [label, vp] of Object.entries(VIEWPORTS)) {
     const { context, page } = await newAppPage(browser, vp);
     await gotoMedia(page);
     const places = [
-      { area: 'home', ready: 'home-view' },
-      { area: 'browse', ready: 'browse-view' },
-      { area: 'fleet', ready: null },
+      { area: 'today', ready: 'home-view' },
+      { area: 'catalog', ready: 'catalog-view' },
+      { area: 'devices', ready: null },
     ];
     for (const place of places) {
       await goArea(page, vp, place.area);
       if (place.ready) await expect(page.getByTestId(place.ready)).toBeVisible({ timeout: 30000 });
-      if (place.area === 'browse') {
-        // Deeper than the root: into the first collection, so "exactly where I was" is not just a tab.
-        const first = page.locator('[data-testid^="browse-open-"]').first();
-        await expect(first).toBeVisible({ timeout: 30000 });
-        await first.click();
+      if (place.area === 'catalog') {
+        // Deeper than the Catalog itself: into a shelf, so "exactly where I was" is not just a tab.
+        await openShelfOf(page, 'plex:6');
         await expect(page.locator('.browse-crumb--current')).toBeVisible({ timeout: 30000 });
       }
       const before = await whereAmI(page);
@@ -118,7 +117,7 @@ test('[FIND.1a/AC3] search looks and behaves the same at every size, and while a
     await expect(page.locator('[data-testid="search-destination-chip"]:visible').first()).toContainText(A_NAME);
     await closeSearch(page, vp);
     // Steering: open that screen's controls (its Remote), search from there: still the same search.
-    await goArea(page, vp, 'fleet');
+    await goArea(page, vp, 'devices');
     await page.getByTestId(`fleet-peek-${A}`).click();
     await expect(page.getByTestId('peek-panel')).toBeVisible({ timeout: 30000 });
     const steering = await signature(page, vp);
@@ -293,42 +292,32 @@ for (const [label, vp] of Object.entries(VIEWPORTS)) {
 }
 
 // FIND.5a/AC1 — every kind of content is reachable by tapping alone.
-test('[FIND.5a/AC1] every kind of content (video, music, hymns, books, photos, YouTube) opens from Browse without typing', async ({ browser }) => {
+test('[FIND.5a/AC1] every kind of content opens from the Catalog without typing', async ({ browser }) => {
   const vp = VIEWPORTS.phone;
   const { context, page } = await newAppPage(browser, vp);
   await gotoMedia(page);
   const typed = [];
   page.on('keydown', () => typed.push(1));
-  await goArea(page, vp, 'browse');
-  await expect(page.getByTestId('browse-view')).toBeVisible();
-  // The kinds the household's own config says it has (the search choices) each have a way in from the root.
-  const config = await (await page.request.get('/api/v1/media/config')).json();
-  const kinds = config.searchScopes.filter((scope) => scope.key !== 'all').map((scope) => scope.label);
-  expect(kinds).toEqual(expect.arrayContaining(['Video', 'Music', 'Books']));
-  const roots = { video: ['plex:'], music: ['plex:'], hymns: ['singalong:'], books: ['abs:', 'readalong:'], photos: ['immich:'], youtube: ['youtube:'] };
-  for (const [kind, ids] of Object.entries(roots)) {
-    for (const id of ids) {
-      await goArea(page, vp, 'browse');
-      const entry = page.getByTestId(`browse-open-${id}`);
-      await expect(entry, `${kind}: a way in (${id}) from the Browse root`).toBeVisible({ timeout: 30000 });
-      await entry.click();
-      // It opens: a listing (or an honest "nothing here"), never an error.
-      await expect(page.locator('.browse-crumb--current')).toBeVisible({ timeout: 30000 });
-      await expect(page.getByTestId('browse-view-loading')).toHaveCount(0, { timeout: 30000 });
-      await expect(page.getByTestId('load-error')).toHaveCount(0);
-      const rows = await page.locator('[data-testid^="browse-row-"]').count();
-      const empty = await page.getByTestId('browse-empty').count();
-      expect(rows + empty, `${kind}: ${id} opened to something`).toBeGreaterThan(0);
-    }
+  await goArea(page, vp, 'catalog');
+  await expect(page.getByTestId('catalog-view')).toBeVisible();
+  // The household's shelves say which kinds it has; each is one press from the Catalog.
+  const shelves = await shelvesOf(page);
+  const kinds = [...new Set(shelves.map(({ kind }) => kind).filter(Boolean))];
+  expect(kinds).toEqual(expect.arrayContaining(['film', 'show', 'music']));
+  for (const kind of kinds) {
+    const { key, title } = shelves.find((shelf) => shelf.kind === kind);
+    await goArea(page, vp, 'catalog');
+    const entry = page.getByTestId(`catalog-shelf-${key}`);
+    await expect(entry, `${kind}: a way in (${title}) from the Catalog`).toBeVisible({ timeout: 30000 });
+    await entry.click();
+    // It opens: a listing (or words for an empty one), never an error.
+    await expect(page.locator('.browse-crumb--current')).toBeVisible({ timeout: 30000 });
+    await expect(page.getByTestId('browse-view-loading')).toHaveCount(0, { timeout: 30000 });
+    await expect(page.getByTestId('load-error')).toHaveCount(0);
+    const rows = await page.locator('[data-testid^="browse-row-"]').count();
+    const empty = await page.getByTestId('browse-empty').count();
+    expect(rows + empty, `${kind}: ${title} opened to something`).toBeGreaterThan(0);
   }
-  // Music and video are separate libraries under the one Plex source.
-  await goArea(page, vp, 'browse');
-  await page.getByTestId('browse-open-plex:').click();
-  // Read the list only once it has loaded: the click returns before the listing arrives.
-  await expect(page.getByTestId('browse-view-loading')).toHaveCount(0, { timeout: 30000 });
-  await expect(page.locator('.browse-list .media-result-title').first()).toBeVisible({ timeout: 30000 });
-  await expect.poll(async () => page.locator('.browse-list .media-result-title').allTextContents(), { timeout: 30000 })
-    .toEqual(expect.arrayContaining(['Movies', 'TV Shows', 'Music']));
   expect(typed.length, 'nothing was typed to get there').toBe(0);
   await context.close();
 });
@@ -363,21 +352,20 @@ test('[FIND.8a/AC1] details open in one step from search, browsing and the start
   await detailOpen(ARRIVAL);
   // The start page: a Carry on tile and one of the day's picks (the seed's
   // added-this-week item).
-  await goArea(page, vp, 'home');
+  await goArea(page, vp, 'today');
   await expect(page.getByTestId('home-row-carry-on')).toBeVisible({ timeout: 30000 });
   await revealTile(page, 'carry-on', `home-tile-carry-on-${ITEM.ARRIVAL}`);
   const carry = await openTileMenuIn(page, `home-tile-carry-on-${ITEM.ARRIVAL}`);
   await carry.getByTestId(`home-tile-carry-on-${ITEM.ARRIVAL}-verb-details`).click();
   await detailOpen(ITEM.ARRIVAL);
-  await goArea(page, vp, 'home');
+  await goArea(page, vp, 'today');
   await revealTile(page, 'picks', 'home-tile-picks-plex:675677');
   const pick = await openTileMenuIn(page, 'home-tile-picks-plex:675677');
   await pick.getByTestId('home-tile-picks-plex:675677-verb-details').click();
   await detailOpen('plex:675677');
   // Browsing: a leaf in a library has its own details action.
-  await goArea(page, vp, 'browse');
-  await page.getByTestId('browse-open-plex:').click();
-  await page.locator('[data-testid^="browse-open-plex:library/sections/6/"]').first().click();
+  await goArea(page, vp, 'catalog');
+  await openShelfOf(page, 'plex:6');
   // A tap on a leaf row opens its details (its ▶ is the only play).
   const leafPlay = page.locator('[data-testid^="result-play-all-plex:"]').first();
   await expect(leafPlay).toBeVisible({ timeout: 30000 });
@@ -459,7 +447,7 @@ test('[FIND.8b/AC1][FIND.8b/AC4] a tap opens a playable item (PLAY plays it at t
 
   // Search: a tap on a playable item opens its info view (a look: nothing
   // starts); PLAY plays it at the aim, with an Undo — the mis-tap costs nothing.
-  await goArea(page, vp, 'home');
+  await goArea(page, vp, 'today');
   const search = await openSearch(page, vp);
   await search.fill('Arrival');
   await resultRow(page, vp, ARRIVAL).click();
@@ -473,9 +461,8 @@ test('[FIND.8b/AC1][FIND.8b/AC4] a tap opens a playable item (PLAY plays it at t
   await expect.poll(async () => (await receiverState(request, A))?.state, { timeout: 60000 }).not.toBe('playing');
 
   // Browse: a leaf plays at the aim and offers Undo; a collection opens.
-  await goArea(page, vp, 'browse');
-  await page.getByTestId('browse-open-plex:').click();
-  await page.locator('[data-testid^="browse-open-plex:library/sections/6/"]').first().click();
+  await goArea(page, vp, 'catalog');
+  await openShelfOf(page, 'plex:6');
   const leaf = page.locator('[data-testid^="result-play-all-plex:"]').first();
   await expect(leaf).toBeVisible({ timeout: 30000 });
   const leafId = (await leaf.getAttribute('data-testid')).replace('result-play-all-', '');

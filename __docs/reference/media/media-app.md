@@ -1001,22 +1001,22 @@ is for, and the standard it is held to, is in
 it scrolls sideways: a picture section is a **short list**, its first item
 large (the lead) and the rest as rows with the picture at the start and the
 words beside it (`browse/HomeTile.jsx`, layouts `lead` and `row`). A section
-shows at most five items (Favourites three; `SECTION_LIMIT`), then **See all
+shows at most five items (`SECTION_LIMIT`), then **See all
 (k)** at the heading's right, k being the items left out, which opens that
 section whole on a page of its own. Nothing is ever
 cut at an edge. A section with nothing to say is absent.
 
 On a wide screen (1280 px and up) the jobs sit side by side, so the whole page
 is in sight without scrolling: Carry on, Something for now, then a side column
-with Occasions over Find; Playing now runs across the top. From
+with Occasions; Playing now runs across the top. From
 1100 px there are two columns (the picture lists, then the side column). On a
 phone the sections follow each other in job order, and the lead's picture sits
 beside its words like every other row, never page-wide.
 
 The page has **one filled button**: the lead of Carry on, which says where it
 plays ("Play here", "Play on Living Room TV", "Play on…"). Every other play is
-a plain ▶ at the end of its row, and Surprise me, See all, an occasion's Start
-and the Find areas are words (an occasion to pick from ends in the sign for a
+a plain ▶ at the end of its row, and Surprise me, See all and an occasion's Start
+are words (an occasion to pick from ends in the sign for a
 list that opens). A row's name is in the text tone and its support line in the
 quiet one. An episode or a track says what it
 belongs to in a small line over its title ("Mega Man · Season 1"). An item
@@ -1072,18 +1072,12 @@ with no picture shows the sign for its kind, never a letter. From the top:
    me** (a link in words at the heading's right) plays one of them where ▶
    plays, and pressed again plays another. A
    failed read keeps the section's place under its heading, with **Retry**.
-5. **Find** (job 4): the library's main areas as words, one line per kind
-   (video, music, books) led by the kind's sign, one area per search scope in
-   the media config (Movies, TV Shows, Music, Audiobooks, …), then **Everything
-   in the catalog**. An area that is one Plex library opens Catalog at that
-   library; any other opens the search narrowed to that scope (search itself
-   stays in the header). The household's **Favourites** follow as rows (the
-   picture opens it; its ⋯ **Continue <part>** plays the next part).
 
-What played (job 6) is not on this page: **History** is in the menu.
+What the house has (job 4) is in the **Catalog**, and the household's **Favourites** lead
+its lists there; neither is on this page. What played (job 6) is under **History** in the menu.
 
-**A section opened whole** (`/library/today/up-next`, `/library/today/for-now`, `/library/favourites`) has a **Today** link back and the
-section's name with its count. When its lead is a still, the lead runs across
+**A section opened whole** (`/library/today/up-next`, `/library/today/for-now`) has a **Today** link back and the
+section's name with its count. **Favourites** (`/library/favourites`) is laid out the same, under the Catalog. When its lead is a still, the lead runs across
 the top (picture beside its words, the filled button under them) and every
 other item is a larger row under it; when it is a cover or a poster, the lead
 stands at the start and the rows sit beside it. On a phone the rows always
@@ -1112,8 +1106,8 @@ each row with **Add** in ▶'s place, so the
 page is one step from holding something. On a phone those rows leave out when
 they were last on.
 
-With nothing playing, nothing to carry on and no picks, the page leads with
-Find. It has no New, "Usually at this time" or Recent row: no job asks the first
+With nothing playing, nothing to carry on, no occasion and no picks, the page says
+"Nothing here yet" with **Browse the catalog**. It has no New, "Usually at this time" or Recent row: no job asks the first
 two questions, and what played lately is the History page's.
 
 Every item, wherever it appears (start page, Played earlier, search, browse,
@@ -1594,7 +1588,7 @@ on More opens it and moves focus to the first new row. One shared component
 | Played earlier | the 10 most recent | **Show more**, 20 at a time |
 | Routine runs | the 10 most recent | older runs |
 | Devices page | every device | nothing; Stopped partway shows three cards at most, together with what plays |
-| Start page sections (Carry on, Something for now, Favourites) | the lead and four rows (Favourites: three rows), never a cut item | **See all (k)**, which opens the section whole on a page of its own (`HomeView` view); nothing scrolls sideways |
+| Start page sections (Carry on, Something for now) | the lead and four rows, never a cut item | **See all (k)**, which opens the section whole on a page of its own (`HomeView` view); nothing scrolls sideways |
 
 Screens rank (`fleet/screenRanking.js`): the screen ▶ would use (aim or
 learned), then habit weight (`habits/mediaHabits.js` `screensFor(kind)`, every
@@ -1608,8 +1602,8 @@ written only when a track is chosen). The combobox's "Show all N" is a row of
 its keyboard model: Arrow onto it and Enter opens the rest with the highlight
 on the first new result.
 
-Not collapsed: browse rows (natural order, paged), scope chips, rooms, short
-fixed menus, and the start page's Find areas (a short fixed set that wraps).
+Not collapsed: browse rows (natural order, paged), the Catalog's shelves, scope chips, rooms and short
+fixed menus.
 
 Logs: `list.more-expanded` `{ surface, shown, hidden }` (surface `play-on`,
 `fling`, `move-to`, `send-elsewhere`, `aim`, `peek-switch`, `search`,
@@ -1675,22 +1669,14 @@ canonicalized to the readalong catalog before Catalog loads them. This preserves
 the `readalong:` content id and its text renderer; ordinary `files/...` paths
 remain generic filesystem media.
 
-- **The root is "Library"** (`browse/shelfModel.js`, `browse/ShelfIndex.jsx`,
-  2026-12-26). It opens with the featured source (Movies & TV): its own row as
-  the section's label (its name, then "22 libraries"), then a band per kind,
-  **Films**, **Series** and **Audio**, each with the kind's name above its
-  table, then **Books and magazines** (Books, Magazines & comics) when those
-  sources hold something. On a wide screen the bands fill two columns (dealt by row count,
-  `shelfModel.groupColumns`), so the whole library is on one screen; on a
-  tablet and a phone they follow one another. Each kind
-  opens with its lead library (Movies, TV Shows, Music): a larger name with
-  its count beside it, over its first titles. A library is words only, with no
-  pictures. Under the bands one line, **Other sources**, names the sources
-  that hold something ("Live TV, Sing-along, Read-along, …", in the curated
-  order of `shelfModel.ROOT_ORDER`). It is a link to their page; Back from
-  that page returns focus to the line. A household with no featured source
-  gets that page's table as the root, with no line to open. The root
-  has no breadcrumb: the menu shows where it is.
+- **The Catalog lists everything the house has** (`catalog/CatalogView.jsx`,
+  `/library/catalog`): under "Everything we have" a heading per kind with its shelves, in
+  the order and by the names of `GET /api/v1/library` ([library.md](library.md)). A row is a
+  sign, the name and the count, every count ending on one edge; a shelf whose size is not known
+  has no number. The headings fill two columns from 900 px and follow one another below that.
+  A row opens the shelf's page, or what the shelf `opens`. **Favourites** is the first row of the
+  household's own lists, which have a heading ("Your lists") even when it made none. The last line,
+  **Other sources**, leads to the sources no shelf names. Back returns to the row that was pressed.
 - **A shelf is a page of its own** (`/library/catalog/movies`, read from
   `GET /api/v1/library/shelf/<key>` 200 rows at a time at most): its title, Play for the one
   source it is made of (none for several, for the household's lists, or for something to read),
@@ -1699,8 +1685,8 @@ remain generic filesystem media.
   has "Catalog / Movies" as its trail. A key nobody has is the "That isn't in the Library" page.
 - **Other sources is a page of its own** (`/library/catalog/source/sources`;
   `shelfModel.OTHER_SOURCES_PATH`, a path no source goes by), under
-  Library, titled "Other sources" with how many there are. It reads the root's
-  list and leaves the featured source out. It is one table in bands by what a
+  Catalog, titled "Other sources" with how many there are. It reads the list of
+  sources and leaves the featured source out. It is one table in bands by what a
   source is for (`shelfModel.groupSources`): **Watch and listen** (Live TV),
   **Sing and read**, **Pictures**, **Games and apps**, and
   **More** for a source the list does not know. A row is the source's icon,
@@ -1720,13 +1706,13 @@ remain generic filesystem media.
   its title and count, then the header's row of controls for the whole
   source (`BrowseHeader` with `titled={false}`): Play, Shuffle and More, the
   same row a library's page has. The source is the row the page was opened
-  from, else its row in the root's list. A source with nothing in it has no
+  from, else its row in the list of sources. A source with nothing in it has no
   such row.
 - **A source whose rows are all libraries** (Movies & TV) lists them the same
-  way as the root does, a band per kind in two columns on a wide screen, under
+  way, a band per kind in two columns on a wide screen, under
   its own title and count ("22 libraries"), its row of controls and one rule
-  the width of the page. The featured source's page ends with the same
-  **Other sources** line as the root.
+  the width of the page. The featured source's page ends with an
+  **Other sources** line that names the ones that hold something.
 - **An index row is a line of a table**: the shelf's name, its count (a bare
   "3,656" for a library, "704 channels" or "3 folders" for a source), then its
   first three titles. Names share one edge, counts the next, and the titles
@@ -1867,7 +1853,7 @@ remain generic filesystem media.
 - **Breadcrumb**: the trail you took, or for a page opened by its
   address the content's own parents (`ancestorsOf`). Every part is a link (the
   current page's goes to its top). The root's part reads **Library**. A page
-  with its own title line (the root, a source) leaves its own name out of the
+  with its own title line (a source) leaves its own name out of the
   trail: the title under it says it. It never names the app area you came from
   ("Devices") and never shows a raw id — "…" until the title arrives.
 - **One tap to what an item is in** from the info view: a chip under the title
@@ -1916,7 +1902,8 @@ remain generic filesystem media.
 Logs: `browse.header-shown`, `browse.parent-opened`, `browse.crumb-opened`,
 `browse.sole-season`, `browse.summary-expanded`, `browse.prefetched` (debug),
 `browse.shelf-summary-failed` (warn), `browse.row-hold-menu`, `list.more-expanded` (`surface:
-browse-section-<kind>`, `browse-other-sources` when the Other sources line is followed to its page).
+browse-section-<kind>`, `browse-other-sources` when the Other sources line is followed to its page),
+`catalog.opened` (`{ key }`: the Catalog's row that was pressed).
 
 ### The info view's layout (2026-12-25)
 
@@ -2071,10 +2058,9 @@ the work in the legend.
 | Today · Carry on | ok | A3 | ok | ok | A2 | C3 | ok | D2 | E4 |
 | Today · Occasions | n/a | ok | ok | C2 | A2 | ok | ok | D2 | E4 |
 | Today · Something for now | ok | A3 | ok | ok | A2 | C3 | ok | D2 | E4 |
-| Today · Find | n/a | ok | ok | ok | A2 | n/a | ok | n/a | E4 |
-| Today · Favourites | ok | A3 | ok | ok | A2 | C3 | ok | D2 | E4 |
+| Favourites | ok | A3 | ok | ok | A2 | C3 | ok | D2 | E4 |
 | Today · a section opened whole (See all) | ok | A3 | ok | C2 | A2 | C3 | ok | D2 | E4 |
-| Catalog · root | n/a | B3 | ok | ok | ok | ok | D3 | D2 | E4 |
+| Catalog | n/a | ok | ok | ok | ok | n/a | ok | n/a | E4 |
 | Catalog · library listing | ok | ok | ok | ok | ok | ok | D3 | D2 | E4 |
 | Catalog · Recently added | ok | ok | ok | ok | A2 | ok | D3 | D2 | E4 |
 | Catalog · look column | ok | ok | ok | n/a | ok | n/a | ok | n/a | n/a |
@@ -2126,19 +2112,19 @@ Paths are under `B/` unless they start elsewhere.
 - Presence, C1: an entry with no picture leaves an empty box, with no sign for its kind (`:129`). Title falls back to "Something" (`:83`); the bar is left out when position or duration is not known (`:102-104`, `:136`).
 - Length: two-line clamp, full title in `title` (`Home.scss:376-384`, `:132`).
 - Count: no rows, no section (`:218`); one row per screen with something on.
-- Outcome, A2: the read that feeds it (`browse/HomeView.jsx:175,196`) draws nothing while loading or when it fails.
+- Outcome, A2: the read that feeds it (`HomeView` in `browse/HomeView.jsx`) draws nothing while loading or when it fails.
 - Kind, C3: Pause, Resume, Stop and "time left" for every entry (`:104`, `:148-160`). Another app's play is named as its activity and has no controls (`appActivity`, `:61-65`, `:112`).
 - Input: every action is a visible button (`:148-179`).
 - Target ability: `canTransport`, `canRemote`, `canMove` decide which buttons exist (`:112-115`).
 - Viewer, E4: no state for a viewer who may not see or steer a screen.
 
-**Today · Carry on** (`browse/HomeView.jsx`, `browse/HomeTile.jsx`, `browse/TileLine.jsx`)
+**Today · Carry on** (`browse/HomeView.jsx`, `browse/useHomeTiles.jsx`, `browse/HomeTile.jsx`, `browse/TileLine.jsx`)
 - Art shape: the lead stands alone in its own shape; the rows are an `ArtCollection` and share one frame (`browse/TileLine.jsx`).
-- Presence, A3: a missing title prints "Untitled" (`HomeView.jsx:237`, `HomeTile.jsx:53`). Missing art shows the kind's icon (`HomeTile.jsx:152`); no progress, no bar (`tilePresentation.js:143-148`).
+- Presence, A3: a missing title prints "Untitled" (`browse/useHomeTiles.jsx`, `HomeTile.jsx:53`). Missing art shows the kind's icon (`HomeTile.jsx:152`); no progress, no bar (`tilePresentation.js:143-148`).
 - Length: two-line clamp with `title` (`Home.scss:638-647`, `HomeTile.jsx:170`).
-- Count: none, no section (`HomeView.jsx:377`); at most five, then "See all (k)" (`HomeView.jsx:75`, `TileLine.jsx:39-59`).
-- Outcome, A2: loading and failed hold the section's shape, the second with Retry (`shared/SectionSlot.jsx`), but empty draws nothing and a degraded answer swaps rows in place ten seconds later (`HomeView.jsx:181`).
-- Kind, C3: the lead's words are "Play" for every kind (`HomeView.jsx:231`) and the meta line counts time (`HomeView.jsx:98-111`).
+- Count: none, no section (`browse/HomeView.jsx`); at most five, then "See all (k)" (`SECTION_LIMIT`, `TileLine.jsx:39-59`).
+- Outcome, A2: loading and failed hold the section's shape, the second with Retry (`shared/SectionSlot.jsx`), but empty draws nothing and a degraded answer swaps rows in place ten seconds later (`useRetryDegradedResource`).
+- Kind, C3: the lead's words are "Play" for every kind (`playWordsFor` in `browse/useHomeTiles.jsx`) and the meta line counts time (`tileMeta`).
 - Input: ▶ and ⋯ are always drawn; choosing a screen is a right-click or long press and also an entry in ⋯ (`HomeTile.jsx:100-106,184`).
 - Target ability, D2: ▶ goes where `destinationFor` says, and a remembered aim is returned unchecked (`habits/playDestination.js:57-59`).
 - Viewer, E4: none.
@@ -2158,43 +2144,29 @@ Paths are under `B/` unless they start elsewhere.
 - Art shape; Presence, A3; Length; Input: the same tile as Carry on.
 - Count: no picks, an empty slot hidden by CSS (`:39`, `Home.scss:28`); at most five.
 - Outcome: its own shape while loading and after a failure with Retry; empty gives the room up.
-- Kind, C3: "Play" and Surprise me for any kind (`HomeView.jsx:285-288`).
+- Kind, C3: "Play" and Surprise me for any kind (`surprise` in `browse/HomeView.jsx`).
 - Target ability, D2: as Carry on; Surprise me also plays to the aim.
 - Viewer, E4: none.
 
-**Today · Find** (`browse/FindSection.jsx`)
-- Art shape: words and a sign per kind; no covers.
-- Presence: an unknown kind gets a folder sign and the name "Other" (`:52-55`).
-- Length: the areas wrap (`Home.scss:451-453`).
-- Count: with no areas the heading and "Everything in the catalog" remain (`:66-74`).
-- Outcome: the areas hold their shape until they are read, and after a failure with Retry; Everything in the catalog waits for nothing.
-- Kind, Target ability: an area is a place to open; nothing plays and nothing is sent (`:39-44`).
-- Input: each area is a button (`:58`).
-- Viewer, E4: the areas are the config's, whatever the viewer may open.
-
-**Today · Favourites** (inside Find, `HomeView.jsx:408-410`)
-- As Carry on for Art shape, Presence (A3), Length, Input, Target ability (D2), Viewer (E4).
-- Count: none, not drawn (`:408`); three rows, then See all (`:75`).
-- Outcome: it rides the suggestions read, with a shape and a Retry of its own; empty gives the room up.
-- Kind, C3: "Play" for every kind; a show adds "Next: <part>" (`:114`).
+**Favourites** (`catalog/FavouritesView.jsx`)
+- The same page as a section opened whole, below; empty says how a favourite is made and offers what has been playing.
+- Kind, C3: "Play" for every kind; a show adds "Next: <part>" (`browse/useHomeTiles.jsx`).
 
 **Today · a section opened whole** (`TileGrid` in `browse/TileLine.jsx:85-117`)
 - Art shape: as Carry on; the page's column widths follow the lead's shape (`browse/Home.scss`).
 - Presence, A3; Length (three lines on a phone, `Home.scss:770`); Input; Target ability (D2); Kind (C3); Viewer (E4): the same tile.
-- Count, C2: empty has its own words (`HomeView.jsx:297-331,355-361`), one item has a single-column grid (`TileLine.jsx:111`), the count sits by the title (`TileLine.jsx:106`); every item is drawn, with no paging.
+- Count, C2: empty has its own words (`browse/HomeView.jsx`), one item has a single-column grid (`TileLine.jsx:111`), the count sits by the title (`TileLine.jsx:106`); every item is drawn, with no paging.
 - Outcome: its own shape while loading and after a failure with Retry (`TileGridShape`); only a confirmed empty answer has the empty words.
 
-**Catalog · root** (`browse/BrowseView.jsx`)
-- Art shape: a shelf row has an icon or nothing, never a cover (`:617`, `Browse.scss:428`).
-- Presence, B3: a shelf whose summary read fails has no count and no word about it; it never reads 0. One already known keeps its last count (`browse/shelfSummaries.js`).
-- Length: names and sample titles are cut with an ellipsis (`Browse.scss:387-402`).
-- Count: empty shelves are grouped apart (`:783-787`); "Nothing here yet" and "No other sources" (`:759-760,793`).
-- Outcome: loading holds the page itself (`CatalogShape` in `browse/ShelfIndex.jsx`): the same groups, columns and row classes, with a bar for each name, count and line of titles, and Books and magazines and Other sources where they end up. The libraries, then each row's count, take their places inside it. A failure keeps that space with Retry; when only the featured libraries fail, the books beside them stay open. Empty has its own words.
-- Later visits: the browser keeps the last answer (`keepShelves` in `browse/shelfSummaries.js`, `localStorage`) and draws it at once while it reads again. A failed refresh leaves it with "Couldn't refresh the catalog" and Retry; it belongs to the person who was signed in, so a sign-out, another person, or a 401 or 403 removes it before anything is drawn.
-- Kind: a shelf's count is worded by what it holds (`browse/shelfModel.js:186`); a source is entered, not played (`:613-614`).
-- Input, D3: a shelf row's controls show under a pointer or focus and are removed on touch (`Browse.scss:423-427`).
-- Target ability, D2: playing a shelf follows the aim unchecked.
-- Viewer, E4: the list route answers 401 or 403 for a viewer (`__capabilities/content-catalog/server/api/list.mjs:639`); the page says "Couldn't load the catalog".
+**Catalog** (`catalog/CatalogView.jsx`)
+- Art shape: a row has a sign for its kind, never a cover.
+- Presence: a shelf whose size the server could not say has no number; it never reads 0.
+- Length: a long name is cut with an ellipsis; the count keeps its room.
+- Count: every shelf is drawn, with no paging; a kind with none has no heading.
+- Outcome: loading holds the page itself (`CatalogShape`): headings, rows and counts by the classes of the real ones. A failure keeps that space with Retry.
+- Later visits: the browser keeps the last answer (`browse/shelfSummaries.js`, `localStorage`) and draws it at once while it reads again. A failed refresh leaves it with "Couldn't refresh the catalog" and Retry; it belongs to the person who was signed in, so a sign-out, another person, or a 401 or 403 removes it before anything is drawn.
+- Input: each row is a button; nothing plays and nothing is sent.
+- Viewer, E4: the shelves are the household's, whatever the viewer may open.
 
 **Catalog · library listing** (`browse/BrowseView.jsx`)
 - Art shape: each list is an `ArtCollection`, one frame for all its rows; a page that loads more keeps the frame it began with (`hold`).
@@ -2204,7 +2176,7 @@ Paths are under `B/` unless they start elsewhere.
 - Outcome: its own shape while loading and after a failure with Retry (`ListingShape`), empty, and "More titles couldn't be loaded" with Retry (`:753-760,882-888`).
 - Kind: something to read has no ▶ and offers "Read on…" (`:268-270`).
 - Input, D3: ▶ and ⋮ appear under a pointer or focus; on touch they are not drawn and a long press opens the menu (`Browse.scss:179-215`).
-- Target ability, D2; Viewer, E4: as the root.
+- Target ability, D2: playing a library follows the aim unchecked. Viewer, E4: as the Catalog.
 
 **Catalog · Recently added** (`browse/BrowseView.jsx:522-527,840-855`)
 - The same rows as the listing: Art shape, Presence, Length, Kind, Input (D3), Target ability (D2), Viewer (E4).
@@ -2412,7 +2384,7 @@ its own words or gives its room up; a failure never reads as empty. The shapes
 are named, and stand beside what they stand for: `CatalogShape`,
 `ListingShape` (rows, a library's latest arrivals, its letters and the look),
 `BrowseHeaderShape`, `DetailShape`, `DetailContentsShape`, `HistoryShape`,
-`TileLineShape`, `TileGridShape`, `OccasionsShape`, `FindShape`,
+`TileLineShape`, `TileGridShape`, `OccasionsShape`,
 `PlayingNowShape`, `PeekPlayerShape`, `QueueShape`, `PlayedEarlierShape`,
 `RoutineRunsShape`, `DevicesShape`, `KeptShape`. Some parts depend on the last
 visit in this browser: a start-page section is as long, and its pictures as
@@ -2420,9 +2392,7 @@ tall, as when it was last drawn (`browse/sectionShapes.js`: counts and frames,
 no titles). A library's rows say their own letters, so the letter headings among
 them do not wait for the jump index. Playing now and the flagged routines, which are usually absent,
 hold room only if they were there. A device that had nothing on
-waits in the layout it had then (`PeekIdleShape`). Find holds as many
-lines as it had; with no areas set up it holds nothing, and Everything in the
-catalog stands right under the heading.
+waits in the layout it had then (`PeekIdleShape`).
 
 The person never sees an HTTP code, a server message or "failed to load"; the
 detail goes to the log (`load.failed`, `household.load-failed`). The search
@@ -2982,14 +2952,14 @@ contexts plays come from are the things the start page offers to start.
 **Favourites** (job 3)
 
 - *Stories.* "The things we always come back to, without searching."
-- *Interface.* Small fixed shortcuts beside the library entry points. A
+- *Interface.* The first of the household's lists in the Catalog, on a page of its own. A
   favourite that is also in progress appears once, in Carry on.
 
 **Find** (job 4)
 
 - *Stories.* "I want a film but do not know which." "Take me to Music."
-- *Interface.* Search stays in the header. The library's main areas are words
-  on the page, in sight without scrolling to the end.
+- *Interface.* Search stays in the header. The Catalog, in the menu, names every
+  shelf by kind with how much it holds.
 
 **History** (job 6)
 
@@ -3237,7 +3207,7 @@ song, a backing track, a clip, a demo)?" It never runs while a page loads.
 
 The start page is laid out by job as described in
 [The start page and the household's memory](#the-start-page-and-the-households-memory):
-Playing now, Carry on, Occasions, Something for now, Find, then History,
+Playing now, Carry on, Occasions, Something for now,
 with no sideways rows. What still differs from the standard above:
 
 - **Occasions** (job 3) are built from lists and history (2026-12-01), but
@@ -3697,9 +3667,9 @@ informational and need no input. Journeys: `screen-tv-input.runtime.test.mjs`.
 
 | View | Purpose | Reached from |
 |---|---|---|
-| **Today** | The start page by job: Playing now on other screens, Carry on, Occasions, Something for now (picks with Surprise me), Find (library areas and Favourites); a short list per section (its lead, then rows), See all for the rest — see [The start page](#the-start-page-and-the-households-memory). A section's See all opens it whole. | Default; nav; breadcrumb. |
+| **Today** | The start page by job: Playing now on other screens, Carry on, Occasions, Something for now (picks with Surprise me); a short list per section (its lead, then rows), See all for the rest — see [The start page](#the-start-page-and-the-households-memory). A section's See all opens it whole. | Default; nav; breadcrumb. |
 | **History** | The household's plays on every screen over two weeks, as named sittings grouped by day; a row opens to its items with the full verbs (see "History (job 6)"). | Nav. |
-| **Catalog** | The root and a source of libraries are index pages: shelves by kind, each with its first titles and a count. Below them a hierarchical catalog listing with artwork or a recognisable placeholder, kind labels, natural part ordering, and a breadcrumb containing every parent. Long collections page automatically as the end approaches; there is no separate load-more hunt. Pages are 50 titles: `GET /api/v1/list/...?take=50&skip=N` returns `{ items, total }`, and for Plex path containers (e.g. `library/sections/6/all`) the page is fetched from Plex itself (`X-Plex-Container-Start/Size`), so a 2,800-title library opens in ~0.3 s instead of sending every title. Each history entry owns `{ path, scrollTop, focusedId, loadedCount }`, captured before drilling into a container or opening Detail through either Details or More → Open detail. Back re-fetches `loadedCount` rows in one request (capped at 1,000) so a row the person had scrolled to exists again, then restores the exact prior collection viewport and triggering row focus. `loadedCount` is a viewport snapshot like `scrollTop`: re-selecting the Catalog area ignores it when matching the original root entry. A specific container adds Play / Shuffle / Add at the top and names the current destination. | Nav; container rows; container taps in search. |
+| **Catalog** | Everything the house has: its shelves by kind, each with its count, Favourites first among the household's lists. Below it a page per shelf, and a hierarchical catalog listing with artwork or a recognisable placeholder, kind labels, natural part ordering, and a breadcrumb containing every parent. Long collections page automatically as the end approaches; there is no separate load-more hunt. Pages are 50 titles: `GET /api/v1/list/...?take=50&skip=N` returns `{ items, total }`, and for Plex path containers (e.g. `library/sections/6/all`) the page is fetched from Plex itself (`X-Plex-Container-Start/Size`), so a 2,800-title library opens in ~0.3 s instead of sending every title. Each history entry owns `{ path, scrollTop, focusedId, loadedCount }`, captured before drilling into a container or opening Detail through either Details or More → Open detail. Back re-fetches `loadedCount` rows in one request (capped at 1,000) so a row the person had scrolled to exists again, then restores the exact prior collection viewport and triggering row focus. `loadedCount` is a viewport snapshot like `scrollTop`: re-selecting the Catalog area ignores it when matching the original root entry. A specific container adds Play / Shuffle / Add at the top and names the current destination. | Nav; container rows; container taps in search. |
 | **Detail** | One item: artwork, what it is and how long ("Movie · 1 hr 56 min", "TV Show · 12 episodes"), how far each screen has got, one primary Play that names where it plays ("Play on Office Screen" / "Play here"), Play here (when it goes elsewhere) and Play on…, then **More ⋯**, then its tagline and description (the source's summary when it has no description), a table of its facts and, for a collection, its first rows. More ⋯ comes with the queue verbs named for their screen, Add on…, Show briefly on…, Quality…, favourite and watched marks. Opening it never plays. | A tap on any row or tile; ⋯ Open detail. |
 | **Now Playing** | Full local transport: seek bar, prev/play-pause/next/stop, volume, the queue panel, the tappable aim line, and the same session controls as a screen's Remote. Hosts the visual output of the player. | The handle; Escape/Back returns (the Back button names where it goes, e.g. "Today" with a back chevron). |
 | **Fleet** | Configured devices and named browser screens, live: what is on now large and first, from 900 px what was stopped partway, then every other device as a line in its group. Each device's name opens its **Remote**; the magnifier at its end opens the search for one pick there. While active a device shows **Pause**/**Resume** (filled on the first, the page's one filled button), **Stop**, and **Move to this browser**, disabled with its reason when it can't be moved. A device silent for two minutes says when it was last heard. Rows also carry start status, Started by, Add only, notes and "(was …)"; the view offers Pause all / Stop all / Resume all (see "The house view"). | Nav; fleet indicator. |
@@ -3807,7 +3777,7 @@ Rules of the navigation model:
   where it was left.
 - Reselecting a primary area traverses to its existing root entry; one Back
   then reaches the prior area. Saved browse scroll and focus do not change
-  that root's route identity, and are dropped: the root shows its top.
+  that root's route identity, and are dropped: the area's first page shows its top.
 - The path says which page it is; the playback parameters (`play`, `queue`, `shuffle`,
   `shader`, `volume`) say what to do there. Neither writes over the other.
 - A play in an address runs **once** and leaves the address, so a reload, Back or

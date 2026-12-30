@@ -1,15 +1,13 @@
-// The pieces of a Browse index page (shelfModel.js): libraries laid out by
-// kind, the line on the root that leads to the other sources, and those
+// The pieces of a Browse index page (shelfModel.js): a source's libraries laid
+// out by kind, the line under them that leads to the other sources, and those
 // sources' own page: a table by what they are for, ending with the names of
 // the ones that have nothing to show.
 import React from 'react';
 import { Text } from '@mantine/core';
 import { IconChevronRight } from '@tabler/icons-react';
 import { PlainButton } from "../shared/PlainButton.jsx";
-import { Skeleton, SkeletonText } from '@/lib/ui/Skeleton.jsx';
-import { sourceRootPresentation } from "../search/resultPresentation.js";
-import { sourceIconFor } from "./sourceIcons.jsx";
-import { FEATURED_SOURCE, groupColumns } from "./shelfModel.js";
+import { SkeletonText } from '@/lib/ui/Skeleton.jsx';
+import { groupColumns } from "./shelfModel.js";
 
 /**
  * Libraries under a heading per kind ("Films", "Series", "Audio"). One group
@@ -38,32 +36,31 @@ export function LibraryGroups({ groups, renderRow, shape = false }) {
   );
 }
 
-// ---- The shape of the Catalog's first page ----
+// ---- The shape of a page of libraries ----
 
 /**
  * What a shelf's count and first titles hold open until its own read answers.
- * `at` chooses the width, which is the same every time. `titles`: the row names its first titles.
+ * `at` chooses the width, which is the same every time.
  */
-export function ShelfCountShape({ at = 0, titles = true }) {
+export function ShelfCountShape({ at = 0 }) {
   return (
     <>
       <span className="browse-row-count"><SkeletonText width="3.5ch" /></span>
-      {titles && <span className="browse-row-samples"><SkeletonText width={SAMPLE_WIDTHS[at % SAMPLE_WIDTHS.length]} /></span>}
+      <span className="browse-row-samples"><SkeletonText width={SAMPLE_WIDTHS[at % SAMPLE_WIDTHS.length]} /></span>
     </>
   );
 }
 const SAMPLE_WIDTHS = ['54%', '64%', '44%', '60%', '50%'];
 const NAME_WIDTHS = ['6em', '7em', '4em', '6.5em', '8em', '5em'];
 
-/** One shelf's row, by the classes of the real one (BrowseView's row, ResultRow). `name`, `icon`: what is fixed. */
-function ShelfRowShape({ kind, lead = false, at = 0, name = null, icon = <Skeleton height="1.25rem" width="1.25rem" radius="sm" />, titles = true }) {
+/** One library's row, by the classes of the real one (BrowseView's row, ResultRow). */
+function ShelfRowShape({ lead = false, at = 0 }) {
   return (
-    <div className={`browse-row result-row browse-row--shelf browse-row--${kind}${lead ? ' browse-row--lead' : ''}`}>
+    <div className={`browse-row result-row browse-row--shelf browse-row--library${lead ? ' browse-row--lead' : ''}`}>
       <span className="result-row-main">
-        {kind === 'source' && <span className="media-result-thumb media-result-thumb--icon">{icon}</span>}
         <span className="media-result-text">
-          <span className="media-result-title">{name ?? <SkeletonText width={lead ? '3.5em' : NAME_WIDTHS[at % NAME_WIDTHS.length]} />}</span>
-          <span className="media-result-subtitle"><ShelfCountShape at={at} titles={titles} /></span>
+          <span className="media-result-title"><SkeletonText width={lead ? '3.5em' : NAME_WIDTHS[at % NAME_WIDTHS.length]} /></span>
+          <span className="media-result-subtitle"><ShelfCountShape at={at} /></span>
         </span>
       </span>
     </div>
@@ -74,38 +71,13 @@ function ShelfRowShape({ kind, lead = false, at = 0, name = null, icon = <Skelet
 const rowsOf = (count, key) => Array.from({ length: count }, (_, at) => ({ key: `${key}-${at}`, at, lead: at === 0 }));
 const shapeGroup = (key, label, count) => { const items = rowsOf(count, key); return { key, label, items, lead: items[0] }; };
 const LIBRARY_SHAPE = [shapeGroup('films', 'Films', 5), shapeGroup('series', 'Series', 7), shapeGroup('audio', 'Audio', 10)];
-const READING_SHAPE = { ...shapeGroup('reading', 'Books and magazines', 2), lead: null };
 
-/** The libraries by kind. `reading`: with the books and magazines after them, as the Catalog lists them. */
-export function LibraryGroupsShape({ reading = false }) {
+/** The libraries by kind. */
+export function LibraryGroupsShape() {
   return (
     <div aria-hidden="true">
-      <LibraryGroups shape groups={reading ? [...LIBRARY_SHAPE, READING_SHAPE] : LIBRARY_SHAPE}
-        renderRow={(row, { lead }) => (
-          <li key={row.key} className="browse-shape-row">
-            <ShelfRowShape kind={row.key.startsWith('reading') ? 'source' : 'library'} lead={lead} at={row.at} />
-          </li>
-        )} />
-    </div>
-  );
-}
-export const CatalogLibrariesShape = () => <LibraryGroupsShape reading />;
-
-/** The Catalog's first page before anything of it is known: every part where it ends up. */
-export function CatalogShape() {
-  const featured = { id: `${FEATURED_SOURCE}:`, title: FEATURED_SOURCE, itemType: 'container' };
-  return (
-    <div className="browse-index browse-index--featured" aria-hidden="true">
-      <div className="browse-featured">
-        <ShelfRowShape kind="source" name={sourceRootPresentation(featured).title} icon={sourceIconFor(featured)} titles={false} />
-        <CatalogLibrariesShape />
-      </div>
-      <div className="browse-sources-link">
-        <div className="browse-sources__toggle">
-          <span className="browse-sources-title">Other sources</span>
-          <SourceNamesShape />
-        </div>
-      </div>
+      <LibraryGroups shape groups={LIBRARY_SHAPE}
+        renderRow={(row, { lead }) => <li key={row.key} className="browse-shape-row"><ShelfRowShape lead={lead} at={row.at} /></li>} />
     </div>
   );
 }
@@ -118,7 +90,7 @@ function SourceNamesShape() {
 export const OTHER_SOURCES_FOCUS_ID = 'other-sources';
 
 /**
- * The root's last line: "Other sources", then the names of those known to
+ * The last line of a page of libraries: "Other sources", then the names of those known to
  * hold something. It is a link to their page. `settled`: every source has
  * answered, so the line of names is whole; until then its room is held.
  */

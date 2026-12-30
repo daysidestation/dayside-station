@@ -11,6 +11,7 @@ import {
 import { isPhone, goArea, openSearch, closeSearch, resultRow, searchSurface, detailVerb, openDetailMore, openRowMenuAll, openTileMenuAll, showAllRows } from './lib/search.mjs';
 import { aimAt, aimHere, aimLabel, seedAim } from './lib/aim.mjs';
 import { revealTile } from './lib/home.mjs';
+import { openShelfOf } from './lib/catalog.mjs';
 
 // PLACE — where things go: the aim, Play on…, the receiver picker states, and
 // the stale-screen rule. Receivers are real mounted screen pages; the screens
@@ -47,10 +48,9 @@ for (const [label, vp] of Object.entries(VIEWPORTS)) {
       await expect(aimNodes(page).filter({ hasText: A_NAME }).first(), `the aim (${A_NAME}) is on screen at ${surface}`).toBeVisible({ timeout: 30000 });
     };
     await expectAim('home');
-    await goArea(page, vp, 'browse');
+    await goArea(page, vp, 'catalog');
     await expectAim('browse');
-    await page.getByTestId('browse-open-plex:').click();
-    await page.locator('[data-testid^="browse-open-plex:library/sections/6/"]').first().click();
+    await openShelfOf(page, 'plex:6');
     await expect(page.locator('[data-testid^="result-play-all-plex:"]').first()).toBeVisible({ timeout: 40000 });
     await expectAim('a browsed list');
     await gotoMedia(page, `/library/item/${ITEM.ARRIVAL}`);
@@ -136,9 +136,8 @@ test('[PLACE.3a/AC1][PLACE.3a/AC2][PLACE.3a/AC3] Play on… is offered on items 
   await expect(page.getByRole('menuitem', { name: 'Add on…', exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
   await closeSearch(page, vp);
-  await goArea(page, vp, 'browse');
-  await page.getByTestId('browse-open-plex:').click();
-  await page.locator('[data-testid^="browse-open-plex:library/sections/6/"]').first().click();
+  await goArea(page, vp, 'catalog');
+  await openShelfOf(page, 'plex:6');
   const leaf = page.locator('[data-testid^="result-more-"]').first();
   await expect(leaf).toBeVisible({ timeout: 40000 });
   await leaf.click();
@@ -213,7 +212,7 @@ test('[PLACE.5a/AC1][PLACE.5a/AC2] each screen choice shows name, room and wheth
   await page.keyboard.press('Escape');
 
   // AC2: two minutes without hearing from a screen: it reads uncertain in the house overview.
-  await goArea(page, vp, 'fleet');
+  await goArea(page, vp, 'devices');
   await expect(page.getByTestId(`fleet-state-${SCRIPTED.POWER}`)).not.toContainText(/not sure/i);
   await clock.advance(121_000);
   await expect(page.getByTestId(`fleet-state-${SCRIPTED.POWER}`)).toContainText(/not sure/i, { timeout: 15000 });

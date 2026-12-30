@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { openRowMenuAll } from './lib/search.mjs';
+import { oneShelf } from './lib/catalog.mjs';
 
 test.use({ viewport: { width: 1280, height: 800 }, trace: 'retain-on-failure', actionTimeout: 10000 });
 test.setTimeout(60000);
@@ -13,19 +14,14 @@ for (const entrypoint of ['Details', 'More → Open detail']) {
       id: `demo:e${index + 1}`, title: `Episode ${index + 1}`,
       itemType: 'item', type: 'episode', index: index + 1,
     }));
-    await page.route('**/api/v1/list/**', route => {
-      const pathname = new URL(route.request().url()).pathname.replace(/\/expand$/, '');
-      const rows = pathname === '/api/v1/list/'
-        ? [{ id: 'demo:season-2', title: 'Season 2', itemType: 'container', type: 'season' }]
-        : items;
-      return route.fulfill({ json: { items: rows, total: rows.length } });
-    });
+    await oneShelf(page, 'demo:season-2');
+    await page.route('**/api/v1/list/**', route => route.fulfill({ json: { items, total: items.length } }));
     await page.route('**/api/v1/info/**', route => route.fulfill({ json: items[39] }));
 
     await page.goto('/library');
     await page.getByTestId('app-nav-catalog').click();
-    await page.getByTestId('browse-open-demo:season-2').click();
-    await expect(page.locator('.browse-crumb--current')).toHaveText('Season 2');
+    await page.getByTestId('catalog-shelf-sample').click();
+    await expect(page.locator('.browse-crumb--current')).toHaveText('Sample shelf');
     // A leaf row's tap opens its info view; its ⋯ menu keeps Open detail
     // behind More (four verbs lead).
     const action = page.getByTestId(entrypoint === 'Details' ? 'browse-open-demo:e40' : 'result-more-demo:e40');
@@ -44,7 +40,7 @@ for (const entrypoint of ['Details', 'More → Open detail']) {
     await page.goBack();
 
     await expect(page).toHaveURL(/\/library\/catalog\/demo\/season-2/);
-    await expect(page.locator('.browse-crumb--current')).toHaveText('Season 2');
+    await expect(page.locator('.browse-crumb--current')).toHaveText('Sample shelf');
     await expect(page.getByTestId('browse-open-demo:e40')).toBeFocused();
     await expect.poll(() => canvas.evaluate(node => node.scrollTop)).toBe(before);
   });

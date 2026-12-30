@@ -67,10 +67,10 @@ const library = (n, title, type) => ({ id: `plex:library/sections/${n}/all`, tit
 const shelf = ([key, title, count, from, more]) => ({ key, title, word: null, kind: null, art: null, covers: [], ...(count === null ? {} : { count }), from: [from ?? `plex:item:${key}`], ...more });
 const SHELVES = [
   ['Your lists', [['playlists', 'Playlists', 14, 'plex:playlists'], ['programs', 'Programs', 6, 'program:']]],
-  ['Watch', [['movies', 'Movies', 3656, 'plex:6'], ['tv', 'TV Shows', 247, 'plex:8'], ['documentaries', 'Documentaries', 312], ['stage', 'Stage', 88], ['slow-tv', 'Slow TV', null]]],
-  ['Listen', [['music', 'Music', 1204, 'plex:9'], ['audiobooks', 'Audiobooks', 71], ['kids-stories', LONG_TITLE, 45], ['ambient', 'Ambient', 19]]],
-  ['Read', [['poetry', 'Poetry', 32, 'readalong:poetry', { opens: 'text:poem' }], ['books', 'Books', 480], ['comics', 'Comics', 96], ['magazines', 'Magazines', 8]]],
-  ['Learn', [['lectures', 'Lectures', 57], ['cooking', 'Cooking', 23]]],
+  ['Watch', [['movies', 'Movies', 3656, 'plex:6', { kind: 'film' }], ['tv', 'TV Shows', 247, 'plex:8', { kind: 'show' }], ['documentaries', 'Documentaries', 312, undefined, { kind: 'film' }], ['stage', 'Stage', 88, undefined, { kind: 'film' }], ['slow-tv', 'Slow TV', null]]],
+  ['Listen', [['music', 'Music', 1204, 'plex:9', { kind: 'music' }], ['audiobooks', 'Audiobooks', 71, undefined, { kind: 'book' }], ['kids-stories', LONG_TITLE, 45], ['ambient', 'Ambient', 19, undefined, { kind: 'music' }]]],
+  ['Read', [['poetry', 'Poetry', 32, 'readalong:poetry', { kind: 'poems', opens: 'text:poem' }], ['books', 'Books', 480, 'komga:lib:a'], ['comics', 'Comics', 96, 'komga:lib:b'], ['magazines', 'Magazines', 8, 'komga:lib:c']]],
+  ['Learn', [['lectures', 'Lectures', 57, undefined, { kind: 'course' }], ['cooking', 'Cooking', 23, undefined, { kind: 'course' }]]],
 ].map(([title, shelves]) => ({ title, shelves: shelves.map(shelf) }));
 const MOVIES_SHELF = { shelf: { key: 'movies', title: 'Movies', word: 'Films', kind: 'film', from: ['plex:6'] },
   panels: [{ key: 'all', title: 'Movies', count: 12 }, { key: 'collections', title: 'Collections', count: 3 }, { key: 'genres', title: 'Genres', count: 35 }, { key: 'decades', title: 'Decades', count: 14 }], panel: 'all' };
@@ -430,8 +430,9 @@ export async function serveHousehold(page, origin, conditions) {
  */
 export const PAGES = Object.freeze([
   { id: 'devices', name: 'Devices', url: '/library/devices', ready: 'fleet-view', shows: SCREENS.map((screen) => screen.name), covers: 0 },
-  { id: 'today', name: 'Today', url: '/library', ready: 'home-view', shows: ['Today', 'Carry on', FILM.title, NO_ART.title, 'Favourites', ALBUM.title, 'Films'], covers: 5 },
-  { id: 'catalog', name: 'Catalog', url: '/library/catalog', ready: 'browse-view', shows: ['Catalog', 'Movies', 'TV Shows', 'Music'], covers: 0 },
+  { id: 'today', name: 'Today', url: '/library', ready: 'home-view', shows: ['Today', 'Carry on', FILM.title, NO_ART.title], covers: 4 },
+  { id: 'catalog', name: 'Catalog', url: '/library/catalog', ready: 'catalog-view', shows: ['Catalog', 'Your lists', 'Favourites', 'Movies', 'TV Shows', 'Music', LONG_TITLE], covers: 0 },
+  { id: 'favourites', name: 'Catalog > Favourites', url: '/library/favourites', ready: 'home-section-view', shows: ['Favourites', ALBUM.title], covers: 1 },
   { id: 'catalog-shelf', name: 'Catalog > a shelf', url: '/library/catalog/movies', ready: 'browse-view', shows: ['Movies', FILM.title, 'A Wide Picture Among Posters', NO_ART.title, 'Sample Film 7'], covers: 11 },
   { id: 'item', name: 'Item page', url: `/library/item/${FILM.contentId}`, ready: 'detail-view', shows: [FILM.title, 'A made-up film about a kite'], covers: 1 },
   { id: 'screen', name: 'A device', url: '/library/devices/den-tv', ready: 'peek-panel', shows: ['Den TV', 'Played earlier', FILM.title, PROGRAM.title, 'Sample Film 2'], covers: 5,

@@ -387,17 +387,18 @@ test('[STEER.13b/AC3] next-episode behaviour lives in the controls; carry on lis
   const { context, page } = await newAppPage(browser, vp);
   await pinBrowserIdentity(page);
   await gotoMedia(page);
-  // Home, over the seeded household: the favourite show offers its next episode as its Continue; that
-  // episode is not a carry-on tile of its own.
+  // Over the seeded household: the favourite show offers its next episode as its Continue (on
+  // Favourites); that episode is not a carry-on tile of its own.
   await expect(page.getByTestId('home-view')).toBeVisible({ timeout: 60000 });
   await expect(page.getByTestId('home-row-carry-on')).toBeVisible({ timeout: 40000 });
-  await expect(page.getByTestId('home-row-favourites')).toContainText('Next: Keepy Uppy', { timeout: 40000 });
   await expect(page.getByTestId('home-row-carry-on')).not.toContainText('Keepy Uppy');
   // The household's own list says why each item is there: where it stopped, or "next episode of ...".
   const carryOn = (await household(page, '/household/carry-on')).items;
   expect(carryOn.find((i) => i.contentId === SEED.ARRIVAL)?.reason).toBe('unfinished');
   expect(carryOn.find((i) => i.contentId === ITEM.KEEPY)).toMatchObject({ reason: 'next-episode', after: ITEM.HOSPITAL });
   await shot(page, 'home-carry-on-next-laptop');
+  await gotoMedia(page, '/library/favourites');
+  await expect(page.getByTestId('home-section-view')).toContainText('Next: Keepy Uppy', { timeout: 40000 });
 
   // The behaviour is in the controls of what is playing: Stop after this one, here.
   // A tap on the tile opens its info view; PLAY plays it, here.

@@ -483,11 +483,9 @@ $support: 0.82;
   .browse-groups--sources .browse-group + .browse-group:not(.browse-group--empty) { border-top: 0; padding-top: 0; }
 
   // ---- Index layout ---------------------------------------------------------------
-  // The root reads top to bottom: the featured source's libraries, a band per
-  // kind (two columns of bands on a wide screen), then one line that names
-  // the other sources and leads to their page. A source's own page of
-  // libraries is one table, the kind's name beside each band; the other
-  // sources' page is the same, a band per use.
+  // A source's page of libraries: a band per kind (two columns of bands on a wide
+  // screen), then one line that names the other sources and leads to their page.
+  // That page is one table, a band per use, its name beside it.
   .browse-index {
     display: flex;
     flex-direction: column;
@@ -523,17 +521,6 @@ $support: 0.82;
     .browse-group-title { padding-top: 9px; }
   }
 
-  // The featured source's own row heads its section: its name, and its count at the end.
-  .browse-featured > .browse-row.browse-row {
-    margin-bottom: var(--mantine-spacing-xs);
-    // A section's name is a label: smaller than the libraries that lead its kinds.
-    .media-result-title { flex: 0 1 auto; font-size: 1rem; font-weight: 600; }
-    .browse-row-count { flex: 1 1 auto; }
-    @media (hover: hover) {
-      &:hover .browse-row-count,
-      &:focus-within .browse-row-count { visibility: hidden; }
-    }
-  }
   .browse-sources-title {
     margin: 0;
     padding-bottom: var(--mantine-spacing-sm);
@@ -607,16 +594,15 @@ $support: 0.82;
     .browse-groups--sources .media-result-thumb { display: none; }
     .browse-source-first { display: none; }
     .browse-source--whole .browse-row-samples.browse-row-samples { display: block; }
-    .browse-featured > .browse-row.browse-row .media-result-text { display: flex; }
     .browse-group { padding-block: 6px; }
     .browse-group-title.browse-group-title { padding-top: 4px; padding-bottom: 6px; }
   }
 
-  // ---- The wide root: the whole library on one screen ----------------------------------
+  // ---- A wide page of libraries: all of them on one screen ----------------------------------
   // The kinds fill two columns, each a table of its own under its lead (its
   // name with its count beside it, over its first titles).
   @media (min-width: 1001px) {
-    .browse-index--featured { gap: var(--mantine-spacing-lg); }
+    .browse-index--libraries { gap: var(--mantine-spacing-lg); }
     .browse-groups--libraries {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -665,12 +651,7 @@ $support: 0.82;
     opacity: $support;
   }
   @media (max-width: 600px) {
-    // The root's bands sit closer than a source page's, so the page ends on the screen it starts on.
-    .browse-index--featured { gap: var(--mantine-spacing-xs); }
-    .browse-featured > .browse-row.browse-row { min-height: 44px; margin-bottom: 4px; }
-    .browse-featured .browse-group { padding-block: 4px; }
-    .browse-featured .browse-row--lead.browse-row--lead .result-row-main { padding-block: 2px; }
-    .browse-featured .browse-group-title.browse-group-title { padding-top: 2px; padding-bottom: 4px; }
+    .browse-index--libraries { gap: var(--mantine-spacing-xs); }
   }
 
   // ---- Sources with nothing in them: one sentence of names, each a link, ends the page ------

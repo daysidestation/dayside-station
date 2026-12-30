@@ -10,6 +10,7 @@ import { goArea, openSearch, resultRow, playResult, detailVerb, openDetailMore }
 import { aimAt, aimLabel } from './lib/aim.mjs';
 import { revealBrowseRow } from '../../../_lib/mediaBrowseScroll.mjs';
 import { revealTile } from './lib/home.mjs';
+import { openShelfOf } from './lib/catalog.mjs';
 
 // Added this week in the household seed and never played: one of the day's picks.
 const PICK = 'plex:675677';
@@ -90,9 +91,8 @@ test('[PLAY.1a/AC1][PLAY.1a/AC3][PLACE.1a/AC3] Play now plays at the aim from se
   // Browsing: a film in the Movies library. The acceptance server streams only
   // its allowlisted titles (BRANCH_ALLOWED_TITLES), so the library's first film
   // can never reach Playing there; Arrival is browsed to instead.
-  await goArea(page, vp, 'browse');
-  await page.getByTestId('browse-open-plex:').click();
-  await page.getByTestId('browse-open-plex:library/sections/6/all').click();
+  await goArea(page, vp, 'catalog');
+  await openShelfOf(page, 'plex:6');
   await expect(await revealBrowseRow(page, `browse-row-${ITEM.ARRIVAL}`)).toBeVisible({ timeout: 40000 });
   // A browse row's ▶ (PLAY; a tap on the row opens its info view).
   const leaf = page.getByTestId(`result-play-all-${ITEM.ARRIVAL}`);
@@ -134,9 +134,8 @@ test('[PLAY.5a/AC1][PLAY.5a/AC2][PLAY.6a/AC1][PLACE.1a/AC3] Play next puts items
   await expect(page.getByTestId('detail-view')).toBeVisible({ timeout: 60000 });
   await detailVerb(page, 'detail-add');
   await expectQueue([ITEM.DISCLOSURE, ITEM.ARRIVAL, ITEM.HOSPITAL, PICK, ITEM.KEEPY], 'Add from details');
-  await goArea(page, vp, 'browse');
-  await page.getByTestId('browse-open-plex:').click();
-  await page.locator('[data-testid^="browse-open-plex:library/sections/6/"]').first().click();
+  await goArea(page, vp, 'catalog');
+  await openShelfOf(page, 'plex:6');
   // A browse row's ▶ (PLAY; a tap on the row opens its info view).
   const leaf = page.locator('[data-testid^="result-play-all-plex:"]').first();
   await expect(leaf).toBeVisible({ timeout: 40000 });
@@ -169,12 +168,12 @@ test('[PLAY.2a/AC1][PLAY.2a/AC2][PLAY.2a/AC3][PLAY.3a/AC1][PLAY.3a/AC2][PLAY.3a/
   await expect(page.getByTestId('detail-play-now')).toBeVisible();
   await openDetailMore(page);
   await expect(page.getByTestId('detail-shuffle')).toBeVisible();
-  // The album becomes a favourite, so it has a home tile (the seed's favourite
-  // show is in progress and lives in Carry on instead).
+  // The album becomes a favourite, so it has a tile on Favourites (the seed's
+  // favourite show is in progress and lives in Carry on instead).
   await page.getByTestId('detail-favourite').click();
-  await gotoMedia(page, '/library');
-  await expect(page.getByTestId('home-row-favourites')).toBeVisible({ timeout: 60000 });
-  const albumTile = await revealTile(page, 'favourites', `home-tile-favourites-${ALBUM}`);
+  await gotoMedia(page, '/library/favourites');
+  const albumTile = page.getByTestId(`home-tile-favourites-${ALBUM}`);
+  await expect(albumTile).toBeVisible({ timeout: 60000 });
   await albumTile.getByRole('button', { name: /More actions for/ }).click();
   // The tile menu leads with four verbs; the rest are behind More (k).
   await page.getByTestId(`home-tile-favourites-${ALBUM}-verb-more-more`).click();
@@ -205,7 +204,7 @@ test('[PLAY.2a/AC1][PLAY.2a/AC2][PLAY.2a/AC3][PLAY.3a/AC1][PLAY.3a/AC2][PLAY.3a/
   snap = await receiverState(request, A);
   expect([...snap.queue.items.map((i) => i.contentId)].sort()).toEqual([...ALBUM_TRACKS].sort());
   // Reading it from the screen's own Remote: shuffle shows as on.
-  await goArea(page, vp, 'fleet');
+  await goArea(page, vp, 'devices');
   await page.getByTestId(`fleet-peek-${A}`).click();
   await expect(page.getByTestId('peek-panel')).toBeVisible({ timeout: 30000 });
   await expect(page.getByTestId('peek-panel').getByRole('button', { name: /shuffle/i }).first()).toHaveAttribute('aria-pressed', 'true');

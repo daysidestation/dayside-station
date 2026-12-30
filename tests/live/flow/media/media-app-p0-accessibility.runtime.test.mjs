@@ -326,7 +326,7 @@ test.describe('floor and navigation names', () => {
     const back = page.locator('.np-back-btn');
     await expect(back).toHaveText(/Today/);
     await back.click();
-    await expect(page.getByTestId('home-browse')).toBeVisible();
+    await expect(page.getByTestId('home-view')).toBeVisible();
   });
 });
 
@@ -347,7 +347,6 @@ for (const [size, viewport] of SIZES) {
         '[data-testid="mini-player-open-nowplaying"] .mini-player-title-text',
         phone ? '[data-testid="app-tab-devices"] .media-nav-label' : '[data-testid="house-indicator"]',
         phone ? '[data-testid="app-tab-today"] .media-nav-label' : '[data-testid="app-nav-today"] .media-nav-label',
-        '[data-testid="home-browse"]',
       ];
       const failures = [];
       for (const sel of probes) {
@@ -439,12 +438,12 @@ for (const [size, viewport] of SIZES) {
       await skipFirstUse(page);
       // Nothing has been played on this device: no handle, no resume card.
       await expect(page.getByTestId('media-mini-player')).toHaveCount(0);
-      const browse = page.getByTestId('home-browse');
+      const tab = isPhone(page) ? 'app-tab-catalog' : 'app-nav-catalog';
+      const browse = page.getByTestId(tab);
       await expect(browse).toBeVisible({ timeout: 30000 });
-      expect(await offscreenControls(page, ['[data-testid="home-browse"]'])).toEqual([]);
+      expect(await offscreenControls(page, [`[data-testid="${tab}"]`])).toEqual([]);
       await browse.click();
-      await expect(page.getByTestId('browse-view')).toBeVisible({ timeout: 20000 });
-      await expect(page.locator('[data-testid^="browse-row-"]').first()).toBeVisible({ timeout: 30000 });
+      await expect(page.locator('[data-testid^="catalog-shelf-"]').first()).toBeVisible({ timeout: 30000 });
     });
   });
 }
@@ -464,9 +463,8 @@ for (const [size, viewport] of SIZES) {
       await playArrivalHere(page);
 
       await page.getByTestId(phone ? 'app-tab-catalog' : 'app-nav-catalog').click();
-      await expect(page.getByTestId('browse-view')).toBeVisible({ timeout: 20000 });
-      await expect(page.locator('[data-testid^="browse-row-"]').first()).toBeVisible({ timeout: 30000 });
-      await check('browse');
+      await expect(page.locator('[data-testid^="catalog-shelf-"]').first()).toBeVisible({ timeout: 30000 });
+      await check('catalog');
 
       await page.getByTestId(phone ? 'app-tab-devices' : 'app-nav-devices').click();
       await expect(page.getByTestId('fleet-view')).toBeVisible({ timeout: 20000 });

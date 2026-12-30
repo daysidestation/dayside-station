@@ -22,6 +22,7 @@ vi.mock("../logging/mediaLog.js", () => {
 import { PhoneKeepsProvider } from '../cast/usePhoneKeeps.jsx';
 import { DispatchContext } from '../cast/DispatchProvider.jsx';
 import { PhoneKeepsView } from './PhoneKeepsView.jsx';
+import { resetShelfSummaries } from '../browse/shelfSummaries.js';
 import { FleetContext } from '../fleet/FleetProvider.jsx';
 
 const wrap = () => render(
@@ -49,7 +50,7 @@ const wrapWithFleet = () => render(
 );
 const view = (over = {}) => ({ ok: true, installs: [], waiting: [], received: [], refused: [], kept: {}, ...over });
 
-beforeEach(() => { vi.restoreAllMocks(); vi.clearAllMocks(); delete nav.replace; list = known; });
+beforeEach(() => { resetShelfSummaries(); vi.restoreAllMocks(); vi.clearAllMocks(); delete nav.replace; list = known; });
 
 describe('PhoneKeepsView', () => {
   it('leads with the install in use, lists what earlier installs still hold and counts the idle ones', async () => {
@@ -109,18 +110,16 @@ describe('PhoneKeepsView', () => {
   });
 
   it('says how to keep something and opens the library areas that hold music and books', async () => {
-    apiMock.mockImplementation(async (path) => (path === 'api/v1/media/config'
-      ? { searchScopes: [
-        { key: 'video', label: 'Video', icon: 'video', params: 'source=plex&mediaType=video' },
-        { key: 'music', label: 'Music', icon: 'music', params: 'source=plex&plex.libraryId=5' },
-      ] }
+    apiMock.mockImplementation(async (path) => (path === 'api/v1/library'
+      ? { groups: [{ title: 'Watch', shelves: [{ key: 'films', title: 'Films', kind: 'film', from: ['plex:6'] }] },
+        { title: 'Listen', shelves: [{ key: 'music', title: 'Music', kind: 'music', from: ['plex:5'] }] }] }
       : view()));
     wrap();
     expect(await screen.findByTestId('phone-keeps-area-music')).toHaveTextContent('Music');
-    expect(screen.queryByTestId('phone-keeps-area-video')).toBeNull();
+    expect(screen.queryByTestId('phone-keeps-area-films')).toBeNull();
     expect(screen.getByTestId('phone-keeps-how')).toHaveTextContent('choose Keep on Phone');
     fireEvent.click(screen.getByTestId('phone-keeps-area-music'));
-    expect(nav.push).toHaveBeenCalledWith('catalog', { path: 'plex/library/sections/5/all', label: 'Music' });
+    expect(nav.push).toHaveBeenCalledWith('catalog', { shelf: 'music', label: 'Music' });
     fireEvent.click(screen.getByTestId('phone-keeps-browse'));
     expect(nav.push).toHaveBeenCalledWith('catalog', {});
   });

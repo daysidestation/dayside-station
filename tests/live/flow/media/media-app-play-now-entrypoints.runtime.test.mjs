@@ -4,6 +4,7 @@ import { revealBrowseRow } from '../../../_lib/mediaBrowseScroll.mjs';
 import { resetHouseholdAt } from './lib/household.mjs';
 import { aimAt } from './lib/aim.mjs';
 import { playResult, playResultHere } from './lib/search.mjs';
+import { openShelfOf } from './lib/catalog.mjs';
 test.beforeEach(async ({ request, baseURL }) => { await resetHouseholdAt(request, baseURL); });
 
 test.use({ viewport: { width: 1440, height: 900 }, trace: 'retain-on-failure' });
@@ -68,10 +69,7 @@ async function prepareQueuedArrival({ context, sender }) {
 async function openPlayNowEntry(sender, entry) {
   if (entry === 'Browse leaf') {
     await sender.getByTestId('app-nav-catalog').click();
-    await expect(sender.getByTestId('browse-view')).toBeVisible();
-    await sender.getByTestId('browse-open-plex:').click();
-    await expect(sender.getByTestId('browse-view')).toBeVisible();
-    await sender.getByTestId('browse-open-plex:library/sections/6/all').click();
+    await openShelfOf(sender, 'plex:6');
     await expect(await revealBrowseRow(sender, 'browse-row-plex:55854')).toBeVisible({ timeout: 30000 });
     // Arrival is already on the screen, so its row reads "On Acceptance receiver"
     // (pause/resume) instead of ▶: Play Now is in the row's ⋯ menu.
@@ -153,9 +151,7 @@ test('Browse and Recent Play Now each starts a fresh receiver visit and retains 
   await expect.poll(() => video.evaluate(el => !el.paused && el.currentTime > 10), { timeout: 30000 }).toBe(true);
   const beforeLoadCount = loads.length;
   await sender.getByTestId('app-nav-catalog').click();
-  await expect(sender.getByTestId('browse-view')).toBeVisible();
-  await sender.getByTestId('browse-open-plex:').click();
-  await sender.getByTestId('browse-open-plex:library/sections/6/all').click();
+  await openShelfOf(sender, 'plex:6');
   await revealBrowseRow(sender, 'browse-row-plex:55854');
   await sender.getByTestId('browse-open-plex:55854').click();
   await expect(sender.getByTestId('detail-view')).toBeVisible({ timeout: 30000 });

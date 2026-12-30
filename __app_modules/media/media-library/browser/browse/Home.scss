@@ -35,8 +35,8 @@
 
 // Wide: the jobs side by side. A picture list fills its column from the top
 // (under Playing now, when that is there) to the page's last row; the side
-// column stacks Occasions and Find and the spare height falls under
-// them (the last row is the flexible one).
+// column has Occasions and the spare height falls under it (the last row is
+// the flexible one).
 @mixin home-list-column($column) {
   grid-column: $column;
   grid-row: 1 / -1;
@@ -49,7 +49,7 @@
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     > .home-area--now:is(:not(:empty), [data-reserved]) { grid-column: 1 / -1; }
     > .home-area--carry, > .home-area--picks { grid-column: 1; }
-    > .home-area--occasions, > .home-area--find { grid-column: 2; align-self: start; }
+    > .home-area--occasions { grid-column: 2; align-self: start; }
 
   }
 
@@ -58,7 +58,7 @@
       grid-template-rows: repeat(3, auto) 1fr;
       > .home-area--carry { @include home-list-column(1); }
       > .home-area--picks { @include home-list-column(2); }
-      > .home-area--occasions, > .home-area--find { grid-column: 3; }
+      > .home-area--occasions { grid-column: 3; }
       &:has(> .home-area--now:is(:not(:empty), [data-reserved])) { > .home-area--carry, > .home-area--picks { grid-row: 2 / -1; } }
   }
 }
@@ -403,52 +403,6 @@
   .mantine-Button-root { min-height: 44px; }
   .mantine-ActionIcon-root { color: var(--home-dim); }
 }
-
-// Find: the library's areas as words, one line per kind.
-.home-find-areas {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.home-find-line {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  min-height: 44px;
-  min-width: 0;
-}
-
-.home-find-kind {
-  flex: 0 0 22px;
-  display: grid;
-  place-items: center;
-  color: var(--home-dim);
-}
-
-.home-find-words {
-  display: flex;
-  flex-wrap: wrap;
-  column-gap: 20px;
-  min-width: 0;
-}
-
-// Everything in the catalog leads out of the page: the text tone.
-.home-find-area--all.home-find-area--all { color: var(--media-text); }
-
-.home-find-area {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  font-size: 0.9375rem;
-  font-weight: 400;
-  color: var(--media-muted);
-  &:hover, &:focus-visible { color: var(--media-text); text-decoration: underline; }
-}
-
-.home-row--find .home-row--favourites { margin-top: var(--mantine-spacing-sm); }
 
 // One item: a row (picture at the start, words beside it, ▶ and ⋯ at the end)
 // or a section's lead (a large picture, then its words and the filled button).

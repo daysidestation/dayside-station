@@ -31,10 +31,8 @@ const EMPTY_ITEMS = [];
  * @param {string|null} [options.panel] - Which of the shelf's panels; without it the server's first.
  * @param {Function} [options.onPageAppended] - Capture view state before the
  *   accepted append changes the rendered list.
- * @param {{items: Object[], total: number}|null} [options.known] - The list as last
- *   seen: shown until the answer comes, and kept (`refreshFailed`) when the read fails.
  */
-export function useListBrowse(path, { modifiers = {}, take = 50, initialTake = 0, shelf = null, panel = null, onPageAppended, known = null } = {}) {
+export function useListBrowse(path, { modifiers = {}, take = 50, initialTake = 0, shelf = null, panel = null, onPageAppended } = {}) {
   const firstTake = Math.min(Math.max(take, Number(initialTake) || 0), Math.max(take, MAX_INITIAL_TAKE));
   const base = shelf ? shelfUrl(shelf, { panel }) : `${buildPath(path, { modifiers })}?`;
   const atOnce = shelf ? Math.min(firstTake, SHELF_TAKE) : firstTake;
@@ -109,15 +107,8 @@ export function useListBrowse(path, { modifiers = {}, take = 50, initialTake = 0
   const { poll: loadMore } = useRefreshableRead(readMore);
 
   const reload = useCallback(() => setAttempt((n) => n + 1), []);
-  const showKnown = known && (!page || error);
-  if (showKnown) {
-    return {
-      items: known.items, total: known.items.length, loading: false, error: null, answered: false, refreshFailed: error,
-      loadingMore: false, appendError: null, loadMore, reload,
-    };
-  }
   return {
-    items, total, loading: !page, error, answered: Boolean(page) && !error, refreshFailed: null,
+    items, total, loading: !page, error, answered: Boolean(page) && !error,
     loadingMore: Boolean(activeAppend?.loading), appendError: activeAppend?.error ?? null,
     loadMore, reload, ...shelfFacts(page ?? undefined),
   };

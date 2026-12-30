@@ -15,7 +15,7 @@ export function overviewOf(response) {
   return { groups: groups.filter(({ shelves }) => shelves.length > 0) };
 }
 
-const shelvesOf = (overview) => (overview?.groups ?? []).flatMap(({ shelves }) => shelves);
+export const shelvesOf = (overview) => (overview?.groups ?? []).flatMap(({ shelves }) => shelves);
 
 export const shelfByKey = (overview, key) => shelvesOf(overview).find((shelf) => shelf.key === key) ?? null;
 

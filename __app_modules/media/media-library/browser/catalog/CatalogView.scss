@@ -1,0 +1,82 @@
+// catalog/CatalogView.scss
+// Lines of icon, name and count under a heading per kind. The groups fill columns, each
+// whole, so on a wide screen the count stays near its name and the page fits in sight.
+@use "../../../../../frontend/src/styles/breakpoints" as *;
+
+.catalog-view {
+  min-width: 0;
+  max-width: 1280px;
+  ul { margin: 0; padding: 0; list-style: none; }
+}
+
+.catalog-view__title {
+  margin: 0 0 4px;
+  color: var(--media-text);
+  font: 650 1.375rem/1.3 var(--ds-font-heading);
+}
+
+.catalog-view__all {
+  margin: 0 0 12px;
+  color: var(--media-muted);
+  font: 600 1.0625rem/1.4 var(--ds-font-heading);
+}
+
+.catalog-groups {
+  @media (min-width: 900px) { columns: 2; column-gap: 48px; }
+}
+
+.catalog-group {
+  break-inside: avoid;
+  padding-bottom: 24px;
+}
+
+.catalog-group__title {
+  margin: 0;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--media-line);
+  color: var(--media-muted);
+  font-size: 0.875rem;
+  font-weight: 400;
+  line-height: 1.4;
+}
+
+.catalog-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  color: var(--media-muted);
+  text-align: left;
+  @include tablet-up { min-height: 40px; }
+  > svg { flex: none; }
+  button#{&}:hover { color: var(--media-text); }
+}
+
+.catalog-row__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--media-text);
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+// Every count ends on one edge and has its room, known or not.
+.catalog-row__count {
+  flex: none;
+  min-width: 6ch;
+  font-size: 0.9375rem;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.catalog-row--other {
+  width: auto;
+  gap: 6px;
+  .catalog-row__name { color: inherit; font-weight: 400; }
+}

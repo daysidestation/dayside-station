@@ -187,7 +187,7 @@ export const mediaLog = {
   // changes, a Find area, Surprise me, the History link, a Playing now control.
   homeSeeAll:             info('home.see-all'),
   homeLineFit:            debug('home.line-fit'),
-  homeFindOpened:         info('home.find-opened'),
+  catalogOpened:          info('catalog.opened'),
   homeSurprise:           info('home.surprise'),
   homePlayingNowCommand:  info('home.playing-now-command'),
   homePicksFailed:        warn('home.picks-failed'),

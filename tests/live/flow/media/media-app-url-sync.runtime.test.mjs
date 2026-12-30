@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { markFirstUseDone } from './lib/firstUse.mjs';
+import { openShelfOf } from './lib/catalog.mjs';
 
 test.describe('LibraryApp — URL / history sync', () => {
   test.beforeEach(async ({ page }) => {
@@ -31,8 +32,8 @@ test.describe('LibraryApp — URL / history sync', () => {
     // Catalog is a page of the menu, and
     // opening a collection there writes the path into the URL.
     await page.getByTestId('app-nav-catalog').click();
-    await expect(page.getByTestId('browse-view')).toBeVisible({ timeout: 10000 });
-    await page.locator('[data-testid^="browse-open-"]').first().click();
+    await page.getByTestId('catalog-shelf-favourites').waitFor({ timeout: 10000 });
+    await openShelfOf(page, 'plex:6');
     await expect.poll(() => new URL(page.url()).pathname, { timeout: 10000 }).toMatch(/^\/library\/catalog\/./);
     const urlBefore = page.url();
     await page.reload();

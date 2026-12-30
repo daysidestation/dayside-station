@@ -148,7 +148,7 @@ pages. Every other surface gets every shelf.
 
 - `covers` is empty when `art` is set, or when a source failed.
 - `from` is what the shelf is made of, each id in its one spelling (`plex:<section>`). The web app
-  reads it to turn an old address with a section number into the shelf's own.
+  lists the whole answer as its Catalog, and reads `from` to turn an old address with a section number into the shelf's own.
 - `count` is how many items the shelf holds, summed over its sources; it is left
   out when any source could not say.
 

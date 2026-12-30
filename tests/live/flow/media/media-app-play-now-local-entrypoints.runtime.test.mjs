@@ -6,6 +6,7 @@ import { revealBrowseRow } from '../../../_lib/mediaBrowseScroll.mjs';
 import { resetHouseholdAt } from './lib/household.mjs';
 import { aimAt, aimHere } from './lib/aim.mjs';
 import { answerSpotChooser } from './lib/search.mjs';
+import { openShelfOf } from './lib/catalog.mjs';
 test.beforeEach(async ({ request, baseURL }) => { await resetHouseholdAt(request, baseURL); });
 
 // FIND.1b's result-row More → Play Now journey already proves Search locally
@@ -20,9 +21,8 @@ const viewports = [
 ];
 const entries = [
   ['Browse leaf', async (page, nav) => {
-    await page.getByTestId(nav('browse')).click();
-    await page.getByTestId('browse-open-plex:').click();
-    await page.getByTestId('browse-open-plex:library/sections/6/all').click();
+    await page.getByTestId(nav('catalog')).click();
+    await openShelfOf(page, 'plex:6');
     const content = await revealBrowseRow(page, 'browse-row-plex:55854');
     await expect(content).toBeVisible({ timeout: 30000 });
     // Arrival is on the receiver, so its row reads "On Acceptance receiver"
@@ -31,9 +31,8 @@ const entries = [
     return { content, action: page.getByTestId('result-action-playNow-plex:55854') };
   }],
   ['Detail', async (page, nav) => {
-    await page.getByTestId(nav('browse')).click();
-    await page.getByTestId('browse-open-plex:').click();
-    await page.getByTestId('browse-open-plex:library/sections/6/all').click();
+    await page.getByTestId(nav('catalog')).click();
+    await openShelfOf(page, 'plex:6');
     await revealBrowseRow(page, 'browse-row-plex:55854');
     await page.getByTestId('browse-open-plex:55854').click();
     const content = page.getByTestId('detail-view');
@@ -47,8 +46,8 @@ const entries = [
     // now row (carry-on's nowOn, answered by the seeded household backend of
     // the acceptance server); the tap, aim and playback below stay real.
     // Leave and re-enter Home so it reads the list afresh.
-    await page.getByTestId(nav('browse')).click();
-    await page.getByTestId(nav('home')).click();
+    await page.getByTestId(nav('catalog')).click();
+    await page.getByTestId(nav('today')).click();
     const content = page.getByTestId('home-now-acceptance-media');
     await expect(content).toContainText('Arrival', { timeout: 10000 });
     // A fresh start here is the row's ⋯ Play Now (its Pause steers the receiver).

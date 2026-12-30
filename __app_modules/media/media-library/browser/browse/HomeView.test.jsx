@@ -2,9 +2,8 @@
 // section"): Playing now (dense rows, only when something is on; an app play
 // named as its activity with no controls), Carry on (first card larger,
 // absent when empty), Something for now (picks with reasons, Surprise me),
-// Find (library areas, then favourites), then the History link. No New, no
-// "Usually at this time", no Recent row. With nothing at all the page leads
-// with Find.
+// and no more: no New, no "Usually at this time", no Recent row, no Favourites
+// (catalog/FavouritesView.jsx). With nothing at all the page leads to the Catalog.
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, render, renderHook, screen, within, fireEvent, waitFor } from '@testing-library/react';
@@ -36,7 +35,9 @@ vi.mock("../logging/mediaLog.js", () => {
   return { default: stub, mediaLog: stub };
 });
 
-import { HomeView, tileMeta, tileContext, tileWhen, SECTION_ORDER, SECTION_LIMIT } from "./HomeView.jsx";
+import { HomeView, SECTION_ORDER, SECTION_LIMIT } from "./HomeView.jsx";
+import { tileMeta, tileContext, tileWhen } from "./useHomeTiles.jsx";
+import { FavouritesView } from "../catalog/FavouritesView.jsx";
 import mediaLog from "../logging/mediaLog.js";
 import { createFleetStore } from "../fleet/fleetStore.js";
 import { FleetContext } from "../fleet/FleetProvider.jsx";
@@ -124,13 +125,13 @@ const fleetStore = {
   subscribeAll: () => () => {},
 };
 
-function renderHome({ store = fleetStore, registry = SCREENS, devices = DEVICES, outcomes = null, launcher = null, section = null } = {}) {
+function renderHome({ store = fleetStore, registry = SCREENS, devices = DEVICES, outcomes = null, launcher = null, section = null, View = HomeView } = {}) {
   return render(
     <MantineProvider>
       <SearchLauncherContext.Provider value={launcher}>
         <DispatchContext.Provider value={outcomes ? { outcomes } : null}>
           <FleetContext.Provider value={{ store, devices, registry }}>
-            <HomeView section={section} />
+            <View section={section} />
           </FleetContext.Provider>
         </DispatchContext.Provider>
       </SearchLauncherContext.Provider>
@@ -158,7 +159,7 @@ describe('HomeView: sections by job', () => {
   it('reserves each job in order on the first render', () => {
     renderHome();
     expect([...document.querySelectorAll('[data-job][aria-busy="true"]')].map(el => el.dataset.job))
-      .toEqual(['Playing now', 'Carry on', 'Occasions', 'Something for now', 'Find', 'Favourites']);
+      .toEqual(['Playing now', 'Carry on', 'Occasions', 'Something for now']);
   });
 
   it('puts Occasions between Carry on and Something for now, and offers a retry when the read fails', async () => {
@@ -185,16 +186,13 @@ describe('HomeView: sections by job', () => {
     expect(await screen.findByText(/couldn.t load occasions/i)).toBeInTheDocument();
   });
 
-  it('renders the sections in job order: Playing now, Carry on, Something for now, then Find', async () => {
+  it('renders the sections in job order: Playing now, Carry on, Something for now', async () => {
     renderHome();
     await screen.findByTestId('home-row-carry-on');
     await screen.findByTestId('home-row-picks');
-    await screen.findByTestId('home-find-music-library');
-    expect(sectionIds()).toEqual([
-      'home-row-now-on', 'home-row-carry-on', 'home-row-picks', 'home-row-find', 'home-row-favourites',
-    ]);
+    expect(sectionIds()).toEqual(['home-row-now-on', 'home-row-carry-on', 'home-row-picks']);
     // Occasions has its slot, between Carry on and Something for now.
-    expect(SECTION_ORDER).toEqual(['now-on', 'carry-on', 'occasions', 'picks', 'find']);
+    expect(SECTION_ORDER).toEqual(['now-on', 'carry-on', 'occasions', 'picks']);
   });
 
   it('has no New, no "Usually at this time" and no Recent row, and never reads the recent list', async () => {
@@ -207,23 +205,27 @@ describe('HomeView: sections by job', () => {
     expect(readCount(HOUSEHOLD_PATHS.recent)).toBe(0);
   });
 
-  it('with nothing at all, the page leads with Find', async () => {
+  it('with nothing at all, the page says so and leads to the Catalog', async () => {
     routes({
       [SUGGESTIONS]: { deviceId: 'browser:me', generatedAt: 'g0', rows: [], empty: true },
       [CARRY]: { nowPlayingKnown: true, items: [], nowOn: [] },
       [PICKS]: { date: '2026-12-01', items: [] },
+      'api/v1/media/occasions': { occasions: [] },
     });
     fleetEntries = {};
     renderHome();
-    await screen.findByTestId('home-find-music-library');
-    await waitFor(() => expect(document.querySelector('[data-outcome="loading"]')).toBeNull());
-    expect(sectionIds()).toEqual(['home-row-find']);
+    expect(screen.queryByTestId('home-nothing')).toBeNull();
+    const nothing = await screen.findByTestId('home-nothing');
+    expect(sectionIds()).toEqual([]);
+    fireEvent.click(within(nothing).getByRole('button', { name: 'Browse the catalog' }));
+    expect(goToArea).toHaveBeenCalledWith('catalog');
   });
 
   it('is titled Today, at once, and leaves History to the menu', async () => {
     renderHome();
     expect(screen.getByRole('heading', { level: 1, name: 'Today' })).toBeInTheDocument();
-    await screen.findByTestId('home-row-find');
+    await screen.findByTestId('home-row-picks');
+    expect(screen.queryByText('Favourites')).toBeNull();
     expect(screen.queryByText('History')).toBeNull();
   });
 });
@@ -329,7 +331,7 @@ describe('HomeView: Carry on', () => {
       { id: 'favourites', title: 'Favourites', items: [{ id: 'plex:100', kind: 'collection', type: 'show', title: 'Bluey' }] },
     ] } });
     renderHome();
-    await screen.findByTestId('home-row-favourites');
+    await screen.findByTestId('home-row-picks');
     expect(screen.queryByTestId('home-row-carry-on')).toBeNull();
   });
 
@@ -443,47 +445,6 @@ describe('HomeView: Something for now', () => {
     renderHome();
     await screen.findByTestId('home-row-carry-on');
     expect(screen.queryByTestId('home-row-picks')).toBeNull();
-  });
-});
-
-describe('HomeView: Find', () => {
-  it('library areas from the search scopes: one library opens Browse there, others open the narrowed search', async () => {
-    const launcher = { openSearchIn: vi.fn() };
-    renderHome({ launcher });
-    fireEvent.click(await screen.findByTestId('home-find-music-library'));
-    expect(push).toHaveBeenCalledWith('catalog', { path: 'plex/library/sections/5/all', label: 'Music' });
-    fireEvent.click(screen.getByTestId('home-find-video-movies'));
-    expect(launcher.openSearchIn).toHaveBeenCalledWith('video-movies');
-    fireEvent.click(screen.getByTestId('home-browse'));
-    expect(goToArea).toHaveBeenCalledWith('catalog');
-  });
-
-  it('favourites follow the areas; a favourite picture opens, its Continue plays the next part', async () => {
-    renderHome();
-    const fav = await screen.findByTestId('home-tile-favourites-plex:100');
-    expect(screen.getByTestId('home-row-find')).toContainElement(fav);
-    fireEvent.click(within(fav).getByTestId('home-tile-favourites-plex:100-picture'));
-    expect(dispatch).toHaveBeenCalledWith('plex:100', expect.objectContaining({ itemType: 'container' }), expect.anything());
-    fireEvent.click(within(fav).getByTestId('home-tile-favourites-plex:100-more'));
-    fireEvent.click(await screen.findByTestId('home-tile-favourites-plex:100-verb-continue'));
-    expect(dispatchLeafVerb).toHaveBeenCalledWith('playNow', 'plex:105', expect.objectContaining({ id: 'plex:105' }),
-      { entry: { point: 'home', section: 'favourites', position: 0 } });
-  });
-
-  it('collapses editions of one title into one tile that offers them from its menu', async () => {
-    const book = (n) => ({ id: `plex:50${n}`, kind: 'collection', type: 'album', title: 'Persuasion' });
-    routes({ [SUGGESTIONS]: { deviceId: 'browser:me', generatedAt: 'g3', empty: false, rows: [
-      { id: 'favourites', title: 'Favourites', items: [book(1), book(2), book(3), book(4), { id: 'plex:600', kind: 'collection', type: 'album', title: 'Emma' }] },
-    ] } });
-    renderHome();
-    const tile = await screen.findByTestId('home-tile-favourites-plex:501');
-    expect(screen.queryByTestId('home-tile-favourites-plex:502')).toBeNull();
-    expect(screen.getByTestId('home-tile-favourites-plex:600')).toBeInTheDocument();
-    expect(tile).toHaveTextContent('4 editions');
-    fireEvent.click(within(tile).getByTestId('home-tile-favourites-plex:501-more'));
-    fireEvent.click(await screen.findByTestId('home-tile-favourites-plex:501-verb-more-more'));
-    fireEvent.click(await screen.findByTestId('home-tile-favourites-plex:501-edition-2'));
-    expect(dispatch).toHaveBeenCalledWith('plex:503', expect.objectContaining({ id: 'plex:503' }), expect.anything());
   });
 });
 
@@ -727,13 +688,21 @@ describe('HomeView: a section opened whole', () => {
     expect(screen.queryAllByTestId(/^home-tile-picks-.*-context$/)).toHaveLength(0);
   });
 
-  it('Favourites with nothing saved says how one is made and offers what has been playing, one step from a favourite', async () => {
+  it('Carry on with nothing in it says so', async () => {
+    routes({ [SUGGESTIONS]: { deviceId: 'browser:me', generatedAt: 'g10', empty: true, rows: [] } });
+    renderHome({ section: 'carry-on' });
+    expect(await screen.findByTestId('home-section-empty')).toHaveTextContent('Nothing to carry on');
+  });
+});
+
+describe('FavouritesView', () => {
+  it('with nothing saved says how one is made and offers what has been playing, one step from a favourite', async () => {
     routes({ [SUGGESTIONS]: { deviceId: 'browser:me', generatedAt: 'g9', empty: false, rows: [
       { id: 'carry-on', title: 'Carry on', items: [
         { id: 'plex:1', kind: 'item', type: 'movie', title: 'Arrival', reason: 'unfinished', percent: 25, playhead: 1800, duration: 3840 },
       ] },
     ] } });
-    renderHome({ section: 'favourites' });
+    renderHome({ View: FavouritesView });
     const empty = await screen.findByTestId('home-favourites-empty');
     expect(empty).toHaveTextContent('No favourites yet.');
     expect(within(empty).getByTestId('home-tile-carry-on-plex:1')).toBeInTheDocument();
@@ -748,9 +717,30 @@ describe('HomeView: a section opened whole', () => {
     expect(goToArea).toHaveBeenCalledWith('catalog');
   });
 
-  it('Carry on with nothing in it says so', async () => {
-    routes({ [SUGGESTIONS]: { deviceId: 'browser:me', generatedAt: 'g10', empty: true, rows: [] } });
-    renderHome({ section: 'carry-on' });
-    expect(await screen.findByTestId('home-section-empty')).toHaveTextContent('Nothing to carry on');
+  it('a favourite picture opens, its Continue plays the next part', async () => {
+    renderHome({ View: FavouritesView });
+    const fav = await screen.findByTestId('home-tile-favourites-plex:100');
+    fireEvent.click(within(fav).getByTestId('home-tile-favourites-plex:100-picture'));
+    expect(dispatch).toHaveBeenCalledWith('plex:100', expect.objectContaining({ itemType: 'container' }), expect.anything());
+    fireEvent.click(within(fav).getByTestId('home-tile-favourites-plex:100-more'));
+    fireEvent.click(await screen.findByTestId('home-tile-favourites-plex:100-verb-continue'));
+    expect(dispatchLeafVerb).toHaveBeenCalledWith('playNow', 'plex:105', expect.objectContaining({ id: 'plex:105' }),
+      { entry: { point: 'home', section: 'favourites', position: 0 } });
+  });
+
+  it('collapses editions of one title into one tile that offers them from its menu', async () => {
+    const book = (n) => ({ id: `plex:50${n}`, kind: 'collection', type: 'album', title: 'Persuasion' });
+    routes({ [SUGGESTIONS]: { deviceId: 'browser:me', generatedAt: 'g3', empty: false, rows: [
+      { id: 'favourites', title: 'Favourites', items: [book(1), book(2), book(3), book(4), { id: 'plex:600', kind: 'collection', type: 'album', title: 'Emma' }] },
+    ] } });
+    renderHome({ View: FavouritesView });
+    const tile = await screen.findByTestId('home-tile-favourites-plex:501');
+    expect(screen.queryByTestId('home-tile-favourites-plex:502')).toBeNull();
+    expect(screen.getByTestId('home-tile-favourites-plex:600')).toBeInTheDocument();
+    expect(tile).toHaveTextContent('4 editions');
+    fireEvent.click(within(tile).getByTestId('home-tile-favourites-plex:501-more'));
+    fireEvent.click(await screen.findByTestId('home-tile-favourites-plex:501-verb-more-more'));
+    fireEvent.click(await screen.findByTestId('home-tile-favourites-plex:501-edition-2'));
+    expect(dispatch).toHaveBeenCalledWith('plex:503', expect.objectContaining({ id: 'plex:503' }), expect.anything());
   });
 });

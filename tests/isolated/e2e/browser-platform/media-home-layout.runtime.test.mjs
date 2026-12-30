@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import { shellAnswer } from './appShell.fixture.mjs';
 
 for (const width of [360, 768, 1100, 1280, 1440]) {
-  test(`Find keeps its position while Occasions fills at ${width}px`, async ({ page }) => {
+  test(`Something for now keeps its position while Occasions fills at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.addInitScript(() => localStorage.setItem('media-app.first-use-done', 'done'));
     await page.routeWebSocket('**/*', () => {});
@@ -26,7 +26,7 @@ for (const width of [360, 768, 1100, 1280, 1440]) {
     try {
       await page.goto('/library');
       await expect(page.getByTestId('home-row-picks')).toBeVisible();
-      const position = () => page.getByTestId('home-row-find').evaluate(el => el.getBoundingClientRect().top);
+      const position = () => page.getByTestId('home-row-picks').evaluate(el => el.getBoundingClientRect().top);
       const top = await position();
       release.resolve();
       await expect(page.getByTestId('home-occasion-early')).toBeVisible();

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  countLabel, featuredUrl, groupColumns, groupLibraries, groupSources, isEmptyShelf, isLibraryIndex, isShelfRow, orderSources, sampleLine, sourceOf, summaryOf, summaryUrl, wholeShelf,
+  countLabel, groupColumns, groupLibraries, groupSources, isEmptyShelf, isLibraryIndex, isShelfRow, orderSources, sampleLine, sourceOf, summaryOf, summaryUrl, wholeShelf,
 } from './shelfModel.js';
 
 const library = (id, title, type) => ({ id: `plex:library/sections/${id}/all`, title, type, itemType: 'container', sourceType: 'librarySection' });
@@ -67,10 +67,9 @@ describe('Browse index model', () => {
     expect(wholeShelf(null)).toEqual([]);
   });
 
-  it('reads a shelf with one small request, and the featured source with its own first page', () => {
+  it('reads a shelf with one small request', () => {
     expect(summaryUrl({ id: 'plex:library/sections/6/all' })).toBe('api/v1/list/plex/library/sections/6/all?take=3');
     expect(summaryUrl({ id: 'abs:' })).toBe('api/v1/list/abs?take=3');
-    expect(featuredUrl({ id: 'plex:' })).toBe('api/v1/list/plex?take=50');
   });
 
   it('summarises a first page: total, first titles worth naming, whether they are folders', () => {

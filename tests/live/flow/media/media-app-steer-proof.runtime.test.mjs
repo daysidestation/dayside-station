@@ -471,9 +471,9 @@ for (const [label, vp] of Object.entries(VIEWPORTS)) {
       await expect(handle.getByTestId('mini-toggle'), `handle play/pause at ${where}`).toBeVisible();
     };
     await expectHandle('home');
-    await goArea(page, vp, 'browse');
+    await goArea(page, vp, 'catalog');
     await expectHandle('browse');
-    await goArea(page, vp, 'fleet');
+    await goArea(page, vp, 'devices');
     await expectHandle('devices');
     // The details step is a full page load, so the handle comes back from the
     // persisted session: wait until that record carries the item's duration.

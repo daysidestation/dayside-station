@@ -1,5 +1,5 @@
-// The Browse index pages (2026-12-25): the root ("Catalog") and a
-// source whose rows are libraries ("Movies & TV"). An index row names a shelf,
+// The Browse index pages (2026-12-25): the other sources, and a source whose
+// rows are libraries ("Movies & TV"). An index row names a shelf,
 // says what is on it (its first titles) and how much (a count); its play and
 // menu controls wait for the pointer or the keyboard. The words and the order
 // are decided here; the counts come from shelfSummaries.js.
@@ -9,7 +9,7 @@ import { browseListUrl } from "./browsePath.js";
 /** How many first titles a shelf's row reads and names: three say what the shelf is; more only lengthen the line. */
 const SAMPLES = 3;
 
-/** The source whose libraries the root lists outright, under its own heading. */
+/** The source whose libraries are the Catalog's own shelves: not one of the other sources. */
 export const FEATURED_SOURCE = 'plex';
 
 // Curated before alphabetical: what a household opens most comes first, and
@@ -147,12 +147,6 @@ export function groupColumns(groups) {
   return columns.filter((column) => column.length > 0);
 }
 
-/** The featured source's own first page: the same read its Browse page makes. */
-export function featuredUrl(row) {
-  const id = idOf(row);
-  return id ? browseListUrl(pathFor(id), { take: 50 }) : null;
-}
-
 /** The first-page read that says how much a shelf holds and names its first titles. */
 export function summaryUrl(row) {
   const id = idOf(row);
@@ -208,10 +202,6 @@ export function wholeShelf(summary) {
   return rows.every(({ item, name }) => name && (item?.id ?? item?.itemId)) ? rows : [];
 }
 
-/** The books and magazines, which the root lists beside the featured source's libraries and not among the others. */
-export function isReadingSource(row) {
-  return SOURCE_GROUPS[0].sources.includes(sourceOf(row));
-}
 /** A source of nothing but pages to read: there is nothing to play or shuffle in it. */
 export const isPagesOnly = (source) => source === 'komga';
 /** A source that holds nothing, or whose read failed (`failed`): it has nothing to show. */

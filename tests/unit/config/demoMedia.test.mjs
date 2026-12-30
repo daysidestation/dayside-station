@@ -17,7 +17,6 @@ import { OccasionsService } from '../../../__app_modules/media/media-library/ser
 import { MediaSurfaceConfigService } from '../../../__app_modules/media/media-library/server/application/MediaSurfaceConfigService.mjs';
 import { householdPersonName } from '../../../__app_modules/media/media-library/server/composition/mediaHouse.mjs';
 import { ChannelManager } from '../../../__app_modules/media/livestream/server/application/ChannelManager.mjs';
-import { findAreas } from '../../../__app_modules/media/media-library/browser/browse/findAreas.js';
 
 const logger = { info() {}, warn() {}, error() {}, debug() {}, child() { return this; } };
 let home;
@@ -151,7 +150,7 @@ describe('demo media home page', () => {
     const occasions = new OccasionsService({ lists: { lists: async () => [] }, store: new YamlOccasionsStore({ configService }), nowLocal: () => NOW, logger });
     expect((await occasions.list({ now: NOW })).occasions[0]).toMatchObject({ id: 'program:evening-wind-down', mode: 'start' });
     const surface = new MediaSurfaceConfigService({ loadAppConfig: (householdId, app) => configService.getHouseholdAppConfig(householdId, app) });
-    expect(findAreas(surface.get().searchScopes).map((area) => area.label)).toEqual(['Songs', 'Poems', 'Tunes and films']);
+    expect(surface.get().searchScopes.map((scope) => scope.label)).toEqual(expect.arrayContaining(['Songs', 'Poems', 'Tunes and films']));
     expect(Object.keys((await new YamlScreenRegistryDatastore({ configService }).load()).screens)).toHaveLength(3);
   });
 });

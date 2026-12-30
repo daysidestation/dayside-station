@@ -17,12 +17,12 @@ const AREA_FOR_VIEW = Object.freeze({
   today: 'today',
   // One section of Today opened whole (its See all).
   'today-section': 'today',
-  favourites: 'today',
   // On display: a tab of shelves, one shelf opened whole, and arranging them.
   displays: 'display',
   display: 'display',
   arrange: 'display',
   catalog: 'catalog',
+  favourites: 'catalog',
   item: 'catalog',
   // A document open in the reader on this device.
   read: 'catalog',

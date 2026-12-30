@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { tileMeta, tileWhen, tileDay } from "./HomeView.jsx";
+import { tileMeta, tileWhen, tileDay } from "./useHomeTiles.jsx";
 
 describe('tileMeta', () => {
   it('a favourite names its next part', () => {

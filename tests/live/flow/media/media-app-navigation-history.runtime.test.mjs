@@ -5,6 +5,7 @@ test.beforeEach(async ({ context }) => { await markFirstUseDone(context); });
 import { revealBrowseRow } from '../../../_lib/mediaBrowseScroll.mjs';
 import { answerSpotChooser } from './lib/search.mjs';
 import { aimHere } from './lib/aim.mjs';
+import { openShelfOf } from './lib/catalog.mjs';
 
 test.setTimeout(120000);
 
@@ -20,9 +21,7 @@ function primary(page, surface, area) {
 
 async function openDetail(page, surface) {
   await primary(page, surface, 'catalog').click();
-  await expect(page.getByTestId('browse-view')).toBeVisible();
-  await page.getByTestId('browse-open-plex:').click();
-  await page.getByTestId('browse-open-plex:library/sections/6/all').click();
+  await openShelfOf(page, 'plex:6');
   await revealBrowseRow(page, 'browse-row-plex:55854');
   await page.getByTestId('browse-open-plex:55854').click();
   await expect(page.getByTestId('detail-view')).toBeVisible({ timeout: 30000 });

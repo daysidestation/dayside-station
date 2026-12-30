@@ -7,13 +7,13 @@
 // keeps still waiting for it (with the time asked and Cancel); its refusals. Earlier installs
 // follow: the ones that still hold something with what they hold, the ones gone for 30 days,
 // and the rest counted in one line. Beside it (under it on a phone): how keeping works in
-// three steps and the library's music and book areas, each opening in Browse; while there is
+// three steps and the Catalog's shelves of music and books; while there is
 // nothing to list (the first read, a phone never seen, nothing kept) the steps lead the page.
 // On a wide window the page is a pane beside the house's devices (house/KeepsDeviceList.jsx),
 // so the way back, the other phones and every Remote stay in reach in every state.
 // Reads through PhoneKeepsProvider, so it refreshes only while shown.
 import { contentIdPath } from '../../../../../frontend/src/lib/contentIdPath.js';
-import React, { useContext, useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Button, Title } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
 import { IconArrowLeft, IconBook, IconChevronRight, IconDownload, IconLayoutGrid, IconMusic } from '@tabler/icons-react';
@@ -25,8 +25,8 @@ import { phonePage, formatBytes, KEEP_PROBLEM_STATES } from "../cast/phoneKeeps.
 import { useDeviceMissing } from '../fleet/useDeviceMissing.js';
 import { NotFoundView } from '../shell/NotFoundView.jsx';
 import { useNav } from "../shell/NavProvider.jsx";
-import { SearchLauncherContext } from "../shell/SearchLauncherContext.js";
-import { findAreas } from "../browse/findAreas.js";
+import { useShelfRows } from "../browse/shelfSummaries.js";
+import { OVERVIEW_URL, shelvesOf } from "../catalog/overview.js";
 import { ArtCollection } from "../shared/ArtCollection.jsx";
 import { ArtFrame, ArtShape } from "../shared/ArtFrame.jsx";
 import { PlainButton } from "../shared/PlainButton.jsx";
@@ -46,9 +46,8 @@ function coverSrc(contentId) {
 const pictured = (it) => ({ ...it, id: it.contentId, thumbnail: coverSrc(it.contentId) });
 const Cover = ({ it }) => <ArtFrame item={pictured(it)} icon={IconMusic} />;
 
-const CONFIG_PATH = 'api/v1/media/config';
-// The areas a phone keeps from: music and books (the Find section's kinds).
-const AREA_ICONS = { music: IconMusic, book: IconBook, books: IconBook };
+// The shelves a phone keeps from: music and books.
+const AREA_ICONS = { music: IconMusic, book: IconBook };
 
 /**
  * How a keep gets onto the phone, in the order it happens. `brief` (a phone that already
@@ -97,29 +96,24 @@ export function AreasShape() {
   );
 }
 
-/** The library's music and book areas, each opening in Browse (or the search narrowed to it), then Browse itself. */
+/** The Catalog's shelves of music and books, then the Catalog itself. */
 function LibraryAreas() {
   const { push, goToArea } = useNav();
-  const launcher = useContext(SearchLauncherContext);
-  const config = useApiResource(CONFIG_PATH, { label: 'Media search scopes' });
-  const areas = useMemo(() => findAreas(config.data?.searchScopes).filter((area) => AREA_ICONS[area.icon]), [config.data]);
+  const overview = useShelfRows(OVERVIEW_URL);
+  const areas = useMemo(() => shelvesOf(overview.data).filter(({ kind }) => AREA_ICONS[kind]), [overview.data]);
   const browse = () => (goToArea ? goToArea('catalog') : push('catalog', {}));
-  const open = (area) => {
-    if (area.action.kind === 'browse') push('catalog', { path: area.action.path, label: area.action.label });
-    else if (launcher?.openSearchIn) launcher.openSearchIn(area.action.scopeKey);
-    else browse();
-  };
+  const open = ({ key, title }) => push('catalog', { shelf: key, label: title });
   return (
     <section className="keeps-section keeps-areas" aria-labelledby="phone-keeps-areas-title" data-testid="phone-keeps-areas">
       <Title order={2} id="phone-keeps-areas-title">Music and books in the library</Title>
-      <WaitSlot name="the areas" placeholder={AreasShape} onRetry={config.reload} outcome={dataOutcome({ ...config, isEmpty: () => areas.length === 0 })}>
+      <WaitSlot name="the areas" placeholder={AreasShape} onRetry={overview.reload} outcome={dataOutcome({ data: overview.data, loading: !overview.settled, error: overview.error, isEmpty: () => areas.length === 0 })}>
       <ul className="keeps-items">
         {areas.map((area) => {
-          const Icon = AREA_ICONS[area.icon];
+          const Icon = AREA_ICONS[area.kind];
           return (
             <li key={area.key}>
               <PlainButton className="keeps-area" data-testid={`phone-keeps-area-${area.key}`} onClick={() => open(area)}>
-                <Icon size={18} stroke={1.6} aria-hidden /><span>{area.label}</span><IconChevronRight size={16} aria-hidden />
+                <Icon size={18} stroke={1.6} aria-hidden /><span>{area.title}</span><IconChevronRight size={16} aria-hidden />
               </PlainButton>
             </li>
           );
