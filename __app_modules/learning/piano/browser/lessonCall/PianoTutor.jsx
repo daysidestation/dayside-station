@@ -56,7 +56,7 @@ export function PianoTutor({ place, calls, onDone, onDenied }) {
         const whole = readScore(heard);
         if (whole) { count.current.scores += 1; setSeen(now => ({ ...now, documents: new Map([[whole.id, whole.document]]) })); }
       }
-      if (heard?.type === 'view') { count.current.views += 1; setSeen(now => ({ ...now, view: heard.view })); }
+      if (heard?.type === 'view') { count.current.views += 1; setSeen(now => ({ ...now, view: heard.view, at: performance.now() })); }
     }, [readScore, theirs]) });
   const { live, sendMessage, microphone, muted, camera } = caller;
 
@@ -109,7 +109,7 @@ export function PianoTutor({ place, calls, onDone, onDenied }) {
     </header>
     {caller.problem && <p role="alert">{caller.problem}</p>}
     {live && student.speaker === false && <p role="alert">The piano’s speaker is not connected, so they cannot hear you.</p>}
-    {live && <StudentView {...seen} />}
+    {live && <StudentView {...seen} onVideo={request => sendMessage({ type: 'video', ...request })} />}
     <figure>
       <figcaption><Player player="student">At the piano</Player>{live && !student.mic && <span>Their microphone is off</span>}
         <Level label="Their sound here" value={hear} onChange={setHear} /></figcaption>

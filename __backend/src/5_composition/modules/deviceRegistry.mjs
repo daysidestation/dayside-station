@@ -107,6 +107,16 @@ export function nowOn(activityService, deviceId) {
 }
 
 /**
+ * The household members a screen's own report names, for a server-side reader that has already checked who asks: the
+ * HTTP readers of a snapshot are given no people. Guests are left out.
+ */
+export function peopleOn(activityService, deviceId) {
+  const people = (activityService?.current(deviceId).activities ?? [])
+    .flatMap(entry => (entry.audience ?? entry.payload?.audience)?.people ?? []).filter(person => person.id && !person.guest);
+  return [...new Map(people.map(({ id, name }) => [id, { id, name: name ?? null }])).values()];
+}
+
+/**
  * What a person would lose if the screen went away now: `nowOn`, without an app that is merely open (a kiosk always
  * has one) and without what has ended.
  */

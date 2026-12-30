@@ -37,6 +37,19 @@
   img { width: 2.5rem; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 2px; flex: none; }
   > span { flex: 1; min-width: 0; overflow-wrap: anywhere; small { display: block; font-size: var(--ds-type-detail); } }
 }
-.visit-place { display: flex; align-items: center; gap: var(--ds-space-md); small { display: block; font-size: var(--ds-type-detail); } }
+.visit-place {
+  display: flex; align-items: center; gap: var(--ds-space-md); flex: 1; min-width: 0;
+  > img, &__icon { width: 5.5rem; aspect-ratio: 16 / 9; flex: none; border-radius: var(--ds-space-xs); }
+  > img { object-fit: cover; }
+  &__icon { display: grid; place-items: center; }
+  > span:nth-child(2) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  small { display: block; font-size: var(--ds-type-detail); font-variant-numeric: tabular-nums; }
+  small.visit-place__where { display: inline; margin-inline-start: var(--ds-space-sm); }
+  &__now { display: block; color: var(--ds-text-mid); }
+  &[data-on] &__now { color: inherit; }
+  .ds-proportion { max-width: 24rem; margin-block-start: var(--ds-space-xs); }
+  &__people { display: flex; flex-wrap: wrap; gap: var(--ds-space-sm) var(--ds-space-md); margin-inline-end: var(--ds-space-md); > span { display: inline-flex; align-items: center; gap: var(--ds-space-sm); } }
+  @media (max-width: 40rem) { flex-wrap: wrap; > img, &__icon { width: 3.5rem; } &__people { flex-basis: 100%; margin-inline: calc(3.5rem + var(--ds-space-md)) 0; } }
+}
 // The rest of Lessons waits, with whatever was typed there, until the visit is over.
 .visit-rest { display: contents; &[hidden] { display: none; } }

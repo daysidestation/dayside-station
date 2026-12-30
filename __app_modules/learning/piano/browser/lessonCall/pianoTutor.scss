@@ -24,3 +24,10 @@
   &__drill { height: clamp(12rem, 34vh, 22rem); padding: var(--ds-space-sm); }
   &__page { max-height: clamp(14rem, 42vh, 28rem); overflow: auto; }
 }
+
+// Their video, muted here, with the controls that move it for them.
+.student-video {
+  display: grid; gap: var(--ds-space-sm); min-width: 0;
+  video { width: 100%; max-height: clamp(14rem, 46vh, 34rem); object-fit: contain; border-radius: var(--ds-space-sm); }
+  &__controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ds-space-sm); font-variant-numeric: tabular-nums; input { flex: 1 1 12rem; min-width: 8rem; } }
+}
