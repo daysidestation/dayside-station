@@ -14,6 +14,7 @@ import { ServiceCredentialRegistry } from '#apps/auth/ServiceCredentialRegistry.
 import { NodeServiceCredentialSecrets, YamlServiceCredentialStore } from '#adapters/auth/YamlServiceCredentialStore.mjs';
 import { roomAccess } from '#api/middleware/screenIdentityResolver.mjs';
 import { createTriggerRouter } from '../../../../__capabilities/device-dispatch/server/api/trigger.mjs';
+import { loadContractManifests } from '#system/config/apiContractLoader.mjs';
 import { serviceAccess } from '#api/middleware/serviceAccess.mjs';
 import { permissionGate } from '#api/middleware/permissionGate.mjs';
 import { createServiceKeys, main } from '../../../../tools/cli/service-key.cli.mjs';
@@ -237,4 +238,11 @@ it('lets the playback hub report events at a mounted router root', async () => {
   const call = await issued('playback-hub');
   await call('post', '/client-log?source=hub', { events: [] }).expect(200);
   expect(ran).toHaveBeenCalledWith('POST /client-log');
+});
+
+it('lists every operation whose contract says it is open to the device operator', () => {
+  const [{ operations }] = loadContractManifests(['__backend']);
+  const open = operations.filter(row => /open to the device-operator service key/.test(row.http?.description)).map(row => row.operation);
+  expect(open).toContain('GET /api/v1/fleet/hardware');
+  expect(BACKGROUND_SERVICES['device-operator'].calls.map(call => call.operation)).toEqual(expect.arrayContaining(open));
 });

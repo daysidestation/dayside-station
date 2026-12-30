@@ -22,7 +22,7 @@ const signedIn = req => cookie || req.headers.authorization === 'Bearer owner-to
 const answers = {
   '/api/v1/device/config': { devices: { tv: { name: 'Library', fleet: true } } },
   '/api/v1/share/preview': { kind: 'video', title: 'Overture', contentId: 'youtube:amlOe66kYTw' },
-  '/api/v1/notes/notebooks': { notebook: { id: 'inbox', title: 'Inbox' }, created: false },
+  '/api/v1/notes/notebooks': { notebook: { id: 'inbox', title: 'Inbox' }, created: false, notebooks: [{ id: 'inbox', title: 'Inbox' }, { id: 'reading', title: 'Reading list' }] },
   '/api/v1/share/targets': { targets: [{ id: 'reading', device: 'tv' }] },
 }
 const note = page => page.getByRole('textbox', { name: 'Note', exact: true })
@@ -414,7 +414,7 @@ test('the button keeps the page as its article, and selected words as a note fro
     await expect(popout.getByRole('tab', { selected: true })).toHaveText('Note')
     await popout.screenshot({ path: info.outputPath('popout-article.png') })
     expect(kept).toEqual([])
-    await popout.getByRole('button', { name: 'Save article' }).click()
+    await popout.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(popout.getByText('Saved to your notes.')).toBeVisible()
     expect(kept).toEqual([{ id: assert.any(String), title: 'How bees dance', notebookId: 'inbox', sourceUrl: address, body: assert.stringMatching(/^(?!.*Shop)[^]*Part 0\.[^]*Part 5\./) }])
 
@@ -425,6 +425,21 @@ test('the button keeps the page as its article, and selected words as a note fro
     await save(words).click()
     await expect(words.getByText('Saved to your notes.')).toBeVisible()
     expect(kept[1]).toMatchObject({ sourceUrl: address, body: assert.stringMatching(/^Part 2\. .*comb\.$/) })
+
+    // The same page as a bookmark, in another notebook, with a word about it.
+    await site.evaluate(() => getSelection().removeAllRanges())
+    const mark = await press()
+    await expect(mark.getByRole('region', { name: 'Article' })).toBeVisible()
+    await mark.getByText('Bookmark', { exact: true }).click()
+    await mark.getByRole('textbox', { name: 'Notebook' }).click()
+    await mark.getByRole('option', { name: 'Reading list' }).click()
+    await mark.getByRole('textbox', { name: 'Comment' }).fill('For the lesson')
+    await mark.screenshot({ path: info.outputPath('popout-bookmark.png') })
+    // Everything there is to press is in the popout without scrolling.
+    expect(await mark.evaluate(() => { const page = document.querySelector('.share-page'); return page.scrollHeight - page.clientHeight })).toBeLessThanOrEqual(0)
+    await mark.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(mark.getByText('Saved to your notes.')).toBeVisible()
+    expect(kept[2]).toEqual({ id: assert.any(String), title: 'How bees dance', notebookId: 'reading', sourceUrl: address, body: assert.stringMatching(/^For the lesson\n\n---\n\nPart 0\. [^\n]*\n\n<https:.*\/bees>$/) })
   } finally {
     await context.close()
     paper.close()

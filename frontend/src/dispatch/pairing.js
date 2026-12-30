@@ -62,6 +62,8 @@ export async function pairingSettings(root, { station, memory, kept, changed }) 
       await clearItems();
       await forgetPairing();
       await memory.clear();
+      // What was shared, the notebooks and the screens were that person's.
+      window.localStorage.clear();
       await kept.remove('person');
       await changed();
       await unpaired();

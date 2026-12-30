@@ -28,6 +28,9 @@ function entryOf(saved, key) {
   return { name: line(name, MAX_NAME), icon: line(icon, 40), note: line(note, 160) };
 }
 
+/** The entry that counts for a key on one station: the household's for a device with an ID of its own, else the station's. */
+const entryIn = ({ names, hosts }, host, key) => entryOf(basisOf(key) === 'id' ? names : own(hosts, host), key);
+
 const fallback = row => row.label || row.model || NEW;
 const CONNECTED = { present: true, connected: true, missing: false, disconnected: false };
 const connected = state => (Object.hasOwn(CONNECTED, state ?? '') ? CONNECTED[state] : null);
@@ -78,12 +81,18 @@ export class HardwareNames {
     return { names: own(saved, 'names'), hosts: own(saved, 'hosts') };
   }
 
+  /** Reads the names once. @returns {(host: string, key: string) => string | null} the household's name for what a device sees */
+  lookup(householdId) {
+    const saved = this.#saved(householdId);
+    return (host, key) => entryIn(saved, host, key).name ?? null;
+  }
+
   /** One station's hardware with its names in `label`. Rows without a key, as an older box sends, stay as they are. */
   apply(householdId, host, hardware) {
     const saved = this.#saved(householdId);
     const named = row => {
       if (!row.key) return row;
-      const { name, icon, note } = entryOf(basisOf(row.key) === 'id' ? saved.names : own(saved.hosts, host), row.key);
+      const { name, icon, note } = entryIn(saved, host, row.key);
       return { ...row, label: name ?? fallback(row), ...(name && { named: true }), ...(icon && { icon }), ...(note && { note }) };
     };
     return { ...hardware, slots: hardware.slots.map(named), topology: hardware.topology.map(named) };
@@ -107,7 +116,7 @@ export class HardwareNames {
         return;
       }
       const keyBasis = basisOf(row.key);
-      const name = entryOf(keyBasis === 'id' ? names : own(hosts, host), row.key).name ?? null;
+      const name = entryIn({ names, hosts }, host, row.key).name ?? null;
       // An empty socket is not equipment, unless somebody named what belongs there.
       if (kind.socket && connected(state) === false && !name) return;
       rows.set(row.key, { state: connected(state), row: { key: row.key, ...(row.keyShared && { keyShared: true }), keyBasis, name,
@@ -195,7 +204,7 @@ export class HardwareNames {
       if (!UNUSABLE.includes(error.code)) throw error;
       throw new StateConflictError('The names file is damaged, so nothing was saved. Repair hardware/hardware-names.yml first.');
     }
-    this.#logger?.info?.('hardware.name.saved', { host: owner, key, cleared: !chosen });
+    this.#logger?.info?.('hardware.name.saved', { host: owner, basis: basisOf(key), cleared: !chosen });
     return this.stations(householdId);
   }
 }

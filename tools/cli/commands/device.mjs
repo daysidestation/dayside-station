@@ -40,6 +40,7 @@ Work a screen, through the station:
   dscli device volume ID LEVEL --allow-write
   dscli device on ID | off ID --allow-write
   dscli device equipment ID              What is attached to a station, by the names given in Admin
+  dscli device hardware [ID]             The USB, display, Bluetooth and network hardware each one can see
   dscli device controls ID               What the app on it says can be done now
   dscli device do ID CONTROL --allow-write [--confirm]
                                          Do one of those. One that ends something needs --confirm
@@ -94,8 +95,11 @@ async function get(deps, path, { body: sent, timeoutMs = 30_000 } = {}) {
   return body;
 }
 
+const KEY_NEEDED = 'The station needs the device-operator key. Set DSCLI_KEY_FILE, and an https DSCLI_BACKEND_URL.';
+
 async function read(deps, path) {
   const body = await get(deps, path);
+  if (body.error === 'operator_required') throw new Refused(KEY_NEEDED);
   if (body.status && body.error) throw Object.assign(new Error(body.error), { status: body.status });
   return body;
 }
@@ -113,7 +117,7 @@ async function command(deps, id, action, { params, interrupt = false } = {}) {
   const answer = await get(deps, `/api/v1/fleet/${id}/commands`, { body: { action, ...(params && { params }), interrupt }, timeoutMs: 90_000 });
   if (answer.state === 'done') return answer.result;
   if (answer.error === 'operator_required') {
-    throw new Refused('The station needs the device-operator key. Set DSCLI_KEY_FILE, and an https DSCLI_BACKEND_URL.');
+    throw new Refused(KEY_NEEDED);
   }
   const { ok, ...rest } = answer;
   throw Object.assign(new Error(OUTCOMES[answer.state] ?? answer.error), { status: answer.status, answer: answer.state && rest });
@@ -170,6 +174,16 @@ const condition = device => ({ id: device.id, name: device.name, connection: dev
   problems: (device.health ?? []).filter(row => row.state !== 'ok'), commands: device.commands ?? [],
   ...(device.screens?.length && { screens: device.screens }) });
 
+const NOT_READABLE = {
+  permission: 'The device has no permission to read it',
+  unsupported: 'The device has no way to read it',
+  failed: 'The device tried to read it and could not',
+  not_reported: 'The device does not report it',
+};
+const OLD_LIST = 'An old list: it says what was connected at receivedAt, not now';
+const hardwareOf = ({ interfaces, ...device }) => ({ ...device, ...(!device.current && { note: OLD_LIST }), interfaces: Object.fromEntries(Object.entries(interfaces)
+  .map(([kind, section]) => [kind, section.reason ? { ...section, reason: NOT_READABLE[section.reason] ?? section.reason } : section])) });
+
 /** The station's own answer about what each device can do, by id. */
 const flagsById = async deps => Object.fromEntries((await read(deps, '/api/v1/device')).devices.map(row => [row.id, row.capabilities]));
 
@@ -223,6 +237,12 @@ const ACTIONS = {
   on: async ([id], deps) => ({ id, result: await read(deps, `/api/v1/device/${id}/on`) }),
   off: async ([id], deps) => ({ id, result: await read(deps, `/api/v1/device/${id}/off`) }),
   equipment: async ([id], deps) => command(deps, id, 'equipment'),
+  async hardware([id], deps) {
+    const { devices } = await read(deps, '/api/v1/fleet/hardware');
+    if (!id) return { count: devices.length, devices: devices.map(hardwareOf) };
+    const device = devices.find(row => row.id === id);
+    return device ? hardwareOf(device) : null;
+  },
   async controls([id], deps) {
     return { id, ...await command(deps, id, 'controls') };
   },
@@ -243,7 +263,7 @@ const ACTIONS = {
 };
 const WRITES = new Set(['reload', 'restart', 'show-page', 'volume', 'on', 'off', 'do']);
 const NEEDS_ID = new Set(['show', 'logs', 'screenshot', 'sound', 'equipment', 'controls', ...WRITES]);
-const TAKES_ID = new Set([...NEEDS_ID, 'status', 'keys', 'audit']);
+const TAKES_ID = new Set([...NEEDS_ID, 'status', 'hardware', 'keys', 'audit']);
 
 async function run(parsed, deps) {
   if (parsed.help) {

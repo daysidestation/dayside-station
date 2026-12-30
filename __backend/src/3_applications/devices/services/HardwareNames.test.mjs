@@ -264,3 +264,16 @@ it('refuses a bad key, a bad name and equipment no station has', () => {
   expect(refusal('Fine')).toBe('ConflictError');
   expect(saved).toEqual(kept);
 });
+
+it('looks up a name for a station and a key, without a report', () => {
+  saved = { names: { [RECEIVER]: { name: 'North receiver' }, [CAMERA]: { name: 'Not used' } }, hosts: { 'den-tv': { [CAMERA]: { name: 'Door camera' } } } };
+  const nameOf = names.lookup('home');
+  expect([nameOf('den-tv', RECEIVER), nameOf('shed-tv', RECEIVER)]).toEqual(['North receiver', 'North receiver']);
+  expect([nameOf('den-tv', CAMERA), nameOf('shed-tv', CAMERA)]).toEqual(['Door camera', null]);
+});
+
+it('logs what a renamed key stands on, never the key', () => {
+  send();
+  rename('North receiver');
+  expect(logger.info.mock.calls).toEqual([['hardware.name.saved', { host: null, basis: 'id', cleared: false }]]);
+});

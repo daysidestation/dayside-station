@@ -1577,8 +1577,20 @@ const stationKeeper = req => {
 /** `reports` keeps what paired screens say about themselves (DeviceReportService). */
 /** `pairs` says which of two screens is in charge (ScreenPairService). */
 /** `hardware` answers for the station's equipment and who may see it (StationHardwareService). */
-export function stationRouter(registry, { reports = null, pairs = null, screens, recoveryRoles, logger, hardware } = {}) {
+/** `manifests` keeps the list of hardware each device can see (HardwareManifests). */
+export function stationRouter(registry, { reports = null, manifests = null, pairs = null, screens, recoveryRoles, logger, hardware } = {}) {
   const corrected = new Map();
+  const unkept = new Set();
+  /** A device must get its commands whatever becomes of its manifest. Said once, because it comes with every report. */
+  const keep = (householdId, deviceId, manifest) => {
+    try {
+      manifests?.receive(householdId, deviceId, manifest);
+      unkept.delete(deviceId);
+    } catch (error) {
+      if (!unkept.has(deviceId)) logger?.warn?.('hardware.manifest.not-kept', { deviceId, error: error.name });
+      unkept.add(deviceId);
+    }
+  };
   /** Whether a screen was last told something else. Answered at once, and once only, so no screen can ask in a loop. */
   const outdated = (id, seen) => {
     const now = pairs?.answer(id);
@@ -1618,6 +1630,8 @@ export function stationRouter(registry, { reports = null, pairs = null, screens,
     if (report?.hardware && screens && screens.deviceOf(station.id) !== station.id) return res.sendStatus(403);
     const kept = reports.receive(station.id, { report, results, householdId: req.householdId });
     if (!kept.ok) return res.status(400).json({ ok: false, error: kept.error });
+    // Every screen of a device is fed by one machine, so they have one list.
+    if (report.manifest !== undefined) keep(req.householdId, screens?.deviceOf(station.id) ?? station.id, report.manifest);
     let gone = false;
     const commands = await reports.collect(station.id, outdated(station.id, seen) ? 0 : wait, stop => res.once('close', () => { gone = !res.writableEnded; stop(); }));
     const pair = pairs?.answer(station.id);

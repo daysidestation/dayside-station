@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, fireEvent, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, fireEvent, screen, waitFor } from '@testing-library/react';
 import { beforeEach, afterEach, expect, it, vi } from 'vitest';
 import { MantineProvider } from '@mantine/core';
 import ArticleClip from './ArticleClip.jsx';
@@ -17,11 +17,12 @@ const mount = props => {
   return { onSave, onSignIn };
 };
 beforeEach(() => {
-  calls = []; page = () => answers(200, { html });
+  localStorage.clear(); calls = []; page = () => answers(200, { html });
   vi.stubGlobal('fetch', vi.fn(async (address, init = {}) => {
     const { pathname } = new URL(String(address), 'http://localhost');
     calls.push([pathname, init.body ? JSON.parse(init.body) : null]);
     if (pathname.endsWith('/page')) return page();
+    if (pathname.endsWith('/notebooks') && !init.body) return answers(200, { notebooks: [{ id: 'inbox', title: 'Inbox' }, { id: 'reading', title: 'Reading' }, { id: 'bees', title: 'Bees', parentId: 'reading' }] });
     if (pathname.endsWith('/notebooks')) return answers(200, { notebook: { id: 'inbox' }, created: false });
     return answers(201, { id: 'n' });
   }));
@@ -31,24 +32,24 @@ afterEach(() => vi.unstubAllGlobals());
 it('shows the article from the open tab and saves it with its source', async () => {
   mount({ readPage: async () => html });
   await screen.findByRole('region', { name: 'Article' });
-  expect(screen.getByText('How bees dance', { selector: '.article-clip__title' })).toBeTruthy();
+  expect(screen.getByRole('textbox', { name: 'Title' }).value).toBe('How bees dance');
   expect(screen.getByText(/^example\.org · 1 min read · Jane Doe$/)).toBeTruthy();
-  expect(calls).toEqual([]);                                  // the tab had it, and nothing is saved before the tap
-  fireEvent.click(screen.getByRole('button', { name: 'Save article' }));
-  await waitFor(() => expect(calls).toHaveLength(2));
-  expect(calls[1]).toEqual(['/api/v1/notes', { id: noteId, title: 'How bees dance', notebookId: 'inbox', sourceUrl: url, body: expect.stringMatching(/^\*By Jane Doe\*\n\nPart 0\./) }]);
+  expect(calls).toEqual([['/api/v1/notes/notebooks', null]]);  // the tab had it, and nothing is saved before the tap
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(calls).toHaveLength(3));
+  expect(calls[2]).toEqual(['/api/v1/notes', { id: noteId, title: 'How bees dance', notebookId: 'inbox', sourceUrl: url, body: expect.stringMatching(/^\*By Jane Doe\*\n\nPart 0\./) }]);
 });
 
 it('asks the station for a page that no tab holds', async () => {
   mount();
   await screen.findByRole('region', { name: 'Article' });
-  expect(calls).toEqual([['/api/v1/notes/page', { url }]]);
+  expect(calls).toContainEqual(['/api/v1/notes/page', { url }]);
 });
 
-it.each([['an unreadable page', () => answers(422, { error: 'x' })], ['a page with no article', () => answers(200, { html: '<p>Hi</p>' })]])('offers the link for %s', async (_name, answer) => {
+it.each([['an unreadable page', () => answers(422, { error: 'x' })], ['a page with no article', () => answers(200, { html: '<p>Hi</p>' })]])('keeps a bookmark of %s', async (_name, answer) => {
   page = answer;
   mount();
-  fireEvent.click(await screen.findByRole('button', { name: 'Save link' }));
+  fireEvent.click(await screen.findByRole('region', { name: 'Bookmark' }).then(() => screen.getByRole('button', { name: 'Save' })));
   await waitFor(() => expect(calls.at(-1)).toEqual(['/api/v1/notes', { id: noteId, title: 'Bees', notebookId: 'inbox', sourceUrl: url, body: `<${url}>` }]));
 });
 
@@ -61,4 +62,30 @@ it('asks for a sign-in when the station does', async () => {
 it('saves words with the page they came from', async () => {
   expect(await deliverNote({ text: 'Bees dance\nin the dark', source: url }, ID)).toBeNull();
   expect(calls.at(-1)).toEqual(['/api/v1/notes', { id: noteId, title: 'Bees dance', body: 'Bees dance\nin the dark', notebookId: 'inbox', sourceUrl: url }]);
+});
+
+it('saves a bookmark with a changed title, a comment and the chosen notebook, which is still chosen next time', async () => {
+  const { onSave } = mount({ readPage: async () => html.replace('</title>', '</title><meta name="description" content="Why *bees* dance."><meta property="og:image" content="/bee.jpg">') });
+  await screen.findByRole('region', { name: 'Article' });
+  fireEvent.click(screen.getByRole('radio', { name: 'Bookmark' }));
+  screen.getByRole('region', { name: 'Bookmark' });
+  fireEvent.change(screen.getByRole('textbox', { name: 'Title' }), { target: { value: 'Dancing bees' } });
+  fireEvent.change(screen.getByRole('textbox', { name: 'Comment' }), { target: { value: 'For the lesson' } });
+  fireEvent.click(screen.getByRole('textbox', { name: 'Notebook' }));
+  fireEvent.click(await screen.findByRole('option', { name: /Bees/, hidden: true }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(calls.at(-1)).toEqual(['/api/v1/notes', { id: noteId, title: 'Dancing bees', notebookId: 'bees', sourceUrl: url,
+    body: `For the lesson\n\n---\n\n![](<https://www.example.org/bee.jpg>)\n\nWhy \\*bees\\* dance.\n\n<${url}>` }]));
+  expect(onSave).toHaveBeenCalledTimes(1);
+  cleanup();
+  mount({ readPage: async () => html });
+  expect(screen.getByRole('textbox', { name: 'Notebook' }).value).toMatch(/Bees$/);
+});
+
+it('opens a list of links as a bookmark, and still offers it as an article', async () => {
+  const shelf = `<html><head><title>Hives</title></head><body><article>${Array.from({ length: 40 }, (_, n) => `<div><h2><a href="/${n}">Hive ${n}</a></h2><div>4.5 of 5 stars, and in stock</div><div>Delivery on Friday</div></div>`).join('')}</article></body></html>`;
+  mount({ readPage: async () => shelf });
+  await screen.findByRole('region', { name: 'Bookmark' });
+  fireEvent.click(screen.getByRole('radio', { name: 'Article' }));
+  await screen.findByRole('region', { name: 'Article' });
 });

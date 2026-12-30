@@ -10,6 +10,7 @@ dscli device logs den-tv --lines 50
 dscli device screenshot den-tv --out den.jpg    # never replaces a file
 dscli device sound den-tv                       # does its sound still play? Makes no noise
 dscli device equipment den-tv                   # what is attached to it, by the names given in Admin
+dscli device hardware den-tv                    # the hardware it can see; without an id, every device
 dscli device reload den-tv --allow-write
 dscli device restart den-tv --allow-write
 dscli device show-page den-tv --allow-write
