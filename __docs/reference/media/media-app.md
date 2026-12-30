@@ -1072,18 +1072,16 @@ follow the lead. **Carry on** heads its rows by the day each was last on
 server's order within a day), and each row says when: the time alone under
 Today and Yesterday ("5:31 PM"), else the day or date with it; a next episode
 says when the one before ended. The lead keeps the whole line ("Last one Today
-5:00 PM"). Opened picks are as wide as one column and as tall as their own
-shape, and each says its kind in a small line over its name ("Film", "TV
+5:00 PM"). Each opened pick says its kind in a small line over its name ("Film", "TV
 Show", "Album"; the words search rows use), at every width; the lead's cover or
 poster is as large as the window's height allows with its button still in
 sight (a cover up to 540px wide), and the rows beside it are a size up. On a
 phone the lead's ⋯ sits at the end of its title line, in the column the rows'
-⋯ share, so the filled button stands alone. On a phone every opened pick, the
-lead included, has its picture in one box (56 by 80px, the cover or poster
-fitted whole on the neutral ground), so the pictures share a column, the
-words one edge and the rows one height; the lead is told by its larger name
-and the filled button, and a long name has three lines before it is cut. The
-empty Favourites page's picks use the same box and the same kind line.
+⋯ share, so the filled button stands alone. The rows under or beside the lead
+share one frame at every width ("Covers shown together"), so their pictures
+share a column and their words one edge; a long name has three lines before it
+is cut. The empty Favourites page's picks share a frame and use the same kind
+line.
 Something for now keeps Surprise me. A section with nothing in it says
 so: Carry on and Something for now with one line and **Browse the library**;
 **Favourites** with a note on how a favourite is made (⋯, Add to favourites)
@@ -1693,9 +1691,9 @@ remain generic filesystem media.
   page each open with Play, Shuffle and More for the whole shelf.
 - **An item listing is one column of rows** (a library's films, a season's
   episodes, an album's tracks, a folder's hymns; `BrowseView.renderRow`,
-  styles in `browse/Browse.scss`). A row is the item's picture in the shape
-  it has (a poster 2:3, an episode still 16:9, else a square), its name, and
-  under it one dimmer line: its facts and, wider than a phone, what it is
+  styles in `browse/Browse.scss`). A row is the item's picture in the
+  frame its list shares (a library of films has poster frames; a list of
+  several shapes, square ones), its name, and under it one dimmer line: its facts and, wider than a phone, what it is
   about, running on and cut at the row's end (`aboutLine`). Names share one
   edge. A watched item's name steps back to grey. Rows have no chevron: every
   row opens on a tap, a container as its page and an item as its info view.
@@ -1904,6 +1902,54 @@ browse-section-<kind>`, `browse-other-sources` when the Other sources line is fo
   entries for the same item after an error, stall or refused source
   (`playback.duplicate-skipped`).
 
+## Covers shown together
+
+**Covers shown together share one frame, and no cover is ever cropped.** The
+station says each item's picture and its shape by what the item is
+(`art: {url, shape}`: tall for a film, a series or a book; landscape for an
+episode or a video; square for an album, a playlist or a programme). No
+picture is measured. A picture that is not exactly its shape is still shown
+whole.
+
+A set of covers has one derived state, worked out once where the set is put
+together (`browse/artMix.js`): `artMix(items)` gives `{ mix, shape, shapes,
+missing }`. `mix` is `none`, `uniform` or `mixed`; `shape` is the commonest,
+and between two that are equally common the one that comes first in the list;
+an item with no art is counted in `missing` and changes nothing else. The
+list's container is an `ArtCollection` (`shared/ArtCollection.jsx`), which
+says the state on the page (`data-art-mix`, `data-art-shape`,
+`data-art-treatment`), and every cover in it is an `ArtFrame`
+(`shared/ArtFrame.jsx`), the only component that draws a library item's
+cover.
+
+The **layout in use at that width** picks the treatment, never the section:
+
+| Layout | Treatment | Frame |
+|---|---|---|
+| Stacked in a column, or a grid | `frame` | One size for all. A uniform set takes its frame from its one shape; a mixed set, or one with no art, is square. |
+| Side by side in one row only | `strip` | One height; each width from the item's own shape. No list of the Library uses it today. |
+| One large cover alone (a lead, a header, an item's page, what is playing) | alone | Its own shape, in a box of a set height. |
+
+In every frame:
+
+- The picture is whole and centred. Where it leaves room in a frame larger
+  than 60px, that room holds a blurred, dimmed copy of the picture; at 60px or
+  less, a plain fill.
+- The box has its final size and a neutral fill from the first paint, with the
+  sign of the item's kind in it until the picture has loaded. No art, or art
+  that fails to load, leaves the sign there.
+- The blurred copy is no second request and no CSS filter. The loaded picture is
+  drawn once, when the page is idle, into a canvas at most 24px a side; the
+  browser stretches that small bitmap, and the stretching is the blur. A
+  picture that fills its frame has none.
+- A list sets one size, `--art-size`: the side of its square frame. A tall frame
+  is 0.83 of it wide and 1.25 of it high, a landscape one 1.5 by 0.84, so the
+  three weigh the same.
+
+People's faces, the TV menus (`menu/`), the player's side panels
+(`surround/`), the content filter's cards and shared web links have pictures of
+other kinds and their own designs.
+
 ## What can vary here
 
 Every surface that shows more than one item assumes something about those
@@ -1950,29 +1996,29 @@ the work in the legend.
 
 | Surface | Art shape | Presence | Length | Count | Outcome | Kind | Input | Target ability | Viewer |
 |---|---|---|---|---|---|---|---|---|---|
-| Home · Playing now | C1 | C1 | ok | ok | A2 | C3 | ok | ok | E4 |
-| Home · Carry on | C1 | A3 | ok | ok | A2 | C3 | ok | D2 | E4 |
+| Home · Playing now | ok | C1 | ok | ok | A2 | C3 | ok | ok | E4 |
+| Home · Carry on | ok | A3 | ok | ok | A2 | C3 | ok | D2 | E4 |
 | Home · Occasions | n/a | ok | ok | C2 | A2 | ok | ok | D2 | E4 |
-| Home · Something for now | C1 | A3 | ok | ok | A2 | C3 | ok | D2 | E4 |
+| Home · Something for now | ok | A3 | ok | ok | A2 | C3 | ok | D2 | E4 |
 | Home · Find | n/a | ok | ok | ok | A2 | n/a | ok | n/a | E4 |
-| Home · Favourites | C1 | A3 | ok | ok | A2 | C3 | ok | D2 | E4 |
-| Home · a section opened whole (See all) | C1 | A3 | ok | C2 | A2 | C3 | ok | D2 | E4 |
+| Home · Favourites | ok | A3 | ok | ok | A2 | C3 | ok | D2 | E4 |
+| Home · a section opened whole (See all) | ok | A3 | ok | C2 | A2 | C3 | ok | D2 | E4 |
 | Browse · root | n/a | B3 | ok | ok | ok | ok | D3 | D2 | E4 |
-| Browse · library listing | C1 | ok | ok | ok | ok | ok | D3 | D2 | E4 |
-| Browse · Recently added | C1 | ok | ok | ok | A2 | ok | D3 | D2 | E4 |
+| Browse · library listing | ok | ok | ok | ok | ok | ok | D3 | D2 | E4 |
+| Browse · Recently added | ok | ok | ok | ok | A2 | ok | D3 | D2 | E4 |
 | Browse · look column | ok | ok | ok | n/a | ok | n/a | ok | n/a | n/a |
-| Item page (Play row and contents list) | C1 | C2 | ok | ok | A4 | ok | ok | D2 | E4 |
-| Search results (desktop) | C1 | C2 | ok | ok | A4 | ok | ok | D2 | E4 |
-| Search sheet (phone) | C1 | C2 | ok | ok | A4 | ok | ok | D2 | E4 |
-| History | C1 | ok | ok | C2 | ok | C3 | ok | D2 | E4 |
-| Devices list | C1 | C2 | ok | ok | ok | ok | D3 | D2 | E1 |
+| Item page (Play row and contents list) | ok | C2 | ok | ok | A4 | ok | ok | D2 | E4 |
+| Search results (desktop) | ok | C2 | ok | ok | A4 | ok | ok | D2 | E4 |
+| Search sheet (phone) | ok | C2 | ok | ok | A4 | ok | ok | D2 | E4 |
+| History | ok | ok | ok | C2 | ok | C3 | ok | D2 | E4 |
+| Devices list | ok | C2 | ok | ok | ok | ok | D3 | D2 | E1 |
 | Plays-on list | n/a | B1 | ok | ok | B1 | ok | ok | ok | E4 |
 | Play-on picker | n/a | B1 | ok | ok | B1 | ok | ok | ok | E4 |
 | Remote · queue | n/a | C2 | ok | ok | ok | n/a | ok | ok | E4 |
 | Now Playing · queue | n/a | C2 | ok | ok | ok | n/a | ok | n/a | n/a |
-| Played earlier (in both queues) | C1 | ok | ok | ok | ok | ok | ok | D2 | E4 |
+| Played earlier (in both queues) | ok | ok | ok | ok | ok | ok | ok | D2 | E4 |
 | Screens admin | n/a | B1 | ok | ok | A2 | n/a | ok | n/a | E4 |
-| Phone keeps | C1 | ok | ok | ok | A2 | n/a | ok | ok | E4 |
+| Phone keeps | ok | ok | ok | ok | A2 | n/a | ok | ok | E4 |
 | Mini player | n/a | ok | ok | ok | ok | ok | ok | ok | n/a |
 
 **Input, read narrowly.** "ok" in the Input column means every action is a
@@ -1991,7 +2037,7 @@ what that finds.
 | A4 | A waiting control says what it waits for: the item page's Play and search results. |
 | B1 | One screen-state rule (unknown, on, in use, unsure, off, each with an age) for the Plays-on list, Devices and Screens. |
 | B3 | A "not found" from a content source answers 404; a shelf that cannot be summarised still has one row that says so. |
-| C1 | Every collection knows its art mix (none, uniform, mixed) and declares a treatment for mixed; one component draws every cover. |
+| C1 | Every collection knows its art mix (none, uniform, mixed) and declares a treatment for mixed; one component draws every cover. Done for Art shape ("Covers shown together"); still open where another column names it. |
 | C2 | Names, lengths and counts: no repeated name, no raw id or missing state word, long titles fit, long lists have a cap. |
 | C3 | The verb and the progress unit come from the kind of item (play, listen, read, view). |
 | D2 | A target that cannot take the item, or no longer exists, is never offered or used without saying so. |
@@ -2005,7 +2051,7 @@ what that finds.
 Paths are under `B/` unless they start elsewhere.
 
 **Home · Playing now** (`browse/PlayingNow.jsx`)
-- Art shape, C1: every entry stands whole in one 16:9 box (`browse/Home.scss:358-364`); the list holds no mix state.
+- Art shape: the list is an `ArtCollection`; what is on shares one frame, whole.
 - Presence, C1: an entry with no picture leaves an empty box, with no sign for its kind (`:129`). Title falls back to "Something" (`:83`); the bar is left out when position or duration is not known (`:102-104`, `:136`).
 - Length: two-line clamp, full title in `title` (`Home.scss:376-384`, `:132`).
 - Count: no rows, no section (`:218`); one row per screen with something on.
@@ -2016,7 +2062,7 @@ Paths are under `B/` unless they start elsewhere.
 - Viewer, E4: no state for a viewer who may not see or steer a screen.
 
 **Home · Carry on** (`browse/HomeView.jsx`, `browse/HomeTile.jsx`, `browse/TileLine.jsx`)
-- Art shape, C1: each tile takes the server's `art.shape` (`browse/artShape.js`) and keeps it from the first paint, with the picture whole in it. The list holds no mix state.
+- Art shape: the lead stands alone in its own shape; the rows are an `ArtCollection` and share one frame (`browse/TileLine.jsx`).
 - Presence, A3: a missing title prints "Untitled" (`HomeView.jsx:237`, `HomeTile.jsx:53`). Missing art shows the kind's icon (`HomeTile.jsx:152`); no progress, no bar (`tilePresentation.js:143-148`).
 - Length: two-line clamp with `title` (`Home.scss:638-647`, `HomeTile.jsx:170`).
 - Count: none, no section (`HomeView.jsx:377`); at most five, then "See all (k)" (`HomeView.jsx:75`, `TileLine.jsx:39-59`).
@@ -2038,7 +2084,7 @@ Paths are under `B/` unless they start elsewhere.
 - Viewer, E4: none.
 
 **Home · Something for now** (`browse/PicksLine.jsx`)
-- Art shape, C1; Presence, A3; Length; Input: the same tile as Carry on.
+- Art shape; Presence, A3; Length; Input: the same tile as Carry on.
 - Count: no picks, an empty slot hidden by CSS (`:39`, `Home.scss:28`); at most five.
 - Outcome, A2: a failed read has its line (`HomeView.jsx:397-398`); loading and empty draw nothing.
 - Kind, C3: "Play" and Surprise me for any kind (`HomeView.jsx:285-288`).
@@ -2056,13 +2102,13 @@ Paths are under `B/` unless they start elsewhere.
 - Viewer, E4: the areas are the config's, whatever the viewer may open.
 
 **Home · Favourites** (inside Find, `HomeView.jsx:408-410`)
-- As Carry on for Art shape (C1), Presence (A3), Length, Input, Target ability (D2), Viewer (E4).
+- As Carry on for Art shape, Presence (A3), Length, Input, Target ability (D2), Viewer (E4).
 - Count: none, not drawn (`:408`); three rows, then See all (`:75`).
 - Outcome, A2: it rides the suggestions read and has no loading or failed state of its own.
 - Kind, C3: "Play" for every kind; a show adds "Next: <part>" (`:114`).
 
 **Home · a section opened whole** (`TileGrid` in `browse/TileLine.jsx:85-117`)
-- Art shape, C1: the page's column widths follow the lead tile's shape (`Home.scss:160-161,231-232`).
+- Art shape: as Carry on; the page's column widths follow the lead's shape (`browse/Home.scss`).
 - Presence, A3; Length (three lines on a phone, `Home.scss:770`); Input; Target ability (D2); Kind (C3); Viewer (E4): the same tile.
 - Count, C2: empty has its own words (`HomeView.jsx:297-331,355-361`), one item has a single-column grid (`TileLine.jsx:111`), the count sits by the title (`TileLine.jsx:106`); every item is drawn, with no paging.
 - Outcome, A2: a skeleton while loading (`HomeView.jsx:366`); a failed read shows the empty words ("Nothing to carry on").
@@ -2079,7 +2125,7 @@ Paths are under `B/` unless they start elsewhere.
 - Viewer, E4: the list route answers 401 or 403 for a viewer (`__capabilities/content-catalog/server/api/list.mjs:639`); the page says "Couldn't load this section" (`:758`).
 
 **Browse · library listing** (`browse/BrowseView.jsx`)
-- Art shape, C1: each row takes the server's `art.shape` (`:617`), so one list holds 72×108, 128×72 and square thumbs (`Browse.scss:174-175`) with no mix state.
+- Art shape: each list is an `ArtCollection`, one frame for all its rows; a page that loads more keeps the frame it began with (`hold`).
 - Presence: a missing or failed picture shows the kind's icon (`:619,658-659`); a numbered list shows the number.
 - Length: ellipsis and a two-line clamp (`Browse.scss:98-105,162`).
 - Count: empty (`:759-760`); more rows load as the end nears (`:415-425,890`); a letter index for long lists (`:570-577`); a short list is laid out as few rows (`:162`).
@@ -2089,7 +2135,7 @@ Paths are under `B/` unless they start elsewhere.
 - Target ability, D2; Viewer, E4: as the root.
 
 **Browse · Recently added** (`browse/BrowseView.jsx:522-527,840-855`)
-- The same rows as the listing: Art shape (C1), Presence, Length, Kind, Input (D3), Target ability (D2), Viewer (E4).
+- The same rows as the listing: Art shape, Presence, Length, Kind, Input (D3), Target ability (D2), Viewer (E4).
 - Count: none, no section (`:840`); capped (`:83,525`).
 - Outcome, A2: a separate read with no loading or failed state, inserted above a list already shown.
 
@@ -2104,7 +2150,7 @@ Paths are under `B/` unless they start elsewhere.
 - Viewer: it shows a row the listing already holds.
 
 **Item page** (`browse/DetailView.jsx`, `browse/ItemActionRow.jsx`, `browse/DetailAside.jsx`)
-- Art shape, C1: the contents list crops every thumb into one box (`Browse.scss:820-824`).
+- Art shape: the page's own picture stands alone; the contents list is an `ArtCollection` with one frame.
 - Presence, C2: a page with no title prints the item's id (`DetailView.jsx:146`). A contents row with no picture shows its kind's icon (`DetailAside.jsx:82-84`); facts, progress and summary are each conditional.
 - Length: contents rows are cut with an ellipsis (`Browse.scss:830-831`); the title wraps.
 - Count: no contents, no section (`DetailAside.jsx:62`); the first rows, then "See all N" (`DetailAside.jsx:68-73`).
@@ -2115,8 +2161,8 @@ Paths are under `B/` unless they start elsewhere.
 - Viewer, E4: none.
 
 **Search results (desktop)** (`search/MediaContentSearch.jsx`) and **search sheet (phone)** (`search/SearchMode.jsx`); both draw `__capabilities/content-catalog/browser/combobox/ResultRow.jsx`
-- Art shape, C1: one 44 px box, cropped (`shell/MediaShell.scss:741-744`).
-- Presence, C2: a result with no title prints its id (`ResultRow.jsx:336`). No artwork has its own placeholder (`ResultRow.jsx:352`).
+- Art shape: all results shown are one `ArtCollection`, 44 px frames (36 px in the desktop list).
+- Presence, C2: a result with no title prints its id (`ResultRow.jsx:336`). No artwork shows the sign of its kind.
 - Length: one line with an ellipsis (`shell/MediaShell.scss:772-796`).
 - Count: nothing found has its words, naming the scope when one is chosen (`SearchMode.jsx:475-479`, `search/SearchEmptyState.jsx:30`); the first results, then "Show all N" (`lib/ui/TopMore.jsx`).
 - Outcome, A4: results that have arrived are hidden while the top answer is awaited (`MediaContentSearch.jsx:134`, `SearchMode.jsx:387`). Skeleton rows and a failed line exist (`SearchMode.jsx:582,663-665`).
@@ -2125,7 +2171,7 @@ Paths are under `B/` unless they start elsewhere.
 - Target ability, D2; Viewer, E4: none.
 
 **History** (`browse/HistoryView.jsx`)
-- Art shape, C1: every cover is cropped into a square (`browse/History.scss:170-176`).
+- Art shape: the page's sittings are one `ArtCollection`, an opened sitting's items another; the pane's picture stands alone.
 - Presence: a missing or failed picture shows the kind's icon, and the image waits unseen until it has decoded (`:77-90,125`).
 - Length: two-line clamp; one line on a phone (`History.scss:202,318,510`).
 - Count, C2: none has its words (`:489-490`); every sitting the server sends is drawn, with no cap or paging.
@@ -2136,7 +2182,7 @@ Paths are under `B/` unless they start elsewhere.
 - Viewer, E4: the household's history, whoever looks.
 
 **Devices list** (`shell/FleetView.jsx`)
-- Art shape, C1: what is on is cropped into a 72 px square (`fleet/Fleet.scss:351-354`).
+- Art shape: what is on across the devices is one `ArtCollection` (`activityPicture`, `fleet/ActivityView.jsx`), each picture whole.
 - Presence, C2: a row's state word can be for screen readers only (`:232`), and a name can be printed beside a room of the same name (`:224,235`).
 - Length: names are cut with an ellipsis; an item's title clamps at two lines (`Fleet.scss:114,122`, `:262`).
 - Count: none has "No devices set up yet" (`:424-425`); rooms group the rest, and screens that are off fold under one line (`:440-452`).
@@ -2178,7 +2224,7 @@ Paths are under `B/` unless they start elsewhere.
 - Viewer: E4 for the Remote (a refused command is not told apart from a failed one). The local queue is this browser's own session.
 
 **Played earlier** (`household/PlayedEarlier.jsx`)
-- Art shape, C1: a 48 px square crop (`household/PlayedEarlier.scss:45-48`).
+- Art shape: one `ArtCollection`, 48 px frames.
 - Presence: a readable title is worked out per row (`:75`); no picture, the kind's sign (`:89-91`).
 - Length: ellipsis (`PlayedEarlier.scss:62,70`).
 - Count: the ten most recent, then pages of twenty (`:8,22,105`); none has its words (`:69`).
@@ -2198,7 +2244,7 @@ Paths are under `B/` unless they start elsewhere.
 - Viewer, E4: no state for who may open the page; a refused action shows the server's error text.
 
 **Phone keeps** (`house/PhoneKeepsView.jsx`)
-- Art shape, C1: one cover box for every kept item (`:44`, `House.scss:611`).
+- Art shape: one `ArtCollection`. A kept item comes with no shape, so its frame is square and its cover whole in it.
 - Presence: no cover, a music sign (`:43`); size shown only when known (`:330`); a phone never seen says so (`:227-230`).
 - Length: titles wrap (`House.scss:623`).
 - Count: "Nothing kept." (`:275-278`).
@@ -2208,7 +2254,7 @@ Paths are under `B/` unless they start elsewhere.
 - Viewer, E4: none.
 
 **Mini player** (`shell/MiniPlayer.jsx`)
-- Art shape: one item, so no mix (a 44 px crop, `shell/MediaShell.scss:392-395`).
+- Art shape: one item, so no mix; its cover is whole.
 - Presence: no picture, none drawn (`:185`); an empty session draws nothing at all (`:123`).
 - Length: one line with an ellipsis (`MediaShell.scss:461-474`).
 - Count: "2/5" while playing, "5 queued" before (`:202`); Next is disabled at the end (`:232`).
@@ -2247,11 +2293,11 @@ operable, hidden when the row fits) sit at the heading's right end.
 
 **Tiles** (`browse/HomeTile.jsx`, rules in `browse/tilePresentation.js`):
 
-- *Art first, in its own shape*: the frame has the shape the server says
+- *Art first, always whole*: the lead stands in the shape the server says
   (`art.shape`: landscape 16:9, square 1:1, tall 2:3; read by
-  `browse/artShape.js`), never a guess from the type, and keeps it from the
-  first paint. The picture is always whole in it. No picture is the sign for
-  the item's kind.
+  `browse/artShape.js`) and keeps it from the first paint; the rows under it
+  share one frame ("Covers shown together"). No picture is the sign for the
+  item's kind.
 - *Title* wraps to two lines (never a single-line ellipsis); *one* muted meta
   line carries the most useful fact — "2 h 39 min left · Garage", "Next
   episode", "Recently added", "4 editions". When screens stopped in different places, a Carry on tile shows one short
@@ -2297,7 +2343,7 @@ sits on one baseline; the gear rides the header's right edge whether or not the
 house indicator shows; the Devices lines share one left edge for names and, on a phone, one right edge for rooms and way-in marks; Browse names a
 source by its human name ("Movies & TV", not `plex`) and shows a single Home
 crumb (an extra Back crumb appears only when Back would land somewhere other
-than Home); artwork-less rows show a quiet centred initial.
+than Home); a row without artwork shows the sign of its kind.
 
 **One destination, one title.** The header's destination control (beside the
 search box; in the phone's one-row header and its search sheet) is the only place the
@@ -2874,10 +2920,10 @@ contexts plays come from are the things the start page offers to start.
       that differs from the start's ("11:58 AM", "to 1:50 PM");
     - one picture, its first item's that has one, else an icon for its kind
       (a car, a note, a piano, a barbell, a school, a calendar, a list, a
-      film). The square holds that icon until the picture has decoded, so a
+      film). The frame holds that icon until the picture has decoded, so a
       slow cover is never a blank tile, and a picture that fails to load
       leaves the icon there. Music rows
-      have a smaller picture and a lighter name than a film, a show, a list
+      have a lighter name than a film, a show, a list
       or an app's sitting, so an evening's film stands out from the songs
       around it;
     - its name, then "<screen> · 7 songs". A sitting of one item reads

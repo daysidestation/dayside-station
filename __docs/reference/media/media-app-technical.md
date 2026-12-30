@@ -4668,7 +4668,7 @@ backend and never reads a real household's data. About seven minutes.
 
 | Measurement | How |
 |---|---|
-| Layout shift | Devices, Home, Browse root, Browse > a library, the item page and History, each at 1440, 900, 390 and 360 px, under each set of conditions. The score is every layout shift in the 16 s load added up, with the elements that moved. Limit: under 0.1. The browser's own figure (the worst burst) is printed beside it and not judged: see 13.5. |
+| Layout shift | Devices, Home, Browse root, Browse > a library, the item page, a device's page and History, each at 1440, 900, 390 and 360 px, under each set of conditions. The score is every layout shift in the 16 s load added up, with the elements that moved. Limit: under 0.1. The browser's own figure (the worst burst) is printed beside it and not judged: see 13.5. |
 | Timed screenshots | The same loads at 0.15, 0.5, 1, 2, 4, 8 and 16 s after the page starts to load. |
 | Ragged art | Every collection on those pages: a container with two or more cover pictures. Each picture's natural size, its drawn box and its fit are recorded with the container's `data-art-mix`. A picture that did not load fails. |
 | Top bar | Home at every width from 1500 down to 340 px in steps of 10, signed in, signed out and with the long names. Fails where a child's right edge passes its parent's, anywhere inside the bar. Text cut with an ellipsis is inside its box; the box itself is judged. A search filter drawn in the bar at rest fails too. |
@@ -4738,7 +4738,8 @@ nearest ancestor that holds another cover, short of the page's own view.
 ### 13.3 The sample household
 
 `worstCaseHousehold.fixture.mjs` holds the cases a page has to survive: a Carry
-on of poster, wide and square art, with a square programme and a tall saved query; an item with no art; an item with no title;
+on of poster, wide and square art, with a square programme and a tall saved query; a device's
+Played earlier of one square cover among four posters; an item with no art; an item with no title;
 a 90-character title; a screen whose name equals its room; a section with one
 item (Favourites) and one with none (today's picks); eight screens. Answers
 arrive after fixed, staggered delays, pictures after 600 ms, and the live socket
