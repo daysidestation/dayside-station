@@ -108,6 +108,70 @@ for (const width of [770, 900, 1200, 1440]) {
   });
 }
 
+for (const playing of [false, true]) {
+  test(`nothing in the header passes its edge at any width from 1500 to 340px${playing ? ' while a film plays' : ''}, and the box keeps its room`, async ({ page, baseURL }) => {
+    test.setTimeout(120_000);
+    const { box, panel } = await open(page, baseURL, 1500, { playing });
+    await box.fill('one');
+    await panel.getByRole('button', { name: 'Audiobooks', exact: true }).click();
+    await page.keyboard.press('Escape');
+    const wrong = [];
+    let was = null;
+    for (let width = 1500; width >= 340; width -= 10) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.evaluate(() => new Promise((done) => { requestAnimationFrame(() => requestAnimationFrame(done)); }));
+      const now = await page.evaluate(() => {
+        const tag = document.querySelector('[data-testid="combobox-box-tag"]');
+        return {
+          bar: document.querySelector('[data-testid="media-dock"]').getBoundingClientRect().height,
+          box: document.querySelector('.media-search-input-wrap')?.getBoundingClientRect().width ?? 0,
+          past: document.documentElement.scrollWidth - window.innerWidth,
+          tag: Boolean(tag && tag.getBoundingClientRect().width > 0 && tag.scrollWidth <= tag.clientWidth),
+        };
+      });
+      const passes = await overflowing(page);
+      if (passes.length || now.past > 0 || now.bar > 57) wrong.push([width, 'passes its edge', passes, now]);
+      // From 768px the box is in the header; the chosen filter is named in it, whole.
+      if (width >= 768 && (now.box < 220 || !now.tag)) wrong.push([width, 'the box', now]);
+      // It follows the window: where the row changes its layout, by less than the width of a control or two.
+      if (was && now.box && Math.abs(now.box - was.box) > (playing ? 120 : 110)) wrong.push([width, 'jumps', was, now]);
+      was = now;
+    }
+    expect(wrong).toEqual([]);
+  });
+}
+
+test('choosing a filter with kinds of its own moves neither the header nor the page', async ({ page, baseURL }) => {
+  const { box, panel } = await open(page, baseURL, 1200);
+  const host = page.locator('.media-canvas');
+  await host.evaluate((element) => { element.scrollTop = 120; });
+  const place = () => host.evaluate((element) => element.scrollTop);
+  const [scrolled, atRest] = [await place(), await headerBoxes(page)];
+  expect(scrolled).toBeGreaterThan(0);
+  await box.click();
+  await panel.getByRole('button', { name: 'Music', exact: true }).click();
+  await panel.getByRole('button', { name: 'Hymns', exact: true }).click();
+  expect([await place(), await headerBoxes(page)]).toEqual([scrolled, atRest]);
+});
+
+for (const width of [340, 390, 767]) {
+  test(`a phone's search at ${width}px always shows the chosen filter, typed in or not`, async ({ page, baseURL }) => {
+    await open(page, baseURL, width);
+    await page.getByTestId('app-tab-search').click();
+    const search = page.getByTestId('search-mode');
+    const chosen = search.getByRole('button', { name: 'Radio', exact: true });
+    await chosen.click();
+    await expect(chosen).toBeInViewport({ ratio: 1 });
+    await search.getByTestId('search-mode-input').fill('one');
+    await expect(search.getByText('Any One').or(search.getByText('Film One')).first()).toBeVisible();
+    await expect(chosen).toHaveAttribute('aria-pressed', 'true');
+    await expect(chosen).toBeInViewport({ ratio: 1 });
+    // One tap takes it away again.
+    await search.getByRole('button', { name: 'All', exact: true }).click();
+    await expect(chosen).toHaveAttribute('aria-pressed', 'false');
+  });
+}
+
 for (const width of [770, 900, 1440]) {
   test(`at ${width}px with large text the open search leaves the rail in sight`, async ({ page, baseURL }) => {
     const { box, panel } = await open(page, baseURL, width, { playing: true });
