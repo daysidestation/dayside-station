@@ -31,6 +31,7 @@ import { companyPicture } from './companyPictures.jsx';
 import { coinWord, currencyList, wholeCoins } from './bankFormat.js';
 import ConfirmSheet from './ConfirmSheet.jsx';
 import Door from './screens/Door.jsx';
+import ScoreReviews from './screens/ScoreReviews.jsx';
 import Home from './screens/Home.jsx';
 import Buy from './screens/Buy.jsx';
 import Remote from './screens/Remote.jsx';
@@ -87,7 +88,7 @@ export default function BankApp({ config = {}, roster = [], deviceId = null, ini
     setPerson(null); setScreen('home'); setSheet(null); setBusy(false);
   }, [logger, person]);
 
-  const { bump, left } = useIdle({ armed: !!person && !busy, ms: Number(config?.idleMs) > 0 ? Number(config.idleMs) : IDLE_MS, onIdle: () => close('idle') });
+  const { bump, left } = useIdle({ armed: !!person && (!busy || sheet?.privateReview), ms: Number(config?.idleMs) > 0 ? Number(config.idleMs) : IDLE_MS, onIdle: () => close('idle') });
 
   // Whether children see the countdown and stay, or let it close: the idle question the audit asked.
   const counting = left != null;
@@ -102,7 +103,7 @@ export default function BankApp({ config = {}, roster = [], deviceId = null, ini
   // next design pass needs answered.
   const go = useCallback((s) => { logger.info('bank.screen', { person, screen: s }); setScreen(s); }, [logger, person]);
   // Each confirm is a new sheet (a refusal's "pay with gold instead" opens a fresh one).
-  const confirm = useCallback((props) => setSheet({ ...props, sheetKey: Date.now() }), []);
+  const confirm = useCallback((props) => setSheet(previous => ({ ...props, sheetKey: (previous?.sheetKey || 0) + 1 })), []);
   const sheetDone = useCallback(() => { setSheet(null); refresh(); }, [refresh]);
   // The server said done: refresh now, so the header counts to the new balance under the ceremony.
   const sheetSettled = useCallback(() => { refresh(); }, [refresh]);
@@ -161,6 +162,9 @@ export default function BankApp({ config = {}, roster = [], deviceId = null, ini
               </span>
             ))}
           </div>
+        )}
+        {onHome && !sheet && bank.mode === 'live' && bank.configValid !== false && (
+          <ScoreReviews owner={person} nameOf={nameOf} confirm={confirm} />
         )}
         <Button variant="secondary" className="bank-done" onClick={() => close('done')}>Done</Button>
       </header>

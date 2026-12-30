@@ -260,12 +260,12 @@ describe('weekly result review', () => {
     requiresApproval: true, tie: { gems: 'split', silver: 'all' }, reward: { gems: 1, silver: 2 }, ...award('reflex') };
   const rs = ruleset([rule], { awardsFrom: WEEK.from });
   const score = (learnerId, reviews = {}, best = 14, closed = false) => evaluate(rs, null, {
-    learnerId, reviews, reviewsClosed: closed, contests: { 'reflex-streak': { closed, settled: true,
-      standings: [{ learnerId: 'kid', score: best }, { learnerId: 'sib', score: 9 }] } },
+    learnerId, reviews, reviewsClosed: closed, graceOver: { school: closed }, contests: { 'reflex-streak': { closed, settled: true,
+      standings: [{ learnerId: 'kid', score: best, unit: 'hits' }, { learnerId: 'sib', score: 9 }] } },
   }).lines[0];
   it('removes waiting and declined scores before ranking, including Silver and late settlement', () => {
     const mine = score('kid');
-    expect(mine.review.state).toBe('pending');
+    expect(mine.review).toMatchObject({ state: 'pending', unit: 'hits' });
     expect(mine.contestResult.contenders).toEqual([]);
     const reviews = { [score('sib').review.key]: { state: 'approved' } };
     expect(score('sib', reviews).leader).toBe(true);
@@ -277,12 +277,41 @@ describe('weekly result review', () => {
     expect(score('kid', reviews).leader).toBe(true);
     expect(score('kid', reviews, 20).leader).toBe(false);
   });
+  it('expires only the disputed result, and shares a verified tie', () => {
+    const key = score('kid').review.key;
+    const reviews = { [key]: { state: 'disputed', reviewer: 'sib' }, [score('sib').review.key]: { state: 'approved' } };
+    expect(score('kid', reviews).review.state).toBe('disputed');
+    expect(score('kid', reviews, 14, true).review.state).toBe('expired');
+    expect(score('sib', reviews, 14, true).amount.gems).toBe(1);
+    reviews[score('kid', {}, 9).review.key] = { state: 'approved' };
+    expect(score('kid', reviews, 9, true)).toMatchObject({ sharedGem: true, winners: ['kid', 'sib'] });
+  });
+  it('excludes replacement scores only for participants in the same contest and week', () => {
+    const key = score('kid', {}, 20).review.key;
+    const deadlock = { state: 'disqualified', week: WEEK.from, ruleId: rule.id, participants: ['kid', 'sib'] };
+    const read = decision => score('kid', { old: decision, [key]: { state: 'approved' } }, 20, true);
+    expect(read(deadlock).review.state).toBe('disqualified');
+    expect(read(deadlock).amount).toMatchObject({ silver: 0, gems: 0 });
+    expect(read({ ...deadlock, week: '2026-10-26' }).amount.gems).toBe(1);
+    expect(read({ ...deadlock, ruleId: 'other' }).amount.gems).toBe(1);
+  });
+  it('keeps a recorded winner when live evidence changes', () => {
+    const [winner] = evaluate(rs, null, {
+      reviewsClosed: true, decided: { [rule.id]: { winners: ['kid'] } },
+      contests: { 'reflex-streak': { closed: true, settled: true, standings: [{ learnerId: 'kid', score: 99 }] } },
+    }).lines;
+    expect(winner.amount.gems).toBe(1);
+  });
   it('waits before paying a personal goal', () => {
     const goal = ruleset([{ id: 'whole', kind: 'milestone', match: { activity: 'piano-whole-piece' },
       requiresApproval: true, cap: { count: 1 }, reward: { pearls: 1 }, ...award('whole') }], { awardsFrom: WEEK.from });
-    const get = reviews => evaluate(goal, { days: {}, milestones: { 'piano-whole-piece': [{ day: WEEK.from, key: 'song', level: 'bronze' }] } }, { reviews }).lines[0];
+    const get = (reviews, reviewsClosed = false) => evaluate(goal, { days: {}, milestones: { 'piano-whole-piece': [{ day: WEEK.from, key: 'song', level: 'bronze' }] } }, { reviews, reviewsClosed }).lines[0];
     const held = get({});
     expect(held.amount.pearls).toBe(0);
+    const dispute = { [held.review.key]: { state: 'disputed' } };
+    expect(get(dispute).status).toBe('pending');
+    expect(get(dispute, true).review.state).toBe('expired');
+    expect(get(dispute, true).amount.pearls).toBe(0);
     expect(get({ [held.review.key]: { state: 'approved' } }).amount.pearls).toBe(1);
   });
 });

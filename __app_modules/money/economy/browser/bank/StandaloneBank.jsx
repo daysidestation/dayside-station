@@ -34,7 +34,7 @@ export default function StandaloneBank({ person = null }) {
     <div className="bank-standalone">
       {roster && (
         <BankIdentityProvider value={null}>
-          <BankApp config={{ people: roster }} roster={roster} deviceId="browser" initialPerson={person} />
+          <BankApp key={person} config={{ people: roster }} roster={roster} deviceId="browser" initialPerson={person} />
         </BankIdentityProvider>
       )}
     </div>

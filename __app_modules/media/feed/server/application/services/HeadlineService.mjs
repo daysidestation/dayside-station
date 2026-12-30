@@ -1,5 +1,6 @@
 // __backend/src/3_applications/feed/services/HeadlineService.mjs
-import stringSimilarity from 'string-similarity';
+import { takeTurns } from '#system/utils/takeTurns.mjs';
+import { letterPairs, pairSimilarity } from "../../domain/pairSimilarity.mjs";
 import { canonicalizeFeedUrl } from "../../domain/feedItem.mjs";
 import { isFeedConfigRepository } from "../ports/IFeedConfigRepository.mjs";
 import { HeadlineStoryJudge, LEGACY_MATCH } from "./HeadlineStoryJudge.mjs";
@@ -258,12 +259,12 @@ export class HeadlineService {
       sources,
       lastHarvest,
       paywallProxy: paywallConfig.url_prefix || null,
-      briefing: this.#buildBriefing(sources, { settings: storySettings, trace }),
+      briefing: await this.#buildBriefing(sources, { settings: storySettings, trace }),
       configWarnings,
     };
   }
 
-  #buildBriefing(sources, { settings = null, trace = null } = {}) {
+  async #buildBriefing(sources, { settings = null, trace = null } = {}) {
     const judge = this.#storyJudge;
     const candidates = Object.entries(sources).flatMap(([sourceId, source]) =>
       (source.items || []).map(item => ({
@@ -277,16 +278,22 @@ export class HeadlineService {
 
     const clusters = [];
     const windowMs = 36 * 60 * 60 * 1000;
+    const breathe = takeTurns();
     for (const item of candidates) {
+      await breathe();
       const normalizedTitle = this.#normalizeClusterTitle(item.title);
+      // Every headline meets every story so far: what a comparison needs is worked out once.
+      const longEnough = normalizedTitle.split(' ').length >= 5;
+      const time = new Date(item.publishedAt || 0).getTime();
+      const pairs = letterPairs(normalizedTitle);
       // Stage 1: the legacy rule, unchanged (canonical URL, or similarity >= 0.72).
       const inWindow = cluster => !cluster.sourceIds.has(item.sourceId)
-        && Math.abs(new Date(cluster.publishedAt || 0) - new Date(item.publishedAt || 0)) <= windowMs
-        && normalizedTitle.split(' ').length >= 5;
+        && Math.abs(cluster.time - time) <= windowMs
+        && longEnough;
       let match = clusters.find(cluster => {
         if (item.canonicalUrl && cluster.canonicalUrls.has(item.canonicalUrl)) return true;
         return inWindow(cluster)
-          && stringSimilarity.compareTwoStrings(cluster.normalizedTitle, normalizedTitle) >= LEGACY_MATCH;
+          && pairSimilarity(cluster.pairs, pairs) >= LEGACY_MATCH;
       });
       // Stage 2, only with no legacy match: ambiguous-band pairs. Traced for the
       // judge; merged only on a cached promote-mode verdict. Skipped entirely
@@ -294,7 +301,7 @@ export class HeadlineService {
       if (!match && judge && settings && (trace || judge.promoting(settings))) {
         match = clusters.find(cluster => {
           if (!inWindow(cluster)) return false;
-          const similarity = stringSimilarity.compareTwoStrings(cluster.normalizedTitle, normalizedTitle);
+          const similarity = pairSimilarity(cluster.pairs, pairs);
           if (similarity < settings.bandLow || similarity >= LEGACY_MATCH) return false;
           trace?.pairs.push({
             similarity,
@@ -318,6 +325,8 @@ export class HeadlineService {
           publishedAt: item.publishedAt,
           leadSource: item.sourceLabel,
           normalizedTitle,
+          time,
+          pairs,
           canonicalUrls: new Set(item.canonicalUrl ? [item.canonicalUrl] : []),
           sourceIds: new Set([item.sourceId]),
           coverage: [item],

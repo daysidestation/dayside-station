@@ -89,7 +89,7 @@ async function fixture({ weekly = false, teacher = false, journal = false, cashO
       api = createEconomyApi({ configService, clock: () => now, timezone, logger });
       rt = api.market;
       onTestFinished(() => rt.stop());
-      rt.bind({ userService: { getProfile: configService.getUserProfile }, listUsers: () => members.map(m => m.storageKey), ...(cashOut && { printerRegistry }) });
+      rt.bind({ householdId: 'home', userService: { getProfile: configService.getUserProfile }, listUsers: () => members.map(m => m.storageKey), ...(cashOut && { printerRegistry }) });
       const preview = new EarningsPreviewService({
         rules: api.earnRulesService, weekTerms: api.weekTerms, schoolEvidence: { schoolWeek: async ({ week, learnerId }) => ({
           sectionDays: [{ day: week.from, subject: 'language', state: 'served', reason: null, timeliness: 'on-time' }],
@@ -111,7 +111,7 @@ async function fixture({ weekly = false, teacher = false, journal = false, cashO
         req.householdId = 'home';
         const member = members.find(m => m.accountId === actor);
         if (member) {
-          if (signed) req.user = { sub: member.personId, hid: 'home', roles: member.roles };
+          if (signed) req.user = { sid: 'session', sub: member.personId, hid: 'home', roles: member.roles };
           req.authIdentity = { householdId: 'home', membership: membership ? member : null, actor: { kind: 'account', id: member.accountId },
             session: { id: 'session' }, evidence: [{ kind: 'session', ref: 'session', expiresAt: 100 }] };
         }
@@ -133,8 +133,8 @@ async function fixture({ weekly = false, teacher = false, journal = false, cashO
         scope: descriptor.scope === 'person' ? 'self' : 'household', grantee: { kind: 'account', id: member.accountId } });
     }
   }
-  const compiled = verifyRegisteredOwnerContract({ catalog, capture, owner, owned: row => row.sourceOwner === owner, count: 120 });
-  expect(compiled.permissions).toHaveLength(28);
+  const compiled = verifyRegisteredOwnerContract({ catalog, capture, owner, owned: row => row.sourceOwner === owner, count: 124 });
+  expect(compiled.permissions).toHaveLength(30);
   expect(compiled.permissions.filter(p => p.defaultRoles.length).map(p => p.id).sort())
     .toEqual(['earnings.rules.read', 'economy.market.status.read']);
   const call = request(capture.result);
@@ -788,4 +788,52 @@ it('projects the same late and off-roster Silver as the approved close without w
     const micros = silver.filter(row => row.beneficiary === id).reduce((sum, row) => sum + row.creditMicros, 0);
     expect((await economy.peekBalance(id)).gold).toBe(micros / 1e6);
   }
+});
+
+it('shares the disputed result across the signed peer and parent routes', async () => {
+  const f = await fixture();
+  const week = '2026-11-23';
+  const review = { key: 'original', person: 'other', week, ruleId: 'reflex', score: 17, state: 'pending' };
+  const line = { review, kind: 'activity-contest', match: { activity: 'reflex-streak' }, evidence: [{ score: 17, unit: 'hits' }] };
+  f.rt.bind({ weekTerms: { currentWeek: () => week, closeMs: () => Date.parse('2026-11-30'),
+    earningsFor: async () => ({ rules: { rules: [{ id: 'reflex', kind: line.kind, requiresApproval: true }] } }) } });
+  f.rt.bindAdmin({ earningsPreview: { roster: async () => ({ learners: [{ learnerId: 'other', lines: [line] }] }) } });
+  const path = economy + '/reviews';
+  await f.invoke('head', path + '?context=fitness');
+  expect(await f.invoke('get', path + '?context=piano')).toEqual({ reviews: [] });
+  const { reviews: [{ id }] } = await f.invoke('get', path + '?context=fitness');
+  const decide = (context, status) => f.invoke('post', path + '/' + id, path + '/{id}', { context, action: 'challenge' }, status);
+  await decide('piano', 409);
+  f.actor('other');
+  await decide('fitness', 403);
+  f.actor('kid');
+  expect(await decide('fitness', 200)).toEqual({ state: 'disputed' });
+  review.state = 'disputed';
+  const resolve = status => f.invoke('post', admin + '/waiting/results/' + id + '/deadlock',
+    admin + '/waiting/results/{id}/deadlock', { participants: ['other', 'kid'] }, status);
+  await resolve(403);
+  f.actor('parent');
+  expect(await resolve(200)).toMatchObject({ state: 'disqualified' });
+});
+
+it('confirms each child review step with the matching fingerprint through the Bank', async () => {
+  const f = await fixture();
+  const week = '2026-11-23';
+  const review = { key: 'original', person: 'other', week, ruleId: 'reflex', score: 17, state: 'pending' };
+  const line = { review, kind: 'activity-contest', match: { activity: 'reflex-streak' }, evidence: [{ score: 17, unit: 'hits' }] };
+  f.rt.bind({ weekTerms: { currentWeek: () => week, closeMs: () => Date.parse('2026-11-30'),
+    earningsFor: async () => ({ rules: { rules: [{ id: 'reflex', kind: line.kind, requiresApproval: true }] } }) } });
+  f.rt.bindAdmin({ earningsPreview: { roster: async () => ({ learners: [{ learnerId: 'other', lines: [line] }] }) } });
+  const open = (action, details) => f.invoke('post', market + '/intents', market + '/intents',
+    { owner: 'kid', action, details: { context: 'earnings', ...details }, offer: null, currency: null });
+  const poll = intent => f.invoke('get', market + '/intents/' + intent.id, market + '/intents/{id}');
+  const list = await open('review-list');
+  expect((await poll(list)).result).toBeUndefined();
+  await f.rt.intents.scan(list.id, { person: 'kid' });
+  const { result: { reviews: [{ id }] } } = await poll(list);
+  const decision = await open('review-result', { id, action: 'vouch' });
+  await f.rt.intents.scan(decision.id, { person: 'other' });
+  expect((await poll(decision)).state).toBe('open');
+  await f.rt.intents.scan(decision.id, { person: 'kid' });
+  expect(await poll(decision)).toMatchObject({ state: 'done', result: { state: 'approved' } });
 });

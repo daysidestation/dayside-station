@@ -1,7 +1,7 @@
 import os from 'node:os';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { DeviceActivityService } from '#apps/devices/services/DeviceActivityService.mjs';
-import { createDeviceRegistry, heldOn, nowOn } from './deviceRegistry.mjs';
+import { createDeviceRegistry, heldOn, nowOn, peopleOn } from './deviceRegistry.mjs';
 
 const bus = { onClientMessage() {}, onClientDisconnection() {} };
 const household = (files) => ({ household: { write: () => {}, read: (a) => { if (a in files) return files[a]; const e = new Error('nope'); e.code = 'ENOENT'; throw e; } } });
@@ -210,5 +210,15 @@ describe('screen station telemetry', () => {
     const { logs } = await make().detail('den-tv:screen');
     expect(logs.available).toBe(false);
     expect(logs.reason).not.toContain('private');
+  });
+});
+
+describe('who a screen says is using it', () => {
+  it('names each member once, from any of its activities, and leaves guests out', () => {
+    const alex = { id: 'learner-1', name: 'Alex', role: 'player' };
+    const service = { current: () => ({ activities: [{ audience: { people: [alex] } }, { payload: { audience: { people: [alex, { id: 'guest', guest: true }] } } }, { payload: {} }] }) };
+    expect(peopleOn(service, 'den')).toEqual([{ id: 'learner-1', name: 'Alex' }]);
+    expect(peopleOn({ current: () => ({ activities: [] }) }, 'den')).toEqual([]);
+    expect(peopleOn(null, 'den')).toEqual([]);
   });
 });

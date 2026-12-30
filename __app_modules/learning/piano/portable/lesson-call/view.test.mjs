@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { createScoreReader, MAX_PARTS, PART_CHARS, readScorePart, readView, scoreParts } from './view.mjs';
+import { createScoreReader, MAX_PARTS, PART_CHARS, readScorePart, readVideoRequest, readView, scoreParts } from './view.mjs';
 
 it('sends a document in parts and puts it together again, also after a line that dropped half way', () => {
   const document = '<score>' + '𝄞é'.repeat(PART_CHARS) + '</score>';
@@ -20,5 +20,12 @@ it('reads the views it can draw', () => {
 });
 it('says what is open when the music cannot be placed, and nothing for nonsense', () => {
   expect(readView({ kind: 'page', title: 'Ode', from: 4, to: 2, score: 's1' })).toMatchObject({ kind: 'screen', title: 'Ode' });
-  for (const bad of [null, {}, { kind: 'video', title: 'x' }, { kind: 'screen' }]) expect(readView(bad)).toBeNull();
+  for (const bad of [null, {}, { kind: 'video' }, { kind: 'screen' }]) expect(readView(bad)).toBeNull();
+});
+it('reads a video and what the teacher asks of it', () => {
+  expect(readView({ kind: 'video', title: 'Lesson 3', contentId: 'files:lessons/3.mp4', playing: true, position: 12.5, duration: 60, rate: 9 }))
+    .toMatchObject({ kind: 'video', contentId: 'files:lessons/3.mp4', playing: true, position: 12.5, duration: 60, rate: 1 });
+  expect(readView({ kind: 'video', title: 'Lesson 3' })).toMatchObject({ kind: 'screen', title: 'Lesson 3' });
+  expect(readVideoRequest({ do: 'seek', contentId: 'plex:1', to: 30 })).toEqual({ type: 'video', do: 'seek', contentId: 'plex:1', to: 30 });
+  for (const bad of [null, {}, { do: 'pause' }, { do: 'seek', contentId: 'plex:1' }, { do: 'stop', contentId: 'plex:1' }]) expect(readVideoRequest(bad)).toBeNull();
 });
