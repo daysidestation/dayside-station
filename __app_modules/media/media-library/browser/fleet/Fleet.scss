@@ -131,7 +131,13 @@
   gap: 0 var(--ds-space-md);
   margin-bottom: var(--ds-space-sm);
 }
-.fleet-title.mantine-Title-root { color: var(--fleet-hi); }
+.fleet-title.mantine-Title-root {
+  color: var(--fleet-hi);
+  font-size: 1.5rem;
+  // Its own line on a phone, so the summary and Play something… share the next one.
+  flex: 1 0 100%;
+  @include tablet-up { flex: none; }
+}
 .fleet-summary {
   margin: 0;
   font-size: var(--mantine-font-size-sm);
