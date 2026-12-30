@@ -170,7 +170,7 @@ describe('checkpoint lifecycle against real server persistence', () => {
   it('lets the player choose where they stopped instead of their in-game save', async () => {
     const head = await seed(); const session = makeSession();
     const prepared = await session.prepare();
-    expect(prepared.choices.map(choice => choice.id)).toEqual(['continue', 'where-stopped']);
+    expect(prepared.choices.map(choice => choice.id)).toEqual(['where-stopped', 'continue']);
     const point = session.chooseResume('where-stopped');
     expect(point.status).toBe('ready'); expect(point.resume.kind).toBe('state');
     expect(Buffer.from(point.resume.data).toString()).toBe('state-seed');

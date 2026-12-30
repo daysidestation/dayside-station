@@ -179,7 +179,8 @@ export function createEmulatorSession({
       try {
         await engine.boot({ ...bootArgs, memoryCore });
       } catch (err) {
-        if (/cancel/i.test(err?.message || '')) throw err;
+        // Without its file, no core can play the game.
+        if (err?.startFailure || /cancel/i.test(err?.message || '')) throw err;
         // The game matters more than its hooks: play on the stock core.
         childLog.warn('emulator.memory-core.boot-failed', { game: game.id, core: memoryCore.name, variant: memoryCore.variant, error: err?.message });
         await engine.boot(bootArgs);

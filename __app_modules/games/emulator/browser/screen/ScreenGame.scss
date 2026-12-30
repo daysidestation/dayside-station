@@ -24,12 +24,19 @@
   .fitness-emulator__loading { font-size: 4vh; color: #c9c4ba; }
   &__opening img { max-width: 50vw; max-height: 55vh; object-fit: contain; }
 
+  // The failure pages look like the start card and the console's own messages.
+  &__message {
+    background: var(--ds-background);
+    color: var(--ds-text-high);
+    p { color: var(--ds-text-mid); }
+  }
   &__message button {
     padding: 1.6vh 5vh;
     border: 0;
     border-radius: 1.2vh;
-    background: #f4f1ea;
-    color: #111;
+    background: var(--ds-text-high);
+    color: var(--ds-background);
+    box-shadow: 0 0 0 0.2em var(--ds-background), 0 0 0 0.4em var(--ds-accent);
     font: inherit;
     font-size: 3.6vh;
     cursor: pointer;

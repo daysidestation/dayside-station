@@ -103,6 +103,7 @@ export default function StandaloneGamePage() {
     // Speak as the named screen only (`?device=`); a plain browser keeps its
     // own id and is admitted by its sign-in.
     requestDevice: fleetRequestDevice(deviceIdFromLocation()),
+    unsavable: 'owner',
     chrome: { fullscreenClass: () => 'fitness-emulator-fullscreen game-standalone-fullscreen', onExit },
   }), [onExit]);
 

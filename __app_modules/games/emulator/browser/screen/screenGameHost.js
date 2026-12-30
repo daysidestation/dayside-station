@@ -37,7 +37,7 @@ export function screenGameHost({ leave = () => {}, pageId = getDeviceId() } = {}
     leaveWhenKept: true,
     escapeOpensMenu: true,
     followsScreenVolume: true,
-    unsavableAsNobody: true,
+    unsavable: 'anyone',
     chrome: { fullscreenClass: () => 'fitness-emulator-fullscreen screen-game-fullscreen', onExit: leave },
     onLaunchEnded: (reason) => { if (reason !== 'unmounted') leave(); },
   };

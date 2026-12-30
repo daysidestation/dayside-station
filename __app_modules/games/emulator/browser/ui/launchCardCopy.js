@@ -35,12 +35,20 @@ function lastPlayed({ lastPlayedAt, lastDeviceName, now }) {
   return `Last played ${when}${lastDeviceName ? `${when.includes(', ') ? ',' : ''} on ${lastDeviceName}` : ''}.`;
 }
 
-function choiceCopy({ id, at }, { only, now }) {
+const minuteOf = (iso) => Math.floor(new Date(iso ?? NaN).getTime() / 60000);
+
+/** `momentAt`: when the exact moment beside the save was kept. It holds that save, so it is never the older one. */
+function saveDetail(at, momentAt, now) {
   const when = spokenTime(at, { now });
-  if (id === 'continue') {
-    return { id, label: 'Continue the saved game',
-      detail: `${when ? `Saved in the game ${when}.` : 'From the last save made in the game.'} Anything after that save is left behind.` };
-  }
+  if (when && minuteOf(at) === minuteOf(momentAt)) return `Saved in the game ${when}.`;
+  // Dated after the moment that holds it: two clocks wrote these times, so neither says when it was.
+  const isKnown = when && !(minuteOf(at) > minuteOf(momentAt));
+  return `${isKnown ? `Saved in the game ${when}.` : 'From the last save made in the game.'} Anything after that save is left behind.`;
+}
+
+function choiceCopy({ id, at }, { only, momentAt, now }) {
+  if (id === 'continue') return { id, label: 'Continue the saved game', detail: saveDetail(at, momentAt, now) };
+  const when = spokenTime(at, { now });
   if (only) return { id, label: 'Continue where you stopped', detail: `${when ? `${capital(when)}. ` : ''}Nothing is lost.` };
   return { id, label: 'Back to the exact moment', detail: `${when ? `${capital(when)}, just` : 'Just'} as it was left. Nothing is lost.` };
 }
@@ -69,7 +77,8 @@ export function launchCardCopy({ title, playerName = null, startedByName = null,
   const owner = playerName ? `${playerName}'s game` : null;
   const startedBy = !isSamePerson && startedByName && owner ? `Started by ${startedByName}. What you play is saved in ${owner}.` : null;
   if (!choices.length || (choices.length === 1 && !startedBy && !restorePoint)) return null;
-  const ways = choices.map((choice) => choiceCopy(choice, { only: choices.length === 1, now }));
+  const momentAt = choices.find(({ id }) => id === 'where-stopped')?.at ?? null;
+  const ways = choices.map((choice) => choiceCopy(choice, { only: choices.length === 1, momentAt, now }));
   if (restorePoint) {
     ways.push({ id: 'before',
       label: `Back to the save from ${spokenTime(restorePoint.at, { now })}, before ${restorePoint.actorName ?? 'someone else'} started this game`,

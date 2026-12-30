@@ -26,8 +26,9 @@ const DEFAULT_IDLE_RELOCK_MINUTES = 10;
 // one library for longer, so it is re-read while the arcade grid is showing.
 const LIBRARY_REFRESH_MS = 6 * 60 * 60 * 1000;
 
-// A game whose saves this server cannot keep, on a host that plays such a game as nobody, whoever its saves belong to.
-const asNobody = (game) => (game.savesHere === false ? { ...game, saveMode: 'none', saveOwner: null } : game);
+// A game whose saves this server cannot keep, on a host that plays such a game as nobody (GameHost `unsavable`).
+const asNobody = (game, unsavable) => (game.savesHere === false
+  ? { ...game, saveMode: 'none', saveOwner: unsavable === 'owner' && supportsSave(game.saveMode) ? game.saveOwner : null } : game);
 
 // The host's Bluetooth hook runs here, in the console's own wrapper, so a
 // running Bluetooth search re-renders the console and not the whole player.
@@ -113,9 +114,9 @@ export default function GamePlayer({ host: hostProp, directLaunch = null, onMoun
   useEffect(() => { if (library) describePads(describedPads(library.input?.controllers)); }, [library]);
 
   // --- Load the library (once, then again while browsing; see LIBRARY_REFRESH_MS) ---
-  const { unsavableAsNobody } = host;
+  const { unsavable } = host;
   const readLibrary = useCallback(() => DaysideAPI('api/v1/emulator/library', {}, 'GET', apiOptions).then((lib) => ({
-    games: unsavableAsNobody ? (lib?.games || []).map(asNobody) : lib?.games || [],
+    games: unsavable ? (lib?.games || []).map((game) => asNobody(game, unsavable)) : lib?.games || [],
     consoles: lib?.consoles || [],
     systems: lib?.systems || {},
     input: lib?.input || {},
@@ -124,7 +125,7 @@ export default function GamePlayer({ host: hostProp, directLaunch = null, onMoun
     // declared screen asked, and whether its ROM URLs will load.
     // Null from a server that does not say (tests, an older backend): no claim either way.
     viewer: lib?.viewer || null,
-  })), [apiOptions, unsavableAsNobody]);
+  })), [apiOptions, unsavable]);
   useEffect(() => {
     let alive = true;
     readLibrary().then((lib) => {
@@ -365,7 +366,7 @@ export default function GamePlayer({ host: hostProp, directLaunch = null, onMoun
       logger.info(`${ns}.owned-launch.current`, { game: game.id, owner });
       setSelectMessage(null);
       setClaimConflict(null);
-      startGame(game, loadLaunch(owner));
+      startGame(game, supportsSave(game.saveMode) ? loadLaunch(owner) : freshLaunch());
       return;
     }
     // The fingerprint prompt only exists on the garage kiosk (UnlockPrompt is
@@ -387,7 +388,7 @@ export default function GamePlayer({ host: hostProp, directLaunch = null, onMoun
         logger.info(`${ns}.owned-launch.match`, { game: game.id, owner });
         setSelectMessage(null);
         setClaimConflict(null);
-        startGame(game, loadLaunch(owner));
+        startGame(game, supportsSave(game.saveMode) ? loadLaunch(owner) : freshLaunch());
         return;
       }
       setView('arcade');
@@ -408,11 +409,11 @@ export default function GamePlayer({ host: hostProp, directLaunch = null, onMoun
     setSelectMessage(null);
     setClaimConflict(null);
     setSavers(null);
-    if (game.saveOwner && supportsSave(game.saveMode)) { launchOwned(game); return; }
+    if (game.saveOwner && (unsavable || supportsSave(game.saveMode))) { launchOwned(game); return; }
     const current = supportsSave(game.saveMode) ? identity.current({ viewer, game }) : null;
     startGame(game, current ? loadLaunch(current) : freshLaunch());
     loadSavers(game);
-  }, [startGame, loadSavers, launchOwned, identity, viewer]);
+  }, [startGame, loadSavers, launchOwned, identity, viewer, unsavable]);
 
   // Game tapped → admission ONCE per session, then launch.
   //
@@ -722,7 +723,7 @@ export default function GamePlayer({ host: hostProp, directLaunch = null, onMoun
             autosaveSeconds={autosaveSeconds}
             nowPlaying={launch.person}
             startedBy={startedBy}
-            cannotSaveHere={unsavableAsNobody && launch.game.savesHere === false}
+            cannotSaveHere={!!unsavable && launch.game.savesHere === false}
             systemLabel={arcadeGameBudget.systemLabel}
             sessionTimer={sessionTimer}
             sessionOverlayConfig={arcadeGameBudget.overlayConfig}

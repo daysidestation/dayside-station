@@ -341,6 +341,13 @@ describe('binding dispatch wiring (real BindingMatcher)', () => {
     expect(boot.mock.calls[1][0].memoryCore).toBeUndefined();
   });
 
+  it('does not try the stock core for a game file that is missing', async () => {
+    const engine = makeEngine({ boot: vi.fn().mockRejectedValue(Object.assign(new Error('x'), { startFailure: 'NO_COPY' })) });
+    const { session } = setup({ engine });
+    await expect(session.start({ mount: {} })).rejects.toMatchObject({ startFailure: 'NO_COPY' });
+    expect(engine.boot).toHaveBeenCalledTimes(1);
+  });
+
   it('a game without states boots the stock core', async () => {
     const { session, engine } = setup({ game: { ...GAME, states: undefined } });
     await session.start({ mount: {} });

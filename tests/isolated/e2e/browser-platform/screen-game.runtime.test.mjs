@@ -24,8 +24,7 @@ test('by keyboard: the card, play, the menu, and Back only after the last save i
   await page.goto('/');
   await page.goto(ADDRESS);
   await expect(card(page)).toBeVisible();
-  await expect(page.getByRole('button', { name: /^Continue the saved game/ })).toBeFocused();
-  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('button', { name: /^Back to the exact moment/ })).toBeFocused();
   await page.keyboard.press('Enter');
   await running(page);
   expect(await steps(page)).toBe(7);
@@ -66,9 +65,9 @@ test('by gamepad: the card and Exit game, with nothing of the arcade before or a
   await fixture.pad(13);
   await fixture.pad(0);
   await running(page);
-  expect(await steps(page)).toBe(7);
+  expect(await steps(page)).toBe(3);
   await fixture.pad(15);
-  await expect.poll(() => steps(page)).toBe(8);
+  await expect.poll(() => steps(page)).toBe(4);
   await page.keyboard.press('Escape');
   await expect(menu(page)).toBeVisible();
   await page.waitForTimeout(150);
@@ -76,7 +75,7 @@ test('by gamepad: the card and Exit game, with nothing of the arcade before or a
   await fixture.pad(0);
   await expect(playing(page)).toHaveCount(0);
   await expect(page.getByText('Other Game')).toHaveCount(0);
-  expect(stepsIn((await fixture.repository.read(fixture.key)).snapshot)).toBe(8);
+  expect(stepsIn((await fixture.repository.read(fixture.key)).snapshot)).toBe(4);
 });
 
 test('the card says whose game it is and who started it, and leads back to before somebody else did', async ({ page }) => {
@@ -377,21 +376,25 @@ for (const [name, { seed, ...options }] of Object.entries(CARDS)) {
 const FAILURES = {
   NO_COPY: { address: '/app/game/gb/no-such-game', title: 'This game is not on this server', close: 'Close' },
   ROM_REFUSED: { gate: ['/emulator/rom/', 403], title: 'This screen is not allowed to open this game', close: 'Exit game' },
+  'NO_COPY of a game that cannot save': { gate: ['/emulator/rom/', 404], unsavable: true, title: 'This game is not on this server', close: 'Exit game' },
+  'ROM_REFUSED of a game that cannot save': { gate: ['/emulator/rom/', 403], unsavable: true, title: 'This screen is not allowed to open this game', close: 'Exit game' },
   CORE_FAILED: { gate: ['/emulator/engine/cores/', 500], title: 'The game did not start', close: 'Exit game' },
 };
-for (const [code, { address = ADDRESS, gate, title, close }] of Object.entries(FAILURES)) {
-  test(`a game that does not start says why, reports ${code} without words, and can be closed`, async ({ page }, info) => {
-    fixture = await screenGame(page, { sent: { startedBy: 'child-a' } });
+for (const [name, { address = ADDRESS, gate, unsavable = false, title, close }] of Object.entries(FAILURES)) {
+  const [code] = name.split(' ');
+  test(`a game that does not start says why, reports ${name} without words, and can be closed`, async ({ page }, info) => {
+    fixture = await screenGame(page, unsavable ? { game: { savesHere: false }, sent: { player: null } } : { sent: { startedBy: 'child-a' } });
     if (gate) fixture.gates.set(gate[0], () => gate[1]);
     for (const [width, height] of [[1920, 1080], [1280, 720]]) {
       await page.setViewportSize({ width, height });
       await page.goto('/');
       fixture.reports.length = 0;
       await page.goto(address);
+      if (unsavable) await page.getByRole('button', { name: 'Play' }).click();
       await expect(page.getByRole('heading', { name: title })).toBeVisible();
       await expect.poll(() => fixture.reports.filter(({ observation }) => observation.failure).map(({ observation }) => [observation.loaded, observation.failure, observation.content.contentId]))
         .toEqual([[false, { code }, `arcade:${address.replace('/app/game/', '')}`]]);
-      await page.screenshot({ path: info.outputPath(`failed-${code}-${width}x${height}.png`) });
+      await page.screenshot({ path: info.outputPath(`failed-${name.replaceAll(' ', '-')}-${width}x${height}.png`) });
     }
     const button = page.getByRole('button', { name: close, exact: true });
     for (let press = 0; press < 3 && !await button.evaluate((node) => node === document.activeElement); press += 1) await page.keyboard.press('ArrowRight');

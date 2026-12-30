@@ -72,6 +72,28 @@ describe('EmulatorEngine boot', () => {
   });
 });
 
+describe('EmulatorEngine and a game file it cannot read', () => {
+  const booting = (fetchImpl) => {
+    const load = vi.fn(async () => makeFakeInstance());
+    const engine = createEmulatorEngine({ load, win: { ...makeFakeWin(), fetch: fetchImpl } });
+    return { load, boot: engine.boot({ mount: '#m', romUrl: '/rom', pathtodata: 'd/' }) };
+  };
+  it.each([[404, 'NO_COPY'], [401, 'ROM_REFUSED'], [403, 'ROM_REFUSED']])('says why at once for a %s, without starting the core', async (status, startFailure) => {
+    const { load, boot } = booting(async () => ({ ok: false, status }));
+    await expect(boot).rejects.toMatchObject({ startFailure });
+    expect(load).not.toHaveBeenCalled();
+  });
+  it.each([
+    ['a file that is there', async () => ({ ok: true, status: 200 })],
+    ['a server error', async () => ({ ok: false, status: 500 })],
+    ['a look that fails', async () => { throw new TypeError('network'); }],
+  ])('leaves it to the core for %s', async (_what, fetchImpl) => {
+    const { load, boot } = booting(fetchImpl);
+    await boot;
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('EmulatorEngine save / resume', () => {
   function makeSaveInstance() {
     const fs = {
@@ -701,9 +723,10 @@ it('rejects a late boot after destruction and pauses the abandoned instance', as
   let resolve;
   const pending = new Promise(done => { resolve = done; });
   const instance = makeFakeInstance();
-  const engine = createEmulatorEngine({ load: () => pending, win: makeFakeWin() });
+  const load = vi.fn(() => pending);
+  const engine = createEmulatorEngine({ load, win: makeFakeWin() });
   const boot = engine.boot({ mount: '#m', romUrl: 'old-rom', pathtodata: '/engine/' });
-  await Promise.resolve(); engine.destroy(); resolve(instance);
+  await vi.waitFor(() => expect(load).toHaveBeenCalled()); engine.destroy(); resolve(instance);
   await expect(boot).rejects.toThrow(/cancel/i);
   expect(engine.isReady()).toBe(false); expect(instance.pause).toHaveBeenCalled();
 });

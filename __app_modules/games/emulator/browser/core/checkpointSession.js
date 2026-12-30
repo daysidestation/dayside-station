@@ -71,7 +71,7 @@ export function createCheckpointSession({ key, saveMode, client, journal, sendId
     phase = 'recovery'; recoveryReason = reason; pendingRecovery = pending; publish();
     return { status: 'recovery', reason, description, pending };
   };
-  // The player's pick on the launch card; the in-game save unless they chose otherwise.
+  // The player's pick on the launch card. With no card asked (a Restart), a battery game starts from its in-game save.
   let resumeChoice = 'continue';
   function chosenSource(record) {
     const picked = resumeChoice !== 'continue' && resumeChoices(saveMode, record).find(choice => choice.id === resumeChoice);

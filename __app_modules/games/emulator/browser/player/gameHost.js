@@ -30,7 +30,9 @@
  *   escapeOpensMenu  true = Escape on a keyboard opens the game's menu
  *   followsScreenVolume  true = the screen's master volume and mute sit over the game
  *   startLevel     the game's own volume level (0..100) while the browser has none saved
- *   unsavableAsNobody  true = a game that cannot be saved here is played as nobody, whoever it belongs to
+ *   unsavable      how a game that cannot be saved here opens: 'anyone' = as nobody, whoever it belongs to;
+ *                  'owner' = as nobody too, but one kept for a person opens for them alone; null = like any other.
+ *                  Both say on the start card that nothing is kept.
  *   admission      null | { admit(game) -> Promise<{ matched }> }
  *   createGate     (game, { userId, subscribeBudget }) -> governance gate for EmulatorConsole
  *   useBluetooth   React hook -> the Bluetooth screen object, or null
@@ -160,7 +162,7 @@ export function standaloneGameHost(overrides = {}) {
     escapeOpensMenu: o.escapeOpensMenu === true,
     followsScreenVolume: o.followsScreenVolume === true,
     startLevel: o.startLevel,
-    unsavableAsNobody: o.unsavableAsNobody === true,
+    unsavable: o.unsavable ?? null,
     renderPrompt: o.renderPrompt ?? null,
     chrome: { ...defaultChrome(), ...(o.chrome || {}) },
     onPlayState: o.onPlayState ?? null,

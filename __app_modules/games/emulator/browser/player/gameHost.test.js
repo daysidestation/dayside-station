@@ -79,9 +79,9 @@ describe('resolveGameHost', () => {
   });
 
   it('follows the screen volume, and plays an unsavable game as nobody, only where a host asks for it', () => {
-    expect(resolveGameHost({ deviceId: null })).toMatchObject({ followsScreenVolume: false, unsavableAsNobody: false });
-    expect(resolveGameHost({ deviceId: null, followsScreenVolume: true, unsavableAsNobody: true, startLevel: 0 }))
-      .toMatchObject({ followsScreenVolume: true, unsavableAsNobody: true, startLevel: 0 });
+    expect(resolveGameHost({ deviceId: null })).toMatchObject({ followsScreenVolume: false, unsavable: null });
+    expect(resolveGameHost({ deviceId: null, followsScreenVolume: true, unsavable: 'anyone', startLevel: 0 }))
+      .toMatchObject({ followsScreenVolume: true, unsavable: 'anyone', startLevel: 0 });
   });
 
   it('a missing host is the standalone host', () => {

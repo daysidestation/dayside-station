@@ -344,7 +344,7 @@ describe('GamePlayer for a game that was sent', () => {
   });
 
   it('plays a game that cannot be saved here as nobody, whoever it belongs to', async () => {
-    const c = await open({ unsavableAsNobody: true }, { savesHere: false, saveOwner: 'child-b' });
+    const c = await open({ unsavable: 'anyone' }, { savesHere: false, saveOwner: 'child-b' });
     expect(c.dataset.user).toBe('');
     expect(c.dataset.persist).toBe('0');
     expect(consoleProps.last.cannotSaveHere).toBe(true);

@@ -26,15 +26,15 @@ describe('resumeSource', () => {
 
 describe('resumeChoices', () => {
   const at = '2026-10-31T21:17:52.000Z';
-  it('offers the in-game save first and where-they-stopped second for a battery game saved by the console', () => {
+  it('offers where they stopped first, which is never older, and the in-game save second for a battery game saved by the console', () => {
     expect(resumeChoices('battery', { kind: 'save', createdAt: at, snapshot: bytes('s'), battery: bytes('b') })).toEqual([
-      { id: 'continue', kind: 'battery', artifact: 'battery', at: null },
       { id: 'where-stopped', kind: 'state', artifact: 'snapshot', at },
+      { id: 'continue', kind: 'battery', artifact: 'battery', at: null },
     ]);
   });
   it('says when the person saved inside the game, when that is known', () => {
     const batteryAt = '2026-10-31T20:02:00.000Z';
-    expect(resumeChoices('battery', { kind: 'save', createdAt: at, batteryAt, snapshot: bytes('s'), battery: bytes('b') }).map(choice => choice.at)).toEqual([batteryAt, at]);
+    expect(resumeChoices('battery', { kind: 'save', createdAt: at, batteryAt, snapshot: bytes('s'), battery: bytes('b') }).map(choice => choice.at)).toEqual([at, batteryAt]);
   });
   it('offers one choice when both are the same bytes', () => {
     const artifacts = { snapshot: { hash: 'h' }, battery: { hash: 'h' } };

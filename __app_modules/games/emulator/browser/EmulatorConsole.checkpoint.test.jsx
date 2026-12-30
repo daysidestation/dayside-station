@@ -260,11 +260,10 @@ describe('restart keeps the in-game save; erasing takes a second confirmation', 
 });
 
 describe('launch card: the player chooses their save or where they stopped', () => {
-  it('holds the boot on a card with the in-game save focused when both exist', async () => {
+  it('holds the boot on a card with the newest progress focused when both exist, and takes the in-game save when picked', async () => {
     await seed('both'); const view = setup();
     const keep = await view.findByRole('button', { name: CONTINUE });
-    expect(view.getByRole('button', { name: MOMENT })).toBeTruthy();
-    await waitFor(() => expect(document.activeElement).toBe(keep));
+    await waitFor(() => expect(document.activeElement).toBe(view.getByRole('button', { name: MOMENT })));
     expect(view.engines[0].boot).not.toHaveBeenCalled();
     fireEvent.click(keep); await playable(view);
     const resume = view.engines[0].restoreCheckpoint.mock.calls[0][0];
