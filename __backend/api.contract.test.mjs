@@ -668,7 +668,8 @@ import { AndroidExcursionGuard } from '#apps/devices/services/AndroidExcursionGu
 const deviceWrites = row => ['device.write', 'device.manage.write', 'device.inbox.write', 'device.offline.write'].includes(row.action)
   && !['/nfc/admin', '/nfc/taps', '/otp/enroll', '/tablet-escape'].some(path => row.operation.endsWith(path));
 
-it('retains live device and admin dispatch for the mounted command, inbox, storage and offline routes', async ({ onTestFinished }) => {
+// This case makes dozens of sequential HTTP requests through the installed policy.
+it('retains live device and admin dispatch for the mounted command, inbox, storage and offline routes', { timeout: 120_000 }, async ({ onTestFinished }) => {
   const now = Date.now();
   const effects = [];
   const record = (kind, ...args) => effects.push([kind, ...args]);
