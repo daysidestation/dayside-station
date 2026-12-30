@@ -27,7 +27,11 @@ async function installFixture(page, read) {
     return route.fulfill({ json: {} });
   });
   await page.goto('/media?view=fleet');
-  return () => page.getByTestId('fleet-open-routines').click();
+  return async () => {
+    await page.getByTestId('settings-menu-trigger').click();
+    await page.getByTestId('settings-routine-history').click();
+    await expect(page.getByRole('heading', { level: 1, name: 'What started by itself' })).toBeVisible();
+  };
 }
 
 test('Media Routines aborts both departed reads and renders only the reopened visit', async ({ page }) => {

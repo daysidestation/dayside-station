@@ -4243,7 +4243,7 @@ dot-delimited namespaces. Every event SHOULD include `clientId`,
 | `session.restored-paused` | info | A restored session is held paused (no Player). | `sessionId`, `contentId`, `position`, `queueLength` |
 | `session.restore-released` | info | The hold ended. | `sessionId`, `reason` (`play`, `load_item`, …) |
 | `session.restore-discarded` | warn | Persisted session discarded. | `reason` (`schema-mismatch` \| `malformed`) |
-| `session.start-fresh` | info | Itemised Start fresh confirmed. | `sessionId`, `kept[]`, `cleared[]` |
+| `session.start-fresh` | info | Itemised Start over confirmed. | `sessionId`, `kept[]`, `cleared[]` |
 | `session.state-change` | debug | Session state transition. | `sessionId`, `prevState`, `nextState` |
 | `session.persisted` | debug | State flushed. | `size` |
 | `queue.mutated` | debug | Queue modified. | `op`, `queueItemId?`, `contentId?`, `queueSize` |
@@ -4253,7 +4253,7 @@ dot-delimited namespaces. Every event SHOULD include `clientId`,
 | `playback.error` | error | Load/play error. | `contentId`, `error`, `code` |
 | `playback.advanced` | info | Auto-advance fired. | `reason`, `fromContentId`, `toContentId` |
 | `playback.problem` | warn | Local item failed, was skipped, or is waiting on a refused file (RELY.5a). | `kind` (`skipped`\|`failed`\|`waiting`\|`library-unavailable`), `reason` (`stalled`\|`error`\|`file-unavailable`\|`source-unavailable`), `contentId`, `replacementContentId` |
-| `playback.recovered` | info | Problem cleared (playing again, file restored, skipped by person, Start fresh, dismissed). | `contentId`, `reason` |
+| `playback.recovered` | info | Problem cleared (playing again, file restored, skipped by person, Start over, dismissed). | `contentId`, `reason` |
 | `outcome.skipped` | info | Skip now on a waiting local item. | `attemptId` |
 | `search.issued` | debug | Search query sent. | `text`, `scopeKey` |
 | `search.result-chunk` | debug | One SSE results event. | `source`, `itemCount` |
@@ -4407,7 +4407,7 @@ Two related traps:
   explicit `here` flag for a deliberate "This device") restore through their own
   keys. Destination resolution is aim, then `here`, then learned, then ask
   (`habits/playDestination.js`).
-- **Reset / Start fresh (RELY.8a):** `lifecycle.reset({ keep: { playing,
+- **Reset / Start over (RELY.8a):** `lifecycle.reset({ keep: { playing,
   queue, spot } })` clears whatever is not kept. Clearing everything starts a new
   session and removes `media-app.session` and `media-app.url-command-token`
   (other keys preserved). Keeping the queue but not what's playing removes the

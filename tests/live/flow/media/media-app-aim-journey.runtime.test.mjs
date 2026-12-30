@@ -169,7 +169,7 @@ for (const [device, viewport] of [
   });
 }
 
-test('[PLACE.2b/AC3] Start fresh defaults to returning the aim to This device without touching another screen', async ({ page }) => {
+test('[PLACE.2b/AC3] Start over defaults to returning the aim to This device without touching another screen', async ({ page }) => {
   const commands = [];
   await page.route('**/api/v1/device/**', async route => {
     const request = route.request();
@@ -188,10 +188,10 @@ test('[PLACE.2b/AC3] Start fresh defaults to returning the aim to This device wi
   await expect(chipIn(searchMode)).toContainText('Acceptance receiver');
   await page.getByRole('button', { name: 'Close search' }).click();
   await page.getByTestId('settings-menu-trigger').click();
-  await page.getByRole('menuitem', { name: 'Start fresh' }).click();
+  await page.getByRole('menuitem', { name: 'Start over in this browser' }).click();
   await expect(page.getByLabel('Return aim to this device')).toBeChecked();
-  await expect(page.getByText('It does not stop anything playing on other screens.')).toBeVisible();
-  await page.getByRole('dialog', { name: 'Start fresh on this device?' }).getByRole('button', { name: 'Start fresh', exact: true }).click();
+  await expect(page.getByText('It does not stop anything playing on other devices.')).toBeVisible();
+  await page.getByRole('dialog', { name: 'Start over in this browser?' }).getByRole('button', { name: 'Start over', exact: true }).click();
   await page.getByTestId('app-tab-search').click();
   // The aim is cleared back to unaimed (StartFreshDialog): the chip no longer
   // names the other screen. With nothing learned on a fresh browser a film's

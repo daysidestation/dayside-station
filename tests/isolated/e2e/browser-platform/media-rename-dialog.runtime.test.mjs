@@ -34,7 +34,7 @@ for (const width of [390, 1440]) {
     const settings = page.getByRole('button', { name: 'Settings', exact: true });
     await settings.click();
     await page.getByTestId('settings-rename-device').click();
-    const dialog = page.getByRole('dialog', { name: 'Rename this device' });
+    const dialog = page.getByRole('dialog', { name: 'Rename this browser' });
     const name = dialog.getByRole('textbox', { name: 'Device name' });
     await expect(name).toBeFocused();
     await name.fill('Unsaved fixture name');

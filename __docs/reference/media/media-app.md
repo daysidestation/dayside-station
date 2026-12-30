@@ -154,8 +154,8 @@ restored spot. Saved data from an older version or in a broken shape is
 discarded and the app starts clean. A network loss that lasts more than three
 seconds shows a quiet "Reconnecting…" note; the app never reloads itself.
 
-**Start fresh** (Settings, from any area) lists exactly what it will clear on this
-device — what's playing, the queue, the spot, the aim — each ticked and each
+**Start over in this browser** (in the phone app, **on this phone**; under the gear, from
+any page) lists exactly what it will clear here — what's playing, the queue, the spot, the aim — each ticked and each
 keepable, and changes nothing until confirmed. The spot can be kept only with
 what's playing. Clearing everything starts a new session. Other screens are
 never touched.
@@ -743,7 +743,8 @@ name and room the registry holds for it, so a name chosen on one device is the
 name every device shows. The same `browser:<clientId>` is the
 `X-Dayside-Device` id on every request the app makes, so when this browser
 starts something on a screen, that screen's "Started by" names this browser.
-Rename (Settings → **Rename this device**, or **Screens** for any screen) goes
+Rename (the gear → **Rename this browser** or **Rename this phone**; **Rename or
+remove devices** for any other) goes
 through the registry: a taken name comes back with a free suggestion
 ("Kitchen tablet (2)") to accept in one tap; renaming a screen a routine uses
 lists those routines first and needs **Rename anyway** — routines follow the
@@ -842,7 +843,8 @@ boxes:
 - **Beside the title**: "Nothing is playing" while nothing is on (with
   something on, the screens say it themselves and the house indicator counts
   them); **Pause all** / **Stop all** / **Resume all** when they apply;
-  **Play something…**; **Screens** and **Routines**.
+  **Play something…**. The two house pages are not here: each has one entry, under
+  the gear.
 
 Each screen adds, beyond state, item and progress:
 
@@ -885,10 +887,9 @@ screens it paused. The same three sit in the handle's house menu (the house
 icon on the mini player). The outcome names how many screens were reached and
 lists every screen that wasn't ("Not paused: Office (not reachable)"); an
 offline screen is not sent anything, and one that doesn't answer within 8 s
-counts as not reached. **Screens** and **Routines** lead to the two views
-below.
+counts as not reached. The two house pages below open from the gear.
 
-**Screens** (RQ-HOUSE-08): every screen the household named, as one row each:
+**Rename or remove devices** (RQ-HOUSE-08): every screen the household named, as one row each:
 an icon for its kind (green while it is online), its name, its room and when it
 was last seen. A screen that is online has its name in white and heavier; a
 silent one is smaller and grey. The rows are grouped by where the screen came from (**Set up in
@@ -919,7 +920,7 @@ as it is. On a wide screen the count reads on from the title on its line, and
 the list is no wider than its names, rooms and times need (640px), so a room
 sits near its screen's name. A configured TV or kiosk cannot be merged away.
 
-**Routines** (RQ-AUTO-05): recent routine starts, newest first — the day (named
+**What started by itself** (RQ-AUTO-05): recent routine starts, newest first — the day (named
 once), the time, which routine, which screen, what, and the outcome ("Played",
 "Started, not seen playing", "Failed: Living Room TV did not turn on", "Repeat
 ignored", "Replaced by the next start") — with a line counting how they went.
@@ -1219,7 +1220,7 @@ The choice is **sticky**: kept per browser in localStorage
 choice of its own. A record from before 2026-12-01 that aimed nowhere
 (`here: false`, which let a film's ▶ follow a learned screen or ask) is read
 once as This device and written back so, so every browser on the build starts
-alike (`aim.restored {migrated}`). Start fresh returns an aimed browser to This
+alike (`aim.restored {migrated}`). Start over returns an aimed browser to This
 device. A one-off pick of the aimed screen itself plays with the aim's mode. No control aims at several screens (several:
 a one-off list › Choose several screens); a stored aim that names several is
 still read everywhere ("A + B", before the fleet answers "2 screens").
@@ -3309,7 +3310,7 @@ and a **canvas** that shows exactly one view at a time:
 ├──────┬─────────────────────────────────────────────────────┤
 │ NAV  │  CANVAS                                             │
 │ Home │    one of: Home · Browse · Detail · Now Playing ·   │
-│Browse│            Devices · Remote (+ Screens, Routines)    │
+│Browse│            Devices · Remote (+ the house pages)      │
 │ Devs │                                                     │
 ├──────┴─────────────────────────────────────────────────────┤
 │ outcome rows (overlay: one per attempt, never in the page)  │
@@ -3351,8 +3352,9 @@ and a **canvas** that shows exactly one view at a time:
   aim is sticky: nothing expires it, so the destination chosen stays until
   changed. Opening or leaving
   a screen's **Remote** never changes the aim,
-- the **settings menu** — rename this device, Screens, Routine history, Start
-  fresh (itemised and confirmed).
+- the **gear** — Rename this browser (this phone), Rename or remove devices,
+  What started by itself, Start over in this browser (itemised and confirmed).
+  A page it opens has the same title as its line.
 
 The same words are used everywhere: **Play**, **Play next**, **Add to queue**,
 **Play on…**, **Move to…** and **Remote**.
@@ -3584,8 +3586,8 @@ informational and need no input. Journeys: `screen-tv-input.runtime.test.mjs`.
 | **Detail** | One item: artwork, what it is and how long ("Movie · 1 hr 56 min", "TV Show · 12 episodes"), how far each screen has got, one primary Play that names where it plays ("Play on Office Screen" / "Play here"), Play here (when it goes elsewhere) and Play on…, then **More ⋯**, then its tagline and description (the source's summary when it has no description), a table of its facts and, for a collection, its first rows. More ⋯ comes with the queue verbs named for their screen, Add on…, Show briefly on…, Quality…, favourite and watched marks. Opening it never plays. | A tap on any row or tile; ⋯ Open detail. |
 | **Now Playing** | Full local transport: seek bar, prev/play-pause/next/stop, volume, the queue panel, the tappable aim line, and the same session controls as a screen's Remote. Hosts the visual output of the player. | The handle; Escape/Back returns (the Back button names where it goes, e.g. "Home" with a back chevron). |
 | **Fleet** | Configured devices and named browser screens, live: what is on now large and first, the rest as lines by room. Each device's name opens its **Remote**; **Play something…** asks which screen and opens its picker (a line's own **Play…** shows under a pointer or focus); with nothing playing the first screen leads with what it last played. While active a screen shows **Pause**/**Resume** (filled on the first such screen, the page's one filled button), **Stop**, and a truthful unavailable **Move here** until safe native adoption exists. Silent browser rows become uncertain after two minutes. Rows also carry start status, Started by, Add only, notes and "(was …)"; the view offers Pause all / Stop all / Resume all (see "The house view"). | Nav; fleet indicator. |
-| **Screens** | Screen admin: one row per named screen, opened in place for name and room, merge/unmerge and retire after the routines are shown; add a screen; room neighbours; folds for unnamed browsers, "Not seen lately" and retired screens (restore), a line per screen by day with a day's unnamed browsers gathered into one. | Devices → Screens; Settings. |
-| **Routines** | Routine history (a routine named once per run of starts), a per-routine summary, and the routines flagged before they run. | Devices → Routines; Settings. |
+| **Rename or remove devices** | Screen admin: one row per named screen, opened in place for name and room, merge/unmerge and retire after the routines are shown; add a screen; room neighbours; folds for unnamed browsers, "Not seen lately" and retired screens (restore), a line per screen by day with a day's unnamed browsers gathered into one. | The gear. |
+| **What started by itself** | Routine history (a routine named once per run of starts), a per-routine summary, and the routines flagged before they run. | The gear. |
 | **Peek** | Remote control for one device: transport, seek, volume, and the same queue panel bound to the remote session. Controls show the asked value at once and stay live until the device confirms it (see **Intent versus actual**); a newer press supersedes, and a second Next steps on from the item the first asked for. | Fleet cards. |
 
 The queue panel is **one component used twice**: bound to the local session in

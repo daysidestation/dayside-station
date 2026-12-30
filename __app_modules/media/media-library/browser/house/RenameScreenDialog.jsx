@@ -10,7 +10,7 @@ import { IconDeviceFloppy } from '@tabler/icons-react';
 import { FormDialog } from '@/lib/ui/FormDialog.jsx';
 
 export function RenameScreenDialog({
-  open, onClose, title = 'Rename this device', initialName = '', initialRoom = '', withRoom = true,
+  open, onClose, title, initialName = '', initialRoom = '', withRoom = true,
   onSubmit, nameOf = (id) => id, saveLabel = 'Save device name', testid = 'rename-screen', nameLabel = 'Device name',
 }) {
   const [name, setName] = useState(initialName);

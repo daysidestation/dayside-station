@@ -269,7 +269,8 @@ test('HOUSE.4a/6a + AUTO.4a: renaming a routine target warns first; add, merge/u
   try {
     const page = admin.page;
     await openHouse(page);
-    await page.getByTestId('fleet-open-screens').click();
+    await page.getByTestId('settings-menu-trigger').click();
+    await page.getByTestId('settings-manage-screens').click();
     await expect(page.getByTestId('screen-admin-view')).toBeVisible();
     // A screen's actions sit under its row: open the row first (one row is open at a time).
     const openRow = async (id) => {
@@ -337,7 +338,8 @@ test('HOUSE.4a/6a + AUTO.4a: renaming a routine target warns first; add, merge/u
     // Routine history: when, which screen, what, outcome + plain reason; flags.
     await page.goBack();
     await expect(page.getByTestId('fleet-view')).toBeVisible();
-    await page.getByTestId('fleet-open-routines').click();
+    await page.getByTestId('settings-menu-trigger').click();
+    await page.getByTestId('settings-routine-history').click();
     const runs = page.getByTestId('routine-run');
     await expect(runs.first()).toBeVisible({ timeout: 15000 });
     await expect(page.locator('[data-testid="routine-run"][data-outcome="failed"]').first()).toContainText(/Failed: .*Acceptance receiver/);

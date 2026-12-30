@@ -83,7 +83,7 @@ test.describe('Feed mini player coarse-pointer controls', () => {
   });
 });
 
-test('Media Start fresh forgets a Play URL only after a full reset', async ({ page }) => {
+test('Media Start over forgets a Play URL only after a full reset', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 850 });
   await page.routeWebSocket('**/ws', () => {});
   const playUrl = '/library?play=plex%3A42';
@@ -92,13 +92,13 @@ test('Media Start fresh forgets a Play URL only after a full reset', async ({ pa
   await originalClock(page);
   const originalToken = await token();
   expect(originalToken).toBe('v2:play=plex:42&queue=&shuffle=&shader=&volume=');
-  const dialog = page.getByRole('dialog', { name: 'Start fresh on this device?' });
+  const dialog = page.getByRole('dialog', { name: 'Start over in this browser?' });
   const openReset = async () => {
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByTestId('settings-reset-session').click();
     await expect(dialog).toBeVisible();
   };
-  const confirm = dialog.getByRole('button', { name: 'Start fresh', exact: true });
+  const confirm = dialog.getByRole('button', { name: 'Start over', exact: true });
 
   await openReset();
   await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();

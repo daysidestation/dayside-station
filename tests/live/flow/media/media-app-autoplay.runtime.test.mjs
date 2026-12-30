@@ -10,7 +10,7 @@ import { markFirstUseDone } from './lib/firstUse.mjs';
 test.describe('LibraryApp — P1 foundation', () => {
   test.beforeEach(async ({ page, context }) => {
     // A fresh browser opens the first-use naming card, a real overlay that
-    // takes the pointer from the Start fresh dialog beneath it: answer it.
+    // takes the pointer from the Start over dialog beneath it: answer it.
     await markFirstUseDone(context);
     await page.goto('/library');
     await page.evaluate(() => {
@@ -55,7 +55,7 @@ test.describe('LibraryApp — P1 foundation', () => {
 
     await page.getByTestId('settings-menu-trigger').click();
     await page.getByTestId('settings-reset-session').click();
-    await page.getByRole('dialog', { name: 'Start fresh on this device?' }).getByRole('button', { name: 'Start fresh', exact: true }).click();
+    await page.getByRole('dialog', { name: 'Start over in this browser?' }).getByRole('button', { name: 'Start over', exact: true }).click();
     // After reset there is no session, so the handle is gone again (no item, no queue).
     await expect(page.getByTestId('media-mini-player')).toHaveCount(0);
 

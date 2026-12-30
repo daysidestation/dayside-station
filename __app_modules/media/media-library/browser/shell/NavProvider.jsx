@@ -51,7 +51,8 @@ function areaOf(stack) {
 }
 
 const VIEW_TITLES = Object.freeze({
-  home: 'Home', history: 'History', fleet: 'Devices', nowPlaying: 'Now playing', screens: 'Screens', routines: 'Routines',
+  home: 'Home', history: 'History', fleet: 'Devices', nowPlaying: 'Now playing',
+  screens: 'Rename or remove devices', routines: 'What started by itself',
 });
 
 /** A page's title, for the Back button of the page opened from it. "Back" while nobody has said it. */

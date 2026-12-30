@@ -63,7 +63,7 @@ for (const [size, viewport] of SIZES) {
       expect(np, `now playing: ${fmt(np)}`).toEqual([]);
       expect(await noHorizontalScroll(page)).toBe(true);
 
-      // A portalled menu (Settings) and a dialog (Start fresh) hold the same floor.
+      // A portalled menu (Settings) and a dialog (Start over) hold the same floor.
       await page.getByTestId('settings-menu-trigger').click();
       await expect(page.getByTestId('settings-menu-panel')).toBeVisible();
       const menu = await smallTargets(page, { scope: '[data-testid="settings-menu-panel"]' });

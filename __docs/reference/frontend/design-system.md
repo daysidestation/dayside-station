@@ -401,7 +401,7 @@ Shift+Tab. Match the trap to the named dialog and put adjacent controls
 inside that boundary. Give focus to the primary input or a useful first
 control. The feature still owns return focus and any navigation history.
 When a transient menu item opens a dialog, give it a persistent return target
-before opening. Media's Start fresh dialog returns to the Settings button.
+before opening. Media's Start over dialog returns to the Settings button.
 [Media phone search](../../../__app_modules/media/media-library/browser/search/SearchMode.jsx) ·
 [Media settings](../../../__app_modules/media/media-library/browser/shell/SettingsMenu.jsx) ·
 [Feed Scroll detail](../../../__app_modules/media/feed/browser/Scroll/detail/DetailModal.jsx)

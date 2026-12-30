@@ -173,11 +173,9 @@ describe('FleetView house rows', () => {
     await waitFor(() => expect(controllers['livingroom-tv'].transport.stop).toHaveBeenCalledWith({ keepMusic: false }));
   });
 
-  it('leads to screen admin and routine history', () => {
+  it('leaves the house pages to the gear', () => {
     renderFleet();
-    fireEvent.click(screen.getByTestId('fleet-open-screens'));
-    fireEvent.click(screen.getByTestId('fleet-open-routines'));
-    expect(push).toHaveBeenCalledWith('screens', {});
-    expect(push).toHaveBeenCalledWith('routines', {});
+    expect(screen.queryByTestId('fleet-open-screens')).toBeNull();
+    expect(screen.queryByTestId('fleet-open-routines')).toBeNull();
   });
 });

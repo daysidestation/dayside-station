@@ -60,7 +60,7 @@ for (const width of [390, 1440]) {
   });
 }
 
-test('Media Start fresh owns Escape before Browse Back and returns focus to Settings', async ({ page }) => {
+test('Media Start over owns Escape before Browse Back and returns focus to Settings', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 850 });
   await page.goto('/media');
   await page.getByTestId('app-nav-browse').click();
@@ -68,7 +68,7 @@ test('Media Start fresh owns Escape before Browse Back and returns focus to Sett
   const settings = page.getByRole('button', { name: 'Settings', exact: true });
   await settings.click();
   await page.getByTestId('settings-reset-session').click();
-  const dialog = page.getByRole('dialog', { name: 'Start fresh on this device?' });
+  const dialog = page.getByRole('dialog', { name: 'Start over in this browser?' });
   const cancel = dialog.getByRole('button', { name: 'Cancel', exact: true });
   await cancel.focus();
   await page.keyboard.press('/');

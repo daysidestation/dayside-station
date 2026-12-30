@@ -369,7 +369,7 @@ export function ScreenAdminView() {
   if (registry && registry.loaded && !registry.available) {
     return (
       <div className="fleet-view" data-testid="screen-admin-view">
-        <Title order={1} mb="md">Screens</Title>
+        <Title order={1} mb="md">Rename or remove devices</Title>
         <ErrorState title="The household screen list isn't available right now" onRetry={() => registry.refresh?.()} />
       </div>
     );
@@ -398,7 +398,7 @@ export function ScreenAdminView() {
     <div className="fleet-view screens-view" data-testid="screen-admin-view">
       <header className="screens-head">
         <div className="screens-title">
-          <Title order={1}>Screens</Title>
+          <Title order={1}>Rename or remove devices</Title>
           {registry?.loaded && (
             <p className="screens-count" data-testid="screen-admin-count">
               {named.length} {named.length === 1 ? 'screen' : 'screens'}, {online} online now.<span className="screens-count-hint"> Pick one to rename, merge or retire it.</span>
