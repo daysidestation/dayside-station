@@ -38,7 +38,7 @@ screen has taken it. The extension reads this from the browser's own player elem
 (`page-media.js`). It starts at the beginning instead when the page has hardly begun or is all but over, when its video has
 another length than the one the station found (an advertisement, another clip), or when Chrome does not let it see the
 player, as in a frame from another site.
-While a screen plays what is being shared, the page shows that screen's controls in place of the send buttons, also when it is opened again later.
+While a screen plays what is being shared, the page shows that screen’s controls in place of the send buttons, also when it is opened again later. A magazine or a photo gets its pages, with zoom and page turns; a film or a song gets the player’s controls ([Pages and photos in Dispatch](../media/media-app-technical.md)).
 YouTube's custom menu button reads the copy field when clicked, including a
 checked **Start at**. If YouTube changes its markup, use the toolbar or context
 menu instead. The extension stores the station's address, your menu choices and any [sites you taught it](../../guides/teach-dispatch-a-site.md).

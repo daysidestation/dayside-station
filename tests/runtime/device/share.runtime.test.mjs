@@ -446,6 +446,106 @@ test('the button keeps the page as its article, and selected words as a note fro
   }
 })
 
+test('a magazine or a photo on a screen is worked by its pages, and a film by its player', async ({}, info) => {
+  const { folder } = await unpack(['share/share'], info)
+  const { context, open } = await browse(folder)
+  const book = 'https://mags.example/book/0SPBDBKKV4S4H', shot = 'https://photos.example/photos/0e436445-0000-4000-8000-000000000001'
+  const pages = Array.from({ length: 5 }, (_, n) => ({ index: n + 1, url: `/api/v1/proxy/komga/page/0SPBDBKKV4S4H/${n + 1}`, thumbnail: `/api/v1/proxy/komga/page/0SPBDBKKV4S4H/${n + 1}?w=300`, width: 900, height: 1200, label: `Page ${n + 1}`, description: `Page ${n + 1}` }))
+  const items = {
+    [book]: { contentId: 'komga:0SPBDBKKV4S4H', format: 'readable_paged', title: 'The Bee Journal, with every dance the foragers of the northern hives were seen to make' },
+    [shot]: { contentId: 'immich:0e436445-0000-4000-8000-000000000001', format: 'image', title: 'At the lake' },
+  }
+  const told = [], drawn = []
+  let on = null, page = 1
+  const sockets = new Set()
+  const report = () => JSON.stringify({ topic: 'device-state:tv', deviceId: 'tv', ts: new Date().toISOString(), reason: 'change', snapshot: { sessionId: 's', state: on.format === 'image' ? 'playing' : 'paused', currentItem: on, position: 0,
+    queue: { items: [{ ...on, queueItemId: 'q', ...(on.format !== 'image' && { page }) }], currentIndex: 0, upNextCount: 0 }, config: { volume: 50 }, meta: { ownerId: 'tv', updatedAt: new Date().toISOString() } } })
+  const tell = () => { for (const socket of sockets) socket.send(report()) }
+  try {
+    await station(context)
+    await context.routeWebSocket('**/*', socket => { sockets.add(socket); socket.onMessage(() => { if (on) socket.send(report()) }) })
+    await context.route(/\/api\/v1\/(device\/config|share\/(preview|targets)|content\/manifest|info\/immich|proxy|device\/tv\/reading)/, route => {
+      const request = route.request(), { pathname, searchParams, host } = new URL(request.url())
+      if (pathname.endsWith('/config')) return route.fulfill({ json: { devices: { tv: { name: 'Library', fleet: true }, pc: { name: 'Study', fleet: true } } } })
+      if (pathname.endsWith('/targets')) return route.fulfill({ json: { targets: [{ id: 'reading', device: 'tv', default: true }, { id: 'study', device: 'pc' }] } })
+      if (pathname.includes('/proxy/')) {
+        drawn.push(host)
+        const [w, h] = pathname.includes('immich') ? [1500, 1000] : [900, 1200]
+        return route.fulfill({ contentType: 'image/svg+xml', body: `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect width="100%" height="100%" fill="#d8d2c2"/><text x="80" y="300" font-size="220">${pathname.split('/').at(-1).slice(0, 2)}</text></svg>` })
+      }
+      if (pathname.endsWith('/reading')) {
+        const { commandId, origin: from, ...command } = request.postDataJSON()
+        told.push(command)
+        if (command.action === 'goTo') { page = command.page; tell() }
+        for (const socket of sockets) socket.send(JSON.stringify({ topic: 'device-ack:tv', deviceId: 'tv', commandId, ok: true }))
+        return route.fulfill({ json: { ok: true, commandId } })
+      }
+      if (pathname.includes('/manifest/')) return route.fulfill({ json: { title: 'The Bee Journal', totalPages: 5, readingDirection: 'ltr', pages } })
+      if (pathname.includes('/info/')) return route.fulfill({ json: { imageUrl: '/api/v1/proxy/immich/assets/lake', metadata: { width: 1500, height: 1000 } } })
+      const { url } = request.postDataJSON() ?? { url: searchParams.get('url') }
+      return route.fulfill({ json: { kind: 'video', title: items[url].title, contentId: items[url].contentId, thumbnail: '/api/v1/proxy/komga/cover' } })
+    })
+    const fits = async popout => {
+      // The words and buttons beside the page do not run into the pages below it.
+      expect(await popout.evaluate(() => { const side = document.querySelector('.page-remote__side'); return side.scrollHeight - side.clientHeight })).toBeLessThanOrEqual(0)
+      expect(await popout.evaluate(() => { const page = document.querySelector('.share-page'); return page.scrollHeight - page.clientHeight })).toBeLessThanOrEqual(0)
+    }
+    const show = async url => {
+      on = null
+      const popout = await open('#url=' + encodeURIComponent(url))
+      await expect(popout.getByRole('button', { name: 'Play now on Library' })).toBeVisible()
+      // Its cover comes from the station, not from the extension's own address.
+      await expect(popout.locator('.share-page__cover[data-there]')).toBeVisible()
+      await popout.screenshot({ path: info.outputPath(items[url].format + '-offer.png') })
+      on = items[url]; tell()
+      await expect(popout.getByTestId('page-frame').or(popout.getByRole('button', { name: 'Fit to width' })).first()).toBeVisible()
+      for (const name of ['Play', 'Pause', 'Stop', 'Volume']) await expect(popout.getByRole('button', { name, exact: true })).toHaveCount(0)
+      return popout
+    }
+
+    const magazine = await show(book)
+    await expect(magazine.getByText('1 of 5')).toBeVisible()
+    await expect(magazine.locator('.page-remote__pages img')).toHaveJSProperty('complete', true)
+    await expect(magazine.getByRole('button', { name: 'Send to another screen' })).toBeVisible()
+    await magazine.screenshot({ path: info.outputPath('magazine.png') })
+    await fits(magazine)
+    // A wide screen shows two pages side by side after the cover.
+    await magazine.getByRole('button', { name: 'Next page' }).click()
+    await expect(magazine.getByText('2–3 of 5')).toBeVisible()
+    await expect.poll(() => told).toEqual([{ action: 'goTo', page: 2 }])
+    await magazine.getByRole('button', { name: 'Pages 4 and 5' }).click()
+    await expect.poll(() => told.at(-1)).toEqual({ action: 'goTo', page: 4 })
+    // Turned at the screen, it is followed here.
+    page = 1
+    await magazine.waitForTimeout(2600)
+    tell()
+    await expect(magazine.getByText('1 of 5')).toBeVisible()
+    await magazine.getByRole('button', { name: 'Fit to width' }).click()
+    await expect.poll(() => told.at(-1)).toMatchObject({ action: 'view', page: 1, zoom: assert.closeTo(2.37, 1), x: 0.5 })
+    const top = told.at(-1).y
+    // The frame is dragged down the page, and the screen ends where it was let go.
+    const frame = await magazine.getByTestId('page-frame').boundingBox()
+    await magazine.mouse.move(frame.x + frame.width / 2, frame.y + frame.height / 2)
+    await magazine.mouse.down()
+    await magazine.mouse.move(frame.x + frame.width / 2, frame.y + frame.height / 2 + 60, { steps: 8 })
+    await magazine.mouse.up()
+    await expect.poll(() => told.at(-1).y).toBeGreaterThan(top + 0.2)
+    await magazine.screenshot({ path: info.outputPath('magazine-near.png') })
+    await fits(magazine)
+    await magazine.getByRole('button', { name: 'Close on Library' }).click()
+    await expect.poll(() => told.at(-1)).toEqual({ action: 'close' })
+
+    const photo = await show(shot)
+    await expect(photo.getByRole('button', { name: 'Next page' })).toHaveCount(0)
+    const picture = await photo.locator('.page-remote__pages').boundingBox()
+    await photo.mouse.click(picture.x + picture.width / 4, picture.y + picture.height / 2)
+    await expect.poll(() => told.at(-1)).toMatchObject({ action: 'view', page: 1, zoom: 2.5, y: assert.closeTo(0.5, 1) })
+    await photo.screenshot({ path: info.outputPath('photo.png') })
+    await fits(photo)
+    expect(new Set(drawn)).toEqual(new Set([new URL(origin).host]))
+  } finally { await context.close() }
+})
+
 test('reloads itself once after its files are replaced', async ({}, info) => {
   const { folder } = await unpack(['share/share'], info)
   const { context, base, open } = await browse(folder)
