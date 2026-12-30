@@ -4,7 +4,7 @@ import { Sheet } from '@/lib/ui';
 import { createAppLogger } from "../../../../../frontend/src/lib/ui/createAppLogger.js";
 import { useBarcodeScanner } from "../../../../../frontend/src/lib/camera/useBarcodeScanner.js";
 import { ScannerAssist, ScannerControls } from "../../../../../frontend/src/lib/camera/ScannerAssist.jsx";
-import { MoveDayItems, MENU_CLASSES } from "../today/MoveDayControl.jsx";
+import { MoveDayItems, FOOD_MENU } from "../today/MoveDayControl.jsx";
 import { dayLabel } from "../today/moveDays.js";
 import { localTodayISO } from "../today/mealBuckets.js";
 
@@ -25,7 +25,7 @@ function PlaceControl({ toast, today, meals, place, onMove, onOpenChange }) {
   if (!onMove) return <span>{place}</span>;
   const pick = target => { change(false); onMove(target); };
   return <Menu opened={open} onChange={change} position="top-start" withinPortal={false} zIndex={400}
-    disabled={toast.busy} classNames={MENU_CLASSES} closeOnEscape>
+    disabled={toast.busy} {...FOOD_MENU} closeOnEscape>
     <Menu.Target>
       <UnstyledButton className="health-quickscan__place" disabled={toast.busy}
         aria-label={`${toast.name} is in ${place}. Change the day or meal`}>

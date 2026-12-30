@@ -32,6 +32,7 @@ import Skeleton from '@/lib/ui/Skeleton.jsx';
 import { SectionSlot } from '../shared/SectionSlot.jsx';
 import { useNav } from "../shell/NavProvider.jsx";
 import mediaLog from "../logging/mediaLog.js";
+import { ArtCollection } from "../shared/ArtCollection.jsx";
 import { HomeTile } from "./HomeTile.jsx";
 import { collapseEditions, editionsLabel, presentTitle, progressPercent } from "./tilePresentation.js";
 import { TileLine, TileGrid } from "./TileLine.jsx";
@@ -249,7 +250,6 @@ export function HomeView({ section = null }) {
         key={item.id}
         item={item}
         title={title}
-        kind={null}
         size={large ? 'large' : 'normal'}
         layout={large ? 'lead' : 'row'}
         context={tileContext(raw) ?? tileContext(entry) ?? (section && rowId === 'picks' ? kindLabel(raw) : null)}
@@ -324,9 +324,9 @@ export function HomeView({ section = null }) {
             {offers.map(group => (
               <section key={group.id} className={`home-empty-offer home-empty-offer--${group.id}`} data-testid={`home-favourites-offer-${group.id}`} aria-labelledby={`home-empty-offer-${group.id}`}>
                 <h2 className="home-group-label" id={`home-empty-offer-${group.id}`}>{group.title}</h2>
-                <div className="home-grid-rows">
+                <ArtCollection className="home-grid-rows" items={group.rows.map(({ raw }) => toItem(raw))}>
                   {group.rows.map(({ rowId, raw, position }) => tileFor(rowId, raw, null, position, { quick: add }))}
-                </div>
+                </ArtCollection>
               </section>
             ))}
           </div>

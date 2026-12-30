@@ -39,7 +39,7 @@ import { renderDiaryTile } from '../dashboard/DiaryTiles.jsx';
 import { useDayInputBar } from "./DayInputBar.jsx";
 import { useMealMoves, mealEntries, dayEntries, MoveResult, isDefiniteRefusal, refusalReason, unconfirmedMoveText } from "./mealDrag.jsx";
 import { dayLabel } from "./moveDays.js";
-import { MoveDayItems, MENU_CLASSES } from "./MoveDayControl.jsx";
+import { MoveDayItems, FOOD_MENU } from "./MoveDayControl.jsx";
 import { NeedsReviewSection } from "./NeedsReviewSection.jsx";
 import { DayClosePill } from "./DayClosePill.jsx";
 import { FollowUpTray } from "./FollowUpTray.jsx";
@@ -140,7 +140,7 @@ function MealActionsMenu({ label, children }) {
     setOpen(false);
     trigger.current?.focus({ preventScroll: true });
   });
-  return <Menu opened={open} onChange={setOpen} closeOnEscape={!stackHandlesEscape} position="bottom-end" classNames={MENU_CLASSES}>
+  return <Menu opened={open} onChange={setOpen} closeOnEscape={!stackHandlesEscape} position="bottom-end" {...FOOD_MENU}>
     <Menu.Target><ActionIcon ref={trigger} className="health-meal__capture-btn" variant="subtle" aria-label={`${label} actions`} title={`${label} actions`}>⋯</ActionIcon></Menu.Target>
     <Menu.Dropdown>{children}</Menu.Dropdown>
   </Menu>;

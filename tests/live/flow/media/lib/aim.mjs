@@ -1,7 +1,7 @@
 // Where ▶ plays, set and read the way a person does it: the destination
 // control (`search-destination-chip`) — beside the search box on wider
-// screens, at the right end of the search launcher on a phone, and beside the
-// phone's search sheet box. It reads "Plays on <name>" (compact: "<name>") and
+// screens, in the phone's header, and beside the
+// phone's search sheet box. It reads "Plays on <name>" (in the sheet: "<name>") and
 // a press opens the destination list (`dest-list`); a row picks. A press never
 // changes the destination by itself. Ordinary input only; nothing here wakes
 // or contacts a screen.
@@ -9,7 +9,7 @@ import { expect } from '@playwright/test';
 import { A, A_NAME, B, B_NAME } from './receivers.mjs';
 
 const NAMES = { [A]: A_NAME, [B]: B_NAME };
-// The dock's control: the desktop one or the phone launcher's (whichever shows).
+// The header's control.
 const chipOf = (page) => page.locator('[data-testid="media-dock"] [data-testid="search-destination-chip"]:visible').first();
 
 const chipText = async (page) => ((await chipOf(page).innerText()).replace(/\s+/g, ' ').trim());
@@ -18,11 +18,11 @@ async function stepChipTo(page, wanted) {
   return stepChip(chipOf(page), wanted);
 }
 
-const bare = (text) => String(text).replace(/^▶\s*/, '').replace(/^Plays on\s+/, '').trim();
+const bare = (text) => String(text).replace(/\s+/g, ' ').trim().replace(/^▶\s*/, '').replace(/^Plays on\s+/, '').trim();
 
 /**
  * Open the destination list from `chip` and pick the row named `wanted`
- * ("Office Screen", "This device"; a leading "▶ " is ignored). Picking writes
+ * ("Office Screen", "This browser"; a leading "▶ " is ignored). Picking writes
  * the destination only; nothing is contacted.
  */
 export async function stepChip(chip, wanted) {
@@ -63,16 +63,16 @@ export async function aimAt(page, id, { name = NAMES[id], fork = false } = {}) {
   await stepChipTo(page, name);
 }
 
-/** Aim ▶ at This device (the explicit, sticky choice). */
+/** Aim ▶ at this page itself (the explicit, sticky choice). */
 export async function aimHere(page) {
   if (await searchSheetOpen(page)) {
-    await stepChip(sheetChipOf(page), 'This device');
+    await stepChip(sheetChipOf(page), 'This browser');
     return;
   }
-  await stepChipTo(page, 'This device');
+  await stepChipTo(page, 'This browser');
 }
 
-/** Where ▶ goes, as words: the screen's name or "This device". */
+/** Where ▶ goes, as words: the screen's name or "This browser". */
 export async function aimLabel(page) {
   return bare(await chipText(page));
 }

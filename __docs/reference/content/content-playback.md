@@ -290,10 +290,38 @@ A manifest whose `kind` or `terms` is not valid is logged once at startup:
 
 ### `art`
 
-`{url, shape}`, `shape` one of `square`, `tall`, `landscape`, `vertical`: from the
-picture's size when known, else the source's hint (Plex track/album square, episode
-landscape, movie tall, or landscape when no agent matched the film, which has a frame of the
-video for a picture), else the kind's default.
+`{url, shape}` on every item, container and list row; `shape` is always one of `square`,
+`tall`, `landscape`, `vertical`. No picture is opened to find its shape. It comes from, in
+this order (`domain/media/mediaArt.mjs`):
+
+1. the picture's size, when the source's own record has it (`width`/`height`, `thumbRatio`);
+2. the shape the source states (`artShape`): Plex says a film whose agent matched nothing is
+   `landscape`, since its picture is a frame of the video, and an episode with no still is
+   `tall`, since it shows its season's poster. Every Plex row is made in `plexRows.mjs`, which
+   says it, so an item has one shape in search, a list, its own answer and the picks;
+3. what the item is, by this table (`SHAPES`): its type first, then its media kind. A
+   `collection` takes the shape of what it holds, by the library it is in
+   (`librarySectionType`): films or shows `tall`, music `square`. For any other `collection`,
+   and a `series`, the kind goes first.
+
+| Shape | What the item is |
+|-------|------------------|
+| `tall` | film, movie, show, series, season, book, ebook, audiobook, issue, magazine, comic |
+| `landscape` | episode, video, clip, short, recording, course, sessions, collection, image, photo, slideshow |
+| `square` | music, artist, album, track, song, playlist, program, query, game, console, talks, poems, scripture, hymns, songs, author, person, unknown |
+
+An item the table does not name is `landscape` when it plays a video, else `square`.
+`vertical` (a clip held upright) comes only from a size or a stated shape. A picture that
+does not fit its shape exactly is shown whole in it, never cropped.
+
+Lists that say it on every row (`withArt`): `media/suggestions`, `media/picks`, `media/queue`,
+`media/occasions` (an occasion has no picture: its `url` is `null`),
+`media/household/{carry-on,recent,history,favourites}`,
+`media/screens/:id/{played-earlier,played-here}` `content/query/list`
+and `content/query/search` (and its stream).
+
+The browser reads a shape in one place, `browse/artShape.js` in the Library app, which draws
+`vertical` in the tall frame. The phone's player has a box for it.
 
 ---
 

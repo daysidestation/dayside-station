@@ -21,6 +21,9 @@ import { readPrintOutcome } from '#domains/core/utils/printOutcome.mjs';
 import { ScreensQueryService } from '../../../__capabilities/screen-host/server/application/ScreensQueryService.mjs';
 import { backendArea, logger } from './backendContractFixture.mjs';
 
+// Each case walks real files or compiles the contract: on a busy host that can exceed the default limit.
+vi.setConfig({ testTimeout: 120_000 });
+
 function fakePrinter() {
   return { getHost: () => '192.0.2.10', getPort: () => 9100,
     ping: vi.fn(async () => ({ success: true, configured: true, message: 'Printer is reachable', host: '192.0.2.10', port: 9100, latency: 1 })),

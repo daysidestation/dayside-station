@@ -20,6 +20,7 @@
  * Display fields come from HouseholdMediaMemoryService.describeMany (shared
  * catalog cache, concurrency 4, per-lookup and per-request deadlines).
  */
+import { withArt } from "../../../../../__capabilities/content-catalog/server/media-terms.mjs";
 const DAY_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_RUN_GAP_MS = 30 * 60 * 1000;
 const STARTED_BY_LOOKBACK_MS = DAY_MS;
@@ -280,6 +281,7 @@ export class ScreenPlaybackService {
           kind: g.kind,
           title: d.title ?? (g.kind === 'item' ? g.lastTitle : null),
           thumbnail: d.thumbnail ?? null,
+          art: withArt({ thumbnail: d.thumbnail ?? null, art: d.art ?? null, type: d.type ?? null }).art,
           type: d.type ?? null,
           lastPlayedAt: g.lastPlayedAt,
           lastContentId: g.lastContentId,
@@ -312,6 +314,7 @@ export class ScreenPlaybackService {
           localTime: row.localTime ?? null,
           title: d.title ?? row.title ?? null,
           thumbnail: d.thumbnail ?? null,
+          art: withArt({ thumbnail: d.thumbnail ?? null, art: d.art ?? null, type: d.type ?? row.kind ?? null }).art,
           type: d.type ?? row.kind ?? null,
           parentTitle: d.parentTitle ?? null,
           grandparentTitle: d.grandparentTitle ?? null,

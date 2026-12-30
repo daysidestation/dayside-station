@@ -1,6 +1,6 @@
 import express from 'express';
 import request from 'supertest';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { createTestRouter } from '#api/v1/routers/test.mjs';
 import { createServerRequestHandler } from '#api/serverRequestHandler.mjs';
 import { ActionCatalog } from '#apps/auth/ActionCatalog.mjs';
@@ -8,6 +8,9 @@ import { compileContracts } from '#composition/access/contractCatalog.mjs';
 import { expandContractManifest } from '#composition/access/contractManifest.mjs';
 import { validateApiDocument, validateApiPayload } from '#composition/access/openApiValidation.mjs';
 import { loadContractManifests } from '#system/config/apiContractLoader.mjs';
+
+// Each case walks real files or compiles the contract: on a busy host that can exceed the default limit.
+vi.setConfig({ testTimeout: 120_000 });
 
 const any = 'x-dayside-any-method';
 

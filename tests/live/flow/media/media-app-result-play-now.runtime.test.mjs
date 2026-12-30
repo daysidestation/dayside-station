@@ -45,13 +45,13 @@ async function assertDockInputGeometry(page, input) {
 async function openSearch(page, isPhone) {
   await page.goto('/library', { waitUntil: 'domcontentloaded' });
   if (isPhone) {
-    await expect(page.getByTestId('media-search-launcher')).toBeVisible({ timeout: 30000 });
-    await page.getByTestId('media-search-launcher').click();
+    await expect(page.getByTestId('app-tab-search')).toBeVisible({ timeout: 30000 });
+    await page.getByTestId('app-tab-search').click();
     await expect(page.getByTestId('search-mode')).toBeVisible();
     return page.getByTestId('search-mode-input');
   }
   await expect(page.getByTestId('media-search-bar')).toBeVisible({ timeout: 30000 });
-  const input = page.getByRole('textbox', { name: 'Search media…', exact: true });
+  const input = page.getByRole('textbox', { name: 'Search the library…', exact: true });
   await assertDockInputGeometry(page, input);
   // Into the box (at tablet width most of it is the destination chip).
   await input.focus();
@@ -82,7 +82,7 @@ const receiverState = page => page.evaluate(async () =>
 
 async function assertSearchIdentity(page, input, isPhone, id, query = 'arrival') {
   await expect(input).toHaveValue(query);
-  await expect(searchSurface(page, isPhone).getByTestId('scope-chip-all')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('scope-chip-all')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByTestId(`result-more-${id}`)).toBeVisible();
 }
 
@@ -130,7 +130,7 @@ async function runResultPlayNowJourney({ context, page: sender }, chooseExplicit
   }), { timeout: 30000 }).toBe(true);
   await aimAt(sender, 'acceptance-media', { fork: chooseExplicitFork });
 
-  const mediaSearch = sender.getByRole('textbox', { name: 'Search media…' });
+  const mediaSearch = sender.getByRole('textbox', { name: 'Search the library…' });
   await mediaSearch.fill('arrival');
   const arrival = sender.getByTestId('combobox-option-plex:55854');
   await expect(arrival).toBeVisible({ timeout: 30000 });
@@ -405,7 +405,7 @@ for (const [surface, viewport, isPhone] of surfaces) {
     await expect(sender.getByTestId(`result-more-${id}`)).toBeVisible({ timeout: 30000 });
     await assertSearchIdentity(sender, input, isPhone, id);
     await setDestination(sender, isPhone, null);
-    await expect(destinationName(sender, isPhone)).toHaveText(/^(Playing on |▶ )?(This device|this device)/);
+    await expect(destinationName(sender, isPhone)).toHaveText(/^(Playing on |▶ )?This browser/);
     await assertSearchIdentity(sender, input, isPhone, id);
     const localPlayActions = await resultActionIdentity(sender, id);
     await assertSearchIdentity(sender, input, isPhone, id);

@@ -9,7 +9,7 @@ const cases = [
     path: '/media?view=detail&contentId=plex%3A123', endpoint: '/api/v1/info/plex/123',
     payload: { contentId: 'plex:123', title: 'Fixture Film', type: 'movie' },
     result: 'Fixture Film', retry: 'Try again', back: page => page.getByTestId('detail-back'),
-    exit: page => page.getByTestId('home-view'), destination: '/media',
+    exit: page => page.getByTestId('home-view'), destination: '/library',
   },
   {
     name: 'Admin Sessions', region: 'Sessions',

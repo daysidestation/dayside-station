@@ -36,6 +36,18 @@ describe('FormDialog', () => {
     await waitFor(() => expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(0));
   });
 
+  it('returns focus to the button that opened it where a press does not focus the button (Safari)', async () => {
+    function Host() {
+      const [open, setOpen] = useState(false);
+      return <><button onClick={() => setOpen(true)}>Open</button><FormDialog opened={open} onClose={() => setOpen(false)} title="Form">body</FormDialog></>;
+    }
+    renderDialogs(<Host />);
+    const opener = screen.getByRole('button', { name: 'Open' });
+    fireEvent.click(opener); // no focus moves, as in Safari
+    fireEvent.keyDown(await screen.findByRole('dialog', { name: 'Form' }), { key: 'Escape' });
+    await waitFor(() => expect(opener).toHaveFocus());
+  });
+
   it('keeps Mantine Escape dismissal when no shared stack is mounted', async () => {
     const onClose = vi.fn();
     renderDialogs(<FormDialog opened onClose={onClose} title="Standalone form">body</FormDialog>);

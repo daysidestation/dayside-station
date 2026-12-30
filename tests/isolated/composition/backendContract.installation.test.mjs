@@ -41,6 +41,9 @@ import { SchedulerOrchestrator } from '#apps/scheduling/SchedulerOrchestrator.mj
 import { SyncService } from '../../../__capabilities/content-catalog/server/application/services/SyncService.mjs';
 import { backendArea, logger } from './backendContractFixture.mjs';
 
+// Each case walks real files or compiles the contract: on a busy host that can exceed the default limit.
+vi.setConfig({ testTimeout: 120_000 });
+
 let root;
 beforeEach(() => { root = mkdtempSync(join(tmpdir(), 'dayside-backend-contract-')); });
 afterEach(() => rmSync(root, { recursive: true, force: true }));

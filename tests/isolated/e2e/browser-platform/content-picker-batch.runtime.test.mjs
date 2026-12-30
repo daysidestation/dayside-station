@@ -417,7 +417,7 @@ test('Media Content picker retires a prior scope and does not search again when 
   });
   await page.goto('/media');
   await page.getByTestId('app-nav-browse').click();
-  const editor = page.getByRole('textbox', { name: /^Search (media|Plex)…$/ });
+  const editor = page.getByRole('textbox', { name: /^Search (the library|Plex)…$/ });
   await editor.fill('Shared query');
   await expect.poll(() => held.has('Shared query')).toBe(true);
   await page.getByTestId('scope-chip-plex').click();
@@ -428,7 +428,7 @@ test('Media Content picker retires a prior scope and does not search again when 
   await expect.poll(() => held.has('Closing media')).toBe(true);
   await editor.press('Escape');
   await expect(page.getByRole('listbox')).toBeHidden();
-  await expect(page.getByTestId('scope-chip-plex')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('combobox-box-tag')).toHaveText('Plex');
   await expect.poll(() => canceled).toEqual(['Shared query', 'Closing media']);
   await page.clock.fastForward(500);
   expect(reads).toEqual([['Shared query', null], ['Shared query', 'plex'], ['Closing media', 'plex']]);

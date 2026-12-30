@@ -30,12 +30,12 @@ test.describe('LibraryApp — NowPlaying exit', () => {
     await expect(page.getByTestId('now-playing-view')).toBeHidden({ timeout: 5000 });
   });
 
-  // The phone's destination list (the launcher chip's ▾); wider screens have it in the search box.
+  // The phone's destination list opens from the header.
   test.describe('phone destination list', () => {
   test.use({ viewport: { width: 390, height: 844 } });
   test('Escape with the destination list open closes only the list, not NowPlaying', async ({ page }) => {
     await startPlayback(page);
-    await page.getByTestId('media-search-launcher-row').getByTestId('search-destination-chip').click();
+    await page.getByTestId('media-dock').getByTestId('search-destination-chip').click();
     await expect(page.getByTestId('dest-list')).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('dest-list')).toBeHidden({ timeout: 2000 });

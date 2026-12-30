@@ -142,6 +142,8 @@ export function toItem(entry) {
   const id = entry.contentId ?? entry.id;
   if (!id) return null;
   const item = { id, title: entry.title ?? null, thumbnail: entry.thumbnail ?? null, type: entry.type ?? null };
+  // The shape of its picture, as the server said it (browse/artShape.js).
+  if (entry.art) item.art = entry.art;
   if (entry.kind === 'collection') item.itemType = 'container';
   else if (entry.kind === 'item') item.itemType = 'leaf';
   return item;

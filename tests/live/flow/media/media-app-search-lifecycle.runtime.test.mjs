@@ -5,7 +5,7 @@ test.use({ viewport: { width: 1280, height: 800 }, trace: 'retain-on-failure', a
 test.setTimeout(90000);
 
 test.describe('LibraryApp — search dropdown lifecycle', () => {
-  const searchInput = page => page.getByRole('textbox', { name: 'Search media…' });
+  const searchInput = page => page.getByRole('textbox', { name: 'Search the library…' });
 
   test.beforeEach(async ({ page, context }) => {
     // A fresh browser opens the first-use naming card over the header and Home;

@@ -3,12 +3,16 @@
 // clamped to a few lines with More / Less.
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import { Avatar, Button, Group, Text } from '@mantine/core';
+import { ArtFrame } from "../shared/ArtFrame.jsx";
 import { PlainButton } from "../shared/PlainButton.jsx";
 import { IconDeviceTv, IconDisc, IconStack2, IconUser } from '@tabler/icons-react';
 import mediaLog from "../logging/mediaLog.js";
 
 // What stands in for a parent with no picture: a sign for its kind, never an initial.
 const PARENT_ICONS = { artist: IconUser, show: IconDeviceTv, album: IconDisc };
+
+// A person's picture is a face in a circle; a show's or an album's is a cover, whole.
+const PEOPLE = new Set(['artist', 'author', 'person']);
 
 /**
  * A linked chip naming the parent: its image, its role ("Author", "Show") and
@@ -27,9 +31,11 @@ export function ParentChip({ parent, onOpen, testId = 'parent-chip', onPrefetch 
       onFocus={onPrefetch ?? undefined}
     >
       <Group gap="xs" wrap="nowrap">
-        <Avatar src={parent.thumbnail} alt="" size={32} radius="xl" data-testid={`${testId}-art`}>
-          <ParentIcon size={18} aria-hidden />
-        </Avatar>
+        {PEOPLE.has(String(parent.kind ?? parent.role ?? '').toLowerCase()) ? (
+          <Avatar src={parent.thumbnail} alt="" size={32} radius="xl" data-testid={`${testId}-art`}>
+            <ParentIcon size={18} aria-hidden />
+          </Avatar>
+        ) : <ArtFrame alone item={parent} icon={ParentIcon} iconSize={18} testId={`${testId}-art`} />}
         <span className="media-parent-chip__text">
           {parent.role && <Text component="span" size="xs" c="dimmed" className="media-parent-chip__role">{parent.role}</Text>}
           <Text component="span" size="sm" fw={600} className="media-parent-chip__name">{parent.title}</Text>

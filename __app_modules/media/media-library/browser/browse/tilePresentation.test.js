@@ -1,25 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import {
-  tileKind, aspectFor, parseDateTitle, shortDate, presentTitle, normalizeTitle,
+  parseDateTitle, shortDate, presentTitle, normalizeTitle,
   collapseEditions, editionsLabel, progressPercent,
 } from "./tilePresentation.js";
-
-describe('tileKind / aspectFor — art first, aspect by kind', () => {
-  it.each([
-    ['episode', 'wide', '16 / 9'], ['video', 'wide', '16 / 9'], ['clip', 'wide', '16 / 9'],
-    ['movie', 'poster', '2 / 3'], ['book', 'poster', '2 / 3'], ['audiobook', 'poster', '2 / 3'],
-    ['album', 'square', '1 / 1'], ['playlist', 'square', '1 / 1'], ['track', 'square', '1 / 1'],
-  ])('%s is %s (%s)', (type, kind, aspect) => {
-    expect(tileKind({ type })).toBe(kind);
-    expect(aspectFor(kind)).toBe(aspect);
-  });
-  it('falls back to 16:9 for an unknown or missing type', () => {
-    expect(tileKind({ type: 'mystery' })).toBe('wide');
-    expect(tileKind({})).toBe('wide');
-    expect(tileKind(null)).toBe('wide');
-    expect(aspectFor('wide')).toBe('16 / 9');
-  });
-});
 
 describe('date-named items', () => {
   const now = new Date(2026, 9, 6);

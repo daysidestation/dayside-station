@@ -14,7 +14,7 @@ test('HOUSE.2b: two browser devices agree on the local player title and state', 
 
   try {
     await sender.goto('/library', { waitUntil: 'domcontentloaded' });
-    const input = sender.getByRole('textbox', { name: 'Search media…', exact: true });
+    const input = sender.getByRole('textbox', { name: 'Search the library…', exact: true });
     await expect(input).toBeVisible({ timeout: 30000 });
     const senderId = await sender.evaluate(() => localStorage.getItem('media-app.client-id'));
     expect(senderId).toBeTruthy();

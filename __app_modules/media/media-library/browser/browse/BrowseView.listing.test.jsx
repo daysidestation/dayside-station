@@ -60,10 +60,12 @@ beforeEach(() => {
 });
 
 describe('Browse item listings', () => {
-  it('a film is a row in the shape of its poster: its name, its facts, then what it is about', async () => {
+  it('a film is a row with its poster in the list\'s one frame: its name, its facts, then what it is about', async () => {
     show({ path: 'plex/library/sections/6/all', label: 'Movies' });
     const row = await screen.findByTestId('browse-row-plex:1');
-    expect(row).toHaveClass('browse-row--item', 'browse-row--tall');
+    expect(row).toHaveClass('browse-row--item');
+    expect(row.closest('ul')).toHaveAttribute('data-art-mix', 'uniform');
+    expect(row.querySelector('.art-frame')).toHaveAttribute('data-art-frame', 'tall');
     expect(row.closest('ul')).toHaveClass('browse-list--items');
     expect(row.closest('ul')).not.toHaveClass('browse-list--plain');
     expect(row.querySelector('.browse-row-facts')).toHaveTextContent('1 hr 30 min');
@@ -202,17 +204,16 @@ describe('Browse item listings', () => {
   it('a picture that will not load leaves the icon of its kind in its place, in the row and in the look', async () => {
     show({ path: 'plex/library/sections/6/all', label: 'Movies' }, { wide: true });
     const row = await screen.findByTestId('browse-row-plex:21');
-    expect(row.querySelector('img.media-result-thumb')).toHaveAttribute('src', '/poster-21.jpg');
-    // An image's error does not bubble: dispatch it as the browser does.
-    act(() => { row.querySelector('img.media-result-thumb').dispatchEvent(new Event('error')); });
-    expect(row.querySelector('img.media-result-thumb')).toBeNull();
-    expect(row.querySelector('.media-result-thumb--icon svg')).not.toBeNull();
-    // The row keeps the shape its poster has.
-    expect(row).toHaveClass('browse-row--tall');
+    expect(row.querySelector('img')).toHaveAttribute('src', '/poster-21.jpg');
+    fireEvent.error(row.querySelector('img'));
+    expect(row.querySelector('img')).toBeNull();
+    expect(row.querySelector('.art-frame__sign svg')).not.toBeNull();
+    // The frame keeps the shape of its list.
+    expect(row.querySelector('.art-frame')).toHaveAttribute('data-art-frame', 'tall');
     const look = screen.getByTestId('browse-look');
     fireEvent.error(look.querySelector('img'));
     expect(look.querySelector('img')).toBeNull();
-    expect(within(look).getByTestId('browse-look-art-missing').querySelector('svg')).not.toBeNull();
+    expect(within(look).getByTestId('browse-look-art').querySelector('svg')).not.toBeNull();
   });
 
   it('a library with letters has a jump index: lines of letters over the list, and each letter named where it starts', async () => {

@@ -175,7 +175,7 @@ test('[HOUSE.2a/AC2+AC4, PLACE.7a/AC1+AC2] the house row\'s Move here brings tha
     // aim at the screen, play one, add the next.
     await openMedia(sender, '/library');
     await aimAt(sender, DEVICE);
-    const search = sender.getByRole('textbox', { name: 'Search media…' });
+    const search = sender.getByRole('textbox', { name: 'Search the library…' });
     await search.fill('hospital');
     await playResult(sender, sender.getByTestId(`combobox-option-${HOSPITAL}`));
     await expect.poll(async () => (await state(request))?.currentItem?.contentId, { timeout: 120000 }).toBe(HOSPITAL);

@@ -68,9 +68,9 @@ test('[HOUSE.4a] stable browser identities route a queue command through the act
   }
   try {
   await caller.goto('/library');
-  await expect(caller.getByRole('textbox', { name: 'Search media…' })).toBeVisible({ timeout: 30000 });
+  await expect(caller.getByRole('textbox', { name: 'Search the library…' })).toBeVisible({ timeout: 30000 });
   await target.goto('/library');
-  await expect(target.getByRole('textbox', { name: 'Search media…' })).toBeVisible({ timeout: 30000 });
+  await expect(target.getByRole('textbox', { name: 'Search the library…' })).toBeVisible({ timeout: 30000 });
   const identity = browserPage => received.get(browserPage).find(message => message.type === 'identify_ack' && message.ok === true)?.clientId;
   await expect.poll(() => Boolean(identity(caller) && identity(target))).toBe(true);
   expect(identity(caller)).not.toBe(identity(target));
@@ -87,7 +87,7 @@ test('[HOUSE.4a] stable browser identities route a queue command through the act
   // both are done. Reloading sooner aborts the room write.
   await expect(target.getByRole('button', { name: 'Save device name' })).toBeHidden({ timeout: 15000 });
   await target.reload();
-  await expect(target.getByRole('textbox', { name: 'Search media…' })).toBeVisible({ timeout: 30000 });
+  await expect(target.getByRole('textbox', { name: 'Search the library…' })).toBeVisible({ timeout: 30000 });
   expect(await profileId(target)).toBe(targetStableId);
   expect(await target.evaluate(() => JSON.parse(localStorage.getItem('media-app.browser-identity')))).toMatchObject({
     clientId: targetStableId, deviceId: `browser:${targetStableId}`, name: tabletName, room: 'Kitchen',
@@ -156,7 +156,7 @@ test('[HOUSE.4a] stable browser identities route a queue command through the act
   await expect.poll(() => native.evaluate(video => video.currentTime), { timeout: 30000 }).toBeGreaterThan(5);
   const beforeReloadSeconds = await native.evaluate(video => video.currentTime);
   await target.reload();
-  await expect(target.getByRole('textbox', { name: 'Search media…' })).toBeVisible({ timeout: 30000 });
+  await expect(target.getByRole('textbox', { name: 'Search the library…' })).toBeVisible({ timeout: 30000 });
   expect(await profileId(target)).toBe(targetStableId);
   // RELY.7a (RQ-RELY-07): a reload restores the session PAUSED and holds the
   // Player until an ordinary Play; it never resumes aloud on its own.

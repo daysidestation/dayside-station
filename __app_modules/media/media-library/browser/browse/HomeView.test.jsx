@@ -645,6 +645,22 @@ describe('HomeView: the lead, the rows and what a part belongs to', () => {
   });
 });
 
+describe('HomeView: covers shown together share one frame', () => {
+  it('a film, an album and an episode in Carry on declare a mixed set, all in one square frame', async () => {
+    const item = (id, type, shape) => ({ id, kind: 'item', type, title: id, reason: 'unfinished', thumbnail: `/${id}.jpg`, art: { url: `/${id}.jpg`, shape } });
+    routes({ [SUGGESTIONS]: { deviceId: 'browser:me', generatedAt: 'g10', empty: false, rows: [{ id: 'carry-on', title: 'Carry on', items: [
+      item('plex:lead', 'movie', 'tall'), item('plex:film', 'movie', 'tall'), item('plex:album', 'album', 'square'), item('plex:ep', 'episode', 'landscape'),
+    ] }] } });
+    renderHome();
+    const frameOf = (id) => screen.getByTestId(`home-tile-carry-on-${id}-picture`).querySelector('.art-frame');
+    await screen.findByTestId('home-tile-carry-on-plex:film');
+    const rows = ['plex:film', 'plex:album', 'plex:ep'].map(frameOf);
+    expect(rows[0].closest('[data-art-mix]')).toHaveAttribute('data-art-mix', 'mixed');
+    expect(rows.map((f) => f.getAttribute('data-art-frame'))).toEqual(['square', 'square', 'square']);
+    expect(frameOf('plex:lead')).toHaveAttribute('data-art-frame', 'tall');
+  });
+});
+
 describe('HomeView: a section opened whole', () => {
   it('has the way back to the start page', async () => {
     renderHome({ section: 'carry-on' });

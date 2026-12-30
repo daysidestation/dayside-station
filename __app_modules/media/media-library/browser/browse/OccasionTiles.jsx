@@ -177,7 +177,7 @@ export function OccasionTiles({ occasions, nameFor = null, run, deviceId = null 
       <div className="home-row-head"><Title order={2} className="home-row-title">Occasions</Title></div>
       <ul className="occasion-line">
         {list.filter(o => previews[o.id] !== null).map((occasion, position) => previews[occasion.id] === undefined
-          ? <li key={occasion.id} className="occasion-tile" aria-busy="true"><Skeleton height={56} /></li> : (
+          ? <li key={occasion.id} className="occasion-tile" aria-busy="true"><Skeleton height={44} /></li> : (
           <OccasionTile key={occasion.id} occasion={occasion} preview={previews[occasion.id]}
             large={position === 0} position={position} nameFor={nameFor} run={run} />
         ))}

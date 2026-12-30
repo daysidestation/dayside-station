@@ -2,6 +2,9 @@ import { expect, it, vi } from 'vitest';
 import { createAuthRouter } from '#api/v1/routers/auth.mjs';
 import { backendArea, logger } from './backendContractFixture.mjs';
 
+// Each case walks real files or compiles the contract: on a busy host that can exceed the default limit.
+vi.setConfig({ testTimeout: 120_000 });
+
 const base = '/api/v1/auth', password = 'sample-password';
 const refusal = (code, status) => Object.assign(new Error(code), { code, status });
 

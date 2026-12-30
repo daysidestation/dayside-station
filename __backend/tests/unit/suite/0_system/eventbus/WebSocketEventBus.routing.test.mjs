@@ -15,6 +15,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { WebSocketEventBus, isKnownTopic } from '#adapters/eventbus/WebSocketEventBus.mjs';
 import {
   DEVICE_STATE_TOPIC,
+  DEVICE_STATE_REPLAY_COMPLETE,
   DEVICE_ACK_TOPIC,
   HOMELINE_TOPIC,
   SCREEN_COMMAND_TOPIC,
@@ -326,7 +327,6 @@ describe('WebSocketEventBus — device-state replay on subscribe', () => {
     bus.subscribeClient('phone-1', [DEVICE_STATE_TOPIC('tv-1')]);
 
     expect(liveness.getLastSnapshot).toHaveBeenCalledWith('tv-1');
-    expect(client.ws.send).toHaveBeenCalledTimes(1);
     const sentArg = client.ws.send.mock.calls[0][0];
     const parsed = JSON.parse(sentArg);
     expect(parsed.topic).toBe(DEVICE_STATE_TOPIC('tv-1'));
@@ -335,7 +335,41 @@ describe('WebSocketEventBus — device-state replay on subscribe', () => {
     expect(parsed.snapshot).toMatchObject({ status: 'playing', position: 42 });
   });
 
-  it('does nothing when livenessService has no snapshot for the device', () => {
+  it('ends the replay with one message to the client that subscribed, naming the screens it covered', () => {
+    const liveness = {
+      getLastSnapshot: vi.fn((deviceId) => (deviceId === 'tv-1'
+        ? { snapshot: { status: 'playing' }, lastSeenAt: '2026-04-17T00:00:00.000Z', online: true } : null)),
+    };
+    const { bus } = makeBus();
+    bus.setLivenessService(liveness);
+    const asked = makeClient();
+    const other = makeClient([DEVICE_STATE_TOPIC('tv-1'), '*']);
+    bus._testSetClientPool(new Map(Object.entries({ asked, other })));
+
+    // tv-2 has never been heard from: it is covered, with nothing to replay.
+    bus.subscribeClient('asked', [DEVICE_STATE_TOPIC('tv-1'), HOMELINE_TOPIC('tv-1'), DEVICE_STATE_TOPIC('tv-2')]);
+
+    const sent = asked.ws.send.mock.calls.map(([raw]) => JSON.parse(raw));
+    expect(sent.map((message) => message.topic ?? message.type)).toEqual([DEVICE_STATE_TOPIC('tv-1'), DEVICE_STATE_REPLAY_COMPLETE]);
+    expect(sent[1].topics).toEqual([DEVICE_STATE_TOPIC('tv-1'), DEVICE_STATE_TOPIC('tv-2')]);
+    // A direct reply, like bus_ack: with a topic, a client could take it for a screen's own report.
+    expect(sent[1]).not.toHaveProperty('topic');
+    expect(other.ws.send).not.toHaveBeenCalled();
+  });
+
+  it('sends a wildcard client the replays and no end message: it named no screens', () => {
+    const { bus } = makeBus();
+    bus.setLivenessService({
+      knownDeviceIds: () => ['tv-1'],
+      getLastSnapshot: () => ({ snapshot: { status: 'playing' }, lastSeenAt: '2026-04-17T00:00:00.000Z', online: true }),
+    });
+    const client = makeClient();
+    installClient(bus, 'kiosk', client);
+    bus.subscribeClient('kiosk', ['*']);
+    expect(client.ws.send.mock.calls.map(([raw]) => JSON.parse(raw).topic)).toEqual([DEVICE_STATE_TOPIC('tv-1')]);
+  });
+
+  it('replays nothing when livenessService has no snapshot for the device', () => {
     const liveness = { getLastSnapshot: vi.fn(() => null) };
     const { bus } = makeBus();
     bus.setLivenessService(liveness);
@@ -346,7 +380,7 @@ describe('WebSocketEventBus — device-state replay on subscribe', () => {
     bus.subscribeClient('phone-1', [DEVICE_STATE_TOPIC('tv-1')]);
 
     expect(liveness.getLastSnapshot).toHaveBeenCalledWith('tv-1');
-    expect(client.ws.send).not.toHaveBeenCalled();
+    expect(client.ws.send.mock.calls.map(([raw]) => JSON.parse(raw).topic).filter(Boolean)).toEqual([]);
   });
 
   it('skips replay when no livenessService is wired (legacy bootstrap)', () => {

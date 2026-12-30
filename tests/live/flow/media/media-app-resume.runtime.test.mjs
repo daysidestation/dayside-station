@@ -11,7 +11,7 @@ test.describe('LibraryApp — Resume and Recents on Home', () => {
     await page.addInitScript(() => { if (!sessionStorage.getItem('cleared')) { (() => { const k = 'media-app.first-use-done'; const v = localStorage.getItem(k); localStorage.clear(); if (v) localStorage.setItem(k, v); })(); sessionStorage.setItem('cleared', '1'); } });
     await page.goto('/library');
     // Play, then pause, to leave a paused session (ordinary input only).
-    const search = page.getByRole('textbox', { name: 'Search media…' });
+    const search = page.getByRole('textbox', { name: 'Search the library…' });
     await expect(search).toBeVisible({ timeout: 30000 });
     await search.fill('Arrival');
     const arrival = page.getByRole('option').filter({ hasText: 'Arrival' }).filter({ hasText: 'Film' });
@@ -41,7 +41,7 @@ test.describe('LibraryApp — paused restore after reload', () => {
 
   test('[RELY.7a] a reload restores what was playing, its spot, queue, repeat, shuffle, aim and area — paused', async ({ page }) => {
     await page.goto('/library');
-    const search = page.getByRole('textbox', { name: 'Search media…' });
+    const search = page.getByRole('textbox', { name: 'Search the library…' });
     await expect(search).toBeVisible({ timeout: 30000 });
     await search.fill('Arrival');
     const arrival = page.getByRole('option').filter({ hasText: 'Arrival' }).filter({ hasText: 'Film' });

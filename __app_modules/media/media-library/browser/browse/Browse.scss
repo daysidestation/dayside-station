@@ -53,28 +53,26 @@ $support: 0.82;
   // A poster heading a page of rows is a step smaller than the shared header's:
   // at 200px it stood taller than the words and buttons beside it, over a gap.
   @media (min-width: 601px) {
-    .browse-header:has(.browse-header__art:not(.browse-header__art--square):not(.browse-header__art--round)) {
+    .browse-header:has(.browse-header__art[data-art-frame='tall']) {
       grid-template-columns: 160px minmax(0, 760px);
       .browse-header__art { width: 160px; }
     }
   }
 
   // ---- Item rows: a film, an episode, a track, a folder ----------------------------
-  // A listing is read down one column: the picture (in the shape it has) or
+  // A listing is read down one column: the picture (in the list's one frame) or
   // the number, the name, and under it one dimmer line of its facts. The names
   // share one edge. A row's ▶ and ⋮ are marks without a box: with a pointer
   // they wait for the row to be pointed at or focused; on touch a tap opens
   // the item and pressing and holding the row opens its menu.
   // (Doubled classes: these outrank the shared row rules in shell/MediaShell.scss.)
-  .browse-list.browse-list--items { display: block; }
+  .browse-list.browse-list--items { display: block; --art-size: 44px; }
   .browse-list--plain { max-width: 760px; }
   .browse-row--item.browse-row--item {
     gap: 0;
     border-radius: 0;
 
     .result-row-main { gap: var(--mantine-spacing-md); }
-    // The tile shows while a large poster is still on its way, so the row never has a gap.
-    .media-result-thumb { width: 44px; height: 44px; background: var(--media-surface); }
     .media-result-title { font-size: 0.9375rem; font-weight: 500; color: var(--media-text); }
     .media-result-subtitle { opacity: $support; }
     .browse-row-about { display: none; }
@@ -87,8 +85,6 @@ $support: 0.82;
       &:hover { background: var(--mantine-color-dark-4); color: var(--media-text); }
     }
   }
-  .browse-row--tall.browse-row--tall .media-result-thumb { width: 36px; height: 54px; }
-  .browse-row--landscape.browse-row--landscape .media-result-thumb { width: 80px; height: 45px; }
   // Seen already: the name steps back.
   .browse-row--watched.browse-row--watched .media-result-title { color: var(--media-muted); }
   // A number in place of a picture every row would share.
@@ -105,7 +101,6 @@ $support: 0.82;
       .media-result-subtitle { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .browse-row-about { display: inline; &::before { content: ' · '; } }
     }
-    .browse-row--tall.browse-row--tall { min-height: 62px; }
     // A numbered row is one line: its name, then its length and its note.
     .browse-row--numbered.browse-row--numbered {
       .media-result-text { flex-direction: row; align-items: center; gap: var(--mantine-spacing-md); }
@@ -149,9 +144,9 @@ $support: 0.82;
   }
 
   // A handful of pictured rows: each is larger, and says what it is about under its name.
+  .browse-list--few.browse-list--items { --art-size: 84px; }
   .browse-list--few .browse-row--item.browse-row--item {
     .result-row-main { align-items: flex-start; padding-block: var(--mantine-spacing-sm); }
-    .media-result-thumb { width: 72px; height: 72px; }
     .media-result-text { display: flex; flex-direction: column; align-items: stretch; gap: 2px; max-width: 720px; }
     .media-result-title { flex: none; font-size: 1.125rem; font-weight: 600; }
     .media-result-subtitle { display: contents; }
@@ -171,8 +166,6 @@ $support: 0.82;
       line-height: 1.5;
       opacity: 1;
     }
-    &.browse-row--tall .media-result-thumb { width: 72px; height: 108px; }
-    &.browse-row--landscape .media-result-thumb { width: 128px; height: 72px; }
   }
 
   // A pointer: the marks lie over the row's end until the row is pointed at or holds focus.
@@ -306,14 +299,10 @@ $support: 0.82;
     p, h2 { margin: 0; }
   }
   .browse-look__art {
-    width: 200px;
-    aspect-ratio: 1;
-    object-fit: cover;
+    --art-size: 200px;
+    &[data-art-frame='tall'] { --art-size: 300px; }
+    &[data-art-frame='landscape'] { --art-size: 214px; }
     border-radius: var(--mantine-radius-md);
-    background: var(--media-surface);
-    &--tall { aspect-ratio: 2 / 3; }
-    &--landscape { width: 100%; aspect-ratio: 16 / 9; }
-    &--icon { display: grid; place-items: center; color: var(--media-muted); }
   }
   .browse-look__head { display: flex; flex-direction: column; gap: 4px; min-width: 0; max-width: 100%; }
   .browse-look__place { color: var(--media-muted); opacity: $support; font-size: 0.8125rem; }
@@ -738,7 +727,7 @@ $support: 0.82;
     justify-content: start;
   }
 
-  .detail-art { min-width: 0; }
+  .detail-art { min-width: 0; .detail-poster { width: 100%; border-radius: var(--mantine-radius-md); } }
   .detail-main,
   .detail-head,
   .detail-act,
@@ -810,7 +799,7 @@ $support: 0.82;
     font-size: 0.875rem;
     &:hover { color: var(--media-text); text-decoration: underline; }
   }
-  .detail-contents__list { margin: 0; padding: 0; list-style: none; }
+  .detail-contents__list { --art-size: 44px; margin: 0; padding: 0; list-style: none; }
   .detail-contents__row {
     display: flex;
     align-items: center;
@@ -820,15 +809,6 @@ $support: 0.82;
     padding-block: 6px;
     border-top: 1px solid var(--media-line);
     &:hover .detail-contents__name { text-decoration: underline; }
-  }
-  .detail-contents__art {
-    flex-shrink: 0;
-    width: 40px;
-    height: 56px;
-    object-fit: cover;
-    border-radius: var(--mantine-radius-sm);
-    background: var(--media-surface);
-    &--icon { display: grid; place-items: center; height: 40px; color: var(--media-muted); }
   }
   .detail-contents__text { display: flex; flex-direction: column; flex: 1; min-width: 0; }
   .detail-contents__name { font-size: 0.9375rem; font-weight: 600; color: var(--media-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

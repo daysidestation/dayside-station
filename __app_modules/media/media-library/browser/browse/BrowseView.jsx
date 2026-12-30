@@ -63,6 +63,8 @@ import { usePlayDestination } from "../habits/usePlayDestination.js";
 import { useContentInfo } from "./useContentInfo.js";
 import { BrowseHeader } from "./BrowseHeader.jsx";
 import { BrowseLook } from "./BrowseLook.jsx";
+import { ArtCollection } from "../shared/ArtCollection.jsx";
+import { ArtFrame } from "../shared/ArtFrame.jsx";
 import { focusOnArrival, trackKeyboardModality } from '@/lib/ui/keyboardModality.js';
 import { LetterIndex } from "./LetterIndex.jsx";
 import { letterIndexPathOf, letterOfRows, letterPageOf, letterPathOf, letterStarts, lettersOf } from "./letterIndex.js";
@@ -425,23 +427,8 @@ export function BrowseView({
     };
   }, [appendError, rawItems.length, loadMore, loading, loadingMore, rootRef, total]);
 
-  // A picture that will not load: its row (and the look) shows the icon of its kind in the picture's place.
-  const [failedPictures, setFailedPictures] = useState(() => new Set());
-  useEffect(() => {
-    const root = rootRef.current;
-    if (!root) return undefined;
-    const onError = (event) => {
-      const img = event.target;
-      if (img?.tagName !== 'IMG' || !img.classList.contains('media-result-thumb')) return;
-      const src = img.getAttribute('src');
-      if (!src) return;
-      log.warn('browse.row-picture-failed', { contentId: img.closest('[data-look-id]')?.dataset.lookId ?? null });
-      setFailedPictures((was) => (was.has(src) ? was : new Set(was).add(src)));
-    };
-    // An image's error does not bubble: it is heard on its way down.
-    root.addEventListener('error', onError, true);
-    return () => root.removeEventListener('error', onError, true);
-  }, [rootRef, log]);
+  // A picture that will not load: the row's frame shows the sign of its kind, and the log says which.
+  const pictureFailed = (id) => log.warn('browse.row-picture-failed', { contentId: id });
 
   const pushFromBrowse = (view, params, focusedId) => {
     const host = findScrollHost(rootRef.current);
@@ -613,15 +600,13 @@ export function BrowseView({
             const rowIsContainer = row.itemType === 'container';
             // A source ("Movies & TV") is entered, not played: › opens it, Play lives in ⋮.
             const isSourceRow = rowIsContainer && /^[\w-]+:$/.test(String(id));
-            // An item's row: its picture in the shape it has, or its number.
+            // An item's row: its picture in the list's one frame, or its number.
             const number = !shelf && numbered ? Number(row.itemIndex ?? row.metadata?.itemIndex) : null;
-            const shape = shelf || number ? null : row.thumbnail ? (row.art?.shape ?? null) : null;
             const about = shelf ? null : aboutLine(row);
-            const pictureFailed = !!row.thumbnail && failedPictures.has(row.thumbnail);
             const watched = !shelf && watchState(row)?.kind === 'watched';
             return (
               <Tag key={id} data-testid={`browse-row-${id}`}
-                className={`browse-row result-row${shelf ? ' browse-row--shelf' : ''}${library ? ' browse-row--library' : ''}${shelf && !library ? ' browse-row--source' : ''}${lead ? ' browse-row--lead' : ''}${shelf ? '' : ' browse-row--item'}${number ? ' browse-row--numbered' : ''}${shape === 'tall' || shape === 'landscape' ? ` browse-row--${shape}` : ''}${watched ? ' browse-row--watched' : ''}${lookedId === String(id) ? ' browse-row--looked' : ''}`}
+                className={`browse-row result-row${shelf ? ' browse-row--shelf' : ''}${library ? ' browse-row--library' : ''}${shelf && !library ? ' browse-row--source' : ''}${lead ? ' browse-row--lead' : ''}${shelf ? '' : ' browse-row--item'}${number ? ' browse-row--numbered' : ''}${watched ? ' browse-row--watched' : ''}${lookedId === String(id) ? ' browse-row--looked' : ''}`}
                 data-look-id={shelf ? undefined : String(id)}
                 {...(shelf ? {} : holdProps)}
                 onPointerEnter={() => { if (rowIsContainer && !isSourceRow) prefetchBrowse(id, { modifiers }); if (!shelf) lookAt(id); }}
@@ -656,8 +641,8 @@ export function BrowseView({
                         {about && <span className="browse-row-about">{about}</span>}
                       </>
                     ))}
-                  thumbnail={pictureFailed ? null : row.thumbnail}
-                  leading={number ? <span className="browse-row-number">{number}</span> : row.thumbnail && !pictureFailed ? null : sourceIconFor(row)}
+                  art={<ArtFrame item={{ ...row, id }} iconSize={22} onFailed={() => pictureFailed(String(id))} />}
+                  leading={number ? <span className="browse-row-number">{number}</span> : shelf && !row.thumbnail ? sourceIconFor(row) : null}
                   testId={`browse-open-${id}`}
                   focusId={id}
                   onTap={() => rowIsContainer ? openContainer(row, id) : openDetail(id)}
@@ -765,12 +750,12 @@ export function BrowseView({
         ? sections.map((section) => (
           <section key={section.key} aria-label={section.label} data-testid={`browse-section-${section.key}`}>
             <Text component="h2" className="browse-section-title">{section.label} ({section.items.length})</Text>
-            <ul className="browse-list browse-list--items browse-list--plain">
+            <ArtCollection as="ul" className="browse-list browse-list--items browse-list--plain" items={section.items}>
               <TopMoreList items={section.items} n={SECTION_SHOWN} getId={(row) => row.id ?? row.itemId}
                 keepIds={focusedId ? [focusedId] : []} moreAs="li" testId={`browse-section-${section.key}`}
                 onExpand={(counts) => mediaLog.listMoreExpanded({ surface: `browse-section-${section.key}`, ...counts })}
                 renderItem={(row) => renderRow(row)} />
-            </ul>
+            </ArtCollection>
           </section>
         ))
         : isRoot || isSources ? (() => {
@@ -822,7 +807,8 @@ export function BrowseView({
           </div>
         )
         : (
-          <ul className={`browse-list browse-list--items${items.some((row) => aboutLine(row)) ? '' : ' browse-list--plain'}${few ? ' browse-list--few' : ''}${numbered ? ' browse-list--numbered' : ''}${twoColumns ? ' browse-list--down' : ''}`}
+          <ArtCollection as="ul" items={numbered ? [] : items} hold={path}
+            className={`browse-list browse-list--items${items.some((row) => aboutLine(row)) ? '' : ' browse-list--plain'}${few ? ' browse-list--few' : ''}${numbered ? ' browse-list--numbered' : ''}${twoColumns ? ' browse-list--down' : ''}`}
             // A short numbered list reads down its first column, then its second.
             style={twoColumns ? { '--browse-list-rows': Math.ceil(items.length / 2) } : undefined}>
             {items.map((row) => {
@@ -835,7 +821,7 @@ export function BrowseView({
                 </React.Fragment>
               );
             })}
-          </ul>
+          </ArtCollection>
         ));
         // A library: its latest arrivals lead, larger, then the whole of it under its count.
         if (recentPath && !few && !numbered && !sections && !isIndex) {
@@ -845,9 +831,9 @@ export function BrowseView({
                 aria-label="Recently added" className="browse-recent">
                 <section data-testid="browse-recent">
                 <Text component="h2" className="browse-section-title">Recently added</Text>
-                <ul className="browse-list browse-list--items browse-list--few">
+                <ArtCollection as="ul" className="browse-list browse-list--items browse-list--few" items={recentRows}>
                   {recentRows.map((row) => renderRow(row))}
-                </ul>
+                </ArtCollection>
                 </section>
               </SectionSlot>
               <section className="browse-all" aria-label="All" data-testid="browse-all">

@@ -1,6 +1,6 @@
 // frontend/src/lib/ui/dismiss/useOverlayFocusReturn.test.jsx
 import { describe, it, expect } from 'vitest';
-import { render, screen, act } from '@testing-library/react';
+import { render, screen, act, fireEvent } from '@testing-library/react';
 import { createRef } from 'react';
 import { useOverlayFocusReturn } from './useOverlayFocusReturn.js';
 
@@ -17,6 +17,17 @@ describe('useOverlayFocusReturn', () => {
     screen.getByText('opener').focus();
     rerender(<App open />);
     screen.getByText('overlay').focus();
+    rerender(<App open={false} />);
+    await flush();
+    expect(document.activeElement).toBe(screen.getByText('opener'));
+  });
+
+  it('returns focus to the button that was pressed where a press does not focus it (Safari)', async () => {
+    const App = ({ open }) => <><button>opener</button><Overlay open={open} /></>;
+    const { rerender } = render(<App open={false} />);
+    fireEvent.click(screen.getByText('opener')); // no focus moves, as in Safari
+    expect(document.activeElement).toBe(document.body);
+    rerender(<App open />);
     rerender(<App open={false} />);
     await flush();
     expect(document.activeElement).toBe(screen.getByText('opener'));

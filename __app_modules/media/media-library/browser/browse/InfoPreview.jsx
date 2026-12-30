@@ -31,7 +31,8 @@
 // aborts the download.
 import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { normalizeImageUrl } from '../../../../../frontend/src/lib/api.mjs';
-import { Button, Image } from '@mantine/core';
+import { Button } from '@mantine/core';
+import { ArtFrame } from "../shared/ArtFrame.jsx";
 import { PlainButton } from "../shared/PlainButton.jsx";
 import { IconMovie, IconPlayerStop, IconVolume, IconVolumeOff } from '@tabler/icons-react';
 import { itemKind } from "../habits/mediaHabits.js";
@@ -107,7 +108,7 @@ export const InfoPreview = forwardRef(function InfoPreview({ item, onStart, onSt
   }, [playing]);
 
   if (!src) {
-    return item?.thumbnail ? <Image src={normalizeImageUrl(item.thumbnail)} alt="" className="detail-poster" radius="md" /> : null;
+    return item?.thumbnail ? <ArtFrame alone item={item} iconSize={48} className="detail-poster" /> : null;
   }
 
   const start = () => {
@@ -148,7 +149,7 @@ export const InfoPreview = forwardRef(function InfoPreview({ item, onStart, onSt
               </PlainButton>
             </>
           ) : (
-            <Image src={normalizeImageUrl(item.thumbnail)} alt="" className="detail-poster" radius="md" />
+            <ArtFrame alone item={item} iconSize={48} className="detail-poster" />
           )}
         </div>
       )}

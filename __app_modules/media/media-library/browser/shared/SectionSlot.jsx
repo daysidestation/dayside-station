@@ -22,8 +22,11 @@ export function SectionSlot({ name, resource, items, rows = 1, children, classNa
     if (outcome !== 'loading') return;
     const element = region.current;
     const hold = () => {
-      const { bottom, height } = element.getBoundingClientRect();
-      if (!height || bottom > window.innerHeight) return;
+      const { top, bottom, height } = element.getBoundingClientRect();
+      // Favourites ends the Find column. Keep History below a partially
+      // visible placeholder until navigation, even if History starts off screen.
+      const edge = name === 'Favourites' ? top : bottom;
+      if (!height || edge > window.innerHeight) return;
       element.style.minHeight = height + 'px';
       element.dataset.reserved = 'true';
     };
@@ -33,7 +36,7 @@ export function SectionSlot({ name, resource, items, rows = 1, children, classNa
       cancelAnimationFrame(frame);
       window.removeEventListener('scroll', hold, true);
     };
-  }, [outcome, region]);
+  }, [name, outcome, region]);
   const failure = errorKind && resource.error && (
     <LoadErrorLine kind={errorKind} testId={`home-${errorKind}-error`} onRetry={retry} />
   );

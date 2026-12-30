@@ -1,6 +1,6 @@
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 
 let browseState;
@@ -96,10 +96,9 @@ describe('BrowseView lifecycle', () => {
       expect.stringContaining('Episode 1'), expect.stringContaining('Episode 2'), expect.stringContaining('Episode 10'),
     ]));
     expect(screen.getAllByText('Episode').length).toBeGreaterThanOrEqual(3);
-    expect(screen.getByRole('img', { name: 'Episode 2 artwork' })).toHaveAttribute('src', '/two.jpg');
+    expect(within(rows.find((row) => row.textContent.includes('Episode 2'))).getByRole('button', { name: /^Episode 2/ }).querySelector('img')).toHaveAttribute('src', '/two.jpg');
     // Artless rows lead with an icon, never a letter tile.
-    expect(screen.queryAllByTestId('result-artwork-placeholder')).toHaveLength(0);
-    expect(document.querySelectorAll('.media-result-thumb--icon svg').length).toBeGreaterThanOrEqual(2);
+    expect(document.querySelectorAll('.art-frame__sign svg').length).toBeGreaterThanOrEqual(2);
     const titles = screen.getAllByText(/Episode (1|2|10)$/).map((node) => node.textContent);
     expect(titles).toEqual(['Episode 1', 'Episode 2', 'Episode 10']);
   });
