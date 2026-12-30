@@ -6,6 +6,7 @@
 // the other's last report, carried forward by the time since it was heard
 // while it plays.
 import { findDevice } from '../fleet/findDevice.js';
+import { thisPage } from '../fleet/thisPage.js';
 import React, { useCallback, useContext, useSyncExternalStore } from 'react';
 import { Button, Group } from '@mantine/core';
 import { IconArrowsHorizontal } from '@tabler/icons-react';
@@ -61,7 +62,7 @@ export function lineUpPeers({ selfId, contentId, targetSnapshot, entries = EMPTY
   if (local && selfId !== 'local' && ACTIVE.has(local.snapshot?.state)
     && local.snapshot?.currentItem?.contentId === contentId && Number.isFinite(local.seconds)) {
     const spot = alignedSpot(local.snapshot, local.seconds, target);
-    if (spot != null) peers.push({ id: 'local', name: 'This device', spot });
+    if (spot != null) peers.push({ id: 'local', name: thisPage().name.toLowerCase(), spot });
   }
   return peers;
 }

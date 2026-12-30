@@ -52,10 +52,10 @@ describe('itemMenuEntries', () => {
     expect(entries.some((e, i) => e.divider && entries[i + 1]?.divider)).toBe(false);
   });
 
-  it('Move to… names this device the same way everywhere', () => {
-    const move = moveMenuEntries([{ id: 'tv', label: 'Living Room TV' }]);
+  it('Move to… starts with this page, by the name it is given', () => {
+    const move = moveMenuEntries([{ id: 'tv', label: 'Living Room TV' }], 'This browser');
     expect(move.heading).toBe(MENU_LABELS.moveHeading);
-    expect(move.entries.map((e) => e.label)).toEqual(['This device', 'Living Room TV']);
+    expect(move.entries.map((e) => e.label)).toEqual(['This browser', 'Living Room TV']);
   });
 });
 
