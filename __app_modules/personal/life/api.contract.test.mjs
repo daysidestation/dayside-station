@@ -191,7 +191,8 @@ it('keeps a Life review with the person it belongs to, from draft to follow-up',
   expect((await f.invoke('GET', reviews + '/due')).body).toEqual({ due: false });
   f.state.reviewAt = Date.parse('2026-03-01T12:00:00.000Z');
   expect((await f.invoke('GET', reviews + '/due')).body).toEqual({ due: true });
-  await step('/followup', { saw: 'Yes', affectedDay: 'Yes', worthIt: 'yes' });
+  await step('/followup', { saw: 'The walks helped.', affectedDay: 'Yes', worthIt: 'yes', specific: true, repeat: false });
+  expect((await post('/load', { id: review.id })).body.review.followUp).toMatchObject({ specific: true, repeat: false });
   for (const path of [reviews, reviews + '/due']) await f.invoke('HEAD', path);
   const [grant] = f.grants.splice(f.grants.findIndex(row => row.action === 'life.write'), 1);
   const stored = f.snapshot();

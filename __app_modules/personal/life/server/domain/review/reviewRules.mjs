@@ -330,7 +330,13 @@ export function completeFollowUp(doc, answers, { now }) {
   const affectedDay = cleanText(input.affectedDay, LIMITS.text, 'affectedDay', { allowEmpty: true });
   if (!WORTH_IT.includes(input.worthIt)) throw invalid('worthIt');
   const note = input.worthItNote == null ? '' : cleanText(input.worthItNote, LIMITS.text, 'worthItNote', { allowEmpty: true });
+  for (const key of ['specific', 'repeat']) {
+    if (input[key] !== undefined && typeof input[key] !== 'boolean') throw invalid(key);
+  }
   Object.assign(doc.followUp, { saw, affectedDay, worthIt: input.worthIt });
+  // Only the author can judge whether their observation was specific.
+  if (input.specific !== undefined) doc.followUp.specific = input.specific;
+  if (input.repeat !== undefined) doc.followUp.repeat = input.repeat;
   if (note) doc.followUp.worthItNote = note;
   doc.followUp.completedAt = iso(now);
   return doc;

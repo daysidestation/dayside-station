@@ -24,7 +24,10 @@ the Notes reader), `server/api/life/reviews.mjs` (routes) and
 5. **Follow-up.** Opens 30 days after sealing. Three answers, saved together,
    once.
 
-A draft saves on every step change and resumes at the saved step on any device.
+Choose a calendar year in the selected time zone or enter custom dates. The
+end date is exclusive. A draft saves on every step change and resumes at the
+saved step on any device. Use **Save and close** before switching tabs.
+Reloading with unsaved edits triggers the browser's leave warning.
 
 ## Who can see a review
 
@@ -86,7 +89,7 @@ All under `/api/v1/life/reviews`. Responses carry `Cache-Control: private, no-st
 | `POST /save` | `{ id, revision, ...sections }` | `{ review }` |
 | `POST /moments` | `{ id, revision }` | `{ review, shown, ranking, notes }` |
 | `POST /seal` | `{ id, revision }` | `{ review }` |
-| `POST /followup` | `{ id, revision, saw, affectedDay, worthIt, worthItNote? }` | `{ review }` |
+| `POST /followup` | `{ id, revision, saw, affectedDay, worthIt, worthItNote?, specific?, repeat? }` | `{ review }` |
 
 Save sections, each optional, each replacing that section: `cursor` (1 to 4),
 `question`, `period`, `memory` (list of texts), `materials`
@@ -201,6 +204,30 @@ The two text answers may be left empty.
 A follow-up left unanswered more than 30 days past its date is reported as
 `noReturn`. The review stays readable and the follow-up can still be answered.
 An answer that late is stored, and the review stays `noReturn`.
+
+## Comparing memory with records
+
+The sealed view places memory beside the author's account after seeing the
+records. It counts the kept suggestions from ranking and random selection.
+Expand the source section to check the original captions, corrections and gaps.
+
+The follow-up accepts two optional booleans. Only the author judges whether
+they named a specific insight (`specific`) and whether this was their second
+attempt after an unclear result (`repeat`). Both stay in the private review.
+The view derives the result from those answers on every read.
+
+- A specific discovery worth the effort passes.
+- A blank discovery, a negative answer on effort, or missing the return window
+  means the pilot did not pass. A late answer remains readable.
+- An unclear discovery or unsure answer calls for one more question. A second
+  unclear result ends the pilot without a pass.
+- A positive answer with text and no specificity assessment remains unassessed.
+
+For example, someone recalls a summer trip, then recognizes a weekly walk in
+calendar entries. They correct a canceled walk, keep the others and write a
+decision to protect that time. At follow-up they can check the kept dates and
+describe whether the decision changed an ordinary week. The calendar remains
+the source. Review owns the correction and decision. The plan is unchanged.
 
 ## Log lines
 

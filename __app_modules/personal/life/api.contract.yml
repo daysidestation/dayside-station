@@ -1262,7 +1262,7 @@ operations:
   http:
     description: "Record the follow-up answers once they are due. Only the person the session belongs to can use it; a guardian cannot."
     security: [{"session": []},{"sessionCookie": []}]
-    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"id": {"type": "string"}, "revision": {"type": "integer"}, "saw": {"type": "string"}, "affectedDay": {"type": "string"}, "worthIt": {"enum": ["yes", "no", "unsure"]}, "worthItNote": {"type": ["string", "null"]}}, "required": ["id", "revision", "worthIt"]}, "examples": {"sample": {"value": {"id": "00000000000000000000000000000000", "revision": 1, "saw": "It held up.", "affectedDay": "Yes", "worthIt": "yes"}}}}}}
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"id": {"type": "string"}, "revision": {"type": "integer"}, "saw": {"type": "string"}, "affectedDay": {"type": "string"}, "worthIt": {"enum": ["yes", "no", "unsure"]}, "worthItNote": {"type": ["string", "null"]}, "specific": {"type": "boolean"}, "repeat": {"type": "boolean"}}, "required": ["id", "revision", "worthIt"]}, "examples": {"sample": {"value": {"id": "00000000000000000000000000000000", "revision": 1, "saw": "It held up.", "affectedDay": "Yes", "worthIt": "yes"}}}}}}
     responses:
       "403": *lifeResponse2
       "503": *lifeResponse3
