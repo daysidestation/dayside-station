@@ -205,7 +205,7 @@ export function createMediaHouseModule({
     : null;
 
   const router = createMediaHouseRouter({
-    screenRegistry, routineCatalog, routineHistory, screenPlayback, suggestions, picks,
+    screenRegistry, routineCatalog, routineHistory, screenPlayback, suggestions, picks, displays,
     householdExists: typeof configService.householdExists === 'function' ? (h) => configService.householdExists(h) : null,
     logger: log('media-house-api'),
   });

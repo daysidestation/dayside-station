@@ -61,6 +61,10 @@
     "operations": [
       {"surfaceId":"http.media","channel":"http","operation":"GET /api/v1/media/config","variant":"","operationId":"media.media.config.get"},
       {"surfaceId":"http.media","channel":"http","operation":"HEAD /api/v1/media/config","variant":"","operationId":"media.media.config.head"},
+      {"surfaceId":"http.media","channel":"http","operation":"GET /api/v1/media/displays","variant":"","operationId":"media.media.displays.get"},
+      {"surfaceId":"http.media","channel":"http","operation":"HEAD /api/v1/media/displays","variant":"","operationId":"media.media.displays.head"},
+      {"surfaceId":"http.media","channel":"http","operation":"GET /api/v1/media/displays/:id","variant":"","operationId":"media.media.displays.id.get"},
+      {"surfaceId":"http.media","channel":"http","operation":"HEAD /api/v1/media/displays/:id","variant":"","operationId":"media.media.displays.id.head"},
       {"surfaceId":"http.media","channel":"http","operation":"GET /api/v1/media/household/carry-on","variant":"","operationId":"media.media.household.carry.on.get"},
       {"surfaceId":"http.media","channel":"http","operation":"HEAD /api/v1/media/household/carry-on","variant":"","operationId":"media.media.household.carry.on.head"},
       {"surfaceId":"http.media","channel":"http","operation":"GET /api/v1/media/household/continue","variant":"","operationId":"media.media.household.continue.get"},

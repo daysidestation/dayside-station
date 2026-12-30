@@ -1867,6 +1867,28 @@ displays:
 
 No file is an empty page. A file that cannot be read keeps the last one read.
 
+**Reading it** (`media.read`, optional `?household=`):
+
+`GET /api/v1/media/displays?tab=<id>`: one tab. Without `tab`, or for one that is
+unknown, not up or empty for the caller, the first; `tab` says which. Nothing on
+display: `tab: null` and empty lists.
+
+```json
+{ "date": "2026-01-05", "tab": "main", "tabs": [ { "id": "main", "name": "Main" } ],
+  "displays": [ { "id": "winter", "name": "Winter films", "note": "Until 28 February", "total": 30,
+    "titles": [ { "id": "plex:10011", "title": "…", "type": "movie", "parentTitle": null, "art": { "url": "…", "shape": "tall" } } ] } ] }
+```
+
+`GET /api/v1/media/displays/:id?skip=0&take=60`: one display's titles in their
+order, `take` 1 to 200. `filledWith` says in words what fills it and names no list.
+404 `DISPLAY_NOT_FOUND` for one that does not exist, is not up, or has nothing for
+the caller, without saying which; 400 `INVALID_PAGE`; 501 when not wired.
+
+```json
+{ "date": "2026-01-05", "id": "winter", "name": "Winter films", "note": "Until 28 February",
+  "filledWith": [ "Everything in the chosen lists" ], "total": 30, "skip": 0, "take": 60, "titles": [ … ] }
+```
+
 **What is kept.** `DisplaysService` builds each display once, on however many tabs
 it stands, and keeps its whole order in memory and in
 `household/media/displays-front/<id>.yml`, for the household and with `facts`.
@@ -1893,6 +1915,7 @@ Log events: `media.displays.built` (info); `media.displays.incomplete`,
 **Verified by:** `__app_modules/media/media-library/server/domain/displays.test.mjs`,
 `__app_modules/media/media-library/server/application/DisplaysService.test.mjs`,
 `__app_modules/media/media-library/server/adapters/persistence/YamlDisplaysDatastore.test.mjs`,
+`__app_modules/media/media-library/server/api/mediaHouse.displays.test.mjs`,
 `__capabilities/content-catalog/server/application/QueryTitlesService.test.mjs`,
 `__capabilities/content-catalog/server/composition/installation.queryTitles.test.mjs`,
 `__capabilities/content-catalog/server/adapters/RegistryContentCatalogGateway.readList.test.mjs`,
