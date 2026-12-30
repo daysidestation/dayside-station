@@ -90,7 +90,8 @@ export function createFeedServer({ stateFile, timeZone, now = Date.now }) {
       }
       readBy[who] = [...read];
       save();
-      return answer(200, 'OK');
+      res.writeHead(200, { 'Content-Type': 'text/plain' });
+      return res.end('OK');
     }
     return answer(404, { error: 'Not found' });
   });
