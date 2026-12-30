@@ -320,7 +320,7 @@ test('HOUSE.4a/6a + AUTO.4a: renaming a routine target warns first; add, merge/u
     await openRow(addedId);
     await page.getByTestId(`screen-admin-retire-${addedId}`).click();
     await expect(page.getByTestId('screen-admin-retire-routines')).toContainText('No routines point at it.');
-    await page.getByRole('dialog').getByRole('button', { name: 'Retire', exact: true }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Remove', exact: true }).click();
     await expect(page.getByTestId(`screen-admin-retired-${addedId}`)).toBeAttached();
     await page.getByTestId('screen-admin-retired').locator('summary').click();
     await shot(page, 'admin-retired-tablet');

@@ -3585,10 +3585,10 @@ and the journey `tests/live/flow/media/screen-tv-input.runtime.test.mjs`.
   `.media-search-bar input` when laid out, otherwise opens Search Mode through
   `SearchLauncherContext.openSearch()`.
 - **Phone tab bar.** `PrimaryNav` `TabBar` renders `app-tab-search` after the
-  three destinations when the launcher context offers `openSearch`; it is an
+  four destinations when the launcher context offers `openSearch`; it is an
   action, not an area (`aria-current` never applies). It is the phone's only
   search button: `MediaAppShell` holds its ref (`searchButtonRef`) and returns
-  focus to it when search closes. `app-tab-fleet` carries the house's mark
+  focus to it when search closes. `app-tab-devices` carries the house's mark
   (`houseMark`, from `useFleetSummary`).
 - **Phone header.** `Dock` renders one `DestinationControl` at every width:
   `stacked` on a phone. `media-phone-header.runtime.test.mjs`
