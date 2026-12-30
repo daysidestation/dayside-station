@@ -29,13 +29,14 @@ export class JsonSupervisionRepository {
     this.#lock=lock;
     lock.onLost(()=>{this.#closed=true;});
   }
+  // Each parse owns its entire object graph. Only the transaction result needs a defensive copy.
   async #load() {
     try {return validateSupervisionState(JSON.parse(await readTextFromPathAsync(this.#path)));}
     catch(error){if(error.code==='ENOENT')return emptySupervisionState();throw error;}
   }
-  read(){return this.#queue(async()=>{await this.#acquire();return structuredClone(await this.#load());});}
+  read(){return this.#queue(async()=>{await this.#acquire();return this.#load();});}
   transaction(fn){return this.#queue(async()=>{
-    await this.#acquire();const state=structuredClone(await this.#load()),before=JSON.stringify(state);const result=await fn(state);validateSupervisionState(state);
+    await this.#acquire();const state=await this.#load(),before=JSON.stringify(state);const result=await fn(state);validateSupervisionState(state);
     // A lock lost while fn ran must not land a write.
     if(this.#closed)throw Object.assign(new Error('Supervision writer lock lost during the transaction; nothing was written'),{code:'SUPERVISION_WRITER_LOCK_LOST'});
     const after=JSON.stringify(state);if(after!==before)writeBinaryAtomic(this.#path,Buffer.from(after),{durable:true});
