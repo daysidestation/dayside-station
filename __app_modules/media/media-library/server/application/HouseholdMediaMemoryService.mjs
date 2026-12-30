@@ -43,6 +43,7 @@ import {
   buildHouseholdRecent,
   buildCarryOn,
   finishedEpisodeCandidates,
+  playedOnOf,
 } from "../domain/householdMediaList.mjs";
 import { readPlayReadingConfig } from "./playReadingConfig.mjs";
 import { kindOfPlay, groupSittings, sittingLabel } from "../domain/playReading.mjs";
@@ -1170,7 +1171,8 @@ export class HouseholdMediaMemoryService {
       percent: 0,
       finished: false,
       completedAt: null,
-      playedOn: null,
+      // Where the one before it was watched, as the row says when (`afterPlayedAt`).
+      playedOn: playedOnOf(candidate.lastDevice ?? budget.ledger?.get(candidate.contentId)?.deviceId),
       spots: [],
       ...display,
     };

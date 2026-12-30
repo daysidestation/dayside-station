@@ -898,8 +898,9 @@ A bad decision, a missing id, or `all` with `keep` answers 400. Log events:
 - `unfinished`: at least one open spot.
 - `next-episode`: the episode after a recently finished one (season, then
   the first episode of the next season via the show), offered when it is
-  neither started nor finished; carries `after` (the finished episode id) and
-  `afterPlayedAt`, and empty `spots`. At most one per show and 8 in all,
+  neither started nor finished; carries `after` (the finished episode id),
+  `afterPlayedAt`, `playedOn` (the device that one was watched on: its record's, else its
+  newest play's, else null), and empty `spots`. At most one per show and 8 in all,
   among the 24 newest finished items (looked up together) so finished songs
   cannot hide an episode.
 - Before ranking, each candidate (not a Continue listening row; a next episode

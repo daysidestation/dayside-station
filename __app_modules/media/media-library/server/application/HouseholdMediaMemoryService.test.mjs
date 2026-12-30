@@ -114,6 +114,22 @@ describe('carry on (FIND.10a, PLAY.4a)', () => {
     expect(items).toEqual([expect.objectContaining({ contentId: 'plex:21', reason: 'next-episode', after: 'plex:12', title: 'S2E1', grandparentTitle: 'Bluey' })]);
   });
 
+  it('says of a next episode where the one before it was watched: its record, else its newest play, else nothing', async () => {
+    const watched = (over) => P('plex:12', { playhead: 1400, duration: 1400, lastPlayed: '2026-10-02 18:00:00', completedAt: '2026-10-02 18:00:00', ...over });
+    const tv = { deviceId: 'fleet:livingroom-tv', kind: 'screen', screenId: 'livingroom-tv' };
+    const playedOn = async (record, rows = null) => {
+      const { deps } = build({ records: [record] });
+      const playLedger = rows && { plays: vi.fn(async () => rows) };
+      const [item] = (await new HouseholdMediaMemoryService({ ...deps, ...(playLedger && { playLedger }) }).carryOn({})).items;
+      expect(item).toMatchObject({ contentId: 'plex:21', reason: 'next-episode', afterPlayedAt: '2026-10-02 18:00:00' });
+      return item.playedOn;
+    };
+    const play = (deviceId) => ({ startedAt: '2026-10-02T17:30:00.000Z', localTime: '2026-10-02 17:30:00', deviceId, contentId: 'plex:12', origin: null });
+    expect(await playedOn(watched({ lastDevice: 'fleet:livingroom-tv' }), [play('browser:kid')])).toEqual(tv);
+    expect(await playedOn(watched(), [play('fleet:livingroom-tv')])).toEqual(tv);
+    expect(await playedOn(watched())).toBeNull();
+  });
+
   it('offers the next episode when the library itself counts the last one as finished, and until then the episode', async () => {
     const at = (minPercent, playhead) => {
       const { deps } = build({ records: [P('plex:11', { playhead, duration: 1400, lastPlayed: '2026-10-02 18:00:00' })] });

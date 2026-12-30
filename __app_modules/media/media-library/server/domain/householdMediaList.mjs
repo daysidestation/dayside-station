@@ -110,7 +110,8 @@ export function isHiddenByRemoval(removed, contentId, lastPlayed) {
 
 // ── Projections ───────────────────────────────────────────────────────────
 
-function playedOnOf(deviceId) {
+/** A device as an entry names it (`playedOn`), or null. */
+export function playedOnOf(deviceId) {
   if (!deviceId) return null;
   return { deviceId, kind: spotDeviceKind(deviceId), screenId: fleetIdOf(deviceId) };
 }
