@@ -679,6 +679,8 @@ Returns a visual representation of a content item (thumbnail, poster art, cover 
 
 ### Placeholder SVG Fallback
 
+A Plex picture whose file is gone is answered with the next best one (`PlexProxyAdapter.getFallbackPath`): an episode's by its season's or show's, a playlist's by its composite, a collection's of four or more by its composite, and a smaller collection's by the first cover it holds.
+
 Non-displayable content (programs, playlists, config lists) typically has no thumbnail. Instead of returning a 404, the display endpoint generates a lightweight SVG with:
 
 - Dark background (`#1a1a1a`)
