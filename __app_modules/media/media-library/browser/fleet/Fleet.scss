@@ -201,7 +201,9 @@
   line-height: 1.35;
   color: var(--fleet-dim);
   white-space: pre;
-  > :first-child { overflow: hidden; text-overflow: ellipsis; }
+  // With large text the time goes under the title, so that both can be read.
+  flex-wrap: wrap;
+  > :first-child { flex: 1 1 8em; max-width: max-content; overflow: hidden; text-overflow: ellipsis; }
   > :last-child { flex: none; }
   @media (min-width: 900px) { display: flex; }
 }
