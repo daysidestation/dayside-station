@@ -169,25 +169,21 @@ export class ClickUpHarvester extends IHarvester {
         budget = {
           remaining: 100
         };
-      const spacesOf = async query => {
-        const rows = (await this.#http.get(ClickUpHarvester.API_BASE + '/team/' + encodeURIComponent(teamId) + '/space' + query, {
-          headers
-        }))?.data?.spaces;
-        if (!Array.isArray(rows)) throw observationError('INVALID_PROVIDER_PAGE');
-        return Object.fromEntries(rows.map(s => [providerId(s.id), s.name]));
-      };
-      const spaces = await spacesOf(''),
+      const rawSpaces = (await this.#http.get(ClickUpHarvester.API_BASE + '/team/' + encodeURIComponent(teamId) + '/space', {
+        headers
+      }))?.data?.spaces;
+      if (!Array.isArray(rawSpaces)) throw observationError('INVALID_PROVIDER_PAGE');
+      const spaces = Object.fromEntries(rawSpaces.map(s => [providerId(s.id), s.name])),
         containers = [];
-      let askedArchived = false;
       for (const id of scope.containerIds ?? []) {
         const list = (await this.#http.get(ClickUpHarvester.API_BASE + '/list/' + encodeURIComponent(id), {
           headers
         }))?.data;
-        // A list outlives the archiving of its space, which the plain read leaves out. It has no open work, and must not
+        // ClickUp still answers for a deleted list, alone or with its space. It has no work left to read, and must not
         // keep every other list from being read.
-        if (list && !Object.hasOwn(spaces, String(list.space?.id)) && !askedArchived) {
-          askedArchived = true;
-          Object.assign(spaces, await spacesOf('?archived=true'));
+        if (list?.deleted === true && providerId(list.id) === id) {
+          this.#logger?.warn?.('clickup.harvest.deleted-list', { listId: id });
+          continue;
         }
         if (!list || providerId(list.id) !== id || !Object.hasOwn(spaces, String(list.space?.id))) {
           this.#logger?.warn?.('clickup.harvest.unknown-list', { listId: id });
