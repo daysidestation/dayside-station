@@ -28,6 +28,8 @@ struct MediaResult: Decodable, Identifiable, Equatable {
     var itemIndex, year, childCount: Int?
     /// The heading it goes under, and what it says it is, in the station's words.
     var group, line: String?
+    /// Where to start, in seconds. Nil leaves it to the screen.
+    var startAt: Double?
 
     init(id: String, title: String) { self.id = id; self.title = title }
 

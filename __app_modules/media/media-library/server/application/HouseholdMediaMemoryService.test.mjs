@@ -121,6 +121,16 @@ describe('carry on (FIND.10a, PLAY.4a)', () => {
     }
   });
 
+  it('a place too old for a row does not hold back the next episode', async () => {
+    const watched = (left) => build({ records: [P('plex:11', {
+      playhead: 1400, duration: 1400, lastPlayed: '2026-10-01 18:00:00', completedAt: '2026-10-01 18:00:00', lastDevice: 'browser:kid',
+      spots: { 'fleet:livingroom-tv': { playhead: 700, duration: 1400, lastPlayed: left }, 'browser:kid': { playhead: 1400, duration: 1400, lastPlayed: '2026-10-01 18:00:00' } },
+    })] }).service;
+    const rows = async (service) => (await service.carryOn({})).items.map((i) => [i.contentId, i.reason]);
+    expect(await rows(watched('2023-10-01 18:00:00'))).toEqual([['plex:12', 'next-episode']]);
+    expect(await rows(watched('2026-09-30 18:00:00'))).toEqual([['plex:11', 'unfinished']]);
+  });
+
   it('offers the next episode of a series, across a season boundary', async () => {
     const { service } = build({ records: [
       P('plex:11', { playhead: 1400, duration: 1400, lastPlayed: '2026-10-01 18:00:00', completedAt: '2026-10-01 18:00:00' }),

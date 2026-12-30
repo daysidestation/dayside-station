@@ -46,7 +46,7 @@ import {
 } from "../domain/householdMediaList.mjs";
 import { readPlayReadingConfig } from "./playReadingConfig.mjs";
 import { kindOfPlay, groupSittings, sittingLabel } from "../domain/playReading.mjs";
-import { rankCarryOn, seriesKey, localEpoch } from "../domain/carryOnRules.mjs";
+import { carryOnVerdict, rankCarryOn, seriesKey, localEpoch } from "../domain/carryOnRules.mjs";
 import { readContinueRules, continueVerdict, BUILT_IN_CONTINUE_RULES } from "../domain/continuePolicy.mjs";
 import { openSpotsOf, isSpotFinished, compareTimestamps, timestampEpoch, newestFirst, fleetIdOf } from "../../../../../__capabilities/playback/server/spot-history.mjs";
 import {
@@ -1130,7 +1130,10 @@ export class HouseholdMediaMemoryService {
     }
     const playing = new Set((nowPlaying || []).map((np) => np.contentId));
     // Looked up together, not one after another: on a cold start each is a request.
-    const finished = finishedEpisodeCandidates(records, { removed, limit: NEXT_EPISODE_LOOKUPS });
+    const now = this.#nowTimestamp();
+    const finished = finishedEpisodeCandidates(records, {
+      removed, limit: NEXT_EPISODE_LOOKUPS, shows: (entry) => carryOnVerdict(entry, { kind: null, now }).keep,
+    });
     const displays = await Promise.all(finished.map((candidate) => this.#describe(candidate.contentId, budget)));
     const shows = new Map();
     finished.forEach((candidate, i) => {

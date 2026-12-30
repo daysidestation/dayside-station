@@ -252,16 +252,16 @@ export function buildCarryOn(records, { removed = {}, nowPlaying = [], limit = 2
   const nowOn = [];
   for (const record of latestPerContent(records)) {
     if (isHiddenByRemoval(removed, record.contentId, record.lastPlayed)) continue;
-    const open = openSpotsOf(record);
     if (playing.has(record.contentId)) {
       for (const np of playing.get(record.contentId)) {
         nowOn.push({ ...baseEntry(record), deviceId: np.deviceId, screenId: np.screenId ?? fleetIdOf(np.deviceId), state: np.state, position: np.position ?? null });
       }
       continue;
     }
+    const open = keptSpotsOf(record, removed);
     if (!open.length) continue;
     items.push({
-      ...carriedEntry(record, open[0]),
+      ...carriedEntry(record, open),
       reason: 'unfinished',
       spots: open.map((s) => spotView(record, s.deviceId, s)),
       _sortKey: open[0].lastPlayed ?? record.lastPlayed,
@@ -273,14 +273,20 @@ export function buildCarryOn(records, { removed = {}, nowPlaying = [], limit = 2
   };
 }
 
+/** The open spots a removal did not hide, each by its own time: finishing the item on another screen brings none back. */
+function keptSpotsOf(record, removed) {
+  return openSpotsOf(record).filter((spot) => !isHiddenByRemoval(removed, record.contentId, spot.lastPlayed ?? record.lastPlayed));
+}
+
 /**
  * An unfinished item's row, standing at the place its press plays: the one a play takes or, when nothing counts any
  * more because the item was finished since, the newest device's still unfinished one. The row then says so, and how the
  * item itself stands (`lastPlace`): its own page and a plain play go by that.
  */
-function carriedEntry(record, newestOpen) {
+function carriedEntry(record, open) {
   const entry = baseEntry(record);
-  const [first] = placesOf(record);
+  const [newestOpen] = open;
+  const first = placesOf(record).find((place) => open.some((spot) => spot.deviceId === place.deviceId));
   const over = !first && isFromBeforeFinish(record, newestOpen);
   const place = first ?? (over ? newestOpen : null);
   if (!place || place.deviceId === (record.lastDevice ?? null)) return entry;
@@ -289,13 +295,19 @@ function carriedEntry(record, newestOpen) {
 }
 
 /**
- * Recently finished items with no open spot anywhere — the starting points
- * for "next episode" (the application layer decides which are episodes).
+ * Recently finished items that carry on has no row for: the starting points
+ * for "next episode" (the application layer decides which are episodes, so
+ * each is judged as one). An open spot holds the next episode back only while
+ * its own row would show: `shows(entry)`, carry on's rules for that row.
  */
-export function finishedEpisodeCandidates(records, { removed = {}, limit = 8 } = {}) {
+export function finishedEpisodeCandidates(records, { removed = {}, limit = 8, shows = () => true } = {}) {
+  const hasRow = (record) => {
+    const open = keptSpotsOf(record, removed);
+    return open.length > 0 && shows({ ...carriedEntry(record, open), type: 'episode' });
+  };
   return newestFirst(latestPerContent(records)
     .filter((r) => Number.isFinite(timestampEpoch(r.lastPlayed)))
-    .filter((r) => isSpotFinished(r) && openSpotsOf(r).length === 0)
+    .filter((r) => isSpotFinished(r) && !hasRow(r))
     .filter((r) => !isHiddenByRemoval(removed, r.contentId, r.lastPlayed)))
     .slice(0, Math.max(0, limit));
 }

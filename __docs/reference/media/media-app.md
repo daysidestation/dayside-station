@@ -1134,7 +1134,8 @@ details), has the same verbs: Play now, Play next, Play first, Add to queue,
 Play on…, Add on…, Details, Add to / Remove from favourites, Mark watched /
 unwatched (playable items), and — in Carry on, Favourites and the picks —
 **Remove from household list**. A removal disappears from every list on every screen and
-is undone from its notice for 10 seconds. Favourites are shared by the household;
+is undone from its notice for 10 seconds. Playing the item again brings it back; finishing
+it on another screen does not bring back the place that was removed. Favourites are shared by the household;
 anyone can remove one. Each of these changes reports through the one outcome
 system, never a separate toast.
 
@@ -2896,7 +2897,9 @@ to carry on is correct, and leads with search and Catalog.
   "Finished" is the library's own completion rule (`watch_completion`, by the
   progress namespace and the length; 90% where the household set none), and
   nothing else ends an item: the next episode is offered by the same rule, so
-  a series always has one or the other. Forty candidates are read before the cut so
+  a series always has one or the other. A place left on another screen holds
+  the next episode back only while its own row would show: once it is too old,
+  or was removed, the next episode comes. Forty candidates are read before the cut so
   dropped ones do not starve the list.
 - *Never provisional.* An item is a row only once it has a name: from the
   catalog, or as the play ledger wrote it down. The name is its own title (an
