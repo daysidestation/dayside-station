@@ -140,13 +140,13 @@ function CardVolume({ device, name, snap, slider }) {
   );
 }
 
-/** Title, how far it is and how much is left. */
+/** Title, how far it is and how much is left. A place nobody has told is not drawn as the beginning. */
 function PlayingItem({ item, position, name, moving }) {
   const duration = item.duration ?? 0;
   return (
     <>
       <p className="fleet-item-title" title={readableTitle(item)}>{readableTitle(item)}</p>
-      {moving && duration > 0 && (
+      {moving && duration > 0 && Number.isFinite(position) && (
         <div className="fleet-progress">
           <span>{formatTime(position)}</span>
           <span className="fleet-bar" role="progressbar" aria-label={`Playback progress on ${name}`} aria-valuemin={0} aria-valuemax={Math.round(duration)} aria-valuenow={Math.round(position)}>
@@ -172,7 +172,7 @@ export function PlayingCard({ device, state: reportedState, now, activity, match
   // This page's own player has no remote clock: its last report is carried forward.
   const position = useDevicePosition(item && !device.isLocal ? sourceId : null, {
     entry, playing: !!item && snap?.state === 'playing',
-  }) ?? snap?.position ?? 0;
+  }) ?? (snap?.positionKnown === false ? null : snap?.position ?? null);
 
   // The asked play state while its intent is open (every surface shows it).
   const playIntent = useIntent(sourceId, 'playState');

@@ -49,7 +49,8 @@ function playbackSnapshot(message) {
     state: message.state,
     currentItem: message.currentItem ?? null,
     queue: message.queue ?? [],
-    position: message.position ?? 0,
+    position: message.position ?? null,
+    ...(message.positionKnown === false && { positionKnown: false }),
     config: message.config ?? null,
     displayName: message.displayName,
     meta: {

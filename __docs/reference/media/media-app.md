@@ -777,7 +777,8 @@ Devices answers two questions: what is playing, and where something could play
 
 - **Playing now** comes first: every device with something on, as a card
   (`PlayingCard`, `fleet/DeviceCards.jsx`) with the cover, the device's name,
-  its state and room, the title, how far it is and how much is left, then
+  its state and room, the title, how far it is and how much is left (nothing when it
+  has not said how far), then
   **Pause** or **Resume**, **Stop**, **Move to this browser** (or phone) and its
   volume. The heading is "Playing now" while anything plays, "Paused" when all of
   it is paused, and "In use now" when a device is in use for something that is no
