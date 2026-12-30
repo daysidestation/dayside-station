@@ -3167,7 +3167,8 @@ contexts plays come from are the things the start page offers to start.
     - its name, then "<device> · 7 songs". A sitting of one item says after its device its place in the
       series ("S2 E4"), then its title, or, when the name is already that title,
       who or what it is from ("<device> · <artist or show>"), else its kind ("Film"); and last how far it got,
-      where that is known: "Stopped 10 min before the end" or "Finished" (`placeWords`), with the device when the place is on another
+      where that is known: "Stopped 10 min before the end" or "Finished" (`placeWords`; not for what ran beside a workout, nor for one
+      chapter of a longer video), with the device when the place is on another
       one ("Stopped 10 min before the end on Den TV"). A browser
       nobody named is "A browser", the one in use "This browser". Counts use the item kind (songs,
       episodes, films, videos); an item with no kind takes the kind its file

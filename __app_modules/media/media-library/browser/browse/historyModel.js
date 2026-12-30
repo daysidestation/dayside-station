@@ -351,9 +351,12 @@ export function sittingDevices(deviceIds, nameFor) {
 
 const NOW_WORDS = { playing: 'Playing now', paused: 'Paused now' };
 
-/** How far an item got: "Playing now", "Finished", "Stopped 10 min before the end"; null when nobody knows, or it had not begun. A place on another device says which. */
-export function placeWords(row, nameFor) {
+/** How far an item got: "Playing now", "Finished", "Stopped 10 min before the end"; null when nobody knows, or it had not begun. A place on another device says which.
+ * Nothing for what ran beside a workout (`surface`: the app of its sitting), nor for one chapter of a longer video
+ * (`plex:778418#20`, a song of a concert): the place is in the whole video, whose end nobody was on the way to. */
+export function placeWords(row, nameFor, surface = null) {
   if (NOW_WORDS[row?.now]) return NOW_WORDS[row.now];
+  if (surface === 'fitness' || String(row?.contentId ?? '').includes('#')) return null;
   const place = row?.place;
   if (!place) return null;
   const there = place.deviceId ? nameFor?.(place.deviceId) ?? null : null;
@@ -389,7 +392,7 @@ export function sittingWhereLine(sitting, nameFor) {
     .find((t) => typeof t === 'string' && t.trim() && !name0.startsWith(t.trim()));
   const about = named ?? (from ? from.trim() : null);
   const word = only ? kindWord({ ...only, type: itemType(only) }) : null;
-  return [screen, about && !/^S\d/.test(word ?? '') ? null : word, about, placeWords(only, nameFor)].filter(Boolean).join(' · ');
+  return [screen, about && !/^S\d/.test(word ?? '') ? null : word, about, placeWords(only, nameFor, sitting.surface)].filter(Boolean).join(' · ');
 }
 
 /** An item's artist, show or album: the first of them it has that is not its own name. */
