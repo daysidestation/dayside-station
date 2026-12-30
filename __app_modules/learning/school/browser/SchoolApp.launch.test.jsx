@@ -1477,7 +1477,7 @@ describe('SchoolApp — Gratitude authorization from the real keypad hook', () =
       await restoreGratitude({ mode: 'preschool', phase: 'cooldown', reason: 'nonsense', retryAt: '2026-11-16T18:30:00Z' }, async () => {
         expect(await screen.findByRole('heading', { name: "Let's take a break" })).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Back to School' })).toBeInTheDocument();
-        expect(screen.queryByTestId('selfservice-section-exit')).toBeNull();
+        await waitFor(() => expect(screen.queryByTestId('selfservice-section-exit')).toBeNull());
       });
     });
 
@@ -1485,7 +1485,7 @@ describe('SchoolApp — Gratitude authorization from the real keypad hook', () =
       await restoreGratitude({ phase: 'completed', subject: 'My dog' }, async () => {
         expect(await screen.findByText('Your gratitude is saved for today.')).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Back to School' })).toBeInTheDocument();
-        expect(screen.queryByTestId('selfservice-section-exit')).toBeNull();
+        await waitFor(() => expect(screen.queryByTestId('selfservice-section-exit')).toBeNull());
       });
     });
 

@@ -3,7 +3,7 @@
  * Keeps the last 10 runs plus the latest audit. Writes are atomic.
  */
 import path from 'path';
-import { buildContainedPath, deleteFile, fileExists, fileMtimeMs, listYamlFiles, readYamlFromPath, saveYamlToPathAtomic, writeFileExclusive } from '#system/utils/FileIO.mjs';
+import { buildContainedPath, deleteFile, fileExists, fileMtimeMs, listYamlFiles, loadYamlCached, readYamlFromPath, saveYamlToPathAtomic, writeFileExclusive } from '#system/utils/FileIO.mjs';
 import { IFilterJobStore } from '../../application/content-filter/ports/IFilterJobStore.mjs';
 
 export const KEEP_RUNS = 10;
@@ -74,10 +74,11 @@ export class YamlFilterJobStore extends IFilterJobStore {
     }
   }
 
+  /** Polled all day by the worker's claims, so each record is parsed only when its file changes. */
   async list() {
     const out = [];
     for (const rk of listYamlFiles(this.#dir).filter((n) => /^\d+$/.test(n))) {
-      const r = await this.load(rk);
+      const r = loadYamlCached(this.#path(rk));
       if (r) out.push(r);
     }
     return out;

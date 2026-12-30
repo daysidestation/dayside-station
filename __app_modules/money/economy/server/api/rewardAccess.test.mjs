@@ -161,3 +161,47 @@ it('a bare room view row has no contextual standings or personal goals', () => {
   { displayLearners: ['kid'] });
   expect(scope.fields).toEqual(['identity', 'silver']);
 });
+
+// Off and Warn: today's checks decide and the rules only log
+// (__docs/reference/iam/warning-mode.md). No rule runs before these routes.
+function withoutEnforcement(flag) {
+  const seen = [];
+  const read = { view: ({ scope, learnerId }) => { seen.push(scope); return { ...scopedRewards(board, scope), learnerId }; } };
+  const app = express();
+  app.use((req, _res, next) => { req.householdId = 'home'; if (flag !== undefined) req.accessEnforced = flag; next(); });
+  app.use('/earnings', createEarningsRouter({ earnRules: { describe() {} }, rewardsBoard: read,
+    earningsPreview: { displayLearners, preview() {}, roster() {} } }));
+  app.use('/economy', createEconomyRouter({ economyService: {}, displayLearners,
+    bankService: { bank: async () => ({ mode: 'live' }) },
+    bankSettlement: async ({ scope, learnerId }) => ({ learnerId, fields: scope.fields }),
+    rewardEvents: { read: ({ scope }) => { seen.push(scope); return { events: [] }; } } }));
+  return { api: request(app), seen };
+}
+
+it('answers the household with nobody signed in when the rules are not enforced', async () => {
+  const { api, seen } = withoutEnforcement(false);
+  await api.get('/earnings/rewards?context=fitness').expect(200);
+  const { body } = await api.get('/earnings/rewards?learnerId=kid').expect(200);
+  expect(body.learners).toEqual([{ learnerId: 'kid', name: 'Kid' }]);
+  await api.get('/economy/events?context=school&learnerId=kid').expect(200);
+  for (const scope of seen) {
+    expect(scope.fields).toEqual(['identity', 'silver', 'rewards', 'standings']);
+    expect(scope.subjects).toEqual(['kid']);
+  }
+  await api.get('/earnings/rewards?household=other').expect(403);
+});
+
+it('stays closed when enforced, or when nobody said which mode applies', async () => {
+  for (const flag of [true, undefined]) {
+    const { api } = withoutEnforcement(flag);
+    await api.get('/earnings/rewards').expect(401);
+    await api.get('/economy/events').expect(401);
+  }
+});
+
+it('shows the Sunday deposit in the bank when the rules are not enforced', async () => {
+  const { body } = await withoutEnforcement(false).api.get('/economy/users/kid/bank').expect(200);
+  expect(body.settlement).toMatchObject({ learnerId: 'kid', fields: expect.arrayContaining(['gold', 'history']) });
+  const closed = await withoutEnforcement(true).api.get('/economy/users/kid/bank').expect(200);
+  expect(closed.body).toEqual({ mode: 'live' });
+});

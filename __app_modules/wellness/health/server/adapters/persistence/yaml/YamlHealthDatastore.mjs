@@ -14,7 +14,7 @@
  * @module adapters/persistence/yaml
  */
 
-import { readHealthYaml, writeHealthYaml } from './healthYaml.mjs';
+import { readHealthYaml, readHealthYamlCached, writeHealthYaml } from './healthYaml.mjs';
 import { workoutPulse } from '../../../../../../../shared/contracts/workoutPulse.mjs';
 import { eachDate } from '../../../../portable/contracts/health/isoDate.mjs';
 import { IHealthDataDatastore } from "../../../application/health/ports/IHealthDataDatastore.mjs";
@@ -39,7 +39,7 @@ export class YamlHealthDatastore extends IHealthDataDatastore {
     const key = JSON.stringify([userId, path, row.avgHeartrate, row.minutes]);
     if (!this.#pulseCache.has(key)) {
       try {
-        const pulse = workoutPulse(this.#loadUserFile(userId, path)?.data?.heartRateOverTime);
+        const pulse = workoutPulse(this.#loadUserFile(userId, path, readHealthYaml)?.data?.heartRateOverTime);
         if (!pulse) return row;
         if (this.#pulseCache.size >= 512) this.#pulseCache.delete(this.#pulseCache.keys().next().value);
         this.#pulseCache.set(key, pulse);
@@ -118,11 +118,12 @@ export class YamlHealthDatastore extends IHealthDataDatastore {
   /**
    * Load user lifelog file. A missing file is empty. One that cannot be read
    * throws: most of these files are read, changed and written back whole.
+   * Pass `readHealthYaml` for a file read once, to keep it out of the parse cache.
    * @private
    */
-  #loadUserFile(userId, path) {
+  #loadUserFile(userId, path, read = readHealthYamlCached) {
     const username = userId ? this.#resolveUsername(userId) : this.#getDefaultUsername();
-    return readHealthYaml(this.#dataService, path, username) || {};
+    return read(this.#dataService, path, username) || {};
   }
 
   /**

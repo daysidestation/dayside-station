@@ -136,6 +136,7 @@ button.ec-chest {
     min-width: 0;
   }
   .ec-totals { background: linear-gradient(112deg, #26313b, #1b222d); padding: .8em; }
+  .ec-wallets { display: grid; gap: .7em 2em; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ec-goals, .ec-contests { grid-template-rows: auto 1fr; }
   .ec-goals-list, .ec-grid {
     display: grid;
@@ -144,7 +145,7 @@ button.ec-chest {
   }
   .ec-goals-list {
     column-gap: 1.5em;
-    &:has(> :only-child) { grid-template-columns: 1fr; }
+    &:has(> :only-child) { grid-template-columns: 1fr; align-content: start; }
   }
   .ec-goal {
     display: grid;

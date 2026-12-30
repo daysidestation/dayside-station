@@ -51,7 +51,7 @@ An open page keeps the build it loaded. When it opens something new, a game for
 instance, it asks for that build's own file, whose name carries the build.
 
 - **The station keeps serving earlier builds' files.** The deploy script mounts
-  them, read-only, at `frontend/previous-assets`; `createFrontendStaticRouter`
+  them, read-only, as `previous-assets` in `frontend/`; `createFrontendStaticRouter`
   looks there when the live build has no such file under `/assets`. How long they
   are kept is the deploy script's choice. Without the folder there are none.
 - **If the file is gone anyway**, `frontend/src/lib/chunkReload.js` reloads the
