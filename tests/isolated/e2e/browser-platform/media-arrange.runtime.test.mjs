@@ -157,3 +157,28 @@ test('a change stands through a reload, and Back leaves in one step however many
   await page.getByTestId('arrange-back').click();
   await expect(page.getByTestId('displays-view')).toBeVisible();
 });
+
+for (const size of [SIZES[0], COMPUTER]) {
+  test(`a title is put on display from its page and from a tile's menu, at ${size[0]}px`, async ({ page, baseURL }) => {
+    const server = await open(page, baseURL, size, '/media?view=detail&contentId=plex:42');
+    await page.getByTestId('detail-more').click();
+    await page.getByRole('menuitem', { name: 'Put on display…' }).click();
+    const sheet = page.getByRole('dialog', { name: /^Put .* on display$/ });
+    await expect(sheet.getByRole('list', { name: 'Displays' }).getByRole('button')).toHaveCount(4);
+    expect(await sheet.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+    await sheet.getByRole('button', { name: /^Display B/ }).click();
+    await expect(sheet).toHaveCount(0);
+    await expect(page.getByText(/^Put .* on Display B$/)).toBeVisible();
+    expect(server.displays()[1].pins[0]).toBe('plex:42');
+    await page.getByRole('button', { name: /^Undo/ }).click();
+    await expect.poll(() => server.displays()[1].pins).toEqual(['plex:b1', 'plex:b2']);
+
+    await page.goto('/media');
+    await page.getByRole('button', { name: /^More actions for/ }).first().click();
+    await page.getByRole('menuitem', { name: /^More \(/ }).click();
+    await page.getByRole('menuitem', { name: 'Put on display…' }).click();
+    await expect(sheet.getByRole('list', { name: 'Displays' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(sheet).toHaveCount(0);
+  });
+}

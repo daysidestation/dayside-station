@@ -19,6 +19,7 @@ const one = (id) => `${DISPLAYS}/${encodeURIComponent(id)}`;
 
 const isPage = (path) => path.startsWith(DISPLAYS) && !path.includes('/settings?');
 const isSettings = (path) => path.startsWith(DISPLAYS) && path.includes('/settings?');
+const isHolding = (path) => path.startsWith(`${TABS}?title=`);
 const show = (path, answer) => patchApiResource(path, () => answer, { create: true });
 /** Read now. One that is on its way may have begun before the last save, so it does not count. */
 function again(path) {
@@ -104,7 +105,7 @@ export class Arranging {
     // Saved: from here on nothing may say that it is not.
     if (answer) {
       mediaLog.arrangeSaved({ kind: edit.kind });
-      invalidateApiResources(isPage);
+      invalidateApiResources((path) => isPage(path) || isHolding(path));
       if (edit.kind !== 'display') invalidateApiResources(isSettings);
     }
     this.#done(edit, answer);

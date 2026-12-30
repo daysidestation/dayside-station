@@ -11,7 +11,6 @@ import { StateMessage } from '@/lib/ui/states.jsx';
 import { useNav } from '../shell/NavProvider.jsx';
 import mediaLog from '../logging/mediaLog.js';
 import { arrangeAt } from './arrangeAddress.js';
-import { ArrangeNotices } from './ArrangeNotices.jsx';
 import { DisplayShelves, ShelvesShape, coversAtOnce, frameCodes } from './CoverShelf.jsx';
 import { DisplayTabs } from './DisplayTabs.jsx';
 import { useDisplaysVisit } from './DisplaysProvider.jsx';
@@ -84,7 +83,6 @@ function Page({ tab: addressed }) {
           )}
         </DataSlot>
       </Panel>
-      <ArrangeNotices visit={visit} />
     </Tabs>
   );
 }

@@ -18,7 +18,7 @@ import { PlainButton } from '../shared/PlainButton.jsx';
 import { ChoiceField } from './ArrangeFields.jsx';
 import { SmallCover, howMany } from './CoverShelf.jsx';
 import { addLine, addTitle, sameLine } from './arrangeEdits.js';
-import { FILM_CHOICES, filmsLine, lineWords, linesOf } from './displayLines.js';
+import { FILM_CHOICES, filmsLine, lineWords, linesOf, titleOf } from './displayLines.js';
 
 const MOST_FOUND = 30;
 const FEWEST_LETTERS = 2;
@@ -37,13 +37,8 @@ const Wait = () => (
   </ul>
 );
 
-const asTitle = (item) => ({
-  id: item.id, title: displayTitle(item), type: item.metadata?.type ?? item.type ?? null,
-  parentTitle: item.metadata?.parentTitle ?? item.parentTitle ?? null, art: item.art ?? { url: null, shape: null },
-});
-
 function Found({ item, settings, onFrom, onTitle }) {
-  const title = asTitle(item);
+  const title = titleOf(item);
   const holds = isContainer(item);
   const here = !holds && settings.titles.some(({ id }) => id === item.id);
   return (
@@ -109,7 +104,7 @@ function From({ visit, settings, item, onBack, onLine, onTitle }) {
   const { tried, outcome, retry } = useTried(visit, choices.map(({ line }) => line));
   const here = (line) => settings.lines.some((each) => sameLine(each.line, line)) || (line.type === 'titles' && settings.titles.some(({ id }) => id === item.id));
   const name = displayTitle(item);
-  const add = ({ line }, i) => (line.type === 'titles' ? onTitle(tried[i].titles[0] ?? asTitle(item)) : onLine(tried[i]));
+  const add = ({ line }, i) => (line.type === 'titles' ? onTitle(tried[i].titles[0] ?? titleOf(item)) : onLine(tried[i]));
   const again = tried?.some(({ count }) => count === null);
   return (
     <>

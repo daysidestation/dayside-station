@@ -20,6 +20,7 @@ import { resetApiResourceCache } from '../../../../../frontend/src/lib/hooks/use
 import { DisplaysContext } from './DisplaysProvider.jsx';
 import { displaysVisit } from './displaysMemory.js';
 import { arrangeServer, refused, title } from './arrangeServer.fixture.mjs';
+import { ArrangeNotices } from './ArrangeNotices.jsx';
 import { ArrangeView } from './ArrangeView.jsx';
 
 const holder = (id, name, type) => ({ id: `plex:${id}`, title: name, itemType: 'container', childCount: 3, metadata: { type }, art: { url: null, shape: 'tall' } });
@@ -33,7 +34,10 @@ const press = (name, where = screen) => fireEvent.click(where.getByRole('button'
 const type = (value) => fireEvent.change(within(sheet()).getByRole('searchbox'), { target: { value } });
 const find = (...results) => { Object.assign(search, { results }); type(''); type('sa'); };
 const filled = () => [...settings().querySelectorAll('.arrange-lines > li')].map((line) => line.textContent);
-const show = () => render(<MantineProvider><DisplaysContext.Provider value={{ shown: true, mayArrange: true, visit: displaysVisit('ada', `a${visits += 1}`) }}><ArrangeView tab="one" display="a" /></DisplaysContext.Provider></MantineProvider>);
+const show = () => {
+  const visit = displaysVisit('ada', `a${visits += 1}`);
+  render(<MantineProvider><DisplaysContext.Provider value={{ shown: true, mayArrange: true, visit }}><ArrangeView tab="one" display="a" /><ArrangeNotices visit={visit} /></DisplaysContext.Provider></MantineProvider>);
+};
 async function open() {
   show();
   fireEvent.click(await screen.findByRole('button', { name: 'Add titles from' }));

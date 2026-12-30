@@ -88,11 +88,11 @@ export class DisplayArrangementService {
    *   displays: Array<{id, name, up, now, until, from, total: number|null, titles: Object[]}>}>}
    *   `now`: up today; `until`: the last day; `from`: when it comes back; `titles`: the first few
    */
-  async arrangement({ householdId } = {}) {
-    return this.#overview(await this.#look(householdId));
+  async arrangement({ householdId, title = null } = {}) {
+    return this.#overview(await this.#look(householdId), title);
   }
 
-  #overview(seen) {
+  #overview(seen, title = null) {
     const { date } = seen;
     if (!seen.sure) return { date, pending: true, revision: null, tabs: [], displays: [] };
     return {
@@ -100,6 +100,7 @@ export class DisplayArrangementService {
       tabs: seen.tabs.map((tab) => ({ ...tab, ...whenUp(tab, date) })),
       displays: seen.shown.map(({ settings: { id, name, up }, titles }) => ({
         id, name, up, ...whenUp({ up }, date), total: titles?.length ?? null, titles: (titles ?? []).slice(0, ON_A_ROW).map(drawn),
+        ...(title && { holds: titles ? titles.some((each) => each.id === title) : null }),
       })),
     };
   }

@@ -1,5 +1,7 @@
 // browse/displayLines.js
 // What fills a display, line by line, in words. Pure.
+import { isContainer } from '../../../../../__capabilities/content-catalog/browser/combobox-state.mjs';
+import { displayTitle } from '../search/resultPresentation.js';
 import { kindLabel } from '../../../../../__capabilities/content-catalog/browser/kind-labels.mjs';
 import { howMany } from './CoverShelf.jsx';
 
@@ -32,11 +34,20 @@ export function lineWords({ line, lists, count }) {
 // ---- What can be added ----
 const RUNS = new Set(['show', 'series', 'season']);
 const WORKS = new Set([...RUNS, 'album', 'artist', 'author', 'book', 'audiobook']);
+const typeOf = (item) => item.metadata?.type ?? item.type ?? null;
+/** Whether something has a cover of its own to stand on a shelf: not a list of others, a menu or a library. */
+export const canFaceOut = (item) => typeof item?.id === 'string' && item.id.includes(':') && (!isContainer(item) || WORKS.has(typeOf(item)));
+
+/** A row of the search, the catalog or an item's page as a title on display. */
+export const titleOf = (item) => ({
+  id: item.id, title: displayTitle(item), type: typeOf(item),
+  parentTitle: item.metadata?.parentTitle ?? item.parentTitle ?? null, art: item.art ?? { url: null, shape: null },
+});
 
 /** The ways to fill a display from something that holds others: `{key, name, line}`. */
 export function linesOf(item) {
   const { id } = item;
-  const type = item.metadata?.type ?? item.type;
+  const type = typeOf(item);
   return [
     { key: 'all', name: 'Everything in it', line: { type: 'list', id } },
     ...(RUNS.has(type) ? [{ key: 'newest', name: 'Only the newest', line: { type: 'newest', ids: [id] } }] : []),

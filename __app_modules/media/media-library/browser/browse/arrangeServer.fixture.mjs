@@ -62,7 +62,8 @@ export function arrangeServer(state = invented()) {
     const now = lines?.map((line) => { const { titles: _titles, ...said } = held(line) ?? told(line); return said; }) ?? was.lines;
     const brought = (lines ?? []).filter((line) => !held(line)).flatMap((line) => told(line).titles);
     const mine = [...was.titles, ...was.leaveOut];
-    const known = [...mine, ...brought.filter(({ id: each }) => !mine.some((one) => one.id === each))];
+    const come = [...brought, ...(sent.pins ?? []).map((pin) => title(pin.slice(5)))];
+    const known = come.reduce((all, each) => (all.some((one) => one.id === each.id) ? all : [...all, each]), mine);
     const out = leaveOut ? leaveOut.map((each) => known.find((held) => held.id === each)) : was.leaveOut;
     const pins = sent.pins ?? was.pins;
     const all = known.filter((held) => !out.includes(held));
@@ -76,6 +77,8 @@ export function arrangeServer(state = invented()) {
     if (method !== 'GET' && fail.length) { const error = fail.shift(); if (error) throw error; }
     if (path === 'api/v1/media/display-lines') return { lines: JSON.parse(new URLSearchParams(query).get('lines')).map(told).map((one) => ({ ...one, titles: one.titles.slice(0, 3) })) };
     if (path === 'api/v1/media/film-libraries') return { libraries: [{ library: 1, name: 'Films', ratings: ['G', 'PG', 'R'] }, { library: 2, name: 'Clips', ratings: [] }] };
+    const asked = new URLSearchParams(query).get('title');
+    if (path === TABS && asked) return { ...overview(), displays: overview().displays.map((each) => ({ ...each, holds: state.displays.find(({ id }) => id === each.id).titles.some(({ id }) => id === asked) })) };
     const from = data.revision ?? new URLSearchParams(query).get('revision');
     if (path === `${TABS}/undo`) {
       if (!past.has(from)) throw refused(404, { code: 'NOTHING_TO_UNDO', error: 'There is nothing to undo any more' });
@@ -89,7 +92,7 @@ export function arrangeServer(state = invented()) {
     if (path === DISPLAYS && method === 'POST') {
       change({
         tabs: state.tabs.map((tab) => (data.tabs.includes(tab.id) ? { ...tab, displays: [...tab.displays, 'made'] } : tab)),
-        displays: [...state.displays, { id: 'made', name: data.name, note: null, ...when, turn: 'never', rows: 1, lines: [], pins: [], leaveOut: [], titles: [] }],
+        displays: [...state.displays, { id: 'made', name: data.name, note: null, ...when, turn: 'never', rows: 1, lines: [], pins: data.pins ?? [], leaveOut: [], titles: (data.pins ?? []).map((pin) => title(pin.slice(5))) }],
       });
       return settings('made');
     }

@@ -8,13 +8,15 @@ import { useCallback } from 'react';
 import { isCollection } from "./useItemVerbs.jsx";
 import { useFavourites, useHouseholdActions } from "./useHousehold.js";
 import { usePhoneKeeps } from "../cast/usePhoneKeeps.jsx";
+import { usePutOnDisplay } from '../browse/PutOnDisplay.jsx';
 
-export const HOUSEHOLD_RESULT_KINDS = new Set(['favourite', 'unfavourite', 'watched', 'unwatched']);
+export const HOUSEHOLD_RESULT_KINDS = new Set(['favourite', 'unfavourite', 'watched', 'unwatched', 'putOnDisplay']);
 
 export function useHouseholdResultActions() {
   const favourites = useFavourites();
   const household = useHouseholdActions();
   const phoneKeeps = usePhoneKeeps();
+  const putOnDisplay = usePutOnDisplay();
 
   const extraActions = useCallback((item) => {
     if (!item?.id) return [];
@@ -31,9 +33,10 @@ export function useHouseholdResultActions() {
     if (phoneKeeps.run(kind, item)) return true;
     if (!HOUSEHOLD_RESULT_KINDS.has(kind) || !item?.id) return false;
     if (kind === 'favourite' || kind === 'unfavourite') household.toggleFavourite(item, kind === 'unfavourite');
+    else if (kind === 'putOnDisplay') putOnDisplay.open(item);
     else household.markWatched(item, kind === 'watched');
     return true;
-  }, [household, phoneKeeps]);
+  }, [household, phoneKeeps, putOnDisplay]);
 
   return { extraActions, runHousehold };
 }

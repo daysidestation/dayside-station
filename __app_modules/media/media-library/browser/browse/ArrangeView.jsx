@@ -11,7 +11,6 @@ import { PlainButton } from '../shared/PlainButton.jsx';
 import { useNav } from '../shell/NavProvider.jsx';
 import mediaLog from '../logging/mediaLog.js';
 import { arrangeAt } from './arrangeAddress.js';
-import { ArrangeNotices } from './ArrangeNotices.jsx';
 import { ArrangeTabs } from './ArrangeTabs.jsx';
 import { DisplaySettings } from './DisplaySettings.jsx';
 import { DisplaysView } from './DisplaysView.jsx';
@@ -92,7 +91,6 @@ function Page({ visit, tab, display }) {
           </DataSlot>
         </>
       )}
-      <ArrangeNotices visit={visit} />
     </div>
   );
 }

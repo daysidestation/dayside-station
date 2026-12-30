@@ -265,3 +265,10 @@
   input { flex: none; width: 18px; height: 18px; accent-color: var(--media-accent); }
 }
 .arrange-rule__end { display: flex; align-items: center; gap: 12px; margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--media-line); > :first-child { flex: 1; } }
+
+// ---- Put on display ----
+.arrange-put {
+  > li, > li > button:first-child { min-height: 48px; }
+  .arrange-display__words { grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 12px; }
+}
+.arrange-put-new { margin-top: 6px; padding-top: 12px; border-top: 1px solid var(--media-line); .arrange-new { padding-bottom: 6px; } }

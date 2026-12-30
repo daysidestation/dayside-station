@@ -22,7 +22,7 @@ import { useMediaQuery } from '@mantine/hooks';
 import { ActionMenu } from '@/lib/ui/ActionMenu.jsx';
 import { Sheet } from '@/lib/ui/Sheet.jsx';
 import {
-  IconAdjustments, IconArrowsShuffle, IconCast, IconChevronDown, IconDeviceMobile, IconDeviceRemote, IconDeviceLaptop, IconDotsVertical,
+  IconAdjustments, IconArrowsShuffle, IconCarouselHorizontal, IconCast, IconChevronDown, IconDeviceMobile, IconDeviceRemote, IconDeviceLaptop, IconDotsVertical,
   IconEye, IconEyeOff, IconHeart, IconHeartFilled, IconInfoCircle, IconPlayerPlay, IconPlayerTrackNext, IconPlaylist,
   IconPlaylistAdd, IconPlaylistX, IconRowInsertTop,
 } from '@tabler/icons-react';
@@ -38,13 +38,14 @@ import { itemMenuEntries, menuItemKind, MENU_LABELS, splitItemMenu } from "../ac
 import { offersShuffle } from "../../../../../__capabilities/content-catalog/browser/kind-labels.mjs";
 import { TopMoreMenu } from '@/lib/ui/TopMore.jsx';
 import { usePhoneKeeps } from "../cast/usePhoneKeeps.jsx";
+import { usePutOnDisplay } from '../browse/PutOnDisplay.jsx';
 import "./ItemMenu.scss";
 
 // The mark beside each verb. A Keep on Phone entry carries its target in the kind.
 const ENTRY_ICON = {
   continue: IconPlayerPlay, playNow: IconPlayerPlay, playHere: IconDeviceLaptop, openScreen: IconDeviceRemote, shuffle: IconArrowsShuffle,
   playNext: IconPlayerTrackNext, playFirst: IconRowInsertTop, playNextFront: IconRowInsertTop, add: IconPlaylistAdd, playOn: IconCast, addOn: IconPlaylist,
-  quality: IconAdjustments, details: IconInfoCircle, favourite: IconHeart, unfavourite: IconHeartFilled,
+  quality: IconAdjustments, details: IconInfoCircle, favourite: IconHeart, unfavourite: IconHeartFilled, putOnDisplay: IconCarouselHorizontal,
   watched: IconEye, unwatched: IconEyeOff, hide: IconPlaylistX,
 };
 function EntryIcon({ kind }) {
@@ -72,7 +73,7 @@ const MORE_GROUPS = [
   { key: 'play', label: 'Play', kinds: ['continue', 'playNow', 'playHere', 'openScreen', 'shuffle', 'playOn'] },
   { key: 'queue', label: 'Queue', kinds: ['playNext', 'playFirst', 'add', 'addOn'] },
   { key: 'item', label: 'This item', kinds: null },
-  { key: 'household', label: 'Household', kinds: ['favourite', 'unfavourite', 'watched', 'unwatched', 'hide'] },
+  { key: 'household', label: 'Household', kinds: ['favourite', 'unfavourite', 'putOnDisplay', 'watched', 'unwatched', 'hide'] },
 ];
 
 /**
@@ -143,6 +144,7 @@ export function ItemMenu({
   const triggerRef = useRef(null);
   const collection = isCollection(item);
   const phoneKeeps = usePhoneKeeps();
+  const putOnDisplay = usePutOnDisplay();
   // A phone has no room beside the row: the menu is a sheet from the bottom.
   const phone = useMediaQuery('(max-width: 600px)') ?? false;
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -170,6 +172,7 @@ export function ItemMenu({
     playingOn, continueLabel, favourite, watched, removable,
     quality: !!quality && supportsQualityOverrides(item),
     keep: phoneKeeps.forItem(item).entries,
+    displayable: putOnDisplay.offers(item),
   }));
   const topEntries = entries.filter((entry) => !entry.more);
   const moreEntries = entries.filter((entry) => entry.more)

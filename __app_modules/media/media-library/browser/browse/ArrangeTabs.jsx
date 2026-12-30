@@ -19,7 +19,7 @@ const MINI_H = 42;
 const MINI_W = 90;
 
 const tabFacts = (tab) => [`${tab.displays.length} display${tab.displays.length === 1 ? '' : 's'}`, whenWords(tab)].filter(Boolean).join(' · ');
-const displayFacts = (display) => [display.total === null ? 'Being read' : display.total ? howMany(display.total) : 'Nothing in it yet, so not shown', whenWords(display)].filter(Boolean).join(' · ');
+export const displayFacts = (display) => [display.total === null ? 'Being read' : display.total ? howMany(display.total) : 'Nothing in it yet, so not shown', whenWords(display)].filter(Boolean).join(' · ');
 
 /** The first few covers of a display, whole, on a shelf's edge. */
 function Minis({ titles }) {
@@ -82,7 +82,7 @@ function DisplayRow({ display, tab, at, last, wide, selected, onOpen, run }) {
 }
 
 /** A name and the button that uses it. */
-function NewName({ label, action, onName }) {
+export function NewName({ label, action, onName }) {
   const id = useId();
   const [name, setName] = useState('');
   return (

@@ -332,6 +332,8 @@ it('lets a person arrange what is on display only with media.write, as declared'
   arrangement.display.mockResolvedValueOnce({ date: '2026-01-01', id: 'winter', pending: true });
   f.grant('media.read');
   f.valid('get', route(winter) + '/settings', await f.as('member').get(winter + '/settings').expect(200));
+  arrangement.arrangement.mockResolvedValueOnce({ ...all, displays: [{ ...all.displays[0], holds: true }] });
+  f.valid('get', tabs, await f.as('member').get(tabs + '?title=plex:42').expect(200));
   arrangement.tryLines.mockRejectedValueOnce(Object.assign(new Error('refused'), { code: 'INVALID_LINE', details: { line: 0 } }));
   f.valid('get', lines, await f.as('member').get(lines).expect(400));
   arrangement.filmLibraries.mockRejectedValueOnce(Object.assign(new Error('refused'), { code: 'CANNOT_CHECK' }));

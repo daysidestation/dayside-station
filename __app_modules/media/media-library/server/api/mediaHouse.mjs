@@ -282,7 +282,7 @@ export function createMediaHouseRouter({ screenRegistry = null, routineCatalog =
   const bodyOf = (req) => (req.body !== null && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {});
 
   router.get('/display-tabs', arranging, guarded(async (req, res) => {
-    res.json(await arrangement.arrangement({ householdId: hid(req) }));
+    res.json(await arrangement.arrangement({ householdId: hid(req), title: str(req.query.title) || null }));
   }));
 
   router.put('/display-tabs', arranging, guarded(async (req, res) => {

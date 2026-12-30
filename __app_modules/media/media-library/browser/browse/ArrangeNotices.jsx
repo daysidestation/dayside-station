@@ -1,6 +1,7 @@
 // browse/ArrangeNotices.jsx
 // What became of the last change on Arrange: done, with Undo, or not saved, with a way to
-// try again. It stays until it is answered. On display shows it too, for who left Arrange.
+// try again. It stays until it is answered, on every page: a change can be made from any
+// title's menu, and whoever leaves Arrange still sees what became of the last one.
 import React from 'react';
 import { Button } from '@/lib/ui/Button.jsx';
 import { Toast, ToastRegion } from '@/lib/ui/Toast.jsx';

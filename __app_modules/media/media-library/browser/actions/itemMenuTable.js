@@ -31,6 +31,7 @@ export const MENU_LABELS = Object.freeze({
   openScreen: (name) => `Open ${name}`,
   favourite: 'Add to favourites',
   unfavourite: 'Remove from favourites',
+  putOnDisplay: 'Put on display…',
   watched: 'Mark watched',
   unwatched: 'Mark unwatched',
   hide: 'Remove from household list',
@@ -74,21 +75,21 @@ export function menuItemKind({ collection = false, show = false, reading = null 
 // condition fails are dropped (below), so one row serves every kind.
 const SURFACES = Object.freeze({
   // A search or Browse result row's ⋯ (the row itself only ever opens).
-  row: ['continue', 'openScreen', 'playNow', 'playHere', 'shuffle', 'playNext', 'playFirst', 'add', 'playOn', 'addOn', '|', 'details', 'quality', '|', 'keep', '|', 'favourite', 'watched', 'unwatched', 'hide'],
+  row: ['continue', 'openScreen', 'playNow', 'playHere', 'shuffle', 'playNext', 'playFirst', 'add', 'playOn', 'addOn', '|', 'details', 'quality', '|', 'keep', '|', 'favourite', 'putOnDisplay', 'watched', 'unwatched', 'hide'],
   // A tile, Played earlier row or Now-on card (household/ItemMenu.jsx).
-  tile: ['continue', 'openScreen', 'playNow', 'playHere', 'shuffle', 'playNext', 'playFirst', 'add', 'playOn', 'addOn', 'quality', 'details', '|', 'keep', '|', 'favourite', 'watched', 'unwatched', 'hide'],
+  tile: ['continue', 'openScreen', 'playNow', 'playHere', 'shuffle', 'playNext', 'playFirst', 'add', 'playOn', 'addOn', 'quality', 'details', '|', 'keep', '|', 'favourite', 'putOnDisplay', 'watched', 'unwatched', 'hide'],
   // The info view's More ⋯ (owner ruling 2026-11-26): row 1 there is PLAY,
   // Play here and Play on…, so More holds everything else — the queue verbs
   // (named for the screen they go to; this replaces the old caption line),
   // Show briefly on…, Quality…, then the household verbs.
-  detail: ['fromStart', 'shuffleOn', 'playNext', 'playFirst', 'add', 'addOn', '|', 'showBriefly', '|', 'quality', '|', 'keep', '|', 'favourite', 'watched', 'unwatched'],
+  detail: ['fromStart', 'shuffleOn', 'playNext', 'playFirst', 'add', 'addOn', '|', 'showBriefly', '|', 'quality', '|', 'keep', '|', 'favourite', 'putOnDisplay', 'watched', 'unwatched'],
   // A queue row's ⋯ on Now Playing / a Remote (ruling 2026-11-27): the row
   // itself opens the info view, so the queue edits live here.
   queue: ['jump', 'moveUp', 'moveDown', 'remove', '|', 'details'],
 });
 
 // Something to read is never played or queued, on any surface.
-const READING = Object.freeze(['openScreen', 'playOn', 'details', '|', 'favourite', 'hide']);
+const READING = Object.freeze(['openScreen', 'playOn', 'details', '|', 'favourite', 'putOnDisplay', 'hide']);
 
 /**
  * The entries of one item menu.
@@ -103,6 +104,7 @@ const READING = Object.freeze(['openScreen', 'playOn', 'details', '|', 'favourit
  * @param {boolean|null} [p.watched] true/false when known, null when not
  * @param {boolean} [p.removable] shown in a household list
  * @param {boolean} [p.quality] the item takes quality overrides
+ * @param {boolean} [p.displayable] this person may put it on display (browse/PutOnDisplay.jsx)
  * @param {boolean} [p.household] offer the household verbs at all (favourite, watched, hide)
  * @param {boolean} [p.shuffle] false for a collection that plays in its own order (kind-labels offersShuffle)
  * @param {boolean} [p.resumable] PLAY resumes a saved spot: More offers From the start
@@ -114,7 +116,7 @@ const READING = Object.freeze(['openScreen', 'playOn', 'details', '|', 'favourit
 export function itemMenuEntries({
   surface, kind = 'leaf', where = {}, playingOn = null, continueLabel = null,
   favourite = false, watched = null, removable = false, quality = false, household = true, keep = [], resumable = false,
-  queue = null, shuffle = true,
+  queue = null, shuffle = true, displayable = false,
 }) {
   const readable = kind === 'pages' || kind === 'unplayable';
   const order = readable ? READING : SURFACES[surface];
@@ -140,6 +142,7 @@ export function itemMenuEntries({
     quality: quality ? { kind: 'quality', label: MENU_LABELS.quality } : null,
     details: { kind: 'details', label: MENU_LABELS.details },
     favourite: household ? { kind: favourite ? 'unfavourite' : 'favourite', label: favourite ? MENU_LABELS.unfavourite : MENU_LABELS.favourite } : null,
+    putOnDisplay: displayable ? { kind: 'putOnDisplay', label: MENU_LABELS.putOnDisplay } : null,
     watched: household && !collection && watched !== true ? { kind: 'watched', label: MENU_LABELS.watched } : null,
     unwatched: household && !collection && watched !== false ? { kind: 'unwatched', label: MENU_LABELS.unwatched } : null,
     hide: household && removable ? { kind: 'hide', label: MENU_LABELS.hide } : null,

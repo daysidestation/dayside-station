@@ -17,13 +17,14 @@ import { resetApiResourceCache } from '../../../../../frontend/src/lib/hooks/use
 import { DisplaysContext } from './DisplaysProvider.jsx';
 import { displaysVisit } from './displaysMemory.js';
 import { arrangeServer, refused } from './arrangeServer.fixture.mjs';
+import { ArrangeNotices } from './ArrangeNotices.jsx';
 import { ArrangeView } from './ArrangeView.jsx';
 
 let server;
 let visits = 0;
 let visit;
 let may;
-const view = (tab, display = null) => <MantineProvider><DisplaysContext.Provider value={{ shown: true, visit, mayArrange: may }}><ArrangeView tab={tab} display={display} /></DisplaysContext.Provider></MantineProvider>;
+const view = (tab, display = null) => <MantineProvider><DisplaysContext.Provider value={{ shown: true, visit, mayArrange: may }}><ArrangeView tab={tab} display={display} /><ArrangeNotices visit={visit} /></DisplaysContext.Provider></MantineProvider>;
 async function arrange(tab = 'one', display = null) {
   const page = render(view(tab, display));
   nav.replace.mockImplementation((_, next) => page.rerender(view(next.tab, next.display)));

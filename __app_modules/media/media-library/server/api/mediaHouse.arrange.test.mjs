@@ -152,6 +152,27 @@ describe('reading', () => {
   });
 });
 
+describe('which displays hold a title', () => {
+  const holding = async (title, child) => (await call('get', `/display-tabs?title=${title}`, null, child)).body.displays.map(({ id, holds }) => [id, holds]);
+
+  it('is said of every display when a title is named, and of none without', async () => {
+    const all = await arrangement();
+    expect(all.displays.some((display) => 'holds' in display)).toBe(false);
+    for (const title of ['films:101', 'films:nowhere']) {
+      const expected = await Promise.all(all.displays.map(async ({ id }) => [id, names((await settings(id)).titles).includes(title)]));
+      expect(await holding(title)).toEqual(expected);
+      expect(expected.some(([, holds]) => holds)).toBe(title === 'films:101');
+    }
+  });
+
+  it('never tells a caller with limits of a title they may not see', async () => {
+    await arrangement(true);
+    expect((await holding('films:901', true)).some(([, holds]) => holds)).toBe(false);
+    await arrangement();
+    expect((await holding('films:901')).some(([, holds]) => holds)).toBe(true);
+  });
+});
+
 describe('tabs', () => {
   it('a new order, name and tab; the comments and every other line of the file stay, and the file before is kept', async () => {
     const { revision, tabs } = await arrangement();

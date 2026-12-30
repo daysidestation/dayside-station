@@ -1924,7 +1924,7 @@ the one it was made from.
 
 | Operation | What |
 |---|---|
-| `GET /display-tabs` | everything, hidden and out of date too |
+| `GET /display-tabs?title=<id>` | everything, hidden and out of date too. With `title`, each display also says `holds`: whether that title is on it, null while not read |
 | `GET /displays/:id/settings?take=60` | one display: settings, lines, the first `take` (1 to 1000) titles |
 | `PUT /display-tabs` `{revision, tabs: [{id?, name?, up?, hidden?, displays?}]}` | the whole list, in order. Without `id`: a new tab. One left out is removed; its displays stay |
 | `GET /display-lines?lines=<JSON>` | 1 to 12 lines before they are added |
@@ -1967,6 +1967,12 @@ which the page makes its words (`displayLines.js`: "The TV’s Movie menu", "Fil
 `GET /display-lines` answers `{lines: [{line, lists, count, titles}]}` in the order asked: `count` as above, 0 for
 a line that brings nothing, and the first three `titles`. A caller with limits gets the count of what they may see;
 `lists` leaves out a list that is hidden from them, and `film-libraries` a library with nothing for them.
+
+**Put on display** (`PutOnDisplay.jsx`) is in the menu of every title, for who has `mayArrange`: search and Catalog rows, tiles, History
+and the item page. It is not offered for what has no cover of its own to stand on a shelf (a collection, playlist, menu or
+library) or for a camera. The sheet lists the displays, a tick on those that hold the title. A tap pins it
+at the front, or takes it off (`leaveOut`); a new display can be made with it. The sheet and the
+notices about changes, with Undo, are the shell's, so they are on every page.
 
 **Adding titles** (`AddTitles.jsx`). "Add titles from" finds collections, series, menus and titles with the Library's
 own search. What holds others can be added whole (`list`), a series also by its newest (`newest`), and a work with a

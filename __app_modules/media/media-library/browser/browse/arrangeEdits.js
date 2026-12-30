@@ -22,6 +22,8 @@ const tabs = (say, apply, more) => ({ kind: 'tabs', say, apply: (all) => { const
 /** A change to one tab. */
 const onTab = (id, say, change) => tabs(say, (list) => (list.some((tab) => tab.id === id) ? list.map((tab) => (tab.id === id ? { ...tab, ...change(tab) } : tab)) : null));
 
+const nameOf = (title) => title.title ?? 'Untitled';
+
 let made = 0;
 /** An id for what the server has not named yet. */
 const unnamed = () => `new:${made += 1}`;
@@ -50,13 +52,14 @@ export const moveDisplay = (display, tab, from, to) => onTab(tab.id, `Moved ${di
   return { displays: at < 0 ? displays : moved(displays, at, to) };
 });
 
-export function makeDisplay(name, tab) {
+/** `title`: what stands on it from the start. */
+export function makeDisplay(name, tab, title = null) {
   const id = unnamed();
   return {
-    kind: 'make', adds: 'display', name, say: `Made ${name}`, body: { name, tabs: tab ? [tab.id] : [] },
+    kind: 'make', adds: 'display', name, say: title ? `Made ${name} with ${nameOf(title)}` : `Made ${name}`, body: { name, tabs: tab ? [tab.id] : [], ...(title && { pins: [title.id] }) },
     apply: (all) => ({
       ...all,
-      displays: [...all.displays.filter((display) => display.id !== id), { id, name, up: null, now: true, until: null, from: null, total: 0, titles: [] }],
+      displays: [...all.displays.filter((display) => display.id !== id), { id, name, up: null, now: true, until: null, from: null, total: title ? 1 : 0, titles: title ? [title] : [] }],
       tabs: all.tabs.map((each) => (each.id === tab?.id && !each.displays.includes(id) ? { ...each, displays: [...each.displays, id] } : each)),
     }),
   };
@@ -95,7 +98,6 @@ function inOrder(settings) {
   const byId = new Map(titles.map((title) => [title.id, title]));
   return { ...settings, titles: [...pins.flatMap((id) => byId.get(id) ?? []), ...titles.filter(({ id }) => !pins.includes(id))] };
 }
-const nameOf = (title) => title.title ?? 'Untitled';
 
 export const renameDisplay = ({ id, name }, next) => onDisplay(id, `Renamed ${name} to ${next}`, () => ({ name: next }), { name: next });
 export const setTurn = ({ id, name }, turn) => onDisplay(id, `${name} ${{ never: 'keeps its order', daily: 'changes every day', weekly: 'changes every Monday' }[turn]}`, () => ({ turn }));
@@ -139,11 +141,20 @@ export function moveTitle({ id, pins: was }, title, from, to) {
     return { pins: [...rest.slice(0, at), title.id, ...rest.slice(at)] };
   });
 }
-export const leaveOut = ({ id }, title) => onDisplay(id, `Took out ${nameOf(title)}`, ({ titles, pins, leaveOut: out, total }) => ({
+const without = (title) => ({ titles, pins, leaveOut: out, total }) => ({
   titles: titles.filter((each) => each.id !== title.id), pins: pins.filter((each) => each !== title.id),
   total: titles.some((each) => each.id === title.id) ? total - 1 : total,
   leaveOut: out.some((each) => each.id === title.id) ? out : [...out, { id: title.id, title: title.title }],
-}));
+});
+export const leaveOut = ({ id }, title) => onDisplay(id, `Took out ${nameOf(title)}`, without(title));
+/** From a title's own menu: at the front of a display, or off it. `holds`: whether the title is on it after this. */
+export const putTitle = ({ id, name }, title) => ({
+  ...onDisplay(id, `Put ${nameOf(title)} on ${name}`, ({ titles, pins, leaveOut: out, total }) => ({
+    pins: [title.id, ...pins.filter((each) => each !== title.id)], leaveOut: out.filter((each) => each.id !== title.id),
+    ...(titles.some((each) => each.id === title.id) ? {} : { titles: [title, ...titles], total: total + 1 }),
+  })), title: title.id, holds: true,
+});
+export const takeTitle = ({ id, name }, title) => ({ ...onDisplay(id, `Took ${nameOf(title)} off ${name}`, without(title)), title: title.id, holds: false });
 export const putBack = ({ id }, title) => onDisplay(id, `Put back ${nameOf(title)}`, ({ leaveOut: out }) => ({ leaveOut: out.filter((each) => each.id !== title.id) }));
 
 const sent = ({ name, up, turn, rows, pins, leaveOut: out, lines }) => ({ name, up, turn, rows, pins, leaveOut: out.map(({ id }) => id), lines: lines.map(({ line }) => line) });

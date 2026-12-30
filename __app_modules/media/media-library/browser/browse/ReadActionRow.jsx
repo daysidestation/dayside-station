@@ -2,11 +2,13 @@
 // other ways. Nothing here plays, queues or shuffles. A series has only its list, and an ebook in a kind of file nothing here opens says so.
 import React from 'react';
 import { Text } from '@mantine/core';
+import { IconCarouselHorizontal } from '@tabler/icons-react';
 import { ActionRow, MainAction } from '@/lib/ui/ActionRow.jsx';
 import { Button } from '@/lib/ui/Button.jsx';
 import { UiIcon } from '@/lib/ui/UiIcon.jsx';
 import { useNav } from '../shell/NavProvider.jsx';
 import { useItemVerbs } from '../household/useItemVerbs.jsx';
+import { usePutOnDisplay } from './PutOnDisplay.jsx';
 import { useFavourites } from '../household/useHousehold.js';
 import { MENU_LABELS } from '../actions/itemMenuTable.js';
 import { useReadDestination } from '../habits/useReadDestination.js';
@@ -15,11 +17,13 @@ import { closedReason, readingOf } from '../lib/reading.js';
 export function ReadActionRow({ item, contentId, playRef = null, children = null }) {
   const { push } = useNav();
   const { run, overlays } = useItemVerbs();
+  const putOnDisplay = usePutOnDisplay();
+  const own = { ...item, id: contentId };
   const favourite = useFavourites().has(contentId);
   const reading = readingOf(item);
   const { elsewhere, asks, label, send, choseHere } = useReadDestination();
   const here = () => push('read', { contentId });
-  const choose = () => run('playOn', { ...item, id: contentId });
+  const choose = () => run('playOn', own);
   return (
     <>
       {reading === 'closed' && <Text size="sm" data-testid="detail-closed-book">{closedReason(item)}</Text>}
@@ -34,9 +38,14 @@ export function ReadActionRow({ item, contentId, playRef = null, children = null
             ]} />
         )}>
         <Button variant="plain" density="compact" tone="muted" wrapLabel={false} data-testid="detail-favourite" aria-pressed={favourite}
-          onClick={() => run(favourite ? 'unfavourite' : 'favourite', { ...item, id: contentId })}>
+          onClick={() => run(favourite ? 'unfavourite' : 'favourite', own)}>
           <UiIcon name="heart" size={18} />{favourite ? MENU_LABELS.unfavourite : MENU_LABELS.favourite}
         </Button>
+        {putOnDisplay.offers(own) && (
+          <Button variant="plain" density="compact" tone="muted" wrapLabel={false} data-testid="detail-put-on-display" onClick={() => run('putOnDisplay', own)}>
+            <IconCarouselHorizontal size={18} aria-hidden />{MENU_LABELS.putOnDisplay}
+          </Button>
+        )}
       </ActionRow>
       {children}
       {overlays}

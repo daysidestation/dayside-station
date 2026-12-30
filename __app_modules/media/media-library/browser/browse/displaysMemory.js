@@ -63,6 +63,8 @@ export function displaysVisit(person, key = '') {
     titlesPath: (id, page) => own(displayPath(id, page)),
     /** Every tab and display, to arrange them. */
     arrangePath: own(ARRANGE),
+    /** The same, each display with whether it holds this title. */
+    holdingPath: (title) => own(`${ARRANGE}?title=${encodeURIComponent(title)}`),
     /** One display to arrange, with its first `take` titles. */
     settingsPath: (id, take = PAGE_SIZE) => own(`${BASE}/${encodeURIComponent(id)}/settings?take=${take}`),
     /** What lines would bring to a display, before they are added. */

@@ -20,6 +20,7 @@ import { resolveHouseholdEntry, resumePlan } from "./householdModel.js";
 import { useHouseholdActions, useScreenNamer } from "./useHousehold.js";
 import { SpotChooser } from "./SpotChooser.jsx";
 import { usePhoneKeeps } from "../cast/usePhoneKeeps.jsx";
+import { usePutOnDisplay } from '../browse/PutOnDisplay.jsx';
 import { episodeContextOf } from '@shared-contracts/media/episodeContext.mjs';
 
 /** The household entry (spots) for an item, from whatever the start page already loaded. */
@@ -38,6 +39,7 @@ export function useItemVerbs() {
   const household = useHouseholdActions();
   const nameFor = useScreenNamer();
   const phoneKeeps = usePhoneKeeps();
+  const putOnDisplay = usePutOnDisplay();
   const [oneShot, setOneShot] = useState(null);
   const [choice, setChoice] = useState(null);
 
@@ -126,12 +128,15 @@ export function useItemVerbs() {
       case 'watched':
       case 'unwatched':
         return household.markWatched(item, kind === 'watched');
+      case 'putOnDisplay':
+        putOnDisplay.open(item);
+        return 'picker';
       case 'hide':
         return household.removeFromList(item);
       default:
         return undefined;
     }
-  }, [dispatch, playLeaf, push, playContainerAsQueue, playItemsAsQueue, addContainerToQueue, dispatchLeafVerb, household, phoneKeeps]);
+  }, [dispatch, playLeaf, push, playContainerAsQueue, playItemsAsQueue, addContainerToQueue, dispatchLeafVerb, household, phoneKeeps, putOnDisplay]);
 
   const choose = useCallback((startAt, spot) => {
     const current = choice;
