@@ -2626,6 +2626,12 @@ fails (for example "Display did not turn on") is never replayed by the backend
 45 s later. The Library app always sends it; routines that omit it keep the
 one-shot deferred retry. Retry is only ever the person's explicit Retry.
 
+**The deferred retry replaces nothing newer.** Before it runs (`SecondTry`), the server waits for a load that is on its
+way and then looks at the screen. It gives up when a later send to that screen was not refused, or when the screen has
+something open that it did not have when the send began. The next item of an untouched queue and a room's background
+music do not count. The sender gets a `load` step `failed` with code `NOT_SENT_AGAIN` under the same `dispatchId`, and
+the push that would have reported a dead screen says it instead. A game's grant is taken back.
+
 **No receiver, no "sent".** `WebSocketContentAdapter.load` refuses to broadcast
 to a screen topic with zero subscribed clients (`getTopicSubscriberCount`), and
 returns `{ ok: false, error: "Screen not connected (no receiver subscribed)" }`

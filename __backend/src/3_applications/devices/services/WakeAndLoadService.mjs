@@ -33,11 +33,11 @@ import { hasOpenDocument } from '#shared-contracts/media/reading.mjs';
 import { commandAllowed } from '#shared-contracts/media/capabilities.mjs';
 import { loadOnBrowserScreen } from './browserScreenLoad.mjs';
 import { GAME_ACK_TIMEOUT_MS, GameLoads, OUTCOME_TIMEOUT_MS, showsGame } from './GameLoads.mjs';
+import { SecondTry } from './SecondTry.mjs';
 import { observeScreen, UNWATCHED } from './observeScreen.mjs';
 import { isBrowserScreen, isDisplayQuery, loadIntent, isBriefQuery, isPausedQuery, resolveCastEndOfQueue, itemActionParams } from './wakeAndLoadQuery.mjs';
 
 import { resolveContentId } from '../ports/contentControlQuery.mjs';
-import { pushData, titleCaseId } from '#domains/notification/push/pushText.mjs';
 
 // Note: 'playback' is an optional trailing step emitted only by the playback
 // watchdog (after load). Not in the sequential flow; frontend consumers may
@@ -79,7 +79,7 @@ export class WakeAndLoadService {
   #screenGateway;
   #prewarmService;
   #sessionControlService;
-  #sendPush;
+  #secondTry;
   #deviceScreens;
   #commandHandlerLivenessService;
   #deviceLivenessService;
@@ -137,9 +137,6 @@ export class WakeAndLoadService {
     this.#screenGateway = deps.screenGateway || null;
     this.#prewarmService = deps.prewarmService || null;
     this.#sessionControlService = deps.sessionControlService || null;
-    // ({title, message, data, haNotifyService}) => Promise — a push through
-    // NotificationService (the Android app, else HA), wired at composition.
-    this.#sendPush = deps.sendPush || null;
     this.#deviceScreens = deps.deviceScreens ?? null;
     this.#commandHandlerLivenessService = deps.commandHandlerLivenessService || null;
     this.#hubSpeakerLoad = deps.hubSpeakerLoad || null;
@@ -151,6 +148,14 @@ export class WakeAndLoadService {
     this.#scheduler = deps.scheduler;
     this.#prewarmDeadlineMs = Number.isFinite(deps.prewarmDeadlineMs) && deps.prewarmDeadlineMs > 0
       ? deps.prewarmDeadlineMs : DEFAULT_PREWARM_DEADLINE_MS;
+    this.#secondTry = new SecondTry({
+      scheduler: deps.scheduler, logger: this.#logger, liveness: this.#deviceLivenessService,
+      // ({title, message, data, haNotifyService}) => Promise — a push through
+      // NotificationService (the Android app, else HA), wired at composition.
+      sendPush: deps.sendPush ?? null,
+      deviceOf: (id) => this.#deviceService.get(id), emitProgress: this.#emitProgress.bind(this),
+      underway: (id) => this.#inflight.get(id), load: (...send) => this.execute(...send),
+    });
     this.#gameLoads = new GameLoads({
       games: deps.games ?? null, liveness: this.#commandHandlerLivenessService, newSendId: deps.createDispatchId, scheduler: deps.scheduler, logger: this.#logger,
       pageOf: (id) => this.#deviceScreens?.pageOf(this.#deviceScreens.placeOf(id)) ?? id,
@@ -423,6 +428,8 @@ export class WakeAndLoadService {
       if (refusal) return this.#refuseLoad(result, { deviceId, dispatchId, refusal, startTime });
     }
 
+    if (typeof options.guardAmbience !== 'function') this.#secondTry.begins(deviceId, dispatchId);
+
     // --- Step 1: Power On ---
     // Self-powered surfaces (touch panels, speakers) declare content_control but no
     // device_control: there is nothing to switch on and no state sensor to verify
@@ -506,7 +513,7 @@ export class WakeAndLoadService {
         result.allowOverride = true; // Phone can choose "Connect anyway"
         result.totalElapsedMs = this.#clock.now() - startTime;
         if (!options._isRetry && options.deferredRetry !== false) {
-          this.#scheduleRetry(deviceId, query, options, game);
+          this.#secondTry.schedule(deviceId, dispatchId, query, options, game);
         }
         return result;
       }
@@ -1302,58 +1309,6 @@ export class WakeAndLoadService {
     }
 
     return result;
-  }
-
-  /**
-   * Schedule one deferred retry after 45s. Fires HA push notification on failure.
-   * The _isRetry flag prevents cascading retries.
-   * @private
-   */
-  #scheduleRetry(deviceId, query, options, game = null) {
-    if (game) {
-      game.retrying = true;
-      options = { ...options, sendId: game.sendId };
-    }
-    const RETRY_DELAY_MS = 45_000;
-    this.#scheduler.after(RETRY_DELAY_MS, async () => {
-      this.#logger.info?.('wake-and-load.retry.start', { deviceId, delayMs: RETRY_DELAY_MS });
-      try {
-        const result = await this.execute(deviceId, query, { ...options, _isRetry: true });
-        if (result.ok) {
-          this.#logger.info?.('wake-and-load.retry.success', { deviceId });
-        } else {
-          this.#logger.warn?.('wake-and-load.retry.failed', { deviceId, failedStep: result.failedStep });
-          await this.#notifyPowerFailure(deviceId);
-        }
-      } catch (err) {
-        this.#logger.error?.('wake-and-load.retry.error', { deviceId, error: err.message });
-        await this.#notifyPowerFailure(deviceId);
-      }
-    });
-  }
-
-  /**
-   * Push that a device failed to power on (to the device's configured target).
-   * @private
-   */
-  async #notifyPowerFailure(deviceId) {
-    const device = this.#deviceService.get(deviceId);
-    const notifyService = device?.notifyService;
-    if (!notifyService || !this.#sendPush) return;
-    try {
-      // Name the device as the household does; the id stays only in the tag,
-      // so a second failure for the same TV replaces the card without ringing.
-      const name = device?.name ?? titleCaseId(deviceId);
-      await this.#sendPush({
-        title: `📺 ${name} didn't turn on`,
-        message: "It didn't respond after a retry",
-        data: pushData({ tag: `tv-${deviceId}`, alertOnce: true }),
-        haNotifyService: notifyService,
-      });
-      this.#logger.info?.('wake-and-load.notify.sent', { deviceId, notifyService });
-    } catch (err) {
-      this.#logger.error?.('wake-and-load.notify.failed', { deviceId, notifyService, error: err.message });
-    }
   }
 
   /**

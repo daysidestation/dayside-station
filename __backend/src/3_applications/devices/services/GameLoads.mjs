@@ -180,4 +180,7 @@ class GameLoad {
     const held = this.#underway.delete(this) || this.#again;
     if (held && !this.reached && !this.retrying) this.#games.release(this.sendId);
   }
+
+  /** It is not tried again after all. */
+  takeBack() { this.#games.release(this.sendId); }
 }
