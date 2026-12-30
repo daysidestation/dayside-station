@@ -27,4 +27,18 @@ describe('YamlHealthDatastore reads', () => {
     fs.writeFileSync(path.join(root, 'user/lifelog/nutrition/nutriday_adjusted.yml'), 'a: [');
     await expect(store.loadAdjustedNutritionData('user')).rejects.toThrow();
   });
+
+  it('the daily summary is written only when it says something new', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'health-same-'));
+    const store = new YamlHealthDatastore({
+      dataService: { user: { resolvePath: (rel, user) => path.join(root, user, `${rel}.yml`) } }, logger: quiet,
+    });
+    const file = path.join(root, 'user/lifelog/health.yml');
+    await store.saveHealthData('user', { '2026-01-01': { date: '2026-01-01', weight: { lbs: 150 } } });
+    const written = fs.statSync(file).ino;
+    await store.saveHealthData('user', await store.loadHealthData('user'));
+    expect(fs.statSync(file).ino).toBe(written);
+    await store.saveHealthData('user', { '2026-01-01': { date: '2026-01-01', weight: { lbs: 151 } } });
+    expect(fs.readFileSync(file, 'utf8')).toContain('151');
+  });
 });

@@ -23,6 +23,9 @@ import { InfrastructureError } from '#system/utils/errors/index.mjs';
 import { listYamlFiles, ensureDir, loadYamlSafe, saveYaml, deleteFile } from '#system/utils/FileIO.mjs';
 import { evaluateActivitySessionMatch, DEFAULT_MATCH_POLICY } from "../../../../../__app_modules/wellness/fitness/server/domain-services-activity-session-match.mjs";
 
+/** Files are read and written in one go each; other requests get their turn in between. */
+const letOthersRun = () => new Promise((resolve) => { setImmediate(resolve); });
+
 function hydrateStoredTimeline(data) {
   if (!data?.timeline?.series) return data;
   const series = {};
@@ -53,6 +56,7 @@ function compareActivityIds(a, b) {
  * @implements {IHarvester}
  */
 export class StravaHarvester extends IHarvester {
+  #asArchived = new WeakSet(); // activities whose archive file already holds exactly this
   #stravaClient;
   #lifelogStore;
   #authStore;
@@ -428,7 +432,9 @@ export class StravaHarvester extends IHarvester {
 
       // Check archive for existing HR data (try recent strava/, then media archive, then legacy)
       const archiveName = `${date}_${safeType}_${activity.id}`;
+      await letOthersRun();
       let archived = await this.#lifelogStore.load(username, `strava/${archiveName}`);
+      const recent = Boolean(archived);
       if (!archived) {
         const mediaPath = path.join(this.#getMediaArchiveDir(), archiveName);
         archived = loadYamlSafe(mediaPath);
@@ -440,7 +446,9 @@ export class StravaHarvester extends IHarvester {
         // Reuse the archived streams/detail, but let the fresh list fields
         // win — otherwise a title or description edited on Strava after the
         // first harvest never reaches the summary.
-        enriched.push({ ...archived.data, ...activity });
+        const merged = { ...archived.data, ...activity };
+        if (recent && JSON.stringify(merged) === JSON.stringify(archived.data)) this.#asArchived.add(merged);
+        enriched.push(merged);
         continue;
       }
 
@@ -505,7 +513,9 @@ export class StravaHarvester extends IHarvester {
    */
   async #saveToArchives(username, activities) {
     for (const activity of activities) {
-      if (!activity?.id) continue;
+      // Every hour sees 90 days of activities again, and nearly all are stored as they are.
+      if (!activity?.id || this.#asArchived.has(activity)) continue;
+      await letOthersRun();
 
       const date = moment(activity.start_date).tz(this.#timezone).format('YYYY-MM-DD');
       const typeRaw = activity.type || activity.sport_type || 'activity';
@@ -529,6 +539,7 @@ export class StravaHarvester extends IHarvester {
    * @private
    */
   async #generateAndSaveSummary(username, activities) {
+    await letOthersRun();
     // Load existing summary
     const existingSummary = await this.#lifelogStore.load(username, 'strava') || {};
 
@@ -562,7 +573,9 @@ export class StravaHarvester extends IHarvester {
     const sortedSummary = this.#sortByDate(cleanedSummary);
 
     // Save
+    await letOthersRun();
     await this.#lifelogStore.save(username, 'strava', sortedSummary);
+    await letOthersRun();
 
     return sortedSummary;
   }

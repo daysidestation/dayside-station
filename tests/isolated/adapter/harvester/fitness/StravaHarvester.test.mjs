@@ -310,6 +310,16 @@ describe('StravaHarvester', () => {
       const entry = Object.values(summary).flat().find(e => e.id === 555);
       expect(entry.title).toBe('Spartan Sprint');
     });
+
+    it('leaves an archive alone that already holds exactly this, and still writes the summary', async () => {
+      mockLifelogStore.load.mockImplementation(async (_u, key) => (
+        key.startsWith('strava/') ? { data: { ...listActivity, heartRateOverTime: [120, 130], homeSessionId: 'x' } } : {}
+      ));
+      const h = await build();
+      await h.harvest('kc', { daysBack: 1 });
+      expect(archiveKey()).toBeUndefined();
+      expect(Object.values(savedAt('strava')).flat()).toHaveLength(1);
+    });
   });
 
   describe('home session matching', () => {
