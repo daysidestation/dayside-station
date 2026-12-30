@@ -142,15 +142,15 @@ it('starts nothing on a screen without the launch grant', async () => {
   await allowed('member', 'post', base, { build: send({ ...start, contentId: 'sample:2' }), status: 400 });
   await allowed('member', 'post', base, { build: send({ ...start, contentId: 'sample:9' }), status: 404 });
   allowedNow = false;
-  await allowed('member', 'post', base, { build: send(start), status: 403 });
-  await allowed('member', 'get', one, { at, build: request => request.query({ device: 'den-screen' }), status: 403 });
+  await allowed('member', 'post', base, { build: send(start), status: 409 });
+  await allowed('member', 'get', one, { at, build: request => request.query({ device: 'den-screen' }), status: 409 });
   allowedNow = true;
   schedule = {}; // no window on any day
-  await allowed('member', 'post', base, { build: send(start), status: 403 });
-  await allowed('member', 'get', one, { at, build: request => request.query({ device: 'den-screen' }), status: 403 });
+  await allowed('member', 'post', base, { build: send(start), status: 409 });
+  await allowed('member', 'get', one, { at, build: request => request.query({ device: 'den-screen' }), status: 409 });
   current = service({ loadSchedule: () => { throw new Error('unreadable'); } });
-  await allowed('member', 'post', base, { build: send(start), status: 403 });
-  await allowed('member', 'get', one, { at, status: 403 });
+  await allowed('member', 'post', base, { build: send(start), status: 409 });
+  await allowed('member', 'get', one, { at, status: 409 });
   current = usual;
   schedule = null;
   deviceLauncher.launch.mockRejectedValue(new Error('no answer'));
