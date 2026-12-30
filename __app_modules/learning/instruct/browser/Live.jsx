@@ -78,7 +78,7 @@ export function Live({ api }) {
         : <Link state={location.state} to={instructLocation(location, { view: 'schedule' })}>Choose a scheduled lesson</Link>}
     </header>
     {api.calls && !lesson && !assignmentId && <PianoCalls calls={api.calls} />}
-    {api.live === false ? null : lesson ? <Room key={lesson} api={api} sessionId={lesson} /> :
+    {lesson ? <Room key={lesson} api={api} sessionId={lesson} /> :
       <SchoolRead load={api.sessions} label="Live lessons" placeholder={LiveShape}>{({ sessions }, deny) =>
         <>
         {assignmentId && !sessions.some(row => row.assignmentId === assignmentId) ? <SchoolRead load={api.enrollments} onDenied={deny} label="Assignment" placeholder={AssignmentsShape}>{({ runs, learners }) => {
@@ -318,7 +318,7 @@ function Room({ api, sessionId, assignmentId }) {
       {snapshot.cues && directing && <CueControls key={'cues:' + snapshot.slotId} {...{ snapshot, busy, send, cueHost, setPreviewing }} findClips={api.findClips} />}
       {snapshot.presentation?.args && <Overlay key={'overlay:' + snapshot.presentation.index} live={snapshot.presentation} cueHost={cueHost} setOverlayHost={setOverlayHost}
         dismiss={directing ? () => send.current?.('dismiss') : undefined} />}
-      {snapshot.assignmentId && state === 'paused' && !pending && directing &&
+      {api.handoff !== false && snapshot.assignmentId && state === 'paused' && !pending && directing &&
         (snapshot.handoff ? <p role="status">Waiting for the learner to accept on another screen. Resuming here cancels the offer.</p>
           : <nav aria-label="Handoff">
             {button('offer', 'Offer handoff')}

@@ -1,5 +1,6 @@
+import { DISPATCH_KEY, extensionOrigin } from '../../../shared/contracts/devices/dispatchExtension.mjs'
 import { createServer } from 'node:https'
-import { createPublicKey, verify } from 'node:crypto'
+import { createHash, createPublicKey, verify } from 'node:crypto'
 import { test, expect as assert, chromium } from '@playwright/test'
 import { build as bundle } from 'esbuild'
 import { execFileSync } from 'node:child_process'
@@ -141,6 +142,8 @@ async function browse(folder) {
   // A fresh extension opens its Settings by itself, over whatever tab is in front.
   await expect.poll(() => context.pages().some(page => page.url().endsWith('/options.html')), { timeout: 45_000 }).toBe(true)
   const base = new URL('.', worker.url()).href
+  // The browser makes the id the station knows, wherever the files lie.
+  expect(base).toBe(extensionOrigin(createHash('sha256').update(Buffer.from(DISPATCH_KEY, 'base64')).digest('hex')) + '/')
   /** The popout's own page in a tab, opened with what `ds` or a menu would have left for it. */
   const open = async (hash, at = origin) => {
     const page = await context.newPage()

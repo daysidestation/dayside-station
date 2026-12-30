@@ -1,4 +1,5 @@
 import { dirname, join } from 'node:path/posix'
+import { DISPATCH_KEY } from '../../../shared/contracts/devices/dispatchExtension.mjs'
 import { featureList } from './worker.js'
 
 const home = '__platforms/chromium/shell/'
@@ -16,6 +17,8 @@ const reserved = new Set([...shellFiles, ...assets, ...built, 'features.js', 'ma
 const shell = () => ({
   manifest_version: 3,
   name: 'Dayside Dispatch',
+  // Its id comes from this, and the station knows it by that id. Without it the id would follow the folder it lies in.
+  key: DISPATCH_KEY,
   version: '0.0.2',
   description: 'Capture and send to your Dayside Station from any page.',
   permissions: ['activeTab', 'alarms', 'contextMenus', 'storage'],
