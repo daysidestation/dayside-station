@@ -43,7 +43,7 @@ export const definitions = [
     {...mix,controls:object,audience,filter:object,remainingSeconds:number,etaSeconds:number,upNext:object,nextFeatured:object},
     {volumePercent:'percent',position:'seconds',remainingSeconds:'seconds',etaSeconds:'seconds'}),
     validate:p => validMix(p) && validateSessionSnapshot(p).valid && (!('audience' in p) || audience(p.audience))},
-  base('piano.practice','piano','Piano practice','exercise open',{instrument:text,performing:bool},{voice:text,exercise:text}),
+  base('piano.practice','piano','Piano practice','exercise open',{instrument:text,performing:bool},{voice:text,exercise:text,cover:text}),
   base('piano.studio','piano','Studio','Studio mounted',{recording:bool}),
   base('game.session','gaming','Game','single run',{gameId:text,title:text,phase:text},
     {runId:text,platform:text,systemId:text,systemLabel:text,runtime:text,playSeconds:number,participants:list(text),

@@ -2126,6 +2126,9 @@ export default function ExerciseRun({ instance, score, requirement = null, pract
   }, [setScoreRun, performing]);
   const passage = score ? passageRange(score) : null;
   useScorePlace('bars', passage && { from: passage.start, to: passage.end });
+  // Told once a bar, and only by a run in progress.
+  const barInPlay = performing && passage ? /^measure:(\d+)$/.exec(String(askEvents?.[visualCursor.index]?.spanId ?? '')) : null;
+  useScorePlace('playing', barInPlay && { bar: Number(barInPlay[1]) });
   usePianoPractice(setScoreRun || unavailableReason || challenge ? null : instance && (subject?.title ?? instance.id), performing);
   const onPhaseRef = useRef(onPhase); onPhaseRef.current = onPhase;
   useEffect(() => { onPhaseRef.current?.(hostPhase); }, [hostPhase]);

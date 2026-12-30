@@ -140,10 +140,13 @@ export function createMediaShare({ configService, contentRegistry, screens, noti
   try { pipedImageHosts = pipedHost ? [new URL(pipedHost).hostname] : []; } catch { pipedImageHosts = []; }
   const archive = new ArchiveContentSource({ logger });
   contentRegistry.register(archive, { category: 'media', provider: 'archive' });
+  // The household's Plex server says who it is once; until it has, it is asked again.
+  let plexId = null;
+  const plexServer = async () => (plexId ??= (await contentRegistry.get?.('plex')?.client?.request?.('/identity'))?.MediaContainer?.machineIdentifier ?? null);
   let sources = [];
   const imageHosts = () => [...sources.flatMap((s) => s.imageHosts ?? []), ...pipedImageHosts];
   const bySite = createShareSources({
-    fetcher, archive, resolveItem, logger, web: contentRegistry.get?.('url') ?? null, immichWebUrl: configService.getAdapterConfig?.('immich')?.webUrl ?? null, metadata: { oembed: { get: fetchYouTubeOEmbed }, piped, ytdlp },
+    fetcher, archive, resolveItem, logger, web: contentRegistry.get?.('url') ?? null, plexServer, metadata: { oembed: { get: fetchYouTubeOEmbed }, piped, ytdlp },
     probeImage: (url, options) => probeShareImage(url, { ...options, allowHosts: imageHosts() }),
   });
   sources = Object.values(bySite);

@@ -2500,7 +2500,7 @@ piece, a result, the "who is practising" row. A hold ring says the hold is count
   portal from `LearnCoach`); the drill's own rail shows where you are, the menu the way.
 
 Each choice wears its key's staff card and keeps that key whatever else is offered; a choice with
-nothing to do now is a plain empty key in its place:
+nothing to do now is not drawn and its key does nothing. Up to six choices stand in one row, more in two:
 
 | Key | Choice |
 |-----|--------|

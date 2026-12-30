@@ -118,3 +118,18 @@ it('refuses a feature that sets the identity or a file the shell owns', () => {
   for (const entry of ['unsent.js', 'app.js', 'part-1.js']) expect(() => pack({ entry })).toThrow(/duplicate/)
   expect(pack({ entry: 'a.js' }).has('features.js')).toBe(true)
 })
+
+it('packs the shared files a feature names, and refuses one it does not name', () => {
+  const pack = (shared, code) => {
+    const files = { 'a/index.json': JSON.stringify({ entry: 'a.js', shared }), 'a/index.js': code, 'shared/contracts/media/someTable.mjs': 'export const x = 1' }
+    return chromiumPackage({ schema: 1, target: { platform: 'chromium' }, modules: [{ entry: 'a/index.js' }] },
+      path => files[path] ? Buffer.from(files[path]) : path.startsWith('__platforms/') ? Buffer.from('') : undefined)
+  }
+  const uses = "import { x } from '../../../shared/contracts/media/someTable.mjs'"
+  const packed = pack(['contracts/media/someTable.mjs'], uses)
+  expect(packed.get('a.js').toString()).toBe("import { x } from './shared-some-table.js'")
+  expect(packed.get('shared-some-table.js').toString()).toBe('export const x = 1')
+  expect(() => pack([], uses)).toThrow(/Unselected/)
+  expect(() => pack(['contracts/media/none.mjs'], uses)).toThrow(/Missing/)
+  expect(() => pack(['../secrets.mjs'], uses)).toThrow(/Invalid/)
+})
