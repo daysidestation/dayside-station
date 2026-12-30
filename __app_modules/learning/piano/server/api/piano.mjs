@@ -1404,14 +1404,14 @@ export function createPianoRouter({ pairedPractice, pianoStation, pairFor, piano
 
   // ── Home desk: each player's current piece and next step ───────────────────
   router.get('/activity/desk', asyncHandler(async (req, res) => {
-    res.json(pianoContainer.getPianoDesk().execute());
+    res.json(await pianoContainer.getPianoDesk().execute());
   }));
 
   // ── One player's pieces, newest first (the office screen's piece picker) ───
   router.get('/activity/desk/:userId', asyncHandler(async (req, res) => {
     const { userId } = req.params;
     if (!safeSegment(userId)) return res.status(400).json({ error: 'invalid user' });
-    const player = pianoContainer.getPianoDesk().forPlayer(userId);
+    const player = await pianoContainer.getPianoDesk().forPlayer(userId);
     if (!player) return res.status(404).json({ error: 'unknown player' });
     res.json(player);
   }));

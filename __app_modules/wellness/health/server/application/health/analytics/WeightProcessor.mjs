@@ -14,6 +14,7 @@
 import moment from 'moment-timezone';
 import { ValidationError } from '#domains/core/errors/index.mjs';
 
+// Days are written YYYY-MM-DD throughout, so their plain order is their order in time.
 export class WeightProcessor {
   #lifelogStore;
   #logger;
@@ -54,9 +55,12 @@ export class WeightProcessor {
       }
 
       // Sort by date and take last 5 months (~150 days)
+      // Each date is parsed once: parsed inside the comparison, the sort alone held the server for most of a second.
       const last5Months = withingsData
-        .sort((a, b) => moment(a.date).valueOf() - moment(b.date).valueOf())
-        .slice(-150);
+        .map((row) => ({ row, at: moment(row.date).valueOf() }))
+        .sort((a, b) => a.at - b.at)
+        .slice(-150)
+        .map(({ row }) => row);
 
       // Convert array to date-keyed object with all measurements per date
       const measurementsByDate = this.#groupByDate(last5Months);
@@ -101,7 +105,7 @@ export class WeightProcessor {
       weightData = this.#removeTempKeys(weightData);
 
       // Sort by date (oldest first)
-      const dates = Object.keys(weightData).sort((a, b) => moment(a).valueOf() - moment(b).valueOf());
+      const dates = Object.keys(weightData).sort();
       const finalWeightData = {};
       for (const date of dates) {
         finalWeightData[date] = weightData[date];
@@ -166,7 +170,7 @@ export class WeightProcessor {
         time: latest.time,
       });
     }
-    sortedRecords.sort((a, b) => moment(a.date).valueOf() - moment(b.date).valueOf());
+    sortedRecords.sort((a, b) => a.date.localeCompare(b.date));
 
     // Extrapolate to today if needed
     const today = moment().format('YYYY-MM-DD');
@@ -203,7 +207,7 @@ export class WeightProcessor {
    * @private
    */
   #interpolateKeyedValues(allDates, key) {
-    const dateArray = Object.keys(allDates).sort((a, b) => moment(a).valueOf() - moment(b).valueOf());
+    const dateArray = Object.keys(allDates).sort();
 
     for (let i = 0; i < dateArray.length; i++) {
       const d = dateArray[i];
@@ -258,7 +262,7 @@ export class WeightProcessor {
    * @private
    */
   #rollingAverage(items, key, windowSize) {
-    const dates = Object.keys(items).sort((a, b) => moment(a).valueOf() - moment(b).valueOf());
+    const dates = Object.keys(items).sort();
 
     // Stage 1: Rolling average of observed values. Missing calendar days stay
     // in the window but contribute neither a value nor a denominator count.
@@ -327,7 +331,7 @@ export class WeightProcessor {
    * @private
    */
   #trendline(values, key, n) {
-    const dates = Object.keys(values).sort((a, b) => moment(a).valueOf() - moment(b).valueOf());
+    const dates = Object.keys(values).sort();
 
     for (let i = 0; i < dates.length; i++) {
       if (i < n) {
@@ -355,7 +359,7 @@ export class WeightProcessor {
    */
   #extrapolateToPresent(values) {
     const keysToExtrapolate = ['lbs_adjusted_average', 'fat_percent_adjusted_average'];
-    const allRecords = Object.keys(values).sort((a, b) => moment(a).valueOf() - moment(b).valueOf());
+    const allRecords = Object.keys(values).sort();
     const mostRecentRecord = allRecords[allRecords.length - 1];
 
     const presentDate = moment().format('YYYY-MM-DD');
@@ -383,7 +387,7 @@ export class WeightProcessor {
    * @private
    */
   #caloricBalance(values) {
-    const dates = Object.keys(values).sort((a, b) => moment(a).valueOf() - moment(b).valueOf());
+    const dates = Object.keys(values).sort();
     const caloriesPerPound = 3500;
 
     for (const date of dates) {
@@ -405,7 +409,7 @@ export class WeightProcessor {
    * @private
    */
   #addWaterWeight(values) {
-    const dates = Object.keys(values).sort((a, b) => moment(a).valueOf() - moment(b).valueOf());
+    const dates = Object.keys(values).sort();
 
     // Find minimum difference between measurement and avg
     let minDiff = null;

@@ -40,23 +40,32 @@ import { hasLearnOwnerConflict } from '../../portable/music/sheetMusicLearnFile.
 import { ILoopManifestSource } from '../application/ports/ILoopManifestSource.mjs';
 import { DirectoryLoopManifestSource } from './DirectoryLoopManifestSource.mjs';
 
+function freezeAll(value) {
+  if (value && typeof value === 'object' && !Object.isFrozen(value)) {
+    Object.freeze(value);
+    for (const child of Object.values(value)) freezeAll(child);
+  }
+  return value;
+}
+
 export class YamlPianoStudioDatastore extends ILoopManifestSource {
   // The desk scans more files than fit in the general YAML cache. Keep
   // practice local to this store so a scan cannot evict unrelated data.
   #practice = new Map();
-  #practiceRecord(base) {
+  // `shared`: the kept record itself, frozen, for a reader that changes nothing.
+  // A player's records are megabytes, and copying them all costs as much as reading them.
+  #practiceRecord(base, { shared = false } = {}) {
     const file = resolveYamlPath(base);
     if (!file) return {};
     const signature = fileSignature(file);
     const cached = this.#practice.get(file);
-    if (signature && cached?.signature === signature) return structuredClone(cached.record);
-    const record = loadYaml(base) || {};
+    if (signature && cached?.signature === signature) return shared ? cached.record : structuredClone(cached.record);
+    const record = freezeAll(loadYaml(base) || {});
     if (signature) {
       this.#practice.set(file, { signature, record });
       if (this.#practice.size > 256) this.#practice.delete(this.#practice.keys().next().value);
-      return structuredClone(record);
     }
-    return record;
+    return shared ? record : structuredClone(record);
   }
 
   #configService;
@@ -220,17 +229,28 @@ export class YamlPianoStudioDatastore extends ILoopManifestSource {
   /**
    * Every practice record of one player, with its score key. One that cannot be read is left out. `strict` throws
    * for a file the disk will not give, which may work later; a file that is not YAML never will, and is still left out.
+   * `shared` hands out the kept records themselves, frozen.
    */
-  listPractice(userId, { strict = false } = {}) {
+  listPractice(userId, { strict = false, shared = false } = {}) {
     const dir = this.#userPianoDir(userId, 'practice');
     if (!dir) return [];
     return listYamlFiles(dir).flatMap((scoreKey) => {
-      try { return [{ scoreKey, record: this.#practiceRecord(path.join(dir, scoreKey)) }]; } catch (error) {
+      try { return [{ scoreKey, record: this.#practiceRecord(path.join(dir, scoreKey), { shared }) }]; } catch (error) {
         if (strict && error?.name !== 'YAMLException') throw error;
         this.#logger?.warn?.('piano.practice.unreadable', { userId, scoreKey, error: error.message });
         return [];
       }
     });
+  }
+
+  /** Read one player's records ahead, a file at a time, so that the server can answer others in between. */
+  async readPracticeAhead(userId) {
+    const dir = this.#userPianoDir(userId, 'practice');
+    for (const scoreKey of dir ? listYamlFiles(dir) : []) {
+      // Unreadable: listPractice says so.
+      try { this.#practiceRecord(path.join(dir, scoreKey), { shared: true }); } catch { /* listPractice reports it */ }
+      await new Promise((resolve) => { setImmediate(resolve); });
+    }
   }
 
   /** Content ids of the sheet-music library, as `files:docs/sheet-music/...`. */

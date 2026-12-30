@@ -173,7 +173,7 @@ export class GetPianoDesk {
    * every one, each projected exactly as the strip projects its one.
    */
   #pieces(userId, scoreIds, dayKey, limit) {
-    const records = [...(this.#datastore.listPractice(userId) ?? [])]
+    const records = [...(this.#datastore.listPractice(userId, { shared: true }) ?? [])]
       .sort((a, b) => latestActivity(b.record).localeCompare(latestActivity(a.record)));
     // Reviews played today in each record, so every piece is projected with the ones played in the others.
     const played = records.map((entry) => reviewsPlayedOn(entry.record?.learnCoach, dayKey));
@@ -280,8 +280,9 @@ export class GetPianoDesk {
    * card never disagree: the strip's card comes first, the rest newest first.
    * Null for someone not on the roster.
    */
-  forPlayer(userId) {
+  async forPlayer(userId) {
     if (!this.#configProjection.roster().includes(userId)) return null;
+    await this.#datastore.readPracticeAhead?.(userId);
     const scoreIds = this.#scoreIds();
     const pieces = this.#pieces(userId, scoreIds, this.#dayKey(), Infinity);
     // The strip's card leads, so the picker and the home card never disagree.
@@ -290,19 +291,27 @@ export class GetPianoDesk {
     return { userId, name: this.#name(userId), pieces: listed.map(strip) };
   }
 
-  execute() {
+  async execute() {
     const scoreIds = this.#scoreIds();
     const dayKey = this.#dayKey();
     const assignments = this.#assignments();
-    const players = this.#configProjection.roster().map((userId) => {
-      try { return this.#player(userId, scoreIds, dayKey, assignments); } catch (error) {
-        this.#logger.warn?.('piano.desk.player_skipped', { userId, error: error.message });
-        const profile = this.#configProjection.profile(userId);
-        return { userId, name: profile?.display_name || profile?.username || userId, piece: null };
-      }
-    });
+    const players = [];
+    for (const userId of this.#configProjection.roster()) {
+      players.push(await this.#playerOrNone(userId, scoreIds, dayKey, assignments));
+    }
     players.sort((a, b) => String(b.piece?.practicedAt ?? '').localeCompare(String(a.piece?.practicedAt ?? '')));
     return { players };
+  }
+
+  async #playerOrNone(userId, scoreIds, dayKey, assignments) {
+    try {
+      await this.#datastore.readPracticeAhead?.(userId);
+      return this.#player(userId, scoreIds, dayKey, assignments);
+    } catch (error) {
+      this.#logger.warn?.('piano.desk.player_skipped', { userId, error: error.message });
+      const profile = this.#configProjection.profile(userId);
+      return { userId, name: profile?.display_name || profile?.username || userId, piece: null };
+    }
   }
 }
 
