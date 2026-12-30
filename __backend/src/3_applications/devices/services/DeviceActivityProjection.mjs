@@ -31,7 +31,7 @@ function playback(p,detail,principal) {
   const result = {
     ...scalar(p,['sessionId','state','position','remainingSeconds','etaSeconds']),
     currentItem:item(p.currentItem),queue:{items:[],currentIndex:-1,upNextCount:0},
-    config:pick(p.config,['shuffle','repeat','shader','volume','playbackRate','fit','fullscreen']),
+    config:pick(p.config,['shuffle','repeat','shader','volume','playbackRate','fit','picture','fullscreen']),
     meta:pick(p.meta,['ownerId','updatedAt']),
   };
   if (detail) {
