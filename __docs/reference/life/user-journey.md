@@ -12,7 +12,10 @@ Choose a section in the left sidebar or use the section picker on smaller screen
 
 - **Now** opens **Today**. **Inbox** and **To-dos** show the full lists of pending decisions. Choose an item to review it or open **Triage** to work through the queue. **In focus** shows today's scheduled goals.
 - **Lately** opens **Overview**. Move between **Recent days**, **Photos** and **Reflections** to explore the same 7 or 30 days. Photos appears when viewing your own account. Choose a reflection question to start a review with those dates.
+- **Lifelog** opens **Timeline**. In Week, each date shows the kinds of activity recorded that day. The same labels and icons appear in **Recorded days**. **Email**, **To-do list** and **Music log** describe what you did regardless of the connected service. **Project tasks** stays separate from **To-do list** because it also counts newly created tasks.
 - **My Story** keeps **Current chapter** and **Volume Zero** at the top. **By time** groups Daily records, Weeklies, Years and Volumes. **By story** groups Memories, Milestones and Threads. Switching collections keeps the current draft in memory.
+
+While records load, each view holds space for its own rows, photos or charts. You can still change the date or filters while Lifelog reads the selected period. If a refresh fails, you can retry while reading the last available results. Switching members or losing access clears those results.
 
 ## Finding a feature
 

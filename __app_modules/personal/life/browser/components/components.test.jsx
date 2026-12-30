@@ -1,7 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
-import { LifePage, EmptyState, LoadingState, ErrorState, SectionCard } from "./index.js";
+import { MemoryRouter } from 'react-router-dom';
+import { DataSlot } from '@/lib/ui';
+import { LifeRouteShape } from './LifeRouteShape.jsx';
+import { LifePage, EmptyState, ErrorState, SectionCard } from './index.js';
 
 const wrap = (ui) => render(<MantineProvider>{ui}</MantineProvider>);
 
@@ -12,7 +15,7 @@ describe('Life primitives', () => {
     expect(screen.getByText('Add')).toBeInTheDocument();
     expect(screen.getByText('body')).toBeInTheDocument();
   });
-  // EmptyState/LoadingState/SectionCard are straight re-exports of the DS
+  // EmptyState/SectionCard are straight re-exports of the DS
   // components now (see index.js) — their own contracts are covered by
   // frontend/src/lib/ui/states.test.jsx and cards.test.jsx. Here we just pin
   // that Life's call-site prop shape (title/hint/action) still renders.
@@ -22,10 +25,17 @@ describe('Life primitives', () => {
     expect(screen.getByText('Add one to get started.')).toBeInTheDocument();
     expect(screen.getByText('Add goal')).toBeInTheDocument();
   });
-  it('LoadingState is busy while loading', () => {
-    const { container } = wrap(<LoadingState label="plan" />);
-    expect(container.querySelector('[aria-busy="true"]')).toBeInTheDocument();
-    expect(screen.getByLabelText('Loading plan')).toBeInTheDocument();
+  it.each([
+    ['log', '.life-log-week'], ['now', '.life-now'], ['lately', '.life-lately'],
+    ['story', '.life-story'], ['plan/goals', '.life-goal-item'], ['coach', '.life-ask'],
+  ])('holds the %s layout without interactive controls while resolving a member', (path, selector) => {
+    const { container } = wrap(<MemoryRouter initialEntries={['/life/' + path]}>
+      <DataSlot name="profile" outcome="loading" placeholder={LifeRouteShape} />
+    </MemoryRouter>);
+    const held = container.querySelector('[aria-busy="true"] .ds-slot__body[aria-hidden="true"]');
+    expect(held.querySelector(selector)).toBeInTheDocument();
+    expect(held.querySelector('button, a, input, select, textarea, [tabindex], .ds-slot__fallback')).toBeNull();
+    if (path === 'log') expect(held.querySelectorAll('.life-day-link')).toHaveLength(7);
   });
   it('ErrorState normalizes a string error into the DS message field and retries', () => {
     let retried = false;

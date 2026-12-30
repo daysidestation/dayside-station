@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import { Group, Text, Textarea } from '@mantine/core';
 import { Button, UiIcon } from '@/lib/ui';
 import { AnswerInput } from "./AnswerInput.jsx";
@@ -69,8 +69,8 @@ function Choices({ card, onChoice, busy, exclude = [] }) {
 function ReplyBody({ card, busy, highlightSend, onSend, onDraftChange, onSkip, onChoice }) {
   const [body, setBody] = useState(card.draftBody ?? '');
   const [editing, setEditing] = useState(!card.draftBody);
-  // A new draft from the server (a voice/text revision) replaces what is shown.
-  useEffect(() => { setBody(card.draftBody ?? ''); if (card.draftBody) setEditing(false); }, [card.draftBody]);
+  // Show the server's revision in the same frame as its confirmation.
+  useLayoutEffect(() => { setBody(card.draftBody ?? ''); if (card.draftBody) setEditing(false); }, [card.draftBody]);
   const edited = body.trim() !== (card.draftBody ?? '').trim();
   const others = (card.choices ?? []).filter((c) => c.key !== 'send');
   return (

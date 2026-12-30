@@ -20,6 +20,10 @@ import { PageRenditionService } from '../__capabilities/content-catalog/server/a
 import { RemoteThumbnailService } from '../__capabilities/content-catalog/server/application/proxy/RemoteThumbnailService.mjs';
 import { PlaybackAudiencePolicy } from '../__app_modules/media/media-library/server/application/PlaybackAudiencePolicy.mjs';
 
+// Each mounted contract can issue dozens of sequential HTTP requests. Use the
+// same wall-clock ceiling as the Director contract on shared build hosts.
+vi.setConfig({ testTimeout: 120_000 });
+
 const prefix = '/api/v1/proxy';
 const providers = ['abs', 'immich', 'komga', 'plex', 'plex-live', 'plex-live-art', 'reddit'];
 const content = 'fixture media';

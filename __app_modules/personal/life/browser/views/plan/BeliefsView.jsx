@@ -1,11 +1,13 @@
 import { useId, useState } from 'react';
 import { localDateKey } from '@/lib/calendarDay.js';
 import { Stack, Group, Progress, TextInput, Select } from '@mantine/core';
+import { PlanReadSlot } from './PlanReadSlot.jsx';
+import { BeliefsShape } from './PlanShapes.jsx';
 import './Plan.scss';
 import { Button, Sheet, StateMessage, SubmitButton, createAppLogger, useSheetSubmission } from '@/lib/ui';
 import { useBeliefs } from "../../hooks/useLifePlan.js";
 import { beliefConfidenceColor } from "../../theme/semantics.js";
-import { LifePage, LoadingState, ErrorState } from "../../components/index.js";
+import { LifePage } from "../../components/index.js";
 import { formatDate } from "../../lib/format.js";
 import { PlanCreateSheet } from "./PlanCreateSheet.jsx";
 
@@ -105,24 +107,17 @@ function BeliefCreateSheet({ onClose, createBelief }) {
 }
 
 export function BeliefsView({ username }) {
-  const { beliefs, loading, error, refetch, addEvidence, createBelief } = useBeliefs(username);
+  const { beliefs, hasResult, loading, error, refetch, addEvidence, createBelief } = useBeliefs(username);
   const beliefDescriptionPrefix = useId();
   const [addingTo, setAddingTo] = useState(null);
   const [creating, setCreating] = useState(false);
   const close = () => setCreating(false);
 
-  const hasBeliefs = beliefs.length > 0;
-  const initialLoading = loading && !hasBeliefs;
-  const readError = error && <ErrorState label="Beliefs" error={error} onRetry={refetch} />;
-  const actions = (!initialLoading && !error) || creating
+  const actions = hasResult || creating
     ? <Button density="compact" onClick={() => setCreating(true)}>Add belief</Button> : undefined;
-  let content;
-  if (initialLoading) content = <LoadingState />;
-  else if (error && !hasBeliefs) content = readError;
-  else content = (
+  const empty = <p className="life-muted">No beliefs defined yet. What do you expect to happen when you change one habit?</p>;
+  const content = (
     <div className="life-plan">
-      {readError}
-      {!hasBeliefs && <p className="life-muted">No beliefs defined yet. What do you expect to happen when you change one habit?</p>}
       {beliefs.map(b => {
         const effectiveConf = b.effective_confidence ?? b.confidence ?? 0;
         const statementId = `${beliefDescriptionPrefix}-statement-${b.id}`;
@@ -155,8 +150,11 @@ export function BeliefsView({ username }) {
 
   return (
     <>
-      <LifePage title="Beliefs" actions={actions} scrollReady={hasBeliefs || (!initialLoading && !error)}>
-        {content}
+      <LifePage title="Beliefs" actions={actions} scrollReady={hasResult}>
+        <PlanReadSlot label="Beliefs" data={hasResult ? beliefs : null} loading={loading}
+          error={error} refetch={refetch} placeholder={BeliefsShape} empty={empty}>
+          {content}
+        </PlanReadSlot>
       </LifePage>
       {creating && <BeliefCreateSheet createBelief={createBelief} onClose={close} />}
       {addingTo && <BeliefEvidenceSheet beliefId={addingTo} addEvidence={addEvidence} onClose={() => setAddingTo(null)} />}

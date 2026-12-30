@@ -349,6 +349,7 @@ import { createMemberAccess } from '#composition/memberAccess.mjs';
 import { CONNECTABLE_SERVICES, createServiceConnections } from '#composition/serviceConnections.mjs';
 import { connectionBody } from '#api/v1/routers/admin/integrations.mjs';
 import { createRecordingStation } from '../../__app_modules/wellness/recording/server/composition-station.mjs';
+import { createDemoReset } from './5_composition/demoReset.mjs';
 import { createDemoDirectorRouter } from './5_composition/demoDirector.mjs';
 import { createVirtualHardware } from './5_composition/virtualHardware.mjs';
 import { createAdminRecheck, createStarterLibraryStation, installedStarterLibraryRouter, starterLibrarySettings } from '#composition/starterLibrary.mjs';
@@ -914,6 +915,9 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     // False in the off and warn access modes: a router with rules of its own must not
     // refuse what today's checks let in (__docs/reference/iam/warning-mode.md).
     req.accessEnforced = Boolean(rollout.required);
+    // Scoped sign-in has its own gate. Preserve the existing household
+    // projection until enforcement. Pair-ahead supplies its own reader below.
+    if (scopedAuthRuntime && !req.accessEnforced) req.rewardReader = () => ({ home: true });
     next();
   }));
 
@@ -6196,6 +6200,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   v1Routers.admin = createAdminRouter({
     checkAuthority,
     recordingRouter: recordingStation?.operatorRouter,
+    demoReset: createDemoReset({ checkAuthority: signedInAdmin }),
     directorRouter: createDemoDirectorRouter({
       dataDir: configService.getDataDir(), mediaDir: configService.getMediaDir(), checkAuthority,
       nameOf: displayNameOf,

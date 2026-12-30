@@ -1,18 +1,17 @@
 import { useId, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Button, LoadingState, UiIcon, useRetryRegion } from '@/lib/ui';
-import { useLifeFeatures } from '../../hooks/useLifeFeatures.js';
+import { Button, DataSlot, dataOutcome, UiIcon, useRetryRegion } from '@/lib/ui';
+import { canCapture, useLifeFeatures } from '../../hooks/useLifeFeatures.js';
 import { useLifeUsername } from '../../hooks/useLifeUser.js';
 import { useTriage } from '../../hooks/useTriage.js';
 import { formatDate } from '../../lib/format.js';
 import { FocusGoals } from './FocusGoals.jsx';
+import { DecisionListShape, NOW_TITLES as TITLES, PREVIEW, QueueShape } from './NowShapes.jsx';
 import { TriageLogin } from './triage/TriageLogin.jsx';
 import { needsResolution, pendingDecision } from './triage/decisions.js';
 import './Now.scss';
 
 const SESSION = '/life/now/triage';
-const PREVIEW = 3;
-const TITLES = { today: 'Now', inbox: 'Inbox decisions', todos: 'To-do decisions', focus: 'Today’s goals' };
 
 function DecisionList({ title, cards, owner, full = false }) {
   const [expanded, setExpanded] = useState(false);
@@ -49,7 +48,7 @@ function DecisionList({ title, cards, owner, full = false }) {
   </section>;
 }
 
-function RunTriage({ summary, run, loading, onRefresh }) {
+function RunTriage({ summary, run, loading, stale, onRefresh }) {
   const [running, setRunning] = useState(false);
   const [feedback, setFeedback] = useState(null);
   const id = useId();
@@ -75,7 +74,7 @@ function RunTriage({ summary, run, loading, onRefresh }) {
       <small id={id}>{dry
         ? 'Dry run previews automatic changes. Your decisions in triage still take effect.'
         : 'Running triage can archive email, save drafts and close stale to-dos automatically.'}</small>
-      <Button variant="secondary" density="compact" busy={running} disabled={loading}
+      <Button variant="secondary" density="compact" busy={running} disabled={loading || stale}
         aria-describedby={id} onClick={start}>{running ? 'Running…' : 'Run triage'}</Button>
     </div>
     <div role="status">{running ? 'Checking mail and to-dos…' : feedback?.text}</div>
@@ -90,14 +89,7 @@ function RunTriage({ summary, run, loading, onRefresh }) {
 }
 
 function QueueContent({ t, owner, retry, section }) {
-  const { summary, session, loading, needsLogin, error } = t;
-  if (needsLogin) return <TriageLogin signInReason={t.signInReason} onLogin={retry} />;
-  if (loading && !session) return <LoadingState label="triage" />;
-  if (!error && summary?.enrolled === false) return <p className="life-muted">Triage isn’t set up for this account.</p>;
-  if (error || !summary?.enrolled || !session) {
-    return <div role="status">Triage unavailable. <Button density="compact" variant="plain" onClick={retry}>Retry</Button></div>;
-  }
-
+  const { summary, session, loading } = t;
   const cards = session.cards ?? [];
   const pending = cards.filter(pendingDecision);
   const inbox = pending.filter(card => card.kind === 'email');
@@ -120,13 +112,20 @@ function QueueContent({ t, owner, retry, section }) {
       <DecisionList title={TITLES.inbox} cards={inbox} owner={owner} />
       <DecisionList title={TITLES.todos} cards={todos} owner={owner} />
     </div> : <p className="life-muted">No pending decisions.{cards.length > 0 && ' You can still review the last run.'}</p>}
-    <RunTriage summary={summary} run={t.run} loading={loading} onRefresh={retry} />
+    <RunTriage summary={summary} run={t.run} loading={loading} stale={!!t.error} onRefresh={retry} />
   </>;
 }
 
 function TriageQueue({ owner, section }) {
   const t = useTriage({ withSession: true });
   const { regionProps, retry } = useRetryRegion(t.refetch, t.loading);
+  const enrolled = t.summary?.enrolled;
+  const outcome = dataOutcome({
+    data: enrolled === false ? false : t.session,
+    loading: t.loading,
+    error: t.error || !t.session,
+    isEmpty: data => data === false,
+  });
   return <section aria-label="Triage" className="life-now-queue" {...regionProps}>
     {section === 'today' && <div className="life-row">
       <h3>Triage</h3>
@@ -135,7 +134,15 @@ function TriageQueue({ owner, section }) {
           Start triage <UiIcon name="forward" />
         </Link>}
     </div>}
-    <QueueContent t={t} owner={owner} retry={retry} section={section} />
+    {t.needsLogin ? <TriageLogin signInReason={t.signInReason} onLogin={retry} /> :
+      <DataSlot name="triage" className="life-now-queue" outcome={outcome}
+        placeholder={section === 'today' ? QueueShape : DecisionListShape}
+        empty={<p className="life-muted">Triage isn’t set up for this account.</p>}
+        refreshFailed={!!t.error}
+        refused={<><span>{t.session ? 'Couldn’t refresh triage.' : 'Triage unavailable.'}</span>
+          <Button density="compact" variant="plain" onClick={retry}>Retry</Button></>}>
+        <QueueContent t={t} owner={owner} retry={retry} section={section} />
+      </DataSlot>}
   </section>;
 }
 
@@ -144,11 +151,10 @@ export function Now({ onCapture, onCustomize, section = 'today' }) {
   const owner = useLifeUsername();
   const triage = section !== 'focus' && enabled('triage');
   const focus = (section === 'today' || section === 'focus') && enabled('focus') && enabled('goals');
-  const capture = enabled('capture') && (enabled('journal') || enabled('story') || enabled('notes'));
   return <div className="life-now">
     <header className="life-row">
       <h2>{TITLES[section]}</h2>
-      {capture && <Button variant="secondary" density="compact" wrapLabel={false} onClick={onCapture}>
+      {canCapture(enabled) && <Button variant="secondary" density="compact" wrapLabel={false} onClick={onCapture}>
         <UiIcon name="edit" /> Capture
       </Button>}
     </header>

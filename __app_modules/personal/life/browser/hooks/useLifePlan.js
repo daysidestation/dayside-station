@@ -1,3 +1,4 @@
+import { accessDenied } from '../lib/accessDenied.js';
 import { useState, useCallback } from 'react';
 import { invalidateApiResources, readApiResource, resetApiResourceCache, useApiResource } from "../../../../../frontend/src/lib/hooks/useApiResource.js";
 import getLogger from "../../../../../frontend/src/lib/logging/Logger.js";
@@ -25,7 +26,9 @@ function usePlanMember(username) {
 // Await the GET after a write. A read failure belongs to the retryable view,
 // while the caller still receives the successful write and closes its editor.
 function usePlanRead(path, user, label, swr = Boolean(user)) {
-  const { data, loading, revalidating, error, refresh } = useApiResource(path, { swr, label, logger: logger() });
+  const { data, hasResult, loading, revalidating, error, refresh } = useApiResource(path, {
+    swr, label, logger: logger(), clearDataOnError: accessDenied,
+  });
   const refetch = useCallback(async () => {
     try { await refresh(); } catch { /* The resource exposes the GET error. */ }
   }, [refresh]);
@@ -46,7 +49,7 @@ function usePlanRead(path, user, label, swr = Boolean(user)) {
       await refetch();
     }
   }, [path, user, refetch]);
-  return { data, loading, revalidating, error: error?.message ?? null, refetch, afterWrite };
+  return { data, hasResult, loading, revalidating, error: error?.message ?? null, refetch, afterWrite };
 }
 
 // A plan is "empty" when it has no substance yet: no object, no keys, or no
@@ -64,7 +67,7 @@ export function planIsEmpty(plan) {
 export function useLifePlan(username) {
   const user = usePlanMember(username);
   const qs = memberQuery(user);
-  const { data: plan, loading, revalidating, error: readError, refetch: fetchPlan, afterWrite: refreshPlan } = usePlanRead(`${API_BASE}/${qs}`, user, 'life plan');
+  const { data: plan, hasResult, loading, revalidating, error: readError, refetch: fetchPlan, afterWrite: refreshPlan } = usePlanRead(`${API_BASE}/${qs}`, user, 'life plan');
   const [section, setSection] = useState({ user, error: null });
   if (section.user !== user) setSection({ user, error: null });
   const setSectionError = useCallback(error => {
@@ -131,7 +134,7 @@ export function useLifePlan(username) {
   }, [qs, afterWrite, refreshPlan, setSectionError]);
 
   return {
-    plan, isEmpty: planIsEmpty(plan), loading, revalidating, readError, error: readError ?? section.error,
+    plan, hasResult, isEmpty: planIsEmpty(plan), loading, revalidating, readError, error: readError ?? section.error,
     refetch, updateSection, setPurpose, createValue, reorderValue,
   };
 }
@@ -163,7 +166,7 @@ function useGoalTracking(user, afterWrite) {
  */
 export function useGoals(username, state) {
   const user = usePlanMember(username);
-  const { data, loading, revalidating, error, refetch, afterWrite } = usePlanRead(goalListPath(user, state), user, 'life goals');
+  const { data, hasResult, loading, revalidating, error, refetch, afterWrite } = usePlanRead(goalListPath(user, state), user, 'life goals');
   const transitionGoal = useGoalTransition(user, afterWrite);
 
   // Author a new goal. Throws on failure so the caller can surface the error
@@ -177,7 +180,7 @@ export function useGoals(username, state) {
 
   const updateTracking = useGoalTracking(user, afterWrite);
 
-  return { goals: data?.goals || EMPTY_LIST, loading, revalidating, error, refetch, transitionGoal, createGoal, updateTracking };
+  return { goals: data?.goals || EMPTY_LIST, hasResult, loading, revalidating, error, refetch, transitionGoal, createGoal, updateTracking };
 }
 
 /**
@@ -186,10 +189,10 @@ export function useGoals(username, state) {
 export function useGoalDetail(goalId, username) {
   const user = usePlanMember(username);
   const path = goalId ? goalPath(goalId, user) : null;
-  const { data: goal, loading, error, refetch, afterWrite } = usePlanRead(path, user, 'goal detail', false);
+  const { data: goal, hasResult, loading, error, refetch, afterWrite } = usePlanRead(path, user, 'goal detail', false);
   const transitionGoal = useGoalTransition(user, afterWrite);
   const updateTracking = useGoalTracking(user, afterWrite);
-  return { goal, loading, error, refetch, transitionGoal, updateTracking };
+  return { goal, hasResult, loading, error, refetch, transitionGoal, updateTracking };
 }
 
 /**
@@ -199,7 +202,7 @@ export function useBeliefs(username) {
   const user = usePlanMember(username);
   const qs = memberQuery(user);
   const path = `${API_BASE}/beliefs${qs}`;
-  const { data, loading, error, refetch, afterWrite } = usePlanRead(path, user, 'life beliefs');
+  const { data, hasResult, loading, error, refetch, afterWrite } = usePlanRead(path, user, 'life beliefs');
 
   const addEvidence = useCallback(async (beliefId, evidence) => {
     const result = await DaysideAPI(`${API_BASE}/beliefs/${beliefId}/evidence${qs}`, evidence, 'POST');
@@ -216,7 +219,7 @@ export function useBeliefs(username) {
     return belief;
   }, [path, afterWrite]);
 
-  return { beliefs: data?.beliefs || EMPTY_LIST, loading, error, refetch, addEvidence, createBelief };
+  return { beliefs: data?.beliefs || EMPTY_LIST, hasResult, loading, error, refetch, addEvidence, createBelief };
 }
 
 /**
@@ -226,13 +229,14 @@ export function useCeremonyConfig(username) {
   const user = usePlanMember(username);
   const qs = memberQuery(user);
   const path = `${API_BASE}/cadence${qs}`;
-  const { data, loading, error, refetch, afterWrite } = usePlanRead(path, user, 'life cadence');
+  const { data, hasResult, loading, error, refetch, afterWrite } = usePlanRead(path, user, 'life cadence');
   const setCeremonyEnabled = useCallback(async (type, enabled) => {
     await DaysideAPI(`${API_BASE}/ceremonies/${encodeURIComponent(type)}${qs}`, { enabled }, 'PATCH');
     await afterWrite();
   }, [qs, afterWrite]);
 
   return {
+    hasResult,
     ceremonies: data?.ceremonies || EMPTY_CONFIG,
     current: data ? data.current || EMPTY_CONFIG : null,
     loading: loading && !data,

@@ -165,7 +165,7 @@ Create a one-time setup code and set the admin's password with it, exactly as in
 
 Ask the human to sign in at `http://<host>:3111/admin` with that username and password, and confirm it works.
 
-After signing in, the owner can [install starter content](cold-start.md#install-starter-content) without connecting an external media library. Skip the private demo stages for an owner installation.
+After signing in, the owner can [follow the optional setup guide](../reference/onboarding/README.md) or [install starter content](cold-start.md#install-starter-content) without connecting an external media library. Skip the private demo stages for an owner installation.
 
 ## 7. Connect their services
 

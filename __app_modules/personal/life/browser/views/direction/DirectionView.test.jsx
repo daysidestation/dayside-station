@@ -60,6 +60,29 @@ describe('Personal workbooks', () => {
     expect(field(books.portrait.subject)).toHaveValue('');
   });
 
+  it('keeps the workbook in place while enabled plan sources load and refresh', () => {
+    const view = () => page('portrait', ['portrait', 'purpose', 'values']);
+    const refetch = vi.fn();
+    useLifePlan.mockReturnValue({ plan: null, loading: true, refetch });
+    const { rerender, container } = render(view());
+    const title = screen.getByRole('heading', { name: 'From your plan' });
+    const input = field(books.portrait.subject);
+    type(books.portrait.subject, 'Orchard');
+    expect(container.querySelectorAll('.ds-slot--loading .life-action')).toHaveLength(2);
+    const plan = { purpose: { statement: 'Understand the world.' } };
+    useLifePlan.mockReturnValue({ plan, loading: false, refetch });
+    rerender(view());
+    const purpose = screen.getByText('Understand the world.');
+    useLifePlan.mockReturnValue({ plan, loading: false, error: 'Offline', refetch });
+    rerender(view());
+    expect(title).toBeInTheDocument();
+    expect(input).toHaveValue('Orchard');
+    expect(purpose).toBeVisible();
+    expect(container.querySelector('.ds-skeleton')).toBeNull();
+    click('Retry');
+    expect(refetch).toHaveBeenCalledOnce();
+  });
+
   it('only renders the enabled live plan links and never sends worksheet edits to the plan', () => {
     render(page('portrait', ['portrait', 'purpose']));
     expect(screen.getByText('Understand the world.')).toBeInTheDocument();

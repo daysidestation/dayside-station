@@ -61,6 +61,19 @@ function make(tv, { now: start = 1_000, store } = {}) {
 }
 
 describe('CallVolumeHold', () => {
+  it('accepts the nearest step of a tablet that has only 18', async () => {
+    const tv = fakeTv(50);
+    const stepped = level => Math.round(Math.floor(level * 18 / 100) * 100 / 18);
+    tv.volume.volumeState = vi.fn(async () => ({ kind: 'ok', result: { ok: true, level: stepped(tv.level), maxIndex: 18 } }));
+    const { hold, logger } = make(tv);
+    tv.level = 55.6; // reads as 56, comes back as 50
+    await hold.hold({ deviceId: 'tablet', callId: 'a' });
+    tv.volume.volume = vi.fn(async (deviceId, to) => { tv.level = Math.min(to, 55); return { kind: 'ok', result: { ok: true, capped: true, level: 55 } }; });
+    await hold.release({ deviceId: 'tablet', callId: 'a' });
+    expect(logger.info).toHaveBeenCalledWith('homeline.volume.restored', expect.objectContaining({ to: 55, readLevel: 50 }));
+    expect(logger.warn).not.toHaveBeenCalled();
+  });
+
   it('reads the TV volume at call start, stores {deviceId, preCallVolume, callId}, then ducks to 5', async () => {
     const tv = fakeTv(12);
     const { hold, logger } = make(tv);

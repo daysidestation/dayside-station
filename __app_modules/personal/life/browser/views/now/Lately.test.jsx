@@ -49,7 +49,32 @@ const chooseMonth = () => fireEvent.change(screen.getByLabelText('Look back'), {
 beforeEach(() => {
   vi.clearAllMocks();
   useApiResource.mockReturnValue({ data: { items: [] } });
-  useLogActivity.mockImplementation(({ end }) => ({ days: { [end]: { sources: { fitness: {} } } } }));
+  useLogActivity.mockImplementation(({ end }) => ({ hasResult: true, days: { [end]: { sources: { fitness: {} } } } }));
+});
+
+it('holds each timeline date and the preview strip while keeping date controls usable', () => {
+  useLogActivity.mockReturnValue({ days: {}, hasResult: false, loading: true });
+  useApiResource.mockReturnValue({ data: null, loading: true });
+  open();
+  const rows = () => document.querySelectorAll('.ds-slot--loading .life-day-link');
+  expect(rows()).toHaveLength(7);
+  expect(document.querySelectorAll('.ds-slot--loading .life-negative-strip > *')).toHaveLength(4);
+  chooseMonth();
+  expect(rows()).toHaveLength(30);
+  expect(screen.getByRole('link', { name: 'Library' })).toBeVisible();
+  expect(screen.getByRole('link', { name: 'Browse timeline' })).toBeVisible();
+});
+
+it('keeps the last valid days during refresh and the last photos after a refresh failure', () => {
+  useLogActivity.mockReturnValue({ days: { '2024-03-02': { sources: { fitness: {} } } }, hasResult: true, loading: true });
+  const reload = vi.fn();
+  useApiResource.mockReturnValue({ data: { items: [{ id: 'immich:photo', title: 'Recent' }] }, error: new Error('offline'), reload });
+  open();
+  expect(screen.getByRole('link', { name: /Fitness/ })).toBeVisible();
+  expect(screen.getByRole('link', { name: 'Photos Recent' })).toBeVisible();
+  expect(document.querySelector('.ds-slot--loading')).toBeNull();
+  click('Retry');
+  expect(reload).toHaveBeenCalledOnce();
 });
 
 it('keeps the days route when paging and reads only the selected timeline window', () => {

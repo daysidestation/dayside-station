@@ -20,9 +20,11 @@
 .life-row.life-lookback {
   justify-content: flex-start;
   margin-bottom: var(--ds-space-sm);
-  .life-action { margin-inline-start: auto; }
-  @include bp.mobile-only {
-    .life-action { margin-inline-start: 0; }
+  .life-lookback-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--ds-space-sm) var(--ds-space-lg);
+    @include bp.tablet-up { margin-inline-start: auto; }
   }
 }
 .life-lookback-controls {
@@ -37,6 +39,13 @@
   gap: var(--ds-space-xxl);
   padding-block-start: var(--ds-space-sm);
   aside { display: grid; align-content: start; gap: var(--ds-space-xxl); }
+  aside .life-photos-empty {
+    display: grid;
+    align-content: center;
+    margin: 0;
+    width: calc(100% - 3 * var(--ds-space-sm));
+    aspect-ratio: 4;
+  }
   .life-row { margin-bottom: var(--ds-space-sm); }
   @include bp.tablet-up {
     &:has(.life-recent-days):has(aside > :not(:empty)) {

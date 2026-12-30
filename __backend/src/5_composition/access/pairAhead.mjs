@@ -5,6 +5,8 @@ import { expandRolesToApps } from '#api/middleware/permissionGate.mjs';
 import { bindMeetingAccess } from '#api/v1/routers/device.mjs';
 import { markHttpMiddleware } from '#system/http/terminalHttpMount.mjs';
 
+import { sharedScreenMatches } from '#apps/auth/sharedScreen.mjs';
+
 const COOKIE = '__Host-dayside_station=';
 
 /**
@@ -37,7 +39,7 @@ export function createPairAhead({ dataService, householdId, clock, logger, roles
     const origin = req.get('Origin');
     const cookies = (req.get('Cookie') ?? '').split(';').map(part => part.trim()).filter(part => part.startsWith(COOKIE));
     if (!req.secure || req.user || req.authIdentity || req.householdId !== householdId || cookies.length !== 1
-        || (origin === undefined ? req.method !== 'GET' : origin !== here)
+        || (origin === undefined ? !['GET', 'HEAD'].includes(req.method) : origin !== here)
         || ['cross-site', 'same-site'].includes(req.get('Sec-Fetch-Site'))) return null;
     const screen = await registry.verifyStation(cookies[0].slice(COOKIE.length), householdId);
     if (screen?.kind !== 'device' || screen.householdId !== householdId) return null;
@@ -81,6 +83,24 @@ export function createPairAhead({ dataService, householdId, clock, logger, roles
     registry, pagesScreen, screenOf,
     /** Says once for each request whether the caller is at home. Goes after the sign-in is read and before any check. */
     home: () => markHttpMiddleware((req, _res, next) => {
+      req.rewardReader = async (path, subjects) => {
+        if (crossSite(req) || (req.user?.hid && req.user.hid !== householdId)) return null;
+        // A station cookie opts into the screen's grants even on the LAN.
+        // Never fall back to household access for an invalid or revoked key.
+        const pairedPage = (req.get('Cookie') ?? '').split(';').some(c => c.trim().startsWith(COOKIE));
+        if (!pairedPage && req.openAtHome) return { home: true };
+        if (administers(req) && !req.screen) return { actor: req.user.sub };
+        const identity = req.authIdentity;
+        if (!req.screen && identity?.session && identity.householdId === householdId && identity.membership?.storageKey) {
+          return { actor: identity.actor.id, self: identity.membership.storageKey };
+        }
+        const station = await pagesScreen(req);
+        if (!station || !['/earnings/rewards', '/economy/events'].includes(path)) return null;
+        const rows = sharedScreenMatches({ method: req.method, path, screenId: station.id,
+          grants: station.grants, inputs: [req.query], isPerson: id => subjects.includes(id) });
+        const areas = rows.filter(row => row.rewardStandings).map(row => row.area === 'emulator' ? 'arcade' : row.area);
+        return areas.length ? { screen: station.id, areas } : null;
+      };
       openAtHome(req).then(open => { req.openAtHome = open; next(); }, next);
     }),
     /** The same answer for a live connection being opened. It passes no middleware, so nobody has set `req.openAtHome`. */

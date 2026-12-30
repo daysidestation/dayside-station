@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { IconCheck } from '@tabler/icons-react';
 import { getUser, subscribeToken } from '@/lib/auth.js';
-import { Button } from '@/lib/ui';
+import { Button, DataSlot, dataOutcome } from '@/lib/ui';
+import { StoryItemsShape, StoryListShape } from './StoryShapes.jsx';
 import { useReviews } from '../../hooks/useReviews.js';
 import { useLifeFeatures } from '../../hooks/useLifeFeatures.js';
 import { useLifeUsername } from '../../hooks/useLifeUser.js';
@@ -44,46 +45,44 @@ function excerpts({ review, unavailable = [] }, position, mapEnabled) {
 }
 
 function SealedSources({ renderItems, mapEnabled }) {
-  const { reviews, status, refresh, api } = useReviews();
+  const { reviews, status, refresh, refreshFailed, api } = useReviews();
   const [selected, setSelected] = useState(null);
   const request = useRef(0);
   useEffect(() => () => { request.current++; }, []);
 
   async function open(row, index) {
     const token = ++request.current;
-    setSelected({ index, loading: true });
+    setSelected({ id: row.id, index });
     try {
       const result = await api.load(row.id);
       if (token !== request.current) return;
       if (result.review?.status !== 'sealed' || result.review.id !== row.id) throw new Error('Unavailable review');
-      setSelected({ index, items: excerpts(result, index, mapEnabled) });
+      setSelected({ id: row.id, index, items: excerpts(result, index, mapEnabled) });
     } catch {
-      if (token === request.current) setSelected({ index, error: true });
+      if (token === request.current) setSelected({ id: row.id, index, error: true });
     }
   }
 
-  if (status === 'loading') return <p role="status">Loading reviews…</p>;
-  if (status !== 'ready') return <p role="alert">
-    {status === 'signin' ? 'Sign in to read your reviews.' : 'Could not load your reviews.'}{' '}
-    <Button variant="plain" density="compact" onClick={refresh}>Retry</Button>
-  </p>;
   const sealed = reviews.filter(row => row.status === 'sealed');
-  if (!sealed.length) return <p role="status" className="life-muted">Seal a review in Reflect to use it here.</p>;
-  return <>
+  const outcome = dataOutcome({ data: status === 'ready' ? sealed : null, error: status !== 'loading' });
+  const active = selected && sealed[selected.index]?.id === selected.id ? selected : null;
+  return <DataSlot name="your reviews" outcome={outcome} placeholder={StoryListShape}
+    onRetry={refresh} refreshFailed={refreshFailed}
+    refused={status === 'signin' ? <>Sign in to read your reviews. <Button variant="plain" density="compact" onClick={refresh}>Retry</Button></> : null}
+    empty={<p role="status" className="life-muted">Seal a review in Reflect to use it here.</p>}>
     <div role="group" aria-label="Sealed reviews">
       {sealed.map((row, index) => <Button variant="plain" density="compact" wrapLabel={false} key={row.id} className="life-story__row"
-        aria-pressed={selected?.index === index} onClick={() => open(row, index)}>
-        <span>{selected?.index === index && <IconCheck size={16} aria-hidden />} {row.question}</span>
+        aria-pressed={active?.index === index} onClick={() => open(row, index)}>
+        <span>{active?.index === index && <IconCheck size={16} aria-hidden />} {row.question}</span>
         <span className="life-muted">{reviewDates(row.period)}</span>
       </Button>)}
     </div>
-    {selected?.loading && <p role="status">Loading excerpts…</p>}
-    {selected?.error && <p role="alert">Could not open this review.{' '}
-      <Button variant="plain" density="compact" onClick={() => open(sealed[selected.index], selected.index)}>Retry</Button>
-    </p>}
-    {selected?.items && (selected.items.length ? renderItems(selected.items)
-      : <p role="status" className="life-muted">No available moments or reflections in this review.</p>)}
-  </>;
+    {active && <DataSlot name="review excerpts" outcome={dataOutcome({ data: active.items, error: active.error })}
+      placeholder={StoryItemsShape} onRetry={() => open(sealed[active.index], active.index)}
+      empty={<p role="status" className="life-muted">No available moments or reflections in this review.</p>}>
+      {active.items?.length > 0 && renderItems(active.items)}
+    </DataSlot>}
+  </DataSlot>;
 }
 
 export function ReviewSources({ renderItems }) {

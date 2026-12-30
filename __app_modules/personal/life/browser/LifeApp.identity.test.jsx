@@ -37,6 +37,7 @@ it.each([['beliefs', 'beliefs'], ['ceremonies', 'cadence']])(
     await waitFor(() => expect(rejectIdentity).toBeTypeOf('function'));
     expect(reads).toEqual([]);
     expect(screen.queryByRole('switch')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Switch household member' })).toBeNull();
     await act(async () => rejectIdentity(new Error('Identity unavailable')));
     expect(await screen.findByRole('alert')).toHaveTextContent('Identity unavailable');
     expect(reads).toEqual([]);

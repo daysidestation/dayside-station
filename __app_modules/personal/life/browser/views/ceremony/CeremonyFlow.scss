@@ -1,7 +1,19 @@
 .life-ceremony {
   max-width: 44rem;
-  display: grid;
-  gap: var(--ds-space-xxl);
+  &, &__body {
+    display: grid;
+    gap: var(--ds-space-xxl);
+    grid-template-columns: minmax(0, 1fr);
+  }
+  &__controls {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  &__context {
+    padding: var(--ds-space-md);
+    border: 1px solid var(--ds-border);
+  }
   &__steps {
     display: flex;
     flex-wrap: wrap;

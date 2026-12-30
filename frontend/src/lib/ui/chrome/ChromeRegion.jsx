@@ -1,5 +1,6 @@
 import { Component, useLayoutEffect, useRef } from 'react';
 import { ErrorState, LoadingState } from '../states.jsx';
+import { DataSlot } from '../DataSlot.jsx';
 import { Button } from '../Button.jsx';
 import { useRetryRegion } from '../useRetryRegion.js';
 
@@ -24,13 +25,28 @@ class RegionBoundary extends Component {
   }
 }
 
-function ScopedContent({ owner, phase, retry, error, children }) {
+function ScopedContent({ owner, phase, retry, error, placeholder, children }) {
   const settled = useRef(false);
   useLayoutEffect(() => {
     if (phase === 'ready') settled.current = true;
     if (phase === 'loading') settled.current = false;
   }, [phase]);
   const showContent = owner && (phase === 'ready' || (settled.current && phase !== 'loading'));
+
+  if (placeholder && !showContent) {
+    return <RegionBoundary retry={retry}>
+      <DataSlot name="profile" outcome={phase === 'failed' ? 'failed' : 'loading'}
+        placeholder={placeholder} onRetry={retry}
+        refused={error?.message && <>
+          <span>Couldn’t load profile</span>
+          <details className="ds-state__technical">
+            <summary>Details</summary>
+            <p className="ds-state__detail">{error.message}</p>
+          </details>
+          <Button density="compact" variant="secondary" onClick={retry}>Retry</Button>
+        </>} />
+    </RegionBoundary>;
+  }
 
   return <RegionBoundary retry={retry}>
     {showContent && children}

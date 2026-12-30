@@ -1,23 +1,25 @@
 import {
-  IconRun, IconCalendar, IconScale, IconBrandGithub, IconBrandGmail, IconBrandLastfm,
-  IconBrandStrava, IconBrandReddit, IconShoppingCart, IconChecklist, IconListCheck,
+  IconRun, IconCalendar, IconScale, IconCode, IconMail, IconMusic, IconPiano, IconBriefcase,
+  IconBarbell, IconMessages, IconShoppingCart, IconChecklist, IconListCheck,
   IconNotebook, IconApple, IconMapPin, IconActivity, IconRoute, IconWalk,
 } from '@tabler/icons-react';
-import { humanize } from '../../../lib/format.js';
 
+// Keep provider keys for records and filters. Describe what was recorded in the UI.
 const SOURCE_MAP = {
-  strava: { label: 'Strava', icon: IconBrandStrava },
+  strava: { label: 'Workouts', icon: IconBarbell },
   fitness: { label: 'Fitness', icon: IconRun },
+  piano: { label: 'Piano', icon: IconPiano },
+  work: { label: 'Work activity', icon: IconBriefcase, count: 'total' },
   steps: { label: 'Steps', icon: IconWalk },
   calendar: { label: 'Calendar', icon: IconCalendar },
   weight: { label: 'Weight', icon: IconScale },
-  github: { label: 'GitHub', icon: IconBrandGithub },
-  gmail: { label: 'Gmail', icon: IconBrandGmail, count: 'total' },
-  lastfm: { label: 'Last.fm', icon: IconBrandLastfm },
-  reddit: { label: 'Reddit', icon: IconBrandReddit },
+  github: { label: 'Code activity', icon: IconCode },
+  gmail: { label: 'Email', icon: IconMail, count: 'total' },
+  lastfm: { label: 'Music log', icon: IconMusic },
+  reddit: { label: 'Discussions', icon: IconMessages },
   shopping: { label: 'Shopping', icon: IconShoppingCart },
-  todoist: { label: 'Todoist', icon: IconListCheck, count: 'total' },
-  clickup: { label: 'ClickUp', icon: IconChecklist, count: 'total' },
+  todoist: { label: 'To-do list', icon: IconListCheck, count: 'total' },
+  clickup: { label: 'Project tasks', icon: IconChecklist, count: 'total' },
   journalist: { label: 'Journal', icon: IconNotebook, count: 'totalMessages' },
   nutrition: { label: 'Nutrition', icon: IconApple },
   checkins: { label: 'Check-ins', icon: IconMapPin },
@@ -25,7 +27,7 @@ const SOURCE_MAP = {
 };
 
 export function sourceLabel(source) {
-  return SOURCE_MAP[source]?.label ?? humanize(source);
+  return SOURCE_MAP[source]?.label ?? 'Other activity';
 }
 
 export function SourceIcon({ source, size = 16 }) {

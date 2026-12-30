@@ -62,6 +62,9 @@ already has open:
 | `drop-in` | Opens by itself, with the camera and microphone on |
 | `off` | The screen is not offered |
 
+The screen opens at its everyday volume (`default_volume`, where the device has one). A book or set list can be opened
+before anyone answers; it is there when they do. The instructor's own sliders set how loud each voice is on top of that.
+
 ## Call a piano
 
 Press **Call** beside a piano in **Lessons** to teach whoever is there. Nobody at the piano signs in, and no assignment or schedule is needed.

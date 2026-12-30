@@ -14,7 +14,7 @@ import { certificationGoal } from '../../../portable/schoolRewards.mjs';
 import { useExposure } from './WeeklyExposure.jsx';
 import { Link } from 'react-router-dom';
 import {
-  ActionIcon, Alert, Anchor, Badge, Button, Group, NumberInput, Select, Stack, Table, Text, TextInput,
+  ActionIcon, Alert, Anchor, Badge, Button, Checkbox, Group, NumberInput, Select, Stack, Table, Text, TextInput,
 } from '@mantine/core';
 import { IconPlus, IconTrash } from '@tabler/icons-react';
 import { LoadingState, ErrorState } from '@/lib/ui/states.jsx';
@@ -149,6 +149,8 @@ function RuleRow({ rule, setRule, remove, kinds }) {
         </Group>
         {paysAward && (
           <Group gap={4} mt={4} wrap="nowrap">
+            <Checkbox size="xs" label="Parent sign-off" aria-label={`${rule.id} parent sign-off`}
+              checked={rule.requiresApproval === true} onChange={event => set('requiresApproval', event.currentTarget.checked || undefined)} />
             <TextInput size="xs" w={130} aria-label={`${rule.id} category`} placeholder="category" value={rule.award?.category ?? ''} onChange={(e) => setAward('category', e.currentTarget.value)} />
             <TextInput size="xs" w={150} aria-label={`${rule.id} award label`} placeholder="board label" value={rule.award?.label ?? ''} onChange={(e) => setAward('label', e.currentTarget.value)} />
           </Group>

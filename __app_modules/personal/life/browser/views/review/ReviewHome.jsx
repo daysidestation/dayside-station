@@ -5,11 +5,25 @@ import { getUser } from '@/lib/auth.js';
 import { useLifeFeatures } from '../../hooks/useLifeFeatures.js';
 import { Button, Group, Stack, Text, TextInput, Title } from '@mantine/core';
 import LoginScreen from "../../../../../../frontend/src/modules/Auth/LoginScreen.jsx";
-import { ErrorState, LoadingState } from "../../components/index.js";
+import { DataSlot, dataOutcome, Skeleton, SkeletonText } from '@/lib/ui';
 import { useReviews } from "../../hooks/useReviews.js";
 import { ReviewFlow } from "./ReviewFlow.jsx";
 import { SealedReview } from "./SealedReview.jsx";
 import { rowStatus } from "./reviewText.js";
+
+export function ReviewListShape({ count = 3 }) {
+  return <Stack gap="sm" aria-hidden="true">
+    {Array.from({ length: count }, (_, index) => (
+      <Group key={index} justify="space-between" wrap="nowrap">
+        <Stack gap={0} style={{ flex: 1 }}>
+          <Text><SkeletonText width="85%" /></Text>
+          <Text size="sm"><SkeletonText width="60%" /></Text>
+        </Stack>
+        <Skeleton width="8ch" height="var(--ds-control-touch-target)" />
+      </Group>
+    ))}
+  </Stack>;
+}
 
 function browserZone() {
   try {
@@ -25,7 +39,7 @@ function browserZone() {
  * never reaches the address bar.
  */
 export function ReviewHome() {
-  const { status, reviews, refresh, api } = useReviews();
+  const { status, reviews, refresh, refreshFailed, api } = useReviews();
   const [opened, setOpened] = useState(null);
   const [signedOut, setSignedOut] = useState(false);
   const { state } = useLocation();
@@ -72,9 +86,8 @@ export function ReviewHome() {
   );
 
   if (status === 'signin' || (signedOut && !opened)) return <Stack gap="md"><Title order={3}>Review</Title>{signIn}</Stack>;
-  if (status === 'loading') return <LoadingState label="reviews" />;
   if (status === 'unavailable') return <Text role="status">Review is not available on this install.</Text>;
-  if (status === 'error') return <ErrorState label="Reviews" error="Reviews could not be loaded." onRetry={refresh} />;
+
 
   if (opened) {
     return (
@@ -102,7 +115,7 @@ export function ReviewHome() {
   const dateError = form.start && form.through && (
     form.start > form.through ? 'Choose the first date or a later day.' :
     form.through > addCalendarDays(form.start, 1829) ? 'Choose at most 1,830 days.' : null);
-  const ready = Boolean(form.question.trim() && form.start && form.through && !dateError && year);
+  const ready = status === 'ready' && Boolean(form.question.trim() && form.start && form.through && !dateError && year);
   return (
     <div className="life-review">
       <h2>Reflect</h2>
@@ -140,8 +153,13 @@ export function ReviewHome() {
           </Stack>
         </section>
         <aside>
-          <h3>Your reviews</h3>
-          {reviews.length === 0 ? <Text size="sm" c="dimmed">No reviews yet.</Text> : (
+          <div className="life-row">
+            <h3>Your reviews</h3>
+            {enabled('notes') && <Link className="life-action" to="/notes" target="_blank" rel="noopener noreferrer">Open Notes in a new tab</Link>}
+          </div>
+          <DataSlot name="reviews" placeholder={ReviewListShape} onRetry={refresh} refreshFailed={refreshFailed}
+            outcome={dataOutcome({ data: status === 'ready' ? reviews : null, error: status === 'error' })}
+            empty={<Text size="sm" c="dimmed">No reviews yet.</Text>}>
             <Stack gap="sm">
               {reviews.map((row) => (
                 <Group key={row.id} justify="space-between" wrap="wrap">
@@ -153,8 +171,7 @@ export function ReviewHome() {
                 </Group>
               ))}
             </Stack>
-          )}
-          {enabled('notes') && <Link className="life-action" to="/notes" target="_blank" rel="noopener noreferrer">Open Notes in a new tab</Link>}
+          </DataSlot>
         </aside>
       </div>
     </div>

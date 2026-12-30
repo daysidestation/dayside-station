@@ -77,6 +77,7 @@ function NewHousehold() {
     <AuthFrame page wide>
       <form onSubmit={submit}><Stack gap="md">
         <AuthTitle>Set up your station</AuthTitle>
+        <Text>Start with one adult owner. You can add people, connect services and choose optional starter content later in Admin.</Text>
         <Text component="div">
           To get a setup code, run this on the machine that runs the station:<Code block>{COMMAND}</Code>
           In Docker, run:<Code block>docker compose exec -u node dayside-station {COMMAND}</Code>

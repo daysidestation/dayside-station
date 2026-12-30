@@ -3,7 +3,7 @@ import { useMemo, useEffect } from 'react';
 import { Stack, Text, Group, SimpleGrid } from '@mantine/core';
 import { Link } from 'react-router-dom';
 import { IconCircleCheck, IconCircle } from '@tabler/icons-react';
-import { useRetryRegion } from '@/lib/ui';
+import { Button, DataSlot, dataOutcome, SectionCard, useRetryRegion } from '@/lib/ui';
 import { useAlignment } from "../../hooks/useAlignment.js";
 import { useLifePlan } from "../../hooks/useLifePlan.js";
 import { CadenceIndicator } from "../../widgets/CadenceIndicator.jsx";
@@ -15,7 +15,7 @@ import { TriageSummaryCard } from "./TriageSummaryCard.jsx";
 import { ReviewDueCard } from "./ReviewDueCard.jsx";
 import { useTriage } from "../../hooks/useTriage.js";
 import { PriorityList } from "./PriorityList.jsx";
-import { LoadingState, ErrorState, SectionCard } from "../../components/index.js";
+import { AlignmentShape, DashboardSummaryShape, PriorityListShape } from './NowShapes.jsx';
 import getLogger from "../../../../../../frontend/src/lib/logging/Logger.js";
 
 function ChecklistRow({ done, label, to }) {
@@ -33,12 +33,20 @@ function Triage() {
   return <TriageSummaryCard summary={summary} loading={loading} error={error} onRetry={refetch} />;
 }
 
+function ReadFailure({ error, retry }) {
+  return <>
+    <span>{error}</span>
+    <Button density="compact" variant="secondary" onClick={retry}>Retry</Button>
+  </>;
+}
+
 export function Dashboard() {
   const { enabled } = useLifeFeatures();
   const logger = useMemo(() => getLogger().child({ component: 'life-dashboard' }), []);
   const priorityRead = useAlignment('priorities');
   const summaryRead = useAlignment('dashboard');
-  const { isEmpty: planIsEmpty, loading: planLoading, revalidating: planRevalidating, error: planError, refetch: refetchPlan } = useLifePlan();
+  const { hasResult: hasPlan, isEmpty: planIsEmpty, loading: planLoading, revalidating: planRevalidating,
+    error: planError, refetch: refetchPlan } = useLifePlan();
   const { regionProps: planRegion, retry: retryPlan } = useRetryRegion(refetchPlan, planLoading || planRevalidating);
   const { regionProps: priorityRegion, retry: retryPriorities } = useRetryRegion(
     priorityRead.refetch, priorityRead.loading,
@@ -68,22 +76,26 @@ export function Dashboard() {
     }
   }, [priorityRead.loading, priorityRead.error, priorityRead.data, summaryRead.loading, summaryRead.error, dashboard, planLoading, planError, planIsEmpty, logger]);
 
-  const planBlocked = planLoading || Boolean(planError);
+  // An empty plan is a confirmed answer and unlocks onboarding. A cached
+  // plan keeps the cards available while a failed refresh is retried.
+  const planOutcome = dataOutcome({ data: hasPlan ? planIsEmpty : null, loading: planLoading, error: planError });
   const planStatus = (
-    <section aria-label="Life plan" {...planRegion} className={planBlocked ? undefined : 'life-plan-status--quiet'}>
-      {planLoading ? <LoadingState /> : planError
-        ? <ErrorState label="Life plan" error={planError} onRetry={retryPlan} />
-        : <Text role="status" fz="var(--ds-type-detail)" c="var(--ds-text-mid)">{planRevalidating ? 'Refreshing life plan…' : 'Life plan loaded.'}</Text>}
+    <section aria-label="Life plan" {...planRegion} className={hasPlan && !planError ? 'life-plan-status--quiet' : undefined}>
+      <DataSlot name="life plan" outcome={planOutcome} placeholder={() => <AlignmentShape triage={enabled('triage')} />}
+        refused={<ReadFailure error={planError} retry={retryPlan} />} refreshFailed={!!planError}>
+        {!planError && <Text role="status" fz="var(--ds-type-detail)" c="var(--ds-text-mid)">
+          {planRevalidating ? 'Refreshing life plan…' : 'Life plan loaded.'}
+        </Text>}
+      </DataSlot>
     </section>
   );
-  if (planBlocked) return <Stack gap="var(--ds-space-md)">{planStatus}</Stack>;
+  if (!hasPlan) return <Stack gap="var(--ds-space-md)"><h2>Alignment</h2>{planStatus}</Stack>;
 
   return (
     <Stack gap="var(--ds-space-md)">
-      {planStatus}
       <h2>Alignment</h2>
+      {planStatus}
       {enabled('triage') && <Triage />}
-      {enabled('review') && <ReviewDueCard />}
 
       {planIsEmpty && (
         <SectionCard>
@@ -117,26 +129,28 @@ export function Dashboard() {
       <SimpleGrid cols={{ base: 1, sm: enabled('values') && dashboard?.valueDrift ? 2 : 1 }} spacing="var(--ds-space-md)">
         <section aria-label="Priorities" {...priorityRegion}>
           <SectionCard title="Priorities">
-            {priorityRead.loading ? <LoadingState label="priorities" rows={2} /> : priorityRead.error ? (
-              <ErrorState label="Priorities" error={priorityRead.error} onRetry={retryPriorities} />
-            ) : <PriorityList priorities={priorityRead.data?.priorities ?? []} />}
+            <DataSlot name="priorities" outcome={dataOutcome(priorityRead)} placeholder={PriorityListShape}
+              refreshFailed={!!priorityRead.error} refused={<ReadFailure error={priorityRead.error} retry={retryPriorities} />}>
+              <PriorityList priorities={priorityRead.data?.priorities ?? []} />
+            </DataSlot>
           </SectionCard>
         </section>
 
         <Stack component="section" aria-label="Dashboard summary" {...summaryRegion} className="life-dashboard-summary" gap="var(--ds-space-md)">
-          {summaryRead.loading && <LoadingState label="dashboard summary" rows={2} />}
-          {summaryRead.error && <ErrorState label="Dashboard summary" error={summaryRead.error} onRetry={retrySummary} />}
-          {enabled('values') && dashboard?.valueDrift && (
-            <SectionCard>
-              <DriftGauge
-                correlation={dashboard.valueDrift.correlation}
-                status={dashboard.valueDrift.status}
-              />
-              {dashboard.valueDrift.allocation && (
-                <ValueAllocationChart allocation={dashboard.valueDrift.allocation} />
-              )}
-            </SectionCard>
-          )}
+          <DataSlot name="dashboard summary" outcome={dataOutcome(summaryRead)} placeholder={DashboardSummaryShape}
+            refreshFailed={!!summaryRead.error} refused={<ReadFailure error={summaryRead.error} retry={retrySummary} />}>
+            {enabled('values') && dashboard?.valueDrift && (
+              <SectionCard>
+                <DriftGauge
+                  correlation={dashboard.valueDrift.correlation}
+                  status={dashboard.valueDrift.status}
+                />
+                {dashboard.valueDrift.allocation && (
+                  <ValueAllocationChart allocation={dashboard.valueDrift.allocation} />
+                )}
+              </SectionCard>
+            )}
+          </DataSlot>
           {!dashboard?.valueDrift && summaryRead.data && !summaryRead.loading && !summaryRead.error && (
             <Text className="life-summary-read-status" role="status" fz="var(--ds-type-detail)" c="var(--ds-text-mid)">Dashboard summary loaded.</Text>
           )}
@@ -162,6 +176,7 @@ export function Dashboard() {
           </Stack>
         </SectionCard>
       )}
+      {enabled('review') && <ReviewDueCard />}
     </Stack>
   );
 }

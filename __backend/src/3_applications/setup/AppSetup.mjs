@@ -12,6 +12,13 @@ const MESSAGES = Object.freeze({
   invalid_person: 'Choose people from this household.',
 });
 
+const guideSteps = new Set(['services', 'library', 'review', 'deferred', 'finished']);
+const interests = new Set(['fitness', 'piano', 'school', 'books', 'artwork', 'movies', 'tv', 'sheet-music', 'music']);
+function guide(record) {
+  const progress = record.onboarding ?? { step: 'existing', interests: [] };
+  return { ...progress, revision: fingerprint(progress) };
+}
+
 const adultIn = (year, birthyear) => Number.isInteger(birthyear) && year - birthyear > 18;
 
 /**
@@ -45,6 +52,7 @@ export class AppSetup {
     const record = this.#store.readRecord();
     const roster = this.#roster();
     return {
+      onboarding: guide(record),
       people: roster.map(({ username, display_name: name, age_group: ageGroup }) => ({ username, name, adult: ageGroup === 'adult' })),
       restartRequired: this.#restart.size > 0,
       apps: this.#apps().map(app => {
@@ -71,6 +79,15 @@ export class AppSetup {
   }
 
   #apply(id, input) {
+    if (id === 'onboarding') {
+      const record = this.#store.readRecord();
+      if (input?.revision !== guide(record).revision) conflict();
+      const next = input.answers;
+      if (!guideSteps.has(next?.step) || !Array.isArray(next.interests) || next.interests.length > interests.size ||
+          next.interests.some(id => !interests.has(id))) invalid('answers');
+      this.#store.writeRecord({ ...record, onboarding: { step: next.step, interests: [...new Set(next.interests)] } });
+      return { restartRequired: false };
+    }
     const app = this.#apps().find(candidate => candidate.id === id);
     if (!app) throw new SetupProblem(404, 'unknown_app', 'This app has no setup questions.');
     if (!isRecord(input) || !isRecord(input.answers)) invalid('answers');

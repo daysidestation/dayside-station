@@ -1334,7 +1334,7 @@ operations:
   http:
     description: "Show the guided setup questions and answers for every app."
     security: [{"session": []}, {"sessionCookie": []}]
-    responses: {"200": {"description": "Each app's questions, answers and state", "content": {"application/json": {"schema": {"type": "object", "properties": {"people": {"type": "array", "items": {"type": "object"}}, "restartRequired": {"type": "boolean"}, "apps": {"type": "array", "items": {"type": "object"}}}, "required": ["people", "restartRequired", "apps"]}, "examples": {"sample": {"value": {"people": [], "restartRequired": false, "apps": []}}}}}}, "401": {"description": "Sign in again: a current session is required."}, "403": {"description": "The caller is not a household administrator or lacks the grant."}, "503": {"description": "The setup files cannot be read", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "field": {"type": "string"}, "error": {"type": "string"}}, "required": ["code", "error"]}, "examples": {"sample": {"value": {"code": "store_unreadable", "error": "Setup data needs operator review."}}}}}}}
+    responses: {"200": {"description": "Each app's questions, answers and state", "content": {"application/json": {"schema": {"type": "object", "properties": {"onboarding": {"type": "object", "properties": {"step": {"type": "string"}, "interests": {"type": "array", "items": {"type": "string"}}, "revision": {"type": "string"}}}, "resetChallenge": {"type": "string"}, "people": {"type": "array", "items": {"type": "object"}}, "restartRequired": {"type": "boolean"}, "apps": {"type": "array", "items": {"type": "object"}}}, "required": ["people", "restartRequired", "apps"]}, "examples": {"sample": {"value": {"people": [], "restartRequired": false, "apps": []}}}}}}, "401": {"description": "Sign in again: a current session is required."}, "403": {"description": "The caller is not a household administrator or lacks the grant."}, "503": {"description": "The setup files cannot be read", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "field": {"type": "string"}, "error": {"type": "string"}}, "required": ["code", "error"]}, "examples": {"sample": {"value": {"code": "store_unreadable", "error": "Setup data needs operator review."}}}}}}}
 - surfaceId: "http.apps"
   channel: "http"
   operation: "HEAD /api/v1/admin/setup"
@@ -1356,7 +1356,7 @@ operations:
   access: "protected"
   registeredDispatch: {"owner": "apps", "kind": "command", "effectTarget": "admin.apps.write"}
   http:
-    description: "Write one app's settings from its setup answers. Settings edited by hand are refused."
+    description: "Write one app's settings or save the onboarding step and interests. Settings edited by hand are refused."
     security: [{"session": []}, {"sessionCookie": []}]
     parameters: [{"name": "app", "in": "path", "required": true, "description": "App ID.", "schema": {"type": "string"}, "example": "fitness"}]
     requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"revision": {"type": "string"}, "answers": {"type": "object"}}, "required": ["revision", "answers"]}, "examples": {"sample": {"value": {"revision": "0000000000000000000000000000000000000000000000000000000000000000", "answers": {"FITNESS_ENABLED": true}}}}}}}
@@ -1451,6 +1451,20 @@ operations:
     description: "Show how the last start of the demo went, the moment it is at and the recording take. Mounted in the demo household only."
     security: [{"session": []}, {"sessionCookie": []}]
     responses: {"200": {"description": "The last start, or null"}, "401": {"description": "Sign in again: a current session is required."}, "403": {"description": "The caller is not a household administrator or lacks the grant."}}
+- surfaceId: "http.director"
+  channel: "http"
+  operation: "POST /api/v1/admin/director/reset"
+  variant: ""
+  operationId: "admin.director.reset.post"
+  action: "admin.director.write"
+  access: "protected"
+  installed: "when-configured"
+  registeredDispatch: {"owner": "director", "kind": "command", "effectTarget": "admin.director.write"}
+  http:
+    description: "Erase the disposable demo and restart in owner setup."
+    security: [{"session": []}, {"sessionCookie": []}]
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["challenge", "confirmation"], "properties": {"challenge": {"type": "string"}, "confirmation": {"type": "string", "enum": ["RESET DEMO"]}}}, "examples": {"sample": {"value": {"challenge": "sample", "confirmation": "RESET DEMO"}}}}}}
+    responses: {"202": {"description": "Reset accepted", "content": {"application/json": {"schema": {"type": "object", "properties": {"restarting": {"type": "boolean"}}}, "examples": {"sample": {"value": {"restarting": true}}}}}}, "401": {"description": "Sign in required"}, "403": {"description": "Administrator required"}, "409": {"description": "Invalid confirmation or reset pending"}}
 - surfaceId: "http.director"
   channel: "http"
   operation: "POST /api/v1/admin/director/start"

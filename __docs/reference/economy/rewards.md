@@ -195,10 +195,37 @@ projection as an estimate. There is no nested `rewards` response. See
 [access checks](../iam/api-contracts.md#weekly-rewards) and
 [server cache behavior](economy.md#rewards-board).
 
-Nobody signs in to see rewards while the access mode is
-[Off or Warn](../iam/access-mode.md). The board, a learner's own rewards and
-the bank's Sunday deposit then open for the whole household. A slow or failed
-sign-in check leaves the board in place. Fitness shows it between workouts too.
+In [Off or Warn](../iam/access-mode.md), a paired display can show roster
+Silver, standings and the selected learner's goal progress in the areas
+granted to that screen. The station cookie is verified on each read.
+A device name alone cannot prove pairing. The trusted home network keeps
+its ordinary household access for pages without a station cookie. Outside
+that network an anonymous unpaired page is refused. A station cookie
+alone never opens the Bank or Gold history. Enforce continues to
+use the registered projections.
+
+### Result sign-off
+
+In **Admin → Economy → Earning**, turn on **Parent sign-off** for a Gem
+contest or Pearl goal. The rule field is `requiresApproval: true`.
+New default rules enable it for Reflex Ball. Existing household rules and
+frozen weeks keep their saved settings. When retiring the award, clear the
+setting too.
+
+**Admin → Economy → Waiting** shows the learner, activity, result and week.
+A signed-in household parent with Admin access can approve or decline
+someone else's result, even in Warn. A changed score needs a new decision.
+A waiting score takes no place in standings and consumes no Gem slot.
+A goal can show progress while its payment waits. The selected learner sees
+`review` as `pending`, `approved`, `declined` or `expired` on the applicable
+contest or goal. Other learners' decisions stay private.
+
+The deadline is the household Sunday close in weekly terms. At the cutoff,
+unresolved results are excluded. The next eligible approved score can win.
+The market stores final decisions in `state/reward-reviews.yml` with the
+week, evidence key, learner, reviewer, account subject, time and optional
+note. The decision changes eligibility. Only regular settlement issues
+currency.
 
 A ring goal lists `days`: each day with rings, the count, and `met` when the
 day counted toward the goal.

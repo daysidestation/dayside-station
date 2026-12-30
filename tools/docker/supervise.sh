@@ -16,6 +16,14 @@ stop() {
 }
 trap stop TERM INT
 
+# The ordinary image has no erase helper. Never arm the reseeding demo entrypoint.
+unset DAYSIDE_RESET_ARMED
+helper=/usr/src/app/tools/docker/demo-bin/reset.mjs
+if [ "${DAYSIDE_DEMO_RESET:-}" = true ] && [ -f "$helper" ] && [ "$$" = 1 ] && [ "$1" = node ] && [ "$2" = index.js ]; then
+    node "$helper" check || exit 1
+    export DAYSIDE_RESET_ARMED=true
+fi
+
 while [ -z "$stopping" ]; do
     "$@" &
     child=$!
@@ -24,6 +32,10 @@ while [ -z "$stopping" ]; do
     wait "$child"
     status=$?
     [ -z "$stopping" ] || break
+    if [ "$status" = 86 ] && [ "${DAYSIDE_RESET_ARMED:-}" = true ] && [ -f "/tmp/demo-reset-$child" ]; then
+        unlink "/tmp/demo-reset-$child" || exit 1
+        ( flock -x 9 && node "$helper" erase ) 9</run/demo-writer.lock || exit 1
+    fi
     echo "[Supervisor] The app ended with status $status. Starting it again." >&2
     child=
     sleep 1

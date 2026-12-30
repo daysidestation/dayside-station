@@ -99,6 +99,7 @@
     }
   }
 
+  &__status { position: absolute; clip-path: inset(50%); }
   &__nearby { padding-top: var(--ds-space-sm); }
   &__suggestions {
     max-height: min(34vh, 24rem);
@@ -106,7 +107,7 @@
     overscroll-behavior: contain;
     border-block-end: 1px solid var(--ds-border);
   }
-  label.life-story__choice {
+  .life-story__choice {
     display: flex;
     align-items: center;
     min-block-size: var(--ds-control-touch-target);
@@ -116,7 +117,11 @@
     cursor: pointer;
 
     small { margin-inline-start: var(--ds-space-sm); }
-    img { width: 4rem; height: 4rem; object-fit: cover; }
+    img, .life-story__thumbnail { width: 4rem; height: 4rem; object-fit: cover; }
+  }
+  [aria-hidden="true"] &__row {
+    min-height: var(--ds-control-compact-height);
+    @media (pointer: coarse) { min-height: var(--ds-control-touch-target); }
   }
   &__excerpt {
     display: block;

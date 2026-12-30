@@ -1,12 +1,12 @@
 import { useLifeFeatures } from '../../../hooks/useLifeFeatures.js';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Group, Text } from '@mantine/core';
 import { Link, useLocation } from 'react-router-dom';
 import { IconAlertCircle, IconCircleCheck } from '@tabler/icons-react';
-import { Button, useRetryRegion } from '@/lib/ui';
+import { Button, DataSlot, dataOutcome, useRetryRegion } from '@/lib/ui';
 import { useTriage } from "../../../hooks/useTriage.js";
 import { useLifeUsername } from "../../../hooks/useLifeUser.js";
-import { LoadingState } from "../../../components/index.js";
+import { TriageCardShape } from '../NowShapes.jsx';
 import { TriageLogin } from './TriageLogin.jsx';
 import { pendingDecision } from './decisions.js';
 import getLogger from "../../../../../../../frontend/src/lib/logging/Logger.js";
@@ -79,7 +79,7 @@ function Session({ cardId }) {
   }, [needsLogin, logger]);
 
   // A fresh session (first load, or after signing in) restarts the walk through its cards.
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!session) return;
     setCards(queue.cards);
     setIdx(0);
@@ -171,26 +171,14 @@ function Session({ cardId }) {
       </SessionLayout>
     );
   }
-  if (t.loading && !session) return <SessionLayout regionProps={regionProps}><LoadingState /></SessionLayout>;
-  if (!session) {
-    return (
-      <SessionLayout regionProps={regionProps}>
-        {summary && summary.enrolled !== true ? (
-          <Text c="var(--ds-text-mid)">Triage isn&apos;t set up for this person.</Text>
-        ) : (
-          <Group gap="var(--ds-space-sm)" role="status">
-            <IconAlertCircle size={16} color="var(--ds-text-mid)" />
-            <Text fz="var(--ds-type-detail)" c="var(--ds-text-mid)">Triage unavailable</Text>
-            <Button variant="plain" density="compact" onClick={retry}>retry</Button>
-          </Group>
-        )}
-      </SessionLayout>
-    );
-  }
+  const outcome = dataOutcome({
+    data: summary?.enrolled === false ? false : session,
+    loading: t.loading, error: t.error || !session, isEmpty: data => data === false,
+  });
 
   const { steps, stepOf } = queue;
-  const total = session.total ?? cards.length;
-  const position = (session.done ?? 0) + idx + 1;
+  const total = session?.total ?? cards.length;
+  const position = (session?.done ?? 0) + idx + 1;
   const stepId = card ? stepOf(card) : null;
   const stepPos = card ? idx - cards.findIndex((c) => stepOf(c) === stepId) + 1 : 0;
 
@@ -209,45 +197,56 @@ function Session({ cardId }) {
 
   return (
     <SessionLayout regionProps={regionProps}>
-      {summary?.mode === 'dryRun' && card && card.kind !== 'recap' && <Text fz="var(--ds-type-label)" c="var(--ds-text-mid)">{DRY_RUN_NOTE}</Text>}
-      <StepStrip steps={steps} currentStep={card ? stepId : null} stepPos={stepPos} position={card ? position : total} total={total} />
-      {notice && (
-        <Group gap="var(--ds-space-sm)" justify="space-between" wrap="nowrap" className={`life-triage__notice${notice.tone === 'error' ? ' life-triage__notice--error' : ''}`} role="status">
-          <Text fz="var(--ds-type-detail)">{notice.text}</Text>
-          {notice.retry && <Button variant="plain" density="compact" className="life-triage__retry" onClick={notice.retry} disabled={busy}>Try again</Button>}
-        </Group>
-      )}
-      {card ? (
-        <TriageCard
-          key={card.cardId}
-          card={card}
-          mode={summary?.mode}
-          busy={busy}
-          text={text}
-          onTextChange={setText}
-          onSubmitText={onSubmitText}
-          prompt={pending === 'shrink' ? "What's the smaller next step?" : null}
-          focusKey={focusKey}
-          highlightSend={highlightSend}
-          onChoice={onChoice}
-          onSend={onSend}
-          onDraftChange={onDraftChange}
-          onSkip={onSkip}
-          onResolve={onResolve}
-          onUndo={(entryId) => t.undo(entryId)}
-          onLoadLog={(options) => t.log(7, options)}
-          wouldHave={summary?.wouldHave ?? null}
-        />
-      ) : (
-        <article className="life-triage__card life-triage__card--end">
-          <Group gap="var(--ds-space-sm)"><IconCircleCheck size={20} color="var(--ds-success)" /><Text fw={600}>All done for now.</Text></Group>
+      <DataSlot name="triage session" className="life-triage__progress" outcome={outcome}
+        placeholder={TriageCardShape} refreshFailed={!!t.error}
+        empty={<Text c="var(--ds-text-mid)">Triage isn&apos;t set up for this person.</Text>}
+        refused={<Group gap="var(--ds-space-sm)">
+          <IconAlertCircle size={16} color="var(--ds-text-mid)" />
           <Text fz="var(--ds-type-detail)" c="var(--ds-text-mid)">
-            {tally.answered} answered{tally.skipped ? ` · ${tally.skipped} skipped for later` : ''}
+            {session ? 'Couldn’t refresh triage.' : 'Triage unavailable'}
           </Text>
-          <Link to={home === '/life/now/triage' ? '/' : home}
-            className="life-action life-triage__end-action ds-touch-target">{home === '/life/now' ? 'Back to Now' : home === '/life/now/triage' ? 'Done' : 'Back to Life'}</Link>
-        </article>
-      )}
+          <Button variant="plain" density="compact" onClick={retry}>retry</Button>
+        </Group>}>
+        {summary?.mode === 'dryRun' && card && card.kind !== 'recap' && <Text fz="var(--ds-type-label)" c="var(--ds-text-mid)">{DRY_RUN_NOTE}</Text>}
+        <StepStrip steps={steps} currentStep={card ? stepId : null} stepPos={stepPos} position={card ? position : total} total={total} />
+        {notice && (
+          <Group gap="var(--ds-space-sm)" justify="space-between" wrap="nowrap" className={`life-triage__notice${notice.tone === 'error' ? ' life-triage__notice--error' : ''}`} role="status">
+            <Text fz="var(--ds-type-detail)">{notice.text}</Text>
+            {notice.retry && <Button variant="plain" density="compact" className="life-triage__retry" onClick={notice.retry} disabled={busy}>Try again</Button>}
+          </Group>
+        )}
+        {card ? (
+          <TriageCard
+            key={card.cardId}
+            card={card}
+            mode={summary?.mode}
+            busy={busy}
+            text={text}
+            onTextChange={setText}
+            onSubmitText={onSubmitText}
+            prompt={pending === 'shrink' ? "What's the smaller next step?" : null}
+            focusKey={focusKey}
+            highlightSend={highlightSend}
+            onChoice={onChoice}
+            onSend={onSend}
+            onDraftChange={onDraftChange}
+            onSkip={onSkip}
+            onResolve={onResolve}
+            onUndo={(entryId) => t.undo(entryId)}
+            onLoadLog={(options) => t.log(7, options)}
+            wouldHave={summary?.wouldHave ?? null}
+          />
+        ) : (
+          <article className="life-triage__card life-triage__card--end">
+            <Group gap="var(--ds-space-sm)"><IconCircleCheck size={20} color="var(--ds-success)" /><Text fw={600}>All done for now.</Text></Group>
+            <Text fz="var(--ds-type-detail)" c="var(--ds-text-mid)">
+              {tally.answered} answered{tally.skipped ? ` · ${tally.skipped} skipped for later` : ''}
+            </Text>
+            <Link to={home === '/life/now/triage' ? '/' : home}
+              className="life-action life-triage__end-action ds-touch-target">{home === '/life/now' ? 'Back to Now' : home === '/life/now/triage' ? 'Done' : 'Back to Life'}</Link>
+          </article>
+        )}
+      </DataSlot>
     </SessionLayout>
   );
 }

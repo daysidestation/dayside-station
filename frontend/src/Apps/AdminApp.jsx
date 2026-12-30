@@ -1,3 +1,4 @@
+import SetupReminder from '../modules/Admin/Household/SetupReminder.jsx';
 import React, { useMemo } from 'react';
 import { Route, Navigate, Outlet } from 'react-router-dom';
 import { AppThemeProvider } from '../lib/ui/AppThemeProvider.jsx';
@@ -125,7 +126,7 @@ function AdminApp() {
               {/* The demo household only; see Director.jsx for every other one. */}
               <Route path="director" element={<Director />} />
               <Route path="virtual-devices" element={<VirtualDevices />} />
-              <Route index element={<Navigate to="content/lists/menus" replace />} />
+              <Route index element={<SetupReminder admin />} />
               <Route path="content/lists/:type" element={<ListsIndex />} />
               <Route path="content/lists/:type/:name" element={<ListsFolder resolveListEditor={agendaEditorUrl} agendasIndexUrl={agendaPages.index()} pageForMissingMenu={agendaPageForMenu} />} />
               <Route path={AGENDA_ADMIN_APP_ROUTES.index} element={<AgendasIndex />} />

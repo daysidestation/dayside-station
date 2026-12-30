@@ -316,6 +316,10 @@ a.life-result {
   grid-template-columns: minmax(0, 1fr);
   gap: var(--ds-space-xxl);
   h3 { margin-bottom: var(--ds-space-lg); }
+  aside > .life-row {
+    margin-bottom: var(--ds-space-lg);
+    h3 { margin: 0; }
+  }
   @include bp.tablet-up {
     grid-template-columns: minmax(0, 1.85fr) minmax(15rem, 1fr);
     aside { border-inline-start: 1px solid var(--ds-border); padding-inline-start: var(--ds-space-xxl); }

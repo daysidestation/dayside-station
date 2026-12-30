@@ -58,7 +58,7 @@ export function RewardPage({ view, tab, title, onTab, onGoal, onContest }) {
   const gems = <Areas key="gems" rows={contests} columns={7} lines={3} name="contests" className="ec-grid">{contest =>
     <ContestBadge key={contest.contestId} {...{ contest, learners }} onSelect={onContest} />}</Areas>;
   if (tab === 'gems') return gems;
-  // A shared room screen has no page of anybody's goals: Silver, then every contest.
+  // A room without personal progress shows Silver, then every contest.
   if (!tab) return <><div className="ec-panel ec-totals"><WalletSummary view={view} /><WeeklySummary view={view} /></div>{gems}</>;
   const all = (id, count) => <button type="button" className="ec-all" onClick={() => onTab?.(id)}
     aria-label={`See all ${count} ${id === 'pearls' ? 'goals' : 'contests'}`}>See all {count}<IconChevronRight /></button>;

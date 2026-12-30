@@ -1,3 +1,4 @@
+export { rehearsalOrigin } from './adapters/rehearsalOrigin.mjs';
 export { hasInstalledStarterLibrary, readStarterLibraryRelease } from './adapters/ReleaseFiles.mjs';
 export { isId, packKey, resolvePackClosure } from './domain/StarterCatalog.mjs';
 export { createEmptyStarterLibraryRouter, serveStarterAsset } from './api/assets.mjs';

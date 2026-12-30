@@ -37,6 +37,7 @@ export function defaultGemRules(from) {
     rules.push({
       id: 'gem-' + (category === 'tiles-2048' ? '2048' : category), label,
       kind: activity ? 'activity-contest' : 'ring-contest', match: activity ? { activity } : {},
+      ...(activity === 'reflex-streak' && { requiresApproval: true }),
       award: { category, label, group }, effective: { from },
       tie: { silver: 'all', gems: 'split' }, reward: { silver: activity ? 0 : 5, gems: 1 },
     });
@@ -85,6 +86,7 @@ export function scheduleGems(doc, date, changes, policy) {
       tie: { silver: typeof base.tie === 'string' ? base.tie : base.tie?.silver ?? 'all', gems: 'split' },
       reward: { ...base.reward, gems: changes[key] ? 1 : 0 },
     };
+    if (!changes[key]) delete next.requiresApproval;
     const index = rules.indexOf(rule);
     if (rule) {
       rules[index] = pending ? next : { ...rule, effective: { ...rule.effective, to } };

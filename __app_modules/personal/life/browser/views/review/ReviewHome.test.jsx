@@ -147,3 +147,18 @@ it('opens the requested week from Lately without saving or putting the question 
   expect(screen.getByRole('button', { name: 'Start' })).toBeEnabled();
   expect(screen.getByTestId('where')).toHaveTextContent(/^\/life\/review$/);
 });
+
+it('keeps the question mounted while only the saved review rows wait', async () => {
+  state = { ...state, status: 'loading', reviews: [] };
+  const { rerender, container } = show();
+  const question = screen.getByLabelText('Question');
+  fireEvent.change(question, { target: { value: 'What went well?' } });
+  expect(container.querySelector('aside .ds-slot--loading .ds-skeleton')).toBeTruthy();
+  expect(container.querySelector('.ds-slot__fallback')).toBeNull();
+  expect(screen.queryByText('No reviews yet.')).toBeNull();
+  state = { ...state, status: 'ready', reviews: ROWS };
+  rerender(<MantineProvider><MemoryRouter initialEntries={['/life/review']}><ReviewHome /><Probe /></MemoryRouter></MantineProvider>);
+  expect(screen.getByLabelText('Question')).toBe(question);
+  expect(question).toHaveValue('What went well?');
+  expect(screen.getByText(ROWS[0].question)).toBeVisible();
+});

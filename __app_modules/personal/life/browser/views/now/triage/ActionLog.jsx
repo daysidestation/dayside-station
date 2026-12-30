@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Badge, Text } from '@mantine/core';
-import { Button, LoadingState, useRetryRegion } from '@/lib/ui';
+import { Button, DataSlot, dataOutcome, useRetryRegion } from '@/lib/ui';
+import { ActionLogShape } from '../NowShapes.jsx';
 import getLogger from "../../../../../../../frontend/src/lib/logging/Logger.js";
 import { useRefreshableRead } from "../../../../../../../frontend/src/lib/hooks/useRefreshableRead.js";
 
@@ -77,18 +78,19 @@ export function ActionLog({ loadLog, onUndo }) {
     setState((s) => ({ ...s, [id]: { busy: false, result, retryable, restoreFocus } }));
   };
 
-  let content;
-  if (loadError) content = (
-    <div className="life-triage__log-state" role="status">
-      <Text fz="var(--ds-type-detail)" c="var(--ds-text-mid)">{loadError}</Text>
-      <Button variant="plain" density="compact" onClick={retry}>Try again</Button>
-    </div>
-  );
-  else if (!entries) content = <LoadingState label="what was done" rows={1} />;
-  else if (entries.length === 0) content = <Text fz="var(--ds-type-detail)" c="var(--ds-text-mid)">Nothing in the last week.</Text>;
-  else content = <ActionRows entries={entries} state={state} undo={undo} />;
-
-  return <section aria-label="Triage action log" {...regionProps}>{content}</section>;
+  const outcome = dataOutcome({ data: entries, loading, error: loadError });
+  return <section aria-label="Triage action log" {...regionProps}>
+    <DataSlot name="what was done" outcome={outcome} placeholder={ActionLogShape}
+      aria-label={outcome === 'loading' ? 'Loading what was done' : undefined}
+      refreshFailed={!!loadError}
+      empty={<Text fz="var(--ds-type-detail)" c="var(--ds-text-mid)">Nothing in the last week.</Text>}
+      refused={<div className="life-triage__log-state">
+        <Text fz="var(--ds-type-detail)" c="var(--ds-text-mid)">{loadError}</Text>
+        <Button variant="plain" density="compact" onClick={retry}>Try again</Button>
+      </div>}>
+      <ActionRows entries={entries} state={state} undo={undo} />
+    </DataSlot>
+  </section>;
 }
 
 function ActionRows({ entries, state, undo }) {

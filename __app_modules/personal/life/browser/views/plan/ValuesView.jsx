@@ -2,10 +2,12 @@ import { useState, useCallback, useMemo, useRef } from 'react';
 import { TextInput } from '@mantine/core';
 import { Button, Callout } from '@/lib/ui';
 import { useLifeFeatures } from '../../hooks/useLifeFeatures.js';
+import { PlanReadSlot } from './PlanReadSlot.jsx';
+import { ValuesShape } from './PlanShapes.jsx';
 import './Plan.scss';
 import { IconArrowUp, IconArrowDown } from '@tabler/icons-react';
 import { useLifePlan } from "../../hooks/useLifePlan.js";
-import { LifePage, LoadingState, ErrorState } from "../../components/index.js";
+import { LifePage } from "../../components/index.js";
 import { humanize } from "../../lib/format.js";
 import { PlanCreateSheet } from "./PlanCreateSheet.jsx";
 import { useLifeUsername } from "../../hooks/useLifeUser.js";
@@ -58,14 +60,11 @@ export function ValuesView({ username }) {
     }
   }, [values, reorderValue]);
 
-  const actions = (!loading && !readError) || opened
+  const actions = plan || opened
     ? <Button density="compact" disabled={valuesPending} onClick={() => setOpened(true)}>Add value</Button> : undefined;
-  let content;
-  if (loading) content = <LoadingState />;
-  else if (readError) content = <ErrorState label="Values" error={readError} onRetry={refetch} />;
-  else content = (
+  const content = (
     <div className="life-plan">
-      {error && <Callout tone="danger"><strong>Couldn’t reorder values</strong> {error}</Callout>}
+      {error && !readError && <Callout tone="danger"><strong>Couldn’t reorder values</strong> {error}</Callout>}
       {valuesPending && <p role="status">Saving value changes…</p>}
       {!values.length && <p className="life-muted">No values defined yet. Which principle guides your hardest decisions?</p>}
       {values.map((v, i) => (
@@ -99,8 +98,10 @@ export function ValuesView({ username }) {
 
   return (
     <>
-      <LifePage title="Values" titleRef={headingRef} actions={actions} scrollReady={!loading && !readError}>
-        {content}
+      <LifePage title="Values" titleRef={headingRef} actions={actions} scrollReady={Boolean(plan)}>
+        <PlanReadSlot label="Values" data={plan} loading={loading} error={readError} refetch={refetch} placeholder={ValuesShape}>
+          {content}
+        </PlanReadSlot>
       </LifePage>
       {opened && <ValueCreateSheet createValue={saveValue} onClose={close} getFallbackFocusTarget={() => headingRef.current} />}
     </>

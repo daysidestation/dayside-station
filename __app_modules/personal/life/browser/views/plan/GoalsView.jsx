@@ -1,15 +1,17 @@
-import { TrackingEditor, TrackingFields, CheckIn, useGoalDay, useGoalReadings } from './GoalTracking.jsx';
+import { ReadingSlot, TrackingEditor, TrackingFields, CheckIn, useGoalDay, useGoalReadings } from './GoalTracking.jsx';
 import { goalReading, initialTracking, trackingSettings, WEEK } from './goalTracking.js';
 import { useLifeFeatures } from '../../hooks/useLifeFeatures.js';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Progress, TextInput, Textarea } from '@mantine/core';
+import { PlanReadSlot } from './PlanReadSlot.jsx';
+import { GoalsShape } from './PlanShapes.jsx';
 import './Plan.scss';
 import { useGoals } from "../../hooks/useLifePlan.js";
 
 import { goalStateColor } from "../../theme/semantics.js";
-import { LifePage, LoadingState, ErrorState } from "../../components/index.js";
-import { Button, useRetryRegion } from '@/lib/ui';
+import { LifePage } from "../../components/index.js";
+import { Button, DataSlot, Skeleton, dataOutcome } from '@/lib/ui';
 import { formatDate } from "../../lib/format.js";
 import { PlanCreateSheet } from "./PlanCreateSheet.jsx";
 
@@ -23,20 +25,32 @@ const STATE_GROUPS = [
   { label: 'Closed', states: ['achieved', 'abandoned', 'invalidated', 'evolved'] },
 ];
 
+function ProgressShape() {
+  return <Skeleton height="0.4em" />;
+}
+
 function GoalRow({ goal, closed, sources, today, updateTracking, edit }) {
   const { enabled } = useLifeFeatures();
   const reading = goalReading(goal, sources, today);
   const pct = Math.round(reading.progress * 100);
+  const source = goal.tracking?.source;
+  const feed = sources[source];
+  const waitingForProgress = feed?.loading && (source === 'exercise' || source === 'school');
   const pinned = enabled('focus') && enabled('now') && goal.tracking && goal.tracking.focus !== 'off';
   const schedule = pinned && (goal.tracking.days.length === 7 ? 'Daily' : goal.tracking.days.map(day => WEEK[day]).join(', '));
   const due = formatDate(goal.deadline);
   return (
     <div className="life-goal-item">
-      <Link to={`/life/plan/goals/${encodeURIComponent(goal.id)}`} aria-label={goal.name}
-        className="life-goal-link life-plan__goal life-plan__row">
+      <div className="life-plan__goal life-plan__row">
         <div className="life-plan__name">
-          <strong>{goal.name}</strong>
-          {goal.tracking && <div className="life-plan__note">{reading.label} · {reading.detail}</div>}
+          <Link to={`/life/plan/goals/${encodeURIComponent(goal.id)}`} className="life-goal-link">
+            <strong>{goal.name}</strong>
+          </Link>
+          {goal.tracking && <div className="life-plan__note">
+            <ReadingSlot feed={feed}>
+              <span>{reading.label} · {reading.detail}</span>
+            </ReadingSlot>
+          </div>}
           {pinned && !closed && goal.state !== 'paused' && <div className="life-plan__note">
             In focus · {schedule}{goal.tracking.focus === 'pending' && ' · Until met'}
           </div>}
@@ -44,13 +58,14 @@ function GoalRow({ goal, closed, sources, today, updateTracking, edit }) {
             {[goal.quality, closed && goal.state, due && 'Due ' + due].filter(Boolean).join(' · ')}
           </div>
         </div>
-        {Number.isFinite(reading.progress) && (
-          <div className="life-plan__measure">
+        {(waitingForProgress || Number.isFinite(reading.progress)) && (
+          <DataSlot name="goal progress" className="life-plan__measure" placeholder={ProgressShape}
+            outcome={dataOutcome({ data: reading.progress, loading: waitingForProgress })}>
             {!goal.tracking && <small>{pct}%</small>}
             <Progress aria-label={`Progress toward ${goal.name}`} value={pct} color={goalStateColor(goal.state)} size="sm" />
-          </div>
+          </DataSlot>
         )}
-      </Link>
+      </div>
       {!closed && <div className="life-row">
         <CheckIn goal={goal} today={today} updateTracking={updateTracking} />
         <Button variant="plain" density="compact" aria-label={'Tracking for ' + goal.name} onClick={() => edit(goal)}>Tracking</Button>
@@ -102,20 +117,15 @@ function GoalCreateSheet({ onClose, createGoal }) {
 }
 
 export function GoalsView({ username }) {
-  const { goals, loading, revalidating, error, refetch, createGoal, updateTracking } = useGoals(username);
-  const { regionProps, retry } = useRetryRegion(refetch, loading || revalidating);
+  const { goals, hasResult, loading, revalidating, error, refetch, createGoal, updateTracking } = useGoals(username);
   const [editing, setEditing] = useState(null);
   const today = useGoalDay();
   const sources = useGoalReadings(goals, today);
   const [opened, setOpened] = useState(false);
   const close = () => setOpened(false);
-  const actions = (!loading || opened) && <Button density="compact" onClick={() => setOpened(true)}>Add goal</Button>;
-  let content;
-  if (loading) content = <LoadingState />;
-  else if (error) content = <ErrorState label="Goals" error={error} onRetry={retry} />;
-  else if (goals.length === 0) {
-    content = <p className="life-muted">No goals yet. What would you like to achieve?</p>;
-  } else content = STATE_GROUPS.map(group => {
+  const actions = (hasResult || opened) && <Button density="compact" onClick={() => setOpened(true)}>Add goal</Button>;
+  const empty = <p className="life-muted">No goals yet. What would you like to achieve?</p>;
+  const content = STATE_GROUPS.map(group => {
     const members = goals.filter(g => group.states.includes(g.state));
     if (!members.length) return null;
     return (
@@ -129,10 +139,11 @@ export function GoalsView({ username }) {
 
   return (
     <>
-      <LifePage title="Goals" actions={actions} scrollReady={!loading && !error}>
-        <section {...regionProps} className="life-plan" aria-label="Goals results">
-          {content}
-        </section>
+      <LifePage title="Goals" actions={actions} scrollReady={hasResult}>
+        <PlanReadSlot label="Goals" data={hasResult ? goals : null} loading={loading || revalidating}
+          error={error} refetch={refetch} placeholder={GoalsShape} empty={empty}>
+          <div className="life-plan">{content}</div>
+        </PlanReadSlot>
       </LifePage>
       {editing && <TrackingEditor goal={editing} updateTracking={updateTracking} close={() => setEditing(null)} />}
       {opened && <GoalCreateSheet createGoal={createGoal} onClose={close} />}

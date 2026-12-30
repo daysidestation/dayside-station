@@ -1,3 +1,4 @@
+import { accessDenied } from '../lib/accessDenied.js';
 import { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { useApiResource } from '@/lib/hooks/useApiResource.js';
 import { browserPreference } from '@/lib/browserPreference.js';
@@ -43,10 +44,10 @@ export function useLifeUsername() {
 export function useLifeUser() {
   const [selected, setSelected] = useState(memberPreference.read);
   const [rosterRetrying, setRosterRetrying] = useState(false);
-  const roster = useApiResource('api/v1/life/users', { label: 'Life household roster', logger: logger() });
+  const roster = useApiResource('api/v1/life/users', { label: 'Life household roster', clearDataOnError: accessDenied, logger: logger() });
   const users = Array.isArray(roster.data?.users) ? roster.data.users : EMPTY_USERS;
   const qs = selected ? `?username=${encodeURIComponent(selected)}` : '';
-  const identity = useApiResource(`api/v1/life/user${qs}`, { label: 'Life household member', logger: logger() });
+  const identity = useApiResource(`api/v1/life/user${qs}`, { label: 'Life household member', clearDataOnError: accessDenied, logger: logger() });
   const resolved = identity.data;
   const matches = typeof resolved?.username === 'string' && !!resolved.username && (!selected || resolved.username === selected);
   const user = matches ? resolved : null;

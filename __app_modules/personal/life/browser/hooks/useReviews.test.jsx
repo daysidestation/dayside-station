@@ -102,3 +102,14 @@ describe('in the phone app', () => {
     expect(reviewFailure({ status: 401 })).toMatchObject({ kind: 'failed', status: 401 });
   });
 });
+
+it('retains known reviews after a transient failure and clears them after access is denied', async () => {
+  api.mockResolvedValueOnce({ reviews: [{ id: 'one' }] })
+    .mockRejectedValueOnce(httpError(500)).mockRejectedValueOnce(httpError(403));
+  const { result } = renderHook(() => useReviews());
+  await waitFor(() => expect(result.current.status).toBe('ready'));
+  await act(() => result.current.refresh());
+  expect(result.current).toMatchObject({ status: 'ready', reviews: [{ id: 'one' }], refreshFailed: true });
+  await act(() => result.current.refresh());
+  expect(result.current).toMatchObject({ status: 'error', reviews: [] });
+});

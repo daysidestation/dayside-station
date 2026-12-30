@@ -42,6 +42,7 @@ export class EarningsPreviewService {
   #achievementCache = new Map(); // weekId → {at, promise}: polled surfaces share one read a minute
   #learners;
   #clock;
+  #reviewDecisions;
   #timezone;
   #boundaryHour;
   #logger;
@@ -58,7 +59,7 @@ export class EarningsPreviewService {
    * @param {string} deps.timezone
    * @param {number} [deps.boundaryHour=4]
    */
-  constructor({ rules, weekTerms = null, schoolEvidence, ringEvidence, achievementEvidence = null, contestResults = null, learners, clock, timezone, boundaryHour = 4, logger = console }) {
+  constructor({ rules, reviewDecisions = () => ({}), weekTerms = null, schoolEvidence, ringEvidence, achievementEvidence = null, contestResults = null, learners, clock, timezone, boundaryHour = 4, logger = console }) {
     if (!rules?.get) throw new Error('EarningsPreviewService requires rules');
     if (!schoolEvidence?.schoolWeek) throw new Error('EarningsPreviewService requires schoolEvidence');
     if (!ringEvidence?.standings) throw new Error('EarningsPreviewService requires ringEvidence');
@@ -72,6 +73,7 @@ export class EarningsPreviewService {
     this.#contestResults = contestResults;
     this.#learners = learners;
     this.#clock = clock;
+    this.#reviewDecisions = reviewDecisions;
     this.#timezone = timezone ?? null;
     this.#boundaryHour = boundaryHour;
     this.#logger = logger;
@@ -223,6 +225,8 @@ export class EarningsPreviewService {
       }
     }
     return {
+      reviews: ruleset.rules.some(rule => rule.requiresApproval) ? this.#reviewDecisions(w.school.from) : {},
+      reviewsClosed: this.#clock().getTime() >= this.#weekTerms?.closeMs?.(w.school.from),
       ruleset, draw, standings, contestClosed: w.contestClosed, graceOver: w.graceOver, today: w.today, achievements, awardWeek, decided, previousWins, contestResultsOk,
       windows: { school: w.school, rings: w.rings },
     };
@@ -310,7 +314,7 @@ export class EarningsPreviewService {
   #evaluate(learner, ctx, { schoolOk, outsideTerm, rings, ringSessions, ringDays }, school) {
     const achieved = ctx.achievements?.learners?.[learner.id] ?? { days: {}, milestones: {} };
     const result = evaluateEarnings({
-      ruleset: ctx.ruleset, draw: ctx.draw,
+      ruleset: ctx.ruleset, draw: ctx.draw, reviews: ctx.reviews, reviewsClosed: ctx.reviewsClosed,
       learnerId: learner.id,
       facts: {
         ...school, rings, ringSessions, ringDays,

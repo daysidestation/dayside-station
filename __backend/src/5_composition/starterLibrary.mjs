@@ -1,6 +1,6 @@
 import {
   createEmptyStarterLibraryRouter, createPackReview, createStarterLibraryInvalidation, createStarterLibraryReviewRouter, createStarterLibraryRuntime,
-  createStarterLibraryServing, createStarterPackAdminRouter, hasInstalledStarterLibrary,
+  createStarterLibraryServing, createStarterPackAdminRouter, rehearsalOrigin, hasInstalledStarterLibrary,
   readStarterLibraryRelease, snapshotStarterRelease,
 } from '../../../__capabilities/starter-library/server/public.mjs';
 
@@ -83,6 +83,7 @@ export function starterLibrarySettings(env, logger = console) {
     releaseDirectory: read('RELEASE_DIR'), publicKey: read('PUBLIC_KEY'), reviewPublicKey: read('REVIEW_PUBLIC_KEY'),
     policyRoot: read('POLICY_ROOT'), reviewUrl: read('REVIEW_URL'), artifactOrigin: read('ARTIFACT_ORIGIN'),
     territory: read('TERRITORY'), readerVersions,
+    ...(env.DAYSIDE_DEMO_CDN === 'true' && !read('ARTIFACT_ORIGIN') ? rehearsalOrigin('/demo-cdn/artifacts') : {}),
   };
 }
 
