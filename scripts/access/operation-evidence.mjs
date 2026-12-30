@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { readContractManifests } from '#composition/access/accessModelSources.mjs';
 import { contractTree, declarationsAt } from './contract-tree.mjs';
-import { scenarios } from './decision-parity.mjs';
+import { comparisonContexts, comparisonStatus, decisionDimensions, scenarios } from './decision-parity.mjs';
 import { permissionMatrix } from './permission-matrix.mjs';
 import { auditFlags, verifyHistoricalFlags } from './http-contract-review.mjs';
 import registration from './mounted-evidence.json' with { type: 'json' };
@@ -72,15 +72,6 @@ function applicableScenarios(row, op) {
   return cases;
 }
 
-function decisionDimensions(permission) {
-  if (!permission) return {};
-  const personal = permission.scope === 'person' || permission.relationship;
-  return {
-    role: permission.callerKinds.includes('account') ? ['owner', 'admin', 'member'].filter(role => role in permission.selected) : [],
-    caller: permission.callerKinds, target: personal ? ['self', 'other'] : ['resource'],
-  };
-}
-
 function targetOf(url) {
   try { return new URL(url, 'https://fixture.invalid').searchParams.get('operation'); }
   catch { return null; }
@@ -117,10 +108,11 @@ export function evidenceIndex({ revision, reports, manifests, historical, matrix
   const installed = indexed('installation', reconciliation?.rows);
   const operations = indexed('matrix', observed?.operations);
   const permissions = indexed('permission', observed?.permissions);
-  const oldPermissions = indexed('prior-permission', historicalMatrix.permissions);
+  indexed('prior-permission', historicalMatrix.permissions);
   const expectedOps = indexed('expected-operation', matrix.operations);
   const expectedPermissions = indexed('expected-permission', matrix.permissions);
   const results = indexed('decision', parity?.results, 'testId');
+  const comparisons = indexed('comparison', parity?.comparisons);
   const dispositions = indexed('disposition', http?.rows);
   const expectedFlags = new Map(flags.map(row => [idOf(row), row.flags]));
   const planned = new Map();
@@ -238,7 +230,6 @@ export function evidenceIndex({ revision, reports, manifests, historical, matrix
       }
     } else if (!nonempty(row.reason)) issue('missing-access-rationale', id);
     else record('selection', 'links', access, ref?.access, { status: 'exempt', rationale: row.reason });
-    const executed = [];
     const historicalCases = legacy.get(signature(row));
     for (const spec of planned.get(id) ?? []) {
       const testId = id + '/' + spec.name;
@@ -249,8 +240,7 @@ export function evidenceIndex({ revision, reports, manifests, historical, matrix
       const enforced = !spec.noContext && !spec.noTarget &&
         ['allow', 'deny', 'challenge', 'unavailable'].includes(primary?.enforcement?.effect);
       if (result && Object.keys(spec).some(key => !isDeepStrictEqual(spec[key], result[key]))) issue('decision-context', testId);
-      else if (enforced) executed.push({ spec, primary });
-      else if (result && !spec.noContext && !spec.noTarget) issue('missing-primary-enforcement', testId, 'missing');
+      else if (!enforced && result && !spec.noContext && !spec.noTarget) issue('missing-primary-enforcement', testId, 'missing');
       results.delete(testId);
       record('decision/' + spec.name, 'parity', [spec.expected, spec.expected], result && [result.actual, result.explanation],
         { assertion: testId, enforcement: enforced ? primary.enforcement.effect : null,
@@ -264,29 +254,41 @@ export function evidenceIndex({ revision, reports, manifests, historical, matrix
       const exception = currentDecisions.has(prior) && takeException(id + '/' + key);
       record(key, 'parity', 'registered decision', null, exception ? { status: 'exempt', exception } : {});
     }
-    // Track untested dimensions explicitly. A single eligible role does not
-    // establish any other role, caller kind or ownership relationship.
+    // Agreement on primary policy is independent of pinned joint answers and mounted behavior.
     const permission = expectedPermissions.get(action);
     if (permission && access === 'protected') {
       const account = permission.callerKinds.includes('account');
       const personal = permission.scope === 'person' || permission.relationship;
       const required = decisionDimensions(permission);
-      const before = decisionDimensions(oldPermissions.get(action));
       if (!account) entry.roleRationale = 'The permission accepts no accounts. Check its declared caller kinds.';
       if (!personal) entry.ownershipRationale = 'The permission has no person scope or ownership relationship.';
+      if (permission.scope === 'system' && account) entry.roleRationale =
+        'System policy ignores household roles. These accounts have no installation authority.';
+      const comparison = comparisons.get(id);
+      comparisons.delete(id);
+      const observed = comparison?.observations ?? [];
+      const contexts = [...comparisonContexts(permission)];
+      const matched = new Set();
+      const checks = contexts.map(context => {
+        const index = observed.findIndex(row => isDeepStrictEqual(row.context, context));
+        if (index < 0) return { context, status: 'missing' };
+        matched.add(index);
+        const row = observed[index];
+        const status = comparison.primary === action && row.status === 'agreement'
+          && comparisonStatus(row) === 'agreement' ? 'agreement' : 'failing';
+        return { context, status, index };
+      });
+      if (matched.size !== observed.length) issue('unexpected-comparison-context', id);
       for (const [dimension, values] of Object.entries(required)) {
         for (const value of values) {
-          const covered = executed.some(({ spec, primary }) => {
-            const caller = spec.kind ?? 'account';
-            if (dimension === 'caller') return caller === value;
-            if (dimension === 'role') return caller === 'account' && primary.selectedRole === value;
-            return primary.resource && !spec.foreign && (personal ? primary.resource.ownerId : 'resource') === value;
-          });
-          if (covered) continue;
           const key = 'decision-' + dimension + '/' + value;
-          const exception = takeException(id + '/' + key);
-          record(key, 'parity', 'exercise ' + dimension + ' ' + value, null,
-            exception ? { status: 'exempt', exception } : { residual: Boolean(historicalCases && before[dimension]?.includes(value)) });
+          const rows = checks.filter(check => check.context[dimension] === value);
+          const status = rows.some(row => row.status === 'failing') ? 'failing'
+            : !rows.length || rows.some(row => row.status === 'missing') ? 'missing' : 'passing';
+          const exception = status === 'missing' && takeException(id + '/' + key);
+          record(key, 'parity', 'agreement', status === 'passing' ? 'agreement' : status === 'missing' ? null : 'invalid',
+            { status: exception ? 'exempt' : status, exception: exception || undefined,
+              assembly: 'synthetic primary policy', observations: rows.map(row => row.index ?? null) });
         }
       }
     }
@@ -331,7 +333,7 @@ export function evidenceIndex({ revision, reports, manifests, historical, matrix
     if (owner.residuals) owner.next = 'Add missing decision fixtures and register exact mounted observations in mounted-evidence.json';
   }
   if (!seen.size) issue('empty-inventory');
-  for (const index of [refs, installed, operations, dispositions, results, planned, cases, exceptions, verified]) {
+  for (const index of [refs, installed, operations, dispositions, results, comparisons, planned, cases, exceptions, verified]) {
     for (const key of index.keys()) issue('orphan-evidence', key);
   }
   return { revision, baseline, sources, counts, owners, issues, exitCode: Number(issues.length > 0),

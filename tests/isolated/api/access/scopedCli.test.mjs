@@ -20,7 +20,6 @@ it('checks operator proof before reading scoped logs and rejects unbound persona
     mkdirSync(join(data, 'household-east'));
     writeFileSync(env.DAYSIDE_OPERATOR_KEY_FILE, 'synthetic-private-key', { mode: 0o600 });
     let live = true;
-    let cliGrant = true;
     const fetchImpl = vi.fn(async () => ({ ok: live, status: live ? 200 : 401, json: async () => ({ authorized: true }) }));
     const bootstrap = { resolveDataDir: () => data,
       getConfigService: async () => ({ getDataDir: () => data, getDefaultHouseholdId: () => 'primary' }) };

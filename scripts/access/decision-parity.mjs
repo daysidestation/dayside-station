@@ -94,6 +94,84 @@ export function* scenarios(matrix, permissions = new Map(matrix.permissions.map(
     name: operator ? 'installation' : 'household-only', operator, expected: operator ? 'allow' : 'deny' };
 }
 
+export function decisionDimensions(permission) {
+  if (!permission) return {};
+  const personal = permission.scope === 'person' || permission.relationship;
+  return {
+    role: permission.callerKinds.includes('account') ? ['owner', 'admin', 'member'].filter(role => role in permission.selected) : [],
+    caller: permission.callerKinds, target: personal ? ['self', 'other'] : ['resource'],
+  };
+}
+
+export function* comparisonContexts(p) {
+  const dimensions = decisionDimensions(p);
+  for (const caller of dimensions.caller) {
+    const preferred = { account: 'browser', anonymous: 'browser', device: 'kiosk', service: 'service' }[caller];
+    const surface = p.surfaces.includes(preferred) ? preferred : p.surfaces[0];
+    const proof = { account: 'session', anonymous: 'open', device: 'device', service: 'service' }[caller];
+    for (const role of caller === 'account' ? dimensions.role : [null]) {
+      for (const target of dimensions.target) {
+        const ownerId = target === 'resource' ? null : target;
+        const id = p.id === 'admin.enter' ? 'admin' : p.resourceType === 'household' ? householdId : 'target-' + target;
+        const resource = { type: p.resourceType, id, householdId: p.scope === 'system' ? null : householdId, ownerId };
+        yield { caller, role, surface, proof, target, resource };
+      }
+    }
+  }
+}
+
+// Only definitive policy answers count. Two invalid requests can agree too.
+export function comparisonStatus({ enforcement, explanation, access, conditional }) {
+  if (!enforcement || !explanation) return 'incomplete';
+  if (enforcement.effect !== explanation.effect || enforcement.reason !== explanation.reason
+      || enforcement.policyRevision !== explanation.policyRevision) return 'mismatch';
+  const reasons = { allow: ['granted'], deny: ['forbidden', 'explicit_denial'], challenge: ['approval_required'] };
+  if (conditional !== false || enforcement.policyRevision !== revision
+      || !reasons[enforcement.effect]?.includes(enforcement.reason)) return 'incomplete';
+  return access === { allow: 'allowed', deny: 'denied', challenge: 'conditional' }[enforcement.effect]
+    ? 'agreement' : 'mismatch';
+}
+
+export async function comparePrimary(p, context) {
+  const { caller, role, surface, proof, resource } = context;
+  if (!surface || !proof || !p.proof.includes(proof)) return { context, status: 'unsupported' };
+  const actor = { kind: caller, id: caller + '-actor' };
+  const member = { accountId: 'account-actor', personId: 'self', householdId, active: true,
+    roles: [role ?? 'member'], ageClass: 'adult' };
+  const target = { type: resource.type, id: resource.id };
+  const workload = caller === 'device' || caller === 'service';
+  const grant = { action: p.id, id: 'credential', effect: 'allow', grantee: actor,
+    scope: p.scope === 'system' ? 'system' : 'resource', resource: target };
+  const grants = workload ? [grant] : [];
+  const ctx = { actor, householdId, surface, evidence: proof === 'open' ? [] : [{ kind: proof, expiresAt: 10 }] };
+  if (workload) ctx.credentialGrants = [grant];
+  if (caller === 'device' && p.relationship === 'device-owner') {
+    ctx.deviceOwner = { accountId: member.accountId, personId: member.personId };
+    grants.push({ ...grant, grantee: { kind: 'account', id: member.accountId }, id: 'owner' });
+  }
+  if (caller === 'device' && p.relationship === 'subject') {
+    ctx.delegation = { householdId, actor, personId: member.personId, actions: [p.id], expiresAt: 10 };
+  }
+  // Household roles never confer installation authority. A system review
+  // sees the account without operator rights, just like enforcement.
+  if (caller === 'account') ctx.membership = member;
+  const policy = { householdId: resource.householdId, revision, grants };
+  const service = new AccessService({
+    // Built-in defaults are per permission. Avoid expanding hundreds of
+    // unrelated actions for every decision. No custom roles in this fixture.
+    catalog: { action: id => id === p.id ? p : undefined, permissions: () => [p] },
+    audit: () => true, clock: () => 1, policies: { read: () => policy },
+    installationAuthority: { rolesFor: () => [] },
+    memberships: { forAccount: (_, id) => id === member.accountId ? member : null,
+      member: (_, personId) => personId === 'self' ? member : { ...member, personId, accountId: 'other-account' } },
+  });
+  const enforcement = await service.authorize(ctx, p.id, resource);
+  const { access, effective } = await createDecisionProjection(service)(ctx, p, undefined, resource);
+  const { effect, reason, policyRevision, conditional } = effective;
+  const observation = { context, enforcement, explanation: { effect, reason, policyRevision }, access, conditional };
+  return { ...observation, status: comparisonStatus(observation) };
+}
+
 function combine(checks) {
   return ['deny', 'indeterminate', 'challenge', 'allow'].find(effect => checks.some(row => row.actual === effect));
 }
@@ -168,12 +246,24 @@ export async function decisionParity(manifests = readContractManifests()) {
     }
     results.push({ testId, ...spec, actual, explanation, blocker, joint, checks });
   }
-  return { assembly: 'declared', policyRevision: revision, issues, results };
+  const comparisons = [];
+  for (const { id, primary } of matrix.operations) {
+    const p = permissions.get(primary);
+    const observations = [];
+    if (p) for (const context of comparisonContexts(p)) {
+      const observation = await comparePrimary(p, context);
+      observations.push(observation);
+      if (observation.status !== 'agreement') issues.push({ id, code: 'comparison-' + observation.status, context });
+    }
+    if (!observations.length) issues.push({ id, code: 'missing-comparison' });
+    comparisons.push({ id, primary, observations });
+  }
+  return { assembly: 'declared', policyRevision: revision, issues, results, comparisons };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim();
   const report = await decisionParity();
-  console.log(JSON.stringify({ revision: git('rev-parse', 'HEAD'), dirty: Boolean(git('status', '--porcelain')), ...report }, null, 2));
+  console.log(JSON.stringify({ revision: git('rev-parse', 'HEAD'), dirty: Boolean(git('status', '--porcelain')), ...report }));
   if (report.issues.length) process.exitCode = 1;
 }

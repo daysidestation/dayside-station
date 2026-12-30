@@ -1,5 +1,8 @@
-import { beforeAll, expect, it } from 'vitest';
-import { decisionParity } from './decision-parity.mjs';
+import { beforeAll, expect, it, vi } from 'vitest';
+import { readContractManifests } from '#composition/access/accessModelSources.mjs';
+import { AccessService } from '#apps/auth/AccessService.mjs';
+import { permissionMatrix } from './permission-matrix.mjs';
+import { comparePrimary, decisionParity } from './decision-parity.mjs';
 
 let report;
 let byId;
@@ -56,4 +59,46 @@ it('distinguishes selection, grant origin and the blocking rule', () => {
   });
   expect(byId.get('iam.catalog.list/wrong-caller').checks[0].rule).toBe('invalid_caller');
   expect(byId.get('nfc.admin~read/foreign').checks[0].rule).toBe('foreign_resource');
+});
+
+it('exercises each primary for every declared caller, account role and target', () => {
+  const matrix = permissionMatrix(readContractManifests());
+  const permissions = new Map(matrix.permissions.map(p => [p.id, p]));
+  const rows = new Map(report.comparisons.map(row => [row.id, row]));
+  expect(rows.size).toBe(report.comparisons.length);
+  expect(rows.size).toBe(matrix.operations.length);
+  for (const { id, primary } of matrix.operations) {
+    const p = permissions.get(primary);
+    const row = rows.get(id);
+    expect(row.primary, id).toBe(primary);
+    const targets = p.scope === 'person' || p.relationship ? ['self', 'other'] : [null];
+    const expected = p.callerKinds.flatMap(kind => (kind === 'account' ? ['owner', 'admin', 'member'] : [null])
+      .flatMap(role => targets.map(owner => [kind, role, owner])));
+    expect(row.observations.map(({ context: c }) => [c.caller, c.role, c.resource.ownerId]), id).toEqual(expected);
+    expect(row.observations.every(({ context: c, status, enforcement, explanation, ...rest }) =>
+      status === 'agreement' && !('expected' in rest) && p.surfaces.includes(c.surface) && p.proof.includes(c.proof)
+      && c.resource.type === p.resourceType && c.resource.householdId === (p.scope === 'system' ? null : 'fixture')
+      && enforcement.reason === explanation.reason && enforcement.effect === explanation.effect), id).toBe(true);
+  }
+});
+
+it('detects divergence in the production explanation and leaves unsupported contexts open', async () => {
+  const row = report.comparisons.find(r => r.id === 'trigger.fire.get');
+  const context = row.observations.find(o => o.context.caller === 'device').context;
+  const permission = permissionMatrix(readContractManifests()).permissions.find(p => p.id === row.primary);
+  const explain = AccessService.prototype.explain;
+  const spy = vi.spyOn(AccessService.prototype, 'explain').mockImplementationOnce(async function (input) {
+    return { ...await explain.call(this, input), reason: 'explicit_denial' };
+  });
+  try {
+    expect(await comparePrimary(permission, context)).toMatchObject({
+      status: 'mismatch', enforcement: { reason: 'granted' }, explanation: { reason: 'explicit_denial' },
+    });
+    expect(await comparePrimary(permission, { ...context, surface: 'job' })).toMatchObject({
+      status: 'incomplete', enforcement: { reason: 'invalid_caller' },
+    });
+    expect(await comparePrimary(permission, { ...context, proof: null })).toMatchObject({ status: 'unsupported' });
+  } finally {
+    spy.mockRestore();
+  }
 });

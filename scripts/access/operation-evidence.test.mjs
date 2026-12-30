@@ -11,6 +11,7 @@ function fixture() {
     action: 'sample.read', access: 'protected', http: { responses: { 200: {}, 503: {} } } };
   const manifests = [{ owner, operations: [operation] }];
   const matrix = { revision, permissions: [{ id: operation.action, callerKinds: ['account'],
+    scope: 'household', resourceType: 'sample', proof: ['session'], surfaces: ['browser'],
     selected: { member: false }, excluded: { member: 'no default' } }],
     operations: [{ id, owner, primary: operation.action, secondary: [] }] };
   const file = '__backend/api.contract.test.mjs';
@@ -26,7 +27,13 @@ function fixture() {
   const reports = {
     matrix: structuredClone(matrix),
     coverage: { revision, exitCode: 0, services: { [owner]: { tests } } },
-    parity: { revision, results: [{ ...decisions[0], testId: id + '/member', actual: 'deny', explanation: 'deny',
+    parity: { revision, comparisons: [{ id, primary: operation.action, observations: [{
+      context: { caller: 'account', role: 'member', surface: 'browser', proof: 'session', target: 'resource',
+        resource: { type: 'sample', id: 'target-resource', householdId: 'fixture', ownerId: null } },
+      enforcement: { effect: 'deny', reason: 'forbidden', policyRevision: 7 },
+      explanation: { effect: 'deny', reason: 'forbidden', policyRevision: 7 },
+      status: 'agreement', access: 'denied', conditional: false,
+    }] }], results: [{ ...decisions[0], testId: id + '/member', actual: 'deny', explanation: 'deny',
       checks: [{ id: operation.action, source: 'primary', selectedRole: 'member', resource: { id: 'fixture' },
         enforcement: { effect: 'deny' } }] }] },
     http: { revision, complete: true, rows: [] },
@@ -187,6 +194,7 @@ it('detects removal of a prior decision even if its generator and registration b
   expect(evidenceIndex(input)).toMatchObject({ exitCode: 1, issues: [
     { id: 'sample~read/decision/member', status: 'missing' },
   ] });
+  input.reports.parity.comparisons = [];
   for (const dimension of ['role/member', 'caller/account', 'target/resource']) {
     input.registry.exceptions.push({ testId: 'sample~read/decision-' + dimension, rationale: '' });
   }
@@ -199,13 +207,14 @@ it('does not treat a newly accepted caller kind as an old decision gap', () => {
   input.historicalMatrix = structuredClone(input.matrix);
   input.matrix.permissions[0].callerKinds.push('device');
   input.reports.matrix = structuredClone(input.matrix);
-  expect(evidenceIndex(input)).toMatchObject({ exitCode: 1, issues: [
-    { id: 'sample~read/decision-caller/device', status: 'missing' },
-  ] });
+  expect(evidenceIndex(input)).toMatchObject({ exitCode: 1, issues: expect.arrayContaining([
+    expect.objectContaining({ id: 'sample~read/decision-caller/device', status: 'missing' }),
+  ]) });
 });
 
 it.each(['noTarget', 'noContext'])('keeps %s indeterminate without covering enforcement dimensions', missing => {
   const input = fixture();
+  input.reports.parity.comparisons = [];
   const spec = input.decisions[0];
   Object.assign(spec, { [missing]: true, expected: 'indeterminate' });
   const result = input.reports.parity.results[0];
@@ -221,6 +230,28 @@ it.each(['noTarget', 'noContext'])('keeps %s indeterminate without covering enfo
 
 it('cannot use a secondary enforcement decision for the primary permission', () => {
   const input = fixture();
+  input.reports.parity.comparisons = [];
   input.reports.parity.results[0].checks[0].source = 'admin-entry';
   expect(evidenceIndex(input)).toMatchObject({ exitCode: 1, counts: { missing: 3 } });
+});
+
+it.each([
+  ['omitted variant', c => { c.id = 'sample'; }],
+  ['missing context', c => c.observations.pop()],
+  ['duplicate', c => c.observations.push(c.observations[0])],
+  ['secondary action', c => { c.primary = 'admin.enter'; }],
+  ['wrong target', c => { c.observations[0].context.resource.householdId = null; }],
+  ['wrong surface', c => { c.observations[0].context.surface = 'job'; }],
+  ['unverified context', c => { c.observations[0].conditional = true; }],
+  ['projection disagreement', c => { c.observations[0].access = 'allowed'; }],
+  ['different reason', c => { c.observations[0].explanation.reason = 'explicit_denial'; }],
+  ['different revision', c => { c.observations[0].enforcement.policyRevision++; }],
+  ['matching caller error', c => {
+    c.observations[0].explanation.reason = c.observations[0].enforcement.reason = 'invalid_caller';
+  }],
+])('rejects generated comparisons with %s even on legacy operations', (_, mutate) => {
+  const input = fixture();
+  input.historical = input.manifests;
+  mutate(input.reports.parity.comparisons[0]);
+  expect(evidenceIndex(input)).toMatchObject({ complete: false, exitCode: 1 });
 });
