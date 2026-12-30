@@ -1,6 +1,8 @@
 import { createFoundationActionCatalog } from '#apps/auth/ActionCatalog.mjs';
 import { readFileSync } from 'node:fs';
 import { loadContractManifests } from '#system/config/apiContractLoader.mjs';
+import { inventory } from '#composition/access/operationInventory.mjs';
+import { iamBrowserMounts } from '../../composition/iamBrowserFixtures.mjs';
 import { compileContracts } from '#composition/access/contractCatalog.mjs';
 import { checkSurfaceCoverage } from '#composition/access/surfaceCatalog.mjs';
 import { iamContracts, nativePilotContract } from '#composition/access/policyAdministration.mjs';
@@ -81,10 +83,16 @@ it('keeps new screen apps, development routes and changed production paths unres
 
 it('keeps the protected household access section classified after contract compilation', () => {
   const catalog = createFoundationActionCatalog();
-  // Registered operations need a captured mount, which this browser check does not have.
   const manifests = loadContractManifests(iamContracts.owners).map(nativePilotContract);
-  const rows = manifests.flatMap(manifest => manifest.operations.map(row => ({ ...row, observed: true })));
-  rows.push({ ...catalog.surface({ channel: 'spa', surfaceId: 'admin', operation: '/admin/*' }), observed: true });
+  const operations = manifests.flatMap(manifest => manifest.operations);
+  const browser = inventory({
+    mounted: iamBrowserMounts(),
+    registrations: { surfaces: catalog.surfaces(), contracts: operations.filter(row => row.channel === 'spa') },
+  });
+  const rows = [
+    ...operations.filter(row => row.channel !== 'spa').map(row => ({ ...row, observed: true })),
+    ...browser.rows.filter(row => row.observed),
+  ];
   const result = compileContracts({ catalog, manifests, rows, resolvers: iamContracts.resolvers });
   expect(result.issues).toEqual([]);
   const route = { surfaceId: 'admin', channel: 'spa', operation: '/admin/household/access/:section' };
@@ -95,6 +103,7 @@ it('keeps the protected household access section classified after contract compi
     action: 'admin.enter', access: 'protected', operationId: 'iam.household.nfc.page',
   });
   const explorer = { surfaceId: 'admin', channel: 'spa', operation: '/admin/developer/api-explorer' };
+  expect(createBrowserSurfaceCatalog().surface(explorer).action).toBe('admin.enter');
   expect(catalog.contractOperation(explorer)).toMatchObject({ action: 'explorer.view', access: 'protected', operationId: 'explorer.page' });
   const plugin = browserRouteInventoryPlugin();
   const emitFile = vi.fn();

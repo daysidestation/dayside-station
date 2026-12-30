@@ -474,7 +474,7 @@
       "operationId": "browser.admin.household.access",
       "surfaceId": "admin",
       "action": "admin.enter",
-      "render": "LegacyAccessRoute"
+      "render": "LegacyAccessRoute>AccessSettings"
     },
     {
       "operation": "/admin/household/devices",
@@ -1181,7 +1181,7 @@
       "operationId": "iam.access.section",
       "surfaceId": "admin",
       "action": "admin.enter",
-      "render": "LegacyAccessRoute"
+      "render": "LegacyAccessRoute>AccessSettings"
     },
     {
       "operation": "/admin/household/nfc",
@@ -1195,7 +1195,7 @@
       "operationId": "explorer.page",
       "surfaceId": "admin",
       "action": "explorer.view",
-      "render": "LegacyAccessRoute"
+      "render": "LegacyAccessRoute>ApiExplorer"
     }
   ],
   "activities": {
