@@ -1,0 +1,9 @@
+.activity-icon {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  line-height: 1;
+  > svg { display: block; width: 1em; height: 1em; }
+  &--up > svg:first-child { width: 1.15em; height: 1.15em; }
+  &--up > svg:last-child { position: absolute; right: -.32em; bottom: -.2em; width: .72em; height: .72em; color: #0f7a4d; stroke: #fff; stroke-width: 2; }
+}

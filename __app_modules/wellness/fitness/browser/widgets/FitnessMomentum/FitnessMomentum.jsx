@@ -134,10 +134,12 @@ function Rail({ purse, name, onOpen }) {
   </button>;
 }
 
-function Competition({ view: rosterView, error, learnerId, opener, onClose }) {
+function Competition({ view: rosterView, error, learnerId, name, opener, onClose }) {
   const { personal, setBoardOpen } = useContext(FitnessRewardsContext);
   const verified = learnerId && personal?.view?.learnerId === learnerId;
-  const view = verified ? personal.view : rosterView;
+  // One rider's board holds its own shape while it loads, never the family's first.
+  const loading = Boolean(learnerId && !verified && personal?.loading);
+  const view = verified ? personal.view : loading ? null : rosterView;
   const panel = useRef(null);
   const selected = useRef(null);
   const idle = useRef(null);
@@ -193,11 +195,11 @@ function Competition({ view: rosterView, error, learnerId, opener, onClose }) {
   });
   return createPortal(<div role="dialog" aria-modal="true" aria-label="Fitness rewards"
     className="fitness-competition" ref={panel} onPointerDown={reset} onScroll={reset}>
-    {!view ? <div className="economy-collection">
+    {!view && !loading ? <div className="economy-collection">
       <button type="button" onClick={onClose}>Close rewards</button>
-      <p role="status">{personal.loading ? 'Loading rewards…' : 'Rewards unavailable'}</p>
+      <p role="status">Rewards unavailable</p>
     </div> : <RewardCollection context="fitness" layout="competition" interaction="gamepad" sections={['wallet', 'goals', 'contests']}
-      view={view} error={verified ? personal.error : error} detail={detail} onDetailChange={next => { selected.current = next; setDetail(next); }}
+      view={view} loading={loading} learner={{ id: learnerId, name }} error={verified ? personal.error : error} detail={detail} onDetailChange={next => { selected.current = next; setDetail(next); }}
       onBack={() => setDetail(null)} onClose={onClose} />}
   </div>, document.body);
 }
@@ -386,7 +388,7 @@ export default function FitnessMomentum() {
           </div>
         ))}
       </div>
-      {showBoard && <Competition learnerId={board.learnerId} view={view} error={error} opener={board.opener} onClose={() => setBoard(null)} />}
+      {showBoard && <Competition learnerId={board.learnerId} name={nameById.get(board.learnerId)} view={view} error={error} opener={board.opener} onClose={() => setBoard(null)} />}
       {/* The status is the one the badge showed when tapped: a poll landing mid-flow never re-mounts it. */}
       {reward && (
         <RewardEpisodeFlow

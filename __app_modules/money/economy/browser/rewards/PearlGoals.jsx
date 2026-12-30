@@ -1,6 +1,24 @@
+import RingIcon from '@/lib/icons/RingIcon.jsx';
 import RewardIcon from './RewardIcon.jsx';
-import { ActivityIcon } from './GemGrid.jsx';
+import ActivityIcon from '@/lib/icons/ActivityIcon.jsx';
+import { Prize } from './GemGrid.jsx';
 import { ExchangeValue, RewardAmount } from './WalletSummary.jsx';
+
+/** Rings on each day of the ring week, Monday to Saturday. Sunday only when it has rings. */
+function RingDays({ days, week }) {
+  const byDay = new Map(days.map(row => [row.day, row]));
+  const cells = Array.from({ length: 7 }, (_, i) => new Date(Date.parse(week) + i * 86400000).toISOString().slice(0, 10))
+    .filter((day, i) => i < 6 || byDay.has(day));
+  return <span className="ec-days">
+    {cells.map(day => {
+      const { rings, met } = byDay.get(day) ?? {};
+      return <span key={day} data-met={met || undefined}>
+        <small>{new Date(day).toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' })}</small>
+        {rings == null ? <i aria-label="No rings">–</i> : <b><RingIcon size="1em" />{rings.toLocaleString('en-US')}</b>}
+      </span>;
+    })}
+  </span>;
+}
 
 function GoalProgress({ goal }) {
   const { progress, target, state, unit, label } = goal;
@@ -19,7 +37,7 @@ function GoalProgress({ goal }) {
   </span>;
 }
 
-export function PearlGoals({ goals, onSelect, children }) {
+export function PearlGoals({ goals, week, onSelect, children }) {
   const Tag = onSelect ? 'button' : 'div';
   const price = goals[0]?.value;
   return <section className="ec-panel ec-goals" aria-label="Pearl goals">
@@ -30,7 +48,8 @@ export function PearlGoals({ goals, onSelect, children }) {
       {goals.map(goal => <Tag key={goal.ruleId} className="ec-goal" data-goal={goal.ruleId} data-state={goal.state}
         {...(onSelect && { type: 'button', onClick: () => onSelect(goal) })}>
         <span className="ec-symbol">{goal.state === 'earned' ? <RewardIcon type="pearls" /> : <ActivityIcon activity={goal.activity} />}</span>
-        <span><b>{goal.label}</b><GoalProgress goal={goal} /></span>
+        <span><b>{goal.label}</b><GoalProgress goal={goal} />
+          {goals.length === 1 && goal.days && <RingDays days={goal.days} week={week} />}</span>
       </Tag>)}
       {!goals.length && <small>No goals this week</small>}
     </div>
@@ -38,15 +57,19 @@ export function PearlGoals({ goals, onSelect, children }) {
   </section>;
 }
 
-export function GoalDetail({ goal }) {
+export function GoalDetail({ goal, week }) {
   const earned = goal.state === 'earned';
   const amount = earned ? goal.awardedAmount : goal.offeredAmount;
-  return <section className="ec-panel ec-goals">
-    <header><h3><RewardIcon type="pearls" />{goal.label}</h3><ExchangeValue stone="1 Pearl" value={goal.value} /></header>
-    <GoalProgress goal={goal} />
-    <p>{earned ? 'Earned' : 'Reward'} · <RewardAmount amount={amount} unit={amount === 1 ? 'Pearl' : 'Pearls'} /></p>
-    {goal.unit !== 'days' && <small>Measured in {goal.unit}</small>}
-  </section>;
+  return <article className="ec-feature">
+    <Prize stone={amount === 1 ? '1 Pearl' : <RewardAmount amount={amount} unit="Pearls" />} color="#c9d6e6" value={goal.value}>
+      <RewardIcon type="pearls" size="100%" />
+    </Prize>
+    <div className="ec-feature__main">
+      <header><h2>{goal.label}</h2><p>{earned ? 'Earned' : 'Not earned yet'}</p></header>
+      <GoalProgress goal={goal} />
+      {goal.days && <RingDays days={goal.days} week={week} />}
+    </div>
+  </article>;
 }
 
 function Medallion({ metal, amount }) {
