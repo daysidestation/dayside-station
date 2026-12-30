@@ -1289,3 +1289,25 @@ it('distinguishes the narrow Show and Type of API selections while keeping the t
   pick('Type of API', 'http');
   expect(address().type).toBe('http');
 });
+
+it('shows variant discrepancies with the declaring owner and withholds details after refusal', async () => {
+  const entry = fixture.entries[0];
+  entry.owner = '__capabilities/fixture';
+  fixture.model.unchecked = { routes: 1, withoutRule: 1, undeclared: 1,
+    withoutRuleRoutes: [{ id: entry.id, method: 'GET', path: '/sample' }],
+    undeclaredRoutes: [{ id: null, method: 'GET', path: '/unknown' }] };
+  await open();
+  fireEvent.click(button(/Review domains/));
+  fireEvent.click(button(/^Discrepancies/));
+  const panel = document.querySelector('.access-catalog-review');
+  expect(panel.textContent).toContain(entry.id);
+  expect(panel.textContent).toContain(entry.owner);
+  expect(panel.textContent).toContain('No warning rule');
+  expect(panel.textContent).toContain('Check the route binding');
+  expect(panel.textContent).toContain('Undeclared route');
+  expect(panel.textContent).toContain('GET /unknown');
+  read.mockRejectedValue(Object.assign(new Error('refused'), { status: 403 }));
+  fireEvent.click(button('Refresh summary'));
+  await waitFor(() => expect(document.querySelector('.access-catalog-review')).toBeNull());
+  expect(document.body.textContent).not.toContain(entry.owner);
+});

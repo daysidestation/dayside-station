@@ -95,7 +95,7 @@ export function createAccessModel({
       // An API that needs no permission is under the first part of its path; anything else that needs none, under its owner.
       const area = row.channel === 'spa' ? viewArea(row, action, serviceId)
         : row.channel === 'http' && !permissions.has(action) ? firstPart(row.operation.split(' ')[1]) : serviceId;
-      placed.set(id, { group: grouping.groupOf(manifest.owner, area), area });
+      placed.set(id, { owner: text(manifest.owner), group: grouping.groupOf(manifest.owner, area), area });
       const operation = {
         id, channel: text(row.channel), operation: row.operation, serviceId,
         action, access: manifest.invalid ? 'invalid' : text(row.access),
@@ -582,14 +582,15 @@ export function createAccessModel({
    * with its `group`, its `area` (the service it is listed under) and what it
    * `alsoNeeds`, if anything.
    */
-  function operationTree({ channel = 'http', query = '', group = null, service = null, rows: wanted = false } = {}) {
+  function operationTree({ channel = 'http', query = '', group = null, service = null, rows: wanted = false, offset = 0 } = {}) {
     const words = tokens(query);
     // Only what a row of the tree shows: its id, its operation, its permission and the service it is under.
     const found = rows.filter(row => row.channel === channel
       && matches(words, row.id, row.operation, row.action, placed.get(row.id).area));
     if (wanted) {
       const items = found.filter(row => (!group || placed.get(row.id).group === group) && (!service || placed.get(row.id).area === service));
-      return { total: items.length, items: items.slice(0, 1000).map(row => ({ ...withNeeds(row), ...placed.get(row.id) })) };
+      const start = Number.isSafeInteger(offset) && offset >= 0 ? offset : 0;
+      return { total: items.length, items: items.slice(start, start + 1000).map(row => ({ ...withNeeds(row), ...placed.get(row.id) })) };
     }
     const counts = new Map();
     const last = new Map();

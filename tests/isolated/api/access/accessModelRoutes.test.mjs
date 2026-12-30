@@ -96,6 +96,19 @@ const routes = ['/model', '/operations', '/operations?query=thing&limit=1', '/op
   '/system', '/refusals', '/refusals?since=3d&callerKind=person&callerId=adult-b', '/refusals?role=admin',
   '/permission-tree', '/operation-tree', '/operation-tree?channel=spa&query=thing', '/operation-tree?rows=1&group=services&service=thing'];
 
+it('pages variant owners only for the administrator', async () => {
+  const manifest = inputs.manifests[0];
+  const operations = Array.from({ length: 1001 }, (_, i) => ({ ...manifest.operations[0], variant: String(i) }));
+  const { client, administrator, member } = fixture({ enabled: true }, {
+    modelInputs: { ...inputs, manifests: [{ ...manifest, operations }] },
+  });
+  const path = '/admin/access/operation-tree?rows=1&offset=1000';
+  const denied = await client.get(path).set('Cookie', member).expect(403);
+  expect(denied.text).not.toContain(manifest.owner);
+  const response = await client.get(path).set('Cookie', administrator).expect(200);
+  expect(response.body).toMatchObject({ total: 1001, items: [{ id: 'thing.list~1000', owner: manifest.owner }] });
+});
+
 it('opts into compact person sources only for the exact branch query', async () => {
   const { client, administrator, member } = fixture({ enabled: true });
   const path = '/admin/access/principals/person/adult-a';

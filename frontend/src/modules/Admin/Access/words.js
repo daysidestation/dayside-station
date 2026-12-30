@@ -1093,3 +1093,23 @@ export const ACTIONS = {
   // The roles that give every action of a group are said once, together.
   allFor: (names, total) => names.join(', ') + (total === 1 ? ' 1 of 1' : ' all ' + total.toLocaleString()),
 };
+
+export const CATALOG_REVIEW = {
+  open: 'Review domains, scopes and discrepancies', close: 'Close review',
+  outline: label => label ? `Outline · Selected branch — ${label}` : 'Outline · No branch selected',
+  note: 'This list starts across all domains, independent of the outline. Each variant counts once under its primary permission.',
+  channel: 'Channel', domain: 'Domain', scope: 'Scope', reset: 'Reset review',
+  all: 'All', issues: 'Discrepancies', unknown: 'Unknown', variant: 'Variant ID', owner: 'Owner',
+  scopes: { person: 'Person', household: 'Household', system: 'System', none: 'Public or refused', unknown: 'Unknown' },
+  channels: { http: 'HTTP', spa: 'Views', ws: 'WebSocket', cli: 'Commands', job: 'Jobs', unknown: 'Unknown' },
+  count: (name, n) => `${name} (${n})`, position: (first, last, total) => `${first}–${last} of ${total}`,
+  previous: 'Previous', next: 'Next', empty: 'No entries match these filters.',
+  partial: 'Partial results. Some entries are missing or inconsistent.', unavailable: 'Catalog unavailable.',
+  survey: 'Partial review. Some route or contract details are unavailable.',
+  status: 'Status', cause: 'Cause', action: 'Next action', pending: 'Open', check: 'Review',
+  invalid: ['Invalid contract', 'Correct the declaration and reload.'],
+  missing: ['Missing primary permission or scope', 'Check the permission in the declaring contract.'],
+  unchecked: ['Route checks itself', 'Verify its own access checks.'],
+  undeclared: ['Undeclared route', 'Identify the owner and declare the route.'],
+  withoutRule: ['No warning rule', 'Check the route binding.'],
+};

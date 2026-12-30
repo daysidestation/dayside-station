@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { chromium } from 'playwright';
 import { build } from 'vite';
+import { createAccessModel } from '../../../../../__capabilities/iam/server/application/AccessModel.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '../../../..');
@@ -76,7 +77,7 @@ function tapAreas({ least = 44, include = '' } = {}) {
   return { count: all.length, small, meeting, missed, sideways: document.documentElement.scrollWidth > innerWidth ? wide.slice(0, 5) : [] };
 }
 
-async function open(at, width, tight = false, special = null, mapFrame = false, roleLayout = false, fullCatalog = false, beforeFonts = null) {
+async function open(at, width, tight = false, special = null, mapFrame = false, roleLayout = false, fullCatalog = false, beforeFonts = null, readReview = null) {
   const page = await browser.newPage({ viewport: { width, height: 844 }, hasTouch: true });
   page.setDefaultTimeout(8000);
   const errors = [];
@@ -93,6 +94,7 @@ async function open(at, width, tight = false, special = null, mapFrame = false, 
     if (found) return route.fulfill({ contentType: found.fileName.endsWith('.css') ? 'text/css' : 'text/javascript', body: found.code ?? found.source });
     return route.fulfill({ contentType: 'text/html', body: `<!doctype html><link rel="stylesheet" href="/fonts/ui/ui.css"><link rel="stylesheet" href="/${css}"><body style="margin:0"><div id="root" style="padding:${mapFrame ? 0 : 16}px"></div><script type="module" src="/${js}"></script>` });
   });
+  if (readReview) await page.exposeFunction('readReview', readReview);
   if (mapFrame) await page.addInitScript(() => { window.mapFrame = true; });
   if (fullCatalog) {
     await page.addInitScript(() => { window.fullCatalog = true; });
@@ -2287,3 +2289,83 @@ it.each([[1440, 'dark'], [320, 'light']])('Actions layout keeps the New role pic
     expect(await tick.evaluate(el => el.closest('.access-map__item').querySelector('button').getAttribute('aria-expanded'))).toBe('false');
   } finally { await page.close(); }
 }, 60000);
+
+it('reviews scoped variant IDs across HTTP and job pages and recovers a missing variant', async () => {
+  const scopes = ['person', 'household', 'system'];
+  function manifest(domain, count, personCount) {
+    const permissions = scopes.map(scope => ({ id: domain + '.' + scope, scope, serviceId: domain, defaultRoles: [] }));
+    const operations = Array.from({ length: count }, (_, i) => ({
+      channel: 'http', operationId: domain + '.list', variant: String(i), operation: 'GET /' + domain,
+      action: i < personCount ? permissions[0].id : domain === 'personal' ? permissions[1].id : permissions[2].id,
+      access: 'protected',
+    }));
+    return { owner: '__app_modules/' + domain + '/fixture', permissions, operations };
+  }
+  const personal = manifest('personal', 146, 97);
+  const other = manifest('learning', 1002, 595);
+  other.operations.push(...other.operations.map(row => ({ ...row, operationId: 'fixture.job', channel: 'job', operation: 'fixture' })));
+  personal.operations.push(...[1, 2, 3].map(i => ({ operationId: 'open.' + i, operation: 'GET /open/' + i, channel: 'http', access: 'public' })),
+    { operationId: 'view', operation: '/personal', channel: 'spa', access: 'protected', action: 'personal.person' });
+  const model = createAccessModel({ manifests: [personal, other], unchecked: { routes: 0, withoutRule: 0, undeclared: 0 } });
+  let damaged = false;
+  const serve = path => {
+    const { pathname, searchParams } = new URL(path, 'http://access.test');
+    const query = Object.fromEntries(searchParams);
+    if (pathname.endsWith('/model')) return { status: 200, body: model.summary() };
+    if (pathname.endsWith('/permission-tree')) return { status: 200, body: model.permissionTree() };
+    if (!pathname.endsWith('/operation-tree')) return null;
+    const body = model.operationTree({ ...query, rows: query.rows === '1', offset: Number(query.offset) });
+    if (damaged && query.offset === '1000' && query.channel === 'http') body.items.pop();
+    return { status: 200, body };
+  };
+  const page = await open('/actions?group=personal', 1440, false, null, true, false, false, null, serve);
+  const shot = name => process.env.ACCESS_REVIEW_SHOTS && page.screenshot({ clip: { x: 240, y: 62, width: 1200, height: 782 }, path: path.join(process.env.ACCESS_REVIEW_SHOTS, name + '.png') });
+  const panel = page.locator('.access-catalog-review');
+  const choose = (name, value) => panel.getByRole('combobox', { name }).selectOption(value);
+  async function verify(expected) {
+    const ids = [];
+    do {
+      ids.push(...await panel.locator('[data-variant]').evaluateAll(elements => elements.map(row => row.dataset.variant)));
+      const next = panel.getByRole('button', { name: 'Next' });
+      if (await next.isDisabled()) break;
+      await next.click();
+    } while (ids.length <= expected.length);
+    expect(ids.sort()).toEqual(expected.map(row => row.operationId + (row.variant ? '~' + row.variant : '')).sort());
+  }
+  try {
+    await panel.getByRole('button', { name: /Review domains/ }).click();
+    expect(await panel.innerText()).toContain('Selected branch — Personal');
+    await choose('Scope', 'person');
+    expect(await panel.innerText()).toContain('Person (692)');
+    expect(await panel.innerText()).toContain('Personal (97)');
+    expect(await panel.innerText()).toContain('Learning (595)');
+    expect(await panel.evaluate(element => getComputedStyle(element).display)).toBe('block');
+    await shot('resolved');
+    const entries = [...personal.operations, ...other.operations];
+    await verify(entries.filter(row => row.channel === 'http' && row.action?.endsWith('.person')));
+    await choose('Domain', 'personal');
+    await verify(personal.operations.slice(0, 97));
+    expect(page.url()).toContain('resourceScope=person');
+    await choose('Scope', 'system');
+    expect(await panel.innerText()).toContain('No entries match');
+    await panel.getByText('Reset review').click();
+    await verify(entries.filter(row => row.channel === 'http'));
+    for (const scope of ['system', 'household']) {
+      await choose('Scope', scope);
+      await verify(entries.filter(row => row.channel === 'http' && row.action?.endsWith('.' + scope)));
+    }
+    await choose('Scope', '');
+    await choose('Channel', 'job');
+    await verify(entries.filter(row => row.channel === 'job'));
+    damaged = true;
+    await page.goto('http://access.test/?at=/admin/access/actions');
+    const problem = page.locator('.access-map__problem');
+    await problem.waitFor();
+    expect(await problem.innerText()).toContain('Partial results');
+    expect(await panel.count()).toBe(0);
+    await shot('incomplete');
+    damaged = false;
+    await problem.getByRole('button').click();
+    await panel.waitFor();
+  } finally { await page.close(); }
+}, 90000);

@@ -146,7 +146,7 @@ permission `access.policy.read`.
 | `operations?query=&channel=&limit=&offset=` | `{ total, items: [OperationRow] }`. `query` is words that must all appear; `limit` is at most 500 and 100 by default |
 | `operations/:id` | `OperationRow & { permission, alsoNeeds, callers: Callers }` |
 | `permission-tree` | Every permission once, for browsing as a tree, [below](#trees) |
-| `operation-tree?channel=&query=&group=&service=&rows=` | The operations of one channel as an outline, or with `rows=1` the operations themselves, [below](#trees) |
+| `operation-tree?channel=&query=&group=&service=&rows=&offset=` | The operations of one channel as an outline, or with `rows=1` the operations themselves, [below](#trees) |
 | `coverage/:kind/:id?targetType=&targetId=` | Every permission for one person, screen or service, [below](#looking-at-one-person-screen-or-service) |
 | `permissions/:id` | `{ id, label, path, serviceId, effects, scope, sensitive, defaultRoles, conditions, operations: [OperationRow & { alsoNeeds? }], alsoNeededFor: [OperationRow], roles: [{ id, how, pattern?, from? }], holders: Callers }` |
 | `roles/:id` | `{ id, name, builtIn, parents, patterns: [Pattern], covers: Covers, direct, inherited: [{ id, from }], selected, denied, holders: [{ kind: 'person', id, through }] }` |
@@ -537,10 +537,19 @@ nothing in them are left out.
 operation-tree?channel=http
   { total, groups: [{ id, label, kind, operations, services: [{ id, operations, item? }] }] }
 operation-tree?channel=http&rows=1&group=wellness&service=fitness
-  { total, items: [OperationRow & { group, area, alsoNeeds? }] }      // at most 1,000
+  { total, items: [OperationRow & { owner, group, area, alsoNeeds? }] }      // at most 1,000
 ```
 
-`operation-tree?channel=spa&rows=1` is every page in one read. `access` is the class
+With `rows=1`, the zero-based `offset` applies after filtering. Each channel
+returns up to 1,000 entries per request. Advance by the number returned until
+the total is reached. Each entry includes the declaring contract owner.
+Actions checks totals and unique variant IDs before offering scope counts.
+Its domain outline selects a branch. The separate domain and scope list
+counts each variant once by its primary permission, across all domains by
+default. Discrepancies there describe only the current Admin model and route
+survey. Deployment and publication comparisons require the offline inventory.
+
+`operation-tree?channel=spa&rows=1` starts the list of pages. `access` is the class
 the contract declares, also where a public or refused page names an action. The roles
 that open a protected page are those of its `action` in `permission-tree`.
 

@@ -14,25 +14,36 @@ const distinct = rows => Array.isArray(rows) && rows.every(row => named(row?.id)
   && new Set(rows.map(row => row.id)).size === rows.length;
 const total = (rows, field) => rows.reduce((sum, row) => sum + row[field], 0);
 
-function partitions(outline) {
+function addPages(parts, channel, count, group, service) {
+  // Other channels already have a first page from the fixed readers.
+  for (let start = channel === 'http' ? 0 : MAX_ROWS; start < count; start += MAX_ROWS) {
+    parts.push({ channel, group, service, count, start,
+      path: treePath({ channel, rows: 1, group, service, offset: start || undefined }) });
+  }
+}
+
+function partitions(outline, batches, model) {
+  const expected = model.counts?.apis + model.counts?.views + model.invalid;
+  const counts = [outline.total, ...batches.map(batch => batch.total)];
+  if (!counts.every(value => Number.isSafeInteger(value) && value >= 0)
+    || counts.reduce((sum, n) => sum + n, 0) !== expected) return null;
   if (!distinct(outline.groups) || total(outline.groups, 'operations') !== outline.total) return null;
   const parts = [];
   for (const group of outline.groups) {
-    if (!distinct(group.services) || total(group.services, 'operations') !== group.operations) return null;
-    const add = (count, service) => parts.push({
-      group: group.id, service, count, path: treePath({ channel: 'http', rows: 1, group: group.id, service }),
-    });
-    if (group.operations <= MAX_ROWS) add(group.operations);
-    else for (const service of group.services) add(service.operations, service.id);
+    if (!Number.isSafeInteger(group.operations) || group.operations < 0 || !distinct(group.services)
+      || group.services.some(service => !Number.isSafeInteger(service.operations) || service.operations < 0) || total(group.services, 'operations') !== group.operations) return null;
+    if (group.operations <= MAX_ROWS) addPages(parts, 'http', group.operations, group.id);
+    else for (const service of group.services) addPages(parts, 'http', service.operations, group.id, service.id);
   }
+  batches.forEach((data, i) => addPages(parts, CHANNELS[i], data.total));
   return parts;
 }
 
 function validRows(data, channel, part) {
-  return distinct(data?.items) && data.items.length === data.total && data.total <= MAX_ROWS
+  return distinct(data?.items) && data.items.length === Math.min(MAX_ROWS, data.total - (part?.start ?? 0))
     && (!part || part.count === data.total)
     && data.items.every(row => row.channel === channel && named(row.group) && named(row.area)
-      && (!part || (part.group === row.group && (!part.service || row.area === part.service))));
+      && (!part?.group || (part.group === row.group && (!part.service || row.area === part.service))));
 }
 
 function withPageName(row) {
@@ -81,8 +92,11 @@ function join(model, tree, outline, batches, parts) {
     || total(tree.groups, 'permissions') !== rows.length
     || tree.groups.some(group => rows.filter(row => row.group === group.id).length !== group.permissions)) return null;
   if (!parts || !batches.every((data, i) => validRows(data, CHANNELS[i]))) return null;
-  if (!parts.every(part => validRows(part.data, 'http', part))) return null;
-  const operations = [...parts, ...batches].flatMap(batch => batch.data?.items ?? batch.items);
+  if (!parts.every(part => validRows(part.data, part.channel, part))) return null;
+  const operations = ['http', ...CHANNELS].flatMap((channel, index) => [
+    ...(batches[index - 1]?.items ?? []),
+    ...parts.filter(part => part.channel === channel).flatMap(part => part.data.items),
+  ]);
   const valid = operations.filter(row => !row.invalid);
   const pages = valid.filter(row => row.channel === 'spa').length;
   if (!distinct(operations) || pages !== model.counts.views || valid.length - pages !== model.counts.apis
@@ -159,7 +173,9 @@ export function useActionCatalog(selection = {}) {
   const cli = useAccessRead(treePath({ channel: 'cli', rows: 1 }), LOG_NAME.list, batch);
   const job = useAccessRead(treePath({ channel: 'job', rows: 1 }), LOG_NAME.list, batch);
   const outline = usable(outlineRead);
-  const parts = useMemo(() => outline && partitions(outline), [outline]);
+  const batches = useMemo(() => [spa.data, ws.data, cli.data, job.data], [spa.data, ws.data, cli.data, job.data]);
+  const parts = useMemo(() => outline && summary.data && batches.every(Boolean) ? partitions(outline, batches, summary.data) : null,
+    [outline, batches, summary.data]);
   const readers = parts?.map(part => createElement(Partition, {
     key: part.path, part, generation: batchKey, paused: blocked, receive,
   }));
@@ -169,10 +185,9 @@ export function useActionCatalog(selection = {}) {
   const current = hasRevision(model) && hasRevision(tree) && revisionOf(model) === revisionOf(tree);
   const catalog = useMemo(() => {
     if (loading || blocked || !current || !outline || !parts || !usable(spa) || !usable(ws) || !usable(cli) || !usable(job)) return null;
-    const batches = [spa.data, ws.data, cli.data, job.data];
-    const http = parts.map(part => ({ ...part, data: received.get(part.path)?.data }));
-    return join(model, tree, outline, batches, http);
-  }, [loading, blocked, current, model, tree, outline, parts, received, spa.data, ws.data, cli.data, job.data]);
+    const pages = parts.map(part => ({ ...part, data: received.get(part.path)?.data }));
+    return join(model, tree, outline, batches, pages);
+  }, [loading, blocked, current, model, tree, outline, parts, received, batches]);
   const principal = ['person', 'screen', 'service'].includes(selection.kind);
   const path = coveragePath(selection);
   const revision = revisionOf(tree);
@@ -205,5 +220,5 @@ export function useActionCatalog(selection = {}) {
     setAttempt(value => value + 1);
     summary.reload();
   };
-  return { catalog: refused ? null : catalog, catalogAttempt: attempt, model, coverage, answer, readers, retry, pending, incomplete, blocked };
+  return { catalog: refused ? null : catalog, catalogAttempt: attempt, unavailable: reads.some(read => read.error), model, coverage, answer, readers, retry, pending, incomplete, blocked };
 }
