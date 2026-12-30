@@ -147,7 +147,7 @@ defaults live in `debriefConfigOf`:
 ```yaml
 debrief:
   questioner: { model: gpt-5-mini, timeout_ms: 30000 }
-  judge:      { model: gpt-5-nano, timeout_ms: 8000 }
+  judge:      { model: gpt-5.6-luna, timeout_ms: 8000 }
   rich_level: 3            # level at or above this on time = "told a real moment"
   teachable_level: 4       # level at or above this = "explained it"; also where probing stops
   max_probes: 2            # most probes asked in one day
@@ -258,7 +258,7 @@ entry of `moment`, `teach`, `learned`, `hard`, `notable`, clamped to three
 lines), "You told me a real moment" when the day is `substantive`, "You
 explained it so someone could try it" when it is `teachable` (both as badges),
 and an On time / Late pill. The grader's `levelReason` is **not** shown to the
-child (owner, 2026-11-20: it read as the model describing the child back to
+child (it reads as the model describing the child back to
 them); it stays on the teacher panel. No score, quiz tally or level number is
 shown to the child.
 
@@ -275,7 +275,7 @@ unrelated work can change the same weekly projection.
 `browser/Programs/SchoolDebrief/`. Readable at 1280x800 (the Portal). Esc is
 never bound (the kiosk may take it before the page).
 
-**Layout (2026-11-20).** Two panes. The **rail** on the left (`SchoolDebriefRail.jsx`)
+**Layout.** Two panes. The **rail** on the left (`SchoolDebriefRail.jsx`)
 is always on screen: the child's avatar and name (`learnerName` from SchoolApp's
 claimed learner, which is why a re-entered Debrief code opens without asking
 "Is this you?"), a Late badge, and the steps: one per server prompt (short names
@@ -397,7 +397,7 @@ POST. A malformed day or range is a 400.
 
 ## Is it working
 
-Query the log store (see the Reading Logs section of the project guide):
+Query the log store (see "Reading Logs" in the [project context](../../ai-context/project-context.md)):
 
 ```bash
 # How rich are the days? Count by level (0-5)

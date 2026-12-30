@@ -14,8 +14,8 @@ vi.mock("../../../../frontend/src/lib/logging/Logger.js", () => ({
   default: () => ({ child: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }) }),
   configure: mocks.loggerConfigure,
 }));
-vi.mock("../../../../frontend/src/modules/Input/hooks/useIndependentMedia.js", () => ({ useIndependentMedia: () => mocks.media }));
-vi.mock("../../../../frontend/src/modules/Input/hooks/useWebRTCPeer.js", () => ({ useWebRTCPeer: () => ({ remoteStream: null }) }));
+vi.mock("../../../../__capabilities/calling/browser/useIndependentMedia.js", () => ({ useIndependentMedia: () => mocks.media }));
+vi.mock("../../../../__capabilities/calling/browser/useWebRTCPeer.js", () => ({ useWebRTCPeer: () => ({ remoteStream: null }) }));
 vi.mock("./call/useCallController.js", () => ({ useCallController: () => ({
   state: mocks.state, start: mocks.start, resume: mocks.resume, end: mocks.end, dismiss: mocks.dismiss,
   dispatch: mocks.dispatch, retryMedia: mocks.retryMedia, sendMuteState: vi.fn(),

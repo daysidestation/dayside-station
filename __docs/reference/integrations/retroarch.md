@@ -1,6 +1,6 @@
 # RetroArch Integration
 
-RetroArch provides emulated game console support on Android devices. DaysideStation treats it as a content source that can be browsed, searched, and launched via ADB.
+RetroArch provides emulated game console support on Android devices. DaysideStation treats it as a content source that can be browsed, searched, and launched, either by the kiosk on the device itself or by the server over ADB.
 
 ---
 
@@ -11,8 +11,10 @@ TV App Menu → "Games" → Console List → Game Grid → Launch
     ↓
 MenuStack dispatches { launch: { contentId } }
     ↓
-POST /api/v1/launch  →  LaunchService  →  AdbLauncher
-    ↓
+LaunchCard: is the page in a kiosk that can start apps?
+    ├─ yes → GET /api/v1/launch/intent/<contentId>  →  the kiosk starts the intent
+    └─ no  → POST /api/v1/launch  →  LaunchService  →  AdbLauncher
+                                                          ↓
 adb shell am start -n com.retroarch.aarch64/...RetroActivityFuture
     --es ROM /path/to/rom  --es LIBRETRO /path/to/core.so
 ```
@@ -32,27 +34,26 @@ adb shell am start -n com.retroarch.aarch64/...RetroActivityFuture
 | Adapter | `AdbLauncher` | `IDeviceLauncher` — execute ADB am start |
 | Application | `LaunchService` | Orchestrates content resolution + device launch |
 | Application | `SyncService` | Orchestrates catalog sync for registered sources |
-| API | `POST /api/v1/launch` | Launch endpoint |
+| API | `POST /api/v1/launch` | Launch over ADB |
+| API | `GET /api/v1/launch/intent/<contentId>` | The intent, for a kiosk that starts it itself |
 | API | `POST /api/v1/sync/:source` | Trigger sync |
 | API | `GET /api/v1/sync/:source/status` | Check sync status |
 
 ## Configuration
 
-**File:** `data/household/config/retroarch.yml`
-
-This file is loaded by the config system's `loadHouseholdApps` function and made available as `configService.getHouseholdAppConfig(null, 'retroarch')`.
+**File:** `data/household/gaming/games.yml`, read as `configService.getHouseholdAppConfig(null, 'games')` (the path is registered in `shared/contracts/householdConfig.mjs`). The same file holds the play schedule and the arcade session rules.
 
 ```yaml
 source:                   # paths on the device; who serves them is devices.yml `file_server`
   playlists_path: /storage/emulated/0/RetroArch/playlists
   thumbnails_path: /storage/emulated/0/RetroArch/thumbnails
   saves_path: /storage/emulated/0/RetroArch/saves   # optional; this is the default
-  games_path: /storage/emulated/0/Games
 
 launch:
   package: com.retroarch.aarch64
   activity: com.retroarch.browser.retroactivity.RetroActivityFuture
   device_constraint: android   # A note on each title; nothing checks it
+  cores_path: /data/data/com.retroarch.aarch64/cores   # for a `core` without a leading slash; this is the default
 
 consoles:
   n64:
@@ -64,9 +65,6 @@ consoles:
     core: /data/local/tmp/snes9x_libretro_android.so
     menuStyle: arcade
   # ... additional consoles
-
-thumbnails:
-  base_path: data/household/shared/retroarch/thumbnails
 ```
 
 ## File server
@@ -157,7 +155,7 @@ The sync reads RetroArch's files through the device file server (see
    per ROM name; non-fatal if the directory cannot be listed)
 5. Each game's box art under `source.thumbnails_path` is read for its aspect
    ratio (`thumbRatio`; non-fatal per game)
-6. Results are written to `data/household/shared/retroarch/catalog.yml`
+6. Results are written to `data/household/gaming/retroarch/catalog.yml`
 7. Existing overrides (custom titles, hidden flags) are preserved
 
 ## Launch Flow
@@ -173,13 +171,18 @@ The sync reads RetroArch's files through the device file server (see
 6. `AdbLauncher` builds an ADB `am start` command with the `launchIntent`
 7. ADB sends the intent to the Android device, launching RetroArch with the ROM
 
+A refusal is 403 with `OUTSIDE_SCHEDULE`, `SCHEDULE_UNREADABLE`, `PLAY_TIME_NEEDED` (no paid game time) or
+`NOT_ELIGIBLE`. `LaunchCard` treats it as final and does not try the other path. Just before the hand-off the server
+prepares the game's [RetroArch override file](../gaming/retroarch-game-overrides.md); a failure there is logged and
+does not stop the launch.
+
 ## ADB Launch Safety
 
-The `AdbLauncher` uses array-form `execFile` (not string `exec`) to prevent shell injection. Intent parameters are validated with a defense-in-depth regex that allows only safe characters (alphanumeric, paths, spaces, parentheses).
+The `AdbLauncher` uses array-form `execFile` (not string `exec`) to prevent shell injection. Intent parameters that contain a shell metacharacter (``; | & ` $ { } < > \``) are refused, and the values are quoted for the Android shell.
 
 ## TV Menu Setup
 
-The Games menu entry in `data/household/config/lists/menus/tvapp.yml`:
+The Games menu entry in `content/lists/menus/tvapp.yml`:
 
 ```yaml
 - input: retroarch
@@ -191,9 +194,13 @@ The Games menu entry in `data/household/config/lists/menus/tvapp.yml`:
 
 **Games menu shows empty:** Sync hasn't run yet. Trigger with `POST /api/v1/sync/retroarch`. Requires the device's file server to answer (the Dayside Station Android app, or X-plore for `provider: xplore`). A device without a `file_server` block, or one whose provider is unknown or lacks an address, registers no RetroArch sync and no thumbnail proxy; the backend logs `deviceFileSource.*` at startup.
 
-**Launch fails with "device not found":** Check ADB connectivity to the target device. Verify `devices.yml` has the device configured with ADB host/port.
+**Launch fails with `DEVICE_NOT_CAPABLE` ("Target device does not support launch"):** `household/hardware/devices.yml` has no `content_control.fallback` with `provider: adb` and a `host` for that device.
 
 **Launch fails with `NO_TARGET_DEVICE`:** The menu named no device. Open it on the device's own screen, or give the item a `targetDeviceId`.
+
+**Launch fails with "ADB launch failed":** Check ADB connectivity to the device ([ADB](./adb.md)).
+
+**A game is listed but cannot be started:** `launch.package`, `launch.activity` or the console's `core` is missing. The backend logs `retroarch.config.invalid` with the field.
 
 ## Controllers screen (Bluetooth gamepads in kiosk mode)
 
@@ -254,8 +261,8 @@ pairing-mode steps. Discovery is only the fallback for a pad the bridge no longe
 lists (keeping it running across Android's ~12 s inquiry; a pad is matched by
 address, or by name when exactly one unpaired pad of that name appears — an 8BitDo
 in another mode comes back under a new address). On the Shield, discovery needs the
-audio-bridge build whose service has the `location` type (installed 2026-11-08; see
-its DESIGN.md). An older build has every scan refused; **Find new controllers** then
+audio-bridge build whose service has the `location` type
+([why](./audio-bridge.md#gamepad-recovery-control-api)). An older build has every scan refused; **Find new controllers** then
 says so, and only pads the TV already knows can be (re)paired. Unpaired
 non-controllers a search turns up (neighbours' TVs, nameless beacons) are not
 listed.
@@ -325,5 +332,5 @@ an action this screen sends on either kind of device.
 The rest of this section is about the audio-bridge app.
 Installation needs the original APK signing key and Bluetooth discovery permissions.
 Do not uninstall a working audio-bridge to work around a signing mismatch. Do not
-replace/restart it during a game or microphone call. See the audio-bridge module's
-`DESIGN.md` for the native API and setup requirements.
+replace/restart it during a game or microphone call. The native API and setup are in
+[Audio bridge](./audio-bridge.md#gamepad-recovery-control-api).

@@ -23,7 +23,7 @@ test.setTimeout(300000);
 const ARRIVAL_PART = /\/api\/v1\/proxy\/plex\/(?:stream\/55854(?:\?|$)|library\/parts\/58864\/)/;
 
 async function addToQueue(page, title) {
-  const search = page.getByRole('textbox', { name: 'Search media…' });
+  const search = page.getByRole('textbox', { name: 'Search the library…' });
   await search.fill(title);
   const row = page.getByRole('option').filter({ hasText: title }).filter({ hasText: 'Film' });
   await expect(row).toHaveCount(1, { timeout: 15000 });
@@ -48,7 +48,7 @@ function recordPlaybackConsole(page, testInfo) {
 
 async function queueTwo(page) {
   await page.goto('/library');
-  await expect(page.getByRole('textbox', { name: 'Search media…' })).toBeVisible({ timeout: 30000 });
+  await expect(page.getByRole('textbox', { name: 'Search the library…' })).toBeVisible({ timeout: 30000 });
   await addToQueue(page, 'Arrival');
   await addToQueue(page, 'Disclosure Day');
   await expect(page.getByTestId('mini-state')).toHaveText('Ready to play');
@@ -80,7 +80,7 @@ for (const branch of ['comes back', 'stays refused']) {
     try {
       await queueTwo(page);
       await page.getByTestId('mini-toggle').click();
-      await page.getByTestId('app-nav-fleet').click();
+      await page.getByTestId('app-nav-devices').click();
 
       const waiting = page.locator('[data-testid^="dispatch-row-"][data-phase="waiting"]').filter({ hasText: 'Waiting for Arrival — the file is being repaired' });
       await expect(waiting).toBeVisible({ timeout: 20000 });

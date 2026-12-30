@@ -105,7 +105,7 @@ it('what the station says about a real player passes the check of who reads it, 
   const own = { ownerInstanceId: 'page', playbackRevision: 4, queueRevision: 1 };
   const item = { contentId: 'x:1', queueItemId: 'q', format: 'video', title: 'Film', duration: 5185, source: 'x', priority: 'queue' };
   const film = compactPlayback({ sessionId: 's', state: 'playing', currentItem: item, position: 18, queue: { items: [item], currentIndex: 0, upNextCount: 0 },
-    config: { shuffle: false, repeat: 'off', shader: null, volume: 30, playbackRate: 1, fit: 'fit' }, muted: false, ducked: false, volumePercent: 30,
+    config: { shuffle: false, repeat: 'off', shader: null, volume: 30, playbackRate: 1, fit: 'fit', picture: { zoom: 2, x: 0.25, y: 0.5 }, fullscreen: true }, muted: false, ducked: false, volumePercent: 30,
     controls: { addOnly: false, endOfQueue: 'stop', endOfQueueModes: ['stop', 'repeat'], stopAfterCurrent: false, sleepTimer: null, sleepResume: null,
       countdown: null, endOfQueueStatus: null, notes: [], tracks: null, brief: null, musicBehind: null },
     meta: { ownerId: 'den', updatedAt: new Date().toISOString(), playbackOwner: { ...own, sessionId: 's', contentId: 'x:1', queueItemId: 'q' }, queueOwner: own } });
@@ -113,6 +113,7 @@ it('what the station says about a real player passes the check of who reads it, 
   for (const detail of [false, true]) {
     const entry = read(reader(), detail);
     expect(validate(entry), `detail: ${detail}`).toBe(true);
+    expect(entry.payload.config).toMatchObject({ fit: 'fit', picture: { zoom: 2, x: 0.25, y: 0.5 }, fullscreen: true });
     const page = readSnapshot({ version: 1, deviceId: 'den', revision: 1, observedAt: 1, activities: [entry] });
     expect(page.activities[0].payload.currentItem.title).toBe('Film');
   }

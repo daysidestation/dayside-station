@@ -1,7 +1,20 @@
 import { describe, it, expect } from 'vitest';
-import { coverageLine, refId, rowStatus, sourceOf } from "./reviewText.js";
+import { coverageLine, reviewOutcome, refId, rowStatus, sourceOf } from "./reviewText.js";
 
 describe('review text', () => {
+  it.each([
+    [{ specific: true }, 'passed'],
+    [{}, 'No assessment'],
+    [{ specific: false }, 'Try one more'],
+    [{ worthIt: 'unsure', repeat: true }, 'did not pass'],
+    [{ worthIt: 'no' }, 'did not pass'],
+    [{ saw: '' }, 'did not pass'],
+  ])('interprets the author’s own assessment %j', (changes, expected) => {
+    const review = { followUpState: 'complete', followUp: { saw: 'A detail', worthIt: 'yes', ...changes } };
+    expect(reviewOutcome(review)).toContain(expected);
+    expect(reviewOutcome({ ...review, noReturn: true })).toContain('did not pass');
+  });
+
   it('states the dates a source could be read for, or that it was not available', () => {
     expect(coverageLine({ source: 'calendar', from: '2025-08-10', to: '2025-11-02' })).toBe('calendar: 2025-08-10 to 2025-11-02');
     expect(coverageLine({ source: 'weight', from: '2025-09-01', to: '2025-09-01' })).toBe('weight: 2025-09-01');

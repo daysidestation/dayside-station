@@ -15,7 +15,7 @@ const push = vi.fn();
 const houseApi = vi.hoisted(() => ({ screenOff: vi.fn(async () => ({ ok: true })) }));
 
 vi.mock("../fleet/useFleetContext.js", () => ({
-  useFleetContext: () => ({ devices: fleet.devices, loading: false, error: null, connected: true,
+  useFleetContext: () => ({ devices: fleet.devices, loading: false, error: null, connection: 'connected', registry: { loaded: true }, statesSettled: true,
     store: { getEntry: (id) => fleet.entries[id] ?? null } }),
 }));
 vi.mock("../fleet/useDevice.js", () => ({
@@ -173,11 +173,9 @@ describe('FleetView house rows', () => {
     await waitFor(() => expect(controllers['livingroom-tv'].transport.stop).toHaveBeenCalledWith({ keepMusic: false }));
   });
 
-  it('leads to screen admin and routine history', () => {
+  it('leaves the house pages to the gear', () => {
     renderFleet();
-    fireEvent.click(screen.getByTestId('fleet-open-screens'));
-    fireEvent.click(screen.getByTestId('fleet-open-routines'));
-    expect(push).toHaveBeenCalledWith('screens', {});
-    expect(push).toHaveBeenCalledWith('routines', {});
+    expect(screen.queryByTestId('fleet-open-screens')).toBeNull();
+    expect(screen.queryByTestId('fleet-open-routines')).toBeNull();
   });
 });

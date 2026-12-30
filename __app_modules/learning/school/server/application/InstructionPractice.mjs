@@ -87,7 +87,7 @@ export function instructionGuided(service) {
       const { target, sittingId, ...sitting } = view;
       return { kind: 'guided', sitting: { ...sitting, audio: [], allowed: sitting.allowed.filter(permitted) } };
     },
-    async dispatch(source, learnerId, { input, idempotencyKey, expectedRevision, current, leaving }) {
+    async dispatch(source, learnerId, { input, idempotencyKey, expectedRevision, current, leaving, enteredBy, demonstrated }) {
       const ref = source.config.material;
       const scope = guidedScope(ref, learnerId);
       if (!source.resumeRef) return leaving ? {} : guidedReceipt(await service.open(scope, false,
@@ -100,7 +100,8 @@ export function instructionGuided(service) {
       if (view.stage === 'closed') return leaving ? {} : conflict;
       const { sittingId, revision, target } = view;
       return guidedReceipt(await service.action(scope, { sittingId, revision, target, key: idempotencyKey,
-        type: leaving ? 'close' : input.operation, value: input?.value }, current));
+        type: leaving ? 'close' : input.operation, value: input?.value,
+        ...(demonstrated && { demonstrated: true }), ...(enteredBy && { enteredBy }) }, current));
     },
     async reconcile(key, source, learnerId) {
       const prior = await read(source, learnerId, key);

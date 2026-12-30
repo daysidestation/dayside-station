@@ -459,7 +459,9 @@ export function SinglePlayer(props = {}) {
           if (items && items.length > 0) {
             const firstItem = items[0];
             const firstItemId = firstItem.contentId || firstItem.id;
-            if (firstItemId) {
+            // `/play` has no picture address for a photo; the queue's row for it does.
+            if (firstItem.format === 'image' && firstItem.mediaUrl) info = firstItem;
+            else if (firstItemId) {
               // Fetch media info for the first playable item
               const resolvedId = String(firstItemId).includes(':') ? firstItemId : `plex:${firstItemId}`;
               const playableInfo = await fetchMediaInfo({
@@ -699,6 +701,7 @@ export function SinglePlayer(props = {}) {
             resilienceBridge={resilienceBridge}
             ignoreKeys={ignoreKeys}
             nextMedia={nextMedia}
+            alone={!nextMedia && !(queuePosition > 0)}
           />
         );
       }

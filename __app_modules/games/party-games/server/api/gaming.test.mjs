@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { GamingSessionRestarts } from "../application/runtime/GamingSessionRestarts.mjs";
-import { createGamingRouter as buildGamingRouter } from "./gaming.mjs";
+import { createGamingRouter as buildGamingRouter } from "../composition/gamingHttp.mjs";
 
 // The quiz ruleset declares restart (`restartable` on its rule module); the service asks that, not the name.
 const createGamingRouter = options => buildGamingRouter({ gamingSessionRestarts: new GamingSessionRestarts({ restartable: (rulesetId) => rulesetId === 'jeopardy' }), ...options });
@@ -205,6 +205,30 @@ it('enforces readiness through the actual command route and authenticated coordi
   expect(await request({ type: 'START_ROUND' })).toMatchObject({ statusCode: 422 });
   await request({ type: 'BUZZER_PRESENCE', epoch: 'tv' });
   expect(await request({ type: 'START_ROUND' })).toMatchObject({ statusCode: 200, body: { state: { phase: 'board' } } });
+});
+
+it('checks viewer, reserved fields, definition and host authority before creating a session', async () => {
+  const createSession = vi.fn(async () => ({}));
+  const router = createGamingRouter({ gamingApplication: { createSession } });
+  const user = { sub: 'admin', roles: ['owner'] };
+  const post = (body, caller = { user }) => invoke(router, 'post', '/sessions', { body, ...caller });
+  const reserved = { session_id: 'chosen' };
+  const game = { definition_id: 'dice:ready-dice' };
+  expect(await post(reserved, {})).toMatchObject({ statusCode: 401,
+    body: { error: 'authentication_required', message: 'Gaming authentication is required' } });
+  expect(await post(reserved)).toMatchObject({ statusCode: 400, body: { error: 'reserved_creation_fields' } });
+  expect(await post({})).toMatchObject({ statusCode: 400, body: { error: 'definition_id_required' } });
+  for (const body of [game, { ...game, participants: [{ id: 'other' }] },
+    { ...game, participants: [{ id: 'admin' }], seats: [{ id: 'seat' }] }]) {
+    expect(await post(body)).toEqual({ statusCode: 403, headers: {},
+      body: { error: 'authorization_denied', message: 'Participants may create only an unseated session for themselves' } });
+  }
+  expect(createSession).not.toHaveBeenCalled();
+  expect(await post(game, { user, roles: ['sysadmin'] })).toMatchObject({ statusCode: 201 });
+  expect(createSession).toHaveBeenCalledWith({
+    definitionId: game.definition_id, surfaceId: undefined, participants: [], seats: [], setup: {}, seed: undefined,
+    viewer: { role: 'host', participant_id: 'admin' },
+  });
 });
 
 it.each([

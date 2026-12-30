@@ -1,3 +1,4 @@
+import { SkeletonText } from '@/lib/ui/Skeleton.jsx';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { DaysideAPI } from '@/lib/api.mjs';
 import { getModuleManifest } from "../index.js";
@@ -7,6 +8,8 @@ import { useIdentity } from "../identity/useIdentity.js";
 import UnlockPrompt from "../player/overlays/UnlockPrompt.jsx";
 import LockIcon from "../player/overlays/LockIcon.jsx";
 import { isKioskEnv } from '@/lib/kioskEnv.js';
+import { UiIcon } from '@/lib/ui/UiIcon.jsx';
+import { HardwareWidget } from '../hardware/HardwareManager.jsx';
 import "./FitnessModuleMenu.scss";
 import getLogger from '@/lib/logging/Logger.js';
 
@@ -121,26 +124,32 @@ const FitnessModuleMenu = ({ activeModuleMenuId, onModuleSelect, onBack: _onBack
       .filter(item => !(captureDisabled && item.id === 'camera_view'));
   }, [menuConfig, captureDisabled]);
 
-  if (loading) return <div className="fitness-module-menu loading">Loading modules...</div>;
-
   return (
     <div className="fitness-module-menu">
       <div className="module-menu-header">
-        <h2>{menuConfig?.name || 'Fitness Modules'}</h2>
-        <button onClick={() => setShowSettings(true)} className="settings-btn">⚙️</button>
+        <h2>{loading ? <SkeletonText width="8ch" /> : menuConfig?.name || 'Fitness Modules'}</h2>
+        <button onClick={() => setShowSettings(true)} className="settings-btn" aria-label="Settings"><UiIcon name="settings" size={28} /></button>
       </div>
 
       {showSettings && (
         <div className="settings-panel-overlay">
             <div className="settings-panel">
-            <h3>Module Settings</h3>
+            <h3>Settings</h3>
+            <HardwareWidget />
             <SettingsControls onClose={() => setShowSettings(false)} />
             <button onClick={() => setShowSettings(false)} className="close-settings-btn">Close</button>
             </div>
         </div>
       )}
 
-      <div className="module-grid">
+      <div className="module-grid" aria-busy={loading || undefined}>
+        {loading && Array.from({ length: 8 }, (_, i) => (
+          <div key={i} className="module-card" aria-hidden="true">
+            <div className="module-icon">{'\u00a0'}</div>
+            <div className="module-name"><SkeletonText center width="60%" /></div>
+            <div className="module-description"><SkeletonText center width="90%" /><SkeletonText center width="70%" /></div>
+          </div>
+        ))}
         {availableModules.map(mod => {
           const locked = isLocked(mod.id);
           return (

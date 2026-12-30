@@ -149,3 +149,16 @@ it('opens a public page for the signed-in person, and keeps nothing', async () =
   expect(await mine.listNotes()).toEqual([]);
   await as(mount({ personal: () => mine })).post('/notes/page', { url: 'http://127.0.0.1/' }).expect(422, { error: 'That page could not be opened' });
 });
+
+it('takes an ID from the sender, for one note, and says nothing about anybody else\'s', async () => {
+  const [mine, theirs] = [new InMemoryNoteRepository({ notebooks: false }), new InMemoryNoteRepository({ notebooks: false })];
+  const app = mount({ shared: null, owner: 'owner', personal: (name) => ({ me: mine, them: theirs })[name] ?? null });
+  const draft = { id: 'a1b2c3d4e5f60718293a4b5c6d7e8f90', title: 'Rope', body: 'Two knots' };
+  const first = (await as(app, 'them').post('/notes', draft).expect(201)).body;
+  expect((await as(app, 'them').post('/notes', draft).expect(201)).body).toEqual(first);
+  await as(app, 'them').post('/notes', { ...draft, body: 'Other' }).expect(409, { error: 'Another of your notes has this ID' });
+  // The same ID is free to me, whatever they keep under it.
+  expect((await as(app, 'me').post('/notes', { ...draft, body: 'Mine' }).expect(201)).body.body).toBe('Mine');
+  await as(app, 'me').post('/notes', { ...draft, id: '../x' }).expect(400);
+  expect([await mine.listNotes(), await theirs.listNotes()].map((list) => list.length)).toEqual([1, 1]);
+});

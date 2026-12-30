@@ -4,6 +4,7 @@ import { ReadAssigned } from './application/usecases/ReadAssigned.mjs';
 import { ResolveInstructionAccess } from './application/access.mjs';
 import { RelationshipStore } from './adapters/RelationshipStore.mjs';
 import { clipCatalog } from './adapters/ClipCatalog.mjs';
+import { householdAccess } from './application/householdAccess.mjs';
 import { clipService } from './application/clips.mjs';
 import { scorePreparation } from './application/scores.mjs';
 import { Sessions } from './application/session.mjs';
@@ -11,6 +12,7 @@ import { liveAccess } from './application/liveAccess.mjs';
 import { SessionStore } from './adapters/SessionStore.mjs';
 import { manualActivity } from './adapters/ManualActivity.mjs';
 import { activityProvider } from './application/ports/IActivityProvider.mjs';
+import { LessonCalls } from './application/usecases/LessonCalls.mjs';
 import { InstructionCalls } from './application/usecases/InstructionCalls.mjs';
 import { mediaConnection } from './api/mediaConnection.mjs';
 import { participantConnection } from './api/participantConnection.mjs';
@@ -34,7 +36,7 @@ export { authorize } from './application/access.mjs';
 export function createInstruct({
   designatedEnabled, relationshipPath, instructionMedia, instructorName,
   ancestorLabels, classifyClip, authorizePlayback, contentQueryService, contentCatalog, withCatalog, screens, scores, presentation,
-  eventBus, sessionPath, schedule, activities = new Map(), activityValidators = new Map(), lookupOutcome,
+  eventBus, household, lessonCalls, sessionPath, schedule, activities = new Map(), activityValidators = new Map(), lookupOutcome,
   householdId, iam, schoolLearnerDirectory, schoolReads, completion, studyDay, clock, programPath, runPath, newId, logger,
 }) {
   const school = new SchoolRead({ householdId, directory: schoolLearnerDirectory, completion, studyDay, ...schoolReads });
@@ -64,17 +66,21 @@ export function createInstruct({
   });
   const revoke = new RevokeInstructionAccess({ ...deps, relationships, sessions, logger });
   Object.assign(oversight, { revoke, sessions, access });
-  if (eventBus) {
+  // `household` opens the connections one by one, for a house without separate sign-ins.
+  const bus = eventBus ?? household;
+  if (bus) {
+    const who = household ? householdAccess : access;
     const participant = new ParticipantAssignments({ ...deps, activities: installed, store, sessions, oversight,
-      access, relationships, instructorName, newId, logger });
-    const calls = new InstructionCalls({ ...deps, store, sessions, participant, access, newId, schedule, instructorName, logger });
+      access: who, relationships, instructorName, newId, logger });
+    const calls = new InstructionCalls({ ...deps, store, sessions, participant, access: who, newId, schedule, instructorName, logger });
     sessions.calls = calls;
-    eventBus.registerPrivateProtocol(mediaProtocol, mediaConnection(calls), { maxBytes: 32768 });
-    eventBus.registerPrivateProtocol(participantProtocol, participantConnection(participant));
-    eventBus.registerPrivateProtocol(activityProtocol, lessonConnection(sessions, true));
-    eventBus.registerPrivateProtocol(lessonProtocol, lessonConnection(sessions));
+    bus.registerPrivateProtocol(mediaProtocol, mediaConnection(calls), { maxBytes: 32768 });
+    bus.registerPrivateProtocol(participantProtocol, participantConnection(participant, Boolean(household)));
+    if (eventBus) bus.registerPrivateProtocol(activityProtocol, lessonConnection(sessions, true));
+    bus.registerPrivateProtocol(lessonProtocol, lessonConnection(sessions));
   }
-  const router = instructRouter({ oversight, assigned, scores: scorePreparation({ ...deps, scores }), sessions, reviews, programs, enrollment, readCourses: new ReadCourses(deps), readToday: new ReadToday(deps), readPerson: new ReadPerson(deps), logger });
+  const calls = new LessonCalls({ householdId, clock, iam, instructorName, lessonCalls });
+  const router = instructRouter({ calls, oversight, assigned, scores: scorePreparation({ ...deps, scores }), sessions, reviews, programs, enrollment, readCourses: new ReadCourses(deps), readToday: new ReadToday(deps), readPerson: new ReadPerson(deps), logger });
   return { router, recordOutcome, sessions, access, oversight };
 }
 

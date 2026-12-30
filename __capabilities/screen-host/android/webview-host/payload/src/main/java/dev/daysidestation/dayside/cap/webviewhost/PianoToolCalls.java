@@ -48,7 +48,7 @@ final class PianoToolCalls {
                 PianoKioskTools.Volume volume = services.find(PianoKioskTools.Volume.class);
                 JSONObject guard = volume == null ? null : volume.check();
                 if (guard == null) return "";
-                return result.put("guard", pick(guard, "routeOk", "musicIndex", "musicMax", "raised")).toString();
+                return result.put("guard", pick(guard, "routeOk", "musicIndex", "musicMax", "raised", "audioMode")).toString();
             }
             case "pianoLoopback": {
                 PianoKioskTools.MidiLoopback loop = services.find(PianoKioskTools.MidiLoopback.class);

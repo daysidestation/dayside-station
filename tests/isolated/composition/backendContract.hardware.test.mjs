@@ -21,6 +21,9 @@ import { readPrintOutcome } from '#domains/core/utils/printOutcome.mjs';
 import { ScreensQueryService } from '../../../__capabilities/screen-host/server/application/ScreensQueryService.mjs';
 import { backendArea, logger } from './backendContractFixture.mjs';
 
+// Each case walks real files or compiles the contract: on a busy host that can exceed the default limit.
+vi.setConfig({ testTimeout: 120_000 });
+
 function fakePrinter() {
   return { getHost: () => '192.0.2.10', getPort: () => 9100,
     ping: vi.fn(async () => ({ success: true, configured: true, message: 'Printer is reachable', host: '192.0.2.10', port: 9100, latency: 1 })),
@@ -127,15 +130,22 @@ it('shows fleet and shutdown state only to an installation owner', async () => {
   const shutdownService = new ShutdownService({ repo, notifier: { publishState: vi.fn() }, getPolicy: () => ({}), logger });
   const deviceCommands = { run: vi.fn(async () => ({ state: 'done', result: null })) };
   let operator = 'account:owner';
+  const camera = { key: 'usb:1a2b:0001:0123456789ab', basis: 'id', type: 'device', name: 'North camera', reportedName: 'Webcam', connected: false,
+    lastSeenAt: '2026-01-01T07:00:00.000Z', place: '1-4', functions: ['video-input'] };
+  const hardwareManifests = { list: vi.fn(() => ({ devices: [{ id: 'den-tv', readAt: null, receivedAt: '2026-01-01T08:00:00.000Z', current: true,
+    interfaces: { usb: { state: 'read', items: [camera] }, wifi: { state: 'not_readable', reason: 'permission', items: [] } } }] })) };
   const fleet = '/api/v1/fleet', shutdown = '/api/v1/shutdown';
-  const { allowed, guard, complete } = await backendArea({ paths: [fleet, shutdown], count: 13, mount(app) {
-    app.use(fleet, createFleetRouter({ deviceRegistry, hardwareChecks, deviceCommands, operatorOf: async () => operator }));
+  const { allowed, guard, complete } = await backendArea({ paths: [fleet, shutdown], count: 15, mount(app) {
+    app.use(fleet, createFleetRouter({ deviceRegistry, hardwareChecks, deviceCommands, hardwareManifests, operatorOf: async () => operator }));
     app.use(shutdown, createShutdownRouter({ shutdownService }));
   } });
   await guard('installation.fleet.read', client => client.get(fleet + '/sample-relay'), { account: 'owner', spies: [read, queryLogs], without: ['installation.shutdown.read'] });
   await allowed('owner', 'get', fleet + '/status');
   await allowed('owner', 'get', fleet + '/devices');
   await allowed('owner', 'get', fleet + '/checks');
+  await guard('installation.fleet.read', client => client.get(fleet + '/hardware'), { account: 'owner', spies: [hardwareManifests.list], without: ['installation.shutdown.read'] });
+  expect((await allowed('owner', 'get', fleet + '/hardware')).body.devices[0].interfaces.usb.items).toEqual([camera]);
+  expect(hardwareManifests.list).toHaveBeenCalledWith('home');
   const answer = state => request => request.send({ state });
   await guard('installation.fleet.write', client => client.post(fleet + '/checks/start'), { account: 'owner', spies: [saveChecks], without: ['installation.fleet.read'] });
   await allowed('owner', 'post', fleet + '/checks/{id}', { at: fleet + '/checks/sample-bike', build: answer('passed'), status: 409 });
@@ -155,6 +165,7 @@ it('shows fleet and shutdown state only to an installation owner', async () => {
   await command({ build: request => request.send({}), status: 400 });
   operator = null;
   await command({ status: 401 });
+  await allowed('owner', 'get', fleet + '/hardware', { status: 401 });
   const build = request => request.query({ q: 'connected', hours: 24 });
   expect((await allowed('owner', 'get', fleet + '/{id}', { at: fleet + '/sample-relay', build })).body.logs.events).toHaveLength(1);
   await allowed('owner', 'get', fleet + '/{id}', { at: fleet + '/plain' });

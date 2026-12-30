@@ -204,6 +204,11 @@ it('compiles private hardware expectations only with a selected provider', () =>
     return plan(manifest, readYaml).host.hardware
   }
   expect(build(ant).roles[0]).toMatchObject({ provider: 'fitness/sensor-bridge', minimumUsable: 1, slots: [slot] })
+  const recovery = { actions: ['attach'], cooldownSeconds: 300 }
+  expect(build({ ...ant, recovery, slots: [{ id: 'a', usbId: '0fcf:1008' }] }).roles[0].slots[0].hub).toBeUndefined()
+  const garage = [{ id: 'ant-usb2', label: 'CooSpo receiver', usbId: '0fcf:1008' }, { id: 'ant-usbm', label: 'Garmin receiver', usbId: '0fcf:1009' }]
+  expect(build({ ...ant, recovery, required: 2, minimumUsable: 1, slots: garage }).roles[0].slots).toEqual(garage)
+  expect(build({ ...ant, recovery, required: 2, slots: undefined }).roles[0].slots).toHaveLength(2)
   expect(() => build(ant, office)).toThrow()
   for (const change of [{required: 2}, {minimumUsable: 2}, {provider: 'wrong'}, {password: 'no'},
     {slots: [{...slot, hub: 'missing'}]}, {slots: [{...slot, usbId: '1234:0000'}]},

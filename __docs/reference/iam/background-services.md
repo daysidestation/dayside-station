@@ -13,6 +13,7 @@ is in [`backgroundService.mjs`](../../../__backend/src/3_applications/auth/backg
 | `home-assistant` | Turn screens on and off and play on them, pass on tag taps, doorbell and speaker events, print a gratitude card or the paper, answer an approval |
 | `eink-panels` | Fetch a paper panel's settings and picture, and turn its page |
 | `house-upkeep` | Ask whether a workout, game, reading session or filter job is running |
+| `watch-remote` | Press a remote-control key on a screen. For the [watch app](../integrations/garmin-watch-remote.md) |
 | `device-operator` | See every device, and [work its screen](../devices/commands.md): reload, restart, screenshot, logs, volume, on and off |
 
 The hub's plugs are the `ha_entity_id` values in the household's playback hub
@@ -47,6 +48,7 @@ to the service's machine over a private channel and delete the copy.
 | `home-assistant` | `secrets.yaml`, as `Bearer <key>`, used for the `Authorization` header of each `rest_command` that calls the station | No |
 | `eink-panels` | Stored on each panel by its [USB install](../../../__platforms/esp32/README.md#build-and-install), from `~/.config/dayside/keys/eink-panels.key` on the computer that installs it | No |
 | `house-upkeep` | `/etc/dayside-gate/house-upkeep.key` on the server, readable by the user the checks run as, or the file named by `HOUSE_UPKEEP_KEY_FILE` | Yes |
+| `watch-remote` | `SERVICE_KEY` in the watch app's `source/Config.mc`, before it is built | No |
 | `device-operator` | `~/.config/dayside/keys/device-operator.key` on the computer of whoever looks after the devices, or the file named by `DSCLI_KEY_FILE` | Either |
 
 A panel reads its key from its own storage and calls over plain HTTP on the home network, so someone on that network

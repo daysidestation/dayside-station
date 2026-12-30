@@ -488,14 +488,6 @@
     color: var(--ds-text-high);
   }
 
-  &__skeleton {
-    height: 44px;
-    border-radius: 8px;
-    background: linear-gradient(90deg, var(--ds-surface-alt), var(--ds-surface-alt), var(--ds-surface-alt));
-    background-size: 200% 100%;
-    animation: teacher-shimmer 1.2s infinite linear;
-  }
-
   &__error {
     margin: 0;
     font-size: var(--ds-type-label);
@@ -528,11 +520,6 @@
     font-size: var(--ds-type-label);
     color: var(--ds-text-high);
   }
-}
-
-@keyframes teacher-shimmer {
-  from { background-position: 200% 0; }
-  to { background-position: -200% 0; }
 }
 
 .teacher-roster {
@@ -3597,3 +3584,21 @@
   &__chips { display: flex; flex-wrap: wrap; gap: 6px; flex: 1 1 16em; }
   &__chip { padding: 6px 12px !important; }
 }
+
+// ConsoleShape.jsx: a control's box before its label is known.
+.teacher-shape__button {
+  display: inline-flex; align-items: center; gap: var(--ds-space-sm);
+  width: 7em; min-height: 44px; padding: var(--ds-space-sm); box-sizing: border-box;
+}
+.teacher-shape .teacher-students { display: flex; }
+
+// Panel shapes (panels/shapes.jsx).
+.teacher-panel__lines { display: grid; gap: var(--ds-space-sm); }
+.teacher-week__shape-day, .teacher-week__shape-cell { display: block; }
+.teacher-week__shape-day { height: 3.5rem; }
+.teacher-week__shape-cell { height: var(--ds-control-touch-target); }
+.teacher-day-row__shape-action { display: block; width: 6em; }
+.teacher-roster__shape-portrait { display: block; flex: none; order: -3; width: 2.5rem; aspect-ratio: 1; }
+.teacher-roster__shape-dot { width: 7em; border: 1px solid var(--ds-border); box-sizing: border-box; }
+.teacher-roster__shape-actions { min-height: var(--ds-control-touch-target); }
+.teacher-roster__plan-bar { display: block; width: min(100%, 12rem); }

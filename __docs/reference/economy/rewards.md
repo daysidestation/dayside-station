@@ -15,7 +15,8 @@ A learner can win the weekly chess contest, meet a personal piano goal and certi
 
 - School work pays a few seconds after it is graded.
 - A workout pays when it is final: at once when somebody ends it, otherwise when Fitness's resume window passes. It pays into the week it started in, so a Sunday workout that turns final on Monday still counts for Sunday's week.
-- An hourly check pays anything an event missed, for this week and, until Wednesday, for last week.
+- Until then the screens show it as on the way (`learners[].onTheWay { amount, at }`): the Silver the finished workouts would add, and when the last of them becomes final.
+- A check shortly after the server starts, and then hourly, pays anything an event missed, for this week and, until Wednesday, for last week.
 - A lower correction never takes coins back by itself.
 
 ## Where to edit prices
@@ -82,6 +83,16 @@ two-competitor rule can require two eligible learners with positive scores.
 A contest with no eligible winner remains unclaimed. Most Rings Silver uses
 the raw result independently.
 
+Most improved rings compares each rider with their own previous award week, as a
+percentage. Only a rider with rings last week has a baseline. The largest gain
+wins, and nobody wins when nobody beat their baseline.
+
+The server logs `economy.contest.standings` whenever a contest's scores or
+leaders change, with the reason when nobody leads (`no-scores`, `nobody-gained`,
+`not-eligible`, `unreadable`). Screens log `economy.rewards.read` when the
+outcome of reading changes, and `economy.rewards.page-opened` and
+`economy.rewards.page-closed`.
+
 At the market week close, the journal sweep converts priced solo Gems and
 Pearls using the value **recorded at issue**. Half a Pearl at one Gold per
 Pearl pays 0.5 Gold. A shared Ruby pays 2.5 Gold to each of two holders.
@@ -129,11 +140,10 @@ redemption token. The parent checks it before paying cash. See
 
 ## Shipped settings and previews
 
-The revision 18 reference configuration has 13 contests, 10 goals, a one-week
+The built-in defaults have 13 contests, 10 goals, a one-week
 cooldown, unlimited wins and no second-competitor requirement. Nine active
 contests, a cap of two, a Pearl for five certifications and freezing terms on
-Monday are optional proposals. Each requires explicit approval. Existing
-cash prices, printer settings and Silver rates stay in force until changed.
+Monday are optional and off until the household sets them.
 
 Admin can inspect `GET /api/v1/admin/economy/weekly-draw?week=2026-12-28`
 and `GET /api/v1/admin/economy/settlement/preview?week=2026-12-28`. The draw
@@ -171,6 +181,22 @@ projection as an estimate. There is no nested `rewards` response. See
 [access checks](../iam/api-contracts.md#weekly-rewards) and
 [server cache behavior](economy.md#rewards-board).
 
+Nobody signs in to see rewards while the access mode is
+[Off or Warn](../iam/access-mode.md). The board, a learner's own rewards and
+the bank's Sunday deposit then open for the whole household. A slow or failed
+sign-in check leaves the board in place. Fitness shows it between workouts too.
+
+A ring goal lists `days`: each day with rings, the count, and `met` when the
+day counted toward the goal.
+
+`RewardCollection` takes `loading` and `learner`. While loading it draws the
+same panels with blank values, using the row counts of the last answer, so
+nothing moves when the real ones arrive. Pass those two props instead of
+replacing the collection with a loading message.
+
+Goal and contest icons come from `frontend/src/lib/icons/ActivityIcon.jsx`,
+which reuses the School, Piano, ring and medal art. Add a new activity there.
+
 In School, open your chest and choose **Bank log** to see the Sunday deposit.
 The bank verifies `economy.history` separately for the signed-in learner.
 `GET /api/v1/economy/users/:userId/bank` includes the same current-week
@@ -186,6 +212,12 @@ and an opaque `after` cursor. The first read establishes a silent baseline.
 An expired cursor or server restart can also reset the baseline. Deduplicate by
 event ID and transaction reference. Discard the cursor on identity changes
 or denial. A reconnect never grants access.
+
+A workout under way changes its saved record and the riders' ring gates every few
+seconds. Those two are told at once and then at most every 30 seconds, because each
+telling makes every screen compute the board again. Payments, purchases, finished
+lessons and the end of a workout are told at once. Kept boards are dropped on every
+change, so a screen that reads in between gets the current board.
 
 ## Sample close reconciliation
 

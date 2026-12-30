@@ -1,6 +1,6 @@
 # Extending the Framework with a New Agent
 
-This document describes everything required to add a new agent to the framework. It is a contract: when each step is satisfied, the new agent is a first-class peer of the existing ones — its turns flow through the same lifecycle, write the same transcripts, persist the same memory model, expose the same HTTP options, and render through the same chat surface.
+What a new agent must provide. An agent that satisfies each step gets the same lifecycle, transcripts, memory, HTTP options and chat surface as the existing ones.
 
 For the architecture context, see [architecture](architecture.md).
 
@@ -18,7 +18,7 @@ Each agent has a stable short id (lowercase, hyphenated) and a one-line human-re
 
 The agent provides one or more base prompt strings. The selection is contextual: an agent serving multiple modes (chat vs. dashboard vs. scheduled assignment) returns the appropriate base for the mode. Agents may also append per-user content — the health coach renders a per-user playbook YAML into the prompt; the concierge renders household-wide personality and vocabulary.
 
-The default prompt section list — base, active user, attachments, working memory — covers most agents. An agent that needs additional sections (satellite identity, skill prompt fragments, household vocabulary) overrides the section builder to produce its own list. Sections compose with double-newline joins; null or empty sections drop.
+The default prompt section list (base, active user, attachments) covers most agents. An agent that needs additional sections (satellite identity, skill prompt fragments, household vocabulary) overrides the section builder to produce its own list. Sections compose with double-newline joins; null or empty sections drop.
 
 Prompts live as static module-level constants alongside the agent class. They are not configuration — changing prompt content is a code change, since prompt content drives behavior.
 
@@ -34,11 +34,11 @@ A tool that needs the resolved user identity should declare a `userId` parameter
 
 ### Optional prompt section override
 
-When an agent needs additional prompt sections beyond the default four, it overrides the section builder. The override returns the full ordered list of sections, including the base. The framework filters falsy entries and joins the rest. There is no need to reimplement the default sections — the override either replaces them entirely or supplements them by calling the inherited builder and concatenating.
+When an agent needs additional prompt sections beyond the default three, it overrides `buildPromptSections(context)`. The override returns the full ordered list of sections, including the base. The framework filters falsy entries and joins the rest. There is no need to reimplement the default sections — the override either replaces them entirely or supplements them by calling the inherited builder and concatenating.
 
 ### Optional decorator chain override
 
-When an agent needs cross-cutting behavior beyond the default chain (user-id injection, call limiting, transcript recording), it overrides the decorator builder. The override returns an ordered list of decorators; the framework applies them left-to-right, leftmost outermost. Concierge adds a policy gate that consults a satellite-scope evaluator. Other agents may add domain-specific decorators (rate limiting per resource, audit logging to an external system, response shaping).
+When an agent needs cross-cutting behavior beyond the default chain (user-id injection, call limiting, transcript recording), it overrides `buildToolDecorators()`. The override returns only the extra decorators. The runtime puts them before the default three, leftmost outermost. Concierge adds a policy gate that consults a satellite-scope evaluator. Other agents may add domain-specific decorators (rate limiting per resource, audit logging to an external system, response shaping).
 
 ---
 
@@ -54,7 +54,7 @@ The framework injects four base dependencies into every agent: the runtime adapt
 
 ## Registration
 
-The agent registers with the orchestrator at bootstrap time. Registration takes the agent class and its dependencies; the orchestrator instantiates the agent, calls `registerTools()` on it, and stores it in its registry.
+The agent registers with the orchestrator at bootstrap time. Registration takes the agent class and its dependencies; the orchestrator instantiates the agent (its constructor calls `registerTools()`) and stores it in its registry.
 
 After registration, the agent is reachable through the orchestrator's `run` and `streamExecute` methods by id. Either of these is what the HTTP layer calls when a request arrives for that agent.
 
@@ -79,7 +79,7 @@ An agent destined for voice consumers mounts under the OpenAI-compatible wire at
 - Chat completions (sync and streaming)
 - Models discovery
 
-An agent may mount under multiple wires simultaneously. Concierge mounts under the OpenAI-compatible wire for voice satellites and may also mount under the native wire for in-app testing.
+An agent may mount under multiple wires simultaneously. Composition mounts every registered agent under the native wire; the concierge also has the OpenAI-compatible wire for voice satellites.
 
 The authentication middleware is wire-specific. The native wire composes with the standard household session authentication at the application level — the mount helper does not need to add it. The OpenAI-compatible wire requires bearer-token authentication that resolves the token to a satellite identity; the mount helper accepts this middleware as configuration.
 
@@ -95,7 +95,7 @@ An agent that has a user-facing chat surface renders through the shared chat com
 - **Variant.** Light or overlay. Overlay applies the dark dashboard theme for slide-up modal contexts.
 - **Style overrides.** A consumer may pass style props for layout customization (height, max-width, etc.).
 
-The wrapper is a thin component — typically under fifty lines — that imports the shared chat surface and passes the agent id, user id, mentions config, and variant. The wrapper lives in the agent's domain module (e.g. `frontend/src/modules/<Domain>/<AgentName>/`).
+The wrapper is a thin component — typically under fifty lines — that imports the shared chat surface and passes the agent id, user id, mentions config, and variant. The wrapper lives in the owning app's `browser/` folder.
 
 An agent without a frontend (purely voice or scheduled) skips this entirely.
 
@@ -105,11 +105,11 @@ An agent without a frontend (purely voice or scheduled) skips this entirely.
 
 By default, an agent's working memory is per-user. Memory loads at turn start for the resolved user id and saves at turn end. Anonymous turns skip memory.
 
-An agent serving a household-collective surface (concierge with voice satellites) configures memory to use a household-scoped identity rather than a per-user identity. This is a single line of configuration in the agent's constructor — the underlying memory port and adapter remain unchanged.
+The framework has no setting for a shared identity. An agent that serves the whole household keeps shared facts in its own service, as the concierge does with `ConciergeMemoryService`.
 
 Tools mutate memory by setting keys on the loaded state during the turn. Persistent entries (`set(key, value)`) survive indefinitely. Expiring entries (`set(key, value, { ttl })`) are pruned automatically on the next load after the TTL elapses.
 
-The agent surfaces memory in the prompt by including a memory snapshot section. The default prompt section list includes this automatically when memory loads non-empty. An agent overriding the section list typically preserves the memory snapshot, possibly with custom rendering.
+The default prompt does not show this state to the model. An agent that needs it there adds its own section. Conversation history comes from the runtime's own memory, set in `agents.yml` ([memory model](architecture.md#memory-model)).
 
 ---
 
@@ -117,9 +117,9 @@ The agent surfaces memory in the prompt by including a memory snapshot section. 
 
 Transcripts capture every turn automatically. The agent contributes nothing to the transcript directly — the framework's runtime adapter constructs the transcript at turn start, the decorator chain records every tool call, and the runtime flushes the transcript at turn end.
 
-An agent that needs to record domain-specific information on the turn (a policy decision per tool, a satellite snapshot, a raw HTTP body) provides it through the optional transcript fields. The transcript supports adding a per-tool policy decision, a satellite snapshot at the turn level, and a raw request body — all optional, all silent when not used.
+An agent that needs to record domain-specific information on the turn (a policy decision per tool, a satellite snapshot, a raw HTTP body) provides it through the optional transcript fields. The transcript supports adding a per-tool policy decision, a satellite snapshot at the turn level, and a raw request body — all optional.
 
-An agent serving a different transcript directory layout (e.g. concierge keying by satellite identity rather than user id) configures the transcript's file-path strategy in its mount.
+Every agent uses one directory layout ([Transcripts](architecture.md#transcripts)).
 
 ---
 
@@ -132,10 +132,9 @@ Adding a new agent requires:
 - [ ] The agent's dependencies wired in the bootstrap composition root.
 - [ ] Orchestrator registration in bootstrap.
 - [ ] An HTTP mount in bootstrap, with the appropriate wire format for the consumer.
-- [ ] (Optional) A prompt-section override if the default four sections aren't enough.
+- [ ] (Optional) A prompt-section override if the default three sections aren't enough.
 - [ ] (Optional) A decorator chain override if the default three decorators aren't enough.
 - [ ] (Optional) A frontend wrapper passing the agent id and mentions config to the shared chat surface.
-- [ ] (Optional) A memory-scope override if the agent serves a household-collective surface rather than per-user.
 
 Nothing outside this list is required. The agent does not implement HTTP wiring, transcript writing, memory persistence, prompt assembly machinery, tool wrapping, or chat UI. It contributes its domain.
 
@@ -166,4 +165,4 @@ Not every agent needs every pattern. A simple workflow agent that runs a fixed p
 - Bootstrap composition root: `__backend/src/5_composition/bootstrap.mjs`
 - Frontend chat surface: `__capabilities/agent-runtime/browser/chat/AgentChatSurface.jsx`
 - Frontend runtime factory: `__capabilities/agent-runtime/browser/chat/runtime.js`
-- Per-agent frontend wrappers: `frontend/src/modules/<Domain>/<AgentName>/`
+- Per-agent frontend wrappers: in the owning app, for example `__app_modules/wellness/health/browser/CoachChat/` and `__app_modules/personal/life/browser/views/coach/CoachChat.jsx`

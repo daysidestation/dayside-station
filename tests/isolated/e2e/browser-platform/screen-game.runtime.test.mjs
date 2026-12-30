@@ -333,7 +333,7 @@ for (const [width, height] of [[1920, 1080], [1280, 720]]) {
     await fixture.saved({ battery: 3, moment: 7 });
     let release = hold(fixture, 'emulator/library');
     await page.goto(ADDRESS);
-    await expect(page.getByText('Loading…')).toBeVisible();
+    await expect(page.locator('.screen-game__cover')).toBeVisible();
     await shot('1-opening');
     let next = hold(fixture, 'GET /api/v1/emulator/checkpoint'); release();
     await expect(page.getByText('Loading saved progress…')).toBeVisible();

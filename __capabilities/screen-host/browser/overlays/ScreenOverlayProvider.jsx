@@ -280,7 +280,7 @@ export function ScreenOverlayProvider({ children, inputType = null, widgetHost }
     if (mode === 'fullscreen') {
       const previous = current.current;
       if (previous && priority !== 'high') return;
-      const next = { Component, props, priority, chrome, ownsNavStack, suspendsNavStack, widget:options.widget };
+      const next = { Component, props, priority, chrome, ownsNavStack, suspendsNavStack, widget:options.widget, menuId: options.menuId };
       const owner = previous?.props?.appHost ?? previous?.placement ??
         appOwner?.current;
       if (replacing.current) return Promise.resolve('busy');

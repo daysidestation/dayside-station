@@ -51,7 +51,7 @@ test('Media Played earlier offers Retry when a refresh fails after an empty cach
   await expect(history.getByTestId('played-earlier-empty')).toBeVisible();
   await expect.poll(() => reads).toBe(1);
 
-  await page.getByTestId('app-nav-fleet').click();
+  await page.getByTestId('app-nav-devices').click();
   await expect(page).toHaveURL(/view=fleet/);
   await page.goBack();
   await expect(page).toHaveURL(/view=nowPlaying/);
@@ -134,7 +134,7 @@ test('Media can dismiss the slideshow stop guard before keeping the music on Fle
   await more.click();
   await stop.click();
   await page.getByTestId('pf-stop-keep-music').click();
-  await page.getByTestId('app-nav-fleet').click();
+  await page.getByTestId('app-nav-devices').click();
 
   const stopAll = page.getByTestId('fleet-view').getByRole('button', { name: 'Stop all' });
   await expect(stopAll).toBeEnabled();
@@ -423,7 +423,8 @@ test('Media keeps a slow screen registry read through polling and refreshes it o
   };
   await page.goto('/media?view=fleet');
   const screen = page.getByTestId('fleet-card-lounge');
-  await expect(screen).toContainText('Configured screen');
+  // The registry names the screens, so the page waits for it.
+  await expect(page.getByTestId('fleet-loading')).toBeVisible();
   await expect.poll(() => registry.length).toBeGreaterThan(0);
   await expect.poll(() => sockets.length).toBe(1);
   const initialReads = registry.splice(0);
@@ -446,7 +447,8 @@ test('Media retires screen registry reads on reconnect and soft app exit', async
   const { registry, sockets, canceled } = await installHeldRegistry(page);
   await page.goto('/media?view=fleet');
   const screen = page.getByTestId('fleet-card-lounge');
-  await expect(screen).toContainText('Configured screen');
+  // The registry names the screens, so the page waits for it.
+  await expect(page.getByTestId('fleet-loading')).toBeVisible();
   await expect.poll(() => [sockets.length, registry.length]).toEqual([1, 1]);
 
   sockets[0].close({ code: 1001, reason: 'Fixture reconnect' });

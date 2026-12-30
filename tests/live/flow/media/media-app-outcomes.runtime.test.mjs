@@ -37,7 +37,7 @@ test('[RELY.3a][RELY.6a] a start nobody received stays starting, then may-not-ha
   await sender.goto('/library', { waitUntil: 'domcontentloaded' });
   await aimAtReceiver(sender);
 
-  const search = sender.getByRole('textbox', { name: 'Search media…' });
+  const search = sender.getByRole('textbox', { name: 'Search the library…' });
   await search.fill('arrival');
   const arrival = sender.getByTestId('combobox-option-plex:55854');
   await expect(arrival).toBeVisible({ timeout: 30000 });
@@ -105,7 +105,7 @@ test('[RELY.2a] a far start shows its progress in plain words wherever the perso
   let release;
   const held = new Promise(resolve => { release = resolve; });
   await sender.route('**/api/v1/device/acceptance-media/load**', async route => { await held; await route.continue(); });
-  const search = sender.getByRole('textbox', { name: 'Search media…' });
+  const search = sender.getByRole('textbox', { name: 'Search the library…' });
   await search.fill('arrival');
   const arrival = sender.getByTestId('combobox-option-plex:55854');
   await expect(arrival).toBeVisible({ timeout: 30000 });
@@ -119,7 +119,7 @@ test('[RELY.2a] a far start shows its progress in plain words wherever the perso
   await expect(handle).toHaveAttribute('data-status', 'starting');
   await expect(handle.getByTestId('screen-handle-title')).toContainText('Arrival');
   await expect(state).toContainText('Starting on Acceptance receiver');
-  for (const area of ['fleet', 'browse', 'home']) {
+  for (const area of ['devices', 'catalog', 'today']) {
     await sender.getByTestId(`app-nav-${area}`).click();
     await expect(handle).toBeVisible();
   }

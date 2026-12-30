@@ -13,8 +13,7 @@
  * Fenced code is not read. A path holding a placeholder ({id}, <name>, *, …) is
  * checked up to the last whole folder before the placeholder.
  *
- * Pages in HISTORICAL_PAGES describe an earlier tree on purpose; their paths are
- * not checked, their links are. On any other page, say in words that a file is
+ * When a page must mention a file that no longer exists, say in words that it is
  * gone and leave the path out, or mark the line `<!-- path:gone -->`.
  */
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -24,12 +23,6 @@ import { pathToFileURL } from 'node:url';
 
 export const DOC_ROOT = '__docs/reference';
 export const SOURCE_ROOTS = ['__app_modules', '__backend', '__capabilities', '__docs', '__platforms', 'frontend', 'shared', 'tests', 'tools', 'scripts', '_extensions', 'docs', 'cli'];
-export const HISTORICAL_PAGES = new Set([
-  '__docs/reference/core/migration-summary.md',
-  '__docs/reference/core/content-api-migration.md',
-  '__docs/reference/core/2-architecture.md',
-  '__docs/reference/core/4-codebase.md',
-]);
 
 // These names are also ordinary folders inside a module, so a page may use them
 // relative to the module it describes.
@@ -123,7 +116,7 @@ export function auditPages({ pages, read, exists, isGenerated, existsInModule })
         if (!exists(file)) issues.push({ page, line: number, kind: 'link', target });
         else if (fragment && file.endsWith('.md') && !anchors(file).has(decodeURI(fragment).toLowerCase())) issues.push({ page, line: number, kind: 'anchor', target });
       }
-      if (HISTORICAL_PAGES.has(page) || line.includes('<!-- path:gone -->')) continue;
+      if (line.includes('<!-- path:gone -->')) continue;
       for (const { token, checked } of pathsIn(line)) {
         if (exists(checked)) continue;
         if (ALSO_MODULE_FOLDERS.has(checked.split('/')[0]) && existsInModule?.(checked)) continue;

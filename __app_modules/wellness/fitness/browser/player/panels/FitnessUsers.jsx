@@ -1004,7 +1004,7 @@ const FitnessUsersList = ({ onRequestGuestAssignment }) => {
                 const resolved = getDisplayName(deviceIdStr);
                 deviceName = resolved.displayName;
                 deviceNameSource = `DisplayNameResolver:${resolved.source}`;
-                // §3: an unresolved card shows "Purple strap" instead of "#10366"
+                // §3: an unresolved card shows "Purple strap" instead of "#12345"
                 // when the strap has a configured sticker color.
                 if (resolved.source === 'fallback') {
                   const colorLabel = strapLabel(hrColorMap[deviceIdStr]);

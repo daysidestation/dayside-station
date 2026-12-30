@@ -150,6 +150,15 @@ class PickerScrollAnchor extends Component {
  * @param {boolean} [props.appResults] - passthrough: merge app-registry matches
  * @param {string} [props.logApp] - app name stamped on this combobox's log events
  * @param {string} [props.dropdownClassName] - extra class on the dropdown.
+ * @param {React.ReactNode} [props.dropdownHeader] - controls of the search itself,
+ *   first in the open dropdown (Media's search filters). Tab in the box goes to
+ *   the first of them; Tab past the last leaves the search as Tab in the box
+ *   does without them. A control must keep the box's focus on a press
+ *   (preventDefault on mousedown).
+ * @param {?string} [props.boxTag] - words at the box's right end while it holds
+ *   a query, its dropdown open or closed (Media: the kind searched, when it is not everything).
+ * @param {number} [props.dropdownLeft] - page x the dropdown stays right of, for a host
+ *   with something at the page's left edge that an open search leaves in sight.
  * @param {boolean} [props.withinPortal] - render the dropdown in a portal (default true).
  *   Modal hosts can keep it within the dialog accessibility boundary.
  * @param {(args: {onStartEdit: () => void, value: string, resolvedTitle: ?string}) => JSX} [props.renderValue]
@@ -171,6 +180,9 @@ function sentenceCase(value) {
   const text = String(value ?? '').trim();
   return text ? text.charAt(0).toUpperCase() + text.slice(1) : '?';
 }
+
+/** The longest words the box's tag has room for; longer ones are cut. */
+const BOX_TAG_CH = 12;
 
 export function ContentCombobox({
   inputRef: suppliedInputRef,
@@ -195,6 +207,9 @@ export function ContentCombobox({
   onClose = null,
   logApp = 'admin',
   dropdownClassName = null,
+  dropdownHeader = null,
+  boxTag = null,
+  dropdownLeft = 0,
   withinPortal = true,
   onPlayAll = null,
   onMore = null,
@@ -202,6 +217,10 @@ export function ContentCombobox({
   transformResults = null, // Media: collapse editions of one film/book/album in the list
   resultExtraActions = null,
   resultRowLabels = null,
+  // The host's own pictures (Media): `renderArt(item, Icon)` draws a row's, and
+  // `renderArtSet(items, rows)` wraps the rows shown, so they can share a frame.
+  renderArt = null,
+  renderArtSet = null,
   destinationInteractionActive = false,
   retainQueryOnEscape = false,
   retainPlayableSelection = false,
@@ -329,6 +348,7 @@ export function ContentCombobox({
   const moreMenuActionRef = useRef(false);
   const moreMenuActionKindRef = useRef(null);
   const viewportRef = useRef(null);
+  const headerRef = useRef(null);
   const previousHighlightRef = useRef(null);
   const [loadingPage, setLoadingPage] = useState(null);
   const activePage = loadingPage?.owner === paginationWindow ? loadingPage : null;
@@ -520,6 +540,37 @@ export function ContentCombobox({
   };
 
   // ── Keyboard model (twin): the machine owns highlight; Mantine nav disabled ──
+  // ── The dropdown's own controls (dropdownHeader) ──
+  const headerControls = () => [...(headerRef.current?.querySelectorAll('button:not([disabled])') ?? [])];
+  const handleHeaderKeyDown = (e) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      // Back to the box, whose arrows move through the results.
+      inputRef.current?.focus({ preventScroll: true });
+      handleKeyDown(e);
+      return;
+    }
+    if (e.key !== 'Tab') return;
+    const controls = headerControls();
+    const at = controls.indexOf(e.target);
+    const neighbour = controls[at + (e.shiftKey ? -1 : 1)];
+    if (neighbour) {
+      // Moved here: Safari's own Tab steps over buttons.
+      e.preventDefault();
+      neighbour.focus();
+      return;
+    }
+    // The dropdown is drawn at the end of the page: step through the box, so
+    // Tab goes on from there and Shift+Tab lands in it.
+    inputRef.current?.focus({ preventScroll: true });
+    if (e.shiftKey) e.preventDefault();
+    else commitClose('tab');
+  };
+  const handleHeaderBlur = (e) => {
+    const next = e.relatedTarget;
+    if (next === inputRef.current || next?.closest?.('.content-combobox-dropdown')) return;
+    combobox.closeDropdown();
+  };
+
   const handleKeyDown = (e) => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
@@ -580,6 +631,12 @@ export function ContentCombobox({
       return;
     }
     if (e.key === 'Tab') {
+      const first = !e.shiftKey && isEditing ? headerControls()[0] : null;
+      if (first) {
+        e.preventDefault();
+        first.focus();
+        return;
+      }
       commitClose('tab'); // no preventDefault — focus moves naturally
     }
   };
@@ -761,9 +818,11 @@ export function ContentCombobox({
       >
         <Group gap="sm" wrap="nowrap" justify="space-between">
           <Group gap="sm" wrap="nowrap" style={{ flex: 1, minWidth: 0 }}>
-            <Avatar size="sm" src={item.thumbnail || item.imageUrl} radius="sm">
-              {getIcon(item)}
-            </Avatar>
+            {renderArt ? renderArt(item, TypeIcon) : (
+              <Avatar size="sm" src={item.thumbnail || item.imageUrl} radius="sm">
+                {getIcon(item)}
+              </Avatar>
+            )}
             <Stack gap={0} style={{ flex: 1, minWidth: 0 }}>
               <Group gap={4} wrap="nowrap">
                 <Text size="sm" truncate fw={isCurrent ? 600 : 500}>{item.title}</Text>
@@ -880,6 +939,9 @@ export function ContentCombobox({
   const hasUnresolvedSourceFailures = sourceErrors.length > 0;
   const showFreeform = allowFreeform && !!search && search !== value && !isBrowse && !streamError && !hasUnresolvedSourceFailures && search.length >= 2;
 
+  // A box under 11.5rem has room for the words typed or for the tag: it keeps the words (`rightSectionWidth`).
+  const tag = displayValue ? boxTag : null;
+  const edges = { top: 5, right: 5, bottom: 5, left: Math.max(5, dropdownLeft) };
   // The loader / clear control at the input's right end.
   const rightControl = (isSearching || browseLoading) ? <Loader size="xs" /> : (retainQueryOnClose && search ? (
     <ActionIcon
@@ -919,7 +981,9 @@ export function ContentCombobox({
       onOptionSubmit={handleOptionSubmit}
       withinPortal={withinPortal}
       floatingStrategy={withinPortal ? 'fixed' : 'absolute'}
-      middlewares={{ size: { padding: 5 } }}
+      // A list made wider than its box grows from the box's own start.
+      position="bottom-start"
+      middlewares={{ shift: { padding: edges }, size: { padding: edges } }}
     >
       <Combobox.Target withKeyboardNavigation={false}>
         <TextInput
@@ -949,6 +1013,7 @@ export function ContentCombobox({
               return;
             }
             if (destinationInteractionActive) return;
+            if (headerRef.current?.contains(e.relatedTarget)) return;
             // Closing the dropdown routes through onDropdownClose → commit('outside')
             // (revert of typed-but-unpicked text). Escape/Tab are handled before
             // blur; this also covers programmatic focus loss.
@@ -959,7 +1024,13 @@ export function ContentCombobox({
           aria-label={placeholder}
           autoFocus={!!renderValue}
           leftSection={<IconSearch size={16} />}
-          rightSection={rightControl}
+          rightSection={tag ? (
+            <span className="content-combobox-box-tag">
+              <span className="content-combobox-box-tag__words" data-testid="combobox-box-tag">{tag}</span>
+              {rightControl}
+            </span>
+          ) : rightControl}
+          rightSectionWidth={tag ? `calc(3.25rem + clamp(0px, (100% - 11.5rem) * 999, min(${Math.min(tag.length, BOX_TAG_CH)}ch, 30%)))` : undefined}
         />
       </Combobox.Target>
       {search === null && !renderValue && resolvedTitle && (
@@ -972,6 +1043,13 @@ export function ContentCombobox({
           inherit the body default (dark) and read dark-on-dark. Pin a bright
           base color here; dimmed/white-on-highlight states still override. */}
       <Combobox.Dropdown className={dropdownClassName ? `content-combobox-dropdown ${dropdownClassName}` : 'content-combobox-dropdown'}>
+        {/* Only while open: Mantine keeps a closed dropdown in the page, hidden. */}
+        {dropdownHeader && isEditing && (
+          <div className="content-combobox-header" ref={headerRef} data-testid="combobox-header"
+            onKeyDown={handleHeaderKeyDown} onBlur={handleHeaderBlur}>
+            {dropdownHeader}
+          </div>
+        )}
         {/* Orientation header (BROWSE mode): the committed value isn't among the
             rendered siblings, so nothing is highlighted — surface it here. */}
         {isBrowse && value && !items.some((it) => normalizeValue(it.id) === normalizedValue) && (
@@ -1114,6 +1192,7 @@ export function ContentCombobox({
               viewportProps={{ style: { overflowAnchor: 'none' } }}
               onScrollPositionChange={handleScrollPosition}
             >
+              {(renderArtSet ?? ((_, rows) => rows))(idleActive ? idleItems : [...items, ...crossShown], <>
               {idleActive ? (
                 <div data-testid="combobox-idle">
                   {idleItems.length > 0 && (
@@ -1263,6 +1342,7 @@ export function ContentCombobox({
                   <Text size="xs" c="dimmed">Showing first {truncatedAt} — refine your search</Text>
                 </Group>
               )}
+              </>)}
             </ScrollArea.Autosize>
           </PickerScrollAnchor>
           {/* Everything-search failures: one quiet line under the results,

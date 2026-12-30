@@ -1,7 +1,7 @@
 import { useId, useState } from 'react';
 import { localDateKey } from '@/lib/calendarDay.js';
-import { Stack, Paper, Text, Group, Badge, Progress, Button, TextInput, Select } from '@mantine/core';
-import { IconFlask } from '@tabler/icons-react';
+import { Stack, Group, Progress, TextInput, Select } from '@mantine/core';
+import './Plan.scss';
 import { Button as FormButton, Sheet, StateMessage, SubmitButton, createAppLogger, useSheetSubmission } from '@/lib/ui';
 import { useBeliefs } from "../../hooks/useLifePlan.js";
 import { beliefConfidenceColor } from "../../theme/semantics.js";
@@ -51,28 +51,17 @@ function BeliefEvidenceSheet({ beliefId, onClose, addEvidence }) {
   );
 }
 
-function stateColor(state) {
-  const map = {
-    hypothesized: 'blue', testing: 'cyan', confirmed: 'green',
-    refuted: 'red', questioning: 'yellow', dormant: 'gray',
-    cascade_questioning: 'orange', cascade_refuted: 'red', archived: 'dark',
-  };
-  return map[state] || 'gray';
-}
-
 function EvidenceTimeline({ history = [] }) {
-  if (history.length === 0) return <Text size="xs" c="dimmed">No evidence yet</Text>;
+  if (history.length === 0) return <p className="life-plan__note">No evidence yet</p>;
 
   const older = history.slice(0, -5).reverse();
   const recent = history.slice(-5).reverse();
   const renderEntries = (entries, offset) => entries.map((e, i) => (
-    <Group key={offset + i} gap="xs">
-      <Badge size="xs" color={e.type === 'confirmation' ? 'green' : e.type === 'disconfirmation' ? 'red' : 'yellow'}>
-        {e.type}
-      </Badge>
-      <Text size="xs" c="dimmed">{formatDate(e.date) || 'undated'}</Text>
-      {e.note && <Text size="xs">{e.note}</Text>}
-    </Group>
+    <div className="life-plan__log" key={offset + i}>
+      <strong>{e.type}</strong>
+      <time className="life-plan__note">{formatDate(e.date) || 'Undated'}</time>
+      {e.note && <p>{e.note}</p>}
+    </div>
   ));
 
   return (
@@ -126,76 +115,42 @@ export function BeliefsView({ username }) {
   const initialLoading = loading && !hasBeliefs;
   const readError = error && <ErrorState label="Beliefs" error={error} onRetry={refetch} />;
   const actions = (!initialLoading && !error) || creating
-    ? <Button onClick={() => setCreating(true)}>Add belief</Button> : undefined;
+    ? <FormButton bare className="life-primary" onClick={() => setCreating(true)}>Add belief</FormButton> : undefined;
   let content;
   if (initialLoading) content = <LoadingState />;
   else if (error && !hasBeliefs) content = readError;
   else content = (
-    <>
+    <div className="life-plan">
       {readError}
-      {!hasBeliefs && (
-        <Text size="sm" c="dimmed">No beliefs defined yet — add a hypothesis to start testing it.</Text>
-      )}
-
-      <Stack gap="sm">
-        {beliefs.map(b => {
-          const effectiveConf = b.effective_confidence ?? b.confidence ?? 0;
-          const statementId = `${beliefDescriptionPrefix}-statement-${b.id}`;
-          const outcomeId = `${beliefDescriptionPrefix}-outcome-${b.id}`;
-          return (
-            <Paper key={b.id} p="sm" withBorder>
-              <Group justify="space-between" mb="xs">
-                <Stack gap={2} style={{ flex: 1 }}>
-                  <Text size="sm" fw={500} id={statementId}>
-                    If {b.if}
-                  </Text>
-                  {b.then && (
-                    <Text size="xs" c="dimmed" id={outcomeId}>Then {b.then}</Text>
-                  )}
-                </Stack>
-                <Group gap="xs">
-                  <Badge color={stateColor(b.state)} variant="light" size="sm">
-                    {b.state}
-                  </Badge>
-                  {b.foundational && (
-                    <Badge color="violet" variant="filled" size="xs">foundational</Badge>
-                  )}
-                </Group>
-              </Group>
-
-              <Group gap="md" mb="xs">
-                <Stack gap={2} style={{ flex: 1 }}>
-                  <Group justify="space-between">
-                    <Text size="xs">Confidence</Text>
-                    <Text size="xs" fw={500}>{Math.round(effectiveConf * 100)}%</Text>
-                  </Group>
-                  <Progress
-                    value={effectiveConf * 100}
-                    color={beliefConfidenceColor(effectiveConf)}
-                    size="sm"
-                    aria-label={`Confidence for belief: If ${b.if}`}
-                  />
-                </Stack>
-              </Group>
-
-              <EvidenceTimeline history={b.evidence_history} />
-
-              <Group mt="xs">
-                <Button
-                  size="xs"
-                  variant="subtle"
-                  leftSection={<IconFlask size={14} />}
-                  aria-describedby={b.then ? `${statementId} ${outcomeId}` : statementId}
-                  onClick={() => setAddingTo(b.id)}
-                >
-                  Add Evidence
-                </Button>
-              </Group>
-            </Paper>
-          );
-        })}
-      </Stack>
-    </>
+      {!hasBeliefs && <p className="life-muted">No beliefs defined yet. What do you expect to happen when you change one habit?</p>}
+      {beliefs.map(b => {
+        const effectiveConf = b.effective_confidence ?? b.confidence ?? 0;
+        const statementId = `${beliefDescriptionPrefix}-statement-${b.id}`;
+        const outcomeId = `${beliefDescriptionPrefix}-outcome-${b.id}`;
+        return (
+          <article key={b.id} className="life-plan__entry">
+            <div className="life-plan__row">
+              <div className="life-plan__name">
+                <strong id={statementId}>If {b.if}</strong>
+                {b.then && <p id={outcomeId}>Then {b.then}</p>}
+                <small className="life-muted">{[b.state, b.foundational && 'foundational'].filter(Boolean).join(' · ')}</small>
+              </div>
+              <div className="life-plan__measure">
+                <small>Confidence {Math.round(effectiveConf * 100)}%</small>
+                <Progress value={effectiveConf * 100} color={beliefConfidenceColor(effectiveConf)}
+                  size="sm" aria-label={`Confidence for belief: If ${b.if}`} />
+              </div>
+            </div>
+            <EvidenceTimeline history={b.evidence_history} />
+            <FormButton bare className="life-action"
+              aria-describedby={b.then ? `${statementId} ${outcomeId}` : statementId}
+              onClick={() => setAddingTo(b.id)}>
+              Add Evidence
+            </FormButton>
+          </article>
+        );
+      })}
+    </div>
   );
 
   return (

@@ -14,6 +14,7 @@ import { ServiceCredentialRegistry } from '#apps/auth/ServiceCredentialRegistry.
 import { NodeServiceCredentialSecrets, YamlServiceCredentialStore } from '#adapters/auth/YamlServiceCredentialStore.mjs';
 import { roomAccess } from '#api/middleware/screenIdentityResolver.mjs';
 import { createTriggerRouter } from '../../../../__capabilities/device-dispatch/server/api/trigger.mjs';
+import { loadContractManifests } from '#system/config/apiContractLoader.mjs';
 import { serviceAccess } from '#api/middleware/serviceAccess.mjs';
 import { permissionGate } from '#api/middleware/permissionGate.mjs';
 import { createServiceKeys, main } from '../../../../tools/cli/service-key.cli.mjs';
@@ -129,6 +130,14 @@ it('the garage sensors read their configuration and nothing else', async () => {
   expect(ran).toHaveBeenCalledTimes(2);
 });
 
+it('the watch presses remote keys and nothing else', async () => {
+  const call = await issued('watch-remote');
+  await call('post', '/device/tv/input', { commandId: 'one', action: 'select' }).expect(200);
+  for (const [method, path] of [['get', '/device'], ['get', '/device/tv/off'], ['post', '/device/tv/activity-control'], ['get', '/fitness']]) {
+    await call(method, path).expect(403);
+  }
+});
+
 it('Home Assistant works the screens and passes on taps, and reads nobody\'s records', async () => {
   const call = await issued('home-assistant');
   await call('get', '/device/den/on').expect(200);
@@ -229,4 +238,11 @@ it('lets the playback hub report events at a mounted router root', async () => {
   const call = await issued('playback-hub');
   await call('post', '/client-log?source=hub', { events: [] }).expect(200);
   expect(ran).toHaveBeenCalledWith('POST /client-log');
+});
+
+it('lists every operation whose contract says it is open to the device operator', () => {
+  const [{ operations }] = loadContractManifests(['__backend']);
+  const open = operations.filter(row => /open to the device-operator service key/.test(row.http?.description)).map(row => row.operation);
+  expect(open).toContain('GET /api/v1/fleet/hardware');
+  expect(BACKGROUND_SERVICES['device-operator'].calls.map(call => call.operation)).toEqual(expect.arrayContaining(open));
 });

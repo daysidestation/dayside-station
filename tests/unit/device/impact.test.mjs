@@ -69,6 +69,7 @@ it('runs the public matrix with both graphs and falls back when the base is unav
   // often cannot supply; a Mac selection's own file still asks for one.
   expect(matrix('__backend/index.mjs\0')).toEqual(full.filter(row => row.platform !== 'macos'))
   expect(matrix('__platforms/macos/Package.swift\0').filter(row => row.platform === 'macos')).toHaveLength(1)
+  expect(matrix('__platforms/macos/README.md\0').filter(row => row.platform === 'macos')).toEqual([])
   expect(matrix('__capabilities/screen-host/macos/Links/changed.swift\0').filter(row => row.platform === 'macos')).toHaveLength(1)
   // The rescue-key push (97a51a8466..ab12ad5a2d) also changed the Android
   // phone. Keep the paths here so a shallow checkout exercises the same push.
@@ -108,11 +109,14 @@ it('runs the public matrix with both graphs and falls back when the base is unav
 
 it('skips pushes confined to browser source and retains mixed, PR and manual device checks', () => {
   const { push, pull_request, workflow_dispatch } = parse(readFileSync('.github/workflows/device-builds.yml', 'utf8')).on
-  expect(push['paths-ignore']).toEqual(['frontend/src/**'])
-  const skipped = paths => paths.every(path => push['paths-ignore'].some(glob => matchesGlob(path, glob)))
+  // As GitHub reads `paths`: the last pattern that matches a path decides.
+  const wanted = path => push.paths.reduce((yes, glob) => (glob === '**' || matchesGlob(path, glob.replace(/^!/, '')) ? !glob.startsWith('!') : yes), false)
+  const skipped = paths => !paths.some(wanted)
   const views = ['frontend/src/modules/Admin/Access/AccessList.jsx', 'frontend/src/modules/Admin/Access/AccessLayout.scss']
   expect(skipped(views)).toBe(true)
   expect(skipped(['frontend/src/Apps/AdminApp.jsx'])).toBe(true)
+  // The browser extension carries these.
+  for (const path of ['frontend/src/dispatch/app.jsx', 'frontend/src/composition/shareDeliveries.js']) expect(skipped([path]), path).toBe(false)
   for (const path of ['frontend/api.contract.yml', 'frontend/package.json', 'package-lock.json', 'tools/device/build.mjs',
     '.github/workflows/device-builds.yml', '__platforms/android/build.gradle', '__capabilities/notifications/android/changed.kt',
     '__capabilities/playback/services/playback-hub/web.py']) {
@@ -195,7 +199,8 @@ it.for([1, 2, 'artifact'])('rejects ZIP tool leaks in %s without echoing them fr
   expect(result.status).toBe(1)
   expect(result.stdout + result.stderr).not.toContain(secret)
   expect(result.stderr).toContain('share failed during ' + (fd === 'artifact' ? 'artifact' : 'tool output'))
-})
+  // A whole build runs each time, the extension's screens included.
+}, 60_000)
 
 it.for([
   { category: 'wrapper download, timeout', reason: 'Downloading from https://private-text/gradle.zip failed: timeout\n at org.gradle.wrapper.Download.downloadInternal(Download.java:1)' },

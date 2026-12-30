@@ -3,8 +3,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { IconChevronRight } from '@tabler/icons-react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useRefreshableRead } from '@/lib/hooks/useRefreshableRead.js';
-import { Button, EmptyState, ErrorState, LoadingState, Select } from '@/lib/ui';
-import { ReadingPosition, SchoolRead } from './SchoolRead.jsx';
+import { Button, EmptyState, ErrorState, Select } from '@/lib/ui';
+import { ReadingPosition, SchoolRead, Waiting } from './SchoolRead.jsx';
+import { AssignedCatalogShape, CatalogShape } from './shapes.jsx';
 import { instructLocation, teacherLink } from './teacherLocation.js';
 import { Cover, Identity, Progress, Status } from './Progress.jsx';
 
@@ -29,7 +30,7 @@ function AssignedCourses({ api }) {
     const timer = setInterval(() => { if (socket.readyState === 1) watch(); }, 10000);
     return () => { active = false; clearInterval(timer); socket.close(); };
   }, [api, attempt]);
-  if (status === 'opening') return <LoadingState label="Checking course access" />;
+  if (status === 'opening') return <Waiting label="courses" placeholder={AssignedCatalogShape} />;
   if (status === 'ended') return <ErrorState title="Course access ended." retryLabel="Try again"
     onRetry={() => { setStatus('opening'); setAttempt(attempt + 1); }} />;
   return <CourseList api={api} assigned />;
@@ -47,7 +48,7 @@ function CourseList({ api, assigned = false }) {
     }
     return result;
   }, [api, assigned]);
-  return <SchoolRead load={load} deniedTitle={assigned ? 'Course access ended.' : undefined}>{({ courses }, deny) =>
+  return <SchoolRead load={load} placeholder={assigned ? AssignedCatalogShape : CatalogShape} deniedTitle={assigned ? 'Course access ended.' : undefined}>{({ courses }, deny) =>
     <Catalog courses={courses} api={api} assigned={assigned} onDenied={deny} />}
   </SchoolRead>;
 }
@@ -74,7 +75,7 @@ function ReviewLink({ api, onDenied, learnerId }) {
   // The count follows the learner filter. The queue itself lists everyone.
   const count = roster && roster.filter(row => !learnerId || row.id === learnerId).reduce((sum, row) => sum + row.reviewCount, 0);
   return <Link className="instruct-review" to={teacherLink(location, { section: 'queue' })}>
-    Needs review{count != null && <span>{count}</span>}
+    Needs review<span className={count == null ? 'instruct-count--pending' : undefined}>{count}</span>
   </Link>;
 }
 

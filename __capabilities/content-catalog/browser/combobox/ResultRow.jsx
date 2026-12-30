@@ -306,8 +306,8 @@ export function ResultRowActions({
 }
 
 /**
- * Full result row: thumbnail + title/subtitle (tap target) + trailing
- * ResultRowActions. Presentation-only — title/subtitle/thumbnail are
+ * Full result row: picture + title/subtitle (tap target) + trailing
+ * ResultRowActions. Presentation-only — title/subtitle/picture are
  * pre-computed by the caller (SearchMode uses Media's resultPresentation.js;
  * that formatting logic is Media-specific and must not be imported here).
  *
@@ -317,7 +317,8 @@ export function ResultRowActions({
  *   display text, which the caller already computed).
  * @param {string} [props.title]
  * @param {string} [props.subtitle]
- * @param {string} [props.thumbnail]
+ * @param {React.ReactNode} [props.art] - the item's picture, drawn by the caller in the frame its list uses
+ * @param {React.ReactNode} [props.leading] - a sign or a number in the picture's place
  * @param {() => void} props.onTap
  * @param {() => void} [props.onPlayAll] - container-only: the ▶ verb
  * @param {() => void} [props.onDetails] - leaf-only: an explicit inline Detail verb
@@ -325,11 +326,10 @@ export function ResultRowActions({
  * @param {string} [props.testId] - testid for the tap button (defaults to `result-row-${item.id}`)
  * @param {React.ComponentType} [props.MoreMenu] - renders the shared trigger and items and owns dismissal and focus
  * @param {React.RefObject} [props.moreTriggerRef] - persistent More button for focus return from a follow-up surface
- * @param {(opened: boolean) => void} [props.onMenuOpenChange] - the default menu's lifecycle notification
  * @param {(item: object) => Array<{kind: string, label: string}>} [props.extraActions] - additive
  *   menu verbs, delivered through onAction({ kind, item }) (onAction contract only)
  */
-export function ResultRow({ item, title, subtitle, thumbnail, leading = null, onTap, onPlayAll, onDetails, detailsTestId, onMore, onAction, testId, focusId, extraActions = null, rowLabels = null, MoreMenu, moreTriggerRef, onMenuOpenChange }) {
+export function ResultRow({ item, title, subtitle, art = null, leading = null, onTap, onPlayAll, onDetails, detailsTestId, onMore, onAction, testId, focusId, extraActions = null, rowLabels = null, MoreMenu, moreTriggerRef }) {
   const container = item ? isContainer(item) : false;
   const idPart = item?.id ?? 'row';
   const rowTestId = testId ?? `result-row-${idPart}`;
@@ -346,13 +346,7 @@ export function ResultRow({ item, title, subtitle, thumbnail, leading = null, on
       >
         {leading ? (
           <span className="media-result-thumb media-result-thumb--icon" aria-hidden="true">{leading}</span>
-        ) : thumbnail ? (
-          <img className="media-result-thumb" src={thumbnail} alt={`${displayTitle} artwork`} />
-        ) : (
-          <span className="media-result-thumb media-result-thumb--placeholder" data-testid="result-artwork-placeholder" aria-label={`${displayTitle} artwork unavailable`}>
-            {displayTitle.slice(0, 1).toUpperCase() || '?'}
-          </span>
-        )}
+        ) : art}
         <span className="media-result-text">
           <span className="media-result-title">{displayTitle}</span>
           {subtitle && <span className="media-result-subtitle">{subtitle}</span>}
@@ -369,7 +363,7 @@ export function ResultRow({ item, title, subtitle, thumbnail, leading = null, on
           playIconOnly={!!rowLabels?.playIconOnly} wrapPlay={rowLabels?.wrapPlay ?? null}
           playNowLabel={rowLabels?.playNow ?? null} playHereLabel={rowLabels?.playHere ?? null} queueWhere={rowLabels?.queueWhere ?? null}
           playBusy={!!rowLabels?.playBusy} playingOn={rowLabels?.playingOn ?? null} menuEntries={rowLabels?.menu ?? null} onMenuMore={rowLabels?.onMenuMore ?? null}
-          MoreMenu={MoreMenu} moreTriggerRef={moreTriggerRef} onMoreMenuChange={onMenuOpenChange}
+          MoreMenu={MoreMenu} moreTriggerRef={moreTriggerRef}
         />
       </span>
     </>

@@ -68,7 +68,7 @@ it('Keep the shared display private', async () => {
   expect(screen.queryByText('Ride five days')).toBeNull();
   expect(screen.queryByText('Piano competition')).toBeNull();
   expect(screen.getByText('Cycle race')).toBeVisible();
-  expect(board.getByText('24 Silver')).toBeVisible();
+  expect(board.getByLabelText('24 Silver')).toBeVisible();
   expect(board.getByRole('heading', { name: /Ring count/ })).toBeVisible();
   expect(playedDuringWorkout).toBe(0);
   expect(screen.queryByText('+4 Silver')).toBeNull();
@@ -89,10 +89,8 @@ it('discards removed riders and their queued payments before resuming, then clea
   rerender(host({ roster }));
   expect(screen.getByText('+4 Silver')).toBeVisible();
   expect(screen.queryByText('+8 Silver')).toBeNull();
-  expect(screen.queryByText('32')).toBeNull();
   rerender(host({ sessionId: null }));
   expect(screen.queryByText('+4 Silver')).toBeNull();
-  expect(screen.queryByText('24')).toBeNull();
 });
 
 it('supports remote detail, back, restored focus and idle close on a large screen', async () => {
@@ -103,7 +101,7 @@ it('supports remote detail, back, restored focus and idle close on a large scree
   const dialog = screen.getByRole('dialog');
   expect(container.contains(dialog)).toBe(false);
   expect(dialog.querySelector('[data-layout="competition"][data-interaction="gamepad"]')).toBeTruthy();
-  const raceButton = screen.getByRole('button', { name: /Cycle race/ });
+  const raceButton = within(dialog).getByRole('button', { name: /Cycle race/ });
   // Place the two badges side by side in a 1920px viewport.
   raceButton.getBoundingClientRect = () => ({ left: 720, top: 200, right: 1040, bottom: 540 });
   dialog.querySelector('[data-contest="rings"]').getBoundingClientRect = () => ({ left: 1080, top: 200, right: 1400, bottom: 540 });
@@ -135,7 +133,7 @@ it('shows only approved fitness goals on a personal screen with self access alon
   fireEvent.click(screen.getByRole('button', { name: 'Open weekly rewards' }));
   expect(screen.getByText('Ride five days')).toBeVisible();
   expect(screen.queryByText('Practice piano')).toBeNull();
-  expect(screen.queryByText('32 Silver')).toBeNull();
+  expect(screen.queryByLabelText('32 Silver')).toBeNull();
   expect(within(screen.getByRole('dialog')).queryByAltText(/two/i)).toBeNull();
 });
 
@@ -158,11 +156,11 @@ it('allows an active rider to request verified self goals after a multi-rider ro
   fireEvent.click(screen.getByRole('button', { name: 'Open rewards for One' }));
   await act(async () => {});
   expect(screen.getByText('Ride five days')).toBeVisible();
-  expect(screen.queryByText('32 Silver')).toBeNull();
+  expect(screen.queryByLabelText('32 Silver')).toBeNull();
   expect(screen.queryByText('Practice piano')).toBeNull();
 });
 
-it('rejects a late payment and closes an open board when the workout changes', async () => {
+it('rejects a late payment when the workout changes, and leaves an open board alone', async () => {
   const api = DaysideAPI.getMockImplementation();
   let respond;
   DaysideAPI.mockImplementation(path => path.includes('/paid') ? new Promise(resolve => { respond = resolve; }) : api(path));
@@ -172,15 +170,86 @@ it('rejects a late payment and closes an open board when the workout changes', a
   await finish();
   rerender(host({ sessionId: 'new' }));
   await act(async () => respond(await api('/ride/paid')));
-  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(screen.getByRole('dialog')).toBeVisible();
   expect(playCoinCue).not.toHaveBeenCalled();
 });
 
-it('does not read any rewards for an idle screen or an inactive and guest-only roster', async () => {
-  const { rerender } = render(host({ sessionId: null }));
-  rerender(host({ roster: [{ id: 'one', isGuest: true }, { id: 'two', isActive: false }] }));
+it('shows the household board between workouts, and plays no payment there', async () => {
+  render(host({ sessionId: null }));
+  await act(async () => {});
   await finish();
-  expect(DaysideAPI).not.toHaveBeenCalled();
+  expect(playCoinCue).not.toHaveBeenCalled();
+  expect(DaysideAPI.mock.calls.map(([path]) => path)).toEqual(['api/v1/earnings/rewards?context=fitness']);
+  fireEvent.click(screen.getByRole('button', { name: 'Open weekly rewards' }));
+  const board = within(screen.getByRole('dialog'));
+  expect(board.getByText('Cycle race')).toBeVisible();
+  expect(board.getByLabelText('32 Silver')).toBeVisible();
+});
+
+it.each([['garage screen', { deviceId: 'garage' }], ['browser', undefined]])(
+  'opens the board and one rider’s goals on a %s without scoped sign-in', async (_name, dayside) => {
+    if (dayside) window.dayside = dayside; else delete window.dayside;
+    const api = DaysideAPI.getMockImplementation();
+    DaysideAPI.mockImplementation(async path => ({ ...await api(path), actions: ['earnings.history'],
+      ...(path.includes('learnerId=two') && { learnerId: 'two', wallet: { available: 32 } }) }));
+    render(<PublicAuthContext.Provider value={{ data: { needsSetup: false }, owner: '["default",null,null]' }}>
+      <WorkoutCoinCeremony sessionId={null} roster={[]}><FitnessMomentum /></WorkoutCoinCeremony>
+    </PublicAuthContext.Provider>);
+    await act(async () => {});
+    // The other rider leads: choosing this one must not make the contest look open.
+    fireEvent.click(screen.getByRole('button', { name: /^Two: 32 silver\. Open/ }));
+    await act(async () => {});
+    expect(within(screen.getByRole('dialog')).getByRole('button', { name: /Cycle race · Leading · One/ })).toBeVisible();
+    fireEvent.keyDown(document.activeElement, { key: 'Escape' });
+    fireEvent.click(screen.getByRole('button', { name: /^One: 24 silver\. Leading Cycle race/ }));
+    await act(async () => {});
+    const board = within(screen.getByRole('dialog'));
+    expect(board.getByText('Cycle race')).toBeVisible();
+    expect(board.getByText('Ride five days')).toBeVisible();
+  });
+
+it('reads the family board but no payment for an inactive and guest-only workout', async () => {
+  render(host({ roster: [{ id: 'one', isGuest: true }, { id: 'two', isActive: false }] }));
+  await act(async () => {});
+  await finish();
+  expect(DaysideAPI.mock.calls.map(([path]) => path)).toEqual(['api/v1/earnings/rewards?context=fitness']);
+});
+
+it('keeps every card’s Silver while straps drop out, the workout ends and the board refreshes', async () => {
+  const { rerender } = render(host());
+  await act(async () => {});
+  const foot = () => screen.getAllByRole('button', { name: /silver\. .*Open weekly rewards/i }).map(b => b.textContent);
+  expect(foot()).toEqual(['24', '32']);
+  for (const props of [{ roster: [riders[0]] }, { roster: [] }, { sessionId: 'next', roster: riders }, { sessionId: null }]) {
+    rerender(host(props));
+    expect(foot()).toEqual(['24', '32']); // the same frame, before any answer
+    await act(async () => {});
+    expect(foot()).toEqual(['24', '32']);
+  }
+  expect(DaysideAPI.mock.calls.filter(([path]) => path.includes('earnings/rewards'))).toHaveLength(1);
+});
+
+it('says how much Silver is on the way, on the card and on the board', async () => {
+  const api = DaysideAPI.getMockImplementation();
+  const onTheWay = { amount: 13, at: '2026-01-05T20:35:00Z' };
+  DaysideAPI.mockImplementation(async path => ({ ...await api(path), learners: [{ ...learners[0], onTheWay }, learners[1]] }));
+  render(host({ sessionId: null }));
+  await act(async () => {});
+  expect(screen.getByRole('button', { name: /^One: 24 silver\. 13 more on the way/ })).toHaveTextContent('24+13');
+  fireEvent.click(screen.getByRole('button', { name: 'Open weekly rewards' }));
+  expect(within(screen.getByRole('dialog')).getByText(/^\+13 at/)).toBeVisible();
+});
+
+it('asks again when the first read fails, and logs what the cards show', async () => {
+  vi.useFakeTimers();
+  const api = DaysideAPI.getMockImplementation();
+  DaysideAPI.mockImplementationOnce(async () => { throw Object.assign(new Error('restarting'), { status: 502 }); });
+  render(host({ sessionId: null }));
+  await act(async () => {});
+  expect(screen.queryByText('24')).toBeNull();
+  DaysideAPI.mockImplementation(api);
+  await act(async () => { await vi.advanceTimersByTimeAsync(15_000); });
+  expect(screen.getByText('24')).toBeVisible();
 });
 
 it('does not replay a paid receipt and never uses another rider’s Silver', async () => {

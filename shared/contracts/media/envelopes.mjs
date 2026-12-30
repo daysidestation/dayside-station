@@ -17,11 +17,13 @@ import {
   TRANSPORT_OVERRIDES,
   isPlaybackRate,
 } from './commands.mjs';
+import { isPictureView } from './picture.mjs';
 import { validateReadingParams } from './reading.mjs';
 import { validateSessionActionParams, isEndOfQueueMode, END_OF_QUEUE_MODES, ORIGIN_NAME_MAX_LENGTH } from './sessionControls.mjs';
 import { validateSessionSnapshot, validatePlayableItem } from './shapes.mjs';
 import { validateHandoffParams, validateHandoffResult } from './handoff.mjs';
 import { validateMixValue } from '../audio-mix/mixCommand.mjs';
+import { DEVICE_STATE_REPLAY_COMPLETE } from './topics.mjs';
 
 const DEVICE_STATE_REASONS = Object.freeze(['change', 'heartbeat', 'initial', 'offline', 'unsure']);
 const PLAYBACK_BROADCAST_STATES = Object.freeze([
@@ -200,6 +202,9 @@ function validateCommandParams(command, params, errors) {
         break;
       case 'fit':
         if (!isFitMode(p.value)) errors.push('params.value: fit requires enum (fit|zoom|fill)');
+        break;
+      case 'picture':
+        if (!isPictureView(p.value)) errors.push('params.value: picture requires { zoom: 1..4, x: 0..1, y: 0..1 }');
         break;
       case 'fullscreen':
         if (!isBool(p.value)) errors.push('params.value: fullscreen requires boolean');
@@ -443,6 +448,18 @@ export function buildDeviceStateBroadcast({
     reason,
     ts: ts ?? nowIso(),
   };
+}
+
+/**
+ * The direct reply that ends a device-state replay. A screen the server has
+ * never heard from gets no replay, so without this "no answer yet" and
+ * "nothing to say" look the same to the client. `topics` are the device-state
+ * topics that one subscribe asked for, with a snapshot or without. It carries
+ * no `topic`, so a client that does not know it treats it like any other
+ * direct reply (`bus_ack`) and drops it.
+ */
+export function buildDeviceStateReplayComplete({ topics }) {
+  return { type: DEVICE_STATE_REPLAY_COMPLETE, topics: [...topics], ts: nowIso() };
 }
 
 export function validateDeviceStateBroadcast(msg) {

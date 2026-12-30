@@ -84,6 +84,14 @@ components:
               learnerId: {type: string}
               name: {type: string}
               available: {type: [number, "null"]}
+              onTheWay:
+                type: object
+                description: Silver from workouts that are not final yet, and when it is paid.
+                required: [amount, at]
+                properties:
+                  amount: {type: number}
+                  at: {type: string, format: date-time}
+                additionalProperties: false
             additionalProperties: false
         wallet:
           type: object
@@ -152,6 +160,7 @@ components:
         stone: {const: Pearl}
         color: {type: string}
         value: {type: [number, "null"]}
+        days: {type: array, items: {type: object, required: [day, rings, met], additionalProperties: false, properties: {day: {type: string}, rings: {type: number}, met: {type: boolean}}}}
     RewardContest:
       type: object
       required: [contestId, ruleId, activity, contexts, label, status, stone, color, value, eligibility, standings, unit, tied, leaderIds, holderIds, contenderIds]

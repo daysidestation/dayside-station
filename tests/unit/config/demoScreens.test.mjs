@@ -63,7 +63,7 @@ describe('demo screens', () => {
       expect(outcome).toBe('found');
       const widgets = widgetsIn(screen.layout);
       expect(widgets.length).toBeGreaterThanOrEqual(3);
-      for (const { widget } of widgets) expect(known, widget).toContain(`["${widget}", Widget`);
+      for (const { widget } of widgets) expect(known, widget).toContain(`["${widget}", `);
     }
   });
 

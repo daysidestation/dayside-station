@@ -4,6 +4,7 @@ import { act, render, screen, waitFor, fireEvent } from '@testing-library/react'
 import React from 'react';
 import { MantineProvider } from '@mantine/core';
 import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
+import { LifeFeatures } from '../../../../__app_modules/personal/life/browser/hooks/useLifeFeatures.js';
 import { CeremonyFlow } from "../../../../__app_modules/personal/life/browser/views/ceremony/CeremonyFlow.jsx";
 
 /** Probe that exposes the current route so navigation clicks can be asserted. */
@@ -12,11 +13,11 @@ const LocationProbe = () => {
   return <div data-testid="location-probe">{location.pathname}</div>;
 };
 
-const renderFlow = (props) => render(
+const renderFlow = (props, enabled = () => true) => render(
   <MantineProvider>
     <MemoryRouter initialEntries={[`/life/ceremony/${props.type}`]}>
       <Routes>
-        <Route path="*" element={<><CeremonyFlow {...props} /><LocationProbe /></>} />
+        <Route path="*" element={<LifeFeatures.Provider value={{ enabled }}><CeremonyFlow {...props} /><LocationProbe /></LifeFeatures.Provider>} />
       </Routes>
     </MemoryRouter>
   </MantineProvider>
@@ -43,7 +44,7 @@ describe('CeremonyFlow error states', () => {
     await waitFor(() => {
       expect(screen.getByText("You don't have a life plan yet")).toBeInTheDocument();
     });
-    expect(screen.getByText('Ceremonies work against your plan — create one first.')).toBeInTheDocument();
+    expect(screen.getByText('Create a life plan to start your first check-in.')).toBeInTheDocument();
     expect(screen.queryByText(/HTTP \d+/)).toBeNull();
 
     // Primary CTA navigates to the coach
@@ -221,19 +222,53 @@ describe('UnitCapture morning-intention echo', () => {
   });
 });
 
-describe('CeremonyFlow unimplemented types', () => {
-  it('shows coming-soon notice and suppresses Complete for season_alignment', async () => {
-    fetch.mockResolvedValue(jsonResponse(200, { type: 'season_alignment', periodId: '2026-S3' }));
-
-    renderFlow({ type: 'season_alignment' });
-
-    await waitFor(() => {
-      expect(screen.getByText(/This ceremony is coming soon/)).toBeInTheDocument();
+describe('CeremonyFlow long reviews', () => {
+  const plan = {
+    purpose: { statement: 'Make more time for family' },
+    goals: [{ id: 'g', name: 'Family suppers', state: 'committed' }],
+    values: [{ id: 'v', name: 'Kindness', alignment: 'drifting' }],
+  };
+  it.each([
+    ['season_alignment', 'Kindness', /Kindness · Drifting/, ['values', 'drift', 'realignment']],
+    ['era_vision', 'Make more time for family', /Family suppers/, ['purpose', 'direction', 'vision']],
+  ])('records the three steps of %s and preserves work when going back', async (type, first, next, fields) => {
+    fetch.mockResolvedValueOnce(jsonResponse(200, { type, plan, periodId: '2026-S3' }))
+      .mockResolvedValueOnce(jsonResponse(200, { ok: true }));
+    renderFlow({ type, username: 'amy' });
+    await screen.findByText(first);
+    const steps = screen.getByRole('list', { name: 'Check-in steps' });
+    expect(steps.querySelector('[aria-current="step"]')).toHaveTextContent('1.');
+    const write = (value, index = 0) => fireEvent.change(screen.getAllByRole('textbox')[index], { target: { value } });
+    const press = name => fireEvent.click(screen.getByRole('button', { name }));
+    write('Earlier');
+    press('Next');
+    expect(screen.getByText(next)).toBeInTheDocument();
+    write('Today');
+    press('Back');
+    expect(screen.getByRole('textbox')).toHaveValue('Earlier');
+    advanceToLastStep();
+    expect(steps.querySelector('[aria-current="step"]')).toHaveTextContent('3.');
+    expect(screen.getByText('Today')).toBeInTheDocument();
+    write('Later');
+    write('Tomorrow', 1);
+    press('Complete');
+    await screen.findByText('Ceremony Complete');
+    const [url, init] = fetch.mock.calls.at(-1);
+    expect(url).toContain('/ceremony/' + type + '/complete?username=amy');
+    expect(init.method).toBe('POST');
+    expect(JSON.parse(init.body)).toEqual({
+      [fields[0]]: 'Earlier', [fields[1]]: 'Today', [fields[2]]: 'Later', firstStep: 'Tomorrow',
     });
+  });
 
-    expect(screen.queryByRole('button', { name: /Next/ })).toBeNull();
-    expect(screen.queryByRole('button', { name: /Complete/ })).toBeNull();
-    expect(screen.getByText(/completing it is disabled so it stays on your schedule/)).toBeInTheDocument();
+  it.each(['season_alignment', 'era_vision'])('works with only check-ins enabled for %s', async type => {
+    fetch.mockResolvedValueOnce(jsonResponse(200, { type, plan }));
+    renderFlow({ type }, id => id === 'ceremonies');
+    await screen.findByRole('textbox');
+    expect(screen.queryByText(/Make more time|Kindness/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    expect(screen.queryByText(/Family suppers|Kindness/)).toBeNull();
+    expect(screen.getByRole('textbox')).toBeEnabled();
   });
 
   it('still shows Complete on the last step for an implemented type', async () => {

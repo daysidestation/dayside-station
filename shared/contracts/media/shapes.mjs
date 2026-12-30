@@ -1,4 +1,5 @@
 import { isSessionState, isRepeatMode, isFitMode } from './commands.mjs';
+import { isPictureView } from './picture.mjs';
 import { validatePlaybackOwnerSessionSnapshot } from './playback-owner.mjs';
 import { validateSessionControls } from './sessionControls.mjs';
 import { shareShapeErrors } from './shareRef.mjs';
@@ -139,6 +140,7 @@ export function validateSessionSnapshot(obj) {
     if (c.playbackRate != null && !isNum(c.playbackRate)) e.push('config.playbackRate: number');
     // How the picture meets the screen, and the player's fullscreen, when the screen reports them.
     if (c.fit !== undefined && !isFitMode(c.fit)) e.push('config.fit: one of fit, zoom, fill');
+    if (c.picture !== undefined && !isPictureView(c.picture)) e.push('config.picture: { zoom: 1..4, x: 0..1, y: 0..1 }');
     if (c.fullscreen !== undefined && !isBool(c.fullscreen)) e.push('config.fullscreen: boolean');
     if (c.locked !== undefined) {
       if (!Array.isArray(c.locked)) e.push('config.locked: array of control names');

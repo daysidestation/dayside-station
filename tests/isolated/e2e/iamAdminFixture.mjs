@@ -11,6 +11,7 @@ import { createMembershipRuntime } from '#composition/access/memberships.mjs';
 import { hashPassword } from '#system/auth/password.mjs';
 import { openBrowser, ORIGIN, send } from '../../../scripts/access/e2e/browser.mjs';
 import { harnessHousehold } from '../../../scripts/harness/household.mjs';
+import { reviewEmptyFleet } from '../../_lib/emptyFleetReview.mjs';
 import {
   createInstallation, enforceAccess, mintRunToken, removeInstallation, withInstallation,
 } from '../../../scripts/harness/installations.mjs';
@@ -117,16 +118,7 @@ export async function withSignedInAdmin(check, { reviewedNfc = false } = {}) {
   let code;
   const house = await createInstallation({ name: 'iam-admin', configure: async fixture => {
     code = await enrollOwner(fixture, password, memberPassword);
-    if (reviewedNfc) {
-      // The installed capture uses this receipt for a synthetic fleet with
-      // no phones. The installer checks parity and records activation itself.
-      const { devices } = fixture.read('household/hardware/devices.yml');
-      assert(Object.values(devices).every(device => device.type === 'screen' && device.content_control?.provider !== 'phone-inbox'),
-        'The empty NFC review requires a synthetic household without phones');
-      fixture.write('system/auth/nfc-contract-review.yml', {
-        schema: 'nfc-contract-rollout/v1', householdId: 'default', approved: true, reviewId: 'synthetic-empty-fleet', phones: [],
-      });
-    }
+    if (reviewedNfc) reviewEmptyFleet(fixture);
   } });
   try {
     assert.equal(house.env.DAYSIDE_TEST_MOUNT_FRONTEND, '1');

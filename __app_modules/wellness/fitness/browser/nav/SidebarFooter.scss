@@ -2,12 +2,14 @@
 @use "../shared/styles/rpm-device" as *;
 
 .sidebar-footer {
-  margin-top: auto;
+  flex: none; // Fixed at the bottom of the rail; the menu above gives way.
+  max-height: calc(100% - 8rem);
+  overflow: hidden;
   width: 100%;
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
-  padding: 0 4px 8px 4px;
+  padding: 8px 4px;
 
   .device-container {
     width: 100%;

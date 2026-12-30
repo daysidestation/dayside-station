@@ -49,6 +49,7 @@ jobs:
           NODE_OPTIONS: --max-old-space-size=8192
         run: |
           npm run audit:owners
+          npm run audit:refusals
           npm run audit:layers
           npm run audit:fs
           npm run audit:links
@@ -121,9 +122,35 @@ jobs:
         run: npm run api:contracts:ci -- --inventory /tmp/api-inventory.json
       - name: Verify fleet command authorization in Warn mode
         run: npm run test:file -- --project=installed-access tests/isolated/api/access/warningMode.test.mjs
+      - name: Verify sign-in, sessions and extension pairing
+        if: always()
+        run: >-
+          npm run test:file --
+          tests/isolated/api/access/dispatchPairing.test.mjs
+          tests/isolated/api/access/factorSessions.test.mjs
+          tests/isolated/api/access/mixedBrowserSessions.test.mjs
+          __backend/src/3_applications/auth/AccountFactors.test.mjs
       - name: Measure the warning judge against the enforcing stack
         if: always()
         run: npm run access:differential
+      - name: Compare installed mix and game requests and verify the owner forecast
+        if: always()
+        run: |
+          npm run access:differential -- --set scripts/access/differential/writes.mjs --out /tmp/access-differential-writes.json
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import { readFileSync } from 'node:fs';
+
+          const report = JSON.parse(readFileSync('/tmp/access-differential-writes.json', 'utf8'));
+          assert.equal(report.agree, report.sent);
+          assert.equal(report.unknown, 0);
+          const owner = report.rows.find(row => row.id === 'gaming-sessions.owner.target');
+          assert.equal(owner?.as, 'owner');
+          assert.equal(owner.today, 201);
+          assert.equal(owner.verdict, 'refuse');
+          assert.equal(owner.reason, 'host_required');
+          assert.equal(owner.enforcing, 403);
+          NODE
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -131,3 +158,4 @@ jobs:
           path: |
             /tmp/api-contract-coverage.json
             /tmp/access-differential.json
+            /tmp/access-differential-writes.json

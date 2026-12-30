@@ -212,9 +212,9 @@
     align-self: stretch;
     display: flex;
     flex-wrap: wrap;
-    align-items: flex-start;
-    align-content: flex-start;
-    gap: 2px 5px;
+    align-items: center;
+    align-content: center;
+    gap: 4px 10px;
     min-width: 0;
     margin: 0 -4px;
     padding: 4px 5px 5px;
@@ -233,16 +233,28 @@
   &__silver {
     flex: none;
     display: inline-flex;
-    flex-direction: column;
     align-items: center;
-    min-width: var(--momentum-icon);
+    gap: 6px;
     font-weight: 700;
     font-size: var(--momentum-count);
     line-height: 1;
     font-variant-numeric: tabular-nums;
   }
   &__coin { width: var(--momentum-icon); height: var(--momentum-icon); flex: none; display: block; }
-  &__count { margin-top: 2px; }
+  &__onway { display: inline-flex; align-items: center; gap: 2px; color: #7fdfce; font-size: 0.8em; }
+  // Full size when won, smaller while only leading.
+  &__gems {
+    min-width: 0;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 2px 4px;
+    font-size: var(--momentum-icon);
+    line-height: 1;
+    align-items: center;
+    > span { display: grid; place-items: center; height: 1em; }
+    > .is-leading { font-size: 0.7em; height: calc(1em / 0.7); }
+  }
 }
 
 .fitness-competition {

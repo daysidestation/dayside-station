@@ -1,8 +1,9 @@
 import { systemClock } from '#system/clock/index.mjs';
 import { shortIdFromUuid, uuid } from '#system/utils/id.mjs';
 
-/** How long a page may hold the piano unheard. Longer than the station's own stalls (3 s measured), so that one does not take it away. */
-const LEASE_MS = 12_000;
+/** How long a page may hold the piano unheard. Longer than the station's own stalls, which come in a row
+ *  (about 14 s without an answer, 2026-12-29), so that one does not take it away. */
+const LEASE_MS = 24_000;
 /** Heard from again within this, the piano's screens count as there without a break. */
 const CONTACT_MS = 6000;
 

@@ -30,7 +30,8 @@ import {
 } from './PianoKiosk/usePianoScreensaver.jsx';
 import { usePianoScreensaver } from './PianoKiosk/usePianoScreensaverHooks.js';
 import { usePianoScreenOff } from './PianoKiosk/usePianoScreenOff.js';
-import { KIOSK_DEVICE_ID } from './PianoKiosk/kioskDeviceIdentity.js';
+import { KIOSK_DEVICE_ID, kioskStationName } from './PianoKiosk/kioskDeviceIdentity.js';
+import { useFleetDeviceIdentity } from '../../../../__capabilities/screen-host/browser/lifecycle.mjs';
 import { useNoSoftKeyboard } from './PianoKiosk/useNoSoftKeyboard.js';
 import MashWatch from './PianoKiosk/MashWatch.jsx';
 import { useKioskLaunchCommand } from './PianoKiosk/useKioskLaunchCommand.js';
@@ -40,9 +41,11 @@ import { usePianoPlayback } from './PianoKiosk/usePianoPlayback.js';
 import { PianoChrome } from './PianoKiosk/PianoChrome.jsx';
 import { PianoFullscreenProvider, usePianoFullscreen } from './PianoKiosk/PianoFullscreenContext.jsx';
 import { PianoActivity } from './PianoActivity.jsx';
+import { useStudentView } from './studentView.js';
 import { usePianoSound } from './PianoKiosk/usePianoSound.js';
 import { ScreenRefresh } from "../../../../__capabilities/screen-host/browser/refresh.mjs";
 import { activitySignal } from './PianoKiosk/activitySignal.js';
+import { useResendPractice } from './PianoKiosk/modes/SheetMusic/useResendPractice.js';
 import { PianoCastReceiver } from './PianoKiosk/pianoCastReceiver.jsx';
 import { StageProvider } from './PianoKiosk/stage/StageProvider.jsx';
 import { useStage } from './PianoKiosk/stage/StageContext.js';
@@ -83,6 +86,7 @@ import { ShutdownBlackout, useShutdownLock } from '../../../../frontend/src/hook
 // Shared piano tokens first, so the shell's own sheet cascades over them.
 import './tokens-style.mjs';
 import './components/PianoModePlaceholder.scss';
+import { PianoLessonCall, useLessonCall } from './lessonCall/PianoLessonCall.jsx';
 import './PianoApp.scss';
 
 /**
@@ -205,7 +209,10 @@ function PianoShell() {
   const [whoOpen, setWhoOpen] = useState(false);
   // A live event run from a phone: its commands win over whatever is open, and while it
   // has the screen the shell's own prompts and returns wait.
-  const { onStage, held: stageHeld, commandSeq: stageSeq } = useStage();
+  const { onStage, held: showHeld, commandSeq: stageSeq } = useStage();
+  // A teacher on the line holds the screen the same way.
+  const { active: inLesson } = useLessonCall();
+  const stageHeld = showHeld || inLesson;
   useEffect(() => { if (stageSeq) setWhoOpen(false); }, [stageSeq]);
   // An approver pressed Lock: everything approver-locked closed again; leave
   // whatever is on screen (a game; board games save as they go) for home.
@@ -311,9 +318,10 @@ function PianoShell() {
   const modeKey = Object.keys(MODE_LABELS).find((k) => location.pathname.includes(`/${k}`));
   const { deviceVoice } = usePianoSound();
   const modeLabel = modeKey ? MODE_LABELS[modeKey] : '';
+  useStudentView('screen', { title: onStage ? 'Stage' : modeLabel || 'Piano menu' });
   useRenderWatchdog();
   // Anywhere but the menu, something is open: a score, a course, a game thought over.
-  const inUse = onStage || stageHeld ? 'stage' : modeKey ? `piano:${modeKey}` : playing || videoActive ? 'playing'
+  const inUse = inLesson ? 'lesson-call' : onStage || stageHeld ? 'stage' : modeKey ? `piano:${modeKey}` : playing || videoActive ? 'playing'
     : playerLocks.length > 0 ? 'locked' : whoOpen ? 'prompt' : activeNotes?.size > 0 ? 'notes' : null;
   // Video stalls on this kiosk log the tablet's Wi-Fi link (the app's `wifi` page tool).
   useEffect(() => installBridgeWifiProbe(), []);
@@ -389,6 +397,10 @@ function ActivePiano({ pianoId: pianoIdProp, basePath: basePathProp }) {
     () => resolvePianoConfig(raw, pianoId, { timezone }),
     [raw, pianoId, timezone],
   );
+  // The station takes a lesson result only from the paired tablet under its own name. Named before any child asks for anything.
+  const station = kioskStationName(config.screensaver?.deviceId);
+  useFleetDeviceIdentity(station);
+  useResendPractice(station);
 
   return (
     <ActivePianoProvider pianoId={pianoId} basePath={basePath} config={config}>
@@ -428,7 +440,7 @@ function ActivePiano({ pianoId: pianoIdProp, basePath: basePathProp }) {
                 <PianoSoundProvider>
                   <PianoConnectionProvider>
                     <PianoPresetProvider>
-                      <PianoFullscreenProvider><PianoShell /></PianoFullscreenProvider>
+                      <PianoFullscreenProvider><PianoLessonCall deviceId={pianoDevice(config)}><PianoShell /></PianoLessonCall></PianoFullscreenProvider>
                     </PianoPresetProvider>
                   </PianoConnectionProvider>
                 </PianoSoundProvider>

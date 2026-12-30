@@ -436,8 +436,10 @@ $config-col-width-params: 80px;
   100% { background-position: 200% 0; }
 }
 
-// Content search dropdown (portaled)
-.mantine-Combobox-dropdown {
+// Content search dropdown (portaled into #admin-portals, inside .admin-theme).
+// Always under .admin-theme: this sheet stays loaded after Admin closes, and
+// elsewhere its colors are undefined, which left other apps' lists see-through.
+.admin-theme .mantine-Combobox-dropdown {
   min-width: 350px !important;
   border: 2px solid var(--ds-accent) !important;
   box-shadow: var(--ds-shadow-elevated), var(--ds-shadow-glow) !important;
@@ -446,7 +448,7 @@ $config-col-width-params: 80px;
 }
 
 // Action chip dropdown - narrower (portaled, so target by class)
-.action-dropdown.mantine-Combobox-dropdown {
+.admin-theme .action-dropdown.mantine-Combobox-dropdown {
   min-width: auto !important;
   width: auto !important;
 }

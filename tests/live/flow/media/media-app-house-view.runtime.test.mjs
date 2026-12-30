@@ -83,9 +83,9 @@ async function openMedia(page) {
 }
 
 async function openHouse(page) {
-  const rail = page.getByTestId('app-nav-fleet');
+  const rail = page.getByTestId('app-nav-devices');
   if (await rail.isVisible().catch(() => false)) await rail.click();
-  else await page.getByTestId('app-tab-fleet').click();
+  else await page.getByTestId('app-tab-devices').click();
   await expect(page.getByTestId('fleet-view')).toBeVisible({ timeout: 30000 });
 }
 
@@ -163,7 +163,7 @@ test('STEER.11a on the handle: Pause all / Resume all reaches this device and th
     expect((await call(request, 'GET', `${base}/load?play=${HOUSE_FIXTURE_TITLE.id}&dispatchId=${randomUUID()}`)).status).toBe(200);
     await expect.poll(async () => (await state(request))?.state, { timeout: 120000 }).toBe('playing');
     // And something playing here, so the handle is up.
-    await phone.page.getByTestId('media-search-launcher').click();
+    await phone.page.getByTestId('app-tab-search').click();
     await phone.page.getByTestId('search-mode-input').fill(HOUSE_FIXTURE_TITLE.query);
     // Here on purpose. The film is already on the screen, so its info view's
     // PLAY is "Start over on <screen>"; its ▾ list's This device plays it here.
@@ -206,7 +206,7 @@ test('RELY.14a + HOUSE.4a: first use asks for a name once; names are unique, per
     const card = a.getByTestId('first-use-card');
     await expect(card).toBeVisible({ timeout: 60000 });
     await expect(a.getByTestId('first-use-name')).toHaveValue(/\S/); // a sensible default
-    await expect(a.getByTestId('first-use-aim')).toContainText('Things you play go to the device shown here');
+    await expect(a.getByTestId('first-use-aim')).toContainText('Things you play go to the device named at the top of the page');
     await shot(a, 'first-use-phone');
     await a.getByTestId('first-use-name').fill(`Hall phone ${RUN}`);
     await a.getByTestId('first-use-save').click();
@@ -269,7 +269,8 @@ test('HOUSE.4a/6a + AUTO.4a: renaming a routine target warns first; add, merge/u
   try {
     const page = admin.page;
     await openHouse(page);
-    await page.getByTestId('fleet-open-screens').click();
+    await page.getByTestId('settings-menu-trigger').click();
+    await page.getByTestId('settings-manage-screens').click();
     await expect(page.getByTestId('screen-admin-view')).toBeVisible();
     // A screen's actions sit under its row: open the row first (one row is open at a time).
     const openRow = async (id) => {
@@ -319,7 +320,7 @@ test('HOUSE.4a/6a + AUTO.4a: renaming a routine target warns first; add, merge/u
     await openRow(addedId);
     await page.getByTestId(`screen-admin-retire-${addedId}`).click();
     await expect(page.getByTestId('screen-admin-retire-routines')).toContainText('No routines point at it.');
-    await page.getByRole('dialog').getByRole('button', { name: 'Retire', exact: true }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Remove', exact: true }).click();
     await expect(page.getByTestId(`screen-admin-retired-${addedId}`)).toBeAttached();
     await page.getByTestId('screen-admin-retired').locator('summary').click();
     await shot(page, 'admin-retired-tablet');
@@ -337,7 +338,8 @@ test('HOUSE.4a/6a + AUTO.4a: renaming a routine target warns first; add, merge/u
     // Routine history: when, which screen, what, outcome + plain reason; flags.
     await page.goBack();
     await expect(page.getByTestId('fleet-view')).toBeVisible();
-    await page.getByTestId('fleet-open-routines').click();
+    await page.getByTestId('settings-menu-trigger').click();
+    await page.getByTestId('settings-routine-history').click();
     const runs = page.getByTestId('routine-run');
     await expect(runs.first()).toBeVisible({ timeout: 15000 });
     await expect(page.locator('[data-testid="routine-run"][data-outcome="failed"]').first()).toContainText(/Failed: .*Acceptance receiver/);

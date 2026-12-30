@@ -71,6 +71,10 @@ export function ringSteps(line) {
   });
 }
 
+/** When this week's unfinished workouts become final: what a settle could not pay yet and nothing else will announce. */
+const waitingWorkouts = (result) => [...new Set((result?.lines ?? []).flatMap((line) => (line.kind === 'ring-threshold' ? line.sessions ?? [] : []))
+  .filter((s) => !s.final && Number.isFinite(s.finalAtMs)).map((s) => s.finalAtMs))].sort((a, b) => a - b);
+
 const paysPerWorkout = (line) => line.kind === 'ring-threshold' && Array.isArray(line.sessions) && line.priced?.rate;
 
 // The evidence states that pay, for the line kinds that pay per day.
@@ -198,7 +202,7 @@ export class PayoutService {
     return this.#pay(learnerId, result, mode, { correction });
   }
 
-  /** Every learner on the roster, from one roster read. A learner that fails is logged and skipped. */
+  /** Every learner on the roster, from one roster read. A learner that fails is logged and skipped. `waiting` lists when a learner's unfinished workouts become final. */
   async settleAll({ week = null, fresh = false } = {}) {
     const mode = this.#mode();
     if (mode === 'off') {
@@ -214,7 +218,7 @@ export class PayoutService {
         continue;
       }
       try {
-        learners.push({ learnerId, ...(await this.#pay(learnerId, result, mode)) });
+        learners.push({ learnerId, ...(await this.#pay(learnerId, result, mode)), waiting: waitingWorkouts(result) });
       } catch (err) {
         // A corrupt ledger shard needs a person, not a retry.
         const level = err?.code === 'CORRUPT_LEDGER' ? 'error' : 'warn';

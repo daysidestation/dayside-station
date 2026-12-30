@@ -18,7 +18,11 @@ Color is only a convenience. Before connecting the calculator, use a
 continuity meter to identify tip, ring, and sleeve on the actual plug. A 2.5
 mm TRS plug is not interchangeable with a 3.5 mm audio plug.
 
-## Recommended interface circuit
+## Interface circuit
+
+This is the discrete circuit the firmware's four-pin profile drives. The planned
+assembled BSS138 board is described in
+[`HARDWARE.md`](../../../../__platforms/esp32/targets/ticalc-relay/HARDWARE.md).
 
 Build two identical channels. The example below uses the firmware defaults
 `TIP_SENSE_PIN=32`, `TIP_SINK_PIN=25`, `RING_SENSE_PIN=33`, and
@@ -81,4 +85,4 @@ ground and ESP32 ground common through the black conductor.
    packet transmission until the line levels are stable.
 
 The TI-86 link timing and packet protocol are specified in
-[`../../ti86-app/docs/direct-link-relay.md`](../ti86-app/direct-link-relay.md).
+[the direct-link relay contract](../ti86-app/direct-link-relay.md).

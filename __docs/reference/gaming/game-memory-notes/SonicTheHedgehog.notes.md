@@ -1,5 +1,8 @@
 # Sonic the Hedgehog (Genesis): RAM research notes
 
+> Research from 2026-11-21. "Draft" means the sidecar draft it produced; the sidecar next to the ROM is what runs.
+> Which regions the console can read (save RAM, HRAM, GBA IWRAM) and in which play mode: [Memory regions](../emulator-game-hooks.md#memory-regions) and [Games mapped](../emulator-game-hooks.md#games-mapped).
+
 ROM: `SonicTheHedgehog.bin`, 524288 bytes, SHA-1 `6ddb7de1e17e7f6cdb88927bd906352030daa194`
 (re-hashed locally, matches).
 

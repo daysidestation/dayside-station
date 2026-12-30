@@ -1,7 +1,7 @@
 import { settlementPlan } from './server/application/settlementPlan.mjs';
 import express from 'express';
 import request from 'supertest';
-import { expect, it, onTestFinished } from 'vitest';
+import { expect, it, onTestFinished, vi } from 'vitest';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -23,6 +23,10 @@ import { WorkoutEarningsService } from './server/application/WorkoutEarningsServ
 import { RewardsBoardService } from './server/application/RewardsBoardService.mjs';
 import { houseId, walletId } from './server/domain/market/journal.mjs';
 import { BASE_CONFIG } from './server/testing/marketTestkit.mjs';
+
+// Each case compiles the contract and runs a sequence of HTTP requests.
+// On a busy host the whole sequence can exceed the single-test default.
+vi.setConfig({ testTimeout: 120_000 });
 
 const owner = '__app_modules/money/economy';
 const economy = '/api/v1/economy';

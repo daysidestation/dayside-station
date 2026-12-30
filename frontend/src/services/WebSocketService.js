@@ -20,6 +20,7 @@
 import { createClipQueueWire } from '@shared-contracts/media/clipQueueWire.mjs';
 import getLogger from '../lib/logging/Logger.js';
 import { subscribeToken } from '../lib/auth.js';
+import { stationSocket } from '../lib/stationAddress.js';
 import { HOMELINE_CALL_TOPIC_PREFIX } from '@shared-contracts/media/topics.mjs';
 
 // Adaptive throttling: progressive delays that never give up
@@ -65,9 +66,7 @@ class WebSocketService {
    * In production, frontend and backend are same origin
    */
   _getWsUrl() {
-    // Always use current origin - in dev, Vite proxies /ws to backend
-    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    return `${protocol}//${window.location.host}/ws`;
+    return stationSocket();
   }
 
   /**

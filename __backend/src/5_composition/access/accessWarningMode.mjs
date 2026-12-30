@@ -244,7 +244,7 @@ function answerSheet() {
   return sheet;
 }
 
-export function createJudge({ runtime, rules, appRoutes, serviceFor = async () => null, stations = null }) {
+export function createJudge({ runtime, rules, appRoutes, serviceFor = async () => null, stations = null, gamingSessionNeedsHost }) {
   const { primary } = runtime;
   const { registry } = stations ?? {};
   const asScreen = registry && roomAccess({ sharedScreen: sharedScreenPolicy, registry, scopedAuth: runtime, installationHousehold: primary, appRoutes });
@@ -387,6 +387,14 @@ export function createJudge({ runtime, rules, appRoutes, serviceFor = async () =
       const available = runtime.targetRoleExists?.(copy.query?.roleId);
       if (available == null) return { ...about, effect: 'unchecked' };
       if (!available) return { ...about, effect: 'refuse', reason: 'assignment_role_unavailable' };
+    }
+    if (!refused && about.route === 'POST /api/v1/gaming/sessions' && rule.action === 'gaming.write'
+        && copy.authIdentity?.actor?.kind === 'account') {
+      try {
+        if (gamingSessionNeedsHost?.(copy.authIdentity.membership, copy.body) === true) {
+          return { ...about, effect: 'refuse', reason: 'host_required' };
+        }
+      } catch { /* An unreadable game leaves the permission verdict alone. */ }
     }
     if (!refused) return { ...about, effect: 'allow' };
     const reason = refused >= 500 ? 'rules_unavailable'
@@ -571,7 +579,7 @@ export function socketJudge({ runtime, warnings, signedIn, stations = null, serv
  * Follows the saved switch, so warning mode starts and stops without a restart.
  * A judge that cannot be built is reported, and the house runs as before.
  */
-export function createWarningMode({ configService, dataService, clock, logger, appRoutes, advise, eventBus, signedIn, stations = null, releasePinned = false, liveEnforced = () => releasePinned, seed = null,
+export function createWarningMode({ configService, dataService, clock, logger, appRoutes, advise, eventBus, signedIn, stations = null, gamingSessionNeedsHost, releasePinned = false, liveEnforced = () => releasePinned, seed = null,
   activity = null, readMounts = null, setTimer = setInterval, clearTimer = clearInterval, checkEveryMs = 15_000, summaryEveryMs = 10 * minute }) {
   let active = null;
   let lastError = null;
@@ -610,7 +618,8 @@ export function createWarningMode({ configService, dataService, clock, logger, a
     const trySeed = () => { try { if (seedDue && seed(runtime) === true) seedDue = false; } catch { /* Still due. The judge starts without it. */ } };
     trySeed();
     const warnings = warningsFor(runtime);
-    const stop = watchRoutes({ routes, warnings, logger, activity, judge: createJudge({ runtime, rules, appRoutes, stations, serviceFor }) });
+    const judge = createJudge({ runtime, rules, appRoutes, stations, serviceFor, gamingSessionNeedsHost });
+    const stop = watchRoutes({ routes, warnings, logger, activity, judge });
     const timer = setTimer(() => warnings.summarize(), summaryEveryMs);
     timer?.unref?.();
     active = { scope, warnings, trySeed, sockets: socketJudge({ runtime, warnings, signedIn, stations, serviceFor, logger }), stop() { stop(); clearTimer(timer); warnings.summarize(); } };

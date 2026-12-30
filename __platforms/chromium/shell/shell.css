@@ -1,6 +1,5 @@
+@import "fonts.css";
 /* The house colours and type, as in Admin and Health: frontend/src/lib/theme/tokens.mjs. shell.test.mjs holds the two together. */
-@font-face { font-family: Gabarito; font-weight: 400 900; font-display: block; src: url(gabarito.woff2) format("woff2") }
-@font-face { font-family: "Roboto Condensed"; font-weight: 100 900; font-display: block; src: url(roboto-condensed.woff2) format("woff2") }
 :root {
   color-scheme: light dark;
   --ground: light-dark(#ffffff, #0f1419); --text: light-dark(#1a2030, #e8eef3);
@@ -42,43 +41,7 @@ textarea { display: block; box-sizing: border-box; width: 100%; margin: .25rem 0
 .results dl { display: grid; grid-template-columns: 4rem 1fr; gap: .5rem .75rem; margin: .75rem 0 0 }
 .results dl > * { margin: 0; overflow-wrap: anywhere }
 .results dt { color: var(--support) }
-/* The popout has one size, whatever is in it. What needs more room scrolls inside. */
-body.popout { position: relative; width: 440px; height: 420px; margin: 0; overflow: hidden }
-body.popout section { margin: 0; padding: 1.5rem }
-body.popout .line { margin-top: 1.25rem }
-iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0 }
-iframe.unseen { visibility: hidden }
-/* The station's page is always dark, so the popout is too, whatever it shows first. Until that page is here, #waiting is drawn
-   as it will be, in the same sizes (SharePage.scss). */
-:root:has(> body.popout) { color-scheme: dark }
-body.popout #waiting { padding: 1rem; font-size: 1rem; -webkit-font-smoothing: antialiased }
-#waiting h1 { min-height: 2.75rem; margin: 0 0 1rem; gap: .625rem; font-size: 1.125rem; line-height: 1.35; font-weight: 600 }
-#waiting h1 img { width: 1.75rem; height: 1.75rem }
-#waiting svg { flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round }
-#waiting p { margin: 0 }
-.tools { margin: 0 -.75rem 0 auto; display: flex; color: var(--support) }
-.tools i { display: flex }
-.tools svg { padding: .75rem }
-.tabs { display: flex; margin-bottom: 1rem; border-bottom: 2px solid var(--line) }
-.tabs span { display: flex; align-items: center; gap: .625rem; box-sizing: border-box; min-height: 2.75rem; padding: 0 1rem; margin-bottom: -2px; border-bottom: 2px solid transparent; font-size: .875rem }
-[data-of=link] .tabs span:first-child { color: var(--text); border-color: var(--fill) }
-.item { display: flex; gap: 1rem; min-height: 5rem }
-.item > div { min-width: 0 }
-.cover { flex: none; display: grid; place-items: center; width: 8rem; height: 5rem; border-radius: .25rem; background: #1c2229 }
-#about { color: var(--text); font: 600 .9375rem/1.4 Gabarito, system-ui; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere }
-#from { font-size: .875rem; line-height: 1.45 }
-.bone { border-radius: .3125rem; background: rgb(255 255 255 / 6%); margin-top: 1rem }
-.pill { width: 316px; max-width: 100%; height: 44px; border-radius: 22px }
-.status { width: 72px; height: 10px; margin: 25px 0 17px 16px }
-#page { color: var(--text); font-size: .9375rem; line-height: 1.4; font-weight: 600; overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
-#page-from { font-size: .875rem; line-height: 1.45 }
-.sheet { box-sizing: border-box; height: 9.25rem; margin-top: .75rem; padding: .625rem .75rem; border-radius: .25rem; background: rgb(255 255 255 / 4%) }
-.sheet .bone { display: block; height: 10px; margin: 0 0 .75rem }
-.sheet .bone:last-child { width: 70% }
-.well { box-sizing: border-box; padding: .35rem .75rem; height: 10.3125rem; overflow: hidden; white-space: pre-wrap; border: 1px solid var(--fill); border-radius: .25rem; color: var(--text); font-size: .875rem }
-[data-of=nothing] .well { height: 6.25rem }
-#waiting:not([data-of]) .frame, #waiting:has([role=status]:not(:empty)) :is(.frame, .tools), #waiting:not([data-of=link]) .when-link,
-#waiting:is([data-of=nothing], :not([data-of])) .when-shared, #waiting:not([data-of=page]) .when-page, :is([data-of=link], [data-of=page]) .well { display: none }
+.code { font-size: 1.75rem; letter-spacing: .12em; font-variant-numeric: tabular-nums; min-height: 1.5em } .code b { color: var(--text) }
 button, a.button { background: var(--fill); color: #fff; font-weight: 600; border: 0; padding: 0 1rem; cursor: pointer }
 a.button { line-height: 2.75rem; border-radius: .375rem; text-decoration: none; cursor: grab }
 section > p + .line, p + form.line { margin-top: .75rem }

@@ -25,9 +25,9 @@ progress to guess whether today's obligation has begun.
 
 A section's `progressLabel` and `progressRows` speak for ONE program. When
 `next` is a program they are that program's own (null when it has none, never a
-neighbour's); otherwise the program done today leads. Before 2026-11-13 a shelf
-with piano done and a maze next printed piano's "Done today — Lesson 43" on the
-maze card, because the first program status with a label won.
+neighbour's); otherwise the program done today leads. Never take the
+first program status that has a label: a shelf with piano done and a maze next
+would print piano's "Done today — Lesson 43" on the maze card.
 
 Any program enrollment may carry an optional `icon:` naming a School icon
 (`browser/home/icons/`) for its disc on the status board. It must be a
@@ -81,7 +81,7 @@ completed today and `[]` otherwise. Rules:
   SUBJECT shelf (`agendaStatusModel.js` sets `label: nameFor(subject)`, and the
   board renders only that), so `title` never appears there. It reaches people
   through the printed agenda's finished-work line (`documents/receipts.mjs`) and
-  the teacher's day view (`School/teacher/learnerDay.js`) — both read by a
+  the teacher's day view (`browser/teacher/learnerDay.js`) — both read by a
   household, so it is the household-facing name of the work, never a deck id or
   a program id. A `SurfaceProgramLauncher` authored with no `label:` falls back
   to its program id, which is exactly the raw id this rule asks authors to keep
@@ -120,7 +120,7 @@ to paint the disc green.
 
 `piano-course` is the program for "one Hoffman Academy lesson a day at the
 piano". It is a `PianoCourseProgramLauncher`
-(`3_applications/school/PianoCourseProgramLauncher.mjs`), deliberately NOT a
+(`server/application/PianoCourseProgramLauncher.mjs`), deliberately NOT a
 config-driven `SurfaceProgramLauncher`, because the piano REPORTS BACK: the
 kiosk already stamps `completedAt` when a lesson crosses the household
 completion threshold and the child actually played along. Settling the day on
@@ -199,14 +199,13 @@ for any past day, and the term grid re-scores history by itself.
   enrollment should carry a course-neutral one ("Piano lesson"), not the head's
   name. The live lesson title still comes from the active course.
 
-Why it exists: on 2026-09-28 a learner finished Reading Music (53/53). His
-enrollment had nothing after it, so from the next day the program owed a
-lesson that did not exist, and the Piano-season lessons he moved on to by
-himself earned nothing.
+Why it exists: when a learner finishes a course and the enrollment has nothing
+after it, the program owes a lesson that does not exist, and the lessons they
+move on to by themselves earn nothing.
 
 ### The kiosk menu gate
 
-`GetPianoLessonGate` (`3_applications/school/usecases/GetPianoLessonGate.mjs`)
+`GetPianoLessonGate` (`server/application/usecases/GetPianoLessonGate.mjs`)
 turns `status()` into the piano kiosk's menu answer, served at
 **`GET /api/v1/school/lifecycle/learners/:learnerId/piano-lesson-gate`** —
 the second read seam for the kiosk beside `/completion` (which gates Games).
@@ -231,9 +230,9 @@ read. A read that *fails* is equally unanswered, so a network error or a 5xx
 also holds the learner pending and lets the next poll retry; only a definite
 refusal opens the menu at once, which is what the 404 of a School-less install
 is. The hook exposes one `pending` flag for this so that no screen re-derives
-the rule — the menu and the Videos course grid both read it. On 2026-09-01 a learner picked his name and left through the
-recent-courses strip 3.5s later, because the cold read took 11.1s and `gated`
-was false for all of it. A learner whose verdict has already landed never
+the rule — the menu and the Videos course grid both read it. A cold read has taken
+11.1s, long enough for a child to pick a name and leave through the
+recent-courses strip. A learner whose verdict has already landed never
 returns to pending, so a slow poll can never reopen a gate that read as owed.
 
 The verdict is also **memoised per learner** for `MEMO_TTL_MS` (60s), so a
@@ -361,10 +360,9 @@ broadcast `program-day-bypass-changed` on the `school` topic — the same topic
 `PianoLessonCeremonyBridge` uses — so a bypass granted on a laptop clears the
 kiosk within a beat instead of waiting out its 15s poll.
 
-**Any program, not only piano.** The ledger always accepted any enrolled
-`programId`, but until 2026-09-24 only the piano launcher read it, so a bypass
-for a card-ladder day was filed and changed nothing. `collectProgramStatuses`
-now reads it for every program (`withDayBypass`), given the store through
+**Any program, not only piano.** The ledger accepts any enrolled
+`programId`, and `collectProgramStatuses`
+reads it for every program (`withDayBypass`), given the store through
 `PlanProjection`'s `dayBypasses`. The same order holds: a day the launcher
 already reports done keeps its own status, a program reporting `error` stays
 faulted, and otherwise the day reads `doneToday: true, excused: true,
@@ -429,14 +427,12 @@ switchover on and start the new one there:
 old program from every replayed past day. Two limits: a weekday the program
 does not meet is NOT absence (weekend work may still be offered), and when
 every entry in a subject is excepted (a vacation written into each enrollment)
-the section keeps them all and is excused as `not_a_school_day`. Until
-2026-09-24 the agenda read `except` only for that excuse, so a retired sentence
-ladder kept winning the Language slot and kept being owed.
+the section keeps them all and is excused as `not_a_school_day`.
 
 **The target lives on the enrollment, never in `school.yml`.** How many stories
 a child owes is a per-learner teaching decision; a household-wide default would
 force two children onto one number. `validateStoryTimeEnrollment`
-(`#domains/school/storyTime.mjs`) applies a default of 2, and refuses anything
+(`server/domain/storyTime.mjs`) applies a default of 2, and refuses anything
 outside 1–20 — an unmeetable target is a config typo that would otherwise leave
 a tile permanently red with no error anywhere.
 
@@ -515,9 +511,9 @@ be worse than admitting the log could not be read.
 #### A corrupt shard is preserved, never overwritten — `*.yml.corrupt-*`
 
 Failing open is right for a READER and wrong for a WRITER, because `append` is
-a read-modify-write. A corrupt shard reading as `[]` used to mean the next
-finished book overwrote every read that day held, silently. So the two paths
-now diverge:
+a read-modify-write. If a corrupt shard read as `[]` here, the next
+finished book would overwrite every read that day held. So the two paths
+differ:
 
 - **`listForDay`** still answers `[]` and logs at `warn`. It has **no side
   effects** — it leaves the bad file exactly where it is.
@@ -556,22 +552,12 @@ detected; the live shard has only what was logged afterwards. Merge the salvaged
 The shard itself is written with `saveYamlToPathAtomic`, so a torn write — one
 of the ways a shard goes bad — should not be the cause.
 
-### `pickId` — one finish, one row
-
-A caller mints a `pickId` when playback starts and sends it back when Player
-reports semantic natural completion. `doneToday` is `rows.length >= target`, so
-a duplicate row is a duplicate BOOK: a retried request or a remounted player
-credits the child twice.
-`IReadingLogStore.append` is therefore specified as idempotent on `pickId` —
-return the existing row rather than appending a second — and a `null` pickId is
-not a key, so two hand-recorded reads of the same book stay two reads.
-
 ### One finish is one row — `pickId`
 
-`append` is **idempotent on `pickId`**, scoped to the study day. The caller
-mints one id per finish (the living-room screen mints it when playback starts
-and sends it back from Player's natural-end callback) and may send it more than
-once — a retried POST or duplicate terminal notification. Because `doneToday`
+`append` is **idempotent on `pickId`**, scoped to the study day. There is one
+id per finish (in the living room the server mints it when the book is picked, and
+the screen sends it back from Player's natural-end callback), and it may arrive
+more than once — a retried POST or duplicate terminal notification. Because `doneToday`
 is `rows.length >= target`, a duplicate row is a duplicate **book**: the same
 child credited twice for one story.
 
@@ -580,7 +566,7 @@ writes nothing at all. Two consequences worth knowing:
 
 - **A `null` pickId is not a key and never dedupes.** Two hand-recorded reads
   of the same book are two reads; `school ops read` sends no pickId, so it can
-  always record a genuine second reading.
+  always record a real second reading.
 - **The scope is the shard.** The same pickId tomorrow is a new row, because
   the same story finished tomorrow is a new obligation.
 
@@ -613,7 +599,7 @@ read without the on-screen ceremony a real living-room finish gets.
 
 `school-debrief` is the second plain-daily program after story time, for a
 learner who attends a school outside the household system. One obligation a day:
-tell what you did and learned (typed or spoken), answer two to four frozen
+tell what you did and learned (typed or spoken), answer one or two frozen
 AI-written follow-ups, finish. Enrollment:
 
 ```yaml
@@ -715,8 +701,7 @@ cooldown below), `print_failed` otherwise. Each sheet logs
 ```
 
 **Pre-readers: the card tap is the next thing.** A learner named in
-`school.yml prereaders:` never gets an agenda from a card tap (since
-2026-12-09). Each tap does the next unfinished thing in their plan, and the
+`school.yml prereaders:` never gets an agenda from a card tap. Each tap does the next unfinished thing in their plan, and the
 child does not choose the order. `PrereaderCardSequence.steps` ranks the day;
 `ResolvePersonalCard` tries the steps in order:
 
@@ -791,8 +776,7 @@ the `worksheet` scan namespace (see
 (`RecordPrintedActivityScan`) finds the open issuance for that page, completes
 it on the **study day of the scan** (4am→4am household day; an open sheet never
 expires), and tells the panel (`printed-activity-complete`: board refresh and
-the "Sheet done!" banner). A sheet that counts prints **no** slip (since
-2026-12-09; the panel already says so, and most children who color cannot read
+the "Sheet done!" banner). A sheet that counts prints **no** slip (the panel already says so, and most children who color cannot read
 a slip). A scan that does not count (not a School sheet, cancelled, record
 missing, store failure) still prints a "Not counted" slip saying why, and every
 slip logs `school.printed-activity.slip` with the learner and the reason. A
@@ -832,8 +816,8 @@ skip it: a corrupt or unreadable log answers "Printed activity unavailable"
 without it School logs `school.worksheets.unwired`, the agenda shows the entry
 as "Worksheets unavailable" (its standard unavailable state), and a ticket scan
 answers "Worksheets are unavailable". The platform sits behind
-`IWorksheetPlatform` (`3_applications/common/ports`); the Beeloo adapter
-(`1_adapters/worksheets`) is the only code that knows Beeloo's field names.
+`IWorksheetPlatform` (`__backend/src/3_applications/common/ports`); the Beeloo adapter
+(`__backend/src/1_adapters/worksheets`) is the only code that knows Beeloo's field names.
 
 **Main log events** (`school.printed-activity.*`, not exhaustive): `issued`, `unconfirmed`,
 `reprint-cooldown`, `pool-exhausted`, `page-race`, `multiple-open`, `print-failed`,
@@ -877,16 +861,16 @@ node tools/cli/school.mjs ops monitor learner3 learner4 --watch
 
 # Prints the request; does not write
 node tools/cli/school.mjs ops enroll learner3 \
-  --syllabus come-follow-me-ot-2026-lower --teacher kckern
+  --syllabus come-follow-me-ot-2026-lower --teacher parent1
 
 # Explicit mutation
 node tools/cli/school.mjs ops rematerialize learner3 \
-  --syllabus come-follow-me-ot-2026-lower --teacher kckern --apply
+  --syllabus come-follow-me-ot-2026-lower --teacher parent1 --apply
 ```
 
 Mutations are dry-run by default, fetch current assignment revision for the
-stale-write guard, and require `--apply`. Available writes
-are `assign`, `enroll`, `rematerialize`, and `abandon`. Existing `school sim`
-commands remain the deterministic simulation surface; `ops status/monitor`
+stale-write guard, and require `--apply`. The full list of writes is in
+[School operations](./operations.md). `school sim`
+commands are the deterministic simulation surface; `ops status/monitor`
 cover live diagnosis. There is deliberately no generic “force complete” or
 reward bypass.

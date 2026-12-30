@@ -1,5 +1,5 @@
 import path from 'path';
-import { getStats, loadYaml, saveYaml } from '../utils/FileIO.mjs';
+import { getStats, loadYamlCached, saveYaml } from '../utils/FileIO.mjs';
 
 /** Per-user YAML records; callers supply the app and filename and own all record policy. */
 export class YamlUserAppRecordStore {
@@ -18,7 +18,7 @@ export class YamlUserAppRecordStore {
     if (!userId || !this.#configService.getUserProfile?.(userId)) return null;
     const dir = path.join(this.#configService.getUserDir(userId), 'apps', this.#app);
     return {
-      read: () => loadYaml(path.join(dir, this.#filename)),
+      read: () => loadYamlCached(path.join(dir, this.#filename)),
       write: (records) => saveYaml(path.join(dir, this.#filename), records),
       mtime: () => getStats(path.join(dir, `${this.#filename}.yml`))?.mtimeMs ?? 0,
     };

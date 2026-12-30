@@ -26,7 +26,7 @@ vi.mock("../cast/DispatchTargetPicker.jsx", () => ({ DispatchTargetPicker: () =>
 function NavigationSurface() {
   const { view, params, goToArea, pop } = useNav();
   return <div data-testid="scroll-host">
-    <button onClick={() => goToArea('browse')}>Browse area</button>
+    <button onClick={() => goToArea('catalog')}>Browse area</button>
     {view === 'browse'
       ? <BrowseView {...params} />
       : view === 'detail'
@@ -83,11 +83,9 @@ describe('Browse Detail browser history', () => {
     await openDetail();
     fireEvent.click(screen.getByRole('button', { name: 'Browse area' }));
     await screen.findByTestId('browse-open-plex:');
-    expect(screen.getByTestId('scroll-host').scrollTop).toBe(137);
-    expect(screen.getByTestId('browse-open-plex:')).toHaveFocus();
-    expect(window.history.state.mediaNavStack.at(-1).params).toEqual({
-      path: '', scrollTop: 137, focusedId: 'plex:', loadedCount: 1,
-    });
+    // The menu entry opens the page at its top; only Back returns to a place on it.
+    expect(screen.getByTestId('scroll-host').scrollTop).toBe(0);
+    expect(window.history.state.mediaNavStack.at(-1).params).toEqual({ path: '' });
 
     act(() => window.history.back());
 
@@ -164,12 +162,12 @@ describe('Browse Detail browser history', () => {
     DaysideAPI.mockImplementationOnce(() => new Promise(resolve => { finishRead = resolve; }));
     act(() => window.history.back());
     await waitFor(() => expect(DaysideAPI).toHaveBeenCalledTimes(2));
-    const home = await screen.findByTestId('browse-crumb-home');
-    home.focus();
+    const crumb = await screen.findByTestId('browse-crumb-current');
+    crumb.focus();
     await act(async () => finishRead({ items: [{ id: 'plex:e1', title: 'Episode 1', itemType: 'item' }], total: 1 }));
 
     await waitFor(() => expect(screen.getByTestId('browse-row-plex:e1')).toBeTruthy());
-    expect(home).toHaveFocus();
+    expect(crumb).toHaveFocus();
   });
 
   // Omitting currentPatch from either Detail entrypoint must lose the live

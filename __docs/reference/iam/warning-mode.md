@@ -1,8 +1,39 @@
 # Warning mode
 
-In the `warn` [access mode](access-mode.md), existing checks still decide access.
-Sign-in and pairing checks can refuse a request. The saved policy only logs
-warnings about requests that passed those checks and would fail under Enforce.
+In the `warn` [access mode](access-mode.md) nobody at home is refused for who they are.
+The saved policy only logs warnings about requests that would fail under Enforce.
+
+## Who may refuse
+
+One place says who is at home: [`pairAhead.mjs`](../../../__backend/src/5_composition/access/pairAhead.mjs)
+sets `req.openAtHome` on every request, before any check. It is true for a caller on the
+house network, and for a page whose own paired key proves which screen it is, whichever
+way it came in. It is false for another site's page, and it is not set under Enforce.
+`req.accessEnforced` is false in `off` and `warn`: a router whose answer needs a proof that only
+Enforce supplies (Rewards) reads it.
+
+At home, in `off` and `warn` alike:
+
+- A page that names a declared screen is that screen, paired or not. A page that names none is served too.
+- Signing in takes nothing away.
+- A device that reports no activities answers 404, which is no refusal.
+
+What is still refused there, in every mode:
+
+| Refused | Why |
+|---|---|
+| Admin, Finance, Instruct, the sessions list, invitations | The [live browser policy](browser-policy.md), a switch of its own |
+| A caller outside the house without a sign-in, for the apps behind the outside door | They are not at home |
+| Another site's page, pairing a screen over plain HTTP, a wrong key or code, a bad path | Not about who is asking |
+| Actions a route keeps for one person, a grown-up or an administrator | Listed for review in `access-refusals.json` |
+
+**A route has no 401 or 403 of its own.** Declare the permission and let the access layer
+decide. `npm run audit:refusals` compares every line outside that layer that names a 401
+or 403 with the reviewed lines in `tools/scripts/access-refusals.json`, before each push and in CI.
+A new or changed one fails. It reads text, so it does not see a status computed elsewhere.
+
+A check that has to run before that layer follows the mode itself: see
+[Writing a check that follows the mode](access-mode.md#writing-a-check-that-follows-the-mode).
 
 For HTTP requests the warning system observes, responses of 400 or higher
 count as **Already refused by a route**. This includes other errors, such as
@@ -31,7 +62,7 @@ that has not been enrolled. Switching warnings never changes that setting.
 | Mode | Who decides requests | Logs would-be refusals |
 |---|---|---|
 | `off` | Today's checks | No |
-| `warn` | Today's checks | Yes |
+| `warn` | Today's checks; nobody at home is refused | Yes |
 | `enforce` | The access rules | Refusals are real; see [observability](../../runbooks/iam-observability.md) |
 
 ## What it judges against
@@ -109,6 +140,7 @@ and completeness before interpreting a quiet period.
 | `not_open_to_this_screen` | A paired screen asked for something outside its areas. `screenArea` names the area to add. With no area, enforcement will refuse it. |
 | `not_permitted` | A signed-in member lacks the permission. Give it to one of their roles. |
 | `assignment_role_unavailable` | Check the requested role. It must have at least one assignable permission on the installed routes. |
+| `host_required` | The person has `gaming.write`. A game host must start a seated game or a game for anyone else. A player can start an unseated game for themselves. |
 | `meeting_device_grant_required` | The person has the action but lacks an explicit grant for that meeting destination. Review the grant for that device. |
 | `no_rule_for_route` | The route has no reviewed permission, or its contract is not installed. With `DAYSIDE_IAM_CONTRACTS=1` the device contract (meeting approvals, triggers, phone tags, card enrolment, tablet escape) is installed only once its [review is filed](api-contracts.md#nfc-activation-and-rollback). |
 | `no_permission_for_topic` | A live-update topic has no row in the [topic table](live-updates.md). Roles and enrollment cannot fix this: the topic needs one in code. |
@@ -262,6 +294,11 @@ follow the [rollout runbook](../../runbooks/identity-access-rollout.md).
 - The judge reuses the scoped session and invitation permissions and checks whether a
   requested role can be assigned. It does not execute the handler. A permission verdict
   cannot establish which records will be returned or whether a command will succeed.
+- For `POST /api/v1/gaming/sessions`, Warn checks the game host requirement after
+  allowing `gaming.write` for a signed-in account. It uses the member's person ID and
+  roles, even when the network gives the original request host rights. An empty
+  participant list also requires a host. The warning records only the reason alongside
+  the usual fields. Other checks inside the game handler remain outside the forecast.
 - Scheduled jobs, command-line tools and MQTT inputs are not judged.
 - Roles that limit photos and films are not applied, so hidden items are not listed.
 - A play from a paired screen is checked for its area, not for

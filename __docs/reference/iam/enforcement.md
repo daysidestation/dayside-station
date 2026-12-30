@@ -1,6 +1,6 @@
 # Enforcement
 
-`enforce` is the third [access mode](access-mode.md). In `off` and `warn` each route's existing checks answer every request. In `enforce` the access rules answer, and a request they refuse is refused.
+`enforce` is the third [access mode](access-mode.md). In `off` and `warn` [nobody at home is refused](warning-mode.md#who-may-refuse) for who they are. In `enforce` the access rules answer, and a request they refuse is refused.
 
 ## What the mode names
 
@@ -19,11 +19,11 @@ Two more switches are outside the mode, and setting the mode never writes them:
 
 `enforce` is entered and left only by the [activation procedure](../../runbooks/identity-access-rollout.md#controlled-activation-and-rollback): installed acceptance, a release pinned to the tested build, per-surface cutover, and the household's second-factor and NFC decisions. `mode enforce` and `POST /api/v1/admin/access/mode` set nothing; they report what activation still needs (`enforce.missing`). With a pinned release that is not verified for the running build, every request is answered 503.
 
-Before activation, run in `warn` and read the [report](warning-mode.md#the-report) until every remaining kind is one that should be refused. [What warnings cannot tell you](warning-mode.md#what-warnings-cannot-tell-you) lists where the judge and the enforcing stack are known to differ, and [what is pending](pending.md) lists the open work.
+Before activation, run in `warn` and read the [report](warning-mode.md#the-report) until every remaining kind is one that should be refused. [What warnings cannot tell you](warning-mode.md#what-warnings-cannot-tell-you) lists where the judge and the enforcing stack are known to differ, and [what is pending](pending.md) lists the open work. Look in the log store for `access.station.would_refuse` as well: pairing has [a check of its own](access-mode.md#writing-a-check-that-follows-the-mode), which the report leaves out.
 
 ## The installed rehearsal
 
-The [installed rehearsal](../../../scripts/access/rehearse-installed.mjs) builds a disposable two-household installation with a built frontend, captures every mounted operation and runs the scenarios below against it. A passing run reports zero unclassified operations, zero pending enforcement bindings and zero opaque surfaces, with no duplicate operations, missing owners, missing projections or missing command targets. [API contracts](api-contracts.md#verification-at-merge) holds the latest counts.
+The [installed rehearsal](../../../scripts/access/rehearse-installed.mjs) builds a disposable two-household installation with a built frontend, captures every mounted operation and runs the scenarios below against it. A passing run reports zero unclassified operations, zero pending enforcement bindings and zero opaque surfaces, with no duplicate operations, missing owners, missing projections or missing command targets. [API contracts](api-contracts.md#verification-at-merge) holds the counts of a dated passing run, and each run's `api-contract-coverage` artifact holds its own.
 
 A binding identifies the control at dispatch. The scenarios below exercise representative paths. The inventory includes fixed refusals and deliberately public endpoints. Counts vary with installed integrations, jobs and frontend assets.
 

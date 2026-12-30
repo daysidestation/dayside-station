@@ -3,7 +3,7 @@
 Triage pre-sorts a person's mailbox and task lists and walks them through the rest
 in a guided session under **Life → Now**. It lives in
 `__app_modules/personal/triage/` (server) and
-`__app_modules/personal/life/browser/views/now/` (the Now card and the session view).
+`__app_modules/personal/life/browser/views/now/` (the Alignment summary and the session view).
 
 ## What it does
 
@@ -26,10 +26,10 @@ The session runs urgent replies first, then **Recap → Unsure → Replies → T
 skipping empty steps. Stopping part-way leaves the rest queued; nothing unreached
 is decided by default.
 
-**Start triage** links from Now to `/life/now/triage`. **Stop for now** and
-**Back to Now** return to `/life/now`. The Now destination stays selected
-throughout the session, and switching household members opens the new member's
-triage view.
+**Tools → Triage** and **Direction → Alignment → Start triage** open
+`/life/now/triage`. **Stop for now** and **Back to Lately** return to
+the first enabled page. Switching household members opens the selected
+member's triage view.
 
 ## Never-auto rules
 
@@ -74,6 +74,9 @@ triage:
   users:
     <username>: {}          # explicit opt-in; scalars override defaults
 ```
+
+**Admin → Household → App setup** has a Triage form that turns it on, chooses its people and sets
+the mode to `off` or `dryRun`. `live` and the other settings are set in the file.
 
 The default user is the household head. Task access goes through the work
 module (`work/config.yml`); a user must be enrolled there too for the todo half.
@@ -124,8 +127,12 @@ Only adapters know providers. The mailbox port (`server/ports/IMailbox.mjs`) has
 Gmail adapter; it needs the Google token to include `gmail.modify` and
 `gmail.compose`. Missing permission is detected at the first rejected write: that
 pass stops writing, cards the rest and the Now card shows **Reconnect
-&lt;mailbox&gt;**. A connections admin page and Google re-consent flow are not
-built yet.
+&lt;mailbox&gt;**, as text with no link.
+
+There is no page or flow for reconnecting. **Admin → System → Integrations** does not
+offer Google, and nothing in the app asks Google for consent again. To reconnect, replace
+the person's Google `refresh_token` with one that has both permissions, then restart
+the server: it remembers a missing permission until then.
 
 ## API
 

@@ -1,9 +1,7 @@
 // frontend/src/modules/Media/shell/Dock.test.jsx
-// On mobile the dock is reduced to a launcher: tapping it opens the
-// full-screen Search Mode surface (SearchMode.jsx, Task 13) instead of
-// fighting for space in the dock row. This suite covers Dock's side of that
-// wiring — the launcher button calling the `onOpenSearch` prop the shell
-// passes in — not SearchMode itself (see SearchMode.test.jsx).
+// The header row: brand, search box (tablet and up), where it plays, the house
+// indicator (tablet and up), gear. A phone has three things in one row; its
+// way into search is the bottom bar (MediaAppShell.phoneSearch.test.jsx).
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/react';
@@ -24,13 +22,14 @@ vi.mock("./FleetIndicator.jsx", () => ({
   FleetIndicator: () => <div data-testid="fleet-indicator-stub" />,
 }));
 vi.mock("../search/DestinationControl.jsx", () => ({
-  DestinationControl: ({ compact }) => <div data-testid="destination-control-stub" data-compact={compact ? 'yes' : 'no'} />,
+  DestinationControl: ({ stacked }) => <div data-testid="destination-control-stub" data-stacked={stacked ? 'yes' : 'no'} />,
 }));
 vi.mock("../controller/useSessionController.js", () => ({
   useSessionController: () => ({ lifecycle: { reset: lifecycleReset } }),
 }));
+const { identity } = vi.hoisted(() => ({ identity: { firstUse: false } }));
 vi.mock("../identity/useClientIdentity.js", () => ({
-  useClientIdentity: () => ({ name: 'Browser test', deviceId: 'browser:test', rename: vi.fn() }),
+  useClientIdentity: () => ({ name: 'Browser test', deviceId: 'browser:test', rename: vi.fn(), completeFirstUse: vi.fn(), firstUse: identity.firstUse }),
 }));
 vi.mock("../fleet/useFleetContext.js", () => ({
   useFleetContext: () => ({ devices: [] }),
@@ -56,27 +55,14 @@ function renderDock(props = {}) {
 
 beforeEach(() => {
   compact.value = false;
+  identity.firstUse = false;
   vi.clearAllMocks();
   localStorage.clear();
 });
 
 describe('Dock', () => {
-  it('tapping the search launcher calls onOpenSearch', () => {
-    const onOpenSearch = vi.fn();
-    renderDock({ onOpenSearch });
-
-    fireEvent.click(screen.getByTestId('media-search-launcher'));
-
-    expect(onOpenSearch).toHaveBeenCalledTimes(1);
-  });
-
-  it('the launcher reads "Search the library…"', () => {
-    renderDock({ onOpenSearch: vi.fn() });
-    expect(screen.getByTestId('media-search-launcher')).toHaveTextContent('Search the library…');
-  });
-
-  it('still renders the settings gear and the persistent desktop search/cluster', () => {
-    renderDock({ onOpenSearch: vi.fn() });
+  it('desktop: the search box, the house indicator and the gear', () => {
+    renderDock();
     expect(screen.getByTestId('settings-menu-trigger')).toBeInTheDocument();
     expect(screen.getByTestId('media-content-search-stub')).toBeInTheDocument();
     expect(screen.getByTestId('fleet-indicator-stub')).toBeInTheDocument();
@@ -84,31 +70,37 @@ describe('Dock', () => {
 
   it('desktop: "Plays on" is its own control after the search box, outside it, with the first-use hint on it', () => {
     compact.value = false;
-    renderDock({ onOpenSearch: vi.fn() });
+    renderDock();
     const search = screen.getByTestId('media-content-search-stub');
     const control = screen.getByTestId('destination-control-stub');
-    expect(control).toHaveAttribute('data-compact', 'no');
+    expect(control).toHaveAttribute('data-stacked', 'no');
     expect(search.contains(control)).toBe(false);
     // Right after the search box in the row.
     expect(search.compareDocumentPosition(control) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(control.closest('.media-destination-anchor')).not.toBeNull();
   });
 
-  it('phone: the compact control rides the search launcher, first-use hint on it', () => {
+  it('phone: where it plays and the gear, with no search entry and no house indicator', () => {
     compact.value = true;
-    renderDock({ onOpenSearch: vi.fn() });
-    const row = screen.getByTestId('media-search-launcher-row');
-    expect(within(row).getByTestId('media-search-launcher')).toHaveTextContent('Search the library…');
-    expect(within(row).getByTestId('destination-control-stub')).toHaveAttribute('data-compact', 'yes');
-    expect(screen.getAllByTestId('destination-control-stub')).toHaveLength(1);
-  });
-
-  it('does not blow up when onOpenSearch is omitted', () => {
     renderDock();
-    expect(() => fireEvent.click(screen.getByTestId('media-search-launcher'))).not.toThrow();
+    const header = within(screen.getByTestId('media-dock'));
+    const control = header.getByTestId('destination-control-stub');
+    expect(control).toHaveAttribute('data-stacked', 'yes');
+    expect(control.compareDocumentPosition(header.getByTestId('settings-menu-trigger')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(header.queryByTestId('fleet-indicator-stub')).toBeNull();
+    expect(header.queryByRole('button', { name: /search/i })).toBeNull();
   });
 
-  it('Start fresh defaults to returning the shared aim to This device', async () => {
+  it('phone: the naming card points at the destination control', () => {
+    compact.value = true;
+    identity.firstUse = true;
+    renderDock();
+    expect(screen.getByTestId('first-use-card')).toBeInTheDocument();
+    expect(screen.getByTestId('destination-control-stub').parentElement).toHaveClass('media-destination-anchor');
+    expect(screen.getByTestId('destination-control-stub').parentElement).toHaveAttribute('aria-controls');
+  });
+
+  it('Start over defaults to returning the shared aim to This device', async () => {
     localStorage.setItem(CAST_TARGET_KEY, JSON.stringify({
       mode: 'transfer', targetIds: ['office'], activityAt: Date.now(),
     }));
@@ -117,14 +109,14 @@ describe('Dock', () => {
     expect(screen.getByTestId('aim-probe')).toHaveTextContent('office');
     fireEvent.click(screen.getByTestId('settings-menu-trigger'));
     fireEvent.click(await screen.findByTestId('settings-reset-session'));
-    expect(await screen.findByLabelText(/return aim to this device/i)).toBeChecked();
-    fireEvent.click(await screen.findByRole('button', { name: 'Start fresh', exact: true }));
+    expect(await screen.findByLabelText(/play in this browser again/i)).toBeChecked();
+    fireEvent.click(await screen.findByRole('button', { name: 'Start over', exact: true }));
 
     expect(lifecycleReset).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId('aim-probe')).toHaveTextContent('This device');
   });
 
-  it('Start fresh can retain a remote aim when returning it locally is unchecked', async () => {
+  it('Start over can retain a remote aim when returning it locally is unchecked', async () => {
     localStorage.setItem(CAST_TARGET_KEY, JSON.stringify({
       mode: 'transfer', targetIds: ['office'], activityAt: Date.now(),
     }));
@@ -132,14 +124,14 @@ describe('Dock', () => {
 
     fireEvent.click(screen.getByTestId('settings-menu-trigger'));
     fireEvent.click(await screen.findByTestId('settings-reset-session'));
-    fireEvent.click(await screen.findByLabelText(/return aim to this device/i));
-    fireEvent.click(await screen.findByRole('button', { name: 'Start fresh', exact: true }));
+    fireEvent.click(await screen.findByLabelText(/play in this browser again/i));
+    fireEvent.click(await screen.findByRole('button', { name: 'Start over', exact: true }));
 
     expect(lifecycleReset).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId('aim-probe')).toHaveTextContent('office');
   });
 
-  it('cancelling Start fresh leaves the local session and shared aim unchanged', async () => {
+  it('cancelling Start over leaves the local session and shared aim unchanged', async () => {
     localStorage.setItem(CAST_TARGET_KEY, JSON.stringify({
       mode: 'transfer', targetIds: ['office'], activityAt: Date.now(),
     }));

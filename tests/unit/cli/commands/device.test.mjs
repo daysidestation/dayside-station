@@ -167,6 +167,13 @@ it('writes a screenshot to a new file, and reads a terminal\'s own log', async (
   expect((await run('logs den-tv --q READY', log)).out.lines).toEqual(['page is ready']);
 });
 
+it('lists what is attached to a station, by its names', async () => {
+  const attached = { host: 'den-tv', online: true, equipment: [{ key: 'display:HDMI-A-1', name: 'Projector' }] };
+  const there = terminal({ ok: true, state: 'done', result: attached });
+  expect((await run('equipment den-tv', there)).out).toEqual(attached);
+  expect(there.sent).toHaveLength(1);
+});
+
 it('lists what the app on a screen says can be done, and does one', async () => {
   const sent = [];
   const fetch = async (url, { body }) => {
@@ -182,4 +189,22 @@ it('lists what the app on a screen says can be done, and does one', async () => 
   expect((await run('do den-tv fly', { fetch, allowWrite: true })).err.cause).toBe('What is on does not offer that now');
   expect(sent.map(row => row[0]).every(path => path === '/api/v1/fleet/den-tv/commands')).toBe(true);
   expect(sent[1]).toEqual(['/api/v1/fleet/den-tv/commands', 'do', { control: 'cut', confirmed: true }]);
+});
+
+it('lists the hardware each device can see, and says in words why an interface cannot be read', async () => {
+  const devices = [
+    { id: 'den-tv', readAt: null, receivedAt: '2026-01-01T10:00:00.000Z', current: true, interfaces: { usb: { state: 'read', items: [{ key: 'usb:1a2b:0001', name: null }] }, wifi: { state: 'not_readable', reason: 'permission', items: [] } } },
+    { id: 'desk-pc', readAt: null, receivedAt: '2026-01-01T08:00:00.000Z', current: false, interfaces: {} }];
+  const fetch = vi.fn(async () => Response.json({ ok: true, devices }));
+  const { out } = await run('hardware', { fetch });
+  expect(new URL(fetch.mock.calls[0][0]).pathname).toBe('/api/v1/fleet/hardware');
+  expect(out).toMatchObject({ count: 2, devices: [{ id: 'den-tv' }, { id: 'desk-pc',
+    receivedAt: '2026-01-01T08:00:00.000Z', note: 'An old list: it says what was connected at receivedAt, not now' }] });
+  expect(out.devices[0]).not.toHaveProperty('note');
+  const one = (await run('hardware den-tv', { fetch })).out;
+  expect(one.interfaces.wifi).toEqual({ state: 'not_readable', reason: 'The device has no permission to read it', items: [] });
+  expect(one.interfaces.usb).toEqual(devices[0].interfaces.usb);
+  expect((await run('hardware nobody', { fetch })).err.error).toBe('not_found');
+  const refused = await run('hardware', { fetch: async () => Response.json({ ok: false, error: 'operator_required' }, { status: 401 }) });
+  expect(refused.err).toMatchObject({ error: 'operator_required', message: expect.stringContaining('DSCLI_KEY_FILE') });
 });

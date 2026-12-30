@@ -71,6 +71,34 @@ for (const [app, url, ready, selector] of apps) {
   });
 }
 
+for (const rootText of [16, 24, 32]) {
+  test(`Library phone menu shows its five words whole and apart at 360px with ${rootText}px text`, async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 780 });
+    await page.goto('/library');
+    const bar = page.getByTestId('app-tabbar');
+    await expect(bar.getByRole('button')).toHaveCount(5);
+    await page.addStyleTag({ content: `html { font-size: ${rootText}px !important; }` });
+    await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).fontSize)).toBe(`${rootText}px`);
+    const drawn = await bar.evaluate((element) => {
+      const buttons = [...element.querySelectorAll('button')].map((button) => button.getBoundingClientRect());
+      const planned = document.createElement('div');
+      planned.style.height = 'var(--media-tabbar-h)';
+      element.append(planned);
+      const plannedHeight = planned.getBoundingClientRect().height;
+      planned.remove();
+      return {
+        cut: [...element.querySelectorAll('.media-nav-label')].filter((label) => label.scrollWidth > label.clientWidth || label.getClientRects().length !== 1).map((label) => label.textContent),
+        overlapping: buttons.filter((box, i) => i && box.left < buttons[i - 1].right - 0.5).length,
+        outside: buttons.filter((box) => box.left < 0 || box.right > innerWidth).length,
+        spill: element.scrollHeight - element.clientHeight,
+        // What sits above the bar is placed by this variable.
+        heightOff: Math.round(element.getBoundingClientRect().height - plannedHeight),
+      };
+    });
+    expect(drawn).toEqual({ cut: [], overlapping: 0, outside: 0, spill: 0, heightOff: 0 });
+  });
+}
+
 test('Admin contains compact navigation and a portaled form at 320px', async ({ page, browserName }) => {
   test.skip(browserName !== 'chromium', 'CSS environment override uses Chromium DevTools');
   const edges = { ...insets, right: 27 };
@@ -165,7 +193,7 @@ test('Browser viewport policy follows same-document navigation and restores the 
   await page.goBack();
   await expect(page).toHaveURL(/\/home$/);
   await expect(viewport).toHaveAttribute('content', browserViewport);
-  await navigate('/school/teacher', shellViewport);
+  await navigate('/school/teacher', browserViewport);
 });
 
 test('Screen routes start with the shared document default viewport', async ({ page }) => {

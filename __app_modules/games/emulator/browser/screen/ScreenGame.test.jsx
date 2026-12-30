@@ -50,9 +50,19 @@ describe('ScreenGame', () => {
     const game = await screen.findByTestId('console');
     expect(game.dataset).toMatchObject({ game: 'sample-game', user: 'child-a' });
     expect(save.props.persistence.checkpoint.sendId).toBe('send-1');
-    expect(save.mounts).toBe(1);
+    await waitFor(() => expect(save.mounts).toBe(1));
     expect(screen.queryByText('Other Game')).toBeNull();
     expect(api.mock.calls.filter(([path]) => path === 'api/v1/emulator/library')).toHaveLength(1);
+  });
+
+  it('holds the place of the cover and the title until the library is read', async () => {
+    let answer;
+    const { container } = open(new Promise((resolve) => { answer = resolve; }));
+    expect(container.querySelector('.screen-game__opening[aria-hidden] .screen-game__cover')).not.toBeNull();
+    expect(screen.queryByText(/Loading/)).toBeNull();
+    await act(async () => { answer(library()); });
+    expect(await screen.findByTestId('console')).toBeTruthy();
+    expect(container.querySelector('.screen-game__cover')).toBeNull();
   });
 
   it('plays as nobody when another game was the last one sent here', async () => {

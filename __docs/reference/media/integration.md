@@ -17,7 +17,7 @@ Three rules follow, and they apply to every provider:
 1. **Protection is checked at fulfillment, never inferred from metadata.**
    A provider may serve some titles in the clear and others under DRM from the
    same catalogue and the same API, with nothing in the metadata to
-   distinguish them. The adapter inspects the actual manifest and fails closed
+   distinguish them. An adapter must inspect the actual manifest and fail closed
    on any protection signal: a DASH `ContentProtection` element, an HLS
    `EXT-X-KEY` or `EXT-X-SESSION-KEY`, or `encryption` / `license` on a
    fulfillment spine.

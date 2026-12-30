@@ -14,6 +14,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { normalizeImageUrl } from '../../../../../frontend/src/lib/api.mjs';
 import { ActionIcon, Tooltip } from '@mantine/core';
+import { ArtFrame } from "../shared/ArtFrame.jsx";
 import { PlainButton } from "../shared/PlainButton.jsx";
 import { Button } from '@/lib/ui/Button.jsx';
 import { PlayedEarlier } from "../household/PlayedEarlier.jsx";
@@ -22,6 +23,7 @@ import { useLastPlayed, PeekLastOnLine } from "./PeekLastOn.jsx";
 import { IconArrowsMaximize, IconArrowsMinimize } from '@tabler/icons-react';
 import { UiIcon } from '@/lib/ui/UiIcon.jsx';
 import { useHotkey } from '@/lib/hooks/useHotkey.js';
+import { useDismissLayer } from '@/lib/ui/dismiss/useDismissLayer.js';
 import { useCompactViewport } from '@/lib/ui/useCompactViewport.js';
 import { useSessionController } from "../controller/useSessionController.js";
 import { useSessionControls, secondsUntil, formatClock } from "../controller/useSessionControls.js";
@@ -168,7 +170,7 @@ export function NowPlayingView({ destinationControlRef = null }) {
     });
   }, [isVideo]);
 
-  // ← / → seek 10 s while nothing is being typed; Esc leaves the expanded video.
+  // ← / → seek 10 s while nothing is being typed.
   const seekBy = (event) => {
     const step = seekKeyStep(event);
     if (step == null || !item || typeof transport?.seekRel !== 'function') return false;
@@ -178,11 +180,10 @@ export function NowPlayingView({ destinationControlRef = null }) {
   };
   useHotkey('arrowleft', seekBy, { allowRepeat: true });
   useHotkey('arrowright', seekBy, { allowRepeat: true });
-  useHotkey('escape', () => {
-    if (!expanded) return false;
+  // The expanded player covers the page, so Esc and Back shrink it before they leave.
+  useDismissLayer(expanded, (event) => {
     setExpanded(false);
-    mediaLog.nowPlayingExpanded({ expanded: false, kind: isVideo ? 'video' : 'audio', via: 'escape' });
-    return true;
+    mediaLog.nowPlayingExpanded({ expanded: false, kind: isVideo ? 'video' : 'audio', via: event?.type === 'popstate' ? 'back' : 'escape' });
   });
 
   const expandable = !!item && (isVideo || isAudio);
@@ -279,7 +280,7 @@ export function NowPlayingView({ destinationControlRef = null }) {
             className="np-back-btn"
             onClick={() => pop()}
           >
-            <UiIcon name="back" /> {backDestination ?? 'Home'}
+            <UiIcon name="back" /> {backDestination}
           </PlainButton>
         </div>
       )}
@@ -297,7 +298,7 @@ export function NowPlayingView({ destinationControlRef = null }) {
             {((shown?.thumbnail && !isVideo) || !expanded) && (
               <div className="np-head">
                 {shown?.thumbnail && !isVideo && (
-                  <img className="np-art" data-testid="np-meta-art" src={normalizeImageUrl(shown.thumbnail)} alt="" loading="lazy" />
+                  <ArtFrame alone item={shown} iconSize={40} className="np-art" testId="np-art" imgTestId="np-meta-art" />
                 )}
                 {lastHere?.thumbnail && (
                   <PlainButton
@@ -306,7 +307,7 @@ export function NowPlayingView({ destinationControlRef = null }) {
                     aria-label={`Open ${lastHere.title ?? 'what played last'}`}
                     onClick={() => push?.('detail', { contentId: lastHere.contentId })}
                   >
-                    <img className="np-art np-art--last" src={normalizeImageUrl(lastHere.thumbnail)} alt="" />
+                    <ArtFrame alone item={lastHere} iconSize={48} className="np-art np-art--last" />
                   </PlainButton>
                 )}
                 {!expanded && titleBlock}
@@ -314,8 +315,8 @@ export function NowPlayingView({ destinationControlRef = null }) {
             )}
             {!shown && (
               <div className="np-empty-actions">
-                <Button variant="primary" density="compact" data-testid="np-empty-browse" onClick={() => goToArea?.('browse')}>
-                  Browse
+                <Button variant="primary" density="compact" data-testid="np-empty-browse" onClick={() => goToArea?.('catalog')}>
+                  Browse the catalog
                 </Button>
               </div>
             )}

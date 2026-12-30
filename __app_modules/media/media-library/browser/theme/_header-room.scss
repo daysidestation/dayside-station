@@ -1,0 +1,7 @@
+// The header (.media-dock) is a size container, so its queries see the room
+// inside it: a page's width less the header's gutters, 24 px at each side.
+// In rem, so that large text on a wide page counts as a narrow one.
+//
+// A page of 1100 px at the usual text size. At or below it the destination, the
+// search box and the house indicator are shorter.
+$header-wide: 65.7rem;

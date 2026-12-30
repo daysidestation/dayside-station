@@ -84,7 +84,7 @@ export function RoomNeighboursSection({ screens, adjacency, savePending, admin }
   return (
     <section className="screens-rooms" aria-labelledby="screen-admin-rooms-title" data-testid="screen-admin-rooms">
       <Title order={2} id="screen-admin-rooms-title">Rooms next to each other</Title>
-      <p className="screens-rooms-help">Screens started together in neighbouring rooms are warned they may drift apart. Pick a room to set its neighbours.</p>
+      <p className="screens-rooms-help">Devices started together in neighbouring rooms are warned they may drift apart. Pick a room to set its neighbours.</p>
       <ul className="screens-room-chips">
         {rooms.map((room) => {
           const near = neighboursOf(adjacency, room);

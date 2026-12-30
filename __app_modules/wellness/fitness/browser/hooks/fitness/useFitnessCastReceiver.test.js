@@ -104,7 +104,7 @@ describe('FITNESS_CAST_CAPABILITIES', () => {
     if (group === 'transport') return cmd({ action: word, value: word === 'rate' ? 1.5 : 5 }, { command: 'transport' });
     if (group === 'input') return cmd({ action: word, ...(word === 'navigate' ? { direction: 'up' } : {}) }, { command: 'input' });
     if (group === 'config') {
-      const value = { fit: 'fit', fullscreen: true, volume: 50, mix: { channel: 'master', level: 50 } }[word] ?? true;
+      const value = { fit: 'fit', picture: { zoom: 2, x: 0.5, y: 0.5 }, fullscreen: true, volume: 50, mix: { channel: 'master', level: 50 } }[word] ?? true;
       return cmd({ setting: word, value }, { command: 'config' });
     }
     return cmd({ op: word, contentId: 'plex:1' });

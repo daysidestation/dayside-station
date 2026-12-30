@@ -52,8 +52,8 @@ try{
    }catch(err){return route.fulfill({status:err.status||500,json:{error:err.message}});}
  });
  await page.goto(baseUrl+'/health?date='+date,{waitUntil:'domcontentloaded'});
- await page.getByRole('button',{name:'Log by voice to Dinner',exact:true}).waitFor();
- assert.equal(await page.getByRole('button',{name:/voice.*Dinner/}).count(),1);
+ await page.getByRole('button',{name:'Speak foods to Dinner',exact:true}).waitFor();
+ assert.equal(await page.getByRole('button',{name:/^Speak .*Dinner/}).count(),1);
  // Dinner is always shown and ends in its own add row; no + to open first.
  assert.equal(await page.getByRole('combobox',{name:'Add to Dinner',exact:true}).count(),1);
  await page.getByRole('button',{name:'Select foods',exact:true}).click();
@@ -78,7 +78,7 @@ try{
  await page.getByRole('button',{name:'Collapse Tomato soup',exact:true}).waitFor({state:'detached'});
  assert.equal((await store.findByDate('u',date)).length,2);
  const record=async()=>{
-   await page.getByRole('button',{name:'Log by voice to Dinner',exact:true}).click();
+   await page.getByRole('button',{name:'Speak foods to Dinner',exact:true}).click();
    await page.getByRole('button',{name:'Stop recording — Dinner',exact:true}).click();
  };
  holdCapture=new Promise(resolve=>{releaseCapture=resolve;});

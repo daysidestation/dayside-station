@@ -14,15 +14,15 @@ export async function goArea(page, vp, area) {
 
 export const searchSurface = (page, vp) => (isPhone(vp) ? page.getByTestId('search-mode') : page.getByTestId('media-search-bar'));
 
-/** Open search the way a person does and return its input (phone: launcher; wider: the dock field). */
+/** Open search the way a person does and return its input (phone: the bottom bar's Search; wider: the dock field). */
 export async function openSearch(page, vp) {
   if (isPhone(vp)) {
-    await expect(page.getByTestId('media-search-launcher')).toBeVisible({ timeout: 30000 });
-    await page.getByTestId('media-search-launcher').click();
+    await expect(page.getByTestId('app-tab-search')).toBeVisible({ timeout: 30000 });
+    await page.getByTestId('app-tab-search').click();
     await expect(page.getByTestId('search-mode')).toBeVisible();
     return page.getByTestId('search-mode-input');
   }
-  const input = page.getByRole('textbox', { name: 'Search media…', exact: true });
+  const input = page.getByRole('textbox', { name: 'Search the library…', exact: true });
   await expect(input).toBeVisible({ timeout: 30000 });
   // Click where the words go (just past the search icon), as a person does:
   // the box's right part is the destination chip, and at tablet widths the
@@ -38,13 +38,13 @@ export const resultRows = (page, vp) => (isPhone(vp)
 /** The row for one content id (the tap target); More is `result-more-<id>` on both surfaces. */
 export const resultRow = (page, vp, id) => page.getByTestId(isPhone(vp) ? `search-mode-result-${id}` : `combobox-option-${id}`);
 
-/** A result row's picture slot: the artwork, or the kind icon placeholder of an artwork-less item. */
 // A picked scope that came up empty says so ("Nothing for “words” in ‹scope›")
 // and offers one action; widening is the person's choice (2026-11-27).
 export const scopeEmptyNotice = (page, vp) => page.getByTestId(isPhone(vp) ? 'search-mode-scope-empty' : 'combobox-scope-empty');
 export const searchEverything = (page, vp) => page.getByTestId(isPhone(vp) ? 'search-mode-widen' : 'combobox-widen');
 
-export const rowPicture = (row) => row.locator('img, .media-result-thumb--icon, [data-testid="result-artwork-placeholder"]');
+/** A result row's picture: its cover, or the sign of its kind in the same frame. */
+export const rowPicture = (row) => row.locator('.art-frame');
 
 export async function closeSearch(page, vp) {
   if (isPhone(vp)) {

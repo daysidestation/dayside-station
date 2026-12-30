@@ -24,6 +24,7 @@ import {
   hasSpotHistory,
   timestampEpoch,
   compareTimestamps,
+  newestFirst,
 } from "../../../../../__capabilities/playback/server/spot-history.mjs";
 import { isEphemeralContentId } from "../../../../../__capabilities/playback/server/ephemeral-content.mjs";
 import { ValidationError } from '#domains/core/errors/index.mjs';
@@ -209,10 +210,9 @@ export function buildHouseholdRecent(records, { removed = {}, limit = 50, plays 
     .filter(([contentId]) => !known.has(contentId))
     .map(([contentId, rows]) => ({ contentId, namespaceId: null, lastPlayed: rows[0].localTime ?? rows[0].startedAt, lastDevice: rows[0].deviceId }));
 
-  return latestPerContent([...(records || []), ...ledgerOnly])
+  return newestFirst(latestPerContent([...(records || []), ...ledgerOnly])
     .filter((r) => Number.isFinite(timestampEpoch(r.lastPlayed)))
-    .filter((r) => !isHiddenByRemoval(removed, r.contentId, r.lastPlayed))
-    .sort((a, b) => compareTimestamps(b.lastPlayed, a.lastPlayed))
+    .filter((r) => !isHiddenByRemoval(removed, r.contentId, r.lastPlayed)))
     .slice(0, Math.max(0, limit))
     .map((r) => {
       const rows = playsById.get(r.contentId) || [];
@@ -260,9 +260,8 @@ export function buildCarryOn(records, { removed = {}, nowPlaying = [], limit = 2
       _sortKey: open[0].lastPlayed ?? record.lastPlayed,
     });
   }
-  items.sort((a, b) => compareTimestamps(b._sortKey, a._sortKey));
   return {
-    items: items.slice(0, Math.max(0, limit)).map(({ _sortKey, ...rest }) => rest),
+    items: newestFirst(items, (item) => item._sortKey).slice(0, Math.max(0, limit)).map(({ _sortKey, ...rest }) => rest),
     nowOn,
   };
 }
@@ -272,10 +271,9 @@ export function buildCarryOn(records, { removed = {}, nowPlaying = [], limit = 2
  * for "next episode" (the application layer decides which are episodes).
  */
 export function finishedEpisodeCandidates(records, { removed = {}, limit = 8 } = {}) {
-  return latestPerContent(records)
+  return newestFirst(latestPerContent(records)
     .filter((r) => Number.isFinite(timestampEpoch(r.lastPlayed)))
     .filter((r) => isSpotFinished(r) && openSpotsOf(r).length === 0)
-    .filter((r) => !isHiddenByRemoval(removed, r.contentId, r.lastPlayed))
-    .sort((a, b) => compareTimestamps(b.lastPlayed, a.lastPlayed))
+    .filter((r) => !isHiddenByRemoval(removed, r.contentId, r.lastPlayed)))
     .slice(0, Math.max(0, limit));
 }

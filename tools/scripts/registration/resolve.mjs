@@ -1,5 +1,6 @@
 import { createRequire } from 'node:module';
 import { posix } from 'node:path';
+import { PLACEHOLDER_DEBT } from './placeholder-debt.mjs';
 
 // Resolve redirects with the same ranking as the browser, including static children.
 const { matchRoutes } = createRequire(new URL('../../../frontend/package.json', import.meta.url))('react-router-dom');
@@ -55,6 +56,7 @@ const shellFiles = {
     .map(name => 'assets/app-icons/' + name + '.svg'),
   'launch.entry': ['Webcam', 'KeyTest', 'Glympse', 'WebSocket']
     .map(name => 'modules/AppContainer/Apps/' + name + '/' + name + '.jsx'),
+  'widget.placeholder': ['modules/Weather/shapes.jsx'],
   'widget.entry': ['modules/Time/Time.jsx', 'modules/Weather/Weather.jsx', 'modules/Weather/WeatherForecast.jsx'],
 };
 
@@ -74,10 +76,12 @@ export function shellTarget(path, file, role) {
   if (path !== 'frontend/src/composition/manifest.yaml') return;
   if (role === 'launch.entry' && file === '@shell/household-identity')
     return '__capabilities/household-identity/browser/public.mjs';
+  if (role === 'launch.placeholder' && file === '@shell/household-identity-shape')
+    return '__capabilities/household-identity/browser/FamilySelectorShape.jsx';
   if (shellFiles[role]?.some(name => file === '@shell/' + name))
     return file.replace('@shell/', 'frontend/src/');
   if ((role === 'entry' && file === './screens/index.js') ||
-      (role === 'widget.entry' && /^\.\/screens\/widgets\/(ArtMode|MenuWidget|ScreenIdentity)\.jsx$/.test(file)))
+      (['widget.entry', 'widget.placeholder'].includes(role) && /^\.\/screens\/widgets\/(ArtMode|MenuWidget|ScreenIdentity)\.jsx$/.test(file)))
     return posix.join(posix.dirname(path), file);
 }
 
@@ -101,6 +105,27 @@ function resolveEntries(app, path, field, allowed) {
   check(app.launch, 'entry', 'launch.entry');
   check(app.launch, 'participant', 'launch.participant');
   check(app.widget, 'entry', 'widget.entry');
+  check(app.launch, 'placeholder', 'launch.placeholder');
+  check(app.widget, 'placeholder', 'widget.placeholder');
+}
+
+const dataModes = new Set(['none', 'self', 'host', 'mixed']);
+
+// Whatever waits for data declares where it comes from and the shape it holds
+// meanwhile. The entries that did not when the rule began are listed in one file,
+// and an entry that complies must leave the list.
+function checkHydration(part, name, field) {
+  const sources = part.dataSources ?? part.inputs ?? [];
+  if (!dataModes.has(part.data)) throw new Error(field + '.data must be none, self, host or mixed');
+  if (part.data === 'host' && part.inputs && !sources.length) throw new Error(field + '.data host needs a source');
+  if (part.data === 'none' && sources.length) throw new Error(field + '.data none has sources');
+  for (const key of part.waitsFor ?? []) if (!sources.includes(key)) throw new Error(field + '.waitsFor unknown source ' + key);
+  // An applet inside the page bundle that names nothing to wait for draws its first screen at once.
+  // One the applet container loads always needs a shape: its code arrives later than the launch.
+  const immediate = part.appContainer === false && part.waitsFor?.length === 0;
+  const missing = part.data !== 'none' && !part.placeholder && !immediate;
+  if (missing && !PLACEHOLDER_DEBT.has(name)) throw new Error(field + ' waits for data and declares no placeholder');
+  if (!missing && PLACEHOLDER_DEBT.has(name)) throw new Error(field + ' has left the debt: remove "' + name + '" from placeholder-debt.mjs');
 }
 
 function deriveCoverage(experiences, features, fields) {
@@ -177,6 +202,7 @@ export function resolve(records, {reserved, exports: allowed}) {
           if (!modes.has(mode)) throw new Error(field + '.launch.modes ' + mode);
       }
       if (app.widget) claim(widgets, app.widget.key, field + '.widget.key');
+      for (const role of ['launch', 'widget']) if (app[role]) checkHydration(app[role], app.id + ' ' + role, field + '.' + role);
       resolveEntries(app, path, field, allowed);
       experiences.push(app);
     }

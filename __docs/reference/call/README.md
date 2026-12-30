@@ -33,17 +33,69 @@ from ending a call it did not place and lets a phone that refreshed mid-call
 resume its own. A JWT is honoured if one happens to be present, giving that
 caller a distinct owner, but nobody is ever asked for one.
 
-The only remaining refusal is a request that is not local at all, logged as
-`homeline.call.denied` with `cause: off_network`. Behind the reverse proxy every
-request presents a private peer, so in practice this refuses nobody; it is the
-shape of the boundary, not the boundary. The TV bootstrap route is stricter: it
+A request that is not local is refused and logged as `homeline.call.denied` with
+`cause: off_network`. Behind the reverse proxy every request presents a private
+peer, so in practice this refuses nobody. A caller the composition's `canCall`
+check rejects gets 403 `CALL_FORBIDDEN`, logged with `cause: no_permission`.
+The TV bootstrap route is stricter: it
 requires a local request whose `X-Dayside-Device` is `fleet:<deviceId>` — the
 name a rendered screen takes from its own served config
 (`websocket.guardrails.device`, published by `useFleetDeviceIdentity`) — then
 rotates to its short-lived call credential. Anonymous `browser:`/`ephemeral:`
 tokens can never match. A refusal is logged as `homeline.join.denied` with the
-declared value; until 2026-09-08 it was recorded nowhere, and no TV had ever
-joined because every screen still declared a browser token.
+declared value.
+
+## The shared calling capability
+
+`__capabilities/calling` holds what every call uses: the lease, call signaling, the peer connection, media health
+and the volume hold. Each owner adds its own kinds of call when the station is composed (`createCallLease({ kinds })`):
+
+| Kind | Owner | What it does |
+| --- | --- | --- |
+| `call`, `screen` | Home Line | Opens a page on the screen and restores the screen afterwards (`view`) |
+| `lesson` | Piano | Rings a page that is already open and leaves it as it is (`ring`) |
+
+A kind with `ring` reads no prior state, loads nothing and restores nothing. `useCallLine` is one end of a call between
+two open pages: every channel is agreed at the start, so a microphone or camera can come and go, and small messages
+travel over the same connection.
+
+### A teacher's call to a piano
+
+1. Instruct reserves the piano (`POST /api/v1/instruct/calls`) and rings it (`/calls/ring`). Only Instruct can place this
+   kind; `POST /api/v1/homeline/calls` refuses it.
+2. The station lights the tablet's screen and repeats a `lesson-call` message on `homeline:<device>` every two seconds
+   until the page joins, someone refuses or the time runs out.
+3. The page joins through the same `join-active` route as a TV, naming `{ kind: 'lesson' }`. `rejoin: true` takes back
+   only a call this device already answered, and `decline: true` refuses it.
+4. Notes, the pedal and each side's state travel on the call's data channel
+   ([`messages.mjs`](../../../__app_modules/learning/piano/portable/lesson-call/messages.mjs)).
+
+The piano sends back every note and pedal move it is given, usually within a tenth of a second and, when the Bluetooth
+link stalls, several together seconds later. `guestNotes.js` recognises a returned note by its key and exact velocity for
+ten seconds and drops it before a game, take, grade or recording reads it. When the line ends, held notes and the pedal
+are released.
+
+What the learner has open travels as data ([`view.mjs`](../../../__app_modules/learning/piano/portable/lesson-call/view.mjs)):
+the MusicXML once, in parts, then the bars, hands and cursor each time they change. The teacher's page engraves them with
+the learner's own components.
+
+The tablet's microphone is opened without echo cancellation, noise suppression or gain control. Asking for them puts
+Android in phone-call sound, which moves the page's sound from the Bluetooth speaker to the tablet's own. Instead the
+microphone is turned down while the teacher's voice is heard (`roomMicrophone.js`).
+
+#### What a lesson call records
+
+| Event | Says |
+|---|---|
+| `lesson-call.speaker` | Whether the sound leaves by the Bluetooth speaker, Android's sound mode and the volume. A warning when it does not |
+| `lesson-call.summary` | The learner's and the teacher's notes, how many came back, how many late and the slowest, the voice level |
+| `lesson-call.score-sent` | The piece sent to the teacher and its size |
+| `lesson-call.voice-blocked`, `piano-tutor.voice-blocked` | The browser refused to play the other end's voice |
+| `piano-tutor.ended` | Notes sent and heard, views received, all three levels |
+| `call-line.quality` | A warning when sound is lost, slow or not arriving, and a line when it is good again |
+| `call-line.summary` | For the whole call at each end: seconds, worst loss, delay and jitter, whether sound was heard and sent |
+
+`midi.out.note` carries `from: teacher` for a teacher's note.
 
 ## Calls from the Mac app
 
@@ -66,7 +118,7 @@ px and zooms the result down to fit the glass: measured on a real phone at
 three millimetres. Sizing in fractions of the viewport makes the physical result
 the same either way, so the screen does not depend on a browser setting nobody
 should have to know about. `--u` is 1 on a normal phone. `call.surface` reports
-`layoutScale` and `desktopMode`, which is how this was diagnosed. The caller's own camera is the surface — it takes every pixel the
+`layoutScale` and `desktopMode`. The caller's own camera is the surface — it takes every pixel the
 controls do not — and the same two bands carry the lobby, the connecting state
 and the live call, so nothing jumps between them.
 
@@ -76,8 +128,7 @@ remote video's `videoWidth`/`videoHeight` (`--remote-aspect`, 16:9 until the
 first frame, capped at 55% of the height). The self-view keeps everything
 else, so it stays the portrait picture it was in the lobby, only shorter. It
 must never become a fixed-height strip: `object-fit: cover` fills a wide strip
-by cropping a portrait face to a letterbox, which is what callers saw until
-2026-11-19. Sideways (landscape, height ≤ 500px) the two pictures split the
+by cropping a portrait face to a letterbox. Sideways (landscape, height ≤ 500px) the two pictures split the
 free width evenly. `media.remote.dimensions` logs the far end's size whenever
 it changes.
 
@@ -274,8 +325,8 @@ The server marks the lease `active` only after **both** peers have sent
 `media-verified`; until then the call is inside its 180-second setup window,
 and when that expires the lease is revoked and the TV restored to whatever it
 was showing. Both sides therefore run the same media monitor and each reports
-once per verified result per peer revision — the TV's report was missing until
-2026-09-08, which cut every call at three minutes.
+once per verified result per peer revision. If either report is missing, the
+call is cut at three minutes.
 
 An SDP answer is negotiation progress, not success. The media monitor requires
 live inbound tracks plus increasing inbound RTP bytes, and increasing rendered
@@ -319,7 +370,7 @@ When a call never reached a lease at all, the lobby offered the wrong thing or
 the caller was off the network. Neither has a `callId`, so start from the event:
 
 ```text
-_time:24h AND _msg:"homeline.call.denied"        # cause: off_network
+_time:24h AND _msg:"homeline.call.denied"        # cause: off_network or no_permission
 _time:24h AND _msg:"devices.loaded"              # offered / withheld / unnamed
 _time:24h AND _msg:"call.surface"                # viewport, DPR, zoom, orientation
 _time:24h AND _msg:"media.remote.dimensions"     # the TV picture's size, per change
@@ -333,8 +384,7 @@ records the screen the caller actually used — a report about an unusable layou
 can be checked against the viewport it happened on.
 
 When the phone reaches `waiting_tv` and stays there, the TV woke but never
-joined. Two things have to be true on the TV and both were false on
-2026-09-08 — every attempt that day looked like a crash from the sofa:
+joined. The TV must publish its fleet name and hold the camera permission:
 
 ```text
 _time:24h AND _msg:"homeline.join.denied"        # declared: what the TV sent
@@ -344,6 +394,12 @@ _time:24h AND _msg:"webcam.access-error-final"   # TV getUserMedia refused
 
 - `homeline.join.denied` with `declared: browser:…` means the screen is not
   publishing its fleet name (see [Call authority](#call-authority)).
+- `webcam.access-error-final` on the TV means the kiosk WebView was refused
+  the camera: check the app's `webview.allowCamera` setting and the
+  Android-level CAMERA grant for the kiosk app's package. The microphone
+  reaches the call through the app's native mic bridge (`mic-bridge`; see
+  `__docs/reference/integrations/audio-bridge.md`).
+
 When the phone reaches `negotiating` and leaves it with `tv_no_answer`, the TV
 joined and sent `waiting` but never answered an offer. If the server holds no
 `homeline.signaling.offer` for the call at all, the phone never sent one:
@@ -365,12 +421,6 @@ _time:1h AND context.component:useWebRTCPeer    # the TV's pc-created, or its ab
   `homeline.signaling.rejected` on the server.
 - `pc-created` on the TV with no answer on the phone means the answer was the
   message lost; the next `waiting` re-offers.
-
-- `webcam.access-error-final` on the TV means the kiosk WebView was refused
-  the camera: check the app's `webview.allowCamera` setting and the
-  Android-level CAMERA grant for the kiosk app's package. The microphone
-  reaches the call through the app's native mic bridge (`mic-bridge`; see
-  `__docs/reference/integrations/audio-bridge.md`).
 
 For a wake failure, follow the lease's `dispatchId` into `wake-and-load.*`
 events. For a blank or partial call, compare `peerRevision`, signaling

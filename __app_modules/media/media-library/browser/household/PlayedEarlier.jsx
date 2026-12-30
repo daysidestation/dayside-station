@@ -6,8 +6,9 @@ import { ResumeChapter } from '../household/ResumeChapter.jsx';
 // every start is a ledger row (GET /api/v1/media/screens/:id/played-earlier).
 // Each row has the same verbs as anywhere else, including favourites.
 import React, { useEffect, useRef, useState } from 'react';
-import { normalizeImageUrl } from '../../../../../frontend/src/lib/api.mjs';
 import { Button, Text } from '@mantine/core';
+import { ArtCollection } from "../shared/ArtCollection.jsx";
+import { ArtFrame } from "../shared/ArtFrame.jsx";
 import { PlainButton } from "../shared/PlainButton.jsx";
 import { useApiResource } from "../../../../../frontend/src/lib/hooks/useApiResource.js";
 import { ErrorState, LoadingState, useRetryRegion } from '@/lib/ui';
@@ -84,7 +85,7 @@ export function PlayedEarlier({ screenId, currentContentId = null }) {
         <Text size="sm" c="dimmed" data-testid="played-earlier-empty">Nothing has played here yet.</Text>
       )}
       {items.length > 0 && (
-        <ul className="played-earlier-list">
+        <ArtCollection as="ul" className="played-earlier-list" items={items}>
           {items.map((row, index) => {
             const title = readableTitle(row);
             const item = toItem({ ...row, title, kind: 'item' });
@@ -100,9 +101,7 @@ export function PlayedEarlier({ screenId, currentContentId = null }) {
                   aria-description={context || undefined}
                   onClick={() => run('open', item, { via: 'played-earlier' })}
                 >
-                  {row.thumbnail
-                    ? <img className="played-earlier-thumb" src={normalizeImageUrl(row.thumbnail)} alt="" loading="lazy" />
-                    : <span className="played-earlier-thumb" aria-hidden />}
+                  <ArtFrame item={row} />
                   <span className="played-earlier-text">
                     <span className="played-earlier-name">{title}<ResumeChapter row={row} /></span>
                     <span className="played-earlier-meta" data-testid={`${testId}-when`}>{context}</span>
@@ -114,7 +113,7 @@ export function PlayedEarlier({ screenId, currentContentId = null }) {
               </li>
             );
           })}
-        </ul>
+        </ArtCollection>
       )}
       {items.length >= limit && limit < MAX && (
         <Button variant="subtle" color="gray" size="sm" data-testid="played-earlier-more"

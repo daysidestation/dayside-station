@@ -3,8 +3,8 @@
 // so the Remote answers "what was on here?" before any list is read. It is
 // the first row of the screen's own Played earlier read (the same request,
 // shared), shown as a fact; the list keeps the row and its actions.
-import React, { useState } from 'react';
-import { normalizeImageUrl } from '../../../../../frontend/src/lib/api.mjs';
+import React from 'react';
+import { ArtFrame } from "../shared/ArtFrame.jsx";
 import { useApiResource } from "../../../../../frontend/src/lib/hooks/useApiResource.js";
 import { playedEarlierPath } from "../household/householdApi.js";
 import { playedAtLabel, readableTitle } from "../household/householdModel.js";
@@ -23,12 +23,8 @@ export function useLastPlayed(deviceId) {
 }
 
 export function PeekLastOnArt({ row }) {
-  const [failed, setFailed] = useState(null);
-  if (!row?.thumbnail || failed === row.thumbnail) return null;
-  return (
-    <img className="np-art np-art--remote" data-testid="peek-last-art" src={normalizeImageUrl(row.thumbnail)} alt=""
-      onError={() => setFailed(row.thumbnail)} />
-  );
+  if (!row?.thumbnail) return null;
+  return <ArtFrame alone item={row} iconSize={32} className="np-art np-art--remote" imgTestId="peek-last-art" />;
 }
 
 export function PeekLastOnLine({ row, label = 'Last on' }) {

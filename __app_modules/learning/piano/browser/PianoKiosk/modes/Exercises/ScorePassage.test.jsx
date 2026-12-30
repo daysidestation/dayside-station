@@ -394,6 +394,34 @@ describe('ScorePassage expectation', () => {
  * child sitting on "Getting the music ready…" forever, because "wait" and "this
  * will never work" were the same silence.
  */
+describe('ScorePassage in a piece with bars of rest', () => {
+  /** The fixture with two silent bars after bar 2: its notes are in bars 1, 2, 5 and 6 of the file. */
+  const withRests = () => {
+    const doc = new DOMParser().parseFromString(fourBars, 'application/xml');
+    const bars = [...doc.querySelectorAll('part > measure')];
+    for (let i = 0; i < 2; i += 1) {
+      const rest = bars[2].cloneNode(true);
+      rest.querySelectorAll('attributes, direction').forEach((node) => node.remove());
+      rest.querySelectorAll('pitch').forEach((pitch) => pitch.replaceWith(doc.createElement('rest')));
+      bars[2].before(rest);
+    }
+    [...doc.querySelectorAll('part > measure')].forEach((bar, index) => bar.setAttribute('number', String(index + 1)));
+    return new XMLSerializer().serializeToString(doc);
+  };
+  const barIndices = [0, 1, 4, 5];
+  beforeEach(() => { h.steps = fourBarSteps().map((step) => ({ ...step, measure: barIndices[step.measure] })); });
+
+  it.each([0, 1])('opens the notes the plan means, never the silent bars, and names them as the plan does (lead-in %i)', async (leadIn) => {
+    const onExpectation = vi.fn(); const onUnrunnable = vi.fn();
+    renderPassage({ musicXml: withRests(), measures: [5, 6], rangeIndices: { start: 2, end: 3 }, barIndices, leadIn, onExpectation, onUnrunnable });
+    await waitFor(() => expect(onExpectation).toHaveBeenCalled());
+    const expectation = onExpectation.mock.calls.at(-1)[0];
+    expect(midisOf(expectation)).toEqual([67, 69, 71, 72]);
+    expect([...new Set(expectation.events.map((event) => event.spanId))]).toEqual(['measure:2', 'measure:3']);
+    expect(onUnrunnable).not.toHaveBeenCalled();
+  });
+});
+
 describe('ScorePassage terminal failures', () => {
   it('reports the engraver reaching its placeholder — no layout is ever coming', async () => {
     h.engraveFails = true;

@@ -20,7 +20,7 @@ Repository code defines only generic protocols, rules, mechanics, projections, a
 
 Names, characters, decks, encounters, progression maps, artwork, sounds, type labels, and theme-specific copy belong in mounted rules definitions, content packs, and asset catalogs. Generic rules modules such as `card-battle` consume those artifacts without recognizing any franchise. Removing or replacing a mounted pack therefore requires no source change.
 
-Every mounted rules artifact declares `artifact: { kind: gaming-rules, version: 1, id }` and `rule_module: { id, version }`. Every mounted content pack declares `artifact: { kind: gaming-content, version: 1, id }`. The loader strips only these envelopes before composing the validated runtime input; missing or mismatched envelopes fail closed.
+Every mounted rules artifact declares `artifact: { kind: gaming-rules, version: 1, id }`, `rule_module: { id, version }` and `experience: { id, version }`. Every mounted content pack declares `artifact: { kind: gaming-content, version: 1, id }`. The loader strips only these envelopes before composing the validated runtime input; missing or mismatched envelopes fail closed.
 
 Production definitions are loaded from the household `gaming/games` mount and pinned by hash. Git may contain small fictional fixtures solely to verify the generic schema; fixtures must not reproduce a production or franchise pack.
 

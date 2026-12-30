@@ -381,23 +381,22 @@ export class TriggerDispatchService {
     // at end (extending the lockout slightly post-success); failure deletes
     // it so the user can retry immediately. dryRun bypasses entirely.
     const dialId = modality === 'phone' && typeof options.phoneDialId === 'string' ? options.phoneDialId : null;
+    const debounceWindowMs = locationConfig.debounce_ms ?? this.#debounceWindowMs;
     const debounceKey = JSON.stringify([location, modality, dialId, normalizedValue]);
     if (!options.dryRun) {
       const { debounced, sinceMs } = this.#debounce.check(debounceKey, startedAt);
       if (debounced) {
-        logger.info?.('trigger.debounced', { location, modality, value: normalizedValue, sinceMs, windowMs: this.#debounceWindowMs, dispatchId });
+        logger.info?.('trigger.debounced', { location, modality, value: normalizedValue, sinceMs, windowMs: debounceWindowMs, dispatchId });
         return { ok: true, debounced: true, location, modality, value: normalizedValue, dispatchId, sinceMs };
       }
       // Lock the key now so concurrent retries during the 25-s wake-and-load
       // window (which won't see the success-side set until we finish) are
       // properly debounced.
-      this.#debounce.set(debounceKey, startedAt);
+      this.#debounce.set(debounceKey, startedAt, debounceWindowMs);
     }
 
     // Authorize stage — strategies are resolved from the source's `authorize`
-    // policy (gatekeeperStrategies). NFC/state locations carry no such policy,
-    // so this resolves to [] and authorize() approves unconditionally: a
-    // pass-through that doesn't change existing modality behavior.
+    // policy (gatekeeperStrategies). A source without one is approved.
     if (!options.dryRun) {
       const decision = await authorize({ strategies: gatekeeperStrategies(locationConfig), context: { location, modality, value: normalizedValue } });
       if (!decision.approved) {
@@ -466,7 +465,7 @@ export class TriggerDispatchService {
       this.#emit(location, modality, { ...baseEvent, ...REJECTED, code: 'TRIGGER_NOT_REGISTERED' });
       // Extend debounce to the unknown branch so HA's 2-3 duplicate fires
       // per physical tap collapse to a single placeholder write + notify.
-      this.#debounce.set(debounceKey, this.#clock());
+      this.#debounce.set(debounceKey, this.#clock(), debounceWindowMs);
       return { ok: false, code: 'TRIGGER_NOT_REGISTERED', error: `Trigger not registered: ${normalizedValue}`, location, modality, value: normalizedValue, dispatchId };
     }
 
@@ -516,7 +515,7 @@ export class TriggerDispatchService {
       // prod, which no test observes and no code comment reaches.
       if (modality === 'nfc') {
         await this.#handleUnknownNfc(location, normalizedValue, locationConfig, logger);
-        this.#debounce.set(debounceKey, this.#clock());
+        this.#debounce.set(debounceKey, this.#clock(), debounceWindowMs);
       }
       await recordUse('failed');
       logger.error?.('trigger.fired', { ...baseLog, error: err.message, code });
@@ -578,7 +577,7 @@ export class TriggerDispatchService {
       // scanning again" locks the child out for the full window, and the retry
       // it asked for is swallowed with the handler never invoked.
       if (dispatchResult?.retryable) this.#debounce.delete(debounceKey);
-      else this.#debounce.set(debounceKey, this.#clock());
+      else this.#debounce.set(debounceKey, this.#clock(), debounceWindowMs);
       const phoneOutcome = modality === 'phone'
         ? { phoneOutcome: classifyPhoneOutcome(response, dispatchResult) }
         : {};

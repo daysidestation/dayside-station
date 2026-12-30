@@ -22,7 +22,9 @@ export class INoteRepository {
   /** Summaries of the notes that match the words. */
   async searchNotes(_query) { throw new Error('INoteRepository.searchNotes not implemented'); }
   async getNote(_id) { throw new Error('INoteRepository.getNote not implemented'); }
-  /** `{ title, body, notebookId, sourceUrl? }` in, the saved note out. */
+  /** The note with this ID wherever it is, in the trash too, or null. */
+  async findNote(_id) { throw new Error('INoteRepository.findNote not implemented'); }
+  /** `{ id?, title, body, notebookId, sourceUrl? }` in, the saved note out. An `id` is new and is kept. */
   async createNote(_draft) { throw new Error('INoteRepository.createNote not implemented'); }
   async updateNote(_id, _draft) { throw new Error('INoteRepository.updateNote not implemented'); }
   /** Moves a note to the trash. It is never destroyed here. */

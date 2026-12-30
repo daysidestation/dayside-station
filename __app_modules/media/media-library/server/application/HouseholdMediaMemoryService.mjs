@@ -27,6 +27,10 @@
  * Display fields come from the content catalog per item, cached for a few
  * minutes and bounded by a per-lookup timeout: a slow Plex must degrade an
  * entry to its bare id, never hang the start page.
+ *
+ * Carry on is built for every request from the progress records and the ledger as
+ * they are now: a spot is never old. Only titles, pictures and what a season or a
+ * book holds are remembered from earlier lookups.
  */
 import { stampIso } from "../../../../../__capabilities/playback/server/public.mjs";
 import {
@@ -44,7 +48,7 @@ import { readPlayReadingConfig } from "./playReadingConfig.mjs";
 import { kindOfPlay, groupSittings, sittingLabel } from "../domain/playReading.mjs";
 import { rankCarryOn, seriesKey, localEpoch } from "../domain/carryOnRules.mjs";
 import { readContinueRules, continueVerdict, BUILT_IN_CONTINUE_RULES } from "../domain/continuePolicy.mjs";
-import { openSpotsOf, isSpotFinished, compareTimestamps, fleetIdOf } from "../../../../../__capabilities/playback/server/spot-history.mjs";
+import { openSpotsOf, isSpotFinished, compareTimestamps, timestampEpoch, newestFirst, fleetIdOf } from "../../../../../__capabilities/playback/server/spot-history.mjs";
 import {
   continueSettings,
   continueCandidates,
@@ -57,6 +61,7 @@ import {
 import { withPlace } from "../domain/continuePlace.mjs";
 import { canonicalTextId, textKindOf, textProgressKey, scriptureProgressKey } from "../../../../../__capabilities/content-catalog/server/domain/text/textIds.mjs";
 import { libraryKindMap, libraryKindOf } from "../../../../../__capabilities/content-catalog/server/queue-policy.mjs";
+import { artOf, withArt } from "../../../../../__capabilities/content-catalog/server/media-terms.mjs";
 import { audioFamilyOf } from "../../../../../__capabilities/content-catalog/server/media-terms.mjs";
 
 /** The metadata a media description reads (media kinds spec), copied off a catalog item. */
@@ -87,12 +92,28 @@ const PARTS_FAILED_TTL_MS = 30 * 1000;
 const DEFAULT_REQUEST_DEADLINE_MS = 8000;
 // Media-server requests serialize; more in flight only queues them there.
 const DESCRIBE_CONCURRENCY = 4;
+// Lookups nobody waits for have lanes of their own, beside the requests'.
+const BEHIND_CONCURRENCY = 2;
 const NEXT_EPISODE_OFFERS = 8;
-// Finished items scanned for episodes. Type is only known after a lookup, so
-// the scan is capped in lookups, not in candidates: a run of finished songs
-// cannot hide the episode behind them.
-const NEXT_EPISODE_SCAN = 40;
+// Finished items looked up in search of episodes. Type is only known after a
+// lookup, so a run of finished songs must not hide the episode behind them.
 const NEXT_EPISODE_LOOKUPS = 24;
+// Sites outside the house (`outsideSources`): one lookup takes seconds. They have
+// lanes of their own (they used to hold the media server's), and carry on waits this
+// long for all of them together.
+const OUTSIDE_WAIT_MS = 1500;
+// A lookup that failed is not asked again by carry on for this long.
+const FAILED_LOOKUP_REST_MS = 60 * 1000;
+// Once the first carry on since the start is done, one waits only this long for
+// decoration (a title, a picture); until it comes, the ledger's words are used.
+const CARRY_ON_WAIT_MS = 75;
+// What was played this recently is waited for up to the request's deadline.
+const PLAYED_LATELY_MS = 60 * 60 * 1000;
+// Audio whose library says whether it is a book's chapter or a song.
+const LIBRARY_DECIDES_TYPES = new Set(['track', 'audio', 'audiobook', 'podcast']);
+// Items and lists remembered, each; the oldest goes first.
+const REMEMBERED_MAX = 5000;
+const SLOW_BUILD_MS = 1000;
 const RECENT_LEDGER_DAYS = 14;
 // History: the window and the sittings returned, and how many of each sitting's
 // items are described (a catalog lookup each on a cold cache). The ledger keeps
@@ -123,6 +144,21 @@ function clampLimit(value, fallback, max = 200) {
   const n = Number.parseInt(value, 10);
   if (!Number.isFinite(n) || n <= 0) return fallback;
   return Math.min(n, max);
+}
+
+/** Keep an answer as the newest, letting the oldest go past `max`. */
+function remember(map, key, value, max) {
+  map.delete(key);
+  map.set(key, value);
+  if (map.size > max) map.delete(map.keys().next().value);
+}
+
+/** Whether what the ledger wrote of an item leaves open which row it is, or whether it is one. */
+function leavesRowOpen(written) {
+  if (!written?.type) return true;
+  if (written.type === 'episode') return !written.parentId;
+  return LIBRARY_DECIDES_TYPES.has(written.type)
+    && !(written.libraryKind || written.librarySectionID || written.librarySectionTitle);
 }
 
 function listItemsOf(list) {
@@ -200,17 +236,35 @@ export class HouseholdMediaMemoryService {
   // A cached display → the media facts of its item (kept apart so other lists never send them).
   #displayMedia = new WeakMap();
   #mediaDescriber = null;
-  /** @type {Map<string, {at:number, value:Array|null}>} a book's parts, by book id */
-  #partsCache = new Map();
+  /**
+   * What containers hold, by id: a book's parts; the episodes of a season and the seasons
+   * of a show. `known`: {at, ttl?, value, failed?, old?, reading?} (`old`: not read again since it went
+   * stale; `reading`: that read is under way); `running`: reads under way, {at, answer}.
+   */
+  #parts = { known: new Map(), running: new Map() };
+  #episodes = { known: new Map(), running: new Map() };
+  // Lookups asked for behind an answer (content ids) and when one last failed.
+  #asking = new Set();
+  #failedAt = new Map();
+  // Whether a carry on has been built since the start (the first one waits for the catalog).
+  #carryOnSettled = false;
+  // What carry on's sources last said, for when one cannot be read.
+  #lastGood = new Map();
+  #outsideSources;
+  #rememberedMax;
   /** @type {Map<string, {at:number, ttl:number, value:Object|null}>} */
   #describeCache = new Map();
   // Lookups under way, by content id: { at, answer }. See #lookUp.
   #lookups = new Map();
-  // Who wants to hear that the household list changed (suggestions cache).
+  // Who wants to hear that the household list changed (the day's picks).
   #listChanged = new Set();
-  #active = 0;
-  /** @type {Function[]} */
-  #waiters = [];
+  /** Lookup lanes: the house's own sources and the slow ones outside it, each with one for lookups nobody waits for. */
+  #lanes = {
+    house: { size: DESCRIBE_CONCURRENCY, active: 0, waiters: [] },
+    outside: { size: DESCRIBE_CONCURRENCY, active: 0, waiters: [] },
+    houseBehind: { size: BEHIND_CONCURRENCY, active: 0, waiters: [] },
+    outsideBehind: { size: BEHIND_CONCURRENCY, active: 0, waiters: [] },
+  };
 
   /**
    * @param {Object} deps
@@ -270,6 +324,9 @@ export class HouseholdMediaMemoryService {
     // content-catalog MediaDescriber: Continue rows carry terms, relations and art (media
     // kinds spec). Absent = rows as before.
     mediaDescriber = null,
+    // Content sources that are sites outside the house, slow to describe an item.
+    outsideSources = [],
+    rememberedMax = REMEMBERED_MAX,
   }) {
     if (typeof progressMemory?.listAllProgress !== 'function') throw new TypeError('HouseholdMediaMemoryService requires progressMemory.listAllProgress');
     if (!listsStore) throw new TypeError('HouseholdMediaMemoryService requires listsStore');
@@ -280,6 +337,7 @@ export class HouseholdMediaMemoryService {
     this.#mark = markContentWatched;
     this.#nowPlaying = nowPlaying;
     this.#nowTimestamp = nowTimestamp;
+    this.#rememberedMax = rememberedMax;
     this.#clock = clock;
     this.#logger = logger;
     this.#describeTimeoutMs = describeTimeoutMs;
@@ -297,6 +355,7 @@ export class HouseholdMediaMemoryService {
     this.#householdMember = typeof householdMember === 'function' ? householdMember : () => null;
     this.#timezone = typeof timezone === 'function' ? timezone : () => null;
     this.#progressTimeZone = typeof progressTimeZone === 'string' && progressTimeZone ? progressTimeZone : null;
+    this.#outsideSources = new Set(outsideSources);
   }
 
   /** Whether watched/unwatched marks are wired (the router answers 501 if not). */
@@ -311,7 +370,7 @@ export class HouseholdMediaMemoryService {
   }
 
   /**
-   * Listen for household-list changes (removal, restore, watched marks).
+   * Listen for household-list changes (removal, restore, watched marks, review decisions).
    * @param {(change: {householdId: string|null, reason: string, id: string}) => void} listener
    * @returns {() => void} unsubscribe
    */
@@ -343,7 +402,7 @@ export class HouseholdMediaMemoryService {
       lastPlayedAt: zone ? (stamp) => stampIso(stamp, zone) : null,
     });
     const budget = this.#budget();
-    const items = await this.#withDisplay(entries, budget);
+    const items = (await this.#withDisplay(entries, budget)).map((item) => withArt(item));
     return { items, degraded: budget.degraded };
   }
 
@@ -360,26 +419,42 @@ export class HouseholdMediaMemoryService {
     const ranked = await this.rankCarryOnBuild(build, { householdId, deviceId, limit });
     // Each row names the device it was left on when that is not the asking one (the phone's Continue watching).
     const place = await this.#placer({ householdId, deviceId, live: build.live });
-    return { ...ranked, items: ranked.items.map((item) => place(item, item.playedOn?.deviceId ?? null)) };
+    return {
+      ...ranked,
+      items: ranked.items.map((item) => withArt(place(item, item.playedOn?.deviceId ?? null))),
+      nowOn: ranked.nowOn.map((item) => withArt(item)),
+    };
   }
 
   /**
-   * The expensive, screen-independent part of carry on: candidates described
-   * (catalog lookups), `nowOn`, and what the ledger says of each play (its kind,
-   * each series' momentum). A caller that answers many screens (suggestions)
-   * keeps one build per household and ranks it per screen.
+   * The screen-independent part of carry on: candidates described, `nowOn`, and
+   * what the ledger says of each play (its kind, each series' momentum). Rank it
+   * per screen. Progress, the ledger, removals and what is on now are read on
+   * every call; a source that cannot be read keeps what it last said (`degraded`).
    * @returns {Promise<{candidates: Object[], nowOn: Object[], nowPlayingKnown: boolean, degraded: boolean,
-   *   reading: {latestKind: Map<string,string>, momentum: Map<string,number>, ledgerRows: number}}>}
+   *   reading: {latestKind: Map<string,string>, latestRow: Map<string,Object>, momentum: Map<string,number>, ledgerRows: number}}>}
    */
   async carryOnBuild({ householdId, limit } = {}) {
     const max = clampLimit(limit, 20);
-    const budget = this.#budget();
-    const [records, removed, live, reading] = await Promise.all([
-      this.#records(),
-      this.#listsStore.loadRemoved(householdId),
+    const started = this.#clock.now();
+    const budget = { ...this.#budget(), lastKnownFirst: true };
+    const [records, removed, live, reading, decisions] = await Promise.all([
+      this.#orLast('progress', budget, async (last) => {
+        const read = await this.#records();
+        // Progress that was there and is gone is a store that could not be read.
+        if (!read.length && last?.length) throw new Error('no progress records could be read');
+        return read;
+      }),
+      this.#orLast(`removed|${householdId ?? ''}`, budget, () => this.#listsStore.loadRemoved(householdId)),
       this.#readNowPlaying(),
-      this.#playReading(),
+      this.#playReading(budget),
+      this.#orLast(`decisions|${householdId ?? ''}`, budget, (last) => this.#loadDecisions(householdId, { strict: Boolean(last) })),
     ]);
+    const now = this.#clock.now();
+    budget.decorationDeadlineAt = this.#carryOnSettled ? Math.min(budget.deadlineAt, now + CARRY_ON_WAIT_MS) : budget.deadlineAt;
+    budget.playedLately = new Set(records.filter((r) => timestampEpoch(r.lastPlayed) >= now - PLAYED_LATELY_MS).map((r) => r.contentId));
+    budget.outsideDeadlineAt = Math.min(budget.deadlineAt, now + OUTSIDE_WAIT_MS);
+    budget.ledger = reading.latestRow;
     // Unfinished items and next episodes compete on recency (the time the
     // spot was left / the previous episode was finished), so a series the
     // household is in the middle of is never crowded out by old leftovers.
@@ -391,11 +466,15 @@ export class HouseholdMediaMemoryService {
     // phone reads: listened, one row per book. It is left out of the plain list.
     const kinds = this.#kinds();
     const playing = new Set((live.list || []).map((np) => np.contentId));
-    const decisions = await this.#loadDecisions(householdId);
-    const continued = await this.#continueRows(records, removed, decisions, budget, reading.latestKind);
+    const [continued, described, next, nowOnDescribed] = await Promise.all([
+      this.#continueRows(records, removed, decisions, budget, reading.latestKind),
+      this.#withDisplay(items, budget),
+      this.#nextEpisodes(records, removed, live.list, Math.min(max, NEXT_EPISODE_OFFERS), budget),
+      this.#withDisplay(nowOn, budget),
+    ]);
     // A chapter, talk or poem leaves the plain list only when it is folded into a
     // Continue row (its book's); otherwise it stays as it was.
-    const unfinished = (await this.#withDisplay(items, budget))
+    const unfinished = described
       .filter((item) => !NOT_RESUMABLE_TYPES.has(item.type))
       .filter((item) => !isLongFormAudio(item, this.#kindOf(item, kinds)))
       .filter((item) => !continued.foldedTextIds.has(item.contentId))
@@ -404,8 +483,7 @@ export class HouseholdMediaMemoryService {
       .rows
       .filter((row) => !playing.has(row.playContentId))
       .map((row) => ({ item: this.#asCarryOnEntry(row), at: row.lastPlayed }));
-    const nextEpisodes = (await this.#nextEpisodes(records, removed, live.list, Math.min(max, NEXT_EPISODE_OFFERS), budget))
-      .map((item) => ({ item, at: item.afterPlayedAt }));
+    const nextEpisodes = next.map((item) => ({ item, at: item.afterPlayedAt }));
     // Why each play happened (continuePolicy.mjs): an item left out keeps its
     // verdict (rankCarryOn drops it, saying why); a list it was queued from is
     // offered in its place, once.
@@ -415,18 +493,43 @@ export class HouseholdMediaMemoryService {
       // Never an id for a name: a list nothing can name is left out of this answer.
       .filter((entry) => entry.title)
       .map(({ fromName, ...entry }) => ({ item: entry, at: entry.lastPlayed }));
-    const candidates = [...judged, ...parents]
-      .sort((a, b) => compareTimestamps(b.at, a.at))
+    const candidates = newestFirst([...judged, ...parents], ({ at }) => at)
       .slice(0, Math.max(max, CARRY_ON_CANDIDATES))
       .map(({ item }) => item);
-    return {
-      candidates,
-      nowOn: await this.#withDisplay(nowOn, budget),
-      nowPlayingKnown: live.known,
-      degraded: budget.degraded,
-      reading,
-      live,
-    };
+    this.#carryOnSettled = true;
+    const data = { householdId: householdId ?? null, ms: this.#clock.now() - started, candidates: candidates.length, degraded: budget.degraded };
+    if (data.ms >= SLOW_BUILD_MS || typeof this.#logger.sampled !== 'function') this.#logger.info?.('media.carry-on.built', data);
+    else this.#logger.sampled('media.carry-on.built', data, { maxPerMinute: 2, aggregate: true });
+    return { candidates, nowOn: nowOnDescribed, nowPlayingKnown: live.known, degraded: budget.degraded, reading, live };
+  }
+
+  /** Have the catalog's answers ready before anyone asks (after a start). Never throws. */
+  async warmCarryOn(householdId) {
+    try {
+      await this.carryOnBuild({ householdId });
+    } catch (error) {
+      this.#logger.warn?.('media.carry-on.warm_failed', { error: error.message });
+    }
+  }
+
+  /** Forget what carry on's sources last said (a test fixture's reset). */
+  forgetLastReads() {
+    this.#lastGood.clear();
+  }
+
+  /** `read(last)`, or what the source last said when it fails (`degraded`). With nothing said yet, the failure. */
+  async #orLast(source, budget, read) {
+    const last = this.#lastGood.get(source);
+    try {
+      const value = await read(last);
+      this.#lastGood.set(source, value);
+      return value;
+    } catch (error) {
+      if (last === undefined) throw error;
+      budget.degraded = true;
+      this.#logger.warn?.('media.carry-on.source_kept_last', { source: source.split('|')[0], error: error.message });
+      return last;
+    }
   }
 
   /**
@@ -535,7 +638,8 @@ export class HouseholdMediaMemoryService {
       ids = [id];
     }
     if (ids.length) {
-      const decisions = await this.#loadDecisions(householdId);
+      // A list that cannot be read is never written over.
+      const decisions = await this.#loadDecisions(householdId, { strict: true });
       for (const id of ids) decisions[id] = entry;
       await this.#listsStore.saveContinueDecisions(decisions, householdId);
     }
@@ -592,6 +696,7 @@ export class HouseholdMediaMemoryService {
           contentId: item.contentId,
           title: display?.title ?? item.title ?? null,
           thumbnail: display?.thumbnail ?? null,
+          art: withArt({ thumbnail: display?.thumbnail ?? null, art: display?.art ?? null, type: display?.type ?? item.kind ?? null }).art,
           type: display?.type ?? item.kind ?? null,
           startedAt: item.startedAt,
           localTime: item.localTime ?? null,
@@ -683,7 +788,8 @@ export class HouseholdMediaMemoryService {
 
   /** The household's favourites, or with `device` that player's pins (never mixed). */
   async listFavourites(householdId, { device = null } = {}) {
-    return { items: favouritesIn(await this.#listsStore.loadFavourites(householdId), device) };
+    const items = favouritesIn(await this.#listsStore.loadFavourites(householdId), device);
+    return { items: items.map((item) => withArt(item)) };
   }
 
   async listRemoved(householdId) {
@@ -764,30 +870,44 @@ export class HouseholdMediaMemoryService {
     }));
   }
 
+  /** Every ledger row in the window, newest first; none when they cannot be read. */
   async #ledgerPlays(query) {
-    if (!this.#playLedger) return [];
     try {
-      return await this.#playLedger.plays({ ...query, limit: 5000, nowEpoch: this.#clock.now() });
+      return await this.#readLedger(query);
     } catch (error) {
       this.#logger.warn?.('media.household-list.ledger_read_failed', { error: error.message });
       return [];
     }
   }
 
+  // No row limit: the date window bounds it. A limit cut the oldest rows off, and with
+  // them what kind of play (an app's, a routine's) had left a film three weeks ago.
+  async #readLedger(query) {
+    return this.#playLedger ? this.#playLedger.plays({ ...query, limit: null, nowEpoch: this.#clock.now() }) : [];
+  }
+
   /**
    * What the play ledger says of recent plays (45 days): the kind of each
    * item's newest play (kindOfPlay, with play_reading.app_screens for rows
    * written before contexts), and each series' momentum (distinct media plays
-   * in the last 7 days). No ledger = empty maps.
+   * in the last 7 days). No ledger = empty maps. With carry on's
+   * `budget`, a ledger that cannot be read keeps what it last said.
    */
-  async #playReading() {
-    const plays = await this.#ledgerPlays({ from: new Date(this.#clock.now() - CARRY_ON_LEDGER_DAYS * DAY_MS).toISOString() });
+  async #playReading(budget = null) {
+    const query = { from: new Date(this.#clock.now() - CARRY_ON_LEDGER_DAYS * DAY_MS).toISOString() };
+    const plays = budget && this.#lastGood.has('ledger')
+      ? await this.#orLast('ledger', budget, () => this.#readLedger(query))
+      : await this.#ledgerPlays(query);
+    if (budget && plays.length) this.#lastGood.set('ledger', plays);
     const appScreens = this.appScreens();
     const newest = new Map();
+    const newestAt = new Map();
     for (const row of plays) {
       if (!row?.contentId) continue;
-      const prev = newest.get(row.contentId);
-      if (!prev || (Date.parse(row.startedAt) || 0) > (Date.parse(prev.startedAt) || 0)) newest.set(row.contentId, row);
+      const at = Date.parse(row.startedAt) || 0;
+      if (newest.has(row.contentId) && at <= newestAt.get(row.contentId)) continue;
+      newest.set(row.contentId, row);
+      newestAt.set(row.contentId, at);
     }
     const latestKind = new Map([...newest].map(([id, row]) => [id, kindOfPlay(row, { appScreens })]));
     const latestRow = newest;
@@ -917,70 +1037,68 @@ export class HouseholdMediaMemoryService {
       if (!prev || compareTimestamps(record.lastPlayed, prev.lastPlayed) > 0) byId.set(record.contentId, record);
     }
     const playing = new Set((nowPlaying || []).map((np) => np.contentId));
-    const seenShows = new Set();
+    // Looked up together, not one after another: on a cold start each is a request.
+    const finished = finishedEpisodeCandidates(records, { removed, limit: NEXT_EPISODE_LOOKUPS });
+    const displays = await Promise.all(finished.map((candidate) => this.#describe(candidate.contentId, budget)));
+    const shows = new Map();
+    finished.forEach((candidate, i) => {
+      const current = displays[i];
+      if (!current || current.type !== 'episode' || !current.parentId) return;
+      const show = current.grandparentId || current.parentId;
+      if (!shows.has(show)) shows.set(show, { candidate, current });
+    });
+    const waiting = [...shows.values()];
     const out = [];
-    let lookups = 0;
-    for (const candidate of finishedEpisodeCandidates(records, { removed, limit: NEXT_EPISODE_SCAN })) {
-      if (out.length >= room || lookups >= NEXT_EPISODE_LOOKUPS || this.#expired(budget)) break;
-      lookups += 1;
-      const current = await this.#describe(candidate.contentId, budget);
-      if (!current || current.type !== 'episode' || !current.parentId) continue;
-      const showKey = current.grandparentId || current.parentId;
-      if (seenShows.has(showKey)) continue;
-      seenShows.add(showKey);
-
-      const next = await this.#findNextEpisode(candidate.contentId, current, budget);
-      if (!next?.id) continue;
-      const nextRecord = byId.get(next.id);
-      // Already started (it is carry-on in its own right) or finished: no offer.
-      if (nextRecord && (isSpotFinished(nextRecord) || openSpotsOf(nextRecord).length)) continue;
-      if (playing.has(next.id)) continue;
-      if (nextRecord && isHiddenByRemoval(removed, next.id, nextRecord.lastPlayed)) continue;
-      if (!nextRecord && removed?.[next.id]) continue;
-
-      const display = (await this.#describe(next.id, budget)) || this.#displayOf(next);
-      out.push({
-        contentId: next.id,
-        reason: 'next-episode',
-        after: candidate.contentId,
-        afterPlayedAt: candidate.lastPlayed ?? null,
-        namespaceId: null,
-        lastPlayed: null,
-        playhead: 0,
-        duration: 0,
-        percent: 0,
-        finished: false,
-        completedAt: null,
-        playedOn: null,
-        spots: [],
-        ...display,
-      });
+    while (waiting.length && out.length < room) {
+      const offers = await Promise.all(waiting.splice(0, room - out.length)
+        .map(({ candidate, current }) => this.#nextEpisodeOffer(candidate, current, { byId, removed, playing, budget })));
+      out.push(...offers.filter(Boolean));
     }
     return out;
   }
 
-  async #findNextEpisode(contentId, current, budget) {
-    const source = contentId.split(':')[0];
-    const resolution = this.#catalog?.resolveSource?.(source, contentId);
-    if (!resolution || typeof this.#catalog.getList !== 'function') return null;
-    try {
-      const season = listItemsOf(await this.#withTimeout(this.#catalog.getList(resolution, String(current.parentId)), budget));
-      const index = season.findIndex((item) => item?.id === contentId);
-      if (index >= 0 && index + 1 < season.length) return season[index + 1];
-      if (index < 0 || !current.grandparentId) return null;
-      // Season finished — first episode of the next season.
-      const seasons = listItemsOf(await this.#withTimeout(this.#catalog.getList(resolution, String(current.grandparentId)), budget));
-      const seasonIndex = seasons.findIndex((s) => localIdOf(s?.id) === String(current.parentId));
-      const nextSeason = seasonIndex >= 0 ? seasons[seasonIndex + 1] : null;
-      if (!nextSeason?.id) return null;
-      const episodes = listItemsOf(await this.#withTimeout(this.#catalog.getList(resolution, localIdOf(nextSeason.id)), budget));
-      return episodes[0] || null;
-    } catch (error) {
-      // A swallowed timeout means a next episode may be missing from this answer.
-      if (budget) budget.degraded = true;
-      this.#logger.warn?.('media.household-list.next_episode_failed', { contentId, error: error.message });
-      return null;
-    }
+  /** The episode after a finished one as a carry-on entry, or null when there is none to offer. */
+  async #nextEpisodeOffer(candidate, current, { byId, removed, playing, budget }) {
+    const next = await this.#upToDate(candidate.contentId, budget, Boolean,
+      (how) => this.#findNextEpisode(candidate.contentId, current, budget, how));
+    if (!next?.id || playing.has(next.id)) return null;
+    const nextRecord = byId.get(next.id);
+    // Already started (it is carry-on in its own right) or finished: no offer.
+    if (nextRecord && (isSpotFinished(nextRecord) || openSpotsOf(nextRecord).length)) return null;
+    if (nextRecord && isHiddenByRemoval(removed, next.id, nextRecord.lastPlayed)) return null;
+    if (!nextRecord && removed?.[next.id]) return null;
+    const display = (await this.#describe(next.id, budget, { decoration: true })) || this.#displayOf(next);
+    return {
+      contentId: next.id,
+      reason: 'next-episode',
+      after: candidate.contentId,
+      afterPlayedAt: candidate.lastPlayed ?? null,
+      namespaceId: null,
+      lastPlayed: null,
+      playhead: 0,
+      duration: 0,
+      percent: 0,
+      finished: false,
+      completedAt: null,
+      playedOn: null,
+      spots: [],
+      ...display,
+    };
+  }
+
+  async #findNextEpisode(contentId, current, budget, how) {
+    const childrenOf = async (id) => (await this.#childrenOf(this.#episodes, qualifyId(localIdOf(id), contentId), budget, {
+      ...how, resolveAs: contentId, failed: 'media.household-list.next_episode_failed',
+    })) ?? [];
+    const season = await childrenOf(current.parentId);
+    const index = season.findIndex((item) => item?.id === contentId);
+    if (index >= 0 && index + 1 < season.length) return season[index + 1];
+    if (index < 0 || !current.grandparentId) return null;
+    // Season finished — first episode of the next season.
+    const seasons = await childrenOf(current.grandparentId);
+    const seasonIndex = seasons.findIndex((s) => localIdOf(s?.id) === String(current.parentId));
+    const nextSeason = seasonIndex >= 0 ? seasons[seasonIndex + 1] : null;
+    return nextSeason?.id ? (await childrenOf(nextSeason.id))[0] || null : null;
   }
 
   async #withDisplay(entries, budget) {
@@ -1022,6 +1140,7 @@ export class HouseholdMediaMemoryService {
     return {
       title: item?.title ?? null,
       thumbnail: item?.thumbnail ?? item?.imageUrl ?? item?.image ?? null,
+      art: item ? artOf(item) : null,
       type: meta.type ?? item?.type ?? null,
       parentTitle: meta.parentTitle ?? item?.parentTitle ?? null,
       grandparentTitle: meta.grandparentTitle ?? item?.grandparentTitle ?? null,
@@ -1069,12 +1188,14 @@ export class HouseholdMediaMemoryService {
     } }, kinds);
   }
 
-  async #loadDecisions(householdId) {
+  /** `strict`: a read that fails throws, instead of reading as no decisions. */
+  async #loadDecisions(householdId, { strict = false } = {}) {
     if (typeof this.#listsStore.loadContinueDecisions !== 'function') return {};
     try {
       return { ...((await this.#listsStore.loadContinueDecisions(householdId)) || {}) };
     } catch (error) {
       this.#logger.warn?.('media.continue.decisions_read_failed', { error: error.message });
+      if (strict) throw error;
       return {};
     }
   }
@@ -1099,6 +1220,8 @@ export class HouseholdMediaMemoryService {
     const rows = [];
     // Every progress id folded into a text collection's row (carry on leaves them out).
     const foldedTextIds = new Set();
+    // Every record's text key, worked out once and only when a text row needs it.
+    let textKeys = null;
     for (let i = 0; i < candidates.length; i++) {
       const { record: current, textKind: candidateTextKind } = candidates[i];
       const display = displays[i];
@@ -1116,15 +1239,19 @@ export class HouseholdMediaMemoryService {
       // The newest unfinished part speaks for its book; older ones are folded in.
       if (seen.has(groupId)) continue;
       seen.add(groupId);
-      const parts = parentId ? await this.#partsOf(parentId, budget) : null;
-      const parent = parentId ? await this.#describe(parentId, budget) : null;
+      const holdsCurrent = (list) => Boolean(list?.some((p) => (textParent
+        ? textProgressKey(p.id) === textProgressKey(current.contentId) : p.id === current.contentId)));
+      const parts = parentId
+        ? await this.#upToDate(current.contentId, budget, holdsCurrent, (how) => this.#partsOf(parentId, budget, how)) : null;
+      const parent = parentId ? await this.#describe(parentId, budget, { decoration: true }) : null;
       // Text parts match progress by key: a chapter heard in any text version or
       // recording, a talk under its short or long id, is the same part.
       const keyOf = textParent ? textProgressKey : null;
       const match = keyOf || ((id) => id);
       const keys = new Set([groupId, current.contentId, ...(parts || []).map((p) => p.id)].map(match));
       const part = textParent && Array.isArray(parts) ? parts.find((p) => match(p.id) === match(current.contentId)) : null;
-      const groupRecords = records.filter((r) => keys.has(match(r.contentId)));
+      if (keyOf && !textKeys) textKeys = records.map((r) => keyOf(r.contentId));
+      const groupRecords = records.filter((r, n) => keys.has(keyOf ? textKeys[n] : r.contentId));
       const judged = judgeContinueGroup({
         groupId,
         current,
@@ -1160,17 +1287,11 @@ export class HouseholdMediaMemoryService {
   }
 
   /** A book's parts in order ({id, title, duration s}), cached like display fields. */
-  async #partsOf(bookId, budget) {
-    const cached = this.#partsCache.get(bookId);
-    if (cached && this.#clock.now() - cached.at < (cached.ttl ?? this.#describeTtlMs)) return cached.value;
-    if (this.#expired(budget)) { budget.degraded = true; return null; }
-    const source = bookId.split(':')[0];
-    const resolution = this.#catalog?.resolveSource?.(source, bookId);
-    if (!resolution || typeof this.#catalog.getList !== 'function') return null;
-    await this.#acquire();
-    try {
-      const items = listItemsOf(await this.#withTimeout(this.#catalog.getList(resolution, localIdOf(bookId)), budget));
-      const value = items
+  async #partsOf(bookId, budget, how) {
+    return this.#childrenOf(this.#parts, bookId, budget, {
+      ...how,
+      failed: 'media.continue.parts_failed',
+      read: (items) => items
         .filter((item) => item?.id)
         .map((item) => ({
           id: String(item.id),
@@ -1178,16 +1299,74 @@ export class HouseholdMediaMemoryService {
           // A text collection's rows give their length as durationSec.
           duration: Number(item.duration ?? item.metadata?.duration ?? item.durationSec) || 0,
           ...(item.chapter != null ? { chapter: item.chapter } : {}),
-        }));
-      this.#partsCache.set(bookId, { at: this.#clock.now(), value });
+        })),
+    });
+  }
+
+  /**
+   * An answer from remembered lists. When they are old and do not hold what was looked for,
+   * something may have been added since: they are read again first for an item played lately,
+   * and otherwise the answer is `degraded` (they are being read behind it).
+   */
+  async #upToDate(contentId, budget, found, answerFrom) {
+    const seen = { old: false };
+    const answer = await answerFrom({ seen });
+    if (!seen.old || found(answer)) return answer;
+    if (budget.playedLately?.has(contentId)) return answerFrom({ fresh: true });
+    budget.degraded = true;
+    return answer;
+  }
+
+  /**
+   * What a container holds, in order, kept as long as display fields. When it cannot be read,
+   * the last answer known (else null) and `degraded`; after a failure not asked again for a
+   * moment. Carry on takes the last answer known at once (`seen.old`) and has it read again
+   * behind, unless it asks for a `fresh` one.
+   */
+  async #childrenOf(store, id, budget, { resolveAs = id, failed, read = (items) => items, seen = {}, fresh = !budget.lastKnownFirst }) {
+    const cached = store.known.get(id);
+    if (cached && !(fresh && cached.reading) && this.#clock.now() - cached.at < (cached.ttl ?? this.#describeTtlMs)) {
+      if (cached.failed || (fresh && cached.old)) budget.degraded = true;
+      if (cached.old) seen.old = true;
+      return cached.value;
+    }
+    const lastKnown = cached?.value ?? null;
+    const resolution = this.#catalog?.resolveSource?.(resolveAs.split(':')[0], resolveAs);
+    if (!resolution || typeof this.#catalog.getList !== 'function') return null;
+    const fail = (error) => {
+      this.#logger.warn?.(failed, { contentId: id, error: error.message });
+      remember(store.known, id, { at: this.#clock.now(), ttl: PARTS_FAILED_TTL_MS, value: lastKnown, failed: lastKnown === null, old: true }, this.#rememberedMax);
+    };
+    const load = () => this.#shared(store.running, id, async () => {
+      const value = read(listItemsOf(await this.#catalog.getList(resolution, localIdOf(id))));
+      remember(store.known, id, { at: this.#clock.now(), value }, this.#rememberedMax);
       return value;
+    });
+    const loadBehind = async () => {
+      // Taken as fresh while it is read again, so that is done once.
+      store.known.set(id, { value: lastKnown, at: this.#clock.now(), ttl: PARTS_FAILED_TTL_MS, old: true, reading: true });
+      const lane = this.#laneOf(id, { behind: true });
+      await this.#acquire(lane);
+      try { await this.#withTimeout(load(), null); } catch (error) { fail(error); } finally { this.#release(lane); }
+    };
+    if (!fresh && lastKnown) {
+      seen.old = true;
+      void loadBehind();
+      return lastKnown;
+    }
+    const lane = this.#laneOf(id);
+    if (!(await this.#acquire(lane, budget.deadlineAt))) {
+      budget.degraded = true;
+      return lastKnown;
+    }
+    try {
+      return await this.#withTimeout(load(), budget);
     } catch (error) {
-      if (budget) budget.degraded = true;
-      this.#logger.warn?.('media.continue.parts_failed', { bookId, error: error.message });
-      this.#partsCache.set(bookId, { at: this.#clock.now(), ttl: PARTS_FAILED_TTL_MS, value: null });
-      return null;
+      budget.degraded = true;
+      fail(error);
+      return lastKnown;
     } finally {
-      this.#release();
+      this.#release(lane);
     }
   }
 
@@ -1231,60 +1410,160 @@ export class HouseholdMediaMemoryService {
     return Boolean(budget) && this.#clock.now() >= budget.deadlineAt;
   }
 
-  async #acquire() {
-    if (this.#active < DESCRIBE_CONCURRENCY) { this.#active += 1; return; }
-    await new Promise((resolve) => this.#waiters.push(resolve));
+  #isOutside(contentId) {
+    return this.#outsideSources.has(String(contentId).split(':')[0]);
   }
 
-  #release() {
-    const next = this.#waiters.shift();
-    if (next) next();
-    else this.#active -= 1;
+  #laneOf(contentId, { behind = false } = {}) {
+    if (this.#isOutside(contentId)) return behind ? this.#lanes.outsideBehind : this.#lanes.outside;
+    return behind ? this.#lanes.houseBehind : this.#lanes.house;
   }
 
-  /**
-   * Ask the catalog, once at a time per item: requests that want the same item share
-   * the answer, and one that comes after they stopped waiting is kept for the next.
-   */
+  /** A place in a lane; false when none came free by `until`: the wait counts against the caller's deadline. */
+  async #acquire(lane, until = Infinity) {
+    const wait = until - this.#clock.now();
+    if (wait <= 0) return false;
+    if (lane.active < lane.size) { lane.active += 1; return true; }
+    const waiter = {};
+    const turn = new Promise((resolve) => { waiter.start = resolve; });
+    lane.waiters.push(waiter);
+    if (wait === Infinity || !this.#runtime?.withDeadline) { await turn; return true; }
+    try {
+      await this.#runtime.withDeadline(turn, wait, 'no lookup place in time');
+      return true;
+    } catch {
+      const place = lane.waiters.indexOf(waiter);
+      if (place >= 0) lane.waiters.splice(place, 1);
+      // Its turn came at the very moment it gave up: pass it on.
+      else this.#release(lane);
+      return false;
+    }
+  }
+
+  #release(lane) {
+    const next = lane.waiters.shift();
+    if (next) next.start();
+    else lane.active -= 1;
+  }
+
+  /** One read at a time per id: whoever asks while it runs shares it, until it is taken for lost. */
+  #shared(running, id, read) {
+    const under = running.get(id);
+    if (under && this.#clock.now() - under.at < LOOKUP_ABANDONED_MS) return under.answer;
+    const entry = { at: this.#clock.now(), answer: read() };
+    running.set(id, entry);
+    const done = () => { if (running.get(id) === entry) running.delete(id); };
+    entry.answer.then(done, done);
+    return entry.answer;
+  }
+
+  /** Ask the catalog for an item. An answer that comes after everyone stopped waiting is kept for the next. */
   #lookUp(contentId) {
-    const running = this.#lookups.get(contentId);
-    if (running && this.#clock.now() - running.at < LOOKUP_ABANDONED_MS) return running.answer;
-    const answer = (async () => {
+    return this.#shared(this.#lookups, contentId, async () => {
       const resolution = this.#catalog?.resolveSource?.(contentId.split(':')[0], contentId);
       const item = resolution ? await this.#catalog.getItem(resolution, contentId, { contents: false }) : null;
       const value = item ? this.#displayOf(item) : null;
-      this.#describeCache.set(contentId, { at: this.#clock.now(), ttl: value ? this.#describeTtlMs : NOT_FOUND_TTL_MS, value });
+      remember(this.#describeCache, contentId, { at: this.#clock.now(), ttl: value ? this.#describeTtlMs : NOT_FOUND_TTL_MS, value }, this.#rememberedMax);
       return value;
-    })();
-    const entry = { at: this.#clock.now(), answer };
-    this.#lookups.set(contentId, entry);
-    const done = () => { if (this.#lookups.get(contentId) === entry) this.#lookups.delete(contentId); };
-    answer.then(done, done);
-    return answer;
+    });
   }
 
-  /** An item's display fields. With no time or no answer, the last ones known (else null). */
-  async #describe(contentId, budget) {
+  /**
+   * An item's display fields. With no time or no answer, the last ones known (else null).
+   * Carry on (`lastKnownFirst`) takes the last ones known at once and has them asked for
+   * again behind the answer. An item never described is waited for up to the request's
+   * deadline when it was played lately or its answer decides a row; for `decoration` only
+   * briefly, and an outside one never long. Until it answers, what the ledger wrote down
+   * of its play is used.
+   */
+  async #describe(contentId, budget, { decoration = false } = {}) {
     const cached = this.#describeCache.get(contentId);
     if (cached && this.#clock.now() - cached.at < cached.ttl) return cached.value;
     const lastKnown = cached?.value ?? null;
-    if (this.#expired(budget)) { budget.degraded = true; return lastKnown; }
-    await this.#acquire();
-    try {
-      if (this.#expired(budget)) { budget.degraded = true; return lastKnown; }
-      return await this.#withTimeout(this.#lookUp(contentId), budget);
-    } catch (error) {
-      // Not cached: a timeout or an unreachable server says nothing about the item.
-      if (budget) budget.degraded = true;
-      const data = { contentId, error: error.message };
-      if (typeof this.#logger.sampled === 'function') {
-        this.#logger.sampled('media.household-list.describe_failed', data, { maxPerMinute: 10, aggregate: true });
-      } else {
-        this.#logger.warn?.('media.household-list.describe_failed', data);
+    if (budget?.lastKnownFirst) {
+      const lately = budget.playedLately.has(contentId);
+      // "No such item" is not trusted for what was just played: it may be new.
+      if (cached && (lastKnown || !lately)) { this.#askBehind(contentId); return lastKnown; }
+      const written = this.#displayFromLedger(budget.ledger?.get(contentId), contentId);
+      if (!this.#failedLately(contentId)) {
+        const outside = this.#isOutside(contentId);
+        const waits = lately || (!outside && !decoration && leavesRowOpen(written));
+        const until = Math.min(waits ? budget.deadlineAt : budget.decorationDeadlineAt, outside ? budget.outsideDeadlineAt : Infinity);
+        const found = await this.#askNow(contentId, { deadlineAt: until });
+        if (found.ok) return found.value;
+        this.#askBehind(contentId);
+        // It had its full wait: the next answers do not wait for it again for a while.
+        if (waits) remember(this.#failedAt, contentId, this.#clock.now(), this.#rememberedMax);
       }
-      return lastKnown;
+      budget.degraded = true;
+      return written;
+    }
+    const found = await this.#askNow(contentId, budget);
+    if (found.ok) return found.value;
+    // Not cached: a timeout or an unreachable server says nothing about the item.
+    if (budget) budget.degraded = true;
+    if (found.error) this.#describeFailed(contentId, found.error);
+    return lastKnown;
+  }
+
+  async #askNow(contentId, budget) {
+    const lane = this.#laneOf(contentId);
+    if (!(await this.#acquire(lane, budget?.deadlineAt))) return { ok: false };
+    try {
+      // Someone else's lookup may have answered while this one waited for its place.
+      const cached = this.#describeCache.get(contentId);
+      if (cached && this.#clock.now() - cached.at < cached.ttl) return { ok: true, value: cached.value };
+      return { ok: true, value: await this.#withTimeout(this.#lookUp(contentId), budget) };
+    } catch (error) {
+      return { ok: false, error };
     } finally {
-      this.#release();
+      this.#release(lane);
+    }
+  }
+
+  /** Ask for an item's fields with nobody waiting, once at a time, and not right after a failure. */
+  #askBehind(contentId) {
+    if (this.#asking.has(contentId) || this.#failedLately(contentId)) return;
+    this.#asking.add(contentId);
+    void (async () => {
+      const lane = this.#laneOf(contentId, { behind: true });
+      await this.#acquire(lane);
+      try {
+        const lookup = this.#lookUp(contentId);
+        const ms = this.#isOutside(contentId) ? LOOKUP_ABANDONED_MS : this.#describeTimeoutMs;
+        await (this.#runtime?.withDeadline ? this.#runtime.withDeadline(lookup, ms, 'catalog lookup timeout') : lookup);
+        this.#failedAt.delete(contentId);
+      } catch (error) {
+        remember(this.#failedAt, contentId, this.#clock.now(), this.#rememberedMax);
+        this.#describeFailed(contentId, error);
+      } finally {
+        this.#release(lane);
+        this.#asking.delete(contentId);
+      }
+    })();
+  }
+
+  #failedLately(contentId) {
+    const at = this.#failedAt.get(contentId);
+    return at !== undefined && this.#clock.now() - at < FAILED_LOOKUP_REST_MS;
+  }
+
+  /** What a ledger row wrote down of its item, as display fields, in its parent's library when that is known; null without a row. */
+  #displayFromLedger(row, contentId) {
+    if (!row) return null;
+    const bare = (id) => (id ? localIdOf(id) : null);
+    const { librarySectionID, librarySectionTitle, libraryKind } = this.#describeCache.get(qualifyId(row.parentId, contentId))?.value ?? {};
+    return this.#displayFields({ title: row.title, metadata: {
+      type: row.kind, parentId: bare(row.parentId), grandparentId: bare(row.grandparentId), librarySectionID, librarySectionTitle, libraryKind,
+    } });
+  }
+
+  #describeFailed(contentId, error) {
+    const data = { contentId, error: error.message };
+    if (typeof this.#logger.sampled === 'function') {
+      this.#logger.sampled('media.household-list.describe_failed', data, { maxPerMinute: 10, aggregate: true });
+    } else {
+      this.#logger.warn?.('media.household-list.describe_failed', data);
     }
   }
 

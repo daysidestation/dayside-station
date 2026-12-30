@@ -33,13 +33,16 @@ export default function createPlanRouter(config) {
   router.post('/goals', (req, res, next) => {
     try {
       if (!lifePlanOperations.authoringAvailable) return res.status(501).json({ error: 'Plan authoring service not configured' });
-      const { name, why, milestone } = req.body || {};
+      const { name, why, milestone, tracking } = req.body || {};
       if (!name) return res.status(400).json({ error: 'name is required' });
       const username = getUsername(req);
-      const goal = lifePlanOperations.addGoal(username, { name, why, milestone });
+      const goal = lifePlanOperations.addGoal(username, { name, why, milestone, tracking });
       logger.info('life.goal.created', { username, goalId: goal.id });
       res.status(201).json(goal);
-    } catch (error) { next(error); }
+    } catch (error) {
+      if (error.code === 'invalid_goal_tracking') return res.status(400).json({ error: error.message });
+      next(error);
+    }
   });
 
   // POST /values — author a new value (creates the plan if missing)
@@ -104,6 +107,8 @@ export default function createPlanRouter(config) {
       const data = req.body;
       const result = lifePlanOperations.updateSection(username, section, data);
       if (result.kind === 'missing-plan') return res.status(404).json({ error: 'Plan not found' });
+      if (result.kind === 'missing-goal') return res.status(404).json({ error: 'Goal not found' });
+      if (result.kind === 'invalid-request') return res.status(400).json({ error: 'Invalid goal settings or check-in' });
       if (result.kind === 'updated') {
         logger.info('life.plan.section-updated', { username, section });
         res.json({ ok: true });

@@ -14,6 +14,8 @@ export class JsonlWorkState extends IWorkState {
   #io;
   #clock;
   #queues = new Map();
+  // root -> the ledger bytes already validated, and the state they produce
+  #validated = new Map();
   #closed = false;
   constructor({
     rootForUser,
@@ -71,24 +73,34 @@ export class JsonlWorkState extends IWorkState {
     const root = this.#root(username),
       bytes = this.#readBytes(path.join(root, 'events.jsonl')),
       projectionBytes = this.#readBytes(path.join(root, 'state.yml'));
-    let projection = null;
-    if (projectionBytes) {
-      try {
-        projection = yaml.load(projectionBytes.toString('utf8'), {
-          schema: yaml.JSON_SCHEMA
-        });
-      } catch {/* reported as projection conflict below */}
-    }
-    if (bytes === null && projectionBytes && (projection?.sequence !== 0 || stableWorkJson(projection?.state) !== stableWorkJson(emptyWorkState()))) throw workError('WORK_LEDGER_MISSING');
-    const text = bytes?.toString('utf8') ?? '',
-      last = text.lastIndexOf('\n'),
-      prefix = last < 0 ? '' : text.slice(0, last + 1),
-      tail = text.slice(last + 1);
-    let state = emptyWorkState(),
-      sequence = 0,
-      checksum = GENESIS;
-    const transactions = new Map();
-    for (const line of prefix.split('\n').filter(Boolean)) {
+    let parsedProjection;
+    const projection = () => {
+      if (parsedProjection !== undefined) return parsedProjection;
+      parsedProjection = null;
+      if (projectionBytes) {
+        try {
+          parsedProjection = yaml.load(projectionBytes.toString('utf8'), {
+            schema: yaml.JSON_SCHEMA
+          }) ?? null;
+        } catch {/* reported as projection conflict below */}
+      }
+      return parsedProjection;
+    };
+    if (bytes === null && projectionBytes && (projection()?.sequence !== 0 || stableWorkJson(projection()?.state) !== stableWorkJson(emptyWorkState()))) throw workError('WORK_LEDGER_MISSING');
+    // Replaying the whole ledger for every read held the event loop for
+    // seconds (CPU profile, 2026-12-29). Resume after the entries already
+    // validated, but only when the file still starts with exactly those bytes.
+    const kept = this.#validated.get(root),
+      resume = kept && bytes && bytes.length >= kept.bytes.length && bytes.subarray(0, kept.bytes.length).equals(kept.bytes) ? kept : null,
+      prefixBytes = bytes ? bytes.lastIndexOf(10) + 1 : 0,
+      tailBytes = bytes ? bytes.subarray(prefixBytes) : Buffer.alloc(0),
+      tail = tailBytes.toString('utf8');
+    let state = resume?.state ?? emptyWorkState(),
+      sequence = resume?.sequence ?? 0,
+      checksum = resume?.checksum ?? GENESIS;
+    const transactions = new Map(resume?.transactions);
+    const unread = bytes ? bytes.subarray(resume?.bytes.length ?? 0, prefixBytes).toString('utf8') : '';
+    for (const line of unread.split('\n').filter(Boolean)) {
       let envelope;
       try {
         envelope = JSON.parse(line);
@@ -112,12 +124,21 @@ export class JsonlWorkState extends IWorkState {
       checksum,
       transactions,
       tail,
-      tailBytes: tail ? bytes.subarray(Buffer.byteLength(prefix)) : Buffer.alloc(0),
-      prefixBytes: Buffer.byteLength(prefix),
+      tailBytes,
+      prefixBytes,
       projectionBytes
     };
-    const expected = this.#projection(username, view);
-    view.projectionMatches = projectionBytes ? stableWorkJson(projection) === stableWorkJson(expected) : sequence === 0;
+    const sameProjection = projectionBytes && resume?.sequence === sequence && resume.projectionBytes?.equals(projectionBytes);
+    view.projectionMatches = projectionBytes ? sameProjection || stableWorkJson(projection()) === stableWorkJson(this.#projection(username, view)) : sequence === 0;
+    // `state` and the envelopes are never changed in place: applyWorkEvents and read() copy.
+    if (bytes) this.#validated.set(root, {
+      bytes: bytes.subarray(0, prefixBytes),
+      state,
+      sequence,
+      checksum,
+      transactions,
+      projectionBytes: view.projectionMatches ? projectionBytes : null
+    });
     view.health = tail ? {
       available: false,
       recovering: true,

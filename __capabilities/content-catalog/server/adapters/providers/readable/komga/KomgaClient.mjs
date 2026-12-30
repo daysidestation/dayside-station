@@ -2,6 +2,9 @@
 
 import { InfrastructureError } from '#system/utils/errors/index.mjs';
 
+/** Series by title. The name settles equal titles, so no row moves between two pages. */
+const SERIES_ORDER = 'sort=metadata.titleSort,asc&sort=name,asc';
+
 /**
  * Low-level Komga API client for making authenticated requests.
  * Komga is a media server for comics, manga, and other readable content.
@@ -74,7 +77,7 @@ export class KomgaClient {
   }
 
   /**
-   * Get series with pagination
+   * Get series with pagination, by title
    * @param {string} libraryId - Library ID to filter by
    * @param {Object} [options]
    * @param {number} [options.page=0] - Page number (0-indexed)
@@ -86,7 +89,7 @@ export class KomgaClient {
     const size = options.size ?? 50;
 
     const response = await this.#httpClient.get(
-      `${this.#host}/api/v1/series?library_id=${libraryId}&page=${page}&size=${size}`,
+      `${this.#host}/api/v1/series?library_id=${libraryId}&page=${page}&size=${size}&${SERIES_ORDER}`,
       { headers: this.#getHeaders() }
     );
     return response.data;
@@ -113,13 +116,13 @@ export class KomgaClient {
   }
 
   /**
-   * One page of every series, in every library
+   * One page of every series, in every library, by title
    * @param {{page?: number, size?: number}} [options]
    * @returns {Promise<{content: Array, totalPages: number, totalElements: number}>}
    */
   async getAllSeries({ page = 0, size = 50 } = {}) {
     const response = await this.#httpClient.get(
-      `${this.#host}/api/v1/series?page=${page}&size=${size}`,
+      `${this.#host}/api/v1/series?page=${page}&size=${size}&${SERIES_ORDER}`,
       { headers: this.#getHeaders() }
     );
     return response.data;
@@ -134,6 +137,21 @@ export class KomgaClient {
     const response = await this.#httpClient.get(
       `${this.#host}/api/v1/books?page=${page}&size=${size}`,
       { headers: this.#getHeaders() }
+    );
+    return response.data;
+  }
+
+  /**
+   * One page of the books that meet a condition, in Komga's own search words (POST /api/v1/books/list, a read).
+   * @param {Object} condition - e.g. { oneShot: { operator: 'isTrue' } }
+   * @param {{page?: number, size?: number}} [options]
+   * @returns {Promise<{content: Array, totalPages: number, totalElements: number}>}
+   */
+  async findBooks(condition, { page = 0, size = 50 } = {}) {
+    const response = await this.#httpClient.post(
+      `${this.#host}/api/v1/books/list?page=${page}&size=${size}&sort=series,asc&sort=name,asc`,
+      { condition },
+      { headers: { ...this.#getHeaders(), 'Content-Type': 'application/json' } }
     );
     return response.data;
   }

@@ -102,9 +102,9 @@ test('Media Home and Search use the same Continue episode after returning to Hom
   await expect(play).toHaveText('Continue S1E1');
   expect(reads).toBe(1);
 
-  await page.getByTestId('app-nav-browse').click();
+  await page.getByTestId('app-nav-catalog').click();
   await expect(page).toHaveURL(/view=browse/);
-  await page.getByTestId('app-nav-home').click();
+  await page.getByTestId('app-nav-today').click();
   await expect(playing).toContainText('Second episode');
   await search.fill('');
   await search.fill(show.title);
@@ -163,7 +163,7 @@ for (const width of [390, 1440]) {
 
 // The start page has no sideways rows (2026-12-01): a section is one line of
 // whole tiles and See all opens the rest, so there are no step buttons to test.
-test('Media Home never scrolls sideways: whole tiles on one line, then See all', async ({ page }) => {
+test('Today never scrolls sideways: whole tiles on one line, then See all', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('media-app.first-use-done', 'done'));
   await page.routeWebSocket('**/*', () => {});
   await page.route('**/api/**', route => {
@@ -185,12 +185,13 @@ test('Media Home never scrolls sideways: whole tiles on one line, then See all',
     const line = page.getByTestId('home-line-carry-on');
     await expect(line).toBeVisible();
     const fit = await line.evaluate(el => {
-      const cells = [...el.children];
+      const cells = [...el.querySelectorAll('.home-line-cell')];
       const shown = cells.filter(c => !c.hidden);
       const right = el.getBoundingClientRect().right;
       return { shown: shown.length, hidden: cells.length - shown.length, inside: shown.every(c => c.getBoundingClientRect().right <= right + 1), scroll: el.scrollWidth - el.clientWidth };
     });
     expect(fit.inside).toBe(true);
+    expect(fit.shown + fit.hidden).toBe(12);
     expect(fit.hidden).toBeGreaterThan(0);
     await expect(page.getByTestId('home-see-all-carry-on')).toHaveText(`See all (${fit.hidden})`);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);

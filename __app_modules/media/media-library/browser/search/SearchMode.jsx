@@ -4,12 +4,11 @@
 // cluster — the input landed at ~50px, too narrow to even show its own
 // placeholder, and a `:has(.media-search-bar:focus-within)` rule hid the
 // scope control and the icon cluster the instant the field got focus (the
-// one moment scope mattered). That rule is deleted. On mobile the dock is
-// now a launcher (Dock.jsx); tapping it mounts this component instead, which
-// gets the whole screen: ✕ + input (autofocus) + the compact destination
-// control (where ▶ plays; a tap opens the destination list —
-// DestinationControl.jsx),
-// ScopeChips, StreamStatusLine, then a results list filling the rest.
+// one moment scope mattered). That rule is deleted. On a phone the bottom
+// bar's Search button (PrimaryNav.jsx) mounts this component instead, which
+// gets the whole screen: ✕ + input (autofocus), ScopeChips, a line that says
+// where ▶ plays (the header's own control, DestinationControl.jsx: a tap opens
+// the destination list), StreamStatusLine, then a results list filling the rest.
 //
 // Rendered by the shell (MediaAppShell.jsx), not a route — it overlays
 // whatever view is current. Playback and queue actions keep it mounted so
@@ -38,6 +37,8 @@ import { UiIcon } from '@/lib/ui/UiIcon.jsx';
 import { ActionMenu } from '@/lib/ui/ActionMenu.jsx';
 import { useContentCombobox } from "../../../../../__capabilities/content-catalog/browser/picker-controller.mjs";
 import { StreamStatusLine, SourceFailureNote, SearchSkeletonRows } from "../../../../../__capabilities/content-catalog/browser/search-status.mjs";
+import { ArtCollection } from "../shared/ArtCollection.jsx";
+import { ArtFrame } from "../shared/ArtFrame.jsx";
 import { ResultRow } from "../../../../../__capabilities/content-catalog/browser/result-row.mjs";
 import { useSearchContext } from "./useSearchContext.js";
 import { ScopeChips } from "./ScopeChips.jsx";
@@ -80,7 +81,7 @@ function LinkResultRow({ link }) {
       item={link.item}
       title={link.item.title}
       subtitle={link.rowLabels.subtitle}
-      thumbnail={link.item.thumbnail}
+      art={<ArtFrame item={link.item} />}
       onTap={() => moreTriggerRef.current?.click()}
       onPlayAll={link.playPrimary}
       rowLabels={link.rowLabels}
@@ -127,7 +128,7 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
   const { rowLabelsFor, continueFor, screenFor } = useRowLabels();
   const { extraActions, runHousehold } = useHouseholdResultActions();
   const { queue } = useSessionController('local');
-  const { push } = useNav();
+  const { push, leaveOverlayEntry } = useNav();
   const { scoresFor, rememberedFor, recordPick } = usePlayDestination();
   // The destination list, also opened by Alt+↓ in the box.
   const [destListOpen, setDestListOpen] = useState(false);
@@ -156,10 +157,7 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
   const handleDialogKeys = useDialogFocus(true, dialogRef, searchInputRef);
   const priorFocusRef = useRef(typeof document !== 'undefined' ? document.activeElement : null);
   const priorScrollRef = useRef(typeof window !== 'undefined' ? window.scrollY : 0);
-  // Guards against a close path AND the popstate it triggers both firing a
-  // close (every non-'back' close consumes the history entry pushed on open
-  // via history.back(), which itself fires a popstate — this makes that
-  // second one a no-op instead of a double-close).
+  // One close per open: a second press lands before the surface is gone.
   const closedRef = useRef(false);
 
   // ALL exits — ✕, browser back, and result navigation — must leave a
@@ -193,7 +191,7 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
         window.scrollTo?.({ top: priorScrollRef.current, behavior: 'instant' });
       }
     }
-    if (reason === 'back') return; // the popstate we're reacting to already consumed it
+    if (reason === 'back') return; // browser Back already used the entry up
     if (opts.navigated) {
       // The pushed route replaced this entry. Strip the marker flag so it
       // can't ride along into every later pushState via the
@@ -205,10 +203,9 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
       return;
     }
     // Nothing navigated: consume the entry pushed on open so the user isn't
-    // left needing two backs. This fires a popstate too, but closedRef is
-    // already set, so the listener below no-ops for it.
-    window.history.back();
-  }, [onClose, restoreSearchFocus]);
+    // left needing two backs.
+    leaveOverlayEntry();
+  }, [onClose, restoreSearchFocus, leaveOverlayEntry]);
 
   // NavProvider's push, bound to replace this surface's marker entry — see
   // closeSurface. Handed to the ⋯ verb applier so "Open detail" gets the same
@@ -413,22 +410,18 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
     // eslint-disable-next-line react-hooks/exhaustive-deps -- intentionally once per mount
   }, []);
 
-  // Browser back closes the surface: push one history entry on open, close
-  // (without pushing another) on popstate from ANY back gesture while open.
+  // One history entry per open. Browser Back uses it up: NavProvider closes the
+  // top layer, which is this surface once any list open in it is gone.
   useEffect(() => {
     window.history.pushState({ ...(window.history.state || {}), mediaSearchMode: true }, '');
-    const onPopState = () => closeSurface('back');
-    window.addEventListener('popstate', onPopState);
-    return () => window.removeEventListener('popstate', onPopState);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- intentionally once per mount
   }, []);
 
-  const closeViaButton = useCallback(() => {
+  const dismiss = useCallback((event) => {
     if (addTo) mediaLog.addToQueueClosed({ deviceId: addTo.deviceId, reason: 'dismissed' });
-    closeSurface('dismiss');
+    closeSurface(event?.type === 'popstate' ? 'back' : 'dismiss');
   }, [closeSurface, addTo]);
 
-  useDismissLayer(true, closeViaButton);
+  useDismissLayer(true, dismiss, { ownsHistoryEntry: true });
 
   const handleStreamRetry = useCallback((source) => {
     log.info('stream_status.retry', { source, text: searchText });
@@ -509,7 +502,7 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
           className="search-mode-close"
           data-testid="search-mode-close"
           aria-label="Close search"
-          onClick={closeViaButton}
+          onClick={dismiss}
         >
           <UiIcon name="close" size={22} />
         </DsButton>
@@ -537,14 +530,6 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
             if (e.key === 'ArrowDown' && idleActive) { if (moveInRecents(1)) e.preventDefault(); }
           }}
         />}
-        {!invite.result && !addTo && (
-          <DestinationControl
-            compact
-            open={destListOpen}
-            onOpenChange={setDestListOpen}
-            returnFocusRef={searchInputRef}
-          />
-        )}
       </div>
 
       {invite.result || <>
@@ -557,6 +542,12 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
       <div className="search-mode-scope">
         <ScopeChips />
       </div>
+
+      {!addTo && (
+        <div className="search-mode-destination">
+          <DestinationControl open={destListOpen} onOpenChange={setDestListOpen} returnFocusRef={searchInputRef} />
+        </div>
+      )}
 
       <StreamStatusLine
         state={searchState ?? {
@@ -585,7 +576,10 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
         <LoadErrorLine kind="search" error={streamError} testId="search-mode-stream-error" retryTestId="search-mode-stream-retry" onRetry={() => retrySource()} />
       )}
 
-      <ul className="search-mode-results media-search-results" data-testid="search-mode-results">
+      {/* Everything listed is one set of covers: one frame, one text edge. Always square: the
+          answers arrive one source at a time, and a later one must not resize the rows on screen. */}
+      <ArtCollection as="ul" frame="square" className="search-mode-results media-search-results" data-testid="search-mode-results"
+        items={[...(idleActive ? recents.continueItems : []), ...(link.item ? [link.item] : []), ...results, ...crossItems]}>
         {showHint && (
           <li className="search-mode-hint" data-testid="search-mode-hint">Type to search…</li>
         )}
@@ -613,7 +607,7 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
                         item={item}
                         title={displayTitle(item)}
                         subtitle={rowSubtitle(item, rowLabelsFor(item)?.subtitle)}
-                        thumbnail={item.thumbnail}
+                        art={<ArtFrame item={item} />}
                         onTap={() => { log.info('search.recent-picked', { kind: 'continue', contentId: item.id, via: 'tap' }); handleChange(item.id, item); }}
                         onPlayAll={() => handlePlayAll(item)}
                         rowLabels={rowLabelsWithChoice(item)}
@@ -714,7 +708,7 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
               item={item}
               title={displayTitle(item)}
               subtitle={rowSubtitle(item, rowLabelsFor(item)?.subtitle, item.line ?? resultSubtitle(item))}
-              thumbnail={item.thumbnail}
+              art={<ArtFrame item={item} />}
               // The shared combobox select() helper commits and closes its
               // editing machine after onChange. SearchMode is a retained work
               // surface, so Play invokes its dispatch boundary directly and
@@ -742,7 +736,7 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
                     item={item}
                     title={displayTitle(item)}
                     subtitle={rowSubtitle(item, rowLabelsFor(item)?.subtitle)}
-                    thumbnail={item.thumbnail}
+                    art={<ArtFrame item={item} />}
                     onTap={() => handleChange(item.id, item)}
                     onPlayAll={() => handlePlayAll(item)}
                     rowLabels={rowLabelsWithChoice(item)}
@@ -771,7 +765,7 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
             />
           </li>
         )}
-      </ul>
+      </ArtCollection>
       </>}
       <ItemDestinationPicker
         action={oneShotAction}

@@ -1,4 +1,4 @@
-// RELY.8a — Start fresh lists exactly what will be cleared, keeps what the
+// RELY.8a — Start over lists exactly what will be cleared, keeps what the
 // person unticks, and asks first.
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -48,7 +48,7 @@ beforeEach(() => { vi.clearAllMocks(); aim = { targetIds: ['office-tv'] }; });
 describe('StartFreshDialog', () => {
   it('lists what is playing, the queue, the spot and the aim, all to be cleared by default', () => {
     renderDialog(controller());
-    const dialog = screen.getByRole('dialog', { name: 'Start fresh on this device?' });
+    const dialog = screen.getByRole('dialog', { name: 'Start over in this browser?' });
     expect(within(dialog).getByRole('checkbox', { name: /What's playing: Arrival/ })).toBeChecked();
     expect(within(dialog).getByRole('checkbox', { name: /Queue: 2 more items/ })).toBeChecked();
     expect(within(dialog).getByRole('checkbox', { name: /Spot: 2:05 into Arrival/ })).toBeChecked();
@@ -59,7 +59,7 @@ describe('StartFreshDialog', () => {
     aim = { targetIds: [], here: true };
     renderDialog(controller());
     expect(screen.queryByRole('checkbox', { name: /Aim:/ })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Start fresh', exact: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start over', exact: true }));
     expect(clearTargets).not.toHaveBeenCalled();
   });
 
@@ -67,7 +67,7 @@ describe('StartFreshDialog', () => {
     aim = { targetIds: [], here: false };
     renderDialog(controller());
     expect(screen.queryByTestId('start-fresh-aim')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Start fresh', exact: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start over', exact: true }));
     expect(clearTargets).not.toHaveBeenCalled();
   });
 
@@ -85,7 +85,7 @@ describe('StartFreshDialog', () => {
     renderDialog(c);
     fireEvent.click(screen.getByRole('checkbox', { name: /Queue: 2 more items/ }));
     fireEvent.click(screen.getByRole('checkbox', { name: /Aim: Office TV/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Start fresh', exact: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start over', exact: true }));
     expect(c.getSnapshot().currentItem).toBeNull();
     expect(c.getSnapshot().queue.items.map(e => e.contentId)).toEqual(['plex:2', 'plex:3']);
     expect(clearTargets).not.toHaveBeenCalled();
@@ -94,7 +94,7 @@ describe('StartFreshDialog', () => {
   it('clearing everything reads as new and returns the aim here', () => {
     const c = controller();
     renderDialog(c);
-    fireEvent.click(screen.getByRole('button', { name: 'Start fresh', exact: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start over', exact: true }));
     expect(c.getSnapshot().sessionId).toBe('fresh');
     expect(c.getSnapshot().queue.items).toEqual([]);
     expect(clearTargets).toHaveBeenCalled();

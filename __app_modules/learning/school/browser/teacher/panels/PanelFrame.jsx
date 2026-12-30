@@ -1,4 +1,6 @@
-import { StateMessage, LoadingState } from "#frontend/lib/ui/states.jsx";
+import { StateMessage } from "#frontend/lib/ui/states.jsx";
+import { DataSlot } from "#frontend/lib/ui";
+import { LinesShape } from './shapes.jsx';
 import { SchoolButton } from '../../portal/SchoolButton.jsx';
 /**
  * The one panel wrapper (spec §4.3): renders usePanelFetch's five states the
@@ -11,6 +13,9 @@ import { SchoolButton } from '../../portal/SchoolButton.jsx';
  * affordances (assignments for an unassigned learner, milestones with none
  * set). State chrome renders above the children; `emptyCopy` is suppressed
  * because the form itself is the empty-state affordance.
+ *
+ * `placeholder` is the panel's own shape (shapes.jsx), and `count` how many rows
+ * it is likely to have, so the panels below it do not move when it answers.
  */
 export default function PanelFrame({
   title, state, retry, children, feedback, hideTitle = false,
@@ -21,12 +26,15 @@ export default function PanelFrame({
   unavailableCopy = 'Not available on this install.',
   suppressUnavailable = false,
   alwaysRender = false,
+  placeholder = LinesShape,
+  count,
 }) {
   return (
     <section className="teacher-panel" data-state={state}>
       <h2 className={hideTitle ? 'teacher-visually-hidden' : 'teacher-panel__title'}>{title}</h2>
       {feedback}
-      {state === 'loading' && <LoadingState label={title} className="teacher-panel__skeleton" />}
+      {state === 'loading' && <DataSlot name={title} outcome="loading" placeholder={placeholder} count={count}
+        role="status" aria-label={`Loading ${title}`} />}
       {state === 'error' && (
         <StateMessage state="error" role="alert" className="teacher-panel__error" title={errorCopy ?? <>Couldn&rsquo;t load {title}.</>}>
           {retry && <SchoolButton variant="plain" type="button" className="teacher-panel__retry" onClick={retry}>Retry</SchoolButton>}

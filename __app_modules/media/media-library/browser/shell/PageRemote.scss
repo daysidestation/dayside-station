@@ -1,0 +1,53 @@
+// One frame for whatever is on a screen: its name, the picture as large as there is room for with its tools down the
+// side, and what turns it. The height is set by where it stands, never by which page is open.
+.page-remote {
+  display: flex;
+  flex-direction: column;
+  gap: .375rem;
+  height: var(--remote-height, 29rem);
+  &[data-photo] { height: min(var(--remote-height, 29rem), 24rem); @media (max-width: 26.9rem) { height: 21.5rem; } }
+  &--film { height: var(--film-height, 20rem); }
+
+  &__head { display: flex; align-items: center; gap: .75rem; min-height: 2.75rem; }
+  &__name { flex: 1; min-width: 0; }
+  &__where { flex: none; max-width: 50%; }
+  &__place { font-variant-numeric: tabular-nums; }
+  &__said { color: var(--mantine-color-text); }
+  &__body { flex: 1; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr) 2.5rem; gap: .5rem; }
+  &__stage { container-type: size; display: grid; place-items: start center; overflow: hidden; border-radius: var(--mantine-radius-sm); }
+  // As large as fits, whichever side it meets first.
+  &__pages {
+    position: relative;
+    display: flex;
+    overflow: hidden;
+    aspect-ratio: var(--shape);
+    width: min(100cqw, 100cqh * var(--shape));
+    touch-action: none;
+    user-select: none;
+    cursor: zoom-in;
+    &[data-near] { cursor: grab; &:active { cursor: grabbing; } }
+    img { display: block; min-width: 0; height: 100%; pointer-events: none; background: var(--mantine-color-dark-6); }
+  }
+  // What the screen does not show is darker.
+  &__frame { position: absolute; box-sizing: border-box; border: 2px solid var(--mantine-color-blue-4); border-radius: 2px; box-shadow: 0 0 0 100rem rgb(0 0 0 / 55%); pointer-events: none; }
+
+
+  // Their icons end on the page's edge, like everything above and below them.
+  &__tools { display: flex; flex-direction: column; margin-right: -.5rem; [aria-pressed='true'] { color: var(--mantine-color-blue-4); } }
+  .mantine-ActionIcon-root[data-disabled] { background: none; opacity: .4; }
+  &__foot { flex: none; display: flex; align-items: center; justify-content: center; gap: .25rem; margin-inline: -.5rem; > button { flex: none; } }
+
+  &__rail {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    gap: .375rem;
+    overflow-x: auto;
+    scrollbar-width: none;
+    button { flex: none; display: flex; padding: 0; height: 3.5rem; overflow: hidden; border: 2px solid transparent; border-radius: 4px; background: none; cursor: pointer; opacity: .6; }
+    button:hover { opacity: 1; }
+    button[aria-current] { border-color: var(--mantine-color-blue-4); opacity: 1; }
+    img { display: block; height: 100%; background: var(--mantine-color-dark-6); }
+  }
+}

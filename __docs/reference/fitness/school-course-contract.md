@@ -1,14 +1,13 @@
 # School-owned Fitness course contract
 
-School can now treat Fitness material as a normal course without taking
-ownership of Fitness media or sensor records. The course, unit ordering,
+School treats Fitness material as a normal course without taking ownership of Fitness media or sensor records. The course, unit ordering,
 scheduling, enrollment, and progress vocabulary belong to School. Plex items,
 saved workouts, heart-rate/cadence streams, strength runs, and voice memos
 remain Fitness-owned records. The boundary between them is an explicit
 prepared attempt and an immutable assessment pointer.
 
-This is infrastructure, not a current enrollment. No learner plan, syllabus,
-or `pe-daily` configuration is created or changed by this feature.
+Authoring a course enrolls nobody. A learner gets one through a normal School
+enrollment.
 
 ## One authoring level
 
@@ -121,7 +120,7 @@ and duration; transcript meaning is not graded.
    ordinary School units. Each generated unit carries an `activity` descriptor
    with frozen course and policy revisions. A last-known-good projection keeps
    the curriculum readable during a provider outage.
-2. A future normal School enrollment can select this work. Agenda, panel code,
+2. A normal School enrollment selects this work. Agenda, panel code,
    QR code, unit ordering, and course progress then come from the existing
    School enrollment/session machinery; there is no special PE enrollment
    type.

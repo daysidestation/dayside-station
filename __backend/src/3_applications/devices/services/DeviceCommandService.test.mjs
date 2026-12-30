@@ -100,6 +100,13 @@ it('works a screen the station calls itself, by its own names', async () => {
   expect(await on('restart')).toEqual({ state: 'failed', error: 'no answer' });
 });
 
+it('answers what is attached to a station from its last report, without asking the station', async () => {
+  const attached = { host: 'den-tv', online: false, equipment: [{ key: 'display:HDMI-A-1', name: 'Projector' }] };
+  service = new DeviceCommandService({ reports, lastUse, equipment: id => (id === 'den-tv' ? attached : null) });
+  expect(await run('equipment')).toEqual({ state: 'done', result: attached });
+  expect((await service.run({ deviceId: 'tablet', action: 'equipment' })).state).toBe('unsupported');
+});
+
 it('keeps a report only for the screen that sent it', () => {
   expect(reports.receive('den-tv', { report: report({ deviceId: 'gym' }) })).toEqual({ ok: false, error: 'another_device' });
   expect(reports.receive('den-tv', { report: { protocol: 'device-report.v1' } }).error).toBe('build');

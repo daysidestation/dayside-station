@@ -8,6 +8,8 @@ function logger() {
 }
 
 export const ScreenDataContext = createContext({});
+/** The keys whose last fetch failed. A key with neither data nor a failure is still on its way. */
+export const ScreenDataFailuresContext = createContext({});
 export const ScreenDataActionsContext = createContext({ refetch: async () => {} });
 
 const CACHE_PREFIX = 'screenData';
@@ -80,23 +82,27 @@ export function ScreenDataProvider({ sources = {}, persistKey, persist, cacheVer
     }
     return initial;
   });
+  const [failures, setFailures] = useState({});
   const intervalsRef = useRef([]);
   const sourcesRef = useRef(sources);
   sourcesRef.current = sources;
 
   const fetchSource = useCallback(async (key, url) => {
     const startedAt = performance.now();
+    const settle = failed => setFailures(prev => (Boolean(prev[key]) === failed ? prev : { ...prev, [key]: failed }));
     try {
       const res = await fetch(url);
-      if (!res.ok) return;
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       setStore(prev => ({ ...prev, [key]: data }));
+      settle(false);
       // Routine: a failed fetch is the line that matters (warn, below).
       logger().debug('screendataprovider.fetched', {
         key, ms: Math.round(performance.now() - startedAt),
       });
       if (persistSet.has(key)) writeCache(persistKey, key, url, cacheVersion, data);
     } catch (err) {
+      settle(true);
       logger().warn('screendataprovider.fetch-failed', { key, url, error: err.message });
     }
   }, [persistKey, persistSet, cacheVersion]);
@@ -132,9 +138,11 @@ export function ScreenDataProvider({ sources = {}, persistKey, persist, cacheVer
 
   return (
     <ScreenDataContext.Provider value={store}>
-      <ScreenDataActionsContext.Provider value={actions}>
-        {children}
-      </ScreenDataActionsContext.Provider>
+      <ScreenDataFailuresContext.Provider value={failures}>
+        <ScreenDataActionsContext.Provider value={actions}>
+          {children}
+        </ScreenDataActionsContext.Provider>
+      </ScreenDataFailuresContext.Provider>
     </ScreenDataContext.Provider>
   );
 }

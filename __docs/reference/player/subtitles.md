@@ -127,17 +127,11 @@ gets the 30 s budget and the burn fallback below.
     `elapsedMs`), `subtitles.sidecar-failed`, `subtitles.sidecar-detached` and
     `subtitles.sidecar-fallback-burn`.
 
-## The stream-id mismatch this fixed
+## A choice is pinned by its stream id
 
-On 2026-11-28 the office screen played plex:655577 "Godzilla vs. Hedorah".
-The person chose subtitle **1444228** (`playback.tracks.selected`,
-`tracks.set`), but the mint selected and burned **1444227**
-(`plex.loadMediaUrl.tracks-selected`). This was not an intended
-forced/full pairing. The item has two subtitles that are both
-`languageCode: eng` and `displayTitle: "English"`: 1444227 (embedded PGS) and
-1444228 (external SRT). `setTracks` did not pass the chosen id to the
-re-mint. It saved a preference `{ language, label }` and re-mounted, and the
-re-resolve ran `matchTrack`, which took the **first** track with that
-language and label: the PGS. Fixes: the explicit choice is pinned by stream
-id; labels are told apart; the remembered choice records `kind` and prefers
-the same kind (text first when the choice has none).
+Labels are not unique: one film can carry two subtitles that both read
+"English" (an embedded PGS and an external SRT). So an explicit choice is
+carried to the re-mint by its stream id, not matched again by language and
+label. Labels that repeat are told apart in the menu. The choice remembered
+for the show records `kind` and prefers the same kind (text first when the
+choice has none).

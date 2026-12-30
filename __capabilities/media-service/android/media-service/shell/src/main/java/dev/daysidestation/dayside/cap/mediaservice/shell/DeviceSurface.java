@@ -494,6 +494,16 @@ final class DeviceSurface {
 
         /** The ⋮ row: three dots after one that asks first, as "Turn off …" has. */
         String row() { return confirm ? label + "\u2026" : label; }
+
+        /** The row's picture: a square for one that asks first, a cross for leaving, forward for the next one. */
+        int icon() {
+            if (confirm) return dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_stop;
+            switch (id) {
+                case "close": case "leave": return dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_close;
+                case "next": case "skip": return R.drawable.dayside_np_next;
+                default: return dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_play;
+            }
+        }
     }
 
     /**
@@ -572,6 +582,11 @@ final class DeviceSurface {
         if (accepted) return "Volume changed on " + name;
         String why = error == null ? "" : error.trim();
         return why.isEmpty() ? "Couldn't change the volume on " + name : "Couldn't change the volume on " + name + ": " + why;
+    }
+
+    /** What the status line says of a screen when it has no news: what is open on it, else its screens ("TV on, Desk off"). */
+    static String aboutLine(boolean hasItem, String doing, String screens) {
+        return !hasItem && !doing.isEmpty() ? doing : screens;
     }
 
     /**

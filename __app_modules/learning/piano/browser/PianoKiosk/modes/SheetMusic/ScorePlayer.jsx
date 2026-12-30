@@ -7,6 +7,7 @@ import LiveKeyboard from '../../LiveKeyboard.jsx';
 import { usePianoKioskConfig } from '../../PianoConfig.jsx';
 import { usePianoPreferences } from '../../usePianoPreferences.js';
 import { ScorePlaceContext, ScoreRunContext, usePianoPractice } from '../../../PianoActivity.jsx';
+import { useStudentView } from '../../../studentView.js';
 import { usePianoMidi } from '../../PianoMidiContext.jsx';
 import { usePianoPlayback } from '../../usePianoPlayback.js';
 import { usePianoBreadcrumb } from '../../PianoBreadcrumbContext.jsx';
@@ -15,6 +16,7 @@ import { buildTempoMap, buildStepTimeline, scaleTimeline } from "../../../../../
 import { useScoreTransport } from '../../score/useScoreTransport.js';
 import { partsOf, buildPlayTimeline } from './playParts.js';
 import { staffLabels, defaultActiveParts, expectedMidisAtStep } from './activeParts.js';
+import { barIndicesOf, fileBar, layoutInPlanBars } from '../Exercises/barIndices.js';
 import { rangeSteps, clampStepToRange, sectionToRange, homeStep } from './focusRange.js';
 import useLearnAssessmentProjection from './useLearnAssessmentProjection.js';
 import useMetronomeClick from './useMetronomeClick.js';
@@ -204,7 +206,7 @@ const attemptId = () => `attempt-${globalThis.crypto?.randomUUID?.() || `${Date.
  */
 export default function ScorePlayer({ score, onUnavailable }) {
   const [drillRunning, setDrillRunning] = useState(false);
-  // { bars: { from, to }, step: { label, next } }: what an open drill and the coach say of the place.
+  // { bars: { from, to }, playing: { bar }, step: { label, next } }: what an open drill and the coach say of the place.
   const [practicePlace, setPracticePlace] = useState({});
   const reportPlace = useCallback((kind, value) => setPracticePlace((now) => ({ ...now, [kind]: value })), []);
   return <ScoreRunContext.Provider value={setDrillRunning}><ScorePlaceContext.Provider value={reportPlace}>
@@ -520,7 +522,10 @@ function OpenScore({ score: scoreMeta, drillRunning, practicePlace, onUnavailabl
     layout.measures, layout.measureBounds, layout.staffBoxes, layout.steps, selectionStepBoxes,
   ), [layout.measures, layout.measureBounds, layout.staffBoxes, layout.steps, selectionStepBoxes]);
   const current = events[step] || null;
-  const onLayout = useCallback((res) => { setLayout({ ...res, musicXml: scoreMeta.musicXml }); }, [scoreMeta.musicXml]);
+  const onLayout = useCallback((res) => { setLayout({ ...layoutInPlanBars(res), musicXml: scoreMeta.musicXml }); }, [scoreMeta.musicXml]);
+  // Everything here counts the plan's bars; the file, the fingerings and the companion screen count every bar (barIndices.js).
+  const barsKey = (barIndicesOf(layout.measures) ?? []).join();
+  const barIndices = useMemo(() => (barsKey ? barsKey.split(',').map(Number) : null), [barsKey]);
 
   // Overlay geometry must match what's on screen: after a zoom/flow/transpose
   // change the sheet repaints immediately but extraction may be deferred
@@ -2770,7 +2775,7 @@ function OpenScore({ score: scoreMeta, drillRunning, practicePlace, onUnavailabl
   // The poster rides along for the drill's status line (LearnLab), which leads with the piece.
   // The Learn file's fingerings ride with the score into the drill (LearnCoach -> LearnLab -> ExerciseRun -> ScorePassage),
   // where the child practises them; the server sends them only while they match this score.
-  const learnScore = useMemo(() => ({ id: scoreMeta.id, title: meta.title, musicXml: scoreMeta.musicXml, splashImage: scoreMeta.splashImage || null, fingerings: scoreMeta.learnFile?.fingerings ?? null }), [meta.title, scoreMeta.id, scoreMeta.musicXml, scoreMeta.splashImage, scoreMeta.learnFile?.fingerings]);
+  const learnScore = useMemo(() => ({ id: scoreMeta.id, title: meta.title, musicXml: scoreMeta.musicXml, splashImage: scoreMeta.splashImage || null, barIndices, fingerings: scoreMeta.learnFile?.fingerings ?? null }), [barIndices, meta.title, scoreMeta.id, scoreMeta.musicXml, scoreMeta.splashImage, scoreMeta.learnFile?.fingerings]);
   const learnSegmentMetadata = useMemo(() => Object.fromEntries(
     learnPlan.segments.map((segment) => [segment.id, { fingerprint: segment.fingerprint }]),
   ), [learnPlan.segments]);
@@ -2834,6 +2839,7 @@ function OpenScore({ score: scoreMeta, drillRunning, practicePlace, onUnavailabl
   // The finger numbers over each system (FingeringLayer reports them once drawn) are kept on its page with it.
   const [fingerInk, setFingerInk] = useState(NO_FINGER_INK);
   const fingerStrips = fingeringsShown ? fingerInk : NO_FINGER_INK;
+  const fileSteps = useMemo(() => (barIndices ? layout.steps.map((item) => ({ ...item, measure: fileBar(barIndices, item.measure) })) : layout.steps), [barIndices, layout.steps]);
   const pageOverlayInk = useMemo(() => {
     if (!roadmapLearn && !fingerStrips.heads.length) return null;
     return (ink) => [...(roadmapLearn ? passageNumberInk(ink) : []), ...fingerStrips.heads];
@@ -2847,11 +2853,21 @@ function OpenScore({ score: scoreMeta, drillRunning, practicePlace, onUnavailabl
   // The bars on screen, as measure indices in the file: a drill's or a chosen passage's own, else those of the page.
   // `layout.measures` skips a bar with no notes, so a page's rows are read back to the file's indices through it.
   const pageBars = layoutFresh && paging.shown && layout.measures?.length
-    ? { from: layout.measures[paging.shown.first]?.index, to: layout.measures[paging.shown.last]?.index } : null;
-  const passageBars = mode === 'learn' && selectedPassage ? { from: selectedPassage.inMeasure, to: selectedPassage.outMeasure } : null;
+    ? { from: fileBar(barIndices, paging.shown.first), to: fileBar(barIndices, paging.shown.last) } : null;
+  const passageBars = mode === 'learn' && selectedPassage ? { from: fileBar(barIndices, selectedPassage.inMeasure), to: fileBar(barIndices, selectedPassage.outMeasure) } : null;
   const barsOnScreen = practicePlace.bars ?? passageBars ?? pageBars;
-  usePianoPractice(scoreMeta.id, drillRunning || performing,
-    barsOnScreen && { contentId: scoreMeta.id, count: meta.measures, ...barsOnScreen, ...practicePlace.step });
+  const cursorMeasure = current ? (layout.steps?.[step]?.measure ?? null) : null;
+  // The bar being played: an open drill's own, else the cursor's while something moves it.
+  const playingBar = practicePlace.playing?.bar ?? (!practicePlace.bars && (running || performGuided) && cursorMeasure != null ? fileBar(barIndices, cursorMeasure) : null);
+  usePianoPractice(meta.title, drillRunning || performing,
+    barsOnScreen && { contentId: scoreMeta.id, count: meta.measures, ...barsOnScreen, playing: playingBar, ...practicePlace.step }, scoreMeta.splashImage || null);
+  // The same page for a teacher on the line: its bars and the cursor's place in them. An open drill says its own.
+  const cursorBar = cursorMeasure != null && scoreOverlays && !roadmapLearn && layoutFresh ? fileBar(barIndices, cursorMeasure) : null;
+  const barStart = cursorBar == null ? null : layout.measureMap?.find((bar) => bar.index === cursorBar)?.onsetQuarter ?? null;
+  useStudentView('page', {
+    title: meta.title, ...practicePlace.step, ...(barsOnScreen ?? {}),
+    at: barStart == null ? null : { bar: cursorBar, quarter: Math.max(0, layout.steps[step].onsetQuarter - barStart) },
+  }, scoreMeta.musicXml);
   const passageNumbers = useMemo(() => placePassageNumbers(paging.ink), [placePassageNumbers, paging.ink]);
   // What the page shows of the engraving: its cut, inside the window. A passage number is drawn whole here or not at all.
   const pageTop = paging.page?.top; const pageBottom = paging.page?.bottom; const pageShift = paging.page?.shift;
@@ -2863,7 +2879,6 @@ function OpenScore({ score: scoreMeta, drillRunning, practicePlace, onUnavailabl
   // systems are read before they are needed and the cursor never leaves the
   // screen. A page turned by hand stays until the cursor next moves. Skipped
   // while the reported layout is stale (mid re-engrave).
-  const cursorMeasure = current ? (layout.steps?.[step]?.measure ?? null) : null;
   const followAhead = running || followGate;
   const followMeasure = paging.followMeasure;
   useEffect(() => {
@@ -3064,7 +3079,7 @@ function OpenScore({ score: scoreMeta, drillRunning, practicePlace, onUnavailabl
     <LearnLaunchpad
       segment={selectedPassage}
       preview={<ScorePassage musicXml={learnScore.musicXml} sourceId={learnScore.id} measures={selectedPassage.printedMeasures}
-        rangeIndices={{ start: selectedPassage.inMeasure, end: selectedPassage.outMeasure }} activeParts={selectedPassage.playableParts} keepWholePassage />}
+        rangeIndices={{ start: selectedPassage.inMeasure, end: selectedPassage.outMeasure }} barIndices={barIndices} activeParts={selectedPassage.playableParts} keepWholePassage />}
       result={learnResult}
       initialView={learnLaunchpadView}
       initialChoice={learnChoice}
@@ -3142,7 +3157,7 @@ function OpenScore({ score: scoreMeta, drillRunning, practicePlace, onUnavailabl
               cursor and the marks so those paint above the numbers. */}
           {fingeringsShown && (
             <FingeringLayer
-              steps={layout.steps}
+              steps={fileSteps}
               fingerings={scoreMeta.learnFile.fingerings}
               lineSpacing={layout.staffBoxes?.[0]?.lineSpacing}
               staffBoxes={layout.staffBoxes}

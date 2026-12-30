@@ -7,7 +7,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { roomAccess } from '#api/middleware/screenIdentityResolver.mjs';
 import { createLocalFileResource } from '#system/http/streamFile.mjs';
 import { routerFixture } from '../../../tests/_lib/api-contract/routerFixture.mjs';
-import { createGamingRouter } from './server/api/gaming.mjs';
+import { createGamingRouter } from './server/composition/gamingHttp.mjs';
 import { GamingMediaService } from './server/application/GamingMediaService.mjs';
 import { createGamingApiModule } from './server/composition/gamingApi.mjs';
 import * as sharedScreenPolicy from '#apps/auth/sharedScreen.mjs';

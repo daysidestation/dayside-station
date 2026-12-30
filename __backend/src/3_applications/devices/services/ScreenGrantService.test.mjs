@@ -26,7 +26,7 @@ beforeEach(async () => {
     onLead: () => { if (old) notifications.push(grants.current(old)); },
   });
   await pairs.tick();
-  now = 12000;
+  now = 24000;
   old = { householdId: 'home', deviceId: 'desk', ...grants.claim('desk', 'a') };
   expect(grants.current(old)).toBe(true);
 });
@@ -46,15 +46,15 @@ it('revoked', async () => {
 });
 it('noAck', async () => {
   await transfer();
-  expect([11999, 12000].map(t => {
-    now = 12000 + t;
+  expect([23999, 24000].map(t => {
+    now = 24000 + t;
     return !!grants.claim('tv', 'b');
   })).toEqual([false, true]);
 });
 it('restart', () => {
   const next = make();
   next.changeOwner('tv', 'desk');
-  now += 11999;
+  now += 23999;
   expect(next.claim('desk', 'b')).toBeNull();
   now++;
   expect(next.claim('desk', 'b')).toMatchObject({ generation: expect.not.stringMatching(old.generation), sessionId: old.sessionId });
@@ -68,7 +68,7 @@ it('requires a matching teardown and ignores stale releases and renewals', async
   expect(next.sessionId).toBe(old.sessionId);
   grants.release(old);
   expect(grants.claim('tv', 'b', next.generation)).toEqual(next);
-  now += 12000;
+  now += 24000;
   expect(grants.claim('tv', 'b', next.generation)).toBeNull();
 });
 function api(screenPairs = pairs) {
@@ -109,7 +109,7 @@ it('accepts only the verified station and rejects a stale renewal', async () => 
   await client.post(path.replace('desk', 'tv')).set(headers).send(claim).expect(403);
   grants.release(old);
   const { body } = await client.post(path).set(headers).send(claim).expect(200);
-  expect(body).toMatchObject({ instanceId: 'a', ttlMs: 12000, sessionId: old.sessionId });
+  expect(body).toMatchObject({ instanceId: 'a', ttlMs: 24000, sessionId: old.sessionId });
   await client.post(path).set(headers).send({ ...body, op: 'renew' }).expect(200);
   await client.post(path).set(headers).send({ ...body, op: 'release' }).expect(204);
   await client.post(path).set(headers).send({ ...body, op: 'renew' }).expect(409);
@@ -120,10 +120,10 @@ it('counts presence on either display across a transfer and detects a gap over 6
   await transfer();
   now += 2000;
   grants.observe('tv');
-  expect(grants.contactFor('desk')).toEqual({ since: 12000, lastContact: 18000 });
+  expect(grants.contactFor('desk')).toEqual({ since: 24000, lastContact: 30000 });
   now += 6001;
   grants.observe('desk');
-  expect(grants.contactFor('tv')).toEqual({ since: 24001, lastContact: 24001 });
+  expect(grants.contactFor('tv')).toEqual({ since: 36001, lastContact: 36001 });
 });
 
 it('uses elapsed time for boot and replacement even when the wall clock jumps forward', async () => {
@@ -135,7 +135,7 @@ it('uses elapsed time for boot and replacement even when the wall clock jumps fo
   expect(grants.current(old)).toBe(true);
   expect(restarted.claim('desk', 'b')).toBeNull();
   await transfer();
-  now += 7999;
+  now += 19999;
   expect(grants.claim('tv', 'b')).toBeNull();
   now++;
   expect(grants.claim('tv', 'b')).toBeTruthy();

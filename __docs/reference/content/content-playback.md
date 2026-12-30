@@ -10,56 +10,48 @@ All content formats resolve through a single Play API endpoint. The frontend nev
 
 **Route**: `GET /api/v1/play/:source/*`
 
-The content ID goes through the resolution chain (see content-model.md), the appropriate driver's `getItem()` is called (returning a PlayableItem), the API layer adds a `format` field via `resolveFormat.mjs`, and the response tells the frontend which renderer to use.
+The id is resolved ([ContentIdResolver](content-id-resolver.md)), the source's `getItem()` answers the item, the server adds its `format` ([Content model](content-model.md#content-format)), and the format tells the frontend which renderer to use.
 
-**Request examples** (all equivalent via resolution chain):
+**Request examples**:
 ```
-GET /api/v1/play/hymn-library/198     # exact instance
-GET /api/v1/play/singalong/hymn/198   # format match
-GET /api/v1/play/hymn/198             # alias resolution
-GET /api/v1/play/plex-main/12345      # exact instance
-GET /api/v1/play/plex/12345           # driver match (tries default first)
-GET /api/v1/play/app/webcam           # app-registry driver
+GET /api/v1/play/singalong/hymn/198
+GET /api/v1/play/hymn/198             # through the alias
+GET /api/v1/play/plex/12345
+GET /api/v1/play/app/webcam
 ```
 
-**Response** (common fields + format-specific):
+**Response** (`PlayResponseService.toPlayResponse`; a field with no value is left out):
 ```json
 {
+  "id": "singalong:hymn/198",
+  "assetId": "singalong:hymn/198",
   "format": "singalong",
-  "contentId": "hymn-library:198",
-  "title": "I Stand All Amazed",
+  "mediaType": "audio",
+  "mediaUrl": "/api/v1/stream/singalong/hymn/198",
+  "title": "Example Hymn",
   "duration": 180,
-  "thumbnail": "/api/v1/display/hymn-library/198",
-
-  "audioUrl": "/api/v1/stream/hymn-library/198",
-  "verses": [["I stand all amazed at the love Jesus offers me,", "..."], ["..."]],
-  "verseCount": 4
+  "resumable": false,
+  "thumbnail": "/api/v1/display/singalong/hymn/198",
+  "content": { "type": "verses", "data": [["First line,", "second line"], ["..."]] },
+  "metadata": {}
 }
 ```
 
-### Format-Specific Response Fields
-
-| Format | Additional Fields |
+| Format | Fields that matter for it |
 |--------|------------------|
-| `video` / `dash_video` | `mediaUrl`, `mediaType`, `resumePosition`, `maxVideoBitrate` |
-| `audio` | `mediaUrl`, `mediaType`, `albumArt`, `artist`, `album` |
-| `singalong` | `audioUrl`, `verses` (array of verse arrays, each verse an array of line strings), `verseCount`, `duration` (from audio file via `music-metadata`) |
-| `readalong` | `audioUrl`, `text`/`verses`, `ambientAudioUrl`, `videoUrl` (optional, for talks) |
-| `readable_paged` | `manifestUrl`, `totalPages`, and `resume_position` (the page it was left at) when there is one. See [Paged documents](#paged-documents) |
-| `readable_flow` | `contentUrl` (the book's file), `metadata.fileFormat`, and `resume_position` (the page it was left at) when there is one. See [Ebooks](#ebooks) |
-| `app` | `appId`, `appParam`, `appConfig` |
-| `image` | `imageUrl`, `dimensions` |
+| `video`, `dash_video`, `hls_video`, `audio` | `mediaUrl`, `mediaType`, `duration`, `isLive`, `fileVersion`, `qualityOptions` |
+| `singalong` | `mediaUrl`, `content` (`{type, data}`), `style` |
+| `readalong` | `mediaUrl`, `content`, `style`, `subtitle`, `ambientUrl`, and `videoUrl` for a talk |
+| `readable_paged` | `manifestUrl`, `totalPages`. See [Paged documents](#paged-documents) |
+| `readable_flow` | `contentUrl` (the book's file), `metadata.fileFormat`. See [Ebooks](#ebooks) |
+| `app` | `id` names the app |
+| `image` | `mediaUrl` or `image` |
 
-### What This Replaces
+A resumable item adds `resume_position`, `resume_percent` and `lastPlayedAt` when there is a saved place. In a readable item
+the place is a page.
 
-The frontend used to call a different endpoint per content type:
-- Plex/media → `fetchMediaInfo()` → `/api/v1/play/`
-- Hymns → `DaysideAPI('api/v1/local-content/hymn/...')`
-- Scripture → `DaysideAPI('api/v1/local-content/scripture/...')`
-- Talks → `DaysideAPI('api/v1/local-content/talk/...')`
-- Poems → `DaysideAPI('api/v1/local-content/poem/...')`
-
-All of these are now the unified Play API. The `local-content` routes still answer: see [their Catalog equivalents and clients](./content-sources.md#legacy-routes-and-their-catalog-equivalents).
+The old `local-content` routes still answer: see
+[their Catalog equivalents and clients](./content-sources.md#legacy-routes-and-their-catalog-equivalents).
 
 ---
 
@@ -71,19 +63,19 @@ Resolves a container to an ordered list of playable items. Each item in the resp
 
 **Request**:
 ```
-GET /api/v1/queue/plex-main/67890?shuffle=true&limit=10
+GET /api/v1/queue/plex/67890?shuffle=true&limit=10
 ```
 
 **Response**:
 ```json
 {
-  "source": "plex-main",
-  "id": "plex-main:67890",
+  "source": "plex",
+  "id": "plex:67890",
   "count": 10,
   "totalDuration": 13200,
   "items": [
     {
-      "id": "plex-main:12345",
+      "id": "plex:12345",
       "title": "S01E01 - Pilot",
       "format": "video",
       "mediaUrl": "...",
@@ -171,9 +163,9 @@ GET /api/v1/queue/plex/727787
 
 **Old clients keep working.** The order of a show or music list is unchanged
 and carries no `startIndex`. A client that ignores `startIndex` on a book
-starts at part 1 (at its saved place, if any) and plays the book in order;
-before 2026-11-26 the queue answered a book as unwatched parts first
-(`[p3,p4,p5,p1,p2]`), which replayed earlier parts after the last one.
+starts at part 1 (at its saved place, if any) and plays the book in order. A
+book is never answered with its unwatched parts first, because that would
+replay earlier parts after the last one.
 
 Who reads `startIndex`:
 
@@ -190,10 +182,10 @@ Queues can contain items of **mixed formats**:
 ```json
 {
   "items": [
-    { "id": "hymn-library:198", "format": "singalong", "title": "Opening Hymn" },
+    { "id": "singalong:hymn/198", "format": "singalong", "title": "Opening Hymn" },
     { "id": "app:gratitude", "format": "app", "title": "Gratitude Activity" },
-    { "id": "plex-main:12345", "format": "video", "title": "Lesson Video" },
-    { "id": "scriptures:john-3-16", "format": "readalong", "title": "Scripture" }
+    { "id": "plex:12345", "format": "video", "title": "Lesson Video" },
+    { "id": "readalong:scripture/john-3-16", "format": "readalong", "title": "Scripture" }
   ]
 }
 ```
@@ -298,31 +290,38 @@ A manifest whose `kind` or `terms` is not valid is logged once at startup:
 
 ### `art`
 
-`{url, shape}`, `shape` one of `square`, `tall`, `landscape`, `vertical`: from the
-picture's size when known, else the source's hint (Plex track/album square, episode
-landscape, movie tall, or landscape when no agent matched the film, which has a frame of the
-video for a picture), else the kind's default.
+`{url, shape}` on every item, container and list row; `shape` is always one of `square`,
+`tall`, `landscape`, `vertical`. No picture is opened to find its shape. It comes from, in
+this order (`domain/media/mediaArt.mjs`):
 
----
+1. the picture's size, when the source's own record has it (`width`/`height`, `thumbRatio`);
+2. the shape the source states (`artShape`): Plex says a film whose agent matched nothing is
+   `landscape`, since its picture is a frame of the video, and an episode with no still is
+   `tall`, since it shows its season's poster. Every Plex row is made in `plexRows.mjs`, which
+   says it, so an item has one shape in search, a list, its own answer and the picks;
+3. what the item is, by this table (`SHAPES`): its type first, then its media kind. A
+   `collection` takes the shape of what it holds, by the library it is in
+   (`librarySectionType`): films or shows `tall`, music `square`. For any other `collection`,
+   and a `series`, the kind goes first.
 
-## Compose API (Multi-Track)
+| Shape | What the item is |
+|-------|------------------|
+| `tall` | film, movie, show, series, season, book, ebook, audiobook, issue, magazine, comic |
+| `landscape` | episode, video, clip, short, recording, course, sessions, collection, image, photo, slideshow |
+| `square` | music, artist, album, track, song, playlist, program, query, game, console, talks, poems, scripture, hymns, songs, author, person, unknown |
 
-**Route**: `POST /api/v1/content/compose`
+An item the table does not name is `landscape` when it plays a video, else `square`.
+`vertical` (a clip held upright) comes only from a size or a stated shape. A picture that
+does not fit its shape exactly is shown whole in it, never cropped.
 
-Resolves multiple content IDs into a composite presentation with visual and audio tracks.
+Lists that say it on every row (`withArt`): `media/suggestions`, `media/picks`, `media/queue`,
+`media/occasions` (an occasion has no picture: its `url` is `null`),
+`media/household/{carry-on,recent,history,favourites}`,
+`media/screens/:id/{played-earlier,played-here}` `content/query/list`
+and `content/query/search` (and its stream).
 
-**Request**:
-```json
-{ "sources": ["app:screensaver", "plex-main:99"] }
-```
-
-**Response**:
-```json
-{
-  "visual": { "category": "app", "app": "screensaver" },
-  "audio": { "contentId": "plex-main:99", "format": "audio", "mediaUrl": "..." }
-}
-```
+The browser reads a shape in one place, `browse/artShape.js` in the Library app, which draws
+`vertical` in the tall frame. The phone's player has a box for it.
 
 ---
 
@@ -331,35 +330,31 @@ Resolves multiple content IDs into a composite presentation with visual and audi
 The Player component routes content to the appropriate renderer based on the resolved `format` field.
 
 ```
-Player.jsx (orchestrator)
-│
-├─ Routing decision (top-level):
-│  ├─ Composite props (visual + audio, sources, overlay) → CompositePlayer
-│  └─ Single item → SinglePlayer
-│
-├─ CompositePlayer
-│  ├─ Resolves sources via Compose API if unresolved
-│  ├─ Visual track → VisualRenderer
-│  └─ Audio track → nested Player instance
-│
-└─ SinglePlayer.jsx
-   ├─ Step 1: Resolve via fetchMediaInfo() → /api/v1/play/ + /api/v1/info/
-   │
-   └─ Step 2: Dispatch by format field
-      ├─ video / dash_video → VideoPlayer
+Player.jsx (queue, overlays, recovery)
+├─ AmbientLayer      background music behind a reading
+├─ AudioLayer        the queue's own audio track, in a nested Player
+└─ SinglePlayer.jsx  one item
+   ├─ asks /api/v1/play/ for the item
+   └─ draws it by format
+      ├─ video / dash_video / hls_video → VideoPlayer
       ├─ audio → AudioPlayer
+      ├─ image → ImageFrame
       ├─ singalong → SingalongScroller
       ├─ readalong → ReadalongScroller
       ├─ readable_paged → PagedReader
       ├─ readable_flow → FlowReader
       ├─ app → PlayableAppShell
-      ├─ image → ImageDisplay
+      ├─ titlecard → TitleCardRenderer
+      ├─ webview → WebViewRenderer
       └─ game, or any format with no renderer → a message that this screen can't show it
 ```
 
-All renderers implement the **Playable Contract** (see content-model.md), which means the queue controller doesn't need to know what format is being rendered — it just passes `advance`, `clear`, `shader`, `volume` and receives `onPlaybackMetrics` back.
+All renderers implement the **Playable Contract** (below), so the queue controller doesn't need to know what format is being rendered — it just passes `advance`, `clear`, `shader`, `volume` and receives `onPlaybackMetrics` back.
 
 ### Playable Format Registry
+
+The registry also names a `slideshow` format, but its component only shows a label. A slideshow is a queue of `image` items
+([Content slideshows](content-slideshows.md)).
 
 The format→component mapping lives in `__capabilities/playback/browser/player/lib/registry.js`, not in SinglePlayer. To add a new playable content type:
 
@@ -373,10 +368,11 @@ The format→component mapping lives in `__capabilities/playback/browser/player/
 | Export | Purpose |
 |--------|---------|
 | `getRenderer(format)` | Returns the component for a content format, or `null` |
-| `isMediaFormat(format)` | Returns `true` for video/audio/dash_video |
+| `isMediaFormat(format)` | Returns `true` for `video`, `dash_video`, `hls_video`, `audio` and `image`, which SinglePlayer draws itself |
+| `cannotDraw(format)` | Returns `true` for a named format that nothing here can draw |
 | `getRegisteredFormats()` | Returns array of registered format names |
 
-**For non-media renderers** (apps, future slideshow/pageturner), use the `usePlayableLifecycle` hook from `__capabilities/playback/browser/player/hooks/usePlayableLifecycle.js` to handle startup signal, metadata reporting, and media access registration in one call instead of manual `useEffect` wiring.
+**For non-media renderers**, use the `usePlayableLifecycle` hook from `__capabilities/playback/browser/player/hooks/usePlayableLifecycle.js` to handle metadata reporting and media access registration in one call instead of manual `useEffect` wiring.
 
 ### Queue Controller
 
@@ -425,7 +421,7 @@ Every renderer of playable content implements the Playable Contract. This is the
 | ReadalongScroller | readalong | `<audio>` (embedded, optional) | Full (via ContentScroller → useMediaReporter) |
 | PlayableAppShell | app | None (app-defined) | Via `usePlayableLifecycle` hook — delegates to AppContainer |
 
-Note: `onResolvedMeta` is called at the SinglePlayer level after content resolution, not by individual renderers. (`onStartupSignal` was removed 2026-07-09 — it had been a no-op since the January resilience gutting; startup detection is owned by `useMediaResilience`'s deadline + progress signals.)
+Note: `onResolvedMeta` is called at the SinglePlayer level after content resolution, not by individual renderers. Startup is detected by `useMediaResilience`, from its deadline and the progress signals.
 
 ### DASH Video Playback (`dash_video`)
 
@@ -445,19 +441,19 @@ DASH video uses the `<dash-video>` web component (from `dash-video-element`), wh
 
 **DASH resume and the Plex offset model:**
 
-The stream URL includes `?offset=<seconds>` to tell Plex where to start transcoding. However, Plex's MPD still declares the **full video timeline** (0 to total duration). Segments before the offset are empty/0-byte because Plex only transcoded from the offset forward.
+A resumed stream URL includes `start=<seconds>` to tell Plex where to start transcoding. However, Plex's MPD still declares the **full video timeline** (0 to total duration). Segments before the offset are empty/0-byte because Plex only transcoded from the offset forward.
 
-This means the client **must** seek to the offset position after the manifest loads. Without this seek, dash.js starts at segment 0 and receives empty data, causing stalls.
+This means the client **must** seek to that position after the manifest loads, unless the element is there already. Without this seek, dash.js starts at segment 0 and receives empty data, causing stalls.
 
 **Seek strategy (in `useCommonMediaController.js`):**
 
-1. The controller determines the seek target from `startTime` (prop) or extracts `offset` from the stream URL as a fallback
+1. The controller determines the seek target from `startTime` (prop) or takes `start` from the stream URL as a fallback
 2. Seek is applied at the earliest reliable point: `loadedmetadata` event, `timeupdate` fallback, or immediately if `readyState >= 1`
 3. The seek uses `container.api.seek()` (dash.js API) when available, falling back to `mediaEl.currentTime`
 
 ```
 startTime (prop) > 0  →  seek to startTime
-startTime = 0, URL has ?offset=N  →  seek to N (extracted from URL)
+startTime = 0, URL has start=N  →  seek to N (extracted from URL)
 no offset  →  play from beginning
 ```
 
@@ -477,47 +473,15 @@ The `<dash-video>` element has no `destroy()` method. On unmount, `cleanupDashEl
 
 Without explicit cleanup, orphaned SourceBuffers from rapid remount cycles accumulate — Firefox has lower SourceBuffer quotas than Chrome and hits ceilings faster.
 
-### Future Extension: Intra-Item Stepping
+### Stepping inside an item
 
-The current Playable Contract handles **inter-item** advancement only: `advance()` moves to the next queue item. Some content types (slideshow, pageturner, presentation) need **intra-item** stepping — advancing within a single queue item (next slide, next page).
-
-**Planned approach:** Follow the `onRegisterMediaAccess` pattern. A steppable renderer would register step accessors:
-
-```javascript
-onRegisterStepAccess({
-  step: (direction) => { /* +1 next, -1 prev */ },
-  totalSteps: 20,
-  currentStep: 3
-})
-```
-
-Player would use this to:
-- Route arrow keys to the step function instead of seek
-- Display step progress (e.g., "3 / 20") in the seek bar area
-
-**Key design decisions:**
-- **Renderer-driven, not queue-driven** — the queue controller stays unaware of intra-item state. Stepping is a UI concern between the user, the player chrome, and the renderer.
-- **Optional capability** — renderers that don't register step access behave exactly as today. No changes to existing renderers.
-- **`usePlayableLifecycle` extension** — when built, add a `stepAccess` parameter alongside the existing `mediaAccess` parameter.
-
-**Not yet implemented.** Build this when the first steppable renderer (Slideshow) is created.
+`advance()` moves to the next queue item. Moving inside one (the next page) is the renderer's own work: `PagedReader`
+and `FlowReader` turn their pages. The queue does not know about it.
 
 ### PlayableAppShell
 
-The new renderer for `app` format content. Wraps interactive apps (webcam, gratitude, family-selector, etc.) with the Playable Contract.
-
-**How it works:**
-1. Receives resolved play info: `{ format: 'app', appId: 'webcam', appParam: null }`
-2. Loads the app component via `appRegistry.getApp(appId)`
-3. Wraps the app with Playable Contract callbacks
-4. App calls `advance()` when done (timer, user action, or event)
-5. App optionally reports progress via `onPlaybackMetrics`
-
-**App-specific contract extensions:**
-- Apps receive `advance()` to self-terminate
-- Apps receive `pause()` / `resume()` for external lifecycle control
-- Apps without inherent progress report 0% until they call `advance()` (then 100%)
-- Apps with timed behavior can report progress: `onPlaybackMetrics({ seconds: 15, duration: 30 })`
+Draws an `app` item. It takes the app's id from the content id and opens it in `AppContainer`, with the list item's `params`
+when there are any. Closing the app ends the item. The shell reports no playback progress.
 
 ---
 
@@ -635,39 +599,25 @@ An ebook is a `readable_flow` item, opened by `FlowReader`. The play answer name
 
 | Action | Wrapper | Queue? | Contract? | Use case |
 |--------|---------|--------|-----------|----------|
-| `play: { contentId: 'app:webcam' }` | PlayableAppShell | Yes | Playable Contract | App in a queue, auto-advances |
+| `play: { contentId: 'app:webcam' }` | PlayableAppShell | Yes | Playable Contract | App in a queue. Closing it ends the item |
 | `open: 'webcam'` | AppContainer | No | ESC only | Standalone app, manual dismiss |
 
-Same app component. Different lifecycle wrapper. An app doesn't need to know which wrapper it's in — PlayableAppShell and AppContainer both pass appropriate callbacks.
+It is the same app component in both, and it does not need to know which.
 
 ---
 
-## Composite Playback
+## Music under a queue
 
-Composite playback layers a visual track and an audio track into a coordinated presentation.
+A queue may carry its own audio track, which the Player plays in a nested Player (`AudioLayer`) while the queue shows videos,
+pictures or title cards. A saved query sets it with `audio:`: see [Content slideshows](content-slideshows.md). When a video
+with sound comes up, `behavior` says what the music does: `pause` (the default), `duck` or `skip`.
 
-### Track Types
+`POST /api/v1/content/compose` (`{ "sources": ["visual:immich:<id>", "audio:plex:<id>"] }`) answers a visual and an audio track
+as data (`ComposePresentationUseCase`). No screen calls it.
 
-**Visual track** (what you see):
-- App components: screensaver, clock, blackout, art-frame
-- Media: image carousel, video
+---
 
-**Audio track** (what you hear):
-- Any playable audio content
-- Managed by a nested Player instance with isolated session
-
-### Coordination
-
-- Visual advances can be timed, synced to audio markers, or manual
-- Each track gets an isolated playback session
-- Overlays (loading, paused) coordinated via CompositeControllerContext
-
-### Specifying Composite Playback
-
-```
-?play=app:screensaver,plex-main:99    # screensaver visual + plex audio
-?play=plex:12345&overlay=plex:99      # video + audio overlay
-```
+## Where a play starts
 
 ### Which saved spots resume
 
@@ -728,19 +678,13 @@ The SVG is returned with `Content-Type: image/svg+xml` and renders natively in `
 
 Readalong content types (talks, scriptures) support ambient background audio — soft music layered under the main narration.
 
-### How It Works
+The collection's manifest declares `ambient: true`. The server picks one of the 115 tracks in `media/audio/ambient/` at random
+for each play and names it as `ambientUrl`. It picks none for a recording that has music already (`musicRecordings` in the
+manifest).
 
-1. The collection manifest declares `ambient: true`
-2. The frontend (ReadalongScroller) generates a random track from 115 numbered ambient MP3s
-3. The ambient track plays at 10% of the main audio volume
-4. Ambient audio fades in after a delay and fades out when playback ends
-
-### Configuration
-
-- **Track pool**: `/media/audio/ambient/001.mp3` through `/media/audio/ambient/115.mp3`
-- **Volume**: Always 10% of the main volume (`mainVolume * 0.1`)
-- **Fade**: `fadeInDelay: 750ms`, `fadeOutStep: 0.01`, `fadeOutInterval: 400ms`
-- **Eligible types**: Determined by the collection manifest's `ambient: true` setting. The backend returns an `ambientUrl` field in the Play API response when ambient audio is enabled.
+`AmbientLayer` plays it at 10% of the main volume, or at the item's `ambientVolume`. It sits above the item, so the music goes
+on when the queue moves from one reading to the next with the same track, and crosses over in 1.5 seconds when the track
+changes.
 
 ## Presentation contract and the intro slot
 

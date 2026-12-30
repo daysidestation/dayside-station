@@ -1,7 +1,9 @@
+import { IconHourglassHigh } from '@tabler/icons-react';
 import React, { useContext, useLayoutEffect, useEffect, useMemo, useRef, useState } from 'react';
 import { useScreenData } from "../../../../../../__capabilities/screen-host/browser/data.mjs";
 import { useFitnessScreen } from "../../useFitnessScreen.js";
 import { resolveUserDisplayName } from "../../hooks/fitness/DisplayNameResolver.js";
+import { Skeleton } from '@/lib/ui/Skeleton.jsx';
 import RingIcon from '@/lib/icons/RingIcon.jsx';
 import CoinIcon from '@/lib/icons/CoinIcon.jsx';
 import GemIcon from '@/lib/icons/GemIcon.jsx';
@@ -112,20 +114,34 @@ function Avatar({ id, name }) {
   return <img className="fitness-momentum__avatar" src={`/api/v1/static/img/users/${id}`} alt={name} onError={() => setFailed(true)} />;
 }
 
+/** The contests one person has won or leads this week, as the board draws them. */
+export function gemsOf(contests, id) {
+  return (contests ?? []).filter(c => (c.status === 'won' ? c.holderIds : c.status === 'pending' ? c.leaderIds : []).includes(id));
+}
+
 function Rail({ purse, name, onOpen }) {
+  const words = purse.gems.map(c => `${c.status === 'won' ? 'Won' : 'Leading'} ${c.label}. `).join('');
   return <button type="button" className="fitness-momentum__rail" data-pad-default="2"
-    aria-label={`${name}: ${purse.available} silver. Open weekly rewards`} onClick={onOpen}>
+    aria-label={`${name}: ${purse.available} silver. ${purse.onTheWay ? `${purse.onTheWay.amount} more on the way. ` : ''}${words}Open weekly rewards`} onClick={onOpen}>
     <span className="fitness-momentum__silver">
       <CoinIcon metal="silver" size="1em" className="fitness-momentum__coin" />
       <span className="fitness-momentum__count">{purse.available}</span>
+      {purse.onTheWay && <span className="fitness-momentum__onway"><IconHourglassHigh size="0.9em" />+{purse.onTheWay.amount}</span>}
     </span>
+    {purse.gems.length > 0 && <span className="fitness-momentum__gems">
+      {purse.gems.map(c => <span key={c.contestId} className={c.status === 'won' ? undefined : 'is-leading'}>
+        <GemIcon size="1em" color={c.color || '#8193a8'} solid />
+      </span>)}
+    </span>}
   </button>;
 }
 
-function Competition({ view: rosterView, error, learnerId, opener, onClose }) {
+function Competition({ view: rosterView, error, learnerId, name, opener, onClose }) {
   const { personal, setBoardOpen } = useContext(FitnessRewardsContext);
   const verified = learnerId && personal?.view?.learnerId === learnerId;
-  const view = verified ? personal.view : rosterView;
+  // One rider's board holds its own shape while it loads, never the family's first.
+  const loading = Boolean(learnerId && !verified && personal?.loading);
+  const view = verified ? personal.view : loading ? null : rosterView;
   const panel = useRef(null);
   const selected = useRef(null);
   const idle = useRef(null);
@@ -148,7 +164,7 @@ function Competition({ view: rosterView, error, learnerId, opener, onClose }) {
     const { contest, goal } = selected.current ?? {};
     const previous = buttons.find(button => (contest && button.dataset.contest === contest)
       || (goal && button.dataset.goal === goal));
-    const target = !detail && (previous || panel.current.querySelector('[data-contest]'));
+    const target = panel.current.querySelector('[data-back]') || (!detail && (previous || panel.current.querySelector('[data-contest]')));
     (target || buttons[0])?.focus();
   }, [detail, view?.learnerId]);
 
@@ -181,11 +197,11 @@ function Competition({ view: rosterView, error, learnerId, opener, onClose }) {
   });
   return createPortal(<div role="dialog" aria-modal="true" aria-label="Fitness rewards"
     className="fitness-competition" ref={panel} onPointerDown={reset} onScroll={reset}>
-    {!view ? <div className="economy-collection">
-      <button type="button" onClick={onClose}>Close rewards</button>
-      <p role="status">{personal.loading ? 'Loading rewards…' : 'Rewards unavailable'}</p>
+    {!view && !loading ? <div className="economy-collection">
+      <p role="status">Rewards unavailable</p>
+      <footer className="ec-exits"><button type="button" onClick={onClose}>Close rewards</button></footer>
     </div> : <RewardCollection context="fitness" layout="competition" interaction="gamepad" sections={['wallet', 'goals', 'contests']}
-      view={view} error={verified ? personal.error : error} detail={detail} onDetailChange={next => { selected.current = next; setDetail(next); }}
+      view={view} loading={loading} learner={{ id: learnerId, name }} error={verified ? personal.error : error} detail={detail} onDetailChange={next => { selected.current = next; setDetail(next); }}
       onBack={() => setDetail(null)} onClose={onClose} />}
   </div>, document.body);
 }
@@ -216,21 +232,50 @@ function Hero({ rings, loading }) {
   );
 }
 
+/** Four people's cards, for the moment before anyone on this screen is known. */
+export function MomentumShape() {
+  const weeks = Array.from({ length: 4 }, () => ({ rings: 0 }));
+  return (
+    <div className="fitness-momentum screen-surface" aria-hidden="true">
+      <div className="fitness-momentum__headline">
+        <span className="fitness-momentum__flame">🔥</span>
+        <span className="fitness-momentum__window">this week</span>
+        <span className="fitness-momentum__house-rings fitness-momentum__house-rings--skel" />
+      </div>
+      <div className="fitness-momentum__cards" style={{ '--cols': 4 }}>
+        {[1, 2, 3, 4].map(n => (
+          <div key={n} className="fitness-momentum__card">
+            <span className="fitness-momentum__who">
+              <span className="fitness-momentum__face"><Skeleton circle className="fitness-momentum__avatar" /></span>
+              <span className="fitness-momentum__name">{'\u00a0'}</span>
+            </span>
+            <Hero loading />
+            <WeekBars weeks={weeks} loading />
+            <RailPlaceholder />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export default function FitnessMomentum() {
   // The 'sessions' source returns a wrapped object ({ sessions, total, ... }),
   // not a bare array (see FitnessSessionsWidget) — unwrap before computing.
   // Before the first fetch resolves it is null/undefined → render a right-sized
   // skeleton (same layout as loaded) so hydration doesn't reflow the cards.
   const rawSessions = useScreenData('sessions');
-  const { view, error, scope, loading: reserveRails, paused, selectable = [], selectRider } = useContext(FitnessRewardsContext);
+  const { view, error, scope, loading: reading, paused, selectable = [], selectRider } = useContext(FitnessRewardsContext);
   const sessionsKnown = rawSessions != null;
   // The last good card for THIS week, painted until the fresh reads land. Another week's is dropped.
   const weekStart = mondayWeekStart();
   const cached = useMemo(() => readCache(CARD_CACHE_KEY, { version: CARD_CACHE_VERSION, week: weekStart }), [weekStart]);
+  // A place is held for Silver only before the first answer. A refresh keeps the numbers it has.
+  const reserveRails = reading && !view;
   const purseById = new Map();
   for (const row of view?.learners ?? []) {
     const available = row.learnerId === view.learnerId ? view.wallet?.available : row.available;
-    if (Number.isFinite(available)) purseById.set(row.learnerId, { available });
+    if (Number.isFinite(available)) purseById.set(row.learnerId, { available, onTheWay: row.onTheWay ?? null, gems: gemsOf(view.contests, row.learnerId) });
   }
   const { roster, householdLabel, compareWeeks, zoneRingRates } = useFitnessScreen();
   const [board, setBoard] = useState(null);
@@ -277,16 +322,27 @@ export default function FitnessMomentum() {
     }
   }, [sessionsKnown, fresh, weekStart]);
 
-  logger.sampled('momentum.render', {
+  // What the cards showed, whenever that changed: a number that goes missing can be traced to its cause.
+  const shown = JSON.stringify({
     source: sessionsKnown ? 'fresh' : (fromCache ? 'cache' : 'placeholder'),
     members: data.members.length,
     householdRings: data.household.rings,
     weekStartMs: data.household.weekStartMs,
-  },
-    { maxPerMinute: 12, aggregate: true });
+  });
+  useEffect(() => { logger.info('momentum.render', JSON.parse(shown)); }, [shown]);
+  const foot = JSON.stringify({
+    state: view ? 'ready' : reserveRails ? 'loading' : error?.status === 403 ? 'refused' : error ? 'failed' : 'unavailable',
+    silver: Object.fromEntries([...purseById].map(([id, purse]) => [id, purse.available])),
+    onTheWay: Object.fromEntries([...purseById].filter(([, purse]) => purse.onTheWay).map(([id, purse]) => [id, purse.onTheWay])),
+    gems: Object.fromEntries([...purseById].filter(([, purse]) => purse.gems.length).map(([id, purse]) => [id, purse.gems.map(c => `${c.contestId}:${c.status}`)])),
+    without: data.members.map(m => m.id).filter(id => !purseById.has(id)),
+  });
+  useEffect(() => { logger.info('momentum.silver', JSON.parse(foot)); }, [foot]);
 
   const { household, members } = data;
   const rewards = useRewardEpisodes(members.map((m) => m.id));
+  if (loading && !members.length) return <MomentumShape />;
+
   const anyActive = household.weeks.some((w) => w.rings > 0);
 
   return (
@@ -340,12 +396,13 @@ export default function FitnessMomentum() {
               ? <Rail purse={purseById.get(m.id)} name={nameById.get(m.id) || m.name} onOpen={event => openBoard(event, selectable.includes(m.id) ? m.id : null)} />
               : reserveRails ? <RailPlaceholder /> : selectable.includes(m.id) && !paused && (
                 <button type="button" className="fitness-momentum__rail" aria-label={`Open rewards for ${m.name}`}
-                  onClick={event => openBoard(event, m.id)}><GemIcon size="2em" color="#19dff5" solid /></button>
+                  onClick={event => openBoard(event, m.id)}>
+                  <CoinIcon metal="silver" size="1em" className="fitness-momentum__coin" /></button>
               )}
           </div>
         ))}
       </div>
-      {showBoard && <Competition learnerId={board.learnerId} view={view} error={error} opener={board.opener} onClose={() => setBoard(null)} />}
+      {showBoard && <Competition learnerId={board.learnerId} name={nameById.get(board.learnerId)} view={view} error={error} opener={board.opener} onClose={() => setBoard(null)} />}
       {/* The status is the one the badge showed when tapped: a poll landing mid-flow never re-mounts it. */}
       {reward && (
         <RewardEpisodeFlow

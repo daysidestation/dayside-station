@@ -34,7 +34,6 @@ function contestEntry(line) {
   const e = (line.evidence ?? []).find((x) => Number.isFinite(x.score));
   if (!e) return null;
   if (Number.isFinite(e.value) && e.unit) return { raw: e.score, value: e.value, unit: e.unit, course: e.course ?? null };
-  if (line.match?.activity === 'ring-improved') return { raw: e.score, value: Math.round(e.score), unit: 'rings-vs-usual', course: null };
   return { raw: e.score, value: e.score, unit: 'points', course: null };
 }
 
@@ -174,7 +173,10 @@ export function rewardDetails(board, roster, ruleset, terms) {
       const activity = line.match?.activity ?? (line.kind === 'ring-days' ? 'rings' : line.kind);
       personal.push({ ruleId, activity, contexts: rewardContexts(activity, rule?.award?.group),
         label: rule?.award?.label || line.label || ruleId, state: line.status, progress, target, unit, awardedAmount,
-        offeredAmount: line.priced.reward.pearls, stone: 'Pearl', color: '#ffffff', value: line.pearlGold ?? null });
+        offeredAmount: line.priced.reward.pearls, stone: 'Pearl', color: '#ffffff', value: line.pearlGold ?? null,
+        // Every day with rings, the ones short of the minimum too: `met` says which counted.
+        ...(line.kind === 'ring-days' && line.status !== 'indeterminate' && line.evidence && {
+          days: line.evidence.map(({ day, rings, state }) => ({ day, rings, met: state === 'moved' })) }) });
     }
     goals.set(learnerId, personal);
   }
@@ -200,4 +202,20 @@ export function rewardDetails(board, roster, ruleset, terms) {
     };
   });
   return { goals, contests };
+}
+
+/**
+ * One contest in a log line's words: its scores, who leads, and why nobody
+ * does (`no-scores`, `nobody-gained`, `not-eligible`, `unreadable`; null when
+ * somebody leads or has won).
+ */
+export function contestReading({ status, unit, standings, leaderIds, holderIds, contenderIds }) {
+  const leaders = holderIds.length ? holderIds : contenderIds;
+  const best = Math.max(...standings.map(s => s.value));
+  const why = leaders.length ? null
+    : status === 'unknown' ? 'unreadable'
+    : !standings.length ? 'no-scores'
+    : best <= 0 ? (unit === 'percent-vs-last-week' ? 'nobody-gained' : 'no-scores')
+    : 'not-eligible';
+  return { scores: Object.fromEntries(standings.map(s => [s.learnerId, s.value])), leaders, best: leaderIds, why };
 }

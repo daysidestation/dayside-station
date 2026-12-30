@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { act, render, screen, fireEvent, within } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 import { FleetContext } from "../fleet/FleetProvider.jsx";
 import { CastTargetProvider } from "../cast/CastTargetProvider.jsx";
@@ -27,7 +27,7 @@ vi.mock("../controller/usePlaybackPosition.js", () => ({
 }));
 vi.mock("../session/usePlayerHost.js", () => ({ usePlayerHost: (...args) => hostClaimSpy(...args) }));
 const pop = vi.fn();
-let backDestination = 'Browse';
+let backDestination = 'Catalog';
 vi.mock("./NavProvider.jsx", () => ({ useNav: () => ({ pop, push: vi.fn(), view: 'nowPlaying', backDestination }) }));
 vi.mock("./QueuePanel.jsx", () => ({ QueuePanel: () => <div data-testid="queue-stub" /> }));
 vi.mock("../household/PlayedEarlier.jsx", () => ({ PlayedEarlier: () => <div data-testid="played-earlier-stub" /> }));
@@ -46,6 +46,7 @@ vi.mock("../cast/DispatchTargetPicker.jsx", () => ({
 }));
 
 import { NowPlayingView } from "./NowPlayingView.jsx";
+import { DismissContext, DismissStackProvider } from "@/lib/ui/dismiss/DismissStackProvider.jsx";
 
 const emptyFleetEntries = new Map();
 const fleetStore = {
@@ -367,9 +368,21 @@ describe('NowPlayingView', () => {
     expect(hostClaimSpy).toHaveBeenLastCalledWith(expect.any(Object), 2, true, { forceShader: 'focused' });
     openMore();
     expect(screen.getByRole('menuitem', { name: 'Stop', exact: true })).toBeVisible();
-    // Esc leaves the expanded video.
-    fireEvent.keyDown(document.body, { key: 'Escape' });
-    expect(screen.getByTestId('now-playing-view')).not.toHaveClass('now-playing-view--expanded');
+  });
+
+  it.each(['Escape', 'Back'])('%s shrinks the expanded player before anything else', async (way) => {
+    const leavePage = vi.fn();
+    let stack;
+    const Stack = () => { stack = React.useContext(DismissContext); return null; };
+    render(<DismissStackProvider onBaseDismiss={leavePage}><Stack />{renderNowPlayingTree()}</DismissStackProvider>);
+    // At its usual size the player is the page: there is nothing to close.
+    expect(stack.closeTop(new PopStateEvent('popstate'))).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Expand video', exact: true }));
+    if (way === 'Escape') fireEvent.keyDown(document.body, { key: 'Escape' });
+    else act(() => { expect(stack.closeTop(new PopStateEvent('popstate'))).toEqual({ ownsHistoryEntry: false }); });
+    await waitFor(() => expect(screen.getByTestId('now-playing-view')).not.toHaveClass('now-playing-view--expanded'));
+    expect(leavePage).not.toHaveBeenCalled();
+    expect(stack.closeTop(new PopStateEvent('popstate'))).toBeNull();
   });
 
   it('expanded and playing, the controls hide after 3 s without a pointer move and come back on a move', () => {

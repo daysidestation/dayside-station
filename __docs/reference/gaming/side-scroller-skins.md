@@ -196,12 +196,13 @@ act and zone, with the server's own `resolveAct` and the game's own
 MEDIA_DIR=$DAYSIDE_BASE_PATH/media node_modules/.bin/vite \
   --config tests/manual-harnesses/skyline-skin-harness/vite.harness.config.mjs      # 127.0.0.1:5198
 SHOTS='mountain-pass:alpine:12,mountain-pass:<zone-id>:12,cloud-ridge:<zone-id>:22:0.4:hurt=1&damage=target-01' \
-  BROWSER=firefox node tests/manual-harnesses/shoot-skyline-skin.mjs                # → tests/manual-harnesses/out/skyline-skin/
+  node tests/manual-harnesses/shoot-skyline-skin.mjs                # → tests/manual-harnesses/out/skyline-skin/
 ```
 
 Set `WORLD_DIR` to a built world (see the Skyline Glider reference, "Levels from
 config") to render its generated acts and zones. A shot is `act:zone:time[:altitude[:state]]`; state can set `boost=1`, `hurt=1`
-and `damage=<entity-id>`. `BROWSER=firefox` matches the garage kiosk. The
+and `damage=<entity-id>`. The default browser, Chromium, is the engine of the
+garage kiosk; `BROWSER=firefox` tries the other one. The
 shooter fails on a page error, console error, failed request or missing zone
 file. The server runs with file watching off: restart it after a code change.
 

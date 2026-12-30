@@ -5,6 +5,7 @@ import * as FileIO from '#system/utils/FileIO.mjs';
 import {JsonlWorkState} from '../../../__app_modules/personal/work/server/adapters/JsonlWorkState.mjs';
 import {WorkWriteAuthority} from '../../../__app_modules/personal/work/server/adapters/WorkWriteAuthority.mjs';
 import {AS_OF,quiet} from './observations.mjs';
+import {writerHost} from './writerHost.mjs';
 export const role={enabled:true,write:true,writer_env:'fixture-prod',writer_host:'fixture-writer'};
 export const ref={provider:'todoist',accountId:'personal',kind:'task',id:'sample-task'};
 export const refKey='["todoist","personal","task","sample-task"]';
@@ -14,7 +15,7 @@ export function snapshot(patch={}){return {items:[item()],containers:[],events:[
 export function harness(){
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'work-state-')),resources=[];
  const rootForUser=user=>path.join(root,user,'work');
- const make=(options={})=>{const authority=options.authority??new WorkWriteAuthority({configuration:role,environment:'fixture-prod',hostId:'fixture-writer',logger:quiet});const store=new JsonlWorkState({rootForUser,authority,io:FileIO,clock:()=>AS_OF,logger:quiet,...options});resources.push(store);return store;};
+ const make=(options={})=>{const authority=options.authority??new WorkWriteAuthority({configuration:role,environment:'fixture-prod',hostId:'fixture-writer',logger:quiet,...writerHost});const store=new JsonlWorkState({rootForUser,authority,io:FileIO,clock:()=>AS_OF,logger:quiet,...options});resources.push(store);return store;};
  return {root,rootForUser,make,async close(){for(const resource of resources)await resource.close();fs.rmSync(root,{recursive:true,force:true});}};
 }
 export async function commit(store,id,events,username='sample'){

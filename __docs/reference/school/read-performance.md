@@ -55,12 +55,11 @@ Callers get copies (or deep-frozen shared values where the caller only reads).
 The shared cache (`adapters/persistence/yamlParseCache.mjs`) is bounded at
 4,096 files, least recently used out; a failed read or parse is never kept.
 
-Two more since 2026-12-01:
+Two more readers:
 
 - The printed-activity issuance log (`YamlPrintedActivityStore`) is read
-  through the shared cache. Each status call used to re-read and re-parse the
-  learner's whole log synchronously, four calls per projection for a learner
-  with four sheets (1.24 ms to 0.16 ms per read on a 29 KB log). Missing,
+  through the shared cache, because a projection reads the learner's whole log
+  once per sheet (1.24 ms uncached, 0.16 ms cached, on a 29 KB log). Missing,
   empty, corrupt and unreadable logs are answered exactly as before.
 - Piano attempt records (`YamlPianoAttemptStore`, read by the piano course's
   challenge gate and the teacher day's piano activity) are parsed with
@@ -87,7 +86,7 @@ datastore, and its units for authored Fitness courses come from the Fitness
 playable source, which no file signature covers. Its own `catalogSignature()`
 is the base signature plus a fingerprint of what it projects (each authored
 course's projected work and units, or the fact that it is unavailable). To keep
-that honest it refreshes its projection while signing: a changed base means a
+that correct it refreshes its projection while signing: a changed base means a
 full load; an unchanged base past the wrapper's 15 s TTL re-projects only the
 authored courses from the base items it holds (the Fitness source read and
 compile every TTL paid before, but no YAML re-list); a fresh one costs nothing.
@@ -211,8 +210,8 @@ Freshness comes from **invalidation**, not from age:
   lesson's `/position`, learning probes, mount acks, story playback pings —
   because they arrive every few seconds while a child works, and the write that
   finishes the work (a sitting's close, a session's outcome) drops and
-  announces itself. Before 2026-12-01 each of those dropped every learner, which
-  emptied the cache for the whole household during study time;
+  announces itself. If each of those dropped every learner, the cache would be
+  empty for the whole household during study time;
 - a 30-minute age, the backstop for what nothing announces (a file edited by
   hand or synced in, a course episode added in Plex).
 
@@ -251,12 +250,12 @@ right after the event that caused it, or ahead of the age limit.*
 
 ### 5. Term grid: replay rarely
 
-The term grid replays each day honestly (about a second per day for a learner
+The term grid replays each day in full (about a second per day for a learner
 with a piano course). Older days are a versioned file cache. Today's and
 yesterday's rows are recomputed **together** and then held until new evidence
 for the learner — the same bus facts and write hook as above — or 15 minutes.
-Before 2026-12-01 they were trusted for 60 s and replayed one after the other,
-so every 5-minute board poll paid two replays per learner (1.4–2.3 s a read).
+Never hold them for less than the board's 5-minute poll: every poll would then pay
+two replays per learner (1.4–2.3 s a read).
 
 ### 6. The board never waits to show something
 
@@ -391,7 +390,7 @@ attempt listing above.
 
 ## Watching it
 
-Log store queries (see the repo's `CLAUDE.md` → Reading Logs):
+Log store queries (see "Reading Logs" in the [project context](../../ai-context/project-context.md)):
 
 ```bash
 # Portal request times by route

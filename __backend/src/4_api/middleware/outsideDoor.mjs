@@ -26,8 +26,8 @@ function decoded(segment) {
  * before every handler and is in force whether or not the household's access rules are.
  *
  *  - From outside the house without a valid sign-in: 401.
- *  - Signed in, naming another person in a `personal` app: 403, unless an administrator.
- *  - At home without a sign-in: as before, because household screens never sign in.
+ *  - From outside, signed in, naming another person in a `personal` app: 403, unless an administrator.
+ *  - At home: never refused, signed in or not. A sign-in must not take away what a screen beside it shows.
  *
  * It does not use `req.isLocal` or `req.roles`: the network gives those to
  * everybody who comes through the reverse proxy. __docs/reference/core/network-exposure.md
@@ -62,9 +62,8 @@ export function outsideDoor({ apps, roles = {}, fromHome = req => arrivesFromHom
       res.set('Cache-Control', 'private, no-store');
       return res.status(status).json({ error });
     };
-    if (!req.user?.sub) {
-      return fromHome(req) ? next() : refuse(401, 'Authentication required');
-    }
+    if (fromHome(req)) return next();
+    if (!req.user?.sub) return refuse(401, 'Authentication required');
     if (app.personal && namesAnother(req, app) && !administers(req.user)) return refuse(403, 'Insufficient permissions');
     return next();
   };

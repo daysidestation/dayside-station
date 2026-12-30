@@ -1,6 +1,7 @@
-// No profile, participant, assignment or grant selector from the browser.
+// No profile, participant, assignment or grant selector from the browser, except where nobody signs in:
+// there (`picked`) the first message names the learner, once.
 // Offers bind each decision to this signed endpoint and a server-side row.
-export function participantConnection(participant) {
+export function participantConnection(participant, picked = false) {
   return ({ identity, endpointId, current, send, deny, retry }) => {
     let host, closed = false, pending = Promise.resolve();
     const ctx = { native: true, identity, endpointId, version: 0, offers: new Map(), current: () => !closed && current(),
@@ -29,8 +30,17 @@ export function participantConnection(participant) {
     }
     return {
       receive(message) {
-        if (!message || typeof message !== 'object' || Array.isArray(message) || Object.keys(message).length !== 2) return deny();
+        if (!message || typeof message !== 'object' || Array.isArray(message)) return deny();
+        const naming = picked && message.type === 'assignments';
+        if (Object.keys(message).length !== (naming ? 3 : 2)) return deny();
         if (message.type === 'assignments' && typeof message.host === 'string' && (!host || host === message.host)) {
+          if (naming) {
+            const { participantId } = message;
+            const { membership } = ctx.identity;
+            if (typeof participantId !== 'string' || !/^[a-zA-Z0-9_-]{1,80}$/.test(participantId)
+                || (membership.storageKey && membership.storageKey !== participantId)) return deny();
+            ctx.identity = { ...identity, membership: { ...membership, storageKey: participantId, personId: participantId } };
+          }
           host = message.host;
           return ctx.refresh();
         }

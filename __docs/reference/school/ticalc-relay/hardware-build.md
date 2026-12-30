@@ -19,12 +19,14 @@ header-includes:
 > **Product decision:** This is a bench/prototype bring-up reference, not the
 > normal procurement path. The production relay uses a preassembled BSS138
 > level-shifter breakout and a soldered 2.5 mm jack; see
-> [`../HARDWARE.md`](../../../../__platforms/esp32/targets/ticalc-relay/HARDWARE.md). Retain the circuit below only for
-> debugging or validating a board revision.
+> [`HARDWARE.md`](../../../../__platforms/esp32/targets/ticalc-relay/HARDWARE.md). Retain the circuit below only for
+> debugging or validating a board revision. The firmware supports only this
+> four-pin circuit so far: the BSS138 pin profile that `HARDWARE.md` requires is
+> not written, so keep `transmit_enabled: false` with a breakout attached.
 
 This guide connects a TI-86 calculator's 2.5 mm link cable to an M5Stack ATOM
-Lite. The ATOM becomes a relay that can later move catalog data, lesson
-packages, and quiz results between the calculator and DaysideStation.
+Lite. The ATOM becomes a relay that moves study packages and quiz results
+between the calculator and DaysideStation.
 
 The calculator cable does **not** plug directly into the ATOM Lite. Red and
 white are 5-volt calculator signal wires. A very small protection circuit must
@@ -291,7 +293,7 @@ variables.
 | `timed out waiting for TI link handshake edge` | wrong tip/ring wiring, bad cable, calculator not ready, or a wrong GPIO wire | turn transmit off; verify continuity and all four GPIO wires |
 | `invalid TI link edge` | both lines are pulled low together | inspect red/white channels for a solder bridge or reversed MOSFET |
 | `TI packet data checksum failed` | electrical noise or marginal wiring | shorten wires, inspect ground, retry once; do not try variable writes |
-| `unexpected TI packet during screenshot transaction` | link is alive but a protocol assumption needs inspection | save `/status`; do not add variable-write code yet |
+| `unexpected TI packet during link transaction` | link is alive but a protocol assumption needs inspection | save `/status`; do not add variable-write code yet |
 
 If a failure persists, return `transmit_enabled` to `false` before changing
 hardware. The MOSFET gate pulldowns keep both calculator lines released when
@@ -301,9 +303,9 @@ the ATOM is reset or unpowered.
 
 After a successful screenshot, we know the cable, ground, dividers, MOSFET
 switches, ATOM pins, timing task, and basic TI packet framing work together.
-It does **not** yet prove variable transfer, lesson installation, catalog sync,
-or result upload. The next increment is one harmless test data variable,
-including calculator acknowledgement, readback, and interrupted-retry testing.
+It does **not** prove variable transfer, lesson installation, catalog sync,
+or result upload. The next test is one harmless data variable, including
+calculator acknowledgement, readback, and interrupted-retry testing.
 
 # After variable transfer: test calculator-initiated SchoolCalc sync
 

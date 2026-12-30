@@ -1,0 +1,33 @@
+.life-tracking {
+  .mantine-Input-input { min-height: 44px; font-size: 1rem; }
+  .life-action { justify-self: start; text-align: left; }
+}
+.life-schedule {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+  legend { font-size: .92rem; font-weight: 500; }
+  > div { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .45rem; }
+  .life-action {
+    border: 1px solid var(--life-line);
+    &[aria-pressed=true] {
+      color: var(--ds-background);
+      background: var(--life-link);
+      text-decoration: none;
+    }
+  }
+}
+.life-goal-item {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .25rem .8rem;
+  border-bottom: 1px solid var(--life-line);
+  padding-block: .4rem;
+  .life-plan__goal { flex: 1 1 15rem; border: none; }
+  > .life-row { gap: .7rem; }
+  @media (max-width: 540px) {
+    .life-plan__goal { flex-basis: 100%; padding-block-end: 0; }
+  }
+}

@@ -4,6 +4,7 @@
 // read by a person on a couch, not a developer in a log.
 
 import { isHubSpeaker } from "./speakerStart.js";
+import { isReadFormat } from "../../../../../shared/contracts/media/reading.mjs";
 import { speakerRefusalText } from "../../../../../shared/contracts/media/hubSpeaker.mjs";
 
 export { speakerRefusalText };
@@ -78,6 +79,8 @@ function fmtRemaining(position, duration) {
   return `${m}:${s}`;
 }
 
+/** Pages or a photo: it stands there, and nothing about it plays. */
+const isLookedAt = (item) => item?.format === 'image' || isReadFormat(item?.format);
 const BUSY_STATES = new Set(['playing', 'paused', 'buffering', 'stalled']);
 
 /**
@@ -118,6 +121,8 @@ export function pickerStatus(entry, device = null) {
   if (entry?.offline || (!entry?.snapshot && device?.state === 'off')) return { text: 'Asleep', tone: 'off' };
   const snap = entry?.snapshot;
   const title = snap?.currentItem?.title ?? null;
+  // Pages and photos stand there: nothing about them is paused or plays.
+  if (snap && title && BUSY_STATES.has(snap.state) && isLookedAt(snap.currentItem)) return { text: `Showing: ${title}`, tone: 'active' };
   if (snap && title && snap.state === 'paused') return { text: `Paused: ${title}`, tone: 'active' };
   if (snap && title && BUSY_STATES.has(snap.state)) return { text: `Playing: ${title}`, tone: 'active' };
   if (snap && (snap.state === 'off' || snap.state === 'standby')) return { text: 'Asleep', tone: 'off' };
@@ -173,6 +178,7 @@ export function describeBusy(entry) {
   if (!snap || entry.offline) return null;
   const title = snap.currentItem?.title ?? null;
   if (!title || !BUSY_STATES.has(snap.state)) return null;
+  if (isLookedAt(snap.currentItem)) return { phrase: `showing ${title}` };
   return { phrase: snap.state === 'paused' ? `paused on ${title}` : `playing ${title}` };
 }
 

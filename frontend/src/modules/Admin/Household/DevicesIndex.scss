@@ -102,6 +102,17 @@
   &[open] { border-bottom: 0; }
   p { padding: 6px 0; }
 }
+.devices__equipment {
+  padding-bottom: 12px;
+  h3 { margin: 12px 0 0; font-size: 1rem; font-weight: 600; color: var(--ds-text-high); }
+  h3 small { margin-left: 10px; font-weight: 400; }
+  table { width: auto; min-width: min(100%, 36rem); }
+  th, td { padding-left: 0; padding-right: 32px; }
+  td { height: 46px; }
+  td:last-child { padding-right: 0; }
+}
+.devices__rename { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px; }
+
 .devices__section + .devices__fold { margin-top: 20px; }
 
 .devices__panel {

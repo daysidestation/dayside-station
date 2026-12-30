@@ -133,7 +133,8 @@ describe('fitnessRingsProvider.standings — each learner\'s workouts', () => {
     expect(kid.sessions).toEqual([
       { sessionId: 's1', startMs: Date.parse('2026-08-24T16:00:00Z'), endMs: NOW - MIN, rings: 34, title: null, final: true },
       { sessionId: 's2', startMs: Date.parse('2026-08-25T18:00:00Z'), endMs: NOW - 31 * MIN, rings: 588, title: 'Sonic & Sega All Stars Racing', final: true },
-      { sessionId: 's3', startMs: Date.parse('2026-08-25T19:00:00Z'), endMs: Date.parse('2026-08-25T19:55:00Z'), rings: 40, title: null, final: false },
+      { sessionId: 's3', startMs: Date.parse('2026-08-25T19:00:00Z'), endMs: Date.parse('2026-08-25T19:55:00Z'), rings: 40, title: null, final: false,
+        finalAtMs: Date.parse('2026-08-25T20:25:00Z') }, // the resume window after its end
     ]);
     // A session with no rings for this learner is not one of theirs.
     expect(other.sessions).toEqual([]);

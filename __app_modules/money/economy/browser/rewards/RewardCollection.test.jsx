@@ -2,7 +2,7 @@ import { visibleContest } from '../../portable/contestVisibility.mjs';
 import React from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { RewardCollection, RewardChest, TransactionDetail } from '../public.mjs';
+import { PearlGoals, RewardCollection, RewardChest, TransactionDetail } from '../public.mjs';
 
 import { AccessSessionContext } from '@/modules/Auth/useAccessSession.js';
 import { DaysideAPI } from '@/lib/api.mjs';
@@ -48,7 +48,7 @@ it('Show one badge per contest and emphasize available Silver', () => {
   fireEvent.click(shared);
   expect(screen.getByText(/split/i)).toBeTruthy();
   expect(screen.getAllByText(/1:24/)).toHaveLength(2);
-  expect(screen.getByText(/1 week/)).toBeTruthy();
+  expect(screen.getByText('The winner sits out next week')).toBeTruthy();
   fireEvent.click(button(/Back/));
   expect(button(/Cycle race/)).toBeTruthy();
 });
@@ -214,4 +214,50 @@ it('counts personal wins beside redacted results but preserves unavailable evide
   const missing = { ...race, contestId: 'missing', status: 'unknown' };
   rerender(<Host view={{ ...view, contests: [...contests, visibleContest(missing, self)] }} />);
   expect(screen.getByLabelText('Weekly earnings').textContent).toContain('Unavailable Gems');
+});
+
+it('draws the same panels while loading, and lets nobody read them', () => {
+  const { container, rerender } = render(<RewardCollection view={null} loading learner={{ id: 'a', name: 'Kid' }} context="fitness" />);
+  expect(screen.getByRole('status')).toHaveTextContent('Loading rewards');
+  expect(screen.getByRole('heading', { name: 'Kid’s fitness rewards' })).toBeInTheDocument();
+  const body = container.querySelector('.ec-body');
+  expect(body).toHaveAttribute('aria-hidden', 'true');
+  expect(body.querySelector('button')).toBeNull();
+  for (const panel of ['.ec-totals', '.ec-goals', '.ec-contests']) expect(body.querySelector(panel)).toBeInTheDocument();
+  rerender(<RewardCollection view={null} loading={false} />);
+  expect(screen.getByRole('status')).toHaveTextContent('Rewards unavailable');
+});
+
+it('shows the rings on each day of a ring goal', () => {
+  const goal = { ruleId: 'g', activity: 'rings', label: '100 rings on 5 days', state: 'pending', progress: 1, target: 5, unit: 'days',
+    awardedAmount: 0, offeredAmount: 1, value: 1, days: [{ day: '2026-12-28', rings: 549, met: true }, { day: '2026-12-29', rings: 62, met: false }] };
+  const { container } = render(<PearlGoals goals={[goal]} week="2026-12-28" />);
+  expect([...container.querySelectorAll('.ec-days > span')].map(cell => [cell.textContent, 'met' in cell.dataset]))
+    .toEqual([['Mon549', true], ['Tue62', false], ['Wed–', false], ['Thu–', false], ['Fri–', false], ['Sat–', false]]);
+});
+
+it('puts Back and Close last on the page, where a child can reach them', () => {
+  const onClose = vi.fn(), onBack = vi.fn();
+  const { container, rerender } = render(<RewardCollection view={view} onClose={onClose} onBack={onBack} />);
+  const exits = () => container.querySelector('.economy-collection > :last-child');
+  expect(within(exits()).getAllByRole('button').map(b => b.getAttribute('aria-label') ?? b.textContent.trim())).toEqual(['Close rewards']);
+  rerender(<RewardCollection view={view} onClose={onClose} onBack={onBack} detail={{ contest: 'race' }} />);
+  expect(within(exits()).getAllByRole('button').map(b => b.getAttribute('aria-label') ?? b.textContent.trim())).toEqual(['Back', 'Close rewards']);
+  fireEvent.click(button('Close rewards'));
+  expect(onClose).toHaveBeenCalledOnce();
+  rerender(<RewardCollection view={view} interaction="display" onClose={onClose} />);
+  expect(screen.queryByRole('button', { name: 'Close rewards' })).toBeNull();
+});
+
+it('reads a gain over last week as a percentage, and says when nobody has one', () => {
+  const improved = { ...race, contestId: 'improved', activity: 'ring-improved', label: 'Most improved', unit: 'percent-vs-last-week', leaderIds: [], contenderIds: [],
+    standings: [{ learnerId: 'a', value: -34.3 }] };
+  const page = contest => <RewardCollection view={{ ...view, contests: [contest] }} detail={{ contest: 'improved' }} />;
+  const { rerender } = render(page(improved));
+  expect(screen.getByText('34% less than last week')).toBeTruthy();
+  expect(screen.getByText('Nobody has beaten last week yet')).toBeTruthy();
+  expect(screen.getByText('Ends Saturday at noon')).toBeTruthy();
+  rerender(page({ ...improved, contenderIds: ['a'], standings: [{ learnerId: 'a', value: 26.5 }] }));
+  expect(screen.getByText('27% more than last week')).toBeTruthy();
+  expect(screen.getByText('Ada leads')).toBeTruthy();
 });

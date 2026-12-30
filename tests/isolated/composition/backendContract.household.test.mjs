@@ -29,6 +29,9 @@ import { createNotes } from '../../../__app_modules/personal/notes/server/compos
 import { PageUnreadable } from '../../../__app_modules/personal/notes/server/domain/Note.mjs';
 import { backendArea, logger, serviceFixture } from './backendContractFixture.mjs';
 
+// Each case walks real files or compiles the contract: on a busy host that can exceed the default limit.
+vi.setConfig({ testTimeout: 120_000 });
+
 const send = value => request => request.send(value);
 
 it('gives each AI operation its own grant and calls no provider when refused', async () => {

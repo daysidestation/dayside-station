@@ -29,6 +29,7 @@ experiences:
       file: ./browser/assets.mjs
       exported: videocallIcon
     launch:
+      data: self
       key: videocall
       order: 1
       param:
@@ -47,6 +48,7 @@ experiences:
     label: Shared Screen
     feature: homeline
     launch:
+      data: self
       key: screen-view
       order: 2
       param:

@@ -168,3 +168,18 @@ describe('UserVideoProgressStore.summarize', () => {
     expect(summary.completed).toBe(1);
   });
 });
+
+it('reads unchanged progress once across polls and sees a replaced file immediately', () => {
+  const store = makeStore();
+  store.record({ userId: USER, plexId: '100', percent: 30 });
+  const read = vi.spyOn(fs, 'readFileSync');
+  try {
+    const items = [{ plex: '100' }];
+    expect(store.enrich(items, USER)[0].userPercent).toBe(30);
+    store.summarize(items, USER);
+    store.enrich(items, USER);
+    expect(read.mock.calls.filter(([file]) => file === PROGRESS)).toHaveLength(1);
+    store.record({ userId: USER, plexId: '100', percent: 80 });
+    expect(store.enrich(items, USER)[0].userPercent).toBe(80);
+  } finally { read.mockRestore(); }
+});

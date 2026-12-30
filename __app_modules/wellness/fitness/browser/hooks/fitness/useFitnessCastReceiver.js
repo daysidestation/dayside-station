@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { validateCommandEnvelope } from '@shared-contracts/media/envelopes.mjs';
 import getLogger from '../../../../../../frontend/src/lib/logging/Logger.js';
 import { getPlayerQueueOpRegistry, OUTCOME_WAIT_MS } from '../../../../../../__capabilities/playback/browser/contracts.mjs';
-import { setPlaybackFit, isFitMode, requestPlaybackFullscreen } from '../../../../../../__capabilities/playback/browser/playback-fit.mjs';
+import { setPlaybackFit, setPlaybackPicture, isFitMode, requestPlaybackFullscreen } from '../../../../../../__capabilities/playback/browser/playback-fit.mjs';
 import { getActionBus } from '../../../../../../__capabilities/screen-host/browser/input.mjs';
 import { getPlaybackTarget } from '../../lib/remoteButtons/remotePlaybackTarget.js';
 import { pickMoveParams } from '@shared-contracts/media/move.mjs';
@@ -97,7 +97,7 @@ export function interpretCastCommand(msg, deviceId) {
     return { reject: { code: 'UNSUPPORTED', error: `The garage screen does not take "${params.action}"` } };
   }
   if (command === 'config') {
-    if (['volume', 'mix', 'fit', 'fullscreen'].includes(params.setting)) {
+    if (['volume', 'mix', 'fit', 'picture', 'fullscreen'].includes(params.setting)) {
       return { config: { setting: params.setting, value: params.value } };
     }
     return { reject: { code: 'UNSUPPORTED', error: `The garage screen does not take the "${params.setting}" setting` } };
@@ -294,6 +294,11 @@ export function createCastHandlers({ deviceId, onPlay = () => undefined, onHome 
         ack({ ok: true });
         return;
       }
+      if (setting === 'picture') {
+        const done = setPlaybackPicture(value);
+        ack(done === 'applied' ? { ok: true } : done === 'nothing' ? NOTHING_PLAYING : { ok: false, code: 'INVALID_VALUE', error: 'picture requires { zoom: 1..4, x: 0..1, y: 0..1 }' });
+        return;
+      }
       if (setting === 'fullscreen') {
         // The player offers its fullscreen while it is open (FitnessPlayer) and answers
         // what it did; with no offer, say so at once.
@@ -317,7 +322,7 @@ export function createCastHandlers({ deviceId, onPlay = () => undefined, onHome 
   return {
     transport: handlerFor(['play', 'pause', 'stop', 'seekAbs', 'seekRel', 'rate'], run),
     queue: {},
-    config: handlerFor(['volume', 'fit', 'fullscreen', 'mix'], run),
+    config: handlerFor(['volume', 'fit', 'picture', 'fullscreen', 'mix'], run),
     input: handlerFor(['navigate', 'select', 'escape', 'home'], run),
     load: handlerFor(['play-now'], run),
   };

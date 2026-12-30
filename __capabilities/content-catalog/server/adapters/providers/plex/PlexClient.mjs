@@ -377,6 +377,8 @@ export class PlexClient {
           original: item.originalTitle || null,
           year: item.year,
           type: item.type,
+          // What a collection holds ("movie", "album").
+          subtype: item.subtype || null,
           guid: item.guid,
           thumb: item.thumb || null,
           parentThumb: item.parentThumb || null,
@@ -417,6 +419,7 @@ export class PlexClient {
       original: item.originalTitle || null,
       year: item.year,
       type: item.type,
+      subtype: item.subtype || null,
       guid: item.guid,
       thumb: item.thumb || null,
       parentThumb: item.parentThumb || null,

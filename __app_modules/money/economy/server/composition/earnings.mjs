@@ -100,7 +100,8 @@ export function cachedSheetRewards({ weeks, config, logger = console }) {
  * gate observed. Each one drops every kept board and the minute-shared
  * achievement copy. Writers that announce nothing call `onEvidenceChanged`
  * through `createEvidenceChangedHook`; the 60 s backstop is only a backstop.
- * Wide on purpose: these arrive a few times an hour.
+ * Wide on purpose: most arrive a few times an hour. The routine ones of a
+ * workout come every few seconds; `createRewardsNotifier` spaces out what they tell.
  */
 export const REWARDS_BOARD_EVIDENCE_TOPICS = Object.freeze([
   'economy.coins-changed',
@@ -137,13 +138,47 @@ export function rewardInvalidation(eventBus) {
   return () => eventBus?.broadcast?.('economy-rewards', { type: 'changed' });
 }
 
+// What a workout under way changes again and again: each autosave, and each rider's rings as a state gate.
+const ROUTINE_EVIDENCE = new Set(['state-gates', 'fitness.session-saved']);
+const ROUTINE_NOTIFY_MS = 30_000;
+
+/**
+ * Tells the screens that rewards changed. Each telling makes every screen that
+ * shows rewards compute the board anew, which reads each learner's school day:
+ * a workout with several riders sent ten a minute and the station stood still
+ * for seconds. Routine evidence is therefore told at once, then at most every
+ * `holdMs`, with the last change always told; anything else is told at once.
+ * The kept boards are dropped on every fact, so a read is never old.
+ * @returns {{notify: (source?: string) => void, stop: () => void}}
+ */
+export function createRewardsNotifier({ notify, holdMs = ROUTINE_NOTIFY_MS, now = () => Date.now() }) {
+  let toldAt = -Infinity;
+  let timer = null;
+  const tell = () => {
+    clearTimeout(timer);
+    timer = null;
+    toldAt = now();
+    notify?.();
+  };
+  return {
+    notify(source) {
+      const wait = ROUTINE_EVIDENCE.has(source) ? toldAt + holdMs - now() : 0;
+      if (wait <= 0) return tell();
+      if (timer) return;
+      timer = setTimeout(tell, wait);
+      timer.unref?.();
+    },
+    stop() { clearTimeout(timer); timer = null; },
+  };
+}
+
 export function watchRewardsBoardEvidence({ eventBus, rewardsBoard, preview, notify, logger = NO_LOG }) {
   if (typeof eventBus?.subscribe !== 'function') return { stop() {} };
   const unsubscribers = REWARDS_BOARD_EVIDENCE_TOPICS.map((topic) => eventBus.subscribe(topic, () => {
     try {
       preview?.invalidateAchievements?.();
       rewardsBoard?.invalidate?.(topic);
-      notify?.();
+      notify?.(topic);
     } catch (err) {
       logger.warn?.('economy.gems.invalidate-failed', { topic, error: err?.message ?? String(err) });
     }
@@ -282,7 +317,9 @@ export async function createEconomyEarningsRuntime({schoolLifecycle,economyApi,f
     const rewardEvents = createRewardEvents({ economy: economyApi.economyService, board: rewardsBoard,
       contestResults: economyApi.contestResults, config: economyApi.configProjection, clock, onChanged: rewardInvalidation(eventBus) });
     economyApi.useRewardEvents?.(rewardEvents);
-    const evidenceWatch = watchRewardsBoardEvidence({ eventBus, notify: rewardEvents.notify, rewardsBoard, preview: earningsPreview, logger: rootLogger.child({ module: 'economy-rewards-board' }) });
+    const notifier = createRewardsNotifier({ notify: rewardEvents.notify });
+    const watch = watchRewardsBoardEvidence({ eventBus, notify: notifier.notify, rewardsBoard, preview: earningsPreview, logger: rootLogger.child({ module: 'economy-rewards-board' }) });
+    const evidenceWatch = { stop() { watch.stop(); notifier.stop(); } };
     // What one workout was worth (the fitness coin ceremony) and the week's
     // standings (the fitness home cards, with their Move gems off the board).
     // Read-only over the same preview.
@@ -307,7 +344,7 @@ export async function createEconomyEarningsRuntime({schoolLifecycle,economyApi,f
     const onEvidenceChanged = (source) => {
       earningsPreview.invalidateAchievements();
       rewardsBoard.invalidate(source ?? 'evidence-changed');
-      rewardEvents.notify();
+      notifier.notify(source);
     };
     return { router, earningsPreview, payoutService, weekCloseService, workoutEarnings, rewardsBoard, evidenceWatch, onEvidenceChanged };
 }
@@ -325,6 +362,8 @@ const PAYOUT_TOPICS = new Map([
 // keeps the timer from landing before that instant.
 const FITNESS_ENDED_TOPIC = 'fitness.session.ended';
 const SETTLE_GRACE_MS = 5_000;
+// After a start, once the boot rush is over: catch up on what the last process still owed.
+const STARTUP_RECONCILE_MS = 45_000;
 // Monday, Tuesday, Wednesday: last week is still re-priced (late grades).
 const GRACE_WEEKDAYS = new Set([1, 2, 3]);
 
@@ -364,6 +403,14 @@ const running = new WeakMap();
  *              `eligibleAtMs` settles at once: the evidence says whether it is
  *              final yet, and the hourly reconcile pays it if it was not.
  *
+ *   startup    the same reconcile, once, shortly after a start. The timers above
+ *              live in this process, so a restart loses them; the reconcile
+ *              pays what became final meanwhile and, from each learner's
+ *              `waiting`, sets the timers again for workouts not final yet.
+ *
+ * Each reconcile logs `economy.payout.reconcile` with what it did, or why it
+ * was skipped. A workout that must wait logs `economy.payout.workout-waiting`.
+ *
  * A fact that names another `householdId` is ignored; one that names none is
  * this household's. Starting twice for one household on one bus returns the
  * handle already running, so a fact never settles twice.
@@ -387,7 +434,7 @@ const running = new WeakMap();
  *   has no unregister) keeps calling a task that now returns at once.
  */
 export function startEconomyPayouts({ payoutService, config, householdId = null, enabled = true, eventBus = null, scheduler = null, logger = console,
-  debounceMs = 2_000, timers = { setTimeout, clearTimeout }, now = Date.now }) {
+  debounceMs = 2_000, startupMs = STARTUP_RECONCILE_MS, timers = { setTimeout, clearTimeout }, now = Date.now }) {
   if (!enabled) {
     logger.info?.('economy.payout.disabled', { reason: 'scheduler disabled (production or ENABLE_CRON only)' });
     return { stop() {} };
@@ -489,6 +536,7 @@ export function startEconomyPayouts({ payoutService, config, householdId = null,
       }, delay);
       timer?.unref?.();
       pendingWorkouts.set(sessionId, timer);
+      logger.info?.('economy.payout.workout-waiting', { sessionId, learners, payAt: new Date(payload.eligibleAtMs + SETTLE_GRACE_MS).toISOString() });
     } catch (err) {
       fail(null, err);
     }
@@ -499,35 +547,77 @@ export function startEconomyPayouts({ payoutService, config, householdId = null,
       eventBus.subscribe(FITNESS_ENDED_TOPIC, onWorkoutEnded),
     ]
     : [];
-  scheduler?.registerTask?.('economy:payout-reconcile', '0 * * * *', async () => {
+  // Workouts a reconcile found not final yet: settle each learner once theirs is.
+  const waitFor = (learners, week) => {
+    for (const { learnerId, waiting = [] } of learners) {
+      for (const finalMs of waiting) {
+        const key = `${learnerId}|${finalMs}`;
+        if (stopped || pendingWorkouts.has(key)) continue;
+        const timer = timers.setTimeout(() => {
+          pendingWorkouts.delete(key);
+          if (stopped) return;
+          Promise.resolve()
+            .then(() => (off() ? null : payoutService.settle({ learnerId, week, fresh: true })))
+            .catch((err) => fail(learnerId, err));
+        }, Math.max(0, finalMs + SETTLE_GRACE_MS - now()));
+        timer?.unref?.();
+        pendingWorkouts.set(key, timer);
+      }
+    }
+  };
+  const reconcile = async (reason) => {
     if (stopped) return;
     try {
-      if (off()) return;
+      if (off()) {
+        logger.info?.('economy.payout.reconcile-skipped', { reason, why: 'payouts are off' });
+        return;
+      }
     } catch (err) {
       fail(null, err);
       return;
     }
+    const startedAt = now();
+    const done = { learners: 0, minted: 0, held: 0, failed: 0, waiting: 0 };
+    const settleWeek = async (week) => {
+      const learners = (await payoutService.settleAll({ week }))?.learners ?? [];
+      for (const row of learners) {
+        done.minted += row.minted?.length ?? 0;
+        done.held += row.held ?? 0;
+        done.failed += (row.failed ?? 0) + (row.error ? 1 : 0);
+        done.waiting += row.waiting?.length ?? 0;
+      }
+      done.learners = Math.max(done.learners, learners.length);
+      waitFor(learners, week);
+    };
+    let failures = 0;
     // Separate tries: a current-week failure must not skip last week's grace settle.
     try {
-      await payoutService.settleAll({ week: null });
+      await settleWeek(null);
     } catch (err) {
+      failures += 1;
       fail(null, err);
     }
     try {
       const day = today();
       if (GRACE_WEEKDAYS.has(weekday(day))) {
-        await payoutService.settleAll({ week: addDays(mondayOf(day), -7) });
+        await settleWeek(addDays(mondayOf(day), -7));
       }
     } catch (err) {
+      failures += 1;
       fail(null, err);
     }
-  });
+    logger.info?.('economy.payout.reconcile', { reason, ...done, failedWeeks: failures, ms: now() - startedAt });
+  };
+  scheduler?.registerTask?.('economy:payout-reconcile', '0 * * * *', () => reconcile('hourly'));
+  const startup = startupMs == null ? null : timers.setTimeout(() => reconcile('startup'), startupMs);
+  startup?.unref?.();
   const handle = {
     stop() {
       if (stopped) return;
       stopped = true;
       onThisBus?.delete(householdId);
       unsubscribers.forEach((unsubscribe) => { if (typeof unsubscribe === 'function') unsubscribe(); });
+      timers.clearTimeout(startup);
       for (const timer of pending.values()) timers.clearTimeout(timer);
       pending.clear();
       for (const timer of pendingWorkouts.values()) timers.clearTimeout(timer);

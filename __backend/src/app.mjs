@@ -55,14 +55,16 @@ import { installWeeklyReview } from "../../__app_modules/personal/weekly-review/
 import { installLivestream } from "../../__app_modules/media/livestream/server/composition.mjs";
 import { installFeedApi } from "../../__app_modules/media/feed/server/composition/http-runtime.mjs";
 import { createNutribotReportRenderer } from "../../__app_modules/wellness/nutribot/server/composition/report-renderer.mjs";
-import { createPartyGamesCatalogRuntime, createPartyGamesSessionRuntime, createPartyGamesHttpRuntime } from "../../__app_modules/games/party-games/server/composition/installed-runtime.mjs";
+import { createPartyGamesCatalogRuntime, createPartyGamesSessionRuntime, createPartyGamesHttpRuntime, gamingSessionNeedsHost } from "../../__app_modules/games/party-games/server/composition/installed-runtime.mjs";
 import { registerLifeplanMaintenance } from "../../__app_modules/personal/life/server/maintenance.mjs";
 import {createMediaPlayLedger} from "../../__app_modules/media/media-library/server/composition/play-ledger.mjs";
 import {createMediaJobsRuntime} from "../../__app_modules/media/media-library/server/composition/jobs-runtime.mjs";
 import {createMediaMemoryValidator} from "../../__app_modules/media/media-library/server/composition/memory-validation.mjs";
 import { createMediaApiRuntime, mountHouseholdPlaylists, createMediaQueueCommands, createPlaybackAudiencePolicy, playbackRuleFor } from "../../__app_modules/media/media-library/server/composition/api-runtime.mjs";
 import { AgendaContentId } from "../../__app_modules/household/agenda/portable/AgendaContentId.mjs";
-import { createHomelineLease, createHomelineVolumeHoldStore } from "../../__app_modules/household/homeline/server/composition.mjs";
+import { homelineCallKinds } from "../../__app_modules/household/homeline/server/composition.mjs";
+import { createPianoLessonCalls } from "../../__app_modules/learning/piano/server/composition/lesson-calls.mjs";
+import { createCallLease, createCallVolumeHoldStore } from "../../__capabilities/calling/server/composition.mjs";
 import { createAmbientScheduler, createAmbienceRuntime, startAmbienceReceiver, YamlAmbienceCatalog } from "../../__app_modules/household/screens/server/ambient-runtime.mjs";
 import { createHouseholdMqttInputs, mqttCredentialVerifier } from '#composition/access/householdMqttInputs.mjs';
 import { inspectBrokerInputs } from '#composition/access/brokerInventory.mjs';
@@ -313,7 +315,7 @@ import { createCameraRouter } from "../../__app_modules/household/camera/server/
 import { createPrinterRouter } from "./4_api/v1/routers/printer.mjs";
 
 // Homeline call state tracking
-import { setCallLeaseAuthority, hasActiveCall, forceEndCall } from "../../__app_modules/household/homeline/server/call-state.mjs";
+import { setCallLeaseAuthority, hasActiveCall, forceEndCall } from "../../__capabilities/calling/server/public.mjs";
 
 import { createHomelineRouter } from "../../__app_modules/household/homeline/server/api.mjs";
 
@@ -483,7 +485,7 @@ import { createApiRouter } from "./4_api/v1/routers/api.mjs";
 import { createFleetRouter } from "./4_api/v1/routers/fleet.mjs";
 import { createHouseholdRouter } from "./4_api/v1/routers/household.mjs";
 import { controlsOn, createDeviceRegistry, heldOn, nowOn } from '#composition/modules/deviceRegistry.mjs';
-import { createDeviceCommands, createOperatorCheck, createStationOptions } from '#composition/modules/deviceCommands.mjs';
+import { createDeviceCommands, createHardwareManifests, createHardwareNames, createOperatorCheck, createStationOptions } from '#composition/modules/deviceCommands.mjs';
 import { ScreenGrantService } from '#apps/devices/services/ScreenGrantService.mjs';
 import { DeviceScreens } from '#apps/devices/services/DeviceScreens.mjs';
 import { createScreenPairs } from '#composition/modules/screenPair.mjs';
@@ -906,6 +908,9 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   app.use('/api/v1', markHttpMiddleware(deviceResolver()), markHttpMiddleware((req,_res,next) => {
     req.activityRollout = activityRollout;
     req.canonicalActivityDevice = canonicalActivityDevice;
+    // False in the off and warn access modes: a router with rules of its own must not
+    // refuse what today's checks let in (__docs/reference/iam/warning-mode.md).
+    req.accessEnforced = Boolean(rollout.required);
     next();
   }));
 
@@ -934,7 +939,13 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     runtime: scopedAuthRuntime, dataService, householdIds: () => scopedHouseholds, sealWith: grantSecret,
     logger: rootLogger.child({ module: 'workloads' }),
   });
+  const gateways = defaultGateways();
+  const isDeclaredScreen = (id, hid) => {
+    const device = configService.getDeviceConfig(id, hid ?? null);
+    return Boolean(device && (device.content_control || device.fleet === true));
+  };
   const pairAhead = scopedAuthRuntime || rollout.required ? null : createPairAhead({
+    fromHome: req => arrivesFromHome(req, { gateways }), isDeclaredScreen,
     dataService, householdId: configService.getDefaultHouseholdId(), clock: installationClock.epoch,
     roles: authConfig?.roles, sealWith: grantSecret, logger: rootLogger.child({ module: 'workloads' }),
   });
@@ -957,7 +968,9 @@ export async function createApp({ server, logger, configPaths, configExists, ena
       return scope;
     },
   });
-  const stationOptions = createStationOptions({ reports: deviceReports, pairs: screenPairs, screens: deviceScreens,
+  const hardwareNames = createHardwareNames({ reports: deviceReports, dataService, logger: rootLogger.child({ module: 'hardware-names' }) });
+  const hardwareManifests = createHardwareManifests({ names: hardwareNames, dataService, logger: rootLogger.child({ module: 'hardware-manifests' }) });
+  const stationOptions = createStationOptions({ reports: deviceReports, names: hardwareNames, manifests: hardwareManifests, pairs: screenPairs, screens: deviceScreens,
     recoveryRoles: authConfig?.hardwareRecoveryRoles, logger: rootLogger.child({ module: 'station-hardware' }) });
   if (workloads) {
     app.post('/api/v1/device/:deviceId/offline-binding', phoneOfflineBinding(workloads, {
@@ -975,7 +988,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
       runtime: scopedAuthRuntime, dataService, householdId: configService.getDefaultHouseholdId(),
     })));
   } else if (pairAhead) {
-    app.use('/api/v1/device/station', stationIngress(), stationRouter(pairAhead.registry, stationOptions));
+    app.use('/api/v1/device/station', stationIngress({ enforce: false, logger: rootLogger.child({ module: 'workloads' }) }), stationRouter(pairAhead.registry, stationOptions));
     app.use('/api/v1/device', pairAhead.activities());
   }
 
@@ -1002,8 +1015,9 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   };
   app.use('/api/v1', markHttpMiddleware(restrictedInstructionSession));
 
-  const gateways = defaultGateways();
-  const fromHome = req => arrivesFromHome(req, { gateways });
+  // Who is at home is said once, by the access layer. Every check after this asks it.
+  if (pairAhead) app.use('/api/v1', pairAhead.home());
+  const fromHome = pairAhead ? req => req.openAtHome === true : req => arrivesFromHome(req, { gateways });
 
   // Health data is nobody's from outside without a sign-in, whatever the access
   // rules are set to. Where they are enforced, personalAccess decides instead.
@@ -1020,10 +1034,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // liveBrowserAccess's screen_reads (__docs/reference/iam/browser-policy.md).
   const identifyScreen = screenIdentityResolver({
     scoped: req => scopedAuthRuntime?.routes.enabledFor(req),
-    isDeclaredScreen: (id, hid) => {
-      const device = configService.getDeviceConfig(id, hid ?? null);
-      return Boolean(device && (device.content_control || device.fleet === true));
-    },
+    isDeclaredScreen,
     logger: rootLogger.child({ module: 'auth' }),
     observe: accessObservation?.recordStation,
   });
@@ -1098,7 +1109,9 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     app.use('/api/v1', markHttpMiddleware(identifyScreen));
     const logger = rootLogger.child({ module: 'live-browser-access' });
     const policy = createLiveBrowserPolicy({ dataService, configService, sessionStore: authSessionStore, logger, clock: installationClock.epoch });
-    householdInstruct = createHouseholdInstruct({ policy, clock: installationClock.epoch, logger });
+    householdInstruct = createHouseholdInstruct({ policy, clock: installationClock.epoch, logger,
+      householdId: configService.getDefaultHouseholdId(), tokenOptions: { jwtSecret, jwtConfig, sessionStore: authSessionStore },
+      homeSocket: pairAhead?.homeSocket ?? (req => arrivesFromHome(req, { gateways })) });
     app.use('/api/v1', liveBrowserAccess({
       policy, instruct: true,
       appRoutes: authConfig?.app_routes, logger, fromHome,
@@ -1870,7 +1883,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   const userLoadCurrent = (username, service) => dataService.user.read(`current/${service}`, username);
   const { ArchiveService, loadArchiveConfig } = await configureLifelogArchive({ dataService, configService, rootLogger });
   const entropyServices = createEntropyServices({
-    io: { userLoadFile, userLoadCurrent },
+    io: { userLoadFile, userLoadCurrent, userFileSignature: (username, service, source) => dataService.user.signature(`${source}/${service}`, username) },
     archiveService: ArchiveService,
     configService,
     logger: rootLogger.child({ module: 'entropy' })
@@ -3310,7 +3323,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // container into the thin router. fitnessPlayableService provides Plex
   // enrichment for the /courses/:id/playable + /courses/progress endpoints.
   const { router: pianoRouter, sheetMusicAdminService, pianoStudioDatastore, composerSongStore, pianoContainer, pianoGameBudgetService, pianoDayActivity, pianoChallengeProfileService, schoolPianoChallengeCompletionService, schoolTeacherGate, pianoAttemptStore, pianoPieceLog, pianoMedallionLog } = await createPianoModule({
-    pianoStation: pianoStationResolver(pairAhead?.pagesScreen, sharedScreenPolicy.sharedScreenAreas),
+    pianoStation: pianoStationResolver(pairAhead?.screenOf, sharedScreenPolicy.sharedScreenAreas),
     practiceAuthority: {
       current: authority => screenGrants.current(authority),
       contactFor: deviceId => screenGrants.contactFor(deviceId),
@@ -3821,7 +3834,8 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     clock: Date, newId: () => crypto.randomUUID(), logger: ambienceLogger,
   });
   const ambienceRemote = await ambienceRuntime.configureRemote();
-  callLeaseService = createHomelineLease({ deviceService: deviceServices.deviceService, wakeAndLoadService, volumeService: deviceFleetService, volumeHoldStore: createHomelineVolumeHoldStore({ configService }), deviceOf: id => deviceScreens.deviceOf(id), logger: rootLogger.child({ module: 'homeline-lease' }), clock: { now: () => Date.now() }, scheduler: new NodeApplicationScheduler() });
+  const pianoLessonCalls = createPianoLessonCalls({ configService, deviceService: deviceServices.deviceService, broadcast: broadcastEvent, scheduler: new NodeApplicationScheduler(), logger: rootLogger.child({ module: 'piano-lesson-calls' }) });
+  callLeaseService = createCallLease({ kinds: { ...homelineCallKinds, lesson: pianoLessonCalls.kind }, deviceService: deviceServices.deviceService, wakeAndLoadService, volumeService: deviceFleetService, volumeHoldStore: createCallVolumeHoldStore({ configService }), deviceOf: id => deviceScreens.deviceOf(id), logger: rootLogger.child({ module: 'homeline-lease' }), clock: { now: () => Date.now() }, scheduler: new NodeApplicationScheduler() });
   setCallLeaseAuthority(callLeaseService);
 
   // ==========================================================================
@@ -4003,13 +4017,17 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   const instructRouter = wireInstructRouter(() => ({
     displayName: learnerDisplayName, fitness: fitnessInstruction,
     ancestorLabels: new RegistryMediaPolicyCatalog({ contentRegistry }).ancestorLabels,
+    lessonCalls: { pianos: pianoLessonCalls.pianos, line: () => callLeaseService },
     presentation, screens: () => deviceServices.deviceService.listDevices(),
-    authorizePlayback: input => playbackPolicy().authorizePlayback(input),
+    authorizePlayback: householdInstruct?.authorizePlayback ?? (input => playbackPolicy().authorizePlayback(input)),
     contentQueryService: contentServices.contentQueryService, contentCatalog: contentServices.contentCatalog,
     pianoAttemptStore, sheetMusicAdminService, mediaBasePath,
     schoolReads, learning, schoolLearningEvidence, schoolService, flashcardStudy, scopedAuth: scopedAuthRuntime ?? householdInstruct,
-    // Live lessons need every participant's own sign-in: without it no live connection exists.
-    eventBus: scopedAuthRuntime ? eventBus : null, sessionPath: configService.getHouseholdPath('instruct/sessions.json', householdId),
+    // Without scoped sign-in, each lesson connection opens by the household's own rule for it.
+    eventBus: scopedAuthRuntime ? eventBus : null,
+    household: householdInstruct && { registerPrivateProtocol: (name, connect, options) =>
+      eventBus.registerPrivateProtocol(name, connect, { ...options, access: householdInstruct.connections[name] }) },
+    sessionPath: configService.getHouseholdPath('instruct/sessions.json', householdId),
     programPath: configService.getHouseholdPath('instruct/library.json', householdId),
     runPath: configService.getHouseholdPath('instruct/runs.json', householdId),
     relationshipPath: configService.getHouseholdPath('instruct/relationships.json', householdId),
@@ -4057,7 +4075,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     sessions: sessionControlService, reports: deviceReports, eventBus, screens: deviceScreens, livenessService: deviceLivenessService,
     gateway: devicePresenceGateway, logger: rootLogger.child({ module: 'screen-pair' }) });
   v1Routers.device = withRequestContext(createDeviceApiRouter({
-    deviceScreens, screenPairs, screenGrants, pagesScreen: pairAhead?.pagesScreen,
+    deviceScreens, screenPairs, screenGrants, pagesScreen: pairAhead?.screenOf,
     activityService: deviceLivenessService.activityService,
     householdId, shareTargets,
     otpRegistry: workloads,
@@ -4969,7 +4987,8 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     logger: rootLogger.child({ module: 'nutribot' })
   });
 
-  startHealthScaleObservation({ userIdentityService, systemBots, eventBus, observationStore, nutribotServices, householdId, rootLogger, setObservationService: (service) => { observationService = service; } });
+  startHealthScaleObservation({ userIdentityService, systemBots, eventBus, observationStore, nutribotServices, householdId, rootLogger, setObservationService: (service) => { observationService = service; },
+    sendPush: createPushSender({ notificationService: notificationStack.notificationService, category: 'household_alert', source: 'food-scale', recipient: () => configService.getHeadOfHousehold?.() || null }) });
 
   const nutribotApiResult = createNutribotApiRouter({
     sponsoredMeals: scopedAuthRuntime && {
@@ -5399,7 +5418,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   // (composition: deviceRegistry). The admin page and the phone's Devices tab read it.
   const readScreen = (deviceId) => deviceLivenessService.getLastSnapshot(deviceId);
   const readNow = (deviceId) => nowOn(deviceLivenessService.activityService, deviceId);
-  const deviceCommands = createDeviceCommands({ reports: deviceReports, configService,
+  const deviceCommands = createDeviceCommands({ reports: deviceReports, names: hardwareNames, configService,
     readHeld: (deviceId) => heldOn(deviceLivenessService.activityService, deviceScreens.addressOf(deviceId)),
     readControls: (deviceId) => controlsOn(deviceLivenessService.activityService, deviceId), sessions: sessionControlService,
     android: () => deviceRemoteAdministrationService, logger: rootLogger.child({ module: 'device-commands' }) });
@@ -5412,8 +5431,9 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     readAndroidStatus: (deviceId) => deviceRemoteAdministrationService.getStatus(deviceId),
     readLock: (deviceId) => kioskLockWatch.describe(deviceId),
   });
-  v1Routers.fleet = createFleetRouter({ deviceRegistry, deviceCommands,
-    operatorOf: createOperatorCheck({ registry: pairAhead?.registry ?? workloads, householdId: configService.getDefaultHouseholdId(), identify: pairAhead?.identify }),
+  v1Routers.fleet = createFleetRouter({ deviceRegistry, deviceCommands, hardwareManifests,
+    operatorOf: createOperatorCheck({ registry: pairAhead?.registry ?? workloads, householdId: configService.getDefaultHouseholdId(),
+      enforced: rollout.required, scopedAuth: scopedAuthRuntime, identify: pairAhead?.identify }),
     hardwareChecks: createHardwareChecks({ eventBus, logDispatcher: getDispatcher(), dataService, logger: rootLogger.child?.({ module: 'hardware-checks' }) ?? rootLogger }) });
   agentsServices?.scheduler?.registerTask('hardware:device-registry', '*/5 * * * *', () => deviceRegistry.refresh());
 
@@ -6160,6 +6180,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     contentSegmentsRouter,
     shutdownDiagnostics:{householdId,read:()=>shutdownService.diagnostics()},
     kioskCooldowns:kioskCooldownService,
+    hardwareNames,
     agendaRouter:participantRuntime.agenda.adminRouter,
     healthCoachAdminRouter,
     starterLibraryRouter: starterLibrary?.createAdminRouter({
@@ -6445,7 +6466,10 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
       let frameAncestorsSetting = true;
       try { frameAncestorsSetting = configService.get('http.frame_ancestors') ?? true; } catch { frameAncestorsSetting = true; }
       const frameAncestors = frameAncestorsPolicy({ enabled: frameAncestorsSetting !== false, allowedOrigins });
-      app.use(createFrontendStaticRouter({ frontendPath, frameAncestors, pages: demo?.pages(frontendPath) }));
+      // The deploy script mounts the files of the last few builds here; without the mount there are none.
+      const previousAssetsPath = join(__dirname, '..', '..', 'frontend', 'previous-assets');
+      app.use(createFrontendStaticRouter({ frontendPath, frameAncestors, pages: demo?.pages(frontendPath),
+        previousAssetsPath: assetProbe.exists(previousAssetsPath) ? previousAssetsPath : null }));
       registerRuntimeSurfaceInventory?.('spa', () => {
         const file = join(frontendPath, '.dayside-browser-routes.json');
         return inspectBuiltBrowserSurfaces(assetProbe.readJson(file), scopedAuthRuntime.catalog);
@@ -6658,6 +6682,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
 
   registerWarningMode?.({
     activity,
+    gamingSessionNeedsHost,
     configService, dataService, eventBus, clock: installationClock.epoch, appRoutes: authConfig?.app_routes,
     releasePinned: rollout.required,
     liveEnforced,

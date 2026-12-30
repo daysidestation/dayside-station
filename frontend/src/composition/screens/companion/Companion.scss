@@ -12,17 +12,31 @@
   &__strip {
     flex: none;
     display: flex;
-    align-items: baseline;
-    gap: 40px;
-    min-height: 48px;
+    align-items: center;
+    gap: 28px;
+    height: 108px;
     white-space: nowrap;
 
     h1, p { margin: 0; overflow: hidden; text-overflow: ellipsis; }
-    h1 { font-size: 40px; line-height: 48px; font-weight: 600; flex: 0 1 auto; }
+    h1 { font-size: 44px; line-height: 54px; font-weight: 600; }
+    p { font-size: 30px; line-height: 40px; }
   }
-  &__step { font-size: 30px; flex: 0 1 auto; color: var(--screen-accent-color, #4fc3f7); }
-  &__next { font-size: 30px; flex: 0 1 auto; margin-left: auto !important; }
-  &__next span { opacity: 0.6; margin-right: 0.3em; }
+  &__cover { flex: none; height: 108px; width: auto; max-width: 160px; object-fit: contain; border-radius: 6px; }
+  &__words { flex: 1 1 0; min-width: 0; }
+  &__step { color: var(--screen-accent-color, #4fc3f7); }
+  &__next { opacity: 0.72; }
+  &__step + &__next { margin-left: 32px; }
+  // Where in the whole piece the lit bars are.
+  &__place { flex: none; width: 520px; text-align: right; }
+  &__line {
+    position: relative;
+    height: 14px;
+    margin-top: 10px;
+    border-radius: 7px;
+    background: rgba(255, 255, 255, 0.16);
+    overflow: hidden;
+    span { position: absolute; top: 0; bottom: 0; min-width: 14px; border-radius: 7px; background: #ffd54a; }
+  }
 
   &__book {
     position: relative;
@@ -57,10 +71,12 @@
     justify-content: center;
     padding: 0 160px;
     .companion-score__book { display: none; }
-    .companion-score__strip { flex-direction: column; gap: 28px; white-space: normal; }
+    .companion-score__strip { flex-direction: column; justify-content: center; gap: 36px; height: auto; white-space: normal; text-align: center; }
+    .companion-score__words { flex: none; }
+    .companion-score__cover { height: 360px; max-width: 480px; }
+    .companion-score__place { width: 1000px; text-align: center; }
     h1 { font-size: 88px; line-height: 1.1; }
-    p { font-size: 48px; }
-    .companion-score__next { margin-left: 0 !important; }
+    p { font-size: 48px; line-height: 1.3; }
   }
 }
 

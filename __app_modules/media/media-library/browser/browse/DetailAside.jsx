@@ -6,7 +6,8 @@
 import React, { useId, useState } from 'react';
 import { Text } from '@mantine/core';
 import { IconChevronDown, IconChevronRight, IconChevronUp } from '@tabler/icons-react';
-import { normalizeImageUrl } from '../../../../../frontend/src/lib/api.mjs';
+import { ArtCollection } from "../shared/ArtCollection.jsx";
+import { ArtFrame } from "../shared/ArtFrame.jsx";
 import { PlainButton } from "../shared/PlainButton.jsx";
 import { isContainer } from "../../../../../__capabilities/content-catalog/browser/combobox-state.mjs";
 import { resultSubtitle } from "../search/resultPresentation.js";
@@ -14,7 +15,6 @@ import { browseListUrl } from "./browsePath.js";
 import { episodeSubtitle, pathFor } from "./browseHeaderModel.js";
 import { useShelfRows } from "./shelfSummaries.js";
 import { briefFacts, contentsHeading, detailFacts } from "./detailFacts.js";
-import { sourceIconFor } from "./sourceIcons.jsx";
 
 const SHOWN = 5;
 
@@ -72,16 +72,14 @@ export function DetailContents({ item, contentId, onOpen, onOpenAll }) {
           </PlainButton>
         )}
       </div>
-      <ul className="detail-contents__list">
+      <ArtCollection as="ul" className="detail-contents__list" items={rows}>
         {rows.map((row) => {
           const id = row.id ?? row.itemId;
           const subtitle = rowSubtitle(row);
           return (
             <li key={id}>
               <PlainButton className="detail-contents__row" data-testid={`detail-contents-row-${id}`} onClick={() => onOpen({ ...row, id })}>
-                {row.thumbnail
-                  ? <img className="detail-contents__art" src={normalizeImageUrl(row.thumbnail)} alt="" />
-                  : <span className="detail-contents__art detail-contents__art--icon" aria-hidden="true">{sourceIconFor(row)}</span>}
+                <ArtFrame item={{ ...row, id }} iconSize={22} />
                 <span className="detail-contents__text">
                   <span className="detail-contents__name">{row.title}</span>
                   {subtitle && <span className="detail-contents__sub">{subtitle}</span>}
@@ -91,7 +89,7 @@ export function DetailContents({ item, contentId, onOpen, onOpenAll }) {
             </li>
           );
         })}
-      </ul>
+      </ArtCollection>
     </section>
   );
 }

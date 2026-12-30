@@ -32,6 +32,7 @@ export const MAX_REVIEWS = 200;
 const BASES = ['memory', 'evidence', 'added'];
 const SEGMENT = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const REVIEW_ID = /^[0-9a-f]{32}$/;
+const GOAL_ID = /^[A-Za-z0-9_-]{1,120}$/;
 const LOCAL_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const DAY_MS = 86400000;
 
@@ -253,9 +254,14 @@ export function applySave(doc, patch, { now }) {
     doc.decisions = cleanList(input.decisions, 'decisions').map((item, index) => {
       if (!DECISION_KINDS.includes(item?.kind)) throw invalid('decisions');
       const text = cleanText(item.text, LIMITS.decision, 'decisions');
+      const { goalId } = item;
+      if (goalId !== undefined && (typeof goalId !== 'string' || !GOAL_ID.test(goalId))) throw invalid('goalId');
       const old = prior[index];
-      if (old && old.kind === item.kind && old.text === text) return old;
-      return { ...(old ?? {}), kind: item.kind, text, recordedAt: at };
+      if (old && old.kind === item.kind && old.text === text && old.goalId === goalId) return old;
+      const entry = { ...(old ?? {}), kind: item.kind, text, recordedAt: at };
+      if (goalId === undefined) delete entry.goalId;
+      else entry.goalId = goalId;
+      return entry;
     });
   }
 
@@ -330,7 +336,13 @@ export function completeFollowUp(doc, answers, { now }) {
   const affectedDay = cleanText(input.affectedDay, LIMITS.text, 'affectedDay', { allowEmpty: true });
   if (!WORTH_IT.includes(input.worthIt)) throw invalid('worthIt');
   const note = input.worthItNote == null ? '' : cleanText(input.worthItNote, LIMITS.text, 'worthItNote', { allowEmpty: true });
+  for (const key of ['specific', 'repeat']) {
+    if (input[key] !== undefined && typeof input[key] !== 'boolean') throw invalid(key);
+  }
   Object.assign(doc.followUp, { saw, affectedDay, worthIt: input.worthIt });
+  // Only the author can judge whether their observation was specific.
+  if (input.specific !== undefined) doc.followUp.specific = input.specific;
+  if (input.repeat !== undefined) doc.followUp.repeat = input.repeat;
   if (note) doc.followUp.worthItNote = note;
   doc.followUp.completedAt = iso(now);
   return doc;

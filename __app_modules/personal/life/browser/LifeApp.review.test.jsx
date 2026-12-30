@@ -10,18 +10,18 @@ vi.mock('../../../../frontend/src/lib/api.mjs', async importOriginal => ({
 vi.mock('./hooks/useAppNotifications.js', () => ({ useAppNotifications: () => {} }));
 afterEach(() => { localStorage.clear(); DaysideAPI.mockReset(); });
 
-it('shows the Review tab at /life/review and names no member in the review request', async () => {
-  const member = { username: 'member', displayName: 'Member' };
-  DaysideAPI.mockImplementation(async (path) => {
-    if (path === 'api/v1/life/users') return { users: [member] };
-    if (path.startsWith('api/v1/life/user')) return member;
-    if (path === 'api/v1/life/reviews') return { reviews: [] };
-    return {};
-  });
-  render(<MemoryRouter initialEntries={['/life/review']}><Routes>
-    <Route path="/life/*" element={<LifeApp />} />
-  </Routes></MemoryRouter>);
-  expect(await screen.findByText('Start a review')).toBeInTheDocument();
-  const reviewPaths = DaysideAPI.mock.calls.map(([path]) => path).filter((path) => path.includes('reviews'));
-  expect(reviewPaths).toEqual(['api/v1/life/reviews']);
+it.each([null, { username: 'member', displayName: 'Member' }])(
+  'opens private reviews independently of the household selection %j', async (member) => {
+    DaysideAPI.mockImplementation(async (path) => {
+      if (path === 'api/v1/life/users') return { users: member ? [member] : [] };
+      if (path.startsWith('api/v1/life/user')) return member;
+      if (path === 'api/v1/life/reviews') return { reviews: [] };
+      return {};
+    });
+    render(<MemoryRouter initialEntries={['/life/review']}><Routes>
+      <Route path="/life/*" element={<LifeApp />} />
+    </Routes></MemoryRouter>);
+    expect(await screen.findByText('Start a review')).toBeInTheDocument();
+    const reviewPaths = DaysideAPI.mock.calls.map(([path]) => path).filter((path) => path.includes('reviews'));
+    expect(reviewPaths).toEqual(['api/v1/life/reviews']);
 });

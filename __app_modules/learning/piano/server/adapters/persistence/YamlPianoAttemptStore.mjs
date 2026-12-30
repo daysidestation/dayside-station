@@ -256,7 +256,7 @@ export class YamlPianoAttemptStore {
    * the day folders that can hold them (folders are UTC dates of creation),
    * not the whole history — for a weekly reader that runs on every preview.
    */
-  listCreatedBetween(userId, { fromMs, toMs } = {}) {
+  listCreatedBetween(userId, { fromMs, toMs, shared = false } = {}) {
     if (!SEGMENT_RE.test(String(userId)) || !Number.isFinite(fromMs) || !Number.isFinite(toMs)) return [];
     const root = path.join(this.usersDir, String(userId), 'apps', 'piano', 'attempts');
     if (!fileExists(root)) return [];
@@ -269,12 +269,13 @@ export class YamlPianoAttemptStore {
       .flatMap((day) => readDirectory(path.join(root, day.name))
         .filter((name) => name.endsWith('.yml'))
         .map((name) => path.join(root, day.name, name)))
-      .map((file) => this.#read(file))
+      .map((file) => this.#readShared(file))
       .filter((attempt) => attempt && !attempt.voided)
       .filter((attempt) => {
         const at = Date.parse(attempt.created_at ?? '');
         return Number.isFinite(at) && at >= fromMs && at < toMs;
-      });
+      })
+      .map(attempt => shared ? attempt : structuredClone(attempt));
   }
 
   list(userId, { limit = 1000, exerciseId = null, purpose = null, context = null, shared = false } = {}) {

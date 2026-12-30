@@ -77,7 +77,7 @@ export function useScreenAdmin({ registry, api = defaultApi } = {}) {
       const res = await api.unmergeScreen(aliasId);
       houseLog.screenUnmerged({ deviceId: aliasId, restoredSpots: res?.restoredSpots ?? null });
       await refresh?.();
-      if (!quiet) report('screenUnmerged', `${res?.screen?.name ?? 'The duplicate'} is its own screen again`);
+      if (!quiet) report('screenUnmerged', `${res?.screen?.name ?? 'The duplicate'} is its own device again`);
       return { ok: true };
     } catch (error) {
       houseLog.adminActionFailed({ action: 'unmerge', deviceId: aliasId, status: error?.status ?? null, code: error?.code ?? null, error: error?.message });
@@ -118,7 +118,7 @@ export function useScreenAdmin({ registry, api = defaultApi } = {}) {
       const res = await api.retireScreen(screen.id, { confirm: true });
       houseLog.screenRetired({ deviceId: screen.id, routines: res?.routines?.length ?? 0 });
       await refresh?.();
-      report('screenRetired', `Retired ${screen.name}`, 'Restore it from Retired screens');
+      report('screenRetired', `Removed ${screen.name}`, 'Restore it under Removed');
       return { ok: true };
     } catch (error) {
       houseLog.adminActionFailed({ action: 'retire', deviceId: screen.id, status: error?.status ?? null, code: error?.code ?? null, error: error?.message });

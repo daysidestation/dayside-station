@@ -26,9 +26,9 @@ execute.
 5. Exercise every terminating key and all navigation keys in the emulator.
 6. Prove ON emergency return; prove one physical UP or DOWN press moves exactly
    one list item and never stalls the foreground input loop; prove EXIT and
-   CLEAR each move one in-app level without leaving Home; prove `2nd` +
-   UP/DOWN changes LCD contrast without moving the selected item; prove only
-   `2nd` + EXIT returns to TI-OS.
+   CLEAR each move one in-app level; prove `2nd` + UP/DOWN changes LCD contrast
+   without moving the selected item; prove TI-OS is reached only by `2nd` + EXIT
+   or by the F5 EXIT softkey on Enter Code.
 7. Inspect post-run variables and framebuffer; do not infer success only from
    the absence of an emulator crash.
 8. Record the binary digest so the physically transferred bytes are the tested
@@ -36,7 +36,8 @@ execute.
 
 ## Physical test ladder
 
-Each rung must pass before moving to the next:
+Each rung must pass before moving to the next. Rung 9 applies only to a build
+that carries `SCNATIVE`; the default v1 install does not.
 
 1. Exit-only input canary with no variable writes.
 2. Framebuffer/type/icon renderer probe.

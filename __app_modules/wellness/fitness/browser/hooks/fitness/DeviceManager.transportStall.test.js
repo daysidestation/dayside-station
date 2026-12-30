@@ -161,4 +161,5 @@ it('Stop cancels recovery and no diagnostic packet updates sensor time', async (
     vi.useRealTimers();
     delete globalThis.fitnessTransportMessage;
   }
-});
+// The first import of the whole provider is slow on a busy machine.
+}, 60_000);

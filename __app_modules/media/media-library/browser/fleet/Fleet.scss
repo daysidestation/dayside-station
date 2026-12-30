@@ -57,6 +57,7 @@
 }
 
 .fleet-play-results {
+  --art-size: 40px;
   list-style: none;
   margin: 6px 0 0;
   padding: 0;
@@ -89,15 +90,6 @@
     outline: 2px solid var(--media-accent);
     outline-offset: -2px;
   }
-}
-
-.fleet-play-thumb {
-  width: 40px;
-  height: 40px;
-  object-fit: cover;
-  border-radius: var(--mantine-radius-sm);
-  background: var(--mantine-color-dark-5);
-  flex-shrink: 0;
 }
 
 .fleet-play-result-text {
@@ -139,24 +131,24 @@
   gap: 0 var(--ds-space-md);
   margin-bottom: var(--ds-space-sm);
 }
-.fleet-title.mantine-Title-root { color: var(--fleet-hi); }
+.fleet-title.mantine-Title-root {
+  color: var(--fleet-hi);
+  font-size: 1.5rem;
+  // Its own line on a phone, so the summary and Play something… share the next one.
+  flex: 1 0 100%;
+  @include tablet-up { flex: none; }
+}
 .fleet-summary {
   margin: 0;
   font-size: var(--mantine-font-size-sm);
   line-height: 1.4;
   color: var(--fleet-mid);
-  // On a phone the summary sits under the title and its links, beside Play something….
+  // On a phone the summary sits under the title, beside Play something….
   order: 3;
   flex: 1 1 40%;
   @include tablet-up { order: 0; flex: 1 1 auto; flex-basis: auto; }
 }
-.fleet-admin {
-  display: flex;
-  align-items: center;
-  margin-left: auto;
-  margin-right: calc(-1 * var(--ds-space-sm));
-}
-// Pause all / Stop all: beside the links on a wide window, under the summary on a phone.
+// Pause all / Stop all: at the end of the title's line on a wide window, under the summary on a phone.
 .fleet-view .house-toolbar {
   order: 4;
   flex: 1 1 40%;
@@ -164,7 +156,19 @@
   gap: 0;
   @include tablet-up { order: 0; flex-basis: auto; margin: 0; }
 }
-@include tablet-up { .fleet-top .fleet-summary { flex: 0 1 auto; } }
+// Wide enough for its longest sentence, so what follows it stays put when the words change.
+@include tablet-up { .fleet-top .fleet-summary { flex: 0 1 auto; min-width: 15em; } }
+
+// Before the screens have answered: the same heights the page will have.
+.fleet-skeleton.ds-state { gap: 0; padding: 0; background: none; }
+.fleet-skeleton-first { display: flex; align-items: center; min-height: 76px; border-bottom: 1px solid var(--media-line); }
+.fleet-skeleton-line {
+  display: flex;
+  align-items: center;
+  min-height: 52px;
+  & + & { border-top: 1px solid var(--media-line); }
+  @include tablet-up { min-height: 56px; }
+}
 
 // A plain text action: a full touch target tall, as wide as its words.
 .fleet-act {
@@ -348,15 +352,7 @@
   gap: var(--ds-space-md);
   max-width: 560px;
 }
-.fleet-card-thumb {
-  width: 72px;
-  height: 72px;
-  object-fit: cover;
-  border-radius: var(--mantine-radius-sm);
-  background: var(--media-surface);
-  flex: none;
-  @include tablet-up { width: 96px; height: 96px; }
-}
+.fleet-card { --art-size: 80px; @include tablet-up { --art-size: 104px; } }
 .fleet-card-item-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .fleet-card-item-title { color: var(--fleet-hi); font-size: var(--mantine-font-size-md); font-weight: 600; line-height: 1.3; text-wrap: balance; }
 .fleet-card-item .house-line { color: var(--fleet-dim); }
@@ -406,7 +402,7 @@
   .fleet-card-titles { display: flex; flex-direction: column; padding: 4px 0; @include tablet-up { flex-direction: row; align-items: baseline; gap: 0 var(--ds-space-sm); } }
   .fleet-card-name { font-size: var(--mantine-font-size-md); line-height: 1.35; }
   .fleet-card-body { padding-bottom: var(--ds-space-sm); }
-  .fleet-card-thumb { width: 44px; height: 44px; }
+  --art-size: 44px;
   .fleet-card-actions { padding-left: calc(20px + var(--ds-space-sm)); }
 }
 // On a wide window the room is the gutter beside the line, so the line says it
@@ -414,19 +410,15 @@
 @include tablet-up {
   .fleet-card--in-room .fleet-card-location { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
-// The first thing shown on a line's second part carries no dot before it.
-.fleet-card--row .fleet-card-state.fleet-sr + :is(.fleet-card-location, .fleet-card-this-device)::before { content: none; }
-@include tablet-up { .fleet-card--in-room .fleet-card-state.fleet-sr + .fleet-card-location + .fleet-card-this-device::before { content: none; } }
 .fleet-card--off {
   .fleet-card-name { font-weight: 400; color: var(--fleet-mid); }
   .fleet-card-sub { color: var(--fleet-dim); }
 }
 
-// A line on a phone: the name on the left, its room dim on the right.
+// A line on a phone: the name on the left, its state and room dim on the right.
 @include mobile-only {
   .fleet-card--row .fleet-card-titles { flex: 1; flex-direction: row; align-items: baseline; justify-content: space-between; gap: var(--ds-space-sm); }
   .fleet-card--row .fleet-card-sub { flex: none; color: var(--fleet-dim); }
-  .fleet-card--row .fleet-card-location::before { content: none; }
   // The way-in mark ends the line, after the room, so the marks share one edge.
   .fleet-card--row .fleet-card-open { position: relative; padding-right: 20px; }
   .fleet-card--row .fleet-card-chev { position: absolute; right: 0; top: 50%; transform: translateY(-50%); margin: 0; }

@@ -1,8 +1,9 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { setToken } from '@/lib/auth.js';
-import note from '../../../__app_modules/personal/notes/browser/capture.js';
-import journal from '../../../__app_modules/personal/journalist/browser/capture.js';
-import food from '../../../__app_modules/wellness/nutribot/browser/capture.js';
+import { deliveries } from './shareDeliveries.js';
+import { destinationsWith } from './shareDestinations.js';
+
+const { note, journal, food } = destinationsWith(name => (text, id = 'a1', at) => deliveries[name]({ text, ...(at && { at }) }, id));
 
 // What each destination of the share page sends, and what it says when refused.
 const answer = (status, body) => new Response(JSON.stringify(body), { status });
@@ -15,7 +16,7 @@ beforeEach(() => {
 it('saves a note in the Inbox under its first line', async () => {
   fetch.mockImplementation(async url => String(url).endsWith('/notebooks') ? answer(200, { notebook: { id: 'n1' } }) : answer(201, {}));
   expect(await note.save('\nFix the tap\nupstairs')).toBe(null);
-  expect(JSON.parse(sent()[1][2])).toEqual({ title: 'Fix the tap', body: '\nFix the tap\nupstairs', notebookId: 'n1' });
+  expect(JSON.parse(sent()[1][2])).toEqual({ id: 'a1', title: 'Fix the tap', body: '\nFix the tap\nupstairs', notebookId: 'n1' });
 });
 
 it('saves a note where nothing is filed in notebooks, and passes on a refusal', async () => {
@@ -50,4 +51,20 @@ it('never sends food when the sign-in has ended, since the server would pick a d
   fetch.mockImplementation(async () => answer(401, {}));
   await expect(food.save('two eggs', 'id-1')).rejects.toMatchObject({ status: 401 });
   expect(sent().map(([method]) => method)).toEqual(['GET']);
+});
+
+it('keeps the time something was written when it is delivered later', async () => {
+  const breakfast = new Date(2026, 11, 28, 8, 5).getTime();
+  fetch.mockImplementation(async (url, init) => answer(200, init.method === 'POST' ? { committed: true } : { sessions: [] }));
+  await food.save('two eggs', 'id-1', breakfast);
+  expect(JSON.parse(sent().at(-1)[2])).toEqual({ type: 'text', content: 'two eggs', operationId: 'id-1', date: '2026-12-28', bucket: 'morning' });
+  await journal.save('Snow', 'id-2', breakfast);
+  expect(fetch.mock.calls.at(-1)[1].headers['X-Dayside-Recorded-At']).toBe(String(breakfast));
+});
+
+it('takes a note that arrived before and was changed since as delivered, and a station that is restarting as not', async () => {
+  fetch.mockImplementation(async url => String(url).endsWith('/notebooks') ? answer(200, { notebook: { id: 'n1' } }) : answer(409, { error: 'x' }));
+  expect(await note.save('Hi')).toBe(null);
+  fetch.mockImplementation(async () => new Response('<html>', { status: 503 }));
+  await expect(note.save('Hi')).rejects.toMatchObject({ status: 503 });
 });

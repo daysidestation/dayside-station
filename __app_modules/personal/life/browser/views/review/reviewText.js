@@ -1,3 +1,11 @@
+import { addCalendarDays } from '@/lib/calendarDay.js';
+import { formatDateRange } from '../../lib/format.js';
+
+export function reviewDates(period) {
+  if (!period?.start || !period.end) return '';
+  return formatDateRange(period.start, addCalendarDays(period.end, -1)) + ' (' + period.zone + ')';
+}
+
 /** Words and small helpers shared by the Review views. */
 
 export const STEPS = Object.freeze(['From memory', 'With evidence', 'Decide', 'Letter']);
@@ -43,6 +51,20 @@ export const refId = (ref) => JSON.stringify([ref?.context ?? null, ref?.source 
 export function coverageLine(row) {
   if (!row?.from) return `${row?.source}: not available for this period`;
   return row.from === row.to ? `${row.source}: ${row.from}` : `${row.source}: ${row.from} to ${row.to}`;
+}
+
+// Use the author's assessment. Never infer an insight from their words.
+export function reviewOutcome({ followUpState, noReturn, followUp }) {
+  if (noReturn) return 'The follow-up window passed without a response. The pilot did not pass.';
+  if (followUpState !== 'complete') return null;
+  if (!followUp.saw?.trim() || followUp.worthIt === 'no') return 'The pilot did not pass.';
+  if (followUp.worthIt === 'yes') {
+    if (followUp.specific === true) return 'The pilot passed. You found a specific insight worth the effort.';
+    if (followUp.specific == null) return 'No assessment of how specific the insight was.';
+  }
+  return followUp.repeat
+    ? 'The second review was inconclusive. The pilot did not pass.'
+    : 'The result is unclear. Try one more review with a different question.';
 }
 
 /** Where a review in the list stands. */

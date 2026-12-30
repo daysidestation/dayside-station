@@ -1,6 +1,7 @@
 import { Modal } from '@mantine/core';
 import { useMergedRef } from '@mantine/hooks';
-import { forwardRef } from 'react';
+import { forwardRef, useLayoutEffect } from 'react';
+import { overlayOpener } from './dismiss/overlayOpener.js';
 import { useDismissLayer } from './dismiss/useDismissLayer.js';
 import { useKeyboardViewport } from './useKeyboardViewport.js';
 import './ds.scss';
@@ -9,7 +10,10 @@ import './ds.scss';
 export const FormDialog = forwardRef(function FormDialog({ opened, onClose, closeOnEscape = true, closeButtonProps, ...props }, ref) {
   const viewportRef = useKeyboardViewport(opened);
   const dialogRef = useMergedRef(viewportRef, ref);
-  const usesDismissStack = useDismissLayer(opened, onClose, { managed: !closeOnEscape });
+  // Mantine returns focus to what has it when the dialog opens, so the opener must have it by then.
+  useLayoutEffect(() => { if (opened) overlayOpener()?.focus?.({ preventScroll: true }); }, [opened]);
+  // A busy form still holds the top of the stack: Back stays on the page and closes nothing.
+  const usesDismissStack = useDismissLayer(opened, closeOnEscape ? onClose : undefined, { managed: !closeOnEscape });
   return (
     <Modal
       {...props}

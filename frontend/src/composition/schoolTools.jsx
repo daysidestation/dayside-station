@@ -1,7 +1,9 @@
 import { lazy, Suspense, useContext } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
-import { AppChrome, AppThemeProvider, LoadingState } from '@/lib/ui';
+import { AppChrome, AppThemeProvider, DataSlot } from '@/lib/ui';
+import WorkspaceShape from '../../../__app_modules/learning/school/browser/teacher-shape.mjs';
 import LoginScreen from '@/modules/Auth/LoginScreen.jsx';
+import { HeldPage } from '@/modules/Auth/heldRoute.jsx';
 import { PublicAuthContext } from '@/modules/Auth/PublicAuthContext.jsx';
 import useDocumentTitle from '@/hooks/useDocumentTitle.js';
 import { RouteActivity } from '../../../__capabilities/screen-host/browser/publishers.mjs';
@@ -14,6 +16,10 @@ const SchoolWorkspace = lazy(() => import('./school/teacher.jsx'));
  * Every /instruct API stays closed. /instruct itself first offers the administrator sign-in.
  */
 export default function SchoolTools() {
+  return <HeldPage><Tools /></HeldPage>;
+}
+
+function Tools() {
   const { pathname, search, hash } = useLocation();
   const { data, reload } = useContext(PublicAuthContext);
   useDocumentTitle('School tools');
@@ -24,7 +30,7 @@ export default function SchoolTools() {
   return <RouteActivity appId="instruct">
     <AppThemeProvider pack="health">
       <AppChrome app="School" width="standard" appearance>
-        <Suspense fallback={<LoadingState label="School tools" />}><SchoolWorkspace withoutSignIn /></Suspense>
+        <Suspense fallback={<DataSlot name="School tools" outcome="loading" placeholder={WorkspaceShape} />}><SchoolWorkspace withoutSignIn /></Suspense>
       </AppChrome>
     </AppThemeProvider>
   </RouteActivity>;

@@ -14,6 +14,8 @@ import { ResumeChapter } from '../household/ResumeChapter.jsx';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Title } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
+import { ArtCollection } from "../shared/ArtCollection.jsx";
+import { ArtFrame } from "../shared/ArtFrame.jsx";
 import { PlainButton } from "../shared/PlainButton.jsx";
 import { Button } from '@/lib/ui/Button.jsx';
 import {
@@ -23,7 +25,7 @@ import {
 import { useApiResource } from "../../../../../frontend/src/lib/hooks/useApiResource.js";
 import { getDeviceId } from "../../../../../frontend/src/lib/deviceIdentity.js";
 import { useRetryDegradedResource } from "../household/useRetryDegradedResource.js";
-import { DaysideMediaPath, normalizeImageUrl } from "../../../../../frontend/src/lib/api.mjs";
+import { DaysideMediaPath } from "../../../../../frontend/src/lib/api.mjs";
 import Skeleton from '@/lib/ui/Skeleton.jsx';
 import { useRetryRegion } from '@/lib/ui/useRetryRegion.js';
 import { LoadErrorLine } from "../shared/LoadErrorLine.jsx";
@@ -68,37 +70,8 @@ function kindIcon(sitting) {
   return IconMovie;
 }
 
-/**
- * A picture in its square. Until the image has decoded the square holds the
- * kind's icon, so a slow cover never draws as a blank tile; one that will not
- * load, or no picture at all, leaves the icon there.
- */
-function Cover({ src, Icon, className, iconSize }) {
-  const [state, setState] = useState({ src: null, status: 'loading' });
-  const status = state.src === src ? state.status : 'loading';
-  const mark = (next) => setState({ src, status: next });
-  // An image already in the cache is complete before its load event can be heard.
-  const seeIfLoaded = useCallback((img) => {
-    if (img?.complete && img.naturalWidth > 0) setState((was) => (was.src === src && was.status === 'loaded' ? was : { src, status: 'loaded' }));
-  }, [src]);
-  const shown = src && status !== 'failed';
-  const loaded = shown && status === 'loaded';
-  return (
-    <span className={`${className}${loaded ? '' : ' history-picture--icon'}`} aria-hidden>
-      {loaded ? null : <Icon size={iconSize} />}
-      {shown ? (
-        <img ref={seeIfLoaded} src={normalizeImageUrl(src)} alt="" loading="lazy" data-loaded={loaded ? 'true' : 'false'}
-          onLoad={() => mark('loaded')} onError={() => mark('failed')} />
-      ) : null}
-    </span>
-  );
-}
-
-/** The sitting's picture: its first item's that has one, else an icon for its kind. */
-function Picture({ sitting, className = 'history-picture', iconSize = 22 }) {
-  const picture = sitting.items.find((item) => item?.thumbnail)?.thumbnail ?? null;
-  return <Cover src={picture} Icon={kindIcon(sitting)} className={className} iconSize={iconSize} />;
-}
+/** The item whose picture stands for a sitting: its first that has one, else its first. */
+const pictured = (sitting) => sitting.items.find((item) => item?.thumbnail) ?? sitting.items[0] ?? null;
 
 /** The people a sitting named, as small photos; their names are already in the row's title. */
 function Faces({ audience }) {
@@ -118,11 +91,6 @@ function Faces({ audience }) {
       ))}
     </span>
   );
-}
-
-/** An item's small picture; with none, or until it loads, the icon for its sitting's kind. */
-function ItemThumb({ row, sitting }) {
-  return <Cover src={row.thumbnail ?? null} Icon={kindIcon(sitting)} className="history-item-thumb" iconSize={18} />;
 }
 
 function playSitting(target, run, position) {
@@ -204,7 +172,7 @@ function SittingItem({ row: stored, position, sitting, testId, favourites, run, 
     main = (
       <>
         {inline ? null : <span className="history-time">{time}</span>}
-        <ItemThumb row={row} sitting={sitting} />
+        <ArtFrame item={row} icon={kindIcon(sitting)} iconSize={18} className="history-item-thumb" />
         <span className="history-text">
           <span className="history-item-name">{title}<ResumeChapter row={row} /></span>
           {inline
@@ -247,7 +215,7 @@ function SittingItems({ sitting, testId, favourites, run, tz, inline }) {
     setStart(to);
   };
   return (
-    <>
+    <ArtCollection className="history-set" items={tracks ? [] : shown.rows.map(({ row }) => row)}>
       <ul className="history-items" data-testid={`${testId}-items`} data-tracks={tracks ? 'true' : undefined}>
         {shown.rows.map(({ row, position }, index) => (
           <SittingItem key={`${row.contentId}-${row.startedAt}`} row={row} position={position} sitting={sitting}
@@ -272,7 +240,7 @@ function SittingItems({ sitting, testId, favourites, run, tz, inline }) {
           {end ? <span className="history-time">{end}</span> : null}
         </div>
       ) : null}
-    </>
+    </ArtCollection>
   );
 }
 
@@ -357,7 +325,7 @@ function SittingRow({ sitting: stored, position, open, wide, narrow, onToggle, n
           {times ? <span>{times.start}</span> : null}
           {times?.end ? <span>{times.end}</span> : null}
         </span>
-        <Picture sitting={sitting} />
+        <ArtFrame item={pictured(sitting)} icon={kindIcon(sitting)} iconSize={22} className="history-picture" />
         <span className="history-text">
           <span className="history-name">
             <span data-testid={`${testId}-label`}>{title}</span>
@@ -390,7 +358,7 @@ function SittingPane({ sitting: stored, position, nameFor, favourites, run, tz }
   return (
     <aside className="history-pane" id={`history-sitting-${position}-body`} data-testid="history-pane" aria-label={title}>
       <div className="history-pane-head">
-        <Picture sitting={sitting} className="history-pane-picture" iconSize={48} />
+        <ArtFrame alone item={pictured(sitting)} icon={kindIcon(sitting)} iconSize={48} className="history-pane-picture" />
         <div className="history-pane-text">
           <Title order={2} className="history-pane-title">
             {title}{more > 0 ? <span className="history-more"> +{more}</span> : null}
@@ -411,7 +379,7 @@ function HistorySkeleton() {
       {Array.from({ length: SKELETON_ROWS }, (_, i) => (
         <li key={i} className="history-sitting history-sitting--skeleton">
           <Skeleton height={14} width={56} radius="sm" />
-          <Skeleton height={56} width={56} radius="sm" />
+          <Skeleton height={48} width={48} radius="sm" />
           <span className="history-text">
             <Skeleton height={14} width="40%" radius="sm" />
             <Skeleton height={12} width="65%" radius="sm" />
@@ -525,10 +493,10 @@ export function HistoryView() {
 
   return (
     <div className="history-view" data-testid="history-view" {...regionProps}>
-      <div className="history-main">
+      <ArtCollection className="history-main" items={sittings.map(pictured)}>
         <Title order={1} className="history-title">History</Title>
         {body}
-      </div>
+      </ArtCollection>
       {pane}
       {overlays}
     </div>

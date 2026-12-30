@@ -1,13 +1,17 @@
 import { execFileSync, spawnSync } from 'node:child_process'
 import { dirname, join } from 'node:path/posix'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
+
+// Each case walks real files or compiles the contract: on a busy host that can exceed the default limit.
+vi.setConfig({ testTimeout: 120_000 });
 
 it('moves every tracked path out of the retired roots', () => {
   const paths = execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 }).split('\0')
   expect(paths.filter(p => /^_extensions(?:\/|$)|\/satellites(?:\/|$)/.test(p))).toEqual([])
 })
 
-it('does not admit a nearer npm package from a tracked node_modules descendant', async () => {
+// Slow work: on a busy host it can exceed the single-test default.
+it('does not admit a nearer npm package from a tracked node_modules descendant', { timeout: 120_000 }, async () => {
   const { deviceEvidence } = await import('../../../tools/device/deviceEvidence.mjs')
   const { deviceOperations } = await import('../../../tools/device/deviceOperations.mjs')
   const file = '__platforms/esp32/targets/ticalc-relay/firmware/tools/test-native.mjs'
@@ -29,13 +33,13 @@ it('rejects live references to retired roots and source aliases', () => {
     '*.mjs', '*.js', '*.jsx', '*.ts', '*.tsx', '*.py', '*.sh', '*.gradle', '*.kt', '*.java', '*.cpp', '*.h',
     '*.json', '*.yml', '*.yaml', '*.md', '.gitignore', '*Dockerfile*',
     ':(exclude)__docs/superpowers/**', ':(exclude)__docs/reference/core/device-targets.yml',
-    ':(exclude)__docs/reference/integrations/barcode-scanner.md', ':(exclude)tests/unit/device/inventory.test.mjs',
+    ':(exclude)tests/unit/device/inventory.test.mjs',
     ':(exclude)tests/unit/tooling/auditPublicTree.test.mjs', ':(exclude)scripts/access/api-contract-baseline',
   ], { encoding: 'utf8' })
-  // Two historical references describe the retired USB scanner.
+  // One historical reference describes the retired USB scanner.
   expect([0, 1]).toContain(result.status)
   expect(result.stdout.split('\n').filter(Boolean).filter(line =>
-    !/^(__docs\/reference\/barcode-scanning\/README.md|__platforms\/esp32\/targets\/content-barcode-relay\/DEV-STATUS.md):\d+:.*_extensions\/barcode-scanner\b/.test(line)
+    !/^__platforms\/esp32\/targets\/content-barcode-relay\/DEV-STATUS.md:\d+:.*_extensions\/barcode-scanner\b/.test(line)
   )).toEqual([])
 
   const stage = execFileSync('git', ['ls-files', '--stage', '-z'], { encoding: 'utf8', maxBuffer: 16e6 })

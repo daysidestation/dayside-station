@@ -132,7 +132,7 @@ describe('BrowseView — container dispatch header (Task 15)', () => {
     pageInfo = { title: 'Season 1', type: 'season', metadata: { type: 'season', parentTitle: 'Bluey (2018)', parentRatingKey: '59493' } };
     render(<MantineProvider><CastTargetProvider><BrowseView path="plex/59494" /></CastTargetProvider></MantineProvider>);
     const nav = screen.getByRole('navigation', { name: 'Breadcrumb' });
-    expect(nav).toHaveTextContent('Home/Bluey (2018)/Season 1');
+    expect(nav).toHaveTextContent('Bluey (2018)/Season 1');
     expect(nav).not.toHaveTextContent('59494');
     fireEvent.click(screen.getByTestId('browse-crumb-parent-0'));
     expect(navReplace).toHaveBeenCalledWith('browse', expect.objectContaining({ path: 'plex/59493', label: 'Bluey (2018)', breadcrumbs: [] }));
@@ -272,7 +272,7 @@ describe('BrowseView — container dispatch header (Task 15)', () => {
       metadata: { type: 'show', year: 2018, contentRating: 'TV-Y', genres: ['Animation'], seasonCount: 4, leafCount: 155, summary: 'A puppy.' },
     };
     renderBrowse({ containerItem: null, path: 'plex/59493' });
-    expect(screen.getByTestId('browse-header-art')).toHaveAttribute('src', '/thumb.jpg');
+    expect(screen.getByTestId('browse-header-art').querySelector('img')).toHaveAttribute('src', '/thumb.jpg');
     expect(screen.getByTestId('browse-header-facts')).toHaveTextContent('TV Show · 2018 · TV-Y · Animation · 4 seasons · 155 episodes');
     expect(screen.getByTestId('browse-header-summary')).toHaveTextContent('A puppy.');
   });
@@ -435,7 +435,7 @@ describe('BrowseView — a playable row: the tap looks, its ▶ plays', () => {
       total: 1, loading: false, error: null,
     };
     renderBrowse();
-    const row = screen.getByRole('button', { name: /Arrival artwork\s+Arrival/ });
+    const row = screen.getByRole('button', { name: /^Arrival/ });
     expect(row).toHaveAttribute('data-testid', 'browse-open-plex:55854');
     expect(row.closest('li')).toHaveClass('result-row');
     fireEvent.click(row);

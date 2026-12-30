@@ -1,22 +1,34 @@
 // frontend/src/modules/Media/shell/PrimaryNav.jsx
 // Primary navigation. Mobile: bottom tab bar. Tablet+: left rail (icons,
-// labels at desktop width). Both are the same three destinations; ownership
+// labels at desktop width). Both are the same four destinations; ownership
 // comes from NavProvider so nested controls never lose their primary area.
 import { UiIcon } from '../../../../../frontend/src/lib/ui/UiIcon.jsx';
 import React from 'react';
 import { PlainButton } from "../shared/PlainButton.jsx";
-import { IconHome, IconLayoutGrid, IconDevices } from '@tabler/icons-react';
+import { IconBooks, IconDevices, IconHistory, IconSun } from '@tabler/icons-react';
 import { useNav } from "./NavProvider.jsx";
+import { AREA_LABEL } from "./navContext.js";
 import { useSearchLauncher } from "./SearchLauncherContext.js";
+import { useFleetSummary } from "../fleet/useFleetSummary.js";
+import "../shared/SrOnly.scss";
 
-const ITEMS = [
-  { area: 'home', label: 'Home', Icon: IconHome },
-  { area: 'browse', label: 'Browse', Icon: IconLayoutGrid },
-  { area: 'fleet', label: 'Devices', Icon: IconDevices },
-];
+const ICONS = Object.freeze({ today: IconSun, catalog: IconBooks, devices: IconDevices, history: IconHistory });
 
-function navItems(area, goToArea, idPrefix) {
-  return ITEMS.map(({ area: itemArea, label, Icon }) => (
+/**
+ * What is on in the house, for the mark on the phone's Devices button. Pure.
+ * A phone's header has no house indicator, so the mark says it: filled while
+ * something is on now, hollow when all that is known is old.
+ * @returns {{ state: 'playing'|'on'|'old', words: string }|null}
+ */
+export function houseMark({ playing = 0, paused = 0, onNow = 0, onBefore = 0 }) {
+  const parts = [playing > 0 && `${playing} playing`, paused > 0 && `${paused} paused`].filter(Boolean);
+  if (parts.length) return { state: playing > 0 ? 'playing' : 'on', words: parts.join(', ') };
+  if (onNow > 0) return { state: 'on', words: `${onNow} in use` };
+  return onBefore > 0 ? { state: 'old', words: `${onBefore} in use, out of date` } : null;
+}
+
+function navItems(area, goToArea, idPrefix, mark = null) {
+  return Object.entries(ICONS).map(([itemArea, Icon]) => (
     <PlainButton
       key={itemArea}
       data-testid={`${idPrefix}-${itemArea}`}
@@ -24,8 +36,12 @@ function navItems(area, goToArea, idPrefix) {
       aria-current={area === itemArea ? 'page' : undefined}
       onClick={() => goToArea(itemArea)}
     >
-      <span className="media-nav-icon-wrap"><Icon size={22} stroke={1.6} aria-hidden /></span>
-      <span className="media-nav-label">{label}</span>
+      <span className="media-nav-icon-wrap"><Icon size={22} stroke={1.6} aria-hidden />
+        {itemArea === 'devices' && mark && <span className="media-nav-mark" data-state={mark.state} data-testid={`${idPrefix}-devices-mark`} aria-hidden="true" />}
+      </span>
+      <span className="media-nav-label">
+        {AREA_LABEL[itemArea]}{itemArea === 'devices' && mark && <span className="media-sr-only"> ({mark.words})</span>}
+      </span>
     </PlainButton>
   ));
 }
@@ -39,16 +55,16 @@ export function NavRail() {
   );
 }
 
-export function TabBar() {
+export function TabBar({ searchButtonRef = null }) {
   const { area, goToArea } = useNav();
   const launcher = useSearchLauncher();
+  const mark = houseMark(useFleetSummary());
   return (
     <nav className="media-tabbar" data-testid="app-tabbar" aria-label="Primary">
-      {navItems(area, goToArea, 'app-tab')}
-      {/* One-thumb reach: the dock's search sits at the top of a phone, so the
-          tab bar carries a Search action as well (RELY.12a). Not a destination. */}
+      {navItems(area, goToArea, 'app-tab', mark)}
+      {/* A phone's one way into search, in reach of the thumb (RELY.12a). Not a destination. */}
       {launcher?.openSearch && (
-        <PlainButton data-testid="app-tab-search" className="media-nav-item" onClick={() => launcher.openSearch()}>
+        <PlainButton ref={searchButtonRef} data-testid="app-tab-search" className="media-nav-item media-nav-item--search" aria-haspopup="dialog" aria-expanded={launcher.searchOpen === true} onClick={() => launcher.openSearch()}>
           <span className="media-nav-icon-wrap"><UiIcon name="search" size={22} stroke={1.6} /></span>
           <span className="media-nav-label">Search</span>
         </PlainButton>

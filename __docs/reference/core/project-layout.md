@@ -1,7 +1,7 @@
 # Contributor map
 
 Most feature work belongs in `__app_modules/<category>/<app>/`. Each application owns the
-surfaces it needs: `server/`, `browser/`, `tools/cli/`, `portable/`, and `services/`.
+surfaces it needs: `server/`, `browser/`, `cli/`, `portable/`, and `services/`.
 Tests for that feature usually live beside its implementation.
 
 The [application index](../../../__app_modules/README.md) groups applications into
@@ -9,7 +9,8 @@ learning, games, wellness, media, household, personal, and money. Categories hel
 contributors browse related applications; ownership and dependency checks remain
 at the application level.
 
-See the [application taxonomy and registration spec](../../../docs/superpowers/specs/2026-12-28-application-registry-design.md)
+The [application model](./application-model.md) says what a WebApp, StationApp, Applet, Widget and panel are, and where
+each gets its data. See the [application taxonomy and registration spec](../../../docs/superpowers/specs/2026-12-28-application-registry-design.md)
 for WebApps, StationApps, Applets, Widgets and their ownership.
 
 | Root | Responsibility |
@@ -56,8 +57,6 @@ verifies those links.
 Follow the [API contract playbook](../../runbooks/api-contract-playbook.md) for
 adding, changing or retiring routes and other registered operations.
 
-The application-module cutover is complete. Its preparation harnesses,
-readiness inventories, and release-specific build switches have been retired.
 Reusable HTTP test transports live in `tests/_lib/memory-http/`.
 
 Personal data, authoring drafts, logs, coverage, and scratch captures stay out
@@ -113,6 +112,9 @@ file in `Dockerfile.dockerignore` and in the Dockerfile's "Unexpected device inp
    Run `npm run registration:check` and
    `node_modules/.bin/vitest run --config tests/_infrastructure/config/vitest.config.mjs tests/unit/registration frontend/api.contract.test.mjs`.
    Review any deliberate compatibility changes against the observed baseline.
+
+Each `launch` and `widget` also declares `data` (`none`, `host`, `self` or `mixed`), and one that waits declares a
+`placeholder` with its own shape. See [loading shapes](./loading-shapes.md).
 
 ## Give a child a capability
 

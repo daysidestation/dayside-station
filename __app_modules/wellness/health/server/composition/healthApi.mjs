@@ -80,6 +80,7 @@ export function createHealthApiRouter(config) {
     sessionService,
     entropyService,
     lifePlanRepository,
+    timezone: healthUserTimezone({ cleanupProvider: config.cleanupProvider, configService }),
     logger,
   });
 
@@ -92,7 +93,7 @@ export function createHealthApiRouter(config) {
   //  - SetDailyCoachingUseCase to resolve the per-user `coaching_dimensions`
   //    schema for DailyCoachingEntry validation (F2-A)
   //  - GET /coaching/schema endpoint (F2-D), so the frontend's
-  //    CoachingComplianceCard can render the right rows
+  //    a coaching form can render the right rows
   const dataDirForCoaching = configService?.getDataDir?.() || './data';
   const archiveRootForCoaching = path.resolve(dataDirForCoaching, 'users');
   const personalContextLoader = new PersonalContextLoader({

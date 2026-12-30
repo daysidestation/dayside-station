@@ -4,7 +4,7 @@
 // player, dispatch tray) docks between canvas and tab bar on mobile.
 import { PlaybackFrame } from '@/lib/ui/AppFrame.jsx';
 import { useHotkey } from '@/lib/hooks/useHotkey.js';
-import React, { useCallback, useContext, useRef, useState } from 'react';
+import React, { useCallback, useContext, useLayoutEffect, useRef, useState } from 'react';
 import { NavProvider, useNav } from "./NavProvider.jsx";
 import { DismissStackProvider } from "@/lib/ui/dismiss/DismissStackProvider.jsx";
 import { Dock } from "./Dock.jsx";
@@ -26,12 +26,13 @@ import { useReturnFromSearchDetail } from "../search/useReturnFromSearchDetail.j
 import { useSpaceToggle } from "./useSpaceToggle.js";
 import "./MediaShell.scss";
 
-function ShellInner() {
+function ShellInner({ baseDismissRef }) {
   const searchInputRef = React.useRef(null);
-  const launcherRef = React.useRef(null);
+  // A phone's one way into search: the bottom bar's Search button.
+  const searchButtonRef = React.useRef(null);
   const destinationControlRef = useRef(null);
   const restoreSearchFocus = useCallback(() => {
-    const target = searchInputRef.current?.getClientRects().length ? searchInputRef.current : launcherRef.current;
+    const target = searchInputRef.current?.getClientRects().length ? searchInputRef.current : searchButtonRef.current;
     target?.focus({ preventScroll: true });
   }, []);
   const { pop, depth } = useNav();
@@ -44,6 +45,7 @@ function ShellInner() {
   // view it opened: the same search session, so its narrowing stays.
   const [searchReturned, setSearchReturned] = useState(false);
   const searchLauncher = React.useMemo(() => ({
+    searchOpen,
     // The phone tab bar's Search: the one search, at the thumb (RELY.12a).
     openSearch: () => { setSearchAddTo(null); setSearchReturned(false); setSearchOpen(true); },
     // A start-page Find area: the one search, already narrowed to that scope.
@@ -64,40 +66,39 @@ function ShellInner() {
       setSearchReturned(false);
       setSearchOpen(true);
     },
-  }), [setScopeKey]);
+  }), [searchOpen, setScopeKey]);
   // Back from an info view the phone search opened: the search comes back
   // with the same words (SearchMode restores them). On a wider screen the
   // dock's box refocuses instead (MediaContentSearch).
   useReturnFromSearchDetail(useCallback(({ contentId }) => {
     if (searchOpen || searchInputRef.current?.getClientRects().length) return;
-    if (!launcherRef.current?.getClientRects().length) return;
+    if (!searchButtonRef.current?.getClientRects().length) return;
     setSearchAddTo(null);
     setSearchReturned(true);
     setSearchOpen(true);
     mediaLog.searchReturned({ contentId, surface: 'sheet' });
   }, [searchOpen]));
   const queueKeptCount = useLocalStopFeedbackCount();
-  const baseDismiss = useCallback(() => {
-    if (depth > 1) pop();
-  }, [depth, pop]);
+  useLayoutEffect(() => {
+    baseDismissRef.current = () => { if (depth > 1) pop(); };
+  }, [baseDismissRef, depth, pop]);
 
   // Addendum item 8: Space = play/pause the current session, never a new start.
   useSpaceToggle();
 
   useHotkey('/', () => {
     if (searchOpen) return false;
-    // Desktop uses the dock input. On phones the launcher opens a sheet.
+    // Desktop uses the dock input. On phones the bottom bar's Search opens a sheet.
     const input = searchInputRef.current;
     if (input?.getClientRects().length) input.focus();
-    else if (launcherRef.current?.getClientRects().length) searchLauncher.openSearch();
+    else if (searchButtonRef.current?.getClientRects().length) searchLauncher.openSearch();
     else return false;
   });
 
   return (
     <SearchLauncherContext.Provider value={searchLauncher}>
-    <DismissStackProvider onBaseDismiss={baseDismiss}>
       <PlaybackFrame className="media-shell" data-testid="media-shell"
-        header={<Dock searchInputRef={searchInputRef} launcherRef={launcherRef} destinationControlRef={destinationControlRef} onOpenSearch={() => { setSearchReturned(false); setSearchOpen(true); }} />}
+        header={<Dock searchInputRef={searchInputRef} destinationControlRef={destinationControlRef} />}
         controls={<>
           <ReconnectingNote />
           <LocalPlaybackOutcomes />
@@ -117,7 +118,7 @@ function ShellInner() {
             </div>
           )}
         </>}
-        navigation={<TabBar />}
+        navigation={<TabBar searchButtonRef={searchButtonRef} />}
         overlays={<>
           <PlaybackQualityHost />
           {searchOpen && <SearchMode restoreSearchFocus={restoreSearchFocus} addTo={searchAddTo} keepScope={searchReturned} onClose={() => { setSearchOpen(false); setSearchAddTo(null); setSearchReturned(false); }} />}
@@ -128,18 +129,21 @@ function ShellInner() {
           <Canvas destinationControlRef={destinationControlRef} />
         </div>
       </PlaybackFrame>
-    </DismissStackProvider>
     </SearchLauncherContext.Provider>
   );
 }
 
 export function MediaAppShell() {
+  // The dismiss stack is outside navigation: Back asks it for an open list first, and its own last step is Back.
+  const baseDismissRef = useRef(null);
   return (
-    <NavProvider>
-      <LocalStopFeedbackProvider>
-        <ShellInner />
-      </LocalStopFeedbackProvider>
-    </NavProvider>
+    <DismissStackProvider onBaseDismiss={() => baseDismissRef.current?.()}>
+      <NavProvider>
+        <LocalStopFeedbackProvider>
+          <ShellInner baseDismissRef={baseDismissRef} />
+        </LocalStopFeedbackProvider>
+      </NavProvider>
+    </DismissStackProvider>
   );
 }
 

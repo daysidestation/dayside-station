@@ -13,10 +13,11 @@ services:
     ports:
       - "8190:8190"
     networks:
-      kckern-net:
+      shared:
         aliases:
           - document-processor
 
 networks:
-  kckern-net:
+  shared:
     external: true
+    name: ${DOCKER_NETWORK:?set DOCKER_NETWORK to the network this container joins}

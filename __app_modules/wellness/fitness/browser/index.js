@@ -38,9 +38,19 @@ import FitnessLongitudinalWidget from "./widgets/FitnessLongitudinalWidget/index
 import FitnessSuggestionsWidget from "./widgets/FitnessSuggestionsWidget/index.jsx";
 import FitnessMomentumWidget from "./widgets/FitnessMomentum/index.jsx";
 
-import { fitnessKeys, aliases as LEGACY_ID_MAP, dashboard } from './generated/fitness.mjs';
+import * as sharedShapes from './widgets/shapes.jsx';
+import { MomentumShape } from './widgets/FitnessMomentum/index.jsx';
+import SessionDetailShape from './widgets/FitnessSessionDetailWidget/SessionDetailSkeleton.jsx';
+import { fitnessKeys, aliases as LEGACY_ID_MAP, dashboard, placeholders, widgetLabels } from './generated/fitness.mjs';
 import { bindWidgets, installWidgets } from '../../../../frontend/src/composition/generated/widgetGroups.mjs';
 
+export {
+  WeightShape, NutritionShape, UpNextShape, CoachShape, SessionsShape, CalendarShape, LongitudinalShape, SuggestionsShape,
+} from './widgets/shapes.jsx';
+export { MomentumShape } from './widgets/FitnessMomentum/index.jsx';
+export { default as SessionDetailShape } from './widgets/FitnessSessionDetailWidget/SessionDetailSkeleton.jsx';
+export { HardwareShape, HardwareRowShape } from './hardware/HardwareManager.jsx';
+export { ArcadeShape } from '../../../games/emulator/browser/ui/ArcadeShape.jsx';
 export {
   FitnessChart,
   CameraViewApp,
@@ -75,6 +85,7 @@ export {
   FitnessMomentumWidget,
 };
 
+const shapes = { ...sharedShapes, MomentumShape, SessionDetailShape, HardwareRowShape: HardwareManager.HardwareRowShape };
 const presentations = {
   FitnessChart,
   CameraViewApp,
@@ -133,8 +144,8 @@ const bindings = [
     return [key, gameComponent(mod), meta];
   }),
   ...Object.entries(dashboard).map(([key, name]) => {
-    const { requires, optional, inputs } = capabilities[key].widget;
-    return [key, presentations[name], { requires, optional, dataSources: inputs }];
+    const { requires, optional, inputs, waitsFor } = capabilities[key].widget;
+    return [key, presentations[name], { label: widgetLabels[key], requires, optional, dataSources: inputs, waitsFor, placeholder: shapes[placeholders[key]] }];
   }),
 ];
 bindWidgets('fitness', bindings);

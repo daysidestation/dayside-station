@@ -4,8 +4,8 @@ An installation runs in one of three [access modes](access-mode.md):
 
 | Mode | A request the access rules would refuse |
 | --- | --- |
-| `off` | Answered by the checks each route has always had. Nothing is logged. |
-| `warn` | Answered by the same checks. Afterwards the access rules judge it, and a [warning](warning-mode.md) says what they would have refused, and for whom. |
+| `off` | [Nobody at home is refused](warning-mode.md#who-may-refuse) for who they are; outside, today's checks answer. Nothing is logged. |
+| `warn` | [Nobody at home is refused](warning-mode.md#who-may-refuse) for who they are. Afterwards the access rules judge it, and a [warning](warning-mode.md) says what they would have refused, and for whom. |
 | `enforce` | Refused. |
 
 `off` and `warn` are switched from Admin or the command line and take effect without a restart. `enforce` is entered only through the [activation procedure](../../runbooks/identity-access-rollout.md), a separate decision for each household. In every mode the [live browser policy](browser-policy.md), where it is on, keeps Admin, Finance, the sessions list and invitation creation to administrators.
@@ -62,7 +62,7 @@ Whoever this rule lets start a child's game, by role or as a guardian, also coun
 
 Modes and the Admin view:
 
-- [Access mode](access-mode.md) is one name, `off`, `warn` or `enforce`, for the warning switch and the pinned release, with its command and Admin routes.
+- [Access mode](access-mode.md) is one name, `off`, `warn` or `enforce`, for the warning switch and the pinned release: warn and enforce side by side, the command, the Admin routes, and how a new check follows the mode.
 - [Warning mode](warning-mode.md) covers what `warn` judges against, the log, the report command, and what warnings cannot tell you.
 - [Warning coverage](warning-coverage.md) lists the checks that require a separate proof and shows how to verify new permission mappings.
 - [The access model](access-model.md) covers the read-only routes that say who can use what, the refusals report, and the Access view's pages.

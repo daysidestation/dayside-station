@@ -25,6 +25,7 @@ vi.mock('../../../__app_modules/wellness/fitness/browser/lib/startup.js', async 
   ...await original(), readFitnessDevice: () => fixture.id,
 }));
 vi.mock('../../../__app_modules/learning/piano/browser/PianoKiosk/kioskDeviceIdentity.js', () => ({
+  kioskStationName: () => null,
   get KIOSK_DEVICE_ID() { return fixture.id; },
 }));
 vi.mock('../../../__app_modules/wellness/fitness/browser/context/FitnessContext.jsx', async original => ({

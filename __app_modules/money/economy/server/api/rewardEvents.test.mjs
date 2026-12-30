@@ -3,14 +3,14 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createEconomyApi } from '../composition/economyApi.mjs';
-import { expect, it, onTestFinished } from 'vitest';
+import { expect, it, onTestFinished, vi } from 'vitest';
 import express from 'express';
 import request from 'supertest';
 import { createEconomyRouter } from './economy.mjs';
 import { payoutMeta } from '../application/PayoutService.mjs';
 import { RewardsBoardService } from '../application/RewardsBoardService.mjs';
 import { createRewardEvents } from '../application/rewardEvents.mjs';
-import { rewardInvalidation, watchRewardsBoardEvidence } from '../composition/earnings.mjs';
+import { createRewardsNotifier, rewardInvalidation, watchRewardsBoardEvidence } from '../composition/earnings.mjs';
 
 const week = '2026-12-28';
 const at = '2026-12-29T10:00:00Z';
@@ -132,6 +132,41 @@ it('invalidates realtime without sending a private payload', () => {
   mode = 'dry-run';
   listeners['economy.coins-changed']({ userId: 'private' });
   expect(messages).toEqual([['economy-rewards', { type: 'changed' }]]);
+});
+
+it('spaces out what a workout under way tells the screens, and tells everything else at once', () => {
+  vi.useFakeTimers();
+  onTestFinished(() => vi.useRealTimers());
+  const notify = vi.fn(), invalidate = vi.fn();
+  const listeners = {};
+  const notifier = createRewardsNotifier({ notify, holdMs: 30_000 });
+  watchRewardsBoardEvidence({ eventBus: { subscribe: (topic, run) => { listeners[topic] = run; return () => {}; } },
+    notify: notifier.notify, rewardsBoard: { invalidate } });
+  for (let second = 0; second < 60; second++) {
+    listeners['state-gates']({});
+    notifier.notify('fitness.session-saved');
+    vi.advanceTimersByTime(1000);
+  }
+  expect(notify).toHaveBeenCalledTimes(3);
+  expect(invalidate).toHaveBeenCalledTimes(60);
+  listeners['state-gates']({});
+  expect(notify).toHaveBeenCalledTimes(3);
+  // A payment is told at once, and carries the change that waited.
+  listeners['economy.coins-changed']({});
+  expect(notify).toHaveBeenCalledTimes(4);
+  vi.advanceTimersByTime(60_000);
+  expect(notify).toHaveBeenCalledTimes(4);
+  notifier.notify('fitness.session-saved');
+  notifier.notify('fitness.session-deleted');
+  expect(notify).toHaveBeenCalledTimes(6);
+  // The last change is never lost, unless the station stops.
+  notifier.notify('state-gates');
+  vi.advanceTimersByTime(30_000);
+  expect(notify).toHaveBeenCalledTimes(7);
+  notifier.notify('state-gates');
+  notifier.stop();
+  vi.advanceTimersByTime(60_000);
+  expect(notify).toHaveBeenCalledTimes(7);
 });
 
 it('skips pass refunds and unchanged leaders', async () => {

@@ -18,7 +18,7 @@ const SOURCE_MAP = {
   shopping: { label: 'Shopping', icon: IconShoppingCart, color: 'teal' },
   todoist: { label: 'Todoist', icon: IconChecklist, color: 'red' },
   clickup: { label: 'ClickUp', icon: IconChecklist, color: 'violet' },
-  journalist: { label: 'Journalist', icon: IconNotebook, color: 'yellow' },
+  journalist: { label: 'Journal', icon: IconNotebook, color: 'yellow' },
   nutrition: { label: 'Nutrition', icon: IconApple, color: 'lime' },
   checkins: { label: 'Check-ins', icon: IconMapPin, color: 'cyan' },
 };

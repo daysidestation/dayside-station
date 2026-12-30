@@ -39,6 +39,8 @@ describe('playCoinCue', () => {
     expect(playCoinCue({ sound: 'school/_ux/coin.mp3', volume: 0.8 })).toBe(true);
     expect(FakeAudio.last.volume).toBeCloseTo(0.8035, 3); // −1.9 dB
     expect(FakeAudio.last.plays).toBe(1);
+    playCoinCue({ sound: 'school/_ux/coin.mp3', volume: 0.4 }); // half the usual volume
+    expect(FakeAudio.last.volume).toBeCloseTo(0.4018, 3);
     __resetMixStoreForTests();
   });
   it('under a mix that does not declare `coin`, today\'s path stands', async () => {

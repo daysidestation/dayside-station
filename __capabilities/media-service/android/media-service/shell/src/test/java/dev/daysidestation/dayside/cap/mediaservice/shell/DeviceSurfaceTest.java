@@ -540,4 +540,21 @@ public class DeviceSurfaceTest {
         assertEquals("Pages 28\u201329 of 100", pair.pageSaid());
         assertEquals("a count the screen did not say is left out", "7", reading("{\"reading\":{\"page\":7}}").pageLine());
     }
+
+    @Test public void aRowThatClosesDoesNotLookLikePlay() {
+        java.util.List<DeviceSurface.AppControl> rows = DeviceSurface.AppControl.decode("{\"activityId\":\"a\",\"items\":["
+                + "{\"id\":\"next\",\"label\":\"Next picture\"},{\"id\":\"close\",\"label\":\"Close\"},"
+                + "{\"id\":\"leave\",\"label\":\"Leave game\",\"confirm\":true},{\"id\":\"started\",\"label\":\"Started\"}]}");
+        assertEquals(R.drawable.dayside_np_next, rows.get(0).icon());
+        assertEquals(dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_close, rows.get(1).icon());
+        assertEquals("one that asks first", dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_stop, rows.get(2).icon());
+        assertEquals(dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_play, rows.get(3).icon());
+    }
+
+    @Test public void aScreenInUseIsSaidBeforeItsScreens() {
+        assertEquals("Piano · A small tune", DeviceSurface.aboutLine(false, "Piano · A small tune", "TV on, Desk on"));
+        assertEquals("TV on, Desk on", DeviceSurface.aboutLine(false, "", "TV on, Desk on"));
+        assertEquals("what plays has the title", "TV on, Desk on", DeviceSurface.aboutLine(true, "Piano", "TV on, Desk on"));
+        assertEquals("", DeviceSurface.aboutLine(false, "", ""));
+    }
 }

@@ -40,6 +40,8 @@ sends the five-minute session of that pairing to the same address, in place of t
 - The pairing decides which device it is. A header that names another one gets nothing.
 - The device's `type` must be `browser` or `computer`. A paired TV, tablet or wall panel stands in a room for everybody,
   so it signs nobody in even when somebody writes `owner:` in its row.
+- `type` and `owner:` are enough to pair it. It needs no `content_control` or `fleet: true`: those list it as a screen to
+  play on, which a browser extension is not.
 - A program that keeps its own sign-in, such as the Mac app, sends `{"token": true}` and gets the token in the answer
   and no cookie. It keeps the token in the Keychain.
 

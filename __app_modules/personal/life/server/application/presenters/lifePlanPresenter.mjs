@@ -6,6 +6,7 @@ const pick = (value, fields) => Object.fromEntries(fields.map(field => [field, v
 export const presentPurpose = value => pick(value, ['statement', 'adopted', 'last_reviewed', 'review_cadence', 'notes', 'grounded_in']);
 export const presentGoal = value => ({
   ...pick(value, ['id', 'name', 'state', 'quality', 'why', 'sacrifice', 'deadline', 'metrics', 'audacity', 'milestones', 'state_history', 'dependencies', 'avoids_nightmare', 'nightmare_proximity', 'retrospective', 'achieved_date', 'failed_date', 'abandoned_reason', 'paused_reason', 'resume_conditions']),
+  ...(value.tracking && { tracking: value.tracking }),
   progress: value.getProgress(),
   validTransitions: [...GoalState.getValidTransitions(value.state)],
 });

@@ -3,8 +3,9 @@
 // video, music, books), from the media config's search scopes
 // (browse/findAreas.js). Search itself stays in the header; an area opens in
 // Browse, or the search narrowed to it. Each kind is one line: its sign, then
-// its areas; Browse everything closes the list. The household's favourites
+// its areas; Everything in the catalog closes the list. The household's favourites
 // follow (HomeView passes them as children).
+import { SectionSlot } from '../shared/SectionSlot.jsx';
 import React, { useContext } from 'react';
 import { Title } from '@mantine/core';
 import { PlainButton } from "../shared/PlainButton.jsx";
@@ -33,20 +34,21 @@ export function areaLines(areas) {
  * @param {Array<{key, label, icon, action}>} props.areas
  * @param {React.ReactNode} [props.children] - what follows the areas (favourites)
  */
-export function FindSection({ areas, children = null }) {
+export function FindSection({ areas, resource = { data: areas }, children = null }) {
   const { push, goToArea } = useNav();
   const launcher = useContext(SearchLauncherContext);
   const open = (area, position) => {
     mediaLog.homeFindOpened({ area: area.key, kind: area.action.kind, position });
     if (area.action.kind === 'browse') push('browse', { path: area.action.path, label: area.action.label });
     else if (launcher?.openSearchIn) launcher.openSearchIn(area.action.scopeKey);
-    else goToArea('browse');
+    else goToArea('catalog');
   };
   return (
-    <section className="home-row home-row--find" data-testid="home-row-find" aria-labelledby="home-find-heading">
+    <section className="home-row home-row--find home-area--find" data-testid="home-row-find" aria-labelledby="home-find-heading">
       <div className="home-row-head">
         <Title order={2} className="home-row-title" id="home-find-heading">Find</Title>
       </div>
+      <SectionSlot name="Find" resource={resource} rows={3} heading={false}>
       <ul className="home-find-areas">
         {areaLines(areas).map((line) => {
           const Icon = ICONS[line.kind] ?? IconFolder;
@@ -67,12 +69,13 @@ export function FindSection({ areas, children = null }) {
           <span className="home-find-kind" aria-hidden><IconLayoutGrid size={20} stroke={1.6} /></span>
           <span className="home-find-words">
             <PlainButton className="home-find-area home-find-area--all" data-testid="home-browse"
-              onClick={() => { mediaLog.homeFindOpened({ area: 'browse', kind: 'browse', position: areas.length }); goToArea('browse'); }}>
-              Browse everything
+              onClick={() => { mediaLog.homeFindOpened({ area: 'browse', kind: 'browse', position: areas.length }); goToArea('catalog'); }}>
+              Everything in the catalog
             </PlainButton>
           </span>
         </li>
       </ul>
+      </SectionSlot>
       {children}
     </section>
   );

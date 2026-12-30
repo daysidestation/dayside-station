@@ -65,7 +65,8 @@ export function DetailView({ contentId, focusPlay = false }) {
   const playFocusedRef = useRef(false);
   const { info, loading, error, reload } = useContentInfo(contentId);
   const { regionProps, retry } = useRetryRegion(reload, loading);
-  const { pop, push, backDestination } = useNav();
+  const { pop, push, backDestination, nameEntry } = useNav();
+  useEffect(() => { nameEntry?.(info?.title); }, [nameEntry, info?.title]);
   const { nameFor } = useItemVerbs();
   // "Keep on Phone": audio only; the phone reports what it keeps (downloads hardening §H).
   const phoneKeeps = usePhoneKeeps();
@@ -94,7 +95,7 @@ export function DetailView({ contentId, focusPlay = false }) {
   }, [focusPlay, playReady, pendingResume]);
   const back = (
     <Button variant="subtle" color="gray" data-testid="detail-back" className="detail-back" onClick={() => pop()}>
-      <UiIcon name="back" /> {backDestination ?? 'Home'}
+      <UiIcon name="back" /> {backDestination}
     </Button>
   );
 

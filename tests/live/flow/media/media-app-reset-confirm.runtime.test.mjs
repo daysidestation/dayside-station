@@ -3,10 +3,10 @@ import { markFirstUseDone } from './lib/firstUse.mjs';
 
 test.beforeEach(async ({ context }) => { await markFirstUseDone(context); });
 
-// The Start fresh confirmation (shared ConfirmModal, which carries no test ids
+// The Start over confirmation (shared ConfirmModal, which carries no test ids
 // since 2026-11-20): read it by its name and its buttons' words.
-const startFresh = (page) => page.getByRole('dialog', { name: 'Start fresh on this device?' });
-const confirmOk = (page) => startFresh(page).getByRole('button', { name: 'Start fresh', exact: true });
+const startFresh = (page) => page.getByRole('dialog', { name: 'Start over in this browser?' });
+const confirmOk = (page) => startFresh(page).getByRole('button', { name: 'Start over', exact: true });
 const confirmCancel = (page) => startFresh(page).getByRole('button', { name: 'Cancel', exact: true });
 
 const entry = (id, title) => ({ queueItemId: `q-${id}`, contentId: `plex:${id}`, title, format: 'video', priority: 'queue', addedAt: '' });
@@ -22,7 +22,7 @@ const SESSION = {
   },
 };
 
-test.describe('LibraryApp — Start fresh', () => {
+test.describe('LibraryApp — Start over', () => {
   test.beforeEach(async ({ page }) => {
     // Seed once, BEFORE the first navigation, so it hydrates into state; a
     // later reload must see what the app itself left behind.
@@ -57,15 +57,15 @@ test.describe('LibraryApp — Start fresh', () => {
     await expect(page.getByTestId('mini-player-open-nowplaying')).toBeHidden({ timeout: 5000 });
   });
 
-  test('[RELY.8a] Start fresh lists exactly what it clears, keeps what is unticked, and confirms first', async ({ page }) => {
+  test('[RELY.8a] Start over lists exactly what it clears, keeps what is unticked, and confirms first', async ({ page }) => {
     await page.goto('/library');
     await expect(page.getByTestId('mini-player-open-nowplaying')).toContainText('Arrival', { timeout: 15000 });
     await expect(page.getByRole('button', { name: /^Plays on Acceptance receiver/ }).first()).toBeVisible({ timeout: 30000 });
 
     // One step from anywhere: the settings gear lives in the persistent dock.
-    await page.getByTestId('app-nav-fleet').click();
+    await page.getByTestId('app-nav-devices').click();
     await page.getByTestId('settings-menu-trigger').click();
-    await page.getByRole('menuitem', { name: 'Start fresh' }).click();
+    await page.getByRole('menuitem', { name: 'Start over in this browser' }).click();
     const dialog = startFresh(page);
     await expect(dialog).toBeVisible();
     const playing = dialog.getByRole('checkbox', { name: "What's playing: Arrival" });
@@ -88,7 +88,7 @@ test.describe('LibraryApp — Start fresh', () => {
 
     // Clearing everything reads as new, and stays new after a reload.
     await page.getByTestId('settings-menu-trigger').click();
-    await page.getByRole('menuitem', { name: 'Start fresh' }).click();
+    await page.getByRole('menuitem', { name: 'Start over in this browser' }).click();
     await expect(dialog.getByRole('checkbox', { name: 'Queue: 2 items' })).toBeChecked();
     await confirmOk(page).click();
     await expect(page.getByTestId('media-mini-player')).toHaveCount(0);

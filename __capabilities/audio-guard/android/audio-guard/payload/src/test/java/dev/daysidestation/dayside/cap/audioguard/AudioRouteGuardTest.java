@@ -29,6 +29,11 @@ public class AudioRouteGuardTest {
             return true;
         }
         public void setSynthGate(boolean open) { lastGate = open; }
+        public int  audioMode()               { return 3; }
+    }
+
+    @Test public void statusSaysWhichSoundModeAndroidIsIn() {
+        assertEquals(3, new AudioRouteGuard(new FakeOps()).status().optInt("audioMode"));
     }
 
     @Test public void disconnected_clampsOnceThenIsIdempotent() {

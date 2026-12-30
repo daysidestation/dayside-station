@@ -120,8 +120,9 @@ and the rung is a listening exercise without it.
 
 Text input is reported **per language**, not as one keyboard flag, because the
 two typing rungs are not interchangeable: collapsing both to "keyboard" would
-offer a child a rung they physically cannot enter. What separates them is no
-longer the hardware. School composes the target script itself (`School/ime/`),
+offer a child a rung they physically cannot enter. The hardware does not separate
+them: School composes the target script itself
+(`__app_modules/learning/school/browser/ime/`),
 so a keyboard — any keyboard — satisfies the source language *and* every target
 the in-page IME can compose. A target with no composer is still withheld.
 
@@ -129,14 +130,11 @@ the in-page IME can compose. A target with no composer is still withheld.
 
 The web platform cannot answer it. There is no "is a keyboard attached" API,
 and the signal that stood in for one — `matchMedia('(pointer: fine)')` — asks
-whether there is a **mouse**. On a desktop the two arrive together. On the
-Portal, a touch panel with a Korean/English Bluetooth keyboard bonded to it and
-no mouse at all, they do not: the panel the in-page IME was written for was the
-one panel that could never reach it, and every session there ran with
-`textInput: []` while the keyboard sat connected in front of the child, who was
-told to continue on another device.
+whether there is a **mouse**. On a desktop the two arrive together. The Portal
+is a touch panel with a Bluetooth keyboard and no mouse, so that signal alone
+would report no keyboard there.
 
-`lib/hardwareKeyboard.js` answers it three ways and takes any yes:
+`frontend/src/lib/hardwareKeyboard.js` answers it three ways and takes any yes:
 
 | Signal | Knows | Blind to |
 |---|---|---|
@@ -171,21 +169,15 @@ rung (`microphone`, `textInput:KR`, `microphone|textInput:EN`) — sorted, so a
 rung with two ways through is one countable thing rather than two spellings of
 one situation. `stats by` on it answers which capability blocks the most work.
 
-**A keyboard-less panel with a microphone can now do interpretation**, which
-before this was one of three rungs it was sent elsewhere for. The access gate
+**A keyboard-less panel with a microphone can do interpretation.** The access gate
 follows: a hindered gate withholds every keyboard, and the rung survives on its
 second alternative. The gate and the queue answer that question with the ladder's
-one predicate (`satisfiesRequirement`) — they used to hold a copy each, and the
-copies drifted into telling a child to connect a keyboard for a rung that needs
-none.
+one predicate (`satisfiesRequirement`), so they cannot disagree.
 
 **The first day request already knows the keyboard.** The capabilities need the
-corpus's languages, and those used to come from the day itself, so every launch
-asked once with `textInput: []`: dictation was withheld for a render, the ladder
-landed on a rung picked from a chain without it, a false `rung-blocked` was
-logged, and the day was fetched again. SchoolApp now passes the course's
-`languages` (from `/courses`), and the blind first load only runs when a caller
-has none to give.
+corpus's languages, and SchoolApp passes the course's `languages` (from
+`/courses`). A blind first load runs only when a caller has none to give; it would
+withhold dictation for a render and log a false `rung-blocked`.
 
 ---
 
@@ -215,11 +207,7 @@ were done that day under an older, larger limit: a 3 × 4 learner's day is
 12 steps and a 5 × 4 learner's is 20, whatever the log holds. The surplus stays
 in the log as evidence and keeps its sentences out of new material. Practice
 slots take passes already done first, so capping never hides finished work
-behind an outstanding step (found live 2026-09-14: days that should have been
-12 and 20 steps read 13 and 33). Before 2026-09-12 the fill topped up the day's *total* rung by rung,
-and a pipeline that did not match the limit came out lopsided: a first day at
-five a day, followed by an enrollment of three, served 3 repetitions,
-8 dictations, 1 recording and no interpretation.
+behind an outstanding step.
 
 The "earlier day" test is what enforces one rung per day. Without it a sentence
 shadowed this morning would reappear as dictation this afternoon, and the
@@ -268,8 +256,8 @@ learner on, and neither can be held by work they cannot or will not finish.
   retired).
 - **A day finished today stays today's credit.** `todayStatus` reports
   `doneToday` for a day whose queue is complete and whose last attempt fell in
-  this study day, whatever round the learner is on now. Taking another round
-  used to un-credit the day and re-lock every gate keyed on School.
+  this study day, whatever round the learner is on now. Taking another round never
+  un-credits the day or re-locks a gate keyed on School.
 - **The same code reopens a served ladder.** `doneToday` marks the `language`
   subject served, which turns its disc green on the status board. A served
   subject's code normally answers "You already did this today." with only a
@@ -509,17 +497,16 @@ because reading the answer, hiding it, and typing it back in is precisely the
 record this split exists to protect.
 
 **The partial half is not built, and that is deliberate.** The hint for
-interpretation is one word's meaning — a gloss — and glosses are tabled (their
-plan was dropped on 2026-09-25; no gloss data exists). Until they exist
+interpretation is one word's meaning — a gloss — and no gloss data exists. Until it does,
 there is no Hint control on this rung, not even a disabled one: a button with
 nothing to say is a dead button, and a child who presses a dead button decides
-the screen is broken. When glosses land, Hint joins Reveal — it does not
-replace it, and it must not be recorded as one.
+the screen is broken. A future Hint would join Reveal, not
+replace it, and must not be recorded as one.
 
 A reveal **clears the rung like any other attempt** — accuracy gates nothing
 here and neither does this. What changes is only what the evidence says.
 
-**Check your work.** Ruling, 2026-09-23 owner: every submitted interpretation
+**Check your work.** Owner ruling: every submitted interpretation
 reveals the answer (check your work); Show the answer remains the give-up.
 
 On interpretation, Enter or Submit does not hand the answer in straight away.
@@ -570,9 +557,9 @@ after the row is stored: accuracy, meaning, level, confidence, judge, model,
 method, practice, ms) and `school.language.meaning-failed` (warn).
 
 **Dictation gets a `heard` score from the same judge — correctness, not
-letters (owner ruling 2026-11-03).** Character accuracy calls a valid other
+letters.** Character accuracy calls a valid other
 spelling, a different word order or an equivalent wording a mismatch. The
-dictation row now carries `heard` beside `accuracy` (never `meaning`, so
+dictation row carries `heard` beside `accuracy` (never `meaning`, so
 *Meaning understood* stays about interpretation): one call asks a Score over
 `HEARD_LEVELS` — wrong · partly right · one word wrong or missing · right but
 misspelled · ***fully right*** *(spacing and punctuation aside, a valid other
@@ -591,7 +578,7 @@ after the row is stored) and `school.language.heard-failed` (warn).
 the child is tracing it, so the IME refuses a keystroke that makes the syllable
 in flight stop being a viable prefix of the syllable being traced, and settles
 each syllable the moment it is complete — 오 locks as its ㅗ lands, so the ㄴ of
-오늘 starts 늘 instead of flashing 온 (`School/ime/syllable.js`). That is an
+오늘 starts 늘 instead of flashing 온 (`__app_modules/learning/school/browser/ime/syllable.js`). That is an
 input constraint, the way a worksheet prints a shape to trace over, and it
 changes nothing about grading: accuracy is still recorded and still gates
 nothing, and a refused keystroke is never written down at all.
@@ -602,12 +589,10 @@ compound vowel or final has no key of its own: 과 is ㄱ, ㅗ, ㅏ; 의 is ㅇ,
 so the first half of the target's compound counts as a viable prefix
 (`compoundHead` in `ime/hangul.js`). A final typed over a half-built compound
 vowel is still refused, because the next vowel would steal it forward instead of
-finishing the compound. Until 2026-09-14 the gate compared each half to the
-finished jamo, and every syllable with a compound vowel or final was
-untypeable.
+finishing the compound.
 
 **Only what a keyboard can produce is ever asked for.** Corpus sentences carry
-Glossika's ♂/♀ speaker markers (`♂형과 (♀오빠와)`), emoji and typographic
+♂/♀ speaker markers (`♂형과 (♀오빠와)`), emoji and typographic
 punctuation. `typeableText` (`__app_modules/learning/school/portable/contracts/language/`) maps typographic
 punctuation to what the keyboard types (’ → ', — → -, full-width ？ → ?) and drops
 the rest. The typing rungs, the Review diff and the backend's accuracy all use
@@ -671,13 +656,13 @@ the rung measures nothing while looking perfect. `POST
 checked for *scope* and loads nothing, `seq` is taken for the log line only, and
 the context handed to the transcription profile is exactly two fields resolved
 from closed sets (a language name from an allowlist, a register constant). The
-profile (`1_adapters/ai/transcriptionProfiles/language.mjs`) also repairs
+profile (`__backend/src/1_adapters/ai/transcriptionProfiles/language.mjs`) also repairs
 nothing: its cleanup pass may drop filler and collapse a stutter and must
 otherwise return the words as heard, wrong grammar and all.
 
 ### Recording
 
-**Ruling, 2026-09-23 owner:** Space pauses to chunk; F8 never destroys; ←
+**Owner ruling:** Space pauses to chunk; F8 never destroys; ←
 start over; Backspace redo chunk; silence auto-stop.
 
 A learner says the sentence in chunks they choose — listen, stop the sound
@@ -700,22 +685,19 @@ Space ─▶ the chunk plays straight back ─▶ Space: on from where it paused
 | tap a **segment** | redo that chunk | — |
 | **Shift+F8** | hear the meaning — or, **in chunk mode**, the whole sentence from the top (a listen: allowed wherever hearing is, never at a live mic or while the prompt sounds); the sentence line carries the hint on a keyboard device | destroys anything |
 
-**The take plays to its end (owner ruling 2026-11-20).** While the learner's
+**The take plays to its end (owner ruling).** While the learner's
 own take (or chunk) plays back, the rung is frozen: every key and tile is
 swallowed in `dispatch`, Again and Start over included, and the minor tiles
 are hidden. Hearing what they sounded like, so they can adjust, is the point
-of the playback. Before this, Space was forward in every phase, so a second
-reflexive Space skipped it: in the store, all 16 accepted one-go takes of
-2026-11-17..19 were cut off 230–650 ms in. The first refused press logs
+of the playback. Without the freeze a second reflexive Space skips it. The first refused press logs
 `capture.playback-held`. The freeze always lifts: on `ended`, on an error, on
 a refused `play()`, or after the take's own length plus 2.5 s
 (`PLAYBACK_GRACE_MS`; 20 s when the length is unknown), logged as
 `outcome: timeout`.
 
 **F8 at a live mic stops and keeps rather than being ignored.** A child who
-presses "hear it again" and hears nothing presses it again; on seq 16 that
-was three presses in 5s, and until this ruling each one threw the take away
-and reopened the mic. Stopping keeps what was said and answers the press.
+presses "hear it again" and hears nothing presses it again, so discarding the
+take would lose work. Stopping keeps what was said and answers the press.
 
 **Enter joins what exists.** The child said "that much", so a partial join is
 the recording: the unsaid tail is simply not in it, `capture.stitched` carries
@@ -726,8 +708,7 @@ one-go floor.
 `shared/speechFloor.js`) of unbroken silence after the level first crossed
 `SILENT_LEVEL` stops the mic as Stop would, logged `capture.auto-stop {piece?,
 silentMs, afterMs}` with `via: auto`. Leading silence never stops it — the
-"Nothing's coming through" warning covers a child who has not started. On
-seq 16 a chunk ran 16.5s, 11.3s of it trailing silence.
+"Nothing's coming through" warning covers a child who has not started.
 
 **The chunk bar** sits under the sentence: one segment per chunk, sized by its
 span of the model once the sentence's length is known. Filled = said, lit =
@@ -782,7 +763,7 @@ uploads through the same route with `ext=wav`. Review, the shelf and credit
 see one recording per sentence.
 
 **One recording per sentence, whatever its format.** A recording is stored
-only in a format the reader serves (`2_domains/school/language/recordingFormats.mjs`,
+only in a format the reader serves (`__app_modules/learning/school/server/domain/language/recordingFormats.mjs`,
 shared by the datastore and the reader); anything else is refused with a 400.
 Saving a recording deletes any sibling of the same sentence in another format. The reader tries
 formats in a fixed order (webm first), so without this an older one-go `.webm`
@@ -820,8 +801,7 @@ throws it away unsent, then plays the sentence, so no audio ever plays into an
 open mic. A take shorter than `MIN_SPEAK_MS` (700ms) is never sent, and the
 learner is told it was too quick. The server treats a tap-sized upload, or the
 provider's `audio_too_short`, as "heard nothing" (`200 {transcript:'', empty:true}`),
-not a 500. Found live on 2026-09-14: a 117ms take reached the provider and the
-child was told their answer failed to save.
+not a 500.
 
 ### Hands-free
 
@@ -836,7 +816,7 @@ it acts on the rung rather than re-pressing that button.
 | repetition | play; stop while sounding; Next once held | play again | ← play again · → Next | hear the sentence / the meaning | — |
 | dictation | Space is a space; Enter submits | edits the answer | edit the answer | replay / hear the meaning | F1 peek (copy mode), F6 IME |
 | interpretation | Space is a space; Enter submits, or finishes a spoken take | edits the answer | edit the answer | replay (drops a take in progress) | F2 speak / stop |
-| recording | start; stop the take; keep it (in pieces: the rest / Finish) | record again (in pieces: redo this piece) | → cut here, record in pieces | replay (restarts a take in progress; with a finished take, sentence then take) / hear the meaning | — |
+| recording | Space goes forward (play, pause here, stop, next, join, keep); Enter is done | redo this chunk; with no chunks, record again | → pause here · ← start over | hear it again (at a live mic: stop and keep the take) / the meaning, or the whole sentence in chunk mode | — |
 | the shell | on the day-complete panel: Done, or Start the next day | — | ↑ ↓ walk the rungs and the Review shelf · → Start the next day | — | — |
 
 Tab and Shift+Tab move focus between controls. F8 and Shift+F8 can replay
@@ -1056,6 +1036,8 @@ All under `/api/v1/school/sentence-ladder`. Learner routes carry
 | POST | `/users/:userId/log` | one attempt — `seq`, `rung`, and either `given` (text rungs, optionally with `method: typed \| spoken`) or `revealed: true` (the learner asked to be shown the answer; never both) |
 | POST | `/users/:userId/recording` | raw audio for one outstanding recording step |
 | POST | `/users/:userId/transcribe` | raw audio of a spoken answer → `{ transcript, empty }`. Stores nothing and reads no corpus. 503 where the household has no AI gateway — the day says `voiceAnswer: false` in advance so no client has to find out this way |
+| POST | `/users/:userId/screen` | the effort check on an answer, writing nothing; 422 when it is not a try |
+| POST | `/users/:userId/day-size` | the learner's one choice of today's size, where the enrollment allows a stretch |
 | PUT | `/users/:userId/pacing` | new sentences per day |
 | POST | `/users/:userId/roll` | move to the next study day: `earned`, `ahead` or `early`. Refused only as `not-started` or `nothing-left` |
 | GET | `/users/:userId/history` | the Review shelf, newest day first |
@@ -1112,12 +1094,6 @@ dropped by the store at ingest — which is why `rung.landed` is at info.
 
 ### Recording observability
 
-Added 2026-09-23, after a live test of one sentence (seq 16) could not be
-explained from its log: a cut and two short pieces, two redos, three Tab
-restarts in 5s, a 16.5s take, and a 19s gap before the join — with no record
-of which key did what, how long piece 1's span was, how much of the long take
-was voice, or whether the gap was sound playing or a child sitting.
-
 **Every event in a run is a trace line.** `languageLog` stamps each event with
 `traceId` (the run id — `data.traceId` equals `context.runId`), `traceSeq`
 (its order in the run), `t` (ms since the run began), `learnerId`, `corpus`
@@ -1150,7 +1126,7 @@ playback ending, the silent warning). It is set in one place — the rung's
 | `compare` / `hear` | `from, piece?, what?` — F8; `hear` at a live mic stops and keeps the take |
 | `restart` | `from, pieces` — ← start over, the chunks dropped |
 | `auto-stop` | `piece?, silentMs, afterMs` — silence after speech ended the take (`via: auto`) |
-| `replay-restart` | `from, piece?` — the pre-2026-09-23 destructive Tab; no longer emitted, still rendered by the trace for old sittings |
+| `replay-restart` | `from, piece?` — an old destructive Tab, never emitted, still rendered by the trace for old sittings |
 | `stitched` | `pieces, durationMs, bytes`, voice fields summed over the pieces; `partial: true, of` when Enter joined before every chunk was said |
 | `stitch-failed` / `pieces-abandoned` | `pieces, error?` |
 | `keep` | `joined, bytes` |
@@ -1170,8 +1146,8 @@ not charged.
 --day YYYY-MM-DD [--corpus <id>]` prints each sitting per sentence and rung —
 cuts with their spans, takes with voice/silence, playbacks, review idle,
 restarts with `[via · phase]`, stalls — and a summary line per sentence. The
-formatter is pure (`2_domains/school/language/trace.mjs`) and is tested
-against the seq-16 sitting (`trace.fixture.mjs`). See the runbook's
+formatter is pure (`__app_modules/learning/school/server/domain/language/trace.mjs`) and is tested
+against a recorded sitting (`trace.fixture.mjs`). See the runbook's
 [How to read a recording sitting](../../runbooks/school/README.md#how-to-read-a-recording-sitting).
 
 ---

@@ -31,7 +31,7 @@ async function prepareQueuedArrival({ context, sender }) {
 
   // A real local play naturally records Arrival in local Recents before the
   // virtual receiver is aimed; the test never seeds app storage.
-  const search = sender.getByRole('textbox', { name: 'Search media…' });
+  const search = sender.getByRole('textbox', { name: 'Search the library…' });
   await search.fill('arrival');
   await playResultHere(sender, sender.getByTestId('combobox-option-plex:55854'));
   const localVideo = sender.locator('.video-player video');
@@ -67,7 +67,7 @@ async function prepareQueuedArrival({ context, sender }) {
 
 async function openPlayNowEntry(sender, entry) {
   if (entry === 'Browse leaf') {
-    await sender.getByTestId('app-nav-browse').click();
+    await sender.getByTestId('app-nav-catalog').click();
     await expect(sender.getByTestId('browse-view')).toBeVisible();
     await sender.getByTestId('browse-open-plex:').click();
     await expect(sender.getByTestId('browse-view')).toBeVisible();
@@ -81,8 +81,8 @@ async function openPlayNowEntry(sender, entry) {
     // Arrival is already on the screen, so Home shows it as that screen's
     // Playing now row (answered by the seeded household backend of the
     // acceptance server); a fresh start is the row's ⋯ Play Now. The tap is real.
-    await sender.getByTestId('app-nav-browse').click();
-    await sender.getByTestId('app-nav-home').click();
+    await sender.getByTestId('app-nav-catalog').click();
+    await sender.getByTestId('app-nav-today').click();
     const row = sender.getByTestId('home-now-acceptance-media');
     await expect(row).toContainText('Arrival', { timeout: 10000 });
     await row.getByRole('button', { name: /More actions for/ }).click();
@@ -152,7 +152,7 @@ test('Browse and Recent Play Now each starts a fresh receiver visit and retains 
   const video = receiver.locator('.video-player video');
   await expect.poll(() => video.evaluate(el => !el.paused && el.currentTime > 10), { timeout: 30000 }).toBe(true);
   const beforeLoadCount = loads.length;
-  await sender.getByTestId('app-nav-browse').click();
+  await sender.getByTestId('app-nav-catalog').click();
   await expect(sender.getByTestId('browse-view')).toBeVisible();
   await sender.getByTestId('browse-open-plex:').click();
   await sender.getByTestId('browse-open-plex:library/sections/6/all').click();

@@ -1,5 +1,8 @@
 # Super Mario Land: RAM research notes
 
+> Research from 2026-11-21. "Draft" means the sidecar draft it produced; the sidecar next to the ROM is what runs.
+> Which regions the console can read (save RAM, HRAM, GBA IWRAM) and in which play mode: [Memory regions](../emulator-game-hooks.md#memory-regions) and [Games mapped](../emulator-game-hooks.md#games-mapped).
+
 ROM SHA-1 `418203621b887caa090215d97e3f509b79affd3e`. The Dropbox ROM hashes to this
 (checked in `probe/levels.py`), and it is the ROM `kaspermeerts/supermarioland` builds
 (`rom.sha1`). That repo's README labels it "(World) (Rev A)"; the live sidecar says
@@ -54,25 +57,25 @@ with no warnings (`probe/validate.mjs`).
 | DFE8 / DFE9 | WRAM | Music request / currently playing | dc, disasm, pyboy | `music` etc. (existing) |
 | DFF0 / DFF1 | WRAM | Wave SFX request / playing (boss cry only) | dc, disasm | `boss_hit` |
 | DFF8 / DFF9 | WRAM | Noise SFX request / playing | dc, disasm | `sfx_noise` |
-| FF99 | HRAM | hSuperStatus: 0 small, 1 growing, 2 big, 3 shrinking, 4 i-frames | disasm, dc, pyboy | unreadable: hram |
-| FF9A | HRAM | hWinCount (hard mode) | disasm, dc | unreadable: hram (WRAM mirror at C0E1) |
-| FF9F | HRAM | Demo/menu flag (0x28 in menu and demo) | disasm, pyboy | unreadable: hram |
-| FFA6 | HRAM | hTimer, generic (grow/shrink/respawn countdown) | disasm, dc | unreadable: hram |
-| FFB2 | HRAM | hGamePaused | disasm, pyboy | unreadable: hram |
-| FFB3 | HRAM | hGameState, full 0x00-0x3D jump table in bank0 (00 play, 03/04 dying, 09-0C pipes, 0D autoscroll, 0E/0F menu, 11 level start, 12-1B bonus game, 1C-21 boss gate, 22-26 fake Daisy, 27-2D Tatanga/Daisy ending, 2E-38 credits, 39/3A game over, 3B/3C time up) | disasm | unreadable: hram |
-| FFB4 | HRAM | hWorldAndLevel (BCD-like nibbles, 0x11-0x43) | disasm, pyboy | unreadable: hram |
-| FFB5 | HRAM | hSuperballMario (02 = has flower) | disasm, dc | unreadable: hram |
-| FFE4 | HRAM | hLevelIndex 0-11 | disasm, pyboy | unreadable: hram |
-| FFF9 | HRAM | Underground flag (0A) | live sidecar | unreadable: hram |
-| FFFA | HRAM | hCoins, BCD | disasm, dc | unreadable: hram |
-| VRAM 9806/9829/982C/9831 | VRAM | HUD digits for lives, coins, world, timer | dc | unreadable: vram |
+| FF99 | HRAM | hSuperStatus: 0 small, 1 growing, 2 big, 3 shrinking, 4 i-frames | disasm, dc, pyboy | HRAM |
+| FF9A | HRAM | hWinCount (hard mode) | disasm, dc | HRAM (WRAM mirror at C0E1) |
+| FF9F | HRAM | Demo/menu flag (0x28 in menu and demo) | disasm, pyboy | HRAM |
+| FFA6 | HRAM | hTimer, generic (grow/shrink/respawn countdown) | disasm, dc | HRAM |
+| FFB2 | HRAM | hGamePaused | disasm, pyboy | HRAM |
+| FFB3 | HRAM | hGameState, full 0x00-0x3D jump table in bank0 (00 play, 03/04 dying, 09-0C pipes, 0D autoscroll, 0E/0F menu, 11 level start, 12-1B bonus game, 1C-21 boss gate, 22-26 fake Daisy, 27-2D Tatanga/Daisy ending, 2E-38 credits, 39/3A game over, 3B/3C time up) | disasm | HRAM |
+| FFB4 | HRAM | hWorldAndLevel (BCD-like nibbles, 0x11-0x43) | disasm, pyboy | HRAM |
+| FFB5 | HRAM | hSuperballMario (02 = has flower) | disasm, dc | HRAM |
+| FFE4 | HRAM | hLevelIndex 0-11 | disasm, pyboy | HRAM |
+| FFF9 | HRAM | Underground flag (0A) | live sidecar | HRAM |
+| FFFA | HRAM | hCoins, BCD | disasm, dc | HRAM |
+| VRAM 9806/9829/982C/9831 | VRAM | HUD digits for lives, coins, world, timer | dc | VRAM, not read |
 
 ## Searches for WRAM mirrors of HRAM values
 
 - **World/level (FFB4)**: no WRAM mirror. `probe/levels.py` loaded all 12 levels and
   diffed WRAM. No byte maps one-to-one to the level. C601 (the tile backup) separates the
   4 worlds. The music separates some stages, but not all: 1-1, 1-2 and 3-1 all play
-  Birabuto. **The stage within a world cannot be read today.**
+  Birabuto. The stage within a world comes only from HRAM.
 - **Game state (FFB3)**: no mirror. C0A4 gives title/demo, playing and game over. Music
   gives death, level clear, bonus game, boss and ending.
 - **Power-up (FF99)**: C203 bit 4 tracks big vs small. Superball/flower (FFB5) has no
@@ -80,7 +83,7 @@ with no warnings (`probe/validate.mjs`).
 - **Coins (FFFA)**: no mirror. The game draws the count straight to VRAM. DFE1 == 05 (coin
   sound, about 28 frames) marks each coin. Every 100th coin also gives `lives` +1.
 - **Pause (FFB2)**: no WRAM change except stack bytes CFEB-CFFD and the DA00 subdivision
-  freezing. Pause is unreadable.
+  freezing. Pause comes only from HRAM.
 
 ## Conflicts and caveats
 

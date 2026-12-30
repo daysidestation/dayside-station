@@ -1,7 +1,7 @@
 # Relay operations and diagnostics
 
 Status: implemented in the M5 ATOM firmware; physical TI-link and BLE-keyboard
-behavior still require protected-hardware bench proof. Updated 2026-08-02.
+behavior still require protected-hardware bench proof.
 
 This is the operator runbook for one SchoolCalc relay. The local WebServer is
 the first diagnostic surface when calculator transfer, backend delivery,
@@ -134,7 +134,7 @@ which unit was flashed. Keep the operational LAN trusted.
    to locate the failed phase.
 3. Distinguish electrical/bus-busy/edge timeout, checksum/retransmission, and
    unexpected-packet failures using `ti_link.packets` and `ti_packet` events.
-4. A failure does not consume `DSQ`, `DSREQ`, `DSTREQ`, or the prior committed Catalog.
+4. A failure does not consume `DSENTRY`, `DSQ`, `DSREQ`, `DSTREQ`, or the prior committed Catalog.
    Correct the cause and repeat the same sync; backend claims and calculator
    staging are idempotent.
 

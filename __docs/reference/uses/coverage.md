@@ -42,10 +42,10 @@ The pass mapped source directories and route declarations, inspected relevant im
 
 The configuration survey covered system services and jobs, household areas, user queries and app settings, content lists, surrounds and emulator settings. It used file and key inventories for breadth and selected settings for detail. It excluded credential stores, backups, historical records and bulk content from the use-case review. It did not validate every file or integration. Some folders contain a mixture of configuration and generated data.
 
-## Keep the claims honest
+## Keep the claims accurate
 
 A service or widget earns an entry when it changes what a person has to do. A notes editor, clock or provider adapter alone is useful background. The stronger example shows what happens when its information is used elsewhere.
 
-Keep unverified work separate. The [watch remote](../integrations/garmin-watch-remote.md) is documented as a spike. The [calculator delivery matrix](../school/ti86-app/delivery-matrix.md) distinguishes partial implementation from hardware proof. The [NFC reference](../nfc/README.md) separates current reader rules from planned management screens.
+Keep unverified work separate. The [watch remote](../integrations/garmin-watch-remote.md) is documented as a spike. The [calculator delivery matrix](../school/ti86-app/delivery-matrix.md) distinguishes partial implementation from hardware proof. The [NFC reference](../nfc/README.md) describes the reader rules.
 
 For each addition, describe the moment, the best reasonable manual alternative, the part someone must keep tending, the choices the household retains and what survives next time. Link the source, record any setup or disabled switch, and give a short demonstration with an observable outcome. Update configuration observations when they change. Keep personal identifiers, private files and live account details out of this directory.

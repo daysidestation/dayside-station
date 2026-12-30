@@ -4,6 +4,7 @@ import { gameStartFailure } from '@shared-contracts/media/gameStartFailures.mjs'
 import { DaysideMediaPath } from '../../../../../frontend/src/lib/api.mjs';
 import GamePlayer from '../player/GamePlayer.jsx';
 import { closeCheck, playerOf, screenGameHost } from './screenGameHost.js';
+import { OpeningShape } from './ScreenGameShape.jsx';
 import './ScreenGame.scss';
 
 /** How long a message stays before the screen goes back to what it was. */
@@ -86,7 +87,7 @@ export function ScreenGame({ game: catalogId }) {
     <div className="screen-game">
       {failed
         ? <Message kind="failed" leave={leave} />
-        : <GamePlayer host={host} onMount={onRead} registerCloseGuard={holdUntilSaved} renderShell={renderShell} />}
+        : <GamePlayer host={host} onMount={onRead} registerCloseGuard={holdUntilSaved} placeholder={OpeningShape} renderShell={renderShell} />}
     </div>
   );
 }

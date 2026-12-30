@@ -1,6 +1,8 @@
 import { MediaControls } from './MediaControls.jsx';
 import { useLayoutEffect, useRef, useState } from 'react';
-import { Button, ErrorState, LoadingState } from '@/lib/ui';
+import { Button, ErrorState } from '@/lib/ui';
+import { Waiting } from './SchoolRead.jsx';
+import { AssignmentsShape } from './shapes.jsx';
 import { subscribeToken } from '@/lib/auth.js';
 import { readAccessSession } from '@/modules/Auth/browserEnrollment.js';
 import { scopedSessionKey } from '@/modules/Auth/useAccessSession.js';
@@ -12,7 +14,7 @@ const results = { accept: 'Guidance accepted.', decline: 'Guidance declined.', s
   stale: 'Guidance changed. Check the current approval.' };
 const transitions = { ready: 'start', active: 'pause', paused: 'resume' };
 
-export function NativeAssignments({ host, api }) {
+export function NativeAssignments({ host, learner, api }) {
   const [attempt, retry] = useState(0);
   const [view, setView] = useState({});
   const connection = useRef();
@@ -36,22 +38,25 @@ export function NativeAssignments({ host, api }) {
       clearTimeout(timeout);
       timeout = setTimeout(unavailable, 15000);
     };
-    const send = () => ws.send(JSON.stringify({ type: 'assignments', host }));
+    const send = () => ws.send(JSON.stringify({ type: 'assignments', host, participantId: learner }));
     async function check() {
       if (checking || controller.signal.aborted) return;
       checking = true;
       try {
-        const response = await readAccessSession(controller.signal);
-        const session = response.ok && await response.json();
-        if (controller.signal.aborted) return;
-        if (!session?.accountId || !session.personId || !session.householdId || !session.sessionId) return unavailable();
-        const key = scopedSessionKey(session);
-        if (identity && key !== identity) return unavailable();
-        identity = key;
-        if (session.apps?.includes('admin')) {
-          if (ws) return unavailable();
-          clearTimeout(timeout);
-          return setView({ admin: true });
+        // A picked profile has no session to follow.
+        if (!learner) {
+          const response = await readAccessSession(controller.signal);
+          const session = response.ok && await response.json();
+          if (controller.signal.aborted) return;
+          if (!session?.accountId || !session.personId || !session.householdId || !session.sessionId) return unavailable();
+          const key = scopedSessionKey(session);
+          if (identity && key !== identity) return unavailable();
+          identity = key;
+          if (session.apps?.includes('admin')) {
+            if (ws) return unavailable();
+            clearTimeout(timeout);
+            return setView({ admin: true });
+          }
         }
         if (ws) {
           if (ws.readyState === 1) send();
@@ -93,7 +98,7 @@ export function NativeAssignments({ host, api }) {
       window.removeEventListener('pagehide', unavailable);
       close();
     };
-  }, [api, attempt, host]);
+  }, [api, attempt, host, learner]);
 
   function decide(type, token) {
     if ((type !== 'stop' && pending) || connection.current?.readyState !== 1) return;
@@ -103,13 +108,13 @@ export function NativeAssignments({ host, api }) {
 
   if (view.admin) return <ParticipantAssignments api={api} host={host} />;
   if (view.failed) return <ErrorState title="Assignments unavailable"
-    detail="Check your connection and sign in with your own authorized account."
+    detail={learner ? 'Check that this screen is on the home network.' : 'Check your connection and sign in with your own authorized account.'}
     retryLabel="Try again" onRetry={() => retry(value => value + 1)} />;
-  if (!view.assignments) return <LoadingState label="My assignments" text="Checking assignments…" />;
+  if (!view.assignments) return <section className="instruct-overview"><Waiting label="my assignments" placeholder={AssignmentsShape} /></section>;
   return <section className="instruct-overview">
     <h3>{hosts[host]} assignments</h3>
     <p role="status">{view.message}</p>
-    {!view.assignments.length ? <p>No released assignments for this account.</p> :
+    {!view.assignments.length ? <p>{learner ? 'No lessons waiting.' : 'No released assignments for this account.'}</p> :
       <ul className="instruct-relationships">{view.assignments.map(item =>
         <li key={item.assignmentId}>
           <div className="instruct-line">

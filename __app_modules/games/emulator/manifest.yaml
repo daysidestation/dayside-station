@@ -4,6 +4,10 @@ experiences:
     label: Controllers
     feature: null
     launch:
+      data: self
+      placeholder:
+        file: ./browser/controllers/ControllersShape.jsx
+        exported: ControllersShape
       key: controllers
       order: 14
       browserOrder: 15
@@ -23,6 +27,10 @@ experiences:
     label: Game
     feature: emulator
     launch:
+      data: self
+      placeholder:
+        file: ./browser/screen/ScreenGameShape.jsx
+        exported: ScreenGameShape
       key: game
       order: 15
       browserOrder: 16

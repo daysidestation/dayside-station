@@ -2,20 +2,11 @@ import { describe, it, expect } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 import { LogTable } from "./LogTable.jsx";
-import { MacroFooter } from "./MacroFooter.jsx";
 import { UNCOUNTED_STATUSES, sumCounted } from "../../portable/contracts/nutrition/countedRows.mjs";
 
-// Q1 (review): the day had THREE folds over the same rows — BudgetService's
-// COUNTED one behind the equation and the macro bars, MacroFooter's unfiltered
-// one, and the new per-meal subtotal's unfiltered one. Latent only because every
-// live nutrilist row is `accepted` today. This file pins the two client folds to
-// the shared contract the server folds with, using a day that contains one row
-// of every uncounted status so a regression in either shows up as a NUMBER, not
-// as a class name.
-//
-// The server side of the same invariant is pinned in BudgetService.test.mjs
-// ("sums protein/carbs/fat ... over the SAME COUNTED fold as food"), and both
-// import `shared/contracts/nutrition/countedRows.mjs`.
+// The log's subtotals fold with the shared contract the server folds with, using a day that
+// has one row of every uncounted status, so a regression shows up as a number. The server
+// side is pinned in BudgetService.test.mjs.
 
 const wrapper = ({ children }) => <MantineProvider>{children}</MantineProvider>;
 
@@ -34,7 +25,7 @@ const byBucket = new Map([
 ]);
 
 describe('one fold for the whole day', () => {
-  it('the shared contract is the arithmetic both components are measured against', () => {
+  it('the shared contract is the arithmetic the log is measured against', () => {
     expect(Math.round(sumCounted(ROWS, 'calories'))).toBe(230);
     expect(Math.round(sumCounted(ROWS, 'protein'))).toBe(15);
   });
@@ -51,13 +42,8 @@ describe('one fold for the whole day', () => {
     expect(screen.getByRole('img', { name: 'Fat: 11 grams' })).toHaveTextContent('11');
   });
 
-  it('the footer macro totals drop every uncounted row', () => {
-    render(<MacroFooter items={ROWS} />, { wrapper });
-    expect(screen.getByText('P 15g · C 18g · F 11g')).toBeTruthy();
-  });
-
-  it('an UNSETTLED row still counts everywhere — settlement is a review axis, not a totals one', () => {
-    render(<MacroFooter items={[{ protein: 3, carbs: 17, fat: 1, settled: false }]} />, { wrapper });
-    expect(screen.getByText('P 3g · C 17g · F 1g')).toBeTruthy();
+  it('an UNSETTLED row still counts — settlement is a review axis, not a totals one', () => {
+    expect(COUNTS.some((row) => row.settled === false)).toBe(true);
+    expect(sumCounted([{ protein: 3, settled: false }], 'protein')).toBe(3);
   });
 });

@@ -1,5 +1,5 @@
 import { readdir, readFile, mkdir, rename, rm, writeFile } from 'node:fs/promises';
-import { join, extname } from 'node:path';
+import { basename, join } from 'node:path';
 import { makeThumbnail, addPageLabel, buildContactSheet, rotateImage, issueToRotation } from './images.mjs';
 import { analyzeContactSheet } from './vision.mjs';
 import { buildPdf, formatFilename } from './pdf.mjs';
@@ -42,11 +42,30 @@ export async function stageBatch() {
   return { batchDir, files: stagedFiles };
 }
 
-export async function processBatch(batch, log = console.log) {
+/** Never writes over a document already waiting: two receipts from one shop share a name. */
+async function writeNew(dir, filename, bytes) {
+  for (let copy = 1; ; copy += 1) {
+    const name = copy === 1 ? filename : filename.replace(/\.pdf$/, ` (${copy}).pdf`);
+    try {
+      await writeFile(join(dir, name), bytes, { flag: 'wx' });
+      return name;
+    } catch (err) {
+      if (err.code !== 'EEXIST') throw err;
+    }
+  }
+}
+
+/**
+ * Turns a batch into one PDF per document. A page leaves the batch only once the
+ * document that holds it is in _Ready; whatever is left goes to _Pending, so putting
+ * those pages back in _Inbox makes only the documents that are missing.
+ */
+export async function processBatch(batch, log = console.log, { dirs = DIRS, analyze = analyzeContactSheet } = {}) {
   const { batchDir, files } = batch;
   const categories = getCategories();
   const scanDate = new Date().toISOString().slice(0, 10);
   const results = { documents: [], errors: [] };
+  const done = new Set();
 
   try {
     log(`Reading ${files.length} pages...`);
@@ -63,7 +82,7 @@ export async function processBatch(batch, log = console.log) {
     const contactSheet = await buildContactSheet(thumbnails);
 
     log('Analyzing with vision LLM...');
-    const documents = await analyzeContactSheet(contactSheet, files.length, categories);
+    const documents = await analyze(contactSheet, files.length, categories);
     log(`LLM identified ${documents.length} document(s)`);
 
     for (const doc of documents) {
@@ -85,39 +104,42 @@ export async function processBatch(batch, log = console.log) {
 
         const pdfBytes = await buildPdf(fixedPages);
         const filename = formatFilename(doc.date, doc.category, doc.description, scanDate);
-        const destPath = join(DIRS.ready, filename);
-        await writeFile(destPath, pdfBytes);
-        log(`Created: ${filename} (${doc.pages.length} pages)`);
-        results.documents.push({ filename, pages: doc.pages, category: doc.category });
+        const written = await writeNew(dirs.ready, filename, pdfBytes);
+        for (const pageNum of doc.pages) done.add(pageNum);
+        log(`Created: ${written} (${doc.pages.length} pages)`);
+        results.documents.push({ filename: written, pages: doc.pages, category: doc.category });
       } catch (docErr) {
         log(`Error processing document [pages ${doc.pages}]: ${docErr.message}`);
         results.errors.push({ pages: doc.pages, error: docErr.message });
       }
     }
 
-    if (results.errors.length === 0) {
+    const failed = new Set(results.errors.flatMap(({ pages }) => pages));
+    const unsorted = files.map((_, i) => i + 1).filter((n) => !done.has(n) && !failed.has(n));
+    if (unsorted.length > 0) results.errors.push({ pages: unsorted, error: 'Not assigned to any document' });
+  } catch (err) {
+    log(`Batch failed: ${err.message}`);
+    results.errors.push({ pages: 'all', error: err.message });
+  }
+
+  try {
+    if (done.size === files.length) {
       await rm(batchDir, { recursive: true });
       log('Batch complete, cleaned up processing dir');
     } else {
-      const pendingDir = join(DIRS.pending, batchDir.split('/').pop());
-      await rename(batchDir, pendingDir);
-      log(`Partial failure — moved batch to _Pending`);
+      for (const pageNum of done) await rm(files[pageNum - 1]);
+      await rename(batchDir, join(dirs.pending, basename(batchDir)));
+      log(`${files.length - done.size} page(s) not finished, moved to _Pending`);
     }
   } catch (err) {
-    log(`Batch failed: ${err.message}`);
-    try {
-      const pendingDir = join(DIRS.pending, batchDir.split('/').pop());
-      await rename(batchDir, pendingDir);
-    } catch (moveErr) {
-      log(`Failed to move batch to _Pending: ${moveErr.message}`);
-    }
+    log(`Could not clear the batch: ${err.message}`);
     results.errors.push({ pages: 'all', error: err.message });
   }
 
   return results;
 }
 
-export async function processInbox(log = console.log) {
+async function runInbox(log) {
   const batch = await stageBatch();
   if (!batch) {
     log('No JPGs in _Inbox, nothing to process');
@@ -125,4 +147,13 @@ export async function processInbox(log = console.log) {
   }
   log(`Staged ${batch.files.length} pages → ${batch.batchDir}`);
   return processBatch(batch, log);
+}
+
+let last = Promise.resolve();
+
+/** One batch at a time. A call made during a batch takes the pages that came in meanwhile. */
+export function processInbox(log = console.log) {
+  const run = last.then(() => runInbox(log));
+  last = run.catch(() => {});
+  return run;
 }

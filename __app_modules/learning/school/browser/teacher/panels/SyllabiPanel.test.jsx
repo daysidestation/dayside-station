@@ -87,6 +87,7 @@ describe('SyllabiPanel — the round-trip guarantee', () => {
     const [id, body] = schoolApi.putSyllabus.mock.calls[0];
     expect(id).toBe('atlas-upper');
     expect(body.title).toBe('Atlas — upper (revised)');
+    expect(body.baseUpdatedAt).toBe(FULL_SYLLABUS.updatedAt ?? null);
     // The whole point of the test: two fields this panel never renders must
     // survive a save untouched, byte for byte.
     expect(body.timingTemplate).toEqual(FULL_SYLLABUS.timingTemplate);

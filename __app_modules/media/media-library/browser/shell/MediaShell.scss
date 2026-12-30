@@ -4,7 +4,8 @@
 // layout vars live on .media-app (LibraryApp.scss).
 @use "../../../../../frontend/src/styles/breakpoints" as *;
 @use "../theme/ink" as *;
-
+@use "../theme/sr-only" as *;
+@use "../theme/header-room" as *;
 
 // One focus treatment for every interactive element in the shell (matches
 // Cast.scss's convention: 2px accent outline, offset 2).
@@ -26,11 +27,9 @@
     outline-offset: 2px;
   }
 
-  // Native form controls that remain (search scope select, any stray
-  // checkbox/radio) pick up the accent instead of browser blue.
+  // Native form controls pick up the accent instead of browser blue.
   input[type='checkbox'],
   input[type='radio'],
-  select,
   input[type='range'] {
     accent-color: var(--media-accent);
   }
@@ -50,44 +49,86 @@
 }
 
 // ---- Dock (top bar) -------------------------------------------------------
-// One left edge: the destination control starts at the content gutter (past
-// the rail on tablet+), the search field and the right-hand controls follow.
-// Every control is the same 44 px tall.
+// One row at every width, 57 px with its line: brand, search box (tablet+),
+// where it plays, house indicator (tablet+), gear. Every control is the same
+// 44 px tall. Large text (RELY.11a) makes the row taller, never a second row.
+//
+// The row gives things up by the room it has in units of its own text
+// (container queries in rem), so large text on a wide page and a narrow page
+// are one case. Below $header-wide (a page of 1100 px): a shorter destination and search box.
+// Below 53rem (900 px): the house indicator counts. Below 40rem (large text
+// only): the brand is its mark, and the destination drops "Plays on".
 .media-dock {
+  container-type: inline-size;
   display: flex;
   align-items: center;
   gap: var(--mantine-spacing-sm);
-  // Large text (RELY.11a): the bar grows and wraps instead of clipping the
-  // house indicator or the search label to a few letters.
   min-height: var(--media-dock-h);
-  flex-wrap: wrap;
-  row-gap: var(--mantine-spacing-xs);
   padding-block: 6px;
   background: var(--media-ink);
   border-bottom: 1px solid var(--media-line);
   flex-shrink: 0;
 
-  @include tablet-up {
-    flex-wrap: nowrap;
-  }
-
-  .media-dock-search {
-    flex: 1;
-    min-width: 0;
-    max-width: 560px;
-  }
-
   // The gear always rides the right edge (beside the house indicator when it shows).
   @include tablet-up {
     > .mantine-ActionIcon-root { margin-left: auto; }
     > .media-house-indicator + .mantine-ActionIcon-root { margin-left: 0; }
+
+    // The search box gets the difference: it has to hold words and the filter's name.
+    @container (max-width: 53rem) {
+      .media-destination-control { max-width: 12rem; }
+    }
+    @container (max-width: 40rem) {
+      > .ds-wordmark { flex: none; :is(strong, span) { @include sr-only; } }
+      > .mantine-ActionIcon-root { flex: none; width: 44px !important; min-width: 44px !important; }
+      > .media-house-indicator { margin-left: 0; }
+      .media-destination-control-lead { display: none; }
+      .media-destination-control { max-width: min(9rem, 32cqw); }
+      // The box's room is for words: the brand is already a mark beside it.
+      .media-search-input-wrap .mantine-Input-section[data-position='left'] { display: none; }
+      .media-search-input-wrap .mantine-Input-input { padding-left: 12px; }
+    }
   }
 
-  .media-dock-cluster {
-    display: flex;
-    align-items: center;
-    gap: var(--mantine-spacing-xs);
-    margin-left: auto;
+  // Phone: the brand keeps its line, the destination takes what is left and
+  // cuts its name, the gear stays at the edge. Only when the text is so large
+  // that even a cut name has no room does the brand go to two lines.
+  @include mobile-only {
+    gap: 4px;
+
+    > .ds-wordmark {
+      display: inline-flex;
+      align-items: center;
+      flex: 0 1 auto;
+      min-width: min-content;
+      white-space: normal;
+      line-height: 1.2;
+      img { flex: none; }
+    }
+
+    > .media-destination-anchor {
+      flex: 1 1 6.5rem;
+      justify-content: flex-end;
+      margin-left: 4px; // with the row's gap, 8 px beside the brand
+    }
+
+    // The icon, not its box, ends at the page's edge. The theme sizes the box
+    // inline, in text units; here large text needs that room for words.
+    > .mantine-ActionIcon-root {
+      flex: none;
+      width: 44px !important;
+      min-width: 44px !important;
+      height: 44px;
+      margin-right: -12px;
+    }
+
+    // Large text: the caret gives the name its room.
+    @container (max-width: 17rem) {
+      .media-destination-control-caret { display: none; }
+    }
+
+    // The full-screen search (SearchMode) takes its place.
+    .media-search-bar { display: none; }
   }
 }
 
@@ -101,11 +142,9 @@
   background: var(--media-surface);
   border-color: var(--media-line);
 
-  // Phone: the dock wraps to two rows (house indicator, then the search
-  // launcher with its destination chip), so a popover hanging under the chip
-  // would cover search until answered. It
-  // docks above the handle instead — an overlay that leaves the header, the
-  // launcher and the page reachable.
+  // Phone: hanging under the destination control it would cover the first rows
+  // of the page until answered. It docks above the handle instead: an overlay
+  // that leaves the header, the bottom bar and the page reachable.
   @include mobile-only {
     position: fixed !important;
     top: auto !important;
@@ -113,14 +152,42 @@
     right: calc(var(--media-gutter, 16px) + var(--browser-safe-area-right)) !important;
     width: auto !important;
     bottom: calc(var(--media-tabbar-h, 56px) + var(--media-mini-h, 60px) + var(--browser-safe-area-bottom) + 8px) !important;
+    // Large text: it ends below the header, whose control it names, and scrolls.
+    max-height: calc(100dvh - var(--browser-safe-area-top) - var(--media-tabbar-h, 56px) - var(--media-mini-h, 60px) - var(--browser-safe-area-bottom) - 8px - 6.5rem);
+    overflow-y: auto;
   }
 }
 
-// House indicator: hidden at 0 (FleetIndicator), "N playing" with a small dot.
-// Shown at every width; on tablet+ it rides the right edge beside the gear.
+// House indicator: hidden at 0 (FleetIndicator), what is on with a small dot.
+// Below 900 px there is no room for a title beside the search box, and a few
+// letters of one say nothing: it says how many are on.
+// Tablet+ only: it rides the right edge beside the gear. A phone has the mark
+// on the bottom bar's Devices instead (.media-nav-mark).
 .media-house-indicator.mantine-Button-root {
   min-height: 44px;
-  @include tablet-up { margin-left: auto; }
+  // Its words are cut before anything beside it gives way, and a long title
+  // never takes the search box's room.
+  flex: 0 100 auto;
+  min-width: 6rem;
+  max-width: 18rem;
+  margin-left: auto;
+  // One width while the words of what plays change ("1 playing", then the title):
+  // the box and the control before it move once, when it starts, and not again.
+  @container (max-width: #{$header-wide}) {
+    max-width: 12rem;
+    &.media-house-indicator--playback { flex: none; width: 12rem; }
+    .mantine-Button-inner { justify-content: flex-end; }
+  }
+  .mantine-Button-label > span { overflow: hidden; text-overflow: ellipsis; }
+  .media-house-short { display: none; }
+  @container (max-width: 53rem) {
+    flex: none;
+    &, &.media-house-indicator--playback { width: auto; }
+    min-width: 0;
+    .media-house-short { display: inline; }
+    // Still the button's name for a screen reader.
+    .media-house-long { @include sr-only; }
+  }
   font-size: 0.9375rem;
   font-weight: 500;
   color: var(--media-text);
@@ -134,6 +201,14 @@
   background: var(--media-muted);
 
   &--playing { background: var(--mantine-color-green-5); }
+}
+
+// Old activity ("Out of date" on Devices). The dot is hollow only when nothing fresh is counted.
+.media-house-old, .media-house-indicator--old .media-house-short { color: var(--media-muted); }
+
+.media-house-indicator--old .media-house-dot {
+  background: transparent;
+  box-shadow: inset 0 0 0 2px var(--media-muted);
 }
 
 // ---- Body: nav rail + canvas ---------------------------------------------
@@ -220,31 +295,30 @@
   }
 }
 
-// Devices tab badge: the fleet-active-count signal that used to live only in
-// the dock's FleetIndicator ("Devices 2/5"), which is desktop-only now that
-// mobile's dock is a launcher (Task 13). A small numeric badge on the icon
-// covers the same "something's actively playing" glance at every width.
+// The phone's Devices mark: something is on in the house (PrimaryNav's
+// houseMark). Out of the flow, so the bar never changes size. Same language as
+// the house indicator's dot: green plays, grey is on, hollow is old.
 .media-nav-icon-wrap {
   position: relative;
   display: inline-flex;
 }
 
-.media-nav-badge {
+.media-nav-mark {
   position: absolute;
-  top: -4px;
-  right: -6px;
-  min-width: 15px;
-  height: 15px;
-  padding: 0 3px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 999px;
-  background: var(--mantine-primary-color-filled);
-  color: $on-accent;
-  font-size: 10px;
-  font-weight: 700;
-  line-height: 1;
+  top: -2px;
+  right: -5px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--media-text);
+  // A ring of the bar's own colour keeps it apart from the icon's lines.
+  box-shadow: 0 0 0 2px var(--media-ink);
+
+  &[data-state='playing'] { background: var(--mantine-color-green-5); }
+  &[data-state='old'] {
+    background: var(--media-ink);
+    box-shadow: inset 0 0 0 2px var(--media-muted), 0 0 0 2px var(--media-ink);
+  }
 }
 
 .media-nav-rail {
@@ -279,12 +353,29 @@
   display: flex;
   justify-content: space-around;
   align-items: stretch;
-  height: var(--media-tabbar-h);
+  height: auto;
+  min-height: var(--media-tabbar-h);
   background: var(--media-ink);
   border-top: 1px solid var(--media-line);
   flex-shrink: 0;
 
-  .media-nav-item { flex: 1; border-radius: 0; }
+  .media-nav-item { flex: 1 1 0; min-width: 0; padding-inline: 2px; border-radius: 0; }
+  // Grows with the person's text size until five words would no longer fit side
+  // by side; --media-tabbar-h stops growing at the same width.
+  .media-nav-label { font-size: min(0.8125rem, 4.2vw); line-height: 1.4; white-space: nowrap; }
+  // Search is a button beside the four pages, never one of them.
+  .media-nav-item--search {
+    .media-nav-icon-wrap { color: var(--media-accent); }
+    &::before {
+      content: '';
+      position: absolute;
+      left: 0;
+      top: 12px;
+      bottom: 12px;
+      width: 1px;
+      background: var(--media-line);
+    }
+  }
   .media-nav-item--active::before {
     content: '';
     position: absolute;
@@ -296,88 +387,6 @@
   }
 
   @include tablet-up { display: none; }
-}
-
-// ---- Dock: launcher (mobile) vs. persistent row (tablet+) -----------------
-// Mobile gets a launcher button + settings gear only — no room to contest
-// for a search input, scope chips, and an icon cluster in one row (see
-// Task 13 / spec D1-D2). Tablet+ keeps the persistent MediaContentSearch bar
-// and the fleet/cast cluster exactly as before; the launcher never shows
-// there (nothing wires it to anything at that width — SearchMode is a
-// mobile-only surface).
-.media-search-launcher {
-  display: none;
-}
-
-@include mobile-only {
-  // The launcher row looks like the search box it opens: the open control
-  // fills it, the destination chip + ▾ sit at its right end (Dock.jsx).
-  .media-search-launcher {
-    display: flex;
-    align-items: stretch;
-    // Phone: the launcher is the dock's second row, full width; the gear
-    // (last child) rides the first row with the house indicator.
-    flex: 1 1 100%;
-    order: 3;
-    min-width: 0;
-    min-height: 46px;
-    background: var(--media-surface);
-    border: 1px solid var(--media-control-line);
-    border-radius: var(--mantine-radius-sm);
-    overflow: hidden;
-
-    // The compact destination control at the launcher's right end: the
-    // launcher's own border frames it, so it keeps only a divider.
-    .media-destination-group { max-width: 10.5rem; }
-    .media-destination-control {
-      border: 0;
-      border-left: 1px solid var(--media-control-line);
-      border-radius: 0;
-      background: transparent;
-    }
-  }
-
-  // Keep the settings button at the right of the brand and playback summary.
-  .media-dock > .mantine-ActionIcon-root { margin-left: auto; }
-
-  .media-search-launcher-open {
-    display: flex;
-    align-items: center;
-    gap: var(--mantine-spacing-xs);
-    flex: 1 1 auto;
-    min-width: 0;
-    min-height: 44px;
-    padding: 0 var(--mantine-spacing-sm);
-    color: var(--media-muted);
-    font-size: 0.9375rem;
-    text-align: left;
-    @include media-focus-ring;
-
-    span {
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-  }
-
-  // Hides MediaContentSearch's own root class directly — no wrapper div.
-  // A wrapper here would give `.media-search-bar` a non-flex parent inside
-  // `.media-dock`, orphaning the `flex: 1` it relies on for its tablet-up
-  // width (see Dock.jsx's comment; this regressed desktop 560px -> 205px
-  // before the fix).
-  //
-  // Both selectors are qualified with `.media-dock` on purpose. The dock
-  // styles these as NESTED rules (`.media-dock { .media-dock-cluster { … } }`,
-  // specificity 0,2,0), and a media query adds no specificity — so a bare
-  // `.media-dock-cluster { display: none }` here loses to it at every width
-  // and the fleet/cast cluster stayed visible on phones, squeezing the search
-  // launcher to ~62px and truncating it to "S…". That is the same inverted
-  // dock hierarchy this work exists to remove, so it has to out-specify.
-  .media-dock .media-search-bar,
-  .media-dock .media-dock-cluster {
-    display: none;
-  }
-  .media-dock > :last-child { order: 2; }
 }
 
 // ---- Mini player (bottom bar, all viewports) -------------------------------
@@ -397,12 +406,10 @@
     border-top-color: var(--media-muted);
   }
 
+  // What is on, in its own shape; a still is a little lower, so the title keeps its room.
   .mini-player-thumb {
-    width: 44px;
-    height: 44px;
-    object-fit: cover;
-    border-radius: var(--mantine-radius-sm);
-    flex-shrink: 0;
+    --art-size: 44px;
+    &[data-art-frame='landscape'] { --art-size: 34px; }
   }
 
   .mini-player-video-dock {
@@ -428,7 +435,7 @@
 
       // The poster sits behind the video until frames arrive (no black box).
       &.mini-player-video-dock-host--poster {
-        background-size: cover;
+        background-size: contain;
         background-position: center;
         background-repeat: no-repeat;
       }
@@ -529,19 +536,6 @@
     align-items: center;
     justify-content: space-between;
   }
-
-  .now-playing-host {
-    width: 100%;
-    aspect-ratio: 16 / 9;
-    background: var(--mantine-color-dark-8);
-    border-radius: var(--mantine-radius-md);
-    overflow: hidden;
-
-    &:empty { display: none; }
-
-    .media-player-host { width: 100%; height: 100%; }
-    video, audio, iframe { width: 100%; height: 100%; }
-  }
 }
 
 .seek-bar {
@@ -618,105 +612,47 @@
 }
 
 // ---- Search bar + dropdown ---------------------------------------------------
+// The bar takes the row's spare width; the box in it has one width per page
+// width (owner ruling 2026-11-27): what the longest destination name leaves
+// (13rem, 18rem from 1100 px: Search.scss), up to a readable most. It never
+// resizes when the destination's name changes, the list opens or a filter is
+// chosen. Something playing adds the house indicator to the row: its words are
+// cut before the box is too short to type in.
 .media-search-bar {
+  --media-search-box: calc(100vw - 30.75rem);
   position: relative;
   flex: 1;
-  min-width: 0;
-  max-width: 720px;
+  min-width: 12rem;
 
-  .media-search-controls {
-    display: flex;
-    align-items: center;
-    gap: var(--mantine-spacing-xs);
-    min-width: 0;
-
-    // The scope chips give way (scroll sideways) when they need more room;
-    // the search box beside them never does.
-    .media-scope-chips {
-      flex: 0 1 auto;
-      min-width: 0;
-      overflow-x: auto;
-      scrollbar-width: none;
-    }
+  @container (min-width: #{$header-wide + 0.01rem}) {
+    --media-search-box: min(56rem, calc(100vw - 38rem));
+    min-width: 24rem;
+  }
+  @container (max-width: 40rem) {
+    --media-search-box: 100%;
+    min-width: 6rem;
   }
 
-  // Base chip styling (.media-scope-chips / .media-scope-chip) is co-located
-  // in search/Search.scss with the ScopeChips component; this file only
-  // covers dock-row placement.
-  .scope-error { color: var(--mantine-color-red-5); display: inline-flex; }
-
-  // One fixed width per breakpoint (owner ruling 2026-11-27): the box never
-  // resizes when the destination's name changes, the ▾ list opens, or a scope
-  // chip is chosen. The destination slot inside it is fixed too (Search.scss),
-  // so the text field keeps one width as well.
-  --media-search-box: 24rem;
   .media-search-input-wrap {
-    flex: 0 0 var(--media-search-box);
     width: var(--media-search-box);
-    min-width: 0;
-  }
-
-  // Laptop: the dock row has room the three controls were not given — the aim
-  // label read "Browser ac5…" and the scope chips were clipped mid-chip.
-  @media (min-width: 1100px) {
-    max-width: 920px;
-    --media-search-box: 30rem;
-  }
-
-  @media (min-width: 1400px) {
-    max-width: 1040px;
-    --media-search-box: 37.5rem;
+    max-width: 100%;
   }
 }
 
 // The results dropdown is portaled to <body> and Mantine sizes it to the input,
-// which in the dock row is ~210px wide. A result row needs more: at that width
+// which beside a playing screen can be ~200px wide. A result row needs more: at that width
 // its badge and ⋮ actions sat past the right edge, and opening them scrolled
 // the whole list sideways, hiding every title. Mantine's shift keeps the wider
 // dropdown on screen; the phone uses the full-screen SearchMode instead.
 // Rows shrinking to the dropdown (instead of to the widest row) is fixed for
 // every consumer in ContentCombobox.scss; this only widens the dock's.
 .media-search-dropdown {
-  min-width: min(520px, calc(100vw - 32px));
+  --art-size: 36px;
+  // Its left edge is the box's, so what is left of the page is what it can have; larger text takes more of it.
+  min-width: min(32.5rem, max(520px, calc(100vw - 8rem)));
 
   // Source and state badges read in sentence case ("Plex"), never shouting capitals.
   .mantine-Badge-root { text-transform: none; }
-}
-
-// Portrait/mobile note (spec D1-D2, Task 13): the old fix-in-place here was
-// an idle/focus width contest between the scope control, the search input,
-// and a 168px icon cluster on a ~336px row — culminating in a
-// `.media-dock:has(.media-search-bar:focus-within)` rule that hid the scope
-// control and the icon cluster the instant the field got focus, the one
-// moment scope mattered. That whole subtree (`.media-dock-desktop-search`,
-// which wraps MediaContentSearch/.media-search-bar) is now display:none on
-// mobile outright (see the Dock launcher rules above) — mobile search lives
-// in the full-screen SearchMode surface instead, where width is never
-// contested. No mobile-only override of `.media-search-bar` is needed
-// anymore; it only ever renders at tablet-up widths now.
-
-.media-search-overlay {
-  position: absolute;
-  top: calc(100% + 6px);
-  left: 0;
-  right: 0;
-  z-index: 300;
-  background: var(--mantine-color-dark-6);
-  border: 1px solid chalk(0.1);
-  border-radius: var(--mantine-radius-md);
-  box-shadow: 0 12px 32px scrim(0.5);
-  max-height: min(70dvh, 560px);
-  overflow-y: auto;
-  padding: var(--mantine-spacing-xs);
-
-  @include mobile-only {
-    position: fixed;
-    top: calc(var(--media-dock-h) + var(--browser-safe-area-top));
-    left: var(--browser-safe-area-left);
-    right: var(--browser-safe-area-right);
-    border-radius: 0;
-    max-height: calc(100dvh - var(--browser-safe-area-top) - var(--browser-safe-area-bottom) - var(--media-dock-h) - var(--media-mini-h) - var(--media-tabbar-h));
-  }
 }
 
 // ---- Load errors: one quiet line + a normal secondary button -----------------
@@ -772,6 +708,7 @@
 
 // ---- Result rows --------------------------------------------------------------
 .media-search-results {
+  --art-size: 44px;
   list-style: none;
   margin: 0;
   padding: 0;
@@ -805,29 +742,16 @@
     cursor: pointer;
   }
 
-  .media-result-thumb {
+  // A sign or a number where a picture would stand.
+  .media-result-thumb--icon {
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
     width: 44px;
     height: 44px;
-    object-fit: cover;
     border-radius: var(--mantine-radius-sm);
-    background: var(--mantine-color-dark-7);
-    flex-shrink: 0;
-
-    // No artwork: a quiet centred initial, never a letter stuck to the corner.
-    &--icon {
-      display: grid;
-      place-items: center;
-      color: var(--media-muted);
-      background: var(--media-surface);
-    }
-
-    &--placeholder {
-      display: grid;
-      place-items: center;
-      color: var(--media-muted);
-      font-weight: 600;
-      background: var(--media-surface);
-    }
+    color: var(--media-muted);
+    background: var(--media-surface);
   }
 
   .media-result-text {
@@ -870,30 +794,6 @@
     align-items: center;
     gap: 4px;
     flex-shrink: 0;
-  }
-
-  .result-peek {
-    display: flex;
-    gap: var(--mantine-spacing-md);
-    padding: var(--mantine-spacing-sm) var(--mantine-spacing-md) var(--mantine-spacing-md);
-
-    .result-peek-thumb {
-      width: 96px;
-      height: 96px;
-      object-fit: cover;
-      border-radius: var(--mantine-radius-md);
-    }
-
-    .result-peek-meta {
-      font-size: 13px;
-      color: var(--mantine-color-dark-1);
-      display: flex;
-      flex-direction: column;
-      gap: 2px;
-
-      .result-peek-title { font-weight: 600; color: var(--mantine-color-dark-0); }
-      code { color: var(--media-muted); font-size: 12px; }
-    }
   }
 }
 
@@ -992,10 +892,8 @@
   .browse-header__art {
     grid-area: art;
     width: 200px;
-    aspect-ratio: 2 / 3;
     border-radius: var(--mantine-radius-md);
     &--round { aspect-ratio: 1; border-radius: 50%; }
-    &--square { aspect-ratio: 1; }
   }
 
   .browse-header__body {
@@ -1022,6 +920,7 @@
 
 // The parent link (author, artist, show): a small picture and the name.
 .media-parent-chip {
+  --art-size: 32px;
   align-self: flex-start;
   max-width: 100%;
   border-radius: var(--mantine-radius-xl);
@@ -1116,7 +1015,8 @@
   .detail-view .detail-row-one {
     flex-wrap: wrap;
     > .mantine-Button-root { flex: 0 0 auto; margin-left: auto; padding-inline: var(--mantine-spacing-xs); }
-    > .detail-play-split { flex: 1 1 0; }
+    // Large text leaves it no room beside More: then it has the line.
+    > .detail-play-split { flex: 1 1 min(100%, 12rem); }
     &:has(.detail-shuffle-switch) > .detail-play-split { flex: 1 0 100%; }
   }
 }

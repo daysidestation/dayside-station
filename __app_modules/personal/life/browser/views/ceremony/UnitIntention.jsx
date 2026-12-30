@@ -1,25 +1,30 @@
+import { useLifeFeatures } from '../../hooks/useLifeFeatures.js';
 import { useId } from 'react';
 import { Stack, Paper, Text, Group, Badge, Textarea, Chip } from '@mantine/core';
 
 export function UnitIntention({ step, content, responses, setResponse }) {
+  const { enabled } = useLifeFeatures();
   const energyLabelId = useId();
   if (step === 0) {
     // Context: show active goals and applicable rules
     return (
       <Stack gap="md">
-        <Text size="sm" fw={500}>Active Goals</Text>
-        {content?.activeGoals?.length
-          ? content.activeGoals.map(g => (
-            <Paper key={g.id} p="xs" withBorder>
-              <Group justify="space-between">
-                <Text size="sm">{g.name}</Text>
-                <Badge size="xs" variant="light">{g.state}</Badge>
-              </Group>
-            </Paper>
-          ))
-          : <Text size="xs" c="dimmed">No active goals for this unit.</Text>}
+        {!enabled('goals') && <Text>What needs your attention today?</Text>}
+        {enabled('goals') && <>
+          <Text size="sm" fw={500}>Active Goals</Text>
+          {content?.activeGoals?.length
+            ? content.activeGoals.map(g => (
+              <Paper key={g.id} p="xs" withBorder>
+                <Group justify="space-between">
+                  <Text size="sm">{g.name}</Text>
+                  <Badge size="xs" variant="light">{g.state}</Badge>
+                </Group>
+              </Paper>
+            ))
+            : <Text size="xs" c="dimmed">No active goals for this unit.</Text>}
+        </>}
 
-        {content?.rules?.length > 0 && (
+        {enabled('qualities') && content?.rules?.length > 0 && (
           <>
             <Text size="sm" fw={500} mt="sm">Applicable Rules</Text>
             {content.rules.map((r, i) => (

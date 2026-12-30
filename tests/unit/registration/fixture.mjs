@@ -1,6 +1,6 @@
 export function fixture() {
   const entry = name => ({file: './' + name + '.jsx', exported: 'default'});
-  const presentation = name => ({entry: entry(name), requires: [], optional: []});
+  const presentation = name => ({entry: entry(name), requires: [], optional: [], data: 'none'});
   return {
     owner: 'demo',
     experiences: [

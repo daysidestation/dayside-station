@@ -1,5 +1,8 @@
 # Pokémon Crystal — RAM research notes
 
+> Research from 2026-11-21. "Draft" means the sidecar draft it produced; the sidecar next to the ROM is what runs.
+> Which regions the console can read (save RAM, HRAM, GBA IWRAM) and in which play mode: [Memory regions](../emulator-game-hooks.md#memory-regions) and [Games mapped](../emulator-game-hooks.md#games-mapped).
+
 ## ROM revision
 
 - Our ROM SHA-1 `f2f52230b536214ef7c9924f483392993e226cfb` = **US Rev 1 ("1.1")**, pret's
@@ -130,7 +133,7 @@ Buffer offset = `addr - $C000`. "BE" = big-endian.
 accepts a raw buffer offset (e.g. `offset:` instead of `addr:`), wBGPals1 at 0x5000 is the most
 useful of these.
 
-### HRAM (unreadable)
+### HRAM
 
 | Symbol | Addr | Meaning |
 |---|---|---|
@@ -143,7 +146,7 @@ useful of these.
 
 ### SRAM
 
-Save data ($A000-$BFFF) is not read; nothing above needs it.
+Save data ($A000-$BFFF); nothing above needs it.
 
 ## Conflicts between sources
 

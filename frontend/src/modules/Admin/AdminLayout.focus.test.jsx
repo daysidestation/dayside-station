@@ -6,7 +6,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { PublicAuthContext } from '../Auth/PublicAuthContext.jsx';
 import { focusCameFromTab, inputCount } from '../../lib/ui/keyboardModality.js';
 import AdminLayout from './AdminLayout.jsx';
-import { useHeldRoute } from './shared/heldRoute.js';
+import { useHeldRoute } from '../Auth/heldRoute.jsx';
 
 import { useUnsavedGuard } from './shared/useUnsavedGuard.js';
 

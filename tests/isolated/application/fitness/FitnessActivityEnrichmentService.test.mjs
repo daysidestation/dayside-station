@@ -531,3 +531,16 @@ describe('FitnessActivityEnrichmentService onActivityFetched (exercise-reaction 
   });
 });
 
+test('looks for an evening workout under its local day, not the UTC one', () => {
+  vi.useFakeTimers({ now: new Date('2026-03-12T20:00:00Z') });
+  try {
+    const service = new FitnessActivityEnrichmentService({
+      activityGateway: { getActivity: vi.fn() }, scheduleRetry: vi.fn(),
+      jobStore: { findActionable: () => [] }, historyRepository: historyRepository(),
+      userContext: { timezone: () => 'America/Los_Angeles', defaultUserId: () => 'test-user' },
+      logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
+    });
+    // 18:30 on 9 March in Los Angeles is 10 March in UTC.
+    expect(service._resolveScanDates(Date.parse('2026-03-10T01:30:00Z') / 1000)).toEqual(['2026-03-12', '2026-03-11', '2026-03-09']);
+  } finally { vi.useRealTimers(); }
+});

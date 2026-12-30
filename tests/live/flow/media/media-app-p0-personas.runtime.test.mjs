@@ -72,11 +72,11 @@ const taps = (page) => page.evaluate(() => window.__taps);
 /** Open search and type the fixture title; leaves the results up. Not counted (typing is not a tap). */
 async function typeQuery(d) {
   if (d.phone) {
-    await d.page.getByTestId('media-search-launcher').click();
+    await d.page.getByTestId('app-tab-search').click();
     await d.page.getByTestId('search-mode-input').fill(FIXTURE.query);
     await expect(d.page.getByTestId(`search-mode-result-${FIXTURE.id}`)).toBeVisible({ timeout: 30000 });
   } else {
-    const input = d.page.getByRole('textbox', { name: 'Search media…' });
+    const input = d.page.getByRole('textbox', { name: 'Search the library…' });
     await input.fill('');
     await input.fill(FIXTURE.query);
     await expect(d.page.getByTestId(`combobox-option-${FIXTURE.id}`)).toBeVisible({ timeout: 30000 });
@@ -122,7 +122,7 @@ for (const [size, viewport] of Object.entries(VIEWPORTS)) {
         }
 
         // NF-TAP-04: from anywhere, the queue of what is playing.
-        await d.page.getByTestId(d.phone ? 'app-tab-home' : 'app-nav-home').click();
+        await d.page.getByTestId(d.phone ? 'app-tab-today' : 'app-nav-today').click();
         await resetTaps(d.page);
         await d.page.getByTestId('mini-player-open-nowplaying').click();
         await expect(d.page.getByTestId('queue-panel')).toBeVisible({ timeout: 15000 });
@@ -203,7 +203,7 @@ for (const [size, viewport] of Object.entries(VIEWPORTS)) {
         await resetTaps(d.page);
         await aimBackHere(d);
         const aimBackTaps = await taps(d.page);
-        await expect(aimName(d)).toContainText(d.phone ? 'This device' : /this device|Tap budget/i, { timeout: 10000 });
+        await expect(aimName(d)).toContainText('This browser', { timeout: 10000 });
         // Phone: open the sheet + pick (2). Search box chip: one click per cycle step, This device is the last, so at most two from a screen.
         if (d.phone) expect(aimBackTaps, 'NF-TAP-06 aim back at this device').toBe(2);
         else expect(aimBackTaps, 'NF-TAP-06 aim back at this device').toBeLessThanOrEqual(2);
@@ -263,8 +263,8 @@ for (const [size, viewport] of Object.entries(VIEWPORTS)) {
     const screenB = await openScreen(context, request, B, `/screen/${SCREEN_B}`);
     const d = await newDevice(browser, viewport, `Persona ${size} ${RUN}`);
     const page = d.page;
-    const homeTab = page.getByTestId(d.phone ? 'app-tab-home' : 'app-nav-home');
-    const fleetTab = page.getByTestId(d.phone ? 'app-tab-fleet' : 'app-nav-fleet');
+    const homeTab = page.getByTestId(d.phone ? 'app-tab-today' : 'app-nav-today');
+    const fleetTab = page.getByTestId(d.phone ? 'app-tab-devices' : 'app-nav-devices');
     try {
       await test.step('Seeker: a half-remembered name becomes playback in one tap', async () => {
         await typeQuery(d);
@@ -306,7 +306,7 @@ for (const [size, viewport] of Object.entries(VIEWPORTS)) {
         // Aim back at this device for the rest of the walk.
         if (d.phone) await typeQuery(d);
         await aimBackHere(d);
-        await expect(aimName(d)).toContainText(d.phone ? 'This device' : /this device|Persona/i);
+        await expect(aimName(d)).toContainText('This browser');
         if (d.phone) await closeSearch(d);
       });
 
@@ -339,14 +339,14 @@ for (const [size, viewport] of Object.entries(VIEWPORTS)) {
         await shot(page, `hopper-moved-${size}`);
       });
 
-      await test.step('Fixer: a wrong tap is put back in one tap, and Start fresh clears this device', async () => {
+      await test.step('Fixer: a wrong tap is put back in one tap, and Start over clears this device', async () => {
         await homeTab.click();
         await page.getByTestId('settings-menu-trigger').click();
         await page.getByTestId('settings-reset-session').click();
         await expect(page.getByRole('dialog')).toBeVisible();
         await shot(page, `fixer-start-fresh-${size}`);
         await usable(page, 'fixer dialog');
-        await page.getByRole('dialog').getByRole('button', { name: 'Start fresh', exact: true }).click();
+        await page.getByRole('dialog').getByRole('button', { name: 'Start over', exact: true }).click();
         await expect(page.getByTestId('mini-player-open-nowplaying')).toHaveCount(0, { timeout: 30000 });
         // The Room Hopper left the film on the screen, where a result reads "On <screen>"
         // (pause/resume, no ▶): stop it there first, so the row plays it here.

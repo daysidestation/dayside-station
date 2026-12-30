@@ -2,6 +2,7 @@
  * ArchiveSharedVideoSource — the share router's Internet Archive source (ISharedMediaSource).
  *
  *   https://archive.org/details/<item>[/<file>]     (also /embed/ and /download/)
+ *   https://archive.org/details/<item>/start/<a>/end/<b>     a clip of a television recording
  *
  * A link is recognised by its address. Whether the item holds a film is the content source's
  * answer: without one there is no preview, and the share page offers no screen.
@@ -36,7 +37,8 @@ export class ArchiveSharedVideoSource extends ISharedMediaSource {
       if (!/^https?:$/.test(protocol) || !HOSTS.has(hostname.toLowerCase())) return null;
       const [page, item, ...rest] = pathname.split('/').filter(Boolean).map(decodeURIComponent);
       const file = rest.join('/');
-      const sourceId = PAGES.has(page) ? archiveRef(item, VIDEO.test(file) ? file : '') : null;
+      const clip = /^start\/(\d{1,6})(?:\.\d+)?\/end\/(\d{1,6})(?:\.\d+)?$/.exec(file)?.slice(1) ?? null;
+      const sourceId = PAGES.has(page) ? archiveRef(item, VIDEO.test(file) ? file : '', clip) : null;
       return sourceId ? { provider: ARCHIVE_PROVIDER, sourceId } : null;
     } catch { return null; }
   }
@@ -49,6 +51,11 @@ export class ArchiveSharedVideoSource extends ISharedMediaSource {
       this.#logger.warn?.('share.archive.preview-failed', { error: error.message });
       return null;
     }
+  }
+
+  /** False when the Archive answers that there is nothing here to watch. */
+  async holds(sourceId) {
+    try { return Boolean(await this.#videos.describe(sourceId)); } catch { return true; }
   }
 
   fallbackThumbnail(sourceId) { return archiveThumbnail(sourceId); }

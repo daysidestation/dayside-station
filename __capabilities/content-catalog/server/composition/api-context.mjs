@@ -25,6 +25,7 @@ import { LibraryService } from "../application/LibraryService.mjs";
 import { FilesystemLibraryArtLocator } from "../adapters/FilesystemLibraryArtLocator.mjs";
 import { createLibraryRouter } from "../api/library.mjs";
 import { mediaLibraryKinds } from "../domain/library/library.mjs";
+import { withArt } from "../domain/media/mediaArt.mjs";
 import { generatePlaceholderImage } from "#rendering/placeholder/placeholderImage.mjs";
 import { NodePromiseDeadline } from "#adapters/scheduling/NodePromiseDeadline.mjs";
 import { NodeApplicationScheduler } from "#adapters/scheduling/NodeApplicationScheduler.mjs";
@@ -152,6 +153,7 @@ export function createContentQueryRouter({ cacheBasePath, composePresentationUse
         updateContentProgress,
         findContentAlternates: contentAlternatesService.findAlternates.bind(contentAlternatesService),
         validateSearchQuery,
+        withArt,
         logger,
         contentAliasCatalog: new ContentAliasCatalogService({ aliases: aliasResolver, discovery: contentDiscovery }),
       });

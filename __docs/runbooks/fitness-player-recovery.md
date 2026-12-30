@@ -51,13 +51,13 @@ sudo docker restart dayside-station
 
 ## Architecture pointer
 
-See `frontend/src/modules/Player/README.media-resilience.md` for the full
+See `__capabilities/playback/browser/player/README.media-resilience.md` for the full
 recovery pipeline (watchdog → resilience state machine → Player →
 VideoPlayer hardReset) and the list of observability events.
 
 ## Key files
 
-- `frontend/src/modules/Player/lib/staleSessionWatchdog.js` — sliding-window error counter
-- `frontend/src/modules/Player/hooks/useMediaResilience.js` — recovery state machine, `shouldRefreshUrlForReason` predicate
-- `frontend/src/modules/Player/renderers/VideoPlayer.jsx` — `hardReset` with `refreshUrl` branch, `appendRefreshParam` helper
-- `frontend/src/modules/Player/Player.jsx` — `handleResilienceReload` forwards `refreshUrl`
+- `__capabilities/playback/browser/player/lib/staleSessionWatchdog.js` — sliding-window error counter
+- `__capabilities/playback/browser/player/hooks/useMediaResilience.js` — recovery state machine, `shouldRefreshUrlForReason` predicate
+- `__capabilities/playback/browser/player/renderers/VideoPlayer.jsx` — `hardReset` with `refreshUrl` branch, `appendRefreshParam` helper
+- `__capabilities/playback/browser/player/Player.jsx` — `handleResilienceReload` forwards `refreshUrl`

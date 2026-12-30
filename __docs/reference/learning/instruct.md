@@ -10,9 +10,45 @@ slot. People appear by their picture, or the house picture when they have none.
 workspace. Both `/school/teacher` and `/school/teacher-next` open inside the same
 shell, including bookmarked records, study days, return links and fragments.
 
+## Call a piano
+
+**Lessons** opens with the pianos of the house. Press **Call** beside one to teach whoever is
+there. Nobody at the piano signs in, and no assignment or schedule is needed.
+
+- Voice goes both ways. The piano tablet has no camera. **Show my face** sends the teacher's
+  webcam to it and can be switched on or off during the call.
+- Every MIDI keyboard on the teacher's computer is used (Chrome or another browser with Web MIDI).
+  Without one, press the keys on the screen. Both sides see both keyboards.
+- The teacher's keys are orange and the learner's blue, on both screens.
+- **Sounds on their piano** plays the teacher's notes on the real piano. Turned off, the keys only
+  light up on the tablet. The teacher's notes and pedal never count as the learner's playing.
+- The teacher sees what the learner has open: the piece, its bars, the hands and the cursor, drawn on
+  the teacher's page from data. No picture of the screen is sent. Away from sheet music it names the
+  place that is open.
+- The teacher sets **Their sound here**, **Your voice there** and **Your keys there**. The tablet has
+  the teacher's voice too, and both ends show the same level.
+- The call plays from the piano's Bluetooth speaker. When that is not connected, both ends say so.
+- The tablet can mute, leave, or make the call smaller to keep a score or a game in view. A call that
+  arrives while music is open starts small.
+- A reload at the piano returns to the call. Closing the teacher's page ends it. A line that stays
+  down for 20 seconds ends too.
+- Both ends must be on the home network, because the call goes directly between them.
+
+The piano settings (`piano/config.yml`) say how a piano takes a call. Set `lessonCalls` for every
+piano, or inside one entry of `pianos`:
+
+| `lessonCalls` | A teacher's call |
+| --- | --- |
+| `ask` (default) | Rings on the tablet for 45 seconds until someone presses **Answer** or **Not now** |
+| `drop-in` | Opens by itself, with the microphone on |
+| `off` | The piano is not offered |
+
+A change applies to the next call. Listing pianos needs `instruct.calls.read` and calling one needs
+`instruct.calls.write`. Both belong to a household administrator. [How a call works](../call/README.md#a-teachers-call-to-a-piano).
+
 ## Teach a lesson
 
-1. For a one-off exercise, open **Live**, enter instructions and choose **Prepare lesson**.
+1. For a one-off exercise, open **Lessons**, enter instructions and choose **Prepare lesson**.
    Take control, start, repeat or hold, then resume and finish. A local prompt has
    no enrollment or calendar. No call is required.
 2. For recurring work, open **Courses → Library**. Create a lesson or an ordered
@@ -22,7 +58,7 @@ shell, including bookmarked records, study days, return links and fragments.
    dates or on-demand steps. Check the time zone, daily rollover and first date.
    Preview assumes successful participation and saves no progress. Enroll each learner
    separately. A skipped date consumes no item. Moving a date keeps its original key.
-4. Open a released assignment in **Live**. First launch freezes the selected plan.
+4. Open a released assignment in **Lessons**. First launch freezes the selected plan.
    A delayed choice is a separate adjustment. Publishing or adopting a later revision
    leaves existing enrollments pinned.
 5. Review missing results, substitutions or decisions in **Today**. A native result
@@ -50,6 +86,9 @@ numbered within its own lesson in both the Library and the Schedule grid.
 | Piano | Choose a scale or a pinned MusicXML passage. Switch from demonstration back to practice before checking a learner’s take. Piano evaluates and stores the attempt. |
 | Fitness | Use sets, rest timers and manual counts or confirm a completed full video. A looping demonstration earns no workout credit. Pulse sharing requires consent. |
 | Presentation | Preview a cue privately. Use the overlay for a trimmed or looping clip. External screens accept whole clips at normal speed with original audio. A sent command can remain unconfirmed. Check the screen before continuing. |
+
+In a guided lesson, an answer from the instructor's account is saved as assisted. It moves the lesson on, and it
+never counts as the learner's independent work, earns a pass or gives a star.
 
 ### Recover or transfer control
 
@@ -92,12 +131,23 @@ What opens depends on how the station signs people in:
 | [Live browser policy](../iam/browser-policy.md) on, no scoped sign-in | The parent side, for an adult household administrator |
 | Neither | School's instructor tools only |
 
-The parent side is Courses, People, Today, Tools, Library, Schedule, enrollment and
-review. Each request checks the session, the administrator role and the policy again,
-and each change is audited. Live lessons, lesson launch, clips, consent and restricted
-instructors stay closed, because they need each learner's or instructor's own sign-in.
-Lessons can be planned and enrolled, but not started. No live connection is registered,
-and other apps show no **My assignments** button. The permissions are listed in
+The parent side is Courses, People, Today, Tools, Library, Schedule, enrollment,
+review, lessons directed in person and calls to a piano. Each request checks the session, the administrator role and the policy again,
+and each change is audited. The administrator can also
+prepare, start and direct a lesson in **Lessons**, with the learner beside them. The
+lesson connection checks the session, the role and the policy with every message, and
+one record per ten minutes says who directed. Clips can be found, planned and played.
+
+Nobody else signs in. On a screen at home, the picked profile says who the learner is.
+School and Piano show **My assignments** when that learner has a released lesson. The
+learner can read it there, and the instructor can call that screen from the lesson with
+voice, camera or a shared screen. The learner accepts each call, and their microphone,
+camera and screen start off. Anyone on the home network can pick a profile, so this
+shows as much as School and Piano do. A page from outside the home network is refused.
+
+Not available in this mode: instructors who are not administrators and the approvals
+written for them, handing direction to the learner's screen, and **My assignments** in
+Fitness, where several people share one screen. The permissions are listed in
 [`householdInstruct.mjs`](../../../__backend/src/5_composition/access/householdInstruct.mjs).
 
 Without scoped sign-in, the old Teacher addresses still open School's instructor tools
@@ -160,7 +210,7 @@ npx vitest run --config tests/_infrastructure/config/vitest.config.mjs --maxWork
   __app_modules/learning/school/browser/teacher/instructPanels.test.jsx \
   __app_modules/learning/piano/server/application/PianoInstruction.test.mjs \
   __app_modules/wellness/fitness/server/application/FitnessInstruction.test.mjs \
-  __app_modules/household/homeline/browser/instructionMedia.test.jsx \
+  __capabilities/calling/browser/useInstructionMedia.test.jsx \
   __backend/src/5_composition/instructPresentation.test.mjs
 npx vitest run --config tests/_infrastructure/config/vitest.config.mjs --maxWorkers=2 \
   __app_modules/household/agenda/ __app_modules/household/showrunner/ \
@@ -172,19 +222,14 @@ npm run test:unit
 npm run test:integrated
 ```
 
-The focused tests, shared regressions and strict layer and ownership checks passed
-on the sample branch. The generated household integration suite passed separately.
-The repository-wide unit gate has unrelated failures. Keep that gate open until a
-clean rerun. The installed Linux API inventory and deployed checks remain open.
-
 Before release, verify Piano mode validation and cleanup of invalid cues. Review grade
 attribution, participant response fields, activity visibility without session access
 and that a call survives a lesson reconnect, which needs a server change. These cases
-remain open for review.
+have no automated check.
 
 ## Owner acceptance matrix
 
-All rows await owner review. Repeat the checks with synthetic records. Record the
+Repeat the checks with synthetic records. Record the
 build, date, device and browser, actual outcome, any discrepancy and owner decision
 for each row. Keep identities, tokens and private captures out of the report.
 
@@ -197,4 +242,34 @@ for each row. Keep identities, tokens and private captures out of the report.
 | Displays and Fitness | Shared target and Showrunner tests cover contention. Sample workouts exercised rest, volume ducking, consent and completion. | Use a TV and second screen. Test a busy screen, delayed stop, playback confirmation, speaker levels, exercise equipment and withdrawal of pulse sharing. |
 | Access | Guest HTTP and private observation fail. Sample restricted sessions exercised consent, guardian stop, revocation and reconnect. | In isolation, verify real host routing, signed adult bindings, distinct scopes and denial during an active stream. Keep production opt-in off. |
 | Calls and recovery | Sample calls used simulated devices. A paused local lesson resumed after restart. Native save checks covered missing acknowledgments. | With two physical devices, decline a call, cancel sharing, interrupt connectivity and check track teardown, takeover and exactly one native result. |
-| Release | Sample checks support review only. | Review the full unit gate and installed inventory. Record owner UAT separately from an owner-authorized deployed end-to-end run and final signoff. |
+| Release | Sample checks support review only. | Review the unit and integrated test runs. Record owner UAT separately from an owner-authorized deployed end-to-end run and final signoff. |
+
+## Teaching during a live activity
+
+The activity declares the moves it supports for the current material. The
+person directing the lesson can choose **Demonstrate**. A note or a Guided
+Lesson example appears on the live view without submitting work. **Clear**
+removes the example. **Your turn** returns to the same practice or question.
+The learner can also take direction locally. The direction lease still decides
+which screen can send commands. A handoff or disconnect discards the example.
+
+**Watch** follows the existing live view. Piano shows the most recent pitch,
+and Guided Lesson shows the current step. The coach sees a pulse only after
+the learner shares it. Watch cannot turn on a microphone, camera or sensor.
+Fitness supports Watch alone. Its own controls still run the workout.
+
+The session remembers which activity revision was demonstrated, without the
+example itself. A Guided Lesson answer on that revision counts as assisted.
+The saved sitting and the last checked piano attempt remain the resume points.
+Unsubmitted piano keystrokes belong to the local keyboard and do not travel
+with direction. A direct piano call uses its own connection and has no record.
+
+### Extending turns to a class
+
+Keep one direction lease and address each move to a participant and activity
+slot. Today the session supplies that participant. In a class, resolve the
+recipient before calling the same provider. A demonstration for the class
+creates an overlay for each authorised recipient. Each learner retains their
+own sitting, revision, assistance marker, attempts, evidence and consent.
+Handing the turn to one learner neither exposes another's work nor submits it.
+A learner leaving clears their preview and any shared sensor reading.

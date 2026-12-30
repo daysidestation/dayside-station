@@ -178,7 +178,7 @@ export class FeedAssemblyService {
       const paddingSources = ScrollConfigLoader.getPaddingSources(scrollConfig);
       if (paddingSources.size > 0) {
         const batchIds = new Set(batch.map(i => i.id));
-        const padding = availablePool.filter(i => paddingSources.has(i.source) && !batchIds.has(i.id));
+        const padding = availablePool.filter(i => paddingSources.has(i.source) && !i._seen && !batchIds.has(i.id));
         // Shuffle padding
         for (let i = padding.length - 1; i > 0; i--) {
           const j = Math.floor(Math.random() * (i + 1));

@@ -295,6 +295,14 @@ it('is wired into the server the way it is tested here', () => {
   expect(app).toContain('const grantSecret = demo ? demo.grantSecret(jwtSecret) : jwtSecret;');
   expect(app).toContain('refuseUpgrade: demo?.refusesSocket,');
   expect(app).toContain('pages: demo?.pages(frontendPath)');
-  // The plain secret signs sign-ins and nothing else.
-  expect(app.match(/jwtSecret\b/g)).toHaveLength(6);
+  // Only session authentication uses the original secret. A property named
+  // jwtSecret can also carry the per-retake grant secret to a service.
+  const uses = app.replace(/\s+/g, ' ')
+    .replace("const jwtSecret = authConfig?.jwt?.secret || '';", '')
+    .replace('const grantSecret = demo ? demo.grantSecret(jwtSecret) : jwtSecret;', '')
+    .replace('tokenResolver({ jwtSecret, jwtConfig, sessionStore: authSessionStore', '')
+    .replace('tokenOptions: { jwtSecret, jwtConfig, sessionStore: authSessionStore }', '')
+    .replace('authService, jwtSecret, jwtConfig, roles:', '')
+    .replaceAll('jwtSecret: grantSecret', '');
+  expect(uses).not.toMatch(/\bjwtSecret\b/);
 });

@@ -14,7 +14,7 @@ test('HOUSE.2b: two browser devices agree on the local player title and state', 
 
   try {
     await sender.goto('/library', { waitUntil: 'domcontentloaded' });
-    const input = sender.getByRole('textbox', { name: 'Search media…', exact: true });
+    const input = sender.getByRole('textbox', { name: 'Search the library…', exact: true });
     await expect(input).toBeVisible({ timeout: 30000 });
     const senderId = await sender.evaluate(() => localStorage.getItem('media-app.client-id'));
     expect(senderId).toBeTruthy();
@@ -30,13 +30,13 @@ test('HOUSE.2b: two browser devices agree on the local player title and state', 
     await expect.poll(() => native.evaluate(video => video.readyState >= 2 && !video.paused && video.currentTime > 0),
       { timeout: 30000 }).toBe(true);
 
-    await sender.getByTestId('app-nav-fleet').click();
+    await sender.getByTestId('app-nav-devices').click();
     await expect(sender.getByTestId(senderCard)).toContainText('Sender browser');
     await expect(sender.getByTestId(`fleet-this-device-browser:${senderId}`)).toHaveText('This device');
     await expect(sender.getByTestId(senderCard)).toContainText('Arrival');
     await expect(sender.getByTestId(`fleet-state-browser:${senderId}`)).toHaveText('Playing');
 
-    await observer.getByTestId('app-nav-fleet').click();
+    await observer.getByTestId('app-nav-devices').click();
     await expect(observer.getByTestId(senderCard)).toContainText('Sender browser', { timeout: 30000 });
     await expect(observer.getByTestId(senderCard)).toContainText('Arrival');
     await expect(observer.getByTestId(`fleet-state-browser:${senderId}`)).toHaveText('Playing');

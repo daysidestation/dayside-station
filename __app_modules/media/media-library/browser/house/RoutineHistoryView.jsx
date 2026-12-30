@@ -96,7 +96,7 @@ export function RoutineHistoryView({ api = defaultApi }) {
   return (
     <div className="fleet-view routines-view" data-testid="routine-history-view">
       <header className="routines-head">
-        <Title order={1}>Routines</Title>
+        <Title order={1}>What started by itself</Title>
         <Button variant="subtle" color="gray" size="compact-sm" className="house-action routines-refresh" leftSection={<IconRefresh size={16} aria-hidden />}
           loading={history.loading || flags.loading} onClick={refresh} data-testid="routine-history-refresh">
           Refresh

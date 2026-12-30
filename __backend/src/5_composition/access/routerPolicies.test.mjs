@@ -94,6 +94,12 @@ describe('HTTP router policies', () => {
     expect(release.callerKinds).toEqual(['account']);
   });
 
+  it('station equipment is seen and named by a signed-in administrator only', () => {
+    const path = '/api/v1/admin/household/hardware-names';
+    expect(policyForHttp('GET', path)).toMatchObject({ id: 'admin.hardware-names.read', kind: 'data', scope: 'household', authority: 'admin', callerKinds: ['account'] });
+    expect(policyForHttp('PUT', path)).toMatchObject({ id: 'admin.hardware-names.write', kind: 'command', scope: 'household', authority: 'admin', callerKinds: ['account'] });
+  });
+
   it('binds only the three reviewed indexer commands to the administrator’s own agent memory', () => {
     const base = '/api/v1/agents/paged-media-toc/';
     for (const name of ['run', 'run-stream', 'run-background']) {

@@ -56,6 +56,7 @@ it('the score player says which bars its page shows; a page turn is one change a
     <ScorePlayer score={{ id: 'files:solo.musicxml', musicXml: SOLO, title: 'Solo' }} /></MemoryRouter></PianoActivity>);
   await act(async () => {});
   expect(bars()).toEqual({ key: 'bars', kind: 'sequence', unit: 'items', noun: 'measure', direction: 'up', rate: 0, advancing: false, contentId: 'files:solo.musicxml', current: 1, to: 2, total: 5 });
+  expect(practice().exercise).toBe('Solo'); // every viewer prints this, so it is the title and never the file
   expect(keepsScreen([...entries.values()].map(e => e.value))).toBe(true);
   sent = [JSON.stringify(bars())];
   act(() => midi.notes.noteOn(60, 80, Date.now()));
@@ -65,6 +66,17 @@ it('the score player says which bars its page shows; a page turn is one change a
   await act(async () => { fireEvent.click(view.getByRole('button', { name: /next page/i })); });
   expect(bars()).toMatchObject({ current: 4, to: 5 });
   expect(sent).toHaveLength(2);
+});
+
+it('with the whole piece on screen it says the bar being played, and all of them when nobody knows it', () => {
+  function Host({ from = 0, playing }) { usePianoPractice('a', true, { contentId: 'a', from, to: 7, count: 8, playing }, '/art/a.jpg'); return null; }
+  const view = render(<Host />);
+  expect(bars()).toMatchObject({ current: 1, to: 8, total: 8 });
+  expect(practice().cover).toBe('/art/a.jpg');
+  view.rerender(<Host playing={2} />);
+  expect(bars()).toMatchObject({ current: 3, to: 3, total: 8 });
+  view.rerender(<Host from={4} playing={5} />);
+  expect(bars()).toMatchObject({ current: 5, to: 8, total: 8 }); // a part of the piece is a place already
 });
 
 it('a drill and the coach fill in the open score’s bars, and take them back when they close', () => {

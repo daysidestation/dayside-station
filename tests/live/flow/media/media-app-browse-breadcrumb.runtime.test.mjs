@@ -14,7 +14,7 @@ const json = (route, items, total = items.length) => route.fulfill({
 
 async function openBrowse(page) {
   await page.goto('/library');
-  await page.getByTestId('app-nav-browse').click();
+  await page.getByTestId('app-nav-catalog').click();
   await expect(page.getByTestId('browse-view')).toBeVisible({ timeout: 15000 });
 }
 
@@ -63,7 +63,7 @@ test.describe('LibraryApp — browse lifecycle', () => {
     });
 
     await openBrowse(page);
-    await expect(page.getByRole('img', { name: 'Example Show artwork' })).toBeVisible();
+    await expect(page.getByTestId('browse-row-demo:show').locator('.art-frame img')).toBeVisible();
     // No artwork: the row leads with a kind icon (the redesign's recognisable
     // placeholder, never a letter tile) and still names its title and kind.
     await expectKindPlaceholder(page, 'browse-row-demo:other');
@@ -85,13 +85,13 @@ test.describe('LibraryApp — browse lifecycle', () => {
     await expect(seasons).toHaveText(['Season 1', 'Season 2']);
     await page.getByTestId('browse-open-demo:season-2').click();
 
-    await expect(page.getByTestId('browse-crumb-parent-0')).toHaveText('Library');
+    await expect(page.getByTestId('browse-crumb-parent-0')).toHaveText('Catalog');
     await expect(page.getByTestId('browse-crumb-parent-1')).toHaveText('Example Show');
     await expect(page.locator('.browse-crumb--current')).toHaveText('Season 2');
     await expect(page.locator('.browse-list .media-result-title')).toHaveText([
       'Episode 1', 'Episode 2', 'Episode 10',
     ]);
-    await expect(page.getByRole('img', { name: 'Episode 2 artwork' })).toBeVisible();
+    await expect(page.getByTestId('browse-row-demo:e2').locator('.art-frame img')).toBeVisible();
     await expectKindPlaceholder(page, 'browse-row-demo:e1');
     await expect(page.getByTestId('browse-row-demo:e1')).toContainText('Episode');
 
@@ -149,10 +149,9 @@ test.describe('LibraryApp — browse lifecycle', () => {
     await expect(page.getByTestId('browse-row-demo:p51')).toBeVisible({ timeout: 10000 });
   });
 
-  test('clicking Home crumb returns to the home view', async ({ page }) => {
+  test('the root has no trail', async ({ page }) => {
     await page.route('**/api/v1/list/**', route => json(route, []));
     await openBrowse(page);
-    await page.getByTestId('browse-crumb-home').click();
-    await expect(page.getByTestId('home-view')).toBeVisible();
+    await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).toHaveCount(0);
   });
 });

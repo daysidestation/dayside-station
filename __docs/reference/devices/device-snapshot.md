@@ -24,7 +24,7 @@ The [dispatcher](../../../__backend/src/5_composition/access/deviceDispatch.mjs)
 | Read one | Enabled reader with `device.read` on the enabled publisher. |
 | Discover | Also require `device.read` on the fleet. Each target still needs its own grant. |
 
-**Before access rules are enforced** ([access mode](../iam/access-mode.md) `off` or `warn`) the lists still work, for paired screens only. The page's own station cookie proves which screen it is. A listed publisher may write to itself, and a listed reader may read any listed publisher, one at a time. A signed-in administrator may read any listed publisher, and find them all; other accounts and the house network alone may not, and a person never writes. To them a remote says that it may not see the document. Unpaired browsers are refused. A read by nobody at all (no sign-in, no pairing) is a 401, anything else refused is a 403: a phone somebody owns signs its owner in again after a 401 and repeats the read. See [pairAhead](../../../__backend/src/5_composition/access/pairAhead.mjs).
+**Before access rules are enforced** ([access mode](../iam/access-mode.md) `off` or `warn`) [nobody at home is refused](../iam/warning-mode.md#who-may-refuse). Any page at home reads every listed publisher, one at a time or all together. A page that is a listed publisher, by its pairing or by the name it gives, writes to itself. The readers list does not apply. A device that is not a listed publisher is a 404 at home, to read or to write. Outside, a signed-in administrator reads; other accounts do not, and a person never writes. A read from outside by nobody at all (no sign-in, no pairing) is a 401, anything else refused is a 403: a phone somebody owns signs its owner in again after a 401 and repeats the read. See [pairAhead](../../../__backend/src/5_composition/access/pairAhead.mjs).
 
 **Current HTTP visibility** covers household schemas and their queue items. The dispatcher supplies no personal activity, person or measurement permissions. It names what may be done to an activity only to a reader whose command that device would accept. The [projection](../../../__backend/src/3_applications/devices/services/DeviceActivityProjection.mjs) supports narrower item policies and additional grants for other callers. Never infer omitted values from older reports, counts or related activities.
 
@@ -177,16 +177,16 @@ The [registry](../../../shared/contracts/device-activity/registry.mjs) defines t
 | `camera.live` | feedId | deadline (time), returnCondition while mounted |
 | `navigation.browse` | collectionId | depth (ordinal) while visible |
 | `scene.display` | sceneId | rotation, paused (boolean), deadline (time), returnCondition while visible |
-| `learning.session` | courseId, phase | contentId, checkpoint (ordinal), waitingReason, accuracyPercent (percentage), wordsPerMinute and cardsPerMinute (rates) during a lesson |
+| `learning.session` | courseId, phase | contentId, checkpoint (ordinal), waitingReason, accuracyPercent (percentage), wordsPerMinute and cardsPerMinute (rates) during a lesson. The `label` names it: the lesson's own title, else the School's public name for the activity, such as Quiz |
 | `reading.session` | workId | chapter, verse, page (ordinals), narrator, title, cover (a picture address), nearby (up to 8 of `page` and `picture`: small pictures of the pages around the open ones, in the detailed view) while visible. Station fills `cover` from the player that holds the document |
 | `supervision.session` | state | remainingSeconds while enabled. State is allowed, blocked, approval-pending or checking. |
 | `media.slideshow` | queryId | runId, title, phase, ordinal and photoOrdinal (ordinals), count and photoCount (counts), cover during a show |
 | `art.display` | None, use an object | artworkId, title, artist, viewMode while visible |
 | `app.running` | appId | mode while mounted |
 | `media.playback` | sessionId, state, currentItem (object or null), position (seconds), queue, config and meta (objects) | hiddenControls, muted, ducked (booleans), volumePercent (percentage), audience and controls (objects), filter (object or null) during playback including pause |
-| `piano.practice` | instrument, performing (boolean) | voice, exercise while open |
+| `piano.practice` | instrument, performing (boolean) | voice, exercise while open, cover (the piece's picture) |
 | `piano.studio` | recording (boolean) | None. A recording's length is its progress |
-| `game.session` | gameId, title, phase | runId, platform, runtime, systemId, playSeconds, participants (text array), turn, scores (finite number array) per run |
+| `game.session` | gameId, title, phase | runId, platform, runtime, systemId, playSeconds, participants (text array), turn, scores (finite number array) per run. A console game's progress is how long it has been played |
 | `agenda.session` | agendaId | step while active |
 | `fitness.workout` | sessionId | exercise, riderCount, ringsTotal (counts), participants (object array) while active |
 

@@ -3,9 +3,8 @@
 The six kiosk capabilities of a device: the kiosk
 window and its page bridge (`webview-host`), `lockdown`, `screen-power`, `volume`,
 `app-launcher` and `debug-tools`. This page is their reference: every route with
-its error codes, every setting, the page bridge, the lockdown modes per device,
-the one-time ADB grants, and how they differ from Fully Kiosk Browser, which ran
-these kiosks until 2026-12-08.
+its error codes, every setting, the page bridge, the lockdown modes per device and
+the one-time ADB grants.
 
 The rest of the app (shell and payload, the two ports, authentication, the core
 routes, the settings model and the complete settings table, the helper
@@ -17,54 +16,44 @@ All routes are on the control port and need the `X-Dayside-Token` header. The
 error shapes and the codes every route shares (`401`, `400`, `404`, `405`, `501`)
 are in the main reference under "Control API".
 
-## Response statuses that changed
+## Response statuses
 
 The backend's client maps a response by its HTTP status, so a failure answers with
-one. The JSON body of each answer is the one it always had (`ok:false`, `error`,
-and the route's own fields). The statuses mean: `400` the request is incomplete or
-not allowed as written, `409` it cannot be done in the state the device is in,
-`502` something the device depends on answered badly or could not be reached,
-`504` it did not answer in time, `500` an unexpected failure.
+one, and the JSON body has `ok:false`, `error` and the route's own fields. The
+statuses mean: `400` the request is incomplete or not allowed as written, `409` it
+cannot be done in the state the device is in, `502` something the device depends on
+answered badly or could not be reached, `504` it did not answer in time, `500` an
+unexpected failure.
 
-| Route | Case | Was | Now |
-|---|---|---|---|
-| `POST /kiosk/foreground` | The kiosk could not be brought up (`no_kiosk_activity`, `not_in_foreground`) | 200 | 409 |
-| `POST /kiosk/renderer/reset` | No kiosk Activity (`no_kiosk_activity`) | 200 | 409 |
-| `POST /kiosk/renderer/reset` | The page failed to load in the new renderer | 200 | 502 |
-| `POST /kiosk/renderer/reset` | The page did not finish in time (`timeout`) | 200, or 500 `internal` when the wait itself ran out | 504 |
-| `POST /kiosk/load`, `/kiosk/load-start`, `/kiosk/reload` with `wait:false` | No kiosk Activity | 200 `ok:false`, `accepted:false`, `no_kiosk_activity` | 200 `ok:true`, `accepted:true`, `queued:true` (the load is queued; the latest wins) |
-| `POST /kiosk/load` | A URL outside the start origin and `webview.allowedOrigins` | loaded | 400 `bad_request`, message `origin_not_allowed: …` |
-| `GET /debug/screenshot` | A native-home build with a game (`game_in_front`) or no Dayside screen (`not_in_front`) in front | 200 | 409 |
-| `GET /debug/screenshot`, `POST /debug/eval`, `GET /debug/html`, `GET /debug/fps` | No kiosk Activity (`no_kiosk_activity`) | 200 | 409 |
-| `POST /sound` | A redirect leaves the trusted origins, or more than three redirects | followed | 400 `bad_request` |
-| `POST /sound` | The URL could not be reached while its redirects were followed (`sound_unreachable`) | 200 `sound_failed` | 502 |
-| `POST /mic/restart` | No stream to restart (`not_ready`) | 200 | 409 |
-| `POST /mic/restart` | The stream did not come back (`lastError` says why) | 200 | 500 |
-| `POST /payload` | `url` or `sha256` missing | 200 | 400 |
-| `POST /update` | `url` missing | 200 | 400 |
-| `POST /update` | No installer in this state (`not_ready`) | 200 | 409 |
-| `POST /update` | The APK was refused (hash mismatch, another package, a lower version) | 200 | 409 |
-| `POST /update` | The download failed | 200 | 502 |
-| `POST /update` | The download timed out | 200 | 504 |
-| `POST /update` | Any other failure | 200 | 500 |
-| `POST /settings` `lockdown.enabled` false, where `lockdown.required` is compiled true | | 200 | 400 `invalid_setting` |
-| `POST /settings` `mic.port` equal to the control or lifeline port | | 200 | 400 `invalid_setting` |
+| Route | Case | Status |
+|---|---|---|
+| `POST /kiosk/foreground` | The kiosk could not be brought up (`no_kiosk_activity`, `not_in_foreground`) | 409 |
+| `POST /kiosk/renderer/reset` | No kiosk Activity (`no_kiosk_activity`) | 409 |
+| `POST /kiosk/renderer/reset` | The page failed to load in the new renderer | 502 |
+| `POST /kiosk/renderer/reset` | The page did not finish in time (`timeout`) | 504 |
+| `POST /kiosk/load`, `/kiosk/load-start`, `/kiosk/reload` with `wait:false` | No kiosk Activity: the load is queued and the latest wins | 200 `ok:true`, `accepted:true`, `queued:true` |
+| `POST /kiosk/load` | A URL outside the start origin and `webview.allowedOrigins` | 400 `bad_request`, message `origin_not_allowed: …` |
+| `GET /debug/screenshot` | A native-home build with a game (`game_in_front`) or no Dayside screen (`not_in_front`) in front | 409 |
+| `GET /debug/screenshot`, `POST /debug/eval`, `GET /debug/html`, `GET /debug/fps` | No kiosk Activity (`no_kiosk_activity`) | 409 |
+| `POST /sound` | A redirect leaves the trusted origins, or more than three redirects | 400 `bad_request` |
+| `POST /sound` | The URL could not be reached while its redirects were followed (`sound_unreachable`) | 502 |
+| `POST /mic/restart` | No stream to restart (`not_ready`) | 409 |
+| `POST /mic/restart` | The stream did not come back (`lastError` says why) | 500 |
+| `POST /payload` | `url` or `sha256` missing | 400 |
+| `POST /update` | `url` missing | 400 |
+| `POST /update` | No installer in this state (`not_ready`), or the APK was refused (hash mismatch, another package, a lower version) | 409 |
+| `POST /update` | The download failed | 502 |
+| `POST /update` | The download timed out | 504 |
+| `POST /update` | Any other failure | 500 |
+| `POST /settings` | `lockdown.enabled` false where `lockdown.required` is compiled true; `mic.port` equal to the control or lifeline port | 400 `invalid_setting` |
 
-Not changed, and still `200` with `ok:false`: a waited `POST /kiosk/load` that
+These failures answer `200` with `ok:false`: a waited `POST /kiosk/load` that
 fails (`loaded:false`; the contract answers this way), `POST /kiosk/overlay`
 (`overlay_not_shown`), `POST /launch` refusals, `POST /screen`
 (`screen_state_unchanged`), `POST /volume` (`volume_unchanged`), `/debug/eval`'s
 `js_error`, `/speak`'s `speak_refused`, `/sound`'s `sound_failed`.
 `POST /kiosk/restart` has no failure it can report: it answers and then asks the
 shell to restart the payload, and a refusal by the shell is in the shell log.
-
-`GET /update` now carries `sha256Verified` and `confirming`, as the contract lists.
-
-New routes: `POST /lockdown/home`, `POST /lockdown/owner/transfer`, and on the lifeline
-`POST /owner/release`. They are described under `lockdown` below. Releasing and resuming
-owner policy moved to `device-owner` (`POST /device-owner/release`,
-`/device-owner/resume`, `README.md`, "`device-owner`"), which releases every capability
-that applies owner policy at once.
 
 ## `webview-host`
 
@@ -87,16 +76,20 @@ device is built; a build test fails a start URL that is not https.
 | `webview.previousUrl` | empty | The start page before this screen moved to another address. What pages saved there is copied once, and a page asked for there opens at the new address ([moving a screen](../core/finding-the-station.md#changing-a-screens-address)) |
 | `webview.bridgeOrigins` | empty | Comma-separated origins given the bridge, the microphone and the camera. Empty means the origin of the start URL |
 | `webview.allowedOrigins` | empty | Comma-separated origins the main frame may navigate to beyond the start URL's own. Empty (every device's default) means the start origin only |
-| `webview.backButton` | `reload` | `reload`, `page` (the page gets `dayside:back`), `ignore`, `history` (step back through the page history, then put the app behind the previous one; the phone's value), or `history-stay` (step back through the page history and stop at its start; the Shield's value, whose menus are page history). A device file usually sets it in its `keys:` block (see the Android README) |
+| `webview.backButton` | `reload` | `reload`, `page` (the page gets `dayside:back`), `ignore`, `history` (step back through the page history, then put the app behind the previous one; the phone's value), `history-stay` (step back through the page history and stop at its start; the Shield's value, whose menus are page history), or `close` (close the kiosk window, for one opened over the native home). A device file usually sets it in its `keys:` block (see the Android README) |
 | `webview.homeButton` | `ignore` | What a Home press does once lockdown has made the kiosk the home app (see "The home app" under `lockdown`): `reload` (load the start URL), `page` (the page gets `dayside:home`), or `ignore` (the page comes forward unchanged). Read at each press. Presses within 2 s count as one. `devices/shield.yml` sets `reload`; every other device keeps `ignore` |
 | `webview.interceptKeys` | empty | Key names sent to the page as `dayside:key` and kept from the system, for example `VolumeUp,VolumeDown` |
-| `webview.keyActions` | empty | Keys the kiosk acts on itself, as comma-separated `Name=action` pairs. The one action is `start`: load the start URL, as a Home press in `reload` mode does. The key acts on its first press; its repeats and its release are kept from the page and the system, and it wins over `webview.interceptKeys`. Like a Home press, a key acts once within 2 s: the Shield's remote sends two Rewind keydowns about 180 ms apart for one press. A name may be `Key` and a key code; a code that has a name is that key (`Key89` is `MediaRewind`, `Key4` is `Back`). `Back` is refused (`webview.backButton` decides it); a list that does not parse is refused when set. Each press logs `kiosk.key-action` `{key, action}`, `action` `start`, `debounced`, `no-window` or `failed`. `devices/shield.yml` sets `MediaRewind=start`, the mapping Fully had (see "Differences from Fully Kiosk Browser") |
+| `webview.keyActions` | empty | Keys the kiosk acts on itself, as comma-separated `Name=action` pairs. The one action is `start`: load the start URL, as a Home press in `reload` mode does. The key acts on its first press; its repeats and its release are kept from the page and the system, and it wins over `webview.interceptKeys`. Like a Home press, a key acts once within 2 s: the Shield's remote sends two Rewind keydowns about 180 ms apart for one press. A name may be `Key` and a key code; a code that has a name is that key (`Key89` is `MediaRewind`, `Key4` is `Back`). `Back` is refused (`webview.backButton` decides it); a list that does not parse is refused when set. Each press logs `kiosk.key-action` `{key, action}`, `action` `start`, `debounced`, `no-window` or `failed`. `devices/shield.yml` sets `MediaRewind=start`, so on the Shield the page never sees Rewind and ArtMode's Rewind cycle (`ArtMode.jsx`, default cycle keys `Tab` and `MediaRewind`) is reached only with `Tab` |
+| `webview.closeIdleSec` | 0 | Seconds with nothing happening before the kiosk window closes itself; 0 never. What counts as something happening is in the main reference's settings table. For a window opened over the native home |
+| `webview.immersive` | false | Full screen: the status and navigation bars are hidden and a swipe from the edge shows them for a moment. False, they are hidden only while lockdown holds them hidden (`lockdown.immersive`). Applied when it changes |
+| `webview.orientation` | `any` | `any`, `landscape` or `portrait` (either side of the last two, by the sensor). Applied when it changes |
 | `webview.loadTimeoutSec` | 20 | A load not finished by then is stopped and counted as failed |
 | `webview.allowMic`, `webview.allowCamera` | false | Grant a page request from an allowed origin, when the app holds the Android permission and the page was not opened by a link without the install key (the phone's rule; a kiosk has no link activity). The three kiosk device files set both to true |
 | `webview.showWhenLocked` | false | Show the window over the lock screen. The Activity does not until the payload tells it; applied when the Activity attaches and when the setting changes. The three kiosk device files set it to true (a kiosk with a swipe keyguard shows its page after a wake); the phone's says false |
+| `webview.callPermissions` | false | For a personal device: the `/call` page asks the person for the microphone and camera, and the `/health?capture=barcode` page for the camera, only on the start URL's origin. Every other page's request is refused, and `webview.allowMic` and `webview.allowCamera` are not read |
 | `webview.allowMixedContent` | false | |
 | `webview.debugging` | false | Remote WebView inspection |
-| `webview.launchOnBoot` | false | Start the kiosk Activity when the payload starts and none exists: at boot, after a payload update, and when the process is restarted. On the Shield it is a coexistence switch, true since its cutover |
+| `webview.launchOnBoot` | false | Start the kiosk Activity when the payload starts and none exists: at boot, after a payload update, and when the process is restarted. On the Shield it is a coexistence switch |
 | `recovery.reloadOnPageFailureSec` | 30 | First retry of a failed page; doubles up to `recovery.maxRetrySec` (300). 0 disables page retries; a renderer that keeps dying is slowed down all the same |
 | `recovery.reloadOnNetworkReturn` | true | Load again when the network returns: a failed page, or one that began loading with no network and has shown nothing (a restart, before Wi-Fi is up). A page that is showing is left alone. A page opened from its offline cache counts as loaded; if a part of it could not be downloaded, the page itself waits for the server and reloads |
 | `recovery.rendererUnresponsiveSec` | 30 | End a renderer unresponsive this long; 0 disables |
@@ -325,16 +318,15 @@ page is alive and is left alone, and so is a healthy page while the network come
 and goes: the page's own sockets reconnect. There is no heartbeat or frame-rate
 watchdog that reloads.
 
-Not proven until it runs on a device: every WebView behavior above, which
-`androidx.webkit` features each device's WebView reports, the overlay windows over
-another app, and the vector TV banner on the Shield's home row.
+The JVM tests cannot show any of the WebView behavior above, which `androidx.webkit`
+features a device's WebView reports, or the overlay windows over another app. Check
+those on the device after changing them.
 
 ## `lockdown`
 
 Needs `webview-host`, `accessibility` and `device-owner`, which declares the
 device-admin receiver and provides the admin and owner facts (`README.md`,
-"`device-owner`"). **Nothing in this section has run on a
-device.** It keeps the kiosk in front. Once a second a watcher reads the windows on
+"`device-owner`"). It keeps the kiosk in front. Once a second a watcher reads the windows on
 screen through the accessibility service and decides whether to bring the kiosk
 back. The decision, in order:
 
@@ -407,7 +399,7 @@ mode leaves lock task and gives the status bar back without a payload restart.
 | Device | What is possible |
 |---|---|
 | Shield | `app` only. It has no `android.software.device_admin` feature: no device admin, no device owner, no lock task |
-| Portal | `owner`: this app has been device owner since the cutover (2026-12-08). `app` while an owner hold is set, until `POST /device-owner/resume`. Its admin declares `support-transfer-ownership` |
+| Portal | `owner`: this app is device owner. `app` while an owner hold is set, until `POST /device-owner/resume`. Its admin declares `support-transfer-ownership` |
 | Piano tablet | `app`, with a device admin for screen-off once it is activated |
 
 **The home app.** Installing a build that lists `lockdown` adds no home candidate.
@@ -427,11 +419,15 @@ app when chosen on the device (`cmd package set-home-activity` with the alias's
 name). `GET /lockdown` reports `homeAlias` (`enabled` or `disabled`) beside
 `homeIsKiosk`, which is what the system resolves HOME to, read every five seconds.
 
-**A Home press.** Once the alias is the home app, a Home press starts the kiosk
-Activity through it. The Activity is `singleTask`, so a running one gets the
-intent in `onNewIntent`, which the shell forwards to the payload
-(`KioskController.onHostNewIntent`). Without `webview.homeButton` that only brought
-the page forward. Now the payload looks at the intent:
+**A Home press.** While the kiosk is locked, is the home app and is in front, the
+accessibility key filter keeps the Home key from Android and acts on it when it is
+released (`HomeKeyFilter`). Android acts on Home before an app hears of it: on the
+Shield two quick presses opened the system's Recents. `GET /lockdown` says whether the
+filter is registered (`homeKeysFiltered`) and how many presses it kept (`homeKeysKept`).
+
+In every other case Android starts the kiosk Activity through the alias. The Activity is
+`singleTask`, so a running one gets the intent in `onNewIntent`, which the shell forwards
+to the payload (`KioskController.onHostNewIntent`). Both ways follow the same rules:
 
 - Only an `ACTION_MAIN` intent with `CATEGORY_HOME` counts. The shell's own start,
   a recall (`kioskIntent()`, an explicit intent with no category), a load asked for
@@ -464,22 +460,23 @@ is not logged.
 
 | Method | Path | Body | Answer |
 |---|---|---|---|
-| GET | `/lockdown` | | The contract's `locked`, `mode`, `homeIsKiosk`, `allowedApps`, `foreground`, `foregroundActivity`, `kioskInForeground`, `recallsSinceBoot`, `lastRecall` (null before the first recall; `{atMs, from, reason, how, a11yBound}`). Also `enabled`, `required`, `watcher` (`running` or `stopped`), `homeAlias`, `home`, `exemptions`, `blockedPackages`, `packageHiding` `{supported, reason}`, `pairingDialogAllowed`, `recallsHeldBack`, `a11yBound`, `adminActive`, `deviceOwner`, `lockTaskActive`, `overlayGranted`, `shieldShown`, `inputLock`, `trail`, `ownerHold` (null, or why owner policy is held back), and when they apply `relockAtMs`, `allowedAppsError`, `ownerError`, `modeError` |
+| GET | `/lockdown` | | The contract's `locked`, `mode`, `homeIsKiosk`, `allowedApps`, `foreground`, `foregroundActivity`, `kioskInForeground`, `recallsSinceBoot`, `lastRecall` (null before the first recall; `{atMs, from, reason, how, a11yBound}`). Also `enabled`, `required`, `watcher` (`running` or `stopped`), `homeAlias`, `home`, `homeKeysFiltered`, `homeKeysKept`, `exemptions`, `blockedPackages`, `packageHiding` `{supported, reason}`, `pairingDialogAllowed`, `recallsHeldBack`, `a11yBound`, `adminActive`, `deviceOwner`, `lockTaskActive`, `overlayGranted`, `shieldShown`, `inputLock`, `trail`, `ownerHold` (null, or why owner policy is held back), and when they apply `relockAtMs`, `allowedAppsError`, `ownerError`, `modeError` |
 | POST | `/lockdown/lock` | | `{locked:true, mode}`; 501 with reason `lockdown.enabled is false` when lockdown is neither enabled nor required |
 | POST | `/lockdown/unlock` | `{forMs?}` | `{locked:false, relockAtMs}`; 501 as above; 400 for a `forMs` that is not a positive number |
 | POST | `/lockdown/home` | `{enabled}` | `{homeAlias, homeIsKiosk, home, note}`; 400 without a boolean; 409 `not_ready` before lockdown has started; 500 `home_alias_failed` with `message` when the package manager refused |
 | POST | `/lockdown/owner/transfer` | `{to:"<package>/<receiver>"}` | `{transferred:true, to, deviceOwner:false}`; 409 `transfer_not_configured` (the setting is empty), `target_not_allowed`, `not_device_owner`; 501 below Android 9; 500 `transfer_failed` with `exception`, `message`, `policyReleased:true` |
-| POST | `/lockdown/input` | `{locked, lockedUntil?, revision?}` | `{inputLocked, revision, lockedUntil}`; 409 `stale_revision` for an older or conflicting command |
+| POST | `/lockdown/owner/uninstall` | `{package}` | `{package, uninstalled:true}`: remove an app, as device owner, never this one; 409 `not_ready`, `not_device_owner` or `uninstall_failed` with `message` |
+| POST | `/lockdown/input` | `{locked, lockedUntil?, revision?}` | `{inputReady, blocker, inputLocked, revision, lockedUntil}`; 409 `stale_revision` for an older or conflicting command; 409 `input_unavailable` with `reason` while the volume keys cannot be suppressed |
 
 `GET /lockdown` answers from memory and makes no system call, so it can be polled
 every second. `foreground` is this app's package whenever the kiosk Activity is
 resumed, else the watcher's sample if it is fresh, else null. `recallsSinceBoot`
 counts since the payload started.
 
-**Lockdown that nobody can switch off by accident.** `lockdown.enabled` is on only
-through a stored override on a device being switched over, and stored overrides
-can be lost: the lifeline's settings reset deletes them, and a file can be
-damaged. `lockdown.required` closes that. It is compiled per device (default
+**Lockdown that nobody can switch off by accident.** A stored override can switch
+`lockdown.enabled` off, and one that switches it on can be lost: the lifeline's
+settings reset deletes overrides, and a file can be damaged. `lockdown.required`
+closes that. It is compiled per device (default
 false), cannot be changed on the device (`POST /settings` and `DELETE /settings`
 answer `400`), and a stored override for it is ignored. When it is true, lockdown
 is enforced whatever `lockdown.enabled` says, `POST /settings` refuses
@@ -539,7 +536,7 @@ end, with an end beyond the ceiling, or that cannot be read, is locked. The page
 bridge has no way to unlock: unlocking is this route, behind the token.
 
 **`POST /lockdown/input`** is beyond the control API contract. It is the ordered
-stop and release the Portal's old helper used to take on `PUT /lockdown`: while the input
+stop and release of the Portal's input: while the input
 lock is active the volume keys do nothing. A release must carry a higher revision
 than the stop it clears; a malformed command releases nothing. The backend's
 `input-lock` supervision capability calls it (`DaysideAndroidInputLockAdapter`;
@@ -571,15 +568,14 @@ unlock, nothing is enforced and `GET /lease` reads `ready:false`. A closed app i
 only kept from the front; it may keep running in the background.
 
 **The Portal's Control Center.** With `lockdown.dismissControlCenter` on (the
-Portal's device file), the swipe-up panel is pushed back down, as the old helper
-did: a system window covering most of the display is the signal, and after the
+Portal's device file), the swipe-up panel is pushed back down: a system window covering most of the display is the signal, and after the
 open animation a downward swipe is sent, checked, and repeated up to six times.
 It is left alone during an unlock window. The window events it needs are asked of
 the accessibility service only while the setting is on.
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `lockdown.enabled` | true (false in every device file) | Master switch. Off: never locked, nothing recalled, unless `lockdown.required` is true. Cannot be set false while that is true |
+| `lockdown.enabled` | true (false in the template device file, until the app is the home app) | Master switch. Off: never locked, nothing recalled, unless `lockdown.required` is true. Cannot be set false while that is true |
 | `lockdown.required` | false; compiled only | Enforce lockdown whatever `lockdown.enabled` and the stored overrides say. Cannot be changed on the device |
 | `lockdown.ownerTransferTarget` | empty | The one admin component (`<package>/<receiver>`) ownership may be transferred to. Empty refuses every transfer |
 | `lockdown.mode` | `auto` | `auto`, `app`, `owner` |
@@ -590,12 +586,12 @@ the accessibility service only while the setting is on.
 | `lockdown.statusBarShield` | true | A touch-eating strip over the status bar while locked; needs `SYSTEM_ALERT_WINDOW` |
 | `lockdown.selfEnableAccessibility` | true | Put the accessibility service back when it is found unbound; needs `WRITE_SECURE_SETTINGS` |
 | `lockdown.ownerRestrictions` | false (true on the Portal) | Owner mode: the four user restrictions. They persist until `POST /device-owner/release` |
-| `lockdown.ownerHidePackages` | empty (on the Portal, the list the old helper had) | Owner mode: packages to hide |
+| `lockdown.ownerHidePackages` | empty (a list on the Portal) | Owner mode: packages to hide |
 | `lockdown.dismissControlCenter` | false (true on the Portal) | Push the Portal's Control Center back down |
 | `lockdown.replaceScreensaver` | false (true on the Portal) | Keep Android's screensaver off and this app's empty one chosen, at every start and every 5 s; needs `WRITE_SECURE_SETTINGS`. A Portal starts a screensaver at every sleep even when they are off, and falls back to Meta's, which opens Meta's home screen, when the chosen one is missing. Turning this off leaves the last choice in place |
 
 The grants `lockdown` needs, over ADB. `<package>` is the device's application id.
-None has been run. The complete list per device is under "One-time grants" below.
+The complete list per device is under "One-time grants" below.
 
 ```bash
 # Screen off through a device admin (piano tablet, Portal). Not possible on the Shield.
@@ -607,19 +603,16 @@ adb shell settings put secure accessibility_enabled 1
 adb shell pm grant <package> android.permission.WRITE_SECURE_SETTINGS
 # The status-bar shield and the overlay layers
 adb shell appops set <package> SYSTEM_ALERT_WINDOW allow
-# Home app, when a device is switched (not before). First POST /lockdown/home {"enabled":true}.
+# Home app, last. First POST /lockdown/home {"enabled":true}.
 adb shell cmd package set-home-activity <package>/dev.daysidestation.dayside.cap.lockdown.shell.KioskHome
 ```
 
-The receiver is the `device-owner` capability's; its class name has not changed
-since it was lockdown's. This app has been device owner on the Portal since its
-cutover (2026-12-08). No command here sets it; `POST /lockdown/owner/transfer`
-hands it on. Giving ownership up altogether (`clearDeviceOwnerApp`) is the
+The receiver is the `device-owner` capability's; its class name keeps `lockdown` in it
+because Android stores the owner by that name. This app is device owner on the Portal.
+No command here sets it; `POST /lockdown/owner/transfer` hands it on. Giving ownership up altogether (`clearDeviceOwnerApp`) is the
 `device-owner` capability's adb release, after `POST /device-owner/release`.
 
 ## `screen-power`
-
-**Nothing in this section has run on a device.**
 
 | Method | Path | Body | Answer |
 |---|---|---|---|
@@ -641,8 +634,7 @@ not used. Each change is published once as `screen` `{on}`, which the page
 receives as `dayside:screen`. While the payload runs the capability holds a
 partial wake lock and a Wi-Fi lock (settings below) so the control API still
 answers with the display off, and it takes the wake lock for a screen-off even
-when the setting is off. Reboot needs device owner: never on the Shield, and on
-the Portal only after ownership is transferred.
+when the setting is off. Reboot needs device owner, which the Shield can never have.
 
 | Setting | Default | Meaning |
 |---|---|---|
@@ -652,19 +644,19 @@ the Portal only after ownership is transferred.
 | `power.screenVerifyMs` | 3000 | How long `/screen` waits for the display to change |
 | `power.wakeCooldownMs` | 8000 | Least time between two wakes by a played note |
 | `power.noWakeStart`, `power.noWakeEnd` | empty | `HH:mm` local window in which a played note wakes nothing |
-| `power.wakeSuppressUntilSec` | 0 | Epoch seconds before which a played note wakes nothing; 0 = no hold. The backend sets it for a manual screen-off hold and clears it with 0 when the panel is woken on purpose (the old piano-bridge APK's `fkbWakeSuppressUntilEpochMs`). Seconds, because settings are 32-bit integers; the range ends in January 2038. A note refused by it uses up no cooldown |
+| `power.wakeSuppressUntilSec` | 0 | Epoch seconds before which a played note wakes nothing; 0 = no hold. The backend sets it for a manual screen-off hold and clears it with 0 when the panel is woken on purpose. Seconds, because settings are 32-bit integers; the range ends in January 2038. A note refused by it uses up no cooldown |
 
 One-time grant: `adb shell appops set <package> WRITE_SETTINGS allow` (brightness).
 
 ## `volume`
 
-**Has not run on a device.** `GET /volume?stream=3` and `POST /volume`
+`GET /volume?stream=3` and `POST /volume`
 `{level: 0..100, stream?}` answer `{stream, level, index, minIndex, maxIndex}`.
 A stream whose lowest index is 1 (the alarm and call streams on some devices)
 cannot be set to 0: level 0 sets its minimum there, answers `ok:true`, and
 `minIndex` says what the minimum is. Below Android 9 the minimum cannot be asked
 and is taken as 0. `level` maps
-onto the stream's index range rounding down, as Fully did; the `level` read back
+onto the stream's index range rounding down; the `level` read back
 is the smallest percentage that sets the same index again, so writing a read value
 back moves nothing. `POST` answers `ok:true` only when the index read back is the
 one asked for; a stream something else holds answers `ok:false`,
@@ -673,7 +665,7 @@ stream number 0 to 10, 3 (music) by default.
 
 ## `app-launcher`
 
-**Has not run on a device.** `POST /launch` takes `{package, activity?, action?,
+`POST /launch` takes `{package, activity?, action?,
 extras?}` or `{intent: "intent:#Intent;...;end"}` and answers `{launched:true,
 component}`, or `ok:false` with `error`:
 
@@ -706,7 +698,7 @@ device file sets what that device may launch.
 
 ## `debug-tools`
 
-**Has not run on a device.** What an operator needs to see and poke a kiosk
+What an operator needs to see and poke a kiosk
 without ADB. Every route needs the device token, like every route, and that is the
 only way in: nothing here is offered to the page bridge or the WebSocket.
 
@@ -814,8 +806,7 @@ exec).
 ## One-time grants
 
 What each device needs once, over ADB, after the app is installed. `<serial>` is
-the device's ADB serial and `<package>` its application id. **None of these has
-been run.** They survive an update signed with the same key; a fresh install
+the device's ADB serial and `<package>` its application id. They survive an update signed with the same key; a fresh install
 needs them again.
 
 Every device:
@@ -850,7 +841,7 @@ adb -s <serial> shell dumpsys deviceidle whitelist +<package>
 | Portal | `pm grant <package> android.permission.ACCESS_COARSE_LOCATION` (Bluetooth keyboard diagnostics). This app is device owner; no command here sets it |
 | Shield | `pm grant <package> android.permission.ACCESS_FINE_LOCATION` (controller pairing scans). No device admin and no device owner are possible |
 
-When a device is switched, and not before. The alias is enabled first, with
+When the app is to become the device's home app, and not before. The alias is enabled first, with
 `POST /lockdown/home {"enabled":true}` (`dayside-device <device> lockdown home on`):
 
 ```bash
@@ -869,12 +860,10 @@ component the device is told to have, usually `KioskHome`.
 
 **Why.** Android clears the preferred HOME when the set of HOME candidates
 changes, and Android 11 does it on any install or update that adds or changes
-one. On 2026-12-01 a streaming app (Kocowa) that declares a HOME activity was
-updated on the living-room Shield; the default was cleared and the next Home
-press put Android's "Select a Home app" chooser over the kiosk. The kiosk cannot
-set its own default without device owner, which the Shield cannot have. The
-backend already reaches it over ADB, and `cmd package set-home-activity` was the
-fix by hand.
+one. An update of a streaming app that declares a HOME activity did that on the
+Shield, and the next Home press put Android's "Select a Home app" chooser over the
+kiosk. The kiosk cannot set its own default without device owner, which the Shield
+cannot have; the backend can, over ADB, with `cmd package set-home-activity`.
 
 **Config.** Per device in `devices.yml`, under `device_control`. Declared, never
 inferred: no block, or `watch` other than `true`, and the device is not read.
@@ -954,6 +943,7 @@ is right again (set by hand, or by whatever stopped undoing it).
 | `device.home.repair_failed` | error | `{deviceId, expected, reason, was, now?, cause}`; `reason` is `repair-cap`, `set-failed` or `verify-failed`. Repairs stop for the device |
 | `device.home.held` | debug | A read while stopped that is still wrong |
 | `device.home.resumed` | info | HOME is right again after a stop |
+| `device.home.check_failed` | warn | A check threw something unexpected: `{deviceId, error}`. The next interval tries again |
 | `device.home.watchdog.skipped` | info | Once at boot on any backend that is not the prod container |
 | `device.home.unreachable` | warn | First failed read, then once an hour while reads keep failing (`still: true`, `awayMs`, `failures`); the reads in between are `device.home.unreachable_repeat` at debug. Never one warning per poll. Any failed `adb shell` counts, so a command error from a device that did answer is also reported here; the ADB adapter logs that one itself as `adb.exec.error` with the device's message |
 | `device.home.reachable` | info | A read succeeds again |
@@ -965,69 +955,46 @@ Code: `__backend/src/3_applications/devices/services/HomeActivityWatchdog.mjs`,
 
 ## Coexistence switches
 
-The app was installed beside the old helper apps before each device was switched
-over, and two apps cannot hold the same hardware, so each part of a helper this
-app took over has a BOOLEAN switch. It is applied the moment it changes (acquire on
+Two apps cannot hold the same hardware, so each part of this app that another app on
+the device could also take (a helper app it replaces, on a new device) has a BOOLEAN
+switch. It is applied the moment it changes (acquire on
 true, release on false), with no payload restart, and reported in `GET /status`
 under `switches` as `{setting, active}`, with `error` when the part could not be
-taken. Since the cutovers every kiosk device file turns its switches on, except the
-Shield's `lease.enabled`.
+taken. Every kiosk device file turns its switches on, except the Shield's
+`lease.enabled`.
 
 | Switch | Device | What it holds |
 |---|---|---|
 | `hid.enabled` | Portal | The USB keyboard claim (and its permission-dialog automation) |
 | `volumeKeys.enabled` | Portal | The volume-key filter and the accessibility beep guard |
 | `presence.enabled` | Portal | The Bluetooth presence reporter |
-| `midi.enabled` | Piano tablet | The BLE-MIDI link to the instrument. This is the existing setting: the connector reads it at every scan and connect decision, and a change reconnects |
+| `midi.enabled` | Piano tablet | The BLE-MIDI link to the instrument. The connector reads it at every scan and connect decision, and a change reconnects |
 | `speaker.enabled` | Piano tablet | The A2DP connector and the audio route guard together |
 | `mic.enabled` | Shield | The microphone stream and its port |
 | `lease.enabled` | Shield | The lease loop. Off: the lease is not provisioned |
 | `webview.launchOnBoot` | Shield | Starting the kiosk Activity when the payload starts, at each boot, payload update and process restart |
 
-`speaker.enabled` used to mean "the Bluetooth panel disconnected the speaker on
-purpose" and gated the connector alone. That meaning moved to a new setting,
-`speaker.connect`, which the panel's disconnect and assign write; the guard keeps
-running through it, so the tablet's own speaker stays clamped. `speaker.enabled`
-is now the switch for both halves and is not written by the panel.
+`speaker.enabled` covers both halves and the Bluetooth panel never writes it. The
+panel's disconnect and assign write `speaker.connect`, which stops the connector only:
+the guard keeps running, so the tablet's own speaker stays clamped.
 
-## Differences from Fully Kiosk Browser
+## What the kiosk does not do
 
-Fully Kiosk Browser ran these kiosks until 2026-12-08. What an operator used to
-it will notice.
+- No screensaver of its own. A page that wants one draws it, as the piano page does; the
+  backend's `screensaver-start` and `screensaver-stop` actions answer `INVALID_ACTION`.
+- No motion or acoustic detection, so nothing holds the camera or the microphone.
+- No script injected into the page. `POST /debug/eval` runs one in the live page on request.
 
-| Area | Fully | This app |
-|---|---|---|
-| Authentication | A password in every URL | A token in the `X-Dayside-Token` header; never in a URL or a log line |
-| Back button | Whatever an injected script made of it (a reload, on these kiosks) | `webview.backButton`: `reload` by default, `page` hands it to the page as `dayside:back`, `ignore` drops it. No script is injected |
-| Home button | Went to whatever the home app was (Projectivy on the Shield) | `webview.homeButton`: `reload` on the Shield, `ignore` (the page comes forward unchanged) elsewhere, `page` hands it to the page as `dayside:home`. Acts only once lockdown has made the app the home app |
-| Rewind key | Mapped to the start page on the Shield: Fully's `keyMappings` was `89=fully://action/loadStartUrl` (read from the live device 2026-12-01), and 30 days of logs show no `MediaRewind` reaching the page | `webview.keyActions`: `MediaRewind=start` on the Shield loads the start URL, once per 2 s; no other device maps a key. The page never sees Rewind, as under Fully. So ArtMode's Rewind cycle (`ArtMode.jsx`, `cycleKeys: [Tab, MediaRewind]` in the living-room screen config) stays shadowed on the Shield as it was under Fully; `Tab` still cycles. See `ops:docs/_wip/bugs/2026-06-19-artmode-mediarewind-double-fire.md` |
-| Reload when the network returns | Every page was reloaded (`reloadOnWifiOn`, `reloadOnInternet`) | Only a page in a failed state. A healthy page keeps running and its own sockets reconnect |
-| A page that failed to load | Chrome's error page until a timed reload | A local error page naming the URL and the error, retried with doubling backoff |
-| Unlock and maintenance mode | Unlocked until someone locked again | An unlock always ends: an hour at most by the API, ten minutes by the PIN. Maintenance mode is an unlock with a duration |
-| Overlay | An overlay message and a separate web overlay URL setting | One route with two independent layers; clearing one leaves the other |
-| Screensaver | Fully's own screensaver | None. A page that wants one draws it (the piano page does); the screensaver actions answer `INVALID_ACTION` |
-| Motion and acoustic detection | Held the camera and microphone unless switched off | Not present |
-| Running a script in the page | Stored as a setting and applied by reloading | `POST /debug/eval` runs it in the live page and returns its value |
-| Frame rate check | A reload with an injected counter, read back from the page | `GET /debug/fps` samples the live page; no reload |
-| Load a URL | Acknowledged before anything loaded | Answers after the main frame finished, with the load time, or with the error; `wait:false` for an acknowledgement |
-| Screen state | `isScreenOn` | Read from the display itself, which is right on the Portal too |
-| Settings | Several hundred free-form keys | Typed, declared by the capabilities in the build; an unknown key is `404` |
-| Launching an app | Any package | Only what `launcher.allowed` lists; the launched app may stay in front until it leaves |
-| Following a link to another site | Loaded, unless a URL whitelist was set | Refused in the main frame unless the origin is the start URL's or in `webview.allowedOrigins` |
-| The home app | Offered as a home app from install | Not a home candidate until `POST /lockdown/home` enables its alias |
-| Sounds | Any URL or file | http and https from an origin the kiosk trusts |
-| Shell commands, logcat | Through ADB only | `POST /debug/exec` (off by default) and `GET /debug/logcat`, as the app's own uid |
-| Screenshot | The WebView's drawing | The same, with the same limits for video and other apps' windows |
-| Updating the app | `mdmApkToInstall` | `POST /update`, which checks the package, the version and an optional hash first |
-| A bad update | Reinstall over ADB | A payload that fails to start is rolled back by the shell; the lifeline port stays up |
-
+## Portal and piano page tools
 
 The focused Portal screen uses `dayside.portal.subscribeVolume` and
 `subscribeKeyboard`. Each returns a cleanup callback. Input requires the
 configured capability and switch, the current top-level document on the start
 origin and an unlocked input revision. The piano page under `/piano` has
-scoped Bluetooth state and command methods, MIDI tap, audio-volume check and
-Wi-Fi sample methods. Each uses the corresponding native service and its
+`subscribe` (live notes and status), `send` (raw MIDI), `seq` (the app's own MIDI
+sequencer and recorder, off the page's clock), `recorder` (long room recordings:
+`status`, `start`, `stop`), `bluetoothState` and `bluetoothCommand`, `midiTap`,
+`checkVolume` (the speaker route, its volume and Android's `audioMode`) and `wifi`. Each uses the corresponding native service and its
 existing device permission decisions.
 
 The piano page also reaches the piano doctor (`midi-bridge`, see README "The piano
@@ -1046,4 +1013,4 @@ doctor"), from the subscribed top document only:
 The page's Fix button runs `fixDoctor(null, false)`, and its deep fix `fixDoctor("L4", true)`. When the verdict carries
 `advice` (the piano is off USB, or the MIDI box is away), the page shows it in place
 of the connection banner, with nothing to press: no automatic fix applies to those
-layers. `startRepair` and `repairResult` are gone.
+layers.

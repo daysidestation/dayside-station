@@ -9,7 +9,7 @@ Code:
 |---|---|
 | Service (rules, LLM, Jev, provider write) | `__app_modules/money/finance/server/application/TransactionCategorizationService.mjs` |
 | Jev category judge | `__app_modules/money/finance/server/application/TransactionCategoryJudge.mjs` |
-| Wiring | `createFinanceServices` in `__backend/src/5_composition/bootstrap.mjs`, called from `__backend/src/app.mjs` |
+| Wiring | `createFinanceServices` in `__app_modules/money/finance/server/composition.mjs`, called from `__backend/src/app.mjs` |
 | Config read | `YamlFinanceDatastore.getCategorizationConfig` |
 | Offline replay | `tools/cli/finance-jev-replay.cli.mjs` |
 
@@ -86,10 +86,10 @@ text as `originalDescription`, while the LLM row (in preview `suggestions[]` and
 in apply's `processed[]`) reports the post-rule name as `originalDescription`.
 
 **Settled rows.** Some good friendly names still look raw: the LLM names a
-payroll deposit `"Direct Deposit"`, which matches `^Direct`. Before this fix,
-every hourly harvest re-sent such a row to the LLM and rewrote Buxfer, and the
-tag flipped between Income and Payroll (about 200 calls a week for one row).
-Now, when the service writes a friendly name that still matches a raw pattern,
+payroll deposit `"Direct Deposit"`, which matches `^Direct`. Left
+alone, such a row would go back to the LLM on every hourly harvest (about 200
+calls a week for one row) and its tag would flip between Income and Payroll.
+So when the service writes a friendly name that still matches a raw pattern,
 it remembers `id → friendlyName` and logs `categorization.settled`. A tagged row
 whose description still equals that name is skipped by apply, preview and
 `getUncategorized`. If the provider description changes again, the row is
@@ -133,7 +133,7 @@ once per distinct bad config per process.
 Jev is available only when the backend has a decision gateway (see
 "Typed decisions" in `__docs/reference/core/configuration.md`). Without one the
 judge returns no opinion, nothing is compared, and categorization is the
-LLM-only legacy behaviour. The startup event `finance.categorization.enabled`
+LLM only. The startup event `finance.categorization.enabled`
 reports `{ validTags, jev }`.
 
 ---
@@ -198,7 +198,7 @@ Events (structured log; the service logs through the backend's `finance` child l
 or invalid category" (`llmError: false, llmValid: false`), which is the case
 promote can rescue.
 
-Queries (see "Reading Logs" in `CLAUDE.md` for reaching the store):
+Queries (see [Reading Logs](../../ai-context/project-context.md#reading-logs) for reaching the store):
 
 ```bash
 # Agreement split, last 7 days
@@ -306,8 +306,5 @@ about. A replay filter that skips payroll-sync rows would measure those rows on 
 - **LLM few-shot drift.** Few-shot examples in `chat` that use categories not
   in `validTags` teach the LLM to fail validation. Jev cannot return a tag
   outside `validTags`, and promote rescues such rows when Jev is confident.
-- **`BuxferAdapter.processTransactions`** is an older, unused categorization
-  loop (`aiGateway.categorize(description)`). Nothing calls it; this pipeline
-  does not go through it.
 - **Latency.** In shadow and promote each row also waits for Jev (up to its
   5 s timeout) when Jev is slower than the LLM.

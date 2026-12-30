@@ -93,6 +93,8 @@ final class ScreenPlayer extends SimpleBasePlayer {
     private DeviceSurface.Reading document;
     /** The screens of a device with several, in one line ("TV on, Desk off"), read with {@link #snap}; else "". */
     private String screens = "";
+    /** What is open on a screen that plays nothing ("Piano · Solo · Measures 3–4 of 9"), read with {@link #snap}; else "". */
+    private String doing = "";
     /** What the app on the screen offers to have done, as it came; "" for nothing. */
     private String controls = "", shownControls = "";
     private long snapAt;
@@ -188,7 +190,7 @@ final class ScreenPlayer extends SimpleBasePlayer {
         sessionId = dispatchId = "";
         snap = seeded ? seed : ScreenSnapshot.unreachable();
         document = null;
-        screens = controls = "";
+        screens = controls = doing = "";
         snapAt = seeded ? seedAt : SystemClock.elapsedRealtime();
         unconfirmed = seeded;
         reading = false;
@@ -250,14 +252,15 @@ final class ScreenPlayer extends SimpleBasePlayer {
     private static final class Answer {
         final ScreenSnapshot snapshot;
         final DeviceSurface.Reading document;
-        final String screens, controls, session, dispatch;
-        Answer(ScreenSnapshot snapshot, DeviceSurface.Reading document, String screens, String controls, JSONObject raw) {
+        final String screens, controls, doing, session, dispatch;
+        Answer(ScreenSnapshot snapshot, DeviceSurface.Reading document, String screens, String controls, String doing, JSONObject raw) {
             this.dispatch = MoveSource.dispatchOf(raw);
             this.session = raw == null ? "" : raw.optString("sessionId");
             this.snapshot = snapshot;
             this.document = document;
             this.screens = screens;
             this.controls = controls;
+            this.doing = doing;
         }
     }
 
@@ -265,11 +268,11 @@ final class ScreenPlayer extends SimpleBasePlayer {
         try {
             JSONObject reply = link.session(target);
             return new Answer(ScreenSnapshot.parse(reply), readingOf(reply), reply.optString("screens", ""),
-                    reply.optJSONObject("controls") == null ? "" : reply.optJSONObject("controls").toString(), reply.optJSONObject("snapshot"));
+                    reply.optJSONObject("controls") == null ? "" : reply.optJSONObject("controls").toString(), reply.optString("doing", ""), reply.optJSONObject("snapshot"));
         } catch (dev.daysidestation.dayside.api.PayloadPort.NotReadyException starting) {
-            return new Answer(ScreenSnapshot.unreachable("Starting up…"), null, "", "", null);
+            return new Answer(ScreenSnapshot.unreachable("Starting up…"), null, "", "", "", null);
         } catch (Exception unreachable) {
-            return new Answer(ScreenSnapshot.unreachable(), null, "", "", null);
+            return new Answer(ScreenSnapshot.unreachable(), null, "", "", "", null);
         }
     }
 
@@ -321,6 +324,7 @@ final class ScreenPlayer extends SimpleBasePlayer {
         document = read.document;
         screens = read.screens;
         controls = read.controls;
+        doing = read.doing;
         if (!repeat) snapAt = nowMs;
         reportIntents(answer, nowMs, false);
         if (!repeat) {
@@ -442,10 +446,12 @@ final class ScreenPlayer extends SimpleBasePlayer {
     /** The document last published with the line. */
     private String shownDocument = "";
     String screensWords() { return screens; }
+
+    String doingWords() { return doing; }
     String controlsWords() { return controls; }
 
     /** The screens last published with the line. */
-    private String shownScreens = "";
+    private String shownScreens = "", shownDoing = "";
     /** Whether Play anyway was on offer when the line was last published. */
     private boolean shownOffer;
 
@@ -470,12 +476,13 @@ final class ScreenPlayer extends SimpleBasePlayer {
         // before and after its first answer, so a change of reach alone is published too. So does the item's
         // show and season (View season / View show), which change with the item and not the line.
         if (line.equals(shownLine) && locked.equals(shownLocked) && reach.equals(shownReach) && context.equals(shownContext)
-                && rate.equals(shownRate) && display.equals(shownDisplay) && open.equals(shownDocument) && screens.equals(shownScreens) && controls.equals(shownControls) && offer == shownOffer && nextSong == shownNextSong) return;
+                && rate.equals(shownRate) && display.equals(shownDisplay) && open.equals(shownDocument) && screens.equals(shownScreens) && doing.equals(shownDoing) && controls.equals(shownControls) && offer == shownOffer && nextSong == shownNextSong) return;
         shownNextSong = nextSong;
         shownRate = rate;
         shownDisplay = display;
         shownDocument = open;
         shownScreens = screens;
+        shownDoing = doing;
         shownControls = controls;
         shownOffer = offer;
         shownLine = line;

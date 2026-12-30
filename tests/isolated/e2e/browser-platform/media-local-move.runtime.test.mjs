@@ -107,7 +107,7 @@ for (const { entry, accepted, leaveRemote } of [
           .find(node => node.currentSrc.includes('fixture-move.wav') && !node.paused));
         if (leaveRemote === 'browse') {
           const primary = page.getByRole('navigation', { name: 'Primary' });
-          await primary.getByRole('button', { name: 'Browse', exact: true }).click();
+          await primary.getByRole('button', { name: 'Catalog', exact: true }).click();
           replacementUrl = /\/library\?view=browse$/;
         } else {
           const switchScreen = async id => {

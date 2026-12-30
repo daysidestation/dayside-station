@@ -18,12 +18,12 @@ const surfaces = [
 
 async function openDestinationSurface(page, surface) {
   if (surface === 'phone') {
-    await page.getByTestId('media-search-launcher').click();
+    await page.getByTestId('app-tab-search').click();
     await expect(page.getByTestId('search-mode')).toBeVisible();
     return;
   }
 
-  const search = page.getByRole('textbox', { name: 'Search media…' });
+  const search = page.getByRole('textbox', { name: 'Search the library…' });
   await search.fill('tuttle twins');
   const collection = page.getByTestId('combobox-option-plex:663508');
   await expect(collection).toBeVisible({ timeout: 30000 });
@@ -64,7 +64,7 @@ for (const [label, viewport, surface] of surfaces) {
     await page.goto('/library');
     if (surface === 'browse') await openDestinationSurface(page, surface);
     else {
-      await expect(page.getByTestId('media-search-launcher')).toBeVisible({ timeout: 30000 });
+      await expect(page.getByTestId('app-tab-search')).toBeVisible({ timeout: 30000 });
       await openDestinationSurface(page, surface);
     }
     await chooseAcceptanceTarget(page, surface);
@@ -76,18 +76,18 @@ for (const [label, viewport, surface] of surfaces) {
       await expect(collection).toBeVisible({ timeout: 30000 });
       await collection.click();
       await expect(page.getByTestId('browse-dispatch-header')).toBeVisible();
-      // The phone launcher's chip names the same aim.
+      // The phone header's control names the same aim.
       await expect.poll(() => aimLabel(page)).toContain('Acceptance');
-      await page.getByTestId('browse-crumb-home').click();
+      await page.getByTestId('app-tab-today').click();
     } else {
       // The search box chip is another live view of the same shared target state.
       await expect.poll(() => aimLabel(page)).toBe('Acceptance receiver');
-      await page.getByTestId('browse-crumb-home').click();
+      await page.getByTestId('app-nav-today').click();
     }
 
     await page.reload();
     if (surface === 'phone') {
-      await expect(page.getByTestId('media-search-launcher')).toBeVisible({ timeout: 30000 });
+      await expect(page.getByTestId('app-tab-search')).toBeVisible({ timeout: 30000 });
       await openDestinationSurface(page, surface);
     } else {
       await expect.poll(() => aimLabel(page)).toBe('Acceptance receiver');
@@ -100,7 +100,7 @@ for (const [label, viewport, surface] of surfaces) {
     await expectAimed(page, surface);
     await page.reload();
     if (surface === 'phone') {
-      await expect(page.getByTestId('media-search-launcher')).toBeVisible({ timeout: 30000 });
+      await expect(page.getByTestId('app-tab-search')).toBeVisible({ timeout: 30000 });
       await openDestinationSurface(page, surface);
     } else {
       await expect.poll(() => aimLabel(page)).toBe('Acceptance receiver');
@@ -123,7 +123,7 @@ test('[PLACE.2a/AC4] the aim is sticky after two hours, with sent playback activ
 
   await aimAt(sender, 'acceptance-media', { fork: true });
 
-  const search = sender.getByRole('textbox', { name: 'Search media…' });
+  const search = sender.getByRole('textbox', { name: 'Search the library…' });
   await search.fill('arrival');
   // A row opens the info view; only PLAY plays.
   await playResult(sender, sender.getByTestId('combobox-option-plex:55854'));

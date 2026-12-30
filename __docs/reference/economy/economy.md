@@ -1,9 +1,8 @@
 # Household Economy — Reference
 
-**Status.** Wallet, ledger and arcade metered spend: Phase 1 (2026-07-17).
-Weekly earnings preview: 2026-09-26. School economy slice 1 (2026-10): three
-currencies, payouts, the Sunday week close, the early pass, the bank, and the
-School and piano surfaces that read them.
+**Covers:** four currencies, the ledger, earn rules and the weekly preview,
+payouts, the Sunday week close, the early pass, the bank, and the School, piano,
+Fitness and arcade surfaces that read them.
 **Design & plans (private docs):**
 `ops:docs/superpowers/specs/2026-07-17-household-economy-design.md` and `…-implementation.md`;
 `ops:docs/superpowers/plans/2026-09-14-household-economy-taxonomy.md`;
@@ -26,7 +25,7 @@ pass), and metered arcade play. The pieces:
 1. **Earn rules** price a week of evidence (graded school work, green days, piano
    lessons, rings). The **earnings preview** evaluates them and writes nothing.
 2. **PayoutService** mints what the preview says was earned into an
-   append-only **ledger**, on school and piano events, `fitness.session.ended`
+   append-only **ledger**, on School and piano events, `fitness.session.ended`
    (a workout ending) and an hourly failsafe reconcile.
 3. **WeekCloseService** converts each earner's unspent silver to gold on Sunday
    night. Gold stays in the bank. Weekly awards convert at close when enabled.
@@ -38,11 +37,11 @@ pass), and metered arcade play. The pieces:
 
 Every amount comes from the household **catalog** (`economy/config.yml`) and
 the earn rules. A catalog `mode` of `off`, `dry-run` or `live` decides whether
-any of it writes. Coins are meant to become convertible to real money (cash-out,
-a later phase), so the ledger is append-only and auditable.
+any of it writes. Eligible gold can be cashed out for real money
+([market.md](market.md)), so the ledger is append-only and auditable.
 
 > **"coins" vs "rings":** silver and gold are currency. Gems and pearls record awards.
-> The Fitness HR-zone effort measure is **rings** (renamed from "fitness coins", see
+> The Fitness HR-zone effort measure is **rings** (see
 > `ops:docs/superpowers/specs/2026-08-26-rings-and-weekly-measures-design.md`). Rings
 > are a measure, not money. They are never exchanged or debited; reaching ring
 > thresholds and winning the weekly ring contest earn coin awards, minted by
@@ -200,7 +199,7 @@ A day file that exists but does not parse is never appended to: the append fails
 | `earn` | > 0 | a payout line (`source: payout`), a legacy keyed earn, a pass refund |
 | `prize` | > 0 | a contest win (the weekly ring contest), minted by PayoutService |
 | `spend` | < 0 | a pass price; arcade drain |
-| `withdraw` | < 0 | cash-out (not built) |
+| `withdraw` | < 0 | no per-user code writes it; cash-out lives in the market journal ([market.md](market.md)) |
 | `adjust` | ≠ 0, either sign | auditable reconciliation (may push the ledger below zero) |
 | `convert` | ≠ 0, either sign | one half of a conversion: a −silver entry paired with a +gold entry. The ledger does not enforce the pairing; the week close writes both halves under the user lock |
 | `pass` | exactly 0 | voucher marker; the coin it cost is a separate `spend`. A state change is a new marker entry (see [Early passes](#early-passes)) |
@@ -322,18 +321,19 @@ defaults. Every write archives the replaced revision under
 
 | kind | pays for |
 |---|---|
-| `unit` | each graded work session matching `match: {subject, courseId, unitId (prefix)}` |
+| `unit` | each unit done in the week that matches `match: {subject, courseId, unitId (prefix)}`, once per unit, on its first passing day. Done means passed, or graded with no pass bar. A passing retake is the same unit |
 | `school-activity` | Each completed program instance in the subject per day, with separate worksheet and debrief evidence. |
 | `section-day` | each day the subject was served ("a subject pays every day it's done") |
 | `section-week` | the week, once every day the subject was obligated reads served (or `excused: weekly_satisfied`). All seven days count: where the subject meets on the weekend (weekend scripture), a missed Saturday or Sunday loses the coin, and on Saturday payday the line waits for Sunday ("Still to do: Sunday"); a subject excused on the weekend pays Saturday as before |
 | `day-met` | each green day (term grid `met`) |
-| `week-met` | a green week: every weekday school day green AND the weekly row satisfied. Weekends and [day-off tier](../school/day-off-tiers.md) days (stay-home, enrichment, major-holiday, away) never count toward or against it; a `normal`-tier break counts. Pays from Friday on; a settled (past) day that is not green ends it at once (`none`, "Not green: <day>"), because a past day is judged only on evidence stamped before its window closed, so late work cannot turn it green. Today and later days stay open (`pending`); a past day not yet worked out is `indeterminate` |
+| `week-met` | a green week: every weekday school day green AND the weekly row satisfied. Weekends and [day-off tier](../school/day-off-tiers.md) days (stay-home, enrichment, major-holiday, away) never count toward or against it; a `normal`-tier break counts. Pays from Friday on; a settled (past) day that is not green ends it at once (`none`, "Not green: <day>"), because a past day is judged only on evidence stamped before its window closed. A day that can still be made up (`makeupOpen`, [makeup work](../school/makeup-work.md)) is not settled until its makeup deadline. Today and later days stay open (`pending`); a past day not yet worked out is `indeterminate` |
 | `ring-threshold` | `rate: {rings, silver}` (silver per whole N rings) plus each threshold crossed |
 | `ring-contest` | most rings in the roster at award-week close; `tie: all\|split\|none` |
 | `ring-days` | once per award week, as soon as at least `min` rings (default 1) land on at least `days` study days (default 5). Counts **final** workouts only, summed per study day by start (4 am boundary); `pending` with `progress: {have, need}` while the award week runs, `none` once it closes short |
 | `activity-days` | once per school week, as soon as `match.activity` was done on at least `days` study days (default 4). Activities: `piano-practice` (a passed piano challenge), `card-goal` (the flashcard day goal reached), `story-read` (story time credited). `pending` with progress until the week is over |
-| `activity-contest` | the best score in the roster for `match.activity` that week; `tie` as `ring-contest`. Activities: `race` (the week's featured cycle course, from the race ladder), `ring-improved` (this award week's rings minus the learner's average over the previous four), `glider-score` and `invaders-score` (the week's best completed Skyline Glider flight, bells plus targets, and best passed Skyline Invaders round; the rider's, never a partner's), `chess-level`, `checkers-level` and `connect-four-level` (the highest opponent level beaten in a ranked game; one where any opponent reply did not come from the server is not ranked, and a chess [practice match](../piano/chess.md) past the help limits does not count either, nor does a Checkers or Connect Four win that took more than 3 hints (`MAX_GEM_HINTS`; a hint counts once per position); chess levels start at 0, and beating level 0 leads), `tiles-2048-score` (the best score in a finished 2048 game: 2048 reached or no move left, not a game ended early), `medallions-bronze`, `medallions-silver` and `medallions-gold` (how many sheet music medallions of that metal the child earned in the school week, by the 4 am study day, each medallion once, medallions from before the log in no week; see [the medallion log](../piano/sheet-music-player.md#medallion-log)) and `reflex-streak` (the week's longest [Reflex Ball](../fitness/reflex-ball.md) streak; a tie stays with whoever got there first, so it has one leader). Leading until the activity's own close, then won; a score of 0 never leads. Paid as `prize` |
+| `activity-contest` | the best score in the roster for `match.activity` that week; `tie` as `ring-contest`. Activities: `race` (the week's featured cycle course, from the race ladder), `ring-improved` (the percentage by which this award week's rings beat the learner's own rings last award week; no rings last week means no baseline and no standing, and nobody over their baseline means no winner), `glider-score` and `invaders-score` (the week's best completed Skyline Glider flight, bells plus targets, and best passed Skyline Invaders round; the rider's, never a partner's), `chess-level`, `checkers-level` and `connect-four-level` (the highest opponent level beaten in a ranked game; one where any opponent reply did not come from the server is not ranked, and a chess [practice match](../piano/chess.md) past the help limits does not count either, nor does a Checkers or Connect Four win that took more than 3 hints (`MAX_GEM_HINTS`; a hint counts once per position); chess levels start at 0, and beating level 0 leads), `tiles-2048-score` (the best score in a finished 2048 game: 2048 reached or no move left, not a game ended early), `medallions-bronze`, `medallions-silver` and `medallions-gold` (how many sheet music medallions of that metal the child earned in the school week, by the 4 am study day, each medallion once, medallions from before the log in no week; see [the medallion log](../piano/sheet-music-player.md#medallion-log)) and `reflex-streak` (the week's longest [Reflex Ball](../fitness/reflex-ball.md) streak; a tie stays with whoever got there first, so it has one leader). The ruleset also accepts `tetris-score`, `space-invaders-score`, `hero-score`, `side-scroller-score` and `flashcards-score`, but no provider supplies them yet, so a rule on one cannot be read. Leading until the activity's own close, then won; a score of 0 never leads. Paid as `prize` |
 | `milestone` | one per NEW achievement of `match.activity` dated inside the week, oldest day first and the highest `level` first within a day (`bronze`, `silver`, `gold`, `diamond`), up to `cap: {count}` per week. Activities: `race-pb`, `glider-act`, `glider-bells`, `board-game-level` (first win at an opponent level), `piano-rung`, `piano-piece` (a whole piece first played through as its final join, "piece Silver", and first Polish-ready, every passage and join below the top Gold; see [the piece log](../piano/sheet-music-player.md#piece-log-and-the-piece-gems)), `piano-polish-gem` (retired 2026-11-23: pays only a gem a piece already held) and `piano-polish-diamond` (a piece's first all-green whole-piece Polish run at score tempo, once Polish is open; see [Polish rewards](../piano/sheet-music-player.md#polish-rewards-marks-and-the-diamond); key: the score id), `piano-whole-piece` (a whole piece first taken to all Bronze, all Silver, all Gold or a Polish diamond; its `level` says which, key `<level>:<score id>`; with `cap: {count: 1}` it is one pearl a week, whichever level was reached), `perfect-sheet` (rule retired 2026-11-10; provider kept, evidence still recorded), `cards-mastered` (every 10 words), `book-finished`, `rings-lifetime`. A milestone dated before the rule's `effective.from` never pays, so history is not back-paid |
+| `activity-variety` | once per school week, as soon as at least `count` different things were done (2 to 10). Activities: `game-variety` (different games played to a result, win or lose, across Fitness and the piano; default 4) and `piano-certifications` (new piano certifications; default 5). `pending` with progress until the week is over. A source that cannot be read makes a short count `indeterminate` |
 | `debrief-day` | each day whose school debrief meets `match.criterion`: `completed`, `substantive` (on time, rubric level at or above `rich_level`, not a day the AI never scored (`questioner: fallback`); a legacy day uses its old 1-10 score), `teachable` (level at or above `teachable_level`, not a `questioner: fallback` day; late counts) or `quiz-passed` (not a day whose questions fell back, `questionSource: fallback`; an AI-scored day with fallback questions keeps `substantive` and `teachable`) |
 | `debrief-week` | the week, once every owed debrief day is completed (late counts) or excused **and at least one is completed**: excused only keeps a day from blocking, so an all-excused week pays nothing ("No debriefs done this week"). Pending until Friday's grace closes. See [School debrief](../school/school-debrief.md) |
 
@@ -639,9 +639,11 @@ after a grown-up's yes: `market.md`, Chores. Payouts never touch them.
 `startEconomyPayouts` (`composition/earnings.mjs`) wires its triggers onto one
 path:
 
-- **Events.** `school.session.outcome-recorded` (`{learnerId, studyDay?}`) and
-  `piano.lesson.completed` (`{userId}`), debounced per learner and week (2 s)
-  so a burst of grades settles once. A fact that names a study day settles that
+- **Events.** `school.session.outcome-recorded` (`{learnerId, studyDay?}`),
+  `school.completion.state-observed` (`{learnerId, studyDate}`: a day turning
+  green), `piano.lesson.completed` (`{userId}`), and on the `school` topic only
+  `story-read` and `program-day-bypass-changed`. All are debounced per learner
+  and week (2 s) so a burst of grades settles once. A fact that names a study day settles that
   day's week, so a late grade re-prices the week the work belongs to. Only a
   first settle or a grade correction names it, never a resettle such as a
   retried close or a late sign-off. A study day in the current week shares the
@@ -655,10 +657,19 @@ path:
   it turns final after the Monday rollover (`application/settlementWeek.mjs`).
   A corrected roster settles again at once; an identical repeat within a minute
   does not. Logged `economy.payout.fitness-trigger { sessionId, learners,
-  reason: 'finalized' | 'window' | 'no-eligible-time' }`.
+  reason: 'finalized' | 'window' | 'no-eligible-time' }`. The wait itself is
+  logged when it starts: `economy.payout.workout-waiting { sessionId, learners,
+  payAt }`.
+- **Startup reconcile.** The wait above lives in memory, so a restart loses it.
+  45 s after a start the same reconcile runs once, and any reconcile that finds
+  a workout still open sets its timer again.
 - **Hourly reconcile.** `economy:payout-reconcile` (`0 * * * *`) settles every
-  learner for the current week. It catches what no event announces: day-met and
-  week-met lines turn true as days close, and the ring contest at Saturday noon.
+  learner for the current week. It is the failsafe for a missed event, and it
+  catches what no event announces: week-met lines as a week closes, and the ring
+  contest at Saturday noon. Every run, startup included, logs
+  `economy.payout.reconcile { reason, learners, minted, held, failed, waiting,
+  failedWeeks, ms }`, also when it pays nothing, or
+  `economy.payout.reconcile-skipped { reason, why }`.
   The agents scheduler runs a task at most once per clock hour (it dedupes on
   `<task>:<YYYY-MM-DDTHH>`), so a finer cron would still run hourly.
 
@@ -727,8 +738,9 @@ The first live settlement for a week saves the revision in force at Monday's
 study-day boundary, its eligibility policy, prize prices and conversion rules
 to `economy/week-terms/YYYY-MM-DD.json` in that household. Earn-rule edits
 after the boundary first apply the following week. Previews, Bank and dry runs
-read existing records or calculate a proposal without saving it. Bank exposes
-only `weekTerms.week` and `weekTerms.silverToGold`. Earlier unpriced awards stay
+read existing records or calculate a proposal without saving it. The market bank
+read (`GET …/market/people/:id/bank`) exposes only `weekTerms.week` and
+`weekTerms.silverToGold`. Earlier unpriced awards stay
 unpriced. Keep the archived rules and weekly records when making backups.
 
 ## Week close
@@ -929,8 +941,10 @@ coin, price, reason }` (the refusal code as `reason`).
 | Method / Path | Body | Returns |
 |---|---|---|
 | GET `/users/:userId/wallet` | — | `{ userId, balance, balances, session }` |
-| GET `/users/:userId/bank` | — | `{ userId, mode, studyDay, balances, history, pass: { [privilege]: … }, offers, weekEndsAt, weekEndsOn }` |
+| GET `/users/:userId/bank` | — | `{ userId, mode, studyDay, balances, history, pass: { [privilege]: … }, offers, weekEndsAt, weekEndsOn }`, plus `settlement` for a caller authorized to read the learner's history while live. A shared screen gets 403 |
+| GET `/events?after=` | — | `{ reset, events, cursor }`, for [reward ceremonies](rewards.md#shared-response) |
 | POST `/users/:userId/deposit` | `{ amount, note? }` | `{ userId, balance }` |
+| POST `/users/:userId/adjust` | `{ delta, ref, note?, currency? }` | `{ userId, currency, adjusted, duplicate, balance, balances }` |
 | POST `/users/:userId/earn` | `{ action, ref?, amount? }` | `{ userId, earned, capped, duplicate, balance }` |
 | POST `/users/:userId/sessions` | `{ action, source }` | `{ userId, sessionId, balance, drainPerSecond }` |
 | POST `/users/:userId/sessions/:sessionId/settle` | `{ coins }` (cumulative) | `{ userId, balance, depleted }` |
@@ -939,8 +953,8 @@ coin, price, reason }` (the refusal code as `reason`).
 | POST `/users/:userId/passes/:passId/consume` | `{ playedMs? }` | `{ userId, pass, duplicate }` |
 | POST `/users/:userId/passes/:passId/refund` | `{ playedMs, reason? }` | `{ userId, pass, refunded, duplicate, balances }` |
 
-The routes are unauthenticated in slice 1 (decided). The ledger `source` of a
-deposit (`admin`) or an earn (`api`) is set by the router; a body's `source` is
+The router itself asks for no identity on writes. The ledger `source` of a
+deposit or adjust (`admin`) or an earn (`api`) is set by the router; a body's `source` is
 ignored, so no request can write an entry that passes for a payout or a week
 close. The pass routes read only the fields above from the body.
 
@@ -1185,7 +1199,9 @@ built from `economyApi` (`composition/economyApi.mjs`).
   opens a spend session and drains coins as the timer runs, surfacing the balance
   in the EmulatorConsole overlay (`session.coins`) and its `depleted` state
   ("Out of coins — earn more!"). Off by default; enabled per widget via
-  `config.economy.enabled`.
+  `config.economy.enabled`. This browser meter is superseded: the server meters
+  arcade time through market grants ([market.md](market.md#the-two-arcade-surfaces)).
+  Add no new authority here.
 
 ## Events and logging
 
@@ -1205,8 +1221,9 @@ publish. A listener that throws is logged
 mints entry by entry, so the events come in bursts. School forwards it to the
 Portal's `school` topic as `{event: 'coins-changed', learnerId}`.
 
-**Topics the economy subscribes to:** `school.session.outcome-recorded` and
-`piano.lesson.completed` (payout triggers).
+**Topics the economy subscribes to:** the payout triggers are listed under
+[Triggers](#triggers); the topics that only drop kept boards are
+`REWARDS_BOARD_EVIDENCE_TOPICS` in `composition/earnings.mjs`.
 
 **Log events,** by area (info unless noted):
 
@@ -1247,10 +1264,11 @@ and has no unregister.
 |---|---|---|
 | `economy:payout-reconcile` | `0 * * * *` | fixed in code |
 | `economy:week-close` | `week_close.cron` | catalog, read at boot |
+| `economy:week-close-recover` | `15 * * * *` | fixed in code; only with a week-close cron |
 | `school:parent-digest` | `digest.cron` | catalog, read at boot |
 | `school:parent-digest-retry` | `0 * * * *` | fixed in code |
 
-All four register only where the scheduler runs (production, or
+They register only where the scheduler runs (production, or
 `ENABLE_CRON=true`). A null cron registers nothing, and setting one later needs a
 restart. The payout triggers and the week-close task register in every mode, so
 moving `mode` off → dry-run → live needs only a reload.
@@ -1409,7 +1427,5 @@ the price of ordinary responsibility.
 
 ## Not yet built (later phases)
 
-TV/screen-framework metered spend (the market's `metered` products and grants
-are ready for a consumer; none is wired besides the arcades), parent-mobile
-approval and a parent dashboard screen (the parent API exists: approvals,
-redemption, cash-in, overrides — see [market.md](market.md)).
+TV/screen-framework metered spend: the market's `metered` products and grants
+are ready for a consumer, and none is wired besides the arcades.

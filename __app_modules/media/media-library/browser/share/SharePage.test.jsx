@@ -3,6 +3,7 @@ import { act, render, fireEvent, screen, waitFor } from '@testing-library/react'
 import { beforeEach, expect, it, vi } from 'vitest';
 import { MantineProvider } from '@mantine/core';
 import { MemoryRouter } from 'react-router-dom';
+import { DaysideAPI, daysideApiResponse } from '@/lib/api.mjs';
 import { clearToken, setToken } from '@/lib/auth.js';
 import { PublicAuthContext } from '@/modules/Auth/PublicAuthContext.jsx';
 import { FleetContext } from '../fleet/FleetProvider.jsx';
@@ -10,12 +11,14 @@ import { PeekContext } from '../peek/PeekContext.js';
 import { joinZoom, zoomAvailability } from '../meetings/zoomApi.js';
 import { describeShare, fetchShareTargets, playLinkOn } from '../search/link/shareLinkApi.js';
 import { shareProposal } from './shareInput.js';
+import { hostPage } from '../search/link/sharedPage.js';
 import { ShareTabs } from './ShareTabs.jsx';
 import { sortShare } from './shareSortApi.js';
 import SharePage from './SharePage.jsx';
 
 vi.mock('../search/link/shareLinkApi.js', () => ({ describeShare: vi.fn(), fetchLinkPreview: vi.fn(), fetchShareTargets: vi.fn(), playLinkOn: vi.fn() }));
 vi.mock('../meetings/zoomApi.js', () => ({ zoomAvailability: vi.fn(), joinZoom: vi.fn() }));
+vi.mock('@/lib/api.mjs', async original => ({ ...await original(), DaysideAPI: vi.fn(async () => ({})), daysideApiResponse: vi.fn(async () => ({ ok: false })) }));
 vi.mock('./shareSortApi.js', () => ({ sortShare: vi.fn() }));
 vi.mock('@/modules/Auth/LoginScreen.jsx', () => ({ default: ({ onLogin }) => <button onClick={onLogin}>Sign in</button> }));
 
@@ -41,8 +44,9 @@ const enter = field => fireEvent.keyDown(field, { key: 'Enter' });
 beforeEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
+  hostPage(null);
   setToken('synthetic-token');
-  destinations = { note: keep('Note', { unconfirmed: 'Check Notes first.' }), journal: keep('Journal'), food: keep('Food') };
+  destinations = { note: keep('Note'), journal: keep('Journal'), food: keep('Food') };
   describeShare.mockResolvedValue({ kind: 'video', title: 'Overture', contentId: 'youtube:amlOe66kYTw', startSeconds: 62 });
   fetchShareTargets.mockResolvedValue({ targets: [{ id: 'living', device: 'tv' }, { id: 'ghost', device: 'unknown' }] });
   playLinkOn.mockResolvedValue({ ok: true });
@@ -55,7 +59,7 @@ it.each([['Play now', 'play'], ['Play next', 'playNext'], ['Add to queue', 'add'
   expect(screen.queryByText('ghost')).toBeNull();
   expect(playLinkOn).not.toHaveBeenCalled();
   expect(getController).not.toHaveBeenCalled();
-  if (action !== 'play') await choose('Play another way', label);
+  if (action !== 'play') await choose('Other ways', label);
   expect(playLinkOn).not.toHaveBeenCalled();
   expect(queue[action] ?? playLinkOn).not.toHaveBeenCalled();
   fireEvent.click(screen.getByLabelText(`${label} on Living Room TV`));
@@ -114,15 +118,14 @@ it('gives a remote to the screen that plays this, now or when opened again, and 
   const first = show();
   // It asks before it ends what is on, and queueing ends nothing.
   fireEvent.click(await screen.findByLabelText(playNow));
-  expect(screen.getByText('Replace Something else?')).toBeTruthy();
-  fireEvent.click(screen.getByLabelText(playNow));
-  expect(screen.queryByText('Replace Something else?')).toBeNull();
+  expect(screen.getByText('On Living Room TV now: Something else')).toBeTruthy();
+  // The question stands where the button was.
+  expect(screen.queryByLabelText(playNow)).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Keep it' }));
+  expect(screen.queryByText('On Living Room TV now: Something else')).toBeNull();
   expect(playLinkOn).not.toHaveBeenCalled();
   fireEvent.click(screen.getByLabelText(playNow));
-  // The second half of a double tap lands on the question and is no answer to it.
-  fireEvent.click(screen.getByText('Play here instead'), { detail: 2 });
-  expect(playLinkOn).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByText('Play here instead'));
+  fireEvent.click(screen.getByRole('button', { name: 'Play this instead' }));
   await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Sent to Living Room TV'));
   expect(playLinkOn).toHaveBeenCalledTimes(1);
   expect(remote()).toBeNull();
@@ -130,13 +133,14 @@ it('gives a remote to the screen that plays this, now or when opened again, and 
   report({ contentId: 'files:overture.mp4', title: 'Overture (Live)' });
   await waitFor(() => expect(remote()).toBeTruthy());
   expect(screen.queryByText('Sent to Living Room TV')).toBeNull();
-  // The controls come first; sending it again is one line that opens the screens.
-  expect(screen.queryByLabelText('Play another way')).toBeNull();
-  fireEvent.click(screen.getByText('Send to another screen'));
+  // The controls come first, under the name of the screen; another one in that list is where it would go next.
+  expect(screen.queryByLabelText('Other ways')).toBeNull();
+  await choose('Screen: Living Room TV', /^Office Screen/);
   expect(screen.queryByLabelText(playNow)).toBeNull();
   expect(screen.getByLabelText('Play now on Office Screen')).toBeTruthy();
-  fireEvent.click(screen.getByText('Back to the controls'));
-  expect(screen.queryByLabelText('Play another way')).toBeNull();
+  expect(playLinkOn).toHaveBeenCalledTimes(1);
+  await choose('Screen: Office Screen', /^Living Room TV/);
+  expect(screen.queryByLabelText('Other ways')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
   expect(pause).toHaveBeenCalledTimes(1);
   report(null, 'idle');
@@ -194,7 +198,7 @@ it('opens on the suggested tab and saves only when asked', async () => {
   expect(destinations.food.save).not.toHaveBeenCalled();
   enter(field);
   await screen.findByText('Saved in Food.');
-  expect(destinations.food.save).toHaveBeenCalledWith('two eggs', expect.stringMatching(/^[0-9a-f-]{36}$/), { source: null });
+  expect(destinations.food.save).toHaveBeenCalledWith({ text: 'two eggs', source: null, at: expect.any(Number) }, expect.stringMatching(/^[0-9a-f-]{36}$/));
   expect(destinations.note.save).not.toHaveBeenCalled();
 });
 
@@ -239,14 +243,6 @@ it('repeats a failed save as the same entry, and an edited one as new', async ()
   const ids = save.mock.calls.map(([, id]) => id);
   expect(ids[0]).toBe(ids[1]);
   expect(ids[2]).not.toBe(ids[0]);
-});
-
-it('does not promise a single copy where a repeat could make two', async () => {
-  destinations.note.save.mockRejectedValue(new Error('offline'));
-  mount({ text: 'One' });
-  await waitFor(() => expect(screen.getByText('Save').closest('button').disabled).toBe(false));
-  enter(screen.getByLabelText('Note text'));
-  expect((await screen.findByRole('alert')).textContent).toBe('Check Notes first.');
 });
 
 it('asks for sign-in at the save, and again when it has ended, keeping the text and tab', async () => {
@@ -417,7 +413,7 @@ it('a page address is not offered as a meal, and what is typed there stays there
   expect(screen.getByLabelText('Note text').value).toContain(url);
   open('Food');
   enter(screen.getByLabelText('Food text'));
-  await waitFor(() => expect(destinations.food.save).toHaveBeenCalledWith('Two eggs', expect.any(String), { source: null }));
+  await waitFor(() => expect(destinations.food.save).toHaveBeenCalledWith({ text: 'Two eggs', source: null, at: expect.any(Number) }, expect.any(String)));
 });
 
 it('someone waiting on the Screen tab is taken to the note when nothing plays', async () => {
@@ -506,22 +502,22 @@ it('opens on the screen chosen last, passes over one that is gone, and sends not
   await screen.findByLabelText(playNow);
 });
 
+const inHost = given => hostPage({ position: async () => null, html: async () => null, playing: vi.fn(), settings: vi.fn(), keepPlay: vi.fn(async () => null), ...given });
+
 it('tells Dispatch what a screen plays, and not what was only queued or refused', async () => {
-  const postMessage = vi.fn();
-  const parent = vi.spyOn(window, 'parent', 'get').mockReturnValue({ postMessage });
-  try {
-    playLinkOn.mockResolvedValueOnce({ ok: false });
-    mount({ url });
-    fireEvent.click(await screen.findByLabelText(playNow));
-    await screen.findByText(/did not start this/, { selector: '[role=status]' });
-    await choose('Play another way', 'Add to queue');
-    fireEvent.click(screen.getByLabelText('Add to queue on Living Room TV'));
-    await waitFor(() => expect(onSent).toHaveBeenCalledTimes(1));
-    expect(postMessage).not.toHaveBeenCalledWith(expect.objectContaining({ dayside: 'playing' }), '*');
-    await choose('Play another way', 'Play now');
-    fireEvent.click(screen.getByLabelText(playNow));
-    await waitFor(() => expect(postMessage).toHaveBeenCalledWith({ dayside: 'playing', about: url }, '*'));
-  } finally { parent.mockRestore(); }
+  const playing = vi.fn();
+  inHost({ playing });
+  playLinkOn.mockResolvedValueOnce({ ok: false, status: 409 });
+  mount({ url });
+  fireEvent.click(await screen.findByLabelText(playNow));
+  await screen.findByText(/did not start this/, { selector: '[role=status]' });
+  await choose('Other ways', 'Add to queue');
+  fireEvent.click(screen.getByLabelText('Add to queue on Living Room TV'));
+  await waitFor(() => expect(onSent).toHaveBeenCalledTimes(1));
+  expect(playing).not.toHaveBeenCalled();
+  await choose('Other ways', 'Play now');
+  fireEvent.click(screen.getByLabelText(playNow));
+  await waitFor(() => expect(playing).toHaveBeenCalledWith(url));
 });
 
 it.each([
@@ -531,16 +527,37 @@ it.each([
   ['the beginning, when the page does not answer', undefined, null],
 ])('starts a screen at %s', async (_, position, startSeconds) => {
   describeShare.mockResolvedValue({ kind: 'video', title: 'Overture', contentId: 'youtube:amlOe66kYTw', durationSec: 345 });
-  const dispatch = { postMessage: vi.fn(({ dayside, about }) => {
-    if (dayside === 'where' && position) window.dispatchEvent(Object.assign(new Event('message'), { source: dispatch, data: { dayside: 'at', about, position } }));
-  }) };
-  const parent = vi.spyOn(window, 'parent', 'get').mockReturnValue(dispatch);
-  try {
-    mount({ url });
-    fireEvent.click(await screen.findByLabelText(playNow));
-    await waitFor(() => expect(playLinkOn).toHaveBeenCalledWith(url, 'living', ...(startSeconds ? [{ startSeconds }] : [])));
-    await screen.findByText(startSeconds ? 'Sent to Living Room TV, from 2:10' : 'Sent to Living Room TV', { selector: '[role=status]' });
-  } finally { parent.mockRestore(); }
+  inHost({ position: async () => position });
+  mount({ url });
+  fireEvent.click(await screen.findByLabelText(playNow));
+  await waitFor(() => expect(playLinkOn).toHaveBeenCalledWith(url, 'living', ...(startSeconds ? [{ startSeconds }] : [])));
+  await screen.findByText(startSeconds ? 'Sent to Living Room TV, from 2:10' : 'Sent to Living Room TV', { selector: '[role=status]' });
+});
+
+it('in Dispatch, offers the last screens and keeps the press while the station is away', async () => {
+  const keepPlay = vi.fn(async () => 'Kept for Living Room TV.');
+  inHost({ keepPlay });
+  const { unmount } = mount({ url });
+  await screen.findByLabelText(playNow);
+  unmount();
+  const other = 'https://youtu.be/another';
+  describeShare.mockRejectedValue(new Error('offline'));
+  playLinkOn.mockRejectedValue(new TypeError('Failed to fetch'));
+  mount({ url: other, title: 'Another' });
+  fireEvent.click(await screen.findByLabelText(playNow));
+  await screen.findByText('Kept for Living Room TV.');
+  expect(keepPlay).toHaveBeenCalledWith({ url: other, target: 'living', name: 'Living Room TV', options: { tabTitle: 'Another' } });
+  expect(onSent).not.toHaveBeenCalled();
+});
+
+it('in Dispatch, saves without asking anybody to sign in, and says when it will be sent later', async () => {
+  clearToken();
+  inHost();
+  destinations.note.save.mockResolvedValue({ waiting: 'Kept on this computer.' });
+  mount({ text: 'Milk', to: 'note' });
+  fireEvent.click(await screen.findByRole('button', { name: 'Save' }));
+  await screen.findByText('Kept on this computer.');
+  expect(sortShare).not.toHaveBeenCalled();
 });
 
 it('asks once more by itself when a link cannot be looked up, then offers to try again', async () => {
@@ -554,25 +571,89 @@ it('asks once more by itself when a link cannot be looked up, then offers to try
   await screen.findByText('Living Room TV');
 });
 
-it('hands a page that plays nowhere to the app that keeps pages, and a video link to its text field', async () => {
-  const send = vi.fn(async () => null);
-  destinations.note.Page = ({ url: at, title, onSave }) => <button onClick={() => onSave(send, 'Bees')}>Keep {title} from {at}</button>;
+it('hands a page that plays nowhere to the app that keeps pages, and the page of a video as well', async () => {
+  destinations.note.Page = ({ url: at, title, onSave }) => <button onClick={() => onSave({ title: 'Bees', body: 'Buzz' }, 'Bees')}>Keep {title} from {at}</button>;
   const page = 'https://example.org/bees';
   const { unmount } = mount({ url: page, title: 'Bees' });
   fireEvent.click(await screen.findByRole('button', { name: `Keep Bees from ${page}` }));
   await screen.findByText('Saved in Note.');
-  expect(send).toHaveBeenCalledTimes(1);
-  expect(destinations.note.save).not.toHaveBeenCalled();
+  expect(destinations.note.save.mock.calls).toEqual([[{ title: 'Bees', body: 'Buzz', at: expect.any(Number) }, expect.any(String)]]);
   open('Journal');
   expect(screen.getByRole('textbox')).toBeTruthy();
   unmount();
   const again = mount({ url });
   await screen.findByLabelText(playNow);
   open('Note');
-  expect(screen.getByRole('textbox').value).toBe(url);
+  await screen.findByRole('button', { name: /^Keep/ });
   again.unmount();
   mount({ url, to: 'note' });
   await screen.findByRole('button', { name: /^Keep/ });
+});
+
+it('saves what was typed in the address bar as it opens, once, and only for Dispatch', async () => {
+  destinations.note.app = { label: 'Open Notes', path: '/notes' };
+  const typed = { text: 'e = mc^2', now: '1' };
+  const page = mount(typed);
+  await act(async () => {});
+  expect(destinations.note.save).not.toHaveBeenCalled();
+  page.unmount();
+  sortShare.mockClear();
+  hostPage({});
+  mount(typed);
+  await screen.findByText('Saved in Note.');
+  expect(destinations.note.save).toHaveBeenCalledExactlyOnceWith({ text: 'e = mc^2', source: null, at: expect.any(Number) }, expect.any(String));
+  expect(sortShare).not.toHaveBeenCalled();
+  expect(screen.getByRole('link', { name: 'Open Notes' }).getAttribute('href')).toBe(location.origin + '/notes');
+});
+
+it('reads a book on every screen that shows pages, and shows a photo', async () => {
+  const mac = { id: 'mac', name: 'Study Mac', type: 'browser', owner: 'pat' };
+  const registry = { byId: new Map([['fleet:mac', { capabilities: { reading: ['turn', 'view'] } }], ['fleet:pc', { capabilities: { reading: [] } }]]) };
+  const show = () => render(<MantineProvider><FleetContext.Provider value={{ devices: [...twoDevices, mac], registry }}>
+    <PeekContext.Provider value={{ getController }}><ShareTabs proposal={shareProposal({ url: 'https://comics.example/book/0ABCDEFGHJKMN' })} destinations={destinations} /></PeekContext.Provider>
+  </FleetContext.Provider></MantineProvider>);
+  describeShare.mockResolvedValue({ kind: 'video', format: 'readable_paged', title: 'Bees', contentId: 'komga:0ABCDEFGHJKMN' });
+  const book = show();
+  await screen.findByRole('button', { name: 'Read on Living Room TV' });
+  // A book is opened, and never put in a queue.
+  expect(screen.queryByRole('button', { name: 'Other ways' })).toBeNull();
+  await choose('Screen: Living Room TV', /^Study Mac/);
+  DaysideAPI.mockResolvedValue({ ok: true });
+  fireEvent.click(screen.getByRole('button', { name: 'Read on Study Mac' }));
+  await screen.findByText('Sent to Study Mac', { selector: '[role=status]' });
+  expect(DaysideAPI.mock.calls[0][0]).toMatch(/^api\/v1\/device\/mac\/load\?display=komga%3A0ABCDEFGHJKMN&/);
+  expect(playLinkOn).not.toHaveBeenCalled();
+  book.unmount();
+  localStorage.clear();
+  describeShare.mockResolvedValue({ kind: 'video', format: 'image', title: 'Lake', contentId: 'immich:b' });
+  show();
+  await screen.findByRole('button', { name: 'Show on Living Room TV' });
+  fireEvent.click(screen.getByRole('button', { name: 'Screen: Living Room TV' }));
+  expect(screen.queryByRole('menuitem', { name: /Study Mac/ })).toBeNull();
+});
+
+it('offers the photos in view on a library page that has none open', async () => {
+  const id = n => `00000000-1111-4222-8333-44444444444${n}`;
+  hostPage({ html: async () => `<img src="https://photos.example/api/assets/${id(1)}/thumbnail?size=thumbnail" alt="Taken in May"><img src="/logo.png"><img src="/api/assets/${id(2)}/thumbnail">` });
+  const onPick = vi.fn();
+  render(<MantineProvider><FleetContext.Provider value={{ devices }}><PeekContext.Provider value={{ getController }}>
+    <ShareTabs proposal={shareProposal({ url: 'https://photos.example/photos', title: 'Photos - Immich' })} destinations={destinations} onPick={onPick} /></PeekContext.Provider></FleetContext.Provider></MantineProvider>);
+  fireEvent.click(await screen.findByRole('button', { name: 'Taken in May' }));
+  expect(onPick).toHaveBeenCalledWith(expect.objectContaining({ url: `https://photos.example/photos/${id(1)}` }));
+  expect(screen.getByRole('button', { name: 'Photo' })).toBeTruthy();
+  expect(describeShare).not.toHaveBeenCalled();
+});
+
+it('says so when the station could not play the link after all, and shows no controls for it', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    playLinkOn.mockResolvedValue({ ok: true, jobId: 'j1' });
+    daysideApiResponse.mockResolvedValue({ ok: true, json: async () => ({ state: 'failed' }) });
+    mount({ url });
+    fireEvent.click(await screen.findByLabelText(playNow));
+    await act(() => vi.advanceTimersByTimeAsync(2000));
+    await screen.findByText(/^Living Room TV can’t play this/, { selector: '[role=status]' });
+  } finally { vi.useRealTimers(); }
 });
 
 it('opens words from a page as a note with their source, without sorting them', async () => {
@@ -582,5 +663,5 @@ it('opens words from a page as a note with their source, without sorting them', 
   expect(screen.getByText('From example.org')).toBeTruthy();
   enter(screen.getByRole('textbox'));
   await screen.findByText('Saved in Note.');
-  expect(destinations.note.save).toHaveBeenCalledWith('Bees dance', expect.any(String), { source: 'https://example.org/bees' });
+  expect(destinations.note.save).toHaveBeenCalledWith({ text: 'Bees dance', source: 'https://example.org/bees', at: expect.any(Number) }, expect.any(String));
 });

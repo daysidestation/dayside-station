@@ -26,7 +26,7 @@ import "./House.scss";
 
 const KIND_ORDER = ['screen', 'added', 'browser', 'other'];
 const KIND_GROUP = {
-  screen: 'Set up in the house config', added: 'Added here', browser: 'Browsers using the app', other: 'Other screens',
+  screen: 'Set up in the house config', added: 'Added here', browser: 'Browsers using the app', other: 'Other devices',
 };
 // An opened fold shows the screens people named (the first ten) and the three newest days of browsers
 // nobody named; what is older is one more line, "Earlier", which opens in place.
@@ -120,7 +120,7 @@ function ScreenItem({ screen, admin, others, aliasNames, open, onToggle, onRenam
             )}
             <Button size="compact-sm" variant="subtle" color="gray" className="house-action" leftSection={<IconArchive size={14} aria-hidden />}
               data-testid={`screen-admin-retire-${screen.id}`} onClick={() => onRetire(screen)}>
-              Retire
+              Remove
             </Button>
           </div>
         </div>
@@ -147,7 +147,7 @@ function AddScreenForm({ admin }) {
   };
   return (
     <section className="screens-add" aria-labelledby="screen-admin-add-title" data-testid="screen-admin-add">
-      <Title order={2} id="screen-admin-add-title">Add a screen</Title>
+      <Title order={2} id="screen-admin-add-title">Add a device</Title>
       <form className="screens-add-form" onSubmit={event => { event.preventDefault(); add(); }}>
         <TextInput label="Name" size="sm" value={name} disabled={busy} onChange={(e) => { setName(e.currentTarget.value); setAnswer(null); }}
           data-testid="screen-admin-add-name" className="screens-add-name" ref={nameField} />
@@ -155,7 +155,7 @@ function AddScreenForm({ admin }) {
           data-testid="screen-admin-add-room" className="screens-add-room" />
         <Button type="submit" size="sm" className="house-action" leftSection={<IconPlus size={16} aria-hidden />} loading={busy}
           data-testid="screen-admin-add-save">
-          Add screen
+          Add device
         </Button>
       </form>
       {answer?.code === 'NAME_TAKEN' && (
@@ -169,7 +169,7 @@ function AddScreenForm({ admin }) {
         </Group>
       )}
       {answer && answer.code !== 'NAME_TAKEN' && (
-        <Text size="sm" className="house-tone--failed" role="alert">Couldn't add the screen. {answer.error}</Text>
+        <Text size="sm" className="house-tone--failed" role="alert">Couldn't add the device. {answer.error}</Text>
       )}
     </section>
   );
@@ -205,11 +205,11 @@ const timeOfDay = (iso) => {
   return Number.isFinite(t) ? new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
 };
 
-/** How many screens a fold's lines stand for, in words: "76 unnamed browsers", or "12 screens" when some have names. */
+/** How many screens a fold's lines stand for, in words: "76 unnamed browsers", or "12 devices" when some have names. */
 function linesLabel(lines) {
   const count = lines.reduce((sum, line) => sum + (line.rows?.length ?? 1), 0);
   const nameless = lines.every((line) => line.rows || isNameless(line.row));
-  return nameless ? `${count} unnamed ${count === 1 ? 'browser' : 'browsers'}` : `${count} ${count === 1 ? 'screen' : 'screens'}`;
+  return nameless ? `${count} unnamed ${count === 1 ? 'browser' : 'browsers'}` : `${count} ${count === 1 ? 'device' : 'devices'}`;
 }
 
 function Fold({ testid, label, hint, rows, renderRow, whenOf = lastSeenOf }) {
@@ -287,7 +287,7 @@ export function ScreenAdminView() {
   const retired = registry?.retired ?? [];
   const unnamed = registry?.unnamed ?? [];
   const live = [...screens, ...notSeen];
-  const nameOf = (id) => registry?.byId?.get?.(id)?.name ?? 'another screen';
+  const nameOf = (id) => registry?.byId?.get?.(id)?.name ?? 'another device';
 
   const { routinesFor } = admin;
   const retireScreen = retiring?.screen;
@@ -369,8 +369,8 @@ export function ScreenAdminView() {
   if (registry && registry.loaded && !registry.available) {
     return (
       <div className="fleet-view" data-testid="screen-admin-view">
-        <Title order={1} mb="md">Screens</Title>
-        <ErrorState title="The household screen list isn't available right now" onRetry={() => registry.refresh?.()} />
+        <Title order={1} mb="md">Rename or remove devices</Title>
+        <ErrorState title="The household's list of devices isn't available right now" onRetry={() => registry.refresh?.()} />
       </div>
     );
   }
@@ -398,17 +398,17 @@ export function ScreenAdminView() {
     <div className="fleet-view screens-view" data-testid="screen-admin-view">
       <header className="screens-head">
         <div className="screens-title">
-          <Title order={1}>Screens</Title>
+          <Title order={1}>Rename or remove devices</Title>
           {registry?.loaded && (
             <p className="screens-count" data-testid="screen-admin-count">
-              {named.length} {named.length === 1 ? 'screen' : 'screens'}, {online} online now.<span className="screens-count-hint"> Pick one to rename, merge or retire it.</span>
+              {named.length} {named.length === 1 ? 'device' : 'devices'}, {online} online now.<span className="screens-count-hint"> Pick one to rename, merge or remove it.</span>
             </p>
           )}
         </div>
       </header>
       {registry?.error && (
         <Callout tone="warning" data-testid="screen-admin-error">
-          Couldn't refresh the screen list; it may be out of date.
+          Couldn't refresh the list of devices; it may be out of date.
         </Callout>
       )}
       <div className="screens-cols">
@@ -431,12 +431,12 @@ export function ScreenAdminView() {
           <div className="screens-folds">
             <Fold testid="screen-admin-unnamed" label="Unnamed browsers" hint="never given a name" rows={nameless} renderRow={item} />
             <Fold testid="screen-admin-not-seen" label="Not seen lately" hint="silent for more than 30 days" rows={silent} renderRow={item} />
-            <Fold testid="screen-admin-retired" label="Retired" rows={gone} whenOf={retiredAtOf} renderRow={(screen, day) => (
+            <Fold testid="screen-admin-retired" label="Removed" rows={gone} whenOf={retiredAtOf} renderRow={(screen, day) => (
               <li key={screen.id} className="house-item screens-row screens-row--retired" data-testid={`screen-admin-retired-${screen.id}`}>
                 <div className="screens-retired-line">
                   <span className="screens-day">{day}</span>
                   <span className="screens-name">{screen.name}</span>
-                  {screen.retiredAt && <span className="screens-seen">Retired {timeOfDay(screen.retiredAt)}</span>}
+                  {screen.retiredAt && <span className="screens-seen">Removed {timeOfDay(screen.retiredAt)}</span>}
                   <Button size="compact-sm" variant="subtle" color="gray" className="house-action" data-testid={`screen-admin-restore-${screen.id}`}
                     disabled={restoring.has(screen.id)} onClick={() => restoreScreen(screen)}>
                     Restore
@@ -467,9 +467,9 @@ export function ScreenAdminView() {
 
       <ConfirmModal
         opened={!!retiring}
-        title={retiring ? `Retire ${retiring.screen.name}?` : ''}
-        message="It leaves the screen list and its name becomes free. You can restore it later."
-        confirmLabel={retiring?.loading ? 'Checking routines…' : 'Retire'}
+        title={retiring ? `Remove ${retiring.screen.name}?` : ''}
+        message="It leaves the list of devices and its name becomes free. You can restore it later."
+        confirmLabel={retiring?.loading ? 'Checking routines…' : 'Remove'}
         loading={Boolean(retiring?.submitting)}
         confirmDisabled={!canRetire || retiring?.loading || retiring?.submitting}
         onConfirm={() => { if (canRetire && !retiring?.loading && !retiring?.submitting) confirmRetire(); }}
@@ -522,7 +522,7 @@ export function ScreenAdminView() {
             </Radio.Group>
             {merging.routines.length > 0 && (
               <div data-testid="screen-admin-merge-routines">
-                <Text size="sm" fw={600}>Routines on these screens:</Text>
+                <Text size="sm" fw={600}>Routines on these devices:</Text>
                 <List size="sm">{merging.routines.map((r) => <List.Item key={r.id}>{r.name}</List.Item>)}</List>
               </div>
             )}

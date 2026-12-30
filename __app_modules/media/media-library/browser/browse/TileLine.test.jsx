@@ -12,6 +12,7 @@ vi.mock("../logging/mediaLog.js", () => {
 });
 
 import mediaLog from "../logging/mediaLog.js";
+import { ArtFrame } from "../shared/ArtFrame.jsx";
 import { TileLine, TileGrid, shownCount } from "./TileLine.jsx";
 
 describe('shownCount', () => {
@@ -72,14 +73,33 @@ describe('TileLine', () => {
   });
 });
 
+describe('the covers of a section', () => {
+  const Tile = ({ item, layout }) => <ArtFrame item={item} alone={layout === 'lead'} testId={`art-${item.id}`} />;
+  const tile = (id, shape, layout = 'row') => <Tile key={id} item={{ id, thumbnail: `/${id}`, art: { shape } }} layout={layout} />;
+  const setOf = (id) => screen.getByTestId(`art-${id}`).closest('[data-art-mix]');
+
+  it('the lead stands apart in its own shape; the rows shown are one set', () => {
+    const tiles = [tile('a', 'landscape', 'lead'), tile('b', 'tall'), tile('c', 'tall'), tile('d', 'square')];
+    const { rerender } = render(<MantineProvider><TileLine id="x" title="X" tiles={tiles} limit={3} /></MantineProvider>);
+    expect(setOf('a')).toBeNull();
+    // The square one is past the limit: it does not count.
+    expect(setOf('b')).toHaveAttribute('data-art-mix', 'uniform');
+    rerender(<MantineProvider><TileGrid id="x" title="X" tiles={tiles} /></MantineProvider>);
+    expect(setOf('a')).toBeNull();
+    expect(setOf('b')).toHaveAttribute('data-art-mix', 'mixed');
+    expect(screen.getByTestId('art-b')).toHaveAttribute('data-art-frame', 'square');
+  });
+});
+
 describe('TileGrid', () => {
   it('shows every item: the lead apart, the rest as rows, with the count and the way back', () => {
     const onBack = vi.fn();
-    render(<MantineProvider><TileGrid id="carry-on" title="Carry on" tiles={tiles(4)} onBack={onBack} /></MantineProvider>);
+    render(<MantineProvider><TileGrid id="carry-on" title="Carry on" tiles={tiles(4)} onBack={onBack} backTo="Devices" /></MantineProvider>);
     const grid = screen.getByTestId('home-grid-carry-on');
     expect(grid.querySelector('.home-grid-lead')).toContainElement(screen.getByTestId('t-0'));
     expect(grid.querySelector('.home-grid-rows').children).toHaveLength(3);
     expect(within(grid).getByLabelText('4 items')).toHaveTextContent('4');
+    expect(screen.getByTestId('home-section-back')).toHaveTextContent('Devices');
     fireEvent.click(screen.getByTestId('home-section-back'));
     expect(onBack).toHaveBeenCalledTimes(1);
   });

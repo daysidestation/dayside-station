@@ -280,8 +280,8 @@ const FitnessPlayerOverlay = ({ playerRef, showFullscreenVitals, onGovernanceUnl
             : []
         }
         resolveUser={(uid) => ({
-          // getDisplayName returns { displayName, source, preferredGroupLabel } — extract the string.
-          name: fitnessCtx?.getDisplayName?.(uid)?.displayName || uid,
+          // By user: getDisplayName resolves device ids and would hand the id straight back.
+          name: fitnessCtx?.getUserByName?.(uid)?.name || uid,
           avatarUrl: uid
             ? `/api/v1/static/img/users/${uid}`
             : '/api/v1/static/img/users/user'

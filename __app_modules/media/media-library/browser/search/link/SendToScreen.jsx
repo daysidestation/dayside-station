@@ -1,17 +1,18 @@
 import React, { Suspense, useContext, useEffect, useRef, useState } from 'react';
 import { Button, Group, Stack, Text, Title } from '@mantine/core';
-import { IconMovie, IconPlayerPlay, IconPlayerTrackNext, IconPlaylistAdd, IconVideo } from '@tabler/icons-react';
+import { IconBook, IconDevices, IconPhoto, IconPlayerPlay, IconPlayerTrackNext, IconPlaylistAdd, IconVideo } from '@tabler/icons-react';
 import { Skeleton } from '@/lib/ui';
 import lazyWithReload from '@/lib/chunkReload.js';
 import { describeBusy, pickerRowState } from '../../cast/castCopy.js';
 import { lastScreen, offeredScreen, rememberScreen } from '../../cast/lastScreen.js';
-import { ReplacePrompt, metaLine } from '../../cast/PickerRow.jsx';
-import { SplitPlay } from '../../cast/SplitPlay.jsx';
+import { metaLine } from '../../cast/PickerRow.jsx';
+import { ScreenMenu, SplitPlay } from '../../cast/SplitPlay.jsx';
 import { deviceLocation } from '../../fleet/deviceDisplay.js';
 import { deviceRowIcon } from '../../fleet/deviceIcon.js';
 import { FleetContext } from '../../fleet/FleetProvider.jsx';
 import { PlainButton } from '../../shared/PlainButton.jsx';
-import { problemOn, watchScreen } from './screenProblem.js';
+import { stationPicture } from '../../shell/useScreenPages.js';
+import { problemOn, watchScreen, watchShare } from './screenProblem.js';
 import { pagePlaysOn } from './sharedPage.js';
 import { itemOn, useScreenReports } from './screenReports.js';
 
@@ -20,6 +21,7 @@ const ScreenRemote = lazyWithReload(() => import('./ScreenRemote.jsx'));
 
 // The Library's own icons for these (household/ItemMenu.jsx).
 const ACTION_ICONS = { play: IconPlayerPlay, playNext: IconPlayerTrackNext, add: IconPlaylistAdd };
+const ICON_FOR = { Read: IconBook, Show: IconPhoto };
 // An offer of one thing to do says itself what that is (screens[].label).
 const JOIN = [{ value: 'play', label: 'Join', Icon: IconVideo }];
 
@@ -27,24 +29,25 @@ const JOIN = [{ value: 'play', label: 'Join', Icon: IconVideo }];
  * A cover of any shape, whole: square for an album, wide for a video, tall for a book. Its box stands from the first
  * drawing to the last, and what the picture leaves free of it is filled with the picture itself, out of focus.
  */
-function Cover({ src }) {
+function Cover({ src: path }) {
+  const src = stationPicture(path);
   const [shown, setShown] = useState(null);
   const there = Boolean(src) && shown === src;
   return <span className="share-page__cover" data-there={there || undefined}>
-    {!there && <IconMovie size={28} stroke={1.5} aria-hidden />}
+    {!there && <IconPhoto size={28} stroke={1.5} aria-hidden />}
     {there && <span className="share-page__cover-fill" style={{ backgroundImage: `url(${JSON.stringify(src)})` }} />}
     {src && <img src={src} referrerPolicy="no-referrer" alt="" onLoad={() => setShown(src)} />}
   </span>;
 }
 
-/** What is being sent. It takes the same room while it is looked up, with a cover and without one. */
-function Item({ cover, title, screen, line }) {
-  return <Group wrap="nowrap" align="flex-start" className="share-page__item">
+/** What is being sent, and under it the screen it is on (`where`). It takes the same room while it is looked up as with its cover. `bare`: there is none to wait for. */
+function Item({ cover, title, line, where, bare }) {
+  return <Group wrap="nowrap" className="share-page__item" data-bare={bare || undefined}>
     <Cover src={cover} />
-    <div style={{ minWidth: 0 }}>
-      <Title order={2} size="h3" lineClamp={2}>{title}</Title>
-      {screen && <Text size="sm">On {screen}</Text>}
-      <Text c="dimmed" size="sm" lineClamp={1}>{line}</Text>
+    <div className="share-page__about">
+      <Title order={2} size="h3" lineClamp={where ? 2 : 3}>{title}</Title>
+      <Text c="dimmed" size="sm" lineClamp={where ? 1 : 2}>{line}</Text>
+      {where}
     </div>
   </Group>;
 }
@@ -53,10 +56,27 @@ function Item({ cover, title, screen, line }) {
 function Looking() {
   return <>
     <Text className="media-sr-only" role="status">Checking link and screens…</Text>
-    <Skeleton height={44} width={316} radius="xl" />
+    <Skeleton height={44} radius="xl" style={{ maxWidth: '26rem' }} />
     <div className="share-page__said"><Skeleton height={10} width={72} radius="sm" /></div>
   </>;
 }
+
+/** Asked in the button's own place before something else on a screen ends. The answers are not where the press was, so a double press answers nothing. */
+function Replace({ what, name, verb, onConfirm, onCancel }) {
+  return <div className="share-page__replace" role="group" aria-label={`Replace what is on ${name}?`} onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); onCancel(); } }}>
+    <Text role="status" lineClamp={2}>On {name} now: {what}</Text>
+    <Group gap="xs" wrap="nowrap">
+      <Button variant="default" onClick={onCancel} autoFocus>Keep it</Button>
+      <Button onClick={onConfirm}>{verb} this instead</Button>
+    </Group>
+  </div>;
+}
+
+/** The photos on a page, to press one. */
+const Wall = ({ choices, onPick }) => <div className="share-page__wall">{choices.map(choice =>
+  <PlainButton key={choice.url} aria-label={choice.title} title={choice.title} onClick={() => onPick?.(choice)}>
+    <img src={stationPicture(choice.cover)} loading="lazy" referrerPolicy="no-referrer" alt="" />
+  </PlainButton>)}</div>;
 
 /** One press sends the link to the screen named on the button, the last one chosen. What sending means belongs to the offer (screenSender.js). */
 export function SendToScreen({ url, sender: { state, offer, retry }, title, sent, onSent, onPick }) {
@@ -77,8 +97,10 @@ export function SendToScreen({ url, sender: { state, offer, retry }, title, sent
   const reports = useScreenReports();
   const [delivery, setDelivery] = useState(null);
   const [again, setAgain] = useState(false);
+  // The station started it and could not go on. The screen still names it, with nothing to work.
+  const [failedOn, setFailedOn] = useState(null);
   const holds = ({ deviceId }) => {
-    const item = deviceId && itemOn(reports, deviceId);
+    const item = deviceId && deviceId !== failedOn && itemOn(reports, deviceId);
     return Boolean(item && (offer.is?.(item) || (delivery?.deviceId === deviceId && item.contentId !== delivery.before)));
   };
   const remotes = (state === 'ready' && offer.screens || []).filter(holds);
@@ -100,6 +122,7 @@ export function SendToScreen({ url, sender: { state, offer, retry }, title, sent
     const before = problemOn(store, screen.deviceId);
     const itemBefore = itemOn(reports, screen.deviceId)?.contentId ?? null;
     setDelivery(null);
+    setFailedOn(null);
     try {
       const result = await screen.send({ action, onStatus: say, signal: ctrl.signal });
       say(result.message);
@@ -111,7 +134,9 @@ export function SendToScreen({ url, sender: { state, offer, retry }, title, sent
       setFinal(Boolean(result.final));
       if (result.ok && offer.replaces && action === 'play') {
         setDelivery({ deviceId: screen.deviceId, before: itemBefore, message: result.message });
-        watching.current = watchScreen({ store, deviceId: screen.deviceId, name: screen.name, before, onChange: message => setStatus(message ?? result.message) });
+        const screenProblem = watchScreen({ store, deviceId: screen.deviceId, name: screen.name, before, onChange: message => setStatus(message ?? result.message) });
+        const shareProblem = watchShare(result.jobId, () => { setFailedOn(screen.deviceId); setDelivery(null); setStatus(`${screen.name} can’t play this. Nothing at the link would start.`); });
+        watching.current = () => { screenProblem(); shareProblem(); };
       }
     } catch {
       say(`Couldn’t confirm delivery. Check ${screen.name} before trying again.`);
@@ -122,7 +147,6 @@ export function SendToScreen({ url, sender: { state, offer, retry }, title, sent
 
   const press = screen => {
     if (offer.replaces && action === 'play' && describeBusy(reports.get(screen.deviceId)) && asking !== screen.id) return setAsking(screen.id);
-    if (asking === screen.id) return setAsking(null);
     return send(screen);
   };
 
@@ -131,16 +155,17 @@ export function SendToScreen({ url, sender: { state, offer, retry }, title, sent
   if (state === 'checking') return <Stack><Item title={title || hostname} line={hostname} /><Looking /></Stack>;
   if (state === 'none') return <Text>Nothing at this link plays on a screen.</Text>;
   if (state !== 'ready') return <Stack align="flex-start">
-    <Item title={title || hostname} line={hostname} />
+    <Item bare title={title || hostname} line={hostname} />
     <Text role="alert">Your station could not look this link up.</Text>
     <Button onClick={retry}>Try again</Button>
   </Stack>;
+  if (offer.wall) return <Stack gap="xs"><Title order={2} size="h3">{offer.title}</Title><Wall choices={offer.choices} onPick={onPick} /></Stack>;
   if (offer.choices) return <Stack gap="xs">
     <Title order={2} size="h3">Which one?</Title>
     <Text c="dimmed" size="sm">{[offer.title || title, `${offer.choices.length} on this page`].filter(Boolean).join(' · ')}</Text>
     <div>{offer.choices.map(choice => <PlainButton key={choice.url} className="share-page__recent-open share-page__choice" onClick={() => onPick?.(choice)}>
-      {choice.cover ? <img className="share-page__recent-cover" src={choice.cover} referrerPolicy="no-referrer" alt="" />
-        : <span className="share-page__recent-cover"><IconMovie size={18} stroke={1.75} aria-hidden /></span>}
+      {choice.cover ? <img className="share-page__recent-cover" src={stationPicture(choice.cover)} referrerPolicy="no-referrer" alt="" />
+        : <span className="share-page__recent-cover"><IconPhoto size={18} stroke={1.75} aria-hidden /></span>}
       <span>{choice.title}</span>
     </PlainButton>)}</div>
   </Stack>;
@@ -149,36 +174,46 @@ export function SendToScreen({ url, sender: { state, offer, retry }, title, sent
   const only = remotes.length === 1 ? remotes[0] : null;
   // While it plays, the controls come first and sending it again is one line. Choosing another screen takes their place.
   const offering = !remotes.length || again;
-  const others = offer.screens.filter(screen => !remotes.includes(screen));
   const line = delivery?.arrived && status === delivery.message ? '' : status;
   const deviceOf = screen => fleet?.devices?.find(({ id }) => id === screen.deviceId) ?? null;
-  const actions = offer.actions?.map(one => ({ ...one, Icon: ACTION_ICONS[one.value] })) ?? JOIN;
-  const choices = others.map(screen => {
+  const actions = offer.actions?.map(one => ({ ...one, Icon: ICON_FOR[one.label] ?? ACTION_ICONS[one.value] })) ?? JOIN;
+  const choices = offer.screens.map(screen => {
     const device = deviceOf(screen), status = pickerRowState({ entry: reports.get(screen.deviceId) ?? null, device });
     const room = deviceLocation(device);
     const doing = device ? status.text : '';
-    return { ...screen, Icon: deviceRowIcon(device), status: doing, disabled: status.disabled,
+    return { ...screen, Icon: deviceRowIcon(device), status: status.tone === 'idle' ? '' : doing, disabled: status.disabled, holds: remotes.includes(screen),
       // A room that the name already says is not said again.
       meta: metaLine(offer.actions ? screen.name.includes(room) ? '' : room : screen.label, doing) };
   });
-  const to = choices.find(({ id }) => id === picked) ?? offeredScreen(choices, chosen);
+  const free = choices.filter(({ holds: has }) => !has);
+  const to = free.find(({ id }) => id === picked) ?? offeredScreen(free, chosen);
   const change = next => { setStatus(''); setAsking(null); next(); };
+  const name = offer.title || title || hostname;
+  const steering = remotes.length > 0 && !again;
+  // One list of screens, wherever it stands: a screen that has this shows its controls, any other is where it would go next.
+  const pickScreen = id => change(() => {
+    const next = choices.find(one => one.id === id);
+    setAgain(!next.holds && remotes.length > 0);
+    if (!next.holds) { setPicked(id); choose(next); }
+  });
+  const where = steering && <ScreenMenu alone name={only?.name ?? `${remotes.length} screens`} Icon={only ? choices.find(({ id }) => id === only.id).Icon : IconDevices}
+    screens={choices} screen={only?.id} onScreen={pickScreen} />;
+  const heading = <Item cover={offer.thumbnail} bare={!offer.thumbnail} title={name} where={where} line={offer.subtitle || (offer.title ? '' : pathname)} />;
   return <Stack>
-    <Item cover={offer.thumbnail} title={offer.title || title || hostname} screen={only?.name}
-      line={offer.subtitle || (offer.title ? '' : pathname)} />
-    {remotes.length > 0 && !again && <Suspense fallback={<div className="share-page__remote" />}>
-      {remotes.map(({ deviceId, name }) => <ScreenRemote key={deviceId} deviceId={deviceId} name={name} named={!only} stale={reports.get(deviceId).isStale} />)}
+    {!(steering && only) && heading}
+    {steering && <Suspense fallback={<>{only && heading}<div className="share-page__remote" /></>}>
+      {remotes.map(one => <ScreenRemote key={one.deviceId} deviceId={one.deviceId} name={one.name} item={itemOn(reports, one.deviceId)} title={name} named={!only} stale={reports.get(one.deviceId).isStale}
+        heading={only && heading} where={only && where} cover={stationPicture(offer.thumbnail)} />)}
     </Suspense>}
-    {offering && to && <SplitPlay actions={actions} action={action} onAction={value => change(() => setAction(value))}
+    {asking && asking === to?.id ? <Replace what={reports.get(to.deviceId).snapshot.currentItem.title} name={to.name} verb={actions[0].label.split(' ')[0]} onConfirm={() => send(to)} onCancel={() => setAsking(null)} />
+    : offering && to && <SplitPlay actions={actions} action={action} onAction={value => change(() => setAction(value))}
       label={offer.actions ? undefined : to.label} says={to.says} screens={choices} screen={to.id}
-      onScreen={id => change(() => { setPicked(id); choose(choices.find(one => one.id === id)); })}
+      onScreen={pickScreen}
       busy={Boolean(sending)} disabled={final || to.disabled} onPress={() => press(to)} />}
-    {asking && asking === to?.id ? <ReplacePrompt id={to.id} what={reports.get(to.deviceId).snapshot.currentItem.title} confirmLabel="Play here instead" onConfirm={() => send(to)} />
-      : (offering || line) && <div className="share-page__said">
+    {!(asking && asking === to?.id) && (offering || line) && <div className="share-page__said">
         <Text size="sm" role="status">{line || (offer.screens.length ? '' : offer.none)}</Text>
         {offering && to && !line && <Text size="sm" c="dimmed">{metaLine(to.status, hint)}</Text>}
       </div>}
     {sending?.cancellable && <Group><Button variant="subtle" onClick={() => running.current?.abort('cancel')}>Cancel</Button></Group>}
-    {remotes.length > 0 && others.length > 0 && <Group><Button variant="subtle" size="compact-sm" className="share-page__again" aria-expanded={again} onClick={() => setAgain(!again)}>{again ? 'Back to the controls' : 'Send to another screen'}</Button></Group>}
   </Stack>;
 }

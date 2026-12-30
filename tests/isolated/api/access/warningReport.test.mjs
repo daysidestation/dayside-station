@@ -93,6 +93,7 @@ describe('the report of what enforcement would refuse', () => {
     ['program', 'sign_in_or_enrolled_device_required', 'GET /private', 'identity_missing', /who asked.*sign-in session/i],
     ['anonymous', 'no_rule_for_route', 'GET /private', 'wrong_declaration', /contract/i],
     ['person', 'assignment_role_unavailable', 'GET /api/v1/admin/access/targets', 'real_refusal', /role.*installed/i],
+    ['person', 'host_required', 'POST /api/v1/gaming/sessions', 'real_refusal', /gaming\.write.*game host/i],
     ['person', 'meeting_device_grant_required', 'GET /api/v1/device/:deviceId/meetings/zoom', 'real_refusal', /grant.*device/i],
     ['program', 'no_permission_for_topic', 'WS send new', 'wrong_declaration', /topic/i],
     ['screen', 'not_open_to_this_screen', 'GET /build.txt', 'noise', /public/i],
@@ -192,6 +193,7 @@ describe('the report of what enforcement would refuse', () => {
     expect(printed).toMatch(/live switch: off \(live connections are open and outside the rules\)/);
     expect(printed).toMatch(/Unchecked routes and live messages\n\s+4 {2}POST \/api\/v1\/things\/pair/);
     expect(printed).toMatch(/Never looked at\n\s+Scheduled jobs/);
+    expect(printed).toMatch(/handler.*game host/i);
     expect(reportLines(buildReport({}), { since: '1d' }).join('\n')).toMatch(/none[\s\S]*logged no summary in this period[\s\S]*not counted in this period/);
   });
 

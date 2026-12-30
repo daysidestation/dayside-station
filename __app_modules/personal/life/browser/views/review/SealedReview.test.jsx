@@ -67,9 +67,21 @@ describe('SealedReview', () => {
     fill();
     fireEvent.click(screen.getByRole('button', { name: 'Save follow-up' }));
     await waitFor(() => expect(api.followUp).toHaveBeenCalledWith('aaa111', 6, ANSWERS));
-    expect(await screen.findByText('The club, not the crop.')).toBeInTheDocument();
+    // Wait for the saved answer, since the outgoing textarea also has this text.
+    expect(await screen.findByText(ANSWERS.saw, { selector: 'p' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Save follow-up' })).not.toBeInTheDocument();
     expect(screen.queryAllByRole('textbox')).toHaveLength(0);
+  });
+
+  it('records a specific discovery only when the author says so', async () => {
+    const answers = { ...ANSWERS, specific: true };
+    api.followUp.mockResolvedValueOnce({ review: sealed({ followUpState: 'complete', followUp: answers }) });
+    show(sealed({ followUpState: 'due' }));
+    fill();
+    fireEvent.click(screen.getByLabelText('I can name a specific insight'));
+    fireEvent.click(screen.getByRole('button', { name: 'Save follow-up' }));
+    expect(await screen.findByText(/The pilot passed/)).toBeInTheDocument();
+    expect(api.followUp).toHaveBeenCalledWith('aaa111', 6, answers);
   });
 
   it('keeps the answers on screen when the save fails', async () => {

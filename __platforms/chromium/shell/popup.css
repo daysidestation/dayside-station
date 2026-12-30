@@ -1,0 +1,13 @@
+/* The popout has one size, whatever is in it, so nothing jumps. What needs more room scrolls inside. The screens in it have
+   their own styles (app.css); this is only what stands there before them or in their place. */
+@import "fonts.css";
+:root { color-scheme: dark; background: #0f1419 }
+body { position: relative; width: 440px; height: 500px; margin: 0; overflow: hidden }
+body.window { width: 100vw; height: 100vh }
+.shell { padding: 1rem; font: 1rem/1.5 "Roboto Condensed", system-ui; color: #94a3b8 }
+.shell[hidden] { display: none }
+.shell h1 { display: flex; align-items: center; gap: .625rem; min-height: 2.75rem; margin: 0 0 1rem; font: 600 1.125rem/1.35 Gabarito, system-ui; color: #e8eef3 }
+.shell img { width: 1.75rem; height: 1.75rem }
+.shell p { margin: 0 0 1.25rem }
+.shell button { min-height: 2.75rem; padding: 0 1rem; border: 0; border-radius: .375rem; background: #2c55c7; color: #fff; font: inherit; font-weight: 600; cursor: pointer }
+.shell button:focus-visible { outline: 2px solid #7c9ef6; outline-offset: 2px }

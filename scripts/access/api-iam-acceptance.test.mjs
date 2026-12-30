@@ -126,6 +126,27 @@ it('requires exactly one passing Explorer coverage trace by file and title', () 
   expect(assessRelease(row)).toEqual({ ready: false, failures: ['observations'], summary: null });
 });
 
+it('requires a separate passing owner catalog comparison after device review', () => {
+  const file = 'tests/isolated/api/access/decisionTrace.test.mjs';
+  const title = 'lists exactly the eligible owner documents and variants after empty-fleet device review';
+  const starter = { title: requiredChecks.explorerCoverage[1], status: 'passed' };
+  const reviewed = { title, status: 'passed' };
+  const row = evidence();
+  const assess = (...assertionResults) => {
+    const checks = proofResults([{ name: resolve(file), assertionResults }]);
+    Object.assign(row.observations.checks, { explorerCoverage: checks.explorerCoverage,
+      reviewedExplorerCoverage: checks.reviewedExplorerCoverage });
+    return assessRelease(row);
+  };
+  expect(assess(starter)).toEqual({ ready: false, failures: ['reviewedExplorerCoverage'], summary: null });
+  expect(requiredChecks.reviewedExplorerCoverage).toEqual([file, title]);
+  expect(assess(starter, reviewed).ready).toBe(true);
+  expect(assess(starter, reviewed, reviewed).ready).toBe(false);
+  expect(assess(reviewed).ready).toBe(false);
+  delete row.observations.checks.reviewedExplorerCoverage;
+  expect(assessRelease(row).ready).toBe(false);
+});
+
 it('requires refusal at dispatch as well as detection by the inventory', () => {
   for (const check of ['unclassifiedMethod', 'unknownOperation', 'unknownVariant']) {
     const row = evidence();

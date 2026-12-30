@@ -1,0 +1,46 @@
+@use '../pianoTokens.scss';
+@use 'callParts.scss';
+
+.lesson-keys { height: 100%; min-height: 0; width: 100%; }
+.lesson-face {
+  min-width: 0; min-height: 0; max-width: 100%; object-fit: contain; background: var(--piano-stage);
+  border-radius: var(--r-lg);
+  &[data-mirrored] { transform: scaleX(-1); }
+}
+
+.lesson-call {
+  position: absolute; z-index: 9000; box-sizing: border-box;
+  display: flex; flex-direction: column; gap: var(--sp-5);
+  color: var(--piano-fg); background: var(--piano-bg); font-family: 'Roboto Condensed', system-ui, sans-serif;
+
+  header, &.lesson-call--ring { display: flex; flex-direction: row; align-items: center; gap: 1rem; }
+  header > :nth-child(2) { margin-inline-end: auto; }
+  strong { font-size: var(--t-title); }
+  [role='status'] { color: var(--piano-muted); font-size: var(--t-body); }
+  [role='alert'] { color: var(--piano-danger); font-size: var(--t-body); }
+  button {
+    display: inline-flex; align-items: center; gap: .5rem; min-height: 56px; padding-inline: 1.25rem;
+    font: inherit; font-size: var(--t-body); color: inherit; background: none; cursor: pointer;
+    border: 1px solid var(--piano-border); border-radius: var(--r-pill);
+    &:disabled { opacity: .5; }
+  }
+  &__answer.lesson-call__answer { color: var(--piano-accent-ink); background: var(--piano-accent-text); border-color: transparent; }
+  &__leave.lesson-call__leave { border-color: var(--piano-danger); color: var(--piano-danger); }
+  figure { margin: 0; display: flex; flex-direction: column; gap: .5rem; flex: 1 1 0; min-height: 0; }
+  figcaption { color: var(--piano-muted); font-size: var(--t-body); }
+  .lesson-keys { flex: 1 1 0; max-height: 15rem; }
+
+  &--ring { inset: auto 0 0; padding: var(--sp-5); border-top: 1px solid var(--piano-border); strong { margin-inline-end: auto; } }
+  .lesson-level input { height: 48px; width: 10rem; }
+
+  &--full { inset: 0; padding: var(--sp-5); .lesson-face { flex: 2 1 0; } }
+  &--small {
+    inset: auto 0 0; padding: .75rem 1rem; gap: .5rem; border-top: 1px solid var(--piano-border);
+    strong { font-size: var(--t-h); }
+    button { min-height: 48px; }
+    figcaption { display: none; }
+    figure { flex: none; }
+    .lesson-keys { height: 6.5rem; flex: none; }
+    .lesson-face { position: absolute; right: 1rem; bottom: calc(100% + .75rem); width: 15rem; aspect-ratio: 4 / 3; object-fit: cover; }
+  }
+}

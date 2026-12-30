@@ -1,3 +1,5 @@
+import { sha256Bytes } from '#system/utils/sha256.mjs';
+import { DISPATCH_KEY, extensionOrigin } from '#shared-contracts/devices/dispatchExtension.mjs';
 import { matchesAdmittedTarget } from '../utils/admittedTarget.mjs';
 import { markHttpMiddleware } from '#system/http/terminalHttpMount.mjs';
 import { admitScopedApplication, resolveRouteApp } from './permissionGate.mjs';
@@ -79,12 +81,26 @@ export function isStationIngress(handler) {
   return stationIngressHandlers.has(handler);
 }
 
+const DISPATCH = extensionOrigin(sha256Bytes(Buffer.from(DISPATCH_KEY, 'base64')));
+const DISPATCH_STEPS = new Set(['/pair', '/challenge', '/session']);
+
+// Dispatch is a client with a key of its own, and Chromium names it in Origin, which no web page can do. It signs in
+// like any screen and gets nothing else here: no cookie of the browser's counts for it, and it is given none.
+const fromDispatch = req => req.get('Origin') === DISPATCH && req.method === 'POST' && DISPATCH_STEPS.has(req.path)
+  && req.get('Cookie') === undefined && req.body?.browser === undefined;
+
 // Android's native challenge exchange sends no browser Origin.
 // Screens pair at whatever secure address the station answers on.
-export function stationIngress() {
+// `enforce: false` (access mode off or warn) lets another origin through and logs it, as the access rules do; TLS is asked
+// for in every mode, since a screen's session is in the answer. Web pages of other sites are refused before this, by crossSiteGuard.
+export function stationIngress({ enforce = true, logger = null } = {}) {
   const handler = markHttpMiddleware((req, res, next) => {
     const here = 'https://' + req.get('Host')?.toLowerCase();
-    if (!req.secure || (req.get('Origin') !== undefined && req.get('Origin') !== here)) return res.sendStatus(403);
+    if (!req.secure) return res.sendStatus(403);
+    const origin = req.get('Origin');
+    if (origin === undefined || origin === here || fromDispatch(req)) return next();
+    if (enforce) return res.sendStatus(403);
+    logger?.sampled?.('access.station.would_refuse', { step: req.path, origin: origin.slice(0, 200) }, { maxPerMinute: 20 });
     return next();
   });
   stationIngressHandlers.add(handler);
@@ -152,7 +168,7 @@ export function pianoStationResolver(pagesScreen, sharedScreenAreas) {
     const station = pagesScreen ? await pagesScreen(req)
       : await currentSharedScreen(req, [operation]) && req.screen;
     if (!station || station.householdId !== req.householdId ||
-        (pagesScreen && !sharedScreenAreas(station.grants ?? []).some(area => area.id === 'piano' && area.act)) ||
+        (pagesScreen && !req.openAtHome && !sharedScreenAreas(station.grants ?? []).some(area => area.id === 'piano' && area.act)) ||
         (req.deviceIdSource === 'header' && req.deviceId !== 'fleet:' + station.id)) return null;
     return { id: station.id, householdId: station.householdId };
   };

@@ -58,3 +58,31 @@ export const dashboard = {
   "fitness:momentum": "FitnessMomentumWidget",
   "fitness:hardware-manager": "HardwareWidget"
 };
+
+export const placeholders = {
+  "fitness:sessions": "SessionsShape",
+  "fitness:weight": "WeightShape",
+  "fitness:nutrition": "NutritionShape",
+  "fitness:upnext": "UpNextShape",
+  "fitness:coach": "CoachShape",
+  "fitness:session-detail": "SessionDetailShape",
+  "fitness:calendar": "CalendarShape",
+  "fitness:longitudinal": "LongitudinalShape",
+  "fitness:suggestions": "SuggestionsShape",
+  "fitness:momentum": "MomentumShape",
+  "fitness:hardware-manager": "HardwareRowShape"
+};
+
+export const widgetLabels = {
+  "fitness:sessions": "Sessions",
+  "fitness:weight": "Weight",
+  "fitness:nutrition": "Nutrition",
+  "fitness:upnext": "Up Next",
+  "fitness:coach": "Coach",
+  "fitness:session-detail": "Session Detail",
+  "fitness:calendar": "Calendar",
+  "fitness:longitudinal": "Longitudinal",
+  "fitness:suggestions": "Suggestions",
+  "fitness:momentum": "Momentum",
+  "fitness:hardware-manager": "Hardware"
+};

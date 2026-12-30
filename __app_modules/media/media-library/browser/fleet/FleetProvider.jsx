@@ -6,14 +6,14 @@ import { subscribeToken } from '../../../../../frontend/src/lib/auth.js';
 // Wires the fleet store to the world: device roster from the Device API
 // (refreshed when the tab regains focus), live state from each device's
 // state topic, staleness from WS connection status.
-import React, { createContext, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from 'react';
+import React, { createContext, useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from 'react';
 import { useVisibleRefresh } from '@/lib/hooks/useVisibleRefresh.js';
-import { observeSocketStatus } from '../../../../../frontend/src/services/observeSocketStatus.js';
 import { DEVICE_STATE_TOPIC } from '@shared-contracts/media/topics.mjs';
-import { subscribeTopic, onStatus, topics } from "../net/ws.js";
+import { subscribeTopic, topics } from "../net/ws.js";
 import { useDeviceTopics } from "../net/useDeviceTopics.js";
 import { screenIdFor, deviceIdForScreen } from "../house/houseApi.js";
 import { useDevices } from "./useDevices.js";
+import { useConnection, useFirstAnswers, useOverdue } from "./useConnection.js";
 import { useAppScreens } from "./useAppScreens.js";
 import { markAppScreens } from "./appScreens.js";
 import { createFleetStore } from "./fleetStore.js";
@@ -61,13 +61,16 @@ function playbackSnapshot(message) {
 
 export function FleetProvider({ children }) {
   const { devices: configuredDevices, loading, error: rosterError, refresh } = useDevices();
+  // A read that never answers must not hold the page: after a while it says so and offers it again.
+  const [listAttempt, setListAttempt] = useState(0);
+  const listOverdue = useOverdue(loading, listAttempt);
+  const retryList = useCallback(() => { setListAttempt(n => n + 1); refresh(); }, [refresh]);
   const directory = useActivityDirectory(!loading && !configuredDevices.length);
   const devices = configuredDevices.length ? configuredDevices : directory;
   const error = directory.length ? null : rosterError;
   // Screens that belong to another app (a piano or Fitness kiosk): marked
   // `appScreen` so destination lists keep them under More.
   const { appScreens, status: appScreensStatus } = useAppScreens();
-  const [connected, setConnected] = useState(true);
   const { clientId, displayName, room, markPlaying, registered } = useClientIdentity();
   const storeRef = useRef(null);
   if (!storeRef.current) storeRef.current = createFleetStore();
@@ -76,6 +79,11 @@ export function FleetProvider({ children }) {
   // RQ-HOUSE-06: every row is named by the household screen registry.
   const registry = useScreenRegistry();
   const refreshRegistry = registry.refresh;
+  const namesOverdue = useOverdue(!registry.loaded);
+  // The screens can be shown by their configured names while the household's own are missing.
+  const namesReady = registry.loaded || namesOverdue;
+  const namesUnread = namesOverdue || (!!registry.error && !registry.screens.length);
+  const unread = useMemo(() => ({ list: listOverdue, names: namesUnread }), [listOverdue, namesUnread]);
   const initialIdentity = useRef({ id: browserDeviceId(clientId), name: displayName, room: room ?? null });
   const lastRegistration = useRef(null);
   useEffect(() => {
@@ -180,23 +188,19 @@ export function FleetProvider({ children }) {
     return () => { if (timer) clearTimeout(timer); };
   }, [browserEntries]);
 
-  useEffect(() => {
-    return observeSocketStatus(onStatus, (status, recovered) => {
-      if (status && status.connected === false) {
-        setConnected(false);
-        store.markAllStale({ exclude: id => id.startsWith('browser:') });
-        mediaLog.wsDisconnected({});
-      } else if (status && status.connected === true) {
-        if (recovered) {
-          refresh();
-          refreshRegistry();
-        }
-        setConnected(true);
-        mediaLog.wsConnected({});
+  const connection = useConnection({
+    onLost: useCallback(() => {
+      store.markAllStale({ exclude: id => id.startsWith('browser:') });
+      mediaLog.wsDisconnected({});
+    }, [store]),
+    onOpen: useCallback((recovered) => {
+      if (recovered) {
+        refresh();
+        refreshRegistry();
       }
-    });
-  }, [store, refresh, refreshRegistry]);
-
+      mediaLog.wsConnected({});
+    }, [refresh, refreshRegistry]),
+  });
   useVisibleRefresh({ reload: refresh });
 
   const entries = useMemo(() => canonicalFleetEntries(browserEntries, registry.byId),
@@ -248,11 +252,18 @@ export function FleetProvider({ children }) {
   // Playback can arrive before the registry. Don't start a poll under
   // an alias while its canonical activity grant is still being resolved.
   const [activityAccess, setActivityAccess] = useState(null);
-  const activities = useFleetActivities(registry.loaded === false ? [] : fleetDevices, connected,
-    { clientId, onAccess: setActivityAccess, store });
+  // Read again when the house is lost or found, not when the first link opens.
+  const [activitiesRead, setActivitiesRead] = useState(() => new Set());
+  const activities = useFleetActivities(namesReady ? fleetDevices : [], connection !== 'lost',
+    { clientId, onAccess: setActivityAccess, onRead: setActivitiesRead, store });
+  // What a screen is in use for decides where it is drawn, so the page waits for that too.
+  const { settled: statesSettled, known: statesKnown } = useFirstAnswers({
+    connection, ids: stateIds, idsKnown: !loading && namesReady,
+    read: fleetDevices.every(device => activitiesRead.has(device.id)),
+  });
   const value = useMemo(
-    () => ({ devices: fleetDevices, entries, activities, activityAccess, store, loading, error, refresh, connected, identity: { clientId, deviceId: browserDeviceId(clientId) }, registry, quiet, appScreens, appScreensStatus }),
-    [activities, activityAccess, fleetDevices, entries, store, loading, error, refresh, connected, clientId, registry, quiet, appScreens, appScreensStatus]
+    () => ({ devices: fleetDevices, entries, activities, activityAccess, store, loading, error, refresh, retryList, unread, connection, statesSettled, statesKnown, identity: { clientId, deviceId: browserDeviceId(clientId) }, registry, quiet, appScreens, appScreensStatus }),
+    [activities, activityAccess, fleetDevices, entries, store, loading, error, refresh, retryList, unread, connection, statesSettled, statesKnown, clientId, registry, quiet, appScreens, appScreensStatus]
   );
 
   return <FleetContext.Provider value={value}>{children}</FleetContext.Provider>;
@@ -269,6 +280,22 @@ async function readActivities(deviceId, since, signal) {
   const snapshot = readSnapshot({ ...page, activities });
   if (Number.isSafeInteger(page.lastContactAt)) snapshot.lastContactAt = page.lastContactAt;
   return snapshot;
+}
+
+// The server holds a read open only for a few seconds, so one that hangs has failed: it must not keep its place among
+// the open reads, or keep what was read before it from being marked as old.
+function readInTime(deviceId, since, signal) {
+  const own = new AbortController();
+  let stop;
+  const ended = new Promise((_, reject) => {
+    stop = () => { own.abort(); reject(new Error('The activity read was ended')); };
+  });
+  const timer = setTimeout(stop, TIMING.ACTIVITY_READ_TIMEOUT_MS);
+  signal.addEventListener('abort', stop, { once: true });
+  return Promise.race([readActivities(deviceId, since, own.signal), ended]).finally(() => {
+    clearTimeout(timer);
+    signal.removeEventListener('abort', stop);
+  });
 }
 
 // Enrolled stations can have a fleet activity grant without access to
@@ -296,23 +323,30 @@ export function useActivityDirectory(enabled) {
   return enabled ? devices : [];
 }
 
-export function useFleetActivities(devices, connected, { clientId, onAccess, store } = {}) {
+export function useFleetActivities(devices, connected, { clientId, onAccess, onRead, store } = {}) {
   const key = JSON.stringify([...new Set(devices.map(d => d.id))].sort());
   // A 403 belongs to the viewer and target. Reconnecting or rediscovering
   // an alias does not change the viewer's access. Signing in or pairing can.
   const [session, changeSession] = useReducer(n => n + 1, 0);
   useEffect(() => subscribeToken(changeSession), []);
-  const viewer = useMemo(() => ({ denied: new Set(), signedOut: new Set(), empty: new Map() }), [clientId, session]);
+  const viewer = useMemo(() => ({ denied: new Set(), signedOut: new Set(), read: new Set(), readAt: new Map(), empty: new Map() }), [clientId, session]);
   const [frames, setFrames] = useState(null);
   useEffect(() => () => store?.forgetDocuments(), [viewer, store]);
   const accessListener = useRef(onAccess);
-  useEffect(() => { accessListener.current = onAccess; }, [onAccess]);
+  const readListener = useRef(onRead);
+  useEffect(() => { accessListener.current = onAccess; readListener.current = onRead; }, [onAccess, onRead]);
   useEffect(() => {
     const ids = JSON.parse(key);
     const controller = new AbortController();
     const timers = new Map();
     const { denied, signedOut } = viewer;
-    setFrames({ viewer, activities: viewer.empty });
+    // What this viewer last read stands until it is read again; while the house is out of touch it is marked as old.
+    setFrames(previous => {
+      if (previous?.viewer !== viewer) return { viewer, activities: viewer.empty };
+      const kept = ids.filter(id => previous.activities.has(id)).map(id => [id, previous.activities.get(id)]);
+      return { viewer, activities: new Map(connected ? kept : kept.map(([id, frame]) => [id, { ...frame, stale: true }])) };
+    });
+    readListener.current?.(new Set(viewer.read));
     function publishAccess() {
       accessListener.current?.({ denied: new Set(denied), signedOut: new Set(signedOut), retry });
     }
@@ -347,7 +381,7 @@ export function useFleetActivities(devices, connected, { clientId, onAccess, sto
       let refused = false;
       let nobody = false;
       try {
-        frame = await readActivities(id, since, controller.signal);
+        frame = await readInTime(id, since, controller.signal);
       } catch (error) {
         // Retry a racing revision from summary. Back off on legacy servers.
         raced = error.status === 409;
@@ -366,13 +400,22 @@ export function useFleetActivities(devices, connected, { clientId, onAccess, sto
       }
       if (frame || refused) store?.receiveDocument(id, frame ? documentOf(frame) : undefined);
       else store?.loseDocument(id);
+      if (frame) viewer.readAt.set(id, Date.now());
+      // A read that failed says nothing about the screen: its last answer stands, marked as old. A refusal takes it
+      // away at once.
       setFrames(previous => {
-        if (!frame && !previous.activities.has(id)) return previous;
+        const last = previous.activities.get(id);
+        if (!frame && !last) return previous;
         const activities = new Map(previous.activities);
         if (frame) activities.set(id, frame);
+        else if (!refused) activities.set(id, { ...last, stale: true });
         else activities.delete(id);
         return { viewer, activities };
       });
+      if (!viewer.read.has(id)) {
+        viewer.read.add(id);
+        readListener.current?.(new Set(viewer.read));
+      }
       if (delay === null) {
         denied.add(id);
         publishAccess();
@@ -395,6 +438,17 @@ export function useFleetActivities(devices, connected, { clientId, onAccess, sto
       timers.forEach(timer => clearTimeout(timer));
     };
   }, [key, connected, viewer, store]);
+  // What is marked as old stands for as long as a silent screen's state does, whatever the reads are doing.
+  useEffect(() => {
+    const endOf = ({ viewer: { readAt } }, id) => (readAt.get(id) ?? 0) + TIMING.BROWSER_UNCERTAIN_AFTER_MS;
+    const ends = [...(frames?.activities ?? [])].filter(([, frame]) => frame.stale).map(([id]) => endOf(frames, id));
+    if (!ends.length) return undefined;
+    const timer = setTimeout(() => setFrames(previous => ({
+      ...previous,
+      activities: new Map([...previous.activities].filter(([id, frame]) => !frame.stale || endOf(previous, id) > Date.now())),
+    })), Math.max(0, Math.min(...ends) - Date.now()));
+    return () => clearTimeout(timer);
+  }, [frames]);
   // Never show the previous viewer's activity while the new effect starts.
   return frames?.viewer === viewer ? frames.activities : viewer.empty;
 }

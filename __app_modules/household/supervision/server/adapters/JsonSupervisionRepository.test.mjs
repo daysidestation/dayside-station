@@ -1,4 +1,4 @@
-import {it,expect,afterEach} from 'vitest';
+import {vi,it,expect,afterEach} from 'vitest';
 import {mkdtemp,rm,access} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -50,4 +50,21 @@ it('does not write when the lock is lost while the transaction runs',async()=>{
  const repository=new JsonSupervisionRepository({path,acquireLock:async()=>({release:async()=>{},onLost:callback=>{lose=callback;}})});
  await expect(repository.transaction(state=>{state.epoch=1;lose();})).rejects.toThrow(/closed|lost/);
  await expect(access(path)).rejects.toMatchObject({code:'ENOENT'});
+});
+
+it('isolates returned data without cloning an entire freshly parsed ledger per poll', async () => {
+  const repository = new JsonSupervisionRepository({ path: await ledgerPath(),
+    acquireLock: async () => ({ onLost() {}, release() {} }) });
+  await repository.transaction(state => { state.audit.push({ action: 'start' }); });
+  const clone = vi.spyOn(globalThis, 'structuredClone');
+  try {
+    const first = await repository.read();
+    first.audit.length = 0;
+    const count = await repository.transaction(state => state.audit.length);
+    expect(count).toBe(1);
+    expect(clone.mock.calls.some(([value]) => value?.schema === 'dayside.supervision/v1')).toBe(false);
+  } finally {
+    clone.mockRestore();
+    await repository.close();
+  }
 });

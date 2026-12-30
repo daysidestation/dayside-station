@@ -1,5 +1,8 @@
 # Pokémon Red: RAM research notes
 
+> Research from 2026-11-21. "Draft" means the sidecar draft it produced; the sidecar next to the ROM is what runs.
+> Which regions the console can read (save RAM, HRAM, GBA IWRAM) and in which play mode: [Memory regions](../emulator-game-hooks.md#memory-regions) and [Games mapped](../emulator-game-hooks.md#games-mapped).
+
 ROM: SHA-1 `ea9bcae617fdf159b045185467ae58b2e4a48b9a`, "Pokemon - Red Version (USA, Europe) (SGB Enhanced)".
 Header version byte 0x00, CGB flag 0x00. This is exactly what pret/pokered builds as `pokered.gbc`
 (`roms.sha1` in the repo). Both copies in `media/emulation/gb/roms/` (`PokemonRed.gb` and
@@ -104,7 +107,7 @@ All addresses are WRAM ($C000-$DFFF), readable, `disasm-symbol` confidence unles
 | wNumSafariBalls | DA47 | 1 | | no |
 | wPlayTimeHours/Maxed/Minutes/Seconds/Frames | DA41-DA45 | 1 each | play clock | no |
 | wBoxCount | DA80 | 1 | | no |
-| hJoyHeld | FFB4 | 1 | buttons held | unreadable: hram |
+| hJoyHeld | FFB4 | 1 | buttons held | HRAM |
 
 ## Conflicts between sources
 

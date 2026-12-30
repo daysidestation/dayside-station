@@ -3,6 +3,7 @@ import { formatLocalTimestamp } from '#domains/core/utils/time.mjs';
 import { ScaleCapture } from "./ScaleCapture.mjs";
 
 const WINDOW_MS = 15 * 60 * 1000;
+const REFUSAL_REPEAT_MS = 60 * 1000;
 // Uncounted placements are retained so their evidence is re-reconciled on the
 // next placement and at boot. That list must be BOUNDED: an entry deliberately
 // held for a human (unknown tare above the container threshold, or no density
@@ -15,10 +16,12 @@ const empty = () => ({ grams: null, unit: null, density: null, container: null, 
 
 /** Hardware ingress is durable before any awaited processing. Placement IDs,
  * capture IDs, baseline and deadlines survive restart. Quietness closes a batch
- * of evidence, not the food's 72-hour review window. There is no message sender. */
+ * of evidence, not the food's 72-hour review window. The only thing it tells a
+ * person is why a scan was refused (`tellRefusal`): nothing is recorded for one, so
+ * the food log cannot show it. */
 export function createObservationService({ scaleGateway, observationStore: store, nutribotContainer,
   foodLogStore, userId, conversationId = null, scaleConfig = {}, timezone, clock, scheduler,
-  commitQuietMs = 25000, logger = {}, newId = uuidv4 }) {
+  commitQuietMs = 25000, tellRefusal = null, logger = {}, newId = uuidv4 }) {
   if (!scaleGateway?.subscribe || !store?.loadPlacements || !foodLogStore || !nutribotContainer?.getFoodLogReview
     || !userId || !clock || !scheduler?.setTimeout) throw new Error('Scale observation service requires durable capture dependencies');
   const capture = new ScaleCapture({ foodLogs: foodLogStore, review: nutribotContainer.getFoodLogReview(),
@@ -225,7 +228,17 @@ export function createObservationService({ scaleGateway, observationStore: store
     setWeight(id, { grams, unit });
     await queues.get(id);
   };
-  const refreshPrompt = id => {
+  // A scanner re-fires while its trigger is held: say each reason once a minute.
+  const toldAt = new Map();
+  const tell = (id, notice) => {
+    if (now() - (toldAt.get(notice) ?? -Infinity) < REFUSAL_REPEAT_MS) return;
+    toldAt.set(notice, now());
+    Promise.resolve().then(() => tellRefusal?.(notice)).then(sent => {
+      if (sent?.ok === false) logger.warn?.('nutrition.scale.refusal_not_delivered', { scaleId: id, notice });
+    }, error => logger.warn?.('nutrition.scale.refusal_not_delivered', { scaleId: id, notice, error: error.message }));
+  };
+  const refreshPrompt = (id, notice = null) => {
+    if (notice) tell(id, notice);
     const p = stateFor(id).placement;
     return p ? enqueue(id, () => reconcile(id, p)) : Promise.resolve(false);
   };

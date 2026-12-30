@@ -20,6 +20,8 @@ import { YamlComposerSongStore as ComposerSongStore } from './YamlComposerSongSt
 const configService = {
   getUserDir: (id) => `/data/users/${id}`,
   getUserProfile: (id) => (['kc', 'learner1'].includes(id) ? { id } : null),
+  getDefaultHouseholdId: () => 'home',
+  getHouseholdUsers: () => ['kc', 'learner1'],
   getHouseholdAppConfig: () => ({ composer: { versions_keep: 5, share_tag: 'family' } }),
 };
 const store = () => new ComposerSongStore({ configService, logger: { info() {}, warn() {}, debug() {} } });

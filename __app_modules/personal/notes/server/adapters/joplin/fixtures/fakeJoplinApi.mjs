@@ -6,6 +6,7 @@
 export function fakeJoplinApi({ token = 'test-token', clock = Date.now } = {}) {
   const folders = [];
   const notes = [];
+  const trash = [];
   let last = 0;
   const nextId = () => { last += 1; return last.toString(16).padStart(32, '0'); };
   const pick = (row, fields) => Object.fromEntries(fields.split(',').map((field) => [field, row[field] ?? '']));
@@ -34,11 +35,13 @@ export function fakeJoplinApi({ token = 'test-token', clock = Date.now } = {}) {
     if (!id && method === 'GET') return page([...notes].sort((a, b) => b.updated_time - a.updated_time), url);
     if (!id && method === 'POST') {
       const now = clock();
-      const note = { id: nextId(), parent_id: sent.parent_id ?? '', title: sent.title, body: sent.body, created_time: now, updated_time: now, source_url: sent.source_url ?? '' };
+      if (sent.id && [...notes, ...trash].some((row) => row.id === sent.id)) return new Response(null, { status: 500 });
+      const note = { id: sent.id ?? nextId(), parent_id: sent.parent_id ?? '', title: sent.title, body: sent.body, created_time: now, updated_time: now, source_url: sent.source_url ?? '' };
       notes.push(note);
       return Response.json(note);
     }
-    const note = notes.find((row) => row.id === id);
+    // As the real service does: a note in the trash still answers a plain read.
+    const note = notes.find((row) => row.id === id) ?? (method === 'GET' ? trash.find((row) => row.id === id) : undefined);
     if (!note) return new Response(null, { status: 404 });
     if (method === 'GET') return Response.json(pick(note, url.searchParams.get('fields') ?? 'id,title'));
     if (method === 'PUT') {
@@ -46,7 +49,7 @@ export function fakeJoplinApi({ token = 'test-token', clock = Date.now } = {}) {
       return Response.json(note);
     }
     if (method === 'DELETE') {
-      notes.splice(notes.indexOf(note), 1);
+      trash.push(...notes.splice(notes.indexOf(note), 1).map((row) => ({ ...row, deleted_time: clock() })));
       return new Response(null, { status: 204 });
     }
     return new Response(null, { status: 405 });

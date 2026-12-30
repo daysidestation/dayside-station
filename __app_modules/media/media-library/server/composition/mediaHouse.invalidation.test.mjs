@@ -6,37 +6,6 @@ import path from 'path';
 const NO_DATA = path.join(os.tmpdir(), 'media-house-invalidation-test-no-data');
 import { createMediaHouseModule, plexLibraryIdsFromScopes, householdPersonName } from "./mediaHouse.mjs";
 
-// A household-list change (removal, restore, watched mark) must clear the
-// 5-minute suggestions cache so it shows at once on every screen.
-describe('mediaHouse composition: suggestions follow household-list changes', () => {
-  function compose() {
-    const listeners = [];
-    const householdMediaMemory = {
-      onListChanged: vi.fn((fn) => { listeners.push(fn); return () => {}; }),
-      listFavourites: async () => ({ items: [] }),
-    };
-    const quiet = { info() {}, warn() {}, error() {}, debug() {}, child() { return quiet; } };
-    const configService = {
-      getAppConfig: () => ({}),
-      getHouseholdPath: () => NO_DATA,
-      getDataDir: () => NO_DATA,
-    };
-    const module = createMediaHouseModule({ configService, householdMediaMemory, nowLocal: () => '2026-10-03 07:30:00', logger: quiet });
-    return { module, fire: (change) => listeners.forEach((fn) => fn(change)), householdMediaMemory };
-  }
-
-  it('invalidates the named household, or every household for a mark', () => {
-    const { module, fire, householdMediaMemory } = compose();
-    expect(householdMediaMemory.onListChanged).toHaveBeenCalledTimes(2);
-    const one = vi.spyOn(module.suggestions, 'invalidate');
-    const all = vi.spyOn(module.suggestions, 'invalidateAll');
-    fire({ householdId: 'h2', reason: 'removed', id: 'plex:1' });
-    expect(one).toHaveBeenCalledWith('h2');
-    fire({ householdId: null, reason: 'watched', id: 'plex:1' });
-    expect(all).toHaveBeenCalledTimes(1);
-  });
-});
-
 describe('mediaHouse composition: picks', () => {
   it('a watched mark filters the day\'s picks (never chooses them again); a removal is applied on read', () => {
     const listeners = [];

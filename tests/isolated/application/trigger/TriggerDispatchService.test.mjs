@@ -288,6 +288,40 @@ describe('TriggerDispatchService — debounce', () => {
     expect(wakeAndLoadService.execute).toHaveBeenCalledTimes(1); // unchanged
   });
 
+  test('a location with its own window uses it instead of the default', async () => {
+    let now = 0;
+    const wakeAndLoadService = { execute: vi.fn().mockResolvedValue({ ok: true }) };
+    const { nfc } = debounceRegistry;
+    const service = new TriggerDispatchService({
+    ...TEST_RUNTIME,
+      config: { nfc: { ...nfc, locations: { livingroom: { ...nfc.locations.livingroom, debounce_ms: 1000 } } } },
+      contentIdResolver: makeContentIdResolver(),
+      wakeAndLoadService,
+      logger: silentLogger,
+      clock: () => now,
+    });
+    await service.handleTrigger('livingroom', 'nfc', '838e6806');
+    now = 900;
+    expect((await service.handleTrigger('livingroom', 'nfc', '838e6806')).debounced).toBe(true);
+    now = 1100;
+    expect((await service.handleTrigger('livingroom', 'nfc', '838e6806')).debounced).toBeUndefined();
+    expect(wakeAndLoadService.execute).toHaveBeenCalledTimes(2);
+  });
+
+  test('an authorize policy this code does not know refuses the event', async () => {
+    const wakeAndLoadService = { execute: vi.fn().mockResolvedValue({ ok: true }) };
+    const { nfc } = debounceRegistry;
+    const service = new TriggerDispatchService({
+    ...TEST_RUNTIME,
+      config: { nfc: { ...nfc, locations: { livingroom: { ...nfc.locations.livingroom, authorize: { policy: 'adults-only' } } } } },
+      contentIdResolver: makeContentIdResolver(),
+      wakeAndLoadService,
+      logger: silentLogger,
+    });
+    expect(await service.handleTrigger('livingroom', 'nfc', '838e6806')).toMatchObject({ ok: false, code: 'AUTHORIZE_DENIED' });
+    expect(wakeAndLoadService.execute).not.toHaveBeenCalled();
+  });
+
   test('different tag in same window is NOT debounced', async () => {
     const wakeAndLoadService = { execute: vi.fn().mockResolvedValue({ ok: true }) };
     const service = new TriggerDispatchService({

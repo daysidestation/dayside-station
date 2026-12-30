@@ -10,15 +10,14 @@
 
 Nine subject shelves, fixed in code (`__app_modules/learning/school/browser/home/subjects.js`
 and its backend twin `SUBJECT_IDS` in
-`2_domains/school/curriculum/unitValidation.mjs`):
+`__app_modules/learning/school/server/domain/curriculum/unitValidation.mjs`):
 
 ```
 english  writing  math  civilization  scripture  science  language  skills  arts
 ```
 
-(The list once read `history` here while the code said `civilization`. That
-drift is what produced a `history/` shelf the datastore never walked and 28
-files nobody could reach.)
+A shelf with any other name is never walked by the datastore, so nothing on it
+reaches a learner.
 
 ## Where each kind of thing lives
 
@@ -29,9 +28,9 @@ files nobody could reach.)
 | `content/school/<subject>/<course>/` | course packages | a person |
 | `content/school/learning-catalog/` | `school.catalog/v1` catalogs, documents, question banks | a person |
 | `content/_staging/school/` | imports, drafts, unfinished courses — **not live** | a person |
-| `household/school/artifacts/print/` | published revisions, derived banks, allocations | `school-docs publish` |
+| `household/school/artifacts/print/` | published revisions, derived banks, allocations | `node tools/cli/school.mjs docs publish` |
 | `household/school/artifacts/calculator/ti-86/` | SchoolCalc device builds | the pack publisher |
-| `household/config/school/surfaces/` | surface profiles | a person |
+| `household/school/surfaces/` | surface profiles | a person |
 
 `content/_staging/` is a **sibling** of `content/school/`, not a child. That is
 what keeps it out of `ContentTreeManifest`, which walks the school content tree
@@ -44,10 +43,8 @@ A lesson reaches a learner only when `provenance.reviewState` is `approved` —
 on the right shelf, with a resolving bank, and still be withheld; the catalog
 reports it in `units` but not in `publishable`, and the units endpoint 404s it.
 
-That is the intended fail-safe for material whose authoring is unfinished. The
-six Big Fat Notebook courses promoted 2026-08-16 use it: 36 lessons whose final
-approval round was clean are `approved`, and 41 still carrying a
-`decision: rewrite` are `draft` — live on the shelf, invisible to a child.
+That is the intended fail-safe for material whose authoring is unfinished: a
+`draft` lesson sits on the shelf, invisible to a child.
 
 
 Course packages resolve from the subject shelf directly. The
@@ -59,7 +56,7 @@ us-capitals — and it is self-contained. Its units, documents, manifests and
 quizzes all sit inside it, so a work can be read, moved or deleted as one thing:
 
 ```
-history/us-capitals/
+civilization/us-capitals/
 ├── units/       us-capitals.01.yml   us-capitals.02.yml
 ├── documents/   us-capitals-study.yml   us-capitals-omr.yml
 └── quizzes/     us-capitals-quiz.yml    us-state-capitals.yml
@@ -171,13 +168,12 @@ machine-checkable equation answer, an invalid rounding choice, or mixed
 measurement dimensions in a reasonable-estimate pool. A course-wide pass also
 rejects a question repeated in another bank, full-bank clones, and mastery
 items without a specific assessed concept. Every distractor therefore needs an
-authored error model; `decoysFor()` intentionally has no numeric or fraction
-fallback.
+authored error model; there is no generated numeric or fraction fallback.
 
 Before refreshing the live course, run:
 
 ```bash
-npm run test:file -- tools/scripts/generate-elementary-math-course.test.mjs cli/school/math-assets.test.mjs
+npm run test:file -- tools/scripts/generate-elementary-math-course.test.mjs __app_modules/learning/school/cli/math-assets.test.mjs
 node tools/scripts/generate-elementary-math-course.mjs --check --data-dir "$DAYSIDE_BASE_PATH/data" [--course elementary-math-2-3] [--source <dir>]
 node tools/cli/school.mjs decoys audit math/elementary-math-2-3 --data-dir "$DAYSIDE_BASE_PATH/data"
 ```
@@ -210,10 +206,6 @@ moving a work between shelves does not touch a single reference.
 `english/shakespeare-tales/quizzes/the-merchant-of-venice/01-a-risky-bond.yml`.
 The `quizzes/` container is **not** part of the id — it is inserted between the
 work and the rest when resolving. Three segments are the minimum.
-
-That omission is load-bearing: it is what let all 4,616 nested banks keep their
-ids through the 2026-07-30 restructure. Only four loose banks, which had no work
-segment at all, were renamed.
 
 ## What the datastores enforce
 
@@ -259,7 +251,7 @@ know which one your content belongs to (admin advocacy #17):
 | `household/school/artifacts/print/…` | print ARTIFACTS — published revisions, derived banks, allocations | `node tools/cli/school.mjs docs audit` |
 
 `school:certify` does NOT cover the lifecycle curriculum; run the
-school-catalog CLI before mounting new works.
+`node tools/cli/school.mjs catalog validate` before mounting new works.
 
 `catalog validate` resolves each lesson's bank but does not open its
 questions. `node tools/cli/school.mjs catalog banks <subject/course>` runs

@@ -3,13 +3,17 @@ import { ActionIcon, Button, Group, Stack, Text, Textarea, Title } from '@mantin
 import { IconLink, IconPlus, IconScreenShare, IconX } from '@tabler/icons-react';
 import { PlainButton } from "../shared/PlainButton.jsx";
 import { AppThemeProvider } from '@/lib/ui';
+import { stationOrigin } from '@/lib/stationAddress.js';
 import { MEDIA_PACK } from '../theme/mediaTheme.js';
 import useDocumentTitle from '@/hooks/useDocumentTitle.js';
 import { ClientIdentityProvider } from '../identity/ClientIdentityProvider.jsx';
 import { FleetProvider } from '../fleet/FleetProvider.jsx';
 import { PeekProvider } from '../peek/PeekProvider.jsx';
 import { bookmarklet } from '../../../../household/share/chromium/share/bookmarklet.js';
+import { inDispatch } from '../search/link/sharedPage.js';
+import { mayPlay } from '../search/link/screenSender.js';
 import { forgetLinks } from '../search/link/linkMemory.js';
+import { stationPicture } from '../shell/useScreenPages.js';
 import { ShareTabs } from './ShareTabs.jsx';
 import { readShare, shareProposal } from './shareInput.js';
 import { clearHistory, forgetShare, readHistory, recordShare, restoreHistory } from './shareHistory.js';
@@ -39,7 +43,7 @@ function RecentShares({ items, onOpen, onForget, onClear, onUndo }) {
     </Group>
     {items.map(e => <Group key={e.url} wrap="nowrap" gap="xs" className="share-page__recent-row">
       <PlainButton className="share-page__recent-open" onClick={() => onOpen(e)} aria-label={`Share again: ${e.title || e.url}`}>
-        {e.thumbnail ? <img className="share-page__recent-cover" src={e.thumbnail} referrerPolicy="no-referrer" alt="" />
+        {e.thumbnail ? <img className="share-page__recent-cover" src={stationPicture(e.thumbnail)} referrerPolicy="no-referrer" alt="" />
           : <span className="share-page__recent-cover"><IconLink size={18} stroke={1.75} aria-hidden /></span>}
         <span style={{ minWidth: 0 }}>
           <Text size="sm" c="dark.0" lineClamp={1}>{e.title || new URL(e.url).hostname}</Text>
@@ -57,14 +61,14 @@ function ManualEntry({ problem, onSubmit }) {
   const submit = words => { if (words.trim()) onSubmit(shareProposal({ text: words })); };
   return <Stack gap="sm">
     {problem && <Text size="sm" role="alert" id="share-problem">{problem}</Text>}
-    <Textarea aria-label="Link or text" aria-describedby={problem ? 'share-problem' : undefined} placeholder="Paste a link, Zoom invitation, or note" autoComplete="off" autoFocus data-autofocus
+    <Textarea aria-label="Link or text" aria-describedby={problem ? 'share-problem' : undefined} placeholder="Paste a link or write a note" autoComplete="off" autoFocus data-autofocus
       spellCheck={false} rows={4} value={text}
       onChange={e => setText(e.currentTarget.value)}
       onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(text); } }}
       // What is pasted into the empty field is the whole share, and nothing is sent by looking at it.
       onPaste={e => { const words = e.clipboardData?.getData('text') ?? ''; if (!text && words.trim()) { e.preventDefault(); submit(words); } }} />
     {text.trim() && <Button style={{ alignSelf: 'flex-end' }} onClick={() => submit(text)}>Continue</Button>}
-    {window.parent === window && <details>
+    {!inDispatch() && <details>
       <summary>Share from your bookmarks bar</summary>
       <Text size="sm" mt="xs">Create a bookmark named Share to Dayside and paste this code into its URL field. Open it on a page to review the link here.</Text>
       <Textarea mt="xs" label="Bookmark URL" readOnly autosize onFocus={event => event.target.select()}
@@ -74,32 +78,20 @@ function ManualEntry({ problem, onSubmit }) {
 }
 
 /** Its own window: it must stay open while it shares, and Dispatch's popout closes at the first press elsewhere. It fits itself to what is in it. */
-const openScreenShare = () => window.open('/share/screen', 'dayside-screen-share', 'popup,width=460,height=300');
+const openScreenShare = () => window.open(stationOrigin() + '/share/screen', 'dayside-screen-share', 'popup,width=460,height=300');
 const canShareScreen = typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getDisplayMedia;
 
 const PROBLEM = 'This could not be read as a link or a note. Paste it here.';
 
 function ShareContent({ proposal, destinations, onSent, onPick }) {
   const tabs = <ShareTabs key={proposal.url ?? proposal.text} proposal={proposal} destinations={destinations} onSent={onSent} onPick={onPick} />;
-  return proposal.kind === 'link'
+  return proposal.kind === 'link' && mayPlay(proposal.url, proposal.sent, proposal.title)
     ? <ClientIdentityProvider><FleetProvider><PeekProvider>{tabs}</PeekProvider></FleetProvider></ClientIdentityProvider> : tabs;
 }
 
-/** Inside Dispatch's popout, says when this page can be seen. Until then Dispatch shows its own drawing of it (popup.html). */
-function useReadyFrame() {
-  useEffect(() => {
-    if (window.parent === window) return undefined;
-    let left = false;
-    const say = () => { if (!left) window.parent.postMessage({ dayside: 'ready' }, '*'); };
-    // With its own typeface, so that the words do not change shape once they are there.
-    Promise.resolve(document.fonts?.ready).then(say, say);
-    return () => { left = true; };
-  }, []);
-}
-
-export default function SharePage({ takeEntry, destinations }) {
+/** `mark`: the logo's address. `tools`: more buttons in the header. `over`: what stands in place of the share, which keeps its words meanwhile. */
+export default function SharePage({ takeEntry, destinations, mark = '/icon.svg', tools = null, over = null }) {
   useDocumentTitle('Dayside Dispatch');
-  useReadyFrame();
   const [proposal, setProposal] = useState(() => readShare(takeEntry()));
   const [recent, setRecent] = useState(readHistory);
   const [before, setBefore] = useState(null);
@@ -118,19 +110,23 @@ export default function SharePage({ takeEntry, destinations }) {
   const pick = ({ url, title, cover }) => go(shareProposal({ url, title, name: title, cover: cover ?? '' }));
   return <AppThemeProvider pack={MEDIA_PACK} forceColorScheme="dark"><main className="share-page">
     <div className="share-page__fit">
-        <Stack gap="md">
+        <Stack gap="xs">
           <Group justify="space-between" className="share-page__head">
-            <Group gap="xs"><img src="/icon.svg" width="28" height="28" alt="" /><Title order={1} size="h2">Dayside Dispatch</Title></Group>
+            <Group gap="xs"><img src={mark} width="28" height="28" alt="" /><Title order={1} size="h2">Dayside Dispatch</Title></Group>
             <Group gap={0} wrap="nowrap" className="share-page__edge">
+              {tools}
               {canShareScreen && <IconButton label="Share your screen" icon={IconScreenShare} onClick={openScreenShare} />}
               {readable && <IconButton label="Share something else" icon={IconPlus} onClick={() => go({ kind: 'empty' })} />}
             </Group>
           </Group>
+          {over}
+          <Stack gap="md" display={over ? 'none' : undefined}>
           {readable ? <ShareContent proposal={proposal} destinations={destinations} onPick={pick} onSent={entry => { setBefore(null); setRecent(recordShare(entry)); }} />
             : <ManualEntry problem={proposal.kind === 'empty' ? null : proposal.problem ?? PROBLEM} onSubmit={go} />}
           {!readable && <RecentShares items={recent} onOpen={open}
             onForget={url => { forgetLinks(url); remove(() => forgetShare(url)); }} onClear={() => { forgetLinks(); remove(clearHistory); }}
             onUndo={before && (() => { setRecent(restoreHistory(before)); setBefore(null); })} />}
+          </Stack>
         </Stack>
     </div>
   </main></AppThemeProvider>;

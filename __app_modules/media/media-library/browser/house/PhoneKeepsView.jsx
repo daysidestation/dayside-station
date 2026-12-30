@@ -12,7 +12,7 @@
 // On a wide window the page is a pane beside the house's devices (house/KeepsDeviceList.jsx),
 // so the way back, the other phones and every Remote stay in reach in every state.
 // Reads through PhoneKeepsProvider, so it refreshes only while shown.
-import React, { useContext, useEffect, useMemo, useState } from 'react';
+import React, { useContext, useEffect, useMemo } from 'react';
 import { Button, Title } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
 import { IconArrowLeft, IconBook, IconChevronRight, IconDownload, IconLayoutGrid, IconMusic } from '@tabler/icons-react';
@@ -23,6 +23,8 @@ import { phonePage, formatBytes, KEEP_PROBLEM_STATES } from "../cast/phoneKeeps.
 import { useNav } from "../shell/NavProvider.jsx";
 import { SearchLauncherContext } from "../shell/SearchLauncherContext.js";
 import { findAreas } from "../browse/findAreas.js";
+import { ArtCollection } from "../shared/ArtCollection.jsx";
+import { ArtFrame } from "../shared/ArtFrame.jsx";
 import { PlainButton } from "../shared/PlainButton.jsx";
 import { clockTime } from "./houseCopy.js";
 import { KeepsDeviceList, useKeepsDevices } from "./KeepsDeviceList.jsx";
@@ -36,13 +38,9 @@ function coverSrc(contentId) {
   return `/api/v1/display/${encodeURIComponent(source)}/${rest.join(':').split('/').map(encodeURIComponent).join('/')}`;
 }
 
-/** The item's picture, or the sign for a kept item when it has none. */
-function Cover({ contentId }) {
-  const [failed, setFailed] = useState(false);
-  const src = coverSrc(contentId);
-  if (!src || failed) return <span className="keeps-cover keeps-cover--none" aria-hidden><IconMusic size={20} /></span>;
-  return <img className="keeps-cover" src={src} alt="" loading="lazy" onError={() => setFailed(true)} />;
-}
+/** A kept item with its picture; the phone reports no shape, so every one stands whole in a square. */
+const pictured = (it) => ({ ...it, id: it.contentId, thumbnail: coverSrc(it.contentId) });
+const Cover = ({ it }) => <ArtFrame item={pictured(it)} icon={IconMusic} />;
 
 const CONFIG_PATH = 'api/v1/media/config';
 // The areas a phone keeps from: music and books (the Find section's kinds).
@@ -90,7 +88,7 @@ function LibraryAreas() {
   const launcher = useContext(SearchLauncherContext);
   const config = useApiResource(CONFIG_PATH, { label: 'Media search scopes' });
   const areas = useMemo(() => findAreas(config.data?.searchScopes).filter((area) => AREA_ICONS[area.icon]), [config.data]);
-  const browse = () => (goToArea ? goToArea('browse') : push('browse', {}));
+  const browse = () => (goToArea ? goToArea('catalog') : push('browse', {}));
   const open = (area) => {
     if (area.action.kind === 'browse') push('browse', { path: area.action.path, label: area.action.label });
     else if (launcher?.openSearchIn) launcher.openSearchIn(area.action.scopeKey);
@@ -112,7 +110,7 @@ function LibraryAreas() {
         })}
         <li>
           <PlainButton className="keeps-area keeps-area--all" data-testid="phone-keeps-browse" onClick={browse}>
-            <IconLayoutGrid size={18} stroke={1.6} aria-hidden /><span>Browse the library</span><IconChevronRight size={16} aria-hidden />
+            <IconLayoutGrid size={18} stroke={1.6} aria-hidden /><span>Browse the catalog</span><IconChevronRight size={16} aria-hidden />
           </PlainButton>
         </li>
       </ul>
@@ -125,10 +123,12 @@ const dayOf = (iso) => (iso ? clockTime(iso).replace(/,? \d{1,2}:\d{2}.*$/, '') 
 export function PhoneKeepsView({ deviceId }) {
   const { phones, views, run, refresh } = usePhoneKeeps();
   useWatchPhoneKeeps(null, { always: true });
-  const { pop, push, backDestination } = useNav();
+  const { pop, push, backDestination, nameEntry } = useNav();
   const phone = phones.find((p) => p.id === deviceId) ?? { id: deviceId, name: deviceId };
   const view = views[deviceId];
   const page = phonePage(phone, view);
+  const knownName = phones.find((p) => p.id === deviceId)?.name;
+  useEffect(() => { nameEntry?.(knownName); }, [nameEntry, knownName]);
   useEffect(() => { mediaLog.phoneKeepsPageShown?.({ deviceId }); }, [deviceId]);
   // A wide window has room for the house's devices beside the phone; the way back heads that list.
   const devices = useKeepsDevices();
@@ -139,7 +139,7 @@ export function PhoneKeepsView({ deviceId }) {
   const back = (
     <Button variant="subtle" color="gray" size="compact-sm" className="keeps-back house-action" leftSection={<IconArrowLeft size={16} aria-hidden />}
       data-testid="phone-keeps-back" onClick={() => pop()}>
-      {backDestination ?? 'Devices'}
+      {backDestination}
     </Button>
   );
   const head = (status) => (
@@ -197,7 +197,7 @@ export function PhoneKeepsView({ deviceId }) {
   const open = (it) => push('detail', { contentId: it.contentId });
 
   const items = (install) => (
-    <ul className="keeps-items">
+    <ArtCollection as="ul" className="keeps-items" items={[...install.groups.flatMap((g) => g.units), ...install.loose].map(pictured)}>
       {install.groups.map((g) => (
         <li key={g.id} className="keeps-group" data-testid="phone-keeps-group" data-group={g.id}>
           <div className="keeps-group-head">
@@ -214,7 +214,7 @@ export function PhoneKeepsView({ deviceId }) {
         </li>
       ))}
       {install.loose.map((it) => <KeptRow key={it.contentId} it={it} onOpen={open} onRemove={() => remove(install, it)} />)}
-    </ul>
+    </ArtCollection>
   );
 
   // A phone never seen says so where a seen one says whether it is connected.
@@ -239,10 +239,10 @@ export function PhoneKeepsView({ deviceId }) {
       {page.waiting.length > 0 && (
         <section className="keeps-section" data-testid="phone-keeps-waiting">
           <Title order={2}>Waiting for {page.name}</Title>
-          <ul className="keeps-items">
+          <ArtCollection as="ul" className="keeps-items" items={page.waiting.map(pictured)}>
             {page.waiting.map((w) => (
               <li key={w.commandId} className="keeps-item" data-testid="phone-keeps-waiting-row">
-                <Cover contentId={w.contentId} />
+                <Cover it={w} />
                 <span className="keeps-item-text">
                   <span className="keeps-item-title">{w.command === 'unkeep' ? 'Remove' : 'Keep'} {w.title ?? w.contentId}{w.asked ? ` · asked ${w.asked}` : ''}{w.handedOver ? ' · sent' : ''}</span>
                 </span>
@@ -252,7 +252,7 @@ export function PhoneKeepsView({ deviceId }) {
                 )}
               </li>
             ))}
-          </ul>
+          </ArtCollection>
         </section>
       )}
       {page.refused.length > 0 && (
@@ -323,7 +323,7 @@ export function PhoneKeepsView({ deviceId }) {
 function KeptRow({ it, onOpen, onRemove }) {
   return (
     <li className="keeps-item" data-testid="phone-keeps-item" data-state={it.state} data-auto={it.auto || undefined}>
-      <Cover contentId={it.contentId} />
+      <Cover it={it} />
       <span className="keeps-item-text">
         <PlainButton className="keeps-item-title" onClick={() => onOpen(it)}>{it.title ?? it.contentId}</PlainButton>
         <span className={`keeps-item-line${KEEP_PROBLEM_STATES.has(it.state) ? ' house-tone--failed' : ''}`}>

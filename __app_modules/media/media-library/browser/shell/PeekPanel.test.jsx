@@ -40,6 +40,8 @@ vi.mock("../controller/useSessionController.js", () => ({
     capabilities: { seekable: true, acked: true },
   }),
 }));
+vi.mock("./PageRemote.jsx", () => ({ default: ({ title, stale, otherwise, children }) => (state.pages
+  ? <div data-testid="page-remote" data-stale={stale}>{title}{children}</div> : otherwise) }));
 vi.mock("../household/PlayedEarlier.jsx", () => ({ PlayedEarlier: () => <div data-testid="mock-played-earlier" /> }));
 vi.mock("../peek/usePeek.js", () => ({ usePeek: () => ({ enterPeek, exitPeek }) }));
 vi.mock("../fleet/useDevice.js", () => ({ useDevice: () => ({ device: { id: 'tv-1', name: 'Living Room TV' }, entry: state.entry }) }));
@@ -124,6 +126,20 @@ describe('PeekPanel with a document open on the screen', () => {
     expect(screen.getByTestId('peek-status')).toHaveTextContent(/^Reading$/);
   });
 
+  it.each([['readable_paged', false], ['image', true]])('something with pages (%s) has the page remote and no player', (format, moves) => {
+    state.pages = true;
+    state.snapshot = { ...document(), currentItem: { contentId: 'x:1', title: 'Lake', format } };
+    if (format === 'image') state.document = null;
+    renderPeekPanel();
+    expect(screen.getByTestId('page-remote')).toHaveTextContent('Lake');
+    expect(screen.queryByTestId('np-transport')).toBeNull();
+    expect(screen.queryByTestId('np-seek')).toBeNull();
+    expect(screen.getAllByText('Lake', { exact: false }).length).toBeGreaterThan(0);
+    expect(screen.queryByTestId('peek-item-title')).toBeNull();
+    expect(Boolean(screen.queryByTestId('peek-move-to') ?? screen.queryByRole('button', { name: /move/i }))).toBe(moves);
+    state.pages = false;
+  });
+
   it('turns pages with the arrow keys', () => {
     state.snapshot = document();
     renderPeekPanel();
@@ -162,9 +178,9 @@ describe('PeekPanel shared target controls', () => {
   });
 
   it('names the actual prior area on its visible Back control', () => {
-    backDestination = 'Browse';
+    backDestination = 'Catalog';
     renderPeekPanel();
-    expect(screen.getByTestId('peek-back')).toHaveTextContent('Browse');
+    expect(screen.getByTestId('peek-back')).toHaveTextContent('Catalog');
     fireEvent.click(screen.getByTestId('peek-back'));
     expect(peekPop).toHaveBeenCalledTimes(1);
   });

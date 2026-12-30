@@ -83,6 +83,25 @@ export const noteRepositoryContract = {
     assert.deepEqual(await service.list(), []);
   },
 
+  'a note that brings its own ID keeps it, and sending it again makes no second one': async (make) => {
+    const notes = make();
+    const service = new NotesService({ repository: notes });
+    const id = 'a1b2c3d4e5f60718293a4b5c6d7e8f90';
+    const draft = { id, title: 'Rope', body: 'Two knots', notebookId: await shelf(notes) };
+    assert.equal(await notes.findNote(id), null);
+    const [first, second] = await Promise.all([service.create(draft), service.create(draft)]);
+    assert.equal(first.id, id);
+    assert.deepEqual({ ...second }, { ...first });
+    assert.equal((await notes.listNotes()).length, 1);
+    await assert.rejects(service.create({ ...draft, body: 'Three knots' }), (error) => error.code === 'note_id_taken');
+    assert.equal((await notes.getNote(id)).body, 'Two knots');
+    for (const bad of ['1', id.toUpperCase(), 7, null]) await assert.rejects(service.create({ ...draft, id: bad }), (error) => error.code === 'invalid_note');
+    // Thrown away before the sender asked again: it does not come back.
+    await notes.trashNote(id);
+    assert.equal((await service.create(draft)).id, id);
+    assert.deepEqual(await notes.listNotes(), []);
+  },
+
   'search finds a note by words in its title or text': async (make) => {
     const notes = make();
     const notebookId = await shelf(notes);

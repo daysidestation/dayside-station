@@ -20,7 +20,7 @@ vi.mock("./NavProvider.jsx", () => ({ useNav: () => nav }));
 
 const world = { store: null, devices: [], identity: {} };
 vi.mock("../fleet/useFleetContext.js", () => ({
-  useFleetContext: () => ({ store: world.store, devices: world.devices, loading: false, error: null, connected: true, refresh: () => {}, identity: world.identity }),
+  useFleetContext: () => ({ store: world.store, devices: world.devices, loading: false, error: null, connection: 'connected', registry: { loaded: true }, statesSettled: true, refresh: () => {}, identity: world.identity }),
 }));
 vi.mock("../cast/useCastTarget.js", () => ({ useCastTarget: () => ({ targetIds: [] }) }));
 vi.mock("../household/useMoveHere.js", () => ({ useMoveHere: () => vi.fn() }));

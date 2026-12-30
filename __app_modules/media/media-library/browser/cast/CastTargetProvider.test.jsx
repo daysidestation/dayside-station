@@ -94,7 +94,7 @@ describe('CastTargetProvider', () => {
     expect(mediaLogStub.aimRestored).toHaveBeenCalledWith(expect.objectContaining({ migrated: false }));
   });
 
-  it('This device is a persisted choice; aiming at a screen ends it; Start fresh returns to it', () => {
+  it('This device is a persisted choice; aiming at a screen ends it; Start over returns to it', () => {
     const { unmount } = render(<CastTargetProvider><Probe /></CastTargetProvider>);
     act(() => { screen.getByTestId('set-two').click(); });
     expect(screen.getByTestId('here')).toHaveTextContent('unaimed');

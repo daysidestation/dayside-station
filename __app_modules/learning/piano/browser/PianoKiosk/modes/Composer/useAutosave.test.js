@@ -18,6 +18,25 @@ describe('useAutosave', () => {
     await act(async () => { vi.advanceTimersByTime(1000); });
     expect(save).toHaveBeenCalledWith('x', { musicxml: 'GOOD', meta: undefined, revision: 1 });
   });
+  it('after another screen saved the song, takes its revision and saves again', async () => {
+    const conflict = Object.assign(new Error('HTTP 409'), { status: 409, body: { current: { revision: 5 } } });
+    const save = vi.fn().mockRejectedValueOnce(conflict)
+      .mockResolvedValueOnce({ ok: true, revision: 6 }).mockResolvedValueOnce({ ok: true, revision: 7 });
+    const { result, rerender } = renderHook(({ st }) => useAutosave({ editorState: st, id: 'x', revision: 1, save, idleMs: 1000 }), { initialProps: { st: { dirty: true, __xml: 'ONE' } } });
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+    expect(save.mock.calls.map(c => c[1].revision)).toEqual([1, 5]);
+    expect(result.current.status).toBe('saved');
+    rerender({ st: { dirty: true, __xml: 'TWO' } });
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+    expect(save).toHaveBeenLastCalledWith('x', { musicxml: 'TWO', meta: undefined, revision: 6 });
+  });
+  it('does not retry a failure that is not a conflict', async () => {
+    const save = vi.fn().mockRejectedValue(Object.assign(new Error('HTTP 500'), { status: 500 }));
+    const { result } = renderHook(() => useAutosave({ editorState: { dirty: true, __xml: 'ONE' }, id: 'x', revision: 1, save, idleMs: 1000 }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(result.current.status).toBe('error');
+  });
   it('blocks the save when serialized xml fails re-parse (validation gate)', async () => {
     const save = vi.fn();
     const { result, rerender } = renderHook(({ st }) => useAutosave({ editorState: st, id: 'x', revision: 1, save, idleMs: 1000 }), { initialProps: { st: { dirty: false, __xml: 'GOOD' } } });

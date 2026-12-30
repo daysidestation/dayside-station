@@ -121,6 +121,7 @@
     "audit:css-ownership": "node tools/scripts/audit-css-ownership.mjs",
     "audit:docs": "node tools/scripts/audit-doc-links.mjs",
     "audit:public": "node tools/scripts/audit-public-tree.mjs",
+    "audit:refusals": "node tools/scripts/audit-access-refusals.mjs",
     "install:assets": "node tools/scripts/install-assets.mjs",
     "test:refactor": "vitest run --config tests/_infrastructure/config/vitest.config.mjs tests/unit/tooling/auditLayerImports.test.mjs tests/unit/tooling/auditDirectFsImports.test.mjs tests/unit/system/vendorError.test.mjs tests/unit/system/systemErrors.test.mjs tests/unit/system/errorHandlerString.test.mjs tests/unit/system/deepMerge.test.mjs tests/unit/system/logging/inputChannelRouting.test.mjs tests/unit/system/logging/sessionEventsFile.test.mjs tests/unit/domains/fitness/zoneSSOT.test.mjs tests/unit/domains/fitness/receiptStats.char.test.mjs tests/unit/domains/messaging/conversationStoredShape.char.test.mjs tests/unit/domains/gratitude/gratitudeStoredShape.char.test.mjs tests/unit/config/timezoneDefault.test.mjs tests/unit/applications/fitness/querySessionsDateWindow.test.mjs tests/unit/applications/fitness/manageAccessEligibility.test.mjs tests/unit/applications/admin/yamlConfigFileService.test.mjs tests/unit/applications/piano/GetCourseProgress.char.test.mjs tests/unit/applications/piano/GetPlayableUnits.char.test.mjs tests/unit/domains/health/foodCatalogStoredShape.char.test.mjs",
     "test:composition-contracts": "vitest run --config tests/_infrastructure/config/vitest.config.mjs --pool=forks __backend/src/5_composition/composition-contract-registry.test.mjs",
@@ -189,7 +190,8 @@
     "audit:links": "node tools/scripts/audit-esm-links.mjs",
     "test:file": "vitest run --config tests/_infrastructure/config/vitest.config.mjs",
     "test:browser": "playwright test --config tests/_infrastructure/config/playwright.config.mjs",
-    "test:browser-platform": "playwright test --config tests/_infrastructure/config/playwright.browser-platform.config.mjs"
+    "test:browser-platform": "playwright test --config tests/_infrastructure/config/playwright.browser-platform.config.mjs",
+    "capture:library": "node tests/isolated/e2e/browser-platform/library-capture/run.mjs"
   },
   "overrides": {
     "form-data@^2.0.0": "^2.5.6",

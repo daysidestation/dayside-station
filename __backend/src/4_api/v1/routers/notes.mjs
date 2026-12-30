@@ -1,6 +1,6 @@
 import { Router } from 'express';
 
-const STATUS = { invalid_note: 400, note_not_found: 404, notebooks_unavailable: 409, page_unreadable: 422 };
+const STATUS = { invalid_note: 400, note_not_found: 404, notebooks_unavailable: 409, note_id_taken: 409, page_unreadable: 422 };
 
 /**
  * `notesFor(username)` answers `{ service }` for that person's notes, or

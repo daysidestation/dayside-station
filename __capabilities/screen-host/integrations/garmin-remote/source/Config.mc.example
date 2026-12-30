@@ -2,4 +2,6 @@
 module Config {
     const HOST = "http://<backend-host>:<port>";
     const DEVICE_ID = "<screen-device-id>";
+    // From `service-key.cli.mjs issue watch-remote`. It can only press remote keys.
+    const SERVICE_KEY = "<service-key>";
 }

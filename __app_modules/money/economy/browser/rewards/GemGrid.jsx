@@ -1,31 +1,17 @@
 import { useState } from 'react';
-import { IconAlien, IconBallTennis, IconBike, IconBook, IconBooks, IconCards, IconChessKnight, IconCircles,
-  IconDeviceGamepad2, IconGridDots, IconLanguage, IconMedal, IconMusic, IconPiano, IconSchool, IconSend,
-  IconStar, IconTrendingUp, IconUser } from '@tabler/icons-react';
+import { IconCalendar, IconHourglassHigh, IconTrophy, IconUser, IconUsers } from '@tabler/icons-react';
+import ActivityIcon from '@/lib/icons/ActivityIcon.jsx';
+import RingIcon from '@/lib/icons/RingIcon.jsx';
 import RewardIcon from './RewardIcon.jsx';
 import { formatMeasure } from './formatMeasure.js';
-import { ExchangeValue } from './WalletSummary.jsx';
-
-const icons = {
-  rings: IconCircles, 'ring-improved': IconTrendingUp, race: IconBike, 'glider-score': IconSend,
-  'invaders-score': IconAlien, 'reflex-streak': IconBallTennis, 'chess-level': IconChessKnight,
-  'checkers-level': IconGridDots, 'piano-practice': IconPiano, 'piano-whole-piece': IconMusic,
-  'card-goal': IconCards, 'story-read': IconBook, 'game-variety': IconDeviceGamepad2,
-  'book-finished': IconBooks, 'cards-mastered': IconLanguage, 'debrief-week': IconStar,
-  'week-met': IconSchool, 'section-week': IconSchool, 'piano-certifications': IconMedal,
-};
-export function ActivityIcon({ activity }) {
-  if (activity === 'tiles-2048-score') return <b className="ec-tiles">2048</b>;
-  if (activity === 'connect-four-level') return <b>4</b>;
-  const Icon = icons[activity] ?? (activity?.startsWith('medallions-') ? IconMedal : IconDeviceGamepad2);
-  return <Icon size="1em" aria-hidden="true" />;
-}
+import { ExchangeValue, RewardAmount } from './WalletSummary.jsx';
 
 const nameOf = (learners, id) => learners.find(row => row.learnerId === id)?.name || id;
 export function Avatar({ id, learners }) {
   const [failed, setFailed] = useState(false);
   const name = nameOf(learners, id);
   return failed ? <span className="ec-avatar">{name[0].toUpperCase()}</span>
+    : id.startsWith('loading-') ? <span className="ec-avatar" />
     : <img className="ec-avatar" src={'/api/v1/static/img/users/' + encodeURIComponent(id)}
       alt={name} onError={() => setFailed(true)} />;
 }
@@ -56,7 +42,6 @@ function ContestBadge({ contest, learners, onSelect }) {
       </span>
     </span>
     <b>{label}</b>
-    <ExchangeValue stone={stone} value={value} />
     {!['leading','empty'].includes(state) && <small className="ec-caption">{caption}</small>}
   </Tag>;
 }
@@ -74,30 +59,75 @@ export function GemGrid({ contests, learners = [], onSelect, title = 'Weekly con
   </section>;
 }
 
-const scoring = { seconds: 'Fastest time', metres: 'Longest distance', rings: 'Most rings',
-  'rings-vs-usual': 'Biggest increase over usual', 'in-a-row': 'Longest streak' };
+const scoring = { seconds: 'Fastest time wins', metres: 'Longest distance wins', rings: 'Most rings wins',
+  'percent-vs-last-week': 'Beat your own last week by the most', 'in-a-row': 'Longest streak wins' };
+
+function Score({ score, unit }) {
+  const words = formatMeasure(score, unit);
+  if (!words) return <span className="ec-score">Unavailable</span>;
+  return unit === 'rings'
+    ? <span className="ec-score" aria-label={words}><RingIcon size="1.2em" />{score.toLocaleString('en-US')}</span>
+    : <span className="ec-score">{words}</span>;
+}
+
+// A shorter time is better, and a change from last week can be below zero: neither is a bar.
+const barred = unit => !['seconds', 'percent-vs-last-week'].includes(unit);
+
+function Standings({ contest, learners, compact }) {
+  const { standings, unit } = contest;
+  const best = Math.max(1, ...standings.map(row => row.value));
+  const waiting = compact ? [] : learners.filter(row => !standings.some(s => s.learnerId === row.learnerId));
+  return <>
+    {standings.map(({ learnerId, value: score, eligible }) => <div className="ec-standing" key={learnerId}>
+      {!compact && <span className="ec-place">{standings.findIndex(row => row.value === score) + 1}</span>}
+      <Avatar id={learnerId} learners={learners} />
+      <b>{nameOf(learners, learnerId)}{!compact && eligible === false && <small>Not eligible this week</small>}</b>
+      {barred(unit) && <span className="ec-track"><span style={{ width: Math.max(0, score / best * 100) + '%' }} /></span>}
+      <Score score={score} unit={unit} />
+    </div>)}
+    {waiting.length > 0 && <div className="ec-waiting">
+      {standings.length > 0 && <h3>No score yet</h3>}
+      <ul>{waiting.map(({ learnerId }) => <li key={learnerId}><Avatar id={learnerId} learners={learners} />{nameOf(learners, learnerId)}</li>)}</ul>
+    </div>}
+  </>;
+}
+
+/** The big stone, its name and what it is worth: the left side of every detail page. */
+export function Prize({ stone, color, value, activity, children }) {
+  return <div className="ec-prize" style={{ '--stone': color }}>
+    <span className="ec-stone">{children ?? <>
+      <RewardIcon type="gems" color={color} size="100%" />
+      <span className="ec-glyph"><ActivityIcon activity={activity} /></span>
+    </>}</span>
+    <b>{stone}</b>
+    <span className="ec-worth"><RewardIcon type="gold" size="1.3em" /><RewardAmount amount={value} unit="Gold" /></span>
+  </div>;
+}
 
 export function ContestDetail({ contest, learners = [], compact = false }) {
-  const { label, color, value, stone, eligibility, standings, unit } = contest;
+  const { label, color, value, stone, eligibility, standings, unit, activity } = contest;
   const { cooldownWeeks, requireTwo, maxPerUser } = eligibility;
   const { state, ids } = result(contest);
-  const best = Math.max(1, ...standings.map(row => row.value));
-  return <section className="ec-panel ec-standings">
+  if (compact) return <section className="ec-panel ec-standings">
     <header><h3><RewardIcon type="gems" color={color || '#8193a8'} />{label}</h3><ExchangeValue {...{ stone, value }} /></header>
-    {!compact && <>
-      <p>{captions[state]}{ids.length > 0 && ' · ' + ids.map(id => nameOf(learners, id)).join(' & ')}
-        {state === 'shared' && ' · One Gem, proceeds split equally'}</p>
-      <small>{scoring[unit] || 'Highest score'} · {cooldownWeeks ? `${cooldownWeeks} week cooldown` : 'No cooldown'}
-        {maxPerUser ? ` · Up to ${maxPerUser} wins each` : ' · Unlimited wins'}
-        {requireTwo && ' · Needs two eligible players'}</small>
-    </>}
-    {!standings.length && <small>{state === 'unavailable' ? 'Scores unavailable' : 'No scores yet'}</small>}
-    {standings.map(({ learnerId, value: score, eligible }) => <div className="ec-standing" key={learnerId}>
-      <Avatar id={learnerId} learners={learners} />
-      <b>{nameOf(learners, learnerId)}</b>
-      {unit === 'rings' && <span className="ec-track"><span style={{ width: (score / best * 100) + '%' }} /></span>}
-      <span>{formatMeasure(score, unit) ?? 'Unavailable'}</span>
-      {!compact && eligible != null && <small>{eligible ? 'Eligible' : 'Ineligible'}</small>}
-    </div>)}
+    <Standings {...{ contest, learners }} compact />
   </section>;
+  const names = ids.map(id => nameOf(learners, id)).join(' & ');
+  const status = { leading: `${names} leads`, tied: `${names} are tied`, won: `${names} won`,
+    shared: `${names} won together and split the Gold`, empty: standings.length ? 'Nobody has beaten last week yet' : 'No scores yet this week. Be the first!',
+    unclaimed: 'Nobody won this week', unavailable: 'Scores unavailable' }[state];
+  return <article className="ec-feature" data-empty={standings.length === 0 || undefined}>
+    <Prize {...{ stone: stone || 'Gem', color: color || '#8193a8', value, activity }} />
+    <div className="ec-feature__main">
+      <header><h2>{label}</h2><p>{status}</p></header>
+      {state !== 'unavailable' && <div className="ec-board"><Standings {...{ contest, learners }} /></div>}
+      <ul className="ec-rules">
+        <li><IconTrophy aria-hidden="true" />{scoring[unit] || 'Highest score wins'}</li>
+        {contest.status === 'pending' && <li><IconCalendar aria-hidden="true" />{['rings', 'ring-improved'].includes(activity) ? 'Ends Saturday at noon' : 'Ends Sunday'}</li>}
+        {cooldownWeeks > 0 && <li><IconHourglassHigh aria-hidden="true" />{cooldownWeeks === 1 ? 'The winner sits out next week' : `The winner sits out ${cooldownWeeks} weeks`}</li>}
+        {maxPerUser > 0 && <li><IconTrophy aria-hidden="true" />Up to {maxPerUser} {maxPerUser === 1 ? 'win' : 'wins'} each</li>}
+        {requireTwo && <li><IconUsers aria-hidden="true" />Needs two players</li>}
+      </ul>
+    </div>
+  </article>;
 }

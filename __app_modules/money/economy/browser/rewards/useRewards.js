@@ -2,9 +2,11 @@ import { visibleContest } from '../../portable/contestVisibility.mjs';
 import { useCallback, useContext, useEffect, useSyncExternalStore } from 'react';
 import { DaysideAPI } from '@/lib/api.mjs';
 import { subscribeToken } from '@/lib/auth.js';
+import getLogger from '@/lib/logging/Logger.js';
 import { getDeviceId } from '@/lib/deviceIdentity.js';
 import { PublicAuthContext } from '@/modules/Auth/PublicAuthContext.jsx';
 import { AccessSessionContext, scopedSessionKey, useAccessSession } from '@/modules/Auth/useAccessSession.js';
+import { useOpenHousehold } from '@/modules/Auth/useOpenHousehold.js';
 import { isPublicDisplay } from '@/modules/Station/isPublicDisplay.js';
 import { stationUnavailable, watchStation } from '@/modules/Station/stationSession.js';
 import { wsService } from '@/services/WebSocketService.js';
@@ -25,8 +27,9 @@ function useIdentity() {
   const admitted = useContext(AccessSessionContext);
   const unavailable = useSyncExternalStore(watchStation, stationUnavailable);
   const display = isPublicDisplay();
-  const ready = auth?.data && !auth.pending && !auth.error;
-  const household = ready && auth.data.sessionMode === 'scoped' ? auth.data.householdId : null;
+  const open = useOpenHousehold();
+  const ready = open || (auth?.data && !auth.pending && !auth.error);
+  const household = ready && !open && auth.data.sessionMode === 'scoped' ? auth.data.householdId : null;
   // Embedded apps can be outside AuthGate.
   const embedded = !display && !admitted ? household : null;
   const checked = useAccessSession(embedded);
@@ -35,14 +38,18 @@ function useIdentity() {
   useEffect(() => {
     if (embedded) return subscribeToken(checked.refresh);
   }, [embedded, checked.refresh]);
-  if (auth?.pending) return undefined;
+  if (auth?.pending && !open) return undefined;
   if (auth && !ready) return null;
   const device = getDeviceId();
+  // Without scoped sign-in (access mode off or warn) nobody signs in to see rewards.
+  // The server still decides each request.
+  if (!display && open) return ['household', open.owner, device];
   if (display) {
     if (unavailable || !ready) return null;
-    const screen = window.dayside?.deviceId || window.__DAYSIDE_DEVICE_ID;
-    if (!screen || !(household || auth.owner)) return null;
-    return ['display', household, auth.owner, screen, device];
+    const screen = window.dayside?.deviceId || window.__DAYSIDE_DEVICE_ID || device;
+    const owner = open ? open.owner : auth.owner;
+    if (!screen || !(household || owner)) return null;
+    return ['display', household, owner, screen, device];
   }
   if (!admitted && !household) return null;
   const session = admitted ?? checked;
@@ -96,6 +103,13 @@ function createStore({ context, learnerId, participants, period }) {
   let state = { ...waiting, ...freshFeed(), refresh: () => read(true) };
   let viewRequest, streamRequest, cursor, queued, denied;
   let viewCount = 0, eventCount = 0;
+  let outcome = null;
+  // The first answer, and every change of outcome after it; a repeat says nothing new.
+  function note(next, level, data) {
+    if (outcome === next) return;
+    outcome = next;
+    getLogger()[level]('economy.rewards.read', { outcome: next, context, period, learnerId: learnerId ?? null, ...data });
+  }
   let unsubscribe, disconnect, stopAuth;
   function publish(patch) {
     state = { ...state, ...patch };
@@ -133,6 +147,7 @@ function createStore({ context, learnerId, participants, period }) {
     viewRequest = new AbortController();
     const { signal } = viewRequest;
     publish({ loading: true, error: null });
+    const startedAt = Date.now();
     try {
       const query = { ...params };
       if (fresh) query.fresh = '1';
@@ -149,8 +164,13 @@ function createStore({ context, learnerId, participants, period }) {
         throw new Error('Older rewards snapshot');
       }
       publish({ view: narrow(view, participants), loading: false });
+      note(view.mode === 'off' ? 'off' : view.learners?.length ? 'ready' : 'empty', 'info',
+        { learners: view.learners?.length ?? 0, contests: view.contests?.length ?? 0, ms: Date.now() - startedAt });
     } catch (error) {
-      if (signal.aborted || failed(error)) return;
+      if (signal.aborted) return;
+      note(error.status === 401 || error.status === 403 ? 'refused' : 'failed', 'warn',
+        { status: error.status ?? null, keptLast: Boolean(state.view), ms: Date.now() - startedAt });
+      if (failed(error)) return;
       const previous = state.view;
       const view = previous && { ...previous, freshness: { ...previous.freshness, fresh: false } };
       publish({ view, error, loading: false });

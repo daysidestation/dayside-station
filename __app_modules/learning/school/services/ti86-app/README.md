@@ -11,9 +11,6 @@ Agenda task -> six-digit code -> one-time relay resolution
 The canonical product, UX, state, content, relay, result, and acceptance
 contract is
 [`__docs/schoolcalc-v1-requirements.md`](../../../../../__docs/reference/school/ti86-app/schoolcalc-v1-requirements.md).
-The earlier broad
-[`__docs/schoolcalc-requirements.md`](../../../../../__docs/reference/school/ti86-app/schoolcalc-requirements.md) is
-superseded reference material.
 
 ## v1 release boundary
 

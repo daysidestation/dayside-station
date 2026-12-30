@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import * as FileIO from '#system/utils/FileIO.mjs';
@@ -381,5 +381,56 @@ it('replays canonical attention preparation and ACK through a fresh actual store
     status: 'delivered',
     botMessageId: '42',
     deliveredAt: at
+  });
+});
+describe('reading an unchanged ledger', () => {
+  const ledger = () => path.join(h.rootForUser('sample'), 'events.jsonl');
+  const read = store => store.read({
+    username: 'sample'
+  });
+  const linesParsed = async work => {
+    const parse = vi.spyOn(JSON, 'parse');
+    try {
+      await work();
+      return parse.mock.calls.length;
+    } finally {
+      parse.mockRestore();
+    }
+  };
+  it('replays only what was appended since the last read', async () => {
+    const store = h.make();
+    await commit(store, 'one', [relevance('active')]);
+    await commit(store, 'two', [relevance('paused')]);
+    const first = await read(store);
+    expect(await linesParsed(() => read(store))).toBe(0);
+    expect(await read(store)).toEqual(first);
+    await commit(store, 'three', [relevance('retired')]);
+    expect(await linesParsed(() => read(store))).toBeLessThanOrEqual(1);
+    const resumed = await read(store);
+    expect(resumed.relevance[refKey].state).toBe('retired');
+    expect(resumed).toEqual(await read(h.make()));
+  });
+  it('gives each reader its own copy', async () => {
+    const store = h.make();
+    await commit(store, 'one', [relevance('active')]);
+    (await read(store)).relevance[refKey].state = 'changed by a caller';
+    expect((await read(store)).relevance[refKey].state).toBe('active');
+  });
+  it('still catches a ledger changed or cut short behind it, and a changed projection', async () => {
+    const store = h.make();
+    await commit(store, 'one', [relevance('active')]);
+    await commit(store, 'two', [relevance('paused')]);
+    const good = fs.readFileSync(ledger(), 'utf8'),
+      projection = path.join(h.rootForUser('sample'), 'state.yml'),
+      goodProjection = fs.readFileSync(projection, 'utf8');
+    expect((await read(store)).health.available).toBe(true);
+    fs.writeFileSync(ledger(), good.replace('active', 'pausex'));
+    expect((await read(store)).health.reason).toBe('WORK_LEDGER_CORRUPT');
+    fs.writeFileSync(ledger(), good.split('\n')[0] + '\n');
+    expect((await read(store)).health.reason).toBe('WORK_PROJECTION_MISMATCH');
+    fs.writeFileSync(ledger(), good);
+    expect((await read(store)).health.available).toBe(true);
+    fs.writeFileSync(projection, goodProjection.replace('paused', 'active'));
+    expect((await read(store)).health.reason).toBe('WORK_PROJECTION_MISMATCH');
   });
 });

@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import * as earnings from './index.mjs';
-import { weeklyRewards } from './rewards.mjs';
+import { rewardDetails, weeklyRewards } from './rewards.mjs';
 import * as schoolRewards from '../../../portable/schoolRewards.mjs';
 import { createPianoAchievementProvider } from '../../../../../learning/piano/server/application/PianoAchievementProvider.mjs';
 
@@ -157,4 +157,13 @@ it('replaces the served fallback and stale makeup penalty with the corrected pro
     count: 1, amount: { silver: 2 }, evidence: [{ program: 'read' }],
   });
   expect(result.totals.silver).toBe(3);
+});
+
+it('lists the rings of every day behind a ring goal, short days too', () => {
+  const ringDays = [{ day: week, rings: 549 }, { day: dates[1], rings: 62 }];
+  const board = evaluate({ rings: 611, ringDays });
+  const rows = rewardDetails({ week, rewards: { gems: [] } }, { learners: [{ learnerId: 'a', lines: board.lines }] }, rules).goals.get('a');
+  expect(find(rows, 'ring-days').days).toEqual([
+    { day: week, rings: 549, met: true }, { day: dates[1], rings: 62, met: false }]);
+  expect(find(rows, 'piano-practice').days).toBeUndefined();
 });

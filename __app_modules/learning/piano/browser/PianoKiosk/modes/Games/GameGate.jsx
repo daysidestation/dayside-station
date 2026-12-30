@@ -77,7 +77,7 @@ import {
   describeDrillStep, drillStanding, drillStepFor, needsDrillResolution, projectDrill, resolveGateDrill,
 } from './gateDrill.js';
 import RepInterstitial from './RepInterstitial.jsx';
-import { resolveLearnerPath } from './gateDailyEscalation.js';
+import { DAILY_ESCALATION_DEFAULTS, dailyChallengeLevel, resolveDailyEscalation, resolveLearnerPath } from './gateDailyEscalation.js';
 import { preloadGame } from '../../../gameRegistry.js';
 import GateCeremony, { CEREMONY_MS } from './GateCeremony.jsx';
 import './GameGate.scss';
@@ -95,6 +95,7 @@ export const GATE_CONFIG_DEFAULTS = Object.freeze({
   // default here would be a second answer to the same question.
   repertoire: null,
   startLevel: null,
+  dailyEscalation: DAILY_ESCALATION_DEFAULTS,
   // Optional household-controlled migration marker.  Changing it starts each
   // learner at their configured level once, instead of resuming a rung earned
   // against an older repertoire.
@@ -147,6 +148,7 @@ export function resolveGateConfig(raw) {
     // fall through to its own default anyway — normalize it here so a caller
     // reading the config sees the same answer the resolver will give.
     startLevel: typeof source.startLevel === 'string' ? source.startLevel : null,
+    dailyEscalation: resolveDailyEscalation(source.dailyEscalation),
     stateVersion: typeof source.stateVersion === 'string' && source.stateVersion.trim()
       ? source.stateVersion.trim()
       : null,
@@ -230,6 +232,8 @@ export function readGateState(
       lastMaterialId: typeof parsed.lastMaterialId === 'string' ? parsed.lastMaterialId : null,
       pickIndex: isCount(parsed.pickIndex) ? parsed.pickIndex : 0,
       earnedGame: readEarnedGame(parsed.earnedGame),
+      ...(typeof parsed.dailyStudyDate === 'string' ? { dailyStudyDate: parsed.dailyStudyDate } : {}),
+      ...(typeof parsed.dailyFloorLevelId === 'string' ? { dailyFloorLevelId: parsed.dailyFloorLevelId } : {}),
       ...(config.stateVersion ? { stateVersion: config.stateVersion } : {}),
     };
   } catch {
@@ -239,6 +243,20 @@ export function readGateState(
 
 function writeGateState(learnerId, state, store = (typeof localStorage !== 'undefined' ? localStorage : null)) {
   try { store?.setItem(gateStateKey(learnerId), JSON.stringify(state)); } catch { /* private mode */ }
+}
+
+/**
+ * The level to ask for now: the child's own rung plus the day's step for the games
+ * already finished, never below the hardest one already served that study day.
+ */
+function levelForToday({ state, levels, config, completedGames, studyDate }) {
+  const base = levelById(levels, state.levelId) ?? startLevelFor(levels, config);
+  if (!config.dailyEscalation.enabled) return { level: base };
+  const { level, dailyStage } = dailyChallengeLevel({
+    levels, baseLevelId: base.id, completedGames, config: config.dailyEscalation,
+    floorLevelId: state.dailyStudyDate === studyDate ? state.dailyFloorLevelId : null,
+  });
+  return { level, daily: { baseRung: base.id, completedGames, dailyStage } };
 }
 
 const makeId = (prefix) => `${prefix}-${globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(16).slice(2)}`}`;
@@ -279,6 +297,8 @@ export function materialName(material) {
  * @param {string} [props.gameLabel] What the child calls the game they are
  *   about to play — it becomes the run's framing ("Play this to start Chess").
  *   Absent, the run keeps its own intent label rather than naming `undefined`.
+ * @param {number} [props.completedGames] Board games finished this study day; with
+ *   `dailyEscalation` on, each step raises the level asked for.
  * @param {(result?:object)=>void} props.onPassed Open the match. Called with the
  *   run's result on a genuine pass, and with NO argument when the gate failed
  *   open — a caller that wants to mint earned minutes (D14) can tell them apart.
@@ -289,7 +309,7 @@ export default function GameGate({
   // The label is what the gate PRINTS; the id is what the ceremony LOOKS UP in
   // the game registry for the icon it opens onto. Both optional: a gate with
   // neither still runs, it just reveals a plain word.
-  gameId = null, gameLabel = null,
+  gameId = null, gameLabel = null, completedGames = 0,
   onPassed, onLeave,
 }) {
   const logger = useMemo(() => getLogger().child({ component: 'piano-game-gate' }), []);
@@ -368,6 +388,7 @@ export default function GameGate({
   const [attempt, setAttempt] = useState(null);
   const [phase, setPhase] = useState('resolving');
   useDeviceActivity(phase !== 'opened' ? {schema:'learning.session',focused:true,
+    label:gameLabel ? `${gameLabel} challenge` : 'Piano challenge',
     payload:{courseId:'piano-game-gate',phase}} : null); // resolving | attempt | failed | no-access | opened
   const [eased, setEased] = useState(false);
   // What went wrong, in words, for the fail panel. Held rather than derived:
@@ -406,7 +427,7 @@ export default function GameGate({
   //    parent re-render that passes a fresh literal, handing the session a NEW
   //    spec object and restarting the run under the child's hands.
   const latest = useRef(null);
-  latest.current = { config, levels, state, attempt, learnerId, onPassed, emit };
+  latest.current = { config, levels, state, attempt, learnerId, onPassed, emit, completedGames };
 
   // The roster slug arrives ASYNCHRONOUSLY: `PianoUserContext` starts at null
   // and hydrates. On a reload straight onto a games route the gate would
@@ -421,8 +442,9 @@ export default function GameGate({
     learnerRef.current = learnerId;
     const resumed = readGateState(learnerId, levels, config);
     setState(resumed);
-    if (resumed.levelId !== latest.current.state.levelId) setRound((value) => value + 1);
-  }, [config, learnerId, levels]);
+    const served = (value) => levelForToday({ state: value, levels, config, completedGames, studyDate }).level.id;
+    if (served(resumed) !== served(latest.current.state)) setRound((value) => value + 1);
+  }, [completedGames, config, learnerId, levels, studyDate]);
 
   /**
    * Serve one attempt — and this is now the whole of it: WHICH level, and
@@ -476,7 +498,12 @@ export default function GameGate({
       latest.current.onPassed?.();
       return;
     }
-    const level = levelById(repertoire, stored.levelId) ?? startLevelFor(repertoire, current);
+    const { level, daily = null } = levelForToday({
+      state: stored, levels: repertoire, config: current, completedGames: latest.current.completedGames, studyDate,
+    });
+    if (daily && (stored.dailyStudyDate !== studyDate || stored.dailyFloorLevelId !== level.id)) {
+      commitState({ ...stored, dailyStudyDate: studyDate, dailyFloorLevelId: level.id });
+    }
     /**
      * "Try again" is a SECOND GO AT THE SAME THING, and re-picking here would
      * quietly make it something else.
@@ -499,7 +526,7 @@ export default function GameGate({
     retryRef.current = false;
     const held = latest.current.attempt;
     if (retrying && held && held.level.id === level.id) {
-      setAttempt({ ...held, attemptId: makeId('gate-attempt'), skipped: [], retry: true });
+      setAttempt({ ...held, daily, attemptId: makeId('gate-attempt'), skipped: [], retry: true });
       setPhase('attempt');
       return;
     }
@@ -517,6 +544,7 @@ export default function GameGate({
     }
     setAttempt({
       level,
+      daily,
       order,
       index: 0,
       spec: order[0],
@@ -635,6 +663,7 @@ export default function GameGate({
       tier: held.level.tier,
       mode: requirement?.mode ?? null,
       attemptId: held.attemptId,
+      ...held.daily,
     };
     presentOnce(context);
     latest.current.emit('gate.attempt', context);
@@ -729,6 +758,7 @@ export default function GameGate({
     tier: attempt.level.tier,
     mode: attempt.requirement?.mode ?? null,
     attemptId: attempt.attemptId,
+    ...attempt.daily,
   } : { rung: state.levelId, tier: levelById(levels, state.levelId)?.tier ?? null };
 
   /** Write and remember in one step, through the ref so the effect can use it too. */
@@ -865,7 +895,8 @@ export default function GameGate({
       const degraded = degradeLevel(levels, state.levelId);
       next = { ...state, levelId: degraded.id, failuresAtLevel: 0, cleanPasses: 0 };
       if (degraded.id !== state.levelId) {
-        easedNow = true;
+        // The day's step can hold the level up; say "easier" only when it will be.
+        easedNow = levelForToday({ state: next, levels, config, completedGames, studyDate }).level.id !== attempt?.level.id;
         emit('gate.rung-changed', {
           ...context, direction: 'degrade', from: state.levelId, to: degraded.id,
         });

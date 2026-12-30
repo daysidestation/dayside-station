@@ -184,7 +184,8 @@ export class GuidedLessonService {
     }
   }
   async apply(scope, event, authorized, id, signature) {
-    const { type, sittingId, target, revision, audio } = event;
+    // `enteredBy` is the account of an instructor working the learner's lesson. The learner's own screen sends none.
+    const { type, sittingId, target, revision, audio, enteredBy } = event;
     let { value } = event;
     const course = this.readCourse(scope.courseId);
     const record = this.store.read(scope);
@@ -373,7 +374,7 @@ export class GuidedLessonService {
         : ['ask', 'close'].includes(type)
           ? 'tick'
           : type;
-    const candidate = persist(reduce({ ...prior, course }, { type: action, value, judgment, activeMs }));
+    const candidate = persist(reduce({ ...prior, course }, { type: action, value, judgment, activeMs, enteredBy, demonstrated: event.demonstrated }));
     const extra = {};
     let refused = false;
     const saved = this.store.update(
@@ -397,6 +398,7 @@ export class GuidedLessonService {
           revision,
           targetId: prior.current?.targetId,
           itemId: prior.current?.itemId,
+          ...(enteredBy && { enteredBy }),
         });
       },
       latest.status.version,

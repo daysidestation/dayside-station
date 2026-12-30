@@ -78,8 +78,8 @@ EmulatorJS fetches the ROM itself with neither header nor token. Tickets last a
 week; GamePlayer re-reads the library every 6 hours while the grid is showing.
 
 **Deep links go through admission.** `directLaunch` selects the game once, as a
-tap on its cover would: the Fitness admin fingerprint still applies. It used to
-launch past the gate, which opened every game to any browser that typed the URL.
+tap on its cover would: the Fitness admin fingerprint still applies. Launching
+past the gate would open every game to any browser that typed the URL.
 
 ### Session hooks (paid play)
 
@@ -337,8 +337,7 @@ has no such barrier.
 ## Audio context
 
 The live state is at `Module.AL.contexts[<id>].audioCtx.state`. It is only readable
-after the barrier. Earlier builds documented `AL.currentCtx.ctx.state`; that path does
-not exist in 4.2.3 and silently returns `null`.
+after the barrier. `AL.currentCtx.ctx.state` does not exist in 4.2.3 and returns `null`.
 
 A probe that always returns `null` is worse than no probe — it reports a permanent
 false "unavailable" that masks a genuine audio failure. If this path breaks again,
@@ -519,8 +518,7 @@ integration works. Only the smoke test observes the actual contract. When changi
 anything in this document, run it.
 
 **Direct launch: `/fitness/games/:system/:game`.** This opens the arcade and
-selects the game, through the admin fingerprint gate like any tap (it no longer
-skips it). For a headless render check use a developer's localhost (the gate's
+selects the game, through the admin fingerprint gate like any tap. For a headless render check use a developer's localhost (the gate's
 dev-host exemption) or `/games/play/:system/:game` signed in. The game segment
 matches id or title loosely: `/fitness/games/gb/SuperMarioLand` finds
 `super-mario-land`, never `-land-2`. Every use logs

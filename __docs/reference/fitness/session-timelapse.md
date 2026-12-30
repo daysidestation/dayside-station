@@ -1,16 +1,16 @@
 # Session Time-Lapse Recap Reference
 
 This document covers the fitness session time-lapse: the always-on camera capture, the
-frame store, and the deferred recap render that turns a workout into a silent, sped-up
-highlight video.
+frame store, and the deferred recap render that turns a workout into a sped-up highlight
+video without sound.
 
 ---
 
 ## Overview
 
-Every fitness session produces a silent, motion-forward recap MP4 — the person working
+Every fitness session produces a motion-forward recap MP4 without sound — the person working
 out as the hero shot, with a live picture-in-picture of what they were watching, a header
-(show / episode / coin counter / elapsed), and a stat strip (avatars, heart rate, zone,
+(show / episode / ring counter / elapsed), and a stat strip (avatars, heart rate, zone,
 rpm). The recap is generated automatically; the user does nothing.
 
 The recap exists to give each workout a memorable artifact and a quick visual summary of
@@ -84,25 +84,23 @@ recap is otherwise indistinguishable from a clean run.
         ▼
    composite each frame (hero + PiP/poster + header + stat strip)
         ▼
-   ffmpeg stitches frames ─► silent H.264 MP4
+   ffmpeg stitches frames ─► H.264 MP4, no audio track
         ▼
    record video on the session ─► move the raw frames to _trash (7-day retention)
 ```
 
 The encode gets 15 minutes (`fitnessApi.mjs`). A ~3000-frame recap takes ~100s on a
-quiet host, so the ffmpeg adapter's 120s default failed under load, and because a
-failed recap is retried hourly and every retry re-renders all frames on the backend's
-main thread, one timeout cost hours of event-loop stalls.
+idle host, so the ffmpeg adapter's 120s default is too short under load. A failed recap is retried hourly and every retry
+re-renders all frames on the backend's main thread, so one timeout costs hours of
+event-loop stalls.
 
 **The render rests between frames.** Each frame is drawn on the main thread (node-canvas,
 2x supersample, then downscaled); its JPEG is encoded on the libuv pool (the callback
 form of `toBuffer`). After each frame the use case waits as long as that frame took,
 capped at `MAX_FRAME_REST_MS` (2 s, `GenerateSessionTimelapse.mjs`, injectable as
-`frameRest`), so the render never holds more than about half of the event loop. Added
-2026-11-30: a 1,605-frame recap rendered back to back at about a second a frame pushed
-event-loop p99 from ~100 ms to 1-1.8 s for its whole run, every School read on the
-Portal timed out, and a child's finished day did not turn green on the status board.
-A recap takes up to twice as long; nobody is waiting on it.
+`frameRest`), so the render never holds more than about half of the event loop.
+Without the rest, a 1,605-frame recap raised event-loop p99 from ~100 ms to 1-1.8 s for
+its whole run, and other screens' requests timed out. A recap takes up to twice as long; nobody is waiting on it.
 
 ### Settle window (why the recap waits)
 
@@ -171,7 +169,7 @@ Recaps reach the render along three paths:
    returns immediately without waiting on the render.
 2. **Emergency lockdown.** A lockdown finalizes every active session and fires each one's
    recap in the background.
-3. **The recap sweep (the safety net).** Most sessions end the quiet way — inactivity
+3. **The recap sweep (the safety net).** Most sessions end without a request — inactivity
    timeout, a closed tab, a crashed client — and never trigger paths 1 or 2, so their
    frames would otherwise pile up un-recapped forever (cleanup only happens after a
    successful render). A periodic sweep walks the last few days of sessions and renders the
@@ -236,7 +234,7 @@ PiP rail and participant avatars are loaded for the stat strip; either absent si
 degrades that element gracefully. Captures are buffered and reused across frames so one raw
 image isn't read from disk many times.
 
-Encoding stitches the rendered frame sequence into a silent H.264 MP4 (audio explicitly
+Encoding stitches the rendered frame sequence into an H.264 MP4 (audio explicitly
 dropped) at the configured output frame rate and quality. The finished video is written into
 the fitness video media folder and recorded on the session; only then — once the MP4 is
 confirmed — are the raw captures moved to `_trash` (see *Frame cleanup* above). Anything short
@@ -250,10 +248,8 @@ start.
 
 ## Related references
 
-- [Session consolidation / race grouping](./race-session-grouping.md) — the resume/merge
+- [Session merge](./fitness-system-architecture.md#session-merge) — the resume/merge
   behavior whose window the recap defers to.
-- [Governance engine](./governance-engine.md) — the in-session state (zone, coins) surfaced
-  on recap frames.
 - [Fitness system architecture](./fitness-system-architecture.md) — where capture and recap
   sit in the larger fitness subsystem.
 
@@ -261,11 +257,15 @@ start.
 
 ## Source map
 
-- Frontend capture: `__app_modules/wellness/fitness/browser/player/`, `__app_modules/wellness/fitness/browser/hooks/fitness/`
-- Render use cases & policy: `__app_modules/wellness/fitness/server/application/usecases/`,
-  `__app_modules/wellness/fitness/server/application/`
-- Snapshot store & encoder: `__backend/src/1_adapters/persistence/yaml/`,
-  `__backend/src/1_adapters/video/`
-- API & scheduler wiring: `__app_modules/wellness/fitness/server/api/fitness.mjs`,
-  `__backend/src/0_system/`
+Paths are inside `__app_modules/wellness/fitness/` unless they start with `__`.
+
+- Browser capture: `browser/player/SessionCameraCapture.jsx`
+- Render use cases: `server/application/usecases/`
+- Settle and merge window: `server/application/sessionConsolidationPolicy.mjs`
+- Frame drawing: `server/rendering/TimelapseFrameRenderer.mjs`
+- Frame and screenshot stores: `server/adapters/FilesystemTimelapseArtifactStore.mjs`,
+  `server/adapters/FilesystemScreenshotStore.mjs`
+- Encoder: `__backend/src/1_adapters/video/FfmpegVideoAdapter.mjs`
+- API and wiring: `server/api/fitness.mjs`, `server/composition/fitnessApi.mjs`; the sweeps are
+  registered in `__backend/src/app.mjs`
 - Operational procedures: `__docs/runbooks/fitness-session-timelapse.md`

@@ -525,7 +525,7 @@ The economy module's Bank (`browser/bank/`), registered by Fitness through
 (`BankIdentityProvider`) and a plain `roster` prop (`[{id, name}]`, mapped from
 the Fitness context there). The economy never imports Fitness or reads its state.
 
-**Look (TV-first, dark, 2026-11-29 v4).** Inside the dark Fitness app, in its font
+**Look (TV-first, dark).** Inside the dark Fitness app, in its font
 (Roboto Condensed). Pictures carry the meaning, words confirm it: game time is a clock
 filled to its minutes (60 is a whole face, 2 hours two faces), a treat is its treat,
 savings are a jar holding the coins with the extra coin glowing on top, cashing out is
@@ -545,9 +545,7 @@ picker: a big number between round − and +, with −10 / +10 / **All** as butt
 same height (147 coins is one tap). No grid leaves an empty slot: the verb tiles are
 one row of their count, the shop's cards span a 6-column grid by count (`tileSpans`),
 the company tiles stretch their last row.
-Design: `ops:docs/superpowers/specs/2026-11-29-garage-bank-deslopify-design.md` (v4);
-the reviews it answers: `ops:docs/_wip/audits/2026-11-29-garage-bank-v3-kids-ux-review.md`,
-`…/2026-11-29-garage-bank-v4-kids-ux-review.md` and `…/2026-11-30-garage-bank-v4-round2-kids-ux-review.md`.
+Design: `ops:docs/superpowers/specs/2026-11-29-garage-bank-deslopify-design.md`.
 
 - **Door:** the three coins on a brass shelf, the household fingerprint glyph (the
   Fitness unlock prompt's `FingerprintIcon`), breathing blue (red and shaking when the
@@ -696,6 +694,8 @@ bare id), and free grants and family time `authorizedBy`/`openedBy
 | `GET settings`, `POST settings/draft {area, patch, baseRevision}`, `DELETE settings/draft`, `POST settings/save`, `GET settings/history`, `POST settings/rollback/:n` | the `market:` block, edited one area at a time (below) |
 | `GET earn-rules`, `PUT earn-rules {doc}`, `GET earn-rules/history` | the household earn rules (`EarnRulesService`) |
 | `GET earn-rules/what-if?week` | `{ rows, ledgerStore }`: per person, `paid` (the journal) and `owed` (the earnings preview) for the week as maps per currency (`{ silver, gems }`), `YYYY-MM-DD`, default this week; anything else is 400 |
+| `GET weekly-draw?week`, `POST weekly-draw {doc}`, `GET settlement/preview?week` | the week's Gem draw, the draw a candidate document would give, and the postings a close would make; `week` is a Monday. They write nothing ([rewards.md](rewards.md#shipped-settings-and-previews)) |
+| `PUT settings/weekly-rate {week, baseRevision, silverToGold}` | one approved dated Silver to Gold rate ([weekly terms](economy.md#weekly-terms)) |
 | `POST corrections/plan {kind, …}`, `POST corrections/:id/apply {confirm}`, `POST corrections/:id/undo`, `GET corrections`, `GET corrections/:id` | correction batches (above) |
 | `GET why?person&at` | every offer at an instant (ISO or ms; unparseable is 400): prices per currency (or an `error` row) and the policy outcome, message and trace. Only the calendar moves to `at`; balances and usage are as of now |
 | `GET rollout` | seven steps `{id, done, how}`: `plan_clean`, `migrated`, `ledger_journal`, `market_live`, `paid_play`, `bank_tile`, `tv_enforcement`, read from the running ledger store, the economy, games and emulator configs and the Fitness nav, plus `pendingRestart`. The config-changing steps have no routes; `how` says what to edit |
@@ -830,6 +830,7 @@ the micro-unit; refusals are shown as the server words them.
 | Kids (`/admin/economy/kids[/:id]`) | every child's exact figures; one child's balances per coin and tranche, game time, savings, investments, certificates and history; Adjust… (an `adjust` batch) and Free time… (game minutes on the house) |
 | Waiting (`/admin/economy/waiting`) | approvals (finished chores, gifts and cash-outs over the limit), unpaid certificates (mark paid), cash a child handed in, family time on a device, the spending-paused switch |
 | Ledger (`/admin/economy/ledger`) | the journal, filtered and paged; a row opens the transaction with Reverse… (a `reverse` batch) |
+| Gems (`/admin/economy/gems`) | the next week's competitions, limits, cooldown and draw ([economy.md](economy.md#gem-competitions)) |
 | Settings (`/admin/economy/settings/:area`) | one form per area over a validated draft (preview, save, history with rollback); the Earning tab edits the earn rules and runs the what-if, linking to Corrections |
 | Corrections (`/admin/economy/corrections`) | tabs Adjust, Reverse, Backfill, Reprice; `?kind=&week=&person=` (the what-if's links) prefill the form (a new query starts it again); Adjust offers the configured coins at their precision. Preview lists each child's lines with the study week, the written-off amount of a clawback (highlighted, never posted) and totals; Apply asks a second time on `NEEDS_CONFIRM`, listing what is over; `PRECONDITION` also says the ledger must be on the journal first. An answer to an older preview (the form changed meanwhile) is dropped. Below, every batch newest first (kind, actor, created, status, reason, totals; planned ones behind Show planned) with Undo for an applied batch (confirmed; `INSUFFICIENT` shown as is) and a drawer with the whole batch |
 | Why (`/admin/economy/why`) | one child at a date and time (default now), headed by the moment as the server judged it in household time (weekday, date, time, day type): every offer's price per coin (or the quote error), the outcome (allow, refuse, parent-approval, quote-only), the message, and the trace per offer (policy, result, why, remaining and limit) |

@@ -8,7 +8,7 @@ const present = (value) => typeof value === 'string' && value.trim().length > 0;
 export class SchoolCalcConfigProjection {
   constructor({ configService, householdId = null } = {}) {
     if (!configService?.getHouseholdAppConfig || !configService?.getDataDir
-      || !configService?.getHouseholdAppPath || !configService?.getHouseholdAuth) {
+      || !configService?.getHouseholdPath || !configService?.getHouseholdAuth) {
       throw new Error('SchoolCalcConfigProjection requires configService');
     }
     this.configService = configService;
@@ -23,7 +23,7 @@ export class SchoolCalcConfigProjection {
     const dataDirectory = this.configService.getDataDir();
     const stateRoot = productConfig.state?.root
       ? this.#resolve(dataDirectory, productConfig.state.root)
-      : path.resolve(this.configService.getHouseholdAppPath('schoolcalc', '', this.householdId));
+      : path.resolve(this.configService.getHouseholdPath('school/schoolcalc', this.householdId));
     return {
       enabled: true,
       productConfig,

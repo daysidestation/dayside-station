@@ -2,7 +2,7 @@
  * GET /api/v1/health/coaching/schema isolated router test (F2-D)
  *
  * Returns the user's `coaching_dimensions` schema from the playbook so the
- * frontend's CoachingComplianceCard can render generic per-dimension rows.
+ * a coaching form can render generic per-dimension rows.
  */
 
 import { describe, it, expect, vi } from 'vitest';

@@ -31,6 +31,12 @@ const ID_MATCH_SCORE = 10000;
  * can promote a weaker tier above a stronger one.
  */
 const MATCH_EXACT = 2000;          // title is exactly the query
+/**
+ * A document that stands alone (a piece of sheet music) with exactly the title asked for. With full
+ * coverage it scores 1890: below a film, show or song of that name (2000 and up, or 1900 for a song
+ * that says it matched by name), and above every partial title match (at most ~1715).
+ */
+const MATCH_EXACT_DOCUMENT = 1790;
 const MATCH_PREFIX = 1600;         // title starts with the whole query
 const MATCH_TOKENS_ORDERED = 1200; // every token a whole word, in query order
 const MATCH_TOKENS_ALL = 1000;     // every token a whole word, any order
@@ -250,6 +256,8 @@ export class RelevanceScoringService {
 
     let base = matchTier(title, query, tokens);
     let matchedField = title;
+
+    if (base === MATCH_EXACT && item.metadata?.type === 'document') base = MATCH_EXACT_DOCUMENT;
 
     // Not satisfiable from the title alone — retry across the show/season
     // context before giving up.

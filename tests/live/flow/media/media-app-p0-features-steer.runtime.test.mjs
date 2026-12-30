@@ -60,7 +60,7 @@ async function goTo(page, area) {
 
 /** Send an item to the receiver from its house row (a real person's tap sequence). */
 async function sendFromHouseRow(page, query, id) {
-  await goTo(page, 'fleet');
+  await goTo(page, 'devices');
   await expect(page.getByTestId(`fleet-card-${DEVICE}`)).toBeVisible({ timeout: 30000 });
   await page.getByTestId(`fleet-play-${DEVICE}`).click();
   await page.getByTestId(`fleet-play-input-${DEVICE}`).fill(query);
@@ -78,7 +78,7 @@ for (const [size, viewport] of Object.entries(VIEWPORTS)) {
     await expect.poll(async () => (await state(request))?.state, { timeout: 120000 }).toBe('playing');
 
     // Another part of the app: the handle for the screen is still there, naming it.
-    await goTo(page, 'browse');
+    await goTo(page, 'catalog');
     const handle = page.getByTestId('screen-handle');
     await expect(handle).toBeVisible({ timeout: 30000 });
     // The handle reads "▶ <title> · <screen>", its state on the line below.
@@ -119,7 +119,7 @@ test('[RELY.5a/AC4] laptop: a skip the steered screen makes on its own is report
   await sendFromHouseRow(page, 'hospital', HOSPITAL);
   await expect.poll(async () => (await state(request))?.state, { timeout: 120000 }).toBe('playing');
   await aimAt(page, DEVICE);
-  const search = page.getByRole('textbox', { name: 'Search media…' });
+  const search = page.getByRole('textbox', { name: 'Search the library…' });
   for (const [query, id] of [['faith', FAITH], ['keepy uppy', KEEPY_UPPY]]) {
     await search.fill(query);
     await page.getByTestId(`result-more-${id}`).click();
@@ -131,7 +131,7 @@ test('[RELY.5a/AC4] laptop: a skip the steered screen makes on its own is report
   // The person steers the screen on to the next item; Faith then fails ON THE SCREEN, by itself.
   await page.getByTestId('screen-handle-open').click();
   await page.getByTestId('np-next').click();
-  await goTo(page, 'browse');
+  await goTo(page, 'catalog');
   const tray = page.getByTestId('dispatch-tray');
   await expect(tray).toContainText(/Faith (stopped making progress|skipped)|Couldn.t keep playing Faith/, { timeout: 240000 });
   await expect(tray).toContainText('Acceptance receiver');

@@ -33,21 +33,19 @@ function PersonalRewards({ learner, session, onClose, onOpenBank, idleMs = 45_00
   const bodyRef = useRef(null);
   const dialogRef = useRef(null);
   const closeButtonRef = useRef(null);
+  const backButtonRef = useRef(null);
   const detailTrigger = useRef(null);
   const changingWeek = useRef(false);
   useLayoutEffect(() => {
     if (!changingWeek.current) return;
-    // The period selector unmounts while reading. Keep Escape in the dialog.
-    if (loading) {
-      closeButtonRef.current?.focus();
-      return;
-    }
+    // The period selector stays while reading. A refused read takes it away.
+    if (loading) return;
     changingWeek.current = false;
     (bodyRef.current.querySelector('button[data-period][aria-pressed="true"]') ?? closeButtonRef.current)?.focus();
   }, [period, loading]);
   useLayoutEffect(() => {
     const body = bodyRef.current;
-    if (detail) body.querySelector('button')?.focus();
+    if (detail) backButtonRef.current?.focus();
     else if (detailTrigger.current) {
       const target = Array.from(body.querySelectorAll('button')).find(button =>
         button.dataset.goal === detailTrigger.current.goal && button.dataset.contest === detailTrigger.current.contest);
@@ -93,9 +91,9 @@ function PersonalRewards({ learner, session, onClose, onOpenBank, idleMs = 45_00
     <div className="school-rewards-modal__body" ref={bodyRef} onScrollCapture={noteActivity}>
       {login && canSignIn ? <LoginScreen onCancel={() => setLogin(false)}
         onLogin={() => { setLogin(false); session?.refresh?.(); }} />
-        : view ? <>
-          {view.mode === 'dry-run' && <p role="status">Preview only</p>}
-          <RewardCollection view={view} error={error} period={period} onPeriodChange={value => {
+        : view || loading ? <>
+          {view?.mode === 'dry-run' && <p role="status">Preview only</p>}
+          <RewardCollection view={view} loading={loading} learner={learner} error={error} period={period} onPeriodChange={value => {
             if (value === period) return;
             changingWeek.current = true;
             setPeriod(value);
@@ -103,14 +101,14 @@ function PersonalRewards({ learner, session, onClose, onOpenBank, idleMs = 45_00
             detail={detail} onDetailChange={selection => {
               detailTrigger.current = selection;
               setDetail(selection);
-            }} onBack={() => setDetail(null)} />
-        </> : loading ? <p role="status">Loading rewards…</p>
-          : canSignIn ? <SchoolButton onClick={() => setLogin(true)}>Sign in to see your rewards</SchoolButton>
+            }} />
+        </> : canSignIn ? <SchoolButton onClick={() => setLogin(true)}>Sign in to see your rewards</SchoolButton>
             : <p role="status">Rewards unavailable. <SchoolButton onClick={refresh}>Retry</SchoolButton></p>}
     </div>
     <footer>
       {self && onOpenBank && <SchoolButton variant="secondary" onClick={() => onOpenBank(learner.id)}>Bank log</SchoolButton>}
       {view && !self && <span>Sign in as {learner.name} on a personal device for bank history.</span>}
+      {view && detail && <SchoolButton ref={backButtonRef} variant="secondary" type="button" onClick={() => setDetail(null)}>Back</SchoolButton>}
       <SchoolButton ref={closeButtonRef} variant="secondary" type="button" aria-label="Close rewards" onClick={onClose}>Close</SchoolButton>
     </footer>
   </>;

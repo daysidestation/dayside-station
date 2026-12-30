@@ -620,6 +620,9 @@ export const capabilities = {
       "inputs": [
         "dashboard",
         "nutrition"
+      ],
+      "waitsFor": [
+        "dashboard"
       ]
     }
   },
@@ -631,7 +634,8 @@ export const capabilities = {
       "optional": [],
       "inputs": [
         "sessions"
-      ]
+      ],
+      "waitsFor": []
     }
   },
   "fitness:calendar": {
@@ -676,7 +680,8 @@ export const capabilities = {
       "inputs": [
         "sessions",
         "standings"
-      ]
+      ],
+      "waitsFor": []
     }
   },
   "fitness:hardware-manager": {
