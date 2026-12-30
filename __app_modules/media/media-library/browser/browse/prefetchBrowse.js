@@ -4,7 +4,7 @@
 // paints at once. GET only; nothing is played, woken or recorded.
 import { readApiResource } from "../../../../../frontend/src/lib/hooks/useApiResource.js";
 import mediaLog from "../logging/mediaLog.js";
-import { browseListUrl, infoUrl } from "./browsePath.js";
+import { browseListUrl, infoUrl, shelfUrl } from "./browsePath.js";
 import { pathFor } from "./browseHeaderModel.js";
 
 const AGAIN_AFTER_MS = 30_000;
@@ -24,6 +24,19 @@ export function prefetchBrowse(contentId, { modifiers = {}, take = 50, now = Dat
   const urls = [browseListUrl(pathFor(id), { modifiers: { ...modifiers, expand: true }, take }), infoUrl(id)];
   for (const url of urls) readApiResource(url).catch(() => {});
   mediaLog.browsePrefetched({ contentId: id });
+  return true;
+}
+
+/** The same for a shelf of the Catalog. */
+export function prefetchShelf(key, { panel = null, take = 50, now = Date.now() } = {}) {
+  if (!key) return false;
+  const url = `${shelfUrl(key, { panel })}take=${take}`;
+  const last = recent.get(url);
+  if (last !== undefined && now - last < AGAIN_AFTER_MS) return false;
+  if (recent.size > 200) recent.clear();
+  recent.set(url, now);
+  readApiResource(url).catch(() => {});
+  mediaLog.browsePrefetched({ contentId: `shelf:${key}` });
   return true;
 }
 

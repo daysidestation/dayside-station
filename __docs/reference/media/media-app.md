@@ -1691,6 +1691,12 @@ remain generic filesystem media.
   that page returns focus to the line. A household with no featured source
   gets that page's table as the root, with no line to open. The root
   has no breadcrumb: the menu shows where it is.
+- **A shelf is a page of its own** (`/library/catalog/movies`, read from
+  `GET /api/v1/library/shelf/<key>` 200 rows at a time at most): its title, Play for the one
+  source it is made of (none for several, for the household's lists, or for something to read),
+  its panels as a row of tabs with their counts, then the rows in the server's order. The panel
+  that lists one whole library has its latest arrivals, letters and look. What is opened from it
+  has "Catalog / Movies" as its trail. A key nobody has is the "That isn't in the Library" page.
 - **Other sources is a page of its own** (`/library/catalog/source/sources`;
   `shelfModel.OTHER_SOURCES_PATH`, a path no source goes by), under
   Library, titled "Other sources" with how many there are. It reads the root's
@@ -3721,7 +3727,7 @@ one table of them, both ways, and the only place an address is written:
 | `/library/on-display/shelf/<display>` | One shelf of On display opened whole |
 | `/library/on-display/arrange`, `…/arrange/<tab>`, `…/arrange/<tab>/<display>` | Arranging what is on display |
 | `/library/catalog` | Catalog |
-| `/library/catalog/<shelf>` | One shelf of the Catalog |
+| `/library/catalog/<shelf>` | One shelf of the Catalog, by its key in [library.md](library.md) |
 | `/library/catalog/source/<name>` | One source's page |
 | `/library/catalog/<source>/<id…>` | A folder, album, show or series |
 | `/library/item/<source>/<id…>` | An item |
@@ -3744,6 +3750,12 @@ one table of them, both ways, and the only place an address is written:
   escape**: letters, digits and `._~-` between the slashes (`Backend.pagePath`). An ordinary
   id fits. One with a space, a colon inside it or an accent does not: that app answers "not
   a page path" when the page is bookmarked, and does not open a link to it. The page itself works.
+- **A library's section number is not an address of ours.** `/library/catalog/plex/library/sections/6/all`
+  (and the `?view=browse` form of it) ends at `/library/catalog/movies` when exactly one shelf is
+  made of that section alone; with none, or two, or when the shelves cannot be read, the folder
+  opens. A letter's page and a genre's or decade's rows still have the number in theirs.
+- **A shelf's panel is not in its address**: Collections, All, Genres and Decades replace each
+  other in place, so one Back leaves the shelf. Back from an item returns to the panel it was on.
 - **Capitals in the fixed words are read** (`/Library/Item/…`); an id, a tab and a shelf are
   taken as they are written.
 - **Words that name a page are taken**: `source` after `/catalog`, `here` after

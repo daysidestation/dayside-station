@@ -134,19 +134,21 @@ pages. Every other surface gets every shelf.
   "groups": [
     { "title": "Watch", "shelves": [
       { "key": "movies", "title": "Movies", "word": "Films", "kind": "film",
-        "art": "/api/v1/static/img/library/shelves/movies.png", "covers": [], "count": 412 },
+        "art": "/api/v1/static/img/library/shelves/movies.png", "covers": [], "from": ["plex:6"], "count": 412 },
       { "key": "documentaries", "title": "Documentaries", "word": "True", "kind": "film",
-        "art": null, "covers": ["/api/v1/display/plex/9004", "/api/v1/display/plex/9005"], "count": 76 }
+        "art": null, "covers": ["/api/v1/display/plex/9004", "/api/v1/display/plex/9005"], "from": ["plex:12", "plex:13"], "count": 76 }
     ] },
     { "title": "Other", "shelves": [
       { "key": "plex:9", "title": "Radio Plays", "word": null, "kind": "music",
-        "art": null, "covers": ["/api/v1/display/plex/9009"], "count": 38 }
+        "art": null, "covers": ["/api/v1/display/plex/9009"], "from": ["plex:9"], "count": 38 }
     ] }
   ]
 }
 ```
 
 - `covers` is empty when `art` is set, or when a source failed.
+- `from` is what the shelf is made of, each id in its one spelling (`plex:<section>`). The web app
+  reads it to turn an old address with a section number into the shelf's own.
 - `count` is how many items the shelf holds, summed over its sources; it is left
   out when any source could not say.
 

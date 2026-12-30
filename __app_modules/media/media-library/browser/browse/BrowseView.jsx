@@ -33,8 +33,14 @@
 // path `sources`): a table by what they are for, ending with the names of the
 // ones that hold nothing. A source whose rows are libraries lists them by
 // kind too. See shelfModel.js.
+//
+// A shelf of the Catalog (`shelf`, its key) is a page of the same rows, read from
+// `GET /api/v1/library/shelf/<key>`: its name, Play for the one source it is made
+// of, and its panels (Collections, All, …). The panel is kept with the page and not
+// in its address. An address with a library's section number ends at its shelf.
 import React, { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Text, Stack, Title } from '@mantine/core';
+import { Tabs, Text, Stack, Title } from '@mantine/core';
+import { SkeletonText } from '@/lib/ui/Skeleton.jsx';
 import { useMediaQuery } from '@mantine/hooks';
 import { PlainButton } from "../shared/PlainButton.jsx";
 import { useEnded } from "../shared/waits.jsx";
@@ -71,7 +77,9 @@ import { ArtFrame } from "../shared/ArtFrame.jsx";
 import { focusOnArrival, trackKeyboardModality } from '@/lib/ui/keyboardModality.js';
 import { LetterIndex } from "./LetterIndex.jsx";
 import { letterIndexPathOf, letterOfRows, letterPageOf, letterPathOf, letterStarts, lettersOf, USUAL_LETTERS } from "./letterIndex.js";
-import { prefetchBrowse } from "./prefetchBrowse.js";
+import { prefetchBrowse, prefetchShelf } from "./prefetchBrowse.js";
+import { TabRow, TabRowShape } from "./DisplayTabs.jsx";
+import { OVERVIEW_URL, mayHavePanels, playIdOf, sectionPathOf, shelfByKey, shelfOfSection } from "../catalog/overview.js";
 import { ancestorsOf, contentIdFromPath, episodeSubtitle, headerSummary, isEpisodePage, onlyChildIsSelf, pathFor, sectionsFor, soleSeasonOf, unwatchedCount, watchState, watchedSubtitle } from "./browseHeaderModel.js";
 import { useUnwatchedCount, unwatchedLine } from "./unwatchedCounts.js";
 import { TopMoreList } from '@/lib/ui/TopMore.jsx';
@@ -79,7 +87,7 @@ import { FEATURED_SOURCE, OTHER_SOURCES_PATH, countLabel, featuredUrl, groupLibr
 import { readingOf } from "../lib/reading.js";
 import { rowHoldProps } from "./rowHold.js";
 import { claimShelves, forgetShelves, keepShelves, knownShelf, putShelf, useShelfRows, useShelfSummaries } from "./shelfSummaries.js";
-import { browseListUrl } from "./browsePath.js";
+import { browseListUrl, sectionOfPath } from "./browsePath.js";
 import { PublicAuthContext } from '../../../../../frontend/src/modules/Auth/PublicAuthContext.jsx';
 import { AccessSessionContext } from '../../../../../frontend/src/modules/Auth/useAccessSession.js';
 import { DataSlot } from '@/lib/ui/DataSlot.jsx';
@@ -224,16 +232,48 @@ function useReader() {
 export function BrowseView(props) {
   const reader = useReader();
   claimShelves(reader);
-  return <BrowsePage key={reader ?? 'unknown'} {...props} />;
+  const section = props.shelf ? null : sectionOfPath(props.path);
+  const Page = section ? SectionPage : BrowsePage;
+  return <Page key={`${reader ?? 'unknown'} ${section ?? props.shelf ?? ''}`} section={section} {...props} />;
+}
+
+/** A library by its section number: the shelf made of it alone, else the folder it is. */
+function SectionPage({ section, ...props }) {
+  const overview = useShelfRows(OVERVIEW_URL);
+  const wide = useMediaQuery('(min-width: 1200px) and (hover: hover)') ?? false;
+  const { push } = useNav();
+  const shelf = shelfOfSection(overview.data, section);
+  // Decided once: shelves that come late do not take away a folder already open.
+  const [folder, setFolder] = useState(false);
+  const isFolder = folder || (overview.settled && !shelf);
+  if (isFolder && !folder) setFolder(true);
+  const shelfKey = isFolder ? null : shelf?.key ?? null;
+  useEffect(() => {
+    if (!shelfKey) return;
+    const { path, label, containerItem, take, modifiers, ...kept } = props;
+    mediaLog.browseSectionShelf({ section, shelf: shelfKey });
+    // Its rows were the whole library: a way back to one of them needs the panel that has it.
+    push('catalog', { ...kept, shelf: shelfKey, label: shelf.title, panel: kept.focusedId ? 'all' : null }, { replaceEntry: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shelfKey]);
+  const Shape = useMemo(() => () => <ListingShape library indexed all="All" wide={wide} />, [wide]);
+  if (isFolder) return <BrowsePage {...props} />;
+  return (
+    <Stack role="region" aria-label="Browse results" aria-busy="true" data-testid="browse-view" className="browse-view" gap="md">
+      <DataSlot name="this list" data-testid="browse-view-loading" outcome="loading" placeholder={Shape} />
+    </Stack>
+  );
 }
 
 function BrowsePage({
-  path = '', label, modifiers, containerItem = null, take = 50,
+  path = '', shelf = null, panel = null, label, modifiers, containerItem = null, take = 50,
   breadcrumbs = [], scrollTop = 0, focusedId = null, loadedCount = 0,
 }) {
   // Only a container id (source/localId) can be a season/playlist the router
   // would wrap as one tile; the root and a source's own root list as-is.
   const pageId = contentIdFromPath(path);
+  // Which page this is, for what is remembered of it while it is open.
+  const place = shelf ? `shelf ${shelf} ${panel ?? ''}` : path;
   // The page's own info: the header's words, and the breadcrumb of a page
   // opened by its address. Read ahead by prefetchBrowse on hover.
   const { info: pageInfo, loading: infoLoading, error: pageInfoError } = useContentInfo(pageId);
@@ -255,10 +295,10 @@ function BrowsePage({
   const rememberAppendFocus = React.useCallback((added) => {
     if (retryButtonRef.current?.matches(':focus')) {
       const first = added[0];
-      appendFocusRef.current = { path, id: first?.id ?? first?.itemId };
+      appendFocusRef.current = { place, id: first?.id ?? first?.itemId };
     }
-  }, [path]);
-  const isRoot = splitPath(path).length === 0;
+  }, [place]);
+  const isRoot = !shelf && splitPath(path).length === 0;
   // The Catalog as this browser last saw it is drawn at once and read again behind it.
   const known = useMemo(() => {
     if (!isRoot) return null;
@@ -266,8 +306,15 @@ function BrowsePage({
     return shelf?.items.length ? shelf : null;
   }, [isRoot]);
   const list = useListBrowse(
-    listPath, { modifiers: listModifiers, take, initialTake: loadedCount, onPageAppended: rememberAppendFocus, known },
+    listPath, { modifiers: listModifiers, take, initialTake: loadedCount, shelf, panel, onPageAppended: rememberAppendFocus, known },
   );
+  // What the shelf is and which panels it has: kept while another panel is read.
+  const [toldFacts, setToldFacts] = useState(null);
+  const shelfFacts = list.shelf ? list : toldFacts;
+  if (list.shelf && (toldFacts?.shelf !== list.shelf || toldFacts.panels !== list.panels)) setToldFacts({ shelf: list.shelf, panels: list.panels, panel: list.panel });
+  const shelfTile = shelf ? shelfByKey(knownShelf(OVERVIEW_URL), shelf) : null;
+  const panels = shelfFacts?.panels ?? NO_ITEMS;
+  const openPanel = (list.shelf ? list.panel : null) ?? panel ?? shelfFacts?.panel ?? null;
   // Someone who may no longer see the Catalog is not shown the remembered one.
   const refused = [401, 403].includes(list.refreshFailed?.status);
   const { total, loadingMore = false, appendError, loadMore, reload, answered, refreshFailed } = list;
@@ -276,9 +323,10 @@ function BrowsePage({
   const error = refused ? list.refreshFailed : list.error;
   useEffect(() => { if (refused) forgetShelves(); }, [refused]);
   const items = useMemo(() => {
-    const rows = dedupeSourceRows(naturalBrowseOrder(rawItems));
+    // A shelf's rows are in the order the server chose for it.
+    const rows = shelf ? rawItems : dedupeSourceRows(naturalBrowseOrder(rawItems));
     return isRoot || isSources ? orderSources(rows) : rows;
-  }, [rawItems, isRoot, isSources]);
+  }, [rawItems, isRoot, isSources, shelf]);
   // The root lists the featured source's libraries outright.
   const featuredRow = useMemo(() => (isRoot || isSources ? items.find((row) => sourceOf(row) === FEATURED_SOURCE) ?? null : null), [isRoot, isSources, items]);
   const featuredShelf = useShelfRows(featuredRow && isRoot ? featuredUrl(featuredRow) : null);
@@ -336,7 +384,7 @@ function BrowsePage({
     };
   };
   const log = useMemo(() => getLogger().child({ component: 'browse-view' }), []);
-  const listWait = useEnded(dataOutcome({ data: loading || error ? null : items, loading, error, isEmpty: () => false }), reload, { of: path });
+  const listWait = useEnded(dataOutcome({ data: loading || error ? null : items, loading, error, isEmpty: () => false }), reload, { of: place });
   const { regionProps, retry } = useRetryRegion(listWait.retry, listWait.outcome === 'loading');
   const rootRef = regionProps.ref;
   const sentinelRef = useRef(null);
@@ -346,11 +394,13 @@ function BrowsePage({
   // source's name ("Movies & TV"); "…" while the title is on its way.
   const segments = splitPath(path);
   // A library's jump index (letterIndex.js): the library's own letters, and the page of one of them.
-  const letterPage = letterPageOf(segments.join('/'));
-  const letterIndexPath = letterPage?.indexPath ?? letterIndexPathOf(segments.join('/'));
+  // A shelf made of one library has them on the panel that lists it whole.
+  const libraryPath = !shelf ? segments.join('/') : !panels.length || openPanel === 'all' ? sectionPathOf(shelfFacts?.shelf) ?? '' : '';
+  const letterPage = letterPageOf(libraryPath);
+  const letterIndexPath = letterPage?.indexPath ?? letterIndexPathOf(libraryPath);
   const letterShelf = useShelfRows(letterIndexPath ? browseListUrl(letterIndexPath, { take: 50 }) : null);
   const letters = useMemo(() => lettersOf(letterShelf.items), [letterShelf.items]);
-  const crumbLabel = isRoot ? AREA_LABEL.catalog : letterPage ? letterPage.letter : label ?? pageInfo?.title ?? (isSources ? 'Other sources'
+  const crumbLabel = isRoot ? AREA_LABEL.catalog : shelf ? shelfFacts?.shelf.title ?? label ?? shelfTile?.title ?? '…' : letterPage ? letterPage.letter : label ?? pageInfo?.title ?? (isSources ? 'Other sources'
     : segments.length === 1 ? (sourceLabel(segments[0]) ?? segments[0]) : '…');
 
   const pageTitle = isRoot || crumbLabel === '…' ? null : crumbLabel;
@@ -378,6 +428,9 @@ function BrowsePage({
     return row ? { ...row, id: `${sourceSegment}:`, itemType: 'container', title: sourceRootPresentation(row).title } : null;
   }, [sourceSegment, tappedSource, rootRows.items]);
   const containerId = headerItem?.id ?? null;
+  // A shelf made of one source has the same row of controls, for that source.
+  const shelfPlayId = shelf ? playIdOf(shelfFacts?.shelf) : null;
+  const wholeItem = shelfPlayId ? { id: shelfPlayId, itemType: 'container', title: shelfFacts.shelf.title } : sourceItem;
 
   // A person or artist page lists its items by kind ("Books (14)").
   const sections = useMemo(() => sectionsFor(headerItem, items), [headerItem, items]);
@@ -395,7 +448,7 @@ function BrowsePage({
   // address) the content's own parents.
   const trail = breadcrumbs.length > 0
     ? breadcrumbs
-    : isSources ? [{ path: '', label: AREA_LABEL.catalog }]
+    : isSources || shelf ? [{ path: '', label: AREA_LABEL.catalog }]
     // A letter's page opened by its address sits under its library.
     : letterPage ? [{ path: letterPage.allPath, label: pageInfo?.title ?? 'Library' }]
     : ancestorsOf(pageInfo).map((a) => ({ path: pathFor(a.contentId), label: a.title }));
@@ -411,7 +464,7 @@ function BrowsePage({
 
   useLayoutEffect(() => {
     if (loading || !rootRef.current) return;
-    const entryKey = `${path ?? ''}\u001f${scrollTop ?? 0}\u001f${focusedId ?? ''}`;
+    const entryKey = `${place ?? ''}\u001f${scrollTop ?? 0}\u001f${focusedId ?? ''}`;
     if (restoredEntryRef.current === entryKey) return;
     const focusTarget = focusedId
       ? [...rootRef.current.querySelectorAll('[data-browse-focus-id]')]
@@ -428,7 +481,7 @@ function BrowsePage({
     if (focusedId && !focusTarget && document.activeElement === document.body) {
       rootRef.current.focus({ preventScroll: true });
     }
-  }, [error, focusedId, items, loading, path, rawItems.length, rootRef, scrollTop, total]);
+  }, [error, focusedId, items, loading, place, rawItems.length, rootRef, scrollTop, total]);
 
   // Focus on arrival (jellyfin study rec 12): Back returns to the row you
   // left (above); otherwise a container page puts focus on its PLAY, unless
@@ -451,11 +504,11 @@ function BrowsePage({
   useLayoutEffect(() => {
     const target = appendFocusRef.current;
     appendFocusRef.current = null;
-    if (!target || target.path !== path || document.activeElement !== document.body) return;
+    if (!target || target.place !== place || document.activeElement !== document.body) return;
     const rows = [...(rootRef.current?.querySelectorAll('[data-browse-focus-id]') ?? [])];
     const row = rows.find(node => node.dataset.browseFocusId === String(target.id));
     (row ?? rows.at(-1) ?? rootRef.current)?.focus();
-  }, [rawItems, path, rootRef]);
+  }, [rawItems, place, rootRef]);
 
   React.useEffect(() => {
     const node = sentinelRef.current;
@@ -474,11 +527,14 @@ function BrowsePage({
   // A picture that will not load: the row's frame shows the sign of its kind, and the log says which.
   const pictureFailed = (id) => log.warn('browse.row-picture-failed', { contentId: id });
 
+  // This page as a step of the trail, and as the entry Back returns to.
+  const here = shelf ? { shelf, panel } : { path };
+
   const pushFromBrowse = (view, params, focusedId) => {
     const host = findScrollHost(rootRef.current);
     // loadedCount: pages past the first exist only because the person scrolled
     // to them; Back must re-fetch that many or the focused row never returns.
-    const currentPatch = { path, scrollTop: host?.scrollTop ?? 0, focusedId, loadedCount: rawItems.length };
+    const currentPatch = { ...here, scrollTop: host?.scrollTop ?? 0, focusedId, loadedCount: rawItems.length };
     push(view, params, { currentPatch });
   };
 
@@ -490,8 +546,15 @@ function BrowsePage({
       label: sourceOf(row) ? sourceRootPresentation(row).title : row.title ?? id,
       modifiers,
       containerItem: { ...row, id },
-      breadcrumbs: [...trail, { path, label: crumbLabel, containerItem }],
+      breadcrumbs: [...trail, { ...here, label: crumbLabel, containerItem }],
     }, id);
+  };
+
+  // A panel takes this page's place: Back leaves the shelf, and never walks through its panels.
+  const openShelfPanel = (key) => {
+    if (!key || key === openPanel) return;
+    mediaLog.shelfPanelOpened({ shelf, from: openPanel, to: key });
+    push('catalog', { shelf, panel: key, label: crumbLabel, breadcrumbs }, { replaceEntry: true });
   };
 
   // The other sources' page sits under the root, wherever it was opened from.
@@ -522,14 +585,15 @@ function BrowsePage({
   // page is replaced, so Back returns to the whole library in one step.
   const openLetter = (letter) => {
     if (!letterIndexPath) return;
-    log.info('browse.letter-opened', { from: path, letter });
+    log.info('browse.letter-opened', { from: place, letter });
     const params = { path: letterPathOf(letterIndexPath, letter), label: letter, modifiers };
     if (letterPage) push('catalog', { ...params, breadcrumbs: trail }, { replaceEntry: true });
-    else pushFromBrowse('catalog', { ...params, breadcrumbs: [...trail, { path, label: crumbLabel, containerItem }] }, null);
+    else pushFromBrowse('catalog', { ...params, breadcrumbs: [...trail, { ...here, label: crumbLabel, containerItem }] }, null);
   };
 
+  const prefetchCrumb = (crumb) => (crumb.shelf ? prefetchShelf(crumb.shelf, { panel: crumb.panel }) : prefetchBrowse(contentIdFromPath(crumb.path), { modifiers }));
   const openCrumb = (crumb, index) => {
-    mediaLog.browseCrumbOpened({ from: containerId, to: crumb.path, depth: index });
+    mediaLog.browseCrumbOpened({ from: containerId, to: crumb.shelf ?? crumb.path, depth: index });
     replace('catalog', { ...crumb, breadcrumbs: trail.slice(0, index) });
   };
 
@@ -551,7 +615,7 @@ function BrowsePage({
   const few = !numbered && fewRows(items);
   const twoColumns = numbered && total <= TWO_COLUMN_ROWS && items.length === total;
   // Curated before alphabetical: a library's page opens with what came in last.
-  const recentPath = recentPathOf(splitPath(path).join('/'));
+  const recentPath = recentPathOf(libraryPath);
   const recent = useShelfRows(recentPath ? browseListUrl(recentPath, { take: RECENT_SHOWN }) : null);
   const recentRows = useMemo(
     () => (recentPath && !few && !numbered ? (recent.items ?? []).filter((row) => row.id ?? row.itemId).slice(0, RECENT_SHOWN) : []),
@@ -573,12 +637,12 @@ function BrowsePage({
   const withLook = wide && !loading && !error && !hideSelfList && !isIndex && !twoColumns && !few && items.length > 0;
   const [lookedAt, setLookedAt] = useState(null);
   const lookedRow = withLook
-    ? ((lookedAt?.path === path && [...recentRows, ...items].find((row) => String(row.id ?? row.itemId) === lookedAt.id)) || recentRows[0] || items[0])
+    ? ((lookedAt?.place === place && [...recentRows, ...items].find((row) => String(row.id ?? row.itemId) === lookedAt.id)) || recentRows[0] || items[0])
     : null;
   const lookedId = lookedRow ? String(lookedRow.id ?? lookedRow.itemId) : null;
   const lookedIdRef = useRef(null);
   lookedIdRef.current = lookedId;
-  const lookAt = (id) => { if (withLook && lookedIdRef.current !== String(id)) setLookedAt({ path, id: String(id) }); };
+  const lookAt = (id) => { if (withLook && lookedIdRef.current !== String(id)) setLookedAt({ place, id: String(id) }); };
   useEffect(() => {
     if (!withLook) return undefined;
     const host = findScrollHost(rootRef.current);
@@ -592,12 +656,12 @@ function BrowsePage({
       const current = rows.find((node) => node.dataset.lookId === lookedIdRef.current);
       if (current && inView(current)) return;
       const first = rows.find(inView);
-      if (first) setLookedAt({ path, id: first.dataset.lookId });
+      if (first) setLookedAt({ place, id: first.dataset.lookId });
     };
     const onScroll = () => { if (!frame) frame = requestAnimationFrame(follow); };
     host.addEventListener('scroll', onScroll, { passive: true });
     return () => { host.removeEventListener('scroll', onScroll); if (frame) cancelAnimationFrame(frame); };
-  }, [withLook, path, rootRef]);
+  }, [withLook, place, rootRef]);
   // The jump index: on a library's whole list and on a letter's page, when the library has letters.
   const indexed = letters.length > 1 && !isIndex && !numbered && (!few || !!letterPage) && !loading && !error && items.length > 0;
   // The whole list names each letter where it starts; the index marks the one being read.
@@ -720,9 +784,6 @@ function BrowsePage({
             );
   };
 
-  // A source nobody has, or nothing by this id in one. An item that lists nothing is there, and says so itself.
-  if (!isRoot && (error?.status === 404 || (answered && items.length === 0 && pageInfoError?.status === 404))) return <NotFoundView />;
-
   // What the page is says how its rows will be drawn, before any is known.
   const kind = String(headerItem?.type ?? headerItem?.metadata?.type ?? '');
   const frame = ['movie', 'show', 'season'].includes(kind) ? 'tall' : null;
@@ -737,18 +798,21 @@ function BrowsePage({
   const ListHere = useMemo(() => () => <ListingShape {...listShape} />, Object.values(listShape)); // eslint-disable-line react-hooks/exhaustive-deps
   const RecentHere = useMemo(() => () => <RecentShape frame={frame} />, [frame]);
 
+  // A source nobody has, or nothing by this id in one. An item that lists nothing is there, and says so itself.
+  if (!isRoot && (error?.status === 404 || (answered && items.length === 0 && pageInfoError?.status === 404))) return <NotFoundView />;
+
   return (
     <Stack role="region" aria-label="Browse results" {...regionProps} data-testid="browse-view" className="browse-view" gap="md">
       {/* A page with its own title line (the root, a source) does not repeat its name in the trail. */}
       {(trail.length > 0 || !titled) && <nav className="browse-breadcrumb" aria-label="Breadcrumb">
         {trail.map((crumb, index) => (
-          <React.Fragment key={`${crumb.path}-${index}`}>
+          <React.Fragment key={`${crumb.shelf ?? crumb.path}-${index}`}>
             {index > 0 && <span className="browse-crumb-sep" aria-hidden="true">/</span>}
             <PlainButton
               className="browse-crumb"
               data-testid={`browse-crumb-parent-${index}`}
-              onPointerEnter={() => prefetchBrowse(contentIdFromPath(crumb.path), { modifiers })}
-              onFocus={() => prefetchBrowse(contentIdFromPath(crumb.path), { modifiers })}
+              onPointerEnter={() => prefetchCrumb(crumb)}
+              onFocus={() => prefetchCrumb(crumb)}
               onClick={() => openCrumb(crumb, index)}
             >
               {crumb.label}
@@ -769,19 +833,27 @@ function BrowsePage({
 
       {titled && (
         <div className={`browse-page-head${!isRoot && !isSources ? ' browse-page-head--ruled' : ''}`}>
-          <Title order={1} className="browse-page-title" data-testid="browse-page-title">{crumbLabel}</Title>
+          <Title order={1} className="browse-page-title" data-testid="browse-page-title">{shelf && crumbLabel === '…' ? <SkeletonText width="6em" /> : crumbLabel}</Title>
           {isSources && !loading && !error && items.length > (featuredRow ? 1 : 0) && (
             <Text component="span" className="browse-page-count">{`${items.length - (featuredRow ? 1 : 0)} sources`}</Text>
           )}
-          {!isRoot && !isSources && !loading && !error && total > 0 && (
-            <Text component="span" className="browse-page-count">{countLabel({ id: `${segments[0]}:` }, { total, folders: items.every((row) => row.itemType === 'container') })}</Text>
+          {!isRoot && !isSources && !loading && !error && total > 0 && panels.length < 2 && (
+            <Text component="span" className="browse-page-count">{countLabel(shelf ? null : { id: `${segments[0]}:` }, { total, folders: items.every((row) => row.itemType === 'container') })}</Text>
           )}
         </div>
       )}
 
-      {sourceItem && !loading && !error && items.length > 0 && (
-        <BrowseHeader item={sourceItem} contentId={sourceItem.id} titled={false} itemCount={total || null} onOpenParent={() => {}} />
+      {wholeItem && (shelf || (!loading && !error && items.length > 0)) && (
+        <BrowseHeader item={wholeItem} contentId={wholeItem.id} titled={false} itemCount={total || null} onOpenParent={() => {}} />
       )}
+
+      {panels.length > 1 && (
+        <Tabs unstyled value={openPanel} onChange={openShelfPanel} className="browse-panels">
+          <TabRow tabs={panels.map(({ key, title, count }) => ({ id: key, name: title, count: Number.isFinite(count) ? count.toLocaleString('en-US') : null }))}
+            open={openPanel} label={crumbLabel} testId="browse-panel" onReach={(key) => prefetchShelf(shelf, { panel: key })} />
+        </Tabs>
+      )}
+      {shelf && !shelfFacts && loading && mayHavePanels(shelfTile) && <div className="browse-panels"><TabRowShape count={3} /></div>}
 
       {headerPending && <BrowseHeaderShape title={label ?? null} frame={recentPath || letterPage ? null : frame ?? 'square'} />}
       {isContainerView && (
@@ -878,7 +950,7 @@ function BrowsePage({
           </div>
         )
         : (
-          <ArtCollection as="ul" items={numbered ? [] : items} hold={path}
+          <ArtCollection as="ul" items={numbered ? [] : items} hold={place}
             className={`browse-list browse-list--items${items.some((row) => aboutLine(row)) ? '' : ' browse-list--plain'}${few ? ' browse-list--few' : ''}${numbered ? ' browse-list--numbered' : ''}${twoColumns ? ' browse-list--down' : ''}`}
             // A short numbered list reads down its first column, then its second.
             style={twoColumns ? { '--browse-list-rows': Math.ceil(items.length / 2) } : undefined}>

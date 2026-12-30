@@ -14,9 +14,12 @@ import { subscribeToken } from '@/lib/auth.js';
 import mediaLog from "../logging/mediaLog.js";
 import { inTime } from "../shared/waits.jsx";
 import { isShelfRow, summaryOf, summaryUrl } from "./shelfModel.js";
+import { OVERVIEW_URL, overviewOf } from "../catalog/overview.js";
 
 // What a reader hears when the read failed: nothing to show, and that it failed.
 const NO_ANSWER = Object.freeze({ total: 0, samples: [], items: [], folders: false, failed: true });
+
+const valueOf = (url, response) => (url === OVERVIEW_URL ? overviewOf(response) : summaryOf(response));
 
 const FRESH_MS = 5 * 60_000;
 const AT_ONCE = 6;
@@ -133,7 +136,7 @@ function pump() {
     // Taken in whenever it comes, also after its time was up and it counted as failed.
     const answer = Promise.resolve().then(() => DaysideAPI(url)).then((response) => {
       if (!current()) return;
-      const value = summaryOf(response);
+      const value = valueOf(url, response);
       cache.set(url, { at: Date.now(), value });
       saveSoon(url);
       publish(url, value);

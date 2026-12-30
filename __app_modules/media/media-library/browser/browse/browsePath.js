@@ -44,6 +44,16 @@ export function browseListUrl(path, { modifiers = {}, take = 50 } = {}) {
   return `${buildPath(path, { modifiers })}?take=${take}`;
 }
 
+/** One shelf of the Catalog, by its key. `panel`: which of its panels; without it the server's first. */
+export function shelfUrl(key, { panel = null } = {}) {
+  return `api/v1/library/shelf/${encodeURIComponent(key)}?${panel ? `panel=${encodeURIComponent(panel)}&` : ''}`;
+}
+
+/** The library section a path lists whole (`plex/library/sections/6/all` → `6`), else null. */
+export function sectionOfPath(path) {
+  return /^\/?plex\/library\/sections\/(\d+)\/all\/?$/.exec(String(path ?? ''))?.[1] ?? null;
+}
+
 /** What one content id says of itself; null for an id with no source. */
 export function infoUrl(contentId) {
   return /^[^:]+:/.test(contentId ?? '') ? `api/v1/info/${contentIdPath(contentId)}` : null;

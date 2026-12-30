@@ -18,6 +18,13 @@ $support: 0.82;
   @media (max-width: 600px) { .browse-page-title { font-size: 1.75rem; } }
   .browse-page-count { color: var(--media-muted); font-size: 0.875rem; }
 
+  // A shelf's panels, on the line its rows start under.
+  .browse-panels {
+    border-bottom: 1px solid var(--media-line);
+    // The first word stands over the rows' left edge.
+    .display-tabs { margin-left: -12px; padding-left: 0; }
+  }
+
   .browse-group-title {
     margin: 0;
     font-size: 0.8125rem;

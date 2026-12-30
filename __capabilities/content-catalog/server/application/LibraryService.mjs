@@ -255,6 +255,7 @@ export class LibraryService {
     return {
       key: shelf.key, title: shelf.title, word: shelf.word, kind: shelf.kind, art,
       covers: art ? [] : covers,
+      from: shelf.from,
       ...(Number.isInteger(count) ? { count } : {}),
       ...(opens ? { opens } : {}),
     };

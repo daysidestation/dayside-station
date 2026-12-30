@@ -16,13 +16,11 @@ function markEdges(row) {
 }
 
 /**
- * @param {{tabs: Array<{id: string, name: string}>, open: string|null, expected?: number, onReach?: (id: string) => void}} props
- *   `expected`: how many tabs there were last time, while they are not known. Stands inside a Mantine `Tabs`.
+ * The row of tabs alone, which a shelf of the Catalog has too. Stands inside a Mantine `Tabs`.
+ * @param {{tabs: Array<{id: string, name: string, count?: string}>, open: string|null, label: string, testId?: string, onReach?: (id: string) => void}} props
  */
-export function DisplayTabs({ tabs, open, expected = 0, onReach }) {
+export function TabRow({ tabs, open, label, testId = 'display-tab', onReach }) {
   const row = useRef(null);
-  const waiting = !tabs.length && expected > 1;
-  const many = tabs.length > 1;
   // What the row says, not the array: a refresh brings a new one, and must not move a row being swiped.
   const words = tabs.map(({ id, name }) => `${id} ${name}`).join('|');
   useLayoutEffect(() => {
@@ -44,23 +42,38 @@ export function DisplayTabs({ tabs, open, expected = 0, onReach }) {
   }, [open, words]);
 
   return (
+    <Tabs.List ref={row} className="display-tabs" aria-label={label} data-testid={`${testId}s`} onScroll={(event) => markEdges(event.currentTarget)}>
+      {tabs.map(({ id, name, count }) => (
+        <Tabs.Tab key={id} value={id} className="display-tab" data-testid={`${testId}-${id}`}
+          onPointerEnter={() => onReach?.(id)} onPointerDown={() => onReach?.(id)} onFocus={() => onReach?.(id)}>
+          {name}{count && <> <span className="display-tab__count">{count}</span></>}
+        </Tabs.Tab>
+      ))}
+    </Tabs.List>
+  );
+}
+
+/** The row before the tabs are known. */
+export function TabRowShape({ count }) {
+  return (
+    <div className="display-tabs" aria-hidden="true">
+      {Array.from({ length: count }, (_, i) => <span key={i} className="display-tab"><SkeletonText width="5em" /></span>)}
+    </div>
+  );
+}
+
+/**
+ * @param {{tabs: Array<{id: string, name: string}>, open: string|null, expected?: number, onReach?: (id: string) => void}} props
+ *   `expected`: how many tabs there were last time, while they are not known.
+ */
+export function DisplayTabs({ tabs, open, expected = 0, onReach }) {
+  const waiting = !tabs.length && expected > 1;
+  const many = tabs.length > 1;
+  return (
     <div className="display-head" data-row={many || waiting ? '' : undefined}>
       <h1 className="display-head__title">{AREA_LABEL.display}</h1>
-      {many && (
-        <Tabs.List ref={row} className="display-tabs" aria-label={AREA_LABEL.display} data-testid="display-tabs" onScroll={(event) => markEdges(event.currentTarget)}>
-          {tabs.map(({ id, name }) => (
-            <Tabs.Tab key={id} value={id} className="display-tab" data-testid={`display-tab-${id}`}
-              onPointerEnter={() => onReach?.(id)} onPointerDown={() => onReach?.(id)} onFocus={() => onReach?.(id)}>
-              {name}
-            </Tabs.Tab>
-          ))}
-        </Tabs.List>
-      )}
-      {waiting && (
-        <div className="display-tabs" aria-hidden="true">
-          {Array.from({ length: expected }, (_, i) => <span key={i} className="display-tab"><SkeletonText width="5em" /></span>)}
-        </div>
-      )}
+      {many && <TabRow tabs={tabs} open={open} label={AREA_LABEL.display} onReach={onReach} />}
+      {waiting && <TabRowShape count={expected} />}
     </div>
   );
 }

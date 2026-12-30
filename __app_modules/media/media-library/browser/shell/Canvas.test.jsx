@@ -43,7 +43,7 @@ it('opens a page at its top, and Back returns to where the page before was left'
   expect(canvas().scrollTop).toBe(300);
 });
 
-it.each(['/library/nowhere', '/library/catalog/shelf-name', '/library/on-display/arrange', '/library?view=nope'])('%s is a page that says so', (address) => {
+it.each(['/library/nowhere', '/library/on-display/arrange', '/library?view=nope'])('%s is a page that says so', (address) => {
   window.history.replaceState(null, '', address);
   cleanup();
   render(<MantineProvider><NavProvider><Canvas /></NavProvider></MantineProvider>);

@@ -241,10 +241,10 @@ describe('BrowseView — container dispatch header (Task 15)', () => {
     expect(screen.queryByTestId('browse-dispatch-header')).not.toBeInTheDocument();
   });
 
-  it('a library opened by its address gets the header: its info names it a container by category', () => {
+  it('a library opened by its address gets the header: its info names it a container by category', async () => {
     pageInfo = { id: 'plex:library/sections/7/all', title: 'Stage', format: 'list', metadata: { category: 'container' } };
     renderBrowse({ containerItem: null, path: 'plex/library/sections/7/all' });
-    expect(screen.getByTestId('browse-dispatch-header')).toBeInTheDocument();
+    expect(await screen.findByTestId('browse-dispatch-header')).toBeInTheDocument();
     expect(screen.getByTestId('browse-header-title')).toHaveTextContent('Stage');
   });
 

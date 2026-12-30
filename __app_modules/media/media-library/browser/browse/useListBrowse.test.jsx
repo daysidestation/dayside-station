@@ -151,4 +151,36 @@ describe('useListBrowse', () => {
     await act(async () => { newPageOne.resolve({ items: [{ id: 'new-1' }], total: 1 }); });
     await waitFor(() => expect(result.current.items).toEqual([{ id: 'new-1' }]));
   });
+
+  it('a shelf is read by its own key, and says its name, its panels and the one it answered', async () => {
+    const shelf = { key: 'plex:9', title: 'Radio Plays', from: ['plex:9'] };
+    const panels = [{ key: 'all', title: 'All', count: 1 }];
+    apiMock.mockResolvedValueOnce({ items: [{ id: 'a' }], total: 1, shelf, panels, panel: 'all' });
+    const { result } = renderHook(() => useListBrowse('', { shelf: 'plex:9', panel: 'all' }));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(apiMock).toHaveBeenCalledWith('api/v1/library/shelf/plex%3A9?panel=all&take=50', ...requestOptions);
+    expect(result.current).toMatchObject({ shelf, panels, panel: 'all', total: 1 });
+  });
+
+  it('a shelf answers 200 rows at most: a longer way back is read in pieces, with no hole between them', async () => {
+    const rows = Array.from({ length: 450 }, (_, i) => ({ id: `r${i}` }));
+    apiMock.mockImplementation(async (url) => {
+      const query = new URLSearchParams(url.split('?')[1]);
+      const skip = Number(query.get('skip') ?? 0);
+      return { items: rows.slice(skip, skip + Math.min(200, Number(query.get('take')))), total: 450, shelf: { key: 'films', title: 'Films', from: [] } };
+    });
+    const { result } = renderHook(() => useListBrowse('', { shelf: 'films', initialTake: 430 }));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.items.map((row) => row.id)).toEqual(rows.slice(0, 430).map((row) => row.id));
+    await act(async () => { result.current.loadMore(); });
+    await waitFor(() => expect(result.current.items).toHaveLength(450));
+  });
+
+  it('a short first page is taken as it is: the rest is for the next read', async () => {
+    apiMock.mockResolvedValueOnce({ items: [{ id: 'a' }], total: 25 });
+    const { result } = renderHook(() => useListBrowse('plex/1'));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(apiMock).toHaveBeenCalledTimes(1);
+    expect(result.current.items).toHaveLength(1);
+  });
 });

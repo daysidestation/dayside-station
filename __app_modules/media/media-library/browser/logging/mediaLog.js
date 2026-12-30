@@ -242,6 +242,9 @@ export const mediaLog = {
   // A container page's Shuffle switch (browse/containerShuffle.js).
   browseShuffleToggled:   info('browse.shuffle-toggled'),
   browseSoleSeason:       info('browse.sole-season'),
+  // A shelf of the Catalog: another of its panels; an old address of the library it is made of.
+  shelfPanelOpened:       info('browse.shelf-panel-opened'),
+  browseSectionShelf:     info('browse.section-shelf'),
   browseSummaryExpanded:  info('browse.summary-expanded'),
   // On display (tech doc §2.9c): a tab shown, switched to or not to be read; a shelf or a title opened.
   displaysShown:          info('displays.shown'),

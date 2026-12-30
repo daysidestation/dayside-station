@@ -28,8 +28,7 @@ function renderView(view, params, destinationControlRef) {
     case 'favourites': return <HomeView key="favourites" section="favourites" />;
     case 'displays': return <DisplaysView tab={params.tab ?? null} />;
     case 'display': return <DisplayView key={params.display} display={params.display} label={params.label ?? null} />;
-    // One name after /catalog is a shelf's, and there are no shelf pages.
-    case 'catalog': return params.shelf ? <NotFoundView /> : <BrowseView path={params.path ?? ''} label={params.label} containerItem={params.containerItem ?? null}
+    case 'catalog': return <BrowseView path={params.path ?? ''} shelf={params.shelf ?? null} panel={params.panel ?? null} label={params.label} containerItem={params.containerItem ?? null}
       breadcrumbs={params.breadcrumbs ?? []} scrollTop={params.scrollTop ?? 0} focusedId={params.focusedId ?? null}
       loadedCount={params.loadedCount ?? 0} />;
     case 'item': return <DetailView key={params.contentId} contentId={params.contentId} focusPlay={params.focusPlay === true} />;
