@@ -40,3 +40,45 @@ for (const width of [360, 768, 1100, 1280, 1440]) {
     }
   });
 }
+
+for (const width of [360, 1440]) {
+  for (const before of [false, true]) {
+    test(`Playing now takes room only after a visit that had it (${before}) at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.addInitScript(had => {
+        localStorage.setItem('media-app.first-use-done', 'done');
+        if (had) localStorage.setItem('media.home.now-on', '1');
+      }, before);
+      await page.routeWebSocket('**/*', () => {});
+      const answer = Promise.withResolvers();
+      const items = [{ id: 'plex:1', title: 'Sample film', type: 'movie', kind: 'item' }];
+      await page.route('**/api/**', async route => {
+        const path = new URL(route.request().url()).pathname;
+        const reply = json => route.fulfill({ json });
+        if (path.endsWith('/media/household/carry-on')) {
+          await answer.promise;
+          return reply({ nowOn: [], items: [] });
+        }
+        if (path.endsWith('/media/occasions')) return reply({ occasions: [] });
+        if (path.endsWith('/media/suggestions')) return reply({ rows: [{ id: 'carry-on', items }] });
+        if (path.endsWith('/media/picks')) return reply({ items });
+        return reply(shellAnswer(path));
+      });
+      try {
+        await page.goto('/media');
+        await expect(page.getByTestId('home-row-carry-on')).toBeVisible();
+        const now = page.locator('[data-job="Playing now"]');
+        const carry = () => page.getByTestId('home-carry-on-region').evaluate(el => el.getBoundingClientRect().top);
+        const top = await carry();
+        if (before) await expect(now).toBeVisible();
+        else await expect(now).toBeHidden();
+        answer.resolve();
+        await expect.poll(() => page.evaluate(() => localStorage.getItem('media.home.now-on'))).toBe('0');
+        expect(Math.abs(await carry() - top)).toBeLessThanOrEqual(8);
+        if (!before) await expect(now).toBeHidden();
+      } finally {
+        answer.resolve();
+      }
+    });
+  }
+}
