@@ -961,12 +961,18 @@ suggestions (§2.9) and the picks (§2.9a). No build is kept.
 - Progress records, the ledger, removals, review decisions and what is on now are
   read fresh, so a play just stopped is in the next answer at its position.
 - Only display fields, a season's episodes and a book's parts are remembered. Known
-  ones are used at once, however old, and asked for again behind the answer.
-- An item never described is waited for: 75 ms for all of them together, or the
-  request's 8 s for the first carry on after a start (outside sites 1.5 s). Until
-  the catalog answers, the title, type and parents its play was recorded with are
-  used and the answer says `degraded: true`. A lookup that failed is not asked
-  again for 60 s.
+  ones are used at once, however old, and asked for again behind the answer. The
+  newest 5,000 items and lists are remembered, the oldest going first.
+- An old list that does not hold what was looked for (no episode after the finished
+  one, or not the chapter just stopped) is read again before answering when that item
+  was played in the last hour; otherwise the answer says `degraded: true`.
+- An item never described is waited for up to the request's 8 s (4 s a lookup) when it
+  was played in the last hour or its answer decides a row: its type, an episode's
+  season, whether a track is a chapter of a book. Decoration (a title, a picture)
+  gets 75 ms in all, except in the first carry on after a start. Outside sites never
+  get more than 1.5 s. Until the catalog answers, the title, type and parents its play
+  was recorded with are used, in the parent's library when that is known, and the
+  answer says `degraded: true`. A lookup that failed is not asked again for 60 s.
 - A source that throws, or progress that reads empty after it held records, keeps
   what it last said (`degraded: true`); with nothing said yet the request fails.
 - One build 45 s after the media runtime is composed (`warmCarryOn`) has the

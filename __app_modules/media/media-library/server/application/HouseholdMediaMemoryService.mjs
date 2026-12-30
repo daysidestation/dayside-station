@@ -48,7 +48,7 @@ import { readPlayReadingConfig } from "./playReadingConfig.mjs";
 import { kindOfPlay, groupSittings, sittingLabel } from "../domain/playReading.mjs";
 import { rankCarryOn, seriesKey, localEpoch } from "../domain/carryOnRules.mjs";
 import { readContinueRules, continueVerdict, BUILT_IN_CONTINUE_RULES } from "../domain/continuePolicy.mjs";
-import { openSpotsOf, isSpotFinished, compareTimestamps, newestFirst, fleetIdOf } from "../../../../../__capabilities/playback/server/spot-history.mjs";
+import { openSpotsOf, isSpotFinished, compareTimestamps, timestampEpoch, newestFirst, fleetIdOf } from "../../../../../__capabilities/playback/server/spot-history.mjs";
 import {
   continueSettings,
   continueCandidates,
@@ -105,8 +105,14 @@ const OUTSIDE_WAIT_MS = 1500;
 // A lookup that failed is not asked again by carry on for this long.
 const FAILED_LOOKUP_REST_MS = 60 * 1000;
 // Once the first carry on since the start is done, one waits only this long for
-// items never described; until they are, the ledger's words for them are used.
+// decoration (a title, a picture); until it comes, the ledger's words are used.
 const CARRY_ON_WAIT_MS = 75;
+// What was played this recently is waited for up to the request's deadline.
+const PLAYED_LATELY_MS = 60 * 60 * 1000;
+// Audio whose library says whether it is a book's chapter or a song.
+const LIBRARY_DECIDES_TYPES = new Set(['track', 'audio', 'audiobook', 'podcast']);
+// Items and lists remembered, each; the oldest goes first.
+const REMEMBERED_MAX = 5000;
 const SLOW_BUILD_MS = 1000;
 const RECENT_LEDGER_DAYS = 14;
 // History: the window and the sittings returned, and how many of each sitting's
@@ -138,6 +144,21 @@ function clampLimit(value, fallback, max = 200) {
   const n = Number.parseInt(value, 10);
   if (!Number.isFinite(n) || n <= 0) return fallback;
   return Math.min(n, max);
+}
+
+/** Keep an answer as the newest, letting the oldest go past `max`. */
+function remember(map, key, value, max) {
+  map.delete(key);
+  map.set(key, value);
+  if (map.size > max) map.delete(map.keys().next().value);
+}
+
+/** Whether what the ledger wrote of an item leaves open which row it is, or whether it is one. */
+function leavesRowOpen(written) {
+  if (!written?.type) return true;
+  if (written.type === 'episode') return !written.parentId;
+  return LIBRARY_DECIDES_TYPES.has(written.type)
+    && !(written.libraryKind || written.librarySectionID || written.librarySectionTitle);
 }
 
 function listItemsOf(list) {
@@ -217,7 +238,8 @@ export class HouseholdMediaMemoryService {
   #mediaDescriber = null;
   /**
    * What containers hold, by id: a book's parts; the episodes of a season and the seasons
-   * of a show. `known`: {at, ttl?, value, failed?}; `running`: reads under way, {at, answer}.
+   * of a show. `known`: {at, ttl?, value, failed?, old?, reading?} (`old`: not read again since it went
+   * stale; `reading`: that read is under way); `running`: reads under way, {at, answer}.
    */
   #parts = { known: new Map(), running: new Map() };
   #episodes = { known: new Map(), running: new Map() };
@@ -229,6 +251,7 @@ export class HouseholdMediaMemoryService {
   // What carry on's sources last said, for when one cannot be read.
   #lastGood = new Map();
   #outsideSources;
+  #rememberedMax;
   /** @type {Map<string, {at:number, ttl:number, value:Object|null}>} */
   #describeCache = new Map();
   // Lookups under way, by content id: { at, answer }. See #lookUp.
@@ -303,6 +326,7 @@ export class HouseholdMediaMemoryService {
     mediaDescriber = null,
     // Content sources that are sites outside the house, slow to describe an item.
     outsideSources = [],
+    rememberedMax = REMEMBERED_MAX,
   }) {
     if (typeof progressMemory?.listAllProgress !== 'function') throw new TypeError('HouseholdMediaMemoryService requires progressMemory.listAllProgress');
     if (!listsStore) throw new TypeError('HouseholdMediaMemoryService requires listsStore');
@@ -313,6 +337,7 @@ export class HouseholdMediaMemoryService {
     this.#mark = markContentWatched;
     this.#nowPlaying = nowPlaying;
     this.#nowTimestamp = nowTimestamp;
+    this.#rememberedMax = rememberedMax;
     this.#clock = clock;
     this.#logger = logger;
     this.#describeTimeoutMs = describeTimeoutMs;
@@ -426,7 +451,8 @@ export class HouseholdMediaMemoryService {
       this.#orLast(`decisions|${householdId ?? ''}`, budget, (last) => this.#loadDecisions(householdId, { strict: Boolean(last) })),
     ]);
     const now = this.#clock.now();
-    if (this.#carryOnSettled) budget.deadlineAt = Math.min(budget.deadlineAt, now + CARRY_ON_WAIT_MS);
+    budget.decorationDeadlineAt = this.#carryOnSettled ? Math.min(budget.deadlineAt, now + CARRY_ON_WAIT_MS) : budget.deadlineAt;
+    budget.playedLately = new Set(records.filter((r) => timestampEpoch(r.lastPlayed) >= now - PLAYED_LATELY_MS).map((r) => r.contentId));
     budget.outsideDeadlineAt = Math.min(budget.deadlineAt, now + OUTSIDE_WAIT_MS);
     budget.ledger = reading.latestRow;
     // Unfinished items and next episodes compete on recency (the time the
@@ -1033,14 +1059,15 @@ export class HouseholdMediaMemoryService {
 
   /** The episode after a finished one as a carry-on entry, or null when there is none to offer. */
   async #nextEpisodeOffer(candidate, current, { byId, removed, playing, budget }) {
-    const next = await this.#findNextEpisode(candidate.contentId, current, budget);
+    const next = await this.#upToDate(candidate.contentId, budget, Boolean,
+      (how) => this.#findNextEpisode(candidate.contentId, current, budget, how));
     if (!next?.id || playing.has(next.id)) return null;
     const nextRecord = byId.get(next.id);
     // Already started (it is carry-on in its own right) or finished: no offer.
     if (nextRecord && (isSpotFinished(nextRecord) || openSpotsOf(nextRecord).length)) return null;
     if (nextRecord && isHiddenByRemoval(removed, next.id, nextRecord.lastPlayed)) return null;
     if (!nextRecord && removed?.[next.id]) return null;
-    const display = (await this.#describe(next.id, budget)) || this.#displayOf(next);
+    const display = (await this.#describe(next.id, budget, { decoration: true })) || this.#displayOf(next);
     return {
       contentId: next.id,
       reason: 'next-episode',
@@ -1059,9 +1086,9 @@ export class HouseholdMediaMemoryService {
     };
   }
 
-  async #findNextEpisode(contentId, current, budget) {
+  async #findNextEpisode(contentId, current, budget, how) {
     const childrenOf = async (id) => (await this.#childrenOf(this.#episodes, qualifyId(localIdOf(id), contentId), budget, {
-      resolveAs: contentId, failed: 'media.household-list.next_episode_failed',
+      ...how, resolveAs: contentId, failed: 'media.household-list.next_episode_failed',
     })) ?? [];
     const season = await childrenOf(current.parentId);
     const index = season.findIndex((item) => item?.id === contentId);
@@ -1212,8 +1239,11 @@ export class HouseholdMediaMemoryService {
       // The newest unfinished part speaks for its book; older ones are folded in.
       if (seen.has(groupId)) continue;
       seen.add(groupId);
-      const parts = parentId ? await this.#partsOf(parentId, budget) : null;
-      const parent = parentId ? await this.#describe(parentId, budget) : null;
+      const holdsCurrent = (list) => Boolean(list?.some((p) => (textParent
+        ? textProgressKey(p.id) === textProgressKey(current.contentId) : p.id === current.contentId)));
+      const parts = parentId
+        ? await this.#upToDate(current.contentId, budget, holdsCurrent, (how) => this.#partsOf(parentId, budget, how)) : null;
+      const parent = parentId ? await this.#describe(parentId, budget, { decoration: true }) : null;
       // Text parts match progress by key: a chapter heard in any text version or
       // recording, a talk under its short or long id, is the same part.
       const keyOf = textParent ? textProgressKey : null;
@@ -1257,8 +1287,9 @@ export class HouseholdMediaMemoryService {
   }
 
   /** A book's parts in order ({id, title, duration s}), cached like display fields. */
-  async #partsOf(bookId, budget) {
+  async #partsOf(bookId, budget, how) {
     return this.#childrenOf(this.#parts, bookId, budget, {
+      ...how,
       failed: 'media.continue.parts_failed',
       read: (items) => items
         .filter((item) => item?.id)
@@ -1273,14 +1304,30 @@ export class HouseholdMediaMemoryService {
   }
 
   /**
+   * An answer from remembered lists. When they are old and do not hold what was looked for,
+   * something may have been added since: they are read again first for an item played lately,
+   * and otherwise the answer is `degraded` (they are being read behind it).
+   */
+  async #upToDate(contentId, budget, found, answerFrom) {
+    const seen = { old: false };
+    const answer = await answerFrom({ seen });
+    if (!seen.old || found(answer)) return answer;
+    if (budget.playedLately?.has(contentId)) return answerFrom({ fresh: true });
+    budget.degraded = true;
+    return answer;
+  }
+
+  /**
    * What a container holds, in order, kept as long as display fields. When it cannot be read,
    * the last answer known (else null) and `degraded`; after a failure not asked again for a
-   * moment. Carry on takes the last answer known at once, and has it read again behind.
+   * moment. Carry on takes the last answer known at once (`seen.old`) and has it read again
+   * behind, unless it asks for a `fresh` one.
    */
-  async #childrenOf(store, id, budget, { resolveAs = id, failed, read = (items) => items }) {
+  async #childrenOf(store, id, budget, { resolveAs = id, failed, read = (items) => items, seen = {}, fresh = !budget.lastKnownFirst }) {
     const cached = store.known.get(id);
-    if (cached && this.#clock.now() - cached.at < (cached.ttl ?? this.#describeTtlMs)) {
-      if (cached.failed) budget.degraded = true;
+    if (cached && !(fresh && cached.reading) && this.#clock.now() - cached.at < (cached.ttl ?? this.#describeTtlMs)) {
+      if (cached.failed || (fresh && cached.old)) budget.degraded = true;
+      if (cached.old) seen.old = true;
       return cached.value;
     }
     const lastKnown = cached?.value ?? null;
@@ -1288,21 +1335,22 @@ export class HouseholdMediaMemoryService {
     if (!resolution || typeof this.#catalog.getList !== 'function') return null;
     const fail = (error) => {
       this.#logger.warn?.(failed, { contentId: id, error: error.message });
-      store.known.set(id, { at: this.#clock.now(), ttl: PARTS_FAILED_TTL_MS, value: lastKnown, failed: lastKnown === null });
+      remember(store.known, id, { at: this.#clock.now(), ttl: PARTS_FAILED_TTL_MS, value: lastKnown, failed: lastKnown === null, old: true }, this.#rememberedMax);
     };
     const load = () => this.#shared(store.running, id, async () => {
       const value = read(listItemsOf(await this.#catalog.getList(resolution, localIdOf(id))));
-      store.known.set(id, { at: this.#clock.now(), value });
+      remember(store.known, id, { at: this.#clock.now(), value }, this.#rememberedMax);
       return value;
     });
     const loadBehind = async () => {
       // Taken as fresh while it is read again, so that is done once.
-      if (cached) store.known.set(id, { ...cached, at: this.#clock.now(), ttl: PARTS_FAILED_TTL_MS });
+      store.known.set(id, { value: lastKnown, at: this.#clock.now(), ttl: PARTS_FAILED_TTL_MS, old: true, reading: true });
       const lane = this.#laneOf(id, { behind: true });
       await this.#acquire(lane);
       try { await this.#withTimeout(load(), null); } catch (error) { fail(error); } finally { this.#release(lane); }
     };
-    if (budget.lastKnownFirst && lastKnown) {
+    if (!fresh && lastKnown) {
+      seen.old = true;
       void loadBehind();
       return lastKnown;
     }
@@ -1315,8 +1363,7 @@ export class HouseholdMediaMemoryService {
       return await this.#withTimeout(load(), budget);
     } catch (error) {
       budget.degraded = true;
-      // Carry on's wait is short: running out of it is no failure, the read goes on.
-      if (!budget.lastKnownFirst || !store.running.has(id)) fail(error);
+      fail(error);
       return lastKnown;
     } finally {
       this.#release(lane);
@@ -1416,7 +1463,7 @@ export class HouseholdMediaMemoryService {
       const resolution = this.#catalog?.resolveSource?.(contentId.split(':')[0], contentId);
       const item = resolution ? await this.#catalog.getItem(resolution, contentId, { contents: false }) : null;
       const value = item ? this.#displayOf(item) : null;
-      this.#describeCache.set(contentId, { at: this.#clock.now(), ttl: value ? this.#describeTtlMs : NOT_FOUND_TTL_MS, value });
+      remember(this.#describeCache, contentId, { at: this.#clock.now(), ttl: value ? this.#describeTtlMs : NOT_FOUND_TTL_MS, value }, this.#rememberedMax);
       return value;
     });
   }
@@ -1424,23 +1471,32 @@ export class HouseholdMediaMemoryService {
   /**
    * An item's display fields. With no time or no answer, the last ones known (else null).
    * Carry on (`lastKnownFirst`) takes the last ones known at once and has them asked for
-   * again behind the answer; it waits only for an item never described, an outside one
-   * briefly, and until that answers uses what the ledger wrote down of its play.
+   * again behind the answer. An item never described is waited for up to the request's
+   * deadline when it was played lately or its answer decides a row; for `decoration` only
+   * briefly, and an outside one never long. Until it answers, what the ledger wrote down
+   * of its play is used.
    */
-  async #describe(contentId, budget) {
+  async #describe(contentId, budget, { decoration = false } = {}) {
     const cached = this.#describeCache.get(contentId);
     if (cached && this.#clock.now() - cached.at < cached.ttl) return cached.value;
     const lastKnown = cached?.value ?? null;
     if (budget?.lastKnownFirst) {
-      if (cached) { this.#askBehind(contentId); return lastKnown; }
-      const until = this.#isOutside(contentId) ? budget.outsideDeadlineAt : budget.deadlineAt;
+      const lately = budget.playedLately.has(contentId);
+      // "No such item" is not trusted for what was just played: it may be new.
+      if (cached && (lastKnown || !lately)) { this.#askBehind(contentId); return lastKnown; }
+      const written = this.#displayFromLedger(budget.ledger?.get(contentId), contentId);
       if (!this.#failedLately(contentId)) {
+        const outside = this.#isOutside(contentId);
+        const waits = lately || (!outside && !decoration && leavesRowOpen(written));
+        const until = Math.min(waits ? budget.deadlineAt : budget.decorationDeadlineAt, outside ? budget.outsideDeadlineAt : Infinity);
         const found = await this.#askNow(contentId, { deadlineAt: until });
         if (found.ok) return found.value;
         this.#askBehind(contentId);
+        // It had its full wait: the next answers do not wait for it again for a while.
+        if (waits) remember(this.#failedAt, contentId, this.#clock.now(), this.#rememberedMax);
       }
       budget.degraded = true;
-      return this.#displayFromLedger(budget.ledger?.get(contentId));
+      return written;
     }
     const found = await this.#askNow(contentId, budget);
     if (found.ok) return found.value;
@@ -1478,7 +1534,7 @@ export class HouseholdMediaMemoryService {
         await (this.#runtime?.withDeadline ? this.#runtime.withDeadline(lookup, ms, 'catalog lookup timeout') : lookup);
         this.#failedAt.delete(contentId);
       } catch (error) {
-        this.#failedAt.set(contentId, this.#clock.now());
+        remember(this.#failedAt, contentId, this.#clock.now(), this.#rememberedMax);
         this.#describeFailed(contentId, error);
       } finally {
         this.#release(lane);
@@ -1492,11 +1548,14 @@ export class HouseholdMediaMemoryService {
     return at !== undefined && this.#clock.now() - at < FAILED_LOOKUP_REST_MS;
   }
 
-  /** What a ledger row wrote down of its item, as display fields; null without a row. */
-  #displayFromLedger(row) {
+  /** What a ledger row wrote down of its item, as display fields, in its parent's library when that is known; null without a row. */
+  #displayFromLedger(row, contentId) {
     if (!row) return null;
     const bare = (id) => (id ? localIdOf(id) : null);
-    return this.#displayFields({ title: row.title, metadata: { type: row.kind, parentId: bare(row.parentId), grandparentId: bare(row.grandparentId) } });
+    const { librarySectionID, librarySectionTitle, libraryKind } = this.#describeCache.get(qualifyId(row.parentId, contentId))?.value ?? {};
+    return this.#displayFields({ title: row.title, metadata: {
+      type: row.kind, parentId: bare(row.parentId), grandparentId: bare(row.grandparentId), librarySectionID, librarySectionTitle, libraryKind,
+    } });
   }
 
   #describeFailed(contentId, error) {

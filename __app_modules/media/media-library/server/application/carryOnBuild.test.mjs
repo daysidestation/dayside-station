@@ -44,7 +44,7 @@ function build({ records = [row('plex:a', 2), row('plex:b', 1)], getItem = async
 
 describe('progress as it is now, titles from memory', () => {
   it('a film stopped while its lookup is slow is in the next answer at its new position, and its page resumes there', async () => {
-    const { service, deps, state } = build({ plays: async () => [{ contentId: 'plex:c', title: 'New film', kind: 'movie', startedAt: '2026-10-03T03:00:00Z' }] });
+    const { service, deps, state } = build({ plays: async () => [{ contentId: 'plex:c', title: 'New film', kind: 'movie', startedAt: '2026-10-03T03:00:00Z' }], over: { describeTimeoutMs: 100 } });
     await service.carryOn({});
     deps.contentCatalog.getItem.mockImplementation(never);
     const stopped = (playhead) => row('plex:c', 2, {
@@ -100,6 +100,90 @@ describe('progress as it is now, titles from memory', () => {
     state.records = [row('plex:a', 2)];
     await service.markWatched('plex:b', true);
     expect(ids(await service.carryOn({}))).toEqual(['plex:a']);
+  });
+});
+
+describe('what decides a row is waited for, only its looks may be late', () => {
+  const late = (value, ms = 200) => new Promise((resolve) => setTimeout(() => resolve(value), ms));
+  const chapter = (n) => ({ id: `plex:ch${n}`, title: `Chapter ${n}`, duration: 1800, metadata: { type: 'track', parentId: 'book', librarySectionTitle: 'Audiobooks' } });
+  const heard = (n, time) => row(`plex:ch${n}`, 2, { playhead: 600, duration: 1800, listenedSec: 900, lastPlayed: `2026-10-02 ${time}:00` });
+  const bookCatalog = (delayOf = () => 0) => async (_r, id) => {
+    if (id === 'plex:book') return { id, title: 'The Book', type: 'album', metadata: { type: 'album', librarySectionTitle: 'Audiobooks' } };
+    return late(chapter(Number(id.slice('plex:ch'.length))), delayOf(id));
+  };
+  const books = { libraryKinds: () => ({ Audiobooks: 'books' }), describeTimeoutMs: 400 };
+
+  it('a book stopped on a new chapter resumes that chapter, however late its lookup', async () => {
+    const { service, state } = build({
+      records: [heard(1, '18:00')], getItem: bookCatalog((id) => (id === 'plex:ch2' ? 200 : 0)), getList: async () => [chapter(1), chapter(2)], over: books,
+    });
+    expect((await service.carryOn({})).items).toMatchObject([{ contentId: 'plex:book', playContentId: 'plex:ch1' }]);
+    state.records = [heard(2, '19:50'), heard(1, '18:00')];
+    expect((await service.carryOn({})).items).toMatchObject([{ contentId: 'plex:book', playContentId: 'plex:ch2', playhead: 600 }]);
+  });
+
+  it('a chapter whose lookup never answers is put in its known book by the parent the ledger wrote down', async () => {
+    const { service, deps, state } = build({
+      records: [heard(1, '18:00')], getItem: bookCatalog(), getList: async () => [chapter(1), chapter(2)], over: books,
+      plays: async () => [{ contentId: 'plex:ch2', title: 'Chapter 2', kind: 'track', parentId: 'plex:book', startedAt: '2026-10-03T03:00:00Z' }],
+    });
+    await service.carryOn({});
+    deps.contentCatalog.getItem.mockImplementation(never);
+    state.records = [heard(2, '19:50'), heard(1, '18:00')];
+    const started = Date.now();
+    expect(await service.carryOn({})).toMatchObject({ degraded: true, items: [{ contentId: 'plex:book', playContentId: 'plex:ch2' }] });
+    expect(Date.now() - started).toBeLessThan(1000);
+  });
+
+  it('a new chapter of a book heard to the end of its remembered parts is not taken for finished', async () => {
+    const done = (n) => heard(n, '12:00');
+    const finished = { ...done(1), progress: { ...done(1).progress, playhead: 1800, completedAt: '2026-10-02 12:00:00' } };
+    const listed = [chapter(1)];
+    const { service, state, advance } = build({ records: [finished, heard(3, '11:00')], getItem: bookCatalog(), getList: async () => [...listed], over: books });
+    await service.carryOn({});
+    listed.push(chapter(2));
+    advance(6 * 60_000);
+    state.records = [heard(2, '19:50'), finished];
+    expect((await service.carryOn({})).items).toMatchObject([{ contentId: 'plex:book', playContentId: 'plex:ch2', partCount: 2 }]);
+  });
+
+  it('remembers so many items and no more, the oldest going first', async () => {
+    const { service, deps } = build({ records: [], over: { rememberedMax: 2 } });
+    await service.describeMany(['plex:a']);
+    await service.describeMany(['plex:b']);
+    await service.describeMany(['plex:c']);
+    await service.describeMany(['plex:b', 'plex:c']);
+    expect(deps.contentCatalog.getItem).toHaveBeenCalledTimes(3);
+    await service.describeMany(['plex:a']);
+    expect(deps.contentCatalog.getItem).toHaveBeenCalledTimes(4);
+  });
+
+  const episode = (n) => ({ id: `plex:e${n}`, title: `Episode ${n}`, metadata: { type: 'episode', parentId: 's1', grandparentId: 'show' } });
+  const seen = (lastPlayed) => row('plex:e1', 2, { playhead: 7200, lastPlayed });
+  const show = (lastPlayed) => {
+    const listed = { s1: [episode(1)], show: [{ id: 'plex:s1' }] };
+    const built = build({
+      records: [seen(lastPlayed)], getItem: async (_r, id) => episode(Number(id.slice('plex:e'.length))), getList: async (_r, id) => listed[id] ?? [],
+    });
+    return { ...built, listed };
+  };
+
+  it('an episode added since the season was last read: the answer says it is not complete, the next one has it', async () => {
+    const { service, advance, listed } = show('2026-10-02 12:00:00');
+    expect(await service.carryOn({})).toMatchObject({ items: [], degraded: false });
+    listed.s1 = [episode(1), episode(2)];
+    advance(6 * 60_000);
+    expect((await service.carryOn({})).degraded).toBe(true);
+    await settle();
+    expect(await service.carryOn({})).toMatchObject({ degraded: false, items: [{ contentId: 'plex:e2', reason: 'next-episode' }] });
+  });
+
+  it('after an episode finished within the hour the season is read before answering', async () => {
+    const { service, advance, listed } = show('2026-10-02 19:50:00');
+    await service.carryOn({});
+    listed.s1 = [episode(1), episode(2)];
+    advance(6 * 60_000);
+    expect(ids(await service.carryOn({}))).toEqual(['plex:e2']);
   });
 });
 
