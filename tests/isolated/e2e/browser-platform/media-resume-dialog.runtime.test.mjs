@@ -115,6 +115,8 @@ test('Media Detail Cast stays anchored while its scroll container moves', async 
     detail.append(spacer);
     element.style.height = '650px';
     element.style.flex = 'none';
+    // Out of the shell's flex row it keeps the width it had: the page inside is measured by it.
+    element.style.width = '100%';
   });
 
   const trigger = page.getByRole('button', { name: 'Choose where to play Resume fixture film' });
