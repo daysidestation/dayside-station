@@ -199,10 +199,11 @@ In [Off or Warn](../iam/access-mode.md), a paired display can show roster
 Silver, standings and the selected learner's goal progress in the areas
 granted to that screen. The station cookie is verified on each read.
 A device name alone cannot prove pairing. The trusted home network keeps
-its ordinary household access for pages without a station cookie. Outside
-that network an anonymous unpaired page is refused. A station cookie
-alone never opens the Bank or Gold history. Enforce continues to
-use the registered projections.
+its ordinary household access. A display with a valid key is at home
+whichever way it came in, so an area it was not granted, and the Bank,
+are answered as for any other page at home. Outside that network a page
+with no key, or one that is no longer valid, is refused. Enforce
+continues to use the registered projections.
 
 ### Result sign-off
 
