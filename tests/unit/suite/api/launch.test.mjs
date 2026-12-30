@@ -112,10 +112,10 @@ describe('GET /api/v1/launch/intent', () => {
     expect(resolveIntent).toHaveBeenCalledWith('retroarch:n64/sample-game', undefined, { deviceId: 'den-tablet', senderId: null, orderId: 'o1' });
   });
 
-  it('answers a gate refusal with 403, its code and reasons', async () => {
-    const refusal = Object.assign(new Error('No game time on this screen yet'), { status: 403, code: 'PLAY_TIME_NEEDED', details: { reasons: ['no_play_time'] } });
+  it('answers a gate refusal with 409, its code and reasons', async () => {
+    const refusal = Object.assign(new Error('No game time on this screen yet'), { status: 409, code: 'PLAY_TIME_NEEDED', details: { reasons: ['no_play_time'] } });
     const res = await request(mount({ resolveIntent: vi.fn().mockRejectedValue(refusal) })).get('/api/v1/launch/intent/retroarch:n64/mario-kart-64');
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(409);
     expect(res.body).toEqual({ error: 'No game time on this screen yet', code: 'PLAY_TIME_NEEDED', details: { reasons: ['no_play_time'] } });
   });
 });

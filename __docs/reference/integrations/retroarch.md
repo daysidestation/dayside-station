@@ -171,7 +171,7 @@ The sync reads RetroArch's files through the device file server (see
 6. `AdbLauncher` builds an ADB `am start` command with the `launchIntent`
 7. ADB sends the intent to the Android device, launching RetroArch with the ROM
 
-A refusal is 403 with `OUTSIDE_SCHEDULE`, `SCHEDULE_UNREADABLE`, `PLAY_TIME_NEEDED` (no paid game time) or
+A refusal is 409 with `OUTSIDE_SCHEDULE`, `SCHEDULE_UNREADABLE`, `PLAY_TIME_NEEDED` (no paid game time) or
 `NOT_ELIGIBLE`. `LaunchCard` treats it as final and does not try the other path. Just before the hand-off the server
 prepares the game's [RetroArch override file](../gaming/retroarch-game-overrides.md); a failure there is logged and
 does not stop the launch.

@@ -108,7 +108,7 @@ describe('emulator runtime and sent games', () => {
     expect(viewer.screen).toBe('office-tv');
     expect(viewer.sent?.sendId ?? null).toBe(opens ? 'send-1' : null);
     const save = await ask('put', '/save/gb/sample?user=child-a').type('application/octet-stream').send(Buffer.from([1]));
-    expect(save.status).toBe(opens ? 200 : 403);
+    expect(save.status).toBe(opens ? 200 : 409);
   });
 
   it('a signed-in person sees their own send from anywhere, and nothing of another person\'s', async () => {

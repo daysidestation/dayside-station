@@ -441,7 +441,7 @@ describe('a new game asked for from elsewhere', () => {
   });
   it('leaves the older progress alone when the reset is refused', async () => {
     const first = await seed();
-    const session = makeSession({ client: { ...client, resetCheckpoint: async () => ({ status: 'error', code: 'game_not_sent', httpStatus: 403 }) } });
+    const session = makeSession({ client: { ...client, resetCheckpoint: async () => ({ status: 'error', code: 'game_not_sent', httpStatus: 409 }) } });
     expect((await session.prepareNew({ captureId: asked })).status).toBe('error');
     expect(session.getState().canPlay).toBe(false);
     expect((await env.repository.read(env.key)).revision).toBe(first.revision);

@@ -198,7 +198,8 @@ export class EmulatorAccessPolicy {
       if (grant) return { ok: true, user: asked, grant };
       if (sendId && this.#grantOf(caller, game, asked)) return { ok: true, user: asked, grant: null, late: true };
       const screens = safeList(this.#identityScreens, this.#logger, 'identity').map(norm);
-      if (!screens.includes(norm(caller.screenId))) return { ok: false, status: 403, code: 'game_not_sent' };
+      // Whoever is there may save once the game is sent: it is the send that is missing, not a person.
+      if (!screens.includes(norm(caller.screenId))) return { ok: false, status: 409, code: 'game_not_sent' };
       if (!this.#verification.isVerified(asked)) return { ok: false, status: 403, code: 'identity_not_verified' };
       return { ok: true, user: asked, grant: null };
     }

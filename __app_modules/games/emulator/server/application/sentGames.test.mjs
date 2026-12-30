@@ -42,15 +42,17 @@ describe('createSentGames', () => {
     expect(sent.find({ ...asked(grant()), sendId: 'send-1' })).toBeNull();
   });
 
-  it('refuses a send for a player that does not say who sent it, new or stored', () => {
+  it('refuses a send that says neither who sent it nor that nobody is known, new or stored', () => {
     const { sent, file, logger } = setup();
-    expect(() => sent.record(grant({ startedBy: null }))).toThrow(expect.objectContaining({ code: 'ESENDERREQUIRED', message: expect.stringContaining('who sent it') }));
+    expect(() => sent.record(grant({ startedBy: undefined }))).toThrow(expect.objectContaining({ code: 'ESENDERREQUIRED', message: expect.stringContaining('who sent it') }));
     expect(sent.newest('office-tv')).toBeNull();
     expect(file.writes).toBe(0);
-    sent.record(grant({ player: null, startedBy: null }));
-    expect(sent.newest('office-tv')).toMatchObject({ player: null, startedBy: null });
+    for (const player of [null, 'child-a']) {
+      sent.record(grant({ player, startedBy: null }));
+      expect(sent.newest('office-tv')).toMatchObject({ player, startedBy: null });
+    }
     expect(logger.warn).not.toHaveBeenCalled();
-    expect(setup([{ ...grant({ startedBy: null }), sentAt: START, at: START }]).sent.newest('office-tv')).toBeNull();
+    expect(setup([{ ...grant({ startedBy: undefined }), sentAt: START, at: START }]).sent.newest('office-tv')).toBeNull();
   });
 
   it('a grant for nobody opens nobody\'s saves', () => {

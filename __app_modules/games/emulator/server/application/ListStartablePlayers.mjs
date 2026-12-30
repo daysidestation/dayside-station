@@ -15,8 +15,8 @@ export class ListStartablePlayers {
    * @param {object} deps
    * @param {() => object} deps.loadConfig
    * @param {{ savedGame: Function }} deps.checkpoints              EmulatorCheckpointService
-   * @param {(senderId: string) => string[]|null} deps.startableBy  member ids, the sender's included; empty for
-   *   someone who is no member, null when the members cannot be read
+   * @param {(senderId: string|null, from: { atHome: boolean }) => string[]|null} deps.startableBy  member ids, the
+   *   sender's included; empty for someone who may start nobody's, null when the members cannot be read
    * @param {ReturnType<typeof import('./displayNames.mjs').createDisplayNames>} deps.names
    * @param {object} [deps.logger]
    */
@@ -28,8 +28,8 @@ export class ListStartablePlayers {
     this.#logger = logger;
   }
 
-  /** @param {{ senderId: string, system: string, gameId: string }} input */
-  async execute({ senderId, system, gameId }) {
+  /** @param {{ senderId: string|null, atHome?: boolean, system: string, gameId: string }} input  senderId is null when nobody is known */
+  async execute({ senderId, atHome = false, system, gameId }) {
     const config = this.#loadConfig();
     const game = config.games.find((item) => item.id === gameId && item.system === system);
     if (!game) throw Object.assign(new Error('Unknown emulator game'), { code: 'ENOENT' });
@@ -39,13 +39,11 @@ export class ListStartablePlayers {
     if (!answer.savesHere) return answer;
     answer.mayJustPlay = !owner;
 
-    const startable = this.#startableBy(senderId);
+    const startable = this.#startableBy(senderId, { atHome });
     if (!startable) {
       this.#logger?.error?.('emulator.players.members_unavailable', { system, gameId });
       throw Object.assign(new Error('The household members cannot be read'), { code: 'EMEMBERSUNAVAILABLE' });
     }
-    // Every member may start their own game.
-    if (!startable.includes(senderId)) throw Object.assign(new Error('Not a member of this household'), { code: 'ENOTAMEMBER' });
     const ids = startable.filter((id) => !owner || lower(id) === owner)
       .sort((a, b) => (b === senderId) - (a === senderId));
     const rows = (await Promise.all(ids.map((id) => this.#row({ senderId, id, game })))).filter(Boolean);

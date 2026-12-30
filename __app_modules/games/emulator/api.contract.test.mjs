@@ -288,7 +288,7 @@ it('tells a member with the grant whose saved games they may start, and keeps th
   members.readable = true;
   // Someone who left the household and is still signed in.
   members.left = 'member';
-  expect((await member.get(players).expect(403)).body).toMatchObject({ ok: false, code: 'not_a_member' });
+  expect(valid('get', route, await member.get(players).expect(200))).toMatchObject({ players: [], mayStartNewFor: [], mayJustPlay: true });
   members.left = null;
   station.current = screen();
   await asStation(as(null).get(players)).expect(403);
@@ -390,5 +390,5 @@ it('tells a paired screen, wherever it is, which game was sent to it, whatever d
   expect((await save('other', 'visit')).origin).toMatchObject({ runtime: 'web', actor: 'other', deviceId: 'den' });
   expect(valid('get', route, await ask(saves).expect(200))).toMatchObject({ lastDevice: { id: 'den', name: 'Den TV' },
     restorePoint: { revision: own.revision, actor: 'other', actorName: 'Player other', resumes: 'moment', at: own.capturedAt } });
-  await ask('/save/gb/other-quest?user=member').expect(403);
+  await ask('/save/gb/other-quest?user=member').expect(409);
 });

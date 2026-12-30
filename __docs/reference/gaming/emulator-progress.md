@@ -98,8 +98,8 @@ question it asks, never the answer. The same rule covers `/save`, `/state` and
 |---|---|---|
 | Signed in (Bearer token or the `dayside_session` cookie) | their own saves, and a child's whose game they may start (`gamePlayers.mjs`: a parent or guardian); `?user=` may be left out | anyone else's, a sibling's included → 403 `save_identity_mismatch` |
 | A screen a game was sent to | the saves of the player it was sent for, for that game only, until 2 hours after the send or the last accepted save, and never more than 12 hours after the send; a screen known only by its header must be at home | another game or player, or a game sent for nobody → the next row's rule |
-| A screen whose send has ended, naming that send (`sendId`), while the same game is sent to it for the same player again | that player's saves of that game; the save says nobody started it (`actor: null`) and renews no grant | the game not sent again → 403 `game_not_sent` |
-| A declared screen listed in `settings.yml` `identityScreens` (the garage: `fleet:garage-tv`) | a player whose fingerprint the house reader matched in the last 10 minutes; each accepted save keeps that player open for 2 hours | not verified → 403 `identity_not_verified`; a screen with no reader → 403 `game_not_sent` ("To save here, send this game to this screen"); no `?user=` → 400 `player_required` |
+| A screen whose send has ended, naming that send (`sendId`), while the same game is sent to it for the same player again | that player's saves of that game; the save says nobody started it (`actor: null`) and renews no grant | the game not sent again → 409 `game_not_sent` |
+| A declared screen listed in `settings.yml` `identityScreens` (the garage: `fleet:garage-tv`) | a player whose fingerprint the house reader matched in the last 10 minutes; each accepted save keeps that player open for 2 hours | not verified → 403 `identity_not_verified`; a screen with no reader → 409 `game_not_sent` ("To save here, send this game to this screen"); no `?user=` → 400 `player_required` |
 | Anyone else (anonymous play) | nothing: anonymous play is `persist: false` and writes no save | 401 `identity_required` |
 
 There is no guest save scope: anonymous play is unsaved, as it already was in
@@ -114,7 +114,8 @@ save owner rule (`save_owner`, `ESAVEOWNER` → 403) still applies on top.
 
 ### Games sent to a screen
 
-Each send leaves a grant (`sentGames.mjs`): screen, game, player and who sent it.
+Each send leaves a grant (`sentGames.mjs`): screen, game, player and who sent it, or that
+nobody is known to have sent it.
 A screen can hold several, so the game that was running when another was sent can
 still write its last save. A save under a grant renews that grant and never the
 player's fingerprint window, which would open their saves on every fingerprint
@@ -202,13 +203,14 @@ anyone but themselves (`personalDispatch.mjs`), a parent included.
 `GET /games/:system/:gameId/players` (action `emulator.players.read`) tells a
 signed-in person whose saved game of one title they may start: their own, and that of
 a child they may start games for ([who may start whose
-game](../iam/README.md#starting-a-game-for-someone-else)). A screen without a person
-gets 401. Every member holds the action for themselves, and the answer is limited to
+game](../iam/README.md#starting-a-game-for-someone-else)). When nobody is signed in, a
+page at home is told every member's until the access rules are enforced, as
+[a send](../devices/commands.md#sending-a-game) allows; anywhere else it gets empty
+lists. Every member holds the action for themselves, and the answer is limited to
 the rows the caller may start. A child can ask only without scoped sign-in: scoped
 sign-in admits adults alone (`tokenResolver.mjs`). When the household members cannot be
 read the answer is 503 (`unavailable`), never an empty list, and asking again can help.
-Someone signed in who is no active member, such as a person who left, gets 403
-(`not_a_member`), unless the game cannot save here.
+Someone signed in who is no active member, such as a person who left, gets empty lists.
 
 - `players`: one row per saved game, the caller's own first, then the latest played.
   `lastPlayedAt` is when the current save was made. `lastDevice` comes from its

@@ -14,8 +14,7 @@
   "__app_modules/games/emulator/server/application/EmulatorAccessPolicy.mjs": [
     "if (!caller?.screenId) return { ok: false, status: caller?.userId ? 403 : 401, code: 'effects_not_granted' };",
     "if (!screens.map(norm).includes(norm(caller.screenId))) return { ok: false, status: 403, code: 'effects_not_granted' };",
-    "if (asked && asked !== self) return { ok: false, status: 403, code: 'save_identity_mismatch' };",
-    "if (!screens.includes(norm(caller.screenId))) return { ok: false, status: 403, code: 'identity_not_verified' };",
+    "return { ok: false, status: 403, code: 'save_identity_mismatch' };",
     "if (!this.#verification.isVerified(asked)) return { ok: false, status: 403, code: 'identity_not_verified' };",
     "return { ok: false, status: 401, code: 'identity_required' };"
   ],
@@ -558,10 +557,6 @@
     "AUTH_FAILED: 401,",
     "AUTHORIZE_DENIED: 403,",
     "if (outcome.code === 'AUTHORIZE_DENIED') return res.status(403).json(outcome);"
-  ],
-  "__capabilities/device-dispatch/server/application/LaunchService.mjs": [
-    "if(this.#supervision && accessContext.deviceId!==resolvedDeviceId)throw Object.assign(new Error('KIOSK_TARGET_NOT_AUTHORIZED'),{code:'KIOSK_TARGET_NOT_AUTHORIZED',status:403});",
-    "throw Object.assign(new ValidationError(message, { code, details: { reasons, deviceId } }), { status: 403 });"
   ],
   "__capabilities/device-dispatch/server/application/NfcTagManager.mjs": [
     "if (!context?.canRead || context.householdId !== this.householdId) fail(403);",

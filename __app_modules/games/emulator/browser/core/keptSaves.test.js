@@ -112,7 +112,7 @@ describe('saves kept on this screen', () => {
 
   it('stay here, asked once, when the server refuses them', async () => {
     await closedWhileDown('one', 'two');
-    server = { status: 403, code: 'game_not_sent' }; puts = 0;
+    server = { status: 409, code: 'game_not_sent' }; puts = 0;
     const send = sender();
     await send(); await send();
     expect(puts).toBe(1);

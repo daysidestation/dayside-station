@@ -350,9 +350,9 @@ refusal wins, and nothing is prepared or launched after one:
 | Order | Question | Refusal |
 | --- | --- | --- |
 | 1 | Which device? | 400 `NO_TARGET_DEVICE` |
-| 2 | Supervision, when it is on: is this the kiosk's own device, and may it play? | 403 `KIOSK_TARGET_NOT_AUTHORIZED` or the supervision code |
-| 3 | Play hours | 403 `OUTSIDE_SCHEDULE`, `details.nextWindow` and `details.opensAgain` (the same in words); or `SCHEDULE_UNREADABLE` |
-| 4 | The launch gate | 403 `PLAY_TIME_NEEDED` or `NOT_ELIGIBLE`, `details.reasons` |
+| 2 | Supervision, when it is on: may this game start on that screen? An approval counts only when it was given for that screen. | 403 with the supervision code |
+| 3 | Play hours | 409 `OUTSIDE_SCHEDULE`, `details.nextWindow` and `details.opensAgain` (the same in words); or `SCHEDULE_UNREADABLE` |
+| 4 | The launch gate | 409 `PLAY_TIME_NEEDED` or `NOT_ELIGIBLE`, `details.reasons` |
 
 An intent asked for without `device` comes from a page loaded before pages named
 their device. With supervision off it is not refused for that: the device and the
@@ -464,7 +464,7 @@ the last 15 minutes (the Bank's **Play on another screen**); otherwise
 `no_play_time`. It has no opinion (`null`, allowed) while the market is not
 live or `market.arcade.unpaid: allow`. In observe-only mode it is not asked.
 
-A refusal answers 403 with `code: PLAY_TIME_NEEDED` (no paid time) or
+A refusal answers 409 with `code: PLAY_TIME_NEEDED` (no paid time) or
 `NOT_ELIGIBLE` (any other reason: `arcade_session_policy`, blind meter) and
 `details.reasons` (`launch.service.refused`).
 The TV's launch card shows "No game time on this screen yet" with how to get

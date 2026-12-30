@@ -171,7 +171,7 @@ describe('EmulatorAccessPolicy and a game sent to a screen', () => {
 
   it('a screen that reads no fingerprints asks for the game to be sent, not for a finger', () => {
     const { access } = setup();
-    expect(access.saveUser({ ...office, screenId: 'den-tv' }, 'child-a', game)).toEqual({ ok: false, status: 403, code: 'game_not_sent' });
+    expect(access.saveUser({ ...office, screenId: 'den-tv' }, 'child-a', game)).toEqual({ ok: false, status: 409, code: 'game_not_sent' });
   });
 
   it('only an accepted reset turns a new game into one to resume', () => {

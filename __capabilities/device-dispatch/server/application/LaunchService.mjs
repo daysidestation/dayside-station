@@ -38,7 +38,7 @@ export class LaunchService {
    * @param {Function} [config.launchGate] - async ({contentId, deviceId, userId}) →
    *   {allowed, reasons} | null: may this person start play there? (the arcade's eligibility,
    *   which includes paid game time on an enforced device). A refusal throws
-   *   403 PLAY_TIME_NEEDED (no paid time) or NOT_ELIGIBLE, before anything is
+   *   409 PLAY_TIME_NEEDED (no paid time) or NOT_ELIGIBLE, before anything is
    *   prepared or launched. null / allowed: launch proceeds.
    * @param {Function} [config.recordStart] - ({contentId, deviceId, senderId}) => void: told of each start that was
    *   allowed and carried out or handed over; senderId is null when nobody is known.
@@ -195,10 +195,9 @@ export class LaunchService {
 
   async #supervise({ contentId, deviceId, accessContext }) {
     if (!this.#supervision) return;
-    if (accessContext?.deviceId !== deviceId) {
-      throw Object.assign(new Error('KIOSK_TARGET_NOT_AUTHORIZED'), { code: 'KIOSK_TARGET_NOT_AUTHORIZED', status: 403 });
-    }
-    await this.#supervision.authorize({ ...accessContext, activityId: contentId });
+    // It decides about the screen that will show the game. What another screen was approved for counts for nothing.
+    const own = accessContext?.deviceId === deviceId ? accessContext : null;
+    await this.#supervision.authorize({ ...own, deviceId, activityId: contentId });
   }
 
   async #checkPlayHours({ contentId, senderId }) {
@@ -211,7 +210,7 @@ export class LaunchService {
     this.#logger.info?.('launch.service.refused', { contentId, code, senderKnown: Boolean(senderId) });
     throw Object.assign(schedule.unreadable
       ? new ValidationError('The play hours could not be read', { code })
-      : new ValidationError('Games are not available right now', { code, details: { nextWindow, opensAgain: opensAgain(nextWindow, { timezone }) } }), { status: 403 });
+      : new ValidationError('Games are not available right now', { code, details: { nextWindow, opensAgain: opensAgain(nextWindow, { timezone }) } }), { status: 409 });
   }
 
   /** Logged once until it can be read again. A parser's message quotes the file, so it is left out. */
@@ -247,7 +246,7 @@ export class LaunchService {
     const code = reasons.includes('no_play_time') ? 'PLAY_TIME_NEEDED' : 'NOT_ELIGIBLE';
     this.#logger.info?.('launch.service.refused', { contentId, deviceId, code, reasons });
     const message = code === 'PLAY_TIME_NEEDED' ? 'No game time on this screen yet' : 'Games are not allowed right now';
-    throw Object.assign(new ValidationError(message, { code, details: { reasons, deviceId } }), { status: 403 });
+    throw Object.assign(new ValidationError(message, { code, details: { reasons, deviceId } }), { status: 409 });
   }
 
   async #prepare(item, contentId) {

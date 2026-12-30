@@ -92,8 +92,9 @@ describe('a game is refused before anything is switched on', () => {
 describe('a game on its way to a screen', () => {
   it('asks for the sender, the player and the start under an id of its own, not the caller\'s', async () => {
     const { svc, games } = build();
-    await run(svc); await run(svc);
-    expect(games.admit).toHaveBeenNthCalledWith(1, { deviceId: 'tv', contentId: ID, senderId: 'adult-a', player: 'child-a', start: 'new', sendId: expect.stringMatching(/^made-/) });
+    const asker = { account: null, atHome: true };
+    await run(svc, {}, { asker }); await run(svc);
+    expect(games.admit).toHaveBeenNthCalledWith(1, { deviceId: 'tv', contentId: ID, senderId: 'adult-a', asker, player: 'child-a', start: 'new', sendId: expect.stringMatching(/^made-/) });
     const [[first], [second]] = games.admit.mock.calls;
     expect(first.sendId).not.toBe(second.sendId);
   });

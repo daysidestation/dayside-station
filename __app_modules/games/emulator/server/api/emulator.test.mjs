@@ -142,6 +142,7 @@ function makeApp(overrides = {}) {
   const app = express();
   app.use((req, _res, next) => {
     if (caller?.user) req.user = { sub: caller.user };
+    if (caller?.openAtHome) req.openAtHome = true;
     if (caller?.screen) req.screen = { id: caller.screen };
     if (caller?.device) Object.assign(req, { deviceId: caller.device, deviceIdSource: 'header' });
     next();
@@ -184,16 +185,16 @@ describe('createEmulatorRouter', () => {
       const { execute, response } = ask({ user: 'child-a' });
       const { status, body, headers } = await response;
       expect(status).toBe(200);
-      expect(execute).toHaveBeenCalledWith({ senderId: 'child-a', system: 'gb', gameId: 'example-quest' });
+      expect(execute).toHaveBeenCalledWith({ senderId: 'child-a', atHome: false, system: 'gb', gameId: 'example-quest' });
       expect(headers['cache-control']).toContain('no-store');
       const avatar = '/api/v1/static/users/child-a';
       expect(body).toEqual({ ...answer, players: [{ ...answer.players[0], avatar }], mayStartNewFor: [{ ...answer.mayStartNewFor[0], avatar }] });
     });
 
-    it.each([['nobody', null], ['a screen without a person', { screen: 'garage-tv' }]])('refuses %s', async (_who, caller) => {
+    it.each([['nobody', null], ['a screen without a person', { screen: 'garage-tv' }], ['nobody at home', { openAtHome: true }]])('answers %s, and refuses nobody for not being signed in', async (_who, caller) => {
       const { execute, response } = ask(caller);
-      expect(await response).toMatchObject({ status: 401, body: { ok: false, code: 'sign_in_required' } });
-      expect(execute).not.toHaveBeenCalled();
+      expect((await response).status).toBe(200);
+      expect(execute).toHaveBeenCalledWith({ senderId: null, atHome: caller?.openAtHome === true, system: 'gb', gameId: 'example-quest' });
     });
 
     it('a game that is not there is 404, a name that is no id 400', async () => {
@@ -201,12 +202,6 @@ describe('createEmulatorRouter', () => {
       expect(await ask({ user: 'child-a' }, missing).response).toMatchObject({ status: 404, body: { error: 'not found' } });
       const { app } = makeApp({ caller: { user: 'child-a' }, startablePlayers: { execute: missing } });
       expect((await request(app).get('/api/v1/emulator/games/gb/bad$name/players')).status).toBe(400);
-    });
-
-    it('refuses someone who is no member for good, not as a passing fault', async () => {
-      const stranger = vi.fn(async () => { throw Object.assign(new Error('stranger'), { code: 'ENOTAMEMBER' }); });
-      expect(await ask({ user: 'visitor' }, stranger).response).toMatchObject({ status: 403,
-        body: { ok: false, code: 'not_a_member', error: 'Only members of this household can start a game for someone' } });
     });
 
     it('says so when the members cannot be read, and never answers with an empty list', async () => {
@@ -869,7 +864,7 @@ describe('createEmulatorRouter', () => {
       const { app } = makeApp({ caller: { screen: 'livingroom-tv' } });
       const res = await request(app).put('/api/v1/emulator/save/gb/example-quest?user=user_5')
         .set('Content-Type', 'application/octet-stream').send(Buffer.from([1]));
-      expect(res.status).toBe(403);
+      expect(res.status).toBe(409);
       expect(res.body.code).toBe('game_not_sent');
     });
 
@@ -900,7 +895,7 @@ describe('createEmulatorRouter', () => {
         expect((await put(app, 'other-quest', 'child-a')).body.code).toBe('game_not_sent');
         expect((await put(app, 'example-quest', 'child-b')).body.code).toBe('game_not_sent');
         expect((await put(as({ screen: 'den-tv' }).app, 'example-quest', 'child-a')).body.code).toBe('game_not_sent');
-        expect((await request(app).get('/api/v1/emulator/save/gb/example-quest?user=child-b')).status).toBe(403);
+        expect((await request(app).get('/api/v1/emulator/save/gb/example-quest?user=child-b')).status).toBe(409);
         expect(store.size).toBe(0);
         expect(file.grants).toEqual(before);
       });
@@ -908,7 +903,7 @@ describe('createEmulatorRouter', () => {
       it.each([[true, 'other-quest'], [false, 'example-quest']])('a refusal logs whether the screen was certain: %s', async (certain, game) => {
         const logger = { warn: vi.fn(), info: vi.fn(), debug: vi.fn(), error: vi.fn() };
         const { app } = house(send()).as({ screen: 'office-tv' }, { logger, fromHome: () => certain });
-        expect((await put(app, game, 'child-a')).status).toBe(403);
+        expect((await put(app, game, 'child-a')).status).toBe(409);
         expect(logger.warn).toHaveBeenCalledWith('emulator.access.refused', expect.objectContaining({ screen: 'office-tv', screenCertain: certain }));
       });
 
@@ -931,7 +926,7 @@ describe('createEmulatorRouter', () => {
 
     describe('GET /games/:system/:gameId/start', () => {
       const url = '/api/v1/emulator/games/gb/example-quest/start';
-      const closed = Object.assign(new Error('closed'), { status: 403, code: 'OUTSIDE_SCHEDULE', details: { opensAgain: 'today at 3:00 PM' } });
+      const closed = Object.assign(new Error('closed'), { status: 409, code: 'OUTSIDE_SCHEDULE', details: { opensAgain: 'today at 3:00 PM' } });
       const send = { sendId: 'send-1', screenId: 'office-tv', system: 'gb', gameId: 'example-quest', catalogId: 'gb/example-quest-usa', player: 'child-a', startedBy: 'adult-a', start: 'resume' };
 
       it('asks the start check for this game, for whoever makes the request', async () => {
@@ -945,7 +940,7 @@ describe('createEmulatorRouter', () => {
       it('says why not, and when games open again', async () => {
         const refused = async (error) => (await request(makeApp({ caller: { screen: 'office-tv' }, startCheck: async () => { throw error; } }).app).get(url)).body;
         expect(await refused(closed)).toEqual({ allowed: false, code: 'OUTSIDE_SCHEDULE', opensAgain: 'today at 3:00 PM' });
-        expect(await refused(Object.assign(new Error('x'), { status: 403, code: 'SCHEDULE_UNREADABLE' }))).toEqual({ allowed: false, code: 'SCHEDULE_UNREADABLE', opensAgain: null });
+        expect(await refused(Object.assign(new Error('x'), { status: 409, code: 'SCHEDULE_UNREADABLE' }))).toEqual({ allowed: false, code: 'SCHEDULE_UNREADABLE', opensAgain: null });
       });
 
       it('does not ask again for the game that was sent to this screen, until it is closed', async () => {

@@ -31,12 +31,11 @@ import { decodeItemAction } from '#shared-contracts/media/item-action.mjs';
 import { displayParams, formatDisplayRange, isLoadContentQueueOp } from '#shared-contracts/media/commands.mjs';
 import { hasOpenDocument } from '#shared-contracts/media/reading.mjs';
 import { commandAllowed } from '#shared-contracts/media/capabilities.mjs';
-import { ERROR_CODES } from '#shared-contracts/media/errors.mjs';
-import { GameLoads, showsGame } from './GameLoads.mjs';
+import { loadOnBrowserScreen } from './browserScreenLoad.mjs';
+import { GAME_ACK_TIMEOUT_MS, GameLoads, OUTCOME_TIMEOUT_MS, showsGame } from './GameLoads.mjs';
+import { observeScreen, UNWATCHED } from './observeScreen.mjs';
 import { isBrowserScreen, isDisplayQuery, loadIntent, isBriefQuery, isPausedQuery, resolveCastEndOfQueue, itemActionParams } from './wakeAndLoadQuery.mjs';
 
-/** How long a document may take to report its place once a browser screen took it. */
-const BROWSER_DOCUMENT_CONFIRM_MS = 30_000;
 import { resolveContentId } from '../ports/contentControlQuery.mjs';
 import { pushData, titleCaseId } from '#domains/notification/push/pushText.mjs';
 
@@ -63,19 +62,13 @@ const AUTOMATION_ORIGIN = Object.freeze({ kind: 'routine', name: 'Automation' })
 const VOLUME_TIMEOUT_MS = 3000;
 const URL_RECEIVER_ACK_TIMEOUT_MS = 15_000;
 const ACK_TIMEOUT_MS = 4000;
-/** A screen answers for a game once it has read it, and one that shows a game saves it before it opens anything. */
-const GAME_ACK_TIMEOUT_MS = 15_000;
-const OUTCOME_TIMEOUT_MS = 90_000;
 // Prewarm is best-effort and resolves the queue through Plex, which serializes
 // requests: under load it can take minutes (2026-10-03: 12 min). It must never
 // hold the load hostage — past this deadline the dispatch proceeds unprewarmed.
 const DEFAULT_PREWARM_DEADLINE_MS = 10_000;
-// Screen states kept between the start of a dispatch and the watchdog arming.
-const OBSERVED_STATE_LIMIT = 100;
 // Matches that prove THIS dispatch's content without a command ack: a page
 // loaded from a URL may never ack, but it reports what it plays.
 const CONTENT_PROVEN = new Set(['item-action', 'candidate', 'queue-overlap']);
-const UNWATCHED = Object.freeze({ claim: () => null, release: () => {} });
 
 /** How long after a load its screen is given to report what it plays. */
 const REPORTED_MS = 5000;
@@ -301,7 +294,7 @@ export class WakeAndLoadService {
     const watched = adopt
       ? !!adopt.currentItem?.contentId && adopt.state !== 'paused'
       : !!game || ((!!resolveContentId(query) || !!this.#documentOf(query)) && !isPausedQuery(query));
-    const observer = watched ? this.#observeScreen(deviceId) : UNWATCHED;
+    const observer = watched ? observeScreen({ gateway: this.#screenGateway, clock: this.#clock }, deviceId) : UNWATCHED;
     let result = null;
     try {
       result = await this.#runDispatch(deviceId, query, options, observer, game);
@@ -312,39 +305,6 @@ export class WakeAndLoadService {
       // The page says what it plays shortly after it took it; only then can it be moved.
       if (loaded) this.#scheduler.after(REPORTED_MS, loaded);
     }
-  }
-
-  /**
-   * Buffer `device-state:<deviceId>` from now until the outcome watchdog
-   * claims the subscription (or the dispatch ends without one).
-   * @private
-   */
-  #observeScreen(deviceId) {
-    const gateway = this.#screenGateway;
-    if (!gateway?.canObserveDeviceState?.()) return UNWATCHED;
-    const seen = [];
-    let forward = null;
-    let done = false;
-    const unsubscribe = gateway.subscribeDeviceState(deviceId, (payload) => {
-      if (forward) { forward(payload); return; }
-      seen.push({ payload, at: this.#clock.now() });
-      if (seen.length > OBSERVED_STATE_LIMIT) seen.shift();
-    });
-    return {
-      /** Hand the subscription to `listener`; returns what was seen so far. */
-      claim: (listener) => {
-        if (done) return null;
-        done = true;
-        forward = listener;
-        return { seen: seen.splice(0), unsubscribe };
-      },
-      release: () => {
-        if (done) return;
-        done = true;
-        seen.length = 0;
-        if (typeof unsubscribe === 'function') unsubscribe();
-      },
-    };
   }
 
   async #runDispatch(deviceId, query, options, observer, game) {
@@ -1446,52 +1406,15 @@ export class WakeAndLoadService {
     try { return this.#isPagedDocument(contentId) === true ? contentId : null; } catch { return null; }
   }
 
-  /**
-   * Show something on a browser screen. There is nothing to switch on and no address to load: it takes the
-   * command now, or it is not connected and nothing is kept for later.
-   */
   async #loadBrowserScreen(deviceId, query, { dispatchId, startTime, origin, game }) {
-    const result = { ok: false, deviceId, dispatchId, steps: {} };
     const documentId = this.#documentOf(query);
     const refusal = game ? await this.#gameRefusal(deviceId, game)
       : documentId ? this.#documentRefusal(deviceId, true) : this.#loadRefusal(deviceId, { command: 'display' });
-    if (refusal) return this.#refuseLoad(result, { deviceId, dispatchId, refusal, startTime });
-
-    this.#emitProgress(deviceId, dispatchId, 'load', 'running', { method: 'websocket' });
-    // Watched from before the command: a quick screen may report the document or the game open ahead of its answer.
-    const isOpen = game ? (snapshot) => game.isOpen(snapshot)
-      : (snapshot) => hasOpenDocument(snapshot) && snapshot.currentItem.contentId === documentId;
-    const opened = game || documentId
-      ? this.#sessionControlService.waitForStateChange(deviceId, isOpen, game ? OUTCOME_TIMEOUT_MS : BROWSER_DOCUMENT_CONFIRM_MS)
-        .then((snapshot) => snapshot ?? true, () => null)
-      : null;
-    const overGame = !!game || showsGame(this.#deviceLivenessService?.getLastSnapshot?.(deviceId)?.snapshot);
-    if (game) game.reached = true;
-    const ack = await this.#sessionControlService.sendCommand(this.#screenGateway.buildCommand({
-      targetDevice: deviceId, command: 'display', commandId: dispatchId,
-      params: game ? displayParams(game.contentQuery.display) : displayParams(query.display, query), origin,
-    }), ...(overGame ? [{ ackTimeoutMs: GAME_ACK_TIMEOUT_MS }] : []));
-    result.totalElapsedMs = this.#clock.now() - startTime;
-    if (ack?.ok !== true) {
-      // Without an answer in time the game may have opened all the same.
-      if (game) game.reached = ack?.code === ERROR_CODES.DEVICE_REFUSED;
-      const error = ack?.code === 'DEVICE_OFFLINE' ? 'Screen not connected' : ack?.error ?? 'Not picked up';
-      this.#emitProgress(deviceId, dispatchId, 'load', 'failed', { error, code: ack?.code ?? null });
-      this.#logger.warn?.('wake-and-load.browser-screen.failed', { deviceId, dispatchId, code: ack?.code ?? null, error });
-      return { ...result, error, failedStep: 'load', code: ack?.code ?? null };
-    }
-    this.#emitProgress(deviceId, dispatchId, 'load', 'done', { method: 'websocket', ...(!opened && { final: true }) });
-    this.#logger.info?.('wake-and-load.browser-screen.done', { deviceId, dispatchId, contentId: query.display });
-    let failed = false;
-    game?.onFailed((failure) => { failed = true; this.#emitGameFailed(deviceId, dispatchId, game, failure); });
-    opened?.then((snapshot) => {
-      if (failed) return;
-      game?.over();
-      this.#emitProgress(deviceId, dispatchId, 'playback', snapshot ? 'confirmed' : 'timeout', {
-        operation: 'play-now', contentId: game ? game.reportsAs[0] : documentId, sessionId: snapshot?.sessionId ?? null, ownerId: snapshot?.meta?.ownerId ?? null,
-      });
-    });
-    return { ...result, ok: true };
+    if (refusal) return this.#refuseLoad({ ok: false, deviceId, dispatchId, steps: {} }, { deviceId, dispatchId, refusal, startTime });
+    return loadOnBrowserScreen({
+      sessionControl: this.#sessionControlService, screenGateway: this.#screenGateway, liveness: this.#deviceLivenessService,
+      clock: this.#clock, logger: this.#logger, emitProgress: this.#emitProgress.bind(this), emitGameFailed: this.#emitGameFailed.bind(this),
+    }, deviceId, query, { dispatchId, startTime, origin, game, documentId });
   }
 
   #emitGameFailed(deviceId, dispatchId, game, { code, title, detail }) {

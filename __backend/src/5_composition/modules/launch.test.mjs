@@ -74,7 +74,7 @@ describe('the launch service, wired as app.mjs wires it', () => {
   it('knows an owned device by its kind: a phone or a computer, never a TV', async () => {
     const ask = async id => [(await launch('adult-b', 'fleet:' + id)).status, (await intent({ device: id }).set({ 'x-signed-in': 'adult-b', 'X-Dayside-Device': 'fleet:' + id })).status];
     for (const id of ['phone-a', 'inbox-a', 'laptop-a']) expect([id, ...await ask(id)]).toEqual([id, 200, 200]);
-    expect(await ask('hall-tv')).toEqual([403, 403]);
+    expect(await ask('hall-tv')).toEqual([409, 409]);
   });
 
   it('finds the member behind the login name a device belongs to', async () => {
@@ -83,12 +83,12 @@ describe('the launch service, wired as app.mjs wires it', () => {
     const scoped = express().use(express.json(), deviceResolver(), (req, _res, next) => { req.user = { sub: req.get('x-signed-in') }; next(); }, router);
     const from = user => request(scoped).post('/').set({ 'x-signed-in': user, 'X-Dayside-Device': 'fleet:phone-a' }).send({ contentId, targetDeviceId: 'den-tv' });
     expect((await from('person-7')).status).toBe(200);
-    expect((await from('adult-b')).status).toBe(403);
+    expect((await from('adult-b')).status).toBe(409);
   });
 
   it('binds a child, and a parent\'s session on a shared screen', async () => {
     for (const refused of [await launch('child-c'), await launch('adult-b', 'fleet:den-tv')]) {
-      expect(refused).toMatchObject({ status: 403, body: { code: 'OUTSIDE_SCHEDULE' } });
+      expect(refused).toMatchObject({ status: 409, body: { code: 'OUTSIDE_SCHEDULE' } });
     }
     expect(launched).not.toHaveBeenCalled();
   });
@@ -100,7 +100,7 @@ describe('the launch service, wired as app.mjs wires it', () => {
     const open = async (user, from) => (await request(page).get('/').set({ ...(user && { 'x-signed-in': user }), ...(from && { 'X-Dayside-Device': from }) })).status;
     for (const [user, from] of [['adult-b', 'browser:abc'], ['adult-b', 'fleet:phone-a'], ['adult-b', 'fleet:laptop-a']]) expect([from, await open(user, from)]).toEqual([from, 200]);
     for (const [user, from] of [[null, 'fleet:den-tv'], ['adult-b', 'fleet:den-tv'], ['adult-b', 'fleet:hall-tv'], ['adult-b', null], ['child-c', 'browser:abc'], [null, 'browser:abc']]) {
-      expect([user, from, await open(user, from)]).toEqual([user, from, 403]);
+      expect([user, from, await open(user, from)]).toEqual([user, from, 409]);
     }
     values.configService.reloadHouseholdAppConfig.mockReturnValue({});
     expect(await open(null, 'fleet:den-tv')).toBe(200);
@@ -113,7 +113,7 @@ describe('the launch service, wired as app.mjs wires it', () => {
   it('takes the sender of an order the client ingress gave out', async () => {
     const order = values.launchOrders.mint({ deviceId: 'den-tv', contentId, senderId: 'adult-b' });
     expect((await intent({ device: 'den-tv', order })).status).toBe(200);
-    expect((await intent({ device: 'den-tv', order })).status).toBe(403);
+    expect((await intent({ device: 'den-tv', order })).status).toBe(409);
   });
 
   it('tells the play meter who started a game, whichever way, and nobody for a sender it does not know', async () => {
@@ -138,11 +138,12 @@ describe('the launch service, wired as app.mjs wires it', () => {
     expect(values.arcadeGameSessionTracking.recordLaunch).not.toHaveBeenCalled();
   });
 
-  it('refuses under supervision without the screen\'s own context', async () => {
-    const parentalSupervision = { enabled: true, guard: { authorize: async () => {} }, resolveContext: async () => ({ deviceId: 'hall-tv' }) };
+  it('under supervision its guard decides about the screen that will show the game', async () => {
+    const authorize = async ({ deviceId }) => { throw Object.assign(new Error('blocked'), { code: `BLOCKED_ON_${deviceId}` }); };
+    const parentalSupervision = { enabled: true, guard: { authorize }, resolveContext: async () => ({ deviceId: 'hall-tv' }) };
     const { launchService } = createLaunch(evaluated('createLaunch', { ...values, parentalSupervision }));
     await expect(launchService.authorizeStart({ contentId, deviceId: 'den-tv', accessContext: { deviceId: 'hall-tv' } }))
-      .rejects.toMatchObject({ code: 'KIOSK_TARGET_NOT_AUTHORIZED' });
+      .rejects.toMatchObject({ code: 'BLOCKED_ON_den-tv' });
   });
 });
 

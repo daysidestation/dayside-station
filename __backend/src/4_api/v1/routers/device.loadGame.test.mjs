@@ -8,12 +8,13 @@ import { createSenderOf } from './launch.mjs';
 const GAME = 'display=retroarch:gb/sample-game';
 
 /** The router as it is composed, with who signed in and which device the request names. */
-function appWith({ result = { ok: true }, user = 'adult-a', header = 'browser:0123456789abcdef' } = {}) {
+function appWith({ result = { ok: true }, user = 'adult-a', header = 'browser:0123456789abcdef', openAtHome } = {}) {
   const execute = vi.fn().mockResolvedValue(result);
   const dispatchService = new DeviceContentDispatchService({ wakeAndLoad: { execute }, configuration: { device: () => null }, logger: {} });
   const app = express();
   app.use((req, _res, next) => {
     if (user) req.user = { sub: user };
+    if (openAtHome !== undefined) req.openAtHome = openAtHome;
     if (header) Object.assign(req, { deviceId: header, deviceIdSource: 'header' });
     next();
   });
@@ -46,9 +47,20 @@ describe('GET /api/v1/device/:id/load: a game', () => {
   });
 
   it.each([
+    ['somebody signed in on a shared screen, at home', { header: 'fleet:tv', openAtHome: true }, { account: 'adult-a', atHome: true }],
+    ['nobody signed in, at home', { user: null, openAtHome: true }, { account: null, atHome: true }],
+    ['nobody signed in, elsewhere', { user: null, openAtHome: false }, { account: null, atHome: false }],
+    ['nobody signed in, under Enforce, where nobody says who is at home', { user: null }, { account: null, atHome: false }],
+  ])('says who asks: %s', async (_name, who, asker) => {
+    const { load, execute } = appWith(who);
+    await load(GAME + '&player=child-a&atHome=1');
+    expect(execute.mock.calls[0][2].asker).toEqual(asker);
+  });
+
+  it.each([
     ['PLAYER_UNKNOWN', 400], ['BAD_START', 400],
-    ['PLAYER_NOT_YOURS', 403], ['GAME_OWNED', 403], ['PLAY_TIME_NEEDED', 403], ['NOT_ELIGIBLE', 403],
-    ['OUTSIDE_SCHEDULE', 403], ['SCHEDULE_UNREADABLE', 403], ['KIOSK_TARGET_NOT_AUTHORIZED', 403],
+    ['PLAYER_NOT_YOURS', 409], ['GAME_OWNED', 409], ['PLAY_TIME_NEEDED', 409], ['NOT_ELIGIBLE', 409],
+    ['OUTSIDE_SCHEDULE', 409], ['SCHEDULE_UNREADABLE', 409], ['SUPERVISION_APPROVAL_REQUIRED', 409],
     ['UNSUPPORTED', 422], ['CONTENT_NOT_FOUND', 422],
   ])('%s is answered with %i, and the words', async (code, status) => {
     const { load } = appWith({ result: { ok: false, failedStep: 'load', code, error: 'the words' } });

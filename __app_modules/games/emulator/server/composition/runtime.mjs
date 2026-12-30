@@ -84,7 +84,7 @@ export function createGameSending({ configService, logger, ...deps }) {
  *                                      absent = a per-process one (tickets die on restart).
  * @param {(senderId: string, playerId: string) => boolean} deps.mayStartFor  whose saves a signed-in
  *                                      person may name besides their own (gamePlayers.mjs).
- * @param {(senderId: string) => string[]|null} deps.startableBy  everyone whose game that person may start;
+ * @param {(senderId: string|null, from: {atHome: boolean}) => string[]|null} deps.startableBy  everyone whose game that person may start;
  *                                      null when the members cannot be read.
  * @param {(memberId: string) => string} deps.personName
  * @param {(deviceId: string) => Promise<string|null>} deps.deviceName  the name somebody gave a screen, or null.

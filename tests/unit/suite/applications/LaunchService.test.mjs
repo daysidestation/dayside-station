@@ -142,17 +142,17 @@ describe('LaunchService', () => {
       logger: { info: vi.fn(), debug: vi.fn(), warn: vi.fn(), error: vi.fn() }, ...extra,
     });
 
-    it('refuses with 403 PLAY_TIME_NEEDED and launches nothing when there is no paid time', async () => {
+    it('refuses with 409 PLAY_TIME_NEEDED and launches nothing when there is no paid time', async () => {
       const gate = vi.fn().mockResolvedValue({ allowed: false, reasons: ['no_play_time'] });
       const err = await build(gate).launch({ contentId: 'retroarch:n64/mario-kart-64', targetDeviceId: 'livingroom-tv' }).catch((e) => e);
-      expect(err).toMatchObject({ status: 403, code: 'PLAY_TIME_NEEDED', details: { reasons: ['no_play_time'], deviceId: 'livingroom-tv' } });
+      expect(err).toMatchObject({ status: 409, code: 'PLAY_TIME_NEEDED', details: { reasons: ['no_play_time'], deviceId: 'livingroom-tv' } });
       expect(gate).toHaveBeenCalledWith(expect.objectContaining({ contentId: 'retroarch:n64/mario-kart-64', deviceId: 'livingroom-tv' }));
       expect(mockLauncher.launch).not.toHaveBeenCalled();
     });
 
     it('other refusals are NOT_ELIGIBLE', async () => {
       const err = await build(async () => ({ allowed: false, reasons: ['outside_play_window'] })).launch({ contentId: 'retroarch:n64/mario-kart-64', targetDeviceId: 'livingroom-tv' }).catch((e) => e);
-      expect(err).toMatchObject({ status: 403, code: 'NOT_ELIGIBLE' });
+      expect(err).toMatchObject({ status: 409, code: 'NOT_ELIGIBLE' });
     });
 
     it('launches when the gate allows or has no opinion', async () => {
@@ -165,7 +165,7 @@ describe('LaunchService', () => {
       const gate = vi.fn().mockResolvedValue({ allowed: false, reasons: ['no_play_time'] });
       const prepareLaunch = vi.fn();
       const err = await build(gate, { prepareLaunch }).resolveIntent('retroarch:n64/mario-kart-64', undefined, { deviceId: 'livingroom-tv' }).catch((e) => e);
-      expect(err).toMatchObject({ status: 403, code: 'PLAY_TIME_NEEDED' });
+      expect(err).toMatchObject({ status: 409, code: 'PLAY_TIME_NEEDED' });
       expect(prepareLaunch).not.toHaveBeenCalled();
     });
 
@@ -218,9 +218,9 @@ describe('LaunchService', () => {
       expect(launchGate).toHaveBeenLastCalledWith({ contentId, deviceId: 'den-tv', userId: null });
     });
 
-    it('refuses outside the schedule with 403 and the next window', async () => {
+    it('refuses outside the schedule with 409 and the next window', async () => {
       await expect(build({ loadSchedule: () => closed }).authorizeStart({ contentId, deviceId: 'den-tv' }))
-        .rejects.toMatchObject({ code: 'OUTSIDE_SCHEDULE', status: 403, details: { nextWindow: { day: 'monday', start: '15:00' } } });
+        .rejects.toMatchObject({ code: 'OUTSIDE_SCHEDULE', status: 409, details: { nextWindow: { day: 'monday', start: '15:00' } } });
     });
 
     it('says in words when games open again', async () => {
@@ -231,7 +231,7 @@ describe('LaunchService', () => {
     it('a game opened on a page is asked about the play hours alone', async () => {
       const launchGate = vi.fn(async () => ({ allowed: false })), authorize = vi.fn();
       const service = build({ loadSchedule: () => closed, launchGate, supervision: { authorize }, isParent: id => id === 'adult-a' });
-      await expect(service.authorizeOpened({ contentId: 'arcade:gb/sample-game' })).rejects.toMatchObject({ code: 'OUTSIDE_SCHEDULE', status: 403 });
+      await expect(service.authorizeOpened({ contentId: 'arcade:gb/sample-game' })).rejects.toMatchObject({ code: 'OUTSIDE_SCHEDULE', status: 409 });
       await expect(service.authorizeOpened({ contentId: 'arcade:gb/sample-game', senderId: 'child-a' })).rejects.toMatchObject({ code: 'OUTSIDE_SCHEDULE' });
       await expect(service.authorizeOpened({ contentId: 'arcade:gb/sample-game', senderId: 'adult-a' })).resolves.toBeUndefined();
       expect(launchGate).not.toHaveBeenCalled();
@@ -254,16 +254,17 @@ describe('LaunchService', () => {
       await expect(build().authorizeStart({ contentId, deviceId: 'den-tv' })).resolves.toBeUndefined();
     });
 
-    it('with supervision, takes only a context for the target device', async () => {
+    it('supervision alone decides, about the screen that will show it, and hears nothing of another screen\'s approval', async () => {
       const authorize = vi.fn(async () => {});
       const service = build({ supervision: { authorize } });
-      await expect(service.authorizeStart({ ...ask, accessContext: { deviceId: 'hall-tv' } }))
-        .rejects.toMatchObject({ code: 'KIOSK_TARGET_NOT_AUTHORIZED', status: 403 });
-      await expect(service.authorizeStart({ ...ask, accessContext: null }))
-        .rejects.toMatchObject({ code: 'KIOSK_TARGET_NOT_AUTHORIZED', status: 403 });
-      expect(authorize).not.toHaveBeenCalled();
-      await service.authorizeStart(ask);
-      expect(authorize).toHaveBeenCalledWith({ deviceId: 'den-tv', activityId: contentId });
+      for (const accessContext of [null, { deviceId: 'hall-tv', requestId: 'approved-there' }]) {
+        await service.authorizeStart({ ...ask, accessContext });
+        expect(authorize).toHaveBeenLastCalledWith({ deviceId: 'den-tv', activityId: contentId });
+      }
+      await service.authorizeStart({ ...ask, accessContext: { deviceId: 'den-tv', requestId: 'approved-here' } });
+      expect(authorize).toHaveBeenLastCalledWith({ deviceId: 'den-tv', requestId: 'approved-here', activityId: contentId });
+      authorize.mockRejectedValue(refuse('SUPERVISION_BLOCKED'));
+      await expect(service.authorizeStart({ ...ask, accessContext: null })).rejects.toMatchObject({ code: 'SUPERVISION_BLOCKED' });
     });
 
     describe('play hours bind children, not parents', () => {
@@ -303,7 +304,7 @@ describe('LaunchService', () => {
       it('refuse everyone but a parent, and say so', async () => {
         const service = build({ loadSchedule: unreadable, isParent: id => id === 'adult-a' });
         for (const id of ['child-a', null]) {
-          await expect(service.authorizeStart(start(id))).rejects.toMatchObject({ code: 'SCHEDULE_UNREADABLE', status: 403 });
+          await expect(service.authorizeStart(start(id))).rejects.toMatchObject({ code: 'SCHEDULE_UNREADABLE', status: 409 });
         }
         await expect(service.authorizeStart(start('adult-a'))).resolves.toBeUndefined();
       });
@@ -376,8 +377,8 @@ describe('LaunchService', () => {
       it('are refused outside the schedule, before anything is prepared or started', async () => {
         const prepareLaunch = vi.fn();
         const service = build({ loadSchedule: () => closed, prepareLaunch });
-        await expect(service.launch({ contentId, targetDeviceId: 'den-tv' })).rejects.toMatchObject({ code: 'OUTSIDE_SCHEDULE', status: 403 });
-        await expect(service.resolveIntent(contentId, undefined, { deviceId: 'den-tv' })).rejects.toMatchObject({ code: 'OUTSIDE_SCHEDULE', status: 403 });
+        await expect(service.launch({ contentId, targetDeviceId: 'den-tv' })).rejects.toMatchObject({ code: 'OUTSIDE_SCHEDULE', status: 409 });
+        await expect(service.resolveIntent(contentId, undefined, { deviceId: 'den-tv' })).rejects.toMatchObject({ code: 'OUTSIDE_SCHEDULE', status: 409 });
         expect(prepareLaunch).not.toHaveBeenCalled();
         expect(mockLauncher.launch).not.toHaveBeenCalled();
       });

@@ -79,7 +79,7 @@ export function createLaunchRouter(config) {
    * Returns { target, params } a kiosk can use to launch apps directly
    * without ADB. Query `device` = the calling kiosk; without one nobody knows who asks or where.
    * Query `order` = the id that came with a launch sent to it, which tells the server who sent it.
-   * A refused start answers 403 { code: OUTSIDE_SCHEDULE | SCHEDULE_UNREADABLE | PLAY_TIME_NEEDED | NOT_ELIGIBLE }.
+   * A refused start answers 409 { code: OUTSIDE_SCHEDULE | SCHEDULE_UNREADABLE | PLAY_TIME_NEEDED | NOT_ELIGIBLE }.
    */
   router.get('/intent{/*splat}', async (req, res) => {
     const contentId = splatPath(req);

@@ -8,6 +8,7 @@ const REFUSALS = Object.freeze({
   GAME_OWNED: 'This game keeps one person\'s progress, so it can only be opened for that person',
   BAD_START: 'This game cannot be started from the beginning like that',
 });
+const NOT_HERE = 'Games are not allowed on this screen right now';
 const refuse = (code) => ({ ok: false, code, error: REFUSALS[code] });
 
 /**
@@ -67,20 +68,23 @@ export class SendGame {
    * the game. Asked again with the same `sendId` (a retry of the load) it is the same send.
    * @param {object} send
    * @param {string} send.contentId       as `describe` gives it
-   * @param {string|null} send.senderId   the signed-in member, never a field of the request
+   * @param {string|null} send.senderId   the signed-in member on a device of their own, never a field of the request
+   * @param {{ account: string|null, atHome: boolean }} [send.asker]  who is signed in there, also on a shared screen,
+   *   and whether the request is from home; it decides whose game may be named, never whose hours apply
    * @param {string} [send.player]        a member id, or `nobody`; without one, the sender
    * @param {'resume'|'new'} [send.start]
    * @returns {Promise<{ ok: true, player: string|null } | { ok: false, code: string, error: string }>}
    */
-  async admit({ deviceId, contentId, senderId = null, player, start = 'resume', sendId }) {
+  async admit({ deviceId, contentId, senderId = null, asker = null, player, start = 'resume', sendId }) {
     const catalogId = contentId.slice(contentId.indexOf(':') + 1);
     const link = this.#libraryLink(catalogId);
-    const whose = this.#whose({ link, senderId, player, start });
+    const whose = this.#whose({ link, senderId, asker, player, start });
     if (!whose.ok) return this.#refused({ deviceId, contentId, sendId }, whose);
     const screenId = this.#pageOf(deviceId);
     try { await this.#authorizeStart({ contentId, deviceId: screenId, senderId }); } catch (error) {
-      if (!error.code || error.status !== 403) throw error;
-      return this.#refused({ deviceId, contentId, sendId }, { ok: false, code: error.code, error: error.message });
+      if (!error.code || ![403, 409].includes(error.status)) throw error;
+      const words = error.message === error.code ? NOT_HERE : error.message;
+      return this.#refused({ deviceId, contentId, sendId }, { ok: false, code: error.code, error: words });
     }
     this.#sentGames.record({ sendId, screenId, system: link.system, gameId: link.gameId, catalogId, player: whose.player, startedBy: senderId, start });
     this.#logger?.info?.('emulator.send.admitted', { sendId, deviceId, screenId, contentId, player: whose.player, startedBy: senderId, start });
@@ -95,14 +99,14 @@ export class SendGame {
     return refusal;
   }
 
-  #whose({ link, senderId, player: named, start }) {
-    const mayStart = (id) => this.#players.mayStartFor(senderId, id);
+  #whose({ link, senderId, asker, player: named, start }) {
+    const mayStart = (id) => this.#players.mayStartFor(senderId ?? asker?.account ?? null, id, { atHome: asker?.atHome === true });
     if (named !== undefined && named !== NOBODY) {
       if (typeof named !== 'string' || !this.#players.isMember(named)) return refuse('PLAYER_UNKNOWN');
       if (!mayStart(named)) return refuse('PLAYER_NOT_YOURS');
     }
     // With nothing to save there is nobody's game to open, whoever is named or owns it.
-    const player = !link.savesHere || named === NOBODY ? null : named ?? (mayStart(senderId) ? senderId : null);
+    const player = !link.savesHere || named === NOBODY ? null : named ?? (senderId && mayStart(senderId) ? senderId : null);
     if (link.savesHere && link.saveOwner && (!player || lower(player) !== lower(link.saveOwner))) return refuse('GAME_OWNED');
     if (start !== 'resume' && !(start === 'new' && player)) return refuse('BAD_START');
     return { ok: true, player };

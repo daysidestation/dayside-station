@@ -15,8 +15,6 @@ const REFUSAL_TEXT = {
   game_not_sent: 'To save here, send this game to this screen',
   save_identity_mismatch: 'You can only save your own progress',
   player_required: 'Which player is this?',
-  sign_in_required: 'Sign in to choose whose game to start',
-  not_a_member: 'Only members of this household can start a game for someone',
 };
 const IMMUTABLE_CACHE = 'public, max-age=31536000, immutable';
 const MODERATE_CACHE = 'public, max-age=3600';
@@ -80,7 +78,7 @@ function sendBinary(res, resource, { range, cache = true } = {}) {
  * @param {object}   [deps.logger]
  * @param {object} deps.emulatorResources  Endpoint-shaped application operations.
  * @param {object} deps.emulatorLibrary    Semantic public-library service.
- * @param {object} [deps.startablePlayers] ListStartablePlayers: whose saved games a signed-in person may start.
+ * @param {object} [deps.startablePlayers] ListStartablePlayers: whose saved games the caller may start.
  * @param {(req: object, start: {contentId: string}) => Promise<void>} [deps.startCheck] May this page open this game
  *   by hand now? Rejects with { status: 403, code, details } (LaunchService). Absent: always.
  * @param {(play: {deviceId: string, contentId: string}) => Promise<boolean>} [deps.wasPlaying] Was this game being
@@ -614,7 +612,7 @@ export function createEmulatorRouter({
       await startCheck(req, { contentId: playedGameId({ system, id: gameId }) });
       return res.json({ allowed: true });
     } catch (err) {
-      if (err.status === 403 && err.code) {
+      if (err.status === 409 && err.code) {
         const again = await goesOn(caller, system, gameId).catch((error) => {
           logger.warn('emulator.start.last_play_unreadable', { system, gameId, error: error.message });
           return false;
@@ -627,11 +625,11 @@ export function createEmulatorRouter({
   });
 
   // ---- GET /games/:system/:gameId/players ----------------------------------
-  // Whose saved game of this title the signed-in person may start, and for whom they may begin a new one.
+  // Whose saved game of this title the caller may start, and for whom they may begin a new one. Nobody is refused:
+  // someone who may start nobody's gets empty lists.
   router.get('/games/:system/:gameId/players', async (req, res) => {
     res.set('Cache-Control', 'no-store');
     const { userId } = access.callerOf(req);
-    if (!userId) return refuse(req, res, { status: 401, code: 'sign_in_required' }, 'players');
     let system, gameId;
     try {
       system = safeSegment(req.params.system);
@@ -640,10 +638,9 @@ export function createEmulatorRouter({
       return res.status(400).json({ error: 'bad request' });
     }
     try {
-      res.json(presentPublicResources(await startablePlayers.execute({ senderId: userId, system, gameId })));
+      res.json(presentPublicResources(await startablePlayers.execute({ senderId: userId, atHome: req.openAtHome === true, system, gameId })));
     } catch (err) {
       if (err.code === 'ENOENT') return res.status(404).json({ error: 'not found' });
-      if (err.code === 'ENOTAMEMBER') return refuse(req, res, { status: 403, code: 'not_a_member' }, 'players', { system, gameId });
       if (err.code === 'EMEMBERSUNAVAILABLE') {
         return res.status(503).json({ ok: false, code: 'unavailable', error: 'Whose game you may start cannot be read just now' });
       }

@@ -10,6 +10,11 @@ import { gameStartFailure } from '#shared-contracts/media/gameStartFailures.mjs'
 import { formatOf, isGameId, meterDeviceId } from '#shared-contracts/media/itemFormat.mjs';
 import { isDisplayQuery } from './wakeAndLoadQuery.mjs';
 
+/** A screen answers for a game once it has read it, and one that shows a game saves it before it opens anything. */
+export const GAME_ACK_TIMEOUT_MS = 15_000;
+/** How long a load waits for the screen to show what it was told to. */
+export const OUTCOME_TIMEOUT_MS = 90_000;
+
 /** The last screen state that shows a game: it saves before anything else opens. */
 export const showsGame = (snapshot) => !!snapshot?.currentItem && formatOf(snapshot.currentItem) === 'game';
 
@@ -39,10 +44,10 @@ export class GameLoads {
   }
 
   /** The game a load sends, or null when it is no game's. @returns {GameLoad|null} */
-  of(deviceId, query, { senderId = null, sendId = null } = {}) {
+  of(deviceId, query, { senderId = null, asker = null, sendId = null } = {}) {
     if (!this.#games || !isDisplayQuery(query) || !isGameId(query.display)) return null;
     return new GameLoad({
-      deviceId, query, senderId, sendId: sendId ?? this.#newSendId(), again: sendId !== null, games: this.#games,
+      deviceId, query, senderId, asker, sendId: sendId ?? this.#newSendId(), again: sendId !== null, games: this.#games,
       cannotRun: (game) => this.#cannotRun(deviceId, game), underway: this.#underway,
     });
   }
@@ -72,10 +77,10 @@ export class GameLoads {
 
 /** One game on its way to one screen, from the question whether it may until its outcome is known. */
 class GameLoad {
-  #query; #senderId; #again; #games; #cannotRun; #underway;
+  #query; #senderId; #asker; #again; #games; #cannotRun; #underway;
   #game = null; #failure = null; #onFailed = null;
 
-  constructor({ deviceId, query, senderId, sendId, again, games, cannotRun, underway }) {
+  constructor({ deviceId, query, senderId, asker, sendId, again, games, cannotRun, underway }) {
     this.deviceId = deviceId;
     this.sendId = sendId;
     /** Whether the screen may have opened it: something went out that it did not refuse. */
@@ -84,6 +89,7 @@ class GameLoad {
     this.retrying = false;
     this.#query = query;
     this.#senderId = senderId;
+    this.#asker = asker;
     this.#again = again;
     this.#games = games;
     this.#cannotRun = cannotRun;
@@ -101,7 +107,7 @@ class GameLoad {
     const cannot = this.#cannotRun(this.#game);
     if (cannot) return { code: 'UNSUPPORTED', error: cannot };
     const { player, start } = this.#query;
-    const answer = await this.#games.admit({ deviceId: this.deviceId, contentId: this.#game.contentId, senderId: this.#senderId, player, start, sendId: this.sendId });
+    const answer = await this.#games.admit({ deviceId: this.deviceId, contentId: this.#game.contentId, senderId: this.#senderId, asker: this.#asker, player, start, sendId: this.sendId });
     if (!answer.ok) return { code: answer.code, error: answer.error };
     this.#underway.add(this);
     return null;

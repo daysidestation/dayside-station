@@ -24,7 +24,7 @@ import { PLAY_WINDOW_MS } from './EmulatorAccessPolicy.mjs';
  * @property {string} catalogId
  * @property {string|null} player    the player's member id (`Membership.personId`), or null for nobody: then no
  *                                   saves are opened. Save folders carry the same id in lower case.
- * @property {string|null} startedBy the sender's member id; null only when `player` is
+ * @property {string|null} startedBy the sender's member id, or null when nobody is known to have sent it
  * @property {'resume'|'new'} start  `new` until the player's progress was reset for this send
  * @property {number} sentAt         the send, ms
  * @property {number} at             the send or the last accepted save, ms
@@ -42,9 +42,7 @@ const PERSIST_EVERY_MS = 60_000;
 const norm = (id) => String(id ?? '').trim().toLowerCase();
 const isText = (value) => typeof value === 'string' && value !== '';
 const isPerson = (value) => value === null || isText(value);
-/** Saves under a grant name the sender, so a send that opens a player's saves must have one. */
 const isClose = (value) => value == null || (Number.isFinite(value.at) && GAME_CLOSE_REASONS.includes(value.why));
-const saysWhoSent = ({ player, startedBy }) => !player || isText(startedBy);
 
 /**
  * @param {object} deps
@@ -61,7 +59,7 @@ export function createSentGames({ now = () => Date.now(), store = null, logger =
     return current <= at + windowMs && current <= sentAt + LONGEST_MS && Math.max(at, sentAt) <= current + CLOCK_SKEW_MS;
   }
   const isGrant = (row) => [row?.sendId, row?.screenId, row?.system, row?.gameId].every(isText)
-    && isPerson(row.player) && isPerson(row.startedBy) && saysWhoSent(row) && ['resume', 'new'].includes(row.start)
+    && isPerson(row.player) && isPerson(row.startedBy) && ['resume', 'new'].includes(row.start)
     && Number.isFinite(row.sentAt) && Number.isFinite(row.at) && isClose(row.closed)
     && (row.seenAt == null || Number.isFinite(row.seenAt));
 
@@ -94,8 +92,9 @@ export function createSentGames({ now = () => Date.now(), store = null, logger =
   return {
     /** Remember a send. @param {Omit<SentGame, 'sentAt'|'at'|'closed'>} grant */
     record({ sendId, screenId, system, gameId, catalogId, player, startedBy, start }) {
-      if (!saysWhoSent({ player, startedBy })) {
-        throw Object.assign(new Error('A game sent for a player must say who sent it'), { code: 'ESENDERREQUIRED' });
+      // Saves under this grant name the sender, or say with null that nobody knows. A caller that forgets is a fault.
+      if (!isPerson(startedBy)) {
+        throw Object.assign(new Error('A sent game must say who sent it, or that nobody is known'), { code: 'ESENDERREQUIRED' });
       }
       // The same send asked for again must not reset progress a second time.
       const before = grants.get(sendId);

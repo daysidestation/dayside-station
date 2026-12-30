@@ -67,6 +67,16 @@ describe('who may start whose game', () => {
     expect(createStartForMember(known).startableBy(null)).toEqual([]);
   });
 
+  it('at home it lets nobody known start any member\'s game, and changes nothing for somebody known', () => {
+    const start = createStartForMember(known), home = { atHome: true };
+    expect(start.startableBy(null, home)).toEqual(known.members());
+    expect(start.mayStartFor(null, 'child-a', home)).toBe(true);
+    expect(start.mayStartFor(null, 'visitor', home)).toBe(false);
+    expect(start.mayStartFor('child-a', 'child-b', home)).toBe(false);
+    expect(start.startableBy('child-a', home)).toEqual(['child-a']);
+    expect(start.startableBy('visitor', home)).toEqual([]);
+  });
+
   it.each(['members', 'isMember', 'ageClassOf', 'rolesOf', 'isGuardian'])('answers no when %s fails', (name) => {
     const logger = { warn: vi.fn() };
     const start = createStartForMember({ ...known, [name]: () => { throw new Error('unreadable'); }, logger });

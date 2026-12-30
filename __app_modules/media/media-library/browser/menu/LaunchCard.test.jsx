@@ -29,7 +29,7 @@ async function start(fetchImpl) {
 
 describe('LaunchCard launch gate', () => {
   it('asks for the intent for this device and shows "no game time" on PLAY_TIME_NEEDED, with no second launch path', async () => {
-    await start(() => (json(403, { error: 'No game time on this screen yet', code: 'PLAY_TIME_NEEDED', details: { reasons: ['no_play_time'] } })));
+    await start(() => (json(409, { error: 'No game time on this screen yet', code: 'PLAY_TIME_NEEDED', details: { reasons: ['no_play_time'] } })));
     await waitFor(() => expect(screen.getByTestId('launch-need-time')).toBeTruthy());
     expect(screen.getByText(/Play on another screen/)).toBeTruthy();
     const urls = fetch.mock.calls.map(([u]) => String(u));
@@ -40,7 +40,7 @@ describe('LaunchCard launch gate', () => {
 
   it('the ADB launch path shows the same refusal', async () => {
     fkb.available = false;
-    await start(() => (json(403, { error: 'x', code: 'NOT_ELIGIBLE', details: { reasons: ['outside_play_window'] } })));
+    await start(() => (json(409, { error: 'x', code: 'NOT_ELIGIBLE', details: { reasons: ['outside_play_window'] } })));
     await waitFor(() => expect(screen.getByTestId('launch-not-now')).toBeTruthy());
     fkb.available = true;
   });
@@ -53,7 +53,7 @@ describe('LaunchCard launch gate', () => {
   });
 
   it('says that games are not allowed when the play hours cannot be read, asking once', async () => {
-    await start(() => json(403, { error: 'x', code: 'SCHEDULE_UNREADABLE' }));
+    await start(() => json(409, { error: 'x', code: 'SCHEDULE_UNREADABLE' }));
     await waitFor(() => expect(screen.getByTestId('launch-not-now')).toBeTruthy());
     expect(fetch).toHaveBeenCalledTimes(1);
   });
@@ -65,7 +65,7 @@ describe('LaunchCard launch gate', () => {
 
   it.each([['the intent', true], ['the ADB launch', false]])('shows the closed hours the server answers to %s, asking once', async (_path, bridge) => {
     fkb.available = bridge;
-    await start(() => json(403, { error: 'Games are not available right now', code: 'OUTSIDE_SCHEDULE', details: { nextWindow: null } }));
+    await start(() => json(409, { error: 'Games are not available right now', code: 'OUTSIDE_SCHEDULE', details: { nextWindow: null } }));
     await waitFor(() => expect(screen.getByAltText('Not right now!')).toBeTruthy());
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(fkb.launched).toHaveLength(0);

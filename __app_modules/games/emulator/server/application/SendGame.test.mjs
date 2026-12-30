@@ -12,7 +12,7 @@ const LINKS = {
   'gb/owned-game': link('owned-game', { saveOwner: 'Child-A' }),
   'nes/owned-console-game': link('owned-console-game', { system: 'nes', savesHere: false, saveOwner: 'Child-A' }),
 };
-const refusal = (code, status = 403) => Object.assign(new Error(`words for ${code}`), { code, status });
+const refusal = (code, status = 409) => Object.assign(new Error(`words for ${code}`), { code, status });
 
 let sentGames, authorizeStart, send, page, logger;
 beforeEach(() => {
@@ -52,6 +52,9 @@ describe('whose game a send opens', () => {
     ['nobody, for an owned game that cannot save here', { contentId: 'retroarch:nes/owned-console-game' }, null],
     ['the owner, sent by a guardian', { contentId: OWNED, player: 'child-a' }, 'child-a'],
     ['the owner, sending it', { contentId: OWNED, senderId: 'child-a' }, 'child-a'],
+    ['the player who is named, by nobody known at home', { senderId: null, asker: { account: null, atHome: true }, player: 'child-a' }, 'child-a'],
+    ['nobody, when nobody is known at home and nobody is named', { senderId: null, asker: { account: null, atHome: true } }, null],
+    ['the player who is named, by their guardian signed in on a shared screen', { senderId: null, asker: { account: 'adult-a', atHome: true }, player: 'child-a' }, 'child-a'],
   ])('%s', async (_name, input, player) => {
     expect(await ask(input)).toEqual({ ok: true, player });
     expect(sentGames.newest('sample-tv')).toMatchObject({ player, startedBy: input.senderId === undefined ? 'adult-a' : input.senderId });
@@ -63,6 +66,9 @@ describe('whose game a send opens', () => {
     ['another adult', { player: 'adult-b' }, 'PLAYER_NOT_YOURS'],
     ["somebody else's child", { player: 'child-b' }, 'PLAYER_NOT_YOURS'],
     ['a player, from nobody known', { senderId: null, player: 'child-a' }, 'PLAYER_NOT_YOURS'],
+    ['a player, from nobody known elsewhere', { senderId: null, asker: { account: null, atHome: false }, player: 'child-a' }, 'PLAYER_NOT_YOURS'],
+    ['a sibling, from a child who is known, also at home', { senderId: 'child-a', asker: { account: 'child-a', atHome: true }, player: 'child-b' }, 'PLAYER_NOT_YOURS'],
+    ['a sibling, from a child signed in on a shared screen at home', { senderId: null, asker: { account: 'child-a', atHome: true }, player: 'child-b' }, 'PLAYER_NOT_YOURS'],
     ['an owned game for another player', { contentId: OWNED, player: 'adult-a' }, 'GAME_OWNED'],
     ['an owned game for nobody', { contentId: OWNED, player: 'nobody' }, 'GAME_OWNED'],
     ['an owned game from someone who is not its owner', { contentId: OWNED }, 'GAME_OWNED'],
@@ -78,6 +84,12 @@ describe('whose game a send opens', () => {
   it.each(['PLAY_TIME_NEEDED', 'NOT_ELIGIBLE', 'OUTSIDE_SCHEDULE', 'SCHEDULE_UNREADABLE'])('%s: that code, and no grant', async (code) => {
     authorizeStart.mockRejectedValue(refusal(code));
     expect(await ask()).toEqual({ ok: false, code, error: `words for ${code}` });
+    expect(sentGames.newest('sample-tv')).toBeNull();
+  });
+
+  it('a refusal by supervision, in words', async () => {
+    authorizeStart.mockRejectedValue(Object.assign(new Error('SUPERVISION_BLOCKED'), { code: 'SUPERVISION_BLOCKED', status: 403 }));
+    expect(await ask()).toEqual({ ok: false, code: 'SUPERVISION_BLOCKED', error: 'Games are not allowed on this screen right now' });
     expect(sentGames.newest('sample-tv')).toBeNull();
   });
 

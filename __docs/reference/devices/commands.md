@@ -64,18 +64,24 @@ GET /api/v1/device/<device>/load?display=<game id>&player=<member id>&start=<res
 
 `player` may be left out (then it is the sender) or be `nobody`. Both `player` and `start` are read only for a game.
 The sender is the signed-in member on a device of their own ([who is asking](../gaming/arcade-game-sessions.md#who-is-asking)),
-never a field of the address. So a screen's own sign-in, a script and Home Assistant can send a game for nobody only.
+never a field of the address. Without `player`, a shared screen, a script and Home Assistant send a game for nobody.
+
+Whose game may be named depends on who is known. Somebody signed in, also on a shared screen, may name only a player
+[they may start for](../iam/README.md#starting-a-game-for-someone-else), in every access mode. When nobody is signed in,
+a request from home may name any member until the access rules are enforced: a parent must not be kept out for not being
+signed in. The save then says that nobody is known to have started it, and the player's own last save stays a point to go
+back to. Elsewhere, and under Enforce, a request from nobody known may name nobody. The play hours bind it like a child's.
 
 The station asks in this order, and switches nothing on until all three say yes:
 
 | Question | Refusal |
 |---|---|
 | Does the screen run it? By what the screen says now or, when it is off, said last | 422 `UNSUPPORTED`; 422 `CONTENT_NOT_FOUND` for a game the household does not have |
-| May this person open that player's game? | 400 `PLAYER_UNKNOWN` or `BAD_START`; 403 `PLAYER_NOT_YOURS` or `GAME_OWNED` |
-| May play start there now? | 403, with the code of [the start check](../gaming/arcade-game-sessions.md#before-a-game-starts) |
+| May this person open that player's game? | 400 `PLAYER_UNKNOWN` or `BAD_START`; 409 `PLAYER_NOT_YOURS` or `GAME_OWNED` |
+| May play start there now? | 409, with the code of [the start check](../gaming/arcade-game-sessions.md#before-a-game-starts) |
 
 Only games the web library has are sent, to screens that run them in their page. With parental supervision on, the last
-question refuses every send with `KIOSK_TARGET_NOT_AUTHORIZED`: the sender's page is not the kiosk.
+question asks it about the screen that will show the game; its refusal is a 409 `SUPERVISION_…` too.
 
 The yes is kept as a [grant](../gaming/emulator-progress.md#games-sent-to-a-screen) for the page that will show the
 game. The screen is told the game and nothing else, as a `display` command or in its page address.

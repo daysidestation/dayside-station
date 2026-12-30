@@ -183,14 +183,21 @@ describe('when nobody can say whose game the caller may start', () => {
     await expect(ask('child-a', gameId)).rejects.toMatchObject({ code: 'EMEMBERSUNAVAILABLE' });
     expect(logger.error.mock.calls).toEqual([['emulator.players.members_unavailable', { system: 'gb', gameId }]]);
   });
-  it.each(['sample-game', 'owned-game'])('%s is refused to someone who is no member, which is no fault to log', async (gameId) => {
-    await expect(ask('visitor', gameId)).rejects.toMatchObject({ code: 'ENOTAMEMBER' });
+  it.each([['sample-game', true], ['owned-game', false]])('%s lists nobody for someone who is no member or not known, which is no fault to log', async (gameId, mayJustPlay) => {
+    for (const who of ['visitor', null]) expect(await ask(who, gameId)).toMatchObject({ players: [], mayStartNewFor: [], mayJustPlay });
     expect(logger.error).not.toHaveBeenCalled();
   });
   it.each([['unreadable members', null], ['no member', []]])('a game that cannot save here is still answered: %s', async (_case, startable) => {
     list = answering(startable);
     expect(await ask('child-a', 'plain-game')).toMatchObject({ savesHere: false, mayJustPlay: true });
   });
+});
+
+it('at home nobody known is offered every member, and nobody\'s row is their own', async () => {
+  await save('child-a');
+  const { players, mayStartNewFor } = await list.execute({ senderId: null, atHome: true, system: GAME.system, gameId: GAME.gameId });
+  expect(mayStartNewFor.map(({ id }) => id)).toEqual(Object.keys(roster));
+  expect(players).toEqual([expect.objectContaining({ id: 'child-a', mine: false })]);
 });
 
 describe('saves from before they had versions', () => {
