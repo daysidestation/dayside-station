@@ -84,7 +84,7 @@ export function useLifeUser() {
 
   const phase = error ? 'failed' : !user ? 'loading' : identity.loading ? 'refreshing' : 'ready';
   return {
-    phase, user, users, setUsername, loading: identity.loading, error, retry: retryIdentity,
+    phase, selected, user, users, setUsername, loading: identity.loading, error, retry: retryIdentity,
     rosterError: roster.error, rosterLoading: roster.loading, rosterRetrying, retryRoster,
   };
 }

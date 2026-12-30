@@ -6,7 +6,7 @@
  *   race-pb         milestone — a new personal best on a featured course
  *   glider-act      milestone — first completion of a Skyline Glider act
  *   glider-bells    milestone — first run that collected every bell in an act
- *   ring-improved   contest   — award-week rings above the rider's 4-week average
+ *   ring-improved   contest   — the largest percentage gain over the rider's own rings last week
  *   reflex-streak   contest   — the week's longest Reflex Ball streak
  *   glider-score    contest   — the week's best completed Skyline Glider flight (bells plus targets)
  *   invaders-score  contest   — the week's best passed Skyline Invaders round
@@ -56,8 +56,6 @@ export function ringMarksCrossed(before, total) {
 
 const DAY_MS = 86_400_000;
 const WEEK_MS = 7 * DAY_MS;
-const PRIOR_WEEKS = 4;
-const MIN_PRIOR_WEEKS_WITH_RINGS = 2;
 
 const isGhost = (id) => String(id).startsWith('ghost:');
 const addDays = (ymd, n) => new Date(Date.parse(`${ymd}T00:00:00Z`) + n * DAY_MS).toISOString().slice(0, 10);
@@ -288,19 +286,25 @@ export function createFitnessAchievementProvider({
     return { 'glider-act': firstActs, 'glider-bells': bells };
   }
 
-  /** ring-improved (contest): this award week minus the mean of the 4 before it. Not `settled` while a workout of this week can still grow. */
+  /**
+   * ring-improved (contest): this award week's rings against the learner's own
+   * rings last award week, as a percentage. Only a gain can win (a score of 0
+   * or less never leads), so a week in which nobody improved has no winner.
+   * Nobody is compared without a baseline: no rings last week, no standing.
+   * A low week before is a fair baseline, by the owner's choice. Not `settled`
+   * while a workout of this week can still grow.
+   */
   async function ringImproved({ learnerIds, ringMs, contestClosed }) {
-    const windows = [0, 1, 2, 3, 4].map((i) => ({ fromMs: ringMs.fromMs - i * WEEK_MS, toMs: ringMs.toMs - i * WEEK_MS }));
-    const reads = await Promise.all(windows.map((w) => fitnessRings.standings({ learnerIds, ...w })));
+    const [current, before] = await Promise.all([0, WEEK_MS].map((back) => fitnessRings.standings({ learnerIds, fromMs: ringMs.fromMs - back, toMs: ringMs.toMs - back })));
     const ringsOf = (rows, id) => rows.find((r) => r.learnerId === id)?.rings ?? 0;
     const standings = [];
     for (const id of learnerIds) {
-      const prior = reads.slice(1).map((rows) => ringsOf(rows, id));
-      if (prior.filter((n) => n > 0).length < MIN_PRIOR_WEEKS_WITH_RINGS) continue;
-      const mean = prior.reduce((a, b) => a + b, 0) / PRIOR_WEEKS;
-      standings.push({ learnerId: id, score: Math.round((ringsOf(reads[0], id) - mean) * 10) / 10 });
+      const baseline = ringsOf(before, id);
+      if (baseline <= 0) continue;
+      const score = (ringsOf(current, id) - baseline) / baseline * 100;
+      standings.push({ learnerId: id, score, value: Math.round(score * 10) / 10, unit: 'percent-vs-last-week' });
     }
-    return { 'ring-improved': { standings, closed: contestClosed === true, settled: reads[0].every((r) => r.settled !== false) } };
+    return { 'ring-improved': { standings, closed: contestClosed === true, settled: current.every((r) => r.settled !== false) } };
   }
 
   /**

@@ -1,6 +1,6 @@
 // What is on a screen, small, with a frame around the part the screen shows: pages, a photo, or a film's cover.
 import React, { useEffect, useRef, useState } from 'react';
-import { ActionIcon, Text, Tooltip } from '@mantine/core';
+import { ActionIcon, Text, Title, Tooltip } from '@mantine/core';
 import { aspectOf } from '../../../../../__capabilities/playback/browser/page-layout.mjs';
 import { PRESS_ZOOM, WHOLE, seenPart, viewOf, zoomAt } from './pageFrame.js';
 import './PageRemote.scss';
@@ -11,6 +11,28 @@ const share = (part) => `${part * 100}%`;
 
 export function Control({ label, icon: Icon, ...props }) {
   return <Tooltip label={label} openDelay={500} withArrow><ActionIcon variant="subtle" size={40} aria-label={label} {...props}><Icon size={22} stroke={1.75} aria-hidden /></ActionIcon></Tooltip>;
+}
+
+/** What is on and where, over the picture with its tools down its side. `foot` stands under both. `said` takes the place of `line`, never of `place`. */
+export function StageFrame({ title, place, line, said, where, stage, tools, toolsLabel, foot, className = '', ...props }) {
+  return <div className={`page-remote ${className}`} {...props}>
+    <div className="page-remote__head">
+      <div className="page-remote__name">
+        <Title order={2} size="h4" lineClamp={1} title={title}>{title}</Title>
+        {(place || said || line) && <Text size="sm" c="dimmed" truncate={!said}>
+          {place && <span role="status" className="page-remote__place">{place}</span>}
+          {place && (said || line) && ' · '}
+          {said ? <span role="status" className="page-remote__said">{said}</span> : line && <span>{line}</span>}
+        </Text>}
+      </div>
+      {where && <div className="page-remote__where">{where}</div>}
+    </div>
+    <div className="page-remote__body">
+      {stage}
+      <div className="page-remote__tools" role="group" aria-label={toolsLabel}>{tools}</div>
+    </div>
+    {foot && <div className="page-remote__foot">{foot}</div>}
+  </div>;
 }
 
 /** The open pages and the frame. Every gesture ends in `onView` or `onTurn`. */

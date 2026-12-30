@@ -151,6 +151,13 @@ function useGoalTransition(user, afterWrite) {
   }, [user, afterWrite]);
 }
 
+function useGoalTracking(user, afterWrite) {
+  return useCallback(async (goalId, change) => {
+    await DaysideAPI(`${API_BASE}/goalTracking${memberQuery(user)}`, { goalId, ...change }, 'PATCH');
+    await afterWrite([goalPath(goalId, user), goalListPath(user)]);
+  }, [user, afterWrite]);
+}
+
 /**
  * Fetches goals, optionally filtered by state.
  */
@@ -161,14 +168,16 @@ export function useGoals(username, state) {
 
   // Author a new goal. Throws on failure so the caller can surface the error
   // inline; refetches the goal list on success and returns the created goal.
-  const createGoal = useCallback(async ({ name, why, milestone } = {}) => {
-    const goal = await DaysideAPI(`${API_BASE}/goals${memberQuery(user)}`, { name, why, milestone }, 'POST');
+  const createGoal = useCallback(async ({ name, why, milestone, tracking } = {}) => {
+    const goal = await DaysideAPI(`${API_BASE}/goals${memberQuery(user)}`, { name, why, milestone, ...(tracking && { tracking }) }, 'POST');
     await afterWrite();
     logger().info('goal-created', { goalId: goal?.id });
     return goal;
   }, [user, afterWrite]);
 
-  return { goals: data?.goals || EMPTY_LIST, loading, revalidating, error, refetch, transitionGoal, createGoal };
+  const updateTracking = useGoalTracking(user, afterWrite);
+
+  return { goals: data?.goals || EMPTY_LIST, loading, revalidating, error, refetch, transitionGoal, createGoal, updateTracking };
 }
 
 /**
@@ -179,7 +188,8 @@ export function useGoalDetail(goalId, username) {
   const path = goalId ? goalPath(goalId, user) : null;
   const { data: goal, loading, error, refetch, afterWrite } = usePlanRead(path, user, 'goal detail', false);
   const transitionGoal = useGoalTransition(user, afterWrite);
-  return { goal, loading, error, refetch, transitionGoal };
+  const updateTracking = useGoalTracking(user, afterWrite);
+  return { goal, loading, error, refetch, transitionGoal, updateTracking };
 }
 
 /**

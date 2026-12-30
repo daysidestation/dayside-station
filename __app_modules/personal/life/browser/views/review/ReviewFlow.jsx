@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Button, Group, NativeSelect, Stack, Text, TextInput, Textarea, Title } from '@mantine/core';
 import { CoverageList } from "./CoverageList.jsx";
+import { DecisionGoal } from "./DecisionGoal.jsx";
 import { MomentCard } from "./MomentCard.jsx";
-import { DECISION_KINDS, NOTES_REASONS, STEPS, refId } from "./reviewText.js";
+import { reviewDates, DECISION_KINDS, NOTES_REASONS, STEPS, refId } from "./reviewText.js";
 
+const decisionFields = ({ kind, text, goalId }) => ({ kind, text, ...(goalId ? { goalId } : {}) });
 const textsOf = (review, basis) => (review.responses ?? []).filter((response) => response.basis === basis);
 const clampStep = (cursor) => (Number.isInteger(cursor) && cursor >= 1 && cursor <= STEPS.length ? cursor : 1);
 
@@ -13,7 +15,7 @@ function draftOf(review) {
     memory: textsOf(review, 'memory').map((response) => response.text).join('\n\n'),
     evidence: textsOf(review, 'evidence').map((response) => response.text).join('\n\n'),
     added: textsOf(review, 'added').map((response) => ({ text: response.text, occurredOn: response.occurredOn ?? '' })),
-    decisions: (review.decisions ?? []).map((decision) => ({ kind: decision.kind, text: decision.text })),
+    decisions: (review.decisions ?? []).map(decisionFields),
     letter: review.letter?.text ?? '',
     rulings: {},
   };
@@ -38,7 +40,7 @@ function patchOf(review, draft, cursor) {
       text: item.text.trim(), ...(item.occurredOn.trim() ? { occurredOn: item.occurredOn.trim() } : {}),
     }));
   }
-  patch.decisions = draft.decisions.filter((item) => item.text.trim()).map((item) => ({ kind: item.kind, text: item.text.trim() }));
+  patch.decisions = draft.decisions.filter((item) => item.text.trim()).map((item) => decisionFields({ ...item, text: item.text.trim() }));
   const letter = draft.letter.trim();
   patch.letter = letter ? { text: letter } : null;
   return patch;
@@ -150,7 +152,7 @@ export function ReviewFlow({ api, opened, onSealed, onClose, onSignedOut }) {
   return (
     <Stack gap="md">
       <Title order={3}>{review.question}</Title>
-      <Text size="sm" c="dimmed">{review.period?.start} up to {review.period?.end}, exclusive ({review.period?.zone})</Text>
+      <Text size="sm" c="dimmed">{reviewDates(review.period)}</Text>
       <Text fw={600}>{`Step ${step} of ${STEPS.length}: ${STEPS[step - 1]}`}</Text>
       {notice && <Text role="status" size="sm">{notice}</Text>}
       {failed && <Text role="alert" size="sm" c="red">{failed}</Text>}
@@ -192,7 +194,7 @@ export function ReviewFlow({ api, opened, onSealed, onClose, onSignedOut }) {
 
         {step === 3 && (
           <Stack gap="md">
-            <Text size="sm" c="dimmed">Keep, change, release or remember something, or continue without a decision. Your plan stays unchanged.</Text>
+            <Text size="sm" c="dimmed">Keep, change, release or remember something, or continue without a decision. Linking a goal leaves your plan unchanged and creates no tasks.</Text>
             {draft.decisions.map((item, index) => (
               <Group key={index} align="flex-end" wrap="wrap">
                 <NativeSelect label={`Kind ${index + 1}`} data={DECISION_KINDS} value={item.kind}
@@ -200,6 +202,8 @@ export function ReviewFlow({ api, opened, onSealed, onClose, onSignedOut }) {
                 <Textarea label={`Decision ${index + 1}`} rows={2} style={{ flex: 1, minWidth: 240 }} value={item.text}
                   onChange={(event) => editItem('decisions', index, { text: event.currentTarget.value })} />
                 <Button variant="subtle" aria-label={`Remove decision ${index + 1}`} onClick={() => removeItem('decisions', index)}>Remove</Button>
+                {item.text.trim() && <DecisionGoal goalId={item.goalId}
+                  onChange={goalId => editItem('decisions', index, { goalId })} />}
               </Group>
             ))}
             <Group><Button variant="default" onClick={() => edit({ decisions: [...draft.decisions, { kind: 'keep', text: '' }] })}>Add a decision</Button></Group>

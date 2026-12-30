@@ -140,6 +140,26 @@ describe('applySave on a draft', () => {
     expect(doc.decisions.map((d) => d.recordedAt)).toEqual(['2026-06-01T18:00:00.000Z', '2026-06-02T18:00:00.000Z']);
   });
 
+  it('links a goal by id only, keeps unchanged decisions and removes the link on replacement', () => {
+    const decision = { kind: 'change', text: 'Meet earlier.' };
+    const linked = { ...decision, goalId: 'garden-club-2' };
+    const doc = applySave(shown(), { decisions: [decision] }, { now: NOW });
+    applySave(doc, { decisions: [{ ...linked, goalName: 'Do not copy this' }] }, { now: LATER });
+    expect(doc.decisions).toEqual([{ ...linked, recordedAt: LATER.toISOString() }]);
+    const stored = doc.decisions[0];
+    applySave(doc, { decisions: [linked] }, { now: DUE });
+    expect(doc.decisions[0]).toBe(stored);
+    applySave(doc, { cursor: 4 }, { now: DUE });
+    expect(doc.decisions[0].goalId).toBe(linked.goalId);
+    applySave(doc, { decisions: [decision] }, { now: DUE });
+    expect(doc.decisions).toEqual([{ ...decision, recordedAt: DUE.toISOString() }]);
+  });
+
+  it.each([null, 123, '', '../garden', 'a/b', 'garden?user=b', 'a'.repeat(121)])('refuses invalid goal id %s', (goalId) => {
+    const decisions = [{ kind: 'keep', text: 'Meet weekly.', goalId }];
+    expect(codeOf(() => applySave(shown(), { decisions }, { now: NOW }))).toBe('invalid');
+  });
+
   it('accepts zero decisions and refuses an unknown kind', () => {
     expect(applySave(shown(), { decisions: [] }, { now: LATER }).decisions).toEqual([]);
     expect(codeOf(() => applySave(shown(), { decisions: [{ kind: 'postpone', text: 'x' }] }, { now: LATER }))).toBe('invalid');

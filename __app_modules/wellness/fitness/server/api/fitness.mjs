@@ -907,15 +907,16 @@ export function createFitnessRouter(config) {
   /**
    * GET /api/fitness/resumable - Check if a resumable session exists
    * Query params:
-   * - contentId: media content ID (required)
+   * - contentId: media content ID, or
+   * - sessionId: the workout a reloaded screen was showing (one of the two is required)
    * - household: household ID
    */
   router.get('/resumable', asyncHandler(async (req, res) => {
-    const { contentId, household } = req.query;
-    if (!contentId) {
-      return res.status(400).json({ error: 'contentId query param required' });
+    const { contentId, sessionId, household } = req.query;
+    if (!contentId && !sessionId) {
+      return res.status(400).json({ error: 'contentId or sessionId query param required' });
     }
-    const result = await sessionService.findResumable(contentId, household);
+    const result = await sessionService.findResumable(contentId ?? null, household, { sessionId: sessionId ?? null });
     return res.json(result);
   }));
 

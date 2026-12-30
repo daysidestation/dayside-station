@@ -11,6 +11,7 @@ export class Goal {
     this.sacrifice = data.sacrifice || null;
     this.deadline = data.deadline || null;
     this.metrics = data.metrics || [];
+    if (data.tracking) this.tracking = data.tracking;
     this.audacity = data.audacity || null;
     this.milestones = data.milestones || [];
     this.state_history = data.state_history || [];

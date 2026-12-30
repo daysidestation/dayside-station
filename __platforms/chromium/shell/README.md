@@ -46,7 +46,7 @@ The version is `0.0.2` and a build number, as in `0.0.2.24217`: how many commits
 `app.css`, `pairing.js` and parts loaded on demand (`part-*.js`). No page comes from the station: the popout draws at once and exchanges
 only data, through the station's API. Chrome asks once for access to that one address, and the station needs no rule for it.
 
-The popout is 440 by 420 px whatever is in it, and longer content scrolls inside, so nothing jumps. A person can have the same screens in
+The popout is 440 by 500 px whatever is in it, and longer content scrolls inside, so nothing jumps. A person can have the same screens in
 a small window instead (Settings). `ds` and the right-click menu open the same popout, or the window when Chrome has no focused window to
 hang it from. `popup.js` tells the screens about the tab they were opened from: how far it has played, its HTML, and that a screen
 plays it now. These count only while the tab still shows the same page.

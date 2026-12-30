@@ -1,3 +1,4 @@
+import { useLifeFeatures } from '../../../hooks/useLifeFeatures.js';
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Group, Text, Title } from '@mantine/core';
 import { Link } from 'react-router-dom';
@@ -24,6 +25,7 @@ const FAILED_REASONS = {
  * the recap with its action log and undo, and the owner's resolve for in-doubt cards.
  */
 export function TriageSessionView() {
+  const { home } = useLifeFeatures();
   const logger = useMemo(() => getLogger().child({ component: 'triage-session' }), []);
   const t = useTriage({ withSession: true });
   const { session, summary, needsLogin, signInReason } = t;
@@ -226,8 +228,8 @@ export function TriageSessionView() {
           <Text size="sm" c="dimmed">
             {tally.answered} answered{tally.skipped ? ` · ${tally.skipped} skipped for later` : ''}
           </Text>
-          <Button component={Link} to="/life/now" size="sm"
-            className="life-triage__end-action ds-touch-target">Back to Now</Button>
+          <Button component={Link} to={home === '/life/now/triage' ? '/' : home} size="sm"
+            className="life-triage__end-action ds-touch-target">{home === '/life/now' ? 'Back to Lately' : home === '/life/now/triage' ? 'Done' : 'Back to Life'}</Button>
         </article>
       )}
     </SessionLayout>
@@ -244,6 +246,7 @@ function SessionLayout({ regionProps, children }) {
 }
 
 function SessionHeader() {
+  const { home } = useLifeFeatures();
   const day = new Date().toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
   return (
     <Group justify="space-between" align="center" wrap="nowrap">
@@ -251,7 +254,7 @@ function SessionHeader() {
         <Title order={3}>Triage</Title>
         <Text size="xs" c="dimmed">{day}</Text>
       </div>
-      <Button component={Link} to="/life/now" variant="subtle" size="compact-sm" color="gray"
+      <Button component={Link} to={home === '/life/now/triage' ? '/' : home} variant="subtle" size="compact-sm" color="gray"
         className="ds-touch-target">Stop for now</Button>
     </Group>
   );

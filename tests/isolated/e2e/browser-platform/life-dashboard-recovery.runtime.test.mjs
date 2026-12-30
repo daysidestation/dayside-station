@@ -3,7 +3,7 @@ import { isShellRead, shellAnswer } from './appShell.fixture.mjs';
 
 test.use({ serviceWorkers: 'block' });
 
-async function installDashboard(page, failedMode, path = '/life/now', { scaffolding = false } = {}) {
+async function installDashboard(page, failedMode, path = '/life/plan/alignment', { scaffolding = false } = {}) {
   const user = { username: 'amy', displayName: 'Amy' };
   const reads = { priorities: [], dashboard: [], plan: [] };
   const release = Promise.withResolvers();
@@ -68,9 +68,20 @@ for (const failedMode of ['priorities', 'dashboard']) {
   });
 }
 
-test('Life shows caught-up copy after a successful empty priority read', async ({ page }) => {
-  const { reads } = await installDashboard(page, null, '/life');
+test('Life opens Lately with quick access to the timeline and Direction alignment', async ({ page }) => {
+  await installDashboard(page, null, '/life');
   await expect(page).toHaveURL('/life/now');
+  await expect(page.getByRole('link', { name: 'Lately', exact: true })).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('link', { name: 'Browse timeline' })).toHaveAttribute('href', '/life/log');
+  await page.getByRole('link', { name: 'Direction', exact: true }).click();
+  await page.getByRole('link', { name: 'Alignment', exact: true }).click();
+  await expect(page).toHaveURL('/life/plan/alignment');
+  await expect(page.getByText('Summary goal')).toBeVisible();
+});
+
+test('Life shows caught-up copy after a successful empty priority read', async ({ page }) => {
+  const { reads } = await installDashboard(page, null);
+  await expect(page).toHaveURL('/life/plan/alignment');
   const main = page.getByRole('main');
   await expect(main.getByText(/all caught up/)).toBeVisible();
   await expect(main.getByText('Summary goal')).toBeVisible();
@@ -78,13 +89,13 @@ test('Life shows caught-up copy after a successful empty priority read', async (
   expect(reads).toEqual({ priorities: ['amy'], dashboard: ['amy'], plan: ['amy'] });
 });
 
-test('Life Dashboard uses native links for setup and priorities with a separate touch dismissal', async ({ browser, baseURL }) => {
+test('Life Alignment uses native links for setup and priorities with a separate touch dismissal', async ({ browser, browserName, baseURL }) => {
   const context = await browser.newContext({
     baseURL, serviceWorkers: 'block', hasTouch: true, viewport: { width: 390, height: 850 },
   });
   try {
     const page = await context.newPage();
-    await installDashboard(page, null, '/life/now', { scaffolding: true });
+    await installDashboard(page, null, '/life/plan/alignment', { scaffolding: true });
     const main = page.getByRole('main');
     const setup = main.getByRole('link', { name: 'Add a couple of values' });
     const priority = main.getByRole('link', { name: 'Pick a priority goal' });
@@ -117,11 +128,12 @@ test('Life Dashboard uses native links for setup and priorities with a separate 
     await page.goBack();
 
     await priority.focus();
-    await page.keyboard.press('Tab');
+    // macOS WebKit uses Option+Tab to include buttons in keyboard navigation.
+    await page.keyboard.press(browserName === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab');
     await expect(dismiss).toBeFocused();
     await page.keyboard.press('Space');
     await expect(priority).toHaveCount(0);
-    await expect(page).toHaveURL('/life/now');
+    await expect(page).toHaveURL('/life/plan/alignment');
     await expect(main.getByText('Upcoming goal')).toBeVisible();
   } finally {
     await context.close();

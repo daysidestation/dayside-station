@@ -8,7 +8,7 @@ later a follow-up asks whether looking at the records helped.
 It lives in `__app_modules/personal/life/`: `server/domain/review/` (rules),
 `server/application/review/` (use cases), `server/adapters/` (the file store and
 the Notes reader), `server/api/life/reviews.mjs` (routes) and
-`browser/views/review/` (the Review tab).
+`browser/views/review/` (Tools → Reflect).
 
 ## The steps
 
@@ -19,15 +19,23 @@ the Notes reader), `server/api/life/reviews.mjs` (routes) and
    is missing, and say what mattered. From the first moment shown, the memory
    answer, the question and the period can no longer change.
 3. **Decide.** Any number of decisions, each one of keep, change, release or
-   remember. None is a valid outcome.
+   remember. You can also continue without making a decision. To revisit an
+   existing goal, write a decision, choose a goal and confirm **Link goal**.
+   Remove the link at any time before sealing.
 4. **Letter.** Optional. Sealing happens here and makes the review read-only.
 5. **Follow-up.** Opens 30 days after sealing. Three answers, saved together,
    once.
 
 Choose a calendar year in the selected time zone or enter custom dates. The
-end date is exclusive. A draft saves on every step change and resumes at the
+**Through** field includes the selected day. The API stores the next day as its exclusive end date. A draft saves on every step change and resumes at the
 saved step on any device. Use **Save and close** before switching tabs.
 Reloading with unsaved edits triggers the browser's leave warning.
+
+Only the private decision stores the goal reference. The plan, its history
+and the task list stay unchanged. The goal picker and follow-up link appear
+only when Goals is enabled and the selected member is the signed-in account.
+The link shows the current name from that person's plan. A missing goal
+leaves the decision readable. Hiding Goals preserves existing links.
 
 ## Who can see a review
 
@@ -69,7 +77,7 @@ line is written with `reason: 'no_profile_listing'` when the host passes no way
 to list profiles, and with `reason: 'profile_listing_failed'` when listing them
 throws.
 
-The Review tab then reads "Review is not available on this install." Fix the
+Reflect then reads "Review is not available on this install." Fix the
 profile (or its directory name) and restart.
 
 When review routes are not mounted, the 404 comes from the Life username
@@ -94,7 +102,7 @@ All under `/api/v1/life/reviews`. Responses carry `Cache-Control: private, no-st
 Save sections, each optional, each replacing that section: `cursor` (1 to 4),
 `question`, `period`, `memory` (list of texts), `materials`
 (`[{ ref, kept, correction }]`), `evidence` (`[{ text, materialRef? }]`),
-`added` (`[{ text, occurredOn? }]`), `decisions` (`[{ kind, text }]`), `letter`
+`added` (`[{ text, occurredOn? }]`), `decisions` (`[{ kind, text, goalId? }]`), `letter`
 (`{ text }` or `null`).
 
 Refusals: 401 `login_required`; 404 `not_found`; 400 `invalid`; 409
@@ -197,7 +205,7 @@ fetched from `GET /reviews/due`, and only when the member shown is the
 signed-in account. Nothing is pushed and nobody is asked.
 
 Before that date the follow-up cannot be answered: the server refuses it with
-`not_due`, compared on the local date in the review's zone, and the Review tab
+`not_due`, compared on the local date in the review's zone, and Tools → Reflect
 shows the date it opens in place of the form. The worth-it choice is required.
 The two text answers may be left empty.
 

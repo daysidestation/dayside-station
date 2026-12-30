@@ -3,7 +3,7 @@
 Triage pre-sorts a person's mailbox and task lists and walks them through the rest
 in a guided session under **Life → Now**. It lives in
 `__app_modules/personal/triage/` (server) and
-`__app_modules/personal/life/browser/views/now/` (the Now card and the session view).
+`__app_modules/personal/life/browser/views/now/` (the Alignment summary and the session view).
 
 ## What it does
 
@@ -26,10 +26,10 @@ The session runs urgent replies first, then **Recap → Unsure → Replies → T
 skipping empty steps. Stopping part-way leaves the rest queued; nothing unreached
 is decided by default.
 
-**Start triage** links from Now to `/life/now/triage`. **Stop for now** and
-**Back to Now** return to `/life/now`. The Now destination stays selected
-throughout the session, and switching household members opens the new member's
-triage view.
+**Tools → Triage** and **Direction → Alignment → Start triage** open
+`/life/now/triage`. **Stop for now** and **Back to Lately** return to
+the first enabled page. Switching household members opens the selected
+member's triage view.
 
 ## Never-auto rules
 

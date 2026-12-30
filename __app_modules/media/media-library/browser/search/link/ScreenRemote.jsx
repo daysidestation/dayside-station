@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { Text, Title } from '@mantine/core';
+import { Text } from '@mantine/core';
 import { isReadFormat } from '@shared-contracts/media/reading.mjs';
 import FilmPicture from '../../shell/FilmPicture.jsx';
 import PageRemote from '../../shell/PageRemote.jsx';
@@ -18,10 +18,7 @@ export default function ScreenRemote({ deviceId, name, item, title, stale, named
   const target = useMemo(() => ({ deviceId }), [deviceId]);
   const availability = useMemo(() => stale ? { available: false, reason: `${name} has not answered for a while` } : { available: true }, [stale, name]);
   const plain = <>
-    {heading && <FilmPicture deviceId={deviceId} name={name} cover={cover} stale={stale} otherwise={heading}>
-      <Title order={2} size="h4" lineClamp={2}>{title}</Title>
-      {where}
-    </FilmPicture>}
+    {heading && <FilmPicture deviceId={deviceId} name={name} cover={cover} stale={stale} title={title} where={where} otherwise={heading} />}
     <section className="share-page__remote" aria-label={`Remote for ${name}`}>
       {named && <Text fw={600}>On {name}</Text>}
       {isReadFormat(item.format) ? <ReadingControls deviceId={deviceId} /> : <>

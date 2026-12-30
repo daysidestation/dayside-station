@@ -1,6 +1,8 @@
 import { useRef, useState } from 'react';
-import { Stack, Paper, Text, Group, Badge, Switch } from '@mantine/core';
-import { IconCalendarEvent, IconFlame } from '@tabler/icons-react';
+import { Switch } from '@mantine/core';
+import { Link, useInRouterContext } from 'react-router-dom';
+import { useLifeFeatures } from '../../hooks/useLifeFeatures.js';
+import './Plan.scss';
 import { useCeremonyConfig } from "../../hooks/useLifePlan.js";
 import { Button, Toast, ToastRegion, useRetryRegion } from '@/lib/ui';
 import { LifePage, LoadingState, ErrorState } from "../../components/index.js";
@@ -37,75 +39,50 @@ function CeremonySwitch({ type, enabled, readingBack, save, onError }) {
     }
   };
 
-  return <Switch ref={control} aria-label={type.label} aria-disabled={saving || readingBack} checked={enabled} onChange={change} />;
+  return <Switch className="life-plan__switch" ref={control} aria-label={type.label} aria-disabled={saving || readingBack} checked={enabled} onChange={change} />;
 }
 
 export function CeremonyConfig({ username }) {
+  const routed = useInRouterContext();
+  const { enabled: visible } = useLifeFeatures();
   const { ceremonies, current, loading, readingBack, error, refetch, setCeremonyEnabled } = useCeremonyConfig(username);
   const { regionProps, retry } = useRetryRegion(refetch, loading || readingBack);
   const [saveError, setSaveError] = useState(null);
 
+  const periods = Object.entries(current || {}).filter(([, pos]) => pos)
+    .map(([level, pos]) => formatPeriodLabel({ ...pos, level }));
   const content = loading ? <LoadingState /> : error
     ? <ErrorState label="Ceremonies" error={error} onRetry={retry} />
     : (
-      <>
-        {current && (
-          <Paper p="sm" withBorder>
-            <Group gap="sm" mb="xs">
-              <IconCalendarEvent size={18} />
-              <Text size="sm" fw={500}>Current Position</Text>
-            </Group>
-            <Group gap="xs">
-              {Object.entries(current).map(([level, pos]) => (
-                pos && (
-                  <Badge key={level} variant="outline" size="sm" color="blue">
-                    {formatPeriodLabel({ ...pos, level })}
-                  </Badge>
-                )
-              ))}
-            </Group>
-          </Paper>
-        )}
-
-        <Stack gap="sm">
-          {CEREMONY_TYPES.map(type => {
-            const ceremonyConfig = ceremonies[type.id] || {};
-            const enabled = ceremonyConfig.enabled === true;
-
-            return (
-              <Paper key={type.id} p="sm" withBorder>
-                <Group justify="space-between" mb="xs">
-                  <Stack gap={2}>
-                    <Text size="sm" fw={500}>{type.label}</Text>
-                    <Text size="xs" c="dimmed">{type.description}</Text>
-                  </Stack>
-                  <CeremonySwitch type={type} enabled={enabled} readingBack={readingBack} save={setCeremonyEnabled} onError={setSaveError} />
-                </Group>
-
-                {enabled && (
-                  <Group gap="md">
-                    {ceremonyConfig.streak > 0 && (
-                      <Group gap={4}>
-                        <IconFlame size={14} color="orange" />
-                        <Text size="xs" fw={500}>{ceremonyConfig.streak} streak</Text>
-                      </Group>
-                    )}
-                    {ceremonyConfig.adherence !== undefined && (
-                      <Badge variant="light" size="sm">
-                        {Math.round(ceremonyConfig.adherence * 100)}% adherence
-                      </Badge>
-                    )}
-                  </Group>
-                )}
-              </Paper>
-            );
-          })}
-        </Stack>
-      </>
+      <div className="life-plan">
+        {periods.length > 0 && <p className="life-plan__note">{periods.join(' · ')}</p>}
+        {CEREMONY_TYPES.map(type => {
+          const config = ceremonies[type.id] || {};
+          const enabled = config.enabled === true;
+          return (
+            <section key={type.id} className="life-plan__entry life-plan__row">
+              <div className="life-plan__name">
+                <strong>{type.label}</strong>
+                <p className="life-plan__note">{type.description}</p>
+                {enabled && <small>{[
+                  config.streak > 0 && `${config.streak} streak`,
+                  config.adherence != null && `${Math.round(config.adherence * 100)}% adherence`,
+                ].filter(Boolean).join(' · ')}</small>}
+              </div>
+              <div className="life-plan__tools">
+                {routed && visible('ceremonies') && enabled &&
+                  <Link className="life-action" to={'/life/ceremony/' + type.id} aria-label={'Start ' + type.label}>Start</Link>}
+                <CeremonySwitch type={type} enabled={enabled} readingBack={readingBack}
+                  save={setCeremonyEnabled} onError={setSaveError} />
+              </div>
+            </section>
+          );
+        })}
+      </div>
     );
 
   return (
-    <LifePage title="Ceremonies" scrollReady={!loading && !error}>
+    <LifePage title="Check-ins" scrollReady={!loading && !error}>
       <section {...regionProps} aria-label="Ceremonies results">
         {content}
       </section>

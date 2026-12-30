@@ -308,26 +308,26 @@ export default function RewardEpisodeFlow({ child, status, onClose, keyRef = nul
       return true;
     }
     const tiles = [...panel.querySelectorAll('[data-nav="tile"]')];
-    const head = [...panel.querySelectorAll('[data-nav="head"]')];
+    const exits = [...panel.querySelectorAll('[data-nav="exit"]')];
     const primary = panel.querySelector('[data-nav="primary"]');
-    const firstBelow = tiles[0] ?? primary;
+    const above = tiles.at(-1) ?? primary;
     const at = tiles.indexOf(active);
-    const inHead = head.indexOf(active);
+    const inExits = exits.indexOf(active);
     const cols = Number(panel.querySelector('.reward-flow__grid')?.dataset.cols) || 1;
     let next = null;
     if (at >= 0) {
       if (key === 'ArrowLeft') next = tiles[Math.max(0, at - 1)];
       else if (key === 'ArrowRight') next = tiles[Math.min(tiles.length - 1, at + 1)];
-      else if (key === 'ArrowUp') next = at - cols >= 0 ? tiles[at - cols] : head.at(-1);
-      else if (key === 'ArrowDown') next = tiles[Math.min(tiles.length - 1, at + cols)];
-    } else if (inHead >= 0) {
-      if (key === 'ArrowLeft') next = head[Math.max(0, inHead - 1)];
-      else if (key === 'ArrowRight') next = head[Math.min(head.length - 1, inHead + 1)];
-      else if (key === 'ArrowDown') next = firstBelow;
-    } else if (key === 'ArrowUp') {
-      next = head.at(-1);
+      else if (key === 'ArrowUp') next = tiles[Math.max(0, at - cols)];
+      else if (key === 'ArrowDown') next = Math.floor(at / cols) < Math.floor((tiles.length - 1) / cols) ? tiles[Math.min(tiles.length - 1, at + cols)] : exits.at(-1);
+    } else if (inExits >= 0) {
+      if (key === 'ArrowLeft') next = exits[Math.max(0, inExits - 1)];
+      else if (key === 'ArrowRight') next = exits[Math.min(exits.length - 1, inExits + 1)];
+      else if (key === 'ArrowUp') next = above;
+    } else if (key === 'ArrowDown' && active === primary) {
+      next = exits.at(-1);
     } else {
-      next = firstBelow;
+      next = tiles[0] ?? primary;
     }
     next?.focus?.();
     return Boolean(next);
@@ -422,18 +422,21 @@ export default function RewardEpisodeFlow({ child, status, onClose, keyRef = nul
         <div className="reward-flow__head">
           <span className="reward-flow__who">{name}</span>
           <span className="reward-flow__heading">{heading}</span>
+        </div>
+        <div className="reward-flow__body">{body}</div>
+        {/* The way out is bottom right, within a child's reach on the tall screen. */}
+        <div className="reward-flow__exits">
           {canGoBack && (
-            <button type="button" className="reward-flow__back" data-nav="head" onClick={() => setView((v) => ({ ...v, step: 'pick-set' }))}>
+            <button type="button" className="reward-flow__back" data-nav="exit" onClick={() => setView((v) => ({ ...v, step: 'pick-set' }))}>
               Other shows
             </button>
           )}
           {view.step !== 'error' && (
-            <button type="button" className="reward-flow__close" data-nav="head" aria-label="Close" onClick={close}>
+            <button type="button" className="reward-flow__close" data-nav="exit" aria-label="Close" onClick={close}>
               <IconX focusable="false" aria-hidden="true" />
             </button>
           )}
         </div>
-        <div className="reward-flow__body">{body}</div>
         </>)}
       </div>
       {identity && (

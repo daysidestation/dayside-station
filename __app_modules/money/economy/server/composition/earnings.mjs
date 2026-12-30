@@ -362,6 +362,8 @@ const PAYOUT_TOPICS = new Map([
 // keeps the timer from landing before that instant.
 const FITNESS_ENDED_TOPIC = 'fitness.session.ended';
 const SETTLE_GRACE_MS = 5_000;
+// After a start, once the boot rush is over: catch up on what the last process still owed.
+const STARTUP_RECONCILE_MS = 45_000;
 // Monday, Tuesday, Wednesday: last week is still re-priced (late grades).
 const GRACE_WEEKDAYS = new Set([1, 2, 3]);
 
@@ -401,6 +403,14 @@ const running = new WeakMap();
  *              `eligibleAtMs` settles at once: the evidence says whether it is
  *              final yet, and the hourly reconcile pays it if it was not.
  *
+ *   startup    the same reconcile, once, shortly after a start. The timers above
+ *              live in this process, so a restart loses them; the reconcile
+ *              pays what became final meanwhile and, from each learner's
+ *              `waiting`, sets the timers again for workouts not final yet.
+ *
+ * Each reconcile logs `economy.payout.reconcile` with what it did, or why it
+ * was skipped. A workout that must wait logs `economy.payout.workout-waiting`.
+ *
  * A fact that names another `householdId` is ignored; one that names none is
  * this household's. Starting twice for one household on one bus returns the
  * handle already running, so a fact never settles twice.
@@ -424,7 +434,7 @@ const running = new WeakMap();
  *   has no unregister) keeps calling a task that now returns at once.
  */
 export function startEconomyPayouts({ payoutService, config, householdId = null, enabled = true, eventBus = null, scheduler = null, logger = console,
-  debounceMs = 2_000, timers = { setTimeout, clearTimeout }, now = Date.now }) {
+  debounceMs = 2_000, startupMs = STARTUP_RECONCILE_MS, timers = { setTimeout, clearTimeout }, now = Date.now }) {
   if (!enabled) {
     logger.info?.('economy.payout.disabled', { reason: 'scheduler disabled (production or ENABLE_CRON only)' });
     return { stop() {} };
@@ -526,6 +536,7 @@ export function startEconomyPayouts({ payoutService, config, householdId = null,
       }, delay);
       timer?.unref?.();
       pendingWorkouts.set(sessionId, timer);
+      logger.info?.('economy.payout.workout-waiting', { sessionId, learners, payAt: new Date(payload.eligibleAtMs + SETTLE_GRACE_MS).toISOString() });
     } catch (err) {
       fail(null, err);
     }
@@ -536,35 +547,77 @@ export function startEconomyPayouts({ payoutService, config, householdId = null,
       eventBus.subscribe(FITNESS_ENDED_TOPIC, onWorkoutEnded),
     ]
     : [];
-  scheduler?.registerTask?.('economy:payout-reconcile', '0 * * * *', async () => {
+  // Workouts a reconcile found not final yet: settle each learner once theirs is.
+  const waitFor = (learners, week) => {
+    for (const { learnerId, waiting = [] } of learners) {
+      for (const finalMs of waiting) {
+        const key = `${learnerId}|${finalMs}`;
+        if (stopped || pendingWorkouts.has(key)) continue;
+        const timer = timers.setTimeout(() => {
+          pendingWorkouts.delete(key);
+          if (stopped) return;
+          Promise.resolve()
+            .then(() => (off() ? null : payoutService.settle({ learnerId, week, fresh: true })))
+            .catch((err) => fail(learnerId, err));
+        }, Math.max(0, finalMs + SETTLE_GRACE_MS - now()));
+        timer?.unref?.();
+        pendingWorkouts.set(key, timer);
+      }
+    }
+  };
+  const reconcile = async (reason) => {
     if (stopped) return;
     try {
-      if (off()) return;
+      if (off()) {
+        logger.info?.('economy.payout.reconcile-skipped', { reason, why: 'payouts are off' });
+        return;
+      }
     } catch (err) {
       fail(null, err);
       return;
     }
+    const startedAt = now();
+    const done = { learners: 0, minted: 0, held: 0, failed: 0, waiting: 0 };
+    const settleWeek = async (week) => {
+      const learners = (await payoutService.settleAll({ week }))?.learners ?? [];
+      for (const row of learners) {
+        done.minted += row.minted?.length ?? 0;
+        done.held += row.held ?? 0;
+        done.failed += (row.failed ?? 0) + (row.error ? 1 : 0);
+        done.waiting += row.waiting?.length ?? 0;
+      }
+      done.learners = Math.max(done.learners, learners.length);
+      waitFor(learners, week);
+    };
+    let failures = 0;
     // Separate tries: a current-week failure must not skip last week's grace settle.
     try {
-      await payoutService.settleAll({ week: null });
+      await settleWeek(null);
     } catch (err) {
+      failures += 1;
       fail(null, err);
     }
     try {
       const day = today();
       if (GRACE_WEEKDAYS.has(weekday(day))) {
-        await payoutService.settleAll({ week: addDays(mondayOf(day), -7) });
+        await settleWeek(addDays(mondayOf(day), -7));
       }
     } catch (err) {
+      failures += 1;
       fail(null, err);
     }
-  });
+    logger.info?.('economy.payout.reconcile', { reason, ...done, failedWeeks: failures, ms: now() - startedAt });
+  };
+  scheduler?.registerTask?.('economy:payout-reconcile', '0 * * * *', () => reconcile('hourly'));
+  const startup = startupMs == null ? null : timers.setTimeout(() => reconcile('startup'), startupMs);
+  startup?.unref?.();
   const handle = {
     stop() {
       if (stopped) return;
       stopped = true;
       onThisBus?.delete(householdId);
       unsubscribers.forEach((unsubscribe) => { if (typeof unsubscribe === 'function') unsubscribe(); });
+      timers.clearTimeout(startup);
       for (const timer of pending.values()) timers.clearTimeout(timer);
       pending.clear();
       for (const timer of pendingWorkouts.values()) timers.clearTimeout(timer);

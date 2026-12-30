@@ -2,7 +2,7 @@
 import { randomBytes } from 'node:crypto';
 import { configureMeal, prepareMeal } from './preflight/meal.mjs';
 import { captureUnscoped } from './preflight/unscoped.mjs';
-import { joinAssemblies } from './preflight/assemblies.mjs';
+import { checkDeviceReview, joinAssemblies } from './preflight/assemblies.mjs';
 import { configureEverything } from './preflight/configured.mjs';
 import { prepareStations } from './preflight/stations.mjs';
 import { prepareScoped, exerciseScoped } from './preflight/scoped.mjs';
@@ -67,13 +67,13 @@ async function captureInstalled(out) {
     schema: 'nfc-contract-rollout/v1', householdId: 'default', approved: true, reviewId: 'synthetic-empty-fleet', phones: [],
   }));
   const reviewed = await capture();
-  // Without a reviewed NFC rollout, only the two meeting permissions are installed.
-  const starterDevice = (starter.registrations.contracts ?? []).filter(row => row.owner === '__capabilities/device-dispatch');
+  const { readContractManifests } = await import('#composition/access/accessModelSources.mjs');
+  const [device] = readContractManifests(['__capabilities/device-dispatch']);
+  const deviceBindings = checkDeviceReview({ disabled, starter, reviewed }, device);
   const owners = report => [...new Set(report.registrations.contracts?.map(row => row.owner) ?? [])].sort();
   if (!owners(starter).includes('__backend') || !owners(reviewed).includes('__backend')
       || !owners(starter).includes('__app_modules/learning/school') || !owners(reviewed).includes('__app_modules/learning/school')
-      || !owners(starter).includes('__capabilities/iam') || !starterDevice.length || starterDevice.some(row => !row.operation.endsWith('/meetings/zoom'))
-      || !owners(reviewed).includes('__capabilities/iam') || !owners(reviewed).includes('__capabilities/device-dispatch')) {
+      || !owners(starter).includes('__capabilities/iam') || !owners(reviewed).includes('__capabilities/iam')) {
     throw new Error('Unexpected contract owners during starter/reviewed capture');
   }
   configureEverything(env);
@@ -81,7 +81,7 @@ async function captureInstalled(out) {
   const single = await captureUnscoped();
   const joined = joinAssemblies({ disabled, starter, reviewed, configured, single });
   writeFileSync(out, JSON.stringify(joined, null, 2) + '\n');
-  process.stdout.write(JSON.stringify({ starter: owners(starter), reviewed: owners(reviewed), configured: owners(joined),
+  process.stdout.write(JSON.stringify({ deviceBindings, starter: owners(starter), reviewed: owners(reviewed), configured: owners(joined),
     mounted: joined.mounted.length, singleHousehold: single.mounted.length, onlyWhenConfigured: configured.mounted.length - reviewed.mounted.length }) + '\n');
 }
 
