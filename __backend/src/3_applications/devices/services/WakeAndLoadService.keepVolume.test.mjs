@@ -5,9 +5,9 @@ import { testApplicationRuntime } from '../../../../../tests/_lib/applicationRun
 
 const logger = { debug() {}, info() {}, warn() {}, error() {} };
 
-async function load(options, { query = {}, own = true, sessionControlService } = {}) {
+async function load(options, { query = {}, own = true, sessionControlService, ...extra } = {}) {
   const device = { defaultVolume: 50, hasCapability: name => own && name === 'volume', setVolume: vi.fn(async () => ({ ok: true })),
-    prepareForContent: vi.fn(async () => ({ ok: true, coldRestart: false })), loadContent: vi.fn(async () => ({ ok: true })) };
+    prepareForContent: vi.fn(async () => ({ ok: true, coldRestart: false })), loadContent: vi.fn(async () => ({ ok: true })), ...extra };
   const runtime = testApplicationRuntime();
   const service = new WakeAndLoadService({ ...runtime,
     scheduler: { ...runtime.scheduler, wait: async () => {}, after: () => () => {}, withDeadline: work => work },
@@ -31,6 +31,32 @@ describe('wake-and-load: volume', () => {
     const { device, result } = await load({ keepVolume: true });
     expect(device.setVolume).not.toHaveBeenCalled();
     expect(result).toMatchObject({ ok: true, steps: { volume: { skipped: true } } });
+  });
+
+  describe('on a television that was just turned on', () => {
+    const turnedOn = answers => ({ hasCapability: () => true, powerOn: async () => ({ ok: true, verified: true }),
+      setVolume: vi.fn(async () => answers.shift() ?? { ok: true }) });
+    const notYet = { ok: false, reason: 'unavailable' };
+    const settle = () => new Promise(done => setTimeout(done, 20));
+
+    it('sets the level as soon as the television takes one', async () => {
+      const { device } = await load({}, turnedOn([notYet, { ok: false, reason: 'off' }]));
+      await settle();
+      expect(device.setVolume.mock.calls).toEqual([[50], [50], [50]]);
+    });
+
+    it('stops when the load was cancelled, and gives up in the end', async () => {
+      let over = false;
+      const first = turnedOn(Array(99).fill(notYet));
+      first.setVolume.mockImplementation(async () => { over = first.setVolume.mock.calls.length > 1; return notYet; });
+      await load({ isCancelled: () => over }, first);
+      await settle();
+      expect(first.setVolume.mock.calls.length).toBeLessThanOrEqual(3);
+      const never = turnedOn(Array(99).fill(notYet));
+      await load({}, never);
+      await settle();
+      expect(never.setVolume).toHaveBeenCalledTimes(21);
+    });
   });
 
   describe('on a screen with no volume of its own', () => {
