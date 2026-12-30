@@ -3131,7 +3131,9 @@ actions, available, reason, supports }` for this device or a screen:
 `controls` is the §9.14 block (this device: `controller.sessionControls.getState()`;
 a screen: its published `snapshot.controls`); `actions` mirrors
 `controller.sessionControls` on both. A screen that publishes no `controls`
-shows every control unavailable with a reason; a browser target has none.
+shows every control unavailable, none of its choices marked, with one reason that
+names the screen: at "When the queue ends", and in More ⋯ for the settings there; a
+browser target has none.
 
 **This device's controls** (`session/localSessionControls.js`) run the same
 `createScreenSessionControls` state machine and `createContinuationResolver`
@@ -4136,12 +4138,14 @@ Central portable type.
   "state": "idle" | "ready" | "loading" | "playing" | "paused" | "buffering" | "stalled" | "ended" | "error",
   "currentItem": { /* PlayableItem */ } | null,
   "position": <seconds>,
+  "positionKnown": false,                 /* only when the position was not read; see below */
   "queue": { /* QueueSnapshot */ },
   "config": {
     "shuffle": <bool>,
     "repeat": "off" | "one" | "all",
     "shader": "<string>" | null,
     "volume": <0..100 int>,
+    "volumeKnown": false,                  /* only when the level was not read; see below */
     "playbackRate": <float, default 1.0>   /* the rate the media element plays at */
   },
   "meta": {
@@ -4200,6 +4204,17 @@ the Remote can offer the content-filter rehearsal.
   (`__capabilities/playback/browser/sessions/deviceFilterState.js`, `getDeviceFilterStore`);
   `createRegistrySessionSource` attaches it to every snapshot and re-publishes only when it
   actually changes. See media-app.md, "Filter rehearsal".
+
+**`config.volumeKnown: false`** says that nobody has read the level (a speaker whose
+player has not answered, a game). `volume` stays a number because installed phone apps,
+kiosks and older pages drop a whole report without one. Read a level with
+`reportedVolume(config)` (`shared/contracts/media/reported.mjs`): null means not known. A
+session that is moved or taken over with an unread level leaves the destination at its own.
+
+**`positionKnown: false`** says the same of `position` (a hub that did not say where a
+track is): 0 stands in for it. Read it with `reportedPosition(snapshot)`. No resume, move or
+Plex session is given that 0, a hub speaker refuses a ±10 s step from it in plain words, and
+the seek bar draws a dash.
 
 **`config.playbackRate`** is the rate the screen's media element actually
 plays at (the Player's effective rate: a remote's `rate`, else the item's or

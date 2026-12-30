@@ -22,6 +22,13 @@ describe('LivenessNowPlayingReader', () => {
       { deviceId: 'fleet:office-tv', screenId: 'office-tv', contentId: 'plex:2', state: 'paused', position: 5 },
     ]);
   });
+  it('a place the player did not say is null, not the beginning', async () => {
+    const reader = new LivenessNowPlayingReader({ livenessService: liveness({
+      'den-speaker': { online: true, snapshot: { state: 'playing', position: 0, positionKnown: false, currentItem: { contentId: 'plex:1' } } },
+    }) });
+    expect((await reader.list())[0].position).toBeNull();
+  });
+
   it('every active state counts; ready, ended, error and idle do not', async () => {
     const states = ['playing', 'paused', 'buffering', 'loading', 'stalled', 'ready', 'ended', 'error', 'idle'];
     const reader = new LivenessNowPlayingReader({ livenessService: liveness(Object.fromEntries(

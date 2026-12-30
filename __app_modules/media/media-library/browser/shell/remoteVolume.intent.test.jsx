@@ -75,6 +75,14 @@ afterEach(() => {
 describe('volume steps (touch) count from the asked level (M2)', () => {
   beforeEach(() => setup({ coarse: true }));
 
+  it('a level nobody has read is not drawn as the number that stands in for it, and has no steps to send', () => {
+    act(() => { fleetStore.receive({ deviceId: 'office', snapshot: { ...snapAt(50), config: { volume: 50, volumeKnown: false, playbackRate: 1 } }, ts: iso(T0) }); });
+    rtlRender(<Bar />);
+    expect(screen.getByTestId('np-volume-level')).toHaveTextContent('Not known yet');
+    expect(screen.getByRole('button', { name: 'Decrease volume' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Increase volume' })).toBeDisabled();
+  });
+
   it('three − taps from 40 send 30, 20, 10', async () => {
     rtlRender(<Bar />);
     const down = () => screen.getByRole('button', { name: 'Decrease volume' });

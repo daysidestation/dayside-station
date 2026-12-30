@@ -223,6 +223,16 @@ describe('DeviceFleetControlService volume governance', () => {
   });
 });
 
+describe('what the device can do without a known level', () => {
+  it.each([[true, { ok: false, error: 'off' }], [true, { ok: true, level: 20 }], [false, { ok: false, error: 'off' }]])(
+    'steps by itself: %s, read: %o', async (native, reading) => {
+      const device = { ...makeDevice(), stepsVolumeNatively: native, getVolume: async () => reading };
+      const { result } = await makeService(device).service.volumeState('portal');
+      expect(result.relativeSteps).toBe(native ? true : undefined);
+      expect(result.ok).toBe(reading.ok);
+    });
+});
+
 describe('a volume step (+ / -)', () => {
   it('moves one hardware notch from what the device reports', () => {
     // 18 notches (Android STREAM_MUSIC), at notch 9: the level that lands on notch 10, and on 8.

@@ -11,6 +11,7 @@
 import { useContext, useEffect, useMemo, useState } from 'react';
 import { PeekContext } from "./PeekContext.js";
 import { useIntent } from "./useIntent.js";
+import { reportedPosition } from '@shared-contracts/media/shapes.mjs';
 import { reportedSpot } from "../cast/reportedSpot.js";
 
 export const DEVICE_POSITION_TICK_MS = 1000;
@@ -41,7 +42,8 @@ export function useDevicePosition(deviceId, { entry = null, playing = false } = 
   const read = controller?.clock?.read;
   const fromClock = typeof read === 'function' ? read(now) : null;
   const seconds = Number.isFinite(fromClock) ? fromClock : reportedSpot(snap, entry?.receivedAt, now);
-  if (!Number.isFinite(seconds)) return Number.isFinite(snap?.position) ? snap.position : null;
+  if (!Number.isFinite(seconds)) return reportedPosition(snap);
+  if (seconds === 0 && snap?.positionKnown === false) return null;
   const duration = snap?.currentItem?.duration;
   return Number.isFinite(duration) && duration > 0 ? Math.min(Math.max(0, seconds), duration) : Math.max(0, seconds);
 }

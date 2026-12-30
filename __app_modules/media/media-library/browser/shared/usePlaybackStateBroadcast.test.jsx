@@ -31,6 +31,11 @@ describe('usePlaybackStateBroadcast', () => {
     expect(msg.currentItem.contentId).toBe('p:1');
   });
 
+  it('a session with no settings says that its volume is not known', () => {
+    renderHook(() => usePlaybackStateBroadcast({ send, clientId: 'c1', displayName: 'D', snapshot: { sessionId: 's1', state: 'idle' } }));
+    expect(send.mock.calls[0][0].config.volumeKnown).toBe(false);
+  });
+
   it('says idle for a tab with nothing on: such a frame is sent, and is no play', () => {
     renderHook(() => usePlaybackStateBroadcast({ send, clientId: 'c1', displayName: 'D',
       snapshot: { sessionId: 's1', state: 'idle', currentItem: null, position: 0 } }));

@@ -23,6 +23,7 @@
  * @module 5_composition/modules/plexHubSessions
  */
 
+import { reportedPosition } from '../../../../../shared/contracts/media/shapes.mjs';
 import { mapLaneToSnapshot } from "../application/playback-hub/runtime/HubFleetBridge.mjs";
 
 const HUB_STATUS_TOPIC = 'playback-hub:status';
@@ -70,6 +71,8 @@ export function createPlexHubSessions(config) {
   // SERIAL, like the broadcaster that feeds it: a tick is dropped rather than
   // overlapped, so a slow media server cannot pile up requests every 3s.
   let inFlight = false;
+  // Per surface, the last place the hub said: a session needs one, and 0 for "not said" would lose it.
+  const places = new Map();
 
   async function reportLane(lane, nowMs, nowIso) {
     let mapped = null;
@@ -86,6 +89,7 @@ export function createPlexHubSessions(config) {
     if (snapshot.state === 'idle') {
       // Stopped, NOT finished — the hub never signals a natural end, so this
       // must never mark the track watched.
+      places.delete(surfaceId);
       await reportPlaybackSession.stop({ surfaceId, at: nowMs });
       return;
     }
@@ -93,12 +97,17 @@ export function createPlexHubSessions(config) {
     const contentId = snapshot.currentItem?.contentId;
     if (typeof contentId !== 'string' || !contentId.startsWith(PLEX_CONTENT_PREFIX)) return;
 
+    const last = places.get(surfaceId);
+    const position = reportedPosition(snapshot) ?? (last?.contentId === contentId ? last.position : null);
+    if (position === null) return;
+    places.set(surfaceId, { contentId, position });
+
     const durationSeconds = Number(snapshot.currentItem?.duration);
     await reportPlaybackSession.execute({
       surfaceId,
       contentId,
       // Contract units are seconds on both; the session speaks milliseconds.
-      positionMs: Math.round((Number(snapshot.position) || 0) * SECONDS_TO_MS),
+      positionMs: Math.round(position * SECONDS_TO_MS),
       durationMs: Number.isFinite(durationSeconds) && durationSeconds > 0
         ? Math.round(durationSeconds * SECONDS_TO_MS)
         : 0,

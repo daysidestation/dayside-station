@@ -151,6 +151,26 @@ for (const width of [770, 780, 820, 900]) {
   });
 }
 
+test('a device name of a usual length is whole at every width from 1500 to 770px while a film plays', async ({ page, baseURL }) => {
+  await open(page, baseURL, { width: 1500, height: 900 }, LONG);
+  await expect(page.getByTestId('house-indicator')).toBeVisible();
+  const cut = [];
+  for (let width = 1500; width >= 770; width -= 10) {
+    await page.setViewportSize({ width, height: 900 });
+    cut.push(...await destination(page).locator('.media-destination-control-text').evaluate((element, at) => {
+      const name = element.querySelector('.media-destination-control-name');
+      const long = name.textContent;
+      const short = ['This browser', 'Living Room TV'].filter((usual) => {
+        name.textContent = usual;
+        return element.scrollWidth > element.clientWidth;
+      });
+      name.textContent = long;
+      return short.map((usual) => `${usual} at ${at}px`);
+    }, width));
+  }
+  expect(cut).toEqual([]);
+});
+
 for (const width of [770, 900, 1440]) {
   test(`large text at ${width}px keeps every control of the header on the page, and the rail's words in the rail`, async ({ page, baseURL }) => {
     await open(page, baseURL, { width, height: 900 }, LONG, { largeText: true });

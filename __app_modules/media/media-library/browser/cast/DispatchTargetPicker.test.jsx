@@ -615,6 +615,19 @@ describe('picker states (addendum item 2)', () => {
     expect(screen.getByTestId('picker-device-office-tv')).toBeDisabled();
   });
 
+  it('the aimed screen shows no volume when nobody has read it', () => {
+    fleetDevices = [{ id: 'office-tv', name: 'Office Screen' }];
+    fleetEntries = { 'office-tv': { snapshot: { state: 'playing', config: { volume: 50, volumeKnown: false }, currentItem: { contentId: 'plex:9', title: 'Bluey' } } } };
+    castTargetState = { targetIds: ['office-tv'], mode: 'transfer' };
+    render(
+      <PeekContext.Provider value={{ getController: () => ({ config: { setVolume: vi.fn() } }) }}>
+        <DispatchTargetPicker source={{ play: 'plex:1' }} />
+      </PeekContext.Provider>,
+    );
+    expect(screen.queryByTestId('picker-volume-value-office-tv')).toBeNull();
+    castTargetState = { targetIds: [], mode: 'transfer' };
+  });
+
   it('the aimed screen, while it plays, shows its volume with −/+ steps (no slider)', async () => {
     fleetDevices = [{ id: 'office-tv', name: 'Office Screen' }];
     fleetEntries = { 'office-tv': { snapshot: { state: 'playing', config: { volume: 40 }, currentItem: { contentId: 'plex:9', title: 'Bluey' } } } };

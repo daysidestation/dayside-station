@@ -16,6 +16,7 @@
 // row at once, and a stop or pause the screen did not carry out brings the
 // row back with words ("Office didn't stop").
 import { findDevice } from '../fleet/findDevice.js';
+import { reportedPosition } from '../../../../../shared/contracts/media/shapes.mjs';
 import { moveIdentity } from '../../../../../shared/contracts/media/soundMove.mjs';
 import React, { useContext, useMemo, useSyncExternalStore } from 'react';
 import { Button, Progress, Title } from '@mantine/core';
@@ -100,7 +101,7 @@ function PlayingNowRow({ entry, position, device, fleetEntry, startedBy, startin
     entry: fleetEntry, playing: Boolean(snap && !fleetEntry?.isStale && snap.state === 'playing'),
   });
   const position_ = Number.isFinite(clockPosition) ? clockPosition
-    : (Number.isFinite(snap?.position) ? snap.position : (Number.isFinite(entry.position) ? entry.position : null));
+    : (reportedPosition(snap) ?? (Number.isFinite(entry.position) ? entry.position : null));
   const duration = snap?.currentItem?.duration ?? snap?.duration ?? entry.duration ?? null;
   const percent = Number.isFinite(position_) && Number.isFinite(duration) && duration > 0
     ? Math.min(100, Math.max(0, (100 * position_) / duration)) : null;
