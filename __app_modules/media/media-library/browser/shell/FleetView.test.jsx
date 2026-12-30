@@ -179,6 +179,17 @@ describe('FleetView: what a device offers', () => {
         move: (document ?? player)?.includes('move') ?? true });
   });
 
+  it('says "Sign in" together with the devices, never above the shape they load in', () => {
+    fleet.activityAccess = { state: 'signed-out', denied: new Set(), retry: vi.fn() };
+    fleet.statesSettled = false;
+    const { unmount } = renderFleet();
+    expect(screen.queryByTestId('fleet-signed-out')).toBeNull();
+    unmount();
+    fleet.statesSettled = true;
+    renderFleet();
+    expect(screen.getByTestId('fleet-slot')).toContainElement(screen.getByTestId('fleet-signed-out'));
+  });
+
   it('says to sign in when signed out, and keeps every device with what it last said', async () => {
     fleet.activityAccess = { state: 'signed-out', denied: new Set(), retry: vi.fn() };
     const view = renderFleet();

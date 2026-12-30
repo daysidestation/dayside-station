@@ -177,6 +177,9 @@ export function FleetView() {
   const listFailed = loading ? unread?.list === true : !!error;
   const ready = !loading && !error && (registry?.loaded || unread?.names) && statesSettled;
   const outcome = dataOutcome({ data: ready ? devices : null, error: listFailed });
+  // It comes with the devices: above the shape they load in, it would push that down.
+  const signedOut = activityAccess?.state === 'signed-out' ? <SignedOut /> : null;
+  const inSlot = outcome === 'loaded';
   return (
     <div data-testid="fleet-view" className="fleet-view">
       {connection === 'lost' && (
@@ -185,7 +188,7 @@ export function FleetView() {
         </Callout>
       )}
       <Title order={1} className="fleet-title">Devices</Title>
-      {activityAccess?.state === 'signed-out' && <SignedOut />}
+      {!inSlot && outcome !== 'loading' && signedOut}
       {outcome === 'loaded' && unread?.names && (
         <Callout data-testid="fleet-names-unread" action={<UiButton density="compact" variant="secondary" onClick={registry.refresh}>Try again</UiButton>}>
           Couldn’t read the names and rooms your household gave its devices. They are listed under their set-up names.
@@ -194,6 +197,7 @@ export function FleetView() {
       <DataSlot name="your devices" data-testid="fleet-slot" outcome={outcome} placeholder={FleetShape} count={devices.length}
         onRetry={loading ? retryList : refresh} refreshFailed={refreshFailed}
         empty={<StateMessage state="empty" data-testid="fleet-empty" title="No devices set up yet" />}>
+        {signedOut}
         <FleetPage house={house} wide={wide} />
       </DataSlot>
     </div>
