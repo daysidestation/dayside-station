@@ -140,4 +140,80 @@ describe('Life local history', () => {
     fireEvent.click(button('Resume writing'));
     expect(screen.getByLabelText('Your story').value).toContain('First train to the coast');
   });
+
+  it('keeps Volume Zero and Atlas independently optional', () => {
+    features.add('story');
+    features.add('atlas');
+    render(<App />);
+    expect(screen.getByText('Explore Atlas')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Volume Zero' })).toBeNull();
+    expect(screen.queryByRole('option', { name: 'Volume Zero' })).toBeNull();
+  });
+
+  it('links a main arc across volumes and preserves both the draft and the selected profile', async () => {
+    ['story','story-zero','story-volume'].forEach(id => features.add(id));
+    const view = render(<App/>);
+    const button = name => screen.getByRole('button', { name });
+    fireEvent.click(button('Write in my own words'));
+    fireEvent.change(screen.getByLabelText('Your story'), { target: { value: 'My own words' } });
+    fireEvent.click(button('Volume Zero'));
+    expect(screen.queryByText('Explore Atlas')).toBeNull();
+    const files = [
+      ['Vol 0/arcs/teaching.yml', 'key: teach\ntitle: Teaching\nwhy_it_matters: A recurring joy'],
+      ['First.yml', 'volume: School\nthreads: [{arc: teach, title: Peer tutoring, opened: Met after lunch}]'],
+      ['Second.yml', 'volume: Work\nthreads: [{arc: teach, title: Mentorship, opened: First mentee}]'],
+    ].map(([name, body]) => ({ name, size: body.length, text: async () => body }));
+    fireEvent.change(screen.getByLabelText('Choose archive files'), { target: { files } });
+    fireEvent.click(await screen.findByRole('button', { name: /^Teaching/ }));
+    expect(screen.getByText('A recurring joy')).toBeVisible();
+    expect(screen.getByText(/Met after lunch/)).toBeVisible();
+    expect(screen.getByText(/First mentee/)).toBeVisible();
+    fireEvent.click(button('School'));
+    expect(screen.getByRole('heading', { name: 'Peer tutoring' })).toBeVisible();
+    fireEvent.click(button('Back to Volume Zero'));
+    fireEvent.click(button('Link to current chapter'));
+    fireEvent.click(button('Current chapter'));
+    expect(screen.getByLabelText('Your story')).toHaveValue('My own words');
+    expect(button('Unlink Teaching')).toBeVisible();
+    fireEvent.click(button('Unlink Teaching'));
+    expect(screen.queryByRole('region', { name: 'Linked profiles' })).toBeNull();
+    view.rerender(<App member="two" />);
+    fireEvent.click(button('Volume Zero'));
+    expect(screen.queryByText('A recurring joy')).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Teaching/ })).toBeNull();
+  });
+
+  it('creates a profile without a date and follows its link from a newly written story', () => {
+    ['story','story-zero','story-daily'].forEach(id => features.add(id));
+    const create = vi.fn(() => 'blob:profile');
+    vi.stubGlobal('URL', class extends URL { static createObjectURL = create; static revokeObjectURL = vi.fn(); });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    render(<App/>);
+    const button = name => screen.getByRole('button', { name });
+    const enter = (key, value) => fireEvent.change(screen.getByLabelText(key), { target: { value } });
+    fireEvent.click(button('Volume Zero'));
+    fireEvent.click(button('People'));
+    expect(document.querySelector('input[type="date"]')).toBeNull();
+    enter('Name', 'River');
+    enter(/How do you know/, 'We lived on the same street.');
+    fireEvent.click(button('Current chapter'));
+    fireEvent.click(button('Volume Zero'));
+    expect(screen.getByLabelText('Name')).toHaveValue('River');
+    fireEvent.click(button('Download profile'));
+    expect(screen.getByText('We lived on the same street.')).toBeVisible();
+    fireEvent.click(button('Link to current chapter'));
+    fireEvent.click(button('Current chapter'));
+    fireEvent.click(button('Write in my own words'));
+    enter('Title', 'The visit');
+    enter('Your story', 'We rode bikes together again.');
+    fireEvent.click(button('Download story'));
+    expect(click).toHaveBeenCalledTimes(2);
+    fireEvent.click(screen.getByText('In Volume Zero'));
+    fireEvent.click(button('River'));
+    expect(screen.getByText('We lived on the same street.')).toBeVisible();
+    expect(button('The visit')).toBeVisible();
+    fireEvent.click(button('Daily records'));
+    expect(screen.queryByRole('button', { name: /River/ })).toBeNull();
+    expect(button(/The visit/)).toBeVisible();
+  });
 });

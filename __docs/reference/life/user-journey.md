@@ -24,6 +24,7 @@ My Story and the personal workbooks keep local files and writing in memory for t
 Lifelog keeps individual records. My Story turns selected records into a personal account. A check-in and a journal entry might become a daily record. Several days might form a weekly. A thread might join a passage from school to a moment years later.
 
 - **Current chapter** keeps one working draft. Start with a date and choose source material. The day view also points to up to three nearby days with journal entries or multiple sources. The suggestions use the preceding six days of Lifelog summaries locally.
+- **Volume Zero** brings together people, main arcs, places, themes, projects, career and trips across chapters. Open a profile, follow it to a chapter, then choose **Back to Volume Zero** to continue with that subject.
 - **By time** groups daily records, weeklies, years and volumes. A weekly uses the seven days through the chosen date. A year, volume or thread can draw on open stories and specific dates without fetching a lifetime of records.
 - **By story** groups memories, milestones and threads. Open an earlier volume, find a passage and use it in the current chapter. Opening an index leaves its linked files untouched. Choose a folder to make its companion narratives, years and weekly accounts available.
 - **Sources** can include Lifelog summaries, individual journal entries, photo references and captions, text from a voice memo, passages and earlier reflections. Personal sources require the matching signed-in profile. Reflections uses completed reviews and the person's own choices. Browsing a story never starts a new ranking or records a review decision.
@@ -31,6 +32,16 @@ Lifelog keeps individual records. My Story turns selected records into a persona
 - **Download story** saves Markdown with dates, format, optional reflection, people, places, themes and source references. Excerpts become part of the body only when used in the writing. Downloading leaves the original material in place. Opening an existing file and editing a copy keeps the original available.
 
 Use **Customize Life** to hide individual collections, voice capture or AI drafting. Memories remain available with the core My Story editor. Story formats organize the open files without imposing a folder structure on an autobiography project.
+
+### Volume Zero
+
+A main arc can take different forms in different volumes. For example, tutoring someone at school and mentoring a colleague at work might both belong to an arc called Teaching. Volume Zero gives that arc a home. Each chapter describes its part in the story. Atlas uses the same connections to explore the archive.
+
+Open a folder containing your reference files and chapter indexes, or select them separately. The directory groups subjects from the open files. **Profile** marks subjects with a dedicated account. Choose **Create profile** to describe one, or **New profile** to introduce a new subject. Each profile downloads as undated Markdown with a stable key. Keep the file with the other archive documents.
+
+**Link to current chapter** adds a reference to the working draft, even if you started the draft before opening Volume Zero. The chapter download keeps the subject’s type, key and name. The profile text stays in its own file. Open the two files together to follow the link in either direction. To quote a passage, choose it separately as a source.
+
+Volume Zero and Atlas can be shown or hidden independently. Each uses only the files you open in this visit.
 
 ## From a record to a decision
 

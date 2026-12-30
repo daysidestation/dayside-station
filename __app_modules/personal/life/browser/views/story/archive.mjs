@@ -7,16 +7,69 @@ const plain = value => typeof value === 'string' ? value.trim() : '';
 const list = value => value == null ? [] : Array.isArray(value) ? value : [value];
 const label = value => str(value).replace(/[-_]+/g, ' ').replace(/(^| )\p{L}/gu, c => c.toUpperCase());
 function datesOf(item) {
-  const start = str(item.date) || str(item.startDate) || str(item.from);
-  const end = str(item.endDate) || str(item.to);
-  return str(item.dates) || (start && end && start !== end ? start + '..' + end : start || end);
+  const range = item.date_range;
+  const start = str(item.date) || str(item.startDate) || str(item.from) || str(item.start)
+    || str(range?.start ?? range?.from ?? range?.[0]);
+  const end = str(item.endDate) || str(item.to) || str(item.end) || str(range?.end ?? range?.to ?? range?.[1]);
+  return str(item.dates) || str(range) || (start && end && start !== end ? start + '..' + end : start || end);
 }
-const nameOf = item => str(item?.name) || str(item?.person) || str(item?.place) || str(item?.title) || str(item);
+const nameOf = item => str(item?.name) || str(item?.title) || str(item?.person) || str(item?.place) || str(item)
+  || label(item?.arc || item?.project || item?.trip || item?.company || item?.key);
 const cleanKey = s => s.toLowerCase().replace(/[\s_]+/g, '-');
 const yaml = source => parse(source, { schema: 'core', strict: true, maxAliasCount: 0 });
 
 const storyKinds = new Set(['daily', 'weekly', 'year', 'volume', 'memory', 'milestone', 'thread']);
 const embedded = new Map([['memory', 'Stories'], ['milestone', 'Milestones'], ['thread', 'Threads']]);
+
+const folders = new Map([
+  ['people', 'People'], ['arcs', 'Threads'], ['places', 'Places'], ['themes', 'Themes'],
+  ['projects', 'Projects'], ['career', 'Career'], ['trips', 'Trips'],
+]);
+export const referenceTypes = Object.freeze([...folders.values()]);
+
+export function referenceKey(type, name) {
+  if (!referenceTypes.includes(type)) return '';
+  const id = cleanKey(plain(name).normalize('NFC'));
+  if (!/[\p{L}\p{N}]/u.test(id) || /[:/\\?#]/.test(id) || id.includes('..')) return '';
+  return type + '/' + id;
+}
+
+function localSubject(item) {
+  const type = item?.type;
+  const name = plain(item?.name);
+  const raw = plain(item?.key);
+  if (!name || !referenceTypes.includes(type) || !raw.startsWith(type + '/')) return;
+  const key = referenceKey(type, raw.slice(type.length + 1));
+  if (key) return { type, key, name };
+}
+
+function relatedSubjects(items, reference) {
+  const links = new Map();
+  for (const item of list(items)) {
+    const link = localSubject(item);
+    if (link && link.key !== reference?.key) links.set(link.key, link);
+  }
+  return [...links.values()];
+}
+
+function referenceOf(data, path, title) {
+  if (data.storyReference != null) return localSubject(data.storyReference);
+  const parts = path.split('/');
+  const stem = parts.pop().replace(/(?:\.index)?\.(?:ya?ml|md)$/i, '');
+  const index = parts.findIndex(folder => folders.has(folder.toLowerCase()));
+  if (index < 0 || parts.slice(0, index).some(folder => /^vol(?:ume)?\s*[1-9]/i.test(folder))) return;
+  const type = folders.get(parts[index].toLowerCase());
+  const annual = type === 'People' && /^\d{4}$/.test(stem);
+  // In people/group/person/2024.yml the year identifies an edition of a person.
+  const person = (index < parts.length - 1 && parts.at(-1)) || plain(data.name) || plain(data.person);
+  const explicit = plain(data.key);
+  const id = (explicit.startsWith(type + '/') ? explicit.slice(type.length + 1) : explicit) || (annual ? person : stem);
+  const key = referenceKey(type, id);
+  if (!key || (annual && /^\d{4}$/.test(id))) return;
+  const name = plain(data.name) || plain(data.title) || plain(data.person) || plain(data.place)
+    || (annual ? label(id) : title);
+  return { type, key, name };
+}
 
 function storyMetadata(data, path) {
   const stem = path.split('/').pop().replace(/\.(?:md|ya?ml)$/i, '');
@@ -63,41 +116,58 @@ const sections = [
   ['jobs', 'Career'], ['open_questions', 'Open questions'],
 ];
 
-function entry(item, kind) {
+// A volume's short accounts can cite a yearly thread key. Resolve it
+// inside that volume only. An explicit null arc keeps a thread local.
+function threadIndex(threads) {
+  const index = new Map();
+  for (const thread of list(threads)) {
+    const arc = thread?.arc === null ? '' : cleanKey(str(thread?.arc) || str(thread?.key) || nameOf(thread));
+    for (const key of [thread?.key, ...list(thread?.yearly_keys)]) {
+      const id = cleanKey(str(key));
+      if (id) index.set(id, index.has(id) && index.get(id) !== arc ? '' : arc);
+    }
+  }
+  return index;
+}
+
+function entry(item, kind, threads) {
+  const key = cleanKey(str(item?.thread) || (kind === 'threads' ? str(item?.key) || nameOf(item) : ''));
   return {
     title: str(item) || str(item?.title) || str(item?.event) || str(item?.question) || label(nameOf(item)),
     text: [item?.line, item?.what, item?.opened, item?.state_at_end, item?.summary].map(str).filter(Boolean).join(' '),
     date: item && typeof item === 'object' ? datesOf(item) : '',
     source: str(item?.source),
     people: [...list(item?.who), ...(kind === 'cast' ? [item] : [])]
-      .map(person => str(person?.person) || nameOf(person)).map(cleanKey),
-    place: cleanKey(str(item?.place)),
-    thread: cleanKey(str(item?.arc) || str(item?.thread) || str(item?.key)),
+      .map(person => str(person?.key) || str(person?.person) || nameOf(person)).map(cleanKey),
+    place: cleanKey(str(item?.place) || (kind === 'places' ? str(item?.key) || nameOf(item) : '')),
+    thread: cleanKey(str(item?.arc)) || (threads.get(key) ?? key),
     quote: list(item?.quote).map(str).filter(Boolean),
   };
 }
 
-function subjectsOf(data, path, title) {
-  const byKey = new Map();
+function subjectsOf(data, path, title, reference, related) {
+  const links = reference ? [reference, ...related] : related;
+  const byKey = new Map(links.map(item => [item.key, item]));
+  const linkedNames = new Set(links.map(item => referenceKey(item.type, item.name)));
   function add(type, name, alias = name) {
-    if (!name) return;
-    const key = type + '/' + cleanKey(alias);
-    if (!byKey.has(key)) byKey.set(key, { key, name, type });
+    const key = referenceKey(type, alias);
+    if (name && key && !byKey.has(key) && !linkedNames.has(key)) byKey.set(key, { key, name, type });
   }
   const stem = path.split('/').pop().replace(/\.(?:ya?ml|md)$/i, '');
-  const folders = { people: 'People', trips: 'Trips', projects: 'Projects', career: 'Career', arcs: 'Threads' };
-  for (const [key, type] of Object.entries(folders)) {
-    if (path.split('/').includes(key)) add(type, title, stem);
-  }
-  if (!byKey.size && str(data.name) && (data.aliases || data.role || data.relationship)) add('People', title, stem);
+  if (!reference && str(data.name) && (data.aliases || data.role || data.relationship)) add('People', title, str(data.key) || stem);
   for (const item of [...list(data.cast), ...list(data.people), ...list(data.cutaways).flatMap(row => list(row?.who))]) {
-    add('People', str(item?.name) || label(nameOf(item)), str(item?.person) || nameOf(item));
+    add('People', str(item?.name) || label(nameOf(item)), str(item?.key) || str(item?.person) || nameOf(item));
   }
-  for (const item of [...list(data.places), ...list(data.parts).map(p => p?.place)]) add('Places', nameOf(item));
-  for (const item of [...list(data.threads), ...list(data.arcs)]) add('Threads', nameOf(item), str(item?.arc) || nameOf(item));
-  for (const item of list(data.themes)) add('Themes', label(nameOf(item)));
+  for (const item of [...list(data.places), ...list(data.parts).map(p => p?.place)]) {
+    add('Places', nameOf(item), str(item?.key) || nameOf(item));
+  }
+  for (const item of [...list(data.threads), ...list(data.arcs)]) {
+    if (item?.arc === null) continue;
+    add('Threads', nameOf(item), str(item?.arc) || str(item?.key) || nameOf(item));
+  }
+  for (const item of list(data.themes)) add('Themes', label(nameOf(item)), str(item?.key) || nameOf(item));
   for (const [key, type] of [['projects', 'Projects'], ['trips', 'Trips'], ['jobs', 'Career']]) {
-    for (const item of list(data[key])) add(type, nameOf(item));
+    for (const item of list(data[key])) add(type, nameOf(item), str(item?.key) || nameOf(item));
   }
   return [...byKey.values()];
 }
@@ -112,9 +182,13 @@ export function readStory(path, source) {
   const markdown = prose ? text.slice(front ? front[0].length : 0).trim() : '';
   const title = str(data.volume) || str(data.title) || str(data.name) || str(data.project) || str(data.trip) || str(markdown.match(/^#\s+(.+)$/m)?.[1])
     || label(path.split('/').pop().replace(/(?:\.index)?\.(?:md|ya?ml)$/i, ''));
+  const reference = referenceOf(data, path, title);
+  const related = relatedSubjects(data.storySubjects, reference);
+  const summary = { People: data.at_a_glance, Threads: data.why_it_matters, Projects: data.notes }[reference?.type];
   const archive = data.stories ? { ...data, cutaways: [...list(data.cutaways), ...list(data.stories)] } : data;
+  const threads = threadIndex(archive.threads);
   const groups = sections.map(([key, name]) => ({
-    name, entries: list(archive[key]).map(item => entry(item, key)).filter(row => row.title || row.text),
+    name, entries: list(archive[key]).map(item => entry(item, key, threads)).filter(row => row.title || row.text),
   })).filter(group => group.entries.length);
   if (!prose && !groups.length) {
     const entries = Object.entries(data).filter(([key, value]) =>
@@ -126,9 +200,10 @@ export function readStory(path, source) {
     year: str(item.year), file: str(item.file), weeks: Array.isArray(item.weeks) ? item.weeks : null,
   }));
   return {
-    path, title, years, ...storyMetadata(data, path), subtitle: str(data.subtitle) || str(data.summary), sections: groups,
+    path, title, years, ...storyMetadata(data, path), subtitle: str(data.subtitle) || str(data.summary) || plain(summary), sections: groups,
+    ...(reference && { reference }), related,
     sources: sourceReferences(data.sources), reflection: plain(data.reflection),
-    subjects: subjectsOf(archive, path, title), markdown, original: text, narrative: str(data.narrative),
+    subjects: subjectsOf(archive, path, title, reference, related), markdown, original: text, narrative: str(data.narrative),
   };
 }
 
@@ -136,8 +211,8 @@ export function readStory(path, source) {
 export function storyCollection(stories, kind) {
   const section = embedded.get(kind);
   const rows = new Map();
-  for (const { path, title, dates, kind: type, sections } of stories) {
-    if (rows.has(path)) continue;
+  for (const { path, title, dates, kind: type, sections, reference } of stories) {
+    if (reference || rows.has(path)) continue;
     if (kind === type) rows.set(path, { path, title, dates });
     else if (type === 'volume' && section && sections?.some(group => group.name === section)) {
       rows.set(path, { path, title, dates, section });
@@ -147,12 +222,36 @@ export function storyCollection(stories, kind) {
 }
 
 export function buildAtlas(stories) {
+  // Resolve display names only after reading all references. Two different
+  // people with the same name must not acquire each other's chapters.
+  const references = new Map();
+  const names = new Map();
+  for (const { reference, path } of stories) {
+    if (!reference) continue;
+    const { key, type, name } = reference;
+    const existing = references.get(key);
+    if (!existing || !/\/\d{4}\.(?:ya?ml|md)$/i.test(path) || referenceKey(type, existing.name) === key) {
+      references.set(key, reference);
+    }
+    const alias = referenceKey(type, name);
+    if (alias) names.set(alias, names.has(alias) && names.get(alias) !== key ? null : key);
+  }
   const index = new Map();
   for (const story of stories) {
+    const seen = new Set();
+    const linked = new Set(story.related?.map(item => item.key));
     for (const subject of story.subjects) {
-      if (!index.has(subject.key)) index.set(subject.key, { ...subject, stories: [] });
-      index.get(subject.key).stories.push(story);
+      const byName = !linked.has(subject.key) && references.get(names.get(subject.key));
+      const resolved = references.get(subject.key) || byName || subject;
+      const { key } = resolved;
+      if (!index.has(key)) index.set(key, { ...resolved, stories: [], aliases: [] });
+      const row = index.get(key);
+      if (!seen.has(key)) row.stories.push(story);
+      seen.add(key);
     }
+  }
+  for (const [alias, key] of names) {
+    if (key && !index.has(alias)) index.get(key)?.aliases.push(alias);
   }
   return [...index.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
@@ -178,8 +277,11 @@ export async function importStories(files) {
 export function memoryFile(draft) {
   const names = field => plain(field).split(',').map(name => name.trim()).filter(Boolean);
   const sources = sourceReferences(draft.sources);
+  const reference = localSubject(draft.reference);
+  const related = relatedSubjects(draft.related, reference);
   const header = stringify({
     title: draft.title.trim(), storyKind: storyKinds.has(draft.kind) ? draft.kind : 'memory',
+    storyReference: reference, storySubjects: related.length ? related : undefined,
     date: plain(draft.date) || undefined, endDate: plain(draft.endDate) || undefined,
     sources: sources.length ? sources : undefined, reflection: plain(draft.reflection) || undefined,
     people: names(draft.people),
@@ -211,11 +313,11 @@ export function volumeYears(story, library) {
 }
 
 export function mentionsOf(story, subject) {
-  const id = subject.key.slice(subject.type.length + 1);
+  const ids = [subject.key, ...(subject.aliases ?? [])].map(key => key.slice(subject.type.length + 1));
   return story.sections.flatMap(section => section.entries.filter(row => {
-    if (subject.type === 'People') return row.people.includes(id);
-    if (subject.type === 'Places') return row.place === id;
-    if (subject.type === 'Threads') return row.thread === id;
+    if (subject.type === 'People') return row.people.some(person => ids.includes(person));
+    if (subject.type === 'Places') return ids.includes(row.place);
+    if (subject.type === 'Threads') return ids.includes(row.thread);
     return false;
   }));
 }

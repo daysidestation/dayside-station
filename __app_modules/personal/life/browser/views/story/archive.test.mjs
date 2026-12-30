@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { buildAtlas, importStories, memoryFile, readStory, storyCollection, volumeYears, mentionsOf } from './archive.mjs';
+import {
+  buildAtlas, importStories, memoryFile, readStory, referenceKey, referenceTypes, storyCollection, volumeYears, mentionsOf,
+} from './archive.mjs';
 
 const volume = `volume: School
 subtitle: An illustrated history
@@ -24,6 +26,112 @@ places:
 themes: [curiosity]
 open_questions: [What happened next?]`;
 const file = (name, body) => ({ name, size: body.length, text: async () => body });
+
+describe('Volume Zero reference documents', () => {
+  it('offers stable keys for local names only', () => {
+    expect(referenceTypes).toEqual(['People', 'Threads', 'Places', 'Themes', 'Projects', 'Career', 'Trips']);
+    expect(referenceKey('People', '  Alex_Lee ')).toBe('People/alex-lee');
+    expect(referenceKey('Places', 'São José')).toBe('Places/são-josé');
+    expect(referenceKey('Other', 'Alex')).toBe('');
+    expect(referenceKey('People', 'https://example.test')).toBe('');
+  });
+
+  it.each([
+    ['Vol 0/people/group/alex.yaml', 'People', 'at_a_glance: Neighbour', 'Neighbour'],
+    ['arcs/travel.yml', 'Threads', 'why_it_matters: Explore together', 'Explore together'],
+    ['LifeArchive/Vol 0/projects/work/bench.yml', 'Projects', 'notes: A long build', 'A long build'],
+    ['trips/coast.yml', 'Trips', 'notes: [A, B]', ''],
+    ['career/jobs/first.yml', 'Career', 'role: Apprentice', ''],
+    ['places/home.yaml', 'Places', 'notes: Near the river', ''],
+    ['themes/learning.yml', 'Themes', 'notes: A subject', ''],
+  ])('recognizes %s with an explicit key and the appropriate summary', (path, type, detail, subtitle) => {
+    const doc = readStory(path, 'name: A subject\nkey: stable_id\nstart: 2010\nend: 2013\n' + detail);
+    expect(doc.reference).toEqual({ type, key: type + '/stable-id', name: 'A subject' });
+    expect(doc.subjects).toEqual([doc.reference]);
+    expect(doc.subtitle).toBe(subtitle);
+    expect(doc.dates).toBe('2010..2013');
+    expect(storyCollection([doc], doc.kind)).toEqual([]);
+  });
+
+  it('joins year files by person folder, keeps the reader kind and never treats a profile as a chapter', () => {
+    const yearly = readStory('Vol 0/people/friends/alex/2024.yml', 'name: Alex Lee\npeople: [Alex Lee]\nyear: 2024');
+    const earlier = readStory('people/friends/alex/2023.yaml', 'at_a_glance: A friend');
+    const named = readStory('people/2024.yml', 'name: Robin');
+    const volume = readStory('arcs/move.yml', 'title: Moving\nparts: [Start]\nthreads: [Moving]\ndate_range: {start: 2010, end: 2012}');
+    expect(yearly).toMatchObject({ kind: 'year', reference: { key: 'People/alex', name: 'Alex Lee' } });
+    expect(named.reference.key).toBe('People/robin');
+    expect(earlier.reference.key).toBe('People/alex');
+    expect(volume).toMatchObject({ kind: 'volume', dates: '2010..2012' });
+    expect(storyCollection([yearly, earlier, named], 'year')).toEqual([]);
+    expect(storyCollection([volume], 'volume')).toEqual([]);
+    expect(storyCollection([volume], 'thread')).toEqual([]);
+    expect(buildAtlas([yearly, earlier, volume]).map(item => item.key)).toEqual(['People/alex', 'Threads/move']);
+    expect(buildAtlas([earlier, yearly])[0]).toMatchObject({ name: 'Alex Lee', aliases: ['People/alex-lee'] });
+  });
+
+  it('uses reference names and canonical keys across chapters, including mentions and unique manual names', () => {
+    const chapter = readStory('First.yml', 'volume: First\ncast: [{person: a1}]\nthreads: [{arc: roads, title: Away}]');
+    const later = readStory('Later.yml', 'volume: Later\ncast: [{key: a1}]\nthreads: [{key: roads, title: Returns}]');
+    const manual = readStory('Hello.md', '---\npeople: [Alex Lee]\n---\nWe met.');
+    const person = readStory('Vol 0/people/alex.yaml', 'key: a1\nname: Alex Lee\npeople: [Alex Lee, a1]');
+    const thread = readStory('arcs/road.yaml', 'key: roads\ntitle: Life on the road\ndate_range: 2000..2010');
+    const atlas = buildAtlas([chapter, later, manual, person, thread]);
+    expect(atlas).toHaveLength(2);
+    expect(atlas[0]).toMatchObject({ name: 'Alex Lee', key: 'People/a1', aliases: ['People/alex-lee'] });
+    expect(atlas[0].stories).toEqual([chapter, later, manual, person]);
+    expect(atlas[1]).toMatchObject({ name: 'Life on the road', key: 'Threads/roads' });
+    expect(atlas[1].stories).toEqual([chapter, later, thread]);
+    expect(thread.dates).toBe('2000..2010');
+    expect(mentionsOf(later, atlas[0])).toHaveLength(1);
+    expect(mentionsOf(later, atlas[1])[0].title).toBe('Returns');
+    const other = readStory('people/other.yml', 'name: Alex Lee');
+    const ambiguous = buildAtlas([person, other, manual]);
+    expect(ambiguous.find(item => item.key === 'People/alex-lee').stories).toEqual([manual]);
+  });
+
+  it('resolves yearly keys inside each volume, keeping ambiguous and local threads out of main arcs', () => {
+    const school = readStory('School.yaml', `volume: School
+threads:
+  - {key: tutoring, title: Students, arc: teaching, yearly_keys: [class-1, unknown]}
+  - {key: visits, title: Visits, arc: null, yearly_keys: [friends, unknown]}
+cutaways:
+  - {title: First lesson, thread: class-1}
+  - {title: Last lesson, thread: tutoring}
+  - {title: Lunch, thread: friends}
+  - {title: Recess, thread: unknown}`);
+    const later = readStory('Later.yaml', `volume: Later
+threads: [{key: running, arc: exercise, yearly_keys: [class-1]}]
+cutaways: [{title: First run, thread: class-1}]`);
+    const atlas = buildAtlas([school, later]);
+    expect(atlas.map(subject => subject.key).sort()).toEqual(['Threads/exercise', 'Threads/teaching']);
+    const teaching = atlas.find(item => item.key === 'Threads/teaching');
+    expect(mentionsOf(school, teaching).map(row => row.title)).toEqual(['First lesson','Last lesson','Students']);
+    expect(mentionsOf(later, teaching)).toEqual([]);
+    expect(school.sections.find(group => group.name === 'Threads').entries).toHaveLength(2);
+  });
+
+  it('round-trips explicit reference and chapter links using only recognized local subject fields', () => {
+    const reference = { type: 'People', key: 'People/alex', name: 'Alex Lee' };
+    const arc = { type: 'Threads', key: 'Threads/roads', name: 'Travels' };
+    const draft = { title: 'A story', body: 'The trip.', kind: 'year' };
+    const profile = readStory('Alex.md', memoryFile({ ...draft, reference: { ...reference, raw: 'PRIVATE' } }));
+    const file = memoryFile({ ...draft, related: [
+      { ...reference, source: 'PRIVATE' }, reference, arc, { ...arc, key: 'https://example.test' },
+      { ...arc, key: 'People/alex' }, { ...arc, key: 'Threads/../local' }, { ...arc, type: 'Other' },
+    ] });
+    expect(file).not.toMatch(/PRIVATE|example\.test|\.\.\/local/);
+    const story = readStory('Chapter.md', file);
+    expect(profile.reference).toEqual(reference);
+    expect(profile.related).toEqual([]);
+    expect(story.reference).toBeUndefined();
+    expect(story.related).toEqual([reference, arc]);
+    expect(story.subjects).toEqual([reference, arc]);
+    expect(buildAtlas([story, profile])[0].stories).toEqual([story, profile]);
+    expect(storyCollection([profile, story], 'year').map(row => row.path)).toEqual(['Chapter.md']);
+    const unsafe = readStory('Unsafe.md', '---\nstoryReference: {type: People, key: "https://example.test", name: Alex}\n---\nBody');
+    expect(unsafe.reference).toBeUndefined();
+  });
+});
 
 describe('Local LifeArchive reading', () => {
   it('keeps the date boundaries, anecdotes, uncertainty and original source of a volume', () => {
