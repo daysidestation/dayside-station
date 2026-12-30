@@ -19,16 +19,14 @@
 // Anchors: `thanksgiving` (US, 4th Thu of Nov), `epiphany` (Jan 6), `christmas`
 // (Dec 25), or a fixed `MM-DD`.
 
+import { onDate, onWeekday } from '#shared/calendar/calendarConditions.mjs';
 import { anchorDay, localDay, activeSeason, WEEKDAYS } from '#shared/calendar/seasonCalendar.mjs';
 
 function ruleMatches(when = {}, today, startYear) {
   if (Array.isArray(when.weekdays)
-    && !when.weekdays.map((w) => String(w).toLowerCase().slice(0, 3)).includes(today.weekday)) return false;
-  if (Array.isArray(when.dates)) {
-    // Dates are year-less: test against the season's start year and the next one.
-    const hit = when.dates.some((d) => [startYear, startYear + 1].some((y) => anchorDay(d, y) === today.num));
-    if (!hit) return false;
-  }
+    && !onWeekday(when.weekdays.map((w) => String(w).toLowerCase().slice(0, 3)), today).holds) return false;
+  // Dates are year-less: test against the season's start year and the next one.
+  if (Array.isArray(when.dates) && !onDate(when.dates, today, [startYear, startYear + 1]).holds) return false;
   return true;
 }
 

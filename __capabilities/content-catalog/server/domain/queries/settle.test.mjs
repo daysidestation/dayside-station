@@ -20,7 +20,7 @@ const registers = {
   },
   titles: {
     needs: ({ keep = [] }) => (keep.some(({ type }) => type === 'watched') ? [{ fact: 'played', subject: 'title', by: 'person' }] : []),
-    keep: (titles, { type, ids: out }, { factOf }) => titles.filter((title) => (type === 'out' ? !out.includes(title.id) : factOf('played', title).done !== true)),
+    keep: (titles, { type, ids: out }, { factOf }) => titles.filter((title) => (type === 'out' ? !out.includes(title.id) : factOf('played', title, 'person').done !== true)),
     order: (titles, order, { seed }) => (order === 'backwards' ? [...titles].reverse() : order === 'seed' ? [...titles, t(seed)] : titles),
   },
 };

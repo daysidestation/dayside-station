@@ -19,6 +19,7 @@
 import { localDay } from '#shared/calendar/seasonCalendar.mjs';
 import { dateOfDay, dayStart, periodOf } from '#shared/calendar/periods.mjs';
 import { ItemSelectionService } from '../services/ItemSelectionService.mjs';
+import { REGISTERS } from './registers.mjs';
 import { flat, groupNode, isCard, isGroup, titlesIn, withTitles } from './nodes.mjs';
 
 const UNKNOWN = Object.freeze({ known: false });
@@ -33,7 +34,7 @@ export function factsBook(entries = []) {
 }
 
 /** All that settling needs to know, each thing once, so it can be read together before. */
-export function asksOf(gathered, registers) {
+export function asksOf(gathered, registers = REGISTERS) {
   const asks = new Map();
   const add = (ask) => asks.set(keyOf(ask), ask);
   const walk = ({ parts }) => {
@@ -99,7 +100,7 @@ function ruled(nodes, entry, query, { moment, person, registers }) {
   const context = {
     now: moment.now,
     seed: `${query.id}|${period ? dateOfDay(period.first) : moment.now.toISOString()}`,
-    factOf: (fact, title, by = 'person') => person.facts({ fact, subject: title.id, by }),
+    factOf: (fact, title, by) => person.facts({ fact, subject: title.id, by }),
   };
   for (const filter of keep) {
     const stays = knows(registers.titles, { filter }) ? new Set(registers.titles.keep(titlesIn(held), filter, context)) : new Set();
@@ -180,9 +181,9 @@ function settleQuery({ query, parts, until }, given) {
  * @param {Object} gathered - what `gather` read of a query, for the household
  * @param {{now: Date, timeZone: string, household?: string}} moment
  * @param {Object} [person] - whom it is for; none given: no limits, and nothing known of them
- * @param {{conditions: Object, titles: Object}} registers
+ * @param {{conditions: Object, titles: Object}} [registers]
  */
-export function settle(gathered, moment, person, registers) {
+export function settle(gathered, moment, person, registers = REGISTERS) {
   const { may = () => true, facts = factsBook() } = person ?? {};
   return {
     ...settleQuery(gathered, { moment, person: { may, facts }, registers }),
