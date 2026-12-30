@@ -149,6 +149,9 @@ function formatListTitle(name) {
   return formatted;
 }
 
+/** How long a slot waits for titles of a query to be opened. */
+const SLOT_MS = 9000;
+
 /**
  * ListAdapter - Exposes menus, programs, and watchlists as content sources.
  *
@@ -679,13 +682,14 @@ export class ListAdapter {
    * that is next by the rule of a slot (of a series, new before begun). Null when there is none.
    * A play has another rule: PlaybackReadService.nextOf.
    * @param {string} contentId
-   * @param {{opening?: string[]}} [how] - lists being opened already: one of them holds itself, and gives null
+   * @param {{opening?: string[], withinMs?: number}} [how] - `opening`: lists being opened already: one of them holds
+   *   itself, and gives null; `withinMs`: how long to wait for titles of a query to be opened
    * @returns {Promise<Object|null>}
    */
-  async nextOf(contentId, { opening = [] } = {}) {
+  async nextOf(contentId, { opening = [], withinMs } = {}) {
     const resolved = this.registry?.resolve(contentId);
     if (!resolved?.adapter || opening.includes(`${resolved.adapter.source}:${resolved.localId}`)) return null;
-    return this._getNextPlayableFromChild({ id: contentId, source: contentId.split(':')[0] }, resolved, opening);
+    return this._getNextPlayableFromChild({ id: contentId, source: contentId.split(':')[0] }, resolved, opening, withinMs);
   }
 
   /**
@@ -697,7 +701,7 @@ export class ListAdapter {
    * @returns {Promise<Object|null>}
    * @private
    */
-  async _getNextPlayableFromChild(child, resolved, opening = []) {
+  async _getNextPlayableFromChild(child, resolved, opening = [], withinMs = SLOT_MS) {
     const { adapter } = resolved;
 
     // Build canonical ID from resolved info so legacy prefixes (e.g. "scriptures:")
@@ -725,7 +729,7 @@ export class ListAdapter {
 
     if (!items || items.length === 0) return null;
     // Titles of a query: the first that plays, each opened as a slot of its own would be.
-    if (this.openTitles?.needed(items)) return (await this.openTitles.first(items, { opening: [...opening, canonicalId] }))?.item ?? null;
+    if (this.openTitles?.needed(items)) return (await this.openTitles.first(items, { withinMs, opening: [...opening, canonicalId] }))?.item ?? null;
     if (items.length === 1) return items[0];
 
     const storagePath = (adapter.getStoragePath ? await adapter.getStoragePath(canonicalId) : null) || child.source || 'files';
@@ -815,7 +819,7 @@ export class ListAdapter {
     );
     if (!this.openTitles?.needed(selected)) return selected;
     // A picked title of a query may play nothing: then another, by the same strategy's order.
-    const found = await this.openTitles.first([...selected, ...enriched.filter((it) => !selected.includes(it))], { opening: [canonicalId] });
+    const found = await this.openTitles.first([...selected, ...enriched.filter((it) => !selected.includes(it))], { withinMs: SLOT_MS, opening: [canonicalId] });
     return found ? [found.item] : [];
   }
 

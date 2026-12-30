@@ -39,7 +39,7 @@ function station(items, { opens = {}, withinMs } = {}) {
     contentExpression: { fromQuery: (query) => ({ options: { ...query } }) },
     contentAccessService, nameInLog, queuePresentationService: new QueuePresentationService(), logger,
   }));
-  return { next, logger, get: async (query = '', name = 'shelf') => (await request(app).get(`/api/v1/queue/query:${name}${query}`).expect(200)).body };
+  return { next, logger, openTitles, get: async (query = '', name = 'shelf') => (await request(app).get(`/api/v1/queue/query:${name}${query}`).expect(200)).body };
 }
 const ids = ({ items }) => items.map(({ contentId }) => contentId);
 const never = () => new Promise(() => {});
@@ -87,6 +87,13 @@ describe('any other caller', () => {
   it('gets only what has a media address', async () => {
     const body = await station(shelf([title(1), title(2)]), { opens: { 'shows:2': part(2, { mediaUrl: null }) } }).get();
     expect(ids(body)).toEqual(['shows:1-1']);
+  });
+
+  it('is waited for as long as the browser waits', async () => {
+    const { get, openTitles } = station(shelf([title(1)]));
+    const open = vi.spyOn(openTitles, 'open');
+    await get();
+    expect(open.mock.calls[0][1]).toMatchObject({ withinMs: 9000, since: expect.any(Number) });
   });
 
   it('is told how many there was no time for, and so is the log', async () => {

@@ -61,6 +61,8 @@ function readReportedScope(req) {
  */
 /** It is there, and nothing in it plays: a player that opens titles on their turn goes on to the next. */
 const PLAYS_NOTHING = 'plays-nothing';
+/** How long a play waits for titles of a query to be opened: a person looks at a dark screen meanwhile. */
+const OPEN_WITHIN_MS = 9000;
 
 export function createPlayRouter(config) {
   const { recordPlaybackProgress, playbackReadService, logger = console } = config;
@@ -173,6 +175,7 @@ export function createPlayRouter(config) {
       const { compoundId, modifiers } = parseActionRouteId({ source, path: rawPath });
 
       const result = await playbackReadService.resolve({
+        withinMs: OPEN_WITHIN_MS,
         quality: normalizePlaybackQuality(req.query),
         compoundId,
         shuffle: modifiers.shuffle,
@@ -208,6 +211,7 @@ export function createPlayRouter(config) {
     const { compoundId, modifiers } = parseActionRouteId({ source, path: '' });
 
     const result = await playbackReadService.resolve({
+      withinMs: OPEN_WITHIN_MS,
       quality: normalizePlaybackQuality(req.query),
       compoundId,
       shuffle: modifiers.shuffle,

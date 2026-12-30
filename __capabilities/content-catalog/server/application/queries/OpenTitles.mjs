@@ -2,15 +2,12 @@
  * Opens the titles of a queue that wait for their turn (domain/queries/unopened.mjs), by the
  * rule of whoever plays them: `next(contentId)` is the part of a title that plays, or null.
  * There are two such rules, each kept where it is used: a slot's (ListAdapter.nextOf) and a
- * play's (PlaybackReadService.nextOf).
+ * play's (PlaybackReadService.nextOf). How long that may take is for whoever asks to say.
  *
  * @module content-catalog/application/queries/OpenTitles
  */
 import { isUnopened } from '../../domain/queries/unopened.mjs';
 import { SourceReads } from './SourceReads.mjs';
-
-/** The browser's player gives a queue up after 10 seconds. */
-const OPEN_MS = 9000;
 
 /** What plays in a title's place. A list that wrote its name on the title has it on that too. */
 function inPlaceOf(title, item) {
@@ -26,8 +23,9 @@ export class OpenTitles {
 
   /**
    * @param {Object} deps
-   * @param {(contentId: string, how: {opening: string[]}) => Promise<Object|null>} deps.next - `opening`: the lists
-   *   that are being opened, so that one that holds itself comes to an end
+   * @param {(contentId: string, how: {opening: string[], withinMs: number}) => Promise<Object|null>} deps.next -
+   *   `opening`: the lists that are being opened, so that one that holds itself comes to an end; `withinMs`: the time
+   *   there is left
    * @param {{run: Function}} deps.deadline - promise-deadline port
    * @param {() => number} [deps.clock]
    * @param {Object} [deps.logger]
@@ -48,7 +46,7 @@ export class OpenTitles {
    * @param {Object[]} items - a queue, in its order
    * @param {Object} [how]
    * @param {number} [how.since] - when whoever asks began to wait, a time of `now()`
-   * @param {number} [how.withinMs]
+   * @param {number} [how.withinMs] - how long it waits; none said: as long as it takes
    * @param {number} [how.want] - how many that play are enough; none said: all
    * @param {boolean} [how.keep] - for a player that opens titles itself: one that could not be opened stays in its place
    * @param {(item: Object) => Promise<Object|null>|Object|null} [how.use] - what whoever asks can do with an opened
@@ -58,16 +56,18 @@ export class OpenTitles {
    *   enough of them, as it was; `opened`: those of `items` that were opened now; `left`: how many titles there was
    *   no time for. A title that plays nothing is left out
    */
-  async open(items, { since = this.#clock(), withinMs = OPEN_MS, want = Infinity, keep = false, use = (item) => item, opening = [] } = {}) {
+  async open(items, { since = this.#clock(), withinMs = Infinity, want = Infinity, keep = false, use = (item) => item, opening = [] } = {}) {
     const opened = new Set();
-    const ms = Math.max(0, since + withinMs - this.#clock());
+    const until = since + withinMs;
+    const left = () => Math.max(0, until - this.#clock());
+    const ms = left();
     // Places of its own: a long queue that is being opened holds up nobody else's.
     const read = new SourceReads({ deadline: this.#deadline, clock: this.#clock, logger: this.#logger }).begin({ buildMs: ms, readMs: ms });
     const counts = { left: 0, failed: 0 };
     const openOne = async (item) => {
       if (!isUnopened(item)) return item;
       const { value, reason } = await read(item.source, async () => {
-        const next = await this.#next(item.id, { opening });
+        const next = await this.#next(item.id, { opening, withinMs: left() });
         return next ? use(inPlaceOf(item, next)) : null;
       });
       if (value) { opened.add(value); return value; }

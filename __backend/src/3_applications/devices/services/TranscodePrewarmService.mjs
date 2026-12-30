@@ -1,5 +1,7 @@
 // __backend/src/3_applications/devices/services/TranscodePrewarmService.mjs
 
+/** How long a load waits to know what the first title of a query opens into. */
+const OPEN_WITHIN_MS = 9000;
 const TOKEN_TTL_MS = 60_000;
 // How long an info-view prepare (startTranscoder: false) is kept for PLAY to
 // reuse. Short on purpose: the decided URL carries the resume offset of the
@@ -166,7 +168,7 @@ export class TranscodePrewarmService {
       // The screen reports what a title of a query opens into, as it does with the first.
       const from = items.slice(Number.isInteger(items.startIndex) ? items.startIndex : 0);
       if (!this.#openTitles?.needed(from.slice(0, 1))) return queued;
-      const first = await this.#openTitles.first(from, { opening: [`${resolved.source}:${resolved.localId}`] });
+      const first = await this.#openTitles.first(from, { withinMs: OPEN_WITHIN_MS, opening: [`${resolved.source}:${resolved.localId}`] });
       return first ? [...new Set([first.item.id, ...queued])] : queued;
     } catch (err) {
       this.#logger.warn?.('prewarm.queue-ids.error', { contentRef, error: err.message });

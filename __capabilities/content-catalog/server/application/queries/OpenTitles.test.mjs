@@ -25,7 +25,7 @@ describe('opening the titles of a queue', () => {
     expect(items[1]).toBe(photo);
     expect(ids([...opened])).toEqual(['a:1-next', 'b:2-next']);
     expect(left).toBe(0);
-    expect(next).toHaveBeenCalledWith('a:1', { opening: ['query:q'] });
+    expect(next).toHaveBeenCalledWith('a:1', { opening: ['query:q'], withinMs: Infinity });
   });
 
   it('opens no more than are wanted: a next one only for one that plays nothing', async () => {
@@ -48,11 +48,19 @@ describe('opening the titles of a queue', () => {
   it('counts from when whoever asks began to wait', async () => {
     let time = 1000;
     const run = vi.fn((work) => work);
-    const { titles } = opener({ clock: () => time, deadline: { run } });
+    const { titles, next } = opener({ clock: () => time, deadline: { run } });
     const since = titles.now();
     time += 6000;
-    await titles.open([title('a:1')], { since });
+    await titles.open([title('a:1')], { since, withinMs: 9000 });
     expect(run.mock.calls[0][1].timeoutMs).toBe(3000);
+    // A list that is opened knows how long it has.
+    expect(next.mock.calls[0][1].withinMs).toBe(3000);
+  });
+
+  it('has no limit of its own', async () => {
+    const run = vi.fn((work) => work);
+    expect(ids((await opener({ deadline: { run } }).titles.open([title('a:1')])).items)).toEqual(['a:1-next']);
+    expect(run).not.toHaveBeenCalled();
   });
 
   it('for a player that opens titles itself, one that did not open stays in its place', async () => {

@@ -44,7 +44,7 @@ export class QueryGatherer {
   /**
    * @param {string|Object} query - the name of a saved query, or one as `queryOf` makes it
    * @param {{now: Date, timeZone: string, household?: string}} moment
-   * @param {{limit?: number, limits?: {buildMs?: number, readMs?: number}}} [options] - `limit`: how many titles of an
+   * @param {{limit?: number, limits?: {buildMs?: number, readMs?: number, wholeMs?: number}}} [options] - `limit`: how many titles of an
    *   entry are wanted; none said: all, as for an entry whose rule chooses among them. `limits`: how long whoever asks can wait
    * @returns {Promise<Object|null>} null when there is no query of this name
    */

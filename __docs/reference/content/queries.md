@@ -152,11 +152,12 @@ One way to ask a query, whoever asks. **The player asks it**: `/queue`, `/play`,
   also when a source goes by it itself, as fresh videos do.
 - An order drawn for each ask (`random` without `per`) says with `until` that nobody may keep it.
 - What a title opens into is the player's (`application/queries/QueryPlay.mjs`). A `plex` entry stands for all that it
-  holds (`whole`) and is opened into all of it. Any other title is left for its turn: see below.
+  holds (`whole`, which the source of the entry's kind says) and is opened into all of it. Any other title is left for its turn: see below.
 - `QueryAnswers` checks the caller's content limits for all titles at once, between the two steps. A check or a fact that
   could not be read makes the answer `pending`, which is not empty.
-- Whoever asks says how long it can wait. A shelf reads for 8 seconds. A player has 9 seconds for reading, checking and
-  opening together (`PLAY_MS`), because the browser's player gives a queue up after 10. A source cut short is in `failed`.
+- Whoever asks says how long it can wait. A shelf reads for 8 seconds, 5 for one read. For a player **no clock cuts what is
+  there to play**: photos, news, songs, a rotation, and all that a `plex` entry holds are waited for as long as it takes.
+  Titles to look at have a shelf's time there too. A source cut short is in `failed`.
 - A player's answer passes `pending` and `failed` on, and names a title that opened to nothing: a source that is down
   can look like an empty one.
 - A person's limits are applied in `settle`. `failed`, `missing` and a title's `facts` stay on the server.
@@ -169,7 +170,8 @@ waits for hundreds of titles to be opened when one starts, and because what is n
 
 - `OpenTitles` opens them, by the rule of whoever plays. There are two. A program's or watchlist's slot takes a new part
   of a series before a begun one (`ListAdapter.nextOf`). A play takes a begun one before a new one
-  (`PlaybackReadService.nextOf`).
+  (`PlaybackReadService.nextOf`). It has no limit of its own: `/queue`, `/play`, a slot and the prewarming of a load each
+  say how long they wait (`withinMs`), counted from when they were asked.
 - A caller of `/queue` that can open a title itself says so with `opens=titles` and gets the whole shelf at once. Any
   other gets as many as can be opened in 9 seconds, and is told how many were left. See
   [Queue API](content-playback.md#titles-that-wait-for-their-turn).

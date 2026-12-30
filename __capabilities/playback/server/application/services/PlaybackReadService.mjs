@@ -49,7 +49,8 @@ export class PlaybackReadService {
     return this.contentCatalog.playbackManifest('plex', id, options);
   }
 
-  async resolve({ compoundId, shuffle = false, resume, session, bookmark = false, unplayable = false, quality = {}, reported = null }) {
+  /** @param {number} [args.withinMs] - how long to wait for titles of a query to be opened; none said: as long as it takes */
+  async resolve({ compoundId, shuffle = false, resume, session, bookmark = false, unplayable = false, quality = {}, reported = null, withinMs }) {
     const resolved = this.contentIdResolver.resolve(compoundId);
     if (!resolved) return { kind: 'unknown_source' };
     const { source, localId } = resolved;
@@ -57,7 +58,7 @@ export class PlaybackReadService {
     const next = unplayable ? await this.choiceAfter?.(`${source}:${localId}`) : null;
     if (next) {
       this.logger.info?.('play.next-choice', { contentId: `${source}:${localId}`, source: next.split(':')[0] });
-      return this.resolve({ compoundId: next, resume, session, quality, reported });
+      return this.resolve({ compoundId: next, resume, session, quality, reported, withinMs });
     }
 
     const list = this.#playablesOf(resolved);
@@ -85,7 +86,7 @@ export class PlaybackReadService {
       let from = resolved;
       if (this.openTitles?.needed([selectedItem])) {
         const others = shuffled((await list.looked()).filter(({ id }) => id !== selectedItem.id), this.random);
-        selectedItem = (await this.openTitles.first([selectedItem, ...others], { opening: [`${source}:${localId}`] }))?.item;
+        selectedItem = (await this.openTitles.first([selectedItem, ...others], { withinMs, opening: [`${source}:${localId}`] }))?.item;
         if (!selectedItem) return { kind: 'no_playables' };
         from = this.#ownerOf(selectedItem, resolved);
       }
@@ -106,7 +107,7 @@ export class PlaybackReadService {
           ...(at >= 0 ? { ordinal: at + 1, count: parts.length } : {}),
         };
       };
-      const start = await this.#startIn(resolved, list);
+      const start = await this.#startIn(resolved, list, { withinMs });
       if (!start.item) return { kind: 'empty_container' };
       if (start.ordered) this.logger.debug?.('play.ordered_work.start', { compoundId, itemId: start.item.id, restarted: start.restarted });
       return {
@@ -139,13 +140,14 @@ export class PlaybackReadService {
    * the rule of a play (begun before new). Null when there is none. A program's slot has another
    * rule: `nextOf` of the list source.
    * @param {string} contentId
-   * @param {{opening?: string[]}} [how] - lists being opened already: one of them holds itself, and gives null
+   * @param {{opening?: string[], withinMs?: number}} [how] - `opening`: lists being opened already: one of them holds
+   *   itself, and gives null
    * @returns {Promise<Object|null>}
    */
-  async nextOf(contentId, { opening = [] } = {}) {
+  async nextOf(contentId, { opening = [], withinMs } = {}) {
     const resolved = this.contentIdResolver.resolve(contentId);
     if (!resolved || opening.includes(`${resolved.source}:${resolved.localId}`)) return null;
-    return (await this.#startIn(resolved, this.#playablesOf(resolved), opening)).item;
+    return (await this.#startIn(resolved, this.#playablesOf(resolved), { opening, withinMs })).item;
   }
 
   /** The source that plays an opened title: its own, not that of the query it was in. */
@@ -170,13 +172,13 @@ export class PlaybackReadService {
    * Where a play of a container starts: `{item, parts, ordered, restarted}`; `item` null when it holds nothing.
    * `of`: the title among `parts` that was opened into `item`.
    */
-  async #startIn({ source, localId }, list, opening = []) {
+  async #startIn({ source, localId }, list, { opening = [], withinMs } = {}) {
     // A book starts where its queue would: the part heard last at its place, and a
     // finished book from part 1 at 0. The watchlist pick below would take the part
     // furthest along and replay a finished book's part 1 at its old place.
     const parts = await list.looked();
     if (this.openTitles?.needed(parts)) {
-      const found = await this.openTitles.first(parts, { opening: [...opening, `${source}:${localId}`] });
+      const found = await this.openTitles.first(parts, { withinMs, opening: [...opening, `${source}:${localId}`] });
       return { item: found?.item ?? null, ...(found && found.of !== found.item && { of: found.of }), parts, ordered: false, restarted: false };
     }
     const ordered = await this.#orderedStart(parts, source);

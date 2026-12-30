@@ -19,7 +19,6 @@ export class QueryAnswers {
   #readers;
   #callerContent;
   #deadline;
-  #clock;
   #logger;
 
   /**
@@ -29,17 +28,15 @@ export class QueryAnswers {
    *   by kind of fact (ports/IFactReader.mjs)
    * @param {{permitted: Function, limited: () => boolean, unrestricted: Function}} deps.callerContent - the catalog's createCallerContent
    * @param {{run: Function}} deps.deadline - promise-deadline port
-   * @param {() => number} [deps.clock]
    * @param {Object} [deps.logger]
    */
-  constructor({ gatherer, readers = {}, callerContent, deadline, clock = () => Date.now(), logger = console }) {
+  constructor({ gatherer, readers = {}, callerContent, deadline, logger = console }) {
     // Without it nobody's limits would hold, so there is no default.
     if (!callerContent?.permitted) throw new TypeError('QueryAnswers requires callerContent');
     this.#gatherer = gatherer;
     this.#readers = new Map(Object.entries(readers));
     this.#callerContent = callerContent;
     this.#deadline = deadline;
-    this.#clock = clock;
     this.#logger = logger;
   }
 
@@ -47,9 +44,9 @@ export class QueryAnswers {
    * @param {string|Object} query
    * @param {{now: Date, timeZone: string, household?: string}} moment
    * @param {{id?: string}} [person] - whom the facts are of. The content limits are the current caller's
-   * @param {{limits?: {buildMs?: number, readMs?: number, factsMs?: number, until?: number}}} [how] - how long whoever
-   *   asks can wait: for all reading, for one read, for facts and content limits; `until`: for the whole answer, a
-   *   time of `clock`. None said: as long as a shelf does
+   * @param {{limits?: {buildMs?: number, readMs?: number, wholeMs?: number, factsMs?: number}}} [how] - how long
+   *   whoever asks can wait: for all reading, for one read, for one of what is there to play (SourceReads), for facts
+   *   and content limits. `Infinity`: as long as it takes; none said: as long as a shelf does
    * @returns {Promise<Object|null>} the Result, or null when there is no such query
    */
   async answer(query, moment, person, { limits } = {}) {
@@ -80,12 +77,16 @@ export class QueryAnswers {
     const { unrestricted } = this.#callerContent;
     const gathered = await unrestricted(() => this.#gatherer.gather(query, moment, { limits, limit }));
     if (!gathered) return null;
-    const { factsMs = FACTS_MS, until = Infinity } = limits ?? {};
-    const timeoutMs = Math.max(0, Math.min(factsMs, until - this.#clock()));
+    const timeoutMs = limits?.factsMs ?? FACTS_MS;
     const [facts, may] = await Promise.all([
       unrestricted(() => this.#facts(asksOf(gathered), moment, person, timeoutMs)), this.#may(gathered, timeoutMs),
     ]);
     return settle(gathered, moment, { id: person?.id, facts, may });
+  }
+
+  #inTime(work, timeoutMs) {
+    // A timer of no end would go off at once.
+    return timeoutMs === Infinity ? work : this.#deadline.run(work, { timeoutMs, message: 'no answer in time' });
   }
 
   /** All titles checked at once, for `settle` to ask one by one. Undefined for a caller without limits. */
@@ -96,7 +97,7 @@ export class QueryAnswers {
     let held = [];
     try {
       const check = this.#callerContent.permitted([...rows.values()], { unanswered: () => { unsure = true; } });
-      held = await this.#deadline.run(check, { timeoutMs, message: 'no answer in time' });
+      held = await this.#inTime(check, timeoutMs);
     } catch (error) {
       unsure = true;
       this.#logger.warn?.('content.query.limits_failed', { error: error?.code ?? error?.name });
@@ -112,7 +113,7 @@ export class QueryAnswers {
     const read = await Promise.all(kinds.map(async (fact) => {
       const wanted = asks.filter((ask) => ask.fact === fact);
       try {
-        return await this.#deadline.run(this.#readers.get(fact).read(wanted, moment, person), { timeoutMs, message: 'no answer in time' });
+        return await this.#inTime(this.#readers.get(fact).read(wanted, moment, person), timeoutMs);
       } catch (error) {
         this.#logger.warn?.('content.query.facts_failed', { fact, error: error?.code ?? error?.name });
         return wanted.map((ask) => [ask, { known: false, failed: true }]);

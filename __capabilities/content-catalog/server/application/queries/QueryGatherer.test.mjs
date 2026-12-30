@@ -206,10 +206,10 @@ describe('what whoever asks can wait for one read, a fact and a check', () => {
     expect(ids(await answers.answer('q', moment))).toEqual(['a']);
   });
 
-  it('and all of it until a time', async () => {
+  it('one who waits as long as it takes has no clock at all', async () => {
     const callerContent = { limited: () => true, permitted: (rows) => late(rows), unrestricted: (work) => work() };
     const { answers } = setup({ files: byFact, callerContent });
-    expect(await answers.answer('q', moment, undefined, { limits: { until: Date.now() + 20 } })).toMatchObject({ nodes: [], pending: true });
+    expect(ids(await answers.answer('q', moment, undefined, { limits: { factsMs: Infinity } }))).toEqual(['a']);
   });
 });
 

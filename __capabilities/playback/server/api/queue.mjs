@@ -8,6 +8,9 @@ import { episodeContextOf } from '#shared/contracts/media/episodeContext.mjs';
 import { seriesOf } from '#shared/contracts/media/series.mjs';
 import { libraryOf } from '#shared/contracts/media/itemMedia.mjs';
 
+/** How long a queue waits for titles of a query to be opened: the browser's player gives it up after 10 seconds. */
+const OPEN_WITHIN_MS = 9000;
+
 // Same rule as content-catalog's listConfigCodec isPlainObject; kept local so the
 // playback API does not import another capability's domain.
 function isPlainObject(value) {
@@ -193,7 +196,7 @@ export function createQueueRouter(config) {
     // (the phone's playlist picker) asks for up to 50 at once instead of a dozen slow round trips.
     const askedTake = Number(req.query.take ?? 4);
     const take = Number.isSafeInteger(askedTake) ? Math.max(1, Math.min(50, askedTake)) : 4;
-    const result = await contentAccessService.audioListCatalog({ source, skip, take });
+    const result = await contentAccessService.audioListCatalog({ source, skip, take, withinMs: OPEN_WITHIN_MS });
     if (!result) return res.status(400).json({ error: 'Unknown audio list source' });
     const { items, total } = result;
     return res.json({
@@ -231,7 +234,7 @@ export function createQueueRouter(config) {
       return res.status(400).json({ error: 'Unknown playback profile' });
     }
     const outcome = await contentAccessService.queue({
-      compoundId, parsedSource, localId, shuffle, ...(profile && { profile }), ...(start && { start }), ...(limit && { limit }), ...(opens && { opens }),
+      compoundId, parsedSource, localId, shuffle, withinMs: OPEN_WITHIN_MS, ...(profile && { profile }), ...(start && { start }), ...(limit && { limit }), ...(opens && { opens }),
     });
     const resolvedSource = outcome.source;
 

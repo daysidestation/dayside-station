@@ -1,6 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
 import { NodePromiseDeadline } from '#adapters/scheduling/NodePromiseDeadline.mjs';
-import { PLAY_MS, QueryPlay } from './QueryPlay.mjs';
+import { QueryPlay } from './QueryPlay.mjs';
+import { QueryAnswers } from './QueryAnswers.mjs';
+import { QueryGatherer } from './QueryGatherer.mjs';
 import { createTitleSources } from './titleSources.mjs';
 import { isUnopened } from '../../domain/queries/unopened.mjs';
 import { cardNode, groupNode, titleNode } from '../../domain/queries/nodes.mjs';
@@ -76,24 +78,31 @@ describe('a query for a player', () => {
     expect(await playing(null).play.play('q', moment)).toBeNull();
   });
 
-  it('has one time limit for reading, checking and opening', async () => {
-    let time = 1000;
+  it('waits for what plays as long as that takes, and has no clock of its own', async () => {
     const run = vi.fn((work) => work);
-    const { answers, play } = playing(result([all('plex:1')]), { clock: () => time, deadline: { run } });
-    answers.answer.mockImplementation(async () => { time += 7000; return result([all('plex:1')]); });
-    await play.play('q', moment);
-    expect(PLAY_MS).toBe(9000);
-    expect(answers.answer.mock.calls[0][3]).toEqual({ limits: { buildMs: 6000, readMs: 6000, factsMs: 6000, until: 1000 + 7500 } });
-    expect(run).toHaveBeenCalledWith(expect.anything(), { timeoutMs: 2000, message: 'no answer in time' });
-    await play.play('q', moment, { withinMs: 3000 });
-    expect(answers.answer.mock.calls[1][3].limits.buildMs).toBe(2000);
+    const { answers, play } = playing(result([all('plex:1')]), { deadline: { run } });
+    expect(ids(await play.play('q', moment))).toEqual(['plex:1']);
+    expect(answers.answer.mock.calls[0][3]).toEqual({ limits: { wholeMs: Infinity, factsMs: Infinity } });
+    expect(run).not.toHaveBeenCalled();
   });
 
-  it('what is late is let go, and the rest plays', async () => {
-    const { play } = playing(result([all('plex:slow'), all('plex:1')]), { deadline: new NodePromiseDeadline() });
-    const opened = await play.play('q', moment, { withinMs: 60 });
-    expect(ids(opened)).toEqual(['plex:1']);
-    expect(opened.failed).toEqual([{ type: 'open', id: 'plex:slow', source: 'plex', reason: 'timeout' }]);
+  it('a photo source that needs longer than a shelf waits gives all it has, and so does every title of a show', async () => {
+    const late = (value) => new Promise((resolve) => { setTimeout(() => resolve(value), 60); });
+    const files = { q: { items: [{ type: 'photos' }, { type: 'films' }, ...Array.from({ length: 9 }, (_, i) => ({ type: 'plex', contentId: `plex:${i}` }))] } };
+    const catalog = { ...contentCatalog, findItem: (_r, id) => late({ presence: 'found', item: { id, title: id } }), resolvePlayables: ({ localId }) => late([{ id: `plex:${localId}` }]) };
+    const sources = {
+      ...createTitleSources({ contentCatalog: catalog, factsOf: () => ({}) }),
+      photos: { find: async (_entry, _moment, { read }) => ({ nodes: (await read('photos', () => late([t('photos:1', { play: { id: 'photos:1' } })]), { whole: true })).value ?? [], failed: [], missing: [] }) },
+      films: { find: async (_entry, _moment, { read }) => ({ nodes: [], missing: [], failed: [{ type: 'films', id: null, source: 'films', ...await read('films', () => late([])) }] }) },
+    };
+    const wait = new NodePromiseDeadline();
+    const gatherer = new QueryGatherer({ sources: { ...sources, plex: sources.named }, savedQueries: { getQuery: (name) => files[name] }, deadline: wait, logger: {}, limits: { buildMs: 20, readMs: 20 } });
+    const callerContent = { limited: () => true, permitted: (rows) => late(rows), unrestricted: (work) => work() };
+    const answers = new QueryAnswers({ gatherer, callerContent, deadline: wait, logger: {} });
+    const played = await new QueryPlay({ answers, contentCatalog: catalog, deadline: wait, logger: {} }).play('q', moment);
+    expect(played.items).toHaveLength(10);
+    // A list of titles to look at is not waited for longer than on a shelf.
+    expect(played.failed).toEqual([{ type: 'films', id: null, source: 'films', reason: 'timeout' }]);
   });
 });
 

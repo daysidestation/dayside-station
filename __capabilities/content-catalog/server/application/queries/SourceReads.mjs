@@ -3,6 +3,9 @@
  * against one time limit per build. Each source has a few places of its own for reads at
  * once, so a slow one holds up no other, and one read keeps its place only so long.
  *
+ * A read of what is there to play (`whole`) can be without a limit, for one who waits as long
+ * as it takes. Its places are then those of its build alone, as it may never give one back.
+ *
  * @module content-catalog/application/queries/SourceReads
  */
 const BUILD_MS = 8000;
@@ -36,15 +39,18 @@ export class SourceReads {
   /**
    * Starts a build. Its `read(source, work, { whole }?)` answers `{value}`, or `{reason}` when
    * there was no answer: `timeout` or `unreachable`. It never throws. `whole`: one read that is
-   * many inside, with the time of the build.
-   * @param {{buildMs?: number, readMs?: number}} [limits] - for this build, of whoever asks
+   * many inside, with a time of its own: `wholeMs`, else that of the build.
+   * @param {{buildMs?: number, readMs?: number, wholeMs?: number}} [limits] - for this build, of whoever asks.
+   *   `Infinity`: none
    */
   begin(limits = {}) {
-    const { buildMs, readMs } = { ...this.#limits, ...limits };
-    const until = this.#clock() + buildMs;
+    const { buildMs, readMs, wholeMs = buildMs } = { ...this.#limits, ...limits };
+    const from = this.#clock();
+    const titles = { lanes: this.#lanes, until: from + buildMs, readMs };
+    const wholes = { lanes: wholeMs === Infinity ? new Map() : this.#lanes, until: from + wholeMs, readMs: wholeMs };
     return async (source, work, { whole = false } = {}) => {
       try {
-        return { value: await this.#read(source, until, work, whole ? buildMs : readMs) };
+        return { value: await this.#read(source, work, whole ? wholes : titles) };
       } catch (error) {
         const reason = error?.message === LATE ? 'timeout' : 'unreachable';
         this.#logger.debug?.('content.query_titles.read_failed', { source, reason });
@@ -53,8 +59,8 @@ export class SourceReads {
     };
   }
 
-  async #read(source, until, work, readMs) {
-    const lane = await this.#place(source, until);
+  async #read(source, work, { lanes, until, readMs }) {
+    const lane = await this.#place(lanes, source, until);
     try {
       return await this.#inTime(Promise.resolve().then(work), Math.min(until, this.#clock() + readMs));
     } finally {
@@ -63,13 +69,15 @@ export class SourceReads {
   }
 
   #inTime(work, until) {
+    // A timer of no end would go off at once.
+    if (until === Infinity) return work;
     return this.#deadline.run(work, { timeoutMs: Math.max(0, until - this.#clock()), message: LATE });
   }
 
   /** A place among a source's reads. Waiting for one counts against the build's time. */
-  async #place(source, until) {
-    if (!this.#lanes.has(source)) this.#lanes.set(source, { active: 0, waiters: [] });
-    const lane = this.#lanes.get(source);
+  async #place(lanes, source, until) {
+    if (!lanes.has(source)) lanes.set(source, { active: 0, waiters: [] });
+    const lane = lanes.get(source);
     if (lane.active < this.#limits.readsPerSource) { lane.active += 1; return lane; }
     let start;
     const turn = new Promise((resolve) => { start = resolve; });

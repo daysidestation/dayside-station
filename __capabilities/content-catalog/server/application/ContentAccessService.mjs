@@ -177,7 +177,9 @@ export class ContentAccessService {
     return answered.filter(Boolean);
   }
 
-  async audioListCatalog({ source, skip, take }) {
+  /** @param {number} [args.withinMs] - as for `queue` */
+  async audioListCatalog({ source, skip, take, withinMs }) {
+    const since = this.openTitles?.now();
     const id = source.includes(':') ? source : `${source}:`;
     if (!this.audioListSources().some(entry => entry.id === id)) return null;
     const resolution = this.resolver.resolve(id);
@@ -199,7 +201,7 @@ export class ContentAccessService {
           try { sequenced = this.sequenceStore?.lookup(ref); } catch { sequenced = true; }
           if (!sequenced) {
             const sample = await this.catalog.findAudioListItem?.(resolution, ref,
-              async item => (await this.#opened([item], ref, { limit: 1, profile: 'audio-only' })).items[0]);
+              async item => (await this.#opened([item], ref, { since, withinMs, limit: 1, profile: 'audio-only' })).items[0]);
             if (sample !== undefined) {
               return sample ? {
                 id: candidate.id, title: candidate.title,
@@ -208,7 +210,7 @@ export class ContentAccessService {
             }
           }
         }
-        const queue = await this.queue({ compoundId: candidate.id, profile: 'audio-only', limit: 1 });
+        const queue = await this.queue({ compoundId: candidate.id, profile: 'audio-only', limit: 1, since, withinMs });
         if (!queue.items?.length) return null;
         return {
           id: candidate.id,
@@ -232,10 +234,11 @@ export class ContentAccessService {
    *   are opened than that. The answer still holds what comes after
    * @param {boolean} [args.opens] - the caller opens a title of a query itself when its turn comes: only what it
    *   starts with is opened, and nothing is left out. Else as many as there is time for, and those that play
+   * @param {number} [args.withinMs] - how long the caller waits for titles to be opened, counted from `since`, by
+   *   default from now; none said: as long as it takes
    * @returns {Promise<Object>} `left`: how many titles there was no time for
    */
-  async queue({ compoundId, parsedSource, localId, shuffle, profile, start = null, limit = null, opens = false }) {
-    const since = this.openTitles?.now();
+  async queue({ compoundId, parsedSource, localId, shuffle, profile, start = null, limit = null, opens = false, withinMs, since = this.openTitles?.now() }) {
     let resolved = this.resolver.resolve(compoundId);
     if (!resolved && !localId && parsedSource) resolved = this.resolver.resolve(parsedSource);
     if (!resolved && !localId && parsedSource) resolved = this.resolver.resolve(`query:${parsedSource}`);
@@ -251,7 +254,7 @@ export class ContentAccessService {
     const playables = await this.catalog.resolvePlayables(resolved, finalId);
     if (playables === null) return { kind: 'unsupported', source };
     const container = await containerRead;
-    const { items, startId, left } = await this.#opened(await this.#orderQueue(playables, source, finalId, shuffle, start), finalId, { since, limit, opens, profile });
+    const { items, startId, left } = await this.#opened(await this.#orderQueue(playables, source, finalId, shuffle, start), finalId, { since, withinMs, limit, opens, profile });
     return {
       kind: 'found', source, finalId, audio: playables.audio || null,
       thumbnail: playables.thumbnail || null,
@@ -267,14 +270,14 @@ export class ContentAccessService {
    * place, and for `audio-only` as sound. `startId`: what an ordered or started queue begins at,
    * by id, so that the audio projection and the presentation (limit, surround) can keep it.
    */
-  async #opened(ordered, finalId, { since, limit = null, opens = false, profile }) {
+  async #opened(ordered, finalId, { since, withinMs, limit = null, opens = false, profile }) {
     const audio = profile === 'audio-only';
     const from = Number.isInteger(ordered?.startIndex) ? ordered.startIndex : null;
     const startIdOf = (item) => (from === null ? null : item?.id ?? null);
     if (!ordered?.some(isUnopened)) return { items: audio ? await this.#projectAudio(ordered) : ordered, startId: startIdOf(ordered?.[from]), left: 0 };
     const keep = opens && !audio;
     const use = async (item) => (audio ? (await this.#projectAudio([item]))[0] ?? null : keep || item.mediaUrl ? item : null);
-    const open = async (items, how) => (this.openTitles ? this.openTitles.open(items, { since, use, keep, opening: [finalId], ...how })
+    const open = async (items, how) => (this.openTitles ? this.openTitles.open(items, { since, withinMs, use, keep, opening: [finalId], ...how })
       : { items: items.filter((item) => keep || !isUnopened(item)), rest: [], opened: [], left: 0 });
     // What the caller starts with comes first in time too.
     const after = await open(ordered.slice(from ?? 0), { want: keep ? 1 : limit ?? Infinity });
