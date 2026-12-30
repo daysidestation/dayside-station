@@ -102,7 +102,9 @@ describe('the outline of the actions map', () => {
     expect(view.operation(tap.id).callers.people.map(row => row.id)).toContain('pat');
     expect(view.permission('nfc.tags.read').holders.people.map(row => row.id)).not.toContain('pat');
     const { requirements } = view.coverageSubject('person', 'pat');
-    expect(requirements.some(row => row.id === tap.id)).toBe(false);
+    expect(requirements.find(row => row.id === tap.id)).toEqual({
+      id: tap.id, needs: [tap.action, 'nfc.tags.read'], conditions: tap.additionalActionConditions,
+    });
     for (const id of ['nfc.admin~map', 'nfc.admin~remove']) {
       expect(requirements.find(row => row.id === id).needs).toEqual([view.operation(id).action, 'nfc.tags.read']);
     }

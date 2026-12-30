@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { AccessService } from '#apps/auth/AccessService.mjs';
 import { adminPrerequisites, readContractManifests } from '#composition/access/accessModelSources.mjs';
-import { together, outcomeOf, unknown } from '../../__capabilities/iam/server/application/AccessCoverage.mjs';
+import { operationCoverage, outcomeOf, unknown } from '../../__capabilities/iam/server/application/AccessCoverage.mjs';
 import { createDecisionProjection } from '../../__capabilities/iam/server/application/Administration.mjs';
 import { createAccessModel } from '../../__capabilities/iam/server/public.mjs';
 import { permissionMatrix } from './permission-matrix.mjs';
@@ -102,7 +102,9 @@ export async function decisionParity(manifests = readContractManifests()) {
   const matrix = permissionMatrix(manifests);
   const permissions = new Map(matrix.permissions.map(p => [p.id, p]));
   const operations = new Map(matrix.operations.map(op => [op.id, op]));
-  const model = createAccessModel({ manifests, alsoNeeds: adminPrerequisites() });
+  const model = createAccessModel({ manifests, alsoNeeds: adminPrerequisites(),
+    policy: { householdId, grants: [] }, roster: { members: [{ personId: 'self', active: true }] } });
+  const requirements = new Map(model.coverageSubject('person', 'self').requirements.map(row => [row.id, row]));
   const results = [];
   const issues = [...matrix.issues];
   for (const spec of scenarios(matrix, permissions)) {
@@ -115,9 +117,13 @@ export async function decisionParity(manifests = readContractManifests()) {
     }
     const { ctx, access, project } = fixture(permissions, spec);
     const checks = [];
-    const adminAnswers = [];
+    const adminAnswers = new Map();
+    const requirement = requirements.get(spec.id) ?? { id: admin.id, needs: [admin.action] };
+    const facts = { tag_lookup: spec.tag_lookup };
     const needs = [{ id: operation.primary, source: 'primary' }, ...operation.secondary];
-    if (admin.action !== operation.primary || admin.alsoNeeds.length !== operation.secondary.length
+    if (requirement.needs.length !== needs.length || needs.some(need => !requirement.needs.includes(need.id)
+          || (requirement.conditions?.[need.id] ?? null) !== (need.condition ?? null))
+        || admin.action !== operation.primary || admin.alsoNeeds.length !== operation.secondary.length
         || operation.secondary.some(s => !admin.alsoNeeds.includes(s.id)
           || (admin.additionalActionConditions?.[s.id] ?? null) !== s.condition)) {
       issues.push({ testId, code: 'admin-requirements' });
@@ -127,26 +133,24 @@ export async function decisionParity(manifests = readContractManifests()) {
       const selectedRole = spec.kind ? null : spec.role === 'inherited' ? 'inherit-admin' : spec.role ?? 'member';
       const selection = selectedRole && p.selected[selectedRole];
       const check = { ...need, selectedRole, selection, effects: p.effects };
-      if (need.condition && spec[need.condition] !== true) {
-        const skipped = spec[need.condition] === false;
-        const status = skipped ? 'skipped' : 'indeterminate';
-        if (!skipped) adminAnswers.push({ id: p.id, ...unknown('condition_unverified') });
-        checks.push({ ...check, actual: status, explanation: status, rule: need.condition });
-        continue;
-      }
       const resource = spec.noTarget ? null : { type: p.resourceType, id: p.id === 'admin.enter' ? 'admin' : 'target',
         householdId: p.scope === 'system' ? null : spec.foreign ? 'foreign' : householdId,
         ownerId: p.relationship || p.scope === 'person' ? spec.owner ?? 'self' : null };
       const projection = await project(ctx, p, undefined, resource);
       const effective = projection.effective;
+      // Admin projects every permission even if this request will skip a check.
+      const answer = effective.conditional ? unknown('context_unverified') : outcomeOf(effective, p);
+      adminAnswers.set(p.id, { id: p.id, ...answer });
+      if (need.condition && spec[need.condition] !== true) {
+        const status = spec[need.condition] === false ? 'skipped' : 'indeterminate';
+        checks.push({ ...check, actual: status, permission: answer.status, rule: need.condition });
+        continue;
+      }
       const decision = spec.noTarget || spec.noContext ? null : await access.authorize(ctx, p.id, resource);
       const actual = !decision || decision.effect === 'unavailable' || (spec.noProof && decision.reason === 'unauthenticated')
         ? 'indeterminate' : decision.effect;
       const explanation = effective.conditional || projection.access === 'unavailable' ? 'indeterminate'
         : { allowed: 'allow', denied: 'deny', conditional: 'challenge' }[projection.access];
-      // Coverage ordinarily assumes a session. The parity question concerns this exact caller now.
-      const answer = effective.conditional ? unknown('context_unverified') : outcomeOf(effective, p);
-      adminAnswers.push({ id: p.id, ...answer });
       checks.push({ ...check, resource, actual, explanation, enforcement: decision, rule: effective.reason,
         origin: effective.sources, roles: effective.roleSources.map(r => r.roleId),
         grant: projection.effect, policyRevision: effective.policyRevision });
@@ -156,7 +160,7 @@ export async function decisionParity(manifests = readContractManifests()) {
       }
     }
     const actual = combine(checks);
-    const joint = together(adminAnswers);
+    const joint = operationCoverage(requirement, adminAnswers, facts);
     const explanation = { covered: 'allow', not_covered: 'deny', unknown: 'indeterminate', depends: 'challenge' }[joint.status];
     const blocker = actual === 'allow' ? null : checks.find(row => row.actual === actual)?.id;
     if (actual !== spec.expected || actual !== explanation || (spec.name === 'wildcard-member' && blocker !== 'admin.enter')) {

@@ -611,8 +611,12 @@ export function createAccessModel({
     };
   }
 
-  // Only the checks needed for every request belong in the joint policy question.
-  const requirements = [...prerequisites].map(([id, extra]) => ({ id, needs: [operations.get(id).action, ...extra].filter(Boolean) }));
+  // Keep potential checks separate from the ordinary caller list. Admin coverage
+  // must know when a request fact could change the answer.
+  const requirements = valid.filter(row => prerequisites.has(row.id) || row.alsoNeeds).map(row => ({
+    id: row.id, needs: [row.action, ...(row.alsoNeeds ?? prerequisites.get(row.id))].filter(Boolean),
+    ...(row.additionalActionConditions ? { conditions: row.additionalActionConditions } : {}),
+  }));
   const withNeeds = row => !row.alsoNeeds && prerequisites.has(row.id) ? { ...row, alsoNeeds: prerequisites.get(row.id) } : row;
   /** What a screen's areas or a service's list open: by operation, or the reason that cannot be known. */
   function listFor(kind, id) {

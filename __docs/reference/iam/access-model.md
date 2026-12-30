@@ -63,7 +63,10 @@ the other permissions for that exact variant, including the contract's
 `additionalActions` and the `admin.enter` check on Admin requests. Each appears
 once. `additionalActionConditions` gives the condition for a secondary
 permission by ID. A person must hold the main permission and every mandatory
-secondary permission to appear on an operation. Coverage uses the same set.
+secondary permission to appear on an operation. Coverage also evaluates
+conditional checks when the request facts are known. Without those facts,
+the operation is unknown unless a mandatory check already rules it out.
+The main permission keeps its own result.
 In Warn this describes the policy. The existing request checks still decide.
 
 For example, the map and remove variants of the device NFC request have

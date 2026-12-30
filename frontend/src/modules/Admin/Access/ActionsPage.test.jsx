@@ -823,6 +823,22 @@ it('keeps a mandatory and a conditional use of the same permission distinct on v
   expect(screen.getByRole('heading', { name: 'Looking up a tag first also needs' })).toBeTruthy();
 });
 
+it('shows an unresolved lookup condition even when the primary tap is covered', async () => {
+  const id = addLookup();
+  read.mockImplementation(path => {
+    const body = fixture.read(path);
+    if (!path.includes('/coverage/')) return body;
+    const permissions = body.permissions.map(row => row.id === 'fixture.tap' ? { id: row.id, status: 'covered' } : row);
+    const operations = [...body.operations, { id, status: 'unknown', reason: 'condition_unverified' }];
+    return { ...body, permissions, operations };
+  });
+  await open({ who: 'person:lee', mode: 'apis', extra: true, scope: 'nfc.tags.read' });
+  const tap = screen.getByRole('link', { name: new RegExp(id) }).closest('.access-map__api');
+  await within(tap).findByText('The request determines whether another action is required.');
+  expect(tap.textContent).toContain('Unknown');
+  expect(tap.textContent).not.toContain('Covered by the policy');
+});
+
 it('keeps the server decision for a tap separate from a missing read and an unknown answer', async () => {
   const id = addLookup();
   const original = fixture.read;

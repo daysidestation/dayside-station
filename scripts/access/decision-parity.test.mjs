@@ -15,7 +15,7 @@ it('compares each declared prerequisite and the joint Admin explanation with enf
     expect(row.actual, row.testId).toBe(row.expected);
     expect(row.explanation, row.testId).toBe(row.actual);
     for (const check of row.checks) {
-      expect(check.actual, row.testId).toBe(check.explanation);
+      if (check.enforcement) expect(check.actual, row.testId).toBe(check.explanation);
       if (check.actual === 'allow') expect(check.policyRevision).toBe(report.policyRevision);
     }
   }
@@ -35,7 +35,9 @@ it.each(historical)('checks %s with and without independent Admin entry', id => 
 });
 
 it('requires the conditional check only for tag lookup and preserves unknowns', () => {
-  expect(byId.get('nfc.taps/member').blocker).toBe('nfc.tags.read');
+  expect(byId.get('nfc.taps/member').joint).toMatchObject({ status: 'not_covered', missing: ['nfc.tags.read'] });
+  expect(byId.get('nfc.taps/without-lookup').joint.status).toBe('covered');
+  expect(byId.get('nfc.taps/unknown-lookup').joint.reason).toBe('condition_unverified');
   expect(byId.get('nfc.taps/without-lookup').checks[1].actual).toBe('skipped');
   for (const id of ['nfc.taps/unknown-lookup', 'nfc.admin~read/no-context', 'nfc.admin~read/no-target']) {
     expect(byId.get(id).joint.status).toBe('unknown');

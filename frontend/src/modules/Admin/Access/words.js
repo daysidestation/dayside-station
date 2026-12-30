@@ -1059,6 +1059,7 @@ export const ACTIONS = {
   only: 'Only', except: 'Except', verifyUnknown: 'unverified', own: 'Only their own records', others: 'Only other people’s records',
   moreCheck: 'A further check is required', limitedCalls: count => count + ' requests',
   missingAction: 'Missing', policyReason: {
+    condition_unverified: 'The request determines whether another action is required.',
     target_unverified: 'The station could not verify this target.', changed_while_reading: 'Access changed while it was being read.',
     review_not_allowed: 'This sign-in cannot review this person’s access.', member_not_verified: 'The person could not be verified.',
     no_account: 'This person has no account.', not_reviewable: 'The station could not check this action.',

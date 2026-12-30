@@ -4,7 +4,7 @@ import { permissionPath } from '../domain/permissionPatterns.mjs';
 import { assignmentRole, createAssignmentTargets, workloadSubject } from './AssignmentTargets.mjs';
 import { isAccessIdentifier } from '#domains/access/value-objects/Membership.mjs';
 import { requireRecentProof } from './RecentProof.mjs';
-import { outcomeOf, settle, together, unknown } from './AccessCoverage.mjs';
+import { outcomeOf, settle, operationCoverage, unknown } from './AccessCoverage.mjs';
 
 const denied = { status: 403 };
 const stale = { status: 409 };
@@ -274,7 +274,7 @@ export function createAdministration({ hash, policies, directory, accessService,
    * case is the same explanation `effective` gives. A verified `target` narrows the
    * permissions on that kind of resource to it. Writes nothing and grants nothing.
    */
-  function coverage(identity, { subject, target = null, requirements = [] }) {
+  function coverage(identity, { subject, target = null, requirements = [], facts = {} }) {
     return review(identity, 'admin.enter', async state => {
       const { householdId, policy, members, version } = state;
       const isPerson = subject.kind === 'person';
@@ -345,8 +345,7 @@ export function createAdministration({ hash, policies, directory, accessService,
         }
         const shown = ({ type: _type, cases: _cases, ...row }) => row;
         answer.permissions = [...results.values()].map(shown);
-        answer.operations = requirements.map(({ id, needs }) => ({ id,
-          ...together(needs.map(need => results.get(need) ?? { id: need, ...unknown('not_reviewable') })) }));
+        answer.operations = requirements.map(requirement => operationCoverage(requirement, results, facts));
       }
       if (reviewState(householdId).version !== version) return stale;
       return current(identity) ? answer : denied;
