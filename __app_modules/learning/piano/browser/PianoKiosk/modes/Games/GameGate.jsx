@@ -388,6 +388,7 @@ export default function GameGate({
   const [attempt, setAttempt] = useState(null);
   const [phase, setPhase] = useState('resolving');
   useDeviceActivity(phase !== 'opened' ? {schema:'learning.session',focused:true,
+    label:gameLabel ? `${gameLabel} challenge` : 'Piano challenge',
     payload:{courseId:'piano-game-gate',phase}} : null); // resolving | attempt | failed | no-access | opened
   const [eased, setEased] = useState(false);
   // What went wrong, in words, for the fail panel. Held rather than derived:

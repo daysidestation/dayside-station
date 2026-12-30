@@ -88,6 +88,7 @@ export function UpNextView({ activity, items, readAt }) {
             ? <><span>{clock(reached)}</span><span>{activity.state === 'paused' ? 'Paused' : `${clock(end - reached)} left`}</span></>
             : <span>{progressText(progress)}</span>}</div>
         </>}
+        {reached !== null && !(end > 0) && <p className="companion-next__count">{progressText(progress, reached)}</p>}
         {progress?.next && !rows.length && <p className="companion-next__place">Next: {progress.next}</p>}
         </div>
       </div>
