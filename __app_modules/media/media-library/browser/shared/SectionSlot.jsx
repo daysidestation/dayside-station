@@ -27,8 +27,8 @@ export function SectionSlot({ name, resource, items, placeholder, children, clas
   const { outcome } = ended;
   // Keep focus on the same region through retries, even when the answer is empty.
   const { regionProps, retry } = useRetryRegion(ended.retry, outcome === 'loading' || resource.revalidating);
-  // Once the bottom edge has painted in view, collapsing this slot would
-  // move something the reader can already see. Off-screen slots may shrink.
+  // As much of this slot as has painted in view stays: a collapse would move what
+  // the reader sees, or bring what follows into view. What was off screen may shrink.
   const region = regionProps.ref;
   useLayoutEffect(() => {
     const element = region.current;
@@ -38,12 +38,12 @@ export function SectionSlot({ name, resource, items, placeholder, children, clas
     }
     if (outcome !== 'loading' || !reserve) return;
     const hold = () => {
-      const { top, bottom, height } = element.getBoundingClientRect();
-      // Favourites ends the Find column. Keep History below a partially
-      // visible placeholder until navigation, even if History starts off screen.
-      const edge = name === 'Favourites' ? top : bottom;
-      if (!height || edge > window.innerHeight) return;
-      element.style.minHeight = height + 'px';
+      const { top, height } = element.getBoundingClientRect();
+      // Favourites ends the Find column: one seen in part is held whole, so
+      // History stays below it until navigation.
+      const seen = name === 'Favourites' && top <= window.innerHeight ? height : Math.min(height, window.innerHeight - top);
+      if (seen <= (parseFloat(element.style.minHeight) || 0)) return;
+      element.style.minHeight = seen + 'px';
       element.dataset.reserved = 'true';
     };
     const frame = requestAnimationFrame(hold);

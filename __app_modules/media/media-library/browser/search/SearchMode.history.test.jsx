@@ -89,7 +89,7 @@ vi.mock("../controller/useSessionController.js", () => ({
   }),
 }));
 vi.mock("../fleet/useFleetContext.js", () => ({
-  useFleetContext: () => ({ devices: [] }),
+  useFleetContext: () => ({ devices: [], store: { getEntry: () => null, subscribeDevice: () => () => {} } }),
 }));
 vi.mock("../cast/DispatchTargetPicker.jsx", () => ({
   DispatchTargetPicker: () => <div data-testid="picker-stub" />,

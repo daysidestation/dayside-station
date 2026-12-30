@@ -1,7 +1,10 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import { WebSocketEventBus } from '#adapters/eventbus/WebSocketEventBus.mjs';
+import { DeviceLivenessService } from '#apps/devices/services/DeviceLivenessService.mjs';
+import { DeviceSessionApiService } from '#apps/devices/services/DeviceSessionApiService.mjs';
 import { createArcadeGameSessionTracking, buildBezelTable, isLoopbackUrl } from "./arcadeGameSessions.mjs";
 
 const quiet = { info() {}, warn() {}, debug() {}, error() {} };
@@ -378,6 +381,18 @@ describe('devices on the Android kiosk app', () => {
   });
 });
 
+describe('the arcade\'s own play windows', () => {
+  it('are read in the household\'s timezone and do not bind a parent', async () => {
+    // Never open: a window on every day that ends as it starts.
+    const shut = { ...gamesConfig, arcade_session_policy: { windows: [{ from: '00:00', to: '00:00' }] } };
+    const timezoneFor = vi.fn(() => 'Asia/Tokyo');
+    const r = build({ tv: metered }, { gamesConfig: shut, timezoneFor, isParent: id => id === 'adult-a' });
+    expect((await r.checkEligibility.execute({ userId: 'child-a' })).reasons).toEqual(['outside_play_window']);
+    expect((await r.checkEligibility.execute({ userId: 'adult-a' })).allowed).toBe(true);
+    expect(timezoneFor).toHaveBeenCalled();
+  });
+});
+
 describe('launch eligibility asks the grant source for paid time', () => {
   const noTime = { forSession: async () => null, mayStart: async () => ({ allowed: false, reason: 'no_play_time' }) };
   const downAdb = () => { const fail = async () => { throw new Error('unreachable'); }; return { connect: fail, shell: fail, shellArgv: fail, amStart: fail, isProcessRunning: fail }; };
@@ -389,5 +404,153 @@ describe('launch eligibility asks the grant source for paid time', () => {
   it('does not ask while enforcement is observe-only', async () => {
     const r = build({ tv: metered }, { grants: noTime, createAdbAdapter: downAdb });
     expect((await r.checkEligibility.execute({ deviceId: 'tv' })).allowed).toBe(true);
+  });
+});
+
+describe('a game sent to a screen', () => {
+  const inHouse = async (over, run) => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dayside-arcade-payer-'));
+    try {
+      return await run(build({}, { configService: { ...configService, getHouseholdPath: (relative) => path.join(root, relative), getUserDir: (id) => path.join(root, 'users', id) }, ...over }));
+    } finally { fs.rmSync(root, { recursive: true, force: true }); }
+  };
+  const at = (seconds) => new Date(Date.parse('2030-01-05T18:00:00.000Z') + seconds * 1000).toISOString();
+  const play = (r, seconds, over = {}) => r.recordObservation.execute({
+    deviceId: 'office-tv', surface: 'browser-emulator', userId: 'child-a', ...over,
+    observation: { state: 'playing', loaded: true, loadId: 'load-1', observedAt: at(seconds), confidenceMs: 0, content: { contentId: 'arcade:gb/sample', title: 'Sample' } },
+  });
+
+  it('is charged to the sender, while the screen shows the player', async () => {
+    const activityService = { acceptsPublisher: () => true, open: () => ({}), replace: vi.fn(), close() {} };
+    const sendFor = vi.fn(() => ({ startedBy: 'adult-a', player: 'child-a' }));
+    await inHouse({ sendFor, activityService }, async (r) => {
+      const { session } = await play(r, 0);
+      expect(session.toSnapshot()).toMatchObject({ userId: 'adult-a', participants: ['child-a'] });
+      expect(sendFor).toHaveBeenCalledWith(expect.objectContaining({ deviceId: 'office-tv', contentId: 'arcade:gb/sample' }));
+      expect(await r.summariseArcadeGameUsage.execute({ since: at(-60), until: at(60) })).toMatchObject({ byUser: [{ key: 'adult-a' }] });
+      r.stop();
+    });
+    const [{ activities }] = activityService.replace.mock.calls.at(-1).slice(2);
+    expect(activities[0].audience.people).toEqual([{ id: 'child-a', role: 'player' }]);
+  });
+
+  it('is told apart from a launch on the same device: each surface has its own record', async () => {
+    await inHouse({ sendFor: () => ({ startedBy: 'adult-a', player: 'child-a' }) }, async (r) => {
+      r.recordLaunch({ deviceId: 'office-tv', contentId: 'arcade:gb/sample', startedBy: 'child-b' });
+      expect((await play(r, 0, { surface: 'console-emulator', userId: null })).session.toSnapshot()).toMatchObject({ userId: 'child-b', participants: [] });
+      r.recordLaunch({ deviceId: 'den-tv', contentId: 'arcade:gb/sample', startedBy: 'child-b' });
+      expect((await play(r, 0, { deviceId: 'den-tv' })).session.userId).toBe('adult-a');
+      r.stop();
+    });
+  });
+
+  it('that is closed ends the session and is told on', async () => {
+    const onClosed = vi.fn();
+    await inHouse({ sendFor: () => ({ startedBy: 'adult-a', player: 'child-a' }), onClosed }, async (r) => {
+      await play(r, 0);
+      const closed = { sendId: 'send-1', why: 'player' };
+      await r.recordObservation.execute({ deviceId: 'office-tv', surface: 'browser-emulator',
+        observation: { state: 'paused', loaded: false, loadId: 'load-1', observedAt: at(5), confidenceMs: 0, closed } });
+      expect(await r.sessions.findOpenForDevice('office-tv')).toBeNull();
+      expect(onClosed).toHaveBeenCalledWith({ deviceId: 'office-tv', ...closed });
+      r.stop();
+    });
+  });
+
+  it('has no limit when a parent sent it, whatever their profile says, and a child\'s time is counted', async () => {
+    for (const [sender, limited] of [['adult-a', false], ['child-b', true]]) {
+      const events = [];
+      await inHouse({
+        gamesConfig: { ...gamesConfig, arcade_sessions: { mode: 'enabled' } }, eventBus: { broadcast: (_topic, payload) => events.push(payload) },
+        sendFor: () => ({ startedBy: sender, player: 'child-a' }), profileFor: async () => null, isParent: (id) => id === 'adult-a',
+      }, async (r) => {
+        await r.grantArcadeGameTime.execute({ userId: sender, minutes: 1 });
+        for (const seconds of [0, 20, 40]) await play(r, seconds);
+        r.stop();
+      });
+      expect([sender, events.some((payload) => Number.isFinite(payload.remainingMs))]).toEqual([sender, limited]);
+    }
+  });
+});
+
+describe('a screen with a game waiting on its card', () => {
+  const root = () => fs.mkdtempSync(path.join(os.tmpdir(), 'arcade-open-'));
+  const game = { contentId: 'arcade:gb/sample-game', title: 'Sample Game' };
+  let dir;
+  let house;
+  beforeEach(() => {
+    vi.useFakeTimers();
+    dir = root();
+    const bus = new WebSocketEventBus({ logger: quiet });
+    const topic = 'device-state:den-tv';
+    const liveness = new DeviceLivenessService({
+      logger: quiet,
+      scheduler: { after: (ms, task) => { const t = setTimeout(task, ms); return () => clearTimeout(t); } },
+      presenceGateway: {
+        subscribeDeviceStates: (listener) => bus.subscribe(topic, (payload) => listener({ ...payload, topic })),
+        publishDeviceState: (state) => bus.broadcast(topic, state),
+      },
+    });
+    liveness.start();
+    const devices = new DeviceSessionApiService({ sessionControl: { getSnapshot: (id) => liveness.getLastSnapshot(id) }, logger: quiet });
+    const tracking = build({}, { eventBus: bus, configService: { ...configService, getHouseholdPath: (rel) => path.join(dir, rel) } });
+    house = {
+      tracking,
+      busy: () => devices.busyWith('den-tv'),
+      heard: () => { const last = liveness.getLastSnapshot('den-tv'); return { online: last.online, state: last.snapshot.state }; },
+      report: (over = {}) => tracking.recordObservation.execute({ deviceId: 'den-tv', surface: 'browser-emulator', observation: {
+        state: 'paused', loaded: true, opened: true, loadId: 'load-1', observedAt: new Date().toISOString(), content: game, ...over,
+      } }),
+      // What the screen's own page sends every five seconds.
+      idleBeat: () => bus.broadcast(topic, { deviceId: 'den-tv', reason: 'heartbeat', snapshot: { sessionId: 'screen', state: 'idle', currentItem: null, meta: {} } }),
+      stop: () => { tracking.stop(); liveness.stop(); },
+    };
+  });
+  afterEach(() => { house.stop(); vi.useRealTimers(); fs.rmSync(dir, { recursive: true, force: true }); });
+
+  it('is busy with that game for as long as the card is up, and nothing is billed', async () => {
+    await house.report({ opened: false });
+    expect(house.busy()).toBeNull();
+    for (let i = 0; i < 12; i += 1) {
+      const result = await house.report();
+      expect(result).toMatchObject({ session: null, started: false });
+      vi.advanceTimersByTime(5000); house.idleBeat();
+      vi.advanceTimersByTime(5000); house.idleBeat();
+      expect(house.busy()).toEqual({ title: 'Sample Game', contentId: 'arcade:gb/sample-game', state: 'paused' });
+    }
+    expect(await house.tracking.sessions.listOpen()).toEqual([]);
+    await house.report({ loaded: false });
+    expect(house.busy()).toBeNull();
+  });
+
+  it('is free again when the page is reloaded without closing the game', async () => {
+    await house.report();
+    vi.advanceTimersByTime(14_000); house.idleBeat();
+    expect(house.busy()).not.toBeNull();
+    vi.advanceTimersByTime(1_000); house.idleBeat();
+    expect(house.busy()).toBeNull();
+  });
+
+  it('is free again when the page is gone for good, and when it comes back late', async () => {
+    await house.report();
+    vi.advanceTimersByTime(44_999);
+    expect(house.busy()).not.toBeNull();
+    vi.advanceTimersByTime(1);
+    expect(house.busy()).toBeNull();
+    // The offline notice repeats the last snapshot; it must not hold back a screen that is there again.
+    house.idleBeat();
+    expect(house.heard()).toEqual({ online: true, state: 'idle' });
+    await house.report();
+    vi.advanceTimersByTime(30_000); // past the "not heard lately" notice, which repeats it too
+    house.idleBeat();
+    expect(house.heard()).toEqual({ online: true, state: 'idle' });
+  });
+
+  it('is busy again when it lost its connection with the card up and came back', async () => {
+    await house.report();
+    vi.advanceTimersByTime(60_000);
+    expect(house.busy()).toBeNull();
+    await house.report();
+    expect(house.busy()).toMatchObject({ contentId: 'arcade:gb/sample-game' });
   });
 });

@@ -222,3 +222,18 @@ describe('market composition end to end', () => {
     } finally { delete MARKET.multiplayer; }
   });
 });
+
+describe('who is a parent for the arcade', () => {
+  it('is asked of the household, not of the market\'s own list, which keeps the bank', async () => {
+    const asks = async (userId) => [
+      (await rt.arcadeGrants.forSession({ id: 's1', deviceId: 'tv', userId, playedMs: 0 })).grantedMs,
+      (await rt.arcadeGrants.mayStart({ deviceId: 'tv', userId })).allowed,
+    ];
+    // Nobody can say yet: nobody is a parent.
+    expect(await asks('mom')).toEqual([0, false]);
+    rt.bind({ arcadeParent: (id) => id === 'dad' });
+    expect(await asks('dad')).toEqual([null, true]);
+    expect(await asks('mom')).toEqual([0, false]);
+    expect(await parentProof()).toEqual(expect.any(String));
+  });
+});

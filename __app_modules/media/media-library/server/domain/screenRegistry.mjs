@@ -117,6 +117,12 @@ function effectiveName(id, entry, device) {
   return entry?.name || device?.name || null;
 }
 
+/** The name somebody gave a screen, here or in devices.yml; null for one that was made from its id. */
+export function givenScreenName(state, id, configured) {
+  const name = effectiveName(id, state?.screens?.[id], configuredById(configured).get(id));
+  return isPlaceholderBrowserName(name) ? null : name;
+}
+
 /** Names held by live (not retired) screens, keyed lower-case → id. */
 function takenNames(state, configured, exceptId) {
   const taken = new Map();
@@ -211,9 +217,11 @@ function viewOne(id, entry, device, now, signal) {
     volume: Boolean(device?.volume),
     // The picture controls a remote offers beside its volume (devices.yml remote_controls); a browser screen takes fit.
     controls: Array.isArray(device?.controls) ? [...device.controls] : (device?.type === 'speaker' ? [] : ['fit']),
-    // What the screen's command handler said it takes ({transport, queue, config, input, load}); null when it said
-    // none (not mounted, or an older build). A phone draws only these; null keeps its own guess.
+    // What the screen's command handler said it takes ({transport, queue, config, input, load, reading, games}); null
+    // when it said none (not mounted, or an older build). A phone draws only these; null keeps its own guess.
     capabilities: signal?.capabilities ?? null,
+    // The games it said it runs (`gbc:web`), also while it is off; null when it has not said since the server started.
+    games: signal?.games ?? null,
     source: device ? 'configured' : (entry?.source || 'seen'),
     firstSeen: entry?.firstSeen ?? null,
     lastSeen,

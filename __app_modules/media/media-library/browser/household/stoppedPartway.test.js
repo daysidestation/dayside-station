@@ -21,6 +21,9 @@ describe('whenWords', () => {
 });
 
 describe('stoppedPartway', () => {
+  it('says of no game that some minutes of it are left', () => {
+    expect(partway([entry('Sample Game', { contentId: 'retroarch:gb/sample-game', type: 'game' })])).toEqual([]);
+  });
   it('names the thing, what is left and when it stopped, and goes on from that device\'s own place', () => {
     const [found] = partway([entry('Low Tide')]);
     expect(found).toMatchObject({ device: { id: 'den' }, title: 'Low Tide', line: '10 min left · Stopped last night' });

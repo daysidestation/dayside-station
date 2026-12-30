@@ -65,6 +65,18 @@ describe('playNow', () => {
   });
 });
 
+describe('a game', () => {
+  it('queues as a game when only its type or its id says so; any other unnamed item stays unnamed', () => {
+    const queued = (input) => q.playNow(seed(), input).queue.items[0].format;
+    expect(queued({ contentId: 'retroarch:gb/sample-usa', type: 'game' })).toBe('game');
+    expect(queued({ contentId: 'retroarch:gb/sample-usa' })).toBe('game');
+    expect(queued({ contentId: 'retroarch:gb/sample-usa', format: 'video' })).toBe('game');
+    expect(queued({ contentId: 'retroarch:gb/sample-usa', queueItemId: 'old', format: 'video' })).toBe('game');
+    expect(queued({ contentId: 'x:1', queueItemId: 'old' })).toBeUndefined();
+    expect(queued({ contentId: 'x:1', type: 'movie' })).toBeNull();
+  });
+});
+
 describe('playNext', () => {
   it('inserts at the FRONT of the Up Next band with upNext priority', () => {
     const next = q.playNext(seed('a*', ['u1', 'upNext'], 'b'), { contentId: 'c:n' });

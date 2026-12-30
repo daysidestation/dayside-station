@@ -65,7 +65,7 @@ describe('by name', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
     await within(notice()).findByText('Added Rain to Display A');
     expect(server.log.at(-1)).toEqual(['PUT', 'displays/a', { revision: 'r1', lines: [{ type: 'list', id: 'plex:70' }, { type: 'list', id: 'plex:rain' }], take: 60 }]);
-    expect(filled()).toEqual(['List aCollection · 9 titles', 'RainCollection · 3 titles']);
+    await waitFor(() => expect(filled()).toEqual(['List aCollection · 9 titles', 'RainCollection · 3 titles']));
   });
 
   it('a series also by its newest, or itself as one title', async () => {

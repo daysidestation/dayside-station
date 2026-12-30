@@ -102,7 +102,8 @@ test('Enter opens the row the keys had reached', async ({ page, baseURL }) => {
 test.describe('touch', () => {
   test.use({ hasTouch: true });
 
-  test('a press that began on a row opens it, though a better answer came before the finger was lifted', async ({ page, baseURL }) => {
+  test('a press that began on a row opens it, though a better answer came before the finger was lifted', async ({ page, baseURL, browserName }) => {
+    test.skip(browserName !== 'chromium', 'A finger held down can only be sent through Chromium’s own tools.');
     const { top, late, opened, middle } = await open(page, baseURL, 390);
     const before = await top(2);
     const point = await middle(2);

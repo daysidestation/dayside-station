@@ -7,6 +7,7 @@ import { shouldEmitTrackChanged } from '../lib/shouldEmitTrackChanged.js';
 import { resolveSourceContentKey } from '../utils/mediaIdentity.js';
 import { queueStartIndex, queueRequestQuery, loadStartOf, withLoadStart } from '../lib/queueStart.js';
 import { shareFromParams, withItemShares } from '@shared-contracts/media/shareRef.mjs';
+import { formatOf } from '@shared-contracts/media/itemFormat.mjs';
 
 // Module-level signature cache — survives React remounts for the same content.
 // Prevents re-fetching queue when the player remounts during resilience recovery.
@@ -659,7 +660,7 @@ export function useQueueController({ play, queue, clear, shuffle, onError, conte
     for (const item of [...originalQueue, ...playQueue, ...(onDeck ? [onDeck] : [])]) {
       if (item?.guid && !byId.has(item.guid)) byId.set(item.guid, { ...item, queueItemId: item.guid,
         contentId: item.contentId ?? item.assetId ?? item.id ?? item.plex,
-        format: item.format ?? 'video',
+        format: formatOf(item),
         priority: item.guid === onDeck?.guid ? 'upNext' : (item.priority ?? 'queue') });
     }
     const items = [...byId.values()].filter((item) => item.contentId);

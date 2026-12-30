@@ -9,6 +9,7 @@ import { MantineProvider } from '@mantine/core';
 import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import { resetApiResourceCache } from "../../../../../frontend/src/lib/hooks/useApiResource.js";
 
+vi.mock("../cast/useDispatch.js", () => ({ useDispatch: () => ({ dispatches: new Map() }) }));
 vi.mock("./useContentDispatch.js", () => ({
   useContentDispatch: () => ({ dispatch: vi.fn(), dispatchLeafVerb: vi.fn(), playContainerAsQueue: vi.fn(), addToScreen: vi.fn() }),
 }));

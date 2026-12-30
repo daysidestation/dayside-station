@@ -8,6 +8,7 @@ import { createLocalSessionController } from '../../../__app_modules/media/media
 import { ScreenSessionPublishers } from '../../../frontend/src/composition/screens/ScreenSessionPublishers.jsx';
 import { createRegistrySessionSource, getPlayerSessionRegistry, SessionSourceProvider } from '../../../__capabilities/playback/browser/sessions.mjs';
 import { SCREEN_APP_IDS } from '../../../__capabilities/screen-host/portable/appIds.mjs';
+import { ScreenGameActivity } from '../../../__app_modules/games/emulator/browser/screen/ScreenGameActivity.jsx';
 import AppContainer from '../../../frontend/src/modules/AppContainer/AppContainer.jsx';
 
 const film = {player:{getState:()=> 'playing'},item:{contentId:'film',format:'video'}};
@@ -97,6 +98,16 @@ it('reads the LibraryApp local owner and keeps browser identity',async()=>{
   expect(trace.primary).toEqual(['media','plex:movie',null]);
   expect(trace.legacy).toEqual([]);
   local.disposeRecovery();
+});
+
+it('reports the game on this screen while it runs',async()=>{
+  const screen = game=><><DeviceStatePublisher deviceId="tv" appId="screen"/>{game}</>;
+  const game = phase=>screen(<ScreenGameActivity phase={phase} stop={()=>{}}
+    launch={{game:{system:'gb',title:'Sample Game'},contentId:'arcade:retroarch:gb/sample-game',consoleLabel:'Game Boy',userId:null}}/>);
+  const trace = await exercise(screen(null),[({view})=>view.rerender(game('paused')),({view})=>view.rerender(game('playing')),
+    ({view})=>view.rerender(screen(null))]);
+  expect(trace.frames.map(f=>f.activities.find(e=>e.schema==='game.session')?.payload.phase)).toEqual([undefined,'paused','playing',undefined]);
+  expect(trace.detail[2]).toContain('Sample Game');
 });
 
 it('publishes each registered app through its host, removing the previous route',async()=>{

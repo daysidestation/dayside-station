@@ -36,14 +36,25 @@ A web game page has three layers:
 | `surface`, `deviceId` | `browser-emulator`, `?device=` | the Fitness `?device=` binding (or `config.meterDeviceId`) |
 | `requestDevice` | `fleet:<?device=>`, else the page's own id | `fleet:<deviceId>` (e.g. `fleet:garage-tv`) |
 | `logger`, `logNamespace` | `game-player` | `fitness-emulator` (event names unchanged) |
-| `identity.current({ viewer })` | `viewer.userId`: the signed-in person the server named, else `null` (anonymous) | `null`: Fitness plays anonymous until someone scans |
+| `identity.current({ viewer, game })` | `viewer.userId`: the signed-in person the server named, else `null` (anonymous) | `null`: Fitness plays anonymous until someone scans |
 | `identity.canVerify()` | `false` | `isKioskEnv()`: the fingerprint reader is on the garage kiosk |
 | `identity.verify(label)`, `cancel()` | never matches, no-op | `useIdentity` `registerIdentify`, `clearUnlock` |
-| `identity.resolvePerson(id)` | name = id, photo by id | the fitness roster's display name |
+| `identity.resolvePerson(id, { viewer })` | the name in the library's `viewer.names`, else the id; photo by id | the fitness roster's display name |
 | `admission.admit(game)` | none: no gate, logged as `admin-gate-skipped` `host-grants-none` | `registerAdmin('emulator')` |
+| `playHours` | `null`: the server is asked whether a game may start now | `'fitness-arcade'`: not asked, the finger decides ([why](./arcade-game-sessions.md#a-game-opened-by-hand-in-a-browser)). Counts only with an `admission` |
 | `createGate(game, { userId, subscribeBudget })` | `serverMeteredGate` on this device's arcade budget (open until a budget arrives; open with no meter) | `buildFitnessGameGate` (coin economy when `config.economy.enabled`) |
 | `useBluetooth`, `btInventory` | none | Bluetooth screen context, `fitnessContext.btInventory` |
 | `overlayData` | none | none |
+| `followsScreenVolume` | `false` | `false`; `true` in the game app |
+| `startCard` | null: the newest progress first | `'save-first'`: the garage's own card, the in-game save first ([emulator progress](emulator-progress.md#launching)) |
+| `startLevel` | 70 | 0: with no level saved the garage starts mute |
+| `unsavable` | `null`: such a game opens like any other; `'owner'` on `/games/play`, where a game kept for one person opens for them alone | `null`; `'anyone'` in the game app, where it is anyone's. Both say on the start card that nothing is kept. A signed-in person still plays it as themselves, and only saving is off |
+| `onStartRefused({ title, detail })` | null: the words show for a few seconds | null; the game app shows them, then closes |
+| `onLaunched`, `activityBy()` | null | null; the game app shows the game as its own device activity, and says `'screen'` while the station takes it |
+| `closing()` | null | null; the game app says why the game was closed, or null at a reload |
+| `sent()` | null | null; the game app gives the send it plays under (`sendId`, `start`, and `startedBy` for the start card) |
+| `leaveWhenKept` | `false`: exit waits for the server | `false`; `true` in the game app |
+| `escapeOpensMenu` | `false`: Escape goes to the page | `false`; `true` in the game app |
 | `createEffects` | none: no household effects | `createEffectClient` (garage lights), only with a device binding |
 | `renderPrompt(...)` | none | `UnlockPrompt` with the admin / owner / verify label |
 | `chrome.fullscreenClass()`, `chrome.onExit()` | `fitness-emulator-fullscreen`, `history.back()` | same class plus `kiosk-ui` on the kiosk, the widget's `onClose` |
@@ -63,7 +74,7 @@ effect requests carry the host's `requestDevice`.
 for itself (library, save list, saves, checkpoints, effects) carries the
 host's `requestDevice` as `X-Dayside-Device` plus the sign-in
 (`player/emulatorFetch.js`, `DaysideAPI(..., { headers })`). The library
-answers with `viewer: { userId, screen, admitted }` (EmulatorAccessPolicy, see
+answers with `viewer: { userId, screen, admitted, sent, names }` (EmulatorAccessPolicy, see
 [Who may save](emulator-progress.md#who-may-save)). A page with
 `admitted: false` gets ROM paths that will not load, so GamePlayer refuses the
 launch (`<ns>.launch-refused`, "Sign in to play") instead of booting a console
@@ -117,6 +128,89 @@ own lazy chunk in `frontend/src/main.jsx` (behind `PhoneServiceAuth`, outside
 The Fitness widget (`EmulatorGameWidget.jsx`) is the arcade grid
 (`ArcadeShell`) plus `<GamePlayer host={useFitnessGameHost(...)} />`. The old
 Fitness paths of the four moved files re-export from `player/`.
+
+## The game app on a screen
+
+`app:game/<catalog id>` opens one game on a screen (`browser/screen.mjs`, launch key
+`game`, modes `remote` and `standalone`; `/app/game/<catalog id>` in a browser).
+`ScreenGame` hosts the same `GamePlayer`, with `screenGameHost.js` as its host. It
+never shows the arcade grid.
+
+- **Which game.** The library game with that `catalogId`. If there is none, the screen
+  says so and closes by itself after 8 seconds.
+- **Which player.** Only `viewer.sent.player`, and only when `viewer.sent` names this
+  game. The address never names a person. Otherwise, and for a game that cannot save
+  here, nobody plays and nothing is saved.
+- **Opening.** Library, player, the game file (asked for once, `core/gameFile.js`), saved progress (captures kept on the device are sent
+  first), launch card if there is a choice, core, first frame.
+- **Outside the play hours.** A game that nobody sent does not open. The screen says when
+  games open again ([who may](./arcade-game-sessions.md#a-game-opened-by-hand-in-a-browser))
+  and closes after 8 seconds.
+- **Not starting.** The screen says why, in the words of
+  `shared/contracts/media/gameStartFailures.mjs`, and reports the code to the play meter
+  ([failed starts](./arcade-game-sessions.md)). A game that is not in the library, or a
+  screen the server does not admit, gets a page that closes after 8 seconds. A game
+  file that is missing or refused, a core that fails, and a missing first frame get
+  the console's own message, with "Try again" and "Exit game", on every host. The
+  file is looked for first of all, because a core says nothing about a file it cannot
+  get, and the save server needs the same file. No fault's own text reaches the screen:
+  only words of ours do. A game kept for
+  one person, an unreadable library and saved progress that cannot be read say so on
+  the screen and report no code.
+- **Closing.** The host's guard runs the console's close check. The app leaves after
+  `ok` (saved), `skipped` (nothing to save) or `deferred` (kept on the device: no
+  network, no answer in 8 seconds, or a send that has ended). A kept save goes to the
+  server later ([emulator-progress.md](./emulator-progress.md#saves-kept-on-a-screen)). Any other save
+  error keeps the game on the screen with its message, and another item sent to the
+  screen is then refused. Exit game in the menu takes the same road.
+  Closing ends the send ([emulator-progress.md](./emulator-progress.md#closing-ends-the-send));
+  the page says why through the host's `closing()`.
+- **Save and stop.** `ScreenGameActivity` publishes the `game.session` activity with one
+  [control](../devices/device-snapshot.md#giving-an-activity-controls), "Save and stop", so a
+  phone or another remote can close the game. It ends the send as `sender`. After a `deferred`
+  save the remote is told that the save is still on that screen and goes to the server later. When
+  nothing is saved (nobody plays by name, or the console's games cannot be saved here) the control
+  is "Stop", and its question says "This game does not keep progress."
+- **Screen off.** `GET /device/:id/off` and `/toggle` first ask the screen for every control it
+  offers that saves (`savingControlsOf`), so a game is saved and closed. The wait is that of Save
+  and stop, 12 seconds; then the screen goes off in any case. A TV turned off with its own remote,
+  or by a call or the ambient schedule, does not ask.
+- **Reloads.** A reload that the app itself starts (`reloadPage` in
+  `frontend/src/lib/reloadGuard.js`: a new build, a missing chunk, the `reload` command, Home's
+  last resort, a socket that stays down) waits up to 5 seconds for the running game to save. A
+  reload from outside, by the browser or a kiosk's watchdog, cannot wait: up to 15 seconds of
+  play can be lost. Either way the same game opens again, also outside the play hours.
+- **What was on before.** A film that the game replaced is forgotten the moment it leaves the
+  screen (`ScreenSessionControlsHost`), so a page that dies in play does not bring it back.
+- **Time up.** When the play budget is spent the game saves and the app closes by itself.
+  If the save is refused, the game stays, stopped, with its message.
+- **Keys.** Escape on a keyboard opens and closes the game menu. Back on a remote
+  (the TV's or the phone's) saves and closes.
+- **Two sends of one game.** The second waits until the first has closed, and starts a
+  new session under its own `sendId`.
+- **A page killed in play** loses at most the time since the last autosave (15 s).
+
+`gameRuntimes()` (`browser/runtimes.mjs`, its own entry so that asking does not load the player) answers what
+this screen can run, such as `['gb:web', 'gbc:web']`: every system of the library when
+the browser has WebGL and WebAssembly, else `[]`. A failed library read answers `null`: not
+known yet. `ScreenSessionPublishers` asks on a screen that takes commands. After `null` it asks
+again after 5 seconds, then after twice as long each time up to 5 minutes, and at once when the
+connection to the server comes back. The screen says the answer in the `games` words of its
+[capabilities](../media/media-app-technical.md#receiver-capabilities-remote-control-protocol-step-3).
+
+Test: `tests/isolated/e2e/browser-platform/screen-game.runtime.test.mjs`, with a
+stand-in core against the real save server code.
+
+### Putting it into service, and undoing it
+
+- **Reload every screen once.** A page that was open before the new build does not say which
+  games it can run, so the Library does not offer that screen for games until it has reloaded.
+- **Play hours reach further.** They now also bind web games that somebody opens by hand on a
+  screen or in a browser ([who may](./arcade-game-sessions.md#a-game-opened-by-hand-in-a-browser)).
+  The garage arcade is not asked and keeps its own start card.
+- **Phone apps from before this build** show the reason of a refused game, because the answer
+  carries it in `message` too ([before a game starts](./arcade-game-sessions.md#before-a-game-starts)).
+- **Undo.** Deploy the previous build and reload the screens.
 
 ## The settle barrier
 
@@ -182,6 +276,10 @@ harness under SwiftShader runs at a few frames a second, so its presses must be
 held for a second or more.
 
 ## Volume
+
+A browser that has saved no level starts at the host's `startLevel`, 70 unless it says
+otherwise. In the game app the screen's master volume and mute multiply the game's own
+level (`followsScreenVolume`), from the first sample and at every change.
 
 `EJS_volume` must carry the user's **persisted** level. EmulatorJS re-asserts
 `config.volume` during its start chain, so a hard-coded default overwrites anything

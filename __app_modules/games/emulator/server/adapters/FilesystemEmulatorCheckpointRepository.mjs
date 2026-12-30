@@ -3,6 +3,10 @@ import { Readable } from 'node:stream';
 import { createHash, randomUUID } from 'node:crypto';
 import { readBinaryFromPath, readDirectory, writeBinaryAtomic } from '#system/utils/FileIO.mjs';
 import { IEmulatorCheckpointRepository } from '../application/ports/IEmulatorCheckpointRepository.mjs';
+import { captureTime } from '../domain/captureTime.mjs';
+import { inGameSave } from '../domain/inGameSave.mjs';
+import { nextRestorePoint } from '../domain/restorePoint.mjs';
+import { putBack } from '../domain/savedGame.mjs';
 import { assertSafeSegment } from './emulatorFileSupport.mjs';
 import { checkpointDirectory, withEmulatorSaveLock } from './emulatorSaveLock.mjs';
 
@@ -31,10 +35,14 @@ function same(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
 /** Immutable content blobs and revision records, published by one durable head. */
 export class FilesystemEmulatorCheckpointRepository extends IEmulatorCheckpointRepository {
   #root;
-  constructor({ emulationDir } = {}) {
+  #logger;
+  #now;
+  constructor({ emulationDir, logger = null, now = () => new Date() } = {}) {
     super();
     if (!emulationDir) throw new Error('Checkpoint repository requires emulationDir');
     this.#root = emulationDir;
+    this.#logger = logger;
+    this.#now = now;
   }
   #directory(key) { return checkpointDirectory(this.#root, key); }
   #head(key) {
@@ -75,15 +83,16 @@ export class FilesystemEmulatorCheckpointRepository extends IEmulatorCheckpointR
   #materialize(key, record) {
     return { ...record, snapshot: this.#blob(key, record.artifacts.snapshot), battery: this.#blob(key, record.artifacts.battery) };
   }
+  /** Throws when the marker of versioned saves is damaged: nothing opens until it is repaired. Returns whether there is one. */
+  #assertMarkerIntact(key) {
+    const marker = optionalBytes(path.join(this.#directory(key), 'protected.json'));
+    if (marker && parse(marker).schema !== 1) throw corrupt('Invalid checkpoint protection marker');
+    return Boolean(marker);
+  }
   async protect(key) {
     return withEmulatorSaveLock(this.#root, key, () => {
-      const file = path.join(this.#directory(key), 'protected.json');
-      const existing = optionalBytes(file);
-      if (existing) {
-        if (parse(existing).schema !== 1) throw corrupt('Invalid checkpoint protection marker');
-        return;
-      }
-      writeBinaryAtomic(file, Buffer.from(JSON.stringify({ schema: 1 })), { durable: true });
+      if (this.#assertMarkerIntact(key)) return;
+      writeBinaryAtomic(path.join(this.#directory(key), 'protected.json'), Buffer.from(JSON.stringify({ schema: 1 })), { durable: true });
     });
   }
   getArtifactResource(key, kind) {
@@ -99,11 +108,12 @@ export class FilesystemEmulatorCheckpointRepository extends IEmulatorCheckpointR
     return head ? this.#record(key, head) : null;
   }
   async read(key) {
+    this.#assertMarkerIntact(key); // a caller that only looks has not been through `protect`
     const head = this.#head(key);
     return head ? this.#materialize(key, this.#record(key, head)) : null;
   }
-  async history(key) {
-    let ref = this.#head(key);
+  /** The record a reference names, and every record before it, newest first. */
+  #chain(key, ref) {
     const records = [];
     const seen = new Set();
     while (ref) {
@@ -115,11 +125,38 @@ export class FilesystemEmulatorCheckpointRepository extends IEmulatorCheckpointR
     }
     return records;
   }
+  async history(key) { return this.#chain(key, this.#head(key)); }
   async readRevision(key, revision) {
     assertSafeSegment(revision);
     const record = (await this.history(key)).find(item => item.revision === revision);
     if (!record) throw fail('ENOENT', 'Checkpoint revision not found in committed history');
     return this.#materialize(key, record);
+  }
+  /**
+   * The save that was the latest before this one, for the restore point, or null when that cannot be known: then
+   * there is no way back, never one to an older save. A fault here must not stop the save; it is logged.
+   */
+  #latestSave(key, current, repair) {
+    try {
+      let latest = current;
+      if (repair) {
+        // `current` was picked by hand here, and the pointer to the latest save may be the damaged part.
+        latest = readDirectory(path.join(this.#directory(key), 'revisions')).filter(file => file.endsWith('.json') && validId(file.slice(0, -5)))
+          .map(file => this.#record(key, this.#sealedReference(key, file.slice(0, -5))))
+          .reduce((a, b) => (a && a.createdAt > b.createdAt ? a : b), null);
+      }
+      if (!latest || latest.origin) return latest;
+      // No origin: from before saves had one, or, when an earlier save has one, written after a rollback of the server.
+      return this.#chain(key, latest.parent).some(record => record.origin) ? null : latest;
+    } catch (error) {
+      this.#logger?.warn?.('emulator.checkpoint.way_back_unknown', { system: key.system, gameId: key.gameId, code: error.code ?? error.name });
+      return null;
+    }
+  }
+  /** What is known of the last save inside the game. A damaged older save costs the time, never this save. */
+  #inGameSave(key, latest, next) {
+    try { return inGameSave(latest, latest?.parent ? this.#record(key, latest.parent) : null, next); }
+    catch (error) { if (error.code !== 'ECHECKPOINTCORRUPT') throw error; return {}; }
   }
   #sealedReference(key, revision) {
     assertSafeSegment(revision);
@@ -168,7 +205,7 @@ export class FilesystemEmulatorCheckpointRepository extends IEmulatorCheckpointR
     const source = payload.sourceRevision ? await this.readRecoveryRevision(key, payload.sourceRevision) : null;
     if (!source && !['import', 'reset'].includes(payload.intent)) throw invalid('An explicit repair selection is required');
     const kind = source ? (source.kind === 'reset' ? 'reset' : 'recover') : payload.intent;
-    return this.#commit(key, { ...payload, expectedRevision: source?.revision ?? null,
+    return this.#commit(key, { ...payload, ...(source ? putBack(source, payload.provenance) : {}), expectedRevision: source?.revision ?? null,
       snapshot: kind === 'reset' ? null : source ? source.snapshot : payload.snapshot,
       battery: kind === 'reset' ? null : source ? source.battery : payload.battery,
       kind, restoredFrom: source?.revision,
@@ -242,9 +279,26 @@ export class FilesystemEmulatorCheckpointRepository extends IEmulatorCheckpointR
         // Verify staged contents before publication; never publish a partial bundle.
         this.#blob(key, artifacts[name]);
       }
+      // A late save belongs to whoever started its sitting, even when the caller acts for a newer send.
+      const sitting = current?.sessionId === sessionId ? current.origin : null;
+      const origin = checkpoint.origin && { ...checkpoint.origin, ...(sitting ? { actor: sitting.actor } : {}) };
+      // Sealed with the save, so the current save and its way back are always published together.
+      const restorePoint = origin && nextRestorePoint(this.#latestSave(key, current, repair), { key: identity(key), origin });
+      const createdAt = this.#now().toISOString();
+      // What was moved here or put back keeps the times it had, as far as they are known.
+      const capturedAt = kind === 'save' ? captureTime({ claimed: checkpoint.capturedAt, latest: current, now: createdAt })
+        : kind !== 'reset' && checkpoint.capturedAt ? captureTime({ claimed: checkpoint.capturedAt, latest: null, now: createdAt }) : null;
+      const inGame = kind === 'save' ? this.#inGameSave(key, current, { kind, createdAt, capturedAt, artifacts })
+        : battery ? { batteryAt: checkpoint.batteryAt, batteryIsNew: kind === 'recover' && checkpoint.batteryIsNew } : {};
       const record = { schema: 1, revision: randomUUID(), parent: head, key: identity(key),
-        createdAt: new Date().toISOString(), kind, captureId, sessionId, sequence,
+        createdAt, kind, captureId, sessionId, sequence,
         provenance: JSON.parse(JSON.stringify(provenance)), artifacts,
+        ...(capturedAt ? { capturedAt } : {}),
+        ...(inGame.batteryAt ? { batteryAt: inGame.batteryAt } : {}),
+        ...(inGame.batteryIsNew ? { batteryIsNew: true } : {}),
+        ...(kind === 'recover' && checkpoint.oneCapture ? { oneCapture: true } : {}),
+        ...(origin ? { origin } : {}),
+        ...(restorePoint ? { restorePoint } : {}),
         ...(checkpoint.restoredFrom ? { restoredFrom: checkpoint.restoredFrom } : {}),
         ...(repair ? { repairToken: repair.expectedHeadToken } : {}),
       };

@@ -249,7 +249,7 @@ The web and the phone say and offer the same for one activity. The `says` and `a
 - **Picture:** the cover, or the item's thumbnail.
 - **A player's buttons:** the actions of the `media.playback` whose session is on, also under a slideshow or behind a score. With no such row, those of the primary activity, which may be of an unknown kind.
 - **A document's buttons:** its own actions, beside the player's.
-- **An app's own buttons:** the `controls` of the primary activity, with the labels as they come. A viewer knows none of them by name. It draws one with `available: false` as disabled, and asks before it sends one with `confirm`.
+- **An app's own buttons:** the `controls` of the primary activity, with the labels as they come. A viewer knows none of them by name. It draws one with `available: false` as disabled, and asks before it sends one with `confirm`. When that activity lists no player's command (an empty `controlTarget`) and no player's session is on, the web draws its controls in place of the player's, Stop and "Stop and turn the screen off" included (`endsItself` in `frontend/src/lib/deviceActivity/activityActions.js`): the screen would refuse them. Devices and the device's own page go by the same function and draw the same `ActivityControls`. The bar at the foot of the Library has no buttons then and opens the device's page. The volume stays.
 
 ### When an offer is checked again
 
@@ -265,15 +265,16 @@ A button may be a moment old, so Station looks at the item again before it sends
 
 ### Giving an activity controls
 
-Pass `controls` with the activity: `useDeviceActivity({ schema, payload, controls: [{ id, label, confirm, available, run }] })`. The report carries everything but `run`, which stays on the page. No screen, station or viewer code changes. `run` may answer `{ ok: false, code, error }`. Offer only what the app can already do, and leave out a control that has no meaning now.
+Pass `controls` with the activity: `useDeviceActivity({ schema, payload, controls: [{ id, label, confirm, available, saves, warning, run }] })`. The report carries everything but `run`, which stays on the page. No screen, station or viewer code changes. `run` may answer `{ ok: false, code, error }`, or `{ ok: true, note }`: words that the web and the phone show to whoever asked, also when the activity has ended. `warning` (at most 120 characters) says what is lost; a viewer shows it with the question that `confirm` asks. Offer only what the app can already do, and leave out a control that has no meaning now.
 
-A viewer sends `POST /api/v1/device/:deviceId/activity-control` with `commandId`, `activityId`, `action` (the control's `id`) and, for one that asks first, `confirmed: true`. It passes the same access check as every other command to a screen. The station answers 409 `CONTROL_UNAVAILABLE` for what the activity does not offer now, and `CONFIRMATION_REQUIRED` where the person was not asked. The screen checks again before it runs it. From a terminal: `dscli device controls ID` and `dscli device do ID CONTROL`.
+A viewer sends `POST /api/v1/device/:deviceId/activity-control` with `commandId`, `activityId`, `action` (the control's `id`) and, for one that asks first, `confirmed: true`. It passes the same access check as every other command to a screen. The station answers 409 `CONTROL_UNAVAILABLE` for what the activity does not offer now, and `CONFIRMATION_REQUIRED` where the person was not asked. The screen checks again before it runs it. The station waits 5 seconds for the answer, or 12 for a control with `saves: true`, which saves before it answers. From a terminal: `dscli device controls ID` and `dscli device do ID CONTROL`.
 
 | Activity | Controls |
 | --- | --- |
 | Art | Next picture, and Close for a picture somebody opened. The one a screen rests on stays. |
 | Workout | End workout (asks) |
 | Piano game | Leave game (asks until it is over) |
+| Emulator game sent to or opened on a screen | Save and stop (asks). Answers after the save, with a `note` when the save is still on that screen; when it is refused the game stays and the answer is `SAVE_FAILED`. A game whose progress is not kept has Stop instead, with a `warning` |
 | Video call | Hang up (asks) |
 | Camera | Close |
 

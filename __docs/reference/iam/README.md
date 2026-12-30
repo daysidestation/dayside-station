@@ -42,6 +42,22 @@ A child visiting another home keeps their home membership. The design lets the h
 4. [Authorization](../../../__capabilities/authorization/server/) coordinates additional evaluators where required. For example, a parent exception can satisfy a particular State Gate. The action still needs IAM permission. A personal meal tracker has no inherent dependency on State Gates.
 5. The server checks the authorized data projection or command target at dispatch. A browser menu is only a presentation choice.
 
+## Starting a game for someone else
+
+A game keeps its progress under the person who plays it, so starting one for another person is a permission. [gamePlayers.mjs](../../../__backend/src/5_composition/modules/gamePlayers.mjs) gives the one answer:
+
+| Who asks | Whose game they may start |
+| --- | --- |
+| Any member | Their own |
+| Scoped sign-in: a guardian | Their own child's or teen's, by the member list. No role stands in for it |
+| Without scoped sign-in: `owner` or `parent` on the profile | Any child's or teen's, by the age class of the member list |
+
+With scoped sign-in a parent therefore needs guardianship of each child, stored on the member list as the role `guardian.<child id>`. Household setup and the import of an older household do not create it today, so until it is assigned a parent can start only their own game.
+
+A child or teen starts only their own game, whatever roles they were given. Another adult's game, a sibling's, and the game of a person whose age is unknown are refused. So is every request when either person is no active member, or when the member list cannot be read. When nobody is signed in, a request from home may name any member until the access rules are enforced ([warning mode](warning-mode.md)); from elsewhere, and under Enforce, it is refused. Without scoped sign-in, one member's unreadable profile leaves that member with their own game and changes nothing for the others; the log names them (`games.member_record_unreadable`). The roles are the `games.start-for-member` row of the [role table](permission-matrix.md#checks-that-ask-a-role-directly).
+
+Whoever this rule lets start a child's game, by role or as a guardian, also counts as a parent for play hours, which [do not bind parents](../gaming/arcade-game-sessions.md#before-a-game-starts). With scoped sign-in the member list's `owner` and `parent` roles count for the play hours too, although they start no child's game. A child or teen never counts, and an adult with none of these is bound.
+
 ## Find the right reference
 
 Modes and the Admin view:

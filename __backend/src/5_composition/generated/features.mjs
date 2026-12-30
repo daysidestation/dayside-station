@@ -373,7 +373,9 @@ export const FEATURES = [
       "Fitness",
       "Phone and tablet games"
     ],
-    "screenApps": []
+    "screenApps": [
+      "game"
+    ]
   },
   {
     "id": "feed",

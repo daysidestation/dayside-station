@@ -2,6 +2,7 @@
 // In-memory SessionController used by UI work before (and in tests instead
 // of) the real engine. Conforms to controllerShape; the conformance suite
 // runs against it too, so UI built on the mock binds to the real thing.
+import { formatOf } from '@shared-contracts/media/itemFormat.mjs';
 import { createIdleSessionSnapshot } from '@shared-contracts/media/shapes.mjs';
 
 let mockIdCounter = 0;
@@ -28,7 +29,7 @@ export function createMockController({ kind = 'local', id = `mock-${++mockIdCoun
     queueItemId: `qi-${++mockIdCounter}`,
     contentId: input.contentId,
     title: input.title ?? input.contentId,
-    format: input.format ?? 'video',
+    format: formatOf(input),
     priority: input.priority ?? 'queue',
     addedAt: new Date().toISOString(),
   });

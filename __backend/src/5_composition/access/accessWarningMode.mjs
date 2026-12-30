@@ -43,7 +43,7 @@ import * as backgroundServicePolicy from '#apps/auth/backgroundService.mjs';
  */
 const minute = 60_000;
 
-function cached(clock, lifetimeMs, read) {
+export function cached(clock, lifetimeMs, read) {
   const kept = new Map();
   const current = key => {
     const entry = kept.get(key);

@@ -81,6 +81,26 @@ it('lets the operator of the devices list and do them, in a command the screen a
   handle.dispose();
 });
 
+it('says what is lost before it asks, and afterwards what the screen says of it, also once the app has gone', async () => {
+  const lost = 'The kite is not kept.';
+  const handle = registerActivity({ schema: 'app.running', label: 'Kite', payload: { appId: 'kite' }, focused: true,
+    controls: [{ id: 'cut', label: 'Cut', confirm: true, warning: lost, run: () => ({ ok: true, note: 'It is in the tree.', other: 1 }) }] });
+  const { service, page } = read();
+  expect(validate(service.current('tv').activities[0])).toBe(true);
+  expect(controlsOf(page.activities[0])).toEqual([{ id: 'cut', label: 'Cut', confirm: true, warning: lost }]);
+  const view = render(<ActivityControls deviceId="tv" activity={page} />);
+  expect(screen.queryByText(lost)).toBeNull();
+  fireEvent.click(screen.getByText('Cut'));
+  expect(screen.getByText(lost)).toBeTruthy();
+  DaysideAPI.mockResolvedValueOnce(await runActivityControl({ activityId: page.activities[0].id, action: 'cut' }));
+  await act(async () => { fireEvent.click(screen.getByText('Yes, cut')); });
+  view.rerender(<ActivityControls deviceId="tv" activity={{ ...page, activities: [] }} />);
+  expect(screen.getByRole('status').textContent).toBe('It is in the tree.');
+  view.rerender(<ActivityControls deviceId="other" activity={{ ...page, activities: [] }} />);
+  expect(screen.queryByRole('status')).toBeNull();
+  handle.dispose();
+});
+
 it('keeps them from the short view and from a reader who may not work the screen', () => {
   const handle = registerActivity({ schema: 'app.running', label: 'Kite', payload: { appId: 'kite' }, controls: [{ id: 'a', label: 'A', run() {} }] });
   expect(controlsOf(read(may, 'summary').page.activities[0])).toEqual([]);

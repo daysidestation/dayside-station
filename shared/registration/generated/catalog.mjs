@@ -86,6 +86,12 @@ export const launchDefinitions = {
     "param": {
       "name": "person"
     }
+  },
+  "game": {
+    "label": "Game",
+    "param": {
+      "name": "game"
+    }
   }
 };
 
@@ -739,6 +745,18 @@ export const capabilities = {
         "standalone",
         "agenda",
         "layout",
+        "remote"
+      ]
+    }
+  },
+  "game": {
+    "feature": "emulator",
+    "launch": {
+      "key": "game",
+      "requires": [],
+      "optional": [],
+      "modes": [
+        "standalone",
         "remote"
       ]
     }

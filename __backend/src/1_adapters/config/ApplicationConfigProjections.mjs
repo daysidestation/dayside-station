@@ -44,14 +44,6 @@ export class HouseholdConfigProjection {
       .find((device) => device.type === 'barcode-scanner')?.target_screen || null;
   }
 
-  findDeviceByConstraint(constraint, householdId) {
-    for (const [id, device] of Object.entries(this.#devices(householdId))) {
-      if (constraint === 'android' && device.content_control?.fallback?.provider === 'adb') return id;
-      if (device.type?.includes(constraint)) return id;
-    }
-    return null;
-  }
-
   barcodeTopology(householdId) {
     const devices = this.#devices(householdId);
     const scannerIds = [];

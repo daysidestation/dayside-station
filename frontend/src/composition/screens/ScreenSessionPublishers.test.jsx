@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render } from '@testing-library/react';
 
 vi.mock('../../services/WebSocketService.js', () => ({
-  wsService: { send: vi.fn() },
+  wsService: { send: vi.fn(), onStatusChange: () => () => {} },
 }));
 
 // Fake bus — return a stable Map-based bus the publishers can subscribe to.

@@ -40,7 +40,22 @@ describe('planQuiet', () => {
 
   it('leaves alone what is in use without playback, and what is only remembered', () => {
     const now = new Map([['livingroom-tv', { kind: 'inUse', sure: true }], ['office-tv', { kind: 'playing', sure: false }]]);
-    for (const verb of ['pause', 'stop']) expect(planQuiet(verb, { devices, on: now, getEntry })).toEqual({ targets: [], missed: [] });
+    for (const verb of ['pause', 'stop']) expect(planQuiet(verb, { devices, on: now, getEntry })).toEqual({ targets: [], missed: [], left: [] });
+  });
+
+  const game = (over = {}) => ({ activities: [{ id: 'game-1', schema: 'game.session', version: 1, label: 'Sample Game', primary: true, payload: { gameId: 'gb/sample-game', title: 'Sample Game' }, ...over }] });
+  it.each(['inUse', 'playing'])('stop leaves a game on (%s), and names it with the device it is on', (kind) => {
+    const now = new Map([...ON, ['office-tv', { kind, sure: true }]]);
+    const plan = planQuiet('stop', { devices, on: now, getEntry, activities: new Map([['office-tv', game()]]) });
+    expect(plan.targets.map((t) => t.id)).toEqual(['livingroom-tv']);
+    expect(plan.left).toEqual([{ id: 'office-tv', deviceId: 'office-tv', name: 'Office', title: 'Sample Game', activityId: 'game-1', contentId: 'gb/sample-game' }]);
+  });
+  it('knows a game by what the device reports when it tells no activity', () => {
+    const item = { contentId: 'retroarch:gb/sample-game', format: 'game', title: 'Sample Game' };
+    const plan = planQuiet('stop', { devices, on: ON, getEntry: () => ({ snapshot: { state: 'playing', currentItem: item } }) });
+    expect(plan.targets).toEqual([]);
+    expect(plan.left[0]).toMatchObject({ title: 'Sample Game', activityId: null, contentId: 'retroarch:gb/sample-game' });
+    expect(plan.left).toHaveLength(2);
   });
 
   it('stops anything active, paused included', () => {
@@ -75,12 +90,12 @@ const storeOf = (roster, lookup) => {
 };
 const noHouse = { devices: [], store: { getEntry: () => null, getAll: () => NO_ENTRIES, subscribeAll: () => () => {} } };
 
-function harness({ controllers, localTransport, resumable = null, roster = devices, lookup = getEntry }) {
+function harness({ controllers, localTransport, resumable = null, roster = devices, lookup = getEntry, activities }) {
   let captured;
   const setResumable = vi.fn();
   const recordLocal = vi.fn();
   const fleet = {
-    devices: roster, store: storeOf(roster, lookup), quiet: { resumable, setResumable },
+    devices: roster, store: storeOf(roster, lookup), quiet: { resumable, setResumable }, activities,
   };
   function Probe() { captured = useHouseQuiet(); return null; }
   render(
@@ -226,6 +241,18 @@ describe('useHouseQuiet', () => {
     expect(garage.transport.stop).not.toHaveBeenCalled();
     expect(tv.transport.stop).toHaveBeenCalledWith({ keepMusic: false });
     expect(local.stop).toHaveBeenCalledWith({ keepMusic: false });
+  });
+  it('Stop all sends a game nothing, and hands on what it left', async () => {
+    const office = { transport: { stop: vi.fn() } };
+    const tv = { transport: { stop: vi.fn(async () => ({ ok: true })) } };
+    const activities = new Map([['office-tv', { deviceId: 'office-tv', revision: 1, stale: false, status: { reachable: true },
+      activities: [{ id: 'game-1', schema: 'game.session', version: 1, label: 'Sample Game', primary: true, payload: { gameId: 'gb/sample-game', title: 'Sample Game' } }] }]]);
+    const h = harness({ controllers: { 'livingroom-tv': tv, 'office-tv': office }, localTransport: { stop: vi.fn() }, activities });
+    await act(async () => { await h.get().stopAll(); });
+    expect(office.transport.stop).not.toHaveBeenCalled();
+    expect(h.recordLocal).toHaveBeenCalledWith(expect.objectContaining({ kind: 'stopAll', phase: 'confirmed',
+      command: { copy: { primary: 'Stopped 2 screens', secondary: 'Den TV, This browser' },
+        left: [{ id: 'office-tv', deviceId: 'office-tv', name: 'Office', title: 'Sample Game', activityId: 'game-1', contentId: 'gb/sample-game' }] } }));
   });
   it('Stop all also stops music left behind a screen\'s slideshow — a house-wide stop means quiet', async () => {
     const musicBehind = vi.fn(async () => ({ ok: true }));

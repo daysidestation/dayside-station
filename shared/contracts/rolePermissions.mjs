@@ -25,6 +25,9 @@ export const ROLE_PERMISSIONS = Object.freeze({
   'participants.host-screen': host,
   'participants.manage': row('owner', 'admin', ...host),
   'games.host': host,
+  // Another member's game, when they are a child or a teen. No bare `guardian`: it would allow every child.
+  // A guardian of a named child is asked for as MembershipDirectory.isGuardian (gamePlayers.mjs).
+  'games.start-for-member': row('owner', 'parent'),
   'lessons.publish': row('owner', 'admin', 'sysadmin', 'parent', 'lesson-publisher'),
   'places.edit': row('owner', 'admin', 'sysadmin', 'parent'),
   'piano.attempts.write': row('sysadmin', 'parent', 'kiosk', 'piano-instructor', 'gaming-host'),

@@ -15,6 +15,7 @@
 import { useCallback } from 'react';
 import { useCollectionContinue } from "../household/collectionContinue.js";
 import { isShowItem } from "./showOn.js";
+import { holdsGames, isGame } from "../cast/gameTargets.js";
 import { readingOf } from "../lib/reading.js";
 import { offersShuffle } from "../../../../../__capabilities/content-catalog/browser/kind-labels.mjs";
 import { isContainer } from "../../../../../__capabilities/content-catalog/browser/combobox-state.mjs";
@@ -64,7 +65,7 @@ export function useRowExtras() {
     // Smart long lists: four verbs first, the rest behind the menu's More.
     const menu = splitItemMenu(itemMenuEntries({
       surface: 'row',
-      kind: menuItemKind({ collection: isContainer(item), show: isShowItem(item), reading: readingOf(item) }),
+      kind: menuItemKind({ collection: isContainer(item), show: isShowItem(item), reading: readingOf(item), game: isGame(item), games: holdsGames(item) }),
       shuffle: offersShuffle(item),
       verbs: verbsOf(item),
       where: { elsewhere, short, sentence: where.source === 'ask' ? null : sentence },
@@ -92,8 +93,8 @@ export function useRowLabels() {
     const extras = rowExtrasFor(item);
     const subtitle = startingOnFor(item.id) ?? extras.playingOn?.onLine ?? undefined;
     if (isShowItem(item)) return { playOn: `${sendVerbOf(item)} on…`, subtitle, menu: extras.menu, onMenuMore: extras.onMenuMore, playingOn: extras.playingOn };
-    // Something to read has no ▶: the row opens it.
-    if (readingOf(item)) return { read: true, playOn: `${sendVerbOf(item)} on…`, subtitle, menu: extras.menu, playingOn: extras.playingOn };
+    // Something to read has no ▶, nor has a console: the row opens it.
+    if (readingOf(item) || holdsGames(item)) return { read: true, playOn: `${sendVerbOf(item)} on…`, subtitle, menu: extras.menu, playingOn: extras.playingOn };
     const where = destinationFor(item);
     const { short, sentence } = itemLabels(item, where);
     const elsewhere = where.targetIds.length > 0;
@@ -116,6 +117,8 @@ export function useRowLabels() {
       // Searching for one device: the row says so in words, and offers no other.
       ...(pick ? { playIconOnly: false, playChoice: false, playingOn: null } : {}),
     };
+    // A game's ▶ opens the question which screen, and whose game: there is no list to hold it for, and no Play here.
+    if (isGame(item)) return { ...named, playChoice: false, playHere: null, play: pick ? sentence : short };
     if (isContainer(item)) {
       // The spoken name starts with the words on the button (label in name):
       // "Continue S2E7 on Office Screen", "Play Bluey here".

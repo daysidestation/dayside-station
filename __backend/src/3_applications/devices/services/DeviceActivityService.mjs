@@ -431,6 +431,12 @@ export class DeviceActivityService {
   /** One reader's page of a device's whole record. The router asks for this, so it need not know how a page is cut. */
   page(deviceId,reader,view,cursor) { return project(this.current(deviceId),reader,view,cursor); }
 
+  /** What a device offers now that saves before it ends something: `{ activityId, action }` each. */
+  savingControlsOf(id) {
+    return this.current(id).activities.flatMap(e => controlsOf(e).filter(c => c.saves && c.available !== false)
+      .map(c => ({activityId:e.id,action:c.id})));
+  }
+
   /** A control one of the device's activities offers now, or undefined. */
   controlFor(id,activityId,action) {
     return controlsOf(this.current(id).activities.find(e => e.id === activityId)).find(c => c.id === action);

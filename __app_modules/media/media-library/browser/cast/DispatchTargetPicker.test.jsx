@@ -748,7 +748,7 @@ describe('a document', () => {
       ['browser:0123456789abcdef', { capabilities: { display: ['content'], reading: ['turn', 'close'] } }],
       ['fleet:panel', { capabilities: { display: ['content'] } }],
     ]);
-    const source = { document: { contentId: 'komga:b1', page: 125, range: [125, 128] }, title: 'Kaziranga' };
+    const source = { show: { contentId: 'komga:b1', page: 125, range: [125, 128] }, title: 'Kaziranga' };
     renderView(<MantineProvider>
       <FleetContext.Provider value={{ devices: fleetDevices, store: fleetStore, registry: { ...fleetRegistry, byId }, identity: null }}>
         <DispatchTargetPicker source={source} verb="Read" />
@@ -761,7 +761,7 @@ describe('a document', () => {
     for (const name of ['Hall Panel', 'A laptop', 'Den Speaker']) expect(screen.queryByText(name)).toBeNull();
     fireEvent.click(screen.getByText('Office TV'));
     await waitFor(() => expect(dispatchToTarget).toHaveBeenCalled());
-    expect(dispatchToTarget.mock.lastCall[0]).toMatchObject({ targetIds: ['office-tv'], document: source.document, mode: 'fork', title: 'Kaziranga' });
+    expect(dispatchToTarget.mock.lastCall[0]).toMatchObject({ targetIds: ['office-tv'], show: source.show, mode: 'fork', title: 'Kaziranga' });
   });
 });
 
@@ -801,5 +801,136 @@ describe('a search opened for one device ends with any send', () => {
     fireEvent.click(screen.getByTestId('picker-device-office-tv'));
     await waitFor(() => expect(onComplete).toHaveBeenCalled());
     expect(clear).not.toHaveBeenCalled();
+  });
+});
+
+describe('a screen that comes back while the list is open', () => {
+  const both = [{ id: 'livingroom-tv', name: 'Living Room TV' }, { id: 'office-tv', name: 'Office TV' }];
+  const sources = [['a film', { play: 'plex:1', title: 'A film', item: { contentId: 'plex:1', type: 'movie' } }], ['an album', { play: 'plex:2', title: 'An album', item: { contentId: 'plex:2', type: 'album' } }]];
+  beforeEach(() => { dispatchToTarget.mockReset(); dispatchToTarget.mockResolvedValue(['d1']); fleetEntries = {}; fleetDevices = [both[1]]; });
+  afterEach(() => { fleetDevices = both; castTargetState = { targetIds: [], mode: 'transfer' }; });
+  const back = async (view, element) => { fleetDevices = [...both]; view.rerender(element); await act(async () => {}); };
+
+  it.each(sources)('%s meant for it waits for a press, and goes to the screen that was pressed', async (_name, source) => {
+    castTargetState = { targetIds: ['livingroom-tv'], mode: 'fork' };
+    const picker = () => <DispatchTargetPicker source={{ ...source }} verb="Play" />;
+    const view = render(picker());
+    await back(view, picker());
+    expect(screen.getByTestId('picker-device-livingroom-tv')).toBeInTheDocument();
+    expect(dispatchToTarget).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('picker-device-office-tv'));
+    await waitFor(() => expect(dispatchToTarget).toHaveBeenCalledTimes(1));
+    expect(dispatchToTarget.mock.lastCall[0].targetIds).toEqual(['office-tv']);
+  });
+
+  it.each(sources)('%s is sent by the name the list opened with, never by one given later', async (_name, source) => {
+    const picker = (sendTo) => <DispatchTargetPicker source={source} verb="Play" sendTo={sendTo} />;
+    const view = render(picker(null));
+    await back(view, picker('livingroom-tv'));
+    expect(dispatchToTarget).not.toHaveBeenCalled();
+    view.unmount();
+    render(picker('office-tv'));
+    await waitFor(() => expect(dispatchToTarget).toHaveBeenCalledTimes(1));
+    expect(dispatchToTarget.mock.lastCall[0].targetIds).toEqual(['office-tv']);
+  });
+
+  it('several screens at once: a send that has begun does not gain the one that comes back', async () => {
+    castTargetState = { targetIds: ['livingroom-tv', 'office-tv'], mode: 'fork' };
+    const picker = () => <DispatchTargetPicker source={sources[0][1]} verb="Play" />;
+    const view = render(picker());
+    fireEvent.click(screen.getByTestId('picker-submit'));
+    await back(view, picker());
+    await waitFor(() => expect(dispatchToTarget).toHaveBeenCalledTimes(1));
+    expect(dispatchToTarget.mock.lastCall[0].targetIds).toEqual(['office-tv']);
+  });
+
+  describe('several screens: it comes back unticked, and the button never gains a name by itself', () => {
+    const picker = () => <DispatchTargetPicker source={{ ...sources[0][1] }} verb="Play" />;
+    const [living, office] = both;
+    const row = (device) => screen.getByTestId(`picker-device-${device.id}`);
+    const button = () => screen.getByTestId('picker-submit');
+    const list = async (view, ...devices) => { fleetDevices = devices; view.rerender(picker()); await act(async () => {}); };
+    beforeEach(() => { castTargetState = { targetIds: [living.id, office.id], mode: 'fork' }; });
+
+    it('a remembered pair of which one was away: the press starts only the one that was named', async () => {
+      const view = render(picker());
+      expect(button()).toHaveTextContent('Play on Office TV');
+      await list(view, ...both);
+      expect(row(living)).toHaveAttribute('aria-pressed', 'false');
+      expect(button()).toHaveTextContent(/^Play on Office TV$/);
+      fireEvent.click(button());
+      await waitFor(() => expect(dispatchToTarget).toHaveBeenCalledTimes(1));
+      expect(dispatchToTarget.mock.lastCall[0].targetIds).toEqual([office.id]);
+      // The pair is still what the next chooser opens with.
+      view.unmount();
+      render(picker());
+      for (const device of both) expect(row(device)).toHaveAttribute('aria-pressed', 'true');
+    });
+
+    it('a remembered one that goes and comes back in the open list is unticked too, also when it was the only one', async () => {
+      fleetDevices = [...both];
+      const view = render(picker());
+      await list(view, office);
+      await list(view, ...both);
+      expect(button()).toHaveTextContent(/^Play on Office TV$/);
+      await list(view);
+      await list(view, ...both);
+      expect(button()).toBeDisabled();
+    });
+
+    it('one ticked here stays ticked while the button named nothing without it', async () => {
+      castTargetState = { targetIds: [], mode: 'fork' };
+      fleetDevices = [...both];
+      const view = render(picker());
+      fireEvent.click(screen.getByTestId('picker-multi-toggle'));
+      fireEvent.click(row(living));
+      await list(view, office);
+      expect(button()).toBeDisabled();
+      await list(view, ...both);
+      expect(button()).toHaveTextContent('Play on Living Room TV');
+    });
+
+    it('one ticked here is unticked once something was named without it', async () => {
+      castTargetState = { targetIds: [], mode: 'fork' };
+      fleetDevices = [...both];
+      const view = render(picker());
+      fireEvent.click(screen.getByTestId('picker-multi-toggle'));
+      fireEvent.click(row(living));
+      fireEvent.click(row(office));
+      await list(view, office);
+      expect(button()).toHaveTextContent('Play on Office TV');
+      await list(view, ...both);
+      expect(button()).toHaveTextContent(/^Play on Office TV$/);
+      fireEvent.click(row(office));
+      fireEvent.click(row(living));
+      await list(view, office);
+      fireEvent.click(row(office));
+      fireEvent.click(row(office));
+      await list(view, ...both);
+      expect(button()).toBeDisabled();
+    });
+
+    it('two ticked here go together: the one that comes back first is named without the other', async () => {
+      castTargetState = { targetIds: [], mode: 'fork' };
+      fleetDevices = [...both];
+      const view = render(picker());
+      fireEvent.click(screen.getByTestId('picker-multi-toggle'));
+      fireEvent.click(row(living));
+      fireEvent.click(row(office));
+      await list(view);
+      await list(view, office);
+      await list(view, ...both);
+      expect(button()).toHaveTextContent(/^Play on Office TV$/);
+    });
+
+    it('a remembered aim that goes away does not tick this device in its place', async () => {
+      const aim = () => <DispatchTargetPicker intent="destination" />;
+      castTargetState = { targetIds: [living.id], mode: 'fork' };
+      fleetDevices = [...both];
+      const view = render(aim());
+      fleetDevices = [office];
+      view.rerender(aim());
+      expect(screen.getByTestId('picker-this-device')).toHaveAttribute('aria-pressed', 'false');
+    });
   });
 });

@@ -117,6 +117,12 @@ describe('every row shows the place it plays', () => {
     const record = { ...recordOf(made), listenedSec: min(30) };
     for (const [row, media] of rowsOf(record)) expect([media, row.playhead]).toEqual([media, [playedFrom(row, media, record)].flat()[0]]);
   });
+  // A game goes on from its own save, so an old record with a place in one is no row.
+  it.each(CASES)('%s: a game has none', (_name, made) => {
+    const record = { ...recordOf(made), contentId: 'retroarch:gb/sample-game', namespaceId: 'retroarch' };
+    expect(buildCarryOn([record]).items).toEqual([]);
+    expect(resumePlan(resolveHouseholdEntry(record.contentId, { data: { items: buildHouseholdRecent([record]) } }).entry)).toEqual({ kind: 'start' });
+  });
   it('and there are rows to judge', () => {
     const rows = CASES.flatMap(([, made]) => rowsOf({ ...recordOf(made), listenedSec: min(30) }));
     expect(rows.filter(([row, media]) => media === 'video' && !row.lastPlace).length).toBeGreaterThan(5);

@@ -11,16 +11,35 @@ import express from 'express';
 import { splatPath } from '#api/utils/wildcard.mjs';
 
 /**
+ * Who asks: the session's member, never a field of the request, and only on a device of their own. A session on
+ * a shared screen does not prove who is standing there, nor does one on a page that does not say where it runs.
+ * Any id without `fleet:` counts as the person's own: it is a browser no household screen has claimed. A shared
+ * computer, or a household screen on a page that does not name it, is taken for one too.
+ * @param {(deviceId: string) => string|null} ownerOfDevice  the member the device belongs to, or null for a shared one
+ * @returns {(req: object) => string|null}
+ */
+export const createSenderOf = (ownerOfDevice) => (req) => {
+  const user = req.user?.sub;
+  if (!user || req.deviceIdSource !== 'header') return null;
+  const [kind, id] = [req.deviceId.slice(0, 6), req.deviceId.slice(6)];
+  return kind !== 'fleet:' || ownerOfDevice(id) === user ? user : null;
+};
+
+/**
  * Create launch API router
  *
  * @param {Object} config
  * @param {Object} config.launchService - LaunchService for orchestrating content launches
+ * @param {Function} [config.ownerOfDevice] - (deviceId) => the member the device belongs to, or null for a shared one
  * @param {Object} [config.logger] - Logger instance
  * @returns {express.Router}
  */
 export function createLaunchRouter(config) {
-  const { launchService, resolveAccessContext = null, logger = console } = config;
+  const { launchService, resolveAccessContext = null, ownerOfDevice = () => null, logger = console } = config;
   const router = express.Router();
+  const isTheirs = (user, deviceId) => ownerOfDevice(deviceId) === user;
+
+  const senderOf = createSenderOf(ownerOfDevice);
 
   /**
    * POST / - Launch content on a target device
@@ -40,7 +59,7 @@ export function createLaunchRouter(config) {
 
     try {
       const accessContext = resolveAccessContext ? await resolveAccessContext(req,{targetDeviceId,activityId:contentId}) : undefined;
-      const result = await launchService.launch({ contentId, targetDeviceId, ...(accessContext && {accessContext}) });
+      const result = await launchService.launch({ contentId, targetDeviceId, senderId: senderOf(req), ...(accessContext && {accessContext}) });
       res.json(result);
     } catch (error) {
       const status = error.status ?? (error.name === 'ValidationError' ? 400
@@ -58,8 +77,9 @@ export function createLaunchRouter(config) {
   /**
    * GET /intent/:contentId - Resolve launch intent params for a content ID.
    * Returns { target, params } a kiosk can use to launch apps directly
-   * without ADB. Query `device` = the calling kiosk.
-   * A launch the gate refuses answers 403 { code: PLAY_TIME_NEEDED | NOT_ELIGIBLE }.
+   * without ADB. Query `device` = the calling kiosk; without one nobody knows who asks or where.
+   * Query `order` = the id that came with a launch sent to it, which tells the server who sent it.
+   * A refused start answers 409 { code: OUTSIDE_SCHEDULE | SCHEDULE_UNREADABLE | PLAY_TIME_NEEDED | NOT_ELIGIBLE }.
    */
   router.get('/intent{/*splat}', async (req, res) => {
     const contentId = splatPath(req);
@@ -69,10 +89,13 @@ export function createLaunchRouter(config) {
 
     try {
       const accessContext = resolveAccessContext ? await resolveAccessContext(req,{activityId:contentId}) : undefined;
-      // ?device= names the kiosk that will start the intent (the launch gate
-      // checks paid game time on that screen).
-      const deviceId = typeof req.query?.device === 'string' && req.query.device ? req.query.device : null;
-      const result = await launchService.resolveIntent(contentId, accessContext, { deviceId });
+      // ?device= names the kiosk that will start the intent: the start is checked for that screen.
+      const named = (name) => (typeof req.query?.[name] === 'string' && req.query[name] ? req.query[name] : null);
+      const deviceId = named('device');
+      // The screen asks for itself, so the session counts only on a device of that person's own.
+      const sender = senderOf(req);
+      const senderId = sender && deviceId && isTheirs(sender, deviceId) ? sender : null;
+      const result = await launchService.resolveIntent(contentId, accessContext, { deviceId, senderId, orderId: named('order') });
       if (!result) {
         return res.status(404).json({ error: 'No launch intent found for ' + contentId });
       }
