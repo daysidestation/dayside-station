@@ -162,9 +162,9 @@ function PhonePage({ deviceId }) {
   useEffect(() => { mediaLog.phoneKeepsPageShown?.({ deviceId }); }, [deviceId]);
   // A wide window has room for the house's devices beside the phone; the way back heads that list.
   const devices = useKeepsDevices();
-  const beside = useMediaQuery('(min-width: 1280px)') === true && !!devices;
+  const beside = useMediaQuery('(min-width: 1280px)', false, { getInitialValueInEffect: false }) === true && !!devices;
   // A phone that lists something keeps the how-to short: the list is what the page is for.
-  const narrow = useMediaQuery('(max-width: 640px)') === true;
+  const narrow = useMediaQuery('(max-width: 767px)', false, { getInitialValueInEffect: false }) === true;
 
   const back = (
     <Button variant="subtle" color="gray" size="compact-sm" className="keeps-back house-action" leftSection={<IconArrowLeft size={16} aria-hidden />}

@@ -9,8 +9,8 @@
   --media-dock-video-w: 96px;
 
   // The colours are the house's, under the names below. The accent marks the selected scope and focus.
-  // One left edge: the fixed content gutter (24 px laptop, 16 px phone).
-  --media-gutter: 16px;
+  // One left edge: the content gutter, 16 px on a phone and growing with the window to 24 px.
+  --media-gutter: clamp(16px, 2vw + 8px, 24px);
   --media-rail-w: 4.5rem; // 72px; its labels grow with the text
   font-family: var(--mantine-font-family);
   font-size: 1rem;
@@ -56,9 +56,6 @@ html:has(.media-app)[data-mantine-color-scheme],
   --mantine-color-default-border: var(--media-control-line);
 }
 
-@media (min-width: 48em) {
-  .media-app { --media-gutter: 24px; }
-}
 
 // Chrome Android turns downward overscroll of the ROOT scroller into
 // pull-to-refresh, which remounts the app and destroys in-flight search and

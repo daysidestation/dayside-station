@@ -511,7 +511,7 @@
 // Phone: four (now five, with Play on a screen) 44 px controls leave a 390 px handle no room for its own title
 // (it measured 40 px wide). A narrower video dock and tighter gaps give the
 // title back about 100 px without hiding or shrinking any control.
-@media (max-width: 480px) {
+@media (max-width: 767px) {
   .mini-player {
     --media-dock-video-w: 64px;
     gap: var(--mantine-spacing-xs);
@@ -868,7 +868,7 @@
 
   .browse-header__title { line-height: 1.15; }
 
-  @media (max-width: 480px) {
+  @media (max-width: 767px) {
     grid-template-columns: 96px minmax(0, 1fr);
     grid-template-areas: "art top" "body body";
     column-gap: var(--mantine-spacing-sm);
@@ -972,13 +972,13 @@
 // Row 1 on a phone, wherever it sits (info view or Browse header).
 // The Play control takes the width; More keeps its own and sits at the right
 // end. With a Shuffle switch, Play has the line and the two follow under it.
-@media (max-width: 480px) {
+@media (max-width: 767px) {
   .browse-header .detail-row-one,
   .detail-view .detail-row-one {
     flex-wrap: wrap;
     > .mantine-Button-root { flex: 0 0 auto; margin-left: auto; padding-inline: var(--mantine-spacing-xs); }
-    // Large text leaves it no room beside More: then it has the line.
-    > .detail-play-split { flex: 1 1 min(100%, 12rem); }
+    // Large text leaves it no room beside More: then it has the line. It stays a button on a wide phone.
+    > .detail-play-split { flex: 1 1 min(100%, 12rem); max-width: 28rem; }
     &:has(.detail-shuffle-switch) > .detail-play-split { flex: 1 0 100%; }
   }
 }

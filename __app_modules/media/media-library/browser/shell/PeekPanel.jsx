@@ -268,7 +268,7 @@ function DevicePage({ deviceId }) {
   // On a phone with a queue to steer, what played earlier waits under one
   // line: the queue is the list in use. With nothing queued it is the page's
   // list and stays open, as it does in its own column on a wide window.
-  const phone = useMediaQuery('(max-width: 767px)') === true;
+  const phone = useMediaQuery('(max-width: 767px)', false, { getInitialValueInEffect: false }) === true;
   const foldHistory = phone && hasQueue && !liveOnly;
   const [historyOpen, setHistoryOpen] = useState(false);
   useEffect(() => { setHistoryOpen(false); }, [deviceId]);

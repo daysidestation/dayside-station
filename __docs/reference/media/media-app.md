@@ -1968,7 +1968,7 @@ browse-section-<kind>`, `browse-other-sources` when the Other sources line is fo
   what they are ("Seasons", "Episodes"), each a link to its own page, and
   **See all N** to the collection's Catalog page. It reads the same first page
   Catalog does and plays nothing.
-- **Under 1180px** the rows, or a single item's table of facts, go under the words. **On a phone** the art is
+- **Under 1200px** the rows, or a single item's table of facts, go under the words. **On a phone** the art is
   small beside the title; row 1 follows across the width (Play takes the room,
   More ⋯ keeps its own width at the right; with a Shuffle switch Play has the
   line and the switch and More follow), then the words, the facts and the
@@ -3051,7 +3051,7 @@ contexts plays come from are the things the start page offers to start.
     sitting's items, and the dimmest (still over 4.5:1) for where, when and
     how many. A day's heading stays at the top while its rows scroll under
     it, and the list fades out at the lower edge.
-    On a phone (480px and under) the row is picture, then the name on the
+    On a phone (under 768px) the row is picture, then the name on the
     row's full width, then the support line ending in the start time. A
     closed row's name keeps to two lines and the open row shows it whole; a
     long support line breaks into two even lines. A run of music named by
@@ -3248,6 +3248,32 @@ so it is a setting of the whole app and not a part of a search.
 - **Space is spent on jobs.** What sits above the fold on the common screens
   (a laptop or desktop in landscape, then a phone in portrait) is decided by
   job order, never by which list loaded first.
+
+### Widths
+
+One switch changes the page's structure: at **768 px** the tab bar becomes the rail, and everything laid out for a
+phone changes with it. Below it every page has its phone layout, whatever the width. Above it nothing at the
+top of a page moves by more than 40 px between two windows 10 px apart. The space at the page's edges grows with the
+window from 16 to 24 px. Today's columns go by the room the page has, not the window (`today/Today.scss`).
+
+The canvas is the window less a rail of fixed width, so the other widths below are widths of room. Each is where
+something first fits beside something else. A new one belongs in this table with its reason
+(`browser/theme/breakpoints.test.js` compares the table with the styles).
+
+| Width | Reason |
+|---|---|
+| 768px | The structural switch: tab bar and phone layout below, rail above. |
+| 390px | Under it two words of a link in Today's headings have no room for their sign as well. |
+| 26.9rem | Under it a remote's photo leaves its buttons too little height; it goes by the text's size. |
+| 368px | A small window's remote has room for its volume on the transport's row. |
+| 30em | From here the word Resume fits beside its sign in the bar of what is on; it goes by the text's size. |
+| 601px | Up to 600 px an item's ⋮ opens as a sheet: a menu beside the row would cover it. |
+| 900px | Two columns of short lines fit: the Catalog's groups, an opened section's lead beside its rows, a device's last play. |
+| 1000px | A side column of 300 px fits beside a list (Routines, what is on a phone), and a band's name beside its table. |
+| 1100px | An opened sitting fits beside History's list, the queue beside what plays, and the two empty offers beside each other. |
+| 1200px | Rows of words fall into two columns, so none becomes a ribbon; Devices has what is on beside the devices. |
+| 1280px | The list of devices fits beside a phone's two columns of what it keeps. |
+| 84.4rem | The header has room for "Name this device" beside the title of what is on; it goes by the text's size. |
 
 ### Ranking and typed decisions
 

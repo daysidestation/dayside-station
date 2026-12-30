@@ -211,7 +211,7 @@
 
 // The empty Favourites page's offers are short rows: a smaller picture leaves
 // the name its room beside Add on a phone.
-@media (max-width: 599px) {
+@media (max-width: 767px) {
   .home-empty-offer { --art-size: 44px; }
   // When it was last on is left to Carry on: the name keeps the room.
   .home-empty-offer .home-tile-when { display: none; }
@@ -555,7 +555,7 @@
 
   // Phone: the picture at the start and the words beside it (never a
   // page-wide picture), the button under the words.
-  @media (max-width: 599px) {
+  @media (max-width: 767px) {
     --art-size: 78px;
     grid-template-columns: auto minmax(0, 1fr);
     align-items: start;
@@ -570,7 +570,7 @@
 
 // Phone, a section opened whole: the lead's ⋯ sits at the end of its title
 // line, in the column the rows' ⋯ share, and the filled button stands alone.
-@media (max-width: 599px) {
+@media (max-width: 767px) {
   .home-grid-lead .home-tile--as-lead {
     .home-tile-head { position: relative; }
     .home-tile-head .home-tile-body { padding-right: 36px; }

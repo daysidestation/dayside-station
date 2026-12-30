@@ -443,7 +443,7 @@
 // width; the support line ends in the time the sitting started, and when it
 // ended is in the opened sitting, where each item has its own time. A closed
 // row's name keeps to two lines; the open one shows it whole.
-@media (max-width: 480px) {
+@media (max-width: 767px) {
   .history-view {
     --history-time-w: 4rem;
 

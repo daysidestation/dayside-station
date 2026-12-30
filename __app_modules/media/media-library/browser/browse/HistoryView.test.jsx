@@ -599,7 +599,7 @@ describe('HistoryView', () => {
 
   it('on a phone the newest day is always headed by its part, and the shape before it holds that line', async () => {
     const before = window.matchMedia;
-    window.matchMedia = (query) => ({ matches: query === '(max-width: 480px)', media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
+    window.matchMedia = (query) => ({ matches: query === '(max-width: 767px)', media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
     try {
       let answer;
       historyAnswer = () => new Promise((resolve) => { answer = resolve; });
@@ -613,7 +613,7 @@ describe('HistoryView', () => {
   it('on a phone a day is headed by its parts, and an opened sitting\'s items carry their time in the support line', async () => {
     const before = window.matchMedia;
     window.matchMedia = (query) => ({
-      matches: query === '(max-width: 480px)', media: query, onchange: null,
+      matches: query === '(max-width: 767px)', media: query, onchange: null,
       addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false,
     });
     try {
@@ -642,7 +642,7 @@ describe('HistoryView', () => {
   it('on a phone a run of music named by its first song says only where it played; opened, the count is beside Play again', async () => {
     const before = window.matchMedia;
     window.matchMedia = (query) => ({
-      matches: query === '(max-width: 480px)', media: query, onchange: null,
+      matches: query === '(max-width: 767px)', media: query, onchange: null,
       addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false,
     });
     try {

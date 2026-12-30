@@ -53,7 +53,7 @@ const noneOn = (device) => `Nothing played on ${/^(This (browser|phone)|A browse
 // From this width the opened sitting sits beside the list (History.scss uses the same number).
 const WIDE_QUERY = '(min-width: 1100px)';
 // Up to this width a row is a phone's (History.scss uses the same number): an opened sitting's items have no time column.
-const NARROW_QUERY = '(max-width: 480px)';
+const NARROW_QUERY = '(max-width: 767px)';
 
 const keyOf = (sitting) => sitting.id ?? `${sitting.deviceId}|${sitting.startedAt}`;
 
