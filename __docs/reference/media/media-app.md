@@ -2463,11 +2463,12 @@ source (`browse/sourceIcons.jsx`), never a letter tile (a library row on an inde
 read the same are one row.
 
 **Header, scope and house indicator.** The destination is its own 44 px
-control after the search box ("Plays on Office Screen", at most 18rem, 13rem
-below 1100 px, a long name ellipsised). The search box is as wide
-as the longest name leaves room for (56rem at most), so it is one width for every
-destination and never runs past the bar; with something playing it is shorter, 12rem at the
-least (24rem from 1100 px), and the house indicator's words are cut first; below
+control after the search box ("Plays on Office Screen", at most 12rem to
+18rem by the window's width, a long name ellipsised). The search box is as wide
+as the longest name leaves room for (14.2rem to 56rem), so it is one width for every
+destination and never runs past the bar; with something playing it is shorter by the
+house indicator's one width. All three follow the window's width along one line, so
+nothing jumps while a window is resized (`.media-dock` in `shell/MediaShell.scss`); below
 900 px, with no room for a title, it says how many devices are on ("1 on"). The row counts its room in units of its
 own text, so large text on a wide page gives up the same things, and last the
 brand's words. The

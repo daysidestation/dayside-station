@@ -513,7 +513,7 @@ export function TransportBar({
         {lead && <div className="np-bar-lead">{lead}</div>}
         {idle ? (
           <div className="np-bar-centre np-bar-nothing"><span>Nothing is lined up here</span>{idleAction}</div>
-        ) : <div className="np-bar-centre" role="group" aria-label="Playback">
+        ) : <div className="np-bar-centre" role="group" aria-label="Playback" aria-description={controlsAvailable ? undefined : unavailableReason}>
           {(!compact || hasPrev) && (
             <PlainButton
               data-testid="np-prev"
@@ -531,6 +531,7 @@ export function TransportBar({
               data-testid="np-rew"
               className="np-icon-btn"
               aria-label="Back 10 seconds"
+              aria-description={controlsAvailable && !canSeek ? seekUnavailableReason : undefined}
               disabled={!controlsAvailable || !canSeek || isPending('seekRel')}
               onClick={() => runCommand('seekRel', () => transport.seekRel?.(-SKIP_STEP_S))}
             >
@@ -553,6 +554,7 @@ export function TransportBar({
               data-testid="np-ffw"
               className="np-icon-btn"
               aria-label="Forward 10 seconds"
+              aria-description={controlsAvailable && !canSeek ? seekUnavailableReason : undefined}
               disabled={!controlsAvailable || !canSeek || isPending('seekRel')}
               onClick={() => runCommand('seekRel', () => transport.seekRel?.(SKIP_STEP_S))}
             >

@@ -133,8 +133,8 @@ for (const playing of [false, true]) {
       if (passes.length || now.past > 0 || now.bar > 57) wrong.push([width, 'passes its edge', passes, now]);
       // From 768px the box is in the header; the chosen filter is named in it, whole.
       if (width >= 768 && (now.box < 220 || !now.tag)) wrong.push([width, 'the box', now]);
-      // It follows the window: where the row changes its layout, by less than the width of a control or two.
-      if (was && now.box && Math.abs(now.box - was.box) > (playing ? 120 : 110)) wrong.push([width, 'jumps', was, now]);
+      // One rule by the window's width: it never changes by more than the window did, and never grows as the window narrows.
+      if (was && now.box && (was.box - now.box > 11 || now.box - was.box > 1)) wrong.push([width, 'jumps', was.box, now.box]);
       was = now;
     }
     expect(wrong).toEqual([]);

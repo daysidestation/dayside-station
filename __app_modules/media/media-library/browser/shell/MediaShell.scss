@@ -55,10 +55,19 @@
 //
 // The row gives things up by the room it has in units of its own text
 // (container queries in rem), so large text on a wide page and a narrow page
-// are one case. Below $header-wide (a page of 1100 px): a shorter destination and search box.
-// Below 53rem (900 px): the house indicator counts. Below 40rem (large text
-// only): the brand is its mark, and the destination drops "Plays on".
+// are one case. The search box, the destination and the house indicator share
+// one line by the window's width: all three change with it, none by a step.
+// Below $header-compact (900 px): the house indicator counts. Below
+// $header-large-text (large text only): the brand is its mark, and the
+// destination drops "Plays on".
 .media-dock {
+  // The longest a destination may be, the house indicator's width, and what
+  // they and the brand, the gear and the gaps (18.5rem) leave to the box.
+  --media-dock-destination: clamp(12rem, calc(15vw + 4.8rem), 18rem);
+  --media-dock-house: 0rem;
+  --media-search-box: clamp(14.2rem, calc(100vw - 18.5rem - var(--media-dock-destination) - var(--media-dock-house)), 56rem);
+  &:has(> .media-house-indicator) { --media-dock-house: clamp(5rem, calc(90vw - 40.1rem), 14rem); }
+
   container-type: inline-size;
   display: flex;
   align-items: center;
@@ -74,11 +83,9 @@
     > .mantine-ActionIcon-root { margin-left: auto; }
     > .media-house-indicator + .mantine-ActionIcon-root { margin-left: 0; }
 
-    // The search box gets the difference: it has to hold words and the filter's name.
-    @container (max-width: 53rem) {
-      .media-destination-control { max-width: 12rem; }
-    }
-    @container (max-width: 40rem) {
+    // It is cut before the search box, which has to hold words and the filter's name.
+    > .media-destination-anchor, > .media-destination-group { flex: 0 100 auto; max-width: var(--media-dock-destination); }
+    @container (max-width: #{$header-large-text}) {
       > .ds-wordmark { flex: none; :is(strong, span) { @include sr-only; } }
       > .mantine-ActionIcon-root { flex: none; width: 44px !important; min-width: 44px !important; }
       > .media-house-indicator { margin-left: 0; }
@@ -165,25 +172,16 @@
 // on the bottom bar's Devices instead (.media-nav-mark).
 .media-house-indicator.mantine-Button-root {
   min-height: 44px;
-  // Its words are cut before anything beside it gives way, and a long title
-  // never takes the search box's room.
-  flex: 0 100 auto;
-  min-width: 6rem;
-  max-width: 18rem;
-  margin-left: auto;
-  // One width while the words of what plays change ("1 playing", then the title):
+  // One width while the words of what plays change ("1 playing", then a title):
   // the box and the control before it move once, when it starts, and not again.
-  @container (max-width: #{$header-wide}) {
-    max-width: 12rem;
-    &.media-house-indicator--playback { flex: none; width: 12rem; }
-    .mantine-Button-inner { justify-content: flex-end; }
-  }
+  flex: none;
+  width: var(--media-dock-house);
+  margin-left: auto;
+  .mantine-Button-inner { justify-content: flex-end; }
   .mantine-Button-label > span { overflow: hidden; text-overflow: ellipsis; }
   .media-house-short { display: none; }
-  @container (max-width: 53rem) {
-    flex: none;
-    &, &.media-house-indicator--playback { width: auto; }
-    min-width: 0;
+  @container (max-width: #{$header-compact}) {
+    padding-inline: 0.5rem;
     .media-house-short { display: inline; }
     // Still the button's name for a screen reader.
     .media-house-long { @include sr-only; }
@@ -602,23 +600,18 @@
 
 // ---- Search bar + dropdown ---------------------------------------------------
 // The bar takes the row's spare width; the box in it has one width per page
-// width (owner ruling 2026-11-27): what the longest destination name leaves
-// (13rem, 18rem from 1100 px: Search.scss), up to a readable most. It never
-// resizes when the destination's name changes, the list opens or a filter is
-// chosen. Something playing adds the house indicator to the row: its words are
-// cut before the box is too short to type in.
+// width (owner ruling 2026-11-27), up to a readable most: .media-dock sets it.
+// It never resizes when the destination's name changes, the list opens or a
+// filter is chosen. Something playing adds the house indicator to the row, and
+// the box gives up that much, once.
 .media-search-bar {
-  --media-search-box: calc(100vw - 30.75rem);
   position: relative;
-  flex: 1;
+  flex: 1 1 var(--media-search-box);
   min-width: 12rem;
 
-  @container (min-width: #{$header-wide + 0.01rem}) {
-    --media-search-box: min(56rem, calc(100vw - 38rem));
-    min-width: 24rem;
-  }
-  @container (max-width: 40rem) {
+  @container (max-width: #{$header-large-text}) {
     --media-search-box: 100%;
+    flex: 1;
     min-width: 6rem;
   }
 

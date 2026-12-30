@@ -3090,7 +3090,9 @@ actions, available, reason, supports }` for this device or a screen:
 `controls` is the §9.14 block (this device: `controller.sessionControls.getState()`;
 a screen: its published `snapshot.controls`); `actions` mirrors
 `controller.sessionControls` on both. A screen that publishes no `controls`
-shows every control unavailable with a reason; a browser target has none.
+shows every control unavailable, none of its choices marked, with one reason that
+names the screen: at "When the queue ends", and in More ⋯ for the settings there; a
+browser target has none.
 
 **This device's controls** (`session/localSessionControls.js`) run the same
 `createScreenSessionControls` state machine and `createContinuationResolver`

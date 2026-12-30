@@ -142,7 +142,7 @@ The redesign deliberately reversed or extended these rules of the earlier spec.
 |---|---|---|---|
 | RQ-STEER-01 | A handle MUST be visible in every part of the app whenever this device, or the screen this device most recently sent to or steered, is playing or paused. It shows title, picture, progress, play/pause and which screen it is. Tapping it opens full controls and the queue. It MUST NOT duplicate full controls while they are open. | P0 | STEER.1a · R21 · B3, B4, K3 |
 | RQ-STEER-02 | A person MUST always be able to see which playback they are steering, and switch to another screen's playback in one step. | P0 | STEER.1b |
-| RQ-STEER-03 | Controls for this device and for any other screen MUST be identical in content and layout. Controls a screen can't support MUST show as unavailable with a short reason. | P0 | STEER.1b · PR-5 · G1, G2 |
+| RQ-STEER-03 | Controls for this device and for any other screen MUST be identical in content and layout. Controls a screen can't support MUST show as unavailable with a short reason, said once per page beside them and tied to them for a screen reader. | P0 | STEER.1b · PR-5 · G1, G2 |
 | RQ-STEER-04 | Controls for playback on this device MUST be available from the lock screen and system notifications. | P1 | STEER.1a · R21 |
 | RQ-STEER-05 | A confirmation that something started on a screen MUST offer to steer it. The same route MUST stay available from the house view with no time limit. | P0 | STEER.1c · E4 |
 | RQ-STEER-06 | Video MUST expand to fill the screen and shrink back without pausing or restarting. Audio shows a picture and title when expanded. | P0 | STEER.2a · B6 |

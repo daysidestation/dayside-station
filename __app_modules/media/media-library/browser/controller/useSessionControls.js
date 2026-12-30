@@ -18,7 +18,7 @@ const NO_SUBSCRIBE = () => () => {};
 const NULL_STATE = () => null;
 
 export const REMOTE_CONTROLS_UNSUPPORTED = 'This screen does not offer sleep timer, end of queue or queueing what others send';
-export const REMOTE_CONTROLS_UNREPORTED = 'This screen has not reported its session controls yet';
+const unreported = (name) => `${name || 'This screen'} hasn't said yet what it can do`;
 // A playback-hub speaker never reports these: saying "yet" promised a wait.
 export const SPEAKER_CONTROLS_NONE = 'A speaker has no sleep timer or end-of-queue choices';
 
@@ -34,7 +34,7 @@ const NO_SUPPORTS = Object.freeze({
   addOnly: false, notes: false, sleepTimer: false, endOfQueue: false, stopAfterCurrent: false, countdown: false,
 });
 
-export function useSessionControls(target) {
+export function useSessionControls(target, targetName = null) {
   const { controller, snapshot } = useSessionController(target);
   const local = useContext(LocalSessionContext);
   const isLocal = target === 'local';
@@ -76,7 +76,7 @@ export function useSessionControls(target) {
     controls: published,
     actions,
     available: !!published,
-    reason: published ? null : REMOTE_CONTROLS_UNREPORTED,
+    reason: published ? null : unreported(targetName),
     supports: REMOTE_SUPPORTS,
   };
 }

@@ -592,6 +592,18 @@ describe('TransportBar', () => {
     expect(screen.getByText('Seeking is not available for this playback')).toBeInTheDocument();
   });
 
+  it('the greyed controls say why to a screen reader', () => {
+    const reason = "Den TV isn't answering";
+    const { rerender } = render(<TransportBar target={{ deviceId: 'den' }} availability={{ available: false, reason }} />);
+    expect(screen.getByRole('group', { name: 'Playback' })).toHaveAccessibleDescription(reason);
+    state.capabilities = { seekable: false, acked: false };
+    rerender(<TransportBar target={{ deviceId: 'den' }} seekReason={false} />);
+    expect(screen.getByRole('group', { name: 'Playback' })).not.toHaveAccessibleDescription();
+    for (const name of ['Back 10 seconds', 'Forward 10 seconds']) {
+      expect(screen.getByRole('button', { name })).toHaveAccessibleDescription('Seeking is not available for this playback');
+    }
+  });
+
   // The phone's single volume control and the Sound sheet on a screen with a
   // sound mix (audio-mix §5h): Master where the screen says `phoneVolume:
   // master`, today's path where its real volume is hardware (`output`).

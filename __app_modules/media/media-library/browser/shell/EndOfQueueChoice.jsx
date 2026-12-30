@@ -44,7 +44,7 @@ export function endOfQueueStatusText(status) {
 }
 
 export function EndOfQueueChoice({ target, targetName = null }) {
-  const { kind, controls, actions, available, reason } = useSessionControls(target);
+  const { kind, controls, actions, available, reason } = useSessionControls(target, targetName);
   const outcomes = useContext(DispatchContext);
   const radioName = `queue-end-${useId()}`;
   const targetId = kind === 'local' ? 'local' : target?.deviceId ?? null;
@@ -52,7 +52,8 @@ export function EndOfQueueChoice({ target, targetName = null }) {
   // shows at once and stays until the screen publishes it; another choice
   // meanwhile opens a newer intent (never disabled while pending).
   const intent = useIntent(kind === 'local' ? null : targetId, 'endOfQueue');
-  const current = (intent?.showIntent ? intent.value : controls?.endOfQueue) ?? 'stop';
+  // Nothing is marked while the screen has not said which one holds.
+  const current = (intent?.showIntent ? intent.value : controls?.endOfQueue) ?? (controls ? 'stop' : null);
   const disabled = !available || !actions;
   const intentAttr = showsIntent(intent?.state) ? intent.state : undefined;
   const cue = intentCue(intent);
@@ -83,7 +84,7 @@ export function EndOfQueueChoice({ target, targetName = null }) {
     <div className="queue-end-choice" data-testid="queue-end-choice">
       <div className="queue-end-row">
       <Text size="sm" className="queue-end-label" id={`queue-end-label-${targetId}`}>When the queue ends</Text>
-      <div className="queue-end-options queue-end-segmented" role="radiogroup" aria-labelledby={`queue-end-label-${targetId}`} data-intent={intentAttr}>
+      <div className="queue-end-options queue-end-segmented" role="radiogroup" aria-labelledby={`queue-end-label-${targetId}`} aria-describedby={disabled && reason ? `${radioName}-why` : undefined} data-intent={intentAttr}>
         {endOfQueueChoicesFor(controls).map((choice) => (
           <MediaRadioOption
             key={choice.value}
@@ -104,7 +105,7 @@ export function EndOfQueueChoice({ target, targetName = null }) {
       {cue && <span className="media-sr-only" role="status" data-testid="queue-end-cue">{cue}</span>}
       {words && <Text size="xs" className="queue-end-status" data-testid="queue-end-words" role="status">{words}</Text>}
       {status && <Text size="xs" className="queue-end-status" data-testid="queue-end-status" role="status">{status}</Text>}
-      {disabled && reason && <Text size="xs" className="queue-end-status" data-testid="queue-end-unavailable">{reason}</Text>}
+      {disabled && reason && <Text size="xs" className="queue-end-status" id={`${radioName}-why`} data-testid="queue-end-unavailable">{reason}</Text>}
     </div>
   );
 }
