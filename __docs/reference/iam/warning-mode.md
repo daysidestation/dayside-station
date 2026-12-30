@@ -137,6 +137,7 @@ and completeness before interpreting a quiet period.
 | `not_open_to_this_screen` | A paired screen asked for something outside its areas. `screenArea` names the area to add. With no area, enforcement will refuse it. |
 | `not_permitted` | A signed-in member lacks the permission. Give it to one of their roles. |
 | `assignment_role_unavailable` | Check the requested role. It must have at least one assignable permission on the installed routes. |
+| `host_required` | The person has `gaming.write`. A game host must start a seated game or a game for anyone else. A player can start an unseated game for themselves. |
 | `meeting_device_grant_required` | The person has the action but lacks an explicit grant for that meeting destination. Review the grant for that device. |
 | `no_rule_for_route` | The route has no reviewed permission, or its contract is not installed. With `DAYSIDE_IAM_CONTRACTS=1` the device contract (meeting approvals, triggers, phone tags, card enrolment, tablet escape) is installed only once its [review is filed](api-contracts.md#nfc-activation-and-rollback). |
 | `no_permission_for_topic` | A live-update topic has no row in the [topic table](live-updates.md). Roles and enrollment cannot fix this: the topic needs one in code. |
@@ -290,6 +291,11 @@ follow the [rollout runbook](../../runbooks/identity-access-rollout.md).
 - The judge reuses the scoped session and invitation permissions and checks whether a
   requested role can be assigned. It does not execute the handler. A permission verdict
   cannot establish which records will be returned or whether a command will succeed.
+- For `POST /api/v1/gaming/sessions`, Warn checks the game host requirement after
+  allowing `gaming.write` for a signed-in account. It uses the member's person ID and
+  roles, even when the network gives the original request host rights. An empty
+  participant list also requires a host. The warning records only the reason alongside
+  the usual fields. Other checks inside the game handler remain outside the forecast.
 - Scheduled jobs, command-line tools and MQTT inputs are not judged.
 - Roles that limit photos and films are not applied, so hidden items are not listed.
 - A play from a paired screen is checked for its area, not for

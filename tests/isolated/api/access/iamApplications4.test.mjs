@@ -109,7 +109,7 @@ it('restricts pairing to the dedicated TLS origin', async () => {
   await request(app).post('/session').set(headers).set('Origin', 'https://other.example').expect(403);
 });
 
-import { createGamingRouter } from '../../../../__app_modules/games/party-games/server/api/gaming.mjs';
+import { createGamingRouter } from '../../../../__app_modules/games/party-games/server/composition/gamingHttp.mjs';
 import { createDeviceRouter } from '#api/v1/routers/device.mjs';
 import { sensitiveBrowserAccess } from '#api/middleware/sensitiveBrowserAccess.mjs';
 import { permissionGate } from '#api/middleware/permissionGate.mjs';
