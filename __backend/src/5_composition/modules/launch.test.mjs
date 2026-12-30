@@ -50,7 +50,7 @@ describe('the launch service, wired as app.mjs wires it', () => {
       adbLauncher: { canLaunch: async () => true, launch: launched },
       parentalSupervision: { enabled: false },
       gamePlayers: createGamePlayers({ householdId: 'home', configService: house.configService, dataService: house.dataService }),
-      arcadeGameSessionTracking: { checkEligibility: { execute: vi.fn(async () => ({ allowed: true, reasons: [] })) } },
+      arcadeGameSessionTracking: { recordLaunch: vi.fn(), checkEligibility: { execute: vi.fn(async () => ({ allowed: true, reasons: [] })) } },
       launchOrders: new LaunchOrders({ newId: randomUUID }),
     };
     const { router } = createLaunch(evaluated('createLaunch', values));
@@ -97,6 +97,28 @@ describe('the launch service, wired as app.mjs wires it', () => {
     const order = values.launchOrders.mint({ deviceId: 'den-tv', contentId, senderId: 'adult-b' });
     expect((await intent({ device: 'den-tv', order })).status).toBe(200);
     expect((await intent({ device: 'den-tv', order })).status).toBe(403);
+  });
+
+  it('tells the play meter who started a game, whichever way, and nobody for a sender it does not know', async () => {
+    const { recordLaunch } = values.arcadeGameSessionTracking;
+    const started = startedBy => [{ deviceId: 'den-tv', contentId: 'arcade:gb/sample-game', startedBy }];
+    await launch('adult-b');
+    const order = values.launchOrders.mint({ deviceId: 'den-tv', contentId, senderId: 'adult-b' });
+    await intent({ device: 'den-tv', order });
+    expect(recordLaunch.mock.calls).toEqual([started('adult-b'), started('adult-b')]);
+    values.configService.reloadHouseholdAppConfig.mockReturnValue({});
+    await intent({ device: 'den-tv' });
+    await launch('adult-b', 'fleet:den-tv');
+    expect(recordLaunch.mock.calls.slice(2)).toEqual([started(null), started(null)]);
+  });
+
+  it('tells the play meter nothing of a start that did not happen, or of something that is no game', async () => {
+    await launch('child-c');
+    launched.mockRejectedValueOnce(new Error('adb down'));
+    await launch('adult-b');
+    await request(server).post('/').set({ 'x-signed-in': 'adult-b', 'X-Dayside-Device': 'browser:abc' }).send({ contentId: 'app:sample', targetDeviceId: 'den-tv' });
+    expect(launched).toHaveBeenCalledTimes(2);
+    expect(values.arcadeGameSessionTracking.recordLaunch).not.toHaveBeenCalled();
   });
 
   it('refuses under supervision without the screen\'s own context', async () => {

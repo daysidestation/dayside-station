@@ -20,6 +20,7 @@ export class LaunchService {
   #logger;
   #supervision;
   #launchGate;
+  #recordStart;
 
   /**
    * @param {Object} config
@@ -39,6 +40,8 @@ export class LaunchService {
    *   which includes paid game time on an enforced device). A refusal throws
    *   403 PLAY_TIME_NEEDED (no paid time) or NOT_ELIGIBLE, before anything is
    *   prepared or launched. null / allowed: launch proceeds.
+   * @param {Function} [config.recordStart] - ({contentId, deviceId, senderId}) => void: told of each start that was
+   *   allowed and carried out or handed over; senderId is null when nobody is known.
    * @param {Object} [config.logger]
   */
   constructor(config) {
@@ -59,6 +62,7 @@ export class LaunchService {
     this.#launchOrders = config.launchOrders ?? null;
     this.#prepareLaunch = typeof config.prepareLaunch === 'function' ? config.prepareLaunch : null;
     this.#launchGate = typeof config.launchGate === 'function' ? config.launchGate : null;
+    this.#recordStart = config.recordStart || (() => {});
     this.#logger = config.logger || console;
   }
 
@@ -128,6 +132,7 @@ export class LaunchService {
     if (this.#supervision) await this.#supervision.runAuthorized(context, () => this.#deviceLauncher.launch(targetDeviceId, item.launchIntent));
     else await this.#deviceLauncher.launch(targetDeviceId, item.launchIntent);
 
+    this.#recordStart({ contentId, deviceId: targetDeviceId, senderId });
     this.#logger.info?.('launch.service.success', { contentId, targetDeviceId, title: item.title });
 
     return { success: true, contentId, targetDeviceId, title: item.title };
@@ -156,12 +161,14 @@ export class LaunchService {
     // The kiosk starts this intent itself, so the question is asked here: after a
     // refusal the intent is never handed over.
     const startsOn = accessContext?.deviceId || deviceId;
+    let sender = null;
     if (startsOn || this.#supervision) {
-      const sender = orderId ? this.#launchOrders?.redeem({ id: orderId, deviceId: startsOn, contentId }) ?? null : senderId;
+      sender = orderId ? this.#launchOrders?.redeem({ id: orderId, deviceId: startsOn, contentId }) ?? null : senderId;
       await this.authorizeStart({ contentId, deviceId: startsOn, senderId: sender, accessContext });
     } else await this.#authorizeUnnamed(contentId);
     await this.#prepare(item, contentId);
     if (this.#supervision) await this.#supervision.authorize({...accessContext, activityId:contentId});
+    if (startsOn) this.#recordStart({ contentId, deviceId: startsOn, senderId: sender });
     return item.launchIntent;
   }
 

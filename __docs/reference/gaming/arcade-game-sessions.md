@@ -154,12 +154,22 @@ when the server knows it. Whoever started the game pays:
 |---|---|---|
 | Sent to the screen, for a player | The sender | The player |
 | Sent to the screen, for nobody ("just play") | The sender | Nobody |
-| Nobody sent it there | The player the page names, or nobody | Nobody |
+| Launched on a console, by a [sender the server knows](#who-is-asking) | The sender | Nobody |
+| Launched on a console, by somebody unknown | Nobody; logged as `arcade.session.payer_unknown` | Nobody |
+| Opened by hand in the browser player | The player the page names, or nobody | Nobody |
+| Opened by hand on a console | Nobody, or whoever an authorisation at the reader names | Nobody |
 
 The server takes the sender from its own record of the send (`sendFor`, joined in
 `app.mjs`), which lasts two hours after the send or its last save. While that record
 lasts, the same game opened again on that screen is still the sender's. A name from the
 page never decides who pays for a sent game, and a payer never changes once there is one.
+
+`LaunchService` reports every start it allowed (`recordStart`), and the arcade keeps the
+latest one per device (`LaunchedGames`). A launch pays for one load: the first one of that
+title seen within five minutes, for as long as it runs. The same game opened again by hand
+is a new load, and is charged to nobody. The record is in memory, so a restart between the
+launch and the first sight of the game leaves the payer unknown.
+
 Live activity names the player, not the payer.
 
 A parent's time has no limit, and a child's is counted, whichever way the game started. A

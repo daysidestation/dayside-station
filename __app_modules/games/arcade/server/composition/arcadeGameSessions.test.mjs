@@ -431,6 +431,16 @@ describe('a game sent to a screen', () => {
     expect(activities[0].audience.people).toEqual([{ id: 'child-a', role: 'player' }]);
   });
 
+  it('is told apart from a launch on the same device: each surface has its own record', async () => {
+    await inHouse({ sendFor: () => ({ startedBy: 'adult-a', player: 'child-a' }) }, async (r) => {
+      r.recordLaunch({ deviceId: 'office-tv', contentId: 'arcade:gb/sample', startedBy: 'child-b' });
+      expect((await play(r, 0, { surface: 'console-emulator', userId: null })).session.toSnapshot()).toMatchObject({ userId: 'child-b', participants: [] });
+      r.recordLaunch({ deviceId: 'den-tv', contentId: 'arcade:gb/sample', startedBy: 'child-b' });
+      expect((await play(r, 0, { deviceId: 'den-tv' })).session.userId).toBe('adult-a');
+      r.stop();
+    });
+  });
+
   it('has no limit when a parent sent it, whatever their profile says, and a child\'s time is counted', async () => {
     for (const [sender, limited] of [['adult-a', false], ['child-b', true]]) {
       const events = [];

@@ -1,6 +1,10 @@
 import { personalOwner } from '#apps/auth/ownedDevice.mjs';
 import { createLaunchRouter } from '#api/v1/routers/launch.mjs';
+import { playedGameId } from '#shared/contracts/media/itemFormat.mjs';
 import { LaunchService } from '../../../../__capabilities/device-dispatch/server/application/LaunchService.mjs';
+
+const CATALOG_PREFIX = 'retroarch:';
+const isCatalogGame = contentId => String(contentId).startsWith(CATALOG_PREFIX);
 
 /**
  * Starting games and apps on household screens: the service every start asks, and its routes.
@@ -23,9 +27,14 @@ export function createLaunch({
     // A RetroArch launch is a start of arcade play: the arcade's eligibility
     // answers (play windows, a blind meter, and, on a device whose enforcement
     // is enabled, paid game time from the household market).
-    launchGate: async ({ contentId, deviceId, userId }) => (String(contentId).startsWith('retroarch:')
+    launchGate: async ({ contentId, deviceId, userId }) => (isCatalogGame(contentId)
       ? arcade.checkEligibility?.execute({ userId, deviceId, contentId }) ?? null
       : null),
+    // Whoever starts a game pays for it. The meter knows it by its place in the catalog, without the prefix.
+    recordStart: ({ contentId, deviceId, senderId }) => {
+      if (!isCatalogGame(contentId)) return;
+      arcade.recordLaunch({ deviceId, contentId: playedGameId({ catalogId: contentId.slice(CATALOG_PREFIX.length) }), startedBy: senderId });
+    },
     logger: rootLogger.child({ module: 'launch-service' }),
   });
   const router = createLaunchRouter({

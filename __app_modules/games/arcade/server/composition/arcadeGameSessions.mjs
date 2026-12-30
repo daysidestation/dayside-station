@@ -44,6 +44,7 @@ import { EnforceArcadeGameBudget } from "../application/usecases/EnforceArcadeGa
 import { YamlArcadeGameSessionDatastore } from "../adapters/persistence/YamlArcadeGameSessionDatastore.mjs";
 import { YamlArcadeGameSessionIntentDatastore } from "../adapters/persistence/YamlArcadeGameSessionIntentDatastore.mjs";
 import { NodeApplicationScheduler } from '#adapters/scheduling/NodeApplicationScheduler.mjs';
+import { LaunchedGames } from "../application/services/LaunchedGames.mjs";
 import { RecordArcadeGameObservation } from "../application/usecases/RecordArcadeGameObservation.mjs";
 import { ReconcileOpenArcadeGameSessions } from "../application/usecases/ReconcileOpenArcadeGameSessions.mjs";
 import { ReconcileArcadeGameSessions } from "../application/usecases/ReconcileArcadeGameSessions.mjs";
@@ -345,12 +346,14 @@ export function createArcadeGameSessionTracking(config) {
     logger,
   });
 
+  const launched = new LaunchedGames({ clock: () => Date.parse(now()) });
   const meter = new RecordArcadeGameObservation({
     sessions,
     announcer,
     newSessionId: newSessionId || (() => `ps_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`),
     trustedGapMs: Math.round(intervalMs * TRUSTED_GAP_FACTOR),
-    startFor: sendFor,
+    // A page on the same device can play the same game, so each surface has its own record.
+    startFor: ({ surface, ...asked }) => (surface === CONSOLE_SURFACE ? launched.find(asked) : sendFor(asked)),
     logger,
   });
 
@@ -509,6 +512,8 @@ export function createArcadeGameSessionTracking(config) {
     // Exposed so the HTTP surface can feed self-reporting play surfaces into the
     // same use case the polled source uses.
     recordObservation,
+    /** Note who a launch on a console was for: ({deviceId, contentId, startedBy}). */
+    recordLaunch: (launch) => launched.record(launch),
     watchdog,
     sessionMonitor,
     grantLedger,
