@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { IconCheck } from '@tabler/icons-react';
 import { getUser, subscribeToken } from '@/lib/auth.js';
 import { Button } from '@/lib/ui';
 import { useReviews } from '../../hooks/useReviews.js';
@@ -64,20 +65,21 @@ function SealedSources({ renderItems, mapEnabled }) {
   if (status === 'loading') return <p role="status">Loading reviews…</p>;
   if (status !== 'ready') return <p role="alert">
     {status === 'signin' ? 'Sign in to read your reviews.' : 'Could not load your reviews.'}{' '}
-    <Button bare className="life-action" onClick={refresh}>Retry</Button>
+    <Button variant="plain" density="compact" onClick={refresh}>Retry</Button>
   </p>;
   const sealed = reviews.filter(row => row.status === 'sealed');
   if (!sealed.length) return <p role="status" className="life-muted">Seal a review in Reflect to use it here.</p>;
   return <>
     <div role="group" aria-label="Sealed reviews">
-      {sealed.map((row, index) => <Button key={row.id} bare className="life-story__row"
+      {sealed.map((row, index) => <Button variant="plain" density="compact" wrapLabel={false} key={row.id} className="life-story__row"
         aria-pressed={selected?.index === index} onClick={() => open(row, index)}>
-        {row.question} <span>{reviewDates(row.period)}</span>
+        <span>{selected?.index === index && <IconCheck size={16} aria-hidden />} {row.question}</span>
+        <span className="life-muted">{reviewDates(row.period)}</span>
       </Button>)}
     </div>
     {selected?.loading && <p role="status">Loading excerpts…</p>}
     {selected?.error && <p role="alert">Could not open this review.{' '}
-      <Button bare className="life-action" onClick={() => open(sealed[selected.index], selected.index)}>Retry</Button>
+      <Button variant="plain" density="compact" onClick={() => open(sealed[selected.index], selected.index)}>Retry</Button>
     </p>}
     {selected?.items && (selected.items.length ? renderItems(selected.items)
       : <p role="status" className="life-muted">No available moments or reflections in this review.</p>)}

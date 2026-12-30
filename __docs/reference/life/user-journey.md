@@ -55,6 +55,7 @@ Notes owns its notebooks. Capture and Reflect can open Notes in a separate tab w
 
 | Entry point | How it happens |
 |-------------|----------------|
+| [Interview with Claude or Codex](../../../tools/cli/README.md#life-interviews) | Start with `dscli life context interview`. Read one topic, agree on the answer and save it through the same Life service or local document format. |
 | Direct URL `/life` | Opens the first enabled page. A plan is optional. |
 | Telegram nudge | A ceremony reminder or coach message with a "Begin" action. The action deep-links into the app. |
 | Coach chat `/life/coach` | The household bot refers a life-adjacent question to the coach. |

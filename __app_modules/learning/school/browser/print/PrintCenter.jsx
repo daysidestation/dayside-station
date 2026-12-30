@@ -56,6 +56,9 @@ function requestStatusTime(request) {
 }
 
 function printRequestStatus(status) {
+  if (status === 'confirmed') return 'Printing confirmed';
+  if (status === 'unknown') return 'Delivery unknown. Check the printer before trying again.';
+  if (status === 'failed') return 'Printing failed';
   if (status === 'sent') return 'Sent to printer';
   if (status === 'denied') return 'Request declined';
   return 'Waiting for a grown-up';
@@ -159,7 +162,7 @@ function PrintCatalogue({ currentUser, roster, openPicker }) {
     if (changed.length === 1) {
       setRequestUpdate({
         text: '1 request updated.',
-        announcement: `${changed[0].label}: ${printRequestStatus(changed[0].status)}.`,
+        announcement: `${changed[0].label}: ${printRequestStatus(changed[0].delivery ?? changed[0].status)}.`,
       });
     } else {
       setRequestUpdate({
@@ -189,9 +192,12 @@ function PrintCatalogue({ currentUser, roster, openPicker }) {
         const { ok, data } = await schoolApi.requestPrint({ userId: currentUser.id, printableId: p.id, copies: 1 });
         if (!ok || !data) throw new Error('Print request failed');
         schoolLog.print(data.decision, { printableId: p.id, pages: data.pages });
-        if (data.decision === 'printed') {
+        if (['confirmed', 'sent', 'printed'].includes(data.decision)) {
           if (document.activeElement === button) sentFrom.current = button;
-          report(p.id, { kind: 'status', sent: true, text: 'Sent. Check the kitchen printer.' });
+          report(p.id, { kind: 'status', sent: true, text: data.decision === 'confirmed' ? 'Printing confirmed.' : 'Sent. Check the kitchen printer.' });
+        }
+        else if (data.decision === 'unknown' || data.decision === 'failed') {
+          report(p.id, { kind: 'error', text: data.decision === 'failed' ? 'Printing failed.' : 'Delivery unknown. Check the printer before trying again.' });
         }
         else if (data.decision === 'approval') {
           setDecision({ title: 'Request sent for approval', label: p.label });
@@ -219,10 +225,11 @@ function PrintCatalogue({ currentUser, roster, openPicker }) {
       report(key, { kind: 'pending', approve, text: 'Saving decision…' });
       try {
         const decide = approve ? schoolApi.approvePrint : schoolApi.denyPrint;
-        const { ok } = await decide(req.id, currentUser.id);
+        const { ok, data } = await decide(req.id, currentUser.id);
         if (!ok) throw new Error('Approval decision failed');
         schoolLog.print(approve ? 'approve' : 'deny', { requestId: req.id });
-        setDecision({ title: approve ? 'Sent to printer' : 'Request declined', label: req.label });
+        setDecision({ title: !approve ? 'Request declined' : data?.decision === 'failed' ? 'Printing failed'
+          : data?.decision === 'confirmed' ? 'Printing confirmed' : data?.decision === 'unknown' ? 'Delivery unknown. Check the printer.' : 'Sent to printer', label: req.label });
         report(key, null);
         setSettled(current => new Set(current).add(req.id));
         requests.retry();
@@ -354,7 +361,7 @@ function PrintCatalogue({ currentUser, roster, openPicker }) {
                     <time className="school-print__card-meta" dateTime={request.at}>{requestDate.format(Date.parse(request.at))}</time>
                   )}
                 </span>
-                <span className="school-print__ask-status">{printRequestStatus(request.status)}</span>
+                <span className="school-print__ask-status">{printRequestStatus(request.delivery ?? request.status)}</span>
               </li>
             ))}
           </ul>}

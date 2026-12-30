@@ -1,12 +1,12 @@
 .life-day-location {
-  margin-block-end: 1.5rem;
+  margin-block-end: var(--ds-space-xxl);
 }
 
 .life-day-map {
   position: relative;
   max-width: 45rem;
   overflow: hidden;
-  border-radius: 0.5rem;
+  border-radius: var(--ds-control-compact-radius);
   background-color: var(--ds-surface-alt);
 
   canvas {
@@ -14,21 +14,17 @@
     width: 100%;
     height: auto;
     position: relative;
+    font-size: var(--ds-type-label);
   }
 }
 
 .life-day-map-controls {
   position: absolute;
-  inset: 0.5rem 0.5rem auto auto;
+  inset: var(--ds-space-sm) var(--ds-space-sm) auto auto;
   display: flex;
-  gap: 0.25rem;
-
-  button {
-    min-width: 2.75rem;
-    min-height: 2.75rem;
-  }
+  background: var(--ds-surface);
+  border-radius: var(--ds-control-compact-radius);
 }
-
 
 .life-day-map-tiles {
   position: absolute;
@@ -43,8 +39,8 @@
 .life-day-map-attribution {
   position: absolute;
   inset: auto 0 0 auto;
-  padding-inline: 0.25rem;
+  padding-inline: var(--ds-space-sm);
   background: var(--ds-surface);
   color: var(--ds-text-high);
-  font-size: 0.75rem;
+  font-size: var(--ds-type-label);
 }

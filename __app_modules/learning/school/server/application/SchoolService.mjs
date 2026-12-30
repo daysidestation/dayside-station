@@ -179,7 +179,7 @@ export class SchoolService {
     const idx = list.findIndex(matches);
     if (idx === -1) return { dismissed: false };
     const dismissedRow = list[idx];
-    const keep = list.filter((_, i) => i !== idx);
+    const selected = JSON.stringify(dismissedRow);
     // The sentence to the child comes FIRST (M7 fix): if it cannot be
     // written, the row stays and the teacher sees the failure — a dismissal
     // whose reason never arrives is exactly the silent verb this contract
@@ -196,7 +196,12 @@ export class SchoolService {
         note: `About ${what}: ${reason.trim()}`.slice(0, 240),
       });
     }
-    this.#ds.saveQuizRequests(keep);
+    // A learner can add a request while the note is delivered. Remove
+    // only the selected snapshot from the latest queue, without yielding.
+    const latest = this.#ds.readQuizRequests();
+    const index = latest.findIndex(row => matches(row) && JSON.stringify(row) === selected);
+    if (index < 0) return { dismissed: false };
+    this.#ds.saveQuizRequests(latest.filter((_, i) => i !== index));
     this.#logger.info?.('school.quiz.request-dismissed', { unitId, bankId, kind, sessionId, learnerId: userId, dismissedBy });
     return { dismissed: true };
   }

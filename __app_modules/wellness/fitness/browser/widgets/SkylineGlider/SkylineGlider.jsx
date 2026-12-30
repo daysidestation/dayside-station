@@ -114,17 +114,6 @@ const activeCue = (course, flight) => {
   return (course.control_cues || []).find((c) => camera >= c.at_s && camera < c.at_s + 7)?.text;
 };
 
-// World-map rows when no rider progress is available: every act open.
-function zonesFromCourses(courses) {
-  const zones = new Map();
-  for (const item of courses) {
-    const id = item.zone?.id || 'alpine';
-    if (!zones.has(id)) zones.set(id, { id, name: item.zone?.name || 'Alpine', acts: [] });
-    zones.get(id).acts.push({ id: item.id, name: item.name, act: item.act ?? null, status: 'open' });
-  }
-  return [...zones.values()];
-}
-
 export default function SkylineGlider() {
   const ctx = useFitnessContext();
   const { registerAdmin, clearUnlock, unlockState, unlockedUser } = useIdentity();

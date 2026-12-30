@@ -1,5 +1,5 @@
 import { Link, useNavigate } from 'react-router-dom';
-import { Button as Action, useRetryRegion } from '@/lib/ui';
+import { Button, useRetryRegion } from '@/lib/ui';
 import { useLifePlan } from '../../hooks/useLifePlan.js';
 import { useLifeFeatures } from '../../hooks/useLifeFeatures.js';
 import { LifePage, LoadingState, ErrorState } from '../../components/index.js';
@@ -52,7 +52,7 @@ export function QualitiesView({ username }) {
   else if (!qualities.length) content = (
     <>
       <p className="life-muted">No qualities in your plan yet. How do you want to act when things get difficult?</p>
-      {enabled('coach') && <Action bare className="life-action" onClick={() => navigate('/life/coach')}>Talk to your coach</Action>}
+      {enabled('coach') && <Button variant="plain" density="compact" onClick={() => navigate('/life/coach')}>Talk to your coach</Button>}
       {!enabled('coach') && enabled('portrait') && <Link className="life-action" to="/life/self">Write a portrait</Link>}
     </>
   );

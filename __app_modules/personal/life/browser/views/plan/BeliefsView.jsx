@@ -2,7 +2,7 @@ import { useId, useState } from 'react';
 import { localDateKey } from '@/lib/calendarDay.js';
 import { Stack, Group, Progress, TextInput, Select } from '@mantine/core';
 import './Plan.scss';
-import { Button as FormButton, Sheet, StateMessage, SubmitButton, createAppLogger, useSheetSubmission } from '@/lib/ui';
+import { Button, Sheet, StateMessage, SubmitButton, createAppLogger, useSheetSubmission } from '@/lib/ui';
 import { useBeliefs } from "../../hooks/useLifePlan.js";
 import { beliefConfidenceColor } from "../../theme/semantics.js";
 import { LifePage, LoadingState, ErrorState } from "../../components/index.js";
@@ -41,7 +41,7 @@ function BeliefEvidenceSheet({ beliefId, onClose, addEvidence }) {
         />
         <TextInput label="Note" value={note} onChange={event => setNote(event.currentTarget.value)} disabled={saving} />
         <Group justify="flex-end">
-          <FormButton density="compact" variant="secondary" onClick={onClose}>Cancel</FormButton>
+          <Button density="compact" variant="secondary" onClick={onClose}>Cancel</Button>
           <SubmitButton density="compact" pending={saving}>
             {saving ? 'Submitting…' : 'Submit'}
           </SubmitButton>
@@ -115,7 +115,7 @@ export function BeliefsView({ username }) {
   const initialLoading = loading && !hasBeliefs;
   const readError = error && <ErrorState label="Beliefs" error={error} onRetry={refetch} />;
   const actions = (!initialLoading && !error) || creating
-    ? <FormButton bare className="life-primary" onClick={() => setCreating(true)}>Add belief</FormButton> : undefined;
+    ? <Button density="compact" onClick={() => setCreating(true)}>Add belief</Button> : undefined;
   let content;
   if (initialLoading) content = <LoadingState />;
   else if (error && !hasBeliefs) content = readError;
@@ -142,11 +142,11 @@ export function BeliefsView({ username }) {
               </div>
             </div>
             <EvidenceTimeline history={b.evidence_history} />
-            <FormButton bare className="life-action"
+            <Button variant="plain" density="compact"
               aria-describedby={b.then ? `${statementId} ${outcomeId}` : statementId}
               onClick={() => setAddingTo(b.id)}>
               Add Evidence
-            </FormButton>
+            </Button>
           </article>
         );
       })}

@@ -28,9 +28,9 @@ export class HealthMentionSuggestions {
     const from = new Date(todayUtc); from.setUTCDate(from.getUTCDate() - (days - 1));
     const fromStr = from.toISOString().slice(0, 10); const toStr = todayUtc.toISOString().slice(0, 10);
     const [weight, nutrition, range] = await Promise.all([
-      this.healthData?.loadWeightData?.(userId).catch(() => ({})) ?? Promise.resolve({}),
-      this.healthData?.loadNutritionData?.(userId).catch(() => ({})) ?? Promise.resolve({}),
-      this.aggregateHealth?.getHealthForRange?.(userId, fromStr, toStr).catch(() => ({})) ?? Promise.resolve({}),
+      this.healthData?.loadWeightData?.(userId) ?? Promise.resolve({}),
+      this.healthData?.loadNutritionData?.(userId) ?? Promise.resolve({}),
+      this.aggregateHealth?.getHealthForRange?.(userId, fromStr, toStr) ?? Promise.resolve({}),
     ]);
     const results = [];
     for (let i = 0; i < days; i++) {

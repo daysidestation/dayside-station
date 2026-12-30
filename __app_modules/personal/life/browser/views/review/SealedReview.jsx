@@ -94,7 +94,7 @@ export function SealedReview({ api, opened, onSignedOut }) {
 
       <SectionCard title="Follow-up">
         {outcome && <Text fw={600} mb="sm">{outcome}</Text>}
-        {notice && <Text role="alert" size="sm" c="red" mb="xs">{notice}</Text>}
+        {notice && <Text role="alert" size="sm" c="var(--ds-danger)" mb="xs">{notice}</Text>}
         {review.followUpState === 'complete' ? (
           <Stack gap="xs">
             <Text size="sm" c="dimmed">{FOLLOW_UP_QUESTIONS.saw}</Text>

@@ -6,6 +6,17 @@ import { it, expect, vi } from 'vitest';
 import { createVerifiedDispatch, installedDispatch } from '../../../../__backend/src/5_composition/access/verifiedDispatch.mjs';
 import { FitnessWebhookService } from '../../../../__app_modules/wellness/fitness/server/application/services/FitnessWebhookService.mjs';
 
+it('advertises only service credentials for the provider callback and keeps device triggers', () => {
+  const registerAction = vi.fn();
+  installedDispatch({ runtime: { catalog: { registerAction }, accessService: { runAuthorized: vi.fn() } }, householdId: 'home' });
+  expect(registerAction).toHaveBeenCalledWith(expect.objectContaining({
+    id: 'fitness.webhook', callerKinds: ['service'], proof: ['service'],
+  }));
+  expect(registerAction).toHaveBeenCalledWith(expect.objectContaining({
+    id: 'trigger.fire', callerKinds: ['device', 'service'], proof: ['device', 'service'],
+  }));
+});
+
 it('Constrain callbacks and device dispatch', async () => {
   const registration = { enabled: true, provider: 'test', ownerId: '42', subscriptionId: '7' };
   const dispatchVerified = createVerifiedDispatch({
@@ -22,11 +33,16 @@ it('Constrain callbacks and device dispatch', async () => {
   await expect(dispatchVerified(request, actuator)).rejects.toThrow('offline');
   await Promise.all([dispatchVerified(request, actuator), dispatchVerified(request, actuator)]);
   expect(actuator).toHaveBeenCalledTimes(2);
+  const device = { verifyWorkload: async () => ({ householdId: 'home', id: 'bridge', kind: 'device', credentialId: 'one', version: 1 }) };
+  await dispatchVerified({ ...request, sender: device, eventId: 'device-tap' }, actuator);
+  expect(actuator).toHaveBeenCalledTimes(3);
   const handleEvent = vi.fn();
   const service = new FitnessWebhookService({ householdId: 'home', logger: {}, enrichmentService: { handleEvent },
     providerWebhookAdapters: { test: { identify: () => 'event', parseEvent: x => x, shouldEnrich: () => true } } });
   const payload = { ownerId: '42', subscriptionId: '7', objectId: '1', objectType: 'activity', aspectType: 'create', eventTime: 1 };
-  const send = patch => service.event({ payload: { ...payload, ...patch }, sender: { ...sender, dispatchVerified } });
+  const send = (patch, source = sender) => service.event({ payload: { ...payload, ...patch }, sender: { ...source, dispatchVerified } });
+  await send({}, device);
+  expect(handleEvent).not.toHaveBeenCalled();
   await send({ ownerId: '43' });
   registration.enabled = false;
   await send({});

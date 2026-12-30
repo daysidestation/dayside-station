@@ -55,7 +55,26 @@ Only the signed-in account that wrote it.
 - Review code logs counts, the id of the model that ranked, and reason codes.
   It does not log a question, a caption, a review id or an error message.
 
-With scoped sessions enabled, a guardian acting for a child gets 404.
+### Review permissions
+
+When scoped access is enforced, the signed-in account also needs the
+corresponding permission for its own person.
+
+| Permission | Operations under `/api/v1/life/reviews` |
+| --- | --- |
+| `life.reviews.read` | `GET` and `HEAD` on `/` and `/due`, plus `POST /load` |
+| `life.reviews.write` | `POST` on `/`, `/save`, `/moments`, `/seal` and `/followup` |
+
+Opening a review leaves it unchanged. Asking for moments saves the selection
+and advances the revision. A write returns the updated review. The full
+workflow needs both permissions.
+
+Neither permission has default grants. Existing `life.history` and `life.write`
+grants still cover the log and plan as applicable. **Before enforcing the
+split**, [review each existing member's access](../../runbooks/life-review-access.md).
+An account missing a required grant gets 403. A guardian acting for a child
+gets 403 at the permission gate or, if explicitly allowed through on a read,
+404 at the review owner check. The child's reviews stay private.
 
 An account is an owner only when the profile listing has an entry of exactly
 that name. A session whose account name has no such entry gets 404 and no
@@ -66,7 +85,8 @@ directory is made for it.
 A sign-in names an account by the `username` field of its profile, and Life
 keys a person's files by the profile's directory name. Review treats the two as
 one value. At startup it compares them for every profile. If any differ, review
-routes are not mounted, every review path answers 404, and one line is logged:
+routes are not mounted. Requests that pass the permission gate get 404.
+The server logs one line.
 
 ```
 life.review.not-mounted { reason: 'profile_identity_mismatch', count, directories }
@@ -105,10 +125,15 @@ Save sections, each optional, each replacing that section: `cursor` (1 to 4),
 `added` (`[{ text, occurredOn? }]`), `decisions` (`[{ kind, text, goalId? }]`), `letter`
 (`{ text }` or `null`).
 
-Refusals: 401 `login_required`; 404 `not_found`; 400 `invalid`; 409
-`stale_revision`, `sealed`, `frozen`, `baseline_required`, `not_sealed`,
-`followup_done`, `not_due`, `load_limit`, `review_limit`, `exists`; 500
-`save_failed`.
+| Status | Reason |
+| --- | --- |
+| 400 | `invalid` |
+| 401 | Session missing or expired (`login_required` at the owner check) |
+| 403 | The permission gate refused access |
+| 404 | `not_found` |
+| 409 | `stale_revision`, `sealed`, `frozen`, `baseline_required`, `not_sealed`, `followup_done`, `not_due`, `load_limit`, `review_limit`, `exists` |
+| 500 | `save_failed` |
+| 503 | Access policy unavailable |
 
 - `invalid` covers a field that fails its check and a `revision` that is
   missing or not a whole number. `stale_revision` is for a whole number that

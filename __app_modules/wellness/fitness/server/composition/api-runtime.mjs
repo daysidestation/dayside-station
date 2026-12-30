@@ -1,3 +1,4 @@
+import { reconciliationFacts } from '../adapters/persistence/activityFacts.mjs';
 import {randomUUID} from 'node:crypto';
 import {createAdminInterventionRuntime} from './adminIntervention.mjs';
 import {createSessionsChangedFanout} from "./sessionsChangedFanout.mjs";
@@ -97,6 +98,7 @@ let providerWebhookAdapters = {};
       });
 
       stravaReconciliationService = new ActivityReconciliationService({
+        facts: reconciliationFacts,
         activityGateway: stravaClient,
         lookbackDays: stravaLookbackDays,
         selectionConfig: stravaSelectionConfig,

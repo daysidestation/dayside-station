@@ -93,9 +93,6 @@ import { asyncHandler, errorHandlerMiddleware } from '#system/http/middleware/in
  */
 const DEFAULT_TOPIC = 'school-playback';
 
-/** Who is speaking on the topic. The other two are `screen-playback`/`virtual-playback`. */
-const SOURCE = 'lesson-screen';
-
 const trimmed = (value) => (typeof value === 'string' && value.trim() ? value.trim() : null);
 
 /** A playhead, or null. `0` is a real playhead — the first heartbeat of every lesson. */

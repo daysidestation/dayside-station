@@ -5,12 +5,12 @@ export function CadenceIndicator({ cadencePosition }) {
   if (!cadencePosition) return null;
 
   return (
-    <Group gap="xs">
+    <Group gap="var(--ds-space-sm)">
       {['unit', 'cycle', 'phase', 'season', 'era'].map(level => {
         const pos = cadencePosition[level];
         if (!pos) return null;
         return (
-          <Badge key={level} variant="light" size="sm" color="violet">
+          <Badge key={level} variant="light" size="sm" color="var(--ds-accent)">
             {formatPeriodLabel({ ...pos, level })}
           </Badge>
         );

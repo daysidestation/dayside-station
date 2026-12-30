@@ -75,6 +75,71 @@ dscli connections disconnect plex --allow-write
 
 All commands return JSON to stdout on success (exit 0) and a JSON error envelope to stderr on failure (exit 1+). Pipe to `jq` for reshaping.
 
+## Life interviews
+
+Claude or Codex can conduct an interview with `dscli life`. Run from the installed checkout with `node tools/cli/dscli.mjs life --help` if the shell has no `dscli` command.
+
+### Start with one question
+
+Ask the interviewer to read the next topic, ask one question, and show you what it proposes to save. It should use your wording and leave any inference unrecorded until you confirm it.
+
+```sh
+dscli life context interview
+dscli life context interview goals
+dscli life context sources
+```
+
+The first command selects the first gap in purpose, values, beliefs and goals. A named topic reopens it with the existing answers. The result contains a question, the current records for this topic and a suggested save command. Once those topics all have answers, use `context briefing` or choose another topic. No interview transcript is stored automatically.
+
+### Set up access
+
+- Use the same explicit installation data root as the server. Supply the person's ID with `DSCLI_USER_ID` or `--user`. This is the person identifier in the account membership.
+- On a scoped installation, each `cli.life.<action>` needs its own [delegated CLI binding and person-specific grant](../../__docs/reference/iam/workloads.md). The private operator listener checks the command, household, data root and person. Scoped commands reject a backend override.
+- For live records, inject the account's current bearer token from the station's scoped `POST /api/v1/auth/token` sign-in through `DSCLI_SESSION_TOKEN`. Keep credentials out of prompts, command arguments and repository files. The CLI checks `GET /api/v1/auth/me` before every operation. The signed-in person must match the command and the household must match the scoped binding. Source permissions still apply. The normal backend is `http://localhost:3111`. Only loopback may use plain HTTP.
+- Local document conversions and `context sources` need no account token. The installed CLI guard still runs. They use only supplied text and portable code. They never open a path, follow links or upload a file.
+
+### Read context and save an answer
+
+Use the smallest relevant read. Each command prints one JSON result. Write commands take JSON on standard input and require `--allow-write` every time. These examples use synthetic answers. For real interviews, supply input through a private pipe. A write audit records the command, topic and outcome only.
+
+```sh
+dscli life context goals
+dscli life plan goal --allow-write <<'JSON'
+{"name":"Walk after lunch","why":"Get outside","tracking":{"source":"manual","focus":"pending","days":[1,3,5]}}
+JSON
+dscli life context goals
+```
+
+Use the returned goal ID with `plan patch goalTracking`. Supply `{ "goalId": "...", "date": "2026-12-28", "done": true }` to check in or `false` to undo. Send `goalId` and `tracking` together to change [the source or focus days](../../__docs/reference/life/goal-tracking.md). Read back the goal to verify it. Use `plan transition ID` with a state from the goal's `validTransitions`.
+
+| Intent | Read | Write |
+| --- | --- | --- |
+| Purpose, values and beliefs | `context plan`, `context beliefs` | `plan purpose` sets `statement`. `plan value` appends a name and description. `plan belief` takes `if_hypothesis` and `then_outcome`. `plan evidence ID` adds evidence. |
+| Goals and priorities | `context now`, `context goals`, `context goal ID`, `context drift` | `plan goal`, `plan transition ID`, `plan patch goalTracking` |
+| Check-ins | `context cadence`, `context schedule`, `context ceremony TYPE` | `plan ceremony TYPE` with `enabled`, then `plan complete TYPE` with the responses |
+| Lifelog and photographs | `log day DATE`, `log range START END`, `log location DATE`, `photos search` with `date` or `text`, `photos albums` | The source owns each record. Photo search returns metadata. |
+| Journal | `journal` returns Journalist Markdown | `record` with `text`. Reuse the same `inputId`, `recordedAt` in epoch milliseconds and text after an uncertain result. |
+| Private reflection | `reviews list`, `reviews due`, `reviews load` with `id` | `reflect create`, `save`, `moments`, `seal` or `followup` |
+
+To revise a collection with `plan patch`, read the current plan first. The sections `goals`, `values`, `beliefs`, `qualities`, `rules` and `anti_goals` take the **entire replacement array**. Prefer the single-record commands above. Confirm the full change before replacing a collection.
+
+For a [review](../../__docs/reference/life/review.md), start with `{ "question": "What made this week different?", "period": { "start": "2026-12-21", "end": "2026-12-28", "zone": "UTC" } }`. The end date is exclusive. Load with the returned `id`. Save the current `id` and `revision` with the changed section, such as `memory` containing an array of recollections. Use the latest revision for every subsequent step. On a 409, reload and reconcile changes. Ask for an explicit decision before sealing. The [review access runbook](../../__docs/runbooks/life-review-access.md) explains how to retain access on enforcing installations.
+
+### Bring local stories and workbooks
+
+Use `context read-book` with `{"module":"portrait"}` to get the existing interview prompts, field template and an empty list. The other modules are `patterns`, `vision`, `projects`, `practices`, `experiments` and `commitments`. Include `markdown` to reopen a workbook. Pass `module` and `entries` to `plan write-book`. Each entry is an array of revisions, newest first. Preserve earlier revisions.
+
+```sh
+dscli life context read-book <<'JSON'
+{"module":"projects"}
+JSON
+dscli life reflect write-story --allow-write <<'JSON'
+{"title":"A teacher","body":"We first met in the workshop.","reference":{"type":"People","name":"Lee","key":"People/lee"}}
+JSON
+```
+
+Both file writers return a `markdown` field. Save that field to a new private file to keep the work and reopen it in Life. Use `reviews read-story` with `{markdown,path?}` or `{files:[{path,text}]}` to read selected Markdown and YAML and build the Atlas index. For a chapter, use `title`, `body`, optional dates and comma-separated `people`, `places` and `themes`. Use `related` for links to Volume Zero profiles. A profile uses `reference` as shown above. Keep the source files until you have checked the result.
+
 ## Write commands and policy
 
 State-changing commands require the `--allow-write` flag on every invocation. Without it the command exits 2 with `{error: 'allow_write_required', command, message}`. This is a deliberate friction surface — agents and humans must explicitly opt into mutation per command.

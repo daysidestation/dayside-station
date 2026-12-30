@@ -97,7 +97,7 @@ describe('Photo curation', () => {
     try {
       renderView(<PhotoLibrary />);
       fireEvent.change(screen.getByLabelText('Photo date'), { target: { value: '2024-02-29' } });
-      fireEvent.click(screen.getByText('Find'));
+      fireEvent.click(screen.getByRole('button', { name: 'Find' }));
       expect(useApiResource).toHaveBeenLastCalledWith(expect.stringContaining('&time=2024-02-29'), expect.anything());
       fireEvent.click(screen.getByRole('button', { name: 'Open Family' }));
       expect(useApiResource).toHaveBeenLastCalledWith('/api/v1/list/immich/album%3Afamily', expect.anything());
