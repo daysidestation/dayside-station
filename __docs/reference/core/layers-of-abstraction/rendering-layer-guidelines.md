@@ -1,6 +1,6 @@
 # Rendering Layer Guidelines
 
-> Guidelines for `__backend/src/1_rendering/` - the server-side presentation layer in DDD architecture.
+> Guidelines for the server-side presentation layer: `server/rendering/` of each owner (`__app_modules/<category>/<app>/`, `__capabilities/<capability>/`), and `__backend/src/1_rendering/` for primitives and renderers that several owners share.
 
 ---
 
@@ -26,15 +26,7 @@ Rendering is a server-side presentation concern — parallel to what `frontend/`
 
 Rendering sits at the same dependency tier as adapters (`1_`):
 
-```
-0_system/        → imports only system code and external runtime packages
-1_adapters/      → imports from 0, 2, and application-owned port contracts
-1_rendering/     → imports from 0 and 2
-2_domains/       → imports only documented pure shared-kernel utilities
-3_applications/  → imports from 0 and 2
-4_api/           → imports API/shared HTTP utilities and injected dependencies
-5_composition/   → imports any layer solely to wire dependencies
-```
+The [dependency table](./ddd-reference.md#the-dependency-rule) gives the imports of every layer.
 
 The `1_` prefix indicates dependency tier. `1_adapters/` and `1_rendering/` are peers.
 
@@ -49,24 +41,32 @@ The `1_` prefix indicates dependency tier. `1_adapters/` and `1_rendering/` are 
 │   ├── TextRenderer.mjs             # Text wrapping, measurement
 │   ├── LayoutHelpers.mjs            # Dividers, borders, sections, rotation
 │   └── index.mjs
-├── {domain}/                        # Per-domain layouts
-│   ├── {Output}Renderer.mjs         # Layout + drawing logic
-│   ├── {output}Theme.mjs            # Theme constants
-│   └── index.mjs
+├── canvas/                          # Art canvas and page images
+├── pdf/                             # Table cell renderers for PDF documents
+├── placeholder/                     # Placeholder images
+├── qrcode/                          # QR codes
+└── static-assets/                   # Resizing of static images
+
+<owner>/server/rendering/
+├── {Output}Renderer.mjs             # Layout + drawing logic
+└── {output}Theme.mjs                # Theme constants
 ```
 
 ### Current Renderers
 
-| Domain | Renderer | Output |
+Fitness, Gratitude, Health, NutriBot, Newsreporter, Party Games, Piano, School and Screens (e-ink) have a rendering folder, and
+so do the capabilities content catalog, printable sheets and printing. Two examples:
+
+| Owner | Renderer | Output |
 |--------|----------|--------|
-| `fitness` (`__app_modules/wellness/fitness/server/rendering/`) | `FitnessReceiptRenderer` | Thermal receipt PNG |
-| `gratitude` (`__app_modules/personal/gratitude/server/rendering/`) | `GratitudeCardRenderer` | Thermal card PNG |
+| `__app_modules/wellness/fitness/server/rendering/` | `FitnessReceiptRenderer` | Thermal receipt PNG |
+| `__app_modules/personal/gratitude/server/rendering/` | `GratitudeCardRenderer` | Thermal card PNG |
 
 ---
 
 ## Import Rules
 
-### ALLOWED imports in `1_rendering/`
+### ALLOWED imports
 
 | Source | Purpose | Examples |
 |--------|---------|---------|
@@ -74,7 +74,7 @@ The `1_` prefix indicates dependency tier. `1_adapters/` and `1_rendering/` are 
 | `2_domains/` | Domain utilities | `decodeSingleSeries` for RLE data |
 | `1_rendering/lib/` | Shared primitives | `CanvasFactory`, `TextRenderer` |
 
-### FORBIDDEN imports in `1_rendering/`
+### FORBIDDEN imports
 
 | Forbidden | Why | Instead |
 |-----------|-----|---------|
@@ -143,9 +143,8 @@ is handled entirely by `ThermalPrinterAdapter`:
   (left and right swap, center stays). The mirroring is unverified on the
   hardware; every current receipt is full paper width, where it has no effect.
 
-Do not flip a canvas before printing it. Gratitude and fitness used to, and
-School never did; since 2026-11-23 the adapter does it once for all of them.
-PNG preview endpoints therefore show the same upright image that prints.
+Do not flip a canvas before printing it: the adapter does it once for every
+renderer. PNG preview endpoints therefore show the same upright image that prints.
 
 ### Rules for Primitives
 
@@ -161,7 +160,7 @@ PNG preview endpoints therefore show the same upright image that prints.
 Renderers are factory functions that return canvas creators:
 
 ```javascript
-// 1_rendering/{domain}/{Output}Renderer.mjs
+// <owner>/server/rendering/{Output}Renderer.mjs
 
 /**
  * Create a {domain} renderer.
@@ -196,7 +195,7 @@ export function create{Domain}Renderer({ fontDir }) {
 Each renderer has a companion theme file with presentation constants:
 
 ```javascript
-// 1_rendering/{domain}/{output}Theme.mjs
+// <owner>/server/rendering/{output}Theme.mjs
 
 export const fitnessReceiptTheme = {
   canvas: { width: 580 },
@@ -272,18 +271,16 @@ async function createCanvas(model) {
 
 ## Import Alias
 
-```json
-{
-  "imports": {
-    "#rendering/*": "./__backend/src/1_rendering/*"
-  }
-}
+`#rendering/*` points at `__backend/src/1_rendering/*`. An owner's renderer uses it for the shared primitives:
+
+```javascript
+import { initCanvas } from '#rendering/lib/CanvasFactory.mjs';
+import { wrapText } from '#rendering/lib/TextRenderer.mjs';
 ```
 
 ---
 
 ## Related Documentation
 
-- Rendering Layer Design (ops:docs/superpowers/specs/2026-02-11-rendering-layer-design.md) — Design decision and migration plan
 - [Adapter Layer Guidelines](../adapter-layer-guidelines.md) — Peer layer guidelines
 - [Backend Architecture](../backend-architecture.md) — Overall layer structure

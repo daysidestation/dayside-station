@@ -8,7 +8,7 @@ Config sources of truth (no IPs reproduced here — check the live file):
 | Kitchen laser printer, Portal kiosk, barcode/NFC scanner, kitchen-relay board | `data/household/hardware/devices.yml` |
 | Thermal printer(s) — named locations, fallbacks, timeouts, codepage | `data/system/config/adapters.yml` → `thermal_printers` (boot-cached) |
 | Which thermal printer School uses, `teachers:`, lifecycle switch | `data/household/school/school.yml` (**boot-cached** — restart after any edit) |
-| OMR reader | `config/omr-readers.yml` — **does not exist in the live data tree**; see §3 |
+| OMR reader | `data/household/hardware/omr/readers.yml`; see §3 |
 
 ## 1. Kitchen laser printer (Brother HL-L2460DW)
 
@@ -127,17 +127,11 @@ placement or cabling.
 
 ## 3. OMR bubble-sheet reader (Chatsworth OMR-1100)
 
-**Status: hardware not assembled in the field.** The protocol is fully
-solved and verified end-to-end on a bench Linux host
-(see [`__docs/reference/omr/README.md`](../../reference/omr/README.md)), but
-the actual field unit (M5Stack ATOM Lite + ATOMIC RS232 base) is not built,
-and `config/omr-readers.yml` exists only inside an old rollback snapshot, not
-in the live data tree. **Do not assume a household report of "the OMR
-scanner is broken" means a live physical reader is malfunctioning** — first
-confirm the reader has actually been deployed to that household before
-troubleshooting hardware that may not exist yet.
+How the reader, its relay board and the config work is in
+[`__docs/reference/omr/README.md`](../../reference/omr/README.md). Check the reader's
+entry in `data/household/hardware/omr/readers.yml` first.
 
-Once a reader exists, work the troubleshooting ladder in this exact order —
+Work the troubleshooting ladder in this exact order —
 the first two steps are cheap and their failure modes are silent:
 
 1. **Conversion mode not loaded** (almost always the answer). A power-cycled

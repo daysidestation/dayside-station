@@ -28,7 +28,7 @@ import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright';
 import { INITIAL_FEN, legalMoves } from "../../../../__capabilities/gaming/portable/rulesets/chess/engine.mjs";
 
-export const DEFAULT_URL = 'https://daylightlocal.kckern.net/piano/games/chess';
+export const DEFAULT_URL = 'http://localhost:3111/piano/games/chess';
 const DEFAULT_USER = 'guest';
 
 // Hold/gap timing against the game's own clocks: the cursor settles a stable

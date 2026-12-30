@@ -30,8 +30,36 @@ describe('ScoreFollowView', () => {
     expect(screen.getByText('Step two')).toBeTruthy();
     await settle();
     expect(document.querySelector('.companion-score').dataset.status).toBe('failed');
-    expect(screen.getByText('Step three')).toBeTruthy();
+    expect(screen.getByText('Next: Step three')).toBeTruthy();
     expect(screen.queryAllByTestId('companion-page')).toHaveLength(0);
+  });
+  it('shows the cover, and where in the whole piece the bars are', () => {
+    const never = () => new Promise(() => {});
+    const { rerender, container } = render(<ScoreFollowView progress={{ ...progress, current: 11, to: 15, total: 50 }} picture="/art/tune.jpg" load={never} />);
+    expect(screen.getByText('Measures 11–15 of 50')).toBeTruthy();
+    const lit = container.querySelector('.companion-score__line span').style;
+    expect([lit.left, lit.width]).toEqual(['20%', '10%']);
+    expect(container.querySelector('.companion-score__cover').getAttribute('src')).toContain('/art/tune.jpg');
+    rerender(<ScoreFollowView progress={progress} load={never} />);
+    expect(container.querySelector('.companion-score__place, .companion-score__cover')).toBeNull();
+  });
+  it('lights nothing when the other screen has the whole piece, and the bar being played when it is told', async () => {
+    const load = async () => '<score-partwise/>';
+    const { rerender, container } = render(<ScoreFollowView progress={{ ...progress, current: 1, to: 4, total: 4 }} load={load} />);
+    await settle();
+    expect(container.querySelectorAll('.companion-score__here, .companion-score__line')).toHaveLength(0);
+    expect(screen.getByText('All 4 measures')).toBeTruthy();
+    rerender(<ScoreFollowView progress={{ ...progress, current: 3, to: undefined, total: 4 }} load={load} />);
+    expect(container.querySelectorAll('.companion-score__here')).toHaveLength(1);
+    expect(screen.getByText('Measure 3 of 4')).toBeTruthy();
+  });
+  it('shares no style with another page beside a screen: both sheets are on the page at once', async () => {
+    const { readFileSync } = await import('node:fs');
+    const blocks = path => new Set([...readFileSync(path, 'utf8').matchAll(/^\.([\w-]+)/gm)].map(([, name]) => name));
+    const other = blocks('__capabilities/screen-host/browser/companion/ScreenCompanion.scss');
+    const own = blocks('frontend/src/composition/screens/companion/Companion.scss');
+    expect(own.has('companion-score')).toBe(true);
+    expect([...own].filter(name => other.has(name))).toEqual([]);
   });
   it('engraves a document once, however often the place in it moves', async () => {
     const load = vi.fn(async () => '<score-partwise/>');

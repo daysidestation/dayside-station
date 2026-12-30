@@ -10,7 +10,7 @@ import { IndexPage } from './AccessLists.jsx';
 import ActionsPage from './ActionsPage.jsx';
 import { RoleRoutes } from './ActionRoles.jsx';
 import AdminLayout from '../AdminLayout.jsx';
-import { useHeldRoute } from '../shared/heldRoute.js';
+import { useHeldRoute } from '../../Auth/heldRoute.jsx';
 import AuthGate from '../../Auth/AuthGate.jsx';
 import { PublicAuthContext, SetupCheck } from '../../Auth/PublicAuthContext.jsx';
 import { AccessSessionContext } from '../../Auth/useAccessSession.js';

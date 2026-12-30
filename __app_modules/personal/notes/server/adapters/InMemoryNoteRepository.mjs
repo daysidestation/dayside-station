@@ -42,9 +42,11 @@ export class InMemoryNoteRepository extends INoteRepository {
 
   async getNote(id) { return this.#find(id); }
 
-  async createNote({ title, body, notebookId, sourceUrl }) {
+  async findNote(id) { return [...this.#notes, ...this.#trash].find((note) => note.id === id) ?? null; }
+
+  async createNote({ id = this.#nextId(), title, body, notebookId, sourceUrl }) {
     const now = this.#clock();
-    const note = toNote({ id: this.#nextId(), title, body, sourceUrl, notebookId: this.#notebooks ? notebookId : null, createdAt: now, updatedAt: now });
+    const note = toNote({ id, title, body, sourceUrl, notebookId: this.#notebooks ? notebookId : null, createdAt: now, updatedAt: now });
     this.#notes.push(note);
     return note;
   }

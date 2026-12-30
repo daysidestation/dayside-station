@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { registry } from '../../../tools/device/registry.mjs'
@@ -7,6 +7,7 @@ import { build } from '../../../tools/device/build.mjs'
 import { expect, it } from 'vitest'
 import { extensionManifest, numbered } from '../../../tools/device/adapters/chromium.mjs'
 import { chromiumPackage } from '../../../__platforms/chromium/shell/package.mjs'
+import { DISPATCH_KEY } from '../../../shared/contracts/devices/dispatchExtension.mjs'
 import { discover } from '../../../tools/device/discover.mjs'
 import { resolve } from '../../../tools/device/resolve.mjs'
 
@@ -41,6 +42,13 @@ it('removes optional files and registration on rebuild and detects a changed wor
   const full = await build(select('youtube'), adapter, out)
   expect(full.modules).toHaveLength(2)
   expect(worker(full.path)).toMatch(/type === ["']youtube["']/)
+  // Dispatch's own screens are in the package, and nothing in them names a station.
+  const names = execFileSync('unzip', ['-Z1', full.path]).toString().trim().split('\n')
+  expect(names).toEqual(expect.arrayContaining(['app.js', 'app.css', 'pairing.js']))
+  expect(names).not.toContain('background.js')
+  expect(execFileSync('unzip', ['-p', full.path, 'popup.html']).toString()).not.toMatch(/https?:|iframe/)
+  // No file names a folder of the computer that built it.
+  for (const file of names.filter(name => /\.(js|css|html|json)$/.test(name))) expect(execFileSync('unzip', ['-p', full.path, file], { maxBuffer: 1e8 }).toString().includes(basename(out)), file).toBe(false)
   const reduced = await build(select('share'), adapter, out)
   expect(reduced.modules).toEqual(['app/household/share/share'])
   // Its files, its registration and its code are gone. The share feature still names YouTube as a site it plays.
@@ -51,7 +59,8 @@ it('removes optional files and registration on rebuild and detects a changed wor
   writeFileSync(join(dirname(reduced.path), 'features.js'), '')
   execFileSync('zip', ['-q', reduced.path, 'features.js'], { cwd: dirname(reduced.path) })
   expect(() => adapter.inspectArtifact(reduced.path)).toThrow(/Invalid extension file/)
-})
+  // Two whole builds, screens included.
+}, 120_000)
 
 it('numbers a build by its commits, says when it has changes of its own, and does without Git', ctx => {
   const root = mkdtempSync(join(tmpdir(), 'mv3-'))
@@ -81,8 +90,8 @@ const compose = profiles => extensionManifest(resolve({ id: 'browser', platform:
 
 it.each(every)('gives %s alone the same extension, plus only the access it names', profile => {
   const { optional_permissions, content_scripts, ...shell } = compose([profile])
-  expect(shell).toEqual({ manifest_version: 3, name: 'Dayside Dispatch', version: '0.0.2',
-    description: expect.any(String), permissions: ['activeTab', 'contextMenus', 'declarativeNetRequestWithHostAccess', ...(profile.startsWith('share/') ? ['scripting'] : []), 'storage', 'webRequest'],
+  expect(shell).toEqual({ manifest_version: 3, name: 'Dayside Dispatch', key: DISPATCH_KEY, version: '0.0.2',
+    description: expect.any(String), permissions: ['activeTab', 'alarms', 'contextMenus', ...(profile.startsWith('share/') ? ['scripting'] : []), 'storage'],
     optional_host_permissions: ['https://*/*', 'http://*/*'], incognito: 'not_allowed',
     icons, action: { default_icon: icons, default_title: 'Dayside Dispatch', default_popup: 'popup.html' }, omnibox: { keyword: 'ds' },
     background: { service_worker: 'shell-worker.js' }, options_page: 'options.html' })
@@ -107,6 +116,21 @@ it('refuses a feature that sets the identity or a file the shell owns', () => {
     path => Buffer.from(path === 'a/index.json' ? JSON.stringify(part) : ''))
   expect(() => pack({ entry: 'a.js', manifest: { name: 'Mine' } })).toThrow(/cannot set name/)
   expect(() => pack({ entry: 'a.js', manifest: { host_permissions: ['<all_urls>'] } })).toThrow(/cannot set/)
-  expect(() => pack({ entry: 'unsent.js' })).toThrow(/duplicate/)
+  for (const entry of ['unsent.js', 'app.js', 'part-1.js']) expect(() => pack({ entry })).toThrow(/duplicate/)
   expect(pack({ entry: 'a.js' }).has('features.js')).toBe(true)
+})
+
+it('packs the shared files a feature names, and refuses one it does not name', () => {
+  const pack = (shared, code) => {
+    const files = { 'a/index.json': JSON.stringify({ entry: 'a.js', shared }), 'a/index.js': code, 'shared/contracts/media/someTable.mjs': 'export const x = 1' }
+    return chromiumPackage({ schema: 1, target: { platform: 'chromium' }, modules: [{ entry: 'a/index.js' }] },
+      path => files[path] ? Buffer.from(files[path]) : path.startsWith('__platforms/') ? Buffer.from('') : undefined)
+  }
+  const uses = "import { x } from '../../../shared/contracts/media/someTable.mjs'"
+  const packed = pack(['contracts/media/someTable.mjs'], uses)
+  expect(packed.get('a.js').toString()).toBe("import { x } from './shared-some-table.js'")
+  expect(packed.get('shared-some-table.js').toString()).toBe('export const x = 1')
+  expect(() => pack([], uses)).toThrow(/Unselected/)
+  expect(() => pack(['contracts/media/none.mjs'], uses)).toThrow(/Missing/)
+  expect(() => pack(['../secrets.mjs'], uses)).toThrow(/Invalid/)
 })

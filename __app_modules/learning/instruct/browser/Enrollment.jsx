@@ -4,6 +4,7 @@ import { Button, FieldRow, Select, useKeyedSubmission } from '@/lib/ui';
 import { choices, forecast } from '../portable/term.mjs';
 import { addDays } from '../../../../__capabilities/series-planning/portable/planner.mjs';
 import { SchoolRead } from './SchoolRead.jsx';
+import { EnrollmentShape } from './shapes.jsx';
 import { Identity, Status } from './Progress.jsx';
 import { instructLocation } from './teacherLocation.js';
 
@@ -15,6 +16,9 @@ const labels = {
 const when = item => item.effectiveDate ?? 'Step ' + item.position;
 const describe = config => config.instructions || config.material?.id || 'Activity';
 
+// Most learners have none, and the list is the last thing on its panel.
+const Nothing = () => null;
+
 export function AssignmentList({ api, participantId, deny }) {
   const location = useLocation();
   const load = useCallback(async signal => {
@@ -22,7 +26,7 @@ export function AssignmentList({ api, participantId, deny }) {
     if (value && value.participantId !== participantId) throw new Error('Learner changed');
     return value;
   }, [api, participantId]);
-  return <SchoolRead load={load} onDenied={deny} label="Assignments">{({ assignments }) =>
+  return <SchoolRead load={load} onDenied={deny} label="Assignments" placeholder={Nothing}>{({ assignments }) =>
     assignments.length > 0 && <section aria-label="Instruct assignments">
       <h3>Instruct assignments</h3>
       <ul>{assignments.map(entry => <li key={entry.key}>
@@ -36,7 +40,7 @@ export function AssignmentList({ api, participantId, deny }) {
 
 export function Enrollment(props) {
   const { api, deny } = props;
-  return <SchoolRead load={api.enrollments} label="Enrollments" onDenied={deny}>{data =>
+  return <SchoolRead load={api.enrollments} label="Enrollments" placeholder={EnrollmentShape} onDenied={deny}>{data =>
     <Manage {...props} initial={data} />}</SchoolRead>;
 }
 
@@ -102,8 +106,7 @@ function Manage({ api, programs, preview, adopted, deny, initial }) {
         <Identity {...participant} />
         <h3>{active.title} · Revision {active.ref.revision}</h3>
         <p>Selections use confirmed progress. Unfinished work stays open after the last date.</p>
-        {api.live === false && <p>Lessons can be planned here, but not started yet. Starting one needs the learner’s own sign-in.</p>}
-        {active.entries.map(item => <Opportunity key={item.key + '/' + active.revision} live={api.live !== false} {...{ item, definition, submit, active }}
+        {active.entries.map(item => <Opportunity key={item.key + '/' + active.revision} {...{ item, definition, submit, active }}
           linked={item.key === query.get('assignmentId')} />)}
         {active.unallocated?.length > 0 && <details className="instruct-opportunity">
           <summary>Review unscheduled lessons ({active.unallocated.length})</summary>
@@ -123,7 +126,7 @@ function Manage({ api, programs, preview, adopted, deny, initial }) {
   </section>;
 }
 
-function Opportunity({ live, item, active, definition, submit, linked }) {
+function Opportunity({ item, active, definition, submit, linked }) {
   const location = useLocation();
   const anchor = useRef(null);
   useLayoutEffect(() => { if (linked) anchor.current?.focus(); }, [linked]);
@@ -159,9 +162,9 @@ function Opportunity({ live, item, active, definition, submit, linked }) {
       </div>;
     })}
     <nav>
-      {live && item.assignmentId && ['ready', 'launched'].includes(state) && <Link state={location.state}
-        to={instructLocation(location, { view: 'live', lesson: null, liveAssignment: item.assignmentId })}>Open in Live</Link>}
-      {live && state === 'ready' && <Button density="compact" onClick={() => submit('launch', target)}>Launch lesson</Button>}
+      {item.assignmentId && ['ready', 'launched'].includes(state) && <Link state={location.state}
+        to={instructLocation(location, { view: 'live', lesson: null, liveAssignment: item.assignmentId })}>Open in Lessons</Link>}
+      {state === 'ready' && <Button density="compact" onClick={() => submit('launch', target)}>Launch lesson</Button>}
       {reason === 'window' && <Button density="compact" onClick={() => submit('release', target)}>Release early</Button>}
       {canReschedule && <Button density="compact" variant="secondary" onClick={() => edit({ ...original,
         ...(reason === 'absent' ? { absent: false } : { skipped: reason !== 'skipped' }),

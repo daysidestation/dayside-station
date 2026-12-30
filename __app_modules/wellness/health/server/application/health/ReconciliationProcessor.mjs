@@ -5,6 +5,9 @@ import { mergeDailyMeasurements, measurementValue } from "../../domain/health/se
 
 const LBS_TO_KG = 1 / 2.205;
 
+/** Whether two stored day records hold the same data. A different key order counts as a change, which only costs a write. */
+const sameRecord = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
 export class ReconciliationProcessor {
   #healthStore;
   #logger;
@@ -136,10 +139,15 @@ export class ReconciliationProcessor {
     const results = CalorieReconciliationService.reconcile(windowData, seedBmr, { anchored });
 
     const merged = { ...existingRecon };
+    let reconChanged = false;
     for (const record of results) {
+      reconChanged ||= !sameRecord(existingRecon?.[record.date], record);
       merged[record.date] = record;
     }
-    await this.#healthStore.saveReconciliationData(userId, merged);
+    // This runs on every Health page load and most runs change nothing.
+    // Rewriting the whole history each time held the event loop for seconds
+    // (CPU profile, 2026-12-29).
+    if (reconChanged) await this.#healthStore.saveReconciliationData(userId, merged);
 
     // Run calorie adjustment if nutrition items reader is available
     if (this.#nutritionItemsReader && results.length > 0) {
@@ -203,6 +211,7 @@ export class ReconciliationProcessor {
     }
 
     const adjusted = { ...existingAdjusted };
+    let changed = false;
     for (const record of reconciliationResults) {
       const dayItems = itemsByDate[record.date] || [];
       const result = CalorieAdjustmentService.adjustDay(dayItems, record, windowStats);
@@ -223,9 +232,10 @@ export class ReconciliationProcessor {
         items: allItems,
         adjustment_metadata: result.metadata,
       };
+      changed ||= !sameRecord(existingAdjusted?.[record.date], adjusted[record.date]);
     }
 
-    await this.#healthStore.saveAdjustedNutritionData(userId, adjusted);
+    if (changed) await this.#healthStore.saveAdjustedNutritionData(userId, adjusted);
   }
 }
 

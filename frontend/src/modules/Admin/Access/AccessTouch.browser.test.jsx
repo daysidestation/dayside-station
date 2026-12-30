@@ -1558,10 +1558,11 @@ it.each(phones)('Actions keeps the NFC search and selected API labels visible wh
     await page.mouse.move(width / 2, 500);
     await page.mouse.wheel(0, 140);
     await page.waitForFunction(top => document.querySelector('.ds-chrome__main').scrollTop > top, before.scroll);
+    // The tap left the caret in the middle of the address. On a Mac the End key scrolls the page and leaves the caret there.
+    await search.evaluate(el => el.setSelectionRange(el.value.length, el.value.length));
     const scrolled = await positionOf(search);
     expect(scrolled.scroll).toBeGreaterThan(before.scroll);
     expect(scrolled.focused).toBe(true);
-    await page.keyboard.press('End');
     await page.keyboard.press('Backspace');
     await page.keyboard.type('n');
     await variant.waitFor();

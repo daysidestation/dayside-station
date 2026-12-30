@@ -77,6 +77,8 @@ const services = {
   },
   // Paper screens on the wall. They have no browser to pair, so all of them share one key.
   'eink-panels': { name: 'E-ink panels', calls: [['GET /eink/:id/config'], ['GET /eink/:id/panel'], ['GET /eink/:id/action/:action']] },
+  // A watch app used as a remote control. It has nobody to sign in and no browser to pair.
+  'watch-remote': { name: 'Watch remote', calls: [['POST /device/:deviceId/input']] },
   // The scripts that ask whether anybody is using the house before a deploy or a cleanup.
   'house-upkeep': {
     name: 'House upkeep',
@@ -85,7 +87,7 @@ const services = {
   // `dscli device`, on the computer of whoever looks after the devices.
   'device-operator': {
     name: 'Device operator',
-    calls: [['GET /fleet/devices'], ['GET /fleet/:id'], ['POST /fleet/:id/commands'], ['GET /device'], ['GET /device/config'], ['GET /fitness'],
+    calls: [['GET /fleet/devices'], ['GET /fleet/hardware'], ['GET /fleet/:id'], ['POST /fleet/:id/commands'], ['GET /device'], ['GET /device/config'], ['GET /fitness'],
       ['GET /device/:deviceId/on'], ['GET /device/:deviceId/off'], ['GET /device/:deviceId/volume/:level']],
   },
 };

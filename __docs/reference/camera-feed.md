@@ -36,7 +36,7 @@ CameraRenderer (frontend component)
 
 ## Camera Configuration
 
-Cameras are declared in `data/household/config/devices.yml` with `type: ip-camera`.
+Cameras are declared in `data/household/hardware/devices.yml` with `type: ip-camera`.
 
 ```yaml
 driveway-camera:
@@ -82,15 +82,19 @@ All cameras sharing the same credentials use the same `auth_ref`.
 
 ## API Endpoints
 
-All under `/api/v1/camera/`.
+All paths below are under `/api/v1`.
 
 | Endpoint | Method | Description |
 |----------|--------|-------------|
 | `/camera` | GET | List all discovered cameras (no credentials exposed) |
 | `/camera/:id/snap` | GET | Fetch a live JPEG snapshot from the camera |
 | `/camera/:id/live/stream.m3u8` | GET | HLS playlist for live stream (starts transcoding) |
+| `/camera/:id/live/:segment` | GET | One HLS segment of the live stream |
 | `/camera/:id/live` | DELETE | Stop the live stream transcoding session |
 | `/camera/:id/state` | GET | Detection state (motion, person, vehicle, animal) |
+| `/camera/:id/controls` | GET | The camera's controls (floodlight, siren) |
+| `/camera/:id/controls/:controlId` | POST | Work one control |
+| `/camera/:id/event` | POST | Report a camera event |
 | `/camera/:id/clips?day=YYYY-MM-DD` | GET | The day's recorded clips: `{camera, day, clips: [{start, end, name, labels}]}`, ascending (404 unknown camera, 400 bad `day`, 503 when no clip library is wired) |
 | `/camera/:id/clips/file?name=…` | GET | One recorded clip as range-aware MP4, `Cache-Control: private, max-age=3600` (404 unknown camera, 400 missing or bad name, 503 when no clip library is wired, 502 `{error: 'Clip unavailable'}` when the camera fetch fails) |
 
@@ -234,14 +238,16 @@ HomeApp card wrapper. Adds the fullscreen button (rendered in the card header vi
 Screen framework widget for kiosk/signage displays. Non-interactive — no buttons, no pan.
 
 **Location:** `__app_modules/household/camera/browser/CameraOverlay.jsx`
-**Widget name:** `camera` (registered in `screen-framework/widgets/builtins.js`)
+**Widget name:** `camera` (in the generated registry, `frontend/src/composition/generated/widgets.mjs`)
 
 | Prop | Type | Default | Description |
 |------|------|---------|-------------|
 | `dismiss` | function | — | Overlay dismiss callback (from screen framework) |
 | `crop` | boolean | `true` | 16:9 crop or uncropped contain |
+| `cameraId` | string | — | The camera to show |
+| `activityId`, `deadline`, `returnContentId`, `returnCondition` | | — | What the screen reports about this activity while it is open |
 
-Fetches the camera list on mount and renders the first available camera.
+Without `cameraId`, it fetches the camera list on mount and renders the first available camera.
 
 ### CameraViewport
 
@@ -300,7 +306,7 @@ When Home Assistant entities are configured in `homeassistant` block, the backen
 
 ## Adding a New Camera
 
-1. Add the device to `data/household/config/devices.yml` with `type: ip-camera`
+1. Add the device to `data/household/hardware/devices.yml` with `type: ip-camera`
 2. Ensure the `auth_ref` file exists in `data/household/auth/`
 3. Restart the backend (or Docker container) to trigger discovery
 4. The camera appears automatically on the Home page and in the camera API

@@ -1,7 +1,8 @@
 import { useMemo, useState, useEffect, useCallback, useRef } from 'react';
 import { DaysideMediaPath } from '@/lib/api.mjs';
 import { useApiResource } from '@/lib/hooks/useApiResource.js';
-import { ErrorState, LoadingState } from '@/lib/ui/index.js';
+import { ErrorState } from '@/lib/ui/index.js';
+import { FamilySelectorShape } from './FamilySelectorShape.jsx';
 import './FamilySelector.scss';
 
 /**
@@ -447,8 +448,8 @@ export default function FamilySelector({ winner, title, exclude, autoSpin = fals
 
   if (!suppliedMembers && !resourceError && (loading || !hasResult)) {
     return (
-      <div className="family-selector family-selector-loading">
-        <LoadingState label="Household members" rows={2} />
+      <div role="status" aria-label="Loading Household members" style={{ width: '100%', height: '100%' }}>
+        <FamilySelectorShape />
       </div>
     );
   }

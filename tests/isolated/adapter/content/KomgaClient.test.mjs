@@ -4,6 +4,7 @@ import { KomgaClient } from "../../../../__capabilities/content-catalog/server/a
 describe('KomgaClient', () => {
   const mockHttpClient = {
     get: vi.fn(),
+    post: vi.fn(),
     patch: vi.fn()
   };
 
@@ -87,7 +88,7 @@ describe('KomgaClient', () => {
       const result = await client.getSeries('lib-1', { page: 0, size: 20 });
 
       expect(mockHttpClient.get).toHaveBeenCalledWith(
-        'http://localhost:25600/api/v1/series?library_id=lib-1&page=0&size=20',
+        'http://localhost:25600/api/v1/series?library_id=lib-1&page=0&size=20&sort=metadata.titleSort,asc&sort=name,asc',
         expect.any(Object)
       );
       expect(result.content).toHaveLength(2);
@@ -107,7 +108,7 @@ describe('KomgaClient', () => {
       await client.getSeries('lib-1');
 
       expect(mockHttpClient.get).toHaveBeenCalledWith(
-        'http://localhost:25600/api/v1/series?library_id=lib-1&page=0&size=50',
+        'http://localhost:25600/api/v1/series?library_id=lib-1&page=0&size=50&sort=metadata.titleSort,asc&sort=name,asc',
         expect.any(Object)
       );
     });
@@ -270,6 +271,25 @@ describe('KomgaClient', () => {
         expect.any(Object)
       );
       expect(result.completed).toBe(true);
+    });
+  });
+  describe('findBooks', () => {
+    test('posts the condition and asks for one page', async () => {
+      mockHttpClient.post.mockResolvedValue({ data: { content: [{ id: 'book-1' }], totalElements: 1 } });
+      const client = new KomgaClient(
+        { host: 'http://localhost:25600', apiKey: 'test-key' },
+        { httpClient: mockHttpClient }
+      );
+      const condition = { oneShot: { operator: 'isTrue' } };
+
+      const result = await client.findBooks(condition, { page: 2, size: 100 });
+
+      expect(mockHttpClient.post).toHaveBeenCalledWith(
+        'http://localhost:25600/api/v1/books/list?page=2&size=100&sort=series,asc&sort=name,asc',
+        { condition },
+        { headers: { 'X-API-Key': 'test-key', Accept: 'application/json', 'Content-Type': 'application/json' } }
+      );
+      expect(result.content).toEqual([{ id: 'book-1' }]);
     });
   });
   describe('getBookPages', () => {

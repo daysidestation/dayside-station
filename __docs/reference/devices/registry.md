@@ -8,9 +8,12 @@ the sources set up in [deviceRegistry.mjs](../../../__backend/src/5_composition/
 |---|---|
 | `GET /api/v1/fleet/devices` | Every device, one record each |
 | `GET /api/v1/fleet/status` | The hardware and services that are not screens or speakers (the phone's Devices tab, Other) |
+| `GET /api/v1/fleet/hardware` | [The hardware each device can see](#the-hardware-manifest) |
 | `GET /api/v1/fleet/:id` | One source's details and recent log events |
 
-All three need the installation owner's `installation.fleet.read`.
+All four need the installation owner's `installation.fleet.read`. The hardware list holds network addresses, so its route
+also asks for a signed-in administrator or the `device-operator` key while the access rules are not enforced. The key opens
+`GET` only, not `HEAD`.
 
 ## What goes into a record
 
@@ -64,6 +67,34 @@ devices already send, through the same build and vitals rules.
 [pair of screens](screen-pairs.md) the device's record then says whether that television is on. `use` says when somebody last touched
 it and whether it is making sound.
 
+## The hardware manifest
+
+A report can carry `manifest` ([`hardware-manifest.v1`](../../../shared/contracts/devices/hardwareManifest.mjs)): the USB,
+display, Bluetooth, Wi-Fi and Ethernet hardware the device sees now. The server drops one it cannot read and keeps the
+rest of the report.
+[HardwareManifests](../../../__backend/src/3_applications/devices/services/HardwareManifests.mjs) keeps the last one of
+each device in `hardware/hardware-manifests.yml`, with the server's time.
+
+- What a device no longer lists stays for 30 days, with `connected: false` and `lastSeenAt`: at most the 256 newest of each
+  interface.
+- A device that has sent no list for 30 days is dropped from the answer and the file. The names stay in
+  [the names file](hardware-names.md).
+- An interface that becomes `not_readable` keeps its last items as they were, with their time.
+- An item with an ID of its own is connected only to the device that listed it last. That stays so when that device stops
+  listing it or the server restarts: only a new list from another device connects it there.
+- `name` is [the household's name](hardware-names.md) and `reportedName` the device's.
+- `receivedAt` is when the server received the last list. `current` is false once that is more than 10 minutes ago, and
+  after a server restart until the device sends a list. `connected` then says how it was at `receivedAt`. A device that
+  sleeps for longer than that is not current while it sleeps.
+- The file is written when something changes, and at most once a day for the times alone.
+- While the file cannot be read, lists are only kept in memory and the file is left as it is
+  (`hardware.manifests.unreadable` in the log). When it can be read again, the two are joined. Only a missing file means
+  that nothing was kept.
+
+`hardware.manifest.not-kept` in the log means that a list could not be kept; the rest of the report and the commands go on.
+`hardware.manifest.dropped` in the log gives the number of items sent and kept when some were not understood, as from a
+newer build. `dscli device hardware [ID]` prints the list.
+
 ## The Devices page
 
 `/admin/household/devices` reads `GET /api/v1/fleet/devices` every 15 seconds while it is on screen. If Station stops
@@ -78,6 +109,7 @@ A device appears once, in the first section that fits:
 | Used in the last 24 hours | In use during the last day, shown by the quarter hour |
 | Not in use | The other screens and speakers |
 | Boards, Other gear | Everything else, folded to one line |
+| Station equipment | What is attached to each station, with [the household's names](hardware-names.md) for it. Folded; absent when no station reports any |
 | Stop controls | Timed Stop and what each device made of it |
 
 Needs a look has one row per cause. A hub that is missing explains its speakers, so they are not listed too.

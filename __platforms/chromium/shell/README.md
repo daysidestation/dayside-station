@@ -13,7 +13,7 @@ A feature left out leaves no code, menu item or permission behind.
 
 In the owning app or capability, add `device-profiles/chromium/<id>.yml` with `constraints: { target: extension }`, and `chromium/<module>/` holding:
 
-- `index.json`: `entry` (its unique file name in the package), other `files`, and optionally `manifest` with `permissions`, `optional_permissions` or `content_scripts`. Any other manifest key is refused.
+- `index.json`: `entry` (its unique file name in the package), other `files`, and optionally `manifest` with `permissions`, `optional_permissions` or `content_scripts`. Any other manifest key is refused. `shared` names files of `shared/contracts` that it imports; the package gets a copy of each beside the feature's own files.
 - `index.js`: a default export. Every field but `id` is optional.
 
 | Field | Adds |
@@ -26,7 +26,7 @@ In the owning app or capability, add `device-profiles/chromium/<id>.yml` with `c
 | `onMessage(message, sender, context)` | Messages from the feature's own page script. Check `sender.url` |
 | `settings(root, browser)` | A section of the settings page |
 
-`context.browser` is Chrome's API, for the access the feature's `index.json` names. `context.open(path)` opens a path on the person's station, in a tab, or in the popout with `{ panel: true }`. If the entry is itself a page script, name the feature's file in `worker`, as `share/chromium/youtube` does.
+`context.browser` is Chrome's API, for the access the feature's `index.json` names. `context.open(path)` opens a path on the person's station in a tab. With `{ panel: true }` the popout opens with it, for an address of the share page. If the entry is itself a page script, name the feature's file in `worker`, as `share/chromium/youtube` does.
 
 Ids must be unique across features. `tests/unit/device/chromium.test.mjs` checks this.
 
@@ -42,4 +42,21 @@ The version is `0.0.2` and a build number, as in `0.0.2.24217`: how many commits
 
 ## The popout
 
-The toolbar button opens `popup.html`, which shows the station's page in a frame. The station refuses to be framed, so the popout asks Chrome once for access to that one address, then lifts the refusal for its own frame with a session rule. No other site can frame the station. A station that forwards to another address cannot be shown, because Chrome's OK is for the saved one; the popout says where the station has moved and one press saves the new address. (`webRequest` is there only to read that address.) After its files are replaced, the popout reloads the extension by itself when the manifest changed. The popout is 440 by 420 px whatever is in it, and longer content scrolls inside, so nothing jumps. `popup.html` draws the share page's own frame at once from the address: header, tabs, and a place for each part. The page loads unseen over it and takes its place when it posts `{ dayside: 'ready' }`. The two must have the same sizes: a change to `SharePage.scss` or `ShareTabs.jsx` that moves something needs the same change in `popup.html` and `shell.css`. The colours are the house's, and `shell.test.mjs` compares them with `tokens.mjs`. While the station does not answer, as during a restart, the popout asks every two seconds and opens when it is back. When the forwarding leads to some other page, such as a sign-in, it offers a window. The station's page can lead to Settings, by posting `{ dayside: 'settings', about: <address> }`: Settings opens with that address after the `#`, for the feature it concerns. It can also ask how far the page under the popout has played (`{ dayside: 'where', about }`, answered with `{ dayside: 'at', about, position }`) read that page (`{ dayside: 'read', about }`, answered with `{ dayside: 'page', about, html }`), and say that a screen plays it (`{ dayside: 'playing', about }`). These count only while the tab still shows `about`. A person who declines, or unticks it in Settings, gets a small separate window. `ds` and the right-click menu open the same popout, or the window when Chrome has no focused window to hang it from.
+`popup.html` holds Dispatch's own screens, built from `frontend/src/dispatch` by `tools/device/dispatchApp.mjs` into `app.js`,
+`app.css`, `pairing.js` and parts loaded on demand (`part-*.js`). No page comes from the station: the popout draws at once and exchanges
+only data, through the station's API. Chrome asks once for access to that one address, and the station needs no rule for it.
+
+The popout is 440 by 420 px whatever is in it, and longer content scrolls inside, so nothing jumps. A person can have the same screens in
+a small window instead (Settings). `ds` and the right-click menu open the same popout, or the window when Chrome has no focused window to
+hang it from. `popup.js` tells the screens about the tab they were opened from: how far it has played, its HTML, and that a screen
+plays it now. These count only while the tab still shows the same page.
+
+`shell-worker.js` is bundled with `frontend/src/dispatch/worker.js`. It delivers the [outbox](../../../__docs/reference/core/share.md#dispatch-without-a-connection)
+with the popout closed, keeps the sign-in for as long as the browser runs, and puts the number of waiting entries on the button.
+The station's address is set only by the extension's own start, from Settings. Another address restarts the extension.
+
+## Pairing
+
+Dispatch is [paired](../../../__docs/reference/core/prepared-builds.md) as a device with an owner, by the program that installs it or with a code in
+Settings. Its private key is made in the browser and cannot be read out. Without a pairing it is whoever is signed in to the station in
+that browser. The package holds no key and no address.

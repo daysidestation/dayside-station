@@ -134,7 +134,7 @@ async function setup(initial = 'off', { empty = false, onRender } = {}) {
   connected = true;
   boot();
   await pair.tick();
-  await tick(12000);
+  await tick(24000);
   const task = plans.one.tasks.find(t => t.skill === 'mastery');
   state = { sequence: 1, lastContact: Date.now(), checkpoint: { sequence: 1, sessionId: grants.sessionFor('tv'),
     studyDay, learnerId: 'kid', selection: { shelf: 'mine', page: 0, piece: 'one' },
@@ -338,12 +338,12 @@ it('rejects a delayed picker save after the generation changes', async () => {
   ]);
 });
 
-it('waits for a new epoch to clear the twelve-second startup barrier', async () => {
+it('waits for a new epoch to clear the startup barrier', async () => {
   await setup();
   const old = pair.view('desk');
   boot();
   await poll();
-  await tick(11999);
+  await tick(23999);
   expect(run()).toBeNull();
   act(() => wsService._dispatch({ topic: DEVICE_SCREENS_TOPIC('desk'), data: old }));
   await tick(1);
@@ -371,13 +371,41 @@ it('opens the configured MIDI subscription only on the primary', async () => {
   expect(events('subscription.show-pip')).toHaveLength(2);
 });
 
+it('keeps the piano through a station that answers nothing for sixteen seconds', async () => {
+  await setup();
+  await start();
+  const original = run();
+  let answer;
+  const frozen = new Promise(resolve => { answer = resolve; });
+  h.api.mockImplementation(async (...args) => { await frozen; return api(...args); });
+  await tick(16000);
+  expect(run() === original).toBe(true);
+  await act(async () => { answer(); });
+  h.api.mockImplementation(api);
+  await tick(10000);
+  expect(run() === original).toBe(true);
+  expect(events('piano.teardown')).toEqual([]);
+  expect(events('screen-grant.issued')).toHaveLength(1);
+});
+
+it('hands the piano to the reloaded page at once', async () => {
+  await setup();
+  const release = vi.spyOn(grants, 'release');
+  act(() => { window.dispatchEvent(new Event('pagehide')); });
+  await tick(0);
+  const [{ generation }] = events('screen-grant.issued');
+  expect(release).toHaveBeenCalledWith(expect.objectContaining({ generation }));
+  const sent = h.api.mock.calls.find(([, body]) => body?.op === 'release');
+  expect(sent[3]).toEqual({ keepalive: true });
+});
+
 it('waits for lease expiry when the old page cannot acknowledge teardown', async () => {
   await setup();
   vi.spyOn(grants, 'release').mockImplementation(() => {});
   await handoff('on');
   expect(run()).toBeNull();
   expect(events('screen-grant.issued')).toHaveLength(1);
-  await tick(10000);
+  await tick(22000);
   expect(events('screen-grant.issued').map(e => e.deviceId)).toEqual(['desk', 'tv']);
   expect(run()?.dataset.phase).toBe('ready');
 });

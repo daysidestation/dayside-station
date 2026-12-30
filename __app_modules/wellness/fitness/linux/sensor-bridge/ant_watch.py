@@ -16,6 +16,9 @@ SERVICE = 'dayside-sensor-bridge.service'
 PORT = re.compile(r'[0-9]+-[0-9]+(?:\.[0-9]+)*')
 ANT = {'0fcf:1008', '0fcf:1009'}
 COOLDOWN = 300
+CHECK_COOLDOWN = 10
+FLAP_WINDOW = 120
+FLAP_LIMIT = 3
 
 
 def decide(state, pid, nodes, handles, now):
@@ -216,8 +219,7 @@ def load():
     if not isinstance(known, dict) or any(not PORT.fullmatch(port) for port in known):
         raise ValueError
     if state.get('boot') != boot:
-        return {'boot': boot, 'known': known, 'tried_empty': state.get('tried_empty', []),
-                **({'attach_at': state['attach_at']} if 'attach_at' in state else {})}
+        return {'boot': boot, 'known': known, 'tried_empty': state.get('tried_empty', [])}
     return state
 
 
@@ -253,40 +255,56 @@ def publish(name, payload):
     tmp.replace(HEALTH / name)
 
 
-def binding(role, slot, hubs, inventory):
-    # Only a declared, unambiguous physical port and product can trigger
-    # automatic attachment. Never infer authority from last-seen inventory.
-    chain = hubs.get(slot.get('hub'))
-    parents = [p for p in inventory if chain and (p == chain or p.endswith('-' + chain))]
-    if len(parents) != 1 or role.get('kind') != 'ant-receiver':
+def fresh(name, now):
+    """Read and remove a one-time note from the collector. Old ones are ignored."""
+    path = HEALTH / name
+    try:
+        note = json.loads(path.read_text())
+    except FileNotFoundError:
         return None
-    port = parents[0] + '.' + str(slot['port'])
-    identity, node = inventory.get(port, (None, None))
-    if identity not in ANT or identity != slot.get('usbId'):
-        return None
-    if slot.get('serial') and (USB / port / 'serial').read_text().strip() != slot['serial']:
-        return None
-    return node, identity
+    finally:
+        path.unlink(missing_ok=True)
+    at = note['at']
+    if isinstance(at, str):
+        from datetime import datetime
+        at = datetime.fromisoformat(at.replace('Z', '+00:00')).timestamp()
+    return note if 0 <= now - at < 25 else None
+
+
+def undelivered(idle):
+    """Sticks already handed over that the bridge has not read yet. It removes
+    the file when it does, so whatever is still here must not be lost."""
+    try:
+        note = json.loads((HEALTH / 'attach.json').read_text())
+        return [s for s in note['sticks'] if s['node'] in idle]
+    except (OSError, ValueError, KeyError, TypeError):
+        return []
 
 
 def coordinate(state, sample, hardware):
     from datetime import datetime, timezone
     now = time.time()
-    pending = HEALTH / 'request.json'
-    request = {}
-    if pending.exists():
-        try:
-            request = json.loads(pending.read_text())
-        finally:
-            pending.unlink(missing_ok=True)
-        if not 0 <= now - datetime.fromisoformat(request['at'].replace('Z', '+00:00')).timestamp() < 25:
-            return False
+    note = fresh('check.json', now)
+    if note:
+        state['check'] = note['at']
+    # Recover asks for a stick that is idle and past its cooldown, which the
+    # rules below attach by themselves. The note only wakes this check early.
+    fresh('request.json', now)
     if not sample:
         return False
     pid, inventory, receivers, live, _ = sample
-    hubs = {h['id']: h['chain'] for h in hardware.get('hubs', [])}
-    timers = state.setdefault('attach_since', {})
-    attempts = state.setdefault('attach_at', {})
+    # Attempts belong to one plugged-in stick. Plugging it in again gives it a
+    # new USB address, so moving a receiver never waits for the last port.
+    attempts = {node: at for node, at in state.get('attach_at', {}).items() if node in receivers.values()}
+    state['attach_at'] = attempts
+    state.pop('attach_since', None)
+    if state.get('bridge', [None])[0] != pid:
+        # Another process knows nothing of what the last one was asked. It
+        # reads no request until it has tried the sticks it found itself, and
+        # refuses one that is already open, so there is no need to wait for it.
+        state['bridge'] = [pid]
+        attempts.clear()
+        (HEALTH / 'attach.json').unlink(missing_ok=True)
     # A failed enumeration is not a candidate for a bridge restart. Report
     # the hub's actual power capability separately from the USB error.
     shared = []
@@ -306,36 +324,52 @@ def coordinate(state, sample, hardware):
     state['shared'] = shared
     state['observed'] = int(now // 20) * 20
     missing = set(receivers.values()) - live
-    for key in list(timers):
-        if key not in missing:
-            del timers[key]
-    for role in hardware.get('roles', []):
-        policy = role.get('recovery', {})
-        if 'attach' not in policy.get('actions', []):
+    policy = next((r['recovery'] for r in hardware.get('roles', []) if r.get('kind') == 'ant-receiver'
+                   and 'attach' in r.get('recovery', {}).get('actions', [])), None)
+    if not policy:
+        return False
+    state.pop('plugged', None)
+    # The addresses lately seen on each port: {port: {node: when it was asked for}}.
+    addresses = {key: recent for key, nodes in state.get('addresses', {}).items()
+                 if (recent := {node: at for node, at in nodes.items() if now - at < FLAP_WINDOW})}
+    state['addresses'] = addresses
+    checked = state.get('check', 0)
+    waiting = undelivered(missing)
+    carried = {s['node'] for s in waiting}
+    chosen = []
+    for port, node in sorted(receivers.items()):
+        if node not in missing or node in carried:
             continue
-        for slot in role['slots']:
-            key = slot['id']
-            if request and (request['slot'] != key or 'rescan' not in policy['actions']):
-                continue
-            target = binding(role, slot, hubs, inventory)
-            if not target:
-                continue
-            node, identity = target
-            if node not in missing or (request and request['node'] != node):
-                continue
-            if now - timers.setdefault(node, now) < 10 and not request:
-                continue
-            if now - attempts.get(key, 0) < policy['cooldownSeconds']:
-                continue
-            if observe({}) != sample:
-                return False
-            attempts[key] = now
-            save(state)
-            publish('attach.json', dict(time=int(now * 1000), node=node, usbId=identity))
-            publish('result.json', dict(at=datetime.now(timezone.utc).isoformat(), slot=key,
-                                        revision=request.get('revision'), state='requested', reason='attach'))
-            return True
-    return False
+        last = attempts.get(node)
+        # A loose stick gets a new address each time it drops out. Give up on
+        # that port for a while, unless somebody asks.
+        socket = port + ' ' + inventory[port][0]
+        others = [at for known, at in addresses.get(socket, {}).items() if known != node]
+        if last is None:
+            ready = len(others) < FLAP_LIMIT or checked > max(others)
+        else:
+            ready = (now - last >= policy['cooldownSeconds']
+                     or checked > last and now - last >= CHECK_COOLDOWN)
+        if ready:
+            chosen.append((node, inventory[port][0], socket if last is None else None))
+    if chosen and observe({}) != sample:
+        return False
+    for node, _, socket in chosen:
+        attempts[node] = now
+        if socket:
+            addresses.setdefault(socket, {})[node] = now
+    # Done once every idle stick has had a try since somebody pressed the button.
+    if checked and (now - checked >= 60 or all(attempts.get(node, 0) >= checked for node in missing)):
+        state.pop('check')
+    if not chosen and not waiting:
+        return False
+    save(state)
+    publish('attach.json', dict(time=int(now * 1000),
+                                sticks=waiting + [dict(node=node, usbId=usb) for node, usb, _ in chosen]))
+    if chosen:
+        publish('result.json', dict(at=datetime.now(timezone.utc).isoformat(), nodes=[c[0] for c in chosen],
+                                    state='requested', reason='attach'))
+    return bool(chosen)
 
 
 def tick(state):

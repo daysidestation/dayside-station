@@ -52,17 +52,24 @@ export function useScorePlace(kind, value) {
 }
 
 /**
- * @param {{contentId, from, to, count?, label?, next?}|null} [at] the bars of the exercise's document on screen, as
- *   measure indices from 0; they are reported counted from 1
+ * @param {string|null} exercise its title as the learner reads it: every viewer of this screen prints it
+ * @param {boolean} performing
+ * @param {{contentId, from, to, count?, playing?, label?, next?}|null} [at] the bars of the exercise's document on screen, as
+ *   measure indices from 0; they are reported counted from 1. With the whole document on screen they say nothing of the
+ *   place in it, so the bar being played (`playing`) is reported instead, when there is one
+ * @param {string|null} [cover] the piece's picture
  */
-export function usePianoPractice(exercise, performing, at = null) {
+export function usePianoPractice(exercise, performing, at = null, cover = null) {
   const { voice } = useContext(PianoContext);
-  const { contentId, from, to, count, label, next } = at ?? {};
+  const { contentId, count, label, next } = at ?? {};
+  const inPlay = at && count > 1 && at.from <= 0 && at.to >= count - 1 && Number.isInteger(at.playing) && at.playing >= 0 && at.playing < count;
+  const from = inPlay ? at.playing : at?.from;
+  const to = inPlay ? at.playing : at?.to;
   const progress = useMemo(() => (contentId && Number.isInteger(from) && Number.isInteger(to) && from >= 0 && to >= from
     ? [{ key: 'bars', kind: 'sequence', unit: 'items', noun: 'measure', direction: 'up', current: from + 1, to: to + 1,
       ...(count > to && { total: count }), rate: 0, advancing: false, contentId, ...(label && { label }), ...(next && { next }) }]
     : null), [contentId, from, to, count, label, next]);
   usePianoActivity('piano.practice', useMemo(() => exercise ? {
-    instrument: 'Piano', ...(voice && { voice }), exercise, performing,
-  } : null, [exercise, voice, performing]), 'Piano practice', undefined, { stays: true, progress });
+    instrument: 'Piano', ...(voice && { voice }), exercise, performing, ...(cover && { cover }),
+  } : null, [exercise, voice, performing, cover]), 'Piano practice', undefined, { stays: true, progress });
 }

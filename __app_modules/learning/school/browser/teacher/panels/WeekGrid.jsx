@@ -1,3 +1,4 @@
+import { WeekShape } from './shapes.jsx';
 import { SchoolButton } from '../../portal/SchoolButton.jsx';
 /**
  * The week at a glance, above the Day record (plan Task 17). Columns are days
@@ -126,7 +127,7 @@ export default function WeekGrid({ learnerId, endDay, selectedDay, onSelectDay }
     else if (day.left < bounds.left + labelWidth) viewport.scrollLeft += day.left - bounds.left - labelWidth - 4;
   }, [data, selectedDay]);
   return (
-    <PanelFrame title="This week" state={week.state} retry={week.retry} unavailableCopy="The week view is unavailable.">
+    <PanelFrame title="This week" placeholder={WeekShape} state={week.state} retry={week.retry} unavailableCopy="The week view is unavailable.">
       {data && (
         <div ref={scroll} className="teacher-week__scroll">
           <table className="teacher-week">

@@ -59,7 +59,7 @@ Under `/api/v1/piano/room-recordings`:
 | `GET /`, `GET /:id/audio` | A piano screen, a signed-in person with the grant |
 | `POST /:id/pieces/:number`, `POST /:id/finish` | The tablet's app |
 | `PATCH /:id` `{title}` | A piano screen, a signed-in person with the grant |
-| `DELETE /:id` | A signed-in parent |
+| `DELETE /:id` | A signed-in admin (`piano.recordings.delete`) |
 
 On the tablet's control port: `GET /recorder`, `POST /recorder/start`, `POST /recorder/stop`. The
 page uses `window.dayside.piano.recorder('status' | 'start' | 'stop')`.

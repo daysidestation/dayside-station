@@ -1,4 +1,5 @@
 import { features } from './features.js';
+import { pairingSettings } from './pairing.js';
 import { menuChoice, menusOf, offered, places } from './menus.js';
 import { stationAccess, stationOrigin } from './station.js';
 
@@ -26,9 +27,11 @@ function typedStation(text) {
     return /^[a-z0-9.-]+$/i.test(hostname) ? stationOrigin(origin) : null;
   } catch { return null; }
 }
-/** Whether anything answers there. What it says cannot be read without asking for access to every site. */
-const answers = origin => fetch(origin, { mode: 'no-cors', cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(5000) })
-  .then(() => true, () => false);
+/** Whether a station answers there, and where it forwards to when it has moved. */
+const answers = origin => fetch(origin + '/api/v1/auth/context', { cache: 'no-store', redirect: 'manual', signal: AbortSignal.timeout(5000) })
+  .then(({ ok, type }) => (ok ? 'ok' : type === 'opaqueredirect' ? 'moved' : 'no'), () => 'no');
+const said = { ok: 'Saved.', no: 'Saved, but no station answered there. Check the spelling and that you are online.',
+  moved: 'That address forwards to another one. Open your station in a tab and copy the address it ends at.' };
 document.querySelector('form').addEventListener('submit', async event => {
   event.preventDefault();
   const text = input.value.trim();
@@ -38,34 +41,45 @@ document.querySelector('form').addEventListener('submit', async event => {
     input.focus();
     return;
   }
+  // Asked first: Chrome only asks while the press is fresh.
+  const allowed = await chrome.permissions.request(stationAccess(origin)).catch(() => false);
+  const before = station;
   try { await chrome.storage.local.set({ station: origin }); } catch {
     status.textContent = 'Not saved. Chrome could not store it, so try again.';
     return;
   }
   station = input.value = origin;
   offerSave();
-  await showSurface();
+  if (before && before !== origin) {
+    // Everything here talks to one address from its start to its end, so another one starts it afresh.
+    // Kept for good until then: Chrome empties the session's storage at a restart.
+    await chrome.storage.local.set({ openSettings: true });
+    chrome.runtime.reload();
+    return;
+  }
+  if (!allowed) { status.textContent = 'Saved, but Chrome was not allowed to reach it. Save it again, or allow it when Dispatch asks.'; return; }
   status.textContent = 'Saved. Checking that it answers…';
+  await showPairing();
   const found = await answers(origin);
-  if (station === origin && input.value === origin)
-    status.textContent = found ? 'Saved.' : 'Saved, but nothing answered there. Check the spelling and that you are online.';
+  if (station === origin && input.value === origin) status.textContent = said[found];
+  chrome.runtime.sendMessage({ dispatch: 'begin' }).catch(() => {});
 });
 
 const popout = document.querySelector('#popout');
 const under = popout.querySelector('input');
-/** Ticked means Chrome allows it for this station and the person has not chosen the window. */
-async function showSurface() {
-  popout.hidden = !station;
-  under.checked = Boolean(station) && saved.surface !== 'window' && await chrome.permissions.contains(stationAccess(station));
+under.checked = saved.surface !== 'window';
+under.addEventListener('change', () => chrome.storage.local.set({ surface: under.checked ? 'popout' : 'window' }));
+
+let shown = false;
+async function showPairing() {
+  if (shown || !station || !await chrome.permissions.contains(stationAccess(station))) return;
+  shown = true;
+  const root = document.querySelector('#pairing');
+  root.hidden = false;
+  await pairingSettings(root, { station, memory: chrome.storage.session, kept: chrome.storage.local,
+    changed: () => chrome.runtime.sendMessage({ dispatch: 'paired' }) });
 }
-under.addEventListener('change', async () => {
-  // Asked first: Chrome only asks while the press is fresh.
-  const allowed = under.checked && await chrome.permissions.request(stationAccess(station)).catch(() => false);
-  saved.surface = allowed ? 'popout' : 'window';
-  await chrome.storage.local.set({ surface: saved.surface });
-  await showSurface();
-});
-await showSurface();
+showPairing().catch(console.error);
 
 document.querySelector('#typed').hidden = !features.some(f => f.typed);
 

@@ -22,7 +22,7 @@ makeup:
 
 | Key | Meaning |
 |---|---|
-| `enabled` | `true` turns makeup on. Absent or `false` keeps the old rule: a past day is settled when its window closes. A lesson a makeup sheet already claimed still counts for the day it was done (see Restitution). |
+| `enabled` | `true` turns makeup on. Absent or `false` turns it off: a past day is settled when its window closes. A lesson a makeup sheet already claimed still counts for the day it was done (see Restitution). |
 | `deadline` | A weekday name (`monday` … `sunday`) or ISO number 1–7. Makeup for a day counts only on days from the next day through this weekday of the same Monday→Sunday week. |
 | `subjects` | Limits makeup to these subject ids. |
 
@@ -122,7 +122,7 @@ nothing extra.
 
 **Economy.** `SchoolEarningEvidence` passes `timeliness` and `makeupOpen`
 through on day and section facts. A `makeupOpen` day is not settled, so a
-missed Wednesday no longer ends Green Week at once. The week stays pending
+missed Wednesday does not end Green Week at once. The week stays pending
 until the work is made up (earned) or the deadline passes (lost, as before). A
 section-week line that is still recoverable reads `Can still make up: <days>`.
 Weekly payout refs stay `on-time`, so a week can never be paid twice.
@@ -138,11 +138,11 @@ still recoverable, the printed agenda carries **one** makeup list and **one**
 QR under today's work:
 
 ```
-MAKEUP WORK · 10 TO DO · DUE TONIGHT
+MAKEUP WORK · 10 LESSONS · DUE TONIGHT
   [icon] MATH                MON TUE
   [icon] ENGLISH                 MON
   …
-[QR] Scan to print your 6 makeup cards     831692
+[QR] Scan to print makeup work     831692
 ```
 
 - **The list** (`makeupListBlock` in `domain/documents/receipts.mjs`) has one
@@ -151,23 +151,20 @@ MAKEUP WORK · 10 TO DO · DUE TONIGHT
   sheet uses. The head counts what is owed and names the deadline. It says
   `due tonight` when the agenda prints on the deadline day in the household
   timezone, otherwise `due <weekday> night`. It is a `done_summary` block with
-  `mark: 'none'` (no tick) and each entry's `aside` holding the days. Until
-  2026-11-28 it was a single comma-separated sentence (`Makeup work: Mon Math,
-  Wed English. Due Saturday night.`), which printed a full week as a six-line
-  wall of text.
-- **The QR** is labelled with what it prints: `Scan to print your makeup card`
-  for one subject, `Scan to print your N makeup cards` for more, with a panel
-  code when self-service is on.
+  `mark: 'none'` (no tick) and each entry's `aside` holding the days.
+- **The QR** is labelled `Scan to print makeup work`, with a panel code when
+  self-service is on.
 
 - **Token.** `makeup_print`, keyed only to the learner
   (`BuildAgenda`, `domain/sessions/tokens.mjs`). It lives until the deadline
-  day ends. Scanning it (`ResolveScanAction`) or typing its code
-  (`ResolveAccessCode`) runs `PrintMakeupAgenda`, which recomputes what is
+  day ends. Scanning it (`ResolveScanAction`) runs `PrintMakeupAgenda`. Typing
+  its code (`ResolveAccessCode`) shows a card listing each subject still owed,
+  and that card's Print button runs `PrintMakeupAgenda`. It recomputes what is
   still owed (`GetMakeupWork`), so an old card never prints work that has
   already been made up. Every outcome prints paper: the sheet, a "Nothing to
   make up" slip, or "The printer did not answer".
 - **The sheet** (`receipts.mjs` `makeupDocument`). A header reads `MAKEUP WORK
-  — Due Saturday night. Each lesson counts for the day you missed.` It has one
+  Due Saturday night. Each lesson counts for the day you missed.` It has one
   card per subject (rail `Makeup · Mon, Wed`). Each card carries a
   `subject_next` code with `continueToday: true`, plus `program` when the
   subject's next entry is a program, so it opens the next lesson even when
@@ -176,8 +173,8 @@ MAKEUP WORK · 10 TO DO · DUE TONIGHT
   `makeupFor: [days]`. Acting on it (typed code or QR, any action but retry)
   claims the session it opens or reprints (`ClaimMakeupLesson`). A session
   already settled is never claimed by a scan; moving settled credit is a
-  repair job. The header's "Each lesson counts for the day you missed" now
-  holds whether the makeup lesson is done before or after today's own lesson
+  repair job. The header's "Each lesson counts for the day you missed" holds
+  whether the makeup lesson is done before or after today's own lesson
   in that subject.
 - **Only work that can earn credit today is listed.** A missed lesson always
   can. A missed program is left off on a day that owes that same program,
@@ -186,11 +183,12 @@ MAKEUP WORK · 10 TO DO · DUE TONIGHT
 - **Preview and dry runs.** Preview uses an inert token. A dry run for any day
   other than today shows no makeup. The agenda preview JSON carries `makeup:
   {deadline, items}`, or `null` when nothing is owed.
-- **Status board.** The card carries no makeup line (2026-11-20). A tap on a
+- **Status board.** The card carries no makeup line. A tap on a
   learner's two weeks opens the term popup, and when the live agenda preview
-  carries `makeup`, the popup opens with **Still to do this week**: each open
-  day by weekday with its subjects (`makeupLines`), then `Scan your card to
-  make it up by <weekday>` (or `today` on the deadline day). A card scan prints
+  carries `makeup`, the popup opens with **Makeup work**: each open
+  day by weekday with its subjects (`makeupLines`), then `Due by <weekday>.`
+  (or `Due today.`) and `Scan your card for an agenda, then use the makeup code
+  on it.` A card scan prints
   the agenda with the makeup-sheet card on it. The list comes only from a live
   (unpinned) read, so it names only work that would still count. Logged as
   `status-board.term-makeup-shown` (learner, days, due).
@@ -208,7 +206,6 @@ MAKEUP WORK · 10 TO DO · DUE TONIGHT
 [Saturday catch-up](./day-off-tiers.md) still offers missed daily *programs*
 inline on Saturday, once the weekend item is settled. With makeup on, a
 Saturday sitting from that offer also credits the missed weekday on the grid.
-Before makeup existed it only counted toward weekly gems.
 
 ## Known limits
 
@@ -235,7 +232,7 @@ Before makeup existed it only counted toward weekly gems.
   claim as the day's own lesson; the fold that pays it back runs only over
   term-grid rows.
 - On a keeping day-off tier (stay-home, enrichment, major holiday), a section
-  whose only work that day is a claimed pass is no longer dropped by the
+  whose only work that day is a claimed pass is not dropped by the
   keep-list. It reads `excused: caught_up` with `ledger.asked: true` instead of
   `excused: day_off` with `asked: false`, so the claim stays in its ledger. The
   section is still excused; nothing new is owed.

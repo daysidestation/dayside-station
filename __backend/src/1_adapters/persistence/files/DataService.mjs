@@ -26,6 +26,7 @@ import { InfrastructureError } from '#system/utils/errors/index.mjs';
 import {
   AtomicWriteSyncError,
   fileExists,
+  fileSignature,
   loadYamlFromPath,
   readYamlFromPath,
   saveYamlToPath,
@@ -186,6 +187,16 @@ export class DataService {
       read(relativePath, username = null) {
         const fullPath = this.resolvePath(relativePath, username);
         return readYamlFile(fullPath);
+      },
+
+      /**
+       * A cheap "has this file changed" key for a user data file, or null when it cannot be stat'ed.
+       * @param {string} relativePath - Path relative to user directory
+       * @param {string} [username] - Username (defaults to head of household)
+       * @returns {string|null}
+       */
+      signature(relativePath, username = null) {
+        return fileSignature(this.resolvePath(relativePath, username));
       },
 
       /**

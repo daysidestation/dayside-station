@@ -38,9 +38,12 @@ Gates application is narrower:
 | Action | Allowed roles |
 |---|---|
 | Read safe gates, entitlements, and replay | Any authenticated principal with route permission |
-| Create/retract manual attestation | `sysadmin`, `admin`, `parent` |
-| Activate policy | `sysadmin`, `admin` |
-| Read raw assertions/policy diagnostics | `sysadmin`, `admin` |
+| Create/retract manual attestation | `owner`, `sysadmin`, `admin`, `parent` |
+| Activate policy | `owner`, `sysadmin`, `admin` |
+| Read raw assertions/policy diagnostics | `owner`, `sysadmin`, `admin` |
+
+`owner` counts only for a scoped sign-in. A role on an older token or from the network does not
+carry it (`shared/contracts/rolePermissions.mjs`).
 
 The actor is derived from a verified token (`req.user.sub`) or the existing trusted
 local-network boundary. `X-Dayside-Device` is an observability hint, not a credential.

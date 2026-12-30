@@ -1,9 +1,12 @@
+import { DISPATCH_KEY, extensionOrigin } from '../../../shared/contracts/devices/dispatchExtension.mjs'
 import { createServer } from 'node:https'
+import { createHash, createPublicKey, verify } from 'node:crypto'
 import { test, expect as assert, chromium } from '@playwright/test'
 import { build as bundle } from 'esbuild'
 import { execFileSync } from 'node:child_process'
 import { resolve as absolute } from 'node:path'
-import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { pairScreens } from '../../../tools/cli/pair-screens.cli.mjs'
 import { build } from '../../../tools/device/build.mjs'
 import { registry } from '../../../tools/device/registry.mjs'
 import { discover } from '../../../tools/device/discover.mjs'
@@ -13,14 +16,14 @@ const video = 'https://youtu.be/amlOe66kYTw?t=62&x=a%2Bb#part'
 
 // Each step opens a real extension tab, which can pass 5 s on a busy machine.
 const expect = assert.configure({ timeout: 15000 })
-let server, origin, sent = [], kept = []
-// Set while the station is made to answer nothing.
-let hold = null, release
+let server, origin, sent = [], kept = [], asked = []
+// `down`: the station does not answer. `cookie`: whether the browser is signed in to it. `stationKey`: the paired client's.
+let down = false, cookie = true, stationKey = null
+const signedIn = req => cookie || req.headers.authorization === 'Bearer owner-token'
 const answers = {
   '/api/v1/device/config': { devices: { tv: { name: 'Library', fleet: true } } },
   '/api/v1/share/preview': { kind: 'video', title: 'Overture', contentId: 'youtube:amlOe66kYTw' },
-  '/api/v1/notes/notebooks': { notebook: { id: 'inbox', title: 'Inbox' }, created: false },
-  '/api/v1/notes': { id: 'n' },
+  '/api/v1/notes/notebooks': { notebook: { id: 'inbox', title: 'Inbox' }, created: false, notebooks: [{ id: 'inbox', title: 'Inbox' }, { id: 'reading', title: 'Reading list' }] },
   '/api/v1/share/targets': { targets: [{ id: 'reading', device: 'tv' }] },
 }
 const note = page => page.getByRole('textbox', { name: 'Note', exact: true })
@@ -57,7 +60,26 @@ test.beforeAll(async () => {
   const pem = execFileSync('openssl', ['req', '-newkey', 'rsa:2048', '-x509', '-nodes',
     '-subj', '/CN=127.0.0.1', '-days', '1', '-keyout', '-', '-out', '-'], { stdio: ['ignore','pipe','pipe'] })
   server = createServer({ key: pem, cert: pem }, async (req, res) => {
-    if (hold) await hold
+    if (req.url.startsWith('/api/')) asked.push({ path: req.url, method: req.method, origin: req.headers.origin, device: req.headers['x-dayside-device'], auth: req.headers.authorization })
+    if (down) { res.writeHead(502, { 'Content-Type': 'text/html' }); return res.end('<h1>Bad gateway</h1>') }
+    if (/^\/api\/v1\/(auth|device\/station|notes)/.test(req.url)) {
+      let body = ''
+      req.on('data', part => { body += part })
+      return req.on('end', () => {
+        const json = (status, answer) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(answer)) }
+        const data = body && req.headers['content-type']?.includes('json') ? JSON.parse(body) : {}
+        const challenge = 'dayside.station.session.v1~home~browser.study~1'
+        if (req.url.endsWith('/station/challenge')) return json(200, { challenge })
+        if (req.url.endsWith('/station/session')) return stationKey && verify('sha256', Buffer.from(challenge), createPublicKey({ key: Buffer.from(stationKey, 'base64'), format: 'der', type: 'spki' }), Buffer.from(data.signature, 'base64'))
+          ? json(200, { credential: 'dss1~five-minutes', expiresAt: 1 }) : json(401, {})
+        if (req.url.endsWith('/auth/device-session')) return req.headers.authorization === 'Bearer dss1~five-minutes' && req.headers['x-dayside-device'] === 'fleet:study'
+          ? json(200, { user: 'pat', renewed: true, token: 'owner-token' }) : json(401, {})
+        if (req.url.endsWith('/auth/context')) return json(200, { user: signedIn(req) ? { sub: 'pat' } : null })
+        if (!signedIn(req)) return json(401, {})
+        if (req.url === '/api/v1/notes') { if (!kept.some(({ id }) => id === data.id)) kept.push(data); return json(201, { id: data.id }) }
+        return json(200, answers[req.url] ?? { sessions: [] })
+      })
+    }
     if (req.url === '/app.js') {
       res.writeHead(200, { 'Content-Type': 'application/javascript' })
       return res.end(script)
@@ -68,16 +90,10 @@ test.beforeAll(async () => {
       req.on('data', part => { body += part })
       return req.on('end', () => {
         if (req.url === '/api/v1/share/link') sent.push(JSON.parse(body))
-        if (req.url === '/api/v1/notes') kept.push(JSON.parse(body))
         const nothing = req.url.endsWith('/preview') && body.includes('example.org')
         res.writeHead(nothing ? 404 : 200, { 'Content-Type': 'application/json' })
         res.end(JSON.stringify(nothing ? { error: 'no_handler' } : answers[req.url] ?? { ok: true, destination: body.includes('eggs') ? 'food' : 'note' }))
       })
-    }
-    if (req.url === '/sw.js') {
-      // The site's own worker passes the share page through to the network.
-      res.writeHead(200, { 'Content-Type': 'application/javascript' })
-      return res.end("self.addEventListener('install', () => self.skipWaiting()); self.addEventListener('activate', e => e.waitUntil(clients.claim())); self.addEventListener('fetch', e => { if (e.request.mode === 'navigate') e.respondWith(fetch(e.request)) })")
     }
     // The headers the station sends.
     res.writeHead(200, { 'Content-Type': 'text/html', 'Content-Security-Policy': "frame-ancestors 'self'",
@@ -93,7 +109,7 @@ test.afterAll(() => {
 })
 
 async function station(context) {
-  sent = []
+  sent = []; kept = []; asked = []; down = false; cookie = true; stationKey = null
   await context.routeWebSocket('**/*', () => {})
   await context.route(/^https?:/, route => {
     const request = route.request()
@@ -107,6 +123,39 @@ async function station(context) {
   })
 }
 
+/** One build of the extension, unpacked. Chrome's own question cannot be answered from a test, so it has the access it asks for. */
+async function unpack(profiles, info, { asks = false } = {}) {
+  const m = resolve({ id: 'browser', platform: 'chromium', variant: 'extension', buildable: true,
+    profiles, include: [], exclude: [], settings: {} }, discover('.', 'chromium'), new Map(), [])
+  const artifact = await build(m, registry.get('chromium').adapter, info.outputPath('out'))
+  const folder = info.outputPath('unpacked')
+  execFileSync('unzip', ['-q', artifact.path, '-d', folder])
+  const manifest = JSON.parse(readFileSync(folder + '/manifest.json'))
+  if (!asks) writeFileSync(folder + '/manifest.json', JSON.stringify({ ...manifest, host_permissions: ['https://127.0.0.1/*'] }))
+  return { folder, manifest }
+}
+
+async function browse(folder) {
+  const context = await chromium.launchPersistentContext('', { channel: 'chromium', ignoreHTTPSErrors: true,
+    args: ['--ignore-certificate-errors', '--allow-insecure-localhost', '--disable-extensions-except=' + folder, '--load-extension=' + folder] })
+  const worker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker')
+  // A fresh extension opens its Settings by itself, over whatever tab is in front.
+  await expect.poll(() => context.pages().some(page => page.url().endsWith('/options.html')), { timeout: 45_000 }).toBe(true)
+  const base = new URL('.', worker.url()).href
+  // The browser makes the id the station knows, wherever the files lie.
+  expect(base).toBe(extensionOrigin(createHash('sha256').update(Buffer.from(DISPATCH_KEY, 'base64')).digest('hex')) + '/')
+  /** The popout's own page in a tab, opened with what `ds` or a menu would have left for it. */
+  const open = async (hash, at = origin) => {
+    const page = await context.newPage()
+    await page.setViewportSize({ width: 440, height: 420 })
+    await worker.evaluate(([station, hash]) => Promise.all([chrome.storage.local.set({ station }), chrome.storage.session.set({ popout: station + '/share' + hash })]), [at, hash])
+    await page.goto(base + 'popup.html')
+    return page
+  }
+  return { context, worker, base, open }
+}
+const save = page => page.getByRole('button', { name: 'Save', exact: true })
+
 test('standalone /share accepts manual text without an extension', async ({ page }) => {
   await station(page.context())
   await page.goto(origin + '/share')
@@ -116,37 +165,25 @@ test('standalone /share accepts manual text without an extension', async ({ page
 })
 
 for (const name of ['share', 'youtube']) test('fresh ' + name + ' extension', async ({}, info) => {
-  const m = resolve({ id: 'browser', platform: 'chromium', variant: 'extension', buildable: true,
-    profiles: ['share/' + name], include: [], exclude: [], settings: {} }, discover('.', 'chromium'), new Map(), [])
-  const artifact = await build(m, registry.get('chromium').adapter, info.outputPath('out'))
-  const folder = info.outputPath('unpacked')
-  execFileSync('unzip', ['-q', artifact.path, '-d', folder])
+  const { folder } = await unpack(['share/' + name], info)
   expect(readdirSync(folder).filter(path => path.includes('youtube')).sort())
     .toEqual(name === 'share' ? [] : ['youtube-worker.js', 'youtube.js'])
-  const context = await chromium.launchPersistentContext('', {
-    channel: 'chromium', ignoreHTTPSErrors: true, args: ['--ignore-certificate-errors', '--allow-insecure-localhost', '--disable-extensions-except=' + folder, '--load-extension=' + folder],
-  })
+  const { context, worker } = await browse(folder)
   try {
     await station(context)
-    const worker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker')
-    const options = () => context.pages().find(page => page.url().endsWith('/options.html'))
-    // A fresh browser on a busy computer has taken 12 s to open it.
-    await expect.poll(() => Boolean(options()), { timeout: 45_000 }).toBe(true)
-    const form = options()
+    const form = context.pages().find(page => page.url().endsWith('/options.html'))
     await form.waitForLoadState()
-    const address = form.getByLabel('Station address')
-    await expect(address).toHaveValue('')
-    await address.fill(origin)
-    await form.getByText('Save station').click()
-    await expect(form.getByRole('status')).toContainText('Saved')
-    await worker.evaluate(() => chrome.storage.local.set({ surface: 'window' }))
+    await expect(form.getByLabel('Station address')).toHaveValue('')
+    await worker.evaluate(station => chrome.storage.local.set({ station, surface: 'window' }), origin)
     // Native Chrome menus live outside the page. Dispatch through Chromium's
     // registered event objects in the real extension service worker.
     const opened = context.waitForEvent('page')
     await worker.evaluate(() => chrome.contextMenus.onClicked.dispatch({
       menuItemId: 'share/send', selectionText: 'Selected + café', pageUrl: 'https://example.org'
     }))
-    await expect(note(await opened)).toHaveValue('Selected + café')
+    const own = await opened
+    await expect(note(own)).toHaveValue('Selected + café')
+    expect(own.url()).toMatch(/^chrome-extension:.*popup\.html/)
     const routed = context.waitForEvent('page')
     await worker.evaluate(url => chrome.contextMenus.onClicked.dispatch({ menuItemId: 'share/send', linkUrl: url, pageUrl: 'https://example.org' }), video)
     const page = await routed
@@ -156,21 +193,6 @@ for (const name of ['share', 'youtube']) test('fresh ' + name + ' extension', as
     await library.click()
     await expect(page.getByText('Sent to Library')).toBeVisible()
     expect(sent).toEqual([{ url: video, target: 'reading' }])
-    // The toolbar button: media offers screens, any other page is a note.
-    const press = async tab => {
-      const before = context.pages()
-      await worker.evaluate(async ([url, base]) => {
-        await chrome.storage.session.set({ popout: base + '/share#url=' + encodeURIComponent(url) })
-        await chrome.tabs.create({ url: 'popup.html' })
-      }, [tab.url, origin])
-      let panel
-      await expect.poll(() => Boolean(panel = context.pages().find(page => !before.includes(page) && page.url().startsWith(origin)))).toBe(true)
-      return panel
-    }
-    await expect((await press({ title: 'Overture', url: video })).getByRole('button', { name: 'Play now on Library' })).toBeVisible()
-    // No tab holds this one, and the station finds no article in it: its link can be kept.
-    await expect((await press({ title: 'A story', url: 'https://example.org/story' })).getByRole('button', { name: 'Save link' })).toBeVisible()
-    expect(sent).toHaveLength(1)
     for (const host of ['www', 'music']) {
       const site = await context.newPage()
       await site.goto('https://' + host + '.youtube.com/watch')
@@ -188,26 +210,18 @@ for (const name of ['share', 'youtube']) test('fresh ' + name + ' extension', as
 })
 
 test('one extension carries every feature, and the build decides which', async ({}, info) => {
-  const m = resolve({ id: 'browser', platform: 'chromium', variant: 'extension', buildable: true,
-    profiles: ['share/youtube', 'notes/capture', 'computer-activity/browser'],
-    include: [], exclude: [], settings: {} }, discover('.', 'chromium'), new Map(), [])
-  const artifact = await build(m, registry.get('chromium').adapter, info.outputPath('out'))
-  const folder = info.outputPath('unpacked')
-  execFileSync('unzip', ['-q', artifact.path, '-d', folder])
-  const context = await chromium.launchPersistentContext('', {
-    channel: 'chromium', ignoreHTTPSErrors: true, args: ['--ignore-certificate-errors', '--allow-insecure-localhost', '--disable-extensions-except=' + folder, '--load-extension=' + folder],
-  })
+  const { folder, manifest } = await unpack(['share/youtube', 'notes/capture', 'computer-activity/browser'], info)
+  const { context, worker, base } = await browse(folder)
   try {
-    const worker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker')
     const errors = []
     context.on('weberror', e => errors.push(e.error().message))
     const page = await context.newPage()
-    await page.goto(new URL('options.html', worker.url()).href)
+    await page.goto(base + 'options.html')
     await expect(page.getByRole('heading', { name: 'Address bar' })).toBeVisible()
     await expect(page.getByText('Activity log: nothing is collected yet')).toBeVisible()
-    await page.getByLabel('Station address').fill(origin)
-    await page.getByText('Save station').click()
-    await expect(page.getByRole('status')).toHaveText('Saved.')
+    await worker.evaluate(station => chrome.storage.local.set({ station }), origin)
+    await page.reload()
+    await expect(page.getByRole('heading', { name: 'This browser' })).toBeVisible()
     // The bookmark, run on a page as the browser would run it.
     const code = await page.getByRole('link', { name: 'Share to Dayside' }).getAttribute('href')
     const place = await context.newPage()
@@ -235,7 +249,7 @@ test('one extension carries every feature, and the build decides which', async (
     await expect(typed.getByLabel('Food log')).toHaveValue('Two eggs and toast')
     await typed.getByRole('tab', { name: 'Journal' }).click()
     await expect(typed.getByLabel('Journal entry')).toHaveValue('Two eggs and toast')
-    await typed.screenshot({ path: info.outputPath('typed.png') })
+    await typed.close()
     // With nowhere to send it, what was typed stays on screen.
     await worker.evaluate(() => chrome.storage.local.remove('station'))
     opened = context.waitForEvent('page', page => page.url().includes('unsent.html'))
@@ -254,154 +268,127 @@ test('one extension carries every feature, and the build decides which', async (
     await kept.getByLabel('Text to send').fill('x'.repeat(16385))
     await kept.getByRole('button', { name: 'Send to Dayside' }).click()
     await expect(kept.getByRole('status')).toHaveText('Not sent. It is too long to send this way.')
-    expect(await worker.evaluate(async () => { const all = await chrome.permissions.getAll(); return { origins: all.origins, permissions: all.permissions.sort() } })).toEqual({ origins: ['https://music.youtube.com/*', 'https://www.youtube.com/*'],
-      permissions: ['activeTab', 'contextMenus', 'declarativeNetRequestWithHostAccess', 'scripting', 'storage', 'webRequest'] })
+    expect(manifest.permissions).toEqual(['activeTab', 'alarms', 'contextMenus', 'scripting', 'storage'])
+    expect(manifest.host_permissions).toBeUndefined()
     expect(errors).toEqual([])
   } finally {
     await context.close()
   }
 })
 
-test('the popout frames the station, signed in, and no other page can', async ({}, info) => {
-  const m = resolve({ id: 'browser', platform: 'chromium', variant: 'extension', buildable: true,
-    profiles: ['share/share'], include: [], exclude: [], settings: {} }, discover('.', 'chromium'), new Map(), [])
-  const artifact = await build(m, registry.get('chromium').adapter, info.outputPath('out'))
-  const folder = info.outputPath('unpacked')
-  execFileSync('unzip', ['-q', artifact.path, '-d', folder])
-  const launch = async () => {
-    const context = await chromium.launchPersistentContext('', { channel: 'chromium', ignoreHTTPSErrors: true,
-      args: ['--ignore-certificate-errors', '--allow-insecure-localhost', '--disable-extensions-except=' + folder, '--load-extension=' + folder] })
-    const worker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker')
-    const base = new URL('.', worker.url()).href
-    const open = async (hash, station = origin) => {
-      const page = await context.newPage()
-      await page.setViewportSize({ width: 440, height: 600 })
-      await page.goto(base + 'options.html')
-      await page.evaluate(([station, hash]) => Promise.all([chrome.storage.local.set({ station }), chrome.storage.session.set({ popout: station + '/share' + hash })]), [station, hash])
-      await page.goto(base + 'popup.html')
-      return page
-    }
-    return { context, open }
-  }
-  const fresh = await launch()
-  const asking = await fresh.open('#text=Hello')
-  await expect(asking.getByRole('button', { name: 'Allow' })).toBeVisible()
-  await asking.screenshot({ path: info.outputPath('popout-ask.png') })
-  await fresh.context.close()
-  // Chrome's own question cannot be answered from a test, so the build is given the access it asks for.
-  const manifest = JSON.parse(readFileSync(folder + '/manifest.json'))
-  writeFileSync(folder + '/manifest.json', JSON.stringify({ ...manifest, host_permissions: ['https://127.0.0.1/*'] }))
-  const { context, open } = await launch()
+test('asks for the one address before it talks to the station', async ({}, info) => {
+  const { folder } = await unpack(['share/share'], info, { asks: true })
+  const { context, open } = await browse(folder)
   try {
-    // A person who signed in on the station's own page, where its worker is installed.
-    const site = await context.newPage()
-    await site.goto(origin + '/share')
-    await site.evaluate(async () => { localStorage.setItem('signed-in-here', 'yes'); await navigator.serviceWorker.register('/sw.js'); await navigator.serviceWorker.ready })
+    asked = []
+    const page = await open('#text=Hello')
+    await expect(page.getByRole('button', { name: 'Allow' })).toBeVisible()
+    await page.screenshot({ path: info.outputPath('ask.png') })
+    expect(asked).toEqual([])
+  } finally { await context.close() }
+})
 
-    // What is being shared is there at once, before the station has answered anything.
-    hold = new Promise(done => { release = done })
-    const early = await open('#url=https%3A%2F%2Fyoutu.be%2Faqz-KE-bpKQ&title=A+film')
-    await expect(early.locator('#about')).toHaveText('A film')
-    await expect(early.locator('#from')).toHaveText('youtu.be')
-    await expect(early.locator('.pill').first()).toBeVisible()
-    await early.screenshot({ path: info.outputPath('popout-early.png') })
-    // An address no screen is known to play is drawn as an article: no picture, no send button.
-    const plain = await open('#url=https%3A%2F%2Fexample.org%2Fa&title=A+page')
-    await expect(plain.locator('#page')).toHaveText('A page')
-    await expect(plain.locator('#page-from')).toHaveText('example.org')
-    await expect(plain.locator('.sheet')).toBeVisible()
-    await expect(plain.locator('#waiting .well')).toBeHidden()
-    await expect(plain.locator('.pill').first()).toBeHidden()
-    await plain.screenshot({ path: info.outputPath('popout-early-page.png') })
-    release(); hold = null
-    await expect(early.locator('#about')).toBeHidden()
-    await expect(early.locator('iframe')).toBeVisible()
-    await early.close()
-    await plain.close()
-    const popout = await open('#text=Hello')
-    const inside = popout.frameLocator('iframe')
-    await expect(inside.getByRole('textbox', { name: 'Note', exact: true })).toHaveValue('Hello')
-    const frame = popout.frames().find(f => f.url().startsWith(origin))
-    expect(await frame.evaluate(() => [localStorage.getItem('signed-in-here'), Boolean(navigator.serviceWorker.controller)])).toEqual(['yes', true])
+test('opens and saves with the station away, and delivers it once when the station is back', async ({}, info) => {
+  const { folder } = await unpack(['share/share', 'notes/capture'], info)
+  const { context, worker, open } = await browse(folder)
+  try {
+    await station(context)
+    await context.unroute(/^https?:/)
+    const first = await open('#url=' + encodeURIComponent(video) + '&title=Overture')
+    await expect(first.getByRole('button', { name: 'Play now on Library' })).toBeVisible()
+    await first.close()
+
+    down = true
+    const page = await open('#text=Fix+the+tap&to=note')
+    await expect(note(page)).toHaveValue('Fix the tap')
     // One size, whatever is in it.
-    const size = () => popout.evaluate(() => [document.body, document.querySelector('iframe')].map(e => [e.offsetWidth, e.offsetHeight]))
-    expect(await size()).toEqual([[440, 420], [440, 420]])
-    await frame.evaluate(() => { document.querySelector('.share-page__fit').style.paddingBottom = '900px' })
-    expect(await size()).toEqual([[440, 420], [440, 420]])
-    await popout.screenshot({ path: info.outputPath('popout.png') })
-    // Screen sharing gets a window of its own, because this one closes at the first press elsewhere.
-    const [own] = await Promise.all([context.waitForEvent('page'), inside.getByRole('button', { name: 'Share your screen' }).click()])
-    // Once its scripts have run: the share page's own entry script must leave this address alone.
-    await own.waitForLoadState('load')
-    expect(own.url()).toBe(origin + '/share/screen')
-    await own.close()
+    expect(await page.evaluate(() => [document.body.offsetWidth, document.body.offsetHeight])).toEqual([440, 420])
+    await save(page).click()
+    await expect(page.getByText('Kept in the outbox. It goes to your station by itself once it answers.')).toBeVisible()
+    await page.getByRole('button', { name: 'Outbox, 1 not sent' }).click()
+    await expect(page.getByText('Waiting for your station')).toBeVisible()
+    await page.screenshot({ path: info.outputPath('outbox.png') })
+    expect(await worker.evaluate(() => chrome.action.getBadgeText({}))).toBe('1')
+    // The popout is closed. The worker has a clock for it.
+    await page.close()
+    expect(kept).toEqual([])
+    expect(await worker.evaluate(() => chrome.alarms.get('outbox'))).toMatchObject({ periodInMinutes: 1 })
 
-    // A station that moved forwards from its old address: one press takes the new one, and what was shared comes along.
-    let to = url => origin + url
-    const old = createServer({ key: server.key, cert: server.cert }, (req, res) => { res.writeHead(307, { Location: to(req.url) }); res.end() })
-    await new Promise(done => old.listen(0, '127.0.0.1', done))
-    const moved = await open('#text=Hello', 'https://127.0.0.1:' + old.address().port)
-    await expect(moved.getByText('Your station has moved to 127.0.0.1')).toBeVisible()
-    await expect(moved.locator('iframe')).toHaveCount(0)
-    await moved.screenshot({ path: info.outputPath('popout-moved.png') })
-    await moved.getByRole('button', { name: 'Use the new address' }).click()
-    await expect(moved.frameLocator('iframe').getByRole('textbox', { name: 'Note', exact: true })).toHaveValue('Hello')
-    expect(await moved.evaluate(() => chrome.storage.local.get('station'))).toEqual({ station: origin })
-    // A sign-in in front of the station is not a move.
-    to = () => origin + '/login?next=share'
-    const gate = await open('#text=Hello', 'https://127.0.0.1:' + old.address().port)
-    await expect(gate.getByRole('button', { name: 'Open in a window' })).toBeVisible()
-    await expect(gate.getByRole('button', { name: 'Use the new address' })).toBeHidden()
-    // A station that is restarting: the popout waits, and opens it when it is back.
-    let down = true
-    old.removeAllListeners('request')
-    old.on('request', (req, res) => { if (down) { res.writeHead(502, { 'Content-Type': 'text/html' }); res.end('<h1>Bad gateway</h1>') } else { res.writeHead(200, { 'Content-Type': 'text/html' }); res.end('<h1>Back again</h1>') } })
-    const waiting = await open('#text=Hello', 'https://127.0.0.1:' + old.address().port)
-    await expect(waiting.getByText('Your station is not answering')).toBeVisible()
-    await expect(waiting.locator('iframe')).toHaveCount(0)
+    // A screen is offered from last time. A play waits two minutes and no longer.
+    const film = await open('#url=' + encodeURIComponent('https://youtu.be/another') + '&title=Another')
+    await film.getByRole('button', { name: 'Play now on Library' }).click()
+    await expect(film.getByText('Your station is not answering. Library starts this if it is back within two minutes.')).toBeVisible()
+    await film.screenshot({ path: info.outputPath('play-away.png') })
+    await film.evaluate(() => new Promise(done => { const open = indexedDB.open('dispatch-outbox'); open.onsuccess = () => {
+      const items = open.result.transaction('items', 'readwrite').objectStore('items'), all = items.getAll()
+      all.onsuccess = () => { for (const item of all.result) if (item.until) items.put({ ...item, until: 1 }); done() } } }))
+    await film.close()
+
     down = false
-    await expect(waiting.frameLocator('iframe').getByText('Back again')).toBeVisible()
-    await expect(waiting.getByText('Your station is not answering')).toBeHidden()
-    old.close()
+    await worker.evaluate(() => chrome.alarms.onAlarm.dispatch({ name: 'outbox' }))
+    await expect.poll(() => kept.length).toBe(1)
+    expect(kept[0]).toEqual({ id: assert.stringMatching(/^[0-9a-f]{32}$/), title: 'Fix the tap', body: 'Fix the tap', notebookId: 'inbox' })
+    await expect.poll(() => worker.evaluate(() => chrome.action.getBadgeText({}))).toBe('1')
+    expect(sent).toEqual([])
+    const late = await open('#text=x')
+    await late.getByRole('button', { name: 'Outbox, 1 not sent' }).click()
+    await expect(late.getByText('Not started on Library. Play it now?')).toBeVisible()
+    await late.screenshot({ path: info.outputPath('outbox-late.png') })
+    await late.getByRole('button', { name: 'Play', exact: true }).click()
+    await expect(late.getByText('Everything has been sent.')).toBeVisible()
+    expect(sent).toEqual([{ url: 'https://youtu.be/another', target: 'reading', details: { tabTitle: 'Another' } }])
+    // What was being written is still there behind it.
+    await late.getByRole('button', { name: 'Close the outbox' }).click()
+    await expect(note(late)).toHaveValue('x')
+    expect(await worker.evaluate(() => chrome.action.getBadgeText({}))).toBe('')
+    expect(kept).toHaveLength(1)
+  } finally { await context.close() }
+})
 
-    // Files replaced under a running extension: its pages are new and its manifest is old. It reloads itself, once.
-    // Developer mode, as wherever a person loads one: Chrome disables an unpacked extension that reloads without it.
-    const chromePage = await context.newPage()
-    await chromePage.goto('chrome://extensions')
-    await chromePage.evaluate(() => chrome.developerPrivate.updateProfileConfiguration({ inDeveloperMode: true }))
-    const newer = JSON.parse(readFileSync(folder + '/manifest.json'))
-    writeFileSync(folder + '/manifest.json', JSON.stringify({ ...newer, permissions: [...newer.permissions, 'alarms'] }))
-    const stale = await open('#text=Hello')
-    const closed = stale.waitForEvent('close')
-    await expect(stale.getByText('Dispatch was updated. Press its button again.')).toBeVisible()
-    await closed
-    await expect(async () => {
-      const again = await open('#text=Hello')
-      await expect(again.frameLocator('iframe').getByRole('textbox', { name: 'Note', exact: true })).toHaveValue('Hello', { timeout: 5000 })
-      expect(await again.evaluate(() => chrome.runtime.getManifest().permissions)).toContain('alarms')
-    }).toPass({ timeout: 30_000 })
+test('is paired by the program that installs it, and signs in as its owner without a cookie', async ({}, info) => {
+  const { folder } = await unpack(['share/share', 'notes/capture'], info)
+  const { context, worker, base, open } = await browse(folder)
+  try {
+    await station(context)
+    await context.unroute(/^https?:/)
+    cookie = false
+    const before = await open('#text=Before&to=note')
+    await save(before).click()
+    await expect(before.getByText('Pair this browser in Settings to send it.')).toBeVisible()
+    await before.close()
 
-    // The refusal still stands for everyone else.
-    const other = createServer({ key: server.key, cert: server.cert }, (req, res) => { res.writeHead(200, { 'Content-Type': 'text/html' }); res.end(`<iframe src="${origin}/share"></iframe>`) })
-    await new Promise(done => other.listen(0, 'localhost', done))
-    const thief = await context.newPage()
-    await thief.goto('https://localhost:' + other.address().port)
-    await thief.waitForTimeout(1000)
-    expect(thief.frames().some(f => f.url().startsWith(origin))).toBe(false)
-    other.close()
-  } finally {
-    await context.close()
-  }
+    const said = []
+    const pairing = pairScreens({ fleet: { server: ['server'], screens: { study: { chrome: folder } } }, log: line => said.push(line), wait: 30_000,
+      run: async (_, args) => { stationKey = args[args.indexOf('--key') + 1]; return { stdout: '{"householdId":"home","credentialId":"browser.study"}' } } })
+    await expect.poll(() => existsSync(folder + '/pair.json')).toBe(true)
+    const press = await open('#text=x')
+    expect([await pairing, ...said]).toEqual([[], 'study: press the Dispatch button in the browser', 'study: paired'])
+    await press.close()
+    expect(existsSync(folder + '/pair.json')).toBe(false)
+    // What waited for a sign-in goes out by itself.
+    await expect.poll(() => kept.map(({ title }) => title)).toEqual(['Before'])
+    const page = await open('#text=After&to=note')
+    await save(page).click()
+    await expect(page.getByText('Saved to your notes.')).toBeVisible()
+    expect(kept).toHaveLength(2)
+    const written = asked.filter(({ path, method }) => path === '/api/v1/notes' && method === 'POST').at(-1)
+    expect(written.auth).toBe('Bearer owner-token')
+    // The key cannot be read, and nothing that signs in is kept beyond the browser's own session.
+    expect(JSON.stringify(await worker.evaluate(() => chrome.storage.local.get()))).not.toMatch(/token|dss1/)
+    const settings = await context.newPage()
+    await settings.goto(base + 'options.html')
+    await expect(settings.getByText('Paired as study. It is signed in as pat.')).toBeVisible()
+    await settings.screenshot({ path: info.outputPath('paired.png'), fullPage: true })
+    await settings.getByRole('button', { name: 'Unpair' }).click()
+    await expect(settings.getByRole('button', { name: 'Pair this browser' })).toBeVisible()
+    const after = await open('#text=Gone&to=note')
+    await save(after).click()
+    await expect(after.getByText('Pair this browser in Settings to send it.')).toBeVisible()
+  } finally { await context.close() }
 })
 
 test('the button keeps the page as its article, and selected words as a note from it', async ({}, info) => {
-  const m = resolve({ id: 'browser', platform: 'chromium', variant: 'extension', buildable: true,
-    profiles: ['share/share'], include: [], exclude: [], settings: {} }, discover('.', 'chromium'), new Map(), [])
-  const artifact = await build(m, registry.get('chromium').adapter, info.outputPath('out'))
-  const folder = info.outputPath('unpacked')
-  execFileSync('unzip', ['-q', artifact.path, '-d', folder])
-  const manifest = JSON.parse(readFileSync(folder + '/manifest.json'))
-  writeFileSync(folder + '/manifest.json', JSON.stringify({ ...manifest, host_permissions: ['https://127.0.0.1/*'] }))
+  const { folder } = await unpack(['share/share'], info)
   // Its words are only there once its script has run, as on many sites: the station could not have fetched them.
   const paper = createServer({ key: server.key, cert: server.cert }, (req, res) => {
     res.writeHead(200, { 'Content-Type': 'text/html' })
@@ -410,14 +397,10 @@ test('the button keeps the page as its article, and selected words as a note fro
   })
   await new Promise(done => paper.listen(0, '127.0.0.1', done))
   const address = 'https://127.0.0.1:' + paper.address().port + '/bees'
-  const context = await chromium.launchPersistentContext('', { channel: 'chromium', ignoreHTTPSErrors: true,
-    args: ['--ignore-certificate-errors', '--allow-insecure-localhost', '--disable-extensions-except=' + folder, '--load-extension=' + folder] })
+  const { context, worker, base } = await browse(folder)
   try {
-    kept = []
-    const worker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker')
+    kept = []; down = false; cookie = true
     await worker.evaluate(station => chrome.storage.local.set({ station }), origin)
-    // A fresh extension opens its Settings by itself, over whatever tab is in front.
-    await expect.poll(() => context.pages().some(page => page.url().endsWith('/options.html')), { timeout: 45_000 }).toBe(true)
     const site = await context.newPage()
     await site.goto(address)
     // The popout's own page in a tab, told that the tab under it is the article's.
@@ -426,41 +409,174 @@ test('the button keeps the page as its article, and selected words as a note fro
       const page = await context.newPage()
       await page.setViewportSize({ width: 440, height: 420 })
       await page.addInitScript(tab => { if (globalThis.chrome?.tabs) chrome.tabs.query = async () => [tab] }, tab)
-      await page.goto(new URL('popup.html', worker.url()).href)
+      await page.goto(base + 'popup.html')
       return page
     }
     const popout = await press()
-    const inside = popout.frameLocator('iframe')
-    await expect(inside.getByRole('region', { name: 'Article' })).toContainText('Part 5.')
-    await expect(inside.getByRole('tab', { selected: true })).toHaveText('Note')
+    await expect(popout.getByRole('region', { name: 'Article' })).toContainText('Part 5.')
+    await expect(popout.getByRole('tab', { selected: true })).toHaveText('Note')
     await popout.screenshot({ path: info.outputPath('popout-article.png') })
     expect(kept).toEqual([])
-    await inside.getByRole('button', { name: 'Save article' }).click()
-    await expect(inside.getByText('Saved to your notes.')).toBeVisible()
-    expect(kept).toEqual([{ title: 'How bees dance', notebookId: 'inbox', sourceUrl: address, body: assert.stringMatching(/^(?!.*Shop)[^]*Part 0\.[^]*Part 5\./) }])
+    await popout.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(popout.getByText('Saved to your notes.')).toBeVisible()
+    expect(kept).toEqual([{ id: assert.any(String), title: 'How bees dance', notebookId: 'inbox', sourceUrl: address, body: assert.stringMatching(/^(?!.*Shop)[^]*Part 0\.[^]*Part 5\./) }])
 
     await site.evaluate(() => getSelection().selectAllChildren(document.querySelector('#p2')))
-    const words = (await press()).frameLocator('iframe')
-    await expect(words.getByRole('textbox', { name: 'Note', exact: true })).toHaveValue(/^Part 2\. A forager/)
+    const words = await press()
+    await expect(note(words)).toHaveValue(/^Part 2\. A forager/)
     await expect(words.getByText('From 127.0.0.1')).toBeVisible()
-    await words.getByRole('button', { name: 'Save', exact: true }).click()
+    await save(words).click()
     await expect(words.getByText('Saved to your notes.')).toBeVisible()
     expect(kept[1]).toMatchObject({ sourceUrl: address, body: assert.stringMatching(/^Part 2\. .*comb\.$/) })
+
+    // The same page as a bookmark, in another notebook, with a word about it.
+    await site.evaluate(() => getSelection().removeAllRanges())
+    const mark = await press()
+    await expect(mark.getByRole('region', { name: 'Article' })).toBeVisible()
+    await mark.getByText('Bookmark', { exact: true }).click()
+    await mark.getByRole('textbox', { name: 'Notebook' }).click()
+    await mark.getByRole('option', { name: 'Reading list' }).click()
+    await mark.getByRole('textbox', { name: 'Comment' }).fill('For the lesson')
+    await mark.screenshot({ path: info.outputPath('popout-bookmark.png') })
+    // Everything there is to press is in the popout without scrolling.
+    expect(await mark.evaluate(() => { const page = document.querySelector('.share-page'); return page.scrollHeight - page.clientHeight })).toBeLessThanOrEqual(0)
+    await mark.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(mark.getByText('Saved to your notes.')).toBeVisible()
+    expect(kept[2]).toEqual({ id: assert.any(String), title: 'How bees dance', notebookId: 'reading', sourceUrl: address, body: assert.stringMatching(/^For the lesson\n\n---\n\nPart 0\. [^\n]*\n\n<https:.*\/bees>$/) })
   } finally {
     await context.close()
     paper.close()
   }
 })
 
+test('a magazine or a photo on a screen is worked by its pages, and a film by its player', async ({}, info) => {
+  const { folder } = await unpack(['share/share'], info)
+  const { context, open } = await browse(folder)
+  const book = 'https://mags.example/book/0SPBDBKKV4S4H', shot = 'https://photos.example/photos/0e436445-0000-4000-8000-000000000001'
+  const pages = Array.from({ length: 5 }, (_, n) => ({ index: n + 1, url: `/api/v1/proxy/komga/page/0SPBDBKKV4S4H/${n + 1}`, thumbnail: `/api/v1/proxy/komga/page/0SPBDBKKV4S4H/${n + 1}?w=300`, width: 900, height: 1200, label: `Page ${n + 1}`, description: `Page ${n + 1}` }))
+  const items = {
+    [book]: { contentId: 'komga:0SPBDBKKV4S4H', format: 'readable_paged', title: 'The Bee Journal, with every dance the foragers of the northern hives were seen to make' },
+    [shot]: { contentId: 'immich:0e436445-0000-4000-8000-000000000001', format: 'image', title: 'At the lake' },
+  }
+  const told = [], drawn = []
+  let on = null, page = 1
+  const sockets = new Set()
+  const report = () => JSON.stringify({ topic: 'device-state:tv', deviceId: 'tv', ts: new Date().toISOString(), reason: 'change', snapshot: { sessionId: 's', state: on.format === 'image' ? 'playing' : 'paused', currentItem: on, position: 0,
+    queue: { items: [{ ...on, queueItemId: 'q', ...(on.format !== 'image' && { page }) }], currentIndex: 0, upNextCount: 0 }, config: { volume: 50 }, meta: { ownerId: 'tv', updatedAt: new Date().toISOString() } } })
+  const tell = () => { for (const socket of sockets) socket.send(report()) }
+  try {
+    await station(context)
+    await context.routeWebSocket('**/*', socket => { sockets.add(socket); socket.onMessage(() => { if (on) socket.send(report()) }) })
+    await context.route(/\/api\/v1\/(device\/config|share\/(preview|targets)|content\/manifest|info\/immich|proxy|device\/tv\/reading)/, route => {
+      const request = route.request(), { pathname, searchParams, host } = new URL(request.url())
+      if (pathname.endsWith('/config')) return route.fulfill({ json: { devices: { tv: { name: 'Library', fleet: true }, pc: { name: 'Study', fleet: true } } } })
+      if (pathname.endsWith('/targets')) return route.fulfill({ json: { targets: [{ id: 'reading', device: 'tv', default: true }, { id: 'study', device: 'pc' }] } })
+      if (pathname.includes('/proxy/')) {
+        drawn.push(host)
+        const [w, h] = pathname.includes('immich') ? [1500, 1000] : [900, 1200]
+        return route.fulfill({ contentType: 'image/svg+xml', body: `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect width="100%" height="100%" fill="#d8d2c2"/><text x="80" y="300" font-size="220">${pathname.split('/').at(-1).slice(0, 2)}</text></svg>` })
+      }
+      if (pathname.endsWith('/reading')) {
+        const { commandId, origin: from, ...command } = request.postDataJSON()
+        told.push(command)
+        if (command.action === 'goTo') { page = command.page; tell() }
+        for (const socket of sockets) socket.send(JSON.stringify({ topic: 'device-ack:tv', deviceId: 'tv', commandId, ok: true }))
+        return route.fulfill({ json: { ok: true, commandId } })
+      }
+      if (pathname.includes('/manifest/')) return route.fulfill({ json: { title: 'The Bee Journal', totalPages: 5, readingDirection: 'ltr', pages } })
+      if (pathname.includes('/info/')) return route.fulfill({ json: { imageUrl: '/api/v1/proxy/immich/assets/lake', metadata: { width: 1500, height: 1000 } } })
+      const { url } = request.postDataJSON() ?? { url: searchParams.get('url') }
+      return route.fulfill({ json: { kind: 'video', title: items[url].title, contentId: items[url].contentId, thumbnail: '/api/v1/proxy/komga/cover' } })
+    })
+    const fits = async popout => {
+      // The words and buttons beside the page do not run into the pages below it.
+      expect(await popout.evaluate(() => { const side = document.querySelector('.page-remote__side'); return side.scrollHeight - side.clientHeight })).toBeLessThanOrEqual(0)
+      expect(await popout.evaluate(() => { const page = document.querySelector('.share-page'); return page.scrollHeight - page.clientHeight })).toBeLessThanOrEqual(0)
+    }
+    const show = async url => {
+      on = null
+      const popout = await open('#url=' + encodeURIComponent(url))
+      await expect(popout.getByRole('button', { name: 'Play now on Library' })).toBeVisible()
+      // Its cover comes from the station, not from the extension's own address.
+      await expect(popout.locator('.share-page__cover[data-there]')).toBeVisible()
+      await popout.screenshot({ path: info.outputPath(items[url].format + '-offer.png') })
+      on = items[url]; tell()
+      await expect(popout.getByTestId('page-frame').or(popout.getByRole('button', { name: 'Fit to width' })).first()).toBeVisible()
+      for (const name of ['Play', 'Pause', 'Stop', 'Volume']) await expect(popout.getByRole('button', { name, exact: true })).toHaveCount(0)
+      return popout
+    }
+
+    const magazine = await show(book)
+    await expect(magazine.getByText('1 of 5')).toBeVisible()
+    await expect(magazine.locator('.page-remote__pages img')).toHaveJSProperty('complete', true)
+    await expect(magazine.getByRole('button', { name: 'Send to another screen' })).toBeVisible()
+    await magazine.screenshot({ path: info.outputPath('magazine.png') })
+    await fits(magazine)
+    // A wide screen shows two pages side by side after the cover.
+    await magazine.getByRole('button', { name: 'Next page' }).click()
+    await expect(magazine.getByText('2–3 of 5')).toBeVisible()
+    await expect.poll(() => told).toEqual([{ action: 'goTo', page: 2 }])
+    await magazine.getByRole('button', { name: 'Pages 4 and 5' }).click()
+    await expect.poll(() => told.at(-1)).toEqual({ action: 'goTo', page: 4 })
+    // Turned at the screen, it is followed here.
+    page = 1
+    await magazine.waitForTimeout(2600)
+    tell()
+    await expect(magazine.getByText('1 of 5')).toBeVisible()
+    await magazine.getByRole('button', { name: 'Fit to width' }).click()
+    await expect.poll(() => told.at(-1)).toMatchObject({ action: 'view', page: 1, zoom: assert.closeTo(2.37, 1), x: 0.5 })
+    const top = told.at(-1).y
+    // The frame is dragged down the page, and the screen ends where it was let go.
+    const frame = await magazine.getByTestId('page-frame').boundingBox()
+    await magazine.mouse.move(frame.x + frame.width / 2, frame.y + frame.height / 2)
+    await magazine.mouse.down()
+    await magazine.mouse.move(frame.x + frame.width / 2, frame.y + frame.height / 2 + 60, { steps: 8 })
+    await magazine.mouse.up()
+    await expect.poll(() => told.at(-1).y).toBeGreaterThan(top + 0.2)
+    await magazine.screenshot({ path: info.outputPath('magazine-near.png') })
+    await fits(magazine)
+    await magazine.getByRole('button', { name: 'Close on Library' }).click()
+    await expect.poll(() => told.at(-1)).toEqual({ action: 'close' })
+
+    const photo = await show(shot)
+    await expect(photo.getByRole('button', { name: 'Next page' })).toHaveCount(0)
+    const picture = await photo.locator('.page-remote__pages').boundingBox()
+    await photo.mouse.click(picture.x + picture.width / 4, picture.y + picture.height / 2)
+    await expect.poll(() => told.at(-1)).toMatchObject({ action: 'view', page: 1, zoom: 2.5, y: assert.closeTo(0.5, 1) })
+    await photo.screenshot({ path: info.outputPath('photo.png') })
+    await fits(photo)
+    expect(new Set(drawn)).toEqual(new Set([new URL(origin).host]))
+  } finally { await context.close() }
+})
+
+test('reloads itself once after its files are replaced', async ({}, info) => {
+  const { folder } = await unpack(['share/share'], info)
+  const { context, base, open } = await browse(folder)
+  try {
+    down = false; cookie = true
+    // Developer mode, as wherever a person loads one: Chrome disables an unpacked extension that reloads without it.
+    const chromePage = await context.newPage()
+    await chromePage.goto('chrome://extensions')
+    await chromePage.evaluate(() => chrome.developerPrivate.updateProfileConfiguration({ inDeveloperMode: true }))
+    const newer = JSON.parse(readFileSync(folder + '/manifest.json'))
+    writeFileSync(folder + '/manifest.json', JSON.stringify({ ...newer, version: '0.0.2.99' }))
+    const stale = await open('#text=Hello')
+    const closed = stale.waitForEvent('close')
+    await expect(stale.getByText('Dispatch was updated. Press its button again.')).toBeVisible()
+    await closed
+    await expect(async () => {
+      const page = await context.newPage()
+      await page.goto(base + 'options.html')
+      await page.evaluate(station => chrome.storage.session.set({ popout: station + '/share#text=Hello' }), origin)
+      await page.goto(base + 'popup.html')
+      await expect(note(page)).toHaveValue('Hello', { timeout: 5000 })
+      expect(await page.evaluate(() => chrome.runtime.getManifest().version)).toBe('0.0.2.99')
+    }).toPass({ timeout: 30_000 })
+  } finally { await context.close() }
+})
+
 test('a site is shared using only the mapping a person wrote', async ({}, info) => {
-  const m = resolve({ id: 'browser', platform: 'chromium', variant: 'extension', buildable: true,
-    profiles: ['share/share'], include: [], exclude: [], settings: {} }, discover('.', 'chromium'), new Map(), [])
-  const artifact = await build(m, registry.get('chromium').adapter, info.outputPath('out'))
-  const folder = info.outputPath('unpacked')
-  execFileSync('unzip', ['-q', artifact.path, '-d', folder])
-  // Chrome's own question cannot be answered from a test, so the build starts with the access it would ask for.
-  const manifest = JSON.parse(readFileSync(folder + '/manifest.json'))
-  writeFileSync(folder + '/manifest.json', JSON.stringify({ ...manifest, host_permissions: ['https://127.0.0.1/*'] }))
+  const { folder } = await unpack(['share/share'], info)
   // A page someone made, on their own site. The second copy has lost its title and cover.
   const page = extra => `<!doctype html><title>Tab title</title>${extra}<video poster="/still.jpg"><source src="/films/one.mp4"></video>`
   const mine = createServer({ key: server.key, cert: server.cert }, (req, res) => {
@@ -555,4 +671,28 @@ cover: "{cover}"`)
     await context.close()
     mine.close()
   }
+})
+
+test('another station address restarts the extension, and Settings comes back', async ({}, info) => {
+  const { folder } = await unpack(['share/share'], info)
+  const { context, base } = await browse(folder)
+  try {
+    down = false; cookie = true
+    const chromePage = await context.newPage()
+    await chromePage.goto('chrome://extensions')
+    await chromePage.evaluate(() => chrome.developerPrivate.updateProfileConfiguration({ inDeveloperMode: true }))
+    const settings = await context.newPage()
+    await settings.goto(base + 'options.html')
+    await settings.evaluate(() => chrome.storage.local.set({ station: 'https://127.0.0.1:9' }))
+    await settings.reload()
+    await settings.getByLabel('Station address').fill(origin)
+    const before = context.pages()
+    const closed = settings.waitForEvent('close')
+    await settings.getByRole('button', { name: 'Save station' }).click()
+    await closed
+    let back
+    await expect.poll(() => Boolean(back = context.pages().find(page => !before.includes(page) && page.url().endsWith('/options.html'))), { timeout: 45_000 }).toBe(true)
+    await expect(back.getByLabel('Station address')).toHaveValue(origin)
+    await expect(back.getByRole('button', { name: 'Pair this browser' })).toBeVisible()
+  } finally { await context.close() }
 })

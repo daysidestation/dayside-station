@@ -34,6 +34,7 @@ screens:
   den-tv:    { adb: "192.0.2.4:5555", package: com.example.screen, areas: "media,home:use" }
   garage:    { ssh: garage.example, areas: "fitness:use,media:use" }
   study-mac: { mac: "/Users/pat/Applications/Dayside.app", areas: "media:use" }
+  study-dispatch: { chrome: "/Users/pat/Applications/dayside-dispatch", areas: "media" }
 ```
 
 A platform joins by answering three commands from its installer:
@@ -43,6 +44,14 @@ A platform joins by answering three commands from its installer:
 | `check` | Whether the station accepts this device under that name now |
 | `offer` | The public key. The same one until it is accepted, so an interrupted run can start again |
 | `accept` | Signs in with the offered key first, and saves the pairing only when that worked |
+
+A browser takes no commands, so for a `chrome` row it is the other way round. The builder listens on this computer only, for ten
+minutes, and writes that address to `pair.json` beside the unpacked extension. Dispatch reads it when it next starts or its
+button is pressed, makes its key and answers there. The address is random, answers only a browser extension, and is deleted afterwards.
+
+Dispatch signs in from an address of its own, `chrome-extension://<id>`. The id comes from the public key in its manifest
+(`shared/contracts/devices/dispatchExtension.mjs`), so it is the same on every computer, and the station lets in that one
+id for pairing ([Cross-site requests](network-exposure.md)).
 
 A device that nobody's builder can reach is given an unpaired build and paired with the code. No household device needs
 more than that today, so there is no other way to prepare one.
@@ -56,7 +65,7 @@ more than that today, so there is no other way to prepare one.
 | Linux terminal | `/pair` page | `ssh` row | Not for shared screens |
 | Mac app | [Pair This Mac](../../../__platforms/macos/README.md#pair-the-mac-as-a-household-screen) | `mac` row, or `--pair` when building | Yes, by `owner:`, once it is paired |
 | Any browser | [`/pair` page](../iam/shared-screens.md#pair-a-screen-with-a-code) | No | No |
-| Chromium extension | No pairing of its own. It uses the browser's sign-in | No | No |
+| Dayside Dispatch (Chromium extension) | **Pair this browser** in its Settings, with the code. Unpaired, it uses the browser's sign-in | `chrome` row | Yes, by `owner:` on a `type: browser` device |
 | ESP32 boards | None | [Private values stored over USB](../../../__platforms/esp32/README.md#build-and-install), never in the image | No |
 
 Adding a platform: answer `check`, `offer` and `accept`, add its row to `pair-screens`, keep the ordinary pairing in the

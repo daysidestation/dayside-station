@@ -1,8 +1,8 @@
 # Trigger Endpoint
 
-Generic HTTP entry point for any physical input device (NFC reader, barcode scanner, voice mic, button, door sensor, biometric reader). The reader fires a single GET; the server resolves the `(location, type, value)` tuple against a registry and dispatches a configured action.
+The HTTP contract for a physical input: an NFC reader, a barcode scanner, a voice source, a state change or a telephone. The caller sends one request, and the server resolves the `(location, type, value)` tuple against the registry and runs the configured action.
 
-**Config layout:** Trigger config lives in `triggers/sources.yml` (one entry per source, keyed by source id, with `modality:`) plus `triggers/bindings/nfc/`, `responses.yml`, `endpoints.yml`. See [`trigger/schema.md`](./trigger/schema.md) for the full schema reference.
+Configuration is in [`trigger/schema.md`](./trigger/schema.md). What a trigger broadcasts, and what each action does, is in [`trigger/events.md`](./trigger/events.md).
 
 ## URL Shape
 
@@ -13,14 +13,15 @@ GET /api/v1/trigger/<location>/<type>/<value>
 | Segment | Meaning | Example |
 |---------|---------|---------|
 | `<location>` | Where the device is installed | `livingroom`, `office`, `frontdoor` |
-| `<type>` | Modality of the reader | `nfc`, `barcode`, `voice`, `keycard`, `fingerprint` |
-| `<value>` | Modality-specific identifier (lowercased server-side) | NFC tag UID, barcode payload, keyword |
+| `<type>` | Modality of the reader | `nfc`, `state`, `barcode`, `voice`, `phone` |
+| `<value>` | Modality-specific identifier (lowercased by the server; an NFC UID also loses its separators) | NFC tag UID, barcode payload, keyword |
 
 ## Query Params
 
 | Param | Required | Effect |
 |-------|----------|--------|
-| `token` | Only if the location declares `auth_token` | Must match exactly; otherwise 401 |
+| `token` | Only if the source sets `guards.authenticate.secret` | Must match exactly; otherwise 401 |
+| `scan_id` | No | One physical tap's id, up to 200 characters. A second request with the same id gets the first answer with `duplicate: true` and fires nothing |
 | `dryRun=1` (or `true`) | No | Resolves the intent and emits the event but skips the action handler; returns `dryRun: true` |
 
 ## Status Codes
@@ -28,11 +29,14 @@ GET /api/v1/trigger/<location>/<type>/<value>
 | Code | `code` field | Meaning |
 |------|--------------|---------|
 | 200 | (none, `ok: true`) | Trigger fired, action dispatched (or dry-run resolved) |
-| 400 | `INVALID_INTENT` | `resolveIntent` rejected the entry (missing required fields) |
+| 200 | (`ok: true, debounced: true`) | The same value at the same location within 30 s; nothing dispatched |
+| 400 | `INVALID_INTENT` | The entry could not be resolved (for example, ambiguous content keys) |
+| 400 | `UNKNOWN_MODALITY` | `<type>` is not a modality |
 | 400 | `UNKNOWN_ACTION` | Resolved action name has no registered handler |
-| 401 | `AUTH_FAILED` | Location requires `auth_token` and query `token` did not match |
-| 404 | `LOCATION_NOT_FOUND` | No top-level entry for `<location>` in the registry |
-| 404 | `TRIGGER_NOT_REGISTERED` | Location exists but `<value>` not in its entries |
+| 401 | `AUTH_FAILED` | The source has a secret and `token` did not match |
+| 403 | `AUTHORIZE_DENIED` | The source's `authorize` policy, or the caller's own authorization, refused it |
+| 404 | `LOCATION_NOT_FOUND` | No source of this modality at `<location>` |
+| 404 | `TRIGGER_NOT_REGISTERED` | The location exists and `<value>` resolves to nothing |
 | 502 | `DISPATCH_FAILED` | Handler threw at runtime (HA down, target device unreachable, etc.) |
 | 200 | (`ok: true, confirm: true`) | Voice transcript matched in `confirm` mode; nothing dispatched yet |
 | 400 | `INVALID_TRANSCRIPT` | `POST …/voice` body had no transcript, or over 500 chars |
@@ -45,7 +49,7 @@ Successful response shape:
 {
   "ok": true,
   "location": "livingroom",
-  "type": "nfc",
+  "modality": "nfc",
   "value": "04a1b2c3d4",
   "action": "play",
   "target": "tv",
@@ -55,91 +59,12 @@ Successful response shape:
 }
 ```
 
-## Config Files
+## Other routes
 
-> The live tree keeps reader sources in `triggers/sources.yml` and tag bindings in `triggers/bindings/nfc/*.yml`; the per-file shapes below are what the parsers consume (see [`trigger/schema.md`](./trigger/schema.md)).
-
-Bootstrap is permissive: one bad source or tag is skipped and logged as `trigger.config.entry.skipped`; a file that cannot be read at all falls back to an empty registry, so every trigger returns 404 `LOCATION_NOT_FOUND`, but the rest of the app boots normally.
-
-**`triggers/nfc/locations.yml`** — reader locations and per-reader defaults:
-
-```yaml
-livingroom:
-  target: livingroom-tv      # device that receives the resolved load command (required)
-  action: play               # default action for tags scanned at this reader
-  auth_token: s3cret         # optional; if set, ?token=… must match
-office:
-  target: office-monitor
-  action: queue
-```
-
-**`triggers/nfc/tags.yml`** — universal tag registry (tags recognized at any reader):
-
-```yaml
-"04a1b2c3d4":
-  plex: 12345                # shorthand: resolves to content: "plex:12345"
-"04ffeeddcc":
-  action: scene
-  scene: scene.movie_night
-"04112233aa":
-  action: open
-  target: kitchen-display
-  path: /weather
-  livingroom:                # per-reader override (key must match a reader ID)
-    shader: blackout
-"04beefcafe":
-  content: youtube:dQw4w9WgXcQ
-```
-
-Per-tag entries inherit `target` and `action` from the matching location and may override either. Reserved keys: `action`, `target`, `content`, `scene`, `service`, `entity`, `data`. Any other scalar key becomes a load-query param. If exactly one non-reserved scalar key is present and no explicit `content`, that key is treated as a content prefix joined as `prefix:value` (e.g. `plex: 12345` → `content: "plex:12345"`). Object-valued keys are treated as per-reader override blocks — the key must match a registered reader ID or a `ValidationError` is thrown.
-
-See [`trigger/schema.md`](./trigger/schema.md) for the complete field reference and disambiguation rules.
-
-## Adding a New Tag
-
-Append to `triggers/nfc/tags.yml`:
-
-```yaml
-"04newtaguid":
-  plex: 67890
-```
-
-The tag is recognized at every reader listed in `nfc/locations.yml`. To override behavior at a specific reader, add a per-reader block:
-
-```yaml
-"04newtaguid":
-  plex: 67890
-  office:                    # only applies when scanned at the office reader
-    shader: focused
-```
-
-## Adding a New Location
-
-Add a top-level entry to `triggers/nfc/locations.yml` with a `target` (required) and optional `action`/`auth_token`:
-
-```yaml
-frontdoor:
-  target: doorbell-display
-  action: scene
-  auth_token: door-secret
-```
-
-Then add any tags for that reader in `triggers/nfc/tags.yml` (using per-reader override blocks if the behavior differs from other readers):
-
-```yaml
-"04doorkey1":
-  scene: scene.welcome_home
-```
-
-## Action Types
-
-| Action | What it does | Example tag entry |
-|--------|--------------|-------------------|
-| `play` | `wakeAndLoadService.execute(target, { play: content, ...params })` — wake target device and play content immediately | `{ action: play, target: tv, content: plex:12345 }` |
-| `queue` | Same as `play` but uses `queue` key — appends to target's queue | `{ action: queue, target: tv, plex: 12345 }` |
-| `open` | `device.loadContent(path, params)` — load an arbitrary URL/path on target | `{ action: open, target: kitchen, path: /weather }` |
-| `scene` | `haGateway.callService('scene', 'turn_on', { entity_id: scene })` | `{ action: scene, scene: scene.movie_night }` |
-| `ha-service` | `haGateway.callService(domain, service, { ...data, entity_id: entity })` — `service` is `domain.service` | `{ action: ha-service, service: light.turn_on, entity: light.kitchen, data: { brightness: 200 } }` |
+| Route | What it does |
+|---|---|
+| `PUT /api/v1/trigger/<location>/nfc/<uid>/note` | Names a tag. Body `{"note": "..."}`, 1 to 200 characters. Refusals: 400 `INVALID_NOTE` or `UNSUPPORTED_MODALITY`, 500 `NOTE_WRITE_FAILED` |
+| `POST /api/v1/trigger/side-effect` | Runs an end-of-queue behavior (`tv-off` or `clear`) that the player reports. Body `{behavior, location, deviceId, markerId}`. The same `markerId` within 60 s answers `deduped: true` |
 
 ## ESP32 Firmware Contract
 
@@ -149,7 +74,7 @@ Single fire-and-forget GET. The reader knows its own `<location>` and `<type>`; 
 http://<host>:<port>/api/v1/trigger/<location>/<type>/<uid>
 ```
 
-Server responds within ~50ms with JSON. Reader does not need to keep the connection open or parse the body — non-200 status is sufficient signal for an LED/buzzer feedback. Example:
+The reader does not need to parse the body: a non-200 status is enough to signal a refusal on an LED or buzzer. A handler that ran and failed still answers 200, with its answer in `dispatch` ([receipt, observation and effect](./trigger/events.md#receipt-observation-and-effect)). Example:
 
 ```bash
 curl "http://{env.prod_host}:{env.ports.app}/api/v1/trigger/livingroom/nfc/04a1b2c3d4"

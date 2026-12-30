@@ -54,7 +54,7 @@ Telemetry is distributed across governance, playback, and profiling:
 - `fitness.player.*` events are emitted by `FitnessPlayer` for seek and fullscreen interactions (sampled to avoid log flooding).
 - `fitness-profile` events are emitted by `FitnessApp` and include FPS, dropped frame, heap, and governance correlation data.
 - `fitness.governance.pause-enforced` is emitted by `FitnessPlayer` (via `useGovernanceProgressEnforcer`) each time governance pauses the video, with `branch` (`seek-intent` | `tick`), `currentTime`, `governanceStatus`, `videoLocked`. A `playback.paused source=controller` without it while governance is unlocked is a regression; see `governance-system-architecture.md` ("Enforcement invariant: play means play").
-- When reading governance rows in the log store, filter by client (`context.userAgent`): a second open fitness browser mixes its own governance events in. Before 2026-09-22, `fitness-profile` / `fitness.render_thrashing` could report `phase: pending` from a throwaway engine while the live one was unlocked.
+- When reading governance rows in the log store, filter by client (`context.userAgent`): a second open fitness browser mixes its own governance events in.
 
 Note: The FPS profiler uses a global `window.__fitnessVideoElement` reference (seeded by `FitnessPlayer`) to avoid `querySelector` misses during player transitions.
 
@@ -84,7 +84,7 @@ Authoritative accepted zone state for each user:
 - Publishes `zoneTrusted: false` and a null `currentZoneId` until a real, accepted reading establishes an adult baseline, a kid/unknown rider establishes Cool or receives an admin fingerprint approval, or the rider resumes from recent trusted evidence. A persistent warning names any untrusted live rider, explains that rings and Fire celebrations are paused, and offers Admin unlock for that rider (including kids). A synthetic/default Cool, null/zero HR, or a discarded startup packet cannot qualify.
 - FitnessSession supplies every rider's own `zoneReadingEligible` state on every shared synchronization, including synchronization triggered by another rider or a timeline tick. With multiple straps, this flag belongs to the actual lowest-HR sample selected by UserManager, including its originating device; an accepted higher packet cannot authorize another strap's discarded Cool. Scoring uses that same eligible canonical HR. Display HR remains available while untrusted.
 - A session reset, wearer change, or confirmed HR loss clears trust, smoothing and the zone entry immediately. A confirmed loss alone keeps the rider's last confirmed trusted reading as resume evidence: within 60 minutes, on the same strap, an eligible reading within 25 BPM of it (or two consistent readings 1s apart) resumes the zone of the current reading, with a `resumed: true` entry that never celebrates. For kids and unknown riders, a new session or first attach without evidence requires Cool or a rider-scoped admin fingerprint approval; adults can start above Cool. Birthyear takes precedence over school membership, with explicit adult guest/non-learner membership used when age is unavailable. An approval is a baseline, never a new Fire crossing, and stale session/wearer/strap approvals are rejected. Kiosk reloads use the same rule with a 30-minute window: the kiosk keeps each rider's evidence in its own browser storage (`zoneTrustLocalStore.js`) and seeds it on boot, so a reload that starts a fresh session still vouches for riders who were already working out; a reload that resumes the previous session also seeds `zone_trust` v2 evidence (v1 files restore trust directly within the same 30 minutes), newer reading winning. See governance-system-architecture.md, "Resume after a kiosk reload". Both identities reset synchronously at correction/handover, including cached profile maps, pending HR provenance and unfinished scoring intervals; historical totals remain intact. A brief same-wearer gap within the existing five-second HR-loss grace preserves trust and the committed zone; it stops ring accrual immediately.
-- After trust, an upward zone change needs two separate samples spanning at least one second (Fire: two spanning two seconds with one above the Fire floor, or three spanning five seconds — it must be reached, not touched); then the five-second cooldown, three-second continuous stability and five-BPM exit margin apply. Before the store, DeviceManager holds any reading 25 BPM or more from the strap's previous one within two seconds until the next packet confirms it (`fitness.hr.spike_held` / `_confirmed` / `_rejected`, unthrottled, with raw packet fields). The garage bridge applies the same gate at the source (`services/fitness-controller/src/hrSpikeGate.mjs`, logged as `fitness.ant.hr_spike_*` to the log store). Repeated identical HR must still advance the state machine and interrupt pending transitions; stateful profiles are never memoized.
+- After trust, an upward zone change needs two separate samples spanning at least one second (Fire: two spanning two seconds with one above the Fire floor, or three spanning five seconds — it must be reached, not touched); then the five-second cooldown, three-second continuous stability and five-BPM exit margin apply. Before the store, DeviceManager holds any reading 25 BPM or more from the strap's previous one within two seconds until the next packet confirms it (`fitness.hr.spike_held`, `fitness.hr.spike_confirmed`, `fitness.hr.spike_rejected`, unthrottled, with raw packet fields). The garage bridge applies the same gate at the source (`services/fitness-controller/src/hrSpikeGate.mjs`, logged as `fitness.ant.hr_spike_*` to the log store). Repeated identical HR must still advance the state machine and interrupt pending transitions; stateful profiles are never memoized.
 - `getProfile(userId)` and `getZoneState(userId)` expose `zoneTrusted` and `zoneEntry`. `isZoneTrusted(userId)` provides a cheap credit check without cloning a full profile.
 - Roster/governance, display-map enrichment and TreasureBox respect the authoritative lack of an earned zone. Neither a roster fallback nor global thresholds may supply credit around the trust gate.
 
@@ -122,8 +122,8 @@ The GovernanceEngine has four phases:
 ### Phase Transition Logic
 
 ```javascript
-if (challengeForcesRed) {
-  phase = 'locked';           // Failed challenge locks immediately
+if (challengeForcesRed && allSatisfied) {
+  phase = 'locked';           // A failed challenge locks once the floor is met
 } else if (allSatisfied) {
   phase = 'unlocked';         // Unlocks on the same evaluation; no hold
   satisfiedOnce = true;
@@ -131,7 +131,7 @@ if (challengeForcesRed) {
   phase = 'pending';          // Never unlocked before
 } else {
   phase = 'warning';          // Was unlocked, now failing → grace period
-}
+}                             // (stays unlocked during the warning cooldown)
 ```
 
 ---
@@ -141,9 +141,7 @@ if (challengeForcesRed) {
 ### Immediate unlock (no engine-level hold)
 
 The engine unlocks on the **same evaluation** in which every requirement is
-satisfied. There is no sustained-satisfaction timer: an earlier 500ms
-`_hysteresisMs` / `satisfiedSince` hold was removed, and the engine no longer
-has either field. The same branch sets `satisfiedOnce = true` and clears any
+satisfied. There is no sustained-satisfaction timer. The same branch sets `satisfiedOnce = true` and clears any
 grace deadline.
 
 ```javascript
@@ -203,24 +201,10 @@ Example: User at `warm` (rank 2) satisfies `active: all` (rank 1).
 
 ### Challenge Timer Pausing
 
-**Critical**: Challenge timers only run when `phase === 'unlocked'`.
-
-```javascript
-// GovernanceEngine.js:1884-1891
-if (!isGreenPhase) {
-  if (!challenge.pausedAt) {
-    challenge.pausedAt = now;
-    challenge.pausedRemainingMs = Math.max(0, challenge.expiresAt - now);
-  }
-  // Timer is PAUSED - won't expire
-  return;
-}
-```
-
-This means:
-- Users must meet BASE requirements for challenge timer to run
-- If phase is `warning` or `pending`, challenge pauses
-- Challenge can never timeout while video is locked
+A challenge's timer runs only while the base requirements are met. While they are
+not (`warning`, `pending` or a floor lock), `_suspendChallengeForFloor` banks the
+remaining time in `pausedRemainingMs`, so a challenge cannot run out behind a lock.
+See [Floor priority and challenge suspension](#floor-priority-and-challenge-suspension).
 
 ### Typed requirements and challenges
 
@@ -357,7 +341,7 @@ timeouts, `activity_rate` governance, and step-challenge targeting. A fallback
 registration emits `fitness.pressure_mat.tracker_discovered` with reason
 `missing_equipment_config` so the configuration gap remains observable.
 
-Assignment is resolved at each repetition, so session history retains honest
+Assignment is resolved at each repetition, so session history retains the
 physical totals plus per-user attributed totals. A stomp is one step with an
 additional stomp classification; it never increments steps twice.
 
@@ -425,7 +409,7 @@ test; it deliberately never connects to hardware or the application backend.
 
 ## Sequential Lock (Separate Access Control)
 
-Some shows carry a **sequential guardrail** that is distinct from heart-rate governance. It is a *progression* control (which episode you may start), not an *effort* control (whether you may keep watching). A show is sequential when one of its Plex labels is listed under `plex.sequential_labels` in `fitness.yml` (e.g. the `Sequential` label).
+Some shows carry a **sequential guardrail** that is distinct from heart-rate governance. It is a *progression* control (which episode you may start), not an *effort* control (whether you may keep watching). A show is sequential when one of its Plex labels is listed under `sequential_labels` in the `content` (or older `plex`) block of the fitness config (e.g. the `Sequential` label).
 
 For a sequential show, episodes are locked **linearly across all seasons**: episodes are ordered by season number then episode index, and every episode *after the first unwatched one* is greyed out and locked. Watching the earliest unlocked episode advances the gate so the next one opens. This set is computed in `FitnessShow.jsx` (`lockedEpisodeIds`) purely from watch state — it does not consult governance.
 
@@ -488,19 +472,7 @@ The `version` is incremented by `batchedForceUpdate()` when WebSocket data arriv
 - `DeviceManager.getDevice(id).zone` - raw device zone
 - `ZoneProfileStore.getProfile(id).currentZoneId` - stable, tick-aligned zone
 
-**Rule**: GovernanceEngine uses `ZoneProfileStore`, not raw device data:
-
-```javascript
-// GovernanceEngine.js:1226-1232
-if (this.session?.zoneProfileStore) {
-  activeParticipants.forEach((participantId) => {
-    const profile = this.session.zoneProfileStore.getProfile(participantId);
-    if (profile?.currentZoneId) {
-      userZoneMap[participantId] = profile.currentZoneId.toLowerCase();
-    }
-  });
-}
-```
+**Rule**: GovernanceEngine uses the committed zone from `ZoneProfileStore`, not raw device data.
 
 ### 3. Pre-populated Devices
 
@@ -523,7 +495,6 @@ const activeDevices = devices.filter(d =>
 
 **Rule**: `allSatisfied` evaluates BASE requirement only:
 ```javascript
-// GovernanceEngine.js:1343-1344
 const baseRequirement = activePolicy.baseRequirement || {};
 const { summaries, allSatisfied } = this._evaluateRequirementSet(baseRequirement, ...);
 ```
@@ -594,7 +565,7 @@ The flag is **sticky** — captured once on initial page load and stored in Reac
 
 - `FitnessApp.jsx` captures the param on mount via `useState(() => ...)` — persists across route changes
 - Passes `nogovern` to `handlePlayFromUrl` (skips sequential redirect) and as a prop to `FitnessPlayer`
-- `FitnessPlayer` derives a bypass-aware `effectiveGovernanceState` (fingerprint unlock, `?nogovern`, or per-item `nogovern`) and uses it for its own playback/autoplay gating. It also passes it to `FitnessPlayerOverlay` via the `governanceStateOverride` prop, which the overlay prefers over the raw `FitnessContext.governanceState` when deciding whether to show the lock panel. Note this is a downstream override, not the engine SSoT: the `GovernanceEngine` itself has no knowledge of these bypasses. Folding the bypass into the engine state remains a deferred follow-up.
+- `FitnessPlayer` decides whether a bypass applies (fingerprint unlock, `?nogovern`, or per-item `nogovern`) and publishes it to `FitnessContext`, which applies it in one place (`applyGovernanceBypass`). The resulting `governanceState` is what the player, its overlays, the sidebar and the playback-budget meter read. The `GovernanceEngine` itself does not know about bypasses and keeps its own lock, so do not hand its raw state to anything that can hold the video.
 
 **When to use:** Automated Playwright tests, debugging video stall/seek issues, verifying resume behavior without needing real HR devices and participants.
 
@@ -666,19 +637,19 @@ async function unlockVideo(page, sim, devices) {
 The GovernanceEngine exposes state for testing via `window.__fitnessGovernance`:
 
 ```javascript
-// GovernanceEngine.js:252-261
 window.__fitnessGovernance = {
   phase: this.phase,
   warningDuration: ...,
   lockDuration: ...,
   activeChallenge: ...,
   videoLocked: ...,
-  mediaId: ...,
+  contentId: ...,
   // Test diagnostics
   satisfiedOnce: this.meta?.satisfiedOnce || false,
   userZoneMap: { ...(this._latestInputs?.userZoneMap || {}) },
   activeParticipants: [...(this._latestInputs?.activeParticipants || [])],
   zoneRankMap: { ...(this._latestInputs?.zoneRankMap || {}) }
+  // plus activeChallengeZone and the cycle fields (cycleState, currentRpm, riderId, …)
 };
 ```
 
@@ -697,18 +668,14 @@ With governed subjects present, all zone-challenge targets (`all`, `most`,
 that target: an `all`/`majority`/`some` challenge is met when enough riders of
 any kind are in the zone, and an exempt adult (or a guest) alone can satisfy a
 challenge. There is no "a subject must also contribute" rule on the challenge
-path (owner ruling 2026-10-29: guests are never punished, but count toward
-winning). They are still never blamed — only subjects appear in `missingUsers`.
+path: guests are never punished, but count toward winning. They are still never blamed — only subjects appear in `missingUsers`.
 
 The target is fixed when a zone challenge starts: `requiredCount` on the
 challenge is the number the toast shows, and evaluation never asks for more
 (`_challengeRequiredCount` takes the smaller of that and the live count). A
 rider who joins, or whose strap comes online during a floor pause, can help
 win the challenge but cannot raise its bar. Riders leaving still lower it, so
-the challenge stays winnable. (Field case 2026-11-27: "some warm" started at 1
-of 3 subjects; a fourth strap arrived during the pause, the live count became
-ceil(0.3 × 4) = 2, and one rider in Warm no longer cleared a challenge that
-read 1.)
+the challenge stays winnable.
 
 A household member picked onto a borrowed strap from the Family tab is not a
 guest at all (`occupantType: 'member'`): they are a subject, held to challenges
@@ -768,9 +735,8 @@ either. This closes the "child picks Mom in the guest picker" bypass.
 this session, they still count as present for
 `unattended_policy.supervisor_hold_seconds` (default 120; `0` turns it off)
 after their last live reading. A flickering strap or watch therefore does not
-throw the room into the kids-alone start gate. On 2026-11-28 a wrist sensor
-dropped for 5–16s twelve times in 18 minutes, and each drop locked the video
-behind "first child to Hot". Only a supervisor gone past the hold counts as
+throw the room into the kids-alone start gate (a wrist sensor can drop for
+5–16s many times in one session). Only a supervisor gone past the hold counts as
 having left. The hold starts only from a live, non-guest reading, so it
 cannot be started from the guest picker. It is cleared at session end
 (`resetSessionAlarms()`), not by the mid-session `engine.reset()`. Events:
@@ -843,16 +809,14 @@ the rule's required count of governed children hold the target. A supervisor
 joining immediately stands this policy down and restores the normal policy.
 Leaving for longer than the supervisor hold starts a fresh startup gate.
 
-A challenge in progress when the policy switches is never dropped silently.
+A challenge in progress when the policy switches always leaves a record.
 When the policy stands down, an ordinary challenge already running (for
 example a cycle ride) carries on under the restored policy. A kids-alone
 challenge ends. When the policy engages, the running challenge ends, because
 the start gate locks the video. Each ended challenge is written to
 `challengeHistory` as `cancelled` with `cancelReason: unattended_engaged` or
 `unattended_stood_down`, a `challenge_cancelled` session event and
-`governance.challenge.cancelled`. Before 2026-11-28 both switches nulled the
-active challenge outright, so a cycle challenge vanished mid-ride with no
-record.
+`governance.challenge.cancelled`.
 
 Ordinary (non-unattended) zone challenges are feasibility-checked at start: if
 no participant is within 20 BPM of the target the challenge is skipped
@@ -917,8 +881,7 @@ while the room already meets it and no hold is configured, it starts with its
 own hold (`activeChallenge.holdSeconds`, from
 `challenge_already_met_hold_seconds`, default **10**): the riders must hold the
 zone that long, so the start cue plays and the challenge is a real ask. Logged
-as `governance.challenge.already_met_at_start`. (Audit 2026-10-29: 6 of 12
-challenges completed 1–158ms after starting and cut their own start sound.)
+as `governance.challenge.already_met_at_start`.
 This hold tolerates brief dips: a rider whose HR straddles the zone boundary
 keeps their hold through up to `challenge_hold_dip_grace_seconds` (default
 **3**) below the zone; a longer stretch out of the zone resets it. Without that,
@@ -989,7 +952,7 @@ governance:
   challenge_hold_seconds: 0   # immediate zone credit; set 1 or 10 for an optional hold
   challenge_already_met_hold_seconds: 10   # hold asked of a challenge already met at its start
   challenge_hold_dip_grace_seconds: 3      # brief dips that hold survives
-  # superusers: retired and ignored; supervisors are profiles with type: owner or roles: [guardian]
+  # supervisors are profiles with type: owner or roles: [guardian]
   unattended_policy:
     enabled: true
     startup_zone: hot
@@ -1089,7 +1052,7 @@ without pausing it — so the cue stands out, then restores the volume the insta
 the sound finishes. Cues are an audible layer only; they never change whether a
 challenge passes or whether the video locks.
 
-Cues live under `governance.audio_cues` in `data/household/config/fitness.yml`:
+Cues live under `governance.audio_cues` in `household/fitness/config.yml`:
 
 ```yaml
 governance:
@@ -1118,7 +1081,7 @@ Triggers (each fires once per occurrence):
 - `challenge_start` — a challenge appears.
 - `challenge_remaining` — the challenge countdown reaches `threshold_seconds`,
   but only while the challenge is still unsatisfied (a challenge already met
-  won't lock, so it stays silent). This is the only trigger that uses
+  won't lock, so it plays nothing). This is the only trigger that uses
   `threshold_seconds`.
 - `challenge_complete` — the challenge is satisfied.
 - `governance_warning` — the grace period begins: the video blurs and the health
@@ -1217,11 +1180,9 @@ zones:
 
 ## See Also
 
-- `ops:docs/_wip/bugs/2026-02-03-governance-test-flakiness.md` - Bug investigation
-- `ops:docs/_wip/bugs/2026-02-03-governance-test-skipped-items.md` - Skipped test details
-- `ops:docs/_wip/bugs/2026-09-22-fitness-play-repaused-by-stale-governance-closure.md` - Play re-paused after unlock by a stale closure
-- `ops:docs/superpowers/plans/2026-02-03-governance-test-hysteresis-fix.md` - Implementation plan (historical: the 500ms engine hold it worked around was later removed)
-- `ops:docs/superpowers/plans/2026-02-17-governance-ghost-oscillation-fix.md` - Removal of the engine hysteresis/relock logic
+- [Governance system architecture](./governance-system-architecture.md): event flow, owners of each value, stabilization
+
+- [Playback budgets](./playback-budgets.md): time limits on top of governance
 
 ## Warning overlay observability
 
@@ -1290,17 +1251,14 @@ The gate is dormant until all of the following are true at once:
    with `require_rider_hr: false`, any claimed rider: see 2). An
    equipment entry's configured `rider` is the default claim and is re-applied
    at the start of **every** session (`FitnessSession.reset()` re-seeds), not
-   only on page load. Before 2026-10-20 it was cleared when a session ended, so
-   from the second workout after a page load the tricycle was unclaimed and its
-   floor stood down silently. A requirement that never produces a result for
+   only on page load. A requirement that never produces a result for
    its grace window logs `governance.requirement.inert` once per session.
 2. That rider has a **live heart-rate strap** (`require_rider_hr`, default true).
    An exempt rider satisfies this — exemption excuses an HR *target*, not
    presence. With `require_rider_hr: false` the ride itself is the evidence:
    the claimed rider need not wear a strap or be on the HR roster, and the
    gate arms on condition 3 alone, then trips when the rider gets off. The
-   tricycle uses this. On 2026-11-28 its rider rode with no strap and got off,
-   and the floor stood down as `rider_absent` on every tick. Guest riders are
+   tricycle uses this. Guest riders are
    still never armed.
 3. The rider has accumulated **`arm_seconds` above `arm_min_rpm`** on this
    equipment during this session.
@@ -1329,11 +1287,9 @@ revolution, or last sample in `or_zone`), and the requirement trips after
 **Why a window and a counter, not the instant RPM:** an ANT+ cadence sensor
 holds its RPM for ~2.5s after every single push of the pedal (one revolution
 reads ~41 RPM for three packets). Judged on the instant reading, any non-zero
-sample cleared the trip and reset the 30s grace. On 2026-10-21 a rider stopped
-for 4.5 minutes, nudged the pedal one revolution every 10–30s, collected six
-warnings and never locked — while the same floor locked him for standing at 0
-RPM doing jumping jacks at 146 bpm. Both are replayed from the garage
-controller's packets in `GovernanceEngine.cadenceFloorEitherOr.test.js`.
+sample would clear the trip and reset the 30s grace, so a rider who nudges the
+pedal every 10–30s would never lock. `GovernanceEngine.cadenceFloorEitherOr.test.js`
+replays such a ride from recorded packets.
 
 The summary carries `status` (`pedaling` | `active` | `idle` | `suspended`),
 `currentRate` (the window RPM), `orZone` and `orZoneLabel`. The display turns a

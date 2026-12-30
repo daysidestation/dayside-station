@@ -26,7 +26,7 @@ Block all traffic unless:
 | App | Domain Pattern | Policy |
 |-----|----------------|--------|
 | Main Site Protection | `*.example.com` | Home + Work IPs only |
-| Webhook Bypass | `.../*/webhook` | Webhook source IPs |
+| Webhook Bypass | `.../api/v1/*/webhook`, `.../api/v1/fitness/provider/webhook` | Webhook source IPs |
 
 ### Bot Webhook URLs
 
@@ -36,7 +36,10 @@ Block all traffic unless:
 | Journalist | `https://app.example.com/api/v1/journalist/webhook` |
 | Homebot | `https://app.example.com/api/v1/homebot/webhook` |
 
-See `data/system/config/chatbots.yml` for bot configuration and secret tokens.
+Bot ids are in `data/system/config/bots.yml`. The webhook secret (`secret_token`) is kept with the bot token in the system
+`telegram` credential.
+
+Strava calls `/api/v1/fitness/provider/webhook`: `GET` to confirm the subscription, `POST` for each activity.
 
 ### Public Endpoints
 
@@ -44,7 +47,7 @@ See `data/system/config/chatbots.yml` for bot configuration and secret tokens.
 |----------|---------|--------|
 | `/api/v1/nutribot/report` | Daily nutrition report | Requires auth |
 
-No route is open to everyone. The IFTTT image route `/api/v1/nutribot/pinhole` and its everyone-bypass were retired on 2026-11-17; the backend answers that path 404. A perimeter that still lets `/pinhole` through should drop that rule.
+No route is open to everyone. A perimeter rule that still lets `/api/v1/nutribot/pinhole` through should be dropped: the backend answers that path 404.
 
 ---
 
@@ -238,7 +241,7 @@ Request → Firewall (allows through) → Access Control → Application
 | Path Pattern | Access Policy | Who Can Access |
 |--------------|---------------|----------------|
 | `*.example.com` | IP whitelist | Home, Work IPs only |
-| `/api/v1/*/webhook` | Webhook bypass | Webhook source IPs only |
+| `/api/v1/*/webhook`, `/api/v1/fitness/provider/webhook` | Webhook bypass | Webhook source IPs only |
 
 #### Precedence
 
@@ -334,16 +337,24 @@ not be able to load them:
 | `Sec-Fetch-Site: same-site` or `cross-site`, a top-level navigation (a link, a Telegram button, an OAuth callback) | allowed |
 | `Sec-Fetch-Site: same-origin` or `none`, or no `Sec-Fetch-Site` | allowed |
 
-No path is exempt. Nothing on another origin embeds the API: checked
-2026-11-20 across the data tree (the only absolute app URLs are in feedback
-error traces), Home Assistant's configuration and dashboards (its calls are
-`rest_command`s and an integration, all server-side), the extensions (native
-or server-side callers) and the frontend (relative URLs only). A future embed
+No path is exempt, except the self-guarded routes below. Nothing on another
+origin embeds the API: Home Assistant's calls are `rest_command`s and an
+integration, all server-side, and the frontend uses relative URLs. A future embed
 on another origin (a dashboard `<img>` of a proxied photo, say) needs either
 its origin on `http.allowed_origins` (for `fetch`/CORS) or a named exemption
 in `crossSiteGuard.mjs`; a plain `<img>` sends no `Origin`, so only an
 exemption works for it. Plain-http LAN pages (`http://<lan-ip>:<port>`) are
 not affected, since browsers send `Sec-Fetch-*` only to secure origins.
+
+**Where screens pair** (`/api/v1/device/station/*`) `stationIngress` asks for more: TLS, and an `Origin` that is absent or
+the station's own. One other origin is let in, for `pair`, `challenge` and `session` only: Dayside Dispatch's
+`chrome-extension://<id>`, compared whole, with the id worked out from the key in its build
+(`shared/contracts/devices/dispatchExtension.mjs`). A web page cannot send that origin. The key in the
+build is public, though, so another extension that somebody loads by hand could take the same id: the origin proves
+nothing about who asks. The pairing approval and the signed challenge do that. Dispatch sends no cookie, is given none,
+and gets no CORS headers. Requests without an `Origin` already reach these
+steps, so nothing outside a browser gains anything. There is no limit per address here; 64 open codes and 4,096 open
+challenges are kept at most, whoever asked. `tests/isolated/api/access/dispatchPairing.test.mjs`
 
 Each refusal logs `security.cross-site-refused` (warn, sampled at 20 a minute)
 with `method`, `path`, `origin`, `secFetchSite`, `secFetchMode`,
@@ -351,12 +362,13 @@ with `method`, `path`, `origin`, `secFetchSite`, `secFetchMode`,
 `origin-mismatch`, `cross-site-read`, `cross-site-frame`).
 
 **CORS** answers only the origins on `http.allowed_origins` (default: none).
-Same-origin pages need no CORS headers. Before 2026-11-20 the handler was
-`cors()` with defaults, which sent `Access-Control-Allow-Origin: *` to every
-site, so any page could also read API responses from a household browser.
+Same-origin pages need no CORS headers. Never mount `cors()` with its
+defaults: it sends `Access-Control-Allow-Origin: *`, so any site could read
+API responses from a household browser.
 
-The quick-input routes (`selfGuarded` in `app.mjs`) are skipped by both: they
-refuse other origins themselves, in their own response shape
+The routes listed as `selfGuarded` in `app.mjs` are skipped by both: the
+quick-input routes, Nutribot's `/upc` and `/image`, and the share intakes.
+They refuse other origins themselves, in their own response shape
 ([quick-input.md](quick-input.md)).
 
 To let a page on another origin call the API, list it in `system.yml`
@@ -373,8 +385,7 @@ page beside it: sim panel, arcade film, probes, labs) are served with
 `Content-Security-Policy: frame-ancestors 'self'` plus `http.allowed_origins`
 (`setFrontendDocumentHeaders` in `4_api/middleware/platformHttp.mjs`), so another
 site cannot load the household's screens in a frame and lure clicks through
-them. Nothing in the household was found framing the app (Home Assistant's
-dashboards do not reference it; Homarr's database could not be read).
+them.
 `http.frame_ancestors: false` turns the header off
 ([configuration.md](configuration.md#systemyml-base-configuration)).
 
@@ -396,14 +407,12 @@ send client messages.
 The frontend connects to `/ws` on its own origin; in dev Vite's `/ws` proxy
 keeps the browser's `Host`. Refusals log `security.ws-origin-refused` (warn,
 sampled) with `origin`, `secFetchSite`, `host`, `ip`, `reason`;
-`eventbus.client_connected` now records each client's `origin`.
+`eventbus.client_connected` records each client's `origin`.
 
-**State changes are `POST` only** on the admin routes that used to answer a
-`GET`: `/api/v1/admin/ws/restart`, `/api/v1/admin/ws/broadcast` (and `POST` to
-`/api/v1/admin/ws` as its alias; a `GET` query string no longer broadcasts),
-and `/api/v1/dev/proxy_toggle`. The unauthenticated second mount of the event
-bus admin router at `/admin/ws` (outside `/api/v1`, so outside the auth
-pipeline) is gone.
+**State changes are `POST` only** on `/api/v1/admin/ws/restart`,
+`/api/v1/admin/ws/broadcast` (alias: `POST /api/v1/admin/ws`) and
+`/api/v1/dev/proxy_toggle`. The event bus admin router is mounted only under
+`/api/v1`. A mount outside it would skip the auth pipeline.
 
 **Feed links** (FreshRSS, RSS headlines) are other people's data and are
 rendered as anchors and as an iframe sandboxed with `allow-scripts
@@ -470,7 +479,7 @@ External services (Telegram, Discord, etc.) send events to your webhook URL.
 // - Slack: X-Slack-Signature
 const headerToken = req.headers['x-webhook-secret'];
 if (headerToken !== expectedSecretToken) {
-  return res.status(200).json({ ok: true }); // Silent rejection
+  return res.status(200).json({ ok: true }); // Rejected without saying so
 }
 ```
 

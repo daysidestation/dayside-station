@@ -32,7 +32,7 @@ not define another hierarchy.
 
 ### `ISchoolCalcCodec`
 
-Implemented once per calculator family in `1_adapters`:
+Implemented once per calculator family in `__app_modules/learning/school/server/adapters/schoolcalc/`:
 
 ```js
 platformId                         // e.g. ti86, ti89
@@ -120,6 +120,21 @@ metadata after validating the module config. It never hydrates executable code,
 renderer names, key codes, or device geometry; those remain inside a
 capability-advertising adapter/client release.
 
+Every custom module definition carries a portable interaction declaration. It is
+not authored per lesson and names no subject, program or drawing routine:
+
+```yaml
+interaction:
+  model: overview_detail
+  topology: grid        # grid | ordered | spatial | relational
+  navigation: snap
+  inspector: stable
+  focusIdentity: item_id
+  positionMemory: session # or stable_item
+  fallback: list        # or incompatible
+  legend: info          # inline | info | none
+```
+
 ## Lesson bundle contract
 
 A bundle is created only from a validated catalog path and lesson:
@@ -180,6 +195,18 @@ rendering while satisfying the same port.
 
 ## Catalog contract
 
+An *install set* is the one or more artifacts a Catalog action asks a device to
+install or remove. It is optional top-level Catalog metadata (`installSets:` with
+`installSetId`, `title` and `lessonAddresses`), and every member must resolve.
+
+Check a content tree before publishing it. The command exits nonzero for a
+malformed catalog, an unregistered module, an id mismatch, a missing reference or
+an empty publication:
+
+```sh
+npm run schoolcalc:validate -- --data-dir /path/to/data
+```
+
 `GetSchoolCalcCatalog` reads:
 
 - device and its append-only stable learner bindings;
@@ -238,7 +265,7 @@ resolve(bankId)       // standard raw bank or null
 listSummaries()       // catalog metadata from recipes
 ```
 
-The implementation belongs in `1_adapters` because it reads recipe/entity
+The implementation belongs in `__app_modules/learning/school/server/adapters/schoolcalc/` because it reads recipe/entity
 files. The pure generator belongs in the School domain because “generate a
 question bank from a recipe and entities” is content logic; it accepts explicit
 IDs and metadata and knows no geography namespace. State/flag recipes are

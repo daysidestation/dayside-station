@@ -1,6 +1,7 @@
 import React, { useCallback } from 'react';
 import { DaysideMediaPath } from "../../../../../../frontend/src/lib/api.mjs";
 import { ArcadeShell } from "../../../../../games/emulator/browser/ui/ArcadeShell.jsx";
+import { ArcadeShape } from "../../../../../games/emulator/browser/ui/ArcadeShape.jsx";
 import { ArcadeRewards } from '../../../../../money/economy/browser/public.mjs';
 import GamePlayer from "../../../../../games/emulator/browser/player/GamePlayer.jsx";
 import { useBluetoothScreenBluetooth } from "../../lib/remoteButtons/remoteButtonsContext.js";
@@ -50,6 +51,7 @@ export default function EmulatorGameWidget({ fitnessContext, deviceId = null, on
       directLaunch={config?.directLaunch || null}
       onMount={onMount}
       registerCloseGuard={registerCloseGuard}
+      placeholder={config?.directLaunch ? null : ArcadeShape}
       renderShell={renderShell}
     />
   );

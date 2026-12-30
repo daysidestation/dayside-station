@@ -1,8 +1,5 @@
 # Weekly Review
 
-**Last Updated:** 2026-11-22
-
----
 
 ## Purpose
 

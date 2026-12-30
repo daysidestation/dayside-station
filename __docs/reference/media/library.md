@@ -44,6 +44,7 @@ hidden: ["plex:14"]                   # libraries kept off the page, Other inclu
 | `plex:item:<ratingKey>` | One Plex item: a collection ("LDS" films out of Movies) or an artist (General Conference out of Speech). A shelf by subject rather than by where things are stored; its items still show in their own section's shelf too. |
 | `abs:lib:<id>`, `komga:lib:<id>` | An Audiobookshelf or Komga library |
 | `immich:`, `<instance>:` | A whole Immich server (each extra Immich instance has its own name, e.g. `familyphotos:`) |
+| `text:<collection>` | One text collection (`text:scripture`) |
 | `singalong:<set>`, `readalong:<set>` | A sing-along or read-along set (`singalong:hymn`, `readalong:scripture`) |
 | `plex:playlists`, `program:`, `watchlist:`, `menu:` | The household's playlists, programs, watchlists and custom lists. They are ordinary shelves: put them in a group of their own (for example "Your lists" first) to place them. |
 
@@ -118,7 +119,8 @@ title, `word: null` and `art: null`; its `key` is its content id (`plex:12`,
 
 ## `GET /api/v1/library?surface=phone`
 
-A tile can supply an `opens` content ID for the phone. A single poem book
+A tile can supply an `opens` content ID, on every answer. A shelf whose one source is a songbook or a text
+collection opens that source. A single poem book
 (`readalong:poetry/<book>` or `text:poem/<book>`) opens `text:poem/<book>`.
 For `readalong:poetry` the cover lookup also identifies a sole book. Several
 books open the `text:poem` directory. Loose files and mixed sources keep
@@ -229,8 +231,8 @@ sorted by title (the source's sort title, else the title without a leading
 "The", "A" or "An"; numbers in order), and one page is answered. The merged list
 is kept for a minute.
 
-When every source answers only leaves (songbooks: `singalong:hymn`,
-`singalong:primary`, ...), the items are the sources themselves, as albums in
+When every source is one sing-along set (`singalong:hymn`,
+`singalong:primary`, ...) and answers only leaves, the items are the sources themselves, as albums in
 `from` order: `{ "id": "singalong:primary", "title": "Primary Songs",
 "itemType": "container", "childCount": 239, "thumbnail": "<the songs' cover>",
 "list": { "contentId": "singalong:primary", "singalong": "primary" } }`. The
@@ -289,17 +291,20 @@ an item's own answer, says `mediaType: document`, and `contentFormat` says how i
 |---|---|---|
 | Pages | Its page | Read (where it says), and under its ▾ Read here and Another screen… |
 | A series | Its issues | Opens as a list |
+| A single item (a file with no series) | Its page | Read, as pages have |
 | An ebook (EPUB or PDF) | Its page | Read, as pages have |
 | An ebook in another kind of file | Its page | None: it says which kind of file it is |
 
 Nothing to read is offered to play, queue or shuffle.
 
 **Search.** Komga's own search looks at one title at a time, so a magazine and a month together find nothing there. The
-adapter keeps an index of every series and issue: read at boot, reused for an hour, and answering while the next is read.
-Every word has to be in the issue's title or its series' name. A series comes first, then issues whose own title has the
-words, then the rest, newest first. `komga.libraryId` keeps to some libraries ([scopes](./search-scopes.md)).
+adapter keeps an index of every series, single item and issue: read at boot, reused for an hour, and answering while the
+next is read. Every word has to be in the issue's title or its series' title. Series and single items come first, then
+issues whose own title has the words, then the rest, newest first. `komga.libraryId` keeps to some libraries
+([scopes](./search-scopes.md)).
 
-**Lists.** A long series or library is paged by its source (`getListPage`), with the whole count.
+**Lists.** A long series or library is paged by its source (`getListPage`), with the whole count. A library lists its
+series and single items together, by title.
 
 **Where Read opens it.** A person at their own computer reads on it: the one `browser` device whose `owner` they are,
 when its app is running and shows pages. The button says **Read on your Mac**, and a screen picked for one article or for

@@ -1,10 +1,11 @@
 import { checkArtifact, runToolSync } from '../publicOutput.mjs'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { buildSync } from 'esbuild'
 import { fileURLToPath } from 'node:url'
+import { buildDispatchApp } from '../dispatchApp.mjs'
 import { chromiumPackage } from '../../../__platforms/chromium/shell/package.mjs'
 import { checkedEntry } from '../discover.mjs'
 import { generateRegistration } from '../generateRegistration.mjs'
@@ -65,7 +66,7 @@ function inspectArtifact(path) {
 function chromiumAdapter(root) {
   return {
     forRoot: chromiumAdapter,
-    toolchain: 'chromium-extension-mv3-v1',
+    toolchain: 'chromium-extension-mv3-v2',
     validate(manifest) {
       try {
         compose(manifest, root)
@@ -74,23 +75,21 @@ function chromiumAdapter(root) {
         return ['Invalid Chromium selection or inputs']
       }
     },
-    generate(manifest, dir) {
+    async generate(manifest, dir) {
       const packaged = compose(manifest, root)
       packaged.set('manifest.json', Buffer.from(JSON.stringify(numbered(JSON.parse(packaged.get('manifest.json')), root), null, 2) + '\n'))
       const out = join(dir, 'extension')
       mkdirSync(out)
-      const files = {}
-      for (const [name, bytes] of packaged) {
-        writeFileSync(join(out, name), bytes)
-        files[name] = hash(bytes)
-      }
-      const worker = join(out, 'shell-worker.js')
-      if (existsSync(worker)) {
-        // One file: on a busy machine Chromium sometimes never started a
-        // background worker that had to load imports.
-        buildSync({ entryPoints: [worker], outfile: worker, bundle: true, format: 'iife', allowOverwrite: true, logLevel: 'silent' })
-        files['shell-worker.js'] = hash(readFileSync(worker))
-      }
+      for (const [name, bytes] of packaged) writeFileSync(join(out, name), bytes)
+      const background = mkdtempSync(join(dir, 'background-'))
+      await buildDispatchApp(root, { screens: out, background }, JSON.parse(packaged.get('manifest.json')).version)
+      // One file: on a busy machine Chromium sometimes never started a
+      // background worker that had to load imports.
+      for (const [name, bytes] of packaged) if (name.endsWith('.js')) writeFileSync(join(background, name), bytes)
+      // Its folder is the working one, or the file would name this computer's folders and the person whose they are.
+      buildSync({ absWorkingDir: background, entryPoints: [join(background, 'shell-worker.js')], outfile: join(out, 'shell-worker.js'), bundle: true, format: 'iife', allowOverwrite: true, logLevel: 'silent' })
+      rmSync(background, { recursive: true })
+      const files = Object.fromEntries(readdirSync(out).sort().map(name => [name, hash(readFileSync(join(out, name)))]))
       writeFileSync(join(out, 'selection.json'), JSON.stringify({
         target: manifest.target, modules: manifest.modules.map(m => m.id), files
       }))

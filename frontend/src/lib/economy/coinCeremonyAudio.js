@@ -34,13 +34,19 @@ function element() {
   return audio;
 }
 
-export function playCoinCue({ sound, volume = 0.8 } = {}) {
+// The volume a cue has unless it is given one. Under the audio mix the coin's own
+// level is this one, so another volume is a trim up or down from it.
+const DEFAULT_VOLUME = 0.8;
+
+export function playCoinCue({ sound, volume } = {}) {
   if (!sound) return false;
+  const given = Number.isFinite(volume) ? Math.max(0, Math.min(1, volume)) : DEFAULT_VOLUME;
+  if (given === 0) return false;
   if (isAssetDeclared(COIN_ASSET)) {
     const el = element();
     if (!el) return false;
     try {
-      playCue(COIN_ASSET, { src: DaysideMediaPath(`/media/${sound}`), element: el });
+      playCue(COIN_ASSET, { src: DaysideMediaPath(`/media/${sound}`), element: el, sourceTrimDb: 20 * Math.log10(given / DEFAULT_VOLUME) });
       logger().info('school.coin_cue.play', { sound, asset: COIN_ASSET, unlocked });
       return true;
     } catch (err) {
@@ -58,8 +64,7 @@ export function playCoinCue({ sound, volume = 0.8 } = {}) {
   try {
     el.src = DaysideMediaPath(`/media/${sound}`);
     el.currentTime = 0;
-    const base = Number.isFinite(Number(volume)) ? Number(volume) : 0.8;
-    el.volume = Math.max(0, Math.min(1, base * master));
+    el.volume = Math.max(0, Math.min(1, given * master));
     el.muted = false;
     const result = el.play();
     if (result?.catch) {

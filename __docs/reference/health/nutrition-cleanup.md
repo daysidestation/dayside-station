@@ -197,20 +197,20 @@ queue item and is worked until it is fixed. No new art is generated.
 A new report on an open item adds its rows without resetting the wait; a report on a
 resolved item reopens it, due now.
 
-**Item shape** (`2_domains/nutrition/services/artworkQueue.mjs`):
+**Item shape** (`__app_modules/wellness/health/server/domain/nutrition/services/artworkQueue.mjs`):
 `{ key, kind: icon-missing | icon-failed | photo-failed, foodId, rowIds, earliestDate,
 name, icon, photoRef, attempts, nextAttemptAt, lastError, createdAt, updatedAt,
 resolvedAt, resolution }`. Stored per user in
 `users/{user}/lifelog/nutrition/artwork-queue.yml`.
 
-**Resolution ladder** (`3_applications/nutrition/ArtworkRemediation.mjs`), stopping at
+**Resolution ladder** (`__app_modules/wellness/health/server/application/nutrition/ArtworkRemediation.mjs`), stopping at
 the first slug that the manifest serves and whose file resolves:
 
 1. the catalog entry's pin (`iconOverride`), then its learned `icon`;
 2. the manifest's reviewed `foodNames` map;
 3. `guessIconForName` — the longest run of the name's words that is a slug;
 4. a pick of the NEAREST slug, confined to the manifest vocabulary, through
-   `NearestIconChooser` (`3_applications/nutrition/`): the typed decision model
+   `NearestIconChooser` (same folder): the typed decision model
    (Jev, `IDecisionGateway`) answers one choice over the whole vocabulary; a pick
    at or above confidence 0.5 stands (`via: 'jev'`), anything else falls back to
    the LLM prompt (the UPC use case's `#selectIconFromList` shape, same AI
@@ -250,7 +250,7 @@ headers, not a person's own icon choice), and a pending fallback renders with
 (`ds-pending-pulse`, still under reduced motion), labelled "Finding an icon".
 The day re-reads every 15 s, so the drawn icon replaces it without a reload.
 
-**Schedule.** From `5_composition/modules/nutritionCleanup.mjs`, behind the same
+**Schedule.** From `__app_modules/wellness/health/server/composition/nutritionCleanup.mjs`, behind the same
 `scheduled` gate and head-of-household owner as the cleanup tick, with its own
 non-overlapping guard: a 2-day `sweep` + `tick` every 20 seconds (up to 20 due items), and a 7-day
 `sweep` + `tick` every hour and at startup. Each pass reads the ledger once from the
@@ -264,7 +264,7 @@ where that server reads the same tree.
 
 **Logs.** `artwork.queue.enqueued` (info), `artwork.queue.resolved` (info, with `via`),
 `artwork.queue.retry` (warn, with `attempts`, `nextAttemptAt`, `error`),
-`artwork.queue.sweep` (info when the sweep found or queued something, debug for the minute sweep that found nothing). Browser side: `artwork.{icon,photo}-failed` and
+`artwork.queue.sweep` (info when the sweep found or queued something, debug for one that found nothing). Browser side: `artwork.{icon,photo}-failed` and
 `artwork.queue.report-failed`.
 
 | Method/path (under `/api/v1/health`) | Contract |
@@ -319,8 +319,3 @@ deadlines, and an atomic `metadata.captureRecovery` receipt. Scale recovery requ
 the matching unclaimed weight/density observations and records unknown tare.
 Retry the identical request after an interrupted write. Back up the selected
 nutrition files before applying; do not start a second backend writer.
-
-Rollout order: isolated tests and live-model preview; activity gate; build;
-activity gate again; deploy; inspect actual-data recovery previews; apply only
-the selected receipts; preview the auditor on household evidence; then enable
-`enabled: true, dryRun: false, telegram: false` with the current settings version.

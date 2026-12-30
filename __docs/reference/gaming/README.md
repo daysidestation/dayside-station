@@ -19,11 +19,11 @@ Canonical packages:
 
 `party-games` is the canonical shared-display environment and `/api/v1/gaming` is the Gaming API.
 
-The v2 cutover has no runtime compatibility aliases. `ops:retired/scripts/migrations/gaming-v2.mjs` migrates mounted manifests, durable snapshots, journals, and Party Games configuration with a recoverable backup; it is dry-run unless `--apply` is supplied. Source packages contain no branded experience definition data: themed definitions and assets enter only through mounted authored artifacts.
+Source packages contain no branded experience definition data: themed definitions and assets enter only through mounted authored artifacts.
 
-The dependency direction is `environment → experience → platform`. Experiences may consume environment capabilities (such as buzzers and audio cues) only through injected `gamingServices`; they never import an environment. `architecture.test.js` enforces these boundaries.
+The dependency direction is `environment → experience → platform`. Experiences may consume environment capabilities (such as buzzers and audio cues) only through injected `gamingServices`; they never import an environment. `tests/unit/architecture/gaming-boundaries.test.js` enforces these boundaries.
 
-Real-time games (Skyline Glider, the Cycle Race, the Piano Side Scroller) share a step runner, frame driver and effect dispatcher; see [real-time kit](realtime-kit.md).
+Real-time games (Skyline Glider, Skyline Invaders, the Cycle Race, the Piano Side Scroller) share a step runner, frame driver and effect dispatcher; see [real-time kit](realtime-kit.md).
 
 See [taxonomy](taxonomy.md), [kernel and runtime](kernel-and-runtime.md), [authored artifacts](authored-artifacts.md), and [Party Games](party-games.md).
 

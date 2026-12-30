@@ -23,21 +23,26 @@ garage reader (one owner: continuous scan loop)
 biometric.scan  { modality, matched, uuid }        ← dumb: just "this uuid touched"
         │  WebSocket → backend relay
         ▼
-identity relay: uuid → user (fingerprint index), user → authz (locks + emergency)
+identity relay: uuid → user (fingerprint index), user → authz (locks + admin)
         │
         ▼
-fitness.identity.detected  { matched, userId, finger, authz:{ emergency, locks[] }, at }
+fitness.identity.detected  { matched, userId, finger, authz:{ admin, locks[] }, at }
         │  WebSocket → frontend
         ▼
 frontend identity router (single owner)
    ├─ unlock modal open  → grant iff the match authorizes THIS lock; else "denied" (modal stays)
-   └─ no modal open      → only emergency-authorized matches act on the lockdown phase
+   └─ no modal open      → only admin matches act on the lockdown phase
 ```
 
 The relay never sends template uuids to the browser; the frontend sees only the resolved
 `userId` plus the authorization flags. A non-matching or unknown-uuid touch broadcasts an
 `unrecognized` identity event (matched: false) so the UI can distinguish "wrong finger"
-from "no scan."
+from "no scan." A touch that scores close to two people is also unrecognized
+(`identity.ambiguous`).
+
+An admin must touch **twice in a row**, within 15 s. The first touch arrives with
+`confirmRequired: true` and grants nothing. `unlock.admin_confirm: false` turns this off.
+While a player picker is open an admin's single touch is only a pick, with no admin power.
 
 ### Backend consumers of matches
 
@@ -53,8 +58,9 @@ their own purchase never counts toward the scanner-abuse lockdown.
 For each matched touch the relay computes, from the lock policy (below):
 
 - **`authz.locks`** — every lock name whose authorized-user list includes this user.
-- **`authz.emergency`** — true when the user is authorized for the special `emergency`
-  lock. On an emergency-authorized match the relay also stamps a short-lived
+- **`authz.admin`** — true when the user is in the fitness config's `users.admin`. Admins are
+  the emergency authority; there is no separate emergency group. On an admin match the relay
+  also stamps a short-lived
   **pending detection** (TTL ~30 s) that the `/emergency/{commit,abort,release}` endpoints
   consume — the guard that ties a destructive HA action to a real recent admin scan.
 
@@ -64,14 +70,15 @@ A single provider owns the emergency hook and an unlock sub-API, and installs on
 subscription to the identity topic:
 
 - **Modal open** (a consumer has registered an unlock for a named lock): a match grants
-  only if `authz.locks` includes that lock. A wrong finger sets state to *denied* but does
-  **not** close the modal — only an explicit cancel or a granting finger ends it. On grant
+  only if `authz.locks` includes that lock (or `authz.admin`, for an admin-only prompt). A
+  wrong finger sets state to *denied*, and a known person without the right sets
+  *unauthorized*; neither closes the modal — only an explicit cancel or a granting finger ends it. On grant
   the provider resolves the consumer's promise, holds an "Access Granted" confirmation
   while the success chime plays, and resolves the verdict (chime end / silent device /
   safety cap).
-- **No modal open**: only emergency-authorized matches matter. In the normal phase a match
-  starts the lockdown ceremony; during the triggering phase a second match aborts it; once
-  locked, release is press-and-hold UI driven (a scan does nothing).
+- **No modal open**: only admin matches matter. In the normal phase a match
+  opens the lockdown ceremony; during the ceremony a match aborts it; once
+  locked, a match releases the lock. See [emergency-lockdown.md](./emergency-lockdown.md).
 
 The success chime sound and volume are config-driven (`fitness.yml → unlock.{sound,volume}`,
 fallbacks otherwise); the cue element is primed from the unlock tap gesture so it plays even
@@ -79,16 +86,16 @@ in the menu where no player is mounted.
 
 ## Data model
 
-### Lock policy — `data/household/config/fitness.yml` → `locks`
+### Lock policy — `household/fitness/config.yml` → `locks`
 Maps each lock name to the usernames authorized to unlock it. A lock is **active** iff its
-value is a **non-empty array**; absent/empty ⇒ the gated control behaves as before (no gate).
+value is a **non-empty array**; absent/empty ⇒ the control has no gate.
 
 ```yaml
 locks:
   dance_party:        [user_1, user_9]   # open Dance Party from the menu
   governance_bypass:  [user_1, user_9]   # bypass the HR/effort governance lock
   skip_content:       [user_1, user_9]   # play a sequentially-locked episode
-  emergency:          [user_1, user_9]   # arm/abort/release the emergency lockdown
+
   kids_playback:      [user_1, user_9]   # watch a protected Home session replay (below)
 ```
 
@@ -98,7 +105,7 @@ Biometric content authorization protects session replays watched from Fitness Ho
 A recap timelapse shows recorded content in picture-in-picture, so when
 `session_recaps: true`, any matching video in the session's `summary.media` requires
 an authorized scan to watch that session's recap. The existing `playback_unlock`
-config key remains the replay rule source; no data migration is needed.
+config key holds the replay rules.
 
 ```yaml
 playback_unlock:
@@ -139,12 +146,12 @@ live in the profile.
 
 ```yaml
 identities:
-  admin: true             # may act on OTHER users' prints (config-only; never written in-app)
+  admin: true             # may enroll or delete OTHER users' prints (config-only; never written in-app)
   fingerprints:
     - id: 3f9c1a2e-...      # libfprint template uuid (real enrolled finger)
       finger: right-index   # standard finger name (left-thumb … right-little)
       enrolled: 2026-06-17   # enrollment date (metadata; presence of `id` is the signal)
-    - id: sim-kckern-0001   # a `sim-` uuid is a SIMULATED finger for hardware-free testing
+    - id: sim-user-0001     # a `sim-` uuid is a SIMULATED finger for hardware-free testing
       finger: right-index
       enrolled: 2026-06-17
       simulated: true
@@ -156,7 +163,7 @@ identities:
 
 ## Play anyway (a phone asks, the garage reader decides)
 
-CU-14ymvzxfja2. When the workout has the garage video locked (governance `videoLocked`), the garage refuses the
+When the workout has the garage video locked (governance `videoLocked`), the garage refuses the
 phone's Play with `GOVERNED`. The phone may then ask again with `override: "governance"` (transport play;
 `media/media-app-technical.md`, "Play anyway"). Owner decisions: a fingerprint is required, the override lasts until
 that video ends or is replaced, and a cast asks "Replace it?" before interrupting (`SCREEN_BUSY`).
@@ -219,8 +226,8 @@ A fitness widget for enrolling and removing fingerprints in-app, so a household 
 edits `profile.yml` by hand to set up the reader.
 
 #### Eligibility — fitness-scoped
-Only **primary** fitness users (`fitness.yml → users.primary`) can hold fingerprints — they
-are the profiled users with a `data/users/<username>/profile.yml`. Inline `family`/`friends`
+Only **admin and primary** fitness users (`users.admin`, `users.primary`) can hold fingerprints —
+they are the profiled users with a `data/users/<username>/profile.yml`. Inline `family`/`friends`
 users are **not eligible**: they are never listed by the manager, and an enroll/delete
 request naming one is refused with `403 not-eligible`.
 
@@ -228,25 +235,25 @@ request naming one is refused with `403 not-eligible`.
 The widget is open to anyone, but acting on a user's prints requires authority over that
 user:
 
-- **Trust on first use** — a primary user with **zero** enrolled prints may enroll their
+- **Trust on first use** — an eligible user with **zero** enrolled prints may enroll their
   first finger with no scan. This bootstraps the very first authorized user.
 - **Self or admin after** — once a user has any print, enrolling or deleting one requires a
   live scan that resolves to that same user *or* to an admin. The identify gallery for that
   decision is the target's own uuids plus every admin's uuids, deduped.
 
-Admin status is the `identities.admin: true` flag in a user's own profile. It is
-**config-only**: the manager reads it to decide who may act for others and to show an admin
+Admin status here is the `identities.admin: true` flag in a user's own profile. It is separate
+from `users.admin`, which decides `authz.admin` for scans. It is **config-only**: the manager reads it to decide who may act for others and to show an admin
 badge, but never writes it. There is no in-app path to grant or revoke admin.
 
 > **Reader path for management auth.** Unlike the gated actions above, the management
 > self/admin scan does *not* ride the continuous broadcaster — it is a targeted identify
 > against a specific candidate gallery. It runs as a **preempting `manage` request** through
 > the reader arbiter (the request/result correlator), so it momentarily takes the reader
-> from the continuous loop, then hands it back. This is the only remaining user of the
-> request/response unlock topic.
+> from the continuous loop, then hands it back. The press-and-hold release of a lockdown uses
+> the same request/response unlock topic.
 
 #### Endpoints — `/api/v1/fitness/fingerprints`
-- **`GET /fingerprints`** — lists eligible (primary) users with `{username, displayName,
+- **`GET /fingerprints`** — lists eligible users with `{username, displayName,
   admin, fingerprints:[{finger, enrolled}]}`. Template uuids stay server-side; only finger
   names reach the browser.
 - **`POST /fingerprints/enroll`** — `{username, finger, clientToken}`. Rejects an unknown

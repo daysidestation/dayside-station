@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { DaysideAPI } from "../../../../frontend/src/lib/api.mjs";
 import { StateMessage } from "../../../../frontend/src/lib/ui/states.jsx";
+import { Skeleton, SkeletonText } from "../../../../frontend/src/lib/ui/Skeleton.jsx";
 import "./Weight.scss";
 import Highcharts from 'highcharts';
 import HighchartsReact from 'highcharts-react-official';
@@ -10,6 +11,21 @@ import downArrow from "../../../../frontend/src/assets/icons/down.svg";
 import plusIcon from "../../../../frontend/src/assets/icons/plus.svg";
 import minusIcon from "../../../../frontend/src/assets/icons/minus.svg";
 import { massLabel, weightHistoryIn } from "../portable/contracts/health/mass.mjs";
+
+const cell = {border: "1px solid black", width: "20%", padding: "8px"};
+
+/** Five figures in a row over the chart. */
+export function WeightShape() {
+    return (
+        <div className="weight" aria-hidden="true">
+            <table style={{width: "100%", borderCollapse: "collapse"}}>
+                <thead><tr>{Array.from({length: 5}, (_, i) => <th key={i} style={cell}><SkeletonText center width="70%" /></th>)}</tr></thead>
+                <tbody><tr>{Array.from({length: 5}, (_, i) => <td key={i} style={cell}><SkeletonText center width="55%" /></td>)}</tr></tbody>
+            </table>
+            <div><Skeleton height="85%" radius="sm" /></div>
+        </div>
+    );
+}
 
 export default function Weight() {
     const [weightData, setWeightData] = useState([]);
@@ -46,29 +62,7 @@ export default function Weight() {
         return <div className="weight"><StateMessage role="status" title={answer === 'failed' ? 'Weight is not available right now' : 'No weight recorded yet'} /></div>;
     }
 
-    if (blank) {
-        return (
-            <div className="weight">
-                <table style={{width: "100%", borderCollapse: "collapse"}}>
-                    <tbody>
-                        <tr>
-                            <td width="50%" style={{padding: '10px'}}>
-                                <div className="skeleton text" style={{width: '60%', height: '1.5rem'}}></div>
-                                <div className="skeleton text" style={{width: '80%', height: '3rem', marginTop: '10px'}}></div>
-                            </td>
-                            <td width="50%" style={{padding: '10px'}}>
-                                <div className="skeleton text" style={{width: '60%', height: '1.5rem'}}></div>
-                                <div className="skeleton text" style={{width: '80%', height: '3rem', marginTop: '10px'}}></div>
-                            </td>
-                        </tr>
-                    </tbody>
-                </table>
-                <div>
-                    <div className="skeleton rect" style={{width: '100%', height: '100%'}}></div>
-                </div>
-            </div>
-        )
-    }
+    if (blank) return <WeightShape />;
 
 	const goalBF = 18;
     const {lbs_adjusted_average, date,fat_percent_adjusted_average, lbs_adjusted_average_7day_trend, calorie_balance} = today;

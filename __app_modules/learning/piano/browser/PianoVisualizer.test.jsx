@@ -768,6 +768,21 @@ describe('PianoVisualizer: the day\'s game time, the same allowance as the table
     expect(gameBudgetSeen.value).toEqual({ limited: true, secondsLeft: 600, todaySeconds: 1200, warn: false, idleAfterSeconds: 90 });
   });
 
+  it('says when a game is on the screen and when it leaves, and never for practice', () => {
+    const said = name => stubLogger.info.mock.calls.filter(([event]) => event === name).map(([, detail]) => detail);
+    stubLogger.info.mockClear();
+    launcherState = { ...launcherState, activeGameId: 'tiles-2048' };
+    const view = render(<PianoVisualizer />);
+    expect(said('game.mount')).toEqual([expect.objectContaining({ game: 'tiles-2048' })]);
+    expect(said('game.unmount')).toEqual([]);
+    view.unmount();
+    expect(said('game.unmount')).toEqual([expect.objectContaining({ game: 'tiles-2048', playedMs: expect.any(Number) })]);
+    stubLogger.info.mockClear();
+    launcherState = { ...launcherState, activeGameId: 'sheet-music' };
+    render(<PianoVisualizer />);
+    expect(said('game.mount')).toEqual([]);
+  });
+
   it('time up: the time-up screen in the game\'s place, saying how to leave from the keys', () => {
     budgetMeter.value = { state: 'depleted', limited: true, secondsLeft: 0, todaySeconds: 2700, warn: false };
     launcherState = { ...launcherState, activeGameId: 'tiles-2048' };

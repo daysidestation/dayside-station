@@ -198,7 +198,7 @@ export default function LearnLab({ score, revision, segment, segments = {}, rung
     tempoPercent,
   // The score's content, not its identity: the poster (`splashImage`, the status line's) can arrive after the
   // drill opened, and a new run score would restart the take under the child's hands.
-  }), [score?.id, score?.title, score?.musicXml, segment.printedMeasures, segment.inMeasure, segment.outMeasure, partsKey, tempoPercent, leadInBars]); // eslint-disable-line react-hooks/exhaustive-deps -- see above
+  }), [score?.id, score?.title, score?.musicXml, score?.barIndices, segment.printedMeasures, segment.inMeasure, segment.outMeasure, partsKey, tempoPercent, leadInBars]); // eslint-disable-line react-hooks/exhaustive-deps -- see above
   // The rhythm step and rung draw the passage as rhythm only: one line per staff, X noteheads (rhythmOnly.js).
   const runScore = useMemo(() => (coachingTask?.rhythm === true && typeof baseRunScore.musicXml === 'string'
     ? { ...baseRunScore, musicXml: toRhythmMusicXml(baseRunScore.musicXml) } : baseRunScore), [baseRunScore, coachingTask?.rhythm]);

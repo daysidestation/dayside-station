@@ -3,8 +3,8 @@
 **Design spec:** `ops:docs/superpowers/specs/2026-07-30-household-donow-dispatch-design.md`
 
 DoNow is the household's "start this, there, now" dispatch facade. A single
-`DoNowService` sits in front of eight surfaces (TVs, the garage fitness kiosk,
-the piano kiosk, printers, the school Portal, the headset playback hub) that
+`DoNowService` sits in front of seven surfaces (`portal`, `thermal`, `laser`,
+`playback-hub`, `livingroom-tv`, `garage-fitness` and `piano-kiosk`) that
 all answer the same question — *send this learner here right now* — without a
 caller ever needing to know how any individual surface actually works. Every
 `dispatch()` call resolves to exactly one of four outcomes (`dispatched`,
@@ -24,7 +24,9 @@ DoNow with every surface degraded per-key, never a missing service.
 
 | Key | Default | Meaning |
 |---|---|---|
-| `notifyService` | none | Dotted Home Assistant notify target (e.g. `notify.mobile_app_parent_phones`). A real `HaApprovalNotifier` is only constructed when this AND a `haGateway` are both present; either alone logs a warning and leaves pending requests un-notified (still pend, never notified). |
+| `notifyService` | none | Dotted Home Assistant notify target (e.g. `notify.mobile_app_parent_phones`). It names the person who approves: `ApprovalNotifier` sends the request to the household member this target belongs to, through `NotificationService`. It is built only when this key is set, the notification service exists and the target belongs to someone. Otherwise `donow.notifier.unavailable` is logged at warn and requests still pend, un-notified. |
+| `portalDeviceId` | `'portal'` | The device id the `portal` surface launches on. |
+| `portalLaunchReplaySeconds` | `90` | How long a Portal launch can still be picked up by a page that was not listening when it was sent (`GET /portal/pending-launch`, confirmed with `POST /portal/launch-ack`). |
 | `pianoKioskDeviceParam` | `null` | The Piano Kiosk tablet's `?device=` localStorage identity string (NOT a `devices.yml` id — see the screensaver shared-deviceId lesson). Required for the `piano-kiosk` surface to actually reach a tablet; absent, dispatch degrades to `{dispatched: false}`. |
 | `livingroomDeviceId` | `'livingroom-tv'` | The `devices.yml` id `WakeAndLoadService` targets for the `livingroom-tv` surface. The surface's occupancy is also read for this screen id only (see "Living-room TV occupancy"). |
 | `thermalPrinterLocation` | none (registry default) | Which entry of the house `ThermalPrinterRegistry` the `thermal` surface resolves. Absent uses the registry's own default printer. |
@@ -50,7 +52,7 @@ and `.../deny` — anyone holding the string can approve a parental-approval
 request. It is a credential, so it lives in `household/auth/donow.yml` with
 every other service secret, read via `configService.getHouseholdAuth('donow',
 householdId)` (note the argument order is the reverse of
-`getHouseholdAppConfig`). It moved out of `config/donow.yml` on 2026-08-22.
+`getHouseholdAppConfig`).
 
 ```yaml
 approvalsToken: <secret>
@@ -62,7 +64,7 @@ the trigger router's `authenticate` guard takes elsewhere. Composition logs
 endpoint is at least visible.
 
 **How callers present it**, in precedence order (`readToken` in
-`4_api/v1/routers/donow.mjs`):
+`__app_modules/household/donow/server/api/donow.mjs`):
 
 1. `Authorization: Bearer <token>` — preferred.
 2. `token` in the JSON body.
@@ -70,7 +72,7 @@ endpoint is at least visible.
    existing approve/deny callbacks keep working. It lands in access logs and in
    notification URLs, so each use logs `donow.approvals.token.query_deprecated`
    at warn. Remove this branch once the HA automation posts a header and that
-   warn has gone quiet.
+   warning no longer appears.
 
 ## `school.yml` — `programs:` (surface programs)
 
@@ -96,9 +98,9 @@ garage — off you go."). It mirrors a `launch:` curriculum unit's own
 `labelHint` — author-supplied, because the console cannot infer it from a
 surface id. Left unset, the offer and slip fall back to a generic,
 location-agnostic wording ("go do this", "Starting — off you go.") rather than
-assuming every program is Portal-hosted — the language ladder is the one
-program that legitimately always reads "on the Portal" (`LanguageProgramLauncher`
-states that itself; it is never a caller-side default for any other launcher).
+assuming every program is Portal-hosted. A launcher whose program does always
+run on one screen states that itself (`LanguageProgramLauncher` says "on the
+Portal"); it is never a caller-side default.
 
 `launch()` calls `DoNowService.dispatch` (`requestedBy: 'school-program'`);
 `status()` derives `doneToday` by reading the DoNow dispatch log for a row
@@ -107,18 +109,18 @@ day (two UTC shards, filtered by the household's local 4am boundary).
 
 ## Wording conventions
 
-Two grammar rules the surfaces and the service jointly own, both regressions
-a past review caught:
+Two grammar rules the surfaces and the service jointly own:
 
-- **Adapters return article-free, lowercase noun phrases** from `label()` —
+- **Adapters return noun phrases with no article** from `label()`, lowercase
+  except for proper names —
   `'garage fitness kiosk'`, `'quiz on the Portal'`, `'living room TV'` — never
   `'The garage fitness kiosk'`. `DoNowService`'s own templates (`` `The
   ${label} is busy right now.` ``) own the single leading article; a
   self-capitalized label doubled up into "The The garage fitness kiosk is
   busy right now." on a child's printed slip. The one place a label starts a
-  sentence on its own — `HaApprovalNotifier`'s HA push message — capitalizes
+  sentence on its own — `ApprovalNotifier`'s push message — capitalizes
   it itself rather than assuming the label already does.
-- **A pending slip is honest about whether anyone was actually notified.**
+- **A pending slip says whether anyone was actually notified.**
   `DoNowService#actPend`'s message reads "...we asked a grown-up" only when a
   notifier is configured AND its call succeeded that time; with no notifier
   wired, or a notifier call that threw, the slip reads "...ask a grown-up"

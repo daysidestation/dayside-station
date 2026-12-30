@@ -2,6 +2,7 @@ import React, { useContext, useLayoutEffect, useEffect, useMemo, useRef, useStat
 import { useScreenData } from "../../../../../../__capabilities/screen-host/browser/data.mjs";
 import { useFitnessScreen } from "../../useFitnessScreen.js";
 import { resolveUserDisplayName } from "../../hooks/fitness/DisplayNameResolver.js";
+import { Skeleton } from '@/lib/ui/Skeleton.jsx';
 import RingIcon from '@/lib/icons/RingIcon.jsx';
 import CoinIcon from '@/lib/icons/CoinIcon.jsx';
 import GemIcon from '@/lib/icons/GemIcon.jsx';
@@ -112,13 +113,24 @@ function Avatar({ id, name }) {
   return <img className="fitness-momentum__avatar" src={`/api/v1/static/img/users/${id}`} alt={name} onError={() => setFailed(true)} />;
 }
 
+/** The contests one person has won or leads this week, as the board draws them. */
+export function gemsOf(contests, id) {
+  return (contests ?? []).filter(c => (c.status === 'won' ? c.holderIds : c.status === 'pending' ? c.leaderIds : []).includes(id));
+}
+
 function Rail({ purse, name, onOpen }) {
+  const words = purse.gems.map(c => `${c.status === 'won' ? 'Won' : 'Leading'} ${c.label}. `).join('');
   return <button type="button" className="fitness-momentum__rail" data-pad-default="2"
-    aria-label={`${name}: ${purse.available} silver. Open weekly rewards`} onClick={onOpen}>
+    aria-label={`${name}: ${purse.available} silver. ${words}Open weekly rewards`} onClick={onOpen}>
     <span className="fitness-momentum__silver">
       <CoinIcon metal="silver" size="1em" className="fitness-momentum__coin" />
       <span className="fitness-momentum__count">{purse.available}</span>
     </span>
+    {purse.gems.length > 0 && <span className="fitness-momentum__gems">
+      {purse.gems.map(c => <span key={c.contestId} className={c.status === 'won' ? undefined : 'is-leading'}>
+        <GemIcon size="1em" color={c.color || '#8193a8'} solid />
+      </span>)}
+    </span>}
   </button>;
 }
 
@@ -216,6 +228,33 @@ function Hero({ rings, loading }) {
   );
 }
 
+/** Four people's cards, for the moment before anyone on this screen is known. */
+export function MomentumShape() {
+  const weeks = Array.from({ length: 4 }, () => ({ rings: 0 }));
+  return (
+    <div className="fitness-momentum screen-surface" aria-hidden="true">
+      <div className="fitness-momentum__headline">
+        <span className="fitness-momentum__flame">🔥</span>
+        <span className="fitness-momentum__window">this week</span>
+        <span className="fitness-momentum__house-rings fitness-momentum__house-rings--skel" />
+      </div>
+      <div className="fitness-momentum__cards" style={{ '--cols': 4 }}>
+        {[1, 2, 3, 4].map(n => (
+          <div key={n} className="fitness-momentum__card">
+            <span className="fitness-momentum__who">
+              <span className="fitness-momentum__face"><Skeleton circle className="fitness-momentum__avatar" /></span>
+              <span className="fitness-momentum__name">{'\u00a0'}</span>
+            </span>
+            <Hero loading />
+            <WeekBars weeks={weeks} loading />
+            <RailPlaceholder />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export default function FitnessMomentum() {
   // The 'sessions' source returns a wrapped object ({ sessions, total, ... }),
   // not a bare array (see FitnessSessionsWidget) — unwrap before computing.
@@ -230,7 +269,7 @@ export default function FitnessMomentum() {
   const purseById = new Map();
   for (const row of view?.learners ?? []) {
     const available = row.learnerId === view.learnerId ? view.wallet?.available : row.available;
-    if (Number.isFinite(available)) purseById.set(row.learnerId, { available });
+    if (Number.isFinite(available)) purseById.set(row.learnerId, { available, gems: gemsOf(view.contests, row.learnerId) });
   }
   const { roster, householdLabel, compareWeeks, zoneRingRates } = useFitnessScreen();
   const [board, setBoard] = useState(null);
@@ -287,6 +326,8 @@ export default function FitnessMomentum() {
 
   const { household, members } = data;
   const rewards = useRewardEpisodes(members.map((m) => m.id));
+  if (loading && !members.length) return <MomentumShape />;
+
   const anyActive = household.weeks.some((w) => w.rings > 0);
 
   return (

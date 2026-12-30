@@ -81,7 +81,7 @@ answer comes at once with `{ drillId, offMs }`; the cycle runs on. Log lines:
 - **Lock now** (`home-lock`, `POST /home/lock`) closes a parent's open tablet,
   as the padlock does. There is no remote unlock: only the parent code on the
   tablet opens it, and a child's session is ended from the Session panel. The
-  old Lock kiosk, Unlock kiosk and Maintenance buttons belong to the lockdown
+  Lock kiosk, Unlock kiosk and Maintenance buttons belong to the lockdown
   capability, which the tablet does not have, so they are not shown.
 - **Screenshot.** The capture is of whichever Dayside Station screen is in front (the
   home, the kid space, the phone screens), taken from that window. When a game

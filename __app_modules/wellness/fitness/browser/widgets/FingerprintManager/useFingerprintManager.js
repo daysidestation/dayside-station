@@ -42,7 +42,7 @@ const withFinger = (users, username, finger) => users.map((u) => (u.username !==
  */
 export function useFingerprintManager() {
   const [users, setUsers] = useState([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const generation = useRef(0);
 
   const refresh = useCallback(async () => {

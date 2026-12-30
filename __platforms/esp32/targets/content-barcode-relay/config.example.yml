@@ -14,7 +14,7 @@ provisioning:
   wifi_password: "YOUR_WIFI_PASSWORD"
 
 backend:
-  host: "daylightlocal.kckern.net"
+  host: "dayside.example.net"
   port: 3111
   ws_path: /ws
 

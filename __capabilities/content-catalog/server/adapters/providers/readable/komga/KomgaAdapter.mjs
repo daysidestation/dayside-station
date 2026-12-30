@@ -4,6 +4,7 @@ import { ListableItem } from "../../../../domain/capabilities/Listable.mjs";
 import { ReadableItem } from "../../../../domain/capabilities/Readable.mjs";
 import { ContentCategory } from "../../../../domain/value-objects/ContentCategory.mjs";
 import { normalizeText } from "../../../../domain/services/RelevanceScoringService.mjs";
+import { contentFacts } from "../../../guardContentSource.mjs";
 import { KomgaClient } from "./KomgaClient.mjs";
 import { issueContents } from '#shared/contracts/reading/issueContents.mjs';
 import { InfrastructureError } from '#system/utils/errors/index.mjs';
@@ -22,12 +23,20 @@ const PRINTED = Object.freeze({
   artShape: 'tall',
 });
 
+/** The same for a "one-shot", a file that stands alone: Komga's series of one book around it is never shown. */
+const SINGLE = Object.freeze({
+  mediaTerms: Object.freeze({ unit: 'document', units: 'documents', next: 'Next' }),
+  artShape: 'tall',
+});
+
 // Search matches a local index of every series and issue. Komga's own search looks at one title at a time, so the
 // name of a magazine and the month of an issue together ("national geographic december 1985") find nothing there.
 // Built at boot, reused this long, and an older one answers while the next is read.
 const INDEX_TTL_MS = 60 * 60 * 1000;
 /** The most rows asked of Komga at once. */
 const PAGE_SIZE = 1000;
+/** The most series named in one book search: each is a term of one SQL expression, whose depth has a limit. */
+const SERIES_PER_SEARCH = 200;
 
 /** What a screen needs to show any of this: it is read, never heard or watched (Listable `mediaType`). */
 const DOCUMENT = 'document';
@@ -41,6 +50,10 @@ async function allRows(readPage) {
     if (content.length < PAGE_SIZE) return rows;
   }
 }
+
+/** What a series is called: its title, which can be edited in Komga, before the name of its folder or file. */
+const seriesTitle = (series) => series.metadata?.title || series.name;
+const bookTitle = (book) => book.metadata?.title || book.name;
 
 const isSize = value => typeof value === 'number' && Number.isFinite(value) && value > 0;
 
@@ -213,7 +226,9 @@ export class KomgaAdapter {
 
       if (localId.startsWith('series:')) {
         const series = await this.#client.getSeriesById(localId.slice('series:'.length));
-        return series ? this.#toSeriesListable(series) : null;
+        if (!series) return null;
+        const only = series.oneshot ? await this.#onlyBook(series.id) : null;
+        return only ? this.#toReadableItem(only) : this.#toSeriesListable(series);
       }
       if (localId.startsWith('lib:')) {
         const library = (await this.#client.getLibraries()).find((entry) => entry.id === localId.slice('lib:'.length));
@@ -231,6 +246,19 @@ export class KomgaAdapter {
     }
   }
 
+  /** The book of a one-shot's series, or null. */
+  async #onlyBook(seriesId) {
+    return (await this.#client.getBooks(seriesId, { size: 1 }))?.content?.[0] ?? null;
+  }
+
+  /** A manifest is asked for by a book's id, or by the series address a one-shot was once listed under. */
+  async #bookIdOf(localId) {
+    const [, seriesId] = localId.match(/^series:([\w-]+)$/) ?? [];
+    if (!seriesId) return localId;
+    const series = await this.#client.getSeriesById(seriesId);
+    return (series?.oneshot && (await this.#onlyBook(seriesId))?.id) || localId;
+  }
+
   /**
    * The page manifest of a book (#shared/contracts/reading/pageManifest.mjs).
    *
@@ -241,7 +269,7 @@ export class KomgaAdapter {
    * @returns {Promise<Object>}
    */
   async getPageManifest(id) {
-    const bookId = this.#stripPrefix(id);
+    const bookId = await this.#bookIdOf(this.#stripPrefix(id));
     // The id becomes part of a Komga address.
     if (!/^[\w-]+$/.test(bookId)) throw unusable('Not a Komga book id', bookId);
     const [book, listed] = await Promise.all([
@@ -264,8 +292,8 @@ export class KomgaAdapter {
     const contents = this.#contents(bookId, total);
 
     return {
-      title: book.metadata?.title || book.name || `Book ${bookId}`,
-      ...(book.seriesTitle ? { series: book.seriesTitle } : {}),
+      title: bookTitle(book) || `Book ${bookId}`,
+      ...(book.seriesTitle && !book.oneshot ? { series: book.seriesTitle } : {}),
       cover: `${this.#sizedPageUrl(bookId, ordered[0].number)}?w=${COVER_WIDTH}`,
       ...(contents.length > 0 ? { contents } : {}),
       totalPages: total,
@@ -298,11 +326,13 @@ export class KomgaAdapter {
         return libraries.map(lib => this.#toLibraryListable(lib));
       }
 
-      // Library contents (series)
+      // Library contents (series, and single items as themselves)
       if (localId.startsWith('lib:')) {
         const libraryId = localId.replace('lib:', '');
         const rows = await allRows((page) => this.#client.getSeries(libraryId, page));
-        return rows.map(series => this.#toSeriesListable(series));
+        return this.#listed(rows, () => allRows((page) => this.#client.findBooks({
+          allOf: [{ libraryId: { operator: 'is', value: libraryId } }, { oneShot: { operator: 'isTrue' } }],
+        }, page)));
       }
 
       // Series contents (books)
@@ -321,7 +351,7 @@ export class KomgaAdapter {
 
   /**
    * One page of a library or a series, cut by Komga. Null when Komga does not page this list, or cannot cut it here:
-   * the caller then reads the whole list.
+   * the caller then reads the whole list. A page of a library with single items takes one more request for their books.
    * @param {string} id
    * @param {{skip: number, take: number}} page
    * @returns {Promise<{items: ListableItem[], total: number}|null>}
@@ -333,8 +363,9 @@ export class KomgaAdapter {
     try {
       const result = kind === 'lib' ? await this.#client.getSeries(localId, at) : await this.#client.getBooks(localId, at);
       if (!Number.isInteger(result?.totalElements)) return null;
+      const rows = result.content || [];
       return {
-        items: (result.content || []).map((row) => (kind === 'lib' ? this.#toSeriesListable(row) : this.#toBookListable(row))),
+        items: kind === 'lib' ? await this.#listed(rows, (ids) => this.#booksInSeries(ids)) : rows.map((row) => this.#toBookListable(row)),
         total: result.totalElements,
       };
     } catch (error) {
@@ -343,14 +374,61 @@ export class KomgaAdapter {
     }
   }
 
+  /**
+   * Series rows as they are shown: a series as itself, a one-shot as its book. The rows do not name the book, so
+   * `readBooks` gets them all together. A one-shot whose book cannot be found keeps its series address, which opens it.
+   * @param {Object[]} rows
+   * @param {(seriesIds: string[]) => Promise<Object[]>} readBooks
+   */
+  async #listed(rows, readBooks) {
+    const singles = rows.filter((row) => row.oneshot).map((row) => row.id);
+    let books = [];
+    if (singles.length > 0) {
+      try {
+        books = await readBooks(singles);
+      } catch (error) {
+        this.#logger.warn?.('komga.single_items.failed', { count: singles.length, error: error.message });
+      }
+    }
+    const bySeries = new Map(books.map((book) => [book.seriesId, book]));
+    return rows.map((row) => this.#toSeriesOrSingle(row, bySeries));
+  }
+
+  async #booksInSeries(ids) {
+    const groups = Array.from({ length: Math.ceil(ids.length / SERIES_PER_SEARCH) }, (_, n) => ids.slice(n * SERIES_PER_SEARCH, (n + 1) * SERIES_PER_SEARCH));
+    const pages = await Promise.all(groups.map((group) => this.#client.findBooks(
+      { anyOf: group.map((value) => ({ seriesId: { operator: 'is', value } })) }, { size: group.length })));
+    return pages.flatMap((page) => page?.content || []);
+  }
+
+  #toSeriesOrSingle(series, bySeries) {
+    const book = series.oneshot ? bySeries.get(series.id) : null;
+    return book ? this.#toBookListable(book) : this.#toSeriesListable(series);
+  }
+
+  /**
+   * Facts for content limits. A single item names no series as its parent, yet a rule that names the address it was
+   * once listed under still holds for it.
+   * @param {Object[]} items
+   * @returns {Map<Object, {labels: string[], lineage: string[]}>}
+   */
+  contentFactsFor(items) {
+    return new Map(items.map((item) => {
+      const { labels = [], lineage } = contentFacts(item, 'komga');
+      const seriesId = item?.metadata?.seriesId;
+      return [item, { labels, lineage: seriesId ? [...lineage, `komga:series:${seriesId}`] : lineage }];
+    }));
+  }
+
   /** What a search can ask of Komga (ContentQueryService). */
   getSearchCapabilities() {
     return { canonical: ['text'], specific: ['libraryId', 'komga.libraryId'] };
   }
 
   /**
-   * Series and issues in which every word is found, in the issue's own title or its series'. Series first, then issues
-   * whose own title has the words, then the rest, the newest first. Without words, the series of the libraries asked for.
+   * Series, single items and issues in which every word is found, in the issue's own title or its series'. Series and
+   * single items first, then issues whose own title has the words, then the rest, the newest first. Without words, the
+   * series and single items of the libraries asked for.
    * @param {{text?: string, take?: number, skip?: number, libraryId?: string, 'komga.libraryId'?: string}} query
    *   A library ID, or several with commas
    * @returns {Promise<{items: ListableItem[], total: number}>}
@@ -394,15 +472,20 @@ export class KomgaAdapter {
   async #readIndex() {
     const series = await allRows((page) => this.#client.getAllSeries(page));
     const books = await allRows((page) => this.#client.getAllBooks(page));
-    const issues = books.map((book) => ({
+    const singles = new Map(books.filter((book) => book.oneshot).map((book) => [book.seriesId, book]));
+    const issues = books.filter((book) => !book.oneshot).map((book) => ({
       item: this.#toBookListable(book),
       libraryId: book.libraryId,
-      title: normalizeText(book.metadata?.title || book.name),
+      title: normalizeText(bookTitle(book)),
       series: normalizeText(book.seriesTitle),
       order: book.metadata?.numberSort ?? book.number ?? 0,
     }));
     return {
-      series: series.map((entry) => ({ item: this.#toSeriesListable(entry), libraryId: entry.libraryId, title: normalizeText(entry.name) })),
+      // A single item is here once, as itself, and not among the issues.
+      series: series.map((entry) => {
+        const item = this.#toSeriesOrSingle(entry, singles);
+        return { item, libraryId: entry.libraryId, title: normalizeText(item.title) };
+      }),
       // Issues are numbered in the order they came out.
       issues: issues.sort((a, b) => b.order - a.order),
       builtAt: Date.now(),
@@ -437,7 +520,7 @@ export class KomgaAdapter {
 
   /**
    * Resolve parent + siblings for an item.
-   * Returns sibling books in the same series, or sibling series in the same library.
+   * Returns the books of the same series. A single item has none.
    * @param {string} compoundId - e.g. "komga:abc123"
    * @returns {Promise<{parent: Object|null, items: Array}>}
    */
@@ -445,7 +528,7 @@ export class KomgaAdapter {
     try {
       const localId = this.#stripPrefix(compoundId);
       const book = await this.#client.getBook(localId);
-      if (!book?.seriesId) return { parent: null, items: [] };
+      if (!book?.seriesId || book.oneshot) return { parent: null, items: [] };
 
       const rows = await allRows((page) => this.#client.getBooks(book.seriesId, page));
       const items = rows.map(b => this.#toBookListable(b));
@@ -476,7 +559,7 @@ export class KomgaAdapter {
     return new ReadableItem({
       id: `komga:${book.id}`,
       source: 'komga',
-      title: metadata.title || book.name,
+      title: bookTitle(book),
       contentType: 'paged',
       mediaType: DOCUMENT,
       format: this.#normalizeFormat(media.mediaProfile),
@@ -490,11 +573,8 @@ export class KomgaAdapter {
       thumbnail: this.#thumbnailUrl(book.id),
       description: metadata.summary || null,
       metadata: {
-        ...PRINTED,
-        type: 'issue',
-        ...this.#seriesOf(book),
-        seriesId: book.seriesId,
-        number: metadata.number,
+        ...this.#standingOf(book),
+        ...(book.oneshot ? {} : { number: metadata.number }),
         releaseDate: metadata.releaseDate,
         publisher: metadata.publisher,
         completed: readProgress.completed || false,
@@ -502,6 +582,22 @@ export class KomgaAdapter {
         contentFormat: 'readable_paged'
       }
     });
+  }
+
+  /**
+   * What a book is (an issue of its series, or a document that stands alone), with Komga's summary and tags under the
+   * names a Plex item has them by.
+   */
+  #standingOf(book) {
+    const { summary, tags } = book.metadata || {};
+    return {
+      ...(book.oneshot ? { ...SINGLE, type: 'document' } : { ...PRINTED, type: 'issue', ...this.#seriesOf(book) }),
+      // Which library and series hold it, for a role's content limits (contentFactsFor).
+      ...(book.libraryId ? { libraryId: book.libraryId } : {}),
+      ...(book.seriesId ? { seriesId: book.seriesId } : {}),
+      ...(summary ? { summary } : {}),
+      ...(tags?.length ? { labels: [...tags] } : {}),
+    };
   }
 
   /** The series a book is in, under the names every item says its parent by. */
@@ -539,7 +635,7 @@ export class KomgaAdapter {
     return new ListableItem({
       id: `komga:series:${series.id}`,
       source: 'komga',
-      title: series.name,
+      title: seriesTitle(series),
       itemType: 'container',
       mediaType: DOCUMENT,
       childCount: series.booksCount || 0,
@@ -565,16 +661,14 @@ export class KomgaAdapter {
     return new ListableItem({
       id: `komga:${book.id}`,
       source: 'komga',
-      title: metadata.title || book.name,
+      title: bookTitle(book),
       itemType: 'leaf',
       mediaType: DOCUMENT,
       thumbnail: this.#thumbnailUrl(book.id),
       metadata: {
-        ...PRINTED,
-        type: 'issue',
-        category: ContentCategory.EPISODE,
+        ...this.#standingOf(book),
+        category: book.oneshot ? ContentCategory.MEDIA : ContentCategory.EPISODE,
         contentFormat: 'readable_paged',
-        ...this.#seriesOf(book),
         format: this.#normalizeFormat(media.mediaProfile),
         pageCount: media.pagesCount,
         readingDirection: this.#normalizeDirection(metadata.readingDirection)

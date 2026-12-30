@@ -109,7 +109,7 @@ function projectRuns({ learners, runs }) {
   };
 }
 
-export function instructRouter({ oversight, assigned, scores, readCourses, readToday, readPerson, programs, enrollment, reviews, sessions, logger }) {
+export function instructRouter({ oversight, assigned, scores, readCourses, readToday, readPerson, programs, enrollment, reviews, sessions, calls, logger }) {
   const router = express.Router();
   const read = (operation, project) => async (req, res) => {
     res.set('Cache-Control', 'private, no-store');
@@ -144,8 +144,8 @@ export function instructRouter({ oversight, assigned, scores, readCourses, readT
     } catch (error) {
       if (error.code === 'instruct_denied') return res.status(403).json({ error: 'Access denied' });
       if (['invalid_program', 'invalid_enrollment'].includes(error.code)) return res.status(400).json({ error: error.message });
-      if (['retired', 'stale_revision', 'enrollment_conflict'].includes(error.code)) return res.status(409).json({ error: error.message });
-      if (error.code === 'material_unavailable') return res.status(422).json({ error: error.message });
+      if (['retired', 'stale_revision', 'enrollment_conflict', 'call_busy'].includes(error.code)) return res.status(409).json({ error: error.message });
+      if (['material_unavailable', 'call_unavailable'].includes(error.code)) return res.status(422).json({ error: error.message });
       logger?.error?.('instruct.operation.failed', { code: error.code ?? 'unavailable' });
       return sendInternalError(res, { error: 'Instruct unavailable' });
     }
@@ -259,6 +259,21 @@ export function instructRouter({ oversight, assigned, scores, readCourses, readT
     const { runId, revision, action, reason } = await service.resolve(input);
     return { runId, revision, action, reason };
   }, decisionFields));
+  router.get('/calls', operation(calls, async (service, _, head) => ({
+    pianos: (await service.pianos(head)).map(({ id, name, location, answer, busy }) => ({ id, name, location, answer, busy })),
+  })));
+  router.post('/calls', operation(calls, async (service, input) => {
+    const { callId, attemptId, topic, peerId, credential } = await service.start(input);
+    return { callId, attemptId, topic, peerId, credential };
+  }, ['deviceId', 'attemptId', 'peerId']));
+  router.post('/calls/ring', operation(calls, async (service, input) => {
+    const { answered, reason } = await service.ring(input);
+    return { answered, ...(reason && { reason }) };
+  }, ['callId']));
+  router.post('/calls/end', operation(calls, async (service, input) => {
+    const { ended } = await service.end(input);
+    return { ended };
+  }, ['callId']));
   router.get('/sessions', operation(sessions, async (service, _, head) => ({
     sessions: (await service.list(head)).map(({ sessionId, title, mode, state, participantId, name, assignmentId, provider, handoff }) =>
       ({ sessionId, title, mode, state, participantId, name, assignmentId, provider, handoff })),

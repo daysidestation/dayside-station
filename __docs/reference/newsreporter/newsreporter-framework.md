@@ -1,7 +1,6 @@
 # NewsReporter Framework
 
 > Bounded context: `newsreporter` — config-driven, scheduled, LLM-generated reports.
-> Current as of: 2026-11-23 (edition reporters added).
 
 ## What it is
 
@@ -13,9 +12,9 @@ gather (N sources)  →  consolidate (LLM)  →  render + emit (M sinks)
 
 Each reporter is a key in `data/household/newsreporter/config.yml`. Sources and
 sinks are pluggable through type-keyed registries — adding a new kind is
-add-a-class-and-register, never edit-the-core. The first reporter,
+add-a-class-and-register, never edit-the-core. An example,
 `world-cup-reporter`, fetches yesterday's football results each morning and
-prints a receipt to the upstairs thermal printer.
+prints a receipt to a thermal printer.
 
 Not built on `CanvasService`: printer output is plain receipt/text formatting via
 the existing `ThermalPrinter*` adapter, with layout owned by a `1_rendering`
@@ -332,7 +331,7 @@ __app_modules/media/newsreporter/
              AgentSourceAdapter, sourceRegistry}.mjs
     persistence/YamlReportRunDatastore.mjs
     persistence/YamlEditionDatastore.mjs # edition records + PNGs
-  tools/cli/newsreporter.cli.mjs               # ad-hoc trigger (tools/cli/newsreporter.cli.mjs re-exports it)
+  cli/newsreporter.cli.mjs                     # ad-hoc trigger (tools/cli/newsreporter.cli.mjs re-exports it)
 __backend/src/1_adapters/scheduling/CompositeJobDatastore.mjs
 data/household/newsreporter/config.yml   # reporter configs (data tree, not in git)
 data/household/newsreporter/editions/<id>/<date>.yml   # edition records
@@ -341,8 +340,8 @@ data/household/newsreporter/editions/<id>/<date>.yml   # edition records
 
 ## Example: world-cup-reporter
 
-The shipped `world-cup-reporter` prints yesterday's FIFA World Cup 2026 results at
-07:50 daily. Its source is TheSportsDB's keyless `eventsday` endpoint
+This config, kept in the data tree, prints yesterday's FIFA World Cup 2026 results at
+07:50 daily. The tournament is over, so treat it as a worked example. Its source is TheSportsDB's keyless `eventsday` endpoint
 (`.../eventsday.php?d={{yesterday}}&s=Soccer`, `jsonPath: $.events`), which returns
 all soccer events for the day; the consolidate prompt filters to
 `strLeague == "FIFA World Cup"` and emits a `heading` + a `Match | Score` table,
@@ -359,13 +358,10 @@ is triggered (Home Assistant's office arrival automation, the newsstand page at
 share the config file, the scheduler surfacing and the router.
 
 **Home Assistant side** (in HA's version-controlled `_includes/`):
-`rest_commands/office_paper.yaml` defines `rest_command.office_paper`
-(`POST http://dayside-station:3111/api/v1/newsreporter/office-paper/deliver`,
-body `{"trigger":"ha"}`), and `automations/office_paper_delivery.yaml`
-(`automation.office_paper_print_on_arrival`) calls it when
-`binary_sensor.office_presence_sensor_presence` has been on for 5 minutes
-between 07:00 and 12:00. It is deliberately a separate automation from
-`office_morning_program_auto_start` (same trigger): a TV failure cannot stop
+a REST command posts `{"trigger":"ha"}` to
+`/api/v1/newsreporter/office-paper/deliver`, and an automation calls it when the
+office presence sensor has been on for 5 minutes between 07:00 and 12:00. Keep it
+separate from the automation that starts the office TV program (same trigger): a TV failure cannot stop
 the paper and the paper's print time cannot delay the TV. HA keeps no
 "printed today" flag; the deliver route's once-a-day rule and `expires_after`
 are the only gates, so every later arrival that morning answers

@@ -12,12 +12,15 @@ const MAX_AGE = 30_000;
 // only narrow advertised actions, and never retries a lost command.
 export class StationHardwareService {
   #reports;
+  #names;
   #operations = new Map();
   #logger;
   #clock;
 
-  constructor({ reports, logger, clock = Date }) {
+  /** `names` puts the household's own names on the snapshot (HardwareNames). */
+  constructor({ reports, names = null, logger, clock = Date }) {
     this.#reports = reports;
+    this.#names = names;
     this.#logger = logger;
     this.#clock = clock;
   }
@@ -49,7 +52,8 @@ export class StationHardwareService {
       commands.includes('hardware-' + a) && (a === 'check' || (!stale && recoveryRoles.includes(s.role)))) }));
     if (action === 'snapshot') {
       const roles = stale ? hardware.roles.map(r => ({ ...r, state: 'unknown' })) : hardware.roles;
-      return ok({ ...snapshot, roles, slots });
+      const seen = { ...snapshot, roles, slots };
+      return ok(this.#names?.apply(householdId, host, seen) ?? seen);
     }
     const allowed = action === 'history' ? ['slot', 'minutes'] : ['slot', 'revision', 'idempotencyKey'];
     if (!only(input, allowed) || (input.slot !== undefined && !hardwareId(input.slot))) return refused(400);

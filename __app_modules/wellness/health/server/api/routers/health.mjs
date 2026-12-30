@@ -660,8 +660,8 @@ export function createHealthRouter(config) {
 
   /**
    * GET /health/coaching/schema
-   * Return the user's coaching dimension schema (F2-D). The frontend's
-   * CoachingComplianceCard fetches this on mount and renders one input row
+   * Return the user's coaching dimension schema (F2-D).
+   * A coaching form reads this and renders one input row
    * per declared dimension. When the user has no playbook (or the playbook
    * lacks `coaching_dimensions`), returns `{ coaching_dimensions: [] }` and
    * the UI shows an empty-state message.

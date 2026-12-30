@@ -93,7 +93,7 @@
 }
 
 // The scores of a game for several teams, read from across the room.
-.companion-score {
+.companion-teams {
   align-self: center;
   margin: 0;
   padding: 0;
@@ -118,7 +118,7 @@
 
   &--many li { min-height: 0; padding: 12px 40px; font-size: 38px; }
   &--many small { font-size: 24px; margin-top: 2px; }
-  &--many .companion-score__points { font-size: 56px; }
+  &--many .companion-teams__points { font-size: 56px; }
 }
 
 // The pages around the open ones of a document: two rows of four, the open ones lit.

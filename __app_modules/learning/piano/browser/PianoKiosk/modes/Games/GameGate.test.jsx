@@ -234,7 +234,7 @@ function LocationProbe() {
 }
 
 function renderGate({
-  learnerId = 'kid1', gateConfig = CONFIG, gameLabel = 'Tetris', gameId = null,
+  learnerId = 'kid1', gateConfig = CONFIG, gameLabel = 'Tetris', gameId = null, completedGames,
   onPassed = vi.fn(), onLeave = vi.fn(),
 } = {}) {
   const utils = render(
@@ -249,6 +249,7 @@ function renderGate({
               gateConfig={gateConfig}
               gameLabel={gameLabel}
               gameId={gameId}
+              completedGames={completedGames}
               onPassed={onPassed}
               onLeave={onLeave}
             />
@@ -281,6 +282,44 @@ beforeEach(() => {
   // is the one question the field is on every event to answer.
   localStorage.setItem(KIOSK_DEVICE_STORAGE_KEY, 'yellow-room-tablet');
   serveBank();
+});
+
+describe('GameGate — a step harder for each game finished today', () => {
+  const DAILY = { ...CONFIG, dailyEscalation: { enabled: true }, retriesBeforeDegrade: 1 };
+  const rungAsked = () => events().filter(([name]) => name === 'gate.attempt').at(-1)[1];
+
+  it('asks for the child’s own level plus the day’s step, and leaves their own level alone', async () => {
+    renderGate({ gateConfig: DAILY, completedGames: 1 });
+    await screen.findByTestId('ask-session');
+    expect(rungAsked()).toMatchObject({ rung: 'L2', baseRung: 'L1', completedGames: 1, dailyStage: 1 });
+    expect(readStored('kid1')).toMatchObject({ levelId: 'L1', dailyFloorLevelId: 'L2' });
+  });
+
+  it('serves the child’s own level when the household did not turn it on', async () => {
+    renderGate({ completedGames: 5 });
+    await screen.findByTestId('ask-session');
+    expect(rungAsked().rung).toBe('L1');
+    expect(rungAsked()).not.toHaveProperty('dailyStage');
+  });
+
+  it('a failure does not lower today’s level, and the panel does not claim it did', async () => {
+    renderGate({ gateConfig: DAILY, completedGames: 1 });
+    fireEvent.click(await screen.findByText('stub-fail'));
+    expect(await screen.findByText('Not this time')).toBeTruthy();
+    expect(screen.queryByText('We made it a little easier')).toBeNull();
+    expect(readStored('kid1').levelId).toBe(BUILT_IN_FLOOR.id);
+    playGateKey(60);
+    await screen.findByTestId('ask-session');
+    expect(rungAsked()).toMatchObject({ rung: 'L2', baseRung: BUILT_IN_FLOOR.id });
+  });
+
+  it('yesterday’s level does not hold today', async () => {
+    seedGateState('kid1', { levelId: 'L1', failuresAtLevel: 0, cleanPasses: 0, lastMaterialId: null, pickIndex: 0,
+      dailyStudyDate: '2020-01-01', dailyFloorLevelId: 'L3' });
+    renderGate({ gateConfig: DAILY, completedGames: 0 });
+    await screen.findByTestId('ask-session');
+    expect(rungAsked().rung).toBe('L1');
+  });
 });
 
 // ─────────────────────────────────────────────────────────────────────────────

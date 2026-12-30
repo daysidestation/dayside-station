@@ -1,12 +1,16 @@
 # DASH Video Resilience
 
-Troubleshooting guide for DASH video stall/seek issues, based on the Plex transcode warmup bug (March 2026).
+Troubleshooting guide for DASH video stall and seek issues. Plex streams are HLS
+by default; Plex DASH is minted only when the caller asks for it
+(`transport=dash`, as a surround clip does), and a YouTube rung is DASH too.
+Plex DASH always re-encodes. HLS starts at the asked position and needs none of
+the seeking below.
 
 ---
 
 ## How Plex DASH streaming works
 
-1. Backend builds a transcode URL with `?offset=N` (resume position in seconds)
+1. The Player asks our stream route for `start=N` (seconds); the backend builds the Plex transcode URL with `offset=N`
 2. Plex starts transcoding from the offset but declares the **full video timeline** in the MPD (0 to total duration)
 3. Segments before the offset are empty/0-byte — Plex didn't transcode that range
 4. The client **must** seek to the offset position so dash.js requests segments where real data exists
@@ -23,10 +27,10 @@ Segment data:  [  empty/0-byte  |  real transcoded  ]
 | File | Role |
 |------|------|
 | `PlexAdapter.mjs` (`_buildTranscodeUrl`) | Builds DASH URL with offset, profile, session IDs |
-| `useCommonMediaController.js` (line ~1124) | DASH seek logic — extracts offset from URL, seeks on loadedmetadata |
+| `useCommonMediaController.js` | DASH seek logic — reads `start=` from the stream URL, seeks on loadedmetadata |
 | `useMediaResilience.js` (`triggerRecovery`) | Recovery seek fallback chain |
 | `VideoPlayer.jsx` (`hardReset`) | In-place recovery — sets currentTime + load + play |
-| `BufferResilienceManager.js` | Shaka-based 404/0-byte detection (used for non-DASH) |
+| `lib/recoveryLedger.js` | How many recovery actions are allowed, and how far apart |
 
 ---
 
@@ -34,21 +38,19 @@ Segment data:  [  empty/0-byte  |  real transcoded  ]
 
 ### 1. 0-byte fragments on startup (most common)
 
-**Symptom:** `dash.transcode-warming` fires with high `consecutiveEmpty` count. Video never starts.
+**Symptom:** `dash.transcode-warming` fires (at 6 empty fragments in a row) with a high `consecutiveEmpty` count. Video never starts.
 
 **Cause:** Client didn't seek to the offset position. dash.js starts at segment 0 which is in the empty range.
 
 **Check:** Look for `playback.start-time-applied` in logs. The `intent` field should match the offset. If `method: "direct"` and `intent: 0`, the DASH seek path wasn't triggered.
 
-**Fix history:** The controller was skipping client-side seek when it saw `?offset=` in the URL, assuming Plex started the timeline at the offset. Fixed to always seek, using URL offset extraction as fallback when `startTime` prop is 0.
+**Rule:** the controller seeks even though the URL names a start, because Plex does not start the timeline there. It takes the position from the URL when the `startTime` prop is 0. The one exception is a `transport=dash` stream whose clock already stands within 0.25 s of the target (`method: 'dash-server-offset'`).
 
 ### 2. Recovery loop seeking to 0
 
 **Symptom:** `playback.player-remount` logs show `seekSeconds: 0` repeatedly. Video restarts from beginning on each recovery attempt.
 
-**Cause:** The seek fallback chain `(targetTimeSeconds || lastProgress || seconds || 0)` evaluated to 0 because the video never progressed.
-
-**Fix:** Added `initialStart` to the chain: `(targetTimeSeconds || lastProgress || seconds || initialStart || 0)`.
+**Cause:** The seek fallback chain `(targetTimeSeconds || lastProgress || seconds || initialStart || 0)` came to 0. A video that never progressed has only `initialStart`, so check that the resume position reached the resilience hook.
 
 ### 3. Stale Plex transcode session
 
@@ -97,8 +99,8 @@ ffmpeg -i input.mp4 -c copy -movflags +faststart output.mp4
 
 ```
 startTime (prop) > 0  →  seek to startTime
-startTime = 0, URL has ?offset=N  →  seek to N (extracted from URL)
-no offset  →  play from beginning
+startTime = 0, URL has start=N  →  seek to N (read from the URL)
+no start  →  play from beginning
 ```
 
 The seek is applied at the earliest reliable point:
@@ -121,19 +123,14 @@ seekToIntentMs = (targetTimeSeconds || lastProgressSeconds || seconds || initial
 - `seconds` — current media element time
 - `initialStart` — original resume offset passed to the resilience hook
 
-### Exponential backoff
+After two failures at the same position the next recovery seek goes 6 s further on.
 
-Recovery uses exponential cooldown: `base * multiplier^attempt`
+### How often recovery may act
 
-| Attempt | Cooldown (default config) |
-|---------|--------------------------|
-| 0 | 4s |
-| 1 | 12s |
-| 2 | 36s |
-| 3 | 108s |
-| 4 | 324s |
-
-Config: `recoveryCooldownMs: 4000`, `recoveryCooldownBackoffMultiplier: 3`, `maxAttempts: 5`
+Every recovery action goes through one shared ledger: three actions per
+incident, six per rolling ten minutes, at least four seconds apart, one at a
+time. The full rules are in
+[The shared recovery ledger](../player/README.md#the-shared-recovery-ledger).
 
 ---
 
@@ -159,5 +156,4 @@ Add `?nogovern` to any fitness URL to bypass governance lock and sequential show
 ## Related docs
 
 - `__docs/reference/content/content-playback.md` — DASH Video Playback section
-- `ops:docs/superpowers/plans/2026-03-11-dash-transcode-warmup-resilience.md` — original implementation plan
-- `ops:docs/_wip/audits/2026-03-11-fitness-video-dash-playback-failure-audit.md` — root cause audit
+- `__docs/reference/player/README.md` — the Player and its recovery layers

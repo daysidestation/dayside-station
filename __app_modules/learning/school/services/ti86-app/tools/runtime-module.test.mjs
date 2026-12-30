@@ -34,7 +34,6 @@ const DOCS = path.join(ROOT, '__docs/reference/school/ti86-app');
 const RELEASE_RESOURCE_DOCS = [
   readFileSync(path.join(EXTENSION, 'README.md'), 'utf8'),
   readFileSync(path.join(DOCS, 'runtime-modules.md'), 'utf8'),
-  readFileSync(path.join(DOCS, 'schoolcalc-requirements.md'), 'utf8'),
   readFileSync(path.join(DOCS, 'delivery-matrix.md'), 'utf8'),
 ];
 

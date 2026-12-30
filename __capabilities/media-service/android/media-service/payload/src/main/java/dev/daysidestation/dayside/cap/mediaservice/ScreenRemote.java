@@ -752,6 +752,9 @@ final class ScreenRemote {
         String screens = r.status == 200 || r.status == 204 ? screensOf(device) : "";
         if (!screens.isEmpty()) reply.put("screens", screens);
         DeviceActivities doing = r.status == 200 || r.status == 204 ? doingOn(device) : null;
+        // Nothing of a player's, and still in use: a lesson at the piano, a workout. In the words of the device's card.
+        String open = doing == null || doing.stale || reply.has("snapshot") ? "" : doing.summary();
+        if (!open.isEmpty()) reply.put("doing", open);
         JSONObject controls = doing == null ? null : doing.controls();
         if (controls != null) reply.put("controls", controls);
         return reply;

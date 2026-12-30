@@ -503,7 +503,6 @@ function AuthorizedGameHost({ earlyPass = null }) {
           gameId={gameId}
           gameLabel={entry?.label ?? gameId}
           completedGames={boardGameDay.completedGames}
-          studyDate={boardGameDay.studyDate}
           onPassed={openMatch}
           onLeave={exit}
         />

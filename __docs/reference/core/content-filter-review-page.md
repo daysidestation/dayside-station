@@ -248,7 +248,7 @@ The `untracked-visual` unsure flag still reads the resolved pieces (an overlay d
 conversion uses (`maxHideSec`, which lives there too); rows carry `tracked` and the review payload
 `maxHideSec` (null when conversion is off). The "plays as" note after a save uses the same words.
 While any menu is open the station keys stand aside entirely, Esc included: Esc closes the menu and
-nothing else (it used to drop an unsaved timing change behind an open menu). A word skipped as an exchange is listed with
+nothing else. A word skipped as an exchange is listed with
 scenes but is a cue: `isSceneRow` (no members, not `cue:`) decides scene handling, `keysKindOf` the
 effect keys.
 
@@ -335,7 +335,7 @@ not refined); R on a part waiting in the page's queue takes it out again. A send
 on an already synced film takes about 10 s per part (measured: preflight 2 s, refine 5 s, audit
 1 s); a film's first refine transcribes it once. The transcript's decode is judged against the audio stream's own
 end (its last packet), not the container's duration: a film whose picture or subtitle track runs on
-past its sound (Sonic: audio ends 12 s before the picture) used to fail "audio decode stayed short".
+past its sound is still accepted.
 
 **A run never claims progress it does not have** (owner, 2026-11-22: "if stuck you need guardrails,
 the UI should never lie"). The 480p film copy's lock holds its builder's pid: a lock whose holder is
@@ -357,7 +357,7 @@ worker's override is saved with the current file's review marks kept (`applyResu
 same per-film write queue as verdicts (`titleQueue`), so a verdict cannot land between its read and
 its write.
 
-**Timing strip** (`TimingStrip.jsx`; its edge buttons and times are the fix row's; owner 2026-11-22: "a mini timeline with handlebars i can
+**Timing strip** (`RangeEditor.jsx`; its edge buttons and times are the fix row's; owner 2026-11-22: "a mini timeline with handlebars i can
 drag", and Fable design 2026-11-22). It fills its grid cell (the strip track is about 500 px for a
 12 s window at 1440x900) and carries **no timecode readout**: the readout changed width and shook
 the row. A window around the part (the part ± 6 s, or ± half its length for a long one, at least
@@ -375,7 +375,7 @@ handle (`previewStore.seekTo`, every 100 ms). The window holds still during a dr
 a neighbour's "heck: Start"): `←` `→` move it 50 ms, with Shift 250 ms (`NUDGE_SEC`, `NUDGE_BIG_SEC`), `Home` / `End` put it at the
 playhead, `Esc` lets go of it. The start stays at least 0.05 s before the end. The part in hand has one **active handle** (`is-active`: brighter and thicker, 6 px; the other is
 mid-grey): the last one dragged, focused, nudged or set with I / O. The station's `,` and `.` nudge it
-the same 50 ms / 250 ms (`TimingStrip` `apiRef.nudge(edge, bySec)`, through the strip's own neighbour and
+the same 50 ms / 250 ms (`RangeEditor` `apiRef.nudge(edge, bySec)`, through the strip's own neighbour and
 minimum-gap limits), autosave and play the whole part like any edit. A click on the strip
 seeks the film there. While a handle has keyboard focus the station's `←` `→` do not seek the film; a
 handle dragged with the pointer takes no focus. Every dragged span is a draft for 0.5 s, then the autosave writes each changed part (`nudge: { in, out }` to `PUT /:rk/cues/:id` or `/scenes/:id`), as
@@ -403,27 +403,22 @@ wheel, a ruler drag, a range zoom, a ruler double-click) stops it following the 
 
 **A hand fix hides exactly what you mark (owner, 2026-11-30).** Once a part is hand-fixed it is never
 padded: the resolver skips `widenCue` for `handFixed` cues, the strip saves the span exactly as shown,
-and a part can be as short as 0.05 s (`MIN_GAP`). The padded-core conversion described next applied
-before this and is superseded: its pads had put a 0.4 s floor under a mute, so an out point kept being
-refused. An I / O press the strip refuses says why and logs `content_filter.review.mark_refused`. A
+and a part can be as short as 0.05 s (`MIN_GAP`). An I / O press the strip refuses says why and logs `content_filter.review.mark_refused`. A
 press anywhere on a handle's 20 px box grabs that handle (the out handle's box reaches 16 px past its
 edge; a 12 px reach had sent those presses to seek), and a press on the track takes an edge within 16 px.
 
-**The strip shows the padded span; a save writes the part's own edges.** A row's `in`/`out` are what
+**For a part not yet hand-fixed, the strip shows the padded span; a save writes the part's own edges.** A row's `in`/`out` are what
 the filter hides, the effect's pads included (a mute: 0.2 s before, 0.15 s after). The row also
 carries `core: [in, out]`, the part's own edges inside those pads (rows version 5). A save, the draft
 the player previews, and Undo all send `core` moved by however far each edge was dragged. So an edge
 left alone saves back exactly, and a dragged edge stays where it was dropped once the re-audit lands.
-(Before 2026-11-30 the padded span was saved as the edges and padded again: a trim about the size of a
-pad snapped back, and the untouched edge crept out by its pad on every save.)
 
 **A save in flight never stops the handles.** While a timing save is out the strip greys
 (`.cf-strip.is-saving`) but its handles and I / O stay live; only a filter run locks them. The
 autosave holds until that save is in, then writes the span as it is now, so the most recent position
 wins. Each reload of a save is matched to the saves sent, oldest first: the reload of an older save
 leaves a newer span on screen, and only the latest save's reload (or a mismatch, logged as a
-`timing_landed` warn) replaces it. A padded part cannot be dragged narrower than its pads plus 0.05 s
-(`minGap`): inside that the part itself would end before it starts.
+`timing_landed` warn) replaces it.
 
 **The wheel zooms the strip** around the pointer at d3-zoom's rate (owner, 2026-11-30: the old ×1.25
 a notch was too sensitive): the window scales by `2 ** (dy × 0.002)`, ×10 with Ctrl (a trackpad pinch),
@@ -681,7 +676,7 @@ last message, the preview retry and the `?` keymap sheet.
 
 Stepping to a part never waits on a live Plex transcode (owner: "optimistically gather chunks around
 the cues in question … 480p or lower is acceptable … not wasteful of time, compute, or memory";
-before this, far seeks on the 360p transcode stalled 57–67 s under host load). The filter worker
+without it, far seeks on the 360p transcode stall 57–67 s under host load). The filter worker
 cuts a short 480p H.264/AAC MP4 around each part of the film's review list ahead of time; inside a
 clip's window the review player plays the clip, everywhere else the stream as before.
 

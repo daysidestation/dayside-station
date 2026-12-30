@@ -53,4 +53,20 @@ export default function Skeleton({
   );
 }
 
+/**
+ * One line of text that has not arrived. It takes the height of a real line in the
+ * font around it, so put it inside the same text element the content will use.
+ * `center` is for text that is centred in its line.
+ */
+export function SkeletonText({ width = '100%', center = false, animate = true, className = '' }) {
+  // A length also widens the line, so a parent that shrinks to its text gets that width.
+  const minWidth = String(width).endsWith('%') ? undefined : width;
+  return (
+    <span className={`ds-skeleton-line${center ? ' ds-skeleton-line--center' : ''} ${className}`.trim()} style={{ minWidth }} aria-hidden="true">
+      {'\u200b'}
+      <span className={`ds-skeleton ds-skeleton-line__bar${animate ? ' ds-skeleton--animate' : ''}`} style={{ width }} />
+    </span>
+  );
+}
+
 export { Skeleton };

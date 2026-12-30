@@ -22,11 +22,10 @@ shelf is open is the exception: it is claimed for that child at once (see
 `reading-log.md`, "Except on the child's own shelf").
 
 A successfully resolved reading code opens the shelf through the existing
-self-service program action immediately. If the server requires identity
-confirmation, **Open <name>'s books** both confirms the learner and launches
-the shelf; declining opens nothing. The server still validates the code and
-issues the signed learner grant. Other programs and print actions retain their
-existing action cards.
+self-service program action immediately, on a re-entered code too: the shelf's
+own header names the child. The server still validates the code and
+issues the signed learner grant. Print actions and most other programs keep
+their action cards.
 
 Leaving the shelf returns to the keypad and remounts the live agenda board,
 which reloads persisted reading activity. A reading save can add a completed
@@ -37,32 +36,12 @@ The first successful load opens the ISBN pad directly when the learner has no
 shelf records, or when the panel door asked for it. Back returns to the shelf
 and later reads do not reopen the pad. A learner with only finished or set-aside records gets the shelf.
 
-Two shelves, both horizontal rows of the same card. **Reading now** holds the
-reading and unread items, with the **add card last** — a book's own footprint,
-the same 2:3 slot a cover letterboxes into, drawn empty with a plus. It is
-always there, so an empty shelf offers a card rather than a sentence.
-**Finished and set aside** holds up to 30 done readings, finished and set-aside
-alike, ordered by effective outcome date and then by recording time.
-
-A row **runs off the panel edge** and scrolls sideways. That is the point: the
-shelf spans the panel and the text column is drawn with padding, so a row
-starts under its heading and is cut by the panel's right edge. A history that
-ended in whitespace said there was nothing more to see.
-
-A done card carries its outcome as a **mark on the art** — a green check for
-finished, an amber bookmark for set aside — so the two are told apart before a
-word is read. A finished card's caption is therefore its day alone; a
-set-aside card keeps its words.
-
-A card sizes to its own text: nothing fixes a height, so a two-line title is
-never cut. The 2:3 box belongs to the art wrapper rather than the image, since
-`aspect-ratio` on a replaced element is negotiated against its intrinsic size.
-
-See all history opens finished and set-aside books grouped by month in a
-vertically scrolling list; the month list is the scroll container and the
-header stays put. Finished tiles in either place open completed details. Read
-again creates a new read, including on the same study day. If that ISBN
-already has an active or unread item, it opens that item instead.
+The shelf is one wrapping grid that scrolls down, described in
+[`reading-log.md`](./reading-log.md#what-the-shelf-looks-like). The Add tile is
+always there, so an empty shelf offers a card rather than a sentence. Finished
+and set-aside tiles open completed details. Read again creates a new read,
+including on the same study day. If that ISBN already has an active or unread
+item, it opens that item instead.
 
 ## Covers
 
@@ -82,8 +61,8 @@ standing in front of. A book nobody
 has art for is recorded as a miss and left alone for two weeks.
 
 **The ladder is probed concurrently, but the order still decides.** Walking the
-rungs one at a time cost a round trip per miss (the winning catalogue was often
-rung three, 2-4 s). `ResolveBookCover` now asks every catalogue rung at once
+rungs one at a time would cost a round trip per miss (2-4 s when rung three
+wins), so `ResolveBookCover` asks every catalogue rung at once
 through `pickByPriority` (`__capabilities/book-catalog/server/domain/`): the
 answer is the lowest-index rung that has a usable cover, once every better rung
 has missed or timed out. A faster, worse cover never beats a slower, better one
@@ -125,7 +104,7 @@ nothing else — the child may still be typing. A lookup shows its cover, title,
 author, and actions together:
 Start reading, Update page, Finished today, and Finished on another day.
 Selecting an action accepts the displayed book. Wrong book? Edit number keeps
-the typed ISBN. Missing catalog metadata shows an honest ISBN placeholder and
+the typed ISBN. Missing catalog metadata shows an ISBN placeholder and
 still permits logging. Active/unread matches offer Open it. Prior finished
 matches show Last finished and Read again before the same action choices.
 
@@ -174,14 +153,12 @@ the household study day ends. One session belongs to one child:
   alreadyToday, failed}` — what THAT tap did, in the server's numbers — and the
   screen shows it as a big **Filed 2 books to Ada** where the faces were. The
   faces go once nothing is left that a tap could file (a card still being
-  looked up keeps them). On 2026-11-05 a filed pile looked exactly like an
-  unfiled one and a child tapped his face three more times. The confirmation
+  looked up keeps them), so a child does not tap again. The confirmation
   belongs to that filing: a newer scan (server `lastScanAt` past the filing's)
   or the session ending clears it, so the next child's pile never opens under
   someone else's banner.
 - **A tap with nothing to file is a no-op.** No reader change, no session
-  bump, and it does not restart the quiet gap (each of those three extra taps
-  used to keep the pile up longer); the server logs
+  bump, and it does not restart the quiet gap; the server logs
   `school.book-pile.file-empty` at debug, the panel `book-pile.file-empty`.
 - **The reader sticks.** After a face is tapped, later scans in the session
   file to that child by themselves, even while the panel is busy.
@@ -212,12 +189,10 @@ the household study day ends. One session belongs to one child:
   composition sets — the scan target is always a School panel surface, and
   every one mounts the pile) nothing is superseded, `pending()` offers the
   OLDEST live intent, and `GET …/pending` returns the whole `queue`, so the
-  shelf drains them first in, first out. (Until 2026-11-05 the server kept the
-  corner-offer rules here too — the oldest live intent plus only the newest
-  deferred one, with a claim retiring every older one — and with three scans
-  in one step the chip counted books the server had already dropped. A screen
-  without a pile still keeps those rules and logs
-  `school.book-scan.superseded {isbn13, intentId, supersededBy}` (info).) The
+  shelf drains them first in, first out. A screen without a pile keeps the
+  corner-offer rules instead (the oldest live intent plus only the newest
+  deferred one, with a claim retiring every older one) and logs
+  `school.book-scan.superseded {isbn13, intentId, supersededBy}` (info). The
   store stays bounded (32 intents, 5-minute TTL). A card whose intent is gone —
   dismissed, expired (the server notifies the screen when one expires) or
   evicted — stays an unfiled card in the pile, and the pile view gives each
@@ -249,9 +224,6 @@ details (panel):
 | `book-pile.filed` | panel, info | `count` (the server's), `pile` (cards on the pile), `alreadyToday`, `failed` |
 | `book-pile.file-empty` | panel, debug | the server filed nothing on this tap |
 | `book-pile.shown` | panel, info | `mode: full \| corner \| hidden`, once per change, with `cards`, `waiting`, `live`, `reader` |
-
-Until 2026-11-05 the panel's `book-pile.filed` logged the pile size as
-`count` (4 for a filing of 2, because claimed cards stay on the pile).
 
 ## Dates and historical data
 

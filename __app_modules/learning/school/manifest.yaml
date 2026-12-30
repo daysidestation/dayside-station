@@ -4,6 +4,7 @@ experiences:
     label: Lesson
     feature: null
     launch:
+      data: self
       key: lesson
       order: 12
       browserOrder: 11
@@ -38,6 +39,7 @@ experiences:
       - path: /school
       - path: /school/*
     launch:
+      data: self
       key: school
       order: 13
       appContainer: true
@@ -53,6 +55,7 @@ experiences:
       requires: []
       optional: []
     widget:
+      data: self
       key: school
       entry:
         file: ./browser/kiosk.mjs
@@ -65,6 +68,7 @@ experiences:
     label: Reading Session
     feature: school
     widget:
+      data: self
       key: school-reading
       entry:
         file: ./browser/reading.mjs
@@ -77,6 +81,7 @@ experiences:
     label: Media Lesson
     feature: school
     widget:
+      data: self
       key: school-lesson
       entry:
         file: ./browser/lesson.mjs

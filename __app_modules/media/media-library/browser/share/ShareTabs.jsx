@@ -7,7 +7,7 @@ import LoginScreen from '@/modules/Auth/LoginScreen.jsx';
 import { PublicAuthContext } from '@/modules/Auth/PublicAuthContext.jsx';
 import { useScreenSender } from '../search/link/screenSender.js';
 import { SendToScreen } from '../search/link/SendToScreen.jsx';
-import { pageHtml } from '../search/link/sharedPage.js';
+import { inDispatch, pageHtml, pageSettings } from '../search/link/sharedPage.js';
 import { sortShare } from './shareSortApi.js';
 
 const SCREEN = 'screen';
@@ -30,7 +30,7 @@ function useSorted(text) {
   return sorted;
 }
 
-/** One line when this site's own mapping did not give what plays, with the way to it when Dispatch is showing this page. */
+/** One line when this site's own mapping did not give what plays, with the way to it in Dispatch. */
 function MappingNote({ sent, url, sender: { state, offer } }) {
   const failed = (state === 'none' || (state === 'ready' && Boolean(sent.missed?.includes('play') || offer.missed)));
   const host = new URL(url).hostname;
@@ -41,23 +41,25 @@ function MappingNote({ sent, url, sender: { state, offer } }) {
   return <Group justify="space-between" wrap="nowrap" mt="md">
     <Text size="sm" role="status">{state === 'none' ? `Your mapping for ${host} found nothing to play.`
       : `Your mapping for ${host} did not work, so this is the next thing it could find.`}</Text>
-    {window.parent !== window && <Button variant="subtle" size="compact-sm" style={{ flexShrink: 0 }}
-      onClick={() => window.parent.postMessage({ dayside: 'settings', about: url }, '*')}>Fix mapping</Button>}
+    {inDispatch() && <Button variant="subtle" size="compact-sm" style={{ flexShrink: 0 }}
+      onClick={() => pageSettings(url)}>Fix mapping</Button>}
   </Group>;
 }
 
 /**
  * Where one share goes. The station picks the tab that opens; the person can
  * take another, and nothing is sent or saved until they tap a screen or Save.
- * `destinations` are the apps that keep words: { label, icon, title, placeholder, saved, save(text, id, { source }) },
+ * `destinations` are the apps that keep words: { label, icon, title, placeholder, saved, save(entry, id) }, where an entry
+ * is `{ text, source, at }` and the answer is null once it is kept, `{ waiting }` when it will be sent later, or a refusal in words;
  * and `takesLinks: false` for one that a page's address means nothing to: it opens empty then. One with a `Page`
- * keeps the page itself, not its address: it draws what it found there and calls `onSave(send, name)`.
+ * keeps the page itself, not its address: it draws what it found there and calls `onSave(entry, name)`.
+ * In Dispatch an entry is kept on the computer first, so nobody has to be signed in to save one.
  */
 export function ShareTabs({ proposal, destinations, onSent, onPick }) {
   const link = proposal.kind === 'link' ? proposal.url : null;
   const sender = useScreenSender(link, proposal.sent, proposal.title);
   // Words taken from a page are a note with that page as its source; nothing has to be guessed.
-  const sorted = useSorted(link || proposal.source ? null : proposal.text);
+  const sorted = useSorted(link || proposal.source || proposal.to ? null : proposal.text);
   const [picked, setPicked] = useState(proposal.to ?? null);
   const [shared, setShared] = useState(proposal.text);
   // What was typed where the link itself is not wanted, by tab.
@@ -91,31 +93,32 @@ export function ShareTabs({ proposal, destinations, onSent, onPick }) {
     setProblem('');
   }
 
-  /** `send(id)` answers a refusal in words, or null once it is kept. `value` is what makes two attempts the same one. */
-  async function save(value, send, shows = value) {
+  /** `value` is what makes two attempts the same one. */
+  async function save(value, entry, shows = value) {
     if (!value || state === 'saving' || deciding) return;
-    if (!scoped && !getToken()) return setAskSignIn(true);
+    if (!inDispatch() && !scoped && !getToken()) return setAskSignIn(true);
     // A repeat of the same text is the same entry, so trying again cannot save it twice.
     if (attempt.current.value !== value || attempt.current.to !== tab)
-      attempt.current = { value, to: tab, id: crypto.randomUUID() };
+      attempt.current = { value, to: tab, id: crypto.randomUUID(), at: Date.now() };
     // The tab stays where it was saved, whatever answer is still on its way.
     setPicked(tab);
     setState('saving');
     setProblem('');
     try {
-      const refusal = await send(attempt.current.id);
+      const answer = await destination.save({ ...entry, at: attempt.current.at }, attempt.current.id);
+      const refusal = typeof answer === 'string' ? answer : null;
       logger().info(refusal ? 'share.save-refused' : 'share.saved', { to: tab, guess, length: value.length });
       setProblem(refusal ?? '');
-      if (!refusal) setSavedTo({ tab, shows });
+      if (!refusal) setSavedTo({ tab, shows, waiting: answer?.waiting });
     } catch (error) {
       logger().warn('share.save-failed', { to: tab, status: error.status ?? null });
       if (error.status === 401) setAskSignIn(true);
-      else setProblem(destination.unconfirmed ?? 'Not confirmed as saved. Try again; it will not be added twice.');
+      else setProblem('Not confirmed as saved. Try again; it will not be added twice.');
     }
     setState('editing');
   }
 
-  const saveWords = () => { const value = text.trim(); return save(value, id => destination.save(value, id, { source: proposal.source ?? null })); };
+  const saveWords = () => { const value = text.trim(); return save(value, { text: value, source: proposal.source ?? null }); };
   if (askSignIn) return <LoginScreen onLogin={() => setAskSignIn(false)} />;
   const entry = (value, label, Icon) => <Tabs.Tab key={value} value={value} disabled={state === 'saving'}
     leftSection={Icon && <Icon size={18} stroke={1.75} aria-hidden />}>{label}</Tabs.Tab>;
@@ -128,10 +131,10 @@ export function ShareTabs({ proposal, destinations, onSent, onPick }) {
     <Tabs.Panel value={tab}>
       {!destination ? <SendToScreen url={link} sender={sender} title={proposal.title} sent={proposal.sent} onSent={onSent} onPick={onPick} />
         : savedTo?.tab === tab ? <Stack gap="xs">
-          <Text role="status" fw={600}>{destination.saved}</Text>
+          <Text role="status" fw={600}>{savedTo.waiting ?? destination.saved}</Text>
           <Text lineClamp={6} style={{ whiteSpace: 'pre-line' }}>{savedTo.shows}</Text>
         </Stack> : clips ? <destination.Page url={link} title={proposal.title} readPage={pageHtml} saving={state === 'saving'} problem={problem}
-          onSave={(send, name) => save(link, send, name)} onSignIn={() => setAskSignIn(true)} /> : <Stack>
+          onSave={(entry, name) => save(link, entry, name)} onSignIn={inDispatch() ? null : () => setAskSignIn(true)} /> : <Stack>
           <Textarea aria-label={destination.title} placeholder={destination.placeholder} rows={7} data-autofocus autoFocus
             value={text} readOnly={state === 'saving'} onChange={event => setText(event.currentTarget.value)}
             onKeyDown={event => {

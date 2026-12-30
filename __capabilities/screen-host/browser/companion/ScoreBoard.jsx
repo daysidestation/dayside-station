@@ -15,11 +15,11 @@ export function scoresOf({ schema, payload }) {
 
 export function ScoreBoard({ teams }) {
   return (
-    <ol className={`companion-score${teams.length > 4 ? ' companion-score--many' : ''}`} aria-label="Scores">
+    <ol className={`companion-teams${teams.length > 4 ? ' companion-teams--many' : ''}`} aria-label="Scores">
       {teams.map(({ name, score, turn, leads }) => (
         <li key={name} data-turn={turn || undefined} data-leads={leads || undefined}>
-          <span className="companion-score__name">{name}{turn && <small>Playing now</small>}</span>
-          <span className="companion-score__points">{score.toLocaleString('en-US')}</span>
+          <span className="companion-teams__name">{name}{turn && <small>Playing now</small>}</span>
+          <span className="companion-teams__points">{score.toLocaleString('en-US')}</span>
         </li>
       ))}
     </ol>

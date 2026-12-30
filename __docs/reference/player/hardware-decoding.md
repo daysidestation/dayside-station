@@ -7,8 +7,14 @@ offload*. This is the highest-leverage lever against the encode-bound stall
 hardware acceleration can eliminate the CPU cost **without degrading picture
 quality**. But it is not a blanket win here: the host GPU cannot hardware-decode
 AV1, so AV1 sources — the exact class that stalls today — get only *partial*
-relief. This doc explains the boundary and lays out a benchmark plan to measure it
-empirically before committing to a fix.
+relief.
+
+**It is off, and cannot be turned on with the current Plex image.** Plex's bundled
+`libc` cannot load the container's Mesa driver, so switching the preference on only
+makes Plex attempt a hardware path that fails to start. The evidence is in
+[playback-encoding-resilience.md](./playback-encoding-resilience.md#hardware-transcoding-is-not-available-on-this-host-and-the-pref-alone-is-a-trap).
+This page explains what the GPU could and could not offload, and how to measure it
+once the image is fixed.
 
 ---
 
@@ -48,9 +54,8 @@ only lever that attacks the decode half — *if the GPU supports the source code
 | Render node | `/dev/dri/renderD128` | `ls -l /dev/dri` |
 | Mapped into Plex? | **Yes** — `/dev/dri` bind-mounted, `NVIDIA_DRIVER_CAPABILITIES` set (misleading — this is an AMD box) | `sudo docker inspect plex --format '{{json .HostConfig.Devices}}'` |
 
-The GPU is **already exposed to the Plex container** — it is simply not being used
-for this transcode. So enabling HW acceleration is a Plex-settings change, not a
-Docker re-plumb.
+The GPU is **already exposed to the Plex container**. What is missing is a Plex
+image whose base matches Plex's bundled libraries.
 
 ### Codec capability matrix (VCN 2.2 / Cezanne)
 
@@ -104,6 +109,9 @@ outcomes are plausible and only measurement distinguishes them:
 
 ## Benchmark plan
 
+It has not been run: the "HW on" half needs a Plex image that can load the driver.
+The decode-only test below needs no Plex and can run at any time.
+
 **Goal:** quantify, per source codec, (a) baseline SW-transcode CPU + realtime
 speed, (b) HW-transcode CPU + speed, and (c) for AV1, the isolated SW-decode
 ceiling — so we know whether HW accel fixes AV1 or only h264/hevc.
@@ -123,7 +131,7 @@ Find codec/fps for a candidate:
 
 ```bash
 TOKEN=$(sudo docker exec dayside-station sh -c 'cat data/household/auth/plex.yml' | awk '/token/{print $2}' | tr -d '"')
-sudo docker exec dayside-station sh -c "curl -s 'http://plex:10002/library/metadata/<RATINGKEY>?X-Plex-Token=$TOKEN'" \
+sudo docker exec dayside-station sh -c "curl -s 'http://plex:32400/library/metadata/<RATINGKEY>?X-Plex-Token=$TOKEN'" \
   | grep -oE '(videoCodec|frameRate|width|height|bitrate)="[^"]*"'
 ```
 
@@ -142,7 +150,7 @@ sudo docker exec dayside-station sh -c "curl -s 'http://plex:10002/library/metad
 Read Plex's live transcode decision + speed + hardware flags:
 
 ```bash
-sudo docker exec dayside-station sh -c "curl -s 'http://plex:10002/status/sessions?X-Plex-Token=$TOKEN'" \
+sudo docker exec dayside-station sh -c "curl -s 'http://plex:32400/status/sessions?X-Plex-Token=$TOKEN'" \
   | grep -oE '(videoDecision|transcodeHwRequested|transcodeHwFullPipeline|speed|videoCodec)="[^"]*"'
 # transcodeHwFullPipeline="1" = both decode+encode on GPU.
 # transcodeHwRequested="1" transcodeHwFullPipeline="0" = HW encode only, SW decode
@@ -195,7 +203,7 @@ For each source, **twice** (HW accel OFF, then ON in Plex settings):
 |--------|--------------------|--------------------|---------------------|
 | H.264 60fps | high CPU, speed ~1.0 marginal | GPU busy, CPU low, speed ≫1.0 | Enable HW — done |
 | HEVC 60fps | high CPU | GPU busy, CPU low, speed ≫1.0 | Enable HW — done |
-| **AV1 60fps** | 413% CPU, speed <1.0, stalls | encode on GPU, **decode still SW**; CPU lower but maybe still <1.0 | **speed ≥1.0 → enable HW, AV1 fixed. speed <1.0 → decode wall confirmed → direct-play AV1 on Shield or re-encode source** |
+| **AV1 60fps** | 413% CPU, speed <1.0, stalls | encode on GPU, **decode still SW**; CPU lower but maybe still <1.0 | **speed ≥1.0 → HW encode is enough for AV1. speed <1.0 → decode wall confirmed → direct-play AV1 on Shield or re-encode source** |
 
 The AV1 row is the whole reason for the benchmark. The ffmpeg decode-only test
 (step 1 above) predicts its outcome before you even touch Plex settings.
@@ -205,11 +213,12 @@ The AV1 row is the whole reason for the benchmark. The ffmpeg decode-only test
 ## Enabling HW transcoding in Plex (for the "ON" runs)
 
 1. Requires an active **Plex Pass** (hardware transcoding is a Plex Pass feature).
-2. Plex → Settings → **Transcoder** → enable **"Use hardware acceleration when
+2. A Plex image that can load the Mesa driver (see the top of this page). Without
+   it, leave the setting off.
+3. Plex → Settings → **Transcoder** → enable **"Use hardware acceleration when
    available"** and **"Use hardware-accelerated video encoding."**
-3. The `/dev/dri` device is already mapped (verified above), so no container change
-   is needed on this host.
-4. Verify it engaged: start a transcode and confirm `transcodeHwFullPipeline` /
+4. The `/dev/dri` device is already mapped.
+5. Verify it engaged: start a transcode and confirm `transcodeHwFullPipeline` /
    `transcodeHwRequested` in `/status/sessions`, and that `radeontop` shows GPU
    busy. A "(hw)" tag appears next to the stream in the Plex dashboard.
 

@@ -11,6 +11,7 @@ import { liveAccess } from './application/liveAccess.mjs';
 import { SessionStore } from './adapters/SessionStore.mjs';
 import { manualActivity } from './adapters/ManualActivity.mjs';
 import { activityProvider } from './application/ports/IActivityProvider.mjs';
+import { LessonCalls } from './application/usecases/LessonCalls.mjs';
 import { InstructionCalls } from './application/usecases/InstructionCalls.mjs';
 import { mediaConnection } from './api/mediaConnection.mjs';
 import { participantConnection } from './api/participantConnection.mjs';
@@ -34,7 +35,7 @@ export { authorize } from './application/access.mjs';
 export function createInstruct({
   designatedEnabled, relationshipPath, instructionMedia, instructorName,
   ancestorLabels, classifyClip, authorizePlayback, contentQueryService, contentCatalog, withCatalog, screens, scores, presentation,
-  eventBus, sessionPath, schedule, activities = new Map(), activityValidators = new Map(), lookupOutcome,
+  eventBus, openLessons, lessonCalls, sessionPath, schedule, activities = new Map(), activityValidators = new Map(), lookupOutcome,
   householdId, iam, schoolLearnerDirectory, schoolReads, completion, studyDay, clock, programPath, runPath, newId, logger,
 }) {
   const school = new SchoolRead({ householdId, directory: schoolLearnerDirectory, completion, studyDay, ...schoolReads });
@@ -73,8 +74,12 @@ export function createInstruct({
     eventBus.registerPrivateProtocol(participantProtocol, participantConnection(participant));
     eventBus.registerPrivateProtocol(activityProtocol, lessonConnection(sessions, true));
     eventBus.registerPrivateProtocol(lessonProtocol, lessonConnection(sessions));
+  } else {
+    // Without the learner's own sign-in only the instructor's side of a lesson connects.
+    openLessons?.(lessonProtocol, lessonConnection(sessions));
   }
-  const router = instructRouter({ oversight, assigned, scores: scorePreparation({ ...deps, scores }), sessions, reviews, programs, enrollment, readCourses: new ReadCourses(deps), readToday: new ReadToday(deps), readPerson: new ReadPerson(deps), logger });
+  const calls = new LessonCalls({ householdId, clock, iam, instructorName, lessonCalls });
+  const router = instructRouter({ calls, oversight, assigned, scores: scorePreparation({ ...deps, scores }), sessions, reviews, programs, enrollment, readCourses: new ReadCourses(deps), readToday: new ReadToday(deps), readPerson: new ReadPerson(deps), logger });
   return { router, recordOutcome, sessions, access, oversight };
 }
 

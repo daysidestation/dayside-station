@@ -1,0 +1,51 @@
+name: Mac samples
+run-name: Mac samples ${{ inputs.key }}
+# Asked for by device-builds.yml, which waits for it and reports the result
+# (tools/device/mac-build.sh). A run started that way belongs to the
+# workflow, so a Mac that GitHub cannot place mails nobody.
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: Commit to build
+        required: true
+      key:
+        description: Name of this request
+        required: true
+      targets:
+        description: Mac selections, space separated
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  FIXTURES: tests/_fixtures/device/selections/ci.mjs
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      # The registry drops connections at times (ECONNRESET); one retry, then fail.
+      - run: npm ci --ignore-scripts --legacy-peer-deps || { sleep 15; npm ci --ignore-scripts --legacy-peer-deps; }
+      - uses: swift-actions/setup-swift@v2
+        with:
+          swift-version: '5.10.1'
+      - run: swift --version | grep -E 'Swift version 5[.]10[.]1'
+      - name: Build and inspect public selection
+        env:
+          TARGETS: ${{ inputs.targets }}
+        run: |
+          failed=0
+          for target in $TARGETS; do
+            node "$FIXTURES" build "$target" || { sleep 20; node "$FIXTURES" build "$target"; } || failed=1
+          done
+          exit $failed

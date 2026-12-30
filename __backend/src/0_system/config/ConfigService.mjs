@@ -532,22 +532,6 @@ export class ConfigService {
   }
 
   /**
-   * Get canonical household app path following households/apps/{appName}/ pattern
-   * @deprecated Ignores `householdId` entirely and returns a `households/apps/`
-   *   shape that does not exist in this data tree. Do not use for
-   *   household-scoped paths — use getHouseholdPath() instead.
-   * @param {string} appName - App name (fitness, nutribot, journalist, etc.)
-   * @param {string} [relativePath] - Path relative to app dir (e.g., 'sessions', 'conversations')
-   * @param {string} [householdId] - Household ID (ignored - kept for API compatibility)
-   * @returns {string} Full path: data/households/apps/{appName}/{relativePath}
-   */
-  getHouseholdAppPath(appName, relativePath = '', householdId = null) {
-    const dataDir = this.getDataDir();
-    const basePath = `${dataDir}/households/apps/${appName}`;
-    return relativePath ? `${basePath}/${relativePath}` : basePath;
-  }
-
-  /**
    * Check if a household exists
    * @param {string} householdId - Household ID to check
    * @returns {boolean}

@@ -1,10 +1,32 @@
 // See Skeleton.jsx. Colours and sweep duration are shared tokens (lib/theme/tokens.mjs).
+// The fallbacks are for wall screens and portals, which have no theme around them.
 .ds-skeleton {
   position: relative;
   overflow: hidden;
   width: 100%;
   flex: none;
-  background: var(--ds-skeleton-base);
+  background: var(--ds-skeleton-base, rgb(255 255 255 / 6%));
+}
+
+// A line box from the surrounding font, with the bar at letter height inside it.
+.ds-skeleton-line {
+  position: relative;
+  display: block;
+  width: 100%;
+}
+
+.ds-skeleton-line__bar {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  height: 0.7em;
+  border-radius: 0.25em;
+  transform: translateY(-50%);
+}
+
+.ds-skeleton-line--center > .ds-skeleton-line__bar {
+  left: 50%;
+  transform: translate(-50%, -50%);
 }
 
 // The sweep is a pseudo-element so the base block keeps whatever size and
@@ -17,10 +39,10 @@
   background: linear-gradient(
     90deg,
     transparent 0%,
-    var(--ds-skeleton-sheen) 50%,
+    var(--ds-skeleton-sheen, rgb(255 255 255 / 13%)) 50%,
     transparent 100%
   );
-  animation: ds-skeleton-sweep var(--ds-motion-sweep) ease-in-out infinite;
+  animation: ds-skeleton-sweep var(--ds-motion-sweep, 1600ms) ease-in-out infinite;
 }
 
 // A placeholder is never worth motion sickness.

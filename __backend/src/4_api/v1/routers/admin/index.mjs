@@ -147,6 +147,7 @@ export function createAdminRouter(config) {
     householdAdminService,
     shutdownDiagnostics,
     kioskCooldowns,
+    hardwareNames: config.hardwareNames,
     logger: logger.child?.({ submodule: 'household' }) || logger
   });
   router.use('/household', householdRouter);

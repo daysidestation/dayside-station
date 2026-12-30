@@ -6,8 +6,9 @@ import { createNoOpHomeAutomationGateway } from '#adapters/integrations/noops.mj
 import { Device } from '#apps/devices/services/Device.mjs';
 import { YamlHomeDashboardConfigRepository } from '../../../__app_modules/household/home/server/adapters/persistence/YamlHomeDashboardConfigRepository.mjs';
 import { ToggleDashboardEntity } from '../../../__app_modules/household/home/server/application/home-automation/usecases/ToggleDashboardEntity.mjs';
-import { HOMELINE_SETUP_TTL_MS } from '../../../__app_modules/household/homeline/server/application/CallLeaseService.mjs';
-import { createHomelineLease } from '../../../__app_modules/household/homeline/server/composition.mjs';
+import { CALL_SETUP_TTL_MS } from '../../../__capabilities/calling/server/application/CallLeaseService.mjs';
+import { createCallLease } from '../../../__capabilities/calling/server/composition.mjs';
+import { homelineCallKinds } from "../../../__app_modules/household/homeline/server/composition.mjs";
 import { NewsReporterConfigProjection } from '../../../__app_modules/media/newsreporter/server/adapters/NewsReporterConfigProjection.mjs';
 import { NewsReporterService } from '../../../__app_modules/media/newsreporter/server/application/NewsReporterService.mjs';
 import { isEditionReporter } from '../../../__app_modules/media/newsreporter/server/application/edition/editionConfig.mjs';
@@ -106,13 +107,13 @@ it('reserves each screen in both runs, lets both calls expire, and commands no s
   for (let start = 0; start < 2; start += 1) {
     const time = fakeTime();
     const restored = [];
-    const lease = createHomelineLease({ deviceService, wakeAndLoadService: { execute: wake }, volumeService: volume, clock: time.clock, scheduler: time.scheduler,
+    const lease = createCallLease({ kinds: homelineCallKinds, deviceService, wakeAndLoadService: { execute: wake }, volumeService: volume, clock: time.clock, scheduler: time.scheduler,
       logger: { ...logger, info: (name, fields) => { if (name === 'homeline.device.restored') restored.push(fields); } } });
     for (const { body } of of('homeline')) expect(await lease.reserve({ ...body, callerId: 'sample' })).toMatchObject({ kind: 'ok' });
     // Within one run a screen is taken: that is why each caller has one.
     expect(await lease.reserve({ ...of('homeline')[0].body, callerId: 'sample' })).toMatchObject({ kind: 'busy' });
     expect(time.waiting()).toBe(2);
-    expect(time.pass(HOMELINE_SETUP_TTL_MS - 1)).toBe(0);
+    expect(time.pass(CALL_SETUP_TTL_MS - 1)).toBe(0);
     expect(time.pass(1)).toBe(2);
     await vi.waitFor(() => expect(restored).toHaveLength(2));
     expect(restored.map(row => row.deviceId).sort()).toEqual(of('homeline').map(row => row.body.deviceId).sort());

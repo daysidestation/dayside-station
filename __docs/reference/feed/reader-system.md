@@ -1,361 +1,177 @@
 # Reader System
 
-The Reader is a 2-column Google Reader-style inbox for browsing FreshRSS feed subscriptions. It provides category/feed filtering, adaptive time grouping, progressive pagination, mark-as-read, saved/archive views, and downloaded offline editions — backed by the FreshRSS Google Reader (GReader) API plus the unified feed workspace.
+The Reader is a two-column inbox for the FreshRSS subscriptions of one account. It has five views: today's unread picks, all articles, saved, archived, and downloaded. It reads FreshRSS through the Google Reader (GReader) API and keeps read, saved and archived state in the shared Feed workspace.
+
+Cross-mode state, search, offline storage and the full route list belong to [Feed System Architecture](./feed-system-architecture.md).
 
 ---
 
-## Architecture
+## Files
 
-```
-┌─────────────────────────────────────────────────────────────────────┐
-│                         FreshRSS Server                             │
-│  Google Reader API: /api/greader.php/reader/api/0/                  │
-│  ├─ subscription/list   (feeds + categories)                        │
-│  ├─ stream/contents     (articles from reading-list or feed stream) │
-│  └─ edit-tag            (mark read/unread)                          │
-└────────────────────────────┬────────────────────────────────────────┘
-                             │
-┌────────────────────────────┼────────────────────────────────────────┐
-│  Backend                   │                                        │
-│                            │                                        │
-│  FreshRSSFeedAdapter       │  GReader API wrapper                   │
-│  ├─ getFeeds()             │  Per-user auth via data/auth/freshrss  │
-│  ├─ getCategories()        │                                        │
-│  ├─ getItems()             │  Continuation-based pagination         │
-│  ├─ markRead()             │                                        │
-│  └─ markUnread()           │                                        │
-│                            │                                        │
-│  Feed API Router           │  /api/v1/feed/reader/*                 │
-│  ├─ GET  /feeds            │  List subscriptions                    │
-│  ├─ GET  /categories       │  List categories                       │
-│  ├─ GET  /items            │  Single-feed item fetch                │
-│  ├─ GET  /stream           │  Smart stream (two modes)              │
-│  └─ POST /items/mark       │  Mark read/unread                      │
-└────────────────────────────┬────────────────────────────────────────┘
-                             │
-┌────────────────────────────┼────────────────────────────────────────┐
-│  Frontend                  │                                        │
-│                            │                                        │
-│  Reader.jsx                │  Orchestrator — state, fetch, grouping │
-│  ├─ ReaderSidebar.jsx      │  Category/feed filter panel            │
-│  └─ ArticleRow.jsx         │  Expandable article accordion          │
-│                            │                                        │
-│  Reader.scss               │  Responsive layout + mobile drawer     │
-└─────────────────────────────────────────────────────────────────────┘
-```
-
-### Files
+Paths are under `__app_modules/media/feed/`.
 
 | File | Purpose |
 |------|---------|
-| `__app_modules/media/feed/server/adapters/FreshRSSFeedAdapter.mjs` | GReader API wrapper (auth, fetch, pagination) |
-| `__app_modules/media/feed/server/api/feed.mjs` | Reader API routes (stream, feeds, mark) |
-| `__app_modules/media/feed/browser/Reader/Reader.jsx` | Main component — state, fetching, grouping |
-| `__app_modules/media/feed/browser/Reader/ReaderSidebar.jsx` | Sidebar with category/feed filters |
-| `__app_modules/media/feed/browser/Reader/ArticleRow.jsx` | Article row with accordion expand |
-| `__app_modules/media/feed/browser/Reader/Reader.scss` | Styles + responsive + mobile drawer |
-| `tests/live/flow/feed/feed-reader-inbox.runtime.test.mjs` | 8 Playwright UI tests |
-| `tests/live/flow/feed/feed-reader-ai-explained.runtime.test.mjs` | Filtered-feed adaptive grouping test |
+| `server/adapters/FreshRSSFeedAdapter.mjs` | GReader API wrapper: feeds, categories, items, read and unread marks |
+| `server/application/services/FeedReaderService.mjs` | Reader access, missing previews, marking and dismissing |
+| `server/application/services/FeedReaderTimelineService.mjs` | The article stream: paging, day windows, feed filters, icons |
+| `server/application/services/FeedDailyReader.mjs` | Selects and stores the daily picks |
+| `server/application/services/dailyStoryRanking.mjs` | Ranks the candidates for the daily picks |
+| `server/api/feed.mjs` | Routes |
+| `browser/Reader/Reader.jsx` | Views, loading, grouping, list window |
+| `browser/Reader/ReaderSidebar.jsx` | Subscriptions: category and feed filters, priority stars |
+| `browser/Reader/ArticleRow.jsx` | One article row and its open state |
+| `browser/Reader/ReaderYouTubePlayer.jsx` | Inline player for a YouTube article |
+| `browser/Reader/useReaderMenu.jsx` | Context menus on rows, groups, feeds and categories |
+| `browser/Reader/ReaderBulkDialog.jsx`, `readerBulk.js` | "Mark all as read/unread" for a feed, a category or everything |
+| `browser/Reader/Reader.scss` | Layout, rows, phone drawer |
+
+The adapter takes the account's API key from the `freshrss` user credential. It calls `/api/greader.php/reader/api/0/` on the FreshRSS server: `subscription/list`, `tag/list`, `stream/contents`, `stream/items/contents` and `edit-tag`.
 
 ---
 
-## Backend: Stream Endpoint
+## Views
 
-`GET /api/v1/feed/reader/stream` is the primary data endpoint. It operates in two modes depending on whether feeds are being filtered.
+The view is in the URL as `?view=`. With no `view`, the Reader opens **Unread**, or **All** when the URL carries `?feeds=`.
 
-### Two Fetch Modes
+| View | Source | Contents |
+|------|--------|----------|
+| `unread` | `GET /feed/search?state=unread&mode=reader&daily=1` | Up to 12 daily picks, one group named "Today's picks" |
+| `all` | `GET /feed/reader/stream` | The FreshRSS stream, optionally narrowed with `?feeds=` |
+| `saved`, `archived` | `GET /feed/search?state=...&mode=reader` | Account history. Saved items stay available after normal history expires |
+| `offline` | IndexedDB on this device | Up to 100 downloaded articles |
 
-| | Unfiltered (default) | Filtered (feeds param set) |
-|---|---|---|
-| **Stream source** | `user/-/state/com.google/reading-list` | Single feed: feed's own stream ID; Multi-feed: reading-list + post-filter |
-| **Batch size** | 200 items fetched, trimmed to N distinct days | 50 per page (single feed) or 200 + filter (multi) |
-| **Day trimming** | Yes — `?days=3` (default) limits to 3 distinct calendar days | No — returns all items in the batch |
-| **Continuation** | Synthetic (microsecond timestamp of oldest trimmed item) or FreshRSS native | FreshRSS native continuation token |
-| **Exhaustion** | `exhausted = false` when day-trimming produces a continuation; true only when FreshRSS returns no more | `exhausted = true` when FreshRSS returns no continuation and items < fetchCount |
+The Subscriptions sidebar exists only in the `all` view.
 
-### Query Parameters
+### Daily picks
 
-| Param | Type | Default | Description |
-|-------|------|---------|-------------|
-| `days` | number | 3 | (Unfiltered only) Number of distinct calendar days to include |
-| `count` | number | 50/200 | Items to fetch from FreshRSS |
-| `continuation` | string | — | Pagination cursor (FreshRSS microsecond timestamp) |
-| `excludeRead` | string | — | `"true"` to exclude read items |
-| `feeds` | string | — | Comma-separated feed IDs to filter by |
+`FeedDailyReader` chooses at most 12 stories per account and local date.
 
-### Item Enrichment
+1. It reads up to three pages of 100 items from the reading list. A starred feed with no item in those pages is read separately, up to eight feeds. All reads share a 3.5-second limit.
+2. It drops items that are read, archived, muted, undated or dated in the future. An article counts as archived when it is older than the inbox window: 3 days, or 7 days for a starred feed. Saving or restoring it takes it out of that rule.
+3. It ranks the rest. A starred feed ranks higher, at most two stories come from one publication, near-identical titles are dropped, and a repeated subject ranks lower. When a decision gateway is configured it also scores news value and chooses the lead story. Without one, or after a failure, the ranking works without those scores.
+4. It stores the picks in the account state. During the day it adds stories only while there are fewer than 12, so the list does not change under the reader.
 
-Each raw GReader item is enriched before returning:
+Yesterday's picks return only when there are not enough new stories. The unread badge on the Reader tab counts the picks that are still unread.
+
+---
+
+## Stream endpoint
+
+`GET /api/v1/feed/reader/stream` returns `{ items, continuation, nextCursor, exhausted }`. `nextCursor` equals `continuation`. `exhausted` is true when there is no continuation.
+
+| Param | Default | Description |
+|-------|---------|-------------|
+| `feeds` | none | Comma-separated feed IDs |
+| `count` | 200, or 50 with `feeds` | Items to fetch, 1 to 500 |
+| `continuation` | none | Cursor from the previous page |
+| `excludeRead` | off | `true` leaves out read items |
+| `days` | none | 1 to 30. Without `feeds`, limits the page to this many distinct calendar days |
+
+- One feed ID reads that feed's own stream. Several IDs read the whole reading list and keep the items of those feeds, so a page can hold few items or none and still have a continuation.
+- `days` can cut a page in the middle. The cursor then has the form `days:<items already returned>:<FreshRSS cursor>`. The next call reads the same upstream page again and skips what was returned. Treat every cursor as opaque.
+- The Reader itself sends `count=100`, or `count=50` with `feeds`. It does not send `days`.
+
+### Item fields
 
 | Field | Source |
 |-------|--------|
-| `isRead` | `user/-/state/com.google/read` tag presence (exact match, not substring) |
-| `preview` | First 200 chars of content with HTML stripped |
-| `tags` | Category labels extracted from `/label/` categories |
-| `feedSiteUrl` | For YouTube: channel URL from feed XML URL; otherwise: feed URL origin |
-
-### Continuation Token Format
-
-FreshRSS GReader continuation tokens are **microsecond timestamps** (16 digits, e.g., `1771443079678903`). When the backend generates a synthetic continuation from day-trimming, it uses:
-
-```javascript
-String(Math.floor(new Date(oldest.published).getTime() * 1000))
-```
-
-`getTime()` returns milliseconds — multiply by 1000 for microseconds. Using `/ 1000` (seconds) produces a 10-digit token that FreshRSS interprets as ~1970, returning 0 items.
-
-### Day-Based Trimming (Unfiltered Only)
-
-The unfiltered stream fetches 200 items from the reading-list, then trims to the first N distinct calendar days:
-
-1. Walk items chronologically, tracking distinct `year-month-day` keys
-2. Include items while `distinctDays.size < targetDays` or the item belongs to an already-seen day
-3. Stop at the first item from a new day beyond the limit
-4. If trimmed: generate synthetic continuation from oldest included item, set `exhausted = false`
-
-This means the initial load shows a manageable window (e.g., 3 days) while progressive pagination loads deeper pages.
+| `isRead` | A category that ends in `/state/com.google/read` |
+| `content` | Sanitized article HTML |
+| `preview` | First 200 characters of the text |
+| `tags` | Names from the `/label/` categories |
+| `iconUrl` | Icon proxy path for the feed, or for the article when the feed has no address |
+| `state` | The account's read, saved and archived state |
 
 ---
 
-## Frontend: Reader Component
+## Loading and position
 
-### State
-
-| State | Type | Purpose |
-|-------|------|---------|
-| `feeds` | Array | All subscriptions from `/reader/feeds` |
-| `articles` | Array | Current article list (appended on scroll) |
-| `continuation` | string/null | Next-page cursor |
-| `exhausted` | boolean | True when no more content exists |
-| `activeFeeds` | Set | Feed IDs decoded from the shareable `?feeds=` URL parameter |
-| `activeView` | string | `all`, `unread`, `saved`, `archived`, or device-local `offline` from `?view=` |
-| `collapsedGroups` | Set | Group keys that are collapsed |
-| `drawerOpen` | boolean | Mobile sidebar drawer visibility |
-| `loading` / `loadingMore` | boolean | Loading states for initial/append |
-
-### Fetch Logic
-
-`fetchStream(continuation, append)` builds the API call:
-
-- **Unfiltered** (`activeFeeds` empty): `?days=3`
-- **Filtered** (`activeFeeds` has entries): `?count=50&feeds=id1,id2,...`
-- **Pagination**: passes `?continuation=...` when appending
-- **Unread, Saved, Archived**: query canonical 12-month Reader history with `GET /feed/search?mode=reader&state=...`; Saved snapshots remain addressable beyond normal history retention
-
-Changing `activeFeeds` aborts the obsolete request and starts a fresh fetch. Reader keeps independent subscription-list and inbox errors so partial failures do not blank useful content. The sidebar says “No feeds found” only after a successful empty subscription read; a loading or failed read does not imply an empty account.
-
-### Infinite Scroll
-
-An `IntersectionObserver` watches a sentinel div at the bottom of the article list. When visible (with 200px root margin), it calls `fetchStream(continuation, true)` to append the next page. The sentinel is only rendered when `continuation` is non-null.
-
-The rendered list is measured and windowed to at most 60 mounted group/article rows. Top and bottom spacers preserve the full scroll range, and measured row heights correct the estimate without discarding the current anchor. The route-level workspace snapshot retains loaded articles, filters, collapsed groups, and the scroll offset when switching modes.
-
-The shell's `Aa` menu persists theme, text size, line spacing, reading width, density, and the optional Scroll session boundary in the account workspace. Existing browser-local preferences migrate to the account when no server preference exists. Reading typography applies to expanded Reader articles and extracted Scroll articles. Reader and Scroll persist account-scoped item/offset checkpoints; Reader, Headlines, and Scroll also record visits used to label newer material.
-
-### Filtering
-
-| Action | Behavior |
-|--------|----------|
-| Click feed name | Independently toggle that feed in `activeFeeds`; no keyboard modifier is required |
-| Click category label | Toggle all feeds in that category |
-| Click "View All" | Clear `activeFeeds` entirely |
-| Expand/collapse a category (click arrow) | Change disclosure only; selection is preserved |
-| Mobile filter actions | Keep the drawer open for multi-feed selection; Close completes the selection |
-
-### Mark as Read
-
-- **Single article**: Expanding an unread article sends `PATCH /items/state` with `action: "read"`.
-- **Group batch**: "Mark all read" sends one mutation for the unread IDs.
-- **Save/archive**: Expanded articles expose independent, reversible actions.
-- Failed optimistic mutations roll back; successful mutations offer Undo. FreshRSS synchronization may report `pending` while local state remains authoritative.
-
-### Notes, highlights, and offline editions
-
-Expanded articles expose notes and quoted highlights. Capturing a selection stores a portable `TextQuoteSelector` locator containing exact text plus short prefix/suffix context. Notes are account-scoped and included in Feed export/import.
-
-The Download action stores the normalized item and currently available detail in user-scoped IndexedDB. The `?view=offline` Reader view lists up to 100 device-local editions, and Scroll detail can fall back to a downloaded edition when its API request fails. Cached annotations remain readable; note creation/edit/delete and read/save/archive actions queue in user-scoped local storage and replay in order when connectivity returns. Reader and Scroll detail show pending note changes over the latest server or cached notes, including changes queued after an article closed. Open tabs refresh their view when another tab changes the note queue. Reader also applies queued item actions to mounted rows and downloads. After an item queue drains, it reloads the current stream or history filter through the number of pages already loaded, keeping the existing rows visible until the server replies. A later edit or deletion of a pending note follows the earlier write during replay. Remote media availability still depends on the original resource.
+- Each view and feed filter owns its request. A change cancels the previous one. A request that takes longer than ten seconds becomes an error with Retry; rows already on screen stay.
+- Subscriptions and articles have separate errors, so one can fail while the other works. "No feeds found" appears only after a successful read of an empty subscription list.
+- An `IntersectionObserver` on the last element loads the next page, with a 200 px margin. In Saved and Archived, taking an article out of the view shifts later pages, so the Reader reads the loaded pages again before it adds one.
+- The first search starts an import of FreshRSS history. While it runs, the Reader checks up to five times with growing waits, then leaves Refresh to the reader.
+- The list mounts at most 60 rows. Spacers above and below keep the scroll range.
+- A snapshot in memory keeps the loaded articles, cursor, view, feeds and scroll offset while the reader visits another Feed mode. The account checkpoint keeps the first visible article and the offset, for the unfiltered `all` view only.
+- Articles published after the previous visit are marked "New".
+- After queued item actions reach the server, the Reader reloads the pages it had, with the existing rows visible until the answer arrives.
 
 ---
 
-## Adaptive Time Grouping
+## Subscriptions sidebar
 
-Articles are grouped into collapsible sections with time-based headers. The grouping level adapts to data density.
+Feeds are grouped by their first FreshRSS category, in alphabetical order with "Uncategorized" last. Categories start collapsed.
 
-### Grouping Levels
+| Action | Result |
+|--------|--------|
+| Feed name | Adds or removes that feed from the filter. No modifier key is needed |
+| Category name | Adds or removes all its feeds |
+| Category arrow | Shows or hides its feeds. The filter does not change |
+| "All feeds" | Clears the filter |
+| Star | Prioritizes the feed: ranked higher for the daily picks and eligible for 7 days |
+| Right-click or the menu key | "Show only this", expand or collapse, "Mark all as read…" and "Mark all as unread…" |
 
-| Level | Key Format | Label Example |
-|-------|-----------|---------------|
-| Day | `2026-1-18` | "Today", "Yesterday", "Fri, Feb 6" |
-| Week | `2026-1-13` (Monday) | "Week of Feb 10" |
-| Month | `2026-1` | "February 2026" |
-| Season | `2026-0` | "Winter 2026" |
-| Year | `2026` | "2026" |
+"Mark all" first collects every matching article from the stream, then asks for confirmation. It collects before it changes anything because marking articles during paging moves the cursor and skips some.
 
-### Season Mapping
-
-| Months | Season | Year Rule |
-|--------|--------|-----------|
-| Dec (11) | Winter | Next year (Dec 2025 → Winter 2026) |
-| Jan–Feb (0–1) | Winter | Same year |
-| Mar–May (2–4) | Spring | Same year |
-| Jun–Aug (5–7) | Summer | Same year |
-| Sep–Nov (8–10) | Fall | Same year |
-
-### `smartGroup(articles, isFiltered)` Algorithm
-
-1. **Unfiltered mode**: always returns day grouping (the 3-day window is dense enough)
-2. **Filtered mode**: iterates through groupers in order: day → week → month → season → year
-3. For each grouper, computes `avg = articles.length / groups.length`
-4. Returns the first grouping where `avg >= 3` (at least 3 articles per group on average)
-5. Fallback: year grouping (coarsest)
-
-**Example**: AI Explained feed has 15 articles across 15 different days. Day grouping gives avg 1.0, week gives ~2.1, month gives ~2.5, season gives **7.5** → season grouping is selected, producing "Winter 2026" (7) and "Fall 2025" (8).
+A category name is pressed when all its feeds are selected and mixed when some are.
 
 ---
 
-## Sidebar: ReaderSidebar Component
+## Article rows
 
-### Category Organization
+A closed row shows the unread dot, icon, feed name, title, preview and time. The feed name is hidden when the list is narrowed to one feed. Times under a day are relative; older ones show the date.
 
-Feeds are grouped by their first category label (from FreshRSS), sorted alphabetically with "Uncategorized" last. All categories start collapsed.
+- Opening an unread article marks it read. In Unread the row stays until it is closed.
+- An open article shows its sanitized HTML at full length. An article from history without content is fetched from `GET /feed/items/:slug`. A YouTube article gets the inline player.
+- Actions: Save, Archive or Restore, Mark read or unread. The More menu and the row's context menu add Create note, Open original and Download for offline reading.
+- **Create note** opens a draft in the Notes app with the title, source, link and a short excerpt.
+- A group header can collapse its group and mark it read or unread, in requests of at most 200 articles.
 
-### Split Click Targets
-
-The category header has two click zones:
-
-| Element | Click Action |
-|---------|-------------|
-| Arrow (▾) | Expand/collapse the category to show/hide feeds. If expanding a category whose feeds are all actively filtered, auto-removes that filter. |
-| Category label | Filter by all feeds in the category (toggles all on/off). Replaces current selection unless Ctrl/Cmd held. |
-
-### Active State
-
-- Individual feed: highlighted when its ID is in `activeFeeds`
-- Category header: highlighted when **all** its feeds are in `activeFeeds`
+State changes go through `PATCH /api/v1/feed/items/state`. A failed request rolls the row back. A change accepted here whose FreshRSS write fails stays in effect with `syncStatus: "pending"` and is retried. See [Feed System Architecture](./feed-system-architecture.md#feeditem-shape) for the queues.
 
 ---
 
-## ArticleRow Component
+## Time groups
 
-Each article renders as a single-line row that expands into an accordion on click.
+`smartGroup(articles, isFiltered)` groups the list. Articles without a valid date go in a last group, "Publication date unknown".
 
-### Collapsed State
+- `all` without a feed filter, and `offline`: always by day.
+- With a feed filter, and in Saved and Archived: the first of day, week, month, season, year that averages at least 3 articles per group. If none does, year.
 
-```
-[favicon] [title...] · Feed Name · [preview text...]     [time] [tag]
-```
+| Level | Label example |
+|-------|---------------|
+| Day | "Today", "Yesterday", "Fri, Feb 6" |
+| Week (starts Monday) | "Week of Feb 9" |
+| Month | "February 2026" |
+| Season | "Winter 2026". Winter is December to February and takes the year of its January |
+| Year | "2026" |
 
-- **Favicon**: Google CDN for most feeds; proxied via `/api/v1/feed/icon` for YouTube channels (resolves og:image from channel page)
-- **Title**: truncates with ellipsis (flex shrinkable)
-- **Feed name**: italic, middot-delimited, hidden on mobile
-- **Preview**: first 200 chars of content, emojis stripped, hidden on mobile
-- **Time**: relative ("5m ago", "3h ago") or absolute ("Feb 6 2:30 PM")
-- **Tag**: colored badge from first FreshRSS label
-
-### Expanded State
-
-Shows article metadata (feed title, author, date), full HTML or plain-text
-content (capped at 400px with fade gradient, "Read more" to uncap), and "Open
-original" link. While the row is open, a resize observer recalculates whether
-the visible content exceeds its cap; it disconnects when the row closes so a
-phone rotation can reveal or remove "Read more" without reopening the article.
-
-### Read/Unread Styling
-
-| State | Row background | Title color | Preview color |
-|-------|---------------|-------------|---------------|
-| Unread | `#fffde7` (pale yellow) | `#1a1b1e` (dark) | `#999` |
-| Read | white | `#666` (gray) | `#bbb` (lighter) |
+Example: 15 articles on 15 different days average 1.0 per day, about 2.1 per week, 2.5 per month and 7.5 per season, so they are grouped by season.
 
 ---
 
-## Mobile Responsive (≤768px)
+## Phone layout (under 768 px)
 
-### Layout Changes
-
-| Desktop | Mobile |
-|---------|--------|
-| 2-column grid (220px sidebar + inbox) | Single column, full width |
-| Sidebar always visible | Sidebar hidden; hamburger menu opens drawer |
-| Feed name + preview shown | Hidden to save space |
-| Title max-width 40% | Title max-width 70% |
-
-### Hamburger + Drawer
-
-- **Toolbar**: inline row at top of inbox with hamburger icon and filter status text ("All Articles" or "2 feeds selected")
-- **Drawer**: 260px fixed panel sliding from left with dark backdrop overlay
-- **Auto-close**: selecting a feed/category/clear-all closes the drawer automatically
-
-### No Horizontal Scroll
-
-Enforced at multiple levels:
-- `.reader-inbox`: `overflow-x: hidden`
-- `.article-row`: `overflow: hidden`
-- `.article-row-header`: `overflow: hidden; min-width: 0`
-- `.article-title`: `flex: 0 1 auto` (shrinkable with ellipsis)
-- `.article-expanded`: `overflow-x: hidden; word-break: break-word`
-- `.article-content`: `max-width: 100%`
+- One column. In the `all` view a Subscriptions button in the toolbar opens the sidebar as a drawer. A number on the button shows how many feeds are selected.
+- The drawer stays open while feeds are chosen, so several can be picked by touch. Close, Escape or a tap on the backdrop closes it. "Show only this" and "Mark all" close it too.
+- The open drawer is a modal dialog: it holds the keyboard focus and returns it to the Subscriptions button.
 
 ---
 
-## API Reference
+## Other Reader routes
 
-### `GET /api/v1/feed/reader/feeds`
-
-Returns all FreshRSS subscriptions with categories.
-
-### `GET /api/v1/feed/reader/categories`
-
-Returns category list.
-
-### `GET /api/v1/feed/reader/stream`
-
-Smart stream with two modes. See [Two Fetch Modes](#two-fetch-modes) above.
-
-**Response:**
-```json
-{
-  "items": [{ "id": "...", "title": "...", "isRead": false, "preview": "...", ... }],
-  "continuation": "1771443079678903",
-  "exhausted": false
-}
-```
-
-### `GET /api/v1/feed/reader/items`
-
-Direct item fetch for a single feed. Requires `?feed=<feedId>`.
-
-### `POST /api/v1/feed/reader/items/mark`
-
-Legacy compatibility endpoint for marking Reader items read or unread. Current clients use `PATCH /api/v1/feed/items/state`, which also handles save and archive state consistently across Reader, Headlines, Scroll, and Search.
-
-**Body:**
-```json
-{
-  "itemIds": ["tag:google.com,2005:reader/item/00064b1e3b810bb7"],
-  "action": "read"
-}
-```
-
-New clients use the unified `PATCH /api/v1/feed/items/state` endpoint for read, unread, save, unsave, archive, and unarchive. The legacy Reader mark endpoint remains for compatibility. Local mutations roll back on request failure; an accepted local mutation whose FreshRSS write fails remains visible with `syncStatus: "pending"` and is retried durably. Overlapping actions for one item rebase from the last acknowledged state by action group, so a failed save cannot undo an acknowledged read and a late save response cannot overwrite newer read state.
+| Method and path | Purpose |
+|-----------------|---------|
+| `GET /api/v1/feed/reader/feeds` | Subscriptions with categories |
+| `GET /api/v1/feed/reader/categories` | Categories |
+| `GET /api/v1/feed/reader/items?feed=<id>` | Items of one stream |
+| `POST /api/v1/feed/reader/items/mark` | Marks up to 200 `itemIds` with `action` `read` or `unread`, in FreshRSS only. The browser uses `PATCH /api/v1/feed/items/state` |
 
 ---
 
 ## Tests
 
-### `feed-reader-inbox.runtime.test.mjs` (8 tests)
-
-| Test | Validates |
-|------|-----------|
-| 2-column layout + day groups | Grid structure, day headers present |
-| Article row elements | Title, favicon, time, feed name, preview |
-| Accordion expand/collapse | Click to expand, content visible, collapse |
-| Mark as read on expand | Fires POST /items/mark, optimistic class update |
-| Sidebar categories collapsed by default | Arrow has `.collapsed`, no feed items visible |
-| Feed filter toggle | Click feed → active class, filtered stream, deselect returns to full |
-| Day-based batching | Initial load ≤3 day groups |
-| Infinite scroll | Scrolling loads more articles beyond initial batch |
-
-### `feed-reader-ai-explained.runtime.test.mjs` (1 test)
-
-Validates adaptive grouping end-to-end: opens reader, expands Tech category, filters AI Explained, verifies articles load from full backlog (not limited to 3-day window), checks that sparse feed uses coarser grouping (season/year instead of daily), and confirms "End of Available Articles" appears when feed is exhausted.
+- `browser/Reader/Reader.test.jsx` and `ArticleRow.test.jsx`: views, filters, grouping, drawer and row behaviour.
+- `tests/live/flow/feed/feed-reader-inbox.runtime.test.mjs`: layout, rows, opening, marking read, sidebar and paging against a running station.
+- `tests/live/flow/feed/feed-reader-youtube-render.runtime.test.mjs`: the inline player.
+- `tests/live/flow/feed/feed-reader-ai-explained.runtime.test.mjs`: a sparse feed gets coarse groups. It needs a "Tech" category and a feed named "AI Explained" in the account.

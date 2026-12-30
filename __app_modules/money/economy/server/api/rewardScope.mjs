@@ -7,11 +7,22 @@ export function resolveRewardScope(req, { action = 'earnings.roster.rewards.read
   if (!['GET', 'HEAD'].includes(req.method)) deny();
   const access = req.accessData;
   const station = req.screenAccess;
-  if (!station && !access) deny(401);
+  // Off and Warn: today's checks have already let this request in, and Warn only
+  // logs what the rules would refuse. The composition says so explicitly; without
+  // its word the request is held to the rules.
+  const open = req.accessEnforced === false && !station && !access;
+  if (!open && !station && !access) deny(401);
   if (!household || (station && access)) deny();
   let actor = null, screen = null, revision, contexts, fields, actions;
   let subjects = req.rewardSubjects?.() ?? [];
-  if (station) {
+  if (open) {
+    subjects = displayLearners;
+    contexts = rewards ? ['earnings', 'fitness', 'school', 'piano', 'arcade'] : ['earnings'];
+    actions = [rewards ? 'earnings.history' : action];
+    fields = ['identity', 'silver', 'rewards', 'standings'];
+    // Gold is only for the bank.
+    if (action === 'economy.history') fields.push('gold', 'history');
+  } else if (station) {
     const rows = station.operations.filter(row => row.operation === req.method + ' /api/v1' + operation && row.kind === 'view');
     if (!rows.length || !req.screen?.shared || req.screen.householdId !== household || req.authIdentity) deny();
     subjects = subjects.filter(id => displayLearners.includes(id));

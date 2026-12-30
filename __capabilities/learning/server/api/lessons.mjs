@@ -117,10 +117,10 @@ export function preparationRouter({ lessons, actorFor, artwork, cards, log }) {
       }
     };
   }
-  router.get(
-    '/',
-    handle((_, actor) => workflow.mine(actor)),
-  );
+  const mine = handle((_, actor) => workflow.mine(actor));
+  // A screen at home where nobody signed in has no lessons of its own.
+  router.get('/', (req, res, next) => (req.openAtHome && !actorFor(req)?.id
+    ? res.set('Cache-Control', 'no-store').json([]) : mine(req, res, next)));
   router.get('/:id', handle(workflow.open));
   router.put('/:id', handle(workflow.edit));
   router.post(

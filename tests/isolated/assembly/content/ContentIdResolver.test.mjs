@@ -121,10 +121,8 @@ describe('ContentIdResolver', () => {
     expect(result.localId).toBe('12345');
   });
 
-  test('Layer 4: defaults no-colon input to media adapter', () => {
-    const result = resolver.resolve('sfx/intro');
-    expect(result.source).toBe('media');
-    expect(result.localId).toBe('sfx/intro');
+  test('Layer 4: a bare value that names no list resolves to nothing', () => {
+    expect(resolver.resolve('sfx/intro')).toBeNull();
   });
 
   test('handles space-after-colon YAML quirk', () => {
@@ -216,12 +214,9 @@ describe('ContentIdResolver — Layer 4a bareNameMap', () => {
     expect(result).not.toHaveProperty('adapter');
   });
 
-  test('Layer 4b: bare name not in bareNameMap falls back to media', () => {
+  test('a bare name not in bareNameMap resolves to nothing', () => {
     const resolver = new ContentIdResolver(catalogFor(registry), { bareNameMap: { fhe: 'menu' } });
-    const result = resolver.resolve('sfx/intro');
-    expect(result.source).toBe('media');
-    expect(result.localId).toBe('sfx/intro');
-    expect(result).not.toHaveProperty('adapter');
+    expect(resolver.resolve('sfx/intro')).toBeNull();
   });
 
   test('Layer 4a: collision priority — menu wins over program', () => {

@@ -1,17 +1,16 @@
 # Piano lesson credit — the session good-faith judgement
 
 A piano video lesson counts when the child watched it **and took part at the
-keyboard in good faith**. Each finished sitting gets one quiet 0–10 good-faith
+keyboard in good faith**. Each finished sitting gets one 0–10 good-faith
 score from the decision gateway, judged on a minimal MIDI log of what was
 played; the child never sees it. Below the pass score the lesson asks for a
 short warm-up before it counts. During the lesson, the "still there?" check-in
 climbs a five-rung presence ladder — one note up to two hands-together scales —
 each time it is answered with no real playing since the last one.
 
-**Owner ruling (2026-11-12): "let's not trust our ratings — just evaluate
-engagement by non-spam, good-faith detection via the Decision gateway."**
-Per-lesson expectation targets (AI rubric ratings and measured rates) no longer
-decide credit; the nightly rating job makes no model calls.
+Credit rests on good-faith detection only. Per-lesson expectation targets (AI
+rubric ratings and measured rates) do not decide it: the ratings showed no
+correlation with measured engagement (Spearman ≈ 0 over 3,433 lessons).
 
 Code: `__app_modules/learning/piano/portable/practice/` (pure rules, shared by the
 kiosk and the server — `sittingGoodFaith.mjs` is the judge's state and rubric,
@@ -95,7 +94,7 @@ no image, no audio, no identifiers):
 | `lesson` | `lengthMin`, `watchedMin`, `preschool`, `notesPlayed`, `notesShown`, `notesSetAsideAsNoise` (mashing removed by the filter), `distinctPitches`, `playingStretches` (silence > 10 s splits) |
 | `presence` | `checkIns`, `answered`, `peakRung` (0–4), `minimalCheckIns`, `log[]` of `{ atMin, asked: 'note'\|'scale', rung, answered, minimal }` — `peakRung` and `minimalCheckIns` are re-derived from the log on the server, never taken as sent |
 
-**Rubric v2 (2026-11-13).** The state shows the presence ladder (above) and the
+**Rubric v2.** The state shows the presence ladder (above) and the
 instructions add one sentence: "Each check-in's `rung` says how hard it was (0
 one note, 1 one scale, 2 two scales, 3 a hands-together scale, 4 two); it
 climbs only when the check-in before it was answered with no real playing
@@ -130,7 +129,7 @@ the sitting(s) had **≥ 6 practice-like notes or an answered presence check-in*
 otherwise (nobody there, drum loop only, mashing only) the largest warm-up.
 Benefit of the doubt: a judge that is off or slow never costs a child a lesson.
 
-### Calibration (2026-11-13, rubric v2) — passed, so v2 is live
+### Calibration (2026-11-13, rubric v2, live)
 
 Same command, same 421 sittings, but the check-ins are replayed by the presence
 ladder itself (`presenceLadder.replayLadder`: rung intervals, keepalive
@@ -147,7 +146,7 @@ Errors 0 in both. Mean scores: engaged 8.3 (school) / 8.6 (preschool),
 low-touch 7.2 / 7.4, absentee 0.4 / 0.2, rhythm-loop 1.6. Cost unchanged:
 ≈ 4,750 input tokens, $0.084 per run.
 
-### Calibration (2026-11-12, rubric v1) — passed, so the judge is on
+### Calibration (2026-11-12, rubric v1, the floor v2 is held to)
 
 `node __app_modules/learning/piano/cli/piano-goodfaith-calibrate.cli.mjs`
 (every engagement-audit sitting + 6 synthetic mash sittings, 421 calls). The
@@ -165,8 +164,8 @@ engaged + low-touch ≤ 5 %, absentees caught ≥ 90 %, overall and per cohort.
 
 Mean scores: engaged 8.4 (school) / 8.7 (preschool), low-touch 7.5 / 7.6,
 absentee 0.5 / 0.2. Two runs gave identical numbers. Cost: ~4,600 input tokens,
-**≈ $0.0002 per sitting** ($0.08 for the whole set). The earlier burst-level
-`yesNo` judge failed the same kind of check (accuracy 0.48) and stays off.
+**≈ $0.0002 per sitting** ($0.08 for the whole set). The burst-level
+`yesNo` judge fails the same kind of check (accuracy 0.48) and stays off.
 
 ## Credit
 
@@ -174,8 +173,8 @@ At the watch threshold:
 
 | Case | Outcome |
 |---|---|
-| Lesson not in the index, or the learner's `engagement_gate: false` | today's rule (watched + any play-along) — `unenforced` |
-| Old kiosk bundle (no `practice` in the post) and `legacy_clients` not `false` | today's rule — `legacy` |
+| Lesson not in the index, or the learner's `engagement_gate: false` | watched + any play-along — `unenforced` |
+| Old kiosk bundle (no `practice` in the post) and `legacy_clients` not `false` | watched + any play-along — `legacy` |
 | best judged sitting ≥ pass score (6; preschool 3) | `credited` (`source: model`) |
 | judged below the pass score | `drill-owed`, warm-up sized from the floored score, until its reps are passed → `credited-after-drills` |
 | no judgement | the lenient rule (`source: fallback`): `credited`, or `drill-owed` at score 0 |
@@ -232,10 +231,10 @@ the server and the kiosk.
 
 Without `split`, or for a lesson at or under the limit, nothing changes.
 
-## The lesson index (formerly "the expectation record")
+## The lesson index
 
 `data/content/piano/lesson-expectations/<showKey>.json` (one file per show) plus
-`_measured.json`. Since 2026-11-12 these files are only the **index**: a record
+`_measured.json`. These files are only the **index**: a record
 means the lesson sits in an engagement-gated course, and its `showKey` /
 `seasonKey` key preschool mode. Their `targetNpm`, `level`, `levelScore` and
 `source` are kept on disk but **not read for credit**.
@@ -243,16 +242,13 @@ means the lesson sits in an engagement-gated course, and its `showKey` /
 **The job** (`piano-lesson-expectations`, nightly `40 3 * * *`,
 `POST /api/v1/harvest/piano-lesson-expectations`) runs **index-only**: no
 decision gateway, no caption fetch, no rating call. An existing record is never
-rewritten; a new lesson gets a `source: 'default'` record. The 2026-11-12 rubric
-run (3,433 lessons; Spearman ≈ 0 against measured engagement) is why the ratings
-were dropped.
+rewritten; a new lesson gets a `source: 'default'` record. 
 
 ## The presence ladder
 
 The idle check-in (sequential courses, human notes only) climbs one rung each
 time it comes round with no real playing since the last answer, and gets
-harder to dismiss (owner, 2026-11-13: "if they're just doing the bare minimum,
-just to press the notes to move on, I want to make that increasingly difficult").
+harder to dismiss, so pressing notes only to move on becomes more work.
 Rules: `portable/practice/presenceLadder.mjs` (shared by the kiosk's
 `useEngagementGate` and the calibration replay).
 
@@ -295,8 +291,7 @@ opens when `keepalive_factor` × the current interval (default 2 × 90 s = 3 min
 has passed since the answer and the evidence so far is *none*. A child who is
 really playing never trips it. `keepalive_deadline: false` turns it off.
 
-**Every lesson video starts at the note** (owner, 2026-11-13: "the run reset on
-each lesson video"). Nothing carries over — not to the next video, not to a
+**Every lesson video starts at the note.** Nothing carries over — not to the next video, not to a
 reopened or rewatched lesson, not across the day. Each sitting reports its
 `peakRung` and `minimalCheckIns` (answered minimal check-ins) on every
 play/log post; the server keeps them per sitting (max-merge) and on the
@@ -346,8 +341,8 @@ burst (`POST /api/v1/piano/users/:userId/lesson-legit`, scoped
 `lesson-legit-notes`, `videos.practice.legit_model`). Its calibration failed
 (2026-11-12: accuracy 0.48, preschool acceptance 0/40; `piano-legit-calibrate`),
 so it stays off and an ambiguous burst counts as legit. It plays no part in
-credit: the kiosk no longer asks it at the end of a lesson, and the progress store
-no longer reads its `end-of-lesson` answers (the route still accepts them from old bundles).
+credit: the kiosk does not ask it at the end of a lesson, and the progress store
+does not read `end-of-lesson` answers (the route still accepts them from old bundles).
 
 ## What the child sees
 
@@ -372,7 +367,7 @@ warm-up / Not counted yet / Not checked).
 
 | Key | Default | Meaning |
 |---|---|---|
-| `good_faith_model` | false | ask the session good-faith judge (live: `true` since the 2026-11-12 calibration) |
+| `good_faith_model` | false | ask the session good-faith judge (the calibrated household setting is `true`) |
 | `pass_score` | 6 | school-course pass score |
 | `preschool_pass_score` | 3 | preschool-course pass score |
 | `preschool_courses` | `[]` | course (show or season) ids judged in preschool mode |
@@ -385,7 +380,7 @@ warm-up / Not counted yet / Not checked).
 | `presence_ladder.keepalive_deadline` | true | stray notes cannot hold off the next check-in once one was answered |
 | `presence_ladder.keepalive_factor` | 2 | the deadline, in intervals since the last answer |
 | `presence_ladder.notify_top_rung` | false | push the head of household when a sitting reaches rung 4 |
-| `level_targets` | — | unused since 2026-11-12 (ratings no longer decide credit) |
+| `level_targets` | — | not read for credit |
 
 Anything malformed in `presence_ladder` (a string, a negative, an empty list)
 falls back to its default.

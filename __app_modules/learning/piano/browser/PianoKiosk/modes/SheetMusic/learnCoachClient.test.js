@@ -53,6 +53,51 @@ describe('profile-scoped coaching outbox', () => {
     next.dispose();
   });
 
+  it('sends every held take at the start of the page, each once, and one refusal does not hold the others', async () => {
+    let refused = true;
+    const h = setup({ intercept: async (path) => { if (refused && path.endsWith('/attempts')) throw Object.assign(new Error('Piano writer required'), { status: 403 }); } });
+    await h.client.enqueue(scope, h.event(), h.f.plan);
+    h.client.dispose();
+    const held = JSON.parse(h.storage.getItem('piano.learn.coach.outbox.v1'));
+    const [[key, piece]] = Object.entries(held);
+    const other = structuredClone(piece);
+    other.scope.profileId = other.items[0].body.event.profileId = 'gone';
+    h.storage.setItem('piano.learn.coach.outbox.v1', JSON.stringify({ [coachScopeKey(other.scope)]: other, [key]: piece }));
+    refused = false;
+    const request = (path, options) => (path.includes('/gone/') ? Promise.reject(Object.assign(new Error('Unavailable'), { status: 503 })) : h.request(path, options));
+    const start = () => createLearnCoachClient({ request, storage: h.storage, now: () => new Date('2026-10-26T18:00:00Z'), dayKey: () => '2026-10-26' });
+    expect(await start().resendAll()).toBe(1);
+    expect(await start().resendAll()).toBe(1);
+    expect(Object.values(JSON.parse(h.storage.getItem('piano.learn.coach.outbox.v1'))).map((row) => row.scope.profileId)).toEqual(['gone']);
+    expect((await h.service.get(scope.profileId, scope.scoreKey)).state.evidence).toHaveLength(1);
+    expect(h.calls.filter((call) => call.path.endsWith('/coach') && call.method === 'POST')).toHaveLength(1);
+  });
+
+  it('a resend beside an open lesson stores each take once, and the learner sees nothing change', async () => {
+    let offline = true; const gate = deferred();
+    const h = setup({ intercept: async (path) => { if (!path.endsWith('/attempts')) return; if (offline) throw new Error('offline'); await gate.promise; } });
+    await h.client.load(scope, h.f.plan);
+    await h.client.enqueue(scope, h.event('attempt-one'), h.f.plan);
+    const seen = [];
+    const at = { storage: h.storage, request: h.request, now: () => new Date('2026-10-26T18:00:00Z'), dayKey: () => '2026-10-26' };
+    const lesson = createLearnCoachClient({ ...at, onChange: (_scope, view) => seen.push(view.state?.evidence?.map(({ id }) => id) ?? []) });
+    offline = false;
+    const opened = lesson.load(scope, h.f.plan);
+    const resent = createLearnCoachClient(at).resendAll(); // both hold the first take now
+    await new Promise((done) => { setTimeout(done, 0); });
+    const next = lesson.enqueue(scope, h.event('attempt-two'), h.f.plan); // and one more is played meanwhile
+    seen.length = 0;
+    gate.resolve();
+    await Promise.all([opened, resent, next]);
+    expect(await createLearnCoachClient(at).resendAll()).toBe(0);
+    expect(JSON.parse(h.storage.getItem('piano.learn.coach.outbox.v1'))).toEqual({});
+    expect([...h.f.attempts.keys()].filter((id) => id !== 'unused').sort()).toEqual(['attempt-one', 'attempt-two']);
+    expect((await h.service.get(scope.profileId, scope.scoreKey)).state.evidence.map(({ id }) => id)).toEqual(['attempt-one', 'attempt-two']);
+    expect(seen.length).toBeGreaterThan(0);
+    for (const view of seen) expect(view).toEqual(['attempt-one', 'attempt-two']);
+    expect(lesson.get(scope)).toMatchObject({ saveStatus: 'saved', pendingCount: 0, recoveryError: null });
+  });
+
   it('does not downgrade acknowledged progress when an older load response arrives late', async () => {
     const gate = deferred();let first = true;const h = setup();
     const request = async (path, options) => {

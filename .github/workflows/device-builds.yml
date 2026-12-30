@@ -4,10 +4,15 @@ on:
     # Throwaway probe branches are expected to fail elsewhere and build nothing new.
     branches-ignore:
       - 'test/**'
-    # Devices load the web app from the server. No public selection or playback-hub
-    # test bundles its sources. A mixed push still runs the full impact check.
-    paths-ignore:
-      - 'frontend/src/**'
+    # Devices load the web app from the server, so its sources change no device. The
+    # browser extension is the exception: it carries its own screens. A mixed push
+    # still runs the full impact check.
+    paths:
+      - '**'
+      - '!frontend/src/**'
+      - 'frontend/src/dispatch/**'
+      - 'frontend/src/composition/share*'
+      - 'frontend/src/lib/stationAddress.js'
   pull_request:
   workflow_dispatch:
 
@@ -30,6 +35,7 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
+      mac: ${{ steps.plan.outputs.mac }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -40,10 +46,12 @@ jobs:
           node-version-file: .nvmrc
       # The registry drops connections at times (ECONNRESET); one retry, then fail.
       - run: npm ci --ignore-scripts --legacy-peer-deps || { sleep 15; npm ci --ignore-scripts --legacy-peer-deps; }
+      # The extension's screens are built from the web app's packages.
+      - run: npm ci --prefix frontend --ignore-scripts --legacy-peer-deps || { sleep 15; npm ci --prefix frontend --ignore-scripts --legacy-peer-deps; }
       - name: Exercise invalid selections, role isolation and canary rejection
         run: |
           npm exec --offline -- vitest run --environment node --dir tests/unit/device \
-            tests/unit/device/{impact,resolve,android,macos,esp32,chromium,linux,terminal,terminalControl,keypad}.test.mjs
+            tests/unit/device/{impact,resolve,android,macos,macBuild,esp32,chromium,linux,terminal,terminalControl,keypad}.test.mjs
       - id: plan
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
@@ -60,7 +68,9 @@ jobs:
             mv "$before.tmp" "$before"
           fi
           matrix=$(node "$FIXTURES" matrix "$before" < "$changes")
-          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+          # The Mac samples run in a workflow of their own (see the mac job).
+          echo "matrix=$(jq -c '.include |= map(select(.platform != "macos"))' <<< "$matrix")" >> "$GITHUB_OUTPUT"
+          echo "mac=$(jq -r '[.include[] | select(.platform == "macos") | .id] | join(" ")' <<< "$matrix")" >> "$GITHUB_OUTPUT"
 
   playback-hub:
     runs-on: ubuntu-24.04
@@ -74,14 +84,32 @@ jobs:
           sudo apt-get install -yq --no-install-recommends jq socat curl ffmpeg mpv lua5.4 python3-yaml python3-evdev
       - run: PATH="/usr/bin:$PATH" bash __capabilities/playback/services/playback-hub/tests/run_tests.sh
 
+  # Asked for only when a change can reach a Mac build (see ci.mjs matrix).
+  mac:
+    needs: select
+    if: needs.select.outputs.mac != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build the Mac samples, and tell a failed build from a missing Mac
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MAC_TARGETS: ${{ needs.select.outputs.mac }}
+        run: tools/device/mac-build.sh
+
   build:
     needs: select
-    # A Mac job that GitHub cannot place is dropped and fails the run, so the plan
-    # asks for a Mac only when a change can reach a Mac build (see ci.mjs matrix).
+    if: needs.select.outputs.matrix != '{"include":[]}'
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.select.outputs.matrix) }}
-    runs-on: ${{ matrix.platform == 'macos' && 'macos-15' || 'ubuntu-24.04' }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -92,12 +120,8 @@ jobs:
           node-version-file: .nvmrc
       # The registry drops connections at times (ECONNRESET); one retry, then fail.
       - run: npm ci --ignore-scripts --legacy-peer-deps || { sleep 15; npm ci --ignore-scripts --legacy-peer-deps; }
-      - if: matrix.platform == 'macos'
-        uses: swift-actions/setup-swift@v2
-        with:
-          swift-version: '5.10.1'
-      - if: matrix.platform == 'macos'
-        run: swift --version | grep -E 'Swift version 5[.]10[.]1'
+      - if: matrix.platform == 'chromium'
+        run: npm ci --prefix frontend --ignore-scripts --legacy-peer-deps || { sleep 15; npm ci --prefix frontend --ignore-scripts --legacy-peer-deps; }
       # The pinned build itself, checked: setup-java's version lookup (api.adoptium.net) refuses runners at times.
       - if: matrix.platform == 'android'
         run: |

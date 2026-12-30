@@ -11,8 +11,8 @@ export function observation(previous, snapshot, now) {
   const same = revision === previous?.snapshot.revision;
   const role = antRole(snapshot);
   const healthy = role?.state === 'ready' && role.usable === role.expected && ageMs < 30000;
-  const warning = !role ? null : ageMs >= 30000 || role.state === 'unknown' ? 'Receiver status unknown'
-    : !role.usable ? 'ANT+ unavailable' : !healthy ? 'ANT+ · ' + role.usable + ' of ' + role.expected
+  const warning = !role ? null : ageMs >= 30000 || role.state === 'unknown' ? 'Receivers not checked'
+    : !role.usable ? 'No receiver working' : !healthy ? role.usable + ' of ' + role.expected + ' receivers working'
     : previous?.warning && (!previous.healthy || same || previous.boot !== boot) ? previous.warning : null;
   return { snapshot, boot, sequence, retired, healthy, warning, at: same ? Math.min(at, previous.at) : at };
 }
@@ -23,8 +23,8 @@ export function tick(report, now, offline = false) {
   offline = offline || report.snapshot.offline || age >= 60000;
   const stale = offline || age >= 30000;
   const warning = !antRole(report.snapshot) ? null
-    : offline ? 'Station offline'
-    : stale ? 'Receiver status unknown' : report.warning;
+    : offline ? 'Hardware not updating'
+    : stale ? 'Receivers not checked' : report.warning;
   return { ...report, now, age, stale, offline, warning,
     suppressLoss: stale || antRole(report.snapshot)?.state === 'unknown' || antRole(report.snapshot)?.usable === 0,
     healthy: !stale && report.healthy };

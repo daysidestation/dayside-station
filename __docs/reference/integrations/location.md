@@ -59,6 +59,7 @@ A phone request carries three things, checked before the body is used:
 | No device header and no token | 401 `device_token_invalid` |
 | A device with no `location.users` (an emulator, a kiosk), or a token with no device header | 403 `device_not_allowed` |
 | A bound device with a missing or wrong token | 401 `device_token_invalid` |
+| A device marked lost | 403 `device_lost` |
 | A user the device is not bound to | 403 `device_not_allowed` |
 
 `fleet:phone-emulator` has no binding, so an emulator build can never write production.
@@ -80,9 +81,9 @@ A request to one of them that names a fleet device (`X-Dayside-Device: fleet:<ke
 and carries `Authorization: Bearer <token>` is passed to the router, and the router's
 check above decides. Without both headers, and on every other location route (place
 edits, for example), the gate applies as before. The phone inbox routes
-(`device/*`) have no such entry: today a phone reaches them because the
-reverse proxy presents a private address, which the network trust step treats as
-the house.
+(`device/*`) have no such entry. On an installation without scoped sign-in a phone
+reaches them because the reverse proxy presents a private address, which the
+network trust step treats as the house.
 
 ### `POST /points?user=<u>` (phone)
 
@@ -113,7 +114,7 @@ the house.
 | 400 | `invalid_batch` | Parks the batch |
 | 413 | `too_large` | Splits the batch |
 | 422 | `invalid_batch` with `rejected: [{id, reason}]`, `stored: true` | Parks the refused points, drops the rest (they were stored) |
-| 401 / 403 | `device_token_invalid` / `device_not_allowed` | Holds the queue and retries later |
+| 401 / 403 | `device_token_invalid` / `device_not_allowed`, `device_lost` | Holds the queue and retries later |
 | 503 | `store_unconfigured` (retry 1 h), `store_unavailable` (retry 60 s, or 5 min after the store refused its credential), `ledger_unavailable` | Keeps the queue, retries after `retryAfterSeconds` |
 
 How a batch is handled (`IngestPoints`):

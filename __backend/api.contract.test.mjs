@@ -531,9 +531,12 @@ it('retains the mounted fleet, cooldown and signed room seat checks after compil
   const grant = id => request(f.result).post(base + '/' + id + '/piano/grant').set({
     Host: 'station.example', 'X-Forwarded-Proto': 'https', Cookie: good, Origin: stationOrigin,
   }).send(claim);
-  clockTime += 12000;
+  clockTime += 24000;
   await grant('screen-b').expect(403);
-  f.validate('POST', base + '/:deviceId/piano/grant', await grant('screen-a').expect(200), claim);
+  const granted = await grant('screen-a').expect(200);
+  f.validate('POST', base + '/:deviceId/piano/grant', granted, claim);
+  const { sample } = f.compiled.openApi.paths[base + '/{deviceId}/piano/grant'].post.responses['200'].content['application/json'].examples;
+  expect(sample.value.ttlMs).toBe(granted.body.ttlMs);
   await grant('screen-a').expect(409);
   f.validate('GET', base + '/:deviceId/screens', screens);
   for (const method of ['get', 'head']) {
@@ -608,6 +611,26 @@ it('preserves installed household roster/profile mirrors and installation-owner 
   await f.invoke('post', consolePath + '/session', consoleRoute + '/session', unlock);
   await f.invoke('get', consolePath + '/session', consoleRoute + '/session');
   await f.invoke('post', consolePath + '/session/end', consoleRoute + '/session/end');
+  const names = root + '/hardware-names';
+  const key = 'usb:0fcf:1009:0a1b2c3d4e5f';
+  expect((await f.invoke('get', names)).text).not.toContain('raw-serial');
+  await f.invoke('head', names);
+  const { body: named } = await f.invoke('put', names, names, { host: 'den-tv', key, name: 'North receiver' });
+  expect(named.stations[0].equipment).toMatchObject([{ key, name: 'North receiver', label: 'Receiver A', connected: true }]);
+  const spare = { host: null, key: 'usb:0fcf:1008:aaaabbbbcccc' };
+  expect(named.stations.at(-1)).toMatchObject({ host: null, equipment: [{ key: spare.key, keyBasis: 'id', name: 'Spare receiver', connected: false }] });
+  const { body: cleared } = await f.invoke('put', names, names, { ...spare, name: null });
+  expect(cleared.stations.map(row => row.host)).toEqual(['den-tv']);
+  await f.invoke('put', names, names, { host: 'den-tv', key: 'usb:0fcf:1009:RAW', name: 'x' }, 400);
+  await f.invoke('put', names, names, { host: 'den-tv', key: 'usb:0fcf:1008', name: 'x' }, 404);
+  const saves = f.writes.length;
+  for (const actor of ['member', 'nobody']) {
+    f.state.actor = actor;
+    for (const method of ['get', 'head']) await f.call[method](names).expect(actor === 'member' ? 403 : 401);
+    await f.call.put(names).send({ host: 'den-tv', key, name: 'Taken' }).expect(actor === 'member' ? 403 : 401);
+  }
+  f.state.actor = 'owner';
+  expect(f.writes).toHaveLength(saves);
   const before = { config: f.config(), writes: f.writes.length, effects: structuredClone(f.effects) };
   await f.invoke('put', consolePath + '/settings/control.token', consoleRoute + '/settings/{key}', { value: 'denied' }, 400);
   await f.invoke('post', consolePath + '/session', consoleRoute + '/session', { ...unlock, for: 'foreign' }, 400);
@@ -1234,13 +1257,16 @@ it('keeps secure station ingress and one-use claim and key proof authoritative a
 });
 
 import { DeviceReportService } from '#apps/devices/services/DeviceReportService.mjs';
+import { HardwareNames } from '#apps/devices/services/HardwareNames.mjs';
 import { sharedScreenGrants } from '#apps/auth/sharedScreen.mjs';
 
 it('limits station hardware to the current paired Fitness host in mounted contract dispatch', async () => {
   const reports = new DeviceReportService({ scheduler: { after: () => () => {} } });
   const registry = { verifyStation: async id => ['gym', 'side', 'other', 'denied'].includes(id)
     ? { kind: 'device', householdId: 'home', id, grants: id === 'denied' ? [] : sharedScreenGrants(id, [{ id: 'fitness', act: true }]) } : null };
-  const options = createStationOptions({ reports, screens: { deviceOf: id => id === 'side' ? 'gym' : id } });
+  let hosts = null;
+  const names = new HardwareNames({ reports, store: { read: () => hosts, update: (_home, change) => { hosts = change(hosts ?? {}); } } });
+  const options = createStationOptions({ reports, names, screens: { deviceOf: id => id === 'side' ? 'gym' : id } });
   const f = await stationContractFixture(registry, { options });
   const compiled = f.compile();
   expect(compiled.issues).toEqual([]);
@@ -1250,7 +1276,7 @@ it('limits station hardware to the current paired Fitness host in mounted contra
     .set({ 'X-Forwarded-Proto': 'https', Host: 'station.example', Origin: 'https://station.example', Cookie: '__Host-dayside_station=' + id });
   const revision = 'boot7.32';
   const hardware = { schema: 'hardware.v1', revision, ageMs: 40, roles: [{ id: 'ant', kind: 'ant-receiver', expected: 1, usable: 0, state: 'unavailable' }],
-    slots: [{ id: 'ant-b', role: 'ant', serial: 'private', presence: 'present', binding: 'closed', function: 'unknown', actions: ['check', 'recover'] }] };
+    slots: [{ id: 'ant-b', role: 'ant', label: 'Receiver B', key: 'usb:0fcf:1009:0a1b2c3d4e5f', serial: 'private', presence: 'present', binding: 'closed', function: 'unknown', actions: ['check', 'recover'] }] };
   const report = { protocol: 'device-report.v1', build: { id: 'fixture' }, commands: ['hardware-check', 'hardware-recover'], hardware };
   expect(reports.receive('gym', { report, householdId: 'home' }).ok).toBe(true);
   const snapshot = await send('get', '', 'side').expect(200);
@@ -1259,6 +1285,12 @@ it('limits station hardware to the current paired Fitness host in mounted contra
   expect(snapshot.body.slots[0].actions).toEqual(['check']);
   expect(snapshot.text).not.toContain('private');
   await send('get', '').set('If-None-Match', snapshot.headers.etag).expect(304);
+  // A rename needs no new report: the next read has it, under a new tag.
+  names.rename('home', { host: 'gym', key: 'usb:0fcf:1009:0a1b2c3d4e5f', name: 'North receiver' });
+  const renamed = await send('get', '').set('If-None-Match', snapshot.headers.etag).expect(200);
+  expect([snapshot, renamed].map(({ body }) => body.slots[0].label)).toEqual(['Receiver B', 'North receiver']);
+  expect(renamed.headers.etag).not.toBe(snapshot.headers.etag);
+  expect(validateApiPayload(schema, renamed.body, compiled.openApi)).toEqual([]);
   await send('get', '', 'other').expect(503);
   await send('get', '?deviceId=gym', 'other').expect(400);
   await send('get', '', 'denied').expect(403);

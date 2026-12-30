@@ -10,8 +10,8 @@ of the ordinary workout one.
 
 ## The two label lists
 
-Two independent config lists, both under `plex:` in the household fitness config, each
-holding zero or more Plex labels:
+Two independent config lists in the household fitness config, both under `content:` (or
+`plex:` when there is no `content:` section), each holding zero or more labels:
 
 - **`no_capture_labels`** — content carrying one of these labels is never recorded. No
   webcam frames, no player frames, no session recap.
@@ -19,10 +19,9 @@ holding zero or more Plex labels:
   model instead of the workout one (see below).
 
 The lists are independent by design — a label can appear in one, the other, both, or
-neither. In practice both lists currently hold the same label (`Instructional`), so
-instructional content is both never recorded and rendered with the study UX, but nothing
-in the system requires that coupling. A label could suppress capture without changing the
-UX, or switch the UX for content that's still fine to record.
+neither. Putting one label (say `Instructional`) in both lists makes that content both
+never recorded and rendered with the study UX. A label can also suppress capture without
+changing the UX, or switch the UX for content that's still fine to record.
 
 Matching is case-insensitive and accepts either a plain label string or a Plex tag object
 (`{ tag: 'Instructional' }`) on the item. A label match on an item's own labels resolves
@@ -166,6 +165,7 @@ cached in memory at startup).
 
 ## Source map
 
+- Label rules, shared with the server: `__app_modules/wellness/fitness/shared/contentMode.mjs`
 - Label resolution: `__app_modules/wellness/fitness/browser/hooks/fitness/resolveContentMode.js`,
   `__app_modules/wellness/fitness/browser/hooks/fitness/useContentMode.js`
 - Capture gating: `__app_modules/wellness/fitness/browser/player/FitnessPlayer.jsx`,
@@ -176,6 +176,6 @@ cached in memory at startup).
   `__capabilities/playback/browser/player/components/PlayerOverlayPaused.jsx`
 - Loop engine: `__app_modules/wellness/fitness/browser/player/hooks/useLoopWindow.js`
 - Study controls (jog/loop/mirror): `__app_modules/wellness/fitness/browser/player/footer/StudyControls.jsx`
-- Config: `plex.no_capture_labels`, `plex.study_ux_labels`, `study_mode` in the household
-  fitness config
+- Config: `no_capture_labels` and `study_ux_labels` under `content` (or `plex`), and
+  `study_mode`, in the household fitness config
 - Admin UI: `__app_modules/wellness/fitness/browser/admin/FitnessConfig.jsx`

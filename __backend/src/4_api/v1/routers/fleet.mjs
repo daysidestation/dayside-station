@@ -3,6 +3,8 @@ import express from 'express';
 /**
  * The household's devices, from the one registry (DeviceRegistryService):
  *   GET /api/v1/fleet/devices       every device: connection, software and vitals (admin Devices page)
+ *   GET /api/v1/fleet/hardware      the hardware every device can see (HardwareManifests). It holds network addresses,
+ *                                   so it needs an administrator or the operator key, like the commands below
  *   GET /api/v1/fleet/checks        the hardware checklist and its answers (HardwareCheckService)
  *   POST /api/v1/fleet/checks/start and /checks/:id   open a round; answer one check
  *   GET /api/v1/fleet/status        the hardware and services that are not screens or speakers, their
@@ -18,13 +20,21 @@ import express from 'express';
 // Not 502 or 504: a proxy in front may put its own page in place of the answer, and the reason with it.
 const STATUS = { in_use: 409, offline: 409, unsupported: 422, failed: 424, no_answer: 424 };
 
-export function createFleetRouter({ deviceRegistry, hardwareChecks, deviceCommands = null, operatorOf = async () => null }) {
+export function createFleetRouter({ deviceRegistry, hardwareChecks, deviceCommands = null, hardwareManifests = null, operatorOf = async () => null }) {
   const router = express.Router();
   router.get('/status', async (req, res, next) => {
     try { res.json({ ok: true, ...(await deviceRegistry.status()) }); } catch (err) { next(err); }
   });
   router.get('/devices', async (req, res, next) => {
     try { res.json({ ok: true, ...(await deviceRegistry.devices()) }); } catch (err) { next(err); }
+  });
+  router.get('/hardware', async (req, res, next) => {
+    res.set('Cache-Control', 'private, no-store');
+    try {
+      if (!await operatorOf(req)) return res.status(401).json({ ok: false, error: 'operator_required' });
+      if (!hardwareManifests) return res.status(503).json({ ok: false, error: 'not_set_up' });
+      return res.json({ ok: true, ...hardwareManifests.list(req.householdId) });
+    } catch (err) { return next(err); }
   });
   router.get('/checks', (req, res) => { res.json({ ok: true, ...hardwareChecks.view() }); });
   router.post('/checks/start', (req, res) => { res.json({ ok: true, ...hardwareChecks.start() }); });

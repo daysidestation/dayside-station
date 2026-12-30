@@ -129,11 +129,10 @@ redemption token. The parent checks it before paying cash. See
 
 ## Shipped settings and previews
 
-The revision 18 reference configuration has 13 contests, 10 goals, a one-week
+The built-in defaults have 13 contests, 10 goals, a one-week
 cooldown, unlimited wins and no second-competitor requirement. Nine active
 contests, a cap of two, a Pearl for five certifications and freezing terms on
-Monday are optional proposals. Each requires explicit approval. Existing
-cash prices, printer settings and Silver rates stay in force until changed.
+Monday are optional and off until the household sets them.
 
 Admin can inspect `GET /api/v1/admin/economy/weekly-draw?week=2026-12-28`
 and `GET /api/v1/admin/economy/settlement/preview?week=2026-12-28`. The draw
@@ -170,6 +169,11 @@ settlement. `projected` and `posted` are Gold amounts. Treat a provisional
 projection as an estimate. There is no nested `rewards` response. See
 [access checks](../iam/api-contracts.md#weekly-rewards) and
 [server cache behavior](economy.md#rewards-board).
+
+Nobody signs in to see rewards while the access mode is
+[Off or Warn](../iam/access-mode.md). The board, a learner's own rewards and
+the bank's Sunday deposit then open for the whole household. A slow or failed
+sign-in check leaves the board in place. Fitness shows it between workouts too.
 
 In School, open your chest and choose **Bank log** to see the Sunday deposit.
 The bank verifies `economy.history` separately for the signed-in learner.

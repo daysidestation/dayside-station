@@ -1,7 +1,7 @@
 import { knownSite } from '../../../../../household/share/chromium/share/known-sites.js';
 import { formatLength, linkCandidate, linkDestinations, previewCard } from './linkCandidate.js';
-import { recallLink, rememberLink } from './linkMemory.js';
-import { pagePosition, takeOverAt } from './sharedPage.js';
+import { recallLink, recallScreens, rememberLink, rememberScreens } from './linkMemory.js';
+import { inDispatch, keepPlay, pagePosition, takeOverAt } from './sharedPage.js';
 import { describeShare, fetchShareTargets, playLinkOn } from './shareLinkApi.js';
 
 const LATE_COVER_MS = 4000;
@@ -39,12 +39,27 @@ function offerOf({ url, controllerFor, ...asked }, answer, screens) {
         const at = action === 'play' && !playlist ? takeOverAt(await pagePosition(url), card?.durationSec) : null;
         const more = { ...extra, ...(at && { startSeconds: at }) };
         if (action !== 'play') await controllerFor(deviceId).queue[action]({ contentId });
-        else if (!(await playLinkOn(url, target, ...(Object.keys(more).length ? [more] : [])))?.ok)
-          return { ok: false, message: `${name} did not start this. Check that screen, then try again.` };
+        else {
+          const options = Object.keys(more).length ? [more] : [];
+          const started = await playLinkOn(url, target, ...options).catch(error => { if (!inDispatch()) throw error; return { ok: false, status: 0 }; });
+          // The station is away. Dispatch keeps the play, for as long as the person can be taken to wait for it.
+          const kept = !started?.ok && (started?.status === 0 || started?.status >= 502) ? await keepPlay({ url, target, name, options: more }) : null;
+          if (kept) return { ok: false, final: true, message: kept };
+          if (!started?.ok) return { ok: false, message: `${name} did not start this. Check that screen, then try again.` };
+        }
         return { ok: true, message: `${DONE[action]} ${name}${at ? `, from ${formatLength(at)}` : ''}` };
       },
     })),
   };
+}
+
+/** While the station is away, Dispatch offers the screens it had last time, and keeps the press. */
+function offlineOffer(asked) {
+  const screens = inDispatch() ? recallScreens() : [];
+  const known = recallLink(asked.url, asked.sent);
+  if (!screens.length || known?.answer === null) return null;
+  const offer = offerOf(asked, known?.answer ?? {}, screens);
+  return { ...offer, actions: [PLAY], hint: () => 'Your station is not answering.' };
 }
 
 /** Anything the station can play. Which service it is, and how it plays, is the server's answer. */
@@ -66,7 +81,12 @@ export default {
   async open(asked) {
     const { url, sent, devices, nameOf, signal } = asked;
     const ask = () => describeShare(url, { signal, ...besides(asked) });
-    const answer = await ask();
+    const answer = await ask().catch(error => {
+      const offer = signal.aborted ? null : offlineOffer(asked);
+      if (!offer) throw error;
+      return { offer };
+    });
+    if (answer?.offer) return answer.offer;
     if (answer?.kind === 'choices') return { title: answer.title, choices: answer.choices };
     if (!playable(answer)) {
       rememberLink(url, sent, { answer: null });
@@ -76,6 +96,7 @@ export default {
     const cover = answer.more && !signal.aborted ? pause(LATE_COVER_MS).then(() => signal.aborted ? null : ask())
       .then(again => previewCard(again)?.thumbnail ?? null) : null;
     const screens = linkDestinations(await fetchShareTargets({ signal }), devices, nameOf);
+    rememberScreens(screens);
     const keep = thumbnail => rememberLink(url, sent, { answer: { ...answer, ...(thumbnail && { thumbnail }) }, screens });
     // Until the late cover is here, the one it had last time stays.
     const before = cover && previewCard(recallLink(url, sent)?.answer)?.thumbnail;

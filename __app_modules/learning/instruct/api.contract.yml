@@ -10,6 +10,8 @@ permissions:
 - {"id": "instruct.scores.write", "label": "Upload MusicXML for lessons", "serviceId": "instruct", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin"}
 - {"id": "instruct.sessions.read", "label": "See unfinished lessons", "serviceId": "instruct", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin"}
 - {"id": "instruct.sessions.write", "label": "Prepare a live lesson", "serviceId": "instruct", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin"}
+- {"id": "instruct.calls.read", "label": "See which pianos take a lesson call", "serviceId": "instruct", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin"}
+- {"id": "instruct.calls.write", "label": "Call a piano and teach whoever is there", "serviceId": "instruct", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write", "execute"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin"}
 - id: instruct.courses.read
   label: See School courses, enrollment and lesson completion
   serviceId: instruct
@@ -1530,6 +1532,133 @@ operations:
       '403': {description: Household administrator access and verified learner required}
       '409': {description: Stale or ineligible decision}
       '500': {description: Reviews unavailable}
+- surfaceId: http.instruct
+  channel: http
+  operation: GET /api/v1/instruct/calls
+  variant: ""
+  operationId: instruct.calls.get
+  action: instruct.calls.read
+  access: protected
+  registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.calls.read.response}
+  http:
+    description: Pianos an instructor can call.
+    security: [{session: []}, {sessionCookie: []}]
+    responses:
+      '200':
+        description: Pianos that take a call
+        content:
+          application/json:
+            schema: {type: object, additionalProperties: false, required: [pianos], properties: {pianos: {type: array, items: {type: object, additionalProperties: false, required: [id, name, location, answer, busy], properties: {id: {type: string}, name: {type: string}, location: {type: [string, "null"]}, answer: {enum: [drop-in, ask], description: Whether the piano opens the call by itself or waits for Answer}, busy: {type: boolean}}}}}}
+            examples: {sample: {value: {pianos: [{id: den-tablet, name: Den Piano, location: Den, answer: ask, busy: false}]}}}
+      '400': {description: Invalid request}
+      '401': {description: Current session required}
+      '403': {description: Household administrator access required}
+      '500': {description: Calls unavailable}
+- surfaceId: http.instruct
+  channel: http
+  operation: HEAD /api/v1/instruct/calls
+  variant: ""
+  operationId: instruct.calls.head
+  action: instruct.calls.read
+  access: protected
+  registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.calls.read.response}
+  http:
+    description: Verify call access.
+    security: [{session: []}, {sessionCookie: []}]
+    responses:
+      '200': {description: Access allowed}
+      '400': {description: Invalid request}
+      '401': {description: Current session required}
+      '403': {description: Household administrator access required}
+      '500': {description: Calls unavailable}
+- surfaceId: http.instruct
+  channel: http
+  operation: POST /api/v1/instruct/calls
+  variant: ""
+  operationId: instruct.calls.post
+  action: instruct.calls.write
+  access: protected
+  registeredDispatch: {owner: instruct, kind: command, effectTarget: instruct.calls.write}
+  http:
+    description: Reserve a piano for a lesson call.
+    security: [{session: []}, {sessionCookie: []}]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: {type: object, additionalProperties: false, required: [deviceId, attemptId, peerId], properties: {deviceId: {type: string}, attemptId: {type: string}, peerId: {type: string}}}
+          examples: {sample: {value: {deviceId: den-tablet, attemptId: attempt-1, peerId: phone-1}}}
+    responses:
+      '200':
+        description: The reserved call
+        content:
+          application/json:
+            schema: {type: object, additionalProperties: false, required: [callId, attemptId, topic, peerId, credential], properties: {callId: {type: string}, attemptId: {type: string}, topic: {type: string}, peerId: {type: string}, credential: {type: string}}}
+            examples: {sample: {value: {callId: call-1, attemptId: attempt-1, topic: "homeline-call:call-1", peerId: phone-1, credential: "[redacted]"}}}
+      '400': {description: Invalid request}
+      '401': {description: Current session required}
+      '403': {description: Household administrator access required}
+      '409': {description: The piano is already in a call}
+      '422': {description: This piano does not take calls or cannot be reached}
+      '500': {description: Calls unavailable}
+- surfaceId: http.instruct
+  channel: http
+  operation: POST /api/v1/instruct/calls/ring
+  variant: ""
+  operationId: instruct.calls.ring.post
+  action: instruct.calls.write
+  access: protected
+  registeredDispatch: {owner: instruct, kind: command, effectTarget: instruct.calls.write}
+  http:
+    description: Ring the piano and wait for it to answer.
+    security: [{session: []}, {sessionCookie: []}]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: {type: object, additionalProperties: false, required: [callId], properties: {callId: {type: string}}}
+          examples: {sample: {value: {callId: call-1}}}
+    responses:
+      '200':
+        description: Whether the piano answered
+        content:
+          application/json:
+            schema: {type: object, additionalProperties: false, required: [answered], properties: {answered: {type: boolean}, reason: {type: string}}}
+            examples: {sample: {value: {answered: true}}}
+      '400': {description: Invalid request}
+      '401': {description: Current session required}
+      '403': {description: Household administrator access required}
+      '422': {description: This piano does not take calls or cannot be reached}
+      '500': {description: Calls unavailable}
+- surfaceId: http.instruct
+  channel: http
+  operation: POST /api/v1/instruct/calls/end
+  variant: ""
+  operationId: instruct.calls.end.post
+  action: instruct.calls.write
+  access: protected
+  registeredDispatch: {owner: instruct, kind: command, effectTarget: instruct.calls.write}
+  http:
+    description: Leave the call.
+    security: [{session: []}, {sessionCookie: []}]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: {type: object, additionalProperties: false, required: [callId], properties: {callId: {type: string}}}
+          examples: {sample: {value: {callId: call-1}}}
+    responses:
+      '200':
+        description: The call is over
+        content:
+          application/json:
+            schema: {type: object, additionalProperties: false, required: [ended], properties: {ended: {type: boolean}}}
+            examples: {sample: {value: {ended: true}}}
+      '400': {description: Invalid request}
+      '401': {description: Current session required}
+      '403': {description: Household administrator access required}
+      '422': {description: This piano does not take calls or cannot be reached}
+      '500': {description: Calls unavailable}
 - surfaceId: http.instruct
   channel: http
   operation: GET /api/v1/instruct/sessions

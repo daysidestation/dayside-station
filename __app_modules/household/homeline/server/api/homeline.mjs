@@ -1,6 +1,9 @@
 import express from 'express';
 import { asyncHandler } from '#system/http/middleware/index.mjs';
 
+/** What Home Line itself may place. */
+const PLACEABLE = ['call', 'screen'];
+
 /**
  * Who is calling.
  *
@@ -76,8 +79,9 @@ export function createHomelineRouter({ leaseService, canCall = () => true, logge
     if (![deviceId, attemptId, phonePeerId].every(required)) {
       return res.status(400).json({ ok: false, code: 'INVALID_REQUEST', error: 'deviceId, attemptId, and phonePeerId are required' });
     }
+    // Other kinds have an owner of their own, who decides who may place them.
+    if (!PLACEABLE.includes(kind)) return res.status(400).json({ ok: false, code: 'INVALID_REQUEST', error: 'kind must be call or screen' });
     const result = await leaseService.reserve({ deviceId, attemptId, phonePeerId, kind, callerId: callerId(req) });
-    if (result.kind === 'invalid') return res.status(400).json({ ok: false, code: 'INVALID_REQUEST', error: 'kind must be call or screen' });
     if (result.kind === 'not_found') return res.status(404).json({ ok: false, code: 'DEVICE_NOT_FOUND', error: 'Device not found' });
     if (result.kind === 'busy') return res.status(409).json({ ok: false, code: 'DEVICE_BUSY', error: 'Device is already in a call' });
     return res.status(201).json(result.body);
@@ -91,13 +95,16 @@ export function createHomelineRouter({ leaseService, canCall = () => true, logge
     return res.status(result.kind === 'ok' ? 200 : 502).json(result.body);
   }));
 
-  router.post('/devices/:deviceId/join-active', (req, res) => {
+  router.post('/devices/:deviceId/join-active', asyncHandler(async (req, res) => {
     const declared = req.get('X-Dayside-Device');
-    const result = leaseService.joinActive({
+    const { kind = null, rejoin, decline } = req.body || {};
+    const asked = {
       deviceId: req.params.deviceId,
       declaredDeviceId: declaredFleetDevice(declared),
       isLocal: req.isLocal === true,
-    });
+      ...(required(kind) && { kind }),
+    };
+    const result = decline === true ? await leaseService.decline(asked) : leaseService.joinActive({ ...asked, ...(rejoin === true && { rejoin }) });
     if (result.kind === 'forbidden') {
       // The TV is the one client whose browser log is hardest to reach, and a
       // refused join used to be recorded nowhere else.
@@ -108,9 +115,9 @@ export function createHomelineRouter({ leaseService, canCall = () => true, logge
       });
       return res.status(403).json({ ok: false, code: 'DEVICE_ID_MISMATCH' });
     }
-    if (result.kind === 'empty') return res.status(204).end();
+    if (result.kind === 'empty' || decline === true) return res.status(204).end();
     return res.json(result.body);
-  });
+  }));
 
   router.post('/calls/:callId/resume', requireCaller, (req, res) => {
     const result = leaseService.resume(req.params.callId, callerId(req));

@@ -82,16 +82,8 @@ function toContentId(value) {
 
 const ACTION_MAPPINGS = {
   playlist: (value, config) => ({ queue: { contentId: toContentId(value), ...config } }),
-  queue: (value, config) => {
-    if (value.includes(',')) return { compose: { sources: value.split(',').map(s => s.trim()), ...config } };
-    if (value.startsWith('app:')) return { compose: { sources: [value], ...config } };
-    return { queue: { contentId: toContentId(value), ...config } };
-  },
-  play: (value, config) => {
-    if (value.includes(',')) return { compose: { sources: value.split(',').map(s => s.trim()), ...config } };
-    if (value.startsWith('app:')) return { compose: { sources: [value], ...config } };
-    return { play: { contentId: toContentId(value), ...config } };
-  },
+  queue: (value, config) => ({ queue: { contentId: toContentId(value), ...config } }),
+  play: (value, config) => ({ play: { contentId: toContentId(value), ...config } }),
   random: (value, config) => ({ play: { contentId: toContentId(value), random: true, ...config } }),
   // Queue-op form used by WakeAndLoadService's URL-load fallback for NFC
   // triggers (?play-next=plex:123&op=play-next). Emitted as media:queue-op —
@@ -232,7 +224,6 @@ export function parseAutoplayParams(searchString, supportedActions) {
  */
 export function autoplayToAction(autoplay) {
   if (!autoplay) return null;
-  if (autoplay.compose) return { event: 'media:queue', payload: { compose: true, sources: autoplay.compose.sources, ...autoplay.compose } };
   if (autoplay.queue) return { event: 'media:queue', payload: { contentId: autoplay.queue.contentId, ...autoplay.queue } };
   if (autoplay.play) {
     const play = autoplay.play;

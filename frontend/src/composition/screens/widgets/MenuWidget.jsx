@@ -79,4 +79,6 @@ function MenuWidget({ source }) {
   return <MenuStack rootMenu={list} playerRef={playerRef} resolveMenuSource={resolveMenuSource} />;
 }
 
+// The menu draws its own shape; the registration names it from here.
+export { MenuSkeleton as MenuShape };
 export default MenuWidget;

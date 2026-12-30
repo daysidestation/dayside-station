@@ -1,178 +1,96 @@
 # Unknown Heart Rate Monitors
 
-How the fitness app reacts when an HR sensor broadcasts a signal that isn't pre-registered in `fitness.yml`. Covers the **untagged placeholder fallback avatar**, the difference between ANT+ and BLE handling, and how to claim an unknown device mid-session.
+How the fitness app reacts when a heart-rate (HR) sensor broadcasts a signal that nobody registered in the household fitness config (`household/fitness/config.yml`). It covers the placeholder avatar, the difference between ANT+ and BLE, and how to claim an unknown device mid-session.
 
-For pre-registered guest flows, see [`assign-guest.md`](./assign-guest.md) and [`guest-mode.md`](./guest-mode.md). For BLE pairing technicals, see [`ble-heart-rate.md`](./ble-heart-rate.md).
+For guest flows see [Assign Guest](./assign-guest.md) and [Guest Mode](./guest-mode.md). For BLE pairing see [BLE Heart Rate](./ble-heart-rate.md).
 
 ---
 
 ## Three Tiers of Recognition
 
-The system treats an inbound HR signal at one of three recognition tiers, depending on what's in the config:
+| Tier | Config presence | Card appears? | Avatar | Name | Heart colour |
+|------|----------------|---------------|--------|------|------|
+| **1. Mapped** | `devices.heart_rate: {id: userId}` and the user has a profile | Yes | The user's photo | The user's name | Sticker colour, if one is set |
+| **2. Colour-allocated** | `device_colors.heart_rate: {id: color}` only | Yes | Placeholder | "Purple strap" | Sticker colour |
+| **3. Wild** | Not in config at all | ANT+: yes. BLE: no | Placeholder | `#<deviceId>` | Stable colour derived from the device ID |
 
-| Tier | Config presence | Card appears? | Avatar | Name |
-|------|----------------|---------------|--------|------|
-| **1. Mapped** | `devices.heart_rate: {id: userId}` AND user has profile | Yes | User's profile photo | User's name |
-| **2. Color-allocated** | `device_colors.heart_rate: {id: color}` only, no user mapping | Yes | **untagged placeholder** + sticker-color avatar ring | **"Purple strap"** (color-name label) |
-| **3. Wild** | Not in config at all | ANT+: yes / BLE: no | **untagged placeholder** + deterministic hash-color ring | `#<deviceId>` |
-
-Tier 2 is a pattern for recurring visitors — the device gets a stable color (so the human eye can identify "the orange one") without committing the device ID to a permanent user. From `fitness.yml`:
+Tier 2 suits spare straps for visitors. The strap gets a stable colour, so people can say "the purple one", without being tied to a person:
 
 ```yaml
 device_colors:
   heart_rate:
-    # GUEST DEVICES
-    10366: purple   # guest1
-    11521: beige    # guest2
-    10266: teal     # guest3
+    90007: purple   # visitor strap 1
+    90008: beige    # visitor strap 2
 ```
 
-These three IDs have colors but no `devices.heart_rate` entry — they're reserved slots for "someone visiting wearing an unknown strap." Cards render with a untagged placeholder face but the sticker color surfaces three ways (via `__app_modules/wellness/fitness/browser/lib/strapColors.js`): a **matching heart emoji** (💜/🤎/🩵 — the full palette resolves, not just the six legacy colors), a **saturated 3px inset ring around the avatar** in the sticker color, and a **color-name card label** ("Purple strap" instead of `#10366`). Tier 3 wild devices, which have no configured color, get a **deterministic per-device hash-color ring** instead — so simultaneous untagged placeholders are still visually distinct.
+The strap's colour shows on the card's **heart icon**, and in the name of a tier 2 card. The ring around the avatar is the heart-rate zone, not the strap. The derived colour of tier 3 keeps two unknown straps distinct. Colour rules live in `portable/contracts/strapColors.mjs` of the fitness module.
 
 ---
 
-## The untagged placeholder Fallback
+## The Placeholder Avatar
 
-The fallback avatar for any HR device that can't resolve a `profileId` is `/static/img/users/user.jpg` — which is literally a untagged placeholder face. There's no special code path; this is just the contents of the generic fallback image file.
+When nothing identifies the wearer, the card asks for `/static/img/users/user.jpg`, the household's general fallback picture. `FitnessUsers.jsx` resolves a `profileId` from, in order: the guest assignment, the roster entry, the configured device map, the configured profiles, and the resolved user. If all are empty the `profileId` is `user`.
 
-**Where the fallback fires** (`FitnessUsers.jsx:896-907`):
+It appears in three situations:
 
-```javascript
-const profileId = isHeartRate
-  ? (guestAssignment?.metadata?.profileId
-      || guestAssignment?.metadata?.candidateId
-      || guestAssignment?.occupantSlug
-      || participantEntry?.profileId
-      || participantEntry?.id
-      || userIdMap[deviceIdStr]
-      || getConfiguredProfileId(...)
-      || resolvedUser?.id
-      || 'user') // Fallback to generic avatar instead of slugifying
-  : (equipmentInfo?.id || 'equipment');
-```
+1. **An unmapped ANT+ strap.** The card is labelled `#<deviceId>`.
+2. **A colour-allocated strap.** The card is labelled "Purple strap".
+3. **A known user whose photo is missing.** The image request fails and the `<img>` falls back to `user.jpg`. The name is still correct.
 
-When everything in the resolution chain returns null, `profileId = 'user'`, and the avatar URL becomes `/static/img/users/user.jpg` — untagged placeholder.
+It does not appear for:
 
-**The untagged placeholder signal:** any time you see untagged placeholder on a card, it means the device is broadcasting HR but the system has no idea whose chest it's on. The device is real and the data is flowing into the session; it's just unattributed.
+- **A card tagged as a generic Guest.** It uses the `guest-adult` or `guest-kid` picture (`guestPlaceholders.js`), and falls back to `user.jpg` only if that file is missing.
+- **An unmapped BLE device.** It never reaches the browser.
+- **Equipment that is not a heart-rate sensor.** It falls back to `equipment`.
 
-The signal got stronger: devices tagged as a generic **Guest** no longer untagged placeholder — they show a distinct placeholder (`/static/img/users/guest-adult` or `guest-kid`, per `guestPlaceholders.js`; degrades to untagged placeholder only until those asset files exist). So untagged placeholder now specifically means **untagged** (or a named user with a missing photo), not "anonymous but claimed."
-
-**Asset location:** `data/household/.../media/img/users/user.jpg`. Replacing this file changes the fallback for the whole household.
-
----
-
-## When Does untagged placeholder Appear?
-
-untagged placeholder shows up whenever the avatar URL resolves to `/static/img/users/user.jpg`. That happens in three distinct situations:
-
-**1. Unmapped ANT+ HR device** (the main case)
-The device broadcasts but has no entry in `devices.heart_rate`. The `profileId` resolution chain at `FitnessUsers.jsx:896-907` falls through to the literal `'user'` fallback. Card label shows `#<deviceId>`. This is the only case that creates a *new* untagged placeholder card from nothing.
-
-**2. Color-allocated visitor slots**
-Same mechanism as #1 — IDs like `10366` / `11521` / `10266` are in `device_colors.heart_rate` but NOT in `devices.heart_rate`. The card gets the sticker-color treatment (heart emoji + inset avatar ring + "Purple strap" label) but no user, so the avatar untagged placeholders.
-
-**3. Mapped user with a missing avatar file**
-The `profileId` resolves correctly (e.g. `family-a`), the URL `/static/img/users/family-a.jpg` is requested, the file 404s, and the `<img onError>` handler swaps to `user.jpg`. The card's *name* is still correct — only the avatar untagged placeholders. This is the "silent" untagged placeholder: easy to miss because the label looks fine.
-
-**Where untagged placeholder does NOT appear:**
-- Tagged generic Guests — once a card is tagged "Guest" / "Guest (kid)", the avatar swaps to the `guest-adult` / `guest-kid` placeholder (falling back to untagged placeholder only while those assets are missing).
-- Unmapped BLE devices — dropped at `ble.mjs:~415` (`if (!userId) return;`) before reaching the frontend. No card, no untagged placeholder.
-- Non-HR equipment with no mapping — falls back to `equipment`, not `user`.
-- Before the first HR reading from a device — cards are only rendered after `DeviceManager.registerDevice()` fires.
-
-In plain terms: **untagged placeholder = "an ANT+ HR strap is broadcasting and I have no idea whose chest it's on, OR I know whose chest it is but their photo is missing."** A claimed-but-anonymous Guest is no longer part of that set.
+`user.jpg` is shared with the rest of the household's apps. Replacing it changes every place that falls back to it.
 
 ---
 
 ## ANT+ vs BLE: Different Defaults for Unknown Devices
 
-The two HR transports diverge in how aggressively they admit unknown devices into the UI.
+**ANT+** straps are worn on purpose for exercise, so the app admits them. The backend passes on every HR broadcast and `DeviceManager.registerDevice()` accepts any device ID. A card appears on the first reading, subject to the [heart-rate floors](#anonymous-device-hr-floors-config). Zone, rings and the timeline work, keyed to the device. A stranger with a strap in range shows up in the session.
 
-### ANT+ (FitSyncAdapter)
-
-ANT+ devices broadcast a numeric device ID over the wireless protocol. The backend doesn't filter — every HR-profile broadcast becomes a `{type: 'ant', profile: 'HR', deviceId, ...}` WebSocket message. The frontend's `DeviceManager.registerDevice()` accepts any device ID and creates a tracking entry.
-
-**Result for an unknown ANT+ device:**
-- A device card appears in the sidebar immediately on the first reading
-- Avatar = untagged placeholder (`user.jpg`)
-- Name = `#<deviceId>` (e.g. `#99999`)
-- Zone, coin awards, and timeline recording all work — the device gets a synthetic user identity keyed off the device ID
-- The device counts toward the participant roster and toward governance evaluation
-
-This means an ANT+ stranger wandering past with an HR strap will literally show up as a untagged placeholder in your session. (In practice this is mostly an indoor concern — ANT+ range is short.)
-
-### BLE (BLEManager)
-
-BLE handling is the opposite — matching happens BEFORE data is broadcast to the frontend, and unmatched devices are dropped:
-
-**Address-only matching** (`ble.mjs`): a device pairs only if its address is listed in a `ble_users` entry (`{ user, address }`). There is no auto-match cascade; a bare user id pairs nothing.
-
-**Result for an unknown BLE device:**
-- No card appears in the sidebar
-- No data reaches the frontend
-- Logged once per address: `Ignoring unconfigured BLE HR device {name} [{addr}]`. Copy the address from that line into `ble_users` to pair it.
-
-The asymmetry is intentional: BLE devices (Apple Watches, phones) are common in the ambient environment and you don't want every neighbor's watch creating phantom untagged placeholder cards. ANT+ devices are deliberately worn for fitness, so admitting them by default is reasonable.
+**BLE** devices such as watches are common nearby, so the bridge drops the ones it does not know. A device pairs only when its address is listed in a `ble_users` entry (`{ user, address }`). There is no automatic matching, and a bare user id pairs nothing. An unknown device produces no card and no data. The bridge logs it once per address as `Ignoring unconfigured BLE HR device {name} [{address}]`; copy the address from that line into `ble_users` to pair it.
 
 ---
 
 ## Mid-Session Identity Changes
 
-The avatar on a device card updates in real time as soon as the device's assignment changes. The interesting questions are about what gets *recorded* and what doesn't get *caught*.
+### Untagged → tagged user
 
-### untagged placeholder → tagged user
+Tap the card. The picker opens with `#<deviceId>` in its header. Pick a person, or a generic Guest. The card takes the new name and picture at once.
 
-Tap a untagged placeholder card → `FitnessSidebarMenu` opens in `mode='guest'` (header shows `#<deviceId>` from `FitnessSidebarMenu.jsx:62`) → pick a candidate from Friends/Family or generic "Guest" → the card immediately swaps to the assigned person's avatar and name.
+How the data already recorded is attributed depends on the continuous-usage threshold `T` (default 5 min, `governance.usage_threshold_seconds`; see [Assign Guest](./assign-guest.md)):
 
-Saved-session attribution depends on the configurable continuous-usage
-threshold `T` (default 5 min / 300 s, from `fitness.yml →
-governance.usage_threshold_seconds` — see [`assign-guest.md`](./assign-guest.md)
-§ Continuous-Usage Threshold):
-
-- **Tagged within T (live `SEGMENT_ABSORBED`)** → the new user inherits the untagged placeholder's coins, timeline, and start time. The untagged placeholder identity vanishes from the saved YAML.
-- **Tagged after T (live `GUEST_REPLACED`, save-time Decision §5 merge)** → the live pass treats this as a normal replacement, but the save-time backfill in `PersistenceManager._applyBackfill` recognises the untagged placeholder→configured-user transition and absorbs the untagged placeholder data regardless of duration. Per audit Decision §5, late tagging means "I'm telling you now who this was" — so the untagged placeholder identity is removed from the saved YAML.
-- **Never tagged** → the untagged placeholder becomes a permanent entry in `participants:` (typically keyed by device ID) with whatever stats it earned.
-
-The original "1 minute" framing reflected an older hardcoded 60 s window
-plus no save-time backfill. Both have changed:
-1. The threshold is now configurable and defaults to 5 minutes.
-2. The save-time backfill catches late-tagged untagged placeholders unconditionally, so
-   a untagged placeholder that lingered ten minutes before being tagged is still
-   absorbed into the configured user at save time — no phantom
-   participant in the YAML.
+- **Tagged within `T`:** the segment is absorbed (`SEGMENT_ABSORBED`). The person inherits the rings, timeline and start time.
+- **Tagged after `T`:** the live pass records a replacement (`GUEST_REPLACED`). At save time `PersistenceManager._applyBackfill` moves the untagged data to the person whatever its length, because a late tag means "this is who it was all along".
+- **Never tagged:** the device stays in the saved session as its own participant with whatever it earned.
 
 ### Tagged user → different tagged user
 
-Standard guest reassignment via the sidebar menu — covered in [`assign-guest.md`](./assign-guest.md). Avatar swaps immediately; the same continuous-usage threshold rules govern data attribution (live `SEGMENT_ABSORBED` if sub-T, `GUEST_REPLACED` otherwise; save-time backfill catches OI-1/OI-2/OI-3 cases the live pass misses).
+The normal guest reassignment, covered in [Assign Guest](./assign-guest.md).
 
 ### Tagged user → silent owner swap (no menu action)
 
-If Alice hands her strap to Bob without anyone touching the sidebar menu, **the system has no way to detect this.** HR data keeps flowing under Alice's identity. The card still shows Alice's photo. Bob's effort gets attributed to Alice in the timeline, the coins, and the saved session.
+If one person hands a strap to another without touching the menu, **the system cannot detect it.** The card keeps the first person's photo, and the effort goes to the first person in the timeline, the rings and the saved session. The only clue is a heart rate that is out of character. Tag the swap in the menu before handing over the strap.
 
-This is a known footgun. The only human-visible signals are:
-- An out-of-character HR pattern (e.g. Alice's 70 bpm baseline suddenly jumping to 140 bpm at rest)
-- The absence of an `ASSIGN_GUEST` event in the session's `events:` log around the apparent change point
+### Tagged user with a missing photo mid-session
 
-There's no automatic detection. Mitigation is procedural: tag the swap in the menu before handing off the strap.
-
-### Tagged user with broken avatar mid-session
-
-If a user's profile photo gets deleted or moved while a session is live, the next time the `<img>` element re-renders (component remount, page reload), the avatar will fall through to untagged placeholder via the `onError` handler. The name stays correct; the timeline/coins/governance are unaffected. The fix is to restore the file — the card recovers on next remount.
+The avatar falls back to `user.jpg` the next time the image loads. The name, timeline, rings and governance are unaffected. Restore the file to fix it.
 
 ---
 
 ## Promoting a Recurring Visitor to Pre-Registered
 
-If the same recurring visitor keeps showing up wearing the same ANT+ strap and you're tired of tagging them every visit, add them to `fitness.yml`:
-
 ```yaml
 devices:
   heart_rate:
-    99999: family-a       # orange strap, mapped directly
+    99999: family-a       # the strap belongs to this person
 
 device_colors:
   heart_rate:
-    99999: orange         # visual identifier
+    99999: orange         # the sticker on the strap
 
 users:
   family:
@@ -186,37 +104,29 @@ users:
       birthyear: 1950
 ```
 
-Three changes:
-1. **`devices.heart_rate`** — bind the physical device ID to a user slug
-2. **`device_colors.heart_rate`** — give the card a recognizable color
-3. **`users.family`** (or `users.friends`) — define the user's display name and zone overrides
+Add the person's photo to the household's user images, then restart the backend so it reads the config.
 
-Drop a matching `data/household/.../media/img/users/family-a.jpg` and the untagged placeholder is replaced by their photo next time the device broadcasts.
-
-**Config reload:** changes to `fitness.yml` require a backend restart (`docker restart {env.docker_container}`) to take effect — config is loaded at container startup.
-
-For BLE Apple Watches, add the synthetic ID instead and list the user in `ble_users:`:
+For a watch, list the user in `ble_users` and map the synthetic device ID:
 
 ```yaml
 devices:
   heart_rate:
-    ble_grannie: grannie
+    ble_family_a: family-a
 
 ble_users:
-  - user: grannie
-    address: "AA:BB:CC:DD:EE:FF"   # from the once-logged unknown-device line
+  - user: family-a
+    address: "AA:BB:CC:DD:EE:FF"   # from the bridge's log line
 ```
 
 ---
 
 ## Things to Know (Footguns)
 
-- **"Type: unknown" is a different concept.** `FitnessUsers.jsx:38` and `FitnessSidebar.scss:838` reference an `unknown` class — that's for device payloads of an *unrecognized sensor type* (not heart_rate, not cadence, not power), styled with a gray `📡` icon. It is NOT the same as "HR device with unknown owner." The latter is untagged placeholder, the former is `📡`.
-- **untagged placeholder cards are non-subjects with a default zone.** The roster entry (`device:<id>`) is `isGuest: true`, so governance never requires or blames it — it cannot lock the video. With a live reading and no zone profile of its own it takes the **household base zone ladder** off its raw heart rate (`ParticipantRoster._buildRosterEntry`, `zoneProgressFallback`; owner ruling 2026-11-06), so it shows a zone and progress bar (no `fitness.zone_progress.lookup_miss`) and its zone **can help satisfy a group challenge** ("2 riders in warm"). It never clears the steady-state base requirement (subjects only). Tag the device if the rider is a household member, so he is counted as himself.
-- **`device_colors` works on un-mapped devices.** You don't need a `devices.heart_rate` entry to set a color — Tier 2 (color-only) is a valid config state and is used intentionally for visitor slots.
-- **The untagged placeholder image is shared with non-fitness apps.** `user.jpg` is the general household fallback avatar — replacing it affects every place a user avatar can fall through to the default (Gratitude, governance overlays, etc.).
-- **BLE silence is real silence.** If you expect a registered user's Apple Watch to show up and it doesn't, the failure mode is "no card at all," not "untagged placeholder card." Check the fitness extension logs (`__app_modules/wellness/fitness/services/fitness-controller/src/ble.mjs` output) for `BLE HR device ... found but ...` warnings.
-- **Apple Watch requires an active Workout** to broadcast HR over BLE. A registered `ble_users` entry won't help if the watch isn't in a workout.
+- **"Type: unknown" is a different concept.** The `unknown` class and its 📡 icon mark a sensor of an unrecognised *type* (not heart rate, cadence or power). They do not mean "a heart-rate strap with an unknown owner".
+- **Untagged cards are never subjects.** The roster entry (`device:<id>`) has `isGuest: true`, so governance never requires or blames it and it cannot lock the video. It takes the household's base zone ladder (`ParticipantRoster._buildRosterEntry`), so it shows a zone and a progress bar, and its zone **can help satisfy a group challenge** ("2 riders in warm"). It never clears the steady-state base requirement, which counts subjects only. Tag the strap if the wearer is a household member, so that they count as themselves.
+- **A colour needs no user.** `device_colors` works for a strap with no `devices.heart_rate` entry.
+- **A missing BLE card means no data.** If a registered watch does not show up, check the bridge's log for `BLE HR device` lines (`services/fitness-controller/src/ble.mjs`).
+- **An Apple Watch broadcasts heart rate over BLE only during an active Workout.**
 
 ---
 
@@ -224,47 +134,45 @@ ble_users:
 
 | Trigger | Effect |
 |---------|--------|
-| First HR reading from unknown ANT+ ID | untagged placeholder card appears immediately |
-| User taps card → assigns identity | Card switches to assigned person's avatar/name; data from this point attributes to them |
-| User taps "⛔ Ignore This Strap" | Card disappears until next HR reading from same device |
-| No HR data for `ant_devices.timeout.inactive` (10s in current config) | Card grays out |
-| No HR data for `ant_devices.timeout.remove` (30s in current config) | Card removed |
-| BLE device fails best-effort match | Never shown; logged as warning, data discarded |
-| Session ends | untagged placeholder identity persists in saved session YAML as `participants["#<deviceId>"]` with whatever stats it accrued |
+| First HR reading from an unknown ANT+ ID | Card appears |
+| Card tapped and a person picked | Card switches; attribution follows the threshold rules above |
+| "⛔ Ignore This Strap" | Card disappears until the next HR reading from the device |
+| No data for `ant_devices.timeout.inactive` (default 60 s) | Card is shown as inactive |
+| No data for `ant_devices.timeout.remove` (default 30 min) | Card is removed |
+| BLE address not in `ble_users` | Never shown; logged once |
+| Session ends | An untagged device is saved as a participant of its own |
 
 ---
 
 ## File Reference
 
+Paths are inside `__app_modules/wellness/fitness/`.
+
 | File | Role |
 |------|------|
-| `FitnessUsers.jsx:896-907` | The `profileId || 'user'` fallback that triggers the untagged placeholder avatar |
-| `FitnessSidebarMenu.jsx:62` | `#<deviceId>` label shown in the menu header for unmapped devices |
-| `DeviceManager.js` | Accepts any device ID; registers tracking entry on first reading |
-| `UserManager.js` | `resolveUserForDevice()` returns null for unmapped IDs; `#ensureUserFromAssignment()` creates synthetic users on guest assignment |
-| `DisplayNameResolver.js` | Priority chain that falls through to device ID when nothing else matches |
-| `__app_modules/wellness/fitness/services/fitness-controller/src/ble.mjs` | The `if (!userId) return;` that drops unmatched BLE data |
-| `data/household/.../media/img/users/user.jpg` | The untagged placeholder image itself |
-| `data/household/config/fitness.yml` | `devices.heart_rate`, `device_colors.heart_rate`, `ble_users`, `users.friends`, `users.family` |
+| `browser/player/panels/FitnessUsers.jsx` | Device cards: `profileId` fallback, strap colour, label |
+| `browser/player/panels/GuestPicker.jsx` | The picker, its `#<deviceId>` header, and Ignore This Strap |
+| `browser/hooks/fitness/DeviceManager.js` | Accepts any device ID and tracks it from the first reading |
+| `browser/hooks/fitness/ParticipantRoster.js` | Entries for untagged devices, and the heart-rate floors |
+| `browser/hooks/fitness/UserManager.js` | Maps a device to a user; creates users for guest assignments |
+| `services/fitness-controller/src/ble.mjs` | Drops BLE devices that are not configured |
 
 ---
 
 ## Anonymous-device HR floors (config)
 
-`data/household/apps/fitness/config.yml` → `governance:`
-- `anonymous_hr_floor` (default 60): below this, an unregistered device is KEPT
-  but flagged `weakSignal` (rendered as a tappable "tap to add" card).
-- `anonymous_hr_hard_floor` (default 40): below this, an unregistered device is
-  dropped as noise (e.g. a strap in a drawer).
+Under `governance:` in the household fitness config:
 
-Registered users and explicitly-assigned guests are never filtered, regardless
-of heart rate.
+- `anonymous_hr_floor` (default 60): below this an unregistered device is kept, and its roster entry is flagged `weakSignal`.
+- `anonymous_hr_hard_floor` (default 40): below this an unregistered device is dropped as noise, such as a strap in a drawer.
+
+Registered users and assigned guests are never filtered, whatever their heart rate.
 
 ---
 
 ## See Also
 
-- [Guest Mode](./guest-mode.md) — umbrella overview of friend/family participation
-- [Assign Guest](./assign-guest.md) — borrowed-device flow, continuous-usage threshold, entity lifecycle
-- [BLE Heart Rate](./ble-heart-rate.md) — BLE matching cascade, GATT parsing, Apple Watch limitations
-- [Display Name Resolver](./display-name-resolver.md) — priority chain for the name shown on a card
+- [Guest Mode](./guest-mode.md): overview of friend and family participation
+- [Assign Guest](./assign-guest.md): borrowed straps, the usage threshold, entity lifecycle
+- [BLE Heart Rate](./ble-heart-rate.md): address pairing, GATT parsing, Apple Watch limits
+- [Display Name Resolver](./display-name-resolver.md): how a card's name is chosen

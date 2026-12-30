@@ -39,7 +39,7 @@ it.each(kioskSizes)('fits $count riders at $width × $height with a receiver war
   const page = await samplePage(browser, script, css, size);
   try {
     await checkRoster(page, size.count);
-    expect(await page.locator('.hw-warning').innerText()).toContain('ANT+ · 1 of 2');
+    expect(await page.locator('.hw-warning').innerText()).toContain('1 of 2 receivers working');
     expect(await page.locator('.trust-mark').isVisible()).toBe(true);
     expect(await page.locator('.zone-untrusted').evaluate(card => {
       const name = card.querySelector('.device-name').getBoundingClientRect();

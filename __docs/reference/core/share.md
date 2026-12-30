@@ -16,7 +16,8 @@ Omitting the variant also selects the extension. Sharing is one feature of the
 and context menus only, or `share/youtube` to include those and the YouTube panel on
 www.youtube.com and music.youtube.com. Add other features to the same `profiles` list.
 
-Run from the repository root with Node, zip and unzip installed. Set ID to the device ID,
+Run from the repository root with Node, zip and unzip installed, and the web app's packages (`npm ci --prefix frontend`), which
+Dispatch's screens are built from. Set ID to the device ID,
 DEVICES to the private inventory directory and OUT to a private output directory outside Git.
 
 ```sh
@@ -27,8 +28,8 @@ Use the target's `current.json` under OUT to locate the verified `extension.zip`
 Compare its SHA-256 with the printed digest. Extract it to an empty folder.
 Open `chrome://extensions`, enable Developer mode, choose
 **Load unpacked**, and select that folder. Enter the HTTPS origin of your station
-in the extension options. Reload any already-open YouTube tab. The toolbar button opens the share view
-for the current page in a popout under the button (Chrome asks once to allow the station's address there), or in a
+in the extension options, where Chrome asks once to allow that address. Reload any already-open YouTube tab. The toolbar button opens the share view
+for the current page in a popout under the button, or in a
 separate window when the person prefers that in Settings. Typing `ds`, a space and any text in the address bar opens the same view
 with that text. The context menu shares a link, selected text or the page. With words selected in the page, the toolbar button shares those words
 instead of the page, and the note keeps the page as its source. Nothing is sent or saved until the person confirms.
@@ -36,11 +37,27 @@ instead of the page, and the note keeps the page as its source. Nothing is sent 
 screen has taken it. The extension reads this from the browser's own player element, so no site needs rules of its own
 (`page-media.js`). It starts at the beginning instead when the page has hardly begun or is all but over, when its video has
 another length than the one the station found (an advertisement, another clip), or when Chrome does not let it see the
-player, as in a frame from another site. A small separate window does neither: it has no page under it.
-While a screen plays what is being shared, the page shows that screen's controls in place of the send buttons, also when it is opened again later.
+player, as in a frame from another site.
+While a screen plays what is being shared, the page shows that screen’s controls in place of the send buttons, also when it is opened again later. A magazine or a photo gets its pages, with zoom and page turns; a film or a song gets the player’s controls ([Pages and photos](../media/media-app-technical.md)).
 YouTube's custom menu button reads the copy field when clicked, including a
 checked **Start at**. If YouTube changes its markup, use the toolbar or context
 menu instead. The extension stores the station's address, your menu choices and any [sites you taught it](../../guides/teach-dispatch-a-site.md).
+
+### Dispatch without a connection
+
+Dispatch's screens are part of the extension (`frontend/src/dispatch`). They open without the station and only exchange data
+with it, through its API.
+
+- **Everything saved goes into the outbox first**, on the computer, and from there to the station. When the station answers, that
+  takes no longer than saving did. When it does not, the entry stays and is sent every minute until it arrives, also with the
+  popout closed. The number on the button says how many are waiting; the outbox button in the popout lists them.
+- **Nothing arrives twice.** Each entry keeps one ID, and the station takes an ID once. A journal entry and a meal keep the time they were written.
+- **A screen is not started late.** A video waits two minutes for the station. After that it stays in the outbox until someone presses **Play**.
+- **An entry belongs to the person it was written as.** It is never sent as somebody else. **Unpair** empties the outbox, and says first when something in it was not sent.
+- It holds 200 entries or 20 MB, for four weeks. What the station refuses stays there with the reason.
+- With no station, the screens of the last lookup are offered, and an article is still read from its tab.
+
+It signs in by its own [pairing](prepared-builds.md), or as whoever is signed in to the station in that browser.
 
 ### Share your screen
 
@@ -74,16 +91,17 @@ If the TV goes on or off while a share runs on that pair, the share ends and the
 - Opening the page only proposes. It shows a tab for each place the share can go:
   **Screen** for a link that can play on one, then **Note**, **Journal** and **Food**. Which links those are is a list
   of address patterns, `household/share/chromium/share/known-sites.js`, plus whatever the household's own site mapping read
-  and meeting invitations. Any other link opens on **Note** at once, as an article (below): no **Screen** tab, and no screen is asked about. The popout draws its
-  loading picture by the same list. When a link on the list turns out to have nothing that plays, **Note** says so.
+  and meeting invitations. Any other link opens on **Note** at once, as an article (below): no **Screen** tab, and no screen is asked about. When a link on the list turns out to have nothing that plays, **Note** says so.
   One tab is already chosen, the person can take another, and the text goes with them. A shared page's address does
   not go to **Food** (`takesLinks: false` in its `capture.js`): that box opens empty.
   Enter or **Save** saves.
 - **A page is kept as its article**, not as its address: the text without menus and advertisements, in Markdown, with the page as the
-  note's source. **Note** shows it (`notes/browser/ArticleClip.jsx`) and **Save article** keeps it. Dispatch hands over the page as the
+  note's source. **Note** shows it (`notes/browser/ArticleClip.jsx`) and **Save** keeps it. **Bookmark** keeps its picture, description and
+  link instead; search results, shop shelves and front pages open on that. The title can be changed, a comment added, and the notebook
+  chosen: the last one is chosen again next time, and the Inbox is the first. Dispatch hands over the page as the
   tab shows it, so pages behind a sign-in work. With no such tab (the bookmarklet, a link that is not open) the station fetches the
   public page with `POST /api/v1/notes/page` and keeps nothing. The browser finds the article (`readArticle.js`, with Readability and
-  Turndown). Pictures stay links to the site they came from. A page with no article can be kept as a link.
+  Turndown). Pictures stay links to the site they came from. A page with no article can be kept as a bookmark.
   A video's page has nothing to read, so its **Note** tab holds the link; `to=note` in the address asks for the article all the same.
 - **Words from a page** come as `/share#text=<words>&source=<address>`. They open on **Note**, unsorted, and links among them are left
   as they are. The note's **Source** is that address. A single link, or a meeting invitation, is still what it is.
@@ -315,11 +333,19 @@ and those a site mapping read; the phone app and Media's search ask about any.
 |---|---|---|
 | YouTube | videos, playlists, channels | the fetched file, or its stream (below) |
 | Internet Archive | `archive.org/details/<item>[/<file>]`, `/embed/`, `/download/` | `archive:<item>`, streamed from archive.org through the stream proxy; nothing is fetched, so the job goes to `streaming` at once. An item with no mp4 (a concert, a book) has no preview and is a note |
-| The household's Immich | `<web address>/…/photos/<asset>` (`webUrl` under `immich` in `adapters.yml`) | `immich:<asset>`, the id Media plays. Albums are not taken yet |
+| The household's own Immich, Komga or Plex | a photo or clip, a book, or a film, episode, show or album, on its page in that app (below) | the id Media plays: `immich:`, `komga:` or `plex:`. Immich albums and Komga series are not taken yet |
 | Any other web address | a media file, or a page with one | `url:<address>`, below |
 
 To add a site, write an `ISharedMediaSource` and add one line to the list, above the last one, and its
 addresses to `known-sites.js`. A site that the last source already plays needs only the second.
+
+### Self-hosted libraries
+
+`shared/contracts/media/selfHosted.mjs` knows a page of these apps by the shape of its address, so no household has to say
+where it keeps them, and a link that is pasted or shared from a phone counts as well. `LibrarySharedSource` then plays it only
+when the household's own library has the item. Plex only numbers its items, so its address must also name the household's own
+server (`/identity`); a film on somebody else's is not played as whatever has that number here. To add an app that the
+station already has a content source for, add its row to that file.
 
 ### Any other web address
 
@@ -409,13 +435,13 @@ share page passes them on and does not know what the site is. A mapping's rules 
 
 What plays is the video's own content id; the share is metadata about how it got there.
 
-| Concept | Before | Now |
-|---|---|---|
-| A shared video | `share:s<12hex>` | `<provider>:<videoId>` (`youtube:qr0f6t2UbOo`), from `ISharedMediaSource.contentIdFor` |
-| A shared playlist | `share:pl-<8hex>` | `<provider>:list/<listId>` (`youtube:list/PL…`; from a video on, `youtube:list/PL…/<videoId>`), from `listContentIdFor` |
-| A playlist item | `share:pl-<id>:<i>` | `<provider>:<videoId>` |
-| Job id | the content id | internal: fetch progress and status only (`/share/jobs/<job>`) |
-| Newest wins, attach, stop, the intro, the swap | keyed by the content id | keyed by the screen session's `currentItem.share` |
+| Concept | Id |
+|---|---|
+| A shared video | `<provider>:<videoId>` (`youtube:qr0f6t2UbOo`), from `ISharedMediaSource.contentIdFor` |
+| A shared playlist | `<provider>:list/<listId>` (`youtube:list/PL…`; from a video on, `youtube:list/PL…/<videoId>`), from `listContentIdFor` |
+| A playlist item | `<provider>:<videoId>` |
+| Job id | internal: fetch progress and status only (`/share/jobs/<job>`) |
+| Newest wins, attach, stop, the intro, the swap | keyed by the screen session's `currentItem.share` |
 
 Only the source adapter names its service: the use case asks `contentIdFor(sourceId)` / `listContentIdFor(listId, { from })` and never formats `youtube:`. A source that answers `null` (one not moved over) keeps the legacy `share:` ids, which `ShareContentSource` still serves (and answers 404 for once the job is forgotten, as before).
 
@@ -504,9 +530,9 @@ A destination is an `IShareDestination` (`household/share/server/application/por
 
 Casting a video stays the share router's handlers (the first rung); the gateway takes everything they do not.
 
-**Loads for a different title are never merged.** `WakeAndLoadService.execute` folds a repeated tap (same `play`) into the load already running for a screen, but a load for a DIFFERENT title waits for it and then runs its own, and the NEWEST request wins: one that is no longer the latest when its turn comes is skipped (`{ ok: false, superseded: true }`, no load), so A, B, C ends on C without playing B, and A, B, A ends on A (a repeat of the running title folds in only while nothing different is queued behind it). With the old rule a newer share arriving while the screen was still waking was answered with the older share's result, and the screen played the superseded job. The share handler also ignores a load whose job a newer share superseded in the meantime (no stop: the newer share owns the screen).
+**Loads for a different title are never merged.** `WakeAndLoadService.execute` folds a repeated tap (same `play`) into the load already running for a screen, but a load for a DIFFERENT title waits for it and then runs its own, and the NEWEST request wins: one that is no longer the latest when its turn comes is skipped (`{ ok: false, superseded: true }`, no load), so A, B, C ends on C without playing B, and A, B, A ends on A (a repeat of the running title folds in only while nothing different is queued behind it). The share handler also ignores a load whose job a newer share superseded in the meantime (no stop: the newer share owns the screen).
 
-**Kiosks on an older bundle.** The share origin (`kind: 'share'`) is new to the screen's command validator; a screen that has not reloaded since the deploy rejects it. `WakeAndLoadService` keeps the receiver's real rejection as `steps.load.wsError` (it used to say only `ack-timeout`), and the handler reads that, only when the load as a whole failed (a rejection followed by a URL load that played is a success and is not retried), and only for a job that still owns the screen. It then sends the load once more with a routine origin named for the phone ("<name>'s phone"), which the old bundle understands and shows as a readable note. Reload the kiosks after a deploy that changes the contracts. A share leaves no play-ledger or play-log origin at all (it is ephemeral), so nothing records the share origin beyond the screen's own note.
+**Kiosks on an older bundle.** The share origin (`kind: 'share'`) is new to the screen's command validator; a screen that has not reloaded since the deploy rejects it. `WakeAndLoadService` keeps the receiver's real rejection as `steps.load.wsError`, and the handler reads that, only when the load as a whole failed (a rejection followed by a URL load that played is a success and is not retried), and only for a job that still owns the screen. It then sends the load once more with a routine origin named for the phone ("<name>'s phone"), which the old bundle understands and shows as a readable note. Reload the kiosks after a deploy that changes the contracts. A share leaves no play-ledger or play-log origin at all (it is ephemeral), so nothing records the share origin beyond the screen's own note.
 
 **Who started the load.** The share's load of a screen carries `origin: { kind: 'share', device: 'phone', name? }` (the sharer's display name from the household profile when the share came with a username), so the screen's own note reads "Shared from <name>'s phone" (or "Shared from a phone"), never "Replaced by Automation" (what a load nobody names becomes). The contracts accept `kind: 'share'` (`envelopes.mjs`, `sessionControls.mjs`; the note label is `noteLabel` in `screenSessionControls.js`).
 
@@ -719,8 +745,8 @@ case and the browser code see a `provider` string, which picks a logo and accent
 from the provenance config (`services`).
 
 Adding a source (another video site): write an `ISharedMediaSource` adapter and add
-it to `sources` in `media/media-library/server/composition/share.mjs` (and the host to the
-fetch service's `ALLOWED_HOSTS`). Adding a kind (a photo, a recipe page): register
+it to `SITES` in `media/media-library/server/composition/shareSources.mjs`, its address to
+`household/share/chromium/share/known-sites.js`, and its host to the fetch service's `ALLOWED_HOSTS`. Adding a kind (a photo, a recipe page): register
 another handler in app.mjs's share block.
 
 ## Logs
@@ -732,7 +758,7 @@ only), `share.video.accepted` (`jobId`, `provider`, `sourceId`, `target`),
 `share.video.fetch-attempt` (`fetcher`, `n`), `share.fetch.failed` /
 `share.fetch.unreachable` (`fetcher`, `reason`), `share.video.progress` (debug,
 every 25%), `share.video.ready`, `share.video.streaming` (`reason`),
-`share.video.previewed` (debug), `share.preview.timeout | failed` (`videoId`), `share.preview.unrouted` (debug; `host`, 100 characters at most), `share.preview.ytdlp-busy` (debug), `share.video.stalled`, `share.video.adopted`, `share.video.screen-loaded`,
+`share.video.previewed` (debug), `share.preview.timeout | failed` (`videoId`), `share.preview.not-castable` (debug; `host`, 100 characters at most), `share.preview.ytdlp-busy` (debug), `share.video.stalled`, `share.video.adopted`, `share.video.screen-loaded`,
 `share.video.failed` (`stage: fetch | screen`), `share.video.retried` (`jobId`, `newJobId`, `target`, `reused`), `share.video.reused` (`jobId`, `file`: a second share took the file on disk), `share.stream.resolve-failed` (`jobId`, `error`), `share.file-index.recorded | stale | write-failed | unreadable`, `share.temp.swept`; the `youtube:` source logs `stream.resolve.selected` with `strategy: 'local-file'` when it plays a fetched file. yt-dlp:
 `ytdlp.single.start | done | failed`. Screen: component `share-intro`,
 `share-intro.start | ready | streaming | failed | gone | released | abandon`; component `share-frame`:

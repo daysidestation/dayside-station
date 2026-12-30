@@ -1,16 +1,14 @@
 # Screen Framework
 
-**Last Updated:** 2026-12-11
-**Status:** Phase 4 complete (overlays/subscriptions/input wiring)
 **Related:** [Backend Architecture](./backend-architecture.md) | [Configuration](./configuration.md)
 
 ---
 
 ## Overview
 
-The screen framework replaces hardcoded app layouts (`OfficeApp`, `TVApp`) with config-driven kiosk interfaces. Each physical display gets a YAML config file that declares its layout, widgets, data sources, theme, and event subscriptions.
+The screen framework draws kiosk interfaces from configuration. Each physical display gets a YAML config file that declares its layout, widgets, data sources, theme, and event subscriptions.
 
-Route: `/screen/:screenId` — config loaded from `/api/v1/screens/:id`, served from `data/household/screens/{id}.yml`.
+Route: `/screen/:screenId` — config loaded from `/api/v1/screens/:id`, served from `data/household/screens/{id}.yml`. `/office` and `/tv` redirect to their screens.
 
 ## Architecture
 
@@ -40,7 +38,7 @@ Each screen config has five sections:
 | `theme` | CSS custom property values for visual styling |
 | `data` | Shared data sources with API endpoints and refresh intervals |
 | `layout` | Recursive flex panel tree with widget placements |
-| `subscriptions` | WebSocket topic responses (Phase 4) |
+| `subscriptions` | WebSocket topic responses |
 
 ### Example
 
@@ -129,7 +127,7 @@ straight in the URL: `/screen?queue=<list>`, `/screen?play=<content id>`,
   Connect tab, and its D-pad drives that page.
 
 Charades on a laptop: `/screen?open=party-games/charades:fhe&name=MacBook`. A household
-list on any browser: `/screen?queue=dailey-family`.
+list on any browser: `/screen?queue=<list>`.
 
 ## Boot surface
 
@@ -179,7 +177,7 @@ resolution:
   height: 720
 ```
 
-If `resolution` is omitted, the screen fills 100% of the viewport (legacy behavior).
+If `resolution` is omitted, the screen fills 100% of the viewport.
 
 The `screen-viewport` wrapper handles centering with flexbox. The `screen-root` inside it gets fixed width/height from the config.
 
@@ -278,6 +276,8 @@ Base styles in `PanelRenderer.css` reference these as `var(--screen-panel-bg, tr
 ## Widget Registry
 
 Simple name-to-component map. Widgets are mounted directly — the registry resolves YAML names to React components.
+Owners declare their widgets, and `npm run registration:generate` writes the list that `widgets/builtins.js` installs.
+Common names:
 
 | Name | Component | Data mode |
 |------|-----------|-----------|
@@ -311,7 +311,9 @@ data:
     refresh: 60   # seconds
 ```
 
-Widgets consume via hook: `const data = useScreenData('weather')`. Returns `null` until data arrives. Two widgets referencing the same key share one fetch.
+Widgets consume via hook: `const data = useScreenData('weather')`. Returns `null` until data arrives. The host draws the widget's declared
+[placeholder](./application-model.md#what-it-shows-while-it-waits) until the sources it waits for have answered, and a
+failure with Retry in the same space, so a widget is not mounted without its data. Two widgets referencing the same key share one fetch.
 
 **Stale-while-revalidate cache.** `persistKey` + `persist={['key', ...]}` cache
 those sources in localStorage (`screenData:{persistKey}:{key}`). The cached
@@ -352,8 +354,6 @@ rendered beside the provider (e.g. the Fitness player overlay) gets it via the
 `actionsRef` prop, which holds `{ refetch }` while the provider is mounted —
 FitnessApp re-provides `ScreenDataActionsContext` to the player from that ref.
 
-**Backward compatibility:** Weather widgets accept an optional `weatherData` prop. When rendered in OfficeApp (no provider), the prop is used. When rendered in the screen framework (provider present), the hook provides data.
-
 ## Overlay System
 
 Widgets mounted in flex panels are constrained to their panel bounds. The overlay system lets widgets render content **above** the panel tree (e.g., a menu widget spawning a fullscreen player).
@@ -382,7 +382,7 @@ dismissOverlay('pip');    // dismiss pip
 
 Priority rule: a fullscreen overlay with `priority: 'high'` (like Piano from MIDI) can replace an existing fullscreen overlay. Normal priority is rejected if one is already active.
 
-`useScreenOverlay()` returns no-op functions when used outside the screen framework, preventing crashes in legacy apps.
+`useScreenOverlay()` returns no-op functions when used outside the screen framework, so a component that also runs elsewhere does not crash.
 
 ### Action Handler
 
@@ -541,7 +541,7 @@ Garmin watch can send the same request over Wi-Fi
   text field), a keymap entry `function: home` (`actionMap.js`)
 - a gamepad's Guide button (Standard mapping button 16, GamepadAdapter)
 - `system` command `reset`, which emits `home {reason: 'reset'}`, so reset unwinds the
-  same way (it used to send one `escape`)
+  same way
 
 `ScreenActionHandler` runs it with `unwindToRoot`
 (`__capabilities/screen-host/browser/input/homeUnwind.js`). Each level is one `escape`,
@@ -575,12 +575,13 @@ own. Back on the player closes it, so Home closes it too, and playback stops:
   first, then the player on the next level;
 - a doorbell/camera PIP is dismissed.
 
-Nothing is paused and kept. Home always ends at the root with no player: if Back stops short (an owner consumes `escape` and changes nothing, a dialog cycles, or the level cap is reached), Home closes what is left by hand (the fullscreen overlay, a PIP, the menu stack) and logs `screen.home.forced`. The one An app closed by hand this way also gives up its own address (`return_to`, else a reload would open it again), and something new put up right after it does not count as stuck.
-difference from pressing Back by hand at the root: Home never sends that extra press, so
+Nothing is paused and kept. Home always ends at the root with no player: if Back stops short (an owner consumes `escape` and changes nothing, a dialog cycles, or the level cap is reached), Home closes what is left by hand (the fullscreen overlay, a PIP, the menu stack) and logs `screen.home.forced`. An app closed by hand this way also gives up its own address (`return_to`, else a reload would open it again), and something new put up right after it does not count as stuck.
+
+The one difference from pressing Back by hand at the root: Home never sends that extra press, so
 the escape chain's `idle` step (`do: reload`) never runs from Home (its `escape` carries
 `{home: true}` and the idle step skips it).
 
-**Home always lands (2026-12-13).** If, after closing everything by hand, the screen is still not at its root (`screen.home.reload` `why: stuck`), or the unwind itself throws (`screen.home.failed`, then `screen.home.reload` `why: failed`), the page reloads: a reload is Home. Once per 30 s per tab (`sessionStorage` `screen.home.reloadedAt`; `screen.home.reload-skipped`), so a screen that cannot reach its root cannot reload in a loop. The phone's Stop and Home both send the `home` input; the Android payload's input allow-list (`ScreenRemote.INPUT`) refused it until 2026-12-13, so no Home press from the phone ever left it (`remote.command` `action: home`, `status: 0`, `ms` 0 to 1) while Back (`escape`) went through.
+**Home always lands.** If, after closing everything by hand, the screen is still not at its root (`screen.home.reload` `why: stuck`), or the unwind itself throws (`screen.home.failed`, then `screen.home.reload` `why: failed`), the page reloads: a reload is Home. Once per 30 s per tab (`sessionStorage` `screen.home.reloadedAt`; `screen.home.reload-skipped`), so a screen that cannot reach its root cannot reload in a loop. The phone's Stop and Home both send the `home` input, so `home` must stay on the Android payload's input allow-list (`ScreenRemote.INPUT`).
 
 A screen whose root layout is an app that holds `escape` for its own levels (a modal app
 using `useScopedRemoteControls` without an overlay) is "at root" for Home: Home does not
@@ -617,11 +618,8 @@ starts the move in `ScreenActionHandler` before the Player is asked:
   between two checks (every 100 ms). After 60 s with no frame the card gives way to
   the Player's own held or error card (`move.first-frame-timeout`). Home ends it.
 
-Before 2026-12-11 the Player resolved a hand-off before swapping: a `/queue` probe
-(`containerAware`, to find a container) and then `/play` for the same id. For a
-YouTube id each goes through yt-dlp, about 5 s each, so the tablet kept playing its
-fireplace for 10.4 s after the command, then spent another 5 s in SinglePlayer's
-own fetch.
+The Player must not resolve a hand-off before it swaps: for a YouTube id each lookup goes
+through yt-dlp, about 5 s, while the old item keeps playing.
 
 **Sending.** A transport `pause` with a `moveId` that the Player took shows "Playing
 on <target>" over the paused frame (a gradient band at the bottom; the frame stays).
@@ -634,7 +632,7 @@ paused. Pressing Play here, closing the player (Back) or Home ends the move on t
 a `moveId` counts only when it is live (not a replay) and about the same item. A
 phone can also release the source itself with an `input` `home`.
 
-**What a move carries (2026-12-13).** Beside the place (`startSeconds`), speed and
+**What a move carries.** Beside the place (`startSeconds`), speed and
 pause, a move from a screen carries the volume it was heard at (`masterVolume`, 0 to
 100: the screen master, the same dial as the config `volume` setting) and how its picture
 fit that screen (`fit`). The receiving screen applies both when it takes the `play-now`
@@ -647,9 +645,8 @@ them too).
 A place that was handed over is applied whatever the item is. The saved-resume rules in
 `useCommonMediaController` (audio under 12 minutes starts over; an item past 95%, or
 with under 30 s left, starts over) do not apply to it: `withLoadStart` marks the item
-`handedOff`. A 67 s track handed over at 56 s started at 0 on 2026-12-12, so the phone,
-which looks for the item near 56 s, never saw it land and said it did not start while it
-played.
+`handedOff`. The phone looks for the item near the place it handed over, so a start at 0
+would look like a move that failed.
 
 The server answers a repeat of a move that already loaded from the first load
 (`wake-and-load.move-repeated`, 2 min per screen and `moveId`): a phone that gave up
@@ -688,9 +685,9 @@ it at once. Every screen's published snapshot carries `config.fit`, and `config.
 while an app offers one (`withDisplay` in `SessionStatePublisher`), so the phone shows each
 as the screen has it.
 
-**Android kiosk idle close.** A kiosk window with `webview.closeIdleSec` closed
-itself mid-move on 2026-12-11: the receiving tablet was silent while the new item
-loaded, so nothing counted as activity. The page now tells the app through
+**Android kiosk idle close.** A kiosk window with `webview.closeIdleSec` closes itself
+when nothing counts as activity, and a move makes no sound while the new item loads.
+So the page tells the app through
 `dayside.activity(kind, on)` (`reportActivity`, `frontend/src/lib/kioskBridge.js`;
 only the Android WebView has it, elsewhere it does nothing): `command` for every
 screen command this screen takes (`useScreenCommands`), `move` on from the card
@@ -778,9 +775,3 @@ data/household/screens/
 ├── office.yml    # Office dashboard
 └── tv.yml        # TV media browser
 ```
-
-## Migration Path
-
-1. **Phase 3 (complete):** Dashboard widgets render under `/screen/office`. Existing `/office` route unchanged.
-2. **Phase 4 (complete):** Three-slot overlay system, ActionBus → overlay bridge, WS subscription processing from YAML config.
-3. **Phase 5 (future):** Build `/screen/tv`, deprecate `OfficeApp.jsx` and `TVApp.jsx`. Move `/screen/office` to `/office`.

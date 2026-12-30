@@ -1,10 +1,10 @@
 // @vitest-environment node
-import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeEach, expect, it, onTestFinished } from 'vitest';
 import { ServiceCredentialRegistry } from '#apps/auth/ServiceCredentialRegistry.mjs';
-import { sharedScreenGrants } from '#apps/auth/sharedScreen.mjs';
+import { pairableScreens, sharedScreenGrants } from '#apps/auth/sharedScreen.mjs';
 import { NodeServiceCredentialSecrets, YamlServiceCredentialStore } from '#adapters/auth/YamlServiceCredentialStore.mjs';
 import { station } from '../../../../__platforms/linux/terminal/station.mjs';
 import { pairScreens } from '../../../../tools/cli/pair-screens.cli.mjs';
@@ -115,4 +115,66 @@ it('names what failed, carries on, and sends no unchecked text to a shell', asyn
   expect(logs.join('\n')).toMatch(/attic: failed, No screen named attic/);
   expect(logs.at(-1)).toBe('hall: paired');
   expect(JSON.stringify(commands)).not.toMatch(/reboot|a;b|media'/);
+});
+
+// Dispatch in a browser on this computer. What the extension does is played here; share.runtime.test.mjs runs the real one.
+const us = 'chrome-extension://' + 'a'.repeat(32);
+const dispatchFolder = (name = 'Dayside Dispatch') => {
+  const folder = mkdtempSync(join(tmpdir(), 'dispatch-'));
+  onTestFinished(() => rmSync(folder, { recursive: true, force: true }));
+  writeFileSync(join(folder, 'manifest.json'), JSON.stringify({ name }));
+  return folder;
+};
+const begin = (folder, options) => {
+  const asked = [];
+  const done = pairScreens({ fleet: { server: ['server'], screens: { study: { chrome: folder } } }, log: line => logs.push(line), wait: 5000,
+    run: async (_, args) => { asked.push(args); return { stdout: '{"householdId":"home","credentialId":"browser.study"}' }; }, ...options });
+  return { asked, done };
+};
+const installerOf = async folder => {
+  while (!existsSync(join(folder, 'pair.json'))) await new Promise(next => { setTimeout(next, 5); });
+  return JSON.parse(readFileSync(join(folder, 'pair.json'))).installer;
+};
+const tell = (url, body, from = us) => fetch(url, { method: 'POST', headers: { Origin: from }, body: JSON.stringify(body) });
+
+it('pairs Dispatch in a browser here, and leaves nothing beside its files', async () => {
+  const folder = dispatchFolder(), { asked, done } = begin(folder), url = await installerOf(folder);
+  expect(new URL(url).hostname).toBe('127.0.0.1');
+  // A web page can reach the port, but is not the extension and does not know the path.
+  expect((await tell(url, { publicKey: 'x' }, 'https://evil.test')).status).toBe(404);
+  expect((await tell(new URL('/', url), { publicKey: 'x' })).status).toBe(404);
+  const publicKey = 'A'.repeat(120);
+  expect(await (await tell(url, { publicKey })).json()).toEqual({ householdId: 'home', credentialId: 'browser.study', id: 'study' });
+  await tell(url, { paired: true });
+  expect(await done).toEqual([]);
+  expect(asked[0]).toEqual(expect.arrayContaining(['pair', 'study', '--key', publicKey]));
+  expect(existsSync(join(folder, 'pair.json'))).toBe(false);
+});
+
+it('leaves a Dispatch that already signs in alone, and pairs it again only when asked', async () => {
+  const folder = dispatchFolder(), first = begin(folder);
+  expect(await (await tell(await installerOf(folder), { works: true })).json()).toEqual({ again: false });
+  expect(await first.done).toEqual([]);
+  expect(first.asked).toEqual([]);
+  const second = begin(folder, { again: true }), url = await installerOf(folder);
+  expect(await (await tell(url, { works: true })).json()).toEqual({ again: true });
+  await tell(url, { publicKey: 'B'.repeat(120) });
+  await tell(url, { paired: false });
+  expect(await second.done).toEqual(['study']);
+});
+
+it('gives up when nobody opens Dispatch, and refuses a folder that holds something else', async () => {
+  const folder = dispatchFolder();
+  expect(await begin(folder, { wait: 30 }).done).toEqual(['study']);
+  expect(existsSync(join(folder, 'pair.json'))).toBe(false);
+  expect(await begin(dispatchFolder('Other')).done).toEqual(['study']);
+  expect(logs.join()).toMatch(/nobody opened Dispatch in time.*does not hold Dayside Dispatch/);
+});
+
+it('offers somebody’s own browser for pairing without making it a screen, and no owned phone, speaker or TV', () => {
+  const devices = {
+    dispatch: { type: 'browser', owner: 'pat', name: 'Dispatch' }, laptop: { type: 'computer', owner: 'pat' }, wall: { type: 'browser', content_control: {} },
+    nobodys: { type: 'browser' }, phone: { type: 'phone', owner: 'pat', content_control: {} }, speaker: { type: 'speaker', owner: 'pat', fleet: true }, tv: { type: 'android-tv', owner: 'pat' },
+  };
+  expect(pairableScreens({ devices }).map(row => row.id)).toEqual(['dispatch', 'laptop', 'wall']);
 });

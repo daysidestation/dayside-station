@@ -1,8 +1,9 @@
 # SchoolCalc transport awareness
 
 Status: user contract locked; Silent Link compatibility and cooperative
-foreground implementations linked; exact-Z80 and protected-hardware execution
-gates remain. Updated 2026-08-02.
+foreground implementations linked; protected-hardware execution gates remain.
+The TilEm lane has run the exact `SCSYNC` binary through negotiation and phase
+frames ([virtual relay](../ticalc-relay/virtual-relay.md)).
 
 ## Outcome
 
@@ -84,7 +85,7 @@ The full-canvas golden screens are `sync-waiting`, `sync-sending`, `sync-receivi
 ### Silent Link compatibility mode
 
 The relay acts as a computer and TI-OS owns the calculator link protocol. This
-is the currently implemented variable adapter. It can synchronize while the
+is implemented by the TI variable adapter. It can synchronize while the
 calculator is at an OS-compatible screen without requiring `LINK > RECV`.
 
 During this mode, live direction/progress is visible on the M5 LED and relay
@@ -182,11 +183,11 @@ ESP32 image compiles with the listener enabled. `SCSYNC` assembles inside its
 independent 8 KiB window; contract tests cover its ABI, frame constants, closed
 variable names and sizes, packet/CRC/retry boundaries, contiguous offsets,
 partial-write cleanup, direct EXIT/CLEAR polling, line release, awareness copy,
-shell commit order, listener arbitration, and status provenance. This is strong
-source/build evidence, not assembled-Z80 execution evidence.
+shell commit order, listener arbitration, and status provenance.
 Completion still requires:
 
-1. exact assembled-Z80 execution against a deterministic virtual port-7 peer;
+1. assembled-Z80 execution of a complete variable transfer against a
+   deterministic virtual port-7 peer (only negotiation and phase frames have run);
 2. protected-circuit bench tests for handshake, timeout, cancellation, unplug
    at every packet/frame/chunk boundary, and released-line voltage/current;
 3. relay-offline and backend-timeout observation on the real M5 display; and

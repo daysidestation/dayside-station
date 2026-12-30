@@ -1,7 +1,9 @@
 import { useSchoolApi } from '../runtime/useSchoolApi.js';
 import { SchoolSurfaceProvider } from '../portal/SchoolSurface.jsx';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { ErrorState, LoadingState, StateMessage } from '#frontend/lib/ui/states.jsx';
+import { ErrorState, StateMessage } from '#frontend/lib/ui/states.jsx';
+import { DataSlot } from '#frontend/lib/ui/DataSlot.jsx';
+import ConsoleShape from './ConsoleShape.jsx';
 import { SchoolButton } from '../portal/SchoolButton.jsx';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import ProfilePicker from "../../../../../frontend/src/lib/identity/ProfilePicker.jsx";
@@ -30,7 +32,7 @@ const GLOBAL_NAV = [
   { id: 'operations', label: 'Fix' },
 ];
 
-function SchoolPanels({ actor, PianoProgramsPanel, onDenied, renderAssignments }) {
+function SchoolPanels({ panelKey, actor, PianoProgramsPanel, onDenied, renderAssignments }) {
   const schoolApi = useSchoolApi();
   const {
     status, configured, notSetUp, teachers, currentTeacher, claim, release,
@@ -123,7 +125,7 @@ function SchoolPanels({ actor, PianoProgramsPanel, onDenied, renderAssignments }
     setRosterFailed(false);
     setAttempt(value => value + 1);
   }} />;
-  if (status !== 'ready' || !kids) return <LoadingState label="School workspace" />;
+  if (status !== 'ready' || !kids) return <DataSlot name="School workspace" outcome="loading" placeholder={ConsoleShape} />;
 
   const learner = kids.find((kid) => kid.id === route.learnerId) ?? null;
   const goGlobal = (section) => navigate(teacherSectionPath(section, route.base));
@@ -200,7 +202,7 @@ function SchoolPanels({ actor, PianoProgramsPanel, onDenied, renderAssignments }
         {!learner && route.kind === 'learner' ? (
           <section className="teacher-panel"><h2 className="teacher-panel__title">Student not found</h2><p className="teacher-panel__empty">This bookmark names a learner who is no longer on the roster.</p><SchoolButton variant="plain" type="button" onClick={() => goGlobal('dashboard')}>Return to dashboard</SchoolButton></section>
         ) : (
-          <TabErrorBoundary tab={route.section} resetKey={`${route.learnerId ?? ''}:${route.sessionId ?? ''}`}>
+          <TabErrorBoundary key={panelKey} tab={route.section} resetKey={`${route.learnerId ?? ''}:${route.sessionId ?? ''}`}>
             <InstructPanels route={route} actor={actor} actions={{ kids, learner, backlog, studyDay, goDay,
               goGlobal, goLearner, goSession, navigate, PianoProgramsPanel, renderAssignments }} />
           </TabErrorBoundary>

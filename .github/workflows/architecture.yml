@@ -49,6 +49,7 @@ jobs:
           NODE_OPTIONS: --max-old-space-size=8192
         run: |
           npm run audit:owners
+          npm run audit:refusals
           npm run audit:layers
           npm run audit:fs
           npm run audit:links

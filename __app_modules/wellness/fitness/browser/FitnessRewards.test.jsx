@@ -103,7 +103,7 @@ it('supports remote detail, back, restored focus and idle close on a large scree
   const dialog = screen.getByRole('dialog');
   expect(container.contains(dialog)).toBe(false);
   expect(dialog.querySelector('[data-layout="competition"][data-interaction="gamepad"]')).toBeTruthy();
-  const raceButton = screen.getByRole('button', { name: /Cycle race/ });
+  const raceButton = within(dialog).getByRole('button', { name: /Cycle race/ });
   // Place the two badges side by side in a 1920px viewport.
   raceButton.getBoundingClientRect = () => ({ left: 720, top: 200, right: 1040, bottom: 540 });
   dialog.querySelector('[data-contest="rings"]').getBoundingClientRect = () => ({ left: 1080, top: 200, right: 1400, bottom: 540 });
@@ -176,9 +176,42 @@ it('rejects a late payment and closes an open board when the workout changes', a
   expect(playCoinCue).not.toHaveBeenCalled();
 });
 
-it('does not read any rewards for an idle screen or an inactive and guest-only roster', async () => {
-  const { rerender } = render(host({ sessionId: null }));
-  rerender(host({ roster: [{ id: 'one', isGuest: true }, { id: 'two', isActive: false }] }));
+it('shows the household board between workouts, and plays no payment there', async () => {
+  render(host({ sessionId: null }));
+  await act(async () => {});
+  await finish();
+  expect(playCoinCue).not.toHaveBeenCalled();
+  expect(DaysideAPI.mock.calls.map(([path]) => path)).toEqual(['api/v1/earnings/rewards?context=fitness']);
+  fireEvent.click(screen.getByRole('button', { name: 'Open weekly rewards' }));
+  const board = within(screen.getByRole('dialog'));
+  expect(board.getByText('Cycle race')).toBeVisible();
+  expect(board.getByText('32 Silver')).toBeVisible();
+});
+
+it.each([['garage screen', { deviceId: 'garage' }], ['browser', undefined]])(
+  'opens the board and one rider’s goals on a %s without scoped sign-in', async (_name, dayside) => {
+    if (dayside) window.dayside = dayside; else delete window.dayside;
+    const api = DaysideAPI.getMockImplementation();
+    DaysideAPI.mockImplementation(async path => ({ ...await api(path), actions: ['earnings.history'],
+      ...(path.includes('learnerId=two') && { learnerId: 'two', wallet: { available: 32 } }) }));
+    render(<PublicAuthContext.Provider value={{ data: { needsSetup: false }, owner: '["default",null,null]' }}>
+      <WorkoutCoinCeremony sessionId={null} roster={[]}><FitnessMomentum /></WorkoutCoinCeremony>
+    </PublicAuthContext.Provider>);
+    await act(async () => {});
+    // The other rider leads: choosing this one must not make the contest look open.
+    fireEvent.click(screen.getByRole('button', { name: /^Two: 32 silver\. Open/ }));
+    await act(async () => {});
+    expect(within(screen.getByRole('dialog')).getByRole('button', { name: /Cycle race · Leading · One/ })).toBeVisible();
+    fireEvent.keyDown(document.activeElement, { key: 'Escape' });
+    fireEvent.click(screen.getByRole('button', { name: /^One: 24 silver\. Leading Cycle race/ }));
+    await act(async () => {});
+    const board = within(screen.getByRole('dialog'));
+    expect(board.getByText('Cycle race')).toBeVisible();
+    expect(board.getByText('Ride five days')).toBeVisible();
+  });
+
+it('does not read any rewards for an inactive and guest-only workout', async () => {
+  render(host({ roster: [{ id: 'one', isGuest: true }, { id: 'two', isActive: false }] }));
   await finish();
   expect(DaysideAPI).not.toHaveBeenCalled();
 });

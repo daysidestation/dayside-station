@@ -150,6 +150,46 @@ it('fails closed on missing access, even with caller-supplied credentials and su
   expect(requests).toEqual([]);
 });
 
+it('reads rewards with nobody signed in when scoped sign-in is off', async () => {
+  session = null;
+  auth = { data: { needsSetup: false }, owner: '["default",null,null]' };
+  const { result } = mount();
+  expect(reads()[0].path).toBe('api/v1/earnings/rewards?context=fitness&learnerId=a');
+  await answer(reads()[0], snapshot(12));
+  expect(result.current.view.wallet.available).toBe(12);
+});
+
+it('asks the server when the first sign-in check failed, and shows its refusal', async () => {
+  session = null;
+  auth = { data: null, error: new Error('timed out'), pending: false };
+  const { result } = mount();
+  await act(async () => { reads()[0].reject(Object.assign(new Error('no'), { status: 401 })); });
+  expect(result.current.view).toBeNull();
+});
+
+it.each([undefined, 'den'])('keeps the board while a move rechecks the sign-in (screen %s)', async screen => {
+  session = null;
+  if (screen) window.dayside = { deviceId: screen };
+  try {
+    auth = { data: { needsSetup: false }, owner: '["default",null,null]' };
+    const { result, rerender } = mount();
+    await answer(reads()[0], snapshot(12));
+    auth = { ...auth, pending: true };
+    rerender(person);
+    expect(result.current.view.wallet.available).toBe(12);
+    // Too slow: SetupCheck gives up and drops its answer.
+    auth = { data: null, error: new Error('timed out'), pending: false };
+    rerender(person);
+    expect(result.current.view.wallet.available).toBe(12);
+    auth = { data: { needsSetup: false }, owner: '["default",null,null]' };
+    rerender(person);
+    expect(reads()).toHaveLength(1);
+    auth = { ...auth, data: { sessionMode: 'scoped', householdId: 'home' }, pending: true };
+    rerender(person);
+    expect(result.current.view).toBeNull();
+  } finally { delete window.dayside; }
+});
+
 it('uses the paired station lifecycle and clears the snapshot on screen replacement', async () => {
   session = null;
   localStorage.setItem('dayside.station', '1');

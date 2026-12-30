@@ -8,7 +8,7 @@
 #define WIFI_PASSWORD  "YOUR_WIFI_PASSWORD"
 
 // --- backend event bus ---
-#define BACKEND_HOST   "daylightlocal.kckern.net"
+#define BACKEND_HOST   "dayside.example.net"
 #define BACKEND_PORT   3111
 #define WS_PATH        "/ws"
 

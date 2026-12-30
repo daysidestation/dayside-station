@@ -118,6 +118,10 @@ deliberately wrong adapter. Ports with a contract today:
 | `INoteRepository` | Notes | files, Joplin Data API, in memory (with and without notebooks) |
 | `IProductLookup` | Health | Open Food Facts, Nutritionix, in memory |
 | `IHealthObservationSource` | Health | Strava lifelog, watch lifelog, in memory |
+| `IFinanceProvider` | Finance | Buxfer, YNAB, in memory |
+| `IJournalEntryRepository` | Journalist | stored journal, in memory |
+| `IActivityProvider` | Instruct | manual, in memory |
+| `IResultReceipts` | Instruct | native reconciliation, in memory |
 
 Legacy waivers tied to physical paths (including API `utils/internalError` and
 admin storage paths) are not automatically granted at new owner paths. This
@@ -210,29 +214,15 @@ When bounded contexts need to communicate, define explicit relationships:
 
 ### Domain Hierarchy
 
-```
-Level 0 (foundation):   core (errors, utils, base types)
-                          ↑
-Level 1 (shared):       access, content, common, messaging, notification,
-                        scheduling, entropy, state-gates
-                          ↑
-Level 2 (features):     ambient, art, automotive, barcode, concierge, cost,
-                        devices, feed, finance, fitness, gaming, gratitude, home-automation,
-                        journaling, lifeplan, livestream, media,
-                        nutrition, playback-hub, trigger
-                          ↑
-Level 3 (aggregators):  health, journalist, lifelog, weekly-review
-```
-
 **Rule:** Import DOWN only. Level 3 can use Level 2, but Level 2 cannot use Level 3. One folder in `2_domains/` cannot use another on its own level. A folder without a level fails the audit.
 
-The table below assigns **every** domain folder in `2_domains/` a level (Decision D6, 2026-07-06). It covers the legacy `2_domains/` tree only; domains that live under an owner (`__capabilities/<owner>/server/domain/`, such as location) are bounded by their owner and are not listed here. Most names in it are historical: their code has moved to an owner, and the row keeps the level that moved domain is held to. The folders still in `2_domains/` are `access`, `barcode`, `common`, `content`, `core`, `cost`, `devices`, `entropy`, `finance`, `journaling`, `messaging`, `midi`, `notification`, `scan`, `scheduling` and `shutdown`. `content` is Level 1 (shared), which legalizes `fitness → content` and `barcode → content`. Every new domain must be added to this table in the same change that creates it.
+The table below gives every domain folder in `2_domains/` a level (Decision D6). It covers the legacy `2_domains/` tree only; domains that live under an owner (`__capabilities/<owner>/server/domain/`, such as location) are bounded by their owner and are not listed here. Most names in it are historical: their code has moved to an owner, and the row keeps the level that moved domain is held to. The folders still in `2_domains/` are `access`, `barcode`, `common`, `content`, `core`, `cost`, `devices`, `entropy`, `finance`, `journaling`, `messaging`, `midi`, `notification`, `scan`, `scheduling` and `shutdown`. `content` is Level 1 (shared), which legalizes `fitness → content` and `barcode → content`. Every new domain must be added to this table in the same change that creates it.
 
 | Level | Domain folders |
 |-------|----------------|
 | **0 — Foundation** | `core` |
 | **1 — Shared** | `access`, `content`, `common`, `messaging`, `notification`, `scheduling`, `entropy`, `state-gates` |
-| **2 — Features** | `ambient`, `art`, `automotive`, `barcode`, `camera`, `concierge`, `cost`, `devices`, `donow`, `economy`, `exercise`, `feed`, `finance`, `fitness`, `gaming`, `gratitude`, `home-automation`, `journaling`, `lifeplan`, `livestream`, `measures`, `media`, `midi`, `nutrition`, `piano`, `pianoaudio`, `playback-hub`, `scan`, `school`, `shutdown`, `trigger` |
+| **2 — Features** | `ambient`, `art`, `automotive`, `barcode`, `camera`, `concierge`, `content-filter`, `cost`, `devices`, `donow`, `economy`, `exercise`, `feed`, `finance`, `fitness`, `gaming`, `gratitude`, `home-automation`, `journaling`, `lifeplan`, `livestream`, `measures`, `media`, `midi`, `nutrition`, `piano`, `pianoaudio`, `playback-hub`, `scan`, `school`, `shutdown`, `trigger` |
 | **3 — Aggregators** | `health`, `journalist`, `lifelog`, `weekly-review` |
 
 ### Owner entry roles
@@ -262,52 +252,47 @@ The layer table under [The Dependency Rule](#the-dependency-rule) decides who ma
 
 | Building Block | Purpose | Identity | Mutability | Location |
 |----------------|---------|----------|------------|----------|
-| **Entity** | Objects with identity that persists over time | Has unique ID | Controlled mutation | `2_domains/*/entities/` |
-| **Value Object** | Objects defined by their attributes, not identity | No ID, identified by value | Immutable | `2_domains/*/value-objects/` |
-| **Aggregate** | Cluster of entities/value objects with a root | Root has ID | Root controls mutation | `2_domains/*/entities/` |
-| **Domain Service** | Stateless operations across multiple entities | N/A | N/A | `2_domains/*/services/` |
-| **Domain Event** | Something that happened in the domain | Has ID + timestamp | Immutable | `2_domains/*/events/` |
-| **Repository** | Abstraction for entity persistence | N/A | N/A | `1_adapters/*/` |
+| **Entity** | Objects with identity that persists over time | Has unique ID | Controlled mutation | `domain/entities/` |
+| **Value Object** | Objects defined by their attributes, not identity | No ID, identified by value | Immutable | `domain/value-objects/` |
+| **Aggregate** | Cluster of entities/value objects with a root | Root has ID | Root controls mutation | `domain/entities/` |
+| **Domain Service** | Stateless operations across multiple entities | N/A | N/A | `domain/services/` |
+| **Domain Event** | Something that happened in the domain | Names what happened and when | Immutable | `domain/events/` |
+| **Repository** | Abstraction for entity persistence | N/A | N/A | Port in `application/ports/`, store in `adapters/` |
 | **Factory** | Complex object creation | N/A | N/A | Entity static methods |
+
+The folders are those of an owner's `server/` directory. The shared folders `2_domains/<domain>/`, `3_applications/<app>/`
+and `1_adapters/<family>/` have the same shape.
 
 ### Entities
 
 Entities have **identity** - two entities with identical attributes are still different if they have different IDs.
 
+The agenda's `Occurrence` (`__app_modules/household/agenda/server/domain/entities/Occurrence.mjs`), shortened:
+
 ```javascript
-class Session {
+export class Occurrence {
   #id;
   #status;
-  #startTime;
+  #closed;
+  #held;
 
-  constructor({ id, status, startTime }) {
-    if (!id) throw new ValidationError('id required');
-    this.#id = id;
-    this.#status = status;
-    this.#startTime = startTime;
-  }
+  // Reads expose state. Nothing outside can assign it.
+  get status() { return this.#status; }
+  get isClosed() { return this.#closed !== null; }
 
-  // Identity
-  get id() { return this.#id; }
-
-  // Behavior - entities own logic about themselves
-  complete(completedAt) {
-    if (this.#status !== 'active') {
-      throw new DomainInvariantError('Session must be active to complete');
+  // The entity owns the rule for its own change of state.
+  close(outcome, { at, on, snapshot = null } = {}) {
+    if ((this.#status === 'skipped') !== (outcome === 'skipped')) {
+      throw new ValidationError(`A ${this.#status} meeting cannot close as ${outcome}`, { code: 'invalid_close' });
     }
-    this.#status = 'completed';
-    this.#endTime = completedAt;
+    this.#closed = { at, on };
+    this.#status = outcome;
+    this.#held = outcome === 'held' ? snapshot : null;
   }
 
-  // Factory method
-  static create({ timestamp, startTime, ...props }) {
-    return new Session({
-      id: generateSessionId(timestamp),
-      status: 'pending',
-      startTime,
-      ...props
-    });
-  }
+  // Factories say why an instance exists.
+  static planned(id) { return new Occurrence({ id, origin: 'recurring' }); }
+  static fromPlain(plain, { version = 0 } = {}) { /* checked rebuild from the plain form */ }
 }
 ```
 
@@ -320,25 +305,29 @@ class Session {
 
 Value objects have **no identity** - they are defined entirely by their attributes.
 
-```javascript
-class Distance {
-  #meters;
+`GeoFix` (`__app_modules/household/auto/server/domain/value-objects/GeoFix.mjs`), shortened:
 
-  constructor(meters) {
-    if (meters < 0) throw new ValidationError('Distance cannot be negative');
-    this.#meters = meters;
+```javascript
+export class GeoFix {
+  #lat;
+  #lon;
+
+  constructor({ lat, lon }) {
+    if (Math.abs(lat) > 90 || Math.abs(lon) > 180) {
+      throw new ValidationError('GeoFix out of range', { code: 'FIX_OUT_OF_RANGE', field: 'lat,lon' });
+    }
+    this.#lat = lat;
+    this.#lon = lon;
     Object.freeze(this);
   }
 
-  get meters() { return this.#meters; }
-  get kilometers() { return this.#meters / 1000; }
-  get miles() { return this.#meters / 1609.344; }
+  get lat() { return this.#lat; }
+  get lon() { return this.#lon; }
 
-  // Operations return NEW instances
-  add(other) { return new Distance(this.#meters + other.meters); }
+  distanceKmTo(other) { /* great-circle distance */ }
 
   // Equality by value
-  equals(other) { return this.#meters === other.meters; }
+  equals(other) { return other instanceof GeoFix && other.lat === this.#lat && other.lon === this.#lon; }
 }
 ```
 
@@ -349,26 +338,22 @@ class Distance {
 - Self-validating
 
 **When to use value objects:**
-- Measurements (Distance, Duration, Weight)
-- Identifiers (ConversationId, SessionId)
-- Ranges (DateRange, ZoneBounds)
-- Money (Amount, Currency)
-- Descriptors (ActivityType, ZoneName)
+- Measurements (`GeoFix`, `OdometerReading`)
+- Identifiers (`ConversationId`, `SessionId`, `OccurrenceId`)
+- Dates (`LocalDate`)
+- Named sets of values (`ZoneName`, `MessageType`)
 
 ### Aggregates
 
 An **aggregate** is a cluster of entities and value objects treated as a unit. The **aggregate root** is the entry point.
 
 ```
-┌─────────────────────────────────────────┐
-│  Session (Aggregate Root)               │
-│  ├── id: SessionId                      │
-│  ├── roster: Participant[]              │
-│  ├── timeline: Timeline                 │
-│  │   ├── series: HeartRateSeries[]      │
-│  │   └── events: SessionEvent[]         │
-│  └── snapshots: Snapshot[]              │
-└─────────────────────────────────────────┘
+Occurrence (aggregate root)
+├── id: OccurrenceId
+├── itemChanges: Map of ItemChange
+├── oneOffItems: OneOffItem[]
+├── presence: { away, added }
+└── held: HeldRecord | null      (what the meeting showed, frozen when it closes)
 ```
 
 **Aggregate rules:**
@@ -396,27 +381,19 @@ class Session {
 
 **Domain services** contain logic that doesn't naturally fit in an entity or value object.
 
+`ZoneService` (`__app_modules/wellness/fitness/server/domain/services/ZoneService.mjs`), shortened:
+
 ```javascript
-class ZoneService {
-  /**
-   * Find which zone contains a heart rate
-   * @param {number} heartRate
-   * @param {Zone[]} zones
-   * @returns {Zone|null}
-   */
-  findZoneFor(heartRate, zones) {
-    return zones.find(z => z.contains(heartRate)) || null;
+export class ZoneService {
+  constructor({ zoneConfig = null } = {}) { this.zoneConfig = zoneConfig; }
+
+  /** The zone of one heart rate. */
+  resolveZone(hr, thresholds = null) {
+    return resolveZone(hr, thresholds || this.zoneConfig || this.getDefaultThresholds());
   }
 
-  /**
-   * Calculate time distribution across zones
-   * @param {HeartRateSample[]} samples
-   * @param {Zone[]} zones
-   * @returns {Map<string, number>}
-   */
-  calculateDistribution(samples, zones) {
-    // Cross-entity logic
-  }
+  /** The highest zone among all participants. */
+  getGroupZone(heartRates, thresholds = null) { /* logic that spans several people */ }
 }
 ```
 
@@ -426,7 +403,7 @@ class ZoneService {
 - Stateless operations (no instance state)
 
 **Domain service rules:**
-- Stateless - all data via parameters
+- No state that changes between calls. Settings may arrive in the constructor
 - Pure business logic - no I/O, no infrastructure
 - Named with domain vocabulary
 
@@ -434,25 +411,30 @@ class ZoneService {
 
 **Domain events** capture something that happened in the domain.
 
+`OccurrenceHeld` (`__app_modules/household/agenda/server/domain/events/OccurrenceHeld.mjs`):
+
 ```javascript
-class SessionCompleted {
-  constructor({ sessionId, completedAt, duration, participantIds }) {
-    this.type = 'SessionCompleted';
-    this.sessionId = sessionId;
-    this.completedAt = completedAt;
-    this.duration = duration;
-    this.participantIds = participantIds;
-    this.occurredAt = completedAt;
-    Object.freeze(this);
-  }
+export const OCCURRENCE_HELD = 'OccurrenceHeld';
+
+export function occurrenceHeld(occurrence) {
+  return Object.freeze({
+    type: OCCURRENCE_HELD,
+    occurrenceId: occurrence.id.toString(),
+    heldAt: occurrence.held.heldAt.toISOString(),
+    heldOn: occurrence.held.heldOn.toString(),
+    heldLate: occurrence.held.heldLate,
+  });
 }
 ```
 
+State Gates keeps its events in one file, `__capabilities/state-gates/server/domain/events/GateEvents.mjs`.
+
 **Event rules:**
 - Immutable (past cannot change)
-- Named in past tense (`SessionCompleted`, `FoodLogged`)
+- Named in past tense (`OccurrenceHeld`)
 - Contains all data needed to understand what happened
 - No behavior, only data
+- Published by a use case through an owner's port, such as `IAgendaEventPublisher` or `IStateGatesEventPublisher`
 
 ---
 
@@ -479,53 +461,42 @@ class SessionCompleted {
 ### Port Interface Pattern
 
 ```javascript
-// 3_applications/common/ports/IMessagingGateway.mjs
+// 3_applications/common/ports/IMessagingGateway.mjs (shortened)
 
-/**
- * @interface IMessagingGateway
- */
 export class IMessagingGateway {
-  async sendMessage(conversationId, text, options = {}) {
-    throw new Error('IMessagingGateway.sendMessage must be implemented');
+  async sendMessage(_chatId, _text, _options = {}) {
+    throw new Error('IMessagingGateway.sendMessage not implemented');
   }
 
-  async updateMessage(conversationId, messageId, updates) {
-    throw new Error('IMessagingGateway.updateMessage must be implemented');
+  async updateMessage(_chatId, _messageId, _updates) {
+    throw new Error('IMessagingGateway.updateMessage not implemented');
   }
 }
 
-export function isMessagingGateway(obj) {
-  return obj &&
-    typeof obj.sendMessage === 'function' &&
-    typeof obj.updateMessage === 'function';
-}
+export function isMessagingGateway(obj) { /* checks the required methods */ }
 ```
+
+An adapter for a class port extends it. Some owners write a port as a typedef and a check function instead, such as the
+agenda's `IOccurrenceRepository` with `isOccurrenceRepository`; the use case then checks its dependencies when it is built.
 
 ### Adapter Implementation Pattern
 
 ```javascript
-// 1_adapters/telegram/TelegramMessagingAdapter.mjs
+// 1_adapters/messaging/TelegramAdapter.mjs (shortened)
 
 import { IMessagingGateway } from '#apps/common/ports/IMessagingGateway.mjs';
 
-export class TelegramMessagingAdapter extends IMessagingGateway {
-  #token;
-  #httpClient;
-
-  constructor({ token, httpClient, logger }) {
+export class TelegramAdapter extends IMessagingGateway {
+  constructor({ token, httpClient, transcriptionService, logger }) {
     super();
-    this.#token = token;
-    this.#httpClient = httpClient;
-    this.#logger = logger;
+    if (!token) throw new InfrastructureError('Telegram bot token is required', { code: 'MISSING_CONFIG', field: 'token' });
+    this.token = token;
+    this.httpClient = httpClient;
+    this.logger = logger || console;
   }
 
-  async sendMessage(conversationId, text, options = {}) {
-    // Telegram-specific implementation
-    const response = await this.#httpClient.post(
-      `https://api.telegram.org/bot${this.#token}/sendMessage`,
-      { chat_id: conversationId, text, ...this.#mapOptions(options) }
-    );
-    return { messageId: response.data.result.message_id };
+  async sendMessage(chatId, text, options = {}) {
+    // Builds the Telegram payload, then callApi('sendMessage', params)
   }
 }
 ```
@@ -535,15 +506,16 @@ export class TelegramMessagingAdapter extends IMessagingGateway {
 | Port Type | Naming | Example |
 |-----------|--------|---------|
 | Gateway (outbound) | `I{Noun}Gateway` | `IAIGateway`, `IMessagingGateway` |
-| Repository (persistence) | `I{Entity}Repository` | `ISessionRepository`, `IFoodLogRepository` |
+| Persistence | `I{Entity}Repository` or `I{Entity}Datastore` | `IOccurrenceRepository`, `INoteRepository`, `ISessionDatastore`, `IFoodLogDatastore` |
 | Service (external) | `I{Noun}Service` | `ITranscriptionService` |
 
 ### Port Location
 
-| Layer | Contains |
+| Folder | Contains |
 |-------|----------|
-| `3_applications/*/ports/` | Port interfaces (what the app needs) |
-| `1_adapters/*/` | Adapter implementations (how it's done) |
+| `<owner>/server/application/ports/` | Ports of one owner |
+| `3_applications/*/ports/` | Ports of shared applications. `3_applications/common/ports/` holds those many owners use |
+| `<owner>/server/adapters/`, `1_adapters/*/` | Adapter implementations |
 
 ### Optional Provider Capabilities
 
@@ -597,77 +569,32 @@ These rules apply to anything a guest, a peer household or a relay can reach. Th
 ### Repository Interface
 
 ```javascript
-// 3_applications/fitness/ports/ISessionRepository.mjs
+// __app_modules/wellness/health/server/application/nutrition/ports/IFoodLogDatastore.mjs (shortened)
 
-export class ISessionRepository {
-  async save(session) {
-    throw new Error('save must be implemented');
-  }
-
-  async findById(sessionId) {
-    throw new Error('findById must be implemented');
-  }
-
-  async findByDate(date, householdId) {
-    throw new Error('findByDate must be implemented');
-  }
-
-  async delete(sessionId) {
-    throw new Error('delete must be implemented');
-  }
+export class IFoodLogDatastore {
+  async save(nutriLog) { throw new Error('IFoodLogDatastore.save must be implemented'); }
+  async findById(userId, id) { throw new Error('IFoodLogDatastore.findById must be implemented'); }
+  async findByDate(userId, date) { throw new Error('IFoodLogDatastore.findByDate must be implemented'); }
 }
 ```
 
 ### Repository Implementation
 
 ```javascript
-// 1_adapters/persistence/yaml/YamlSessionDatastore.mjs
+// __app_modules/wellness/health/server/adapters/persistence/yaml/YamlFoodLogDatastore.mjs (shortened)
 
-import { ISessionRepository } from '#apps/fitness/ports/ISessionRepository.mjs';
-import { Session } from '#domains/fitness/entities/Session.mjs';
+function dehydrateNutriLog(log) {
+  return { /* the stored shape, field by field */ };
+}
 
-export class YamlSessionDatastore extends ISessionRepository {
-  #dataRoot;
-  #io;
+export class YamlFoodLogDatastore extends IFoodLogDatastore {
+  #timezone;
 
-  constructor({ dataRoot, io, logger }) {
-    super();
-    this.#dataRoot = dataRoot;
-    this.#io = io;
-    this.#logger = logger;
-  }
+  // The adapter owns both directions. The entity does not know the file shape.
+  #hydrate(userId, stored) { return NutriLog.from(stored, this.#timezone); }
 
-  async save(session) {
-    const path = this.#buildPath(session.id);
-    const data = this.#toYaml(session);  // Adapter handles serialization
-    await this.#io.writeFile(path, data);
-  }
-
-  async findById(sessionId) {
-    const path = this.#buildPath(sessionId);
-    const data = await this.#io.readFile(path);
-    if (!data) return null;
-    return this.#toDomain(data);  // Adapter handles reconstitution
-  }
-
-  // Private: serialization lives in adapter, not domain
-  #toYaml(session) {
-    return {
-      id: session.id,
-      start_time: session.startTime.toISOString(),
-      status: session.status,
-      // ...
-    };
-  }
-
-  #toDomain(data) {
-    return Session.fromData({
-      id: data.id,
-      startTime: new Date(data.start_time),
-      status: data.status,
-      // ...
-    });
-  }
+  async save(nutriLog) { /* writes dehydrateNutriLog(nutriLog) */ }
+  async findById(userId, id) { /* reads the record, returns #hydrate(...) or null */ }
 }
 ```
 
@@ -686,53 +613,26 @@ export class YamlSessionDatastore extends ISessionRepository {
 
 **Use cases** orchestrate domain logic to accomplish application-specific goals.
 
+`CloseDueOccurrences` (`__app_modules/household/agenda/server/application/usecases/CloseDueOccurrences.mjs`), cut down to
+its steps:
+
 ```javascript
-// 3_applications/fitness/usecases/CompleteSession.mjs
-
-export class CompleteSession {
-  #sessionRepository;
-  #eventPublisher;
-  #logger;
-
-  constructor({ sessionRepository, eventPublisher, logger }) {
-    if (!sessionRepository) throw new Error('sessionRepository required');
-    this.#sessionRepository = sessionRepository;
-    this.#eventPublisher = eventPublisher;
-    this.#logger = logger || console;
+export class CloseDueOccurrences {
+  constructor({ schedule, occurrences, clock, events = null, logger = console /* and more ports */ }) {
+    if (!isOccurrenceRepository(occurrences) || !isClock(clock)) throw new Error('CloseDueOccurrences dependencies required');
+    Object.assign(this, { schedule, occurrences, clock, events, logger });
   }
 
-  /**
-   * Complete an active session
-   * @param {Object} input
-   * @param {string} input.sessionId
-   * @param {Date} input.completedAt
-   * @returns {Promise<Session>}
-   */
-  async execute({ sessionId, completedAt }) {
-    // 1. Load aggregate
-    const session = await this.#sessionRepository.findById(sessionId);
-    if (!session) {
-      throw new EntityNotFoundError('Session', sessionId);
+  async closeDue({ householdId, seriesId }) {
+    const now = this.clock();                                    // 1. Time comes from a port
+    const open = await this.occurrences.listOpen({ householdId, seriesId }); // 2. Load the aggregates
+    for (const occurrence of open /* those that are due */) {
+      const outcome = occurrence.outcomeAtClose();               // 3. The domain decides
+      occurrence.close(outcome, { at: now, on, snapshot });
+      await this.occurrences.save({ householdId, occurrence, expectedVersion: occurrence.version }); // 4. One save per aggregate
+      this.logger.info?.('agenda.occurrence.closed', { seriesId, outcome });
+      if (outcome === 'held') await this.publish(occurrenceHeld(occurrence)); // 5. Tell others after the save
     }
-
-    // 2. Execute domain logic
-    session.complete(completedAt);
-
-    // 3. Persist changes
-    await this.#sessionRepository.save(session);
-
-    // 4. Publish domain event (optional)
-    if (this.#eventPublisher) {
-      await this.#eventPublisher.publish(new SessionCompleted({
-        sessionId: session.id,
-        completedAt,
-        duration: session.getDurationMs(),
-        participantIds: session.roster.map(p => p.id)
-      }));
-    }
-
-    this.#logger.info?.('session.completed', { sessionId });
-    return session;
   }
 }
 ```
@@ -744,7 +644,7 @@ export class CompleteSession {
 | Single responsibility | One use case = one business operation |
 | Receives abstract dependencies | No concrete adapters |
 | Coordinates, doesn't implement | Domain logic lives in domain |
-| Returns domain entities | Not DTOs or primitives |
+| Returns entities or a named result | An expected answer is [returned by name](./patterns-and-antipatterns.md#6-outcomes-are-returned-faults-are-thrown) |
 
 ---
 
@@ -804,7 +704,7 @@ const data = await getData(id);
 if (data.status === 'done') { ... }
 
 // GOOD
-const session = await sessionRepository.findById(sessionId);
+const session = await sessionDatastore.findById(sessionId, householdId);
 if (session.isCompleted()) { ... }
 ```
 
@@ -843,37 +743,17 @@ logger.info('session.completed', { sessionId: session.id, duration: session.getD
 ### Domain Testing (Pure)
 
 ```javascript
-describe('Session', () => {
-  it('throws when completing inactive session', () => {
-    const session = new Session({ id: '123', status: 'pending' });
-    expect(() => session.complete(new Date()))
-      .toThrow(DomainInvariantError);
-  });
+it('refuses to close a skipped meeting as held', () => {
+  const occurrence = Occurrence.planned(OccurrenceId.of('family-night', '2026-06-01'));
+  occurrence.skip();
+  expect(() => occurrence.close('held', { at: new Date(), on: '2026-06-01' })).toThrow(ValidationError);
 });
 ```
 
-### Use Case Testing (Fakes)
+### Use Case Testing
 
-```javascript
-describe('CompleteSession', () => {
-  it('completes and persists session', async () => {
-    const fakeRepo = new FakeSessionRepository();
-    const session = Session.create({ ... });
-    await fakeRepo.save(session);
-    session.start();
-    await fakeRepo.save(session);
-
-    const useCase = new CompleteSession({ sessionRepository: fakeRepo });
-    const result = await useCase.execute({
-      sessionId: session.id,
-      completedAt: new Date()
-    });
-
-    expect(result.isCompleted()).toBe(true);
-    expect(await fakeRepo.findById(session.id)).toEqual(result);
-  });
-});
-```
+Build the use case with in-memory adapters and a fixed clock, call `execute`, then check the result and what was stored.
+`__app_modules/household/agenda/server/application/usecases/CloseDueOccurrences.test.mjs` is an example.
 
 ---
 
@@ -883,26 +763,34 @@ describe('CompleteSession', () => {
 
 | Layer | Responsibility | Contains |
 |-------|---------------|----------|
-| `0_system` | Infrastructure wiring | Config, logging, bootstrap, utils, and `utils/FileIO.mjs` — the sole filesystem gateway ([rules](#filesystem-access)) |
+| `0_system` | Runtime plumbing | Config, logging, scheduling, HTTP helpers, utils, and `utils/FileIO.mjs` — the sole filesystem gateway ([rules](#filesystem-access)) |
 | `1_adapters` | External integrations | Repositories, gateways, API clients |
 | `1_rendering` | Server-side presentation | Thermal receipts, PDF output, canvas layout |
 | `2_domains` | Pure business logic | Entities, value objects, domain services |
 | `3_applications` | Use case orchestration | Use cases, containers, ports |
 | `4_api` | HTTP presentation | Routes, handlers, middleware |
+| `5_composition` | Wiring | Factories that build and connect the other layers |
 
 ### File Locations
 
-| Artifact | Location |
-|----------|----------|
-| Entity | `2_domains/{domain}/entities/{Entity}.mjs` |
-| Value Object | `2_domains/{domain}/value-objects/{ValueObject}.mjs` |
-| Domain Service | `2_domains/{domain}/services/{Service}Service.mjs` |
-| Port Interface | `3_applications/{app}/ports/I{Name}.mjs` |
-| Adapter | `1_adapters/{category}/{Name}Adapter.mjs` |
-| Repository | `1_adapters/persistence/{format}/{Entity}Datastore.mjs` |
-| Use Case | `3_applications/{app}/usecases/{Verb}{Noun}.mjs` |
-| Container | `3_applications/{app}/{App}Container.mjs` |
-| Router | `4_api/v1/routers/{domain}.mjs` |
+New code goes to its owner. The numbered layers hold what several owners share.
+
+| Artifact | In an owner's `server/` | Shared |
+|----------|----------|----------|
+| Entity | `domain/entities/{Entity}.mjs` | `2_domains/{domain}/entities/` |
+| Value Object | `domain/value-objects/{ValueObject}.mjs` | `2_domains/{domain}/value-objects/` |
+| Domain Service | `domain/services/{Service}Service.mjs` | `2_domains/{domain}/services/` |
+| Port | `application/ports/I{Name}.mjs` | `3_applications/{app}/ports/` |
+| Use Case | `application/usecases/{Verb}{Noun}.mjs` | `3_applications/{app}/usecases/` |
+| Container | `application/{App}Container.mjs` | `3_applications/{app}/` |
+| Adapter | `adapters/{Name}Adapter.mjs` | `1_adapters/{family}/` |
+| Datastore | `adapters/persistence/{Format}{Entity}Datastore.mjs` | `1_adapters/{family}/` |
+| Renderer | `rendering/{Output}Renderer.mjs` | `1_rendering/` |
+| Router | `api/{domain}.mjs` | `4_api/v1/routers/` |
+| Wiring | `composition/` | `5_composition/` |
+
+An owner is a folder `__app_modules/<category>/<app>/` or `__capabilities/<capability>/`. The
+[contributor map](../project-layout.md) lists them.
 
 ### Decision Tree
 
@@ -926,7 +814,10 @@ Does this handle HTTP?
 
 ## Related Documentation
 
+- [Patterns and Anti-Patterns](./patterns-and-antipatterns.md): faults that pass every import check
 - [Domain Layer Guidelines](./domain-layer-guidelines.md)
 - [Application Layer Guidelines](./application-layer-guidelines.md)
 - [System Layer Guidelines](./system-layer-guidelines.md)
 - [API Layer Guidelines](./api-layer-guidelines.md)
+- [Rendering Layer Guidelines](./rendering-layer-guidelines.md)
+- [Adapter Layer Guidelines](../adapter-layer-guidelines.md)

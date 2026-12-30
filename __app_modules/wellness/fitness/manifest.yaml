@@ -24,6 +24,8 @@ experiences:
     feature: fitness
     order: 0
     launch:
+      data: host
+      waitsFor: []
       key: fitness:chart
       order: 0
       aliases:
@@ -42,6 +44,7 @@ experiences:
     feature: fitness
     order: 1
     launch:
+      data: none
       key: fitness:camera
       order: 1
       aliases:
@@ -60,6 +63,7 @@ experiences:
     feature: fitness
     order: 2
     launch:
+      data: none
       key: fitness:jumping-jacks
       order: 2
       aliases:
@@ -79,6 +83,7 @@ experiences:
     feature: fitness
     order: 3
     launch:
+      data: none
       key: fitness:showcase
       order: 3
       aliases:
@@ -97,6 +102,7 @@ experiences:
     feature: fitness
     order: 4
     launch:
+      data: none
       key: fitness:pose-demo
       order: 4
       aliases:
@@ -115,6 +121,7 @@ experiences:
     feature: fitness
     order: 5
     launch:
+      data: none
       key: fitness:vibration
       order: 5
       aliases:
@@ -133,6 +140,8 @@ experiences:
     feature: fitness
     order: 6
     launch:
+      data: self
+      waitsFor: []
       key: fitness:session-browser
       order: 6
       aliases:
@@ -151,6 +160,8 @@ experiences:
     feature: fitness
     order: 7
     launch:
+      data: host
+      waitsFor: []
       key: fitness:session
       order: 7
       aliases:
@@ -169,6 +180,8 @@ experiences:
     feature: fitness
     order: 8
     launch:
+      data: self
+      waitsFor: []
       key: fitness:cycle-challenge-demo
       order: 8
       aliases:
@@ -187,6 +200,8 @@ experiences:
     feature: fitness
     order: 9
     launch:
+      data: self
+      waitsFor: []
       key: fitness:cycle-game
       order: 9
       aliases:
@@ -206,6 +221,8 @@ experiences:
     feature: fitness
     order: 10
     launch:
+      data: self
+      waitsFor: []
       key: fitness:skyline-glider
       order: 10
       aliases:
@@ -225,6 +242,8 @@ experiences:
     feature: fitness
     order: 11
     launch:
+      data: self
+      waitsFor: []
       key: fitness:skyline-invaders
       order: 11
       aliases:
@@ -244,6 +263,8 @@ experiences:
     feature: fitness
     order: 12
     launch:
+      data: self
+      waitsFor: []
       key: fitness:skyline-invaders-spike
       order: 12
       aliases:
@@ -262,6 +283,8 @@ experiences:
     feature: fitness
     order: 13
     launch:
+      data: self
+      waitsFor: []
       key: fitness:reflex-ball
       order: 13
       aliases:
@@ -281,6 +304,8 @@ experiences:
     feature: fitness
     order: 14
     launch:
+      data: self
+      waitsFor: []
       key: fitness:dance-party
       order: 14
       aliases:
@@ -300,6 +325,8 @@ experiences:
     feature: fitness
     order: 15
     launch:
+      data: self
+      waitsFor: []
       key: fitness:fingerprint-manager
       order: 15
       aliases:
@@ -318,6 +345,10 @@ experiences:
     feature: fitness
     order: 16
     launch:
+      data: self
+      placeholder:
+        file: ./browser/index.js
+        exported: ArcadeShape
       key: fitness:emulator
       order: 16
       aliases:
@@ -337,6 +368,8 @@ experiences:
     feature: fitness
     order: 17
     launch:
+      data: self
+      waitsFor: []
       key: fitness:instruction
       order: 17
       aliases:
@@ -355,6 +388,8 @@ experiences:
     feature: fitness
     order: 18
     launch:
+      data: self
+      waitsFor: []
       key: fitness:bank
       order: 18
       aliases:
@@ -373,6 +408,10 @@ experiences:
     feature: fitness
     order: 19
     widget:
+      data: host
+      placeholder:
+        file: ./browser/index.js
+        exported: SessionsShape
       key: fitness:sessions
       entry:
         file: ./browser/index.js
@@ -386,6 +425,10 @@ experiences:
     feature: fitness
     order: 20
     widget:
+      data: host
+      placeholder:
+        file: ./browser/index.js
+        exported: WeightShape
       key: fitness:weight
       entry:
         file: ./browser/index.js
@@ -399,6 +442,10 @@ experiences:
     feature: fitness
     order: 21
     widget:
+      data: host
+      placeholder:
+        file: ./browser/index.js
+        exported: NutritionShape
       key: fitness:nutrition
       entry:
         file: ./browser/index.js
@@ -412,6 +459,10 @@ experiences:
     feature: fitness
     order: 22
     widget:
+      data: host
+      placeholder:
+        file: ./browser/index.js
+        exported: UpNextShape
       key: fitness:upnext
       entry:
         file: ./browser/index.js
@@ -426,6 +477,12 @@ experiences:
     feature: fitness
     order: 23
     widget:
+      data: host
+      waitsFor:
+        - dashboard
+      placeholder:
+        file: ./browser/index.js
+        exported: CoachShape
       key: fitness:coach
       entry:
         file: ./browser/index.js
@@ -440,6 +497,11 @@ experiences:
     feature: fitness
     order: 24
     widget:
+      data: mixed
+      placeholder:
+        file: ./browser/index.js
+        exported: SessionDetailShape
+      waitsFor: []
       key: fitness:session-detail
       entry:
         file: ./browser/index.js
@@ -453,6 +515,10 @@ experiences:
     feature: fitness
     order: 25
     widget:
+      data: host
+      placeholder:
+        file: ./browser/index.js
+        exported: CalendarShape
       key: fitness:calendar
       entry:
         file: ./browser/index.js
@@ -466,6 +532,10 @@ experiences:
     feature: fitness
     order: 26
     widget:
+      data: host
+      placeholder:
+        file: ./browser/index.js
+        exported: LongitudinalShape
       key: fitness:longitudinal
       entry:
         file: ./browser/index.js
@@ -479,6 +549,10 @@ experiences:
     feature: fitness
     order: 27
     widget:
+      data: host
+      placeholder:
+        file: ./browser/index.js
+        exported: SuggestionsShape
       key: fitness:suggestions
       entry:
         file: ./browser/index.js
@@ -492,6 +566,11 @@ experiences:
     feature: fitness
     order: 28
     widget:
+      data: mixed
+      placeholder:
+        file: ./browser/index.js
+        exported: MomentumShape
+      waitsFor: []
       key: fitness:momentum
       entry:
         file: ./browser/index.js
@@ -506,6 +585,10 @@ experiences:
     feature: fitness
     order: 29
     launch:
+      data: self
+      placeholder:
+        file: ./browser/index.js
+        exported: HardwareShape
       key: fitness:hardware-manager
       order: 19
       aliases:
@@ -520,6 +603,10 @@ experiences:
       requires: []
       optional: []
     widget:
+      data: self
+      placeholder:
+        file: ./browser/index.js
+        exported: HardwareRowShape
       key: fitness:hardware-manager
       entry:
         file: ./browser/index.js

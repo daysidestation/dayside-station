@@ -575,6 +575,23 @@ describe('padding', () => {
     });
   }
 
+  test('padding does not serve an item the reader already had', async () => {
+    const config = { batch_size: 4, tiers: { scrapbook: { sources: { photos: { padding: true } } } } };
+    const adapter = {
+      sourceType: 'photos',
+      fetchItems: vi.fn().mockResolvedValue(Array.from({ length: 6 }, (_, i) => ({
+        id: `photo:p${i}`, tier: 'scrapbook', source: 'photos', title: `Photo ${i}`, timestamp: new Date().toISOString(),
+      }))),
+    };
+    mockTierAssemblyService.assemble.mockReturnValue({ items: [], hasMore: false });
+    const service = createService([{ type: 'photos', key: 'photos' }], [adapter], { scrollConfigLoader: { load: () => config } });
+    const first = await service.getNextBatch('reader');
+    const second = await service.getNextBatch('reader', { cursor: first.items.at(-1).id });
+    const ids = [...first.items, ...second.items].map(i => i.id);
+    expect(ids).toHaveLength(6);
+    expect(new Set(ids).size).toBe(6);
+  });
+
   test('fills remaining slots from padding sources', async () => {
     const paddingScrollConfig = {
       batch_size: 10,

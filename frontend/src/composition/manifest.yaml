@@ -55,6 +55,7 @@ experiences:
       file: "@shell/assets/app-icons/webcam.svg"
       exported: default
     launch:
+      data: none
       key: webcam
       order: 0
       appContainer: true
@@ -76,6 +77,7 @@ experiences:
       file: "@shell/assets/app-icons/keycode.svg"
       exported: default
     launch:
+      data: none
       key: keycode
       order: 6
       appContainer: true
@@ -97,6 +99,10 @@ experiences:
       file: "@shell/assets/app-icons/family-selector.svg"
       exported: default
     launch:
+      data: self
+      placeholder:
+        file: "@shell/household-identity-shape"
+        exported: FamilySelectorShape
       key: family-selector
       order: 7
       appContainer: true
@@ -120,6 +126,7 @@ experiences:
       file: "@shell/assets/app-icons/glympse.svg"
       exported: default
     launch:
+      data: none
       key: glympse
       order: 8
       appContainer: true
@@ -142,6 +149,7 @@ experiences:
       file: "@shell/assets/app-icons/websocket.svg"
       exported: default
     launch:
+      data: none
       key: websocket
       order: 9
       appContainer: true
@@ -162,6 +170,7 @@ experiences:
     label: Clock
     feature: null
     widget:
+      data: none
       key: clock
       entry:
         file: "@shell/modules/Time/Time.jsx"
@@ -174,6 +183,10 @@ experiences:
     label: Weather
     feature: null
     widget:
+      data: host
+      placeholder:
+        file: "@shell/modules/Weather/shapes.jsx"
+        exported: WeatherShape
       key: weather
       entry:
         file: "@shell/modules/Weather/Weather.jsx"
@@ -188,6 +201,10 @@ experiences:
     label: Weather Forecast
     feature: null
     widget:
+      data: host
+      placeholder:
+        file: "@shell/modules/Weather/shapes.jsx"
+        exported: ForecastShape
       key: weather-forecast
       entry:
         file: "@shell/modules/Weather/WeatherForecast.jsx"
@@ -202,6 +219,10 @@ experiences:
     label: Menu
     feature: null
     widget:
+      data: self
+      placeholder:
+        file: ./screens/widgets/MenuWidget.jsx
+        exported: MenuShape
       key: menu
       entry:
         file: ./screens/widgets/MenuWidget.jsx
@@ -215,6 +236,7 @@ experiences:
     label: Screen Identity
     feature: null
     widget:
+      data: none
       key: screen-identity
       entry:
         file: ./screens/widgets/ScreenIdentity.jsx
@@ -227,6 +249,10 @@ experiences:
     label: Art
     feature: null
     widget:
+      data: self
+      placeholder:
+        file: ./screens/widgets/ArtMode.jsx
+        exported: ArtShape
       key: art
       entry:
         file: ./screens/widgets/ArtMode.jsx

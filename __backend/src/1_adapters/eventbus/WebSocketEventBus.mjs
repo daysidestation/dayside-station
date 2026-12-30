@@ -120,18 +120,22 @@ export class WebSocketEventBus {
 
   // Purpose-specific authenticated connections never join the broadcast pool
   // or pass through legacy identification, subscription or relay handling.
-  registerPrivateProtocol(name, connect, { maxBytes = 4096 } = {}) {
+  // `access` ({ connect(req), active(identity) }) admits one protocol by another sign-in than the scoped one. It opens
+  // nothing else, and scoped sign-in decides instead wherever the station has it.
+  registerPrivateProtocol(name, connect, { maxBytes = 4096, access = null } = {}) {
     if (this.#privateProtocols.has(name)) throw new Error('Duplicate WebSocket protocol');
     this.#socketAccess?.installProtocol?.(name);
-    this.#privateProtocols.set(name, { connect, maxBytes });
+    this.#privateProtocols.set(name, { connect, maxBytes, access: this.#socketAccess ? null : access });
   }
 
   #privateConnection(ws, identity, endpointId) {
+    const { connect, maxBytes, access } = this.#privateProtocols.get(ws.protocol);
     const deny = () => ws.close(1008);
     const current = () => {
       try {
-        return ws.readyState === ws.OPEN && this.#socketAccess.active(identity) === true
-          && this.#socketAccess.protocolCurrent(ws.protocol);
+        if (ws.readyState !== ws.OPEN) return false;
+        if (access) return access.active(identity) === true;
+        return this.#socketAccess.active(identity) === true && this.#socketAccess.protocolCurrent(ws.protocol);
       } catch { return false; }
     };
     if (!current()) return deny();
@@ -139,7 +143,6 @@ export class WebSocketEventBus {
       if (!current()) return deny();
       ws.send(JSON.stringify(frame));
     };
-    const { connect, maxBytes } = this.#privateProtocols.get(ws.protocol);
     const endpoint = connect({ identity, endpointId, current, send, deny, retry: () => ws.close(1011) });
     // The private pool has no public heartbeat. Readers refresh their
     // snapshot and directors renew. Retire abandoned observers as well.
@@ -282,7 +285,7 @@ export class WebSocketEventBus {
           return accept(false, 403, 'Forbidden');
         }
         let identity;
-        try { identity = await this.#socketAccess.connect(info.req); } catch { /* Fail closed. */ }
+        try { identity = await (this.#privateProtocols.get(protocol)?.access ?? this.#socketAccess).connect(info.req); } catch { /* Fail closed. */ }
         if (!identity) return accept(false, 403, 'Forbidden');
         this.#upgrades.set(info.req, identity);
         accept(true);

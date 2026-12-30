@@ -13,7 +13,7 @@ describe('gaming authored artifact installer', () => {
     const dir = root(); const rules = path.join(dir, 'rules.yml'); const content = path.join(dir, 'content.yml'); const manifest = path.join(dir, 'manifest.yml');
     fs.writeFileSync(rules, 'artifact: { kind: gaming-rules, version: 1, id: "dice:table" }\nrule_module: { id: dice, version: 1 }\nexperience: { id: dice, version: 1 }\nruleset: dice-v1\ndefault_notation: 1d6\n');
     fs.writeFileSync(content, 'artifact: { kind: gaming-content, version: 1, id: "dice:table" }\ntitle: Dice\n');
-    fs.writeFileSync(manifest, 'id: dice\nversion: 1\nnative_surface_id: group-play\npresenters: { primary: dice-table }\n');
+    fs.writeFileSync(manifest, 'id: dice\nversion: 1\nschema_version: 2\nresult_schema: gaming-result/v1\nsurfaces:\n  - { id: party-games, presenter: dice-table, authority_modes: [remote], inputs: [keyboard] }\n');
     installBundle({ dataDir: dir, id: 'dice:table', rulesFile: rules, contentFile: content });
     installManifest({ dataDir: dir, sourceFile: manifest });
     expect(fs.existsSync(path.join(dir, 'household/gaming/games/dice:table/rules.yml'))).toBe(true);
@@ -26,6 +26,13 @@ describe('gaming authored artifact installer', () => {
       content_hash: expect.stringMatching(/^[a-f0-9]{64}$/),
       definition_hash: expect.stringMatching(/^[a-f0-9]{64}$/),
     });
+  });
+
+  it('refuses a manifest the station would leave out', () => {
+    const dir = root(); const manifest = path.join(dir, 'manifest.yml');
+    fs.writeFileSync(manifest, 'id: dice\nversion: 1\nnative_surface_id: group-play\npresenters: { primary: dice-table }\n');
+    expect(() => installManifest({ dataDir: dir, sourceFile: manifest })).toThrow('surfaces are required');
+    expect(fs.existsSync(path.join(dir, 'household/gaming/manifests/dice.yml'))).toBe(false);
   });
 
   it('rejects overlapping artifact responsibilities', () => {

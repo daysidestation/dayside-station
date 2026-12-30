@@ -11,6 +11,11 @@ import { useState, useEffect, useMemo } from 'react';
 import { getChildLogger } from "../../../../frontend/src/lib/logging/singleton.js";
 import CameraRenderer from "./CameraRenderer.jsx";
 
+/** The picture's own frame, empty: the same one the camera shows until its first still arrives. */
+export function CameraShape() {
+  return <div className="camera-renderer camera-renderer--crop"><div className="camera-renderer__skeleton"><span className="camera-renderer__skeleton-text">Loading camera...</span></div></div>;
+}
+
 export default function CameraOverlay({ dismiss, crop = true, cameraId: propCameraId, activityId, deadline, returnContentId, returnCondition = 'dismissed' }) {
   const logger = useMemo(() => getChildLogger({ component: 'CameraOverlay' }), []);
   const [camera, setCamera] = useState(propCameraId ? { id: propCameraId } : null);
@@ -52,13 +57,7 @@ export default function CameraOverlay({ dismiss, crop = true, cameraId: propCame
     );
   }
 
-  if (!camera) {
-    return (
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', color: '#555' }}>
-        Loading camera...
-      </div>
-    );
-  }
+  if (!camera) return <CameraShape />;
 
   return <CameraRenderer cameraId={camera.id} crop={crop} />;
 }

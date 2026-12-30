@@ -109,3 +109,32 @@ it('restricts shell components to their owner and presentation even when the exp
   app.icon = entry;
   expect(() => check(shell)).toThrow(/icon.*unapproved entry/);
 });
+
+it('makes an entry that waits for data declare its shape', () => {
+  const withWidget = widget => {
+    const manifest = fixture();
+    Object.assign(manifest.experiences[2].widget, widget);
+    return () => run(manifest);
+  };
+  const placeholder = {file: './DemoWidget.jsx', exported: 'default'};
+  expect(withWidget({data: undefined})).toThrow(/widget.data must be/);
+  expect(withWidget({data: 'self'})).toThrow(/waits for data and declares no placeholder/);
+  expect(withWidget({data: 'self', placeholder})).not.toThrow();
+  expect(withWidget({data: 'host', placeholder})).toThrow(/needs a source/);
+  expect(withWidget({data: 'none', inputs: ['days']})).toThrow(/none has sources/);
+  expect(withWidget({data: 'host', inputs: ['days'], waitsFor: ['weeks'], placeholder})).toThrow(/unknown source weeks/);
+  expect(withWidget({data: 'host', inputs: ['days'], waitsFor: ['days'], placeholder})).not.toThrow();
+});
+
+it('lets only a bundled applet start without a shape, and only when it names nothing to wait for', () => {
+  const withLaunch = launch => {
+    const manifest = fixture();
+    const app = manifest.experiences.find(item => item.launch);
+    delete app.launch.placeholder;
+    Object.assign(app.launch, {data: 'self', ...launch});
+    return () => run(manifest);
+  };
+  expect(withLaunch({appContainer: false, waitsFor: []})).not.toThrow();
+  expect(withLaunch({appContainer: false})).toThrow(/declares no placeholder/);
+  expect(withLaunch({appContainer: true, waitsFor: []})).toThrow(/declares no placeholder/);
+});

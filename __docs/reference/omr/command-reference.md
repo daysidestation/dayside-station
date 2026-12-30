@@ -13,7 +13,7 @@ and is **not** independently confirmed on hardware.
 
 ## Framing
 
-Three command families share the line, and they are **not** framed identically.
+Two command families share the line, and they are **not** framed identically.
 `0x12` is Ctrl-R, `0x1B` is ESC.
 
 | Family | Bytes | Purpose |

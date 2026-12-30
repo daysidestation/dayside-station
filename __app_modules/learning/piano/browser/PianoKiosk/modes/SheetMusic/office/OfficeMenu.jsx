@@ -11,7 +11,8 @@ const EXTENT = rimStaffExtent(MENU_KEYS.map((key) => key.note));
  * Sheet Music draws. While it is open the take is paused and every key is
  * navigation (the host claims them all away from the music); each choice wears
  * its key's staff card and note, on the same key whatever else is offered. A
- * choice that does nothing now keeps its key, drawn as a plain empty key.
+ * choice that does nothing now is not drawn, and its key does nothing: up to
+ * six choices stand in one row, more in two, and both fit the screen.
  *
  * @param {object}   props
  * @param {boolean}  props.open
@@ -28,6 +29,7 @@ export default function OfficeMenu({ open, choices, activeNotes, onSelect, title
   const live = useMemo(() => choices.filter((choice) => choice.enabled).map((choice) => ({ ...choice, item: choice })), [choices]);
   useNoteSelection({ activeNotes, slots: live, enabled: open, onSelect: (item) => onSelect?.(item.id) });
   if (!open) return null;
+  const rows = live.length > 6 ? 2 : 1;
   return (
     <div className="office-menu" role="dialog" aria-modal="true" aria-label={title}>
       <header className="office-menu__head">
@@ -39,16 +41,12 @@ export default function OfficeMenu({ open, choices, activeNotes, onSelect, title
         {/* A map, not a control: nothing in it takes focus (Previous and Next are the keys). */}
         <div className="office-menu__map-medallions" ref={mapRef} inert="" />
       </div>}
-      <ol className="office-menu__keys">
-        {choices.map((choice) => (
-          <li key={choice.id} className="office-menu__key" data-choice={choice.id} data-enabled={choice.enabled || undefined}>
-            {choice.enabled && (
-              <>
-                <KeyCard note={choice.note} extent={EXTENT} />
-                <span className="office-menu__note">{choice.noteName}</span>
-                <span className="office-menu__label">{choice.label}</span>
-              </>
-            )}
+      <ol className="office-menu__keys" data-rows={rows} style={{ '--columns': Math.ceil(live.length / rows) }}>
+        {live.map((choice) => (
+          <li key={choice.id} className="office-menu__key" data-choice={choice.id}>
+            <KeyCard note={choice.note} extent={EXTENT} />
+            <span className="office-menu__note">{choice.noteName}</span>
+            <span className="office-menu__label">{choice.label}</span>
           </li>
         ))}
       </ol>

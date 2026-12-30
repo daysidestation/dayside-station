@@ -5,7 +5,7 @@
 #define WIFI_SSID       "YOUR_SSID"
 #define WIFI_PASSWORD   "YOUR_WIFI_PASSWORD"
 
-#define BACKEND_HOST    "daylightlocal.kckern.net"
+#define BACKEND_HOST    "dayside.example.net"
 #define BACKEND_PORT    3112
 #define BACKEND_SCHEME  "http"
 #define WS_PATH         "/ws"

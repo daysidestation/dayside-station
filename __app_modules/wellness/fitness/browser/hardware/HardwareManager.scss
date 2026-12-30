@@ -1,36 +1,51 @@
-.hw-widget, .hw-warning button, .hw-panel button {
+$amber: #ffb259;
+$blue: #4fc3f7;
+$dim: #979797;
+
+@mixin plain-button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+  &:focus-visible { outline: 3px solid $blue; outline-offset: 2px; }
+}
+
+.hw-widget, .hw-notice, .hw-warning button {
   display: flex;
   align-items: center;
-  gap: .45em;
-  width: 100%;
+  gap: 10px;
   min-height: 48px;
-  background: #1c3042;
   border: 0;
-  border-radius: .55em;
-  padding: .55em .7em;
-  color: #f1f7ff;
+  border-radius: 8px;
+  padding: 0 14px;
+  background: #303030;
+  color: #fff;
+  font: 400 18px/1.2 'Roboto Condensed', sans-serif;
   cursor: pointer;
-  font: inherit;
-  line-height: 1.2;
-  &:focus { outline: 4px solid #7cdeff; outline-offset: -4px; }
-  &:disabled { opacity: .55; }
+  &:focus-visible { outline: 3px solid $blue; outline-offset: 2px; }
 }
 .hw-widget {
-  font-weight: 650;
-  small { margin-left: auto; }
-  &[data-fault=true] { color: #ffcf72; background: #432e18; }
-  &.hw-compact {
-    flex-direction: column;
-    font-size: 11px;
-    padding: 5px 0;
-    gap: 0;
-    span { font-size: 24px; }
-  }
+  width: 100%;
+  small { margin-left: auto; font-size: 16px; color: #b8b8b8; }
+  &[data-fault=true] small, &[data-fault=true] svg { color: $amber; }
+}
+.hw-notice {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  z-index: 20;
+  box-shadow: 0 4px 16px #000a;
+  svg { color: $amber; }
 }
 .hw-warning {
   flex: 0 0 50px;
   margin: 0 8px;
-  button { background: #432e18; color: #ffcf72; font-size: 18px; font-weight: 700; justify-content: center; }
+  button { width: 100%; justify-content: center; color: $amber; }
+  span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
 .hw-loss {
   display: inline-flex;
@@ -41,38 +56,146 @@
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
-.hw-panel {
+
+// The whole screen: what is wrong, where to put a hand, and everything else beside it.
+.hw-screen {
   position: fixed;
-  inset: 0 0 0 auto;
+  inset: 0;
   z-index: 2250;
-  display: flex;
-  flex-direction: column;
-  width: min(100vw, max(43vw, 640px));
-  background: #0b1621;
-  box-shadow: -14px 0 48px #0008;
-  color: #edf6ff;
-  font: 500 clamp(18px, 1.17vw, 30px)/1.35 system-ui, sans-serif;
-  font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
-  padding: 1em;
   box-sizing: border-box;
-  header, footer, h3 { display: flex; align-items: center; justify-content: space-between; gap: .5em; }
-  header { padding-bottom: .7em; border-bottom: 1px solid #31445b; }
-  header span, small, dt, th, section div { color: #b6cbdf; font-size: .86em; }
-  section { padding: .34em 0; }
-  footer { padding-top: .6em; }
-  .hw-scroll { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: .4em; }
-  h2, h3, dd { margin: 0; }
-  h3 { font-size: 1em; margin-bottom: .2em; }
-  h3 span, [role=status] { color: #ffd08a; }
-  h3[data-state=ready] span { color: #71dec6; }
-  button { min-height: 2.5em; padding-block: .27em; margin-bottom: .18em; text-align: left; }
-  button[data-recent=true] { background: #164c4a; }
-  button:hover { background: #284761; }
-  button span:nth-last-child(1) { margin-left: auto; text-align: right; }
-  small { display: block; }
-  footer button { justify-content: center; }
-  dl { display: grid; grid-template-columns: 35% 1fr; gap: .5em; }
-  table { width: 100%; text-align: right; font-size: .9em; }
-  td { border-top: 1px solid #31445b; padding-block: .3em; }
+  display: grid;
+  grid-template: 'back list' 44px 'say list' 1fr 'hubs list' auto / minmax(0, 1fr) minmax(0, 440px);
+  column-gap: 84px;
+  padding: 20px 40px 24px;
+  background: #1a1a1a;
+  color: #a8a8a8;
+  font: 400 18px/1.35 'Roboto Condensed', sans-serif;
+  font-variant-numeric: tabular-nums;
+
+  *, *::before { box-sizing: border-box; }
+  h1, h2, p, ul, ol, dl, dd, figure { margin: 0; padding: 0; }
+  ul, ol { list-style: none; }
+  svg { flex: none; display: block; }
+  button { @include plain-button; }
+  h1 { font-size: 50px; line-height: 1.06; font-weight: 600; color: #fff; text-wrap: balance; overflow-wrap: anywhere; }
+  h2 { font-size: 18px; font-weight: 400; color: $dim; }
+  small { font-size: inherit; }
+
+  .hw-back { grid-area: back; justify-self: start; display: flex; align-items: center; gap: 6px; height: 44px; margin-left: -6px; padding-right: 12px; }
+  .hw-none { grid-column: 1 / -1; font-size: 22px; color: #c0c0c0; }
+
+  main {
+    grid-area: say;
+    padding-top: 22px;
+    > p { font-size: 22px; margin: 14px 0 24px; color: #c0c0c0; max-width: 46ch; }
+  }
+  .hw-act { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+  .hw-check {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 172px;
+    height: 52px;
+    padding: 0 22px;
+    border-radius: 8px;
+    background: $blue;
+    color: #062230;
+    font-weight: 600;
+    &[aria-disabled=true] { background: #3a3a3a; color: #d0d0d0; }
+  }
+
+  .hw-hubs { grid-area: hubs; display: grid; gap: 16px; padding-top: 16px; }
+  figcaption { color: $dim; margin-bottom: 6px; small { color: $dim; } }
+  ol { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); row-gap: 12px; background: #0f0f0f; border-radius: 8px; padding: 14px 16px 12px; }
+  ol[data-many=true] { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
+  ol button {
+    display: grid;
+    justify-items: start;
+    row-gap: 5px;
+    position: relative;
+    width: 100%;
+    padding-left: 20px;
+    border-radius: 6px;
+    line-height: 1.2;
+    b { position: absolute; left: 0; top: 0; font-weight: 400; color: $dim; }
+    i { width: 72px; height: 44px; border: 2px solid #5a5a5a; border-radius: 5px; display: grid; place-items: center; color: #c0c0c0; }
+    span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #c0c0c0; }
+    &:disabled { cursor: default; }
+    &[data-state=free] { i { border-style: dashed; } span { color: $dim; } }
+    &[data-state=was], &[data-state=faulty] { i { border-color: $amber; color: $amber; } b, span { color: $amber; } }
+    &[data-state=was] { i { border-style: dashed; } span { white-space: normal; } }
+    &[data-state=bad] { i { border-color: $amber; background: $amber; color: #3a2100; } b, span { color: $amber; } }
+    &[data-on=true]:not([data-state]) { i { border-color: #fff; color: #fff; } b, span { color: #fff; } }
+  }
+
+  .hw-list {
+    grid-area: list;
+    align-self: start;
+    max-height: 100%;
+    overflow: hidden auto;
+    scrollbar-width: none;
+    padding: 44px 14px 0;
+    margin: 0 -14px;
+    section + section { margin-top: 10px; }
+    li > button {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      width: calc(100% + 20px);
+      margin: 0 -10px;
+      padding: 0 10px;
+      min-height: 46px;
+      border-radius: 8px;
+      &:focus-visible { outline-offset: -3px; }
+      span { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 20px; color: #d0d0d0; }
+      svg { color: $dim; }
+      &[aria-expanded=true] span { color: #fff; }
+      &[data-bad=true] { small, svg { color: $amber; } }
+    }
+  }
+  .hw-detail {
+    margin-top: -6px;
+    padding: 0 0 4px 38px;
+    button { height: 44px; margin: -6px 0 -6px; color: $blue; }
+  }
+
+  .hw-technical {
+    grid-column: 1 / -1;
+    grid-row: 2 / -1;
+    min-height: 0;
+    overflow: hidden auto;
+    scrollbar-width: none;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 440px);
+    gap: 84px;
+    align-items: start;
+    padding-top: 22px;
+    section > p { margin: 10px 0; color: #c0c0c0; }
+    dl { display: grid; grid-template-columns: max-content 1fr; gap: 8px 24px; margin: 20px 0 28px; }
+    dd, li span { color: #d0d0d0; }
+    table { border-collapse: collapse; margin-top: 8px; }
+    th { font-weight: 400; color: $dim; }
+    th, td { text-align: right; padding: 4px 0 4px 32px; &:first-child { text-align: left; padding-left: 0; } }
+    td { border-top: 1px solid #333; color: #c0c0c0; }
+    li { display: flex; justify-content: space-between; gap: 16px; padding: 7px 0; border-top: 1px solid #333; }
+    ul { margin-top: 8px; }
+  }
+
+  // Old readings are drawn as old.
+  &.is-old {
+    .hw-list button span, .hw-list svg, ol button i, ol button span, ol button b { color: $dim !important; }
+    ol button i { border-color: #5a5a5a !important; }
+  }
+
+  @media (max-width: 900px) {
+    display: block;
+    overflow: hidden auto;
+    padding: 12px 16px 24px;
+    h1 { font-size: 34px; }
+    main > p { font-size: 20px; }
+    .hw-hubs { padding-top: 28px; }
+    ol { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .hw-list { max-height: none; padding-top: 28px; }
+    .hw-technical { display: block; }
+  }
 }

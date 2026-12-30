@@ -18,6 +18,31 @@ describe('parseSources', () => {
     expect(out.nfc.locations.garage.debounce_ms).toBe(5000);
   });
 
+  it('carries the debounce and authorize guards to every dispatched modality', () => {
+    const guards = { debounce: { windowMs: 0 } };
+    const authorize = { policy: 'auto-approve' };
+    const out = parseSources({
+      den: { modality: 'nfc', target: 'tv', guards, authorize },
+      door: { modality: 'state', target: 'tv', guards, authorize },
+      mic: { modality: 'voice', target: 'tv', guards, authorize, commands: { stop: { action: 'clear' } } },
+    });
+    for (const location of [out.nfc.locations.den, out.state.locations.door, out.voice.locations.mic]) {
+      expect(location).toMatchObject({ debounce_ms: 0, authorize });
+    }
+    expect(out.nfc.locations.den.defaults).toEqual({});
+  });
+
+  it('drops and reports a source whose guard settings it cannot honour', () => {
+    const onSkip = vi.fn();
+    const out = parseSources({
+      a: { modality: 'nfc', target: 'tv', authorize: { policy: 'adults-only' } },
+      b: { modality: 'nfc', target: 'tv', guards: { debounce: { windowMs: 'soon' } } },
+      c: { modality: 'nfc', target: 'tv' },
+    }, { onSkip });
+    expect(Object.keys(out.nfc.locations)).toEqual(['c']);
+    expect(onSkip.mock.calls.map(([s]) => [s.id, s.code])).toEqual([['a', 'UNKNOWN_AUTHORIZE_POLICY'], ['b', 'INVALID_DEBOUNCE']]);
+  });
+
   // Production never calls parseNfcLocations directly — it always arrives here,
   // where learner_action survives only by landing in toLegacyEntry's `...rest`.
   it('carries learner_action through to the nfc location', () => {

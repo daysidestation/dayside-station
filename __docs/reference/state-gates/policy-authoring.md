@@ -9,13 +9,13 @@ data/household[-{hid}]/state-gates/config.yml
 It is loaded through `ConfigService` under the app key `state-gates`. Configuration is
 runtime-cached, but policy activation calls the reload path before validation. Startup
 also reconciles the current candidate. When this file is absent, composition supplies
-the installed School/Fitness/Piano graph; an authored file replaces that candidate and
+the installed graph; an authored file replaces that candidate and
 must include those definitions to retain the installed integration behavior. A candidate
 becomes active only after the entire graph validates.
 
 ## Minimal policy
 
-This policy is valid with the foundation's built-in `manual-attestation` publisher and
+This policy is valid with the built-in `manual-attestation` publisher and
 the default `parent` role:
 
 ```yaml
@@ -168,8 +168,8 @@ Duration decoding is lexical and strict. Values such as `PT5M`, `P2D`, and numer
 field path, for example `claim_types.fitness.exercise.minutes.validity.max_age`.
 
 Declaring a publisher in YAML is not enough. A producer such as `school` or `fitness`
-must first be registered by composition with an authenticated fixed principal. Until
-that migration exists, a policy that declares it fails with
+must first be registered by composition with an authenticated fixed principal. A policy
+that declares an unregistered publisher fails with
 `UNKNOWN_PUBLISHER_AUTHORITY`.
 
 ## Assertions
@@ -192,7 +192,7 @@ The identity is `(publisherId, assertionId)`. Its fact slot is
 - An equivalent retry at the current source revision is idempotent.
 - Different content at the same revision is `SOURCE_REVISION_CONFLICT`.
 - A lower revision is `STALE_SOURCE_REVISION`.
-- An assertion ID cannot silently move to another claim/subject/period/publisher slot.
+- An assertion ID cannot move to another claim/subject/period/publisher slot.
 
 Two accepted publishers remain independent evidence sources. A gate selector always
 names the intended publisher.
@@ -423,7 +423,6 @@ If a new candidate is invalid and an active graph exists, the active graph and c
 decisions are retained. If no valid graph has ever existed, queries return
 `POLICY_UNAVAILABLE`. Administrative policy diagnostics report the candidate digest,
 check time, and structured errors.
-
 
 ## Household karaoke
 

@@ -8,8 +8,11 @@ import request from 'supertest';
 import { beforeEach, expect, it, onTestFinished } from 'vitest';
 import { createPairAhead } from '#composition/access/pairAhead.mjs';
 import { createPianoRouter } from '../../../../__app_modules/learning/piano/server/api/piano.mjs';
+import { buildPianoAttemptEvidence } from '../../../../__app_modules/learning/piano/browser/performance/attemptEvidence.js';
+import { pianoCoachFixture } from '../../../_lib/pianoCoachFixture.mjs';
 import { PairedPractice } from '../../../../__app_modules/learning/piano/server/application/PairedPractice.mjs';
 import { stationIngress, pianoStationResolver } from '#api/middleware/screenIdentityResolver.mjs';
+import { deviceResolver } from '#api/middleware/deviceResolver.mjs';
 import { ScreenGrantService } from '#apps/devices/services/ScreenGrantService.mjs';
 import { createDeviceRouter, stationRouter, workloadManagementRouter } from '#api/v1/routers/device.mjs';
 import { DataService } from '#adapters/persistence/files/DataService.mjs';
@@ -30,7 +33,7 @@ beforeEach(() => {
   logged = [];
   const configService = { getDataDir: () => root, getDefaultHouseholdId: () => 'home', getHouseholdPath: (path = '') => join(root, 'household', path),
     getUserDir: id => join(root, 'users', id) };
-  restarted = sealWith => createPairAhead({ dataService: new DataService({ configService }), householdId: 'home', clock: () => now, roles, sealWith, logger });
+  restarted = (sealWith, more) => createPairAhead({ dataService: new DataService({ configService }), householdId: 'home', clock: () => now, roles, sealWith, logger, ...more });
   ahead = restarted('the station secret');
   app = express();
   app.set('trust proxy', 'loopback');
@@ -202,7 +205,7 @@ it('binds the piano grant to a current station cookie before enforcement', async
     clock: { epoch: () => now, elapsed: () => now } });
   screenGrants.changeOwner('den', 'den');
   app.use('/device', createDeviceRouter({ screenPairs, screenGrants, pagesScreen: ahead.pagesScreen }));
-  now += 12000;
+  now += 24000;
   user = null;
   const headers = { Host: 'station.example', 'X-Forwarded-Proto': 'https', Origin: origin,
     Cookie: '__Host-dayside_station=' + session.credential };
@@ -223,6 +226,64 @@ it('binds the piano grant to a current station cookie before enforcement', async
   expect((await get().expect(200)).body).toMatchObject({ checkpoint: null, sequence: 0 });
   await get({ Cookie: '', 'X-Dayside-Device': 'fleet:den' }).expect(403);
   await get({ Origin: 'https://elsewhere.example' }).expect(403);
-  now += 12000;
+  now += 24000;
   await get().expect(409);
+});
+
+it('takes a lesson result from the paired piano tablet under its own name, before enforcement', async () => {
+  const paired = async (screenId, area) => {
+    const screen = newScreen();
+    const { code } = await screen.ask();
+    await manage('pair', { screenId, code, areas: [area] }).expect(200);
+    const { body } = await screen.open((await screen.ask()).paired.credentialId);
+    return '__Host-dayside_station=' + body.credential;
+  };
+  const den = await paired('den', { id: 'piano', act: true });
+  user = null;
+  networkRoles = ['kiosk'];
+  const saved = [];
+  app.use('/piano', deviceResolver(), createPianoRouter({ pianoContainer: { studioDatastore: { isKnownUser: id => id === 'learner' } }, producerRecords: {}, idFactory: () => 'id', logger,
+    pianoAttemptStore: { save: (id, attempt) => { saved.push([id, attempt.attempt_id]); return { ...attempt, user_id: id }; } },
+    pairFor: () => null, pianoStation: pianoStationResolver(ahead.pagesScreen, sharedScreenPolicy.sharedScreenAreas) }));
+  const take = buildPianoAttemptEvidence({ result: { ...pianoCoachFixture().outcome('unused').event.result, rubric: { id: 'piano-assessment-v2' }, verdict: { passed: true, score: 1 } }, attemptId: 'one', activityId: 'learn:song:notes',
+    kind: 'score', purpose: 'practice', prompt: { exercise_id: 'song' }, context: { surface: 'sheet-music-learn' } });
+  const write = (cookie, device, more = {}) => request(app).post('/piano/users/learner/attempts')
+    .set({ Host: 'station.example', 'X-Forwarded-Proto': 'https', Origin: origin, ...(cookie && { Cookie: cookie }), 'X-Dayside-Device': device, ...more })
+    .send(take);
+  const refused = async (...ask) => expect((await write(...ask).expect(403)).body).toEqual({ error: 'Piano writer required' });
+  await refused(den, 'browser:a1b2c3d4e5f60718'); // what the tablet's page called itself until 2026-12-29
+  await refused(null, 'fleet:den'); // only says so
+  await refused(den, 'fleet:hall');
+  await refused(den, 'fleet:den', { Origin: 'https://elsewhere.example' });
+  expect(saved).toEqual([]);
+  // The same take, sent again under the right name.
+  const answer = await write(den, 'fleet:den');
+  expect([answer.status, answer.body.details]).toEqual([201, undefined]);
+  expect(saved).toEqual([['learner', 'one']]);
+});
+
+it('saves a take from any page at home before enforcement, whatever it calls itself', async () => {
+  let home = true;
+  const open = restarted('the station secret', {
+    fromHome: () => home, isDeclaredScreen: id => id === 'den' });
+  user = null;
+  networkRoles = ['kiosk'];
+  const saved = [];
+  app.use('/piano', deviceResolver(), open.home(), createPianoRouter({ pianoContainer: { studioDatastore: { isKnownUser: id => id === 'learner' } }, producerRecords: {}, idFactory: () => 'id', logger,
+    pianoAttemptStore: { save: (id, attempt) => { saved.push(attempt.attempt_id); return { ...attempt, user_id: id }; } },
+    pairFor: () => null, pianoStation: pianoStationResolver(open.screenOf, sharedScreenPolicy.sharedScreenAreas) }));
+  const write = (attemptId, headers = {}) => request(app).post('/piano/users/learner/attempts')
+    .set({ Host: 'station.example', 'X-Forwarded-Proto': 'https', Origin: origin, ...headers })
+    .send(buildPianoAttemptEvidence({ result: { ...pianoCoachFixture().outcome('unused').event.result, rubric: { id: 'piano-assessment-v2' }, verdict: { passed: true, score: 1 } }, attemptId, activityId: 'learn:song:notes',
+      kind: 'score', purpose: 'practice', prompt: { exercise_id: 'song' }, context: { surface: 'sheet-music-learn' } }));
+  await write('named', { 'X-Dayside-Device': 'fleet:den' }).expect(201);
+  await write('browser', { 'X-Dayside-Device': 'browser:a1b2c3d4e5f60718' }).expect(201);
+  await write('unnamed').expect(201);
+  user = { sub: 'parent', sid: 'two', roles: ['family'] };
+  await write('signed-in').expect(201);
+  user = null;
+  await write('elsewhere', { 'Sec-Fetch-Site': 'cross-site' }).expect(403);
+  home = false;
+  await write('outside', { 'X-Dayside-Device': 'fleet:den' }).expect(403);
+  expect(saved).toEqual(['named', 'browser', 'unnamed', 'signed-in']);
 });

@@ -1,6 +1,6 @@
 # Application Layer Guidelines
 
-> Guidelines for `__backend/src/3_applications/` - the orchestration layer in DDD architecture.
+> Guidelines for the orchestration layer: `server/application/` of each owner (`__app_modules/<category>/<app>/`, `__capabilities/<capability>/`), and `__backend/src/3_applications/` for applications that several owners share.
 
 ---
 
@@ -8,9 +8,9 @@
 
 **The application layer orchestrates business workflows without knowing implementation details.**
 
-Use cases in `3_applications/` coordinate domain entities and call abstract gateways/repositories. They express *what* the system does, not *how* it connects to external services.
+Use cases coordinate domain entities and call abstract gateways/repositories. They express *what* the system does, not *how* it connects to external services.
 
-**The Abstraction Test:** If you could swap Telegram for Discord, Plex for Jellyfin, or OpenAI for Anthropic without touching any file in `3_applications/`, your abstraction is correct.
+**The Abstraction Test:** If you could swap Telegram for Discord, Plex for Jellyfin, or OpenAI for Anthropic without touching any application file, your abstraction is correct.
 
 ---
 
@@ -33,20 +33,25 @@ Use cases in `3_applications/` coordinate domain entities and call abstract gate
 
 ## Import Rules
 
-### ALLOWED imports in `3_applications/`
+### ALLOWED imports
 
-- `2_domains/` - Entities, value objects, domain services
-- `0_system/utils/` - Pure utilities (time, formatting, uuid)
-- External packages for domain logic (moment-timezone, uuid)
+- The domain - entities, value objects, domain services
+- `#system/utils/*` - pure utilities (time, errors), except `FileIO.mjs`
+- The owner's own ports, and `#apps/common/ports/*`
+- Another owner's entry whose role is `domain` or `application` (see [owner entry roles](./ddd-reference.md#owner-entry-roles))
+- External packages for domain logic (`moment-timezone`)
 
-### FORBIDDEN imports in `3_applications/`
+### FORBIDDEN imports
 
-- `1_adapters/` - Never import adapters directly
-- `1_rendering/` - Inject a rendering port; applications do not import presentation implementations
-- `4_api/` - HTTP behavior belongs in the API layer
-- `0_system/config/` - Config internals (paths, loaders)
-- Vendor SDKs (telegraf, openai, @anthropic-ai/sdk, plex-api)
-- Node fs/path for data operations (use repositories)
+- Adapters - never import one directly
+- Rendering - inject a port; applications do not import presentation implementations
+- API - HTTP behavior belongs in the API layer
+- `#system/config/*` - config internals (paths, loaders)
+- `#system/utils/FileIO.mjs` and Node's `fs`, `path`, `os`, `crypto`, `stream`, `child_process`, `vm` - use a port
+- Vendor SDKs
+
+The layer audit also refuses global `fetch`, global timers, `process`, a generic event bus and calls on the config service.
+`Date.now()` and `new Date()` are being removed: `apps-no-ambient-clock` has a baseline that may only fall. Inject a clock.
 
 ---
 
@@ -75,7 +80,7 @@ Required dependencies throw; optional dependencies default gracefully:
 
 ```javascript
 constructor(deps) {
-  // Required - fail fast
+  // Required - fail fast. A missing dependency is a wiring fault, so a plain Error is enough
   if (!deps.messagingGateway) throw new Error('messagingGateway is required');
 
   // Optional - graceful default
@@ -89,41 +94,30 @@ constructor(deps) {
 
 **Ports** are abstract interfaces that define what the application layer *needs* without specifying *how*.
 
-**Location:** `3_applications/{app}/ports/`
-
-```
-3_applications/
-└── nutribot/
-    ├── ports/
-    │   ├── IMessagingGateway.mjs
-    │   ├── IAIGateway.mjs
-    │   └── IFoodLogRepository.mjs
-    ├── usecases/
-    └── NutribotContainer.mjs
-```
+**Location:** `application/ports/` of the owner. Ports that many owners use, such as `IMessagingGateway` and `IAIGateway`,
+are in `3_applications/common/ports/`.
 
 ### Port interface example
 
 ```javascript
-// 3_applications/nutribot/ports/IMessagingGateway.mjs
-export const IMessagingGateway = {
-  async sendMessage(conversationId, text, options) {},
-  async updateMessage(conversationId, messageId, updates) {},
-  async deleteMessage(conversationId, messageId) {},
-};
-
-export function isMessagingGateway(obj) {
-  return obj &&
-    typeof obj.sendMessage === 'function' &&
-    typeof obj.updateMessage === 'function';
+// __app_modules/wellness/nutribot/server/application/ports/IImageDownloader.mjs
+/** Application-owned capability for retrieving image bytes. */
+export class IImageDownloader {
+  async download(_url) {
+    throw new Error('IImageDownloader.download must be implemented');
+  }
 }
 ```
 
-**Why in `3_applications/` not `2_domains/`?**
+The adapter extends the class, so a missing method fails with the port's name. Some owners write a typedef and a check function
+instead, such as `isOccurrenceRepository`. The use case then checks each dependency when it is built. The audit counts a port
+that nothing imports (`ports-zero-importers`) and an adapter that does not extend its port (`adapters-port-not-extended`).
+
+**Why here and not in the domain?**
 
 - Ports define what the *application* needs from the outside world
 - Domain layer is pure business logic with no external dependencies
-- Adapters (`1_adapters/`) *implement* these ports
+- Adapters *implement* these ports
 
 ---
 
@@ -138,8 +132,8 @@ Application layer never builds file paths:
 const dataPath = `${dataDir}/users/${username}/lifelog/journalist`;
 this.#repository = new Repository({ dataPath });
 
-// GOOD - delegate to adapter/repository
-this.#repository = new Repository({ configService, username });
+// GOOD - the datastore is injected and knows its own paths
+const entries = await this.#journalEntries.findByDateRange(conversationId, startDate, endDate);
 ```
 
 ### No Config Structure Knowledge
@@ -164,11 +158,11 @@ Application may know *which scope* to use, not *how scopes are stored*:
 
 ```javascript
 // GOOD - knows conceptual scopes
-const userPrefs = await this.#configRepository.getUserConfig(userId);
-const householdSettings = await this.#configRepository.getHouseholdConfig(householdId);
+const log = await this.#foodLogStore.findById(userId, logId);
+const session = await this.#sessionStore.findById(sessionId, householdId);
 
 // BAD - knows storage details
-const householdFitnessConfig = yaml.load(`${dataDir}/household/config/fitness.yml`);
+const householdFitnessConfig = yaml.load(`${dataDir}/household/fitness/config.yml`);
 ```
 
 ---
@@ -176,6 +170,9 @@ const householdFitnessConfig = yaml.load(`${dataDir}/household/config/fitness.ym
 ## Error Handling
 
 ### Throw, Don't Return Failure Objects
+
+This is about faults. An answer the use case expects, such as `conflict` or `not_found`, is returned by name: see
+[outcomes and faults](./patterns-and-antipatterns.md#6-outcomes-are-returned-faults-are-thrown).
 
 ```javascript
 // BAD - silent failure
@@ -228,7 +225,7 @@ const isTransportError = error.code === 'ETIMEDOUT' ||
 |--------------|---------|-----|
 | **Vendor name in code** | `telegramGateway`, `plexClient` | Use `messagingGateway`, `mediaRepository` |
 | **Vendor name in comments** | `// TelegramAdapter instance` | `// Gateway for sending messages` |
-| **Direct adapter import** | `import { TelegramAdapter } from '1_adapters/...'` | Inject via container |
+| **Direct adapter import** | `import { TelegramAdapter } from '#adapters/...'` | Inject via container |
 | **Path construction** | `` `${dataDir}/users/${id}/file.yml` `` | Delegate to repository |
 | **Config key knowledge** | `config.getUserAuth('payroll').base_url` | Receive resolved config object |
 | **Format-specific logic** | `if (file.endsWith('.mp4'))` | Use `mediaItem.type === 'video'` |
@@ -236,47 +233,42 @@ const isTransportError = error.code === 'ETIMEDOUT' ||
 | **fs/path imports** | `import fs from 'fs/promises'` | Use repository methods |
 | **SDK imports** | `import OpenAI from 'openai'` | Use injected `aiGateway` |
 | **Silent catch blocks** | `catch (e) { }` | Log with `logger.warn?.()` |
+| **Reading the clock** | `Date.now()` | Use an injected clock |
 
 ---
 
 ## Container Pattern
 
-Each application has a Container that wires dependencies. This is the **only place** where adapters meet use cases.
+An application with many use cases has a Container that hands them their dependencies. Composition builds the adapters and passes them in. A small owner needs no container: its composition builds the use cases directly.
 
 ### Container Responsibilities
 
 ```javascript
-// 3_applications/nutribot/NutribotContainer.mjs
+// __app_modules/wellness/nutribot/server/application/NutribotContainer.mjs (shortened)
 
 export class NutribotContainer {
-  // Private fields for adapters (injected from outside)
+  // Adapters, injected from outside
   #messagingGateway;
-  #aiGateway;
   #foodLogStore;
 
-  // Private fields for use cases (created internally)
-  #logFoodFromText;
-  #logFoodFromVoice;
+  // Use cases, created here on first use
+  #discardFoodLog;
 
-  constructor(config) {
-    // Adapters come from outside (bootstrap)
-    this.#messagingGateway = config.messagingGateway;
-    this.#aiGateway = config.aiGateway;
-    this.#foodLogStore = config.foodLogStore;
-    this.#logger = config.logger || console;
+  constructor(config, options = {}) {
+    this.#messagingGateway = options.messagingGateway;
+    this.#foodLogStore = options.foodLogStore;
+    this.#logger = options.logger || console;
   }
 
-  // Lazy-load use cases with injected dependencies
-  getLogFoodFromText() {
-    if (!this.#logFoodFromText) {
-      this.#logFoodFromText = new LogFoodFromText({
+  getDiscardFoodLog() {
+    if (!this.#discardFoodLog) {
+      this.#discardFoodLog = new DiscardFoodLog({
         messagingGateway: this.#messagingGateway,
-        aiGateway: this.#aiGateway,
         foodLogStore: this.#foodLogStore,
         logger: this.#logger,
       });
     }
-    return this.#logFoodFromText;
+    return this.#discardFoodLog;
   }
 }
 ```
@@ -288,30 +280,20 @@ export class NutribotContainer {
 | Containers receive adapters, create use cases | Single point of wiring |
 | Use lazy initialization (`if (!this.#x)`) | Avoid creating unused instances |
 | Validate required dependencies in getters | Fail fast with clear errors |
-| Never import adapters in container | Adapters injected by bootstrap |
+| Never import adapters in container | Adapters injected by composition |
 
-> **Containers never import concrete adapters — no exceptions (Decision D1, 2026-07-06).** The Container is the wiring seam; bootstrap constructs the concrete adapters and injects them.
+> **Containers never import concrete adapters — no exceptions (Decision D1).** Composition builds the concrete adapters and injects them.
 
 ---
 
 ## File Structure
 
 ```
-3_applications/
-└── {app}/
-    ├── ports/                    # Abstract interfaces (what we need)
-    │   ├── IMessagingGateway.mjs
-    │   ├── IAIGateway.mjs
-    │   └── I{Entity}Repository.mjs
-    │
-    ├── usecases/                 # Business workflows (what we do)
-    │   ├── {Verb}{Noun}.mjs      # e.g., LogFoodFromText.mjs
-    │   └── {Verb}{Noun}.mjs      # e.g., GenerateDailyReport.mjs
-    │
-    ├── services/                 # Cross-cutting application services (optional)
-    │   └── {App}Service.mjs      # e.g., HarvesterService.mjs
-    │
-    └── {App}Container.mjs        # Dependency wiring
+<owner>/server/application/       (or 3_applications/{app}/)
+├── ports/                    # What the application needs (I{Noun}{Role}.mjs)
+├── usecases/                 # Business workflows ({Verb}{Noun}.mjs)
+├── services/                 # Services shared by use cases (optional)
+└── {App}Container.mjs        # Hands dependencies to use cases (optional)
 ```
 
 ### Naming Conventions
@@ -319,6 +301,6 @@ export class NutribotContainer {
 | Type | Pattern | Examples |
 |------|---------|----------|
 | Use cases | `{Verb}{Noun}.mjs` | `LogFoodFromText`, `SendMorningDebrief`, `ProcessVoiceEntry` |
-| Ports | `I{Noun}{Role}.mjs` | `IMessagingGateway`, `IFoodLogRepository`, `IAIGateway` |
+| Ports | `I{Noun}{Role}.mjs` | `IMessagingGateway`, `IFoodLogDatastore`, `INoteRepository` |
 | Containers | `{App}Container.mjs` | `NutribotContainer`, `JournalistContainer` |
 | Services | `{App}Service.mjs` | `HarvesterService`, `FinanceHarvestService` |

@@ -24,6 +24,7 @@ import { createFitnessReceiverControl } from "./receiverControl.mjs";
 import { buildBridgeHealth, createWebSocketSupervisor } from "./webSocketSupervisor.mjs";
 import { createFitnessConfigLoader } from "./fitnessConfigLoader.mjs";
 import { createStationFetch, openStationSocket } from "./stationFetch.mjs";
+import { serialDevice, writeSerial } from "./serialDevice.mjs";
 import { startBleStatusBroadcast, createBleStatusSender } from "./bleStatusBroadcast.mjs";
 import { exec as nodeExec } from 'child_process';
 import { promisify } from 'util';
@@ -159,7 +160,6 @@ const continuousScan = createContinuousScanLoop({
 
 const DAYSIDE_HOST = process.env.DAYSIDE_HOST || 'localhost';
 const DAYSIDE_PORT = process.env.DAYSIDE_PORT || 3112;
-const SERIAL_DEVICE = process.env.SERIAL_DEVICE || '/dev/ttyUSB0';
 // The Station device whose screen hangs off SERIAL_DEVICE. Station turns it on
 // and off over the bus; without this the box ignores those requests.
 const DISPLAY_DEVICE = process.env.DISPLAY_DEVICE || '';
@@ -541,8 +541,7 @@ async function sendTVCommand(command) {
     const hexCommand = command.replace(/\s/g, '');
     const buffer = Buffer.from(hexCommand, 'hex');
     
-    const { writeFile } = await import('fs/promises');
-    await writeFile(SERIAL_DEVICE, buffer);
+    await writeSerial(buffer);
     
     console.log(`📺 TV command sent: ${command}`);
     return { success: true, message: 'Command sent successfully' };
@@ -569,7 +568,7 @@ app.get('/status', (req, res) => {
       url: `${DAYSIDE_PORT == 443 ? 'wss' : 'ws'}://${DAYSIDE_HOST}:${DAYSIDE_PORT}/ws`
     },
     tv_control: {
-      device: SERIAL_DEVICE,
+      device: serialDevice(),
       available: true
     }
   };
@@ -736,7 +735,7 @@ async function startServer() {
   await receiverControl?.listen();
   console.log('🚀 Starting Fitness Controller Server...');
   console.log(`📡 DaysideStation WebSocket: ${DAYSIDE_PORT == 443 ? 'wss' : 'ws'}://${DAYSIDE_HOST}:${DAYSIDE_PORT}/ws`);
-  console.log(`📺 TV Control Device: ${SERIAL_DEVICE}`);
+  console.log(`📺 TV Control Device: ${serialDevice()}`);
   
   // Initialize ANT+ first
   try {

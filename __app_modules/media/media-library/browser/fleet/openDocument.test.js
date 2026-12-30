@@ -8,7 +8,7 @@ const of = (...activities) => documentOf({ activities });
 it('reads the pages, the article and the view of the open document', () => {
   expect(of(readingActivity({ pages: [90, 91], label: 'Kaziranga', next: 'Lost Giants', zoom: 1.5, layout: 'double' }))).toEqual({
     activityId: 'r', contentId: 'komga:1', title: 'Magazine', pages: { first: 90, last: 91 }, pageCount: 128,
-    label: 'Kaziranga', next: 'Lost Giants', zoom: 1.5, fit: 'page', layout: 'double',
+    label: 'Kaziranga', next: 'Lost Giants', zoom: 1.5, x: 0.5, y: 0.5, fit: 'page', layout: 'double',
     actions: ['turn', 'goTo', 'zoom', 'fit', 'pan', 'view', 'layout', 'close', 'move'],
   });
 });

@@ -38,8 +38,7 @@ Remote content operations retain WakeAndLoad readiness and progress handling;
 cold-wake cancellation is coordinated before receiver claim. A claim/ACK alone
 does not confirm playback: progress still requires authoritative owner state.
 
-The ordinary-input queue journey covers the minimum Undo path; exact-build runtime
-verification remains required before claiming acceptance.
+The ordinary-input queue journey covers the minimum Undo path.
 
 ## Per-item playback quality
 
@@ -372,7 +371,7 @@ send, words })`; adopting another control is that call plus its tolerance.
     hero then stays on the current item and its status line says "Starting
     the next item on Office…". It closes on
     the queue item asked for, so a duration or picture arriving for the old
-    item never closes it (the old status overlay did). **A second Next steps
+    item never closes it. **A second Next steps
     from the first**: from its target when known, else from the item the
     first stepped from (so it still means "not that one"). Next and Previous
     are not serialized: every press goes out. Cue "Starting Two…"; words
@@ -473,8 +472,7 @@ send, words })`; adopting another control is that call plus its tolerance.
     reason on both (`PUT_BACK_REASONS`, shared with `house/screenActions.js`). Single-shot: not serialized. The "Put back" outcome is still recorded
     on the ack.
   The session controls above send through Ser, one lane per control, so no
-  session control waits for another: the session runner no longer has a
-  single `busy` slot, and Cancel on the next-episode countdown goes out while
+  session control waits for another: Cancel on the next-episode countdown goes out while
   Play now is still in flight. Put it back keeps a per-action guard against a
   double send only for a controller without an intent store (its intent hides
   the button otherwise).
@@ -482,12 +480,10 @@ send, words })`; adopting another control is that call plus its tolerance.
   queued press that a newer one replaced before it was sent logs
   `session-controls.superseded`, not `session-controls.result`. This device's
   own controls (the local session, no intents) run the same surfaces; they
-  differ only in no longer being disabled while a command settles, since the
-  shared `busy` guard is gone. Local commands apply synchronously, so a second
-  press acts on the state the first already set.
-  Peek no longer uses `useStatusOverlay` at all (play/pause, Stop, Next and
-  Previous are intents; the hook stays for the playback-hub admin). The rest
-  adopt the same store later.
+  are not disabled while a command settles. Local commands apply synchronously,
+  so a second press acts on the state the first already set.
+  Play/pause, Stop, Next and Previous are intents too; `useStatusOverlay`
+  serves only the playback-hub admin.
 - **Seek bar.** While a seek is held the bar, thumb and elapsed time show the
   target (counting on while the screen plays), the cue takes the time-remaining
   slot, and the elapsed time pulses softly (a step between two solid colours,
@@ -682,9 +678,10 @@ playback on this device and for any screen through its Remote
 **Subtitles** button opens a menu of exactly the subtitles the item has, each
 by its own name ("English [SDH]", "European Spanish"), plus **Off**; an
 **Audio** button appears only when the item has more than one audio track.
-The list fits the screen and scrolls. Choosing one restarts the stream at the
-same spot with the subtitle drawn into the picture (Plex), or switches the
-track in place (streams that carry their own tracks). The choice is
+The list fits the screen and scrolls. A text subtitle
+is drawn over the picture and changes without a restart. A picture subtitle
+or another audio track of a Plex video restarts the stream at the same spot;
+a stream that carries its own tracks switches in place. The choice is
 remembered for the show, on that device or screen: the next episode starts
 with it (its own matching stream), and **Off** is remembered too. Players
 nobody steers from here — the garage display, the piano tablet, a school
@@ -980,7 +977,7 @@ the status line, the three steps, then the library areas.
 The start page (Home) is laid out by job, most urgent first. What each section
 is for, and the standard it is held to, is in
 [Jobs to be done](#jobs-to-be-done); this section describes the page as built
-(2026-12-01, `browse/HomeView.jsx`; laid out as lists 2026-12-25). Nothing on
+(`browse/HomeView.jsx`). Nothing on
 it scrolls sideways: a picture section is a **short list**, its first item
 large (the lead) and the rest as rows with the picture at the start and the
 words beside it (`browse/HomeTile.jsx`, layouts `lead` and `row`). A section
@@ -1093,8 +1090,8 @@ page is one step from holding something. On a phone those rows leave out when
 they were last on.
 
 With nothing playing, nothing to carry on and no picks, the page leads with
-Find. New and "Usually at this time" are gone (no job asks either question),
-and so is the Recent row: what played lately is the History page's.
+Find. It has no New, "Usually at this time" or Recent row: no job asks the first
+two questions, and what played lately is the History page's.
 
 Every item, wherever it appears (start page, Played earlier, search, browse,
 details), has the same verbs: Play now, Play next, Play first, Add to queue,
@@ -1150,9 +1147,9 @@ one deliberate step down from the one above, and Esc or Back always goes up.
 | 6 | Adjust | the destination's queue | ⋯ Play next / Add to queue ("on X") |
 | 7 | Redirect | one-off destination | the Play control's ▾, a right-click or long press on any ▶, or ⋯ Play here / Play on… |
 
-**The destination is said once, in the header** (owner ruling 2026-12-01,
-after a week in which every destination change was a click on the old cycling
-chip and plays landed on the piano tablet by accident). Beside the search box,
+**The destination is said once, in the header.** A press opens a list and
+never cycles: a control that changed on each click sent plays to screens
+nobody had chosen. Beside the search box,
 outside its border, one control reads as a statement: the screen's icon,
 **Plays on Office Screen**, a caret (`search/DestinationControl.jsx`, rendered
 by `shell/Dock.jsx`). A phone's header has the same control, without a border,
@@ -1230,7 +1227,7 @@ still read everywhere ("A + B", before the fleet answers "2 screens").
 a Played earlier row opens the item: a playable item's detail page (poster,
 facts, summary, how far anyone got, every action), a collection's list. It
 never starts playback anywhere. Cameras and single photos are the one tap that
-shows something — on this device, as before.
+shows something, on this device.
 
 **From search, the detail page lands on its PLAY, and Back comes back.** For a
 film already known to play on the usual screen this is type, Enter, Enter — or
@@ -1486,25 +1483,19 @@ when the start entered "sent", stored once.
 
 **A move onto a speaker** (Move to… or Play on… from this device's own
 playback, an `adopt` dispatch to `speaker-<colour>`) plays the session's queue
-on the hub: the current item's container as the content, the current item as
-where to start, and shuffled when the session was. It waits for the hub: until
-the hub honours a start item (`SendHubCommand` `supports.start`, coming with
-BULBCAST task B9) a move would restart the container from track 1, so it is
-refused with the old words, **A speaker can't take over a session: send it
-something to play** (`no-handoff`). Once it is supported, only a session that
+on the hub: the current item's container as the content, the current item as where to start, with its spot and repeat, and shuffled when the session was.
+A hub that does not list the `start` feature (`SendHubCommand` `supports.start`)
+would restart the container from track 1, so the move is refused with **A speaker
+can't take over a session: send it something to play** (`no-handoff`). Only a session that
 plays one whole album or playlist from Plex can move: every queue item from the
 current item's container, more than one item. A queue built from search, a mix
 of albums, or a single song started from an album page (moving it would play
 the whole album) is refused with **A speaker can only take over an album or
 playlist from Plex: send it something to play** (`handoff-unsupported`).
 
-Known limits: a speaker already playing something when the play is sent
+Known limit: a speaker already playing something when the play is sent
 confirms at once (any playing state counts, because the hub reports the track,
-not the playlist sent). The hub's own refusal sentence is not passed through
-yet: today's use case keeps only the reason code, so the plain words for it
-show until the hub side ships `message` in its skips. The words follow the
-phone widget's states in the cast-to-speaker spec
-(ops:docs/superpowers/specs/2026-12-01-cast-to-hub-speaker-design.md §3).
+not the playlist sent).
 
 Logs: `screen-handle.play-state` (`status` starting / playing / paused / failed
 / preempted / ended, with the outcome `phase`), `screen-handle.retry`,
@@ -3104,9 +3095,7 @@ so it is a setting of the whole app and not a part of a search.
 - *Built* (2026-12-01): `search/DestinationControl.jsx` (the control),
   `search/DestinationList.jsx` (the list), `search/PlayChoice.jsx` (the ▶
   gesture), `browse/ItemActionRow.jsx` (the Play control), `fleet/appScreens.js`
-  and `cast/aimState.js`. The two-hour aim expiry and its activity clock
-  (`cast/aimLifetime.js`) were removed; nothing had read them since the aim
-  became sticky.
+  and `cast/aimState.js`.
 
 ### Layout rules that follow
 
@@ -3134,7 +3123,7 @@ song, a backing track, a clip, a demo)?" It never runs while a page loads.
 
 ### Where the start page stands
 
-Since 2026-12-01 the start page is laid out by job as described in
+The start page is laid out by job as described in
 [The start page and the household's memory](#the-start-page-and-the-households-memory):
 Playing now, Carry on, Occasions, Something for now, Find, then History,
 with no sideways rows. What still differs from the standard above:
@@ -3146,8 +3135,8 @@ with no sideways rows. What still differs from the standard above:
   suggested, Surprise us) does not exist, so there is nothing for Pick to
   open. Such a pattern is kept with its evidence and not classed. A weekly
   list opens its page instead of starting on its screen (see Occasions).
-  Most household-list plays still carry no launched-from (only Media sends
-  one), so occasions are matched by the items they hold.
+  Plays recorded before queues carried a context have no launched-from, so
+  occasions are also matched by the items they hold.
 - Carry on keeps only media plays someone would resume, one per series,
   ranked (see Carry on above); its usual time and who started it are not yet
   part of the order.
@@ -3159,23 +3148,8 @@ with no sideways rows. What still differs from the standard above:
 - **Playing now** steers an app play not at all; which apps may be steered
   from outside is still open (see below). Audience names come from the play's
   recorded `audience`, so a screen whose app sends none shows no faces.
-- Recent was a flat list in which most entries were single songs and station
-  idents. Since 2026-12-01 History has its own page of sittings
-  ([History](#the-start-page-section-by-section), job 6, `/library?view=history`), and the
-  start page links to it in place of the Recent row.
-- The destination used to sit inside the search box as a chip that changed
-  on each click (and on Tab). In the week to 2026-12-01 all 22 destination
-  changes were chip clicks, mostly runs through every screen in turn within
-  seconds; none used Tab; the list was opened 7 times; 21 of 25 plays went
-  where the remembered destination pointed, and some landed on the piano
-  tablet by accident. Built the same day: the destination is its own control
-  beside the box ("Plays on …"), a press opens the list and never cycles, Tab
-  is not captured, a browser with nothing stored starts on This device, and
-  another app's screen is only ever picked. Every play surface has one Play
-  control or ▶; the rows do not repeat the destination. Changes are logged
-  once as `dest.list-picked {from, to, via}`.
 - A play records its device, item, start time and, for routines and casts
-  only, an `origin`. `play/log` now accepts and stores a `context` (surface,
+  only, an `origin`. `play/log` accepts and stores a `context` (surface,
   initiation, entry point, launched-from). Piano and Fitness send one on every
   report: their surface, `initiation: 'app'`, the course (Piano) or launch
   context (Fitness: the show, season or playlist the episode was launched
@@ -3186,13 +3160,13 @@ with no sideways rows. What still differs from the standard above:
   tap); the entry point (home with its section and place in it: `now-on`,
   `carry-on`, `picks`, `favourites`; search with the result's place, browse,
   details, history, link); and the show, album or playlist as launched-from
-  when it was played as a whole or from inside its page. No other surface
-  sends one yet, so household-list, phone, car and development plays are
-  still indistinguishable from untagged plays; outcome is not recorded, and
-  time actually played is unknown.
+  when it was played as a whole or from inside its page. A household list's
+  queue carries its own (see [Why a play counts toward carry
+  on](#why-a-play-counts-toward-carry-on)). Outcome is not recorded, and time
+  actually played is unknown.
 - A Library app play records the section it started from (`context.entry`, and
-  `entry` on the `play.sent` log line), so a section's use can be counted from
-  here on. Plays before this, and plays from other surfaces, have none.
+  `entry` on the `play.sent` log line), so a section's use can be counted.
+  Plays from before 2026-12 and from other surfaces have none.
 
 ### Not yet decided
 
@@ -3606,7 +3580,7 @@ informational and need no input. Journeys: `screen-tv-input.runtime.test.mjs`.
 
 | View | Purpose | Reached from |
 |---|---|---|
-| **Home** | The start page by job: Playing now on other screens, Carry on, Something for now (picks with Surprise me), Find (library areas and Favourites), and the link to History; a short list per section (its lead, then rows), See all for the rest — see [The start page](#the-start-page-and-the-households-memory). A section's See all opens it whole (`home-section`). | Default; nav; breadcrumb. |
+| **Home** | The start page by job: Playing now on other screens, Carry on, Occasions, Something for now (picks with Surprise me), Find (library areas and Favourites), and the link to History; a short list per section (its lead, then rows), See all for the rest — see [The start page](#the-start-page-and-the-households-memory). A section's See all opens it whole (`home-section`). | Default; nav; breadcrumb. |
 | **History** | The household's plays on every screen over two weeks, as named sittings grouped by day; a row opens to its items with the full verbs (see "History (job 6)"). | The start page's History link. |
 | **Browse** | The root ("Library") and a source of libraries are index pages: shelves by kind, each with its first titles and a count. Below them a hierarchical catalog listing with artwork or a recognisable placeholder, kind labels, natural part ordering, and a breadcrumb containing every parent. Long collections page automatically as the end approaches; there is no separate load-more hunt. Pages are 50 titles: `GET /api/v1/list/...?take=50&skip=N` returns `{ items, total }`, and for Plex path containers (e.g. `library/sections/6/all`) the page is fetched from Plex itself (`X-Plex-Container-Start/Size`), so a 2,800-title library opens in ~0.3 s instead of sending every title. Each history entry owns `{ path, scrollTop, focusedId, loadedCount }`, captured before drilling into a container or opening Detail through either Details or More → Open detail. Back re-fetches `loadedCount` rows in one request (capped at 1,000) so a row the person had scrolled to exists again, then restores the exact prior collection viewport and triggering row focus. `loadedCount` is a viewport snapshot like `scrollTop`: re-selecting the Browse area ignores it when matching the original root entry. A specific container adds Play / Shuffle / Add at the top and names the current destination. | Nav; container rows; container taps in search. |
 | **Detail** | One item: artwork, what it is and how long ("Movie · 1 hr 56 min", "TV Show · 12 episodes"), how far each screen has got, one primary Play that names where it plays ("Play on Office Screen" / "Play here"), Play here (when it goes elsewhere) and Play on…, then **More ⋯**, then its tagline and description (the source's summary when it has no description), a table of its facts and, for a collection, its first rows. More ⋯ comes with the queue verbs named for their screen, Add on…, Show briefly on…, Quality…, favourite and watched marks. Opening it never plays. | A tap on any row or tile; ⋯ Open detail. |
@@ -3764,9 +3738,10 @@ panel shows only while `filter.on` is true and `filter.contentId` is the same ti
 
 Every remote command takes a network round trip before the device's
 broadcast state reflects it. The peek surface therefore renders
-**optimistically**: the affected control flips to the predicted state
-immediately and locks (visually pending) until the device's real state
-arrives or a short timeout expires. Conflicts between concurrent controllers
+**optimistically**: the affected control shows the asked value at once and
+stays live until the device's real state arrives or a short timeout expires; a
+newer press supersedes (see [Intent versus
+actual](#intent-versus-actual-a-screens-remote)). Conflicts between concurrent controllers
 resolve by last-writer-wins at the device; the device's broadcast state is
 always ground truth and the app always converges to it.
 
@@ -3788,8 +3763,7 @@ from the media app config
 where the scopes live today; served at `/api/v1/media/config` —
 `searchScopes` becomes the scope tree; see
 [`search-scopes.md`](./search-scopes.md)). Adding a search scope is a config
-edit, not a deploy. `browse` entries in that file are no longer read: they fed
-the home category cards, which were removed.
+edit, not a deploy. `browse` entries in that file are not read.
 
 ### Conceptual subsystems
 

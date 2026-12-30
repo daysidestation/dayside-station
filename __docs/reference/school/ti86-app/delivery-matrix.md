@@ -83,12 +83,16 @@ an Adaptive Study row complete.
 
 | Lane | Scope | State | Promotion requirement |
 | --- | --- | --- | --- |
-| domain/application | content, agenda, sessions, policy, importer | specified | focused unit/integration suite passes |
-| host codec | SCSP/SCE1/result encoding and byte limits | specified | golden, corruption, ceiling, round-trip tests pass |
-| MAME exact binary | startup, study scheduling, pause/resume, quiz, queue, QR, route absence | specified | `--case-id` transcripts promoted to scenario YAML |
+| domain/application | content, agenda, sessions, policy, importer | implemented | focused unit/integration suite passes |
+| host codec | SCSP/SCE1/result encoding and byte limits | implemented | golden, corruption, ceiling, round-trip tests pass |
+| MAME exact binary | startup, study scheduling, pause/resume, quiz, queue, QR, route absence | partial | `--case-id` transcripts promoted to scenario YAML |
 | virtual relay | real production relay session with fixture API/TI adapters | partial | v1 installed/missing/power-cut matrix passes |
-| TilEm peer | actual port-7 download transaction | specified | artifact/prescription/ACK traces pass |
+| TilEm peer | actual port-7 download transaction | partial | artifact/prescription/ACK traces pass |
 | physical TI-86 | protected link, keys/LCD, QR, power recovery | specified | hardware gates pass on release bytes |
+
+The two scenarios in `testing/adaptive-journey.yml` have passed in MAME; their
+frame digests are in [the emulator journey](./adaptive-study-journey.html). The
+TilEm harness covers negotiation and phase frames, not the download itself.
 
 ## Remaining proof path
 

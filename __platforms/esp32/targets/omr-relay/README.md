@@ -25,7 +25,7 @@
 >
 > **Cards are ORDERED (2026-07-22)** — one 500-pack of Lincolnshire `3705`,
 > invoiced 7/24. The long-standing card-sourcing blocker is closed; see
-> [sourcing](../../../../__docs/reference/omr/README.md#sourcing-cards--solved--ordered-2026-07-24)
+> [sourcing](../../../../__docs/reference/omr/README.md#sourcing-cards)
 > for the `SD`-suffix / infrared caveat before reordering.
 >
 > **System reference — protocol, card spec, troubleshooting, and where to buy

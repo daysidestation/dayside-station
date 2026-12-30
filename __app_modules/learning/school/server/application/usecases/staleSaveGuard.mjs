@@ -1,7 +1,7 @@
 /**
- * staleSaveGuard — shared concurrent-edit protection across assignment use cases.
+ * staleSaveGuard — shared concurrent-edit protection for saved teacher records.
  *
- * Used by: SetAssignments, EnrollLearner, UnenrollLearner
+ * Used by: SetAssignments, EnrollLearner, UnenrollLearner, SyllabusManagementService
  *
  * Compares what a caller loaded (baseUpdatedAt) against the current record's
  * timestamp. If they disagree, a co-teacher has edited the record since this
@@ -12,7 +12,7 @@
  */
 import { StateConflictError } from '#apps/common/errors/SemanticErrors.mjs';
 
-export function assertNotStale(current, baseUpdatedAt) {
+export function assertNotStale(current, baseUpdatedAt, subject = 'Assignments') {
   // Concurrent-edit guard (advocacy B14): a caller that says what it LOADED
   // is refused when someone else saved since — last-write-wins silently
   // losing a co-teacher's edit is the bug. Optional: a caller that sends
@@ -21,7 +21,7 @@ export function assertNotStale(current, baseUpdatedAt) {
     const currentAt = current?.updatedAt ?? null;
     if (currentAt !== baseUpdatedAt) {
       throw new StateConflictError(
-        'Assignments changed since you loaded them — reload and try again.',
+        `${subject} changed since you loaded them — reload and try again.`,
         { code: 'STALE_SAVE' },
       );
     }

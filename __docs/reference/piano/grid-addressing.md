@@ -9,8 +9,8 @@ buried in a game's source. The goal is stated plainly:
 
 > Addressing difficulty is a **separate axis from opponent strength**. A child who reads well should
 > be able to play a hard opponent on easy addressing, and a child who plays chess well should be
-> able to grind a weak opponent on hard addressing. Today those two are tangled — the chess ladder
-> moves the engine's skill and never touches the notes.
+> able to grind a weak opponent on hard addressing. The two ladders are separate: one moves the
+> engine's skill, the other moves the notes.
 
 Mechanics of each game live in [piano-games.md](piano-games.md). Chrome and layout live in
 [piano-game-platform.md](piano-game-platform.md). This document is only about **the map from keys
@@ -111,7 +111,7 @@ are finished. A value the resolver cannot read is no ceiling at all, and the cho
 texture, so it is never capped. The ceiling is for a learner the daily climb would otherwise carry
 past what they are being taught — a pre-reader who finishes nine quick games in a morning.
 
-Chess currently defaults to `chords`; Checkers and Connect Four are `staff`-only. Chess's
+Chess defaults to `chords`; Checkers and Connect Four are `staff`-only. Chess's
 `addressing` key already exists in `config/chess.yml` and is per-user overridable.
 
 **The vocabulary belongs to the player, not to the screen.** Every host that mounts a board
@@ -134,9 +134,10 @@ Which staff each axis is read on.
 | `bass-only` | bass low | bass high | Left-hand drill |
 | `inverted` | bass | treble | Deliberately awkward; a real drill for a player who always leads with the right hand |
 
-The current implementation hard-codes `grand` via `SPLIT_MIDI = 60` and two frozen arrays. The split
-is the whole contract: *everything at or above middle C selects a file, everything below selects a
-rank.* Making the clef pair configurable means making that split a derived value, not a constant.
+The staff builder emits material for all four pairs, and the split between the axes is derived from
+the scheme (`splitFor`), not fixed at middle C. Under `grand` the split is the whole contract:
+*everything at or above middle C selects a file, everything below selects a rank.* The managed layer
+(§12) hands boards `grand` only.
 
 ### 3.3 Cardinality — notes per address
 
@@ -165,15 +166,15 @@ What *is* constrained is the vocabulary, and `validateChordScheme` enforces four
      contain a minor-third pair (only six pitch classes can avoid one).
 3. **Gesture safety.** Help is asked for with runs of adjacent semitones (3 = show moves, 4 = best
    move, 5 = replay). A quality containing a 3- or 4-semitone run would collide with those gestures,
-   so it is rejected rather than silently disabling help.
+   so it is rejected rather than disabling help.
 4. **No label ambiguity.** Two qualities sharing a printed label are worse than two that *are* the
    same: the board looks legible and lies.
 
 Any new vocabulary — a ninth quality, a chromatic root set — has to pass all four.
 
-### 3.4 Pitch material — the difficulty knob nobody has turned yet
+### 3.4 Pitch material — the difficulty knob
 
-This is the layer the current code does not have, and the one the request identifies correctly.
+Six tiers per vocabulary, set per axis (`STAFF_TIERS`, `CHORD_TIERS`).
 
 | Tier | Staff axis material | Chord root material |
 |---|---|---|
@@ -232,8 +233,8 @@ collision-free however it is dealt.
 
 `each_turn` is materially harder than `each_game` and deserves its own rung. It also demands the
 "the map moved" notice — loud for a beat, then a standing reminder — or the player spells yesterday's
-square. Chess has that (`piano-chess__redeal`); the other two would need it before enabling
-`each_turn`.
+square. Chess has its own; Checkers
+and Connect Four use `DealNotice`.
 
 ### 3.7 Inversions — how much the bass note matters
 
@@ -247,7 +248,7 @@ switching back to chords restores it).
 | `root` | Put the named root lowest | Knowing *which* note is the root, not just the shape |
 | `named` | Play the inversion the rim names — `Cm/G` | The full slash-chord vocabulary |
 
-This dimension exists because the current floor hides a whole skill. Matching is on the pitch-class
+This dimension exists because the `any` floor hides a whole skill. Matching is on the pitch-class
 **set** (`identifyChord`), so C-E-G, E-G-C and G-C-E all address the same square and an inversion
 costs nothing. That is the right floor — it is what makes reachability a non-issue (§3.3) — but it
 means a player can grab whichever shape is nearest their hand and never once decide which note is
@@ -260,7 +261,7 @@ the root.
 Two consequences worth stating:
 
 - **`named` interacts with collisions.** The bass note is already the tiebreak `identifyChord` uses
-  when a pitch-class set is ambiguous. Under `named` the bass is *load-bearing* rather than a
+  when a pitch-class set is ambiguous. Under `named` the bass is *required* rather than a
   tiebreak, which means a scheme with an ambiguous pair becomes *less* ambiguous, not more — the
   inversion disambiguates it. It never makes validation stricter.
 - **`named` triples the vocabulary a rim must print.** A triad has three inversions, a seventh has
@@ -268,13 +269,12 @@ Two consequences worth stating:
   be reachable on a game whose rail cannot print it.
 - **Chess cannot print it, so chess plays `named` as `root`.** Its rim labels a root per file and a
   quality per rank; the bass `named` wants varies per *square*, so nothing on the board shows it.
-  `chessAddressingFor` downgrades the policy and says so in the resolver notes. Found 2026-09-25,
-  when the managed chord path climbed a child onto rung 12 after two wins and every chord he played
-  was refused as `unrecognised_chord`. A game that can show the bass per square may lift this.
+  `chessAddressingFor` downgrades the policy and says so in the resolver notes. Otherwise a
+  child on rung 12 has every chord refused as `unrecognised_chord`. A game that can show the bass per square may lift this.
 
 ### 3.8 Axis independence
 
-A dimension that is currently implicit: **the two axes need not agree.** Nothing prevents
+**The two axes need not agree.** Nothing prevents
 
 - X = staff naturals, Y = chord qualities *(this is exactly what Chess's `chords` mode already is:
   X is a root **name**, Y is a chord **quality**)*
@@ -282,8 +282,8 @@ A dimension that is currently implicit: **the two axes need not agree.** Nothing
 - X reversed, Y sequential
 - X tier 2, Y tier 4
 
-Chess's own default is already a mixed scheme in disguise, which is the strongest argument for making
-the axes independently configurable rather than picking one preset per game.
+Chess's own default is already a mixed scheme, which is why the axes are configured independently
+rather than by one preset per game.
 
 ---
 
@@ -324,7 +324,7 @@ addressing:
   # ── staff only ────────────────────────────────────────────────────────
   clefs: grand                 # grand | treble-only | bass-only | inverted
 
-  # ── per axis, because they genuinely differ ───────────────────────────
+  # ── per axis, because they differ ───────────────────────────
   x:
     tier: 2                    # 0-5, see §3.4
     order: sequential          # sequential | reverse | shuffled
@@ -340,7 +340,7 @@ addressing:
 
   # ── the escape hatch: an explicit scheme always wins ──────────────────
   # Validated by validateChordScheme / validateStaffScheme; an invalid
-  # scheme is REJECTED and reported, never silently partially applied.
+  # scheme is REJECTED and reported, never partially applied.
   scheme: null
 
   ladder:
@@ -360,10 +360,10 @@ every layer. That last clause is the whole requirement and it is enforced in two
 
 - **`resolveAddressing`** merges per key, and per axis within `x`/`y`. Setting `x.tier` keeps
   `x.order`, both `y` keys, and every scalar dimension from the layers beneath.
-- **`DataServicePianoGameRepository.readConfig` / `writeConfig`** deep-merge rather than spread. This
-  was a real defect: a spread replaced a nested block wholesale, so a player overriding one addressing
-  dimension silently discarded the household's vocabulary, clefs, cadence and other axis.
-  (`mergeChessConfig` had the same defect for its `addressing` block, with the same fix.)
+- **`DataServicePianoGameRepository.readConfig` / `writeConfig`** deep-merge rather than spread. A
+  spread replaces a nested block wholesale, so a player overriding one addressing dimension would
+  discard the household's vocabulary, clefs, cadence and other axis. `mergeChessConfig` does the same
+  for its `addressing` block.
 
 **One dimension is exempt from the rung layer: `vocabulary`.** The ladder is a difficulty ladder,
 not a notation switch — a rung may move tiers, ordering, cadence, clefs and inversions, but when
@@ -391,7 +391,7 @@ that no key can address — which from the player's chair is indistinguishable f
 
 ## 6. The addressing ladder
 
-The knobs above compose into rungs. This is the deliverable the request is really after: a
+The knobs above compose into rungs. Together they are a
 **second ladder, orthogonal to the opponent ladder**, so difficulty can rise on either axis alone.
 
 | Rung | Vocabulary | Material | Ordering | Cadence | Inversions | What it drills |
@@ -404,7 +404,7 @@ The knobs above compose into rungs. This is the deliverable the request is reall
 | 6 | `staff` grand | tier 3 | shuffled | each_game | — | Accidentals |
 | 7 | `staff` grand | tier 4 | shuffled | **each_turn** | — | Key signatures, live |
 | 8 | `chords` | tier 0 | sequential | never | any | Spelling a triad |
-| 9 | `chords` | tier 2 | sequential | never | any | The full vocabulary *(today's chess default)* |
+| 9 | `chords` | tier 2 | sequential | never | any | The full vocabulary *(chess default)* |
 | 10 | `chords` | tier 2 | sequential | never | **root** | Knowing which note is the root |
 | 11 | `chords` | tier 2 | shuffled | each_game | root | Spelling, not memorising |
 | 12 | `chords` | tier 2 | shuffled | each_game | **named** | Slash chords |
@@ -415,9 +415,9 @@ to the game's YAML and the house default. Every rung is asserted to build a vali
 (`resolveAddressing.test.js`), so a rung that names an illegal vocabulary fails the suite rather than
 the player.
 
-Promotion should key off **addressing accuracy**, not game results — rejected addresses per move,
+Promotion keys off **addressing accuracy**, not game results — rejected addresses per move,
 time-to-first-correct-address, and how often the rim had to be read. Those are different signals from
-"did you win", and conflating them is what makes the current single ladder unable to serve both a
+"did you win", and one ladder for both could not serve a
 strong reader who is a weak player and the reverse.
 
 Config then reads as a floor and a ceiling per user, exactly like the opponent ladder:
@@ -429,12 +429,12 @@ addressing:
     pinned: null               # or a rung number, to hold a player still
 ```
 
-`pinned` is the "always keep it sequential, never shuffle, basic root notes" case from the request:
+`pinned` is the "always keep it sequential, never shuffle, basic root notes" case:
 an explicit hold, so a player who needs stability gets it regardless of what they have earned.
 
 ---
 
-## 7. Where the code stands today
+## 7. Where each dimension lives
 
 | Dimension | Status | Lives in |
 |---|---|---|
@@ -444,7 +444,7 @@ an explicit hold, so a player who needs stability gets it regardless of what the
 | Pitch tier | **Implemented**, 6 tiers per vocabulary, per axis | `STAFF_TIERS`, `CHORD_TIERS` |
 | Ordering (incl. `reverse`) | **Implemented**, per axis | `buildScheme.js` `axisValues` |
 | Cadence | **Unified** as `addressing.shuffle` | `normalizeAddressing` |
-| Inversions | **Enforced at match time** — the required bass is load-bearing, and the rim prints the slash | `requiredBass`, `identifyChord` |
+| Inversions | **Enforced at match time** — the required bass must be lowest, and the rim prints the slash | `requiredBass`, `identifyChord` |
 | Per-axis independence | **Implemented** — `x` and `y` are separate blocks, shuffled from separate seeds | `resolveAddressing`, `buildScheme` |
 | Validation | **Strong** — collisions, gesture runs, label ambiguity, distinctness, plus tier-fit | `validateChordScheme`, `validateStaffScheme`, `raiseTierToFit` |
 | Layered override | **Implemented** front and back; deep-merged at the repository | `resolveAddressing`, `DataServicePianoGameRepository` |
@@ -468,12 +468,12 @@ moves.
 Two invariants are pinned by `addressing/wiring.test.js`, because wiring is only safe if the defaults
 did not change: the staff defaults reproduce `DEFAULT_STAFF_SCHEME` exactly, the chord defaults
 reproduce `DEFAULT_CHORD_SCHEME` exactly, and a chess config that states no vocabulary keeps `chords`
-rather than dropping to the house `staff` floor — which would silently re-teach the player a
+rather than dropping to the house `staff` floor — which would re-teach the player a
 different skill.
 
 ## 8. The promotion signal
 
-Deliberately **not** "did you win". Conflating the two is exactly what makes a single ladder unable to
+Deliberately **not** "did you win". Conflating the two would make a single ladder unable to
 serve both children this separation exists for: a child can lose every game while addressing every
 square first time, and that child should climb the reading ladder while staying on a gentle opponent.
 
@@ -493,7 +493,7 @@ window, 85% accuracy, a 6s median, and a 12-address minimum before any judgement
 Demotion exists and the bar for it is half the promotion bar — a rung that turns out to be too hard
 should hand the player back something they can play, and a bad five minutes should not bounce a child
 between rungs. The record carries no game result at all, which is what makes the two ladders
-genuinely independent.
+independent.
 
 Every raise of `addressing.ladder.unlocked_through` is also appended, dated, to the player's rung
 log (`users/{id}/apps/piano/rung-log.yml`, `ladder: addressing`) — see
@@ -511,7 +511,7 @@ player in all three games.
 | Piece | Wired into |
 |---|---|
 | Scheme resolution | Chess (`schemeForAddressing`), Checkers and Connect Four (`useAddressing`) |
-| Re-deal notice | Checkers and Connect Four (`DealNotice`); chess had its own already |
+| Re-deal notice | Checkers and Connect Four (`DealNotice`); chess has its own |
 | Reading ladder | All three (`useAddressingLadder`) |
 | Rung picker + hold | Chess settings (`GameStepper`) |
 | Persistence | `addressing.ladder.unlocked_through`, written through the same deep-merged config path every other setting uses |
@@ -544,19 +544,14 @@ addressing:
 
 `data/household/gaming/log/{game}/` is where the evidence to tune them against accumulates.
 
-## 11. Remaining work
-
-Nothing in this document is unimplemented, unwired, or unexercised. The rung control, the reading
-ladder, the re-deal notice and the settings sheet are the same on all three boards.
-
 ## 12. Managed daily pressure and reading levels
 
 `gameAddressing` is the one per-child block. It fixes what each learner reads, across the board
-games (Chess, Checkers, Connect Four) and the action games that deal reading prompts (2048 today),
+games (Chess, Checkers, Connect Four) and the action games that deal reading prompts (2048),
 and lets the difficulty rise with **completed games in the current study day only**. Moves inside a
-game never raise it: the level is decided when a game starts and held for the whole game (see the
-2026-09-11 note in `managedAddressing.js`). Opponent strength remains unrelated. The managed layer
-wins over legacy per-game vocabulary settings, so a staff learner never crosses into chords merely
+game never raise it: the level is decided when a game starts and held for the whole game (`managedAddressing.js`),
+because a map that climbs mid-game outruns the player. Opponent strength remains unrelated. The managed layer
+wins over per-game vocabulary settings, so a staff learner never crosses into chords merely
 because an old ladder rung did.
 
 A game counts toward the day when the server records it as finished with a result
@@ -682,8 +677,8 @@ caps staff stages only; chord stages carry no texture.
 
 | Player | Board games | Action games |
 |---|---|---|
-| `enabled` not `true` | today's per-game config, untouched | the code floor |
-| guest, or no `users` entry | today's per-game config, untouched | floor + `defaults` + `games.<id>`, no daily climb (2048: the household ladder start) |
+| `enabled` not `true` | the per-game config, untouched | the code floor |
+| guest, or no `users` entry | the per-game config, untouched | floor + `defaults` + `games.<id>`, no daily climb (2048: the household ladder start) |
 | `users.<id>` with `enabled: false` | as no entry | as no entry |
 | `users.<id>` entry | managed: all five layers plus the daily climb | all five layers plus the daily climb (2048: the child's ladder, no daily climb) |
 
@@ -744,5 +739,5 @@ addressing has been applied to the game. The wait is bounded (`ADDRESSING_WAIT_M
 `CONFIG_SETTLE_TIMEOUT_MS` in `useAddressedBoardGame`) and logs `addressing.wait-expired` /
 `game.config-read-slow` when it runs out; the board then opens on the defaults, and a config that
 arrives later is still adopted if no move has been played (`addressing.adopted-over-lift` if a
-piece was in hand). Before this, a staff reader got a chess board in chord symbols for a whole
-game because his first touch beat a 2-second config read (2026-09-25).
+piece was in hand). Without the wait, a first touch that beats the config read leaves a staff
+reader with a board in chord symbols for the whole game.
